@@ -620,8 +620,116 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
+def build_session_arg_parser() -> argparse.ArgumentParser:
+    """`batch_backtest session`: the session-runtime replay of one recorded live session (owner 21 Nov, single-candidate PART 2 item 4). The options are run_day.py's, moved here as they were."""
+    p = argparse.ArgumentParser(prog="batch_backtest session", description="Session-runtime replay of a recorded live session with one profile (runtime: session)")
+    p.add_argument("profile", help="profile name under profiles/ or a path")
+    p.add_argument("output_dir")
+    p.add_argument("minutes", nargs="?", type=float, default=None, help="limit the run to the first MINUTES of the recording (a trial)")
+    p.add_argument("--recording", required=True, help="the recorder's session directory (read only)")
+    p.add_argument("--date", required=True, help="the recording's UTC date (YYYY-MM-DD): the dated tick grid and the run dates")
+    p.add_argument("--dataset", default="mar2024", help="the profile's dataset_settings entry to apply (run_day: mar2024)")
+    p.add_argument("--set", dest="overrides", action="append", default=[], metavar="A.B=VALUE", help="a profile override for this run (repeatable); needs --case")
+    p.add_argument("--case", dest="case_label", default=None, help="the case label of a run with overrides (recorded in release_identity and the run record)")
+    p.add_argument("--label", dest="labels", action="append", default=[], help="a result label of the data (repeatable), written into the manifest's run section")
+    p.add_argument("--size", type=float, default=1.0)
+    p.add_argument("--gross", type=float, default=None)
+    p.add_argument("--cap", action="store_true")
+    p.add_argument("--processing-strategy-ms", type=float, default=0.0)
+    p.add_argument("--processing-risk-ms", type=float, default=0.0)
+    p.add_argument("--regime-boundaries", default=None)
+    p.add_argument("--maker-venue", default=None)
+    p.add_argument("--split", default=None)
+    p.add_argument("--impact", default=None)
+    p.add_argument("--participation-max", type=float, default=None)
+    p.add_argument("--depth-quality", action="store_true")
+    p.add_argument("--samples", action="store_true")
+    p.add_argument("--hedge-min-notional", type=float, default=None)
+    p.add_argument("--s0-audit", action="store_true")
+    p.add_argument("--profile-safety", choices=("default", "on", "off"), default="default",
+                   help="run with the profile's own safety values: default = session_replay.profile_safety_default (v1_9 and later)")
+    return p
+
+
+def session_main(argv: Iterable[str]) -> int:
+    """The session replay command (owner 21 Nov, single-candidate PART 2 item 4: the replay command under src/, as CLAUDE.md plans the runner merge). What run_day.py did, moved as it was, plus:
+    the profile overrides go through profiles.apply_overrides (a case label is required with any --set; the overrides, the label and the effective-settings hash land in release_identity and
+    the run record), and the profile must select the engine this command runs (profiles.require_runtime(engine="session")). EXPLORATORY like every replay."""
+    import collections
+    import dataclasses
+    import itertools
+    import sys
+    import time
+    from .profiles import apply_overrides, load_profile, require_runtime
+    from .profiles import apply_profile as _apply_profile
+    from .session_replay import SessionReplay, dated_ticks, iter_recorded_events, profile_safety_default, s0_audit, write_evidence, write_result, write_run_record
+
+    args = build_session_arg_parser().parse_args(list(argv))
+    out = Path(args.output_dir)
+    profile = apply_overrides(load_profile(args.profile), args.overrides, args.case_label)
+    name = profile["name"]
+    cfg = _apply_profile(profile, dataset=args.dataset, data_root="", pair="SOLUSDT", start_date=args.date, end_date=args.date, output_dir=str(out))
+    require_runtime(cfg, name, engine="session")
+    if args.participation_max is not None:
+        cfg.arb.participation_max = args.participation_max
+    if args.maker_venue:
+        cfg.arb.maker_venues = (args.maker_venue,)
+    if args.split:
+        from crypto_stat_arb.ems.venue_selector import SplitConfig
+        cfg.split = SplitConfig(**json.loads(Path(args.split).read_text()))
+    if args.impact:
+        from crypto_stat_arb.simulation.impact import ImpactConfig
+        cfg.impact = ImpactConfig(**json.loads(Path(args.impact).read_text()))
+    if args.depth_quality:
+        cfg.venue_state.depth_quality = True
+    cfg.arb.max_position_base = args.size
+    gross = args.gross if args.gross is not None else (cfg.arb.max_venue_imbalance_base or 5.0)
+    cfg.arb.max_venue_imbalance_base = gross
+    cfg.maker.participation_cap = args.cap or bool(cfg.maker.participation_cap)
+    if args.processing_strategy_ms or args.processing_risk_ms:
+        cfg.timing = dataclasses.replace(cfg.timing, processing_ms={k: v for k, v in (("strategy", args.processing_strategy_ms), ("risk", args.processing_risk_ms)) if v})
+    safety = profile_safety_default(profile) if args.profile_safety == "default" else args.profile_safety == "on"
+    replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
+                           regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional)
+    if args.samples:
+        replay.strategy.participation_sample_cap = 400_000
+    recording = Path(args.recording)
+    events = iter_recorded_events(recording)
+    if args.minutes is not None:
+        first = next(events)
+        t0 = first.receive_ts_ns
+        events = itertools.chain([first], itertools.takewhile(lambda e: e.receive_ts_ns - t0 <= args.minutes * 60e9, events))
+    started = time.time()
+    traded = collections.defaultdict(float)          # E3: the public volume printed at each (venue, price), summed from the recording itself (read only)
+
+    def _tally(it):
+        for e in it:
+            if hasattr(e, "trade_id") and hasattr(e, "aggressor_side"):
+                traded[(e.venue, str(e.price))] += float(e.quantity)
+            yield e
+    result = replay.run_recorded(_tally(events))
+    ps, pr = args.processing_strategy_ms, args.processing_risk_ms
+    result["run"] = {"profile_overrides": list(args.overrides), "case_label": profile.get("_case_label"), "hedge_min_notional": args.hedge_min_notional, "profile": name, "minutes_limit": args.minutes,
+                     "wall_s": round(time.time() - started, 1), "session": recording.name, "profile_safety": safety,
+                     "labels": [*args.labels, f"size {args.size} SOL clip, net ceiling {args.size} SOL + headroom, {gross} SOL gross per venue (owner 11 Nov; sweep settings), participation cap {'ON' if args.cap else 'off'}",
+                                f"processing time strategy {ps} ms + risk {pr} ms" + (" (ASSUMED sensitivity)" if ps or pr else " (ASSUMED_ZERO)"),
+                                "marks: the recorded derivatives stream when present, else MARK_FROM_MID (replay only)"]}
+    write_result(result, out)
+    write_evidence(replay, result, out, traded)
+    if args.s0_audit:
+        (out / "session_s0_audit.json").write_text(json.dumps(s0_audit(replay.session.ledger.events, replay.session.oms.plans, replay.session.reprice_counters), indent=1, default=str))
+    write_run_record(out, replay)
+    print(json.dumps({"profile": name, "wall_s": result["run"]["wall_s"], "events": result["events"], "signals": len(result["signals"]), "orders": len(result["orders"]), "fills": len(result["fills"]),
+                      "positions": result["positions"], "ledger_events": sum(result["ledger_event_counts"].values())}, indent=1))
+    return 0
+
+
 def main(argv: Iterable[str] | None = None) -> int:
-    args = build_arg_parser().parse_args(list(argv) if argv is not None else None)
+    import sys
+    argv = list(argv) if argv is not None else sys.argv[1:]
+    if argv[:1] == ["session"]:          # owner 21 Nov (single-candidate item 4): the session replay command; every other invocation is the two-pass batch runner, unchanged
+        return session_main(argv[1:])
+    args = build_arg_parser().parse_args(argv)
 
     # The fill model only matters when there are passive orders to learn from.
     if args.two_pass is None:

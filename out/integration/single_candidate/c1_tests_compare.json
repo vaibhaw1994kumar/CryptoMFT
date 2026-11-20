@@ -1,0 +1,839 @@
+[
+ {
+  "file": "tests/platform_kit/conftest.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/platform_kit/conftest.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 11,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_applications.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_applications.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_binance_execution.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_binance_execution.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_binance_feed.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_binance_feed.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_binance_testnet_smoke.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_binance_testnet_smoke.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_book_display.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_book_display.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_cli_config.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_cli_config.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_clock.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_clock.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_config.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/platform_kit/test_config.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_controls_demo.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_controls_demo.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_data_quality.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_data_quality.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_data_quality_sanity.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_data_quality_sanity.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_datasets.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_datasets.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_ems_wiring.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_ems_wiring.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_engine.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_engine.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_event_bus.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_event_bus.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_execution_controls.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_execution_controls.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_execution_controls_shape.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_execution_controls_shape.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_hftbacktest_integration.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_hftbacktest_integration.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_hftbacktest_market_making.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_hftbacktest_market_making.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_kill_switch.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_kill_switch.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_kit_oms.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_kit_oms.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_library_integrations.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_library_integrations.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_minreq_cli.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/platform_kit/test_minreq_cli.py",
+  "match": null,
+  "lines_only_in_core": 2,
+  "lines_only_in_platform": 5,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_minreq_data_plane.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_minreq_data_plane.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_minreq_execution.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/platform_kit/test_minreq_execution.py",
+  "match": null,
+  "lines_only_in_core": 2,
+  "lines_only_in_platform": 77,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_minreq_hardening.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_minreq_hardening.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_models.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_models.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_multi_exchange_adapters.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_multi_exchange_adapters.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_native_ems.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_native_ems.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_operations.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_operations.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_opportunity.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_opportunity.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_opportunity_demo.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_opportunity_demo.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_opportunity_hardening.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_opportunity_hardening.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_optional_dependencies.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_optional_dependencies.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_order_book.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_order_book.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_packaging.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_packaging.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_paper_exchange.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_paper_exchange.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_portfolio.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_portfolio.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_public_sdk.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/platform_kit/test_public_sdk.py",
+  "match": null,
+  "lines_only_in_core": 2,
+  "lines_only_in_platform": 3,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_recorder.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_recorder.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_recovery.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_recovery.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_replay_integration.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_replay_integration.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_risk.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_risk.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_runtime.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_runtime.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_strategy.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_strategy.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/platform_kit/test_tardis_integration.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/platform_kit/test_tardis_integration.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_adapters_pipeline.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_adapters_pipeline.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_alerting.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_alerting.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_alignment.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_alignment.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_balances.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_balances.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_book_gate.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_book_gate.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 55,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_borrow.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_borrow.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_canonical_envelope.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_canonical_envelope.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_contract_master.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_contract_master.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 23,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_credentials.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_credentials.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_cross_venue.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_cross_venue.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 103,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_data_quality_enforcement.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_data_quality_enforcement.py",
+  "match": null,
+  "lines_only_in_core": 2,
+  "lines_only_in_platform": 2,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_dataset_manifest.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_dataset_manifest.py",
+  "match": null,
+  "lines_only_in_core": 2,
+  "lines_only_in_platform": 2,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_economic_ledger.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_economic_ledger.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_economics_gate.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_economics_gate.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_execution.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_execution.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_execution_realism.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_execution_realism.py",
+  "match": null,
+  "lines_only_in_core": 4,
+  "lines_only_in_platform": 70,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_exposure_limits.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_exposure_limits.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_failure_injection.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_failure_injection.py",
+  "match": null,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_fee_paths.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_fee_paths.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_feed_failures.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_feed_failures.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 2,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_fill_label_and_calibration.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_fill_label_and_calibration.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 667,
+  "nested_copy": "differs"
+ },
+ {
+  "file": "tests/test_financing_restart.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_financing_restart.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_forward_testnet_calibration.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_forward_testnet_calibration.py",
+  "match": null,
+  "lines_only_in_core": 5,
+  "lines_only_in_platform": 10,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_funding.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_funding.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_live_feed.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_live_feed.py",
+  "match": null,
+  "lines_only_in_core": 2,
+  "lines_only_in_platform": 3,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_load_degradation.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_load_degradation.py",
+  "match": null,
+  "lines_only_in_core": 4,
+  "lines_only_in_platform": 51,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_maker_execution_path.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_maker_execution_path.py",
+  "match": null,
+  "lines_only_in_core": 4,
+  "lines_only_in_platform": 9,
+  "nested_copy": "differs"
+ },
+ {
+  "file": "tests/test_margin.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_margin.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_margin_tiers.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_margin_tiers.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 44,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_market_data_output.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_market_data_output.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_market_data_p2.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_market_data_p2.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 94,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_monitoring.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_monitoring.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_oms.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_oms.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 57,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_orchestration.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_orchestration.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_orderbook.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_orderbook.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_perpetual_path.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_perpetual_path.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 479,
+  "nested_copy": "differs"
+ },
+ {
+  "file": "tests/test_plan_store.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_plan_store.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_pretrade.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_pretrade.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_quality.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_quality.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_raw_capture.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_raw_capture.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_reconciliation.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_reconciliation.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 44,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_recovery_paths.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_recovery_paths.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 21,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_release.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_release.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_replay_order.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_replay_order.py",
+  "match": null,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_replay_paper_parity.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_replay_paper_parity.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 19,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_reproducibility.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_reproducibility.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_residual_exposure.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_residual_exposure.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_rest_reconcile.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_rest_reconcile.py",
+  "match": null,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_restart_resilience.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_restart_resilience.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 602,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_sdk_advanced_backtest.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_sdk_advanced_backtest.py",
+  "match": null,
+  "lines_only_in_core": 0,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_session_audit_inputs.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_session_audit_inputs.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_spot_inventory.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_spot_inventory.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_sqlite_handles.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_sqlite_handles.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_strategy_sdk.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_strategy_sdk.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 1,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_structured_logging.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_structured_logging.py",
+  "match": null,
+  "lines_only_in_core": 3,
+  "lines_only_in_platform": 3,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_tardis_compare.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_tardis_compare.py",
+  "match": null,
+  "nested_copy": "absent"
+ },
+ {
+  "file": "tests/test_tca.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_tca.py",
+  "match": null,
+  "lines_only_in_core": 3,
+  "lines_only_in_platform": 3,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_time_integrity.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_time_integrity.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_transfers.py",
+  "status": "IDENTICAL COPY",
+  "platform_file": "tests/test_transfers.py",
+  "match": null,
+  "nested_copy": "identical"
+ },
+ {
+  "file": "tests/test_watch_pipeline.py",
+  "status": "DIFFERS",
+  "platform_file": "tests/test_watch_pipeline.py",
+  "match": null,
+  "lines_only_in_core": 1,
+  "lines_only_in_platform": 2,
+  "nested_copy": "identical"
+ }
+]

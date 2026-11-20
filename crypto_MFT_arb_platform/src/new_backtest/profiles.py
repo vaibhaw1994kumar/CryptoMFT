@@ -22,7 +22,7 @@ from dataclasses import dataclass, fields, is_dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from crypto_stat_arb.config import MANDATORY_BY_KEY, SENSITIVITY_ONLY_LATENCY, check_mandatory as core_check_mandatory, latency_preset_problem
+from crypto_stat_arb.config import ARCHIVED, MANDATORY_BY_KEY, SENSITIVITY_ONLY_LATENCY, check_mandatory as core_check_mandatory, latency_preset_problem, profile_lifecycle
 
 from .config import FEE_PRESETS, LATENCY_PRESETS
 
@@ -71,12 +71,16 @@ def require_core_accounting(cfg, name: str | None = None) -> None:
 RUNTIMES = ("backtester", "session")
 
 
-def require_runtime(cfg, name: str | None = None) -> None:
+def require_runtime(cfg, name: str | None = None, *, engine: str | None = None) -> None:
     """Phase D (owner 8 Nov): the session runtime (TradingSession behind the QueueAwareVenueAdapter) is for v1_5 and later. A reference profile refuses it, at profile load and again when the
-    backtester starts, so an override or a later edit is caught too. Parity is v1_5 against v1_4, so v1_4 itself stays on the backtester's loop by default."""
+    backtester starts, so an override or a later edit is caught too. Parity is v1_5 against v1_4, so v1_4 itself stays on the backtester's loop by default.
+    `engine` (owner 21 Nov, single-candidate item 4b; None = every existing caller, unchanged): the engine the caller is about to run ("backtester" | "session"); a profile whose runtime key
+    names another engine is refused, so a command never runs a profile on an engine it was not written for."""
     runtime = getattr(cfg, "runtime", "backtester")
     if runtime not in RUNTIMES:
         raise ProfileError(f"runtime must be one of {RUNTIMES}, got {runtime!r}")
+    if engine is not None and runtime != engine:
+        raise ProfileError(f"profile {name or (getattr(cfg, 'release_identity', None) or {}).get('profile')} selects runtime {runtime!r}; this command runs the {engine!r} engine")
     name = name or (getattr(cfg, "release_identity", None) or {}).get("profile")
     if runtime == "session" and name is not None and profile_status(name) != "WORKING":
         raise ProfileError(f"profile {name} is a reference profile ({profile_status(name)}) and refuses the session runtime: reference results reproduce on the backtester's own loop only")
@@ -138,7 +142,7 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("arb.funding_window_s", "CALIBRATED", note="absent in every profile up to v1_8 (0 = off, bit-identical); v1_9 (owner 14 Nov) 30: no new quote within 30 s before a funding timestamp on either venue, resting quotes withdrawn at the window start, quoting resumes when the derivative stream shows the next settlement (at most arb.funding_window_after_s, ASSUMED 30 s, after the timestamp); a run with no next-funding time labels the window not evaluable (reject funding_window_not_evaluable) and blocks nothing"),
     Switch("arb.participation_max", "CALIBRATED", note="absent in every profile up to v1_8 (0 = off, bit-identical); v1_9 (owner 13 Nov, E3) 0.10 over arb.participation_window_s 60: a new quote's size is capped at that share of the public volume printed at its price level on the maker venue in the window; below the minimum clip the quote is refused (reject participation); hedges are never blocked. ASSUMED, owner to approve"),
     Switch("arb.quote_withdraw", "CALIBRATED", note="absent in every profile up to v1_7; v1_8 (owner 12 Nov) sets true: a resting quote is cancelled when its edge at the current hedge-venue VWAP for its size falls below the entry threshold minus arb.quote_withdraw_hysteresis_bps (ASSUMED 0.5); withdrawal only, no repricing"),
-    Switch("do_not_quote", "CALIBRATED", note="absent in every profile up to v1_6; v1_7 (S3, owner 10 Nov) pins a do-not-quote filter fitted on market-data labels of TRAIN days only (ridge of the 50 ms hedge-venue move on quote-time features; skip when the naive edge after fees plus the predicted move is below its threshold), in place of block_on_toxic. EXPLORATORY until simulator validation"),
+    Switch("do_not_quote", "CALIBRATED", note="absent in EVERY profile file, v1_7 included (corrected 21 Nov, single-candidate PART 2 item 5: this note said v1_7 pins it; the v1_7 file has no do_not_quote block). The rule: a do-not-quote filter fitted on market-data labels of TRAIN days only (ridge of the 50 ms hedge-venue move on quote-time features; skip when the naive edge after fees plus the predicted move is below its threshold), in place of block_on_toxic; loaded by load_do_not_quote when a profile carries the block. EXPLORATORY until simulator validation"),
     Switch("latency_preset", "CALIBRATED", note="ASSUMED until ollog measurements replace it"),
     _mandatory("margin"),
     _mandatory("postonly_reject_model"),
@@ -188,8 +192,133 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("execution.price_cap_required", "CALIBRATED", note="execution layer: every non-unwind intent carries a worst price and every child stays inside it; true in both profiles (today's behaviour), CALIBRATED until the cap decision (brief step 11) is made"),
     _mandatory("execution.one_hedge_child"),
     _mandatory("execution.risk_reservation"),
+    # Single-candidate order, PART 2 item 5 (owner 21 Nov): the on/off and mode fields of the profile's nested blocks that were accepted but not registered (PART 1 d). Registering them changes no
+    # value and no output (the switch table is not written into any run); every other field of those blocks is a numeric parameter and carries a label in PARAMETER_LABELS.
+    Switch("arb.mode", "LEGACY_COMPAT", note="maker_taker in every perp profile (taker_taker is the older taker-only mode)"),
+    Switch("arb.block_on_toxic", "CALIBRATED", note="OFF BY DECISION from v1_7 (owner 10 Nov): the toxic gate did not pass the two HOLDOUT day blocks (decision_status.block_on_toxic)"),
+    Switch("arb.max_net_base_hard", "LEGACY_COMPAT", note="null (no hard net cap beyond the net ceiling) in every profile; UNDECIDED"),
+    Switch("arb.max_gross_long_base", "LEGACY_COMPAT", note="null (no gross long cap) in every profile; UNDECIDED"),
+    Switch("arb.max_gross_short_base", "LEGACY_COMPAT", note="null (no gross short cap) in every profile; UNDECIDED"),
+    Switch("arb.mark_inventory_venue", "LEGACY_COMPAT", note="null (inventory marked per venue) in every profile; UNDECIDED"),
+    Switch("arb.maker_count_inflight", "LEGACY_COMPAT", note="true (default): an in-flight maker order counts against the live-order limit"),
+    Switch("arb.maker_passive_side", "LEGACY_COMPAT", note="bid in every perp profile: the side the maker quote rests on first"),
+    Switch("arb.estimate_at_decision", "LEGACY_COMPAT", note="set through cost_records.estimate_at_decision (W7 7.D, v1_14 on): the pre-trade estimate on each signal row; changes no decision"),
+    Switch("arb.do_not_quote", "CALIBRATED", note="the loaded filter object of the do_not_quote block (None in every profile: no file carries the block)"),
+    Switch("arb.funding_credit", "CALIBRATED", note="floor_zero (owner 14 Nov, ASSUMED): a predicted funding credit is not counted as edge"),
+    Switch("maker.unknown_queue_fit", "CALIBRATED", note="per-day fit file from strictly earlier days, supplied by the runner (empty in the profile on purpose)"),
+    Switch("maker.dedupe_time_basis", "LEGACY_COMPAT", note="exchange (default): trade de-duplication on exchange time"),
+    Switch("maker.snapshot_trade_explain", "LEGACY_COMPAT", note="true (default): a snapshot shrink explained by prints is not double counted"),
+    Switch("maker.queue_model", "LEGACY_COMPAT", note="scalar (default) in every profile; the cohort alternatives are UNDECIDED"),
+    Switch("maker.cohort_age", "LEGACY_COMPAT", note="uniform (default); read only by the cohort queue model; UNDECIDED"),
+    Switch("maker.queue_empty_threshold", "LEGACY_COMPAT", note="absolute (default); UNDECIDED"),
+    Switch("maker.exclude_rpi_trades", "LEGACY_COMPAT", note="false (item 4, owner 20 Nov: built, off by default, its resolved value is in every run record); UNDECIDED"),
+    Switch("maker.captured_depth_action", "LEGACY_COMPAT", note="flag (item 5, owner 20 Nov: counted only) | refuse (OFF BY DECISION: flag first, refuse later)"),
+    Switch("maker.postonly_amend_cross", "LEGACY_COMPAT", note="cancel_order from v1_15 (owner 18 Nov): an amend that would cross is answered as the venue does, by cancelling the order"),
+    Switch("venue_state.depth_quality", "LEGACY_COMPAT", note="false: a REPLAY setting (run_day --depth-quality, observation only); not read by the core session; UNDECIDED as a candidate key"),
+    Switch("agent_flow.seed", "LEGACY_COMPAT", note="null; read only with agent_flow.enabled"),
+    Switch("agent_flow.enabled", "LEGACY_COMPAT", note="false in every profile: the background agent model is off; UNDECIDED"),
+    Switch("ack_latency.source", "CALIBRATED", note="empirical (default): PostOnly ack latency drawn from the lifecycle calibration file (MEASURED_TESTNET_FROM_MAC)"),
+    Switch("ack_latency.calibration_path", "CALIBRATED", note="the default calibration file (config/lifecycle_calibration_perp_bybit.json); the profile's calibration block names it"),
+    Switch("ack_latency.period", "CALIBRATED", note="all (default): every calibration period"),
 )
 MANDATORY = {s.key: s for s in SWITCHES if s.cls == "MANDATORY"}
+
+# Single-candidate order, PART 2 item 5 (owner 21 Nov): every numeric parameter of the profile's nested blocks (the fields that are not a registered switch) carries a label:
+#   ASSUMED (a starting or default value, no measurement), MEASURED (fitted or read from data or venue rules), APPROVED (the owner approved the value in an order).
+# Guard test A fails on a field that is neither a registered switch nor labelled here. Labels only: no value is read from here and no output changes.
+PARAMETER_LABELS: dict[str, tuple[str, str]] = {
+    'arb.min_net_edge_bps': ('ASSUMED', '1.0 bp entry threshold: ASSUMED (no fitted value)'),
+    'arb.safety_buffer_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.quote_withdraw_hysteresis_bps': ('ASSUMED', "1.5: ASSUMED (wider than v1_8's 0.5 so the S0 stickiness band sits inside it)"),
+    'arb.max_book_age_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_touch_age_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_spread_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.toxic_trade_sign': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.toxic_depth_collapse': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_clip_base': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_clip_notional': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_walk_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.min_clip_notional': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.depth_utilisation': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_position_base': ('ASSUMED', 'the clip and net ceiling: a run setting (--size; 1 SOL in the rehearsals)'),
+    'arb.max_venue_imbalance_base': ('APPROVED', '2.0 SOL gross per venue: owner 13 Nov production limits approved (no data basis; run_day --gross may set another for a run)'),
+    'arb.fill_headroom_base': ('APPROVED', "0.25: the assistant's starting value, 'now approved' (v1_18 limits block; decision_status still says DECISION_PENDING_CALIBRATION)"),
+    'arb.max_common_staleness_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.maker_max_live_orders': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.expected_hedge_move_bps_ask': ('MEASURED', 'set per run from MARKET DATA on the TRAIN days (v1.1 step 9a; hedge_move_calibration pinned by sha256)'),
+    'arb.adverse_table': ('MEASURED', 'fitted on market-data labels of TRAIN days only, pinned by sha256 (S1); EXPLORATORY'),
+    'arb.adverse_horizon_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.adverse_requote_horizon_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.expected_hedge_slippage_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.funding_holding_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.funding_rate_max_age_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.participation_window_s': ('ASSUMED', '60 s: ASSUMED, owner to approve (E3, 13 Nov)'),
+    'arb.funding_window_after_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.min_resignal_gap_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.min_fill_prob': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.fill_gate_horizon_s': ('ASSUMED', "5: the runners' value; inert while min_fill_prob is 0"),
+    'arb.fill_gate_queue_floor': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_adverse_prob': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_ttf_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'arb.max_cross_venue_skew_s': ('ASSUMED', '0.2 s: the ArbConfig default'),
+    'arb.venue_ticks': ('MEASURED', "the venues' price grids (0.001 on both for the dated data)"),
+    'arb.maker_venues': ('APPROVED', '[bybit]: the strategy contract (Bybit maker, Binance taker)'),
+    'maker.trade_fill_share': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.delta_fill_share': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.snapshot_fill_share': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.queue_stress_multiplier': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.fill_horizons_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.min_queue_ahead': ('ASSUMED', '25: LEGACY floor, superseded by the fitted unknown-queue model'),
+    'maker.unknown_queue_fallback': ('ASSUMED', '25: hand-set fallback where the per-day fit has no data (counted)'),
+    'maker.unknown_queue_floor': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.unknown_queue_median': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.unknown_queue_sigma': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.unknown_queue_seed': ('ASSUMED', 'the unknown-queue draw seed (default 7)'),
+    'maker.dedupe_window_s': ('APPROVED', '0.15 s for mar2024 (dataset_settings): TRAIN-day matching study, owner-approved 7 Nov'),
+    'maker.cancel_power_n': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.evidence_window_ms': ('APPROVED', '50 ms for mar2024 (dataset_settings): same study, owner-approved 7 Nov'),
+    'maker.evidence_fill_fraction': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.cohort_hazard_theta': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.cohort_unknown_age_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.queue_empty_lot': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'maker.queue_empty_frac': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.flow_window_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.depth_baseline_alpha': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.vol_alpha': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.burst_window_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.lambda_update_interval_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_top_levels': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_flicker_window_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_match_window_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_flicker_min_volume': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_gap_stretch_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_gap_level_size': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_gap_scan_levels': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_feed_fault_window_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_thin_ratio': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_gap_min_ticks': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_gap_min_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_gap_within_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_gap_eval_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_median_every_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_median_eta': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_median_min_samples': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_survival_levels': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_survival_window_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_survival_min_samples': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_baseline_tau_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_baseline_every_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'venue_state.dq_spike_z': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'agent_flow.taker_rate_per_s': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'agent_flow.typical_size_usdt': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'agent_flow.buy_fraction': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'agent_flow.size_cv': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'ack_latency.fixed_ms': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'ack_latency.scale': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'ack_latency.max_ms': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
+    'ack_latency.seed': ('ASSUMED', 'the ack-latency draw seed (default 5)'),
+}
+PARAMETER_LABEL_VALUES = ("ASSUMED", "MEASURED", "APPROVED")
 
 
 def _get(doc: dict, dotted: str, default=None):
@@ -211,6 +340,38 @@ def load_profile(path: str | Path) -> dict:
         raise ProfileError(f"{p}: a profile is a mapping with a 'name'")
     doc["_path"] = str(p)
     doc["_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return doc
+
+
+def effective_settings_sha256(doc: dict) -> str:
+    """Owner 21 Nov (single-candidate item 4a): the hash of the settings a run actually used: the profile document AFTER every run override, canonical JSON, without the loader's own keys
+    (`_path`, `_sha256`, `_overrides`, `_case_label`). The profile FILE hash (`profile_sha256`) stays the hash of the file on disk; this one differs whenever an override changed anything."""
+    body = {k: v for k, v in doc.items() if not str(k).startswith("_")}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+
+
+def parse_override_value(raw: str):
+    """A `--set a.b=value` value: JSON for numbers, lists, mappings, true / false / null; anything else is a string (the rule run_day.py used since 16 Nov)."""
+    return json.loads(raw) if raw[:1] in "0123456789-[{" or raw in ("true", "false", "null") else raw
+
+
+def apply_overrides(doc: dict, overrides, case_label: str | None = None) -> dict:
+    """Owner 21 Nov (single-candidate item 4): the one place a run override (`a.b=value`, repeatable) edits a loaded profile document. The profile file is never edited. A run with any override
+    must carry a case label (a run with overrides can never pass for a plain run); the overrides and the label are kept on the document (`_overrides`, `_case_label`) and land in release_identity and
+    the run record together with the effective-settings hash. Returns the same document."""
+    overrides = list(overrides or ())
+    if overrides and not (isinstance(case_label, str) and case_label.strip()):
+        raise ProfileError(f"profile {doc.get('name')}: a run with overrides ({overrides}) needs a case label (--case LABEL)")
+    for item in overrides:
+        path, sep, raw_value = str(item).partition("=")
+        if not sep or not path:
+            raise ProfileError(f"an override is a.b=value, got {item!r}")
+        node = doc
+        for part in path.split(".")[:-1]:
+            node = node.setdefault(part, {})
+        node[path.split(".")[-1]] = parse_override_value(raw_value)
+    doc["_overrides"] = overrides
+    doc["_case_label"] = case_label.strip() if isinstance(case_label, str) and case_label.strip() else None
     return doc
 
 
@@ -536,7 +697,11 @@ def release_identity(cfg, doc: dict | None = None) -> dict:
             cutoff = (c.get("meta") or {}).get("generated_utc")      # the calibration post-dates the Jan-2022 replay data
         except Exception:  # pragma: no cover
             cutoff = "unreadable"
+    life = profile_lifecycle((doc or {}).get("name")) if doc else None
     return {"profile": (doc or {}).get("name"), "profile_status": profile_status((doc or {}).get("name")) if doc else None, "profile_sha256": (doc or {}).get("_sha256"), "profile_path": (doc or {}).get("_path"),
+            # owner 21 Nov (single-candidate items 2 and 4a): the lifecycle (an ARCHIVED profile's results say ARCHIVED_PROFILE), the effective-settings hash (overrides included), the overrides and the case label
+            "profile_lifecycle": life, **({"lifecycle_flag": "ARCHIVED_PROFILE"} if life == ARCHIVED else {}),
+            "effective_settings_sha256": effective_settings_sha256(doc) if doc else None, "overrides": list((doc or {}).get("_overrides") or []), "case_label": (doc or {}).get("_case_label"),
             "decision_status": (doc or {}).get("decision_status"),
             "code": code_hash(),
             "data": data_manifest_hash(cfg.data_root, cfg.pair, cfg.venues, cfg.start_date, cfg.end_date),

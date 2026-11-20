@@ -27,7 +27,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable
 
-from crypto_stat_arb.config import check_real_order_profile, config_from_raw, dislocation_from_profile, feed_health_config_report, feed_health_from_profile, hedge_dust_fields, raw_config_from_profile, session_limits_from_profile
+from crypto_stat_arb.config import check_real_order_profile, config_from_raw, profile_lifecycle, dislocation_from_profile, feed_health_config_report, feed_health_from_profile, hedge_dust_fields, raw_config_from_profile, session_limits_from_profile
 from crypto_stat_arb.derivatives import DerivativeTicker
 from crypto_stat_arb.metrics import regime_sample
 from crypto_stat_arb.ems.layer import hedge_policy_fields
@@ -139,6 +139,9 @@ class SessionReplay:
         if config.runtime != "session":
             raise ValueError("SessionReplay runs the session runtime only")
         self.config, self.profile = config, profile
+        if ((getattr(config, "release_identity", None) or {}).get("lifecycle_flag")) == "ARCHIVED_PROFILE":      # owner 21 Nov (single-candidate item 2): said on every ARCHIVED replay; recorded in release_identity
+            import sys
+            print(f"ARCHIVED_PROFILE: {profile.get('name')} is ARCHIVED (not the candidate); its results are never candidate evidence", file=sys.stderr)
         # Safety switches from the PROFILE (owner 13 Nov): with profile_safety the layer risk gate runs in the profile's own mode (execution.risk_reservation, mandatory: enforce) and the circuit breaker is the profile's
         # `breaker` block, instead of the replay's own defaults (count, no breaker). An explicit layer_risk_mode / breaker_config still wins. Off (the default) = every earlier replay is unchanged.
         self.safety_from_profile: dict = {"profile_safety": profile_safety}
@@ -1077,6 +1080,9 @@ def write_run_record(out_dir: Path, replay: "SessionReplay | None" = None, *, in
            "effective_seeds": None if replay is None else replay.config_notes.get("effective_seeds"),
            "python_hash_seed": os.environ.get("PYTHONHASHSEED", "not set (str hashes differ per process; no output may depend on set or dict-of-str order, see the contract)"),
            "python": platform.python_version(), **({"notes": notes} if notes else {}),
+           # owner 21 Nov (single-candidate items 2 and 4a): which profile, its lifecycle, the effective-settings hash and the overrides with their case label, so a run with overrides is told apart here too
+           "profile": None if replay is None else {k: (getattr(replay.config, "release_identity", None) or {}).get(k) for k in
+                                                   ("profile", "profile_lifecycle", "lifecycle_flag", "profile_sha256", "effective_settings_sha256", "overrides", "case_label")},
            # item 4 (owner 20 Nov): the resolved value of the RPI switch in EVERY run, on or off. Here, in the run record, because the record is outside every identity comparison and every pinned
            # hash (compare_sessions skips it; the fill-model settings hash lists the switch only when on, so earlier profiles' hashes are unchanged)
            "resolved_switches": {"maker.exclude_rpi_trades": None if replay is None or getattr(getattr(replay, "config", None), "maker", None) is None
@@ -1087,6 +1093,13 @@ def write_run_record(out_dir: Path, replay: "SessionReplay | None" = None, *, in
 
 # What the identity comparison leaves out of session_manifest.json: `run` (wall time, labels of the run wrapper) and `manifest.release_identity` (git state, code hash, absolute paths). Everything else is compared.
 COMPARE_MANIFEST_EXCLUDED = (("run",), ("manifest", "release_identity"))
+
+
+def _effective_hash(path: Path) -> str | None:
+    try:
+        return ((json.loads(path.read_text()).get("manifest") or {}).get("release_identity") or {}).get("effective_settings_sha256")
+    except (OSError, ValueError):
+        return None
 
 
 def _first_json_difference(a, b, path: str = "") -> dict | None:
@@ -1155,6 +1168,11 @@ def compare_sessions(dir_a, dir_b, *, skip: Iterable[str] = (RUN_RECORD,), manif
             files[name] = {"status": "EQUAL_EXCEPT_EXCLUDED", "excluded": excluded} if d is None else {"status": "DIFFERENT", "first_difference": d, **({"excluded": excluded} if excluded else {})}
         else:
             files[name] = {"status": "DIFFERENT", "offset": next((i for i, (x, y) in enumerate(zip(ba, bb)) if x != y), min(len(ba), len(bb)))}
+    # Owner 21 Nov (single-candidate item 4a): release_identity is left out of the manifest comparison (git state, paths), but the effective-settings hash is compared on its own, so a run with
+    # overrides never equals a plain run. Compared only when BOTH manifests carry it (every run before 21 Nov has none, so the frozen identity comparisons are unchanged).
+    ea, eb = (_effective_hash(d / "session_manifest.json") for d in (a, b))
+    if ea is not None and eb is not None and ea != eb:
+        files["session_manifest.json#effective_settings_sha256"] = {"status": "DIFFERENT", "a": ea, "b": eb}
     different = [n for n, f in files.items() if f["status"] not in ("EQUAL", "EQUAL_EXCEPT_EXCLUDED")]
     return {"a": str(a), "b": str(b), "equal": not different, "files_compared": len(files), "different": different, "skipped": sorted(skip), "files": files}
 
@@ -1206,6 +1224,33 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
         (out / "session_participation_samples.jsonl").write_text("".join(json.dumps({"ts": r[0], "price": r[1], "qty": r[2], "volume_in_window": r[3]}) + "\n" for r in replay.strategy.participation_samples))
     audit = participation_audit(sess.ledger_fill_rows() if hasattr(sess, "ledger_fill_rows") else [e for e in led if e["event_type"] == "FILL"], dict(traded or {}))
     (out / "session_participation_audit.json").write_text(json.dumps({"label": "EXPLORATORY: own passive fills vs the public volume printed at the same level over the day", **audit}, indent=1))
+    if getattr(replay.config, "session_economics", False):
+        write_economics(replay, out)
+
+
+ECONOMICS_FILES = ("economic_events.jsonl", "economic_reconciliation.json", "funding_report.json", "borrow_report.json", "transfers_report.json", "economics_gate.json")
+
+
+def write_economics(replay: "SessionReplay", out_dir: Path) -> dict:
+    """Single-candidate order, PART 2 item 5 (owner 21 Nov): the core economics of a session replay, by the core's own writer (crypto_stat_arb.runner.write_economic_artifacts, the one the core runner and the
+    paper session call) and the core's economics gate (crypto_stat_arb.economics_gate). Closing marks: the mid of every session book with both sides at the end, the core runner's own rule; the account state
+    is the OMS's in memory (no account_state.json is written). The gate's verdict goes to economics_gate.json; a failed gate is reported there and printed, it does not stop the run (the replay's
+    data-quality waiver is the run's own label). Called by write_evidence when the profile sets session_economics. Never names a file session_* (the frozen identity check compares those by name)."""
+    import sys
+    from crypto_stat_arb.economics_gate import economics_gate
+    from crypto_stat_arb.runner import write_economic_artifacts
+    out = Path(out_dir)
+    replay_interlock(out_dir=out)
+    sess = replay.session
+    marks = {key: (book.best_bid + book.best_ask) / Decimal("2") for key, book in sess.books.items() if book.bids and book.asks}
+    account = sess.oms.recalculate_account_state(mark_prices=marks, initial_capital_by_venue=sess.cfg.initial_capital_by_venue)
+    summary = write_economic_artifacts(sess, marks, account, out)
+    gate = economics_gate(out)
+    gate["run_dir"] = "."                # the directory that holds this file: a path would differ run to run and break the repeat comparison (found 21 Nov, A repeat)
+    gate["label"] = "core economics gate over this replay's economic_reconciliation.json and funding_report.json (crypto_stat_arb.economics_gate); EXPLORATORY like every replay result"
+    (out / "economics_gate.json").write_text(json.dumps(gate, indent=1, sort_keys=True, default=str))
+    print(f"session economics: reconciliation {summary['status']}, gate failures {len(gate['failures'])}", file=sys.stderr)
+    return {"economics": summary, "gate": gate}
 
 
 def write_stage_trace(replay: "SessionReplay", result: dict, path: Path) -> int:
@@ -1443,7 +1488,11 @@ def live_paper_setup(profile_name: str) -> dict:
     from crypto_stat_arb.config import incident_capture_from_profile
     return {"session_kwargs": session_kwargs, "queue_simulation": asdict(cfg.maker), "strategy_builder": build,
             "real_order_problems": check_real_order_profile(profile),           # (c): empty when the profile meets every real-order requirement (v1_10 and later); a real-order session refuses otherwise
-            "incident_capture": incident_capture_from_profile(profile)}      # W2b: None for every profile without the block (nothing is built)
+            "incident_capture": incident_capture_from_profile(profile),      # W2b: None for every profile without the block (nothing is built)
+            # owner 21 Nov (single-candidate item 3): paper without sends may run any profile; its summary says which lifecycle, and only the CANDIDATE's paper output is candidate evidence.
+            # Paper WITH sends is refused for a non-CANDIDATE profile by the core session itself (TradingSession, VENUE_TESTNET).
+            "profile_lifecycle": {"profile": profile.get("name"), "lifecycle": profile_lifecycle(profile.get("name")), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",
+                                  "effective_settings_sha256": cfg.release_identity.get("effective_settings_sha256")}}
 
 
 def _open_jsonl(path: Path):

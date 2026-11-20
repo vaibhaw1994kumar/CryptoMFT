@@ -168,6 +168,7 @@ Capacity limits followed the rung: the parent (net ceiling), gross per venue at 
 
 
 **Result: all six rungs PASS.**
+- Wording added 21 Nov (design session handoff, owner instruction): all six rungs replay the same day (29 Oct 2026); they are not six independent days. The one retry seen in each of the 5k to 50k rungs is an IOC that found nothing inside its cap (ioc_expired_unfilled) followed by one full fill; it is the same market moment in the 20k, 30k and 50k rungs and a nearby one in the 5k and 10k rungs. No rung exercised a partial hedge remainder, and none had a hedge child reported FILLED short of the chain's exposure. Largest retries spent: 1 of a limit of 2. No chain entered UNWINDING and no plan sent an unwind order (independent count from each rung's ledger event counts and fills: addendum B of out/integration/w12_phase3/REPORT_FOR_OWNER_DECISIONS_21NOV.md).
 - No kill switch, no residual breach, no unwind, no dust bound.
 - Every plan is hedged within dust.
 - All closing reservations were released, and nothing went beyond flat.

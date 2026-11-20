@@ -122,8 +122,12 @@ class RealOrdersStartOnlyFromAProfile(unittest.TestCase):
         self.assertIn("profile", str(e.exception))
         raw, _ = core.raw_config_from_profile(profile(), **ARGS)
         cfg, _ = core.config_from_raw(raw)
+        with self.assertRaisesRegex(ValueError, "ARCHIVED.*CANDIDATE"):          # owner 21 Nov (single-candidate item 3): a profile config that is not the CANDIDATE is refused too
+            TradingSession(cfg, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters={v: TestnetVenueAdapter(v, lambda request, secret: []) for v in cfg.venues})
+        raw, _ = core.raw_config_from_profile(profile("perp_perp_maker_taker_v1_18"), **ARGS)
+        cfg, _ = core.config_from_raw(raw)
         session = TradingSession(cfg, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters={v: TestnetVenueAdapter(v, lambda request, secret: []) for v in cfg.venues})
-        self.assertEqual(session.cfg.origin, "profile:perp_perp_maker_taker_v1_6")
+        self.assertEqual(session.cfg.origin, "profile:perp_perp_maker_taker_v1_18")
 
     def test_an_unsafe_profile_never_reaches_a_session_so_real_orders_cannot_start_from_it(self):
         with self.assertRaises(core.UnsafeConfigError):

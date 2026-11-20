@@ -234,6 +234,7 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
     """Phase D, D7d (owner 9 Nov): `live-paper` builds the profile's own strategy (ArbSessionStrategy over the v1_5 signal) with the profile's simulator and session rules, not the default spread strategy."""
 
     PROFILE = "perp_perp_maker_taker_v1_5"
+    CANDIDATE = "perp_perp_maker_taker_v1_18"
 
     def build(self, tmp: Path):
         from new_backtest.profiles import apply_profile, load_profile
@@ -409,19 +410,19 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
         from new_backtest.session_replay import live_paper_setup
         from test_oms_amend import AmendVenue
         (tmp / "base").mkdir(parents=True)
-        base, _ = self.build(tmp / "base")
-        self.close(base)
-        cfg_file = tmp / "base" / "cfg.json"
+        cfg_file = self.build_config(tmp / "base", self.CANDIDATE)          # owner 21 Nov (single-candidate item 3): a session that sends orders starts only from the CANDIDATE
         cfg, _ = load_config(cfg_file)
 
         class FakeVenue(AmendVenue):                      # rests orders and answers as a venue would; reports the profile's own fee rates so the start-up fee check passes
             def account_fee_rates(self, instrument_id):
                 rate = lambda liq: cfg.instruments.fee_schedule.raw_rate_bps(self.venue, instrument_id, liq, None) / 10_000
                 return rate(Liquidity.MAKER), rate(Liquidity.TAKER)
-        setup = live_paper_setup(self.PROFILE)
+        setup = live_paper_setup(kw.pop("profile", self.CANDIDATE))
         adapters = {v: FakeVenue(v) for v in cfg.venues}
         paper = LivePaperSession(cfg_file, tmp / "real", "real-order", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
-                                 execution_mode=ExecutionMode.VENUE_TESTNET, adapters=adapters, session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600,
+                                 # the candidate's account start-up checks (A3 clock source, A6 tiers, A8 account) need a venue that answers them; they have their own tests, this one is about the views
+                                 execution_mode=ExecutionMode.VENUE_TESTNET, adapters=adapters, session_kwargs={k: v for k, v in setup["session_kwargs"].items() if k != "session_limits"},
+                                 strategy_builder=setup["strategy_builder"], tick_seconds=3600,
                                  **{"real_order_problems": setup["real_order_problems"], **kw})
         return paper, adapters, setup
 
@@ -442,7 +443,7 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not enabled"):
                 self.real_order_session(Path(tmp) / "a")
             with self.assertRaisesRegex(ValueError, "real-order requirements"):
-                self.real_order_session(Path(tmp) / "b", real_order_strategy=True)
+                self.real_order_session(Path(tmp) / "b", real_order_strategy=True, real_order_problems=["oms.account_fee_check=None"])
         import argparse
         import asyncio as _asyncio
         from crypto_stat_arb.cli import _run_live_paper

@@ -1,0 +1,158 @@
+"""Single-candidate order, PART 2 (owner 21 Nov): the profile lifecycle registry (item 2), the CANDIDATE-only rule for every session that sends orders (item 3), the run overrides with their
+case label and the effective-settings hash (item 4), the session replay's economics switch (item 5) and guard test A (item 5: every on/off and mode field registered, every numeric parameter labelled)."""
+from __future__ import annotations
+
+import dataclasses
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from crypto_stat_arb import config as core  # noqa: E402
+from new_backtest import profiles as P  # noqa: E402
+from new_backtest import session_replay as sr  # noqa: E402
+
+CANDIDATE = "perp_perp_maker_taker_v1_18"
+RUN = dict(dataset="mar2024", data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="")
+NESTED_BLOCKS = ("arb", "maker", "venue_state", "agent_flow", "ack_latency")
+
+
+class LifecycleRegistry(unittest.TestCase):
+    def test_every_profile_file_is_in_the_registry_and_nothing_else_is(self):
+        """Item 3: no new numbered or case profile files. A new file fails here until the owner gives it a lifecycle."""
+        names = {p.stem for p in P.PROFILES_DIR.glob("*.yaml")}
+        self.assertEqual(names, set(core.PROFILE_LIFECYCLE))
+
+    def test_one_candidate_the_frozen_baselines_are_the_freeze_files_and_reference_control_keep_their_meaning(self):
+        life = core.PROFILE_LIFECYCLE
+        self.assertEqual([n for n, v in life.items() if v == core.CANDIDATE], [CANDIDATE])
+        frozen = {p.name[: -len(".freeze.json")] for p in P.PROFILES_DIR.glob("*.freeze.json")}
+        self.assertEqual({n for n, v in life.items() if v == core.FROZEN_BASELINE}, frozen)
+        self.assertEqual({n for n, v in life.items() if v == core.OUT_OF_SCOPE}, {"legacy_v0", "spot_perp_basis_v1", "spot_spot_maker_taker_v1"})
+        self.assertEqual(P.CONTROL_PROFILES, frozenset({"perp_perp_maker_taker_v1_1"}))                      # v1_1 stays the CONTROL
+        self.assertEqual(P.profile_status("perp_perp_maker_taker_v1_1"), "CONTROL")
+        self.assertEqual(life["perp_perp_maker_taker_v1_1"], core.ARCHIVED)                                 # its lifecycle is a separate field
+        self.assertEqual(life["perp_perp_maker_taker_v1_18_case_exit_triggers"], core.ARCHIVED)
+
+    def test_an_archived_profile_says_archived_profile_and_the_candidate_does_not(self):
+        archived = P.apply_profile(P.load_profile("perp_perp_maker_taker_v1_17"), **RUN).release_identity
+        self.assertEqual((archived["profile_lifecycle"], archived["lifecycle_flag"]), ("ARCHIVED", "ARCHIVED_PROFILE"))
+        cand = P.apply_profile(P.load_profile(CANDIDATE), **RUN).release_identity
+        self.assertEqual(cand["profile_lifecycle"], "CANDIDATE")
+        self.assertNotIn("lifecycle_flag", cand)
+
+
+class OnlyTheCandidateSendsOrders(unittest.TestCase):
+    ARGS = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.001, "binance": 0.001}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0)
+
+    def _cfg(self, name):
+        raw, _ = core.raw_config_from_profile(P.load_profile(name), **self.ARGS)
+        return core.config_from_raw(raw)[0]
+
+    def test_venue_testnet_refuses_every_profile_but_the_candidate(self):
+        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.session import ExecutionMode, TradingSession
+        for name in ("perp_perp_maker_taker_v1_17", "perp_perp_maker_taker_v1_9", "perp_perp_maker_taker_v1_18_case_exit_triggers"):
+            cfg = self._cfg(name)
+            with self.assertRaisesRegex(ValueError, "CANDIDATE", msg=name):
+                TradingSession(cfg, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters={v: TestnetVenueAdapter(v, lambda request, secret: []) for v in cfg.venues})
+        cfg = self._cfg(CANDIDATE)
+        TradingSession(cfg, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters={v: TestnetVenueAdapter(v, lambda request, secret: []) for v in cfg.venues})
+
+    def test_paper_without_sends_runs_any_profile_and_its_setup_says_which_lifecycle(self):
+        from crypto_stat_arb.session import ExecutionMode, TradingSession
+        cfg = self._cfg("perp_perp_maker_taker_v1_17")
+        TradingSession(cfg, execution_mode=ExecutionMode.INTERNAL_PAPER, live_data=True)          # no refusal: nothing is sent
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_17")
+        self.assertEqual({k: setup["profile_lifecycle"][k] for k in ("lifecycle", "candidate_evidence")}, {"lifecycle": "ARCHIVED", "candidate_evidence": False})
+        self.assertTrue(sr.live_paper_setup(CANDIDATE)["profile_lifecycle"]["candidate_evidence"])
+
+
+class OverridesAndTheEffectiveHash(unittest.TestCase):
+    def test_an_override_needs_a_case_label(self):
+        with self.assertRaisesRegex(P.ProfileError, "case label"):
+            P.apply_overrides(P.load_profile(CANDIDATE), ["arb.close_pairs=off"])
+
+    def test_the_file_hash_stays_the_effective_hash_moves_and_both_are_recorded(self):
+        plain = P.apply_profile(P.apply_overrides(P.load_profile(CANDIDATE), []), **RUN).release_identity
+        case = P.apply_profile(P.apply_overrides(P.load_profile(CANDIDATE), ["arb.close_unfilled_after_s=0.0", "decision_status.case2i_passed=false"], "item test"), **RUN).release_identity
+        self.assertEqual(plain["profile_sha256"], case["profile_sha256"])                         # the FILE hash is the file on disk
+        self.assertNotEqual(plain["effective_settings_sha256"], case["effective_settings_sha256"])
+        self.assertEqual((case["overrides"], case["case_label"]), (["arb.close_unfilled_after_s=0.0", "decision_status.case2i_passed=false"], "item test"))
+        self.assertEqual((plain["overrides"], plain["case_label"]), ([], None))
+        self.assertEqual(plain["effective_settings_sha256"], P.effective_settings_sha256(P.load_profile(CANDIDATE)))        # stable across loads
+
+    def test_compare_sessions_tells_an_override_run_from_a_plain_run_and_skips_runs_without_the_hash(self):
+        def manifest(d: Path, h):
+            d.mkdir()
+            (d / "session_manifest.json").write_text(json.dumps({"manifest": {"release_identity": {} if h is None else {"effective_settings_sha256": h}}, "run": {}}))
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            manifest(t / "a", "1" * 64); manifest(t / "b", "2" * 64); manifest(t / "c", None); manifest(t / "d", "1" * 64)
+            self.assertFalse(sr.compare_sessions(t / "a", t / "b")["equal"])
+            self.assertTrue(sr.compare_sessions(t / "a", t / "c")["equal"])                     # a run from before 21 Nov carries no hash: not compared
+            self.assertTrue(sr.compare_sessions(t / "a", t / "d")["equal"])
+
+    def test_the_command_refuses_a_profile_whose_runtime_is_another_engine(self):
+        cfg = P.apply_profile(P.load_profile("perp_perp_maker_taker_v1_4"), **RUN)                # runtime: backtester
+        with self.assertRaisesRegex(P.ProfileError, "this command runs the 'session' engine"):
+            P.require_runtime(cfg, "perp_perp_maker_taker_v1_4", engine="session")
+        P.require_runtime(cfg, "perp_perp_maker_taker_v1_4")                                     # every existing caller: unchanged
+        P.require_runtime(P.apply_profile(P.load_profile(CANDIDATE), **RUN), CANDIDATE, engine="session")
+
+
+class GuardA(unittest.TestCase):
+    """Item 5, guard test A: every field of the profile's nested blocks is a registered switch (an on/off or mode field) or a numeric parameter with a label (ASSUMED, MEASURED or APPROVED)."""
+
+    def test_every_field_is_registered_or_labelled_for_the_candidate(self):
+        cfg = P.apply_profile(P.load_profile(CANDIDATE), **RUN)
+        registered = {s.key for s in P.SWITCHES}
+        missing = [f"{b}.{f.name}" for b in NESTED_BLOCKS for f in dataclasses.fields(getattr(cfg, b))
+                   if f"{b}.{f.name}" not in registered and f"{b}.{f.name}" not in P.PARAMETER_LABELS]
+        self.assertEqual(missing, [], "register the switch in profiles.SWITCHES or label the parameter in profiles.PARAMETER_LABELS")
+        self.assertEqual(set(P.PARAMETER_LABELS) & registered, set())                            # a key is one or the other
+        bad = {k: v[0] for k, v in P.PARAMETER_LABELS.items() if v[0] not in P.PARAMETER_LABEL_VALUES or not v[1]}
+        self.assertEqual(bad, {})
+
+    def test_the_named_fields_are_registered_and_the_do_not_quote_note_matches_the_files(self):
+        keys = {s.key: s for s in P.SWITCHES}
+        for k in ("maker.postonly_amend_cross", "arb.block_on_toxic", "maker.exclude_rpi_trades", "maker.captured_depth_action", "agent_flow.enabled", "maker.queue_model", "venue_state.depth_quality"):
+            self.assertIn(k, keys)
+        self.assertFalse(any("do_not_quote" in P.load_profile(p) for p in P.PROFILES_DIR.glob("*.yaml")))
+        self.assertIn("absent in EVERY profile file", keys["do_not_quote"].note)
+
+
+class SessionEconomicsSwitch(unittest.TestCase):
+    def _run(self, out: Path, economics: bool):
+        from test_session_replay import RecordedReplayAndDecomposedMarkouts as R, RunRecordInterlockAndCompare as W
+        cap = out.parent / "capture"
+        if not cap.exists():
+            W._record(cap)
+        replay = R()._replay()
+        replay.config.session_economics = economics
+        result = replay.run_recorded(sr.iter_recorded_events(cap))
+        sr.write_result(result, out)
+        sr.write_evidence(replay, result, out)
+        return {p.name for p in out.iterdir()}
+
+    def test_off_writes_nothing_new_and_on_writes_the_core_economics_and_the_gate(self):
+        self.assertFalse(P.apply_profile(P.load_profile("perp_perp_maker_taker_v1_17"), **RUN).session_economics)
+        with tempfile.TemporaryDirectory() as tmp:
+            off = self._run(Path(tmp) / "off", False)
+            on = self._run(Path(tmp) / "on", True)
+            self.assertEqual(off & set(sr.ECONOMICS_FILES), set())
+            self.assertEqual(on - off, set(sr.ECONOMICS_FILES))                                   # additive: nothing renamed or removed
+            self.assertFalse(any(n.startswith("session_") for n in sr.ECONOMICS_FILES))
+            rec = json.loads((Path(tmp) / "on" / "economic_reconciliation.json").read_text())
+            gate = json.loads((Path(tmp) / "on" / "economics_gate.json").read_text())
+            self.assertTrue(rec["status"])                                                         # the core reconciliation status (e.g. RECONCILED, INCOMPLETE, FAIL)
+            self.assertEqual(gate["reconciliation"], rec["status"])
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, *sr.ECONOMICS_FILES))
+            self.assertTrue(cmp["equal"], cmp["different"])                                     # the switch changes no other output
+
+
+if __name__ == "__main__":
+    unittest.main()

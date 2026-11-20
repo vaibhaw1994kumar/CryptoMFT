@@ -158,6 +158,10 @@ class ArbBacktestConfig:
     # W2a (owner 17 Nov, hygiene): the session replay's per-evaluation reject trace (session_reject_trace.jsonl), a profile key now instead of an attribute a run wrapper set on the config. False (the
     # default, every profile): nothing is recorded. Read by SessionReplay only; this backtester's own loop does not use it.
     trace_rejects: bool = False
+    # Single-candidate order, PART 2 item 5 (owner 21 Nov): the session replay also writes the core economics files (crypto_stat_arb.runner.write_economic_artifacts: economic_events.jsonl,
+    # economic_reconciliation.json, funding_report.json, borrow_report.json, transfers_report.json) and the economics gate's verdict (economics_gate.json). False (the default, every profile but the
+    # candidate): nothing is written, every output byte-identical. Read by SessionReplay's evidence writer only; this backtester's own loop has its own core-ledger close.
+    session_economics: bool = False
     max_trade_log: int = 200_000     # cap in-memory fill log on long runs
     # The data-quality preflight blocks the run when a venue's data is CRITICAL
     # (QualityGate REJECTED). A written justification here runs it anyway; the
