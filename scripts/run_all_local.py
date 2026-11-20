@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def run(name: str, args: list[str], *, json_result: bool = False) -> dict | None:
     print(f"\n=== {name} ===", flush=True)
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src")
+    env["PYTHONPATH"] = str(ROOT.parent)  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
     completed = subprocess.run(
         args,
         cwd=ROOT,
@@ -44,7 +44,7 @@ def run(name: str, args: list[str], *, json_result: bool = False) -> dict | None
 
 def test_count() -> int:
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src")
+    env["PYTHONPATH"] = str(ROOT.parent)  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
     completed = subprocess.run(
         [sys.executable, "-c",
          "import unittest; print(unittest.defaultTestLoader.discover('tests').countTestCases())"],

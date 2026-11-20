@@ -18,7 +18,7 @@ REJECTED = ROOT / "data/evidence/quality_gate/controlled_gap/canonical_events.js
 
 
 def cli(*args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    env = {**os.environ, "PYTHONPATH": str(ROOT.parent)}      # the live core (owner 21 Nov, 1c): the directory that holds this package and its siblings; src/ is the stale snapshot
     return subprocess.run([sys.executable, "-m", "crypto_stat_arb.cli", *args],
                           cwd=ROOT, env=env, capture_output=True, text=True, check=False)
 

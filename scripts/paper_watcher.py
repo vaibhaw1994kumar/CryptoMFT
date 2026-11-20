@@ -63,7 +63,7 @@ class Watcher:
         self._recent: dict[str, float] = {}
         self.alert_counts = {"ERROR": 0, "WARN": 0}
         self.env = os.environ.copy()
-        self.env["PYTHONPATH"] = str(ROOT / "src")
+        self.env["PYTHONPATH"] = str(ROOT.parent)  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
         self.env["PYTHONUNBUFFERED"] = "1"
         if args.ssl_cert_file:
             self.env["SSL_CERT_FILE"] = str(Path(args.ssl_cert_file).resolve())

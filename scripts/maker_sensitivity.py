@@ -29,7 +29,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT.parent))  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
 
 from crypto_stat_arb.config import load_config  # noqa: E402
 from crypto_stat_arb.maker_sim import (  # noqa: E402

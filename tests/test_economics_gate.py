@@ -91,7 +91,7 @@ class EconomicsGateTests(unittest.TestCase):
         self.assertEqual(economics_gate(self.tampered(short))["decision"], "FAIL")
 
     def test_cli_exits_non_zero_on_fail(self):
-        env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+        env = {**os.environ, "PYTHONPATH": str(ROOT.parent)}      # the live core (owner 21 Nov, 1c): the directory that holds this package and its siblings; src/ is the stale snapshot
         ok = subprocess.run([sys.executable, "-m", "crypto_stat_arb.cli", "economics-gate",
                              "--run-dir", str(self.run_dir)], env=env, capture_output=True, text=True)
         self.assertEqual(ok.returncode, 0, ok.stderr)

@@ -435,10 +435,10 @@ python3.12 -m pip install pybind11
 cmake -S src/crypto_stat_arb/sim_engine -B build/sim_engine -Dpybind11_DIR="$(python3.12 -m pybind11 --cmakedir)"
 cmake --build build/sim_engine
 # tests and acceptance
-PYTHONPATH=src python3.12 -m pytest tests --ignore=tests/platform_kit -q
-PYTHONPATH=src python3.12 scripts/run_all_local.py
+PYTHONPATH=.. python3.12 -m pytest tests --ignore=tests/platform_kit -q
+PYTHONPATH=.. python3.12 scripts/run_all_local.py
 # maker replay of a recorded cycle and the sensitivity sweep
-PYTHONPATH=src python3.12 -m crypto_stat_arb.cli simulate-maker --config config/paper_watch.json \\
+PYTHONPATH=.. python3.12 -m crypto_stat_arb.cli simulate-maker --config config/paper_watch.json \\
     --session-dir runs/paper_watch/live/cycle-0006-20260914T142731Z --output runs/maker.json
 python3.12 scripts/maker_sensitivity.py --top 6 --workers 6
 # restore raw.jsonl from wire.jsonl (keeps only checksum-verified files) and rebuild the evidence + this report

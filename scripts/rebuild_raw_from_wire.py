@@ -25,7 +25,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT.parent))  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
 
 from crypto_stat_arb.raw_capture import RawCaptureWriter  # noqa: E402
 

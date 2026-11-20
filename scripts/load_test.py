@@ -5,7 +5,7 @@ fast as the process can take them: raw capture, parse, normalise, validate, book
 apply, timing monitor, gate and recording, exactly as live. Reports throughput,
 per-frame processing time and (with --memory) traced memory after each pass.
 
-    PYTHONPATH=src python scripts/load_test.py --capture data/live/<session> \\
+    PYTHONPATH=.. python scripts/load_test.py --capture data/live/<session> \\
         --config config/perp_research.json --venue BYBIT --passes 6 [--durable] [--memory]
 
 Each pass replays the whole capture once with its timestamps shifted forward, so a
@@ -23,7 +23,7 @@ import tempfile
 import time
 import tracemalloc
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
 
 from crypto_stat_arb.live_feed import LiveFeedSettings, LiveOrderBookService  # noqa: E402
 

@@ -702,6 +702,36 @@ def check_real_order_profile(doc: dict) -> list[str]:
     """What a profile intended for real orders is missing (empty when it meets every REAL_ORDER_REQUIRED row)."""
     return [f"{r.key}={_profile_get(doc, r.key, None)!r} is not allowed with real orders (needs {r.required}): {r.note}"
             for r in REAL_ORDER_REQUIRED if _profile_get(doc, r.key, None) not in r.required]
+
+
+# Single-candidate order, PART 2 item 2 (owner 21 Nov): the LIFECYCLE of every profile file, a field of its own. It does not replace the backtester's REFERENCE / CONTROL statuses
+# (the backtester profile module's REFERENCE_PROFILES and CONTROL_PROFILES: the accounting route), which keep their meaning and members; v1_1 stays the CONTROL.
+#   CANDIDATE        the one production candidate: the only profile a session that sends orders (paper with sends, testnet; mainnet has no path) may start from
+#   FROZEN_BASELINE  the two profiles with a freeze file (profiles/*.freeze.json)
+#   ARCHIVED         every other arb profile: replays still run and say ARCHIVED_PROFILE; never cited as candidate evidence
+#   OUT_OF_SCOPE     legacy_v0 and the two spot profiles
+# No new numbered or case profile files (owner 21 Nov, item 3): a file that is not listed here fails the registry test.
+CANDIDATE, FROZEN_BASELINE, ARCHIVED, OUT_OF_SCOPE = "CANDIDATE", "FROZEN_BASELINE", "ARCHIVED", "OUT_OF_SCOPE"
+PROFILE_LIFECYCLE: dict[str, str] = {
+    "perp_perp_maker_taker_v1_18": CANDIDATE,
+    "perp_perp_maker_taker_v1_2": FROZEN_BASELINE, "perp_perp_maker_taker_v1_9": FROZEN_BASELINE,
+    **{f"perp_perp_maker_taker_v1{s}": ARCHIVED for s in ("", "_1", "_3", "_4", "_5", "_6", "_7", "_8", "_9s", "_10", "_11", "_12", "_13", "_14", "_15", "_16", "_17", "_18_case_exit_triggers")},
+    "legacy_v0": OUT_OF_SCOPE, "spot_perp_basis_v1": OUT_OF_SCOPE, "spot_spot_maker_taker_v1": OUT_OF_SCOPE,
+}
+
+
+def profile_lifecycle(name: str | None) -> str:
+    """The lifecycle of a profile name: CANDIDATE | FROZEN_BASELINE | ARCHIVED | OUT_OF_SCOPE, or UNREGISTERED for a name not in PROFILE_LIFECYCLE (a test config, a plain config file)."""
+    return PROFILE_LIFECYCLE.get(str(name), "UNREGISTERED") if name is not None else "UNREGISTERED"
+
+
+def order_sending_lifecycle_problem(name: str | None) -> str | None:
+    """Owner 21 Nov (item 3): why a session that SENDS orders (paper with sends, testnet; mainnet has no path today) must not start from this profile, or None for the CANDIDATE."""
+    life = profile_lifecycle(name)
+    if life == CANDIDATE:
+        return None
+    return (f"profile {name} is {life}: a session that sends orders starts only from the CANDIDATE profile "
+            f"({sorted(k for k, v in PROFILE_LIFECYCLE.items() if v == CANDIDATE)}); paper without sends may run any profile and says so in its summary")
 # Latency presets that cannot exist in production (nobody is co-located with both venues): refused unless the run is labelled a sensitivity run.
 SENSITIVITY_ONLY_LATENCY = ("colocated_both",)
 

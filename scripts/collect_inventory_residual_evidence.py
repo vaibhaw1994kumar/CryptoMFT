@@ -31,7 +31,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
+sys.path[:0] = [str(ROOT.parent), str(ROOT / "tests")]  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
 
 CYCLES = ("0006-20260914T142731Z", "0007-20260914T145802Z", "0008-20260914T152833Z",
           "0009-20260914T155903Z", "0010-20260914T162934Z")
@@ -72,7 +72,7 @@ def ledger_stats(path: Path) -> dict:
 
 def tests(out: Path) -> dict:
     out.mkdir(parents=True, exist_ok=True)
-    env = {"PYTHONPATH": f"{ROOT / 'src'}:{ROOT / 'tests'}", "PATH": "/usr/bin:/bin"}
+    env = {"PYTHONPATH": f"{ROOT.parent}:{ROOT / 'tests'}", "PATH": "/usr/bin:/bin"}
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "tests/test_residual_exposure.py",
          "tests/test_spot_inventory.py", "-v", "-p", "no:cacheprovider", "-p", "no:logging",
@@ -83,7 +83,7 @@ def tests(out: Path) -> dict:
     suite = subprocess.run(
         [sys.executable, "-m", "pytest", "tests", "--ignore=tests/platform_kit", "-q",
          "-p", "no:cacheprovider", "-p", "no:logging"],
-        cwd=ROOT, capture_output=True, text=True, env={**env, "PYTHONPATH": str(ROOT / "src")},
+        cwd=ROOT, capture_output=True, text=True, env={**env, "PYTHONPATH": str(ROOT.parent)},
     )
     (out / "pytest_full_suite.log").write_text(suite.stdout[-4000:] + suite.stderr[-2000:])
     import xml.etree.ElementTree as ET

@@ -28,7 +28,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
+sys.path[:0] = [str(ROOT.parent), str(ROOT / "tests")]  # owner 21 Nov (1c): the live core, not the stale src/ snapshot
 
 from crypto_stat_arb.config import load_config  # noqa: E402
 from crypto_stat_arb.maker_engine import load_cpp_module  # noqa: E402
@@ -378,7 +378,7 @@ def cli_simulate_maker(out: Path) -> dict:
     command = [sys.executable, "-m", "crypto_stat_arb.cli", "simulate-maker", "--config", str(CONFIG),
                "--session-dir", str(CYCLE1), "--output", str(out / "cli_maker.json")]
     run = subprocess.run(command, capture_output=True, text=True, cwd=ROOT,
-                         env={"PYTHONPATH": str(ROOT / "src"), "PATH": "/usr/bin:/bin"})
+                         env={"PYTHONPATH": str(ROOT.parent), "PATH": "/usr/bin:/bin"})
     (out / "stdout.json").write_text(run.stdout)
     report = json.loads(run.stdout)
     result = {"command": " ".join(command[1:]), "exit_code": run.returncode, "engine": report["engine"],

@@ -133,7 +133,7 @@ class TardisCompareTests(unittest.TestCase):
     def test_cli_writes_the_report(self):
         session, path = write(self.tmp.name, [e for e, _ in self.stream], [r for _, rows in self.stream for r in rows])
         out = Path(self.tmp.name) / "report.json"
-        env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+        env = {**os.environ, "PYTHONPATH": str(ROOT.parent)}      # the live core (owner 21 Nov, 1c): the directory that holds this package and its siblings; src/ is the stale snapshot
         done = subprocess.run([sys.executable, "-m", "crypto_stat_arb.cli", "compare-tardis", "--capture", str(session),
                                "--venue", "BYBIT", "--tardis", str(path), "--symbol", "BTCUSDT", "--output", str(out)],
                               cwd=ROOT, env=env, capture_output=True, text=True, check=False)

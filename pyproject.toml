@@ -82,11 +82,24 @@ build-backend = "scikit_build_core.build"
 [tool.scikit-build]
 minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
-wheel.packages = [
-    "src/hft_platform_kit",
-    "src/trading_platform_poc",
-    "src/crypto_stat_arb",
-    "src/new_backtest",
+# Owner 21 Nov (1c): the wheel ships the LIVE packages, not the stale src/ snapshot. This repository's root IS the crypto_stat_arb package; the other three live beside it in
+# the platform checkout (crypto_MFT_arb_platform/src/), outside this repository, so a wheel built from here needs that checkout. An sdist cannot carry paths outside the
+# repository: where the packaging belongs (here or in the outer repo) is an open owner decision. Table form: wheel name = source path (scikit-build-core >= 0.10).
+wheel.packages = { crypto_stat_arb = ".", hft_platform_kit = "../hft_platform_kit", trading_platform_poc = "../trading_platform_poc", new_backtest = "../new_backtest" }
+wheel.exclude = [
+    "crypto_stat_arb/src/**",
+    "crypto_stat_arb/crypto_MFT_arb_platform/**",
+    "crypto_stat_arb/advanced_backtest/**",
+    "crypto_stat_arb/altcoin_mm_v1/**",
+    "crypto_stat_arb/tests/**",
+    "crypto_stat_arb/scripts/**",
+    "crypto_stat_arb/data/**",
+    "crypto_stat_arb/reports/**",
+    "crypto_stat_arb/runs/**",
+    "crypto_stat_arb/docs/**",
+    "crypto_stat_arb/examples/**",
+    "crypto_stat_arb/cpp/**",
+    "crypto_stat_arb/*.md",
 ]
 sdist.include = [
     "/BUILD_STATUS.md",

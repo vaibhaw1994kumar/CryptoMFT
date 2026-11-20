@@ -119,7 +119,7 @@ async def _run_live_paper(args: argparse.Namespace) -> dict:
         )
     settings = _live_settings(args)
     queue_simulation = {} if args.queue_sim else None
-    session_kwargs, strategy_builder, incident_capture = None, None, None
+    session_kwargs, strategy_builder, incident_capture, profile_lifecycle = None, None, None, None
     if args.strategy_setup:
         # D7d (owner 9 Nov): the profile's own strategy and simulator settings, from a setup function named on the command line (`package.module:function`, called with `--strategy-profile`);
         # it returns {"session_kwargs", "queue_simulation", "strategy_builder"}. Imported by name so the core imports no backtester package.
@@ -133,6 +133,7 @@ async def _run_live_paper(args: argparse.Namespace) -> dict:
         session_kwargs, strategy_builder = setup["session_kwargs"], setup["strategy_builder"]
         queue_simulation = dict(setup["queue_simulation"])
         incident_capture = setup.get("incident_capture")          # W2b: the profile's incident_capture block (None for every profile without it)
+        profile_lifecycle = setup.get("profile_lifecycle")        # owner 21 Nov (item 3): written into paper_summary.json
     paper = LivePaperSession(
         args.config, args.output_dir,
         args.session_id or default_live_session_id(), settings,
@@ -140,7 +141,7 @@ async def _run_live_paper(args: argparse.Namespace) -> dict:
         status_poll_seconds=max(args.status_poll_seconds, 1.0),
         flatten_lead_seconds=args.flatten_lead_seconds,
         queue_simulation=queue_simulation, session_kwargs=session_kwargs, strategy_builder=strategy_builder,
-        incident_capture=incident_capture,
+        incident_capture=incident_capture, profile_lifecycle=profile_lifecycle,
     )
     if args.maker_dry_run:
         paper.cfg.strategies.setdefault("maker_simulation", {})["enabled"] = True

@@ -203,6 +203,12 @@ class TradingSession:
         if execution_mode == ExecutionMode.VENUE_TESTNET and not str(cfg.origin).startswith("profile:"):
             # Owner 11 Nov: real orders start only from a profile, the route that applies the safe-config checks (config.raw_config_from_profile). A plain config/*.json is for replay and paper.
             raise ValueError(f"{execution_mode.value} sends real orders and needs a config built from a profile (config.raw_config_from_profile); this config's origin is {cfg.origin!r}")
+        if execution_mode == ExecutionMode.VENUE_TESTNET:
+            # Owner 21 Nov (single-candidate order, item 3): every session that sends orders passes here, so the lifecycle rule lives here once: the CANDIDATE profile only.
+            from .config import order_sending_lifecycle_problem
+            problem = order_sending_lifecycle_problem(str(cfg.origin)[len("profile:"):])
+            if problem:
+                raise ValueError(f"{execution_mode.value} refused: {problem}")
         self.cfg = cfg
         self.execution_mode = execution_mode
         self.maker_venues = tuple(maker_venues)      # Phase D: under FILL_TRIGGERED the maker leg rests on the first of these venues that the opportunity trades on (the profile's arb.maker_venues)

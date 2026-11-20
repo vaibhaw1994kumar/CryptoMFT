@@ -96,7 +96,7 @@ class DatasetManifestTests(unittest.TestCase):
         report = self.base / "tardis.json"
         report.write_text(json.dumps({"venue": "BYBIT", "samples": {"MATCH": 3}, "mismatch_share": 0.0,
                                       "inputs": {"tardis_csv": "x.csv.gz"}}))
-        env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+        env = {**os.environ, "PYTHONPATH": str(ROOT.parent)}      # the live core (owner 21 Nov, 1c): the directory that holds this package and its siblings; src/ is the stale snapshot
         done = subprocess.run([sys.executable, "-m", "crypto_stat_arb.cli", "backtest", "--config", str(CONFIG),
                                "--events", str(GAPPED), "--output", str(self.base / "run"),
                                "--comparison-report", str(report), "--allow-rejected-data", "studying the gap"],

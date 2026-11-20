@@ -98,8 +98,12 @@ class LivePaperSession:
         clock_source: str | None = None,
         real_order_strategy: bool = False,
         real_order_problems: list | None = None,
+        profile_lifecycle: dict | None = None,
     ) -> None:
         self.cfg, _ = load_config(Path(config_path))
+        # Owner 21 Nov (single-candidate order, item 3): the profile's lifecycle, from the strategy setup ({"profile", "lifecycle", "candidate_evidence"}); written into paper_summary.json so a paper run of a
+        # non-CANDIDATE profile says so and is never cited as candidate evidence. None (every caller without a profile setup): nothing is written, the summary is unchanged.
+        self.profile_lifecycle = profile_lifecycle
         settings = settings or LiveFeedSettings(udp_enabled=False)
         settings = perpetual_feed_settings(self.cfg, settings)
         if set(settings.venues) != set(self.cfg.venues):
@@ -544,6 +548,8 @@ class LivePaperSession:
                 "execution_mode": self.session.execution_mode.value,
                 "live_feed": service_summary,
             }
+            if self.profile_lifecycle is not None:
+                result["profile_lifecycle"] = self.profile_lifecycle
             (self.output_dir / "paper_summary.json").write_text(
                 json.dumps(result, indent=2, sort_keys=True, default=str), encoding="utf-8"
             )
@@ -611,6 +617,8 @@ class LivePaperSession:
             (self.output_dir / "maker_dry_run.json").write_text(
                 json.dumps(maker, indent=2, sort_keys=True), encoding="utf-8"
             )
+        if self.profile_lifecycle is not None:
+            summary["profile_lifecycle"] = self.profile_lifecycle
         (self.output_dir / "paper_summary.json").write_text(
             json.dumps(summary, indent=2, sort_keys=True, default=str), encoding="utf-8"
         )
