@@ -786,7 +786,7 @@ class SessionRuntimeSwitch(unittest.TestCase):
         from new_backtest.profiles import PROFILES_DIR, apply_profile, load_profile
         for n in sorted(p.stem for p in PROFILES_DIR.glob("*.yaml")):
             cfg = apply_profile(load_profile(n), **self.KW)
-            self.assertEqual(cfg.runtime, "session" if n in ("perp_perp_maker_taker_v1_5", "perp_perp_maker_taker_v1_6", "perp_perp_maker_taker_v1_7", "perp_perp_maker_taker_v1_8", "perp_perp_maker_taker_v1_9", "perp_perp_maker_taker_v1_9s", "perp_perp_maker_taker_v1_10", "perp_perp_maker_taker_v1_11", "perp_perp_maker_taker_v1_12", "perp_perp_maker_taker_v1_13", "perp_perp_maker_taker_v1_14", "perp_perp_maker_taker_v1_15", "perp_perp_maker_taker_v1_16", "perp_perp_maker_taker_v1_17") else "backtester", n)      # v1_9 is v1_7 plus the size-aware hedge cap; v1_6 (S1) is v1_5 plus the table; v1_7 is v1_6 with the toxic gate off; v1_8 is v1_7 plus quote withdrawal
+            self.assertEqual(cfg.runtime, "session" if n in ("perp_perp_maker_taker_v1_5", "perp_perp_maker_taker_v1_6", "perp_perp_maker_taker_v1_7", "perp_perp_maker_taker_v1_8", "perp_perp_maker_taker_v1_9", "perp_perp_maker_taker_v1_9s", "perp_perp_maker_taker_v1_10", "perp_perp_maker_taker_v1_11", "perp_perp_maker_taker_v1_12", "perp_perp_maker_taker_v1_13", "perp_perp_maker_taker_v1_14", "perp_perp_maker_taker_v1_15", "perp_perp_maker_taker_v1_16", "perp_perp_maker_taker_v1_17", "perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers") else "backtester", n)      # v1_9 is v1_7 plus the size-aware hedge cap; v1_6 (S1) is v1_5 plus the table; v1_7 is v1_6 with the toxic gate off; v1_8 is v1_7 plus quote withdrawal
             self.assertEqual(cfg.release_identity["runtime"], cfg.runtime)
 
     def test_v1_5_is_v1_4_plus_the_runtime_and_nothing_else(self):
@@ -823,3 +823,36 @@ class SessionRuntimeSwitch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class V118CandidatePairClose(unittest.TestCase):
+    """v1_18 candidate order (owner 20 Nov), item 1: pair close and its per-pair reservation are on TOGETHER in the candidate (no loader rule; this test on the file). Pair close without the
+    reservation keeps the Order 3 B sizing rule (|position| less resting closing quotes), which counts a pending amend twice. Item 2: the candidate closes on the edge only; time_stop and funding
+    live only in the CASE profile. Item 7 (owner 20 Nov): both decision flags true in v1_18 only (the CASE keeps them false)."""
+
+    def test_v1_18_has_pair_close_and_the_reservation_on_together(self):
+        from new_backtest.profiles import load_profile
+        arb = load_profile("perp_perp_maker_taker_v1_18")["arb"]
+        self.assertEqual(arb["close_pairs"], "reduce_only_quote")
+        self.assertIs(arb["close_reservation"], True)
+        self.assertEqual(arb["close_triggers"], ["edge"])
+        self.assertEqual(arb["close_unfilled_after_s"], 60.0)
+
+    def test_v1_18_meets_every_real_order_row_and_sets_both_decision_flags(self):
+        from crypto_stat_arb.config import check_real_order_profile, require_safe_profile
+        from new_backtest.profiles import load_profile
+        doc = load_profile("perp_perp_maker_taker_v1_18")
+        require_safe_profile(doc)
+        self.assertEqual(check_real_order_profile(doc), [])
+        self.assertIs(doc["decision_status"]["testnet_amend_drill_passed"], True)
+        self.assertIs(doc["decision_status"]["case2i_passed"], True)
+
+    def test_the_exit_trigger_case_differs_from_v1_18_only_in_the_triggers(self):
+        from new_backtest.profiles import load_profile
+        a, b = load_profile("perp_perp_maker_taker_v1_18"), load_profile("perp_perp_maker_taker_v1_18_case_exit_triggers")
+        self.assertEqual({k for k in set(a) | set(b) if not k.startswith("_") and a.get(k) != b.get(k)}, {"name", "description", "arb", "decision_status"})
+        self.assertEqual({k for k in set(a["arb"]) | set(b["arb"]) if a["arb"].get(k) != b["arb"].get(k)}, {"close_triggers"})
+        self.assertEqual(b["arb"]["close_triggers"], ["edge", "time_stop", "funding"])
+        self.assertEqual({k for k in a["decision_status"] if a["decision_status"][k] != b["decision_status"].get(k)}, {"testnet_amend_drill_passed", "case2i_passed"})
+        self.assertIs(b["decision_status"]["case2i_passed"], False)
+        self.assertIs(b["decision_status"]["testnet_amend_drill_passed"], False)
