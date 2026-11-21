@@ -633,7 +633,10 @@ Limits: a live-data session on a host without chrony cannot quote under v1_18 (t
   - there is no `oms.session_limits`;
   - the clock gate names no source;
   - `--max-runtime-seconds` is missing.
-- Then the adapters come from `cli.TESTNET_ADAPTER_FACTORY`, called once. It is None until the owner chooses the secret source (the drill's Keychain reader, or environment variables), so the command refuses.
+- Then the adapters come from `cli.TESTNET_ADAPTER_FACTORY`, called once. The keys come from **environment variables** (owner 21 Nov): `BYBIT_TESTNET_KEY`, `BYBIT_TESTNET_SECRET`, `BINANCE_FUT_TESTNET_KEY`, `BINANCE_FUT_TESTNET_SECRET` (`testnet.TESTNET_KEY_ENV`).
+  - A missing variable refuses before any request; the message names the variables, never a value.
+  - The source is labelled testnet-only and non-production (`EnvironmentTestnetSecretManager`, broker `production=False`). A variable is read at each request and not stored.
+  - The broker's metadata and access audit (no secret) go to `OUTPUT_DIR/testnet_credentials`. Testnet hosts only.
 - The account start-up checks (A8 account, A6 tiers, F07 rules, the fee check) then run on the venues' answers, before any order.
 - Bounds come from the profile's `session_limits`: the order rate, the daily loss stop and the latched kill switch. Flatten and cancel-all start `--flatten-lead-seconds` before the run length ends.
 - The terminal shows aggregates only. Order-level files stay in the run directory.

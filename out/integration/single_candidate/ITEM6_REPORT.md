@@ -20,24 +20,20 @@ What it does, in order (core `cli.py`: `build_live_paper`, `testnet_command_prob
    - an amend proof not recorded (`case2i_passed`, `testnet_amend_drill_passed`);
    - no `oms.session_limits`, or a clock gate with no source (A3);
    - `--max-runtime-seconds` missing or 0: the session length bound. Flatten and cancel-all start `--flatten-lead-seconds` (20 s) before it.
-3. **Adapters:** `cli.TESTNET_ADAPTER_FACTORY(cfg, args)`, called once, only after step 2 passes. **It is None today, so the command refuses** ("no testnet secret source is configured").
+3. **Adapters:** `cli.TESTNET_ADAPTER_FACTORY(cfg, args, setup)`, called once, only after step 2 passes. **Keys from environment variables (your choice, 21 Nov):**
+   - `BYBIT_TESTNET_KEY`, `BYBIT_TESTNET_SECRET`, `BINANCE_FUT_TESTNET_KEY`, `BINANCE_FUT_TESTNET_SECRET`: the drill's Keychain account names, so one key pair serves both.
+   - A missing variable refuses before any request; the message names the variables, never a value.
+   - `testnet.EnvironmentTestnetSecretManager` reads a variable at each request and stores nothing. Rotate and revoke are refused. It is labelled `process-environment-testnet-only`, `production_ready = False`, under a broker with `production=False`; the core's guard against an "environment" production backend is not bypassed.
+   - `testnet.environment_testnet_adapters` builds the adapters with `build_testnet_adapters` (testnet hosts only, accounts verified, Bybit margin mode from the profile's `verify_account`). The broker's metadata and audit, with no secret in them, go to `OUTPUT_DIR/testnet_credentials`.
 4. **Account start-up checks** run in `LivePaperSession` on the venues' own answers before any order: A8 (one-way, cross, leverage 10), A6 (tiers read), F07 (effective rules), the fee check. The Binance testnet leverage, which must be 10, is still open on the real account.
 5. **Session bounds from the profile:** order rate 2/s, burst 5 (A1); daily loss stop -5 USDT per SOL of clip, latched kill switch (A2); clock gate on chrony (A3).
 6. **Printed result:** aggregates only (status, mode, lifecycle, `real_order_audit`, `operator_open_items`, the common-set counts, the summary path). Order-level files stay in the run directory on this host.
 
-**Open, your choice: the secret source.** The PART 2 design said "the environment-variable secret manager the drill uses". That is not what exists:
-- the drill reads the macOS **Keychain** (`security find-generic-password`, service `cryptomft-testnet`);
-- the core's `CallbackSecretManager` refuses a backend named "environment" on purpose.
-
-I did not build an environment reader under another name. Options:
-- (1) the drill's Keychain reader as the factory;
-- (2) environment variables, per the project rule "keys come only from environment variables", with the broker labelled non-production (`production=False`).
-
-Either is about 20 lines in `testnet.py` plus the factory line. Nothing reads a key until you choose.
+**Secret source: decided (environment variables, 21 Nov).** No key was read: every test uses fake values and fake HTTP.
 
 **For the drill plan, not built:** the live feed reads the **mainnet** public books by default (`--binance-ws-base`, `--bybit-ws-url` unset), while orders would go to the testnet books, whose prices differ. Either point the feed at the testnet hosts for the drill, or state why mainnet prices are acceptable.
 
-Tests (`tests/test_paper_queue_sim.py::TestnetCommand`, 6): the flag exists and is off by default; without it nothing is built or read; every refusal fires with the factory never called (9 cases); no factory refuses; a wrong leverage (20) refuses through the command with nothing sent; the armed command builds the CANDIDATE session on the fake venue adapters with its limits, the account checks and nothing sent at start; the printed summary drops order rows.
+Tests (`tests/test_paper_queue_sim.py::TestnetCommand`, 6): the flag exists and is off by default; without it nothing is built or read; every refusal fires with the factory never called (9 cases); the default source is environment variables, and missing keys refuse naming the variables; the environment manager reads at request time and is read-only; the factory builds testnet-host adapters and writes no secret (`EnvironmentTestnetKeys`, 2); a wrong leverage (20) refuses through the command with nothing sent; the armed command builds the CANDIDATE session on the fake venue adapters with its limits, the account checks and nothing sent at start; the printed summary drops order rows.
 
 ## (b) Paper writes the common set; the replay writes latency_report.json; guard B
 

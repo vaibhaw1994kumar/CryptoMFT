@@ -555,7 +555,7 @@ class TestnetCommand(unittest.TestCase):
         from crypto_stat_arb import cli
         calls = []
 
-        def factory(cfg, a):
+        def factory(cfg, a, setup):
             calls.append(a.strategy_profile)
             return adapters
         real_setup = cli._load_strategy_setup
@@ -623,13 +623,21 @@ class TestnetCommand(unittest.TestCase):
                 self.assertIn(text, str(err))
                 self.assertEqual(calls, [], text)
 
-    def test_no_secret_source_configured_refuses(self):
-        from crypto_stat_arb import cli
-        self.assertIsNone(cli.TESTNET_ADAPTER_FACTORY)                                           # the owner chooses the source; until then the command refuses
-        with tempfile.TemporaryDirectory() as tmp:
+    def test_the_default_source_is_environment_variables_and_missing_keys_refuse_before_any_request(self):
+        """Owner 21 Nov: testnet keys come from environment variables. With none set, the armed command refuses naming the VARIABLES (never a value), and no request is made."""
+        import os
+        from unittest import mock
+        from crypto_stat_arb import cli, testnet
+        self.assertIs(cli.TESTNET_ADAPTER_FACTORY, cli.environment_adapter_factory)
+        names = [n for pair in testnet.TESTNET_KEY_ENV.values() for n in pair]
+        env = {k: v for k, v in os.environ.items() if k not in names}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env, clear=True):      # the missing-key check runs before the broker and any transport exist
             cfg = self.config(Path(tmp))
-            with self.assertRaisesRegex(SystemExit, "no testnet secret source is configured"):
+            with self.assertRaises(SystemExit) as ctx:
                 cli.build_live_paper(self.args(Path(tmp), cfg))
+            self.assertIn("testnet keys missing from the environment", str(ctx.exception))
+            for n in names:
+                self.assertIn(n, str(ctx.exception))
 
     def test_a_wrong_account_refuses_the_start_through_the_command(self):
         """The account checks run on the venues' answers before any order: Binance testnet leverage must be 10 (still open on the real account)."""
@@ -674,3 +682,53 @@ class TestnetCommand(unittest.TestCase):
         self.assertEqual(out["live_feed"], {})
         self.assertEqual(out["real_order_audit"], {"alarm": False})
         self.assertTrue(out["paper_summary"].endswith("paper_summary.json"))
+
+
+class EnvironmentTestnetKeys(unittest.TestCase):
+    """Owner 21 Nov (item 6 a): the testnet keys' environment-variable source. Fake values only; no request leaves the process (fake HTTP, accounts not verified here: the start-up checks have their own tests)."""
+    ENV = {"BYBIT_TESTNET_KEY": "fake-bybit-key", "BYBIT_TESTNET_SECRET": "fake-bybit-secret", "BINANCE_FUT_TESTNET_KEY": "fake-binance-key", "BINANCE_FUT_TESTNET_SECRET": "fake-binance-secret"}
+
+    def test_the_manager_reads_at_request_time_is_testnet_only_and_read_only(self):
+        from crypto_stat_arb.testnet import EnvironmentTestnetSecretManager
+        env = dict(self.ENV)
+        m = EnvironmentTestnetSecretManager(environ=env)
+        self.assertFalse(m.production_ready)
+        self.assertIn("testnet-only", m.backend_name)
+        self.assertEqual(bytes(m.read("BYBIT", 1)), b"fake-bybit-key:fake-bybit-secret")
+        env["BYBIT_TESTNET_SECRET"] = "rotated"
+        self.assertEqual(bytes(m.read("BYBIT", 1)), b"fake-bybit-key:rotated")                   # read at the request, never cached
+        self.assertEqual(m.missing(("BYBIT", "BINANCE")), [])
+        del env["BINANCE_FUT_TESTNET_KEY"]
+        self.assertEqual(m.missing(("BYBIT", "BINANCE")), ["BINANCE_FUT_TESTNET_KEY"])
+        with self.assertRaisesRegex(RuntimeError, "missing from the environment"):
+            m.read("BINANCE", 1)
+        for call in (m.rotate, m.revoke):
+            with self.assertRaisesRegex(RuntimeError, "read-only"):
+                call("BYBIT", 1)
+
+    def test_the_factory_builds_testnet_adapters_and_writes_no_secret(self):
+        from crypto_stat_arb.config import load_config
+        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TESTNET_HOSTS, environment_testnet_adapters
+        from urllib.parse import urlparse
+        requests = []
+
+        def http(method, url, headers, body, timeout):
+            requests.append(url)
+            raise AssertionError("no request in this test")
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_file = TestnetCommand().config(Path(tmp))
+            cfg, _ = load_config(cfg_file)
+            adapters = environment_testnet_adapters(cfg, Path(tmp) / "creds", environ=dict(self.ENV), http=http, margin_mode="cross", verify_accounts=False)
+            self.assertEqual(sorted(adapters), sorted(cfg.venues))
+            self.assertTrue(all(isinstance(a, TestnetVenueAdapter) for a in adapters.values()))
+            for a in adapters.values():
+                self.assertIn(urlparse(a.transport.transport.base_url).hostname, TESTNET_HOSTS)      # testnet hosts only
+            self.assertEqual(requests, [])
+            written = "".join(p.read_text() for p in (Path(tmp) / "creds").iterdir())
+            self.assertIn("process-environment-testnet-only", written)
+            for value in self.ENV.values():
+                self.assertNotIn(value, written)                                                     # no secret in the metadata or the audit
+            with self.assertRaisesRegex(ValueError, r"missing from the environment: \['BYBIT_TESTNET_KEY'\]"):
+                environment_testnet_adapters(cfg, Path(tmp) / "creds2", environ={k: v for k, v in self.ENV.items() if k != "BYBIT_TESTNET_KEY"}, http=http)
+            self.assertFalse((Path(tmp) / "creds2").exists())                                         # refused before anything was written
