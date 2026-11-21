@@ -26,7 +26,7 @@ from .config import ExecutionConfig
 from .intent import ExecutionIntent, IntentError, IntentState, RiskRefused, Role
 from .risk import ReservationBook, RiskLimits
 from .tactics import get_tactic
-from .venue_selector import RestHedgeVenue, assign_rest_hedge
+from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record
 
 JOURNAL_MAX = 200_000
 
@@ -152,6 +152,14 @@ class ExecutionLayer:
         self.reservations = ReservationBook()
         self._limits_fn: Callable[[], RiskLimits] | None = None
         self._base_fn: Callable[[], dict[str, float]] | None = None
+        # Phase 3 B4 (owner 21 Nov): shadow routing. With execution.routing.mode shadow and an inputs provider set (the session's route_inputs), every passive primary and hedge decision adds one
+        # route record (B1 eligibility and B2 cost of every (rest, hedge) pair, B3 hash chain); the decision itself is unchanged (the fixed route trades). Off: nothing is built or called.
+        self.route_records: list[dict] = []
+        self._route_inputs_fn: Callable[..., dict] | None = None
+        self._route_prev = ROUTE_CHAIN_GENESIS
+        self.route_record_errors = 0
+        self.route_record_first_error: str | None = None
+        self.route_best_differs = 0
         self._evidence_fn: Callable[..., dict | None] | None = None      # routing evidence (owner 14 Nov, steps B, C, E, F): (venue, side the order consumes, now, qty) -> {evidence name: value} or None. None: nothing is added to any journal record
 
     def set_evidence_provider(self, fn: Callable[..., dict | None] | None) -> None:
@@ -185,6 +193,39 @@ class ExecutionLayer:
             raise ValueError("the resting venue and the hedge venue must differ")
         decision = assign_rest_hedge([RestHedgeVenue(rest_venue, True, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), RestHedgeVenue(hedge_venue, True, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)], mode="fixed", fixed=(rest_venue, hedge_venue))
         self._routing = (decision.chosen.rest, decision.chosen.hedge)
+
+    def set_route_inputs_provider(self, fn: Callable[..., dict] | None) -> None:
+        """Phase 3 B4: `fn(role="rest"|"hedge", side, qty, now_ns) -> {"states": [VenueRoleState], "costs": [RouteCost], "not_evaluable_passes": (...), "context": {...}}`, read only when
+        execution.routing.mode is shadow."""
+        self._route_inputs_fn = fn
+
+    def _shadow_route(self, *, role, passive: bool, side: str | None, qty: float | None, now_ns: int | None, order_id, decision: "RouteDecision") -> None:
+        """Phase 3 B4: one route record for this decision (observe-only). A provider error is counted, never raised into the dispatch."""
+        if self.cfg.routing_mode != "shadow" or self._route_inputs_fn is None or self._routing is None:
+            return
+        if not ((role == Role.PRIMARY and passive) or role == Role.HEDGE):
+            self.counts["route_shadow_skipped_own_venue"] += 1           # a taker primary, an unwind or a flatten keeps its venue (a reduce-only order belongs to the venue holding the position)
+            return
+        try:
+            import dataclasses
+            leg = "rest" if role == Role.PRIMARY else "hedge"
+            got = self._route_inputs_fn(role=leg, side=side, qty=qty, now_ns=now_ns)
+            passes = tuple(got.get("not_evaluable_passes", ()))
+            ranked = rank_routes(got["states"], got["costs"], fixed=self._routing, not_evaluable_passes=passes)
+            inputs = {"states": [dataclasses.asdict(s) for s in got["states"]], "costs": [dataclasses.asdict(c) for c in got["costs"]], "fixed": list(self._routing),
+                      "not_evaluable_passes": list(passes), "context": got.get("context", {}),
+                      "order": {"order_id": order_id, "leg": leg, "side": side, "qty": qty, "decided_venue": decision.venue, "reason": decision.reason}}
+            versions = {"execution_config_sha256": self.cfg.sha256(), "model": "crypto_stat_arb.ems.venue_selector rank_routes (B1 eligibility, B2 cost terms)",
+                        "label": "COUNTERFACTUAL: the fixed route trades; best is what the score would pick"}
+            rec = route_record(len(self.route_records), int(now_ns or 0), ranked, inputs, versions, self._route_prev)
+            self.route_records.append(rec)
+            self._route_prev = rec["hash"]
+            if ranked.get("best") is not None and (ranked["best"]["rest"], ranked["best"]["hedge"]) != tuple(self._routing):
+                self.route_best_differs += 1
+        except Exception as exc:
+            self.route_record_errors += 1
+            if self.route_record_first_error is None:
+                self.route_record_first_error = f"{type(exc).__name__}: {exc}"
 
     def decide_route(self, *, role: str, passive: bool, order_venue: str) -> "RouteDecision":
         """The ONE place a child's venue is decided; the router (StrategyDirectedRouter) only executes it. Fixed mode: a passive primary leg goes to the resting venue, a hedge to the hedge venue; a taker primary leg
@@ -516,7 +557,10 @@ class ExecutionLayer:
                 "one_hedge_child_mode": self.cfg.one_hedge_child, "risk_reservation_mode": self.cfg.risk_reservation,
                 "violations": list(self.violations), "risk_refusals": list(self.refusals),
                 "reservations_open": len(self.reservations.held), "reservations_released": self.reservations.released,
-                "reservations_leaked": self.leaked_reservations()}
+                "reservations_leaked": self.leaked_reservations(),
+                **({"routing": {"mode": "shadow", "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL", "route_records": len(self.route_records),
+                                "route_chain_head": self._route_prev, "best_differs_from_fixed": self.route_best_differs, "route_record_errors": self.route_record_errors,
+                                **({"first_error": self.route_record_first_error} if self.route_record_first_error else {})}} if self.cfg.routing_mode == "shadow" else {})}
 
 
 class RouteDecision(NamedTuple):
@@ -597,6 +641,8 @@ class IntentObserver:
         role = it.role if it is not None else (order.order_role or Role.PRIMARY)
         role = {"PRIMARY": Role.PRIMARY, "HEDGE": Role.HEDGE, "UNWIND": Role.UNWIND, "FLATTEN": Role.FLATTEN}.get(str(role).upper(), role)
         decision = self.layer.decide_route(role=role, passive=passive, order_venue=order.venue)
+        # Phase 3 B4: the shadow route record of this decision (observe-only; nothing when routing.mode is fixed). Its time is the dispatch time the OMS passes, in seconds, as ns (rounded).
+        self.layer._shadow_route(role=role, passive=passive, side=order.side.value.lower(), qty=float(order.quantity), now_ns=int(round(now * 1e9)), order_id=order.order_id, decision=decision)
         if decision.venue != order.venue:
             self.layer.counts["route_decision_differs_from_order_venue"] += 1
         if decision.venue != order.venue and self.layer.journal.room():

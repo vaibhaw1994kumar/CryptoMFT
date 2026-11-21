@@ -357,6 +357,8 @@ class TradingSession:
             self.oms.route_mode = layer_route_mode
             if len(self.maker_venues) >= 1 and len(cfg.venues) == 2 and self.maker_venues[0] in cfg.venues:          # E0 step (d): fixed assignment, the first maker venue rests and the other venue hedges
                 self.intent_observer.layer.set_routing(self.maker_venues[0], next(v for v in cfg.venues if v != self.maker_venues[0]))
+                if layer_cfg.routing_mode == "shadow":
+                    self.intent_observer.layer.set_route_inputs_provider(self.route_inputs)      # Phase 3 B4: shadow route records read this session's own state (one rule for replay, paper and live)
             self.intent_observer.layer.set_risk(self._layer_limits, self._base_by_venue)       # E0 step (c): the layer's reservation gate reads the session's own limits and positions (one rule, not a second mapping)
         # S0 quote repricing in the session runtime (owner 14 Nov): ONE controller per resting quote, on every book update after the quote-validity withdrawals. The RULE is the layer's pure decide_reprice
         # (ems/tactics/passive.py), the TARGET is the strategy's requote_target, the TRANSPORT is oms.request_amend. Off (execution.primary.reprice "none", the default): nothing is built or called.
@@ -1585,6 +1587,85 @@ class TradingSession:
             self._count_reprice("amend_fallback_cancel")
         else:
             self._count_reprice("amend_" + outcome.replace(":", "_").lower())          # REFUSED:<why>: counted, never retried blindly (min_interval holds the next one)
+
+    # Phase 3 B4 (owner 21 Nov): the as-of inputs of a shadow route record. Each eligibility check names where it was read; a check this session cannot read is None (NOT_EVALUABLE) and is passed only
+    # when it is listed in `not_evaluable_passes`, which the record carries. Cost terms with no reader here are None and are listed as not evaluable by the score.
+    ROUTE_NOT_EVALUABLE_PASSES = ("account_confirmed", "position_mode_ok", "margin_reserved")
+
+    def route_inputs(self, *, role: str, side: str | None, qty: float | None, now_ns: int | None) -> dict:
+        """B1/B2 inputs for every venue in both roles and every ordered (rest, hedge) pair, from this session's books, fee schedule, rate limiter, feed health and positions. `role`, `side`: the leg
+        being decided (`rest` = the passive primary, whose side is `side`; `hedge` = the hedge, whose side is `side`, so the resting side is the opposite). Read-only."""
+        from .ems.venue_selector import RouteCost, VenueRoleState
+        from .fees import Liquidity
+        inst = self.cfg.instrument_id
+        rest_side = side if role == "rest" else ("sell" if side == "buy" else "buy")
+        hedge_side = "sell" if rest_side == "buy" else "buy"
+        q = Decimal(str(qty or 0))
+        now_ns = int(now_ns or 0)
+        base = self._base_by_venue()
+        cap = float(self._gate_limits().venue_cap)
+        venues = tuple(self.cfg.venues)
+
+        def book(v):
+            return self.books.get((v, inst))
+
+        def touch(v, s):                                            # the price a taker on side s starts at (a buy takes the best ask)
+            b = book(v)
+            if b is None or not b.bids or not b.asks:
+                return None
+            return b.best_ask if s == "buy" else b.best_bid
+
+        def checks(v, r):
+            s = rest_side if r == "rest" else hedge_side
+            b = book(v)
+            out, src = {}, []
+            try:
+                spec = self.cfg.instruments.get(v, inst, now_ns)
+                out["contract_permitted"] = spec.status == "TRADING"
+            except Exception:
+                spec, out["contract_permitted"] = None, False
+            src.append(("contract_permitted", "instrument master status"))
+            fh = self.feed_health.state(v, inst) if self.feed_health is not None else None
+            out["feed_healthy"] = b is not None and b.state == BookState.VALID and fh != "UNSAFE"
+            src.append(("feed_healthy", "book state VALID" + (" and feed health not UNSAFE" if self.feed_health is not None else " (no feed-health monitor)")))
+            px = touch(v, s)
+            if spec is not None and px is not None and q > 0:
+                out["lot_tick_notional_ok"] = q >= spec.min_quantity and q % spec.quantity_step == 0 and q * px >= spec.min_notional
+            src.append(("lot_tick_notional_ok", "instrument master minimum, step and minimum notional at the touch"))
+            signed = float(q) if s == "buy" else -float(q)
+            out["inventory_ok"] = abs(base.get(v, 0.0) + signed) <= cap + 1e-12
+            src.append(("inventory_ok", "position on the venue plus this leg against the gate's venue cap"))
+            out["message_budget_ok"] = bool(self.oms.router.quote_has_room(v, inst, now_ns)) if r == "rest" else True
+            src.append(("message_budget_ok", "router quote share of the rate-limit window (read-only)" if r == "rest" else "a hedge keeps the whole rate-limit window"))
+            out["pair_owner_ok"] = True
+            src.append(("pair_owner_ok", "only opening primaries and hedges are recorded; a reducing order keeps its venue"))
+            return VenueRoleState(v, r, **out, sources=tuple(src))
+
+        def bps(x):
+            return None if x is None else float(x)
+
+        states = [checks(v, r) for v in venues for r in ("rest", "hedge")]
+        fees = self.cfg.instruments.fee_schedule
+        costs = []
+        for rv in venues:
+            for hv in venues:
+                if rv == hv:
+                    continue
+                slip = None
+                hb, start = book(hv), touch(hv, hedge_side)
+                if hb is not None and start is not None and q > 0:
+                    limit = Decimal("Infinity") if hedge_side == "buy" else Decimal(0)
+                    filled, vwap = hb.walk(Side.BUY if hedge_side == "buy" else Side.SELL, q, limit)
+                    if filled >= q and start > 0:
+                        slip = float((vwap - start) / start * 10_000) * (1 if hedge_side == "buy" else -1) + 0.0      # >= 0: what the walk costs against the touch (+ 0.0: no -0.0)
+                costs.append(RouteCost(rv, hv, {"maker_bps": bps(fees.raw_rate_bps(rv, inst, Liquidity.MAKER, now_ns)), "hedge_taker_bps": bps(fees.raw_rate_bps(hv, inst, Liquidity.TAKER, now_ns)),
+                                                "hedge_slippage_bps": slip, "adverse_bps": None, "miss_cost_bps": None, "latency_drift_bps": None, "funding_bps": None, "capital_bps": None,
+                                                "tail_risk_bps": None, "residual_risk_bps": None},
+                                       {"maker_bps": "fee schedule (configured rate)", "hedge_taker_bps": "fee schedule (configured rate)",
+                                        "hedge_slippage_bps": "VWAP walk of the hedge venue's book for the size against its touch (None: too thin or no book)"}))
+        context = {"rest_side": rest_side, "qty": float(q), "execution_mode": self.execution_mode.value,
+                   "not_evaluable_label": "account, position mode and margin reservation have no reader for a counterfactual route here: passed and listed (not_evaluable_passes)"}
+        return {"states": states, "costs": costs, "not_evaluable_passes": self.ROUTE_NOT_EVALUABLE_PASSES, "context": context}
 
     def _layer_limits(self):
         """The limits of the layer's reservation gate: the session's own gate limits, so the base ceiling is one rule (E0 step (c))."""

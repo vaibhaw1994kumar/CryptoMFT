@@ -10,6 +10,12 @@ ONE_HEDGE_CHILD = ("off", "count", "enforce")
 RISK_RESERVATION = ("off", "count", "enforce")
 TACTIC_CHOICES = ("off", "market_state")        # execution.tactic_choice: off = the profile's tactics as written (every arb profile); market_state = choose_tactic (tactics/base.py), not allowed with the arb pairing maker_taker
 PLACEMENTS = ("touch", "improve", "deep")
+# Phase 3 B4 (owner 21 Nov): execution.routing.mode. fixed (absent: today's assignment, the first maker venue rests, the other hedges) | shadow (the same orders, plus one route record per passive
+# primary and hedge decision: eligibility and cost of every (rest, hedge) pair, the best one COUNTERFACTUAL; observe-only). dynamic_role and split are Part D: refused at load
+# (dynamic_role: owner decision 7, MAKER_MODEL_NOT_PERP_CALIBRATED until Part D).
+ROUTING_MODES = ("fixed", "shadow")
+ROUTING_REFUSED = {"dynamic_role": "MAKER_MODEL_NOT_PERP_CALIBRATED: dynamic_role replays are refused until the owner decides at Part D (owner decision 7, 21 Nov)",
+                   "split": "Part D: a split route is not built (refused until Part D)"}
 PRICE_RULES = ("conditional_edge", "naive_edge")   # execution.primary.price_rule: conditional_edge (every perp profile) is the edge the signal was gated on; naive_edge is legacy_v0's, kept for that reference only
 # execution.hedge.cap: touch_slack = today's rule, re-taken from the touch on every attempt; conditional_edge_breakeven = the capped_ioc_dp
 # policy's cap; breakeven_plus_buffer (phase 1-lite) = ONE fixed limit for the whole hedge chain: the price at which the trade nets zero after
@@ -45,6 +51,7 @@ class ExecutionConfig:
     one_hedge_child: str = "count"
     risk_reservation: str = "count"             # MANDATORY in perp: atomic check-and-reserve of primary exposure (4h.2)
     quote: dict = field(default_factory=dict)    # pairing "none" only: {"inventory_cap_base": N}, the largest |net base| of the pair the quotes may build (filled plus resting, per side); absent from as_dict while empty
+    routing: dict = field(default_factory=dict)  # Phase 3 B4: {"mode": fixed | shadow}; absent from as_dict (and so from the hash) while fixed
     tactic_choice: str = "off"                  # Gap F: "market_state" lets ExecutionLayer.suggest_tactic answer from the market state; refused with pairing maker_taker; absent from as_dict (and so from the hash) while off
 
     def __post_init__(self) -> None:
@@ -54,6 +61,13 @@ class ExecutionConfig:
             raise ExecutionConfigError(f"execution.one_hedge_child must be one of {ONE_HEDGE_CHILD}")
         if self.risk_reservation not in RISK_RESERVATION:
             raise ExecutionConfigError(f"execution.risk_reservation must be one of {RISK_RESERVATION}")
+        if set(self.routing) - {"mode"}:
+            raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode'})}")
+        mode = self.routing.get("mode", "fixed")
+        if mode in ROUTING_REFUSED:
+            raise ExecutionConfigError(f"execution.routing.mode {mode} refused: {ROUTING_REFUSED[mode]}")
+        if mode not in ROUTING_MODES:
+            raise ExecutionConfigError(f"execution.routing.mode must be one of {ROUTING_MODES}, not {mode!r}")
         if self.tactic_choice not in TACTIC_CHOICES:
             raise ExecutionConfigError(f"execution.tactic_choice must be one of {TACTIC_CHOICES}")
         if self.tactic_choice != "off" and self.pairing == "maker_taker":
@@ -107,7 +121,13 @@ class ExecutionConfig:
             out["quote"] = dict(self.quote)                    # only when set, so every arb profile's identity is unchanged
         if self.tactic_choice != "off":
             out["tactic_choice"] = self.tactic_choice          # only when on, so every existing profile's identity is unchanged
+        if self.routing_mode != "fixed":
+            out["routing"] = dict(self.routing)                # only when not fixed, so every existing profile's identity is unchanged
         return out
+
+    @property
+    def routing_mode(self) -> str:
+        return self.routing.get("mode", "fixed")
 
     def sha256(self) -> str:
         return hashlib.sha256(json.dumps(self.as_dict(), sort_keys=True, default=str).encode()).hexdigest()
