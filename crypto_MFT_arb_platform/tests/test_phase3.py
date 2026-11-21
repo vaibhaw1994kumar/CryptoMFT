@@ -136,5 +136,109 @@ class BRoutingEvidence(unittest.TestCase):
         self.assertFalse(verify_route_chain([recs[0], {"truncated": True}, recs[1]])["ok"])
 
 
+def _shadow_run(out: Path, mode=None, provider_error=False):
+    """The recorded test replay (v1_5 fixture) with execution.routing.mode set BEFORE the session is built."""
+    import dataclasses
+    from test_session_replay import RunRecordInterlockAndCompare as W, SLICES
+    from new_backtest.profiles import apply_profile, load_profile
+    cap = out.parent / "capture"
+    if not cap.exists():
+        W._record(cap)
+    profile = load_profile("perp_perp_maker_taker_v1_5")
+    cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_shadow")
+    cfg.arb.max_position_base = 1.0
+    cfg.arb.participation_max = 0.0
+    if mode:
+        cfg.execution = dataclasses.replace(cfg.execution, routing={"mode": mode})
+    replay = sr.SessionReplay(cfg, profile, recorded=True)
+    if provider_error:
+        replay.session.intent_observer.layer.set_route_inputs_provider(lambda **kw: 1 / 0)
+    result = replay.run_recorded(sr.iter_recorded_events(cap))
+    sr.write_result(result, out)
+    sr.write_evidence(replay, result, out)
+    return replay, result
+
+
+class B4B5ShadowRouting(unittest.TestCase):
+    """Phase 3 B4 / B5 (owner 21 Nov): execution.routing.mode shadow records one route record per passive primary and hedge decision and changes nothing that trades."""
+
+    def test_the_mode_key(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        off = ExecutionConfig()
+        self.assertEqual((off.routing_mode, "routing" in off.as_dict()), ("fixed", False))
+        self.assertEqual(ExecutionConfig(routing={"mode": "fixed"}).sha256(), off.sha256())          # fixed written = absent: the hash does not move
+        self.assertEqual(ExecutionConfig(routing={"mode": "shadow"}).as_dict()["routing"], {"mode": "shadow"})
+        with self.assertRaisesRegex(ExecutionConfigError, "MAKER_MODEL_NOT_PERP_CALIBRATED"):
+            ExecutionConfig(routing={"mode": "dynamic_role"})
+        with self.assertRaisesRegex(ExecutionConfigError, "split.*refused"):
+            ExecutionConfig(routing={"mode": "split"})
+        with self.assertRaises(ExecutionConfigError):
+            ExecutionConfig(routing={"mode": "best"})
+        with self.assertRaisesRegex(ExecutionConfigError, "unknown key"):
+            ExecutionConfig(routing={"mode": "shadow", "record": True})
+
+    def test_shadow_changes_nothing_that_trades_and_every_record_verifies_and_reproduces(self):
+        from crypto_stat_arb.ems.venue_selector import reproduce_route_decision, verify_route_chain
+        with tempfile.TemporaryDirectory() as tmp:
+            _shadow_run(Path(tmp) / "off")
+            replay, result = _shadow_run(Path(tmp) / "on", "shadow")
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json"))
+            self.assertTrue(cmp["equal"], cmp["different"])                                       # orders, fills, positions, ledger, every other file
+            off_m = json.loads((Path(tmp) / "off" / "session_manifest.json").read_text())
+            on_m = json.loads((Path(tmp) / "on" / "session_manifest.json").read_text())
+            self.assertEqual({k for k in set(on_m) | set(off_m) if on_m.get(k) != off_m.get(k)}, {"execution_layer"})
+            lay_on, lay_off = on_m["execution_layer"]["layer"], off_m["execution_layer"]["layer"]
+            self.assertLessEqual({k for k in set(lay_on) | set(lay_off) if lay_on.get(k) != lay_off.get(k)}, {"config", "config_sha256", "routing", "counts"})
+            self.assertIn("routing", lay_on)
+            self.assertEqual({k for k in set(lay_on["counts"]) | set(lay_off["counts"]) if lay_on["counts"].get(k) != lay_off["counts"].get(k)}, set(lay_on["counts"]) - set(lay_off["counts"]))      # only new counters
+            self.assertEqual({k: v for k, v in on_m["execution_layer"].items() if k != "layer"}, {k: v for k, v in off_m["execution_layer"].items() if k != "layer"})
+            layer = replay.session.intent_observer.layer
+            recs = json.loads(json.dumps(layer.route_records, default=str))                       # as written to and read from a file
+            self.assertGreater(len(recs), 0)
+            self.assertEqual(layer.route_record_errors, 0)
+            self.assertEqual(len(recs), layer.counts["route_decisions"] - layer.counts.get("route_shadow_skipped_own_venue", 0))
+            self.assertTrue(verify_route_chain(recs)["ok"])
+            self.assertEqual(lay_on["routing"]["route_chain_head"], recs[-1]["hash"])
+            for r in recs:
+                self.assertEqual(reproduce_route_decision(r), r["decision"])
+                self.assertEqual(r["decision"]["fixed"], ["BYBIT", "BINANCE"])
+                self.assertEqual(r["inputs"]["order"]["decided_venue"], "BYBIT" if r["inputs"]["order"]["leg"] == "rest" else "BINANCE")      # the fixed route trades
+                self.assertEqual(r["inputs"]["not_evaluable_passes"], ["account_confirmed", "position_mode_ok", "margin_reserved"])
+                fixed = r["decision"]["fixed_route"]
+                self.assertEqual(set(fixed["score"]["parts"]), {"maker_bps", "hedge_taker_bps", "hedge_slippage_bps"})
+                self.assertGreaterEqual(fixed["score"]["parts"]["hedge_slippage_bps"], 0.0)
+
+    def test_a_provider_error_is_counted_and_never_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _shadow_run(Path(tmp) / "off")
+            replay, _ = _shadow_run(Path(tmp) / "on", "shadow", provider_error=True)
+            layer = replay.session.intent_observer.layer
+            self.assertGreater(layer.route_record_errors, 0)
+            self.assertIn("ZeroDivisionError", layer.route_record_first_error)
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json"))
+            self.assertTrue(cmp["equal"], cmp["different"])
+
+    def test_route_inputs_fail_an_invalid_book_and_list_what_has_no_reader(self):
+        from crypto_stat_arb.models import BookState
+        from crypto_stat_arb.ems.venue_selector import eligible
+        with tempfile.TemporaryDirectory() as tmp:
+            replay, _ = _shadow_run(Path(tmp) / "on", "shadow")
+            s = replay.session
+            got = s.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s.last_event_ts_ns)          # the run ends +1 on BYBIT: a resting sell reduces it (a buy would pass the 1.25 venue cap)
+            self.assertEqual(len(got["states"]), 4)                                             # 2 venues x 2 roles
+            self.assertEqual(len(got["costs"]), 2)                                              # ordered pairs, rest != hedge
+            book = s.books[("BINANCE", s.cfg.instrument_id)]
+            saved, book.state = book.state, BookState.GAP_DETECTED
+            try:
+                got = s.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s.last_event_ts_ns)
+            finally:
+                book.state = saved
+            st = {(x.venue, x.role): x for x in got["states"]}
+            self.assertFalse(st[("BINANCE", "hedge")].feed_healthy)
+            self.assertIn("FEED_NOT_HEALTHY", eligible(st[("BINANCE", "hedge")], not_evaluable_passes=got["not_evaluable_passes"])[1])
+            self.assertTrue(eligible(st[("BYBIT", "rest")], not_evaluable_passes=got["not_evaluable_passes"])[0])
+            self.assertIsNone(st[("BYBIT", "rest")].account_confirmed)                         # no reader: NOT_EVALUABLE, passed only because it is listed
+
+
 if __name__ == "__main__":
     unittest.main()

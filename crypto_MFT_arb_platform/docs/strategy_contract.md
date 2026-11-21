@@ -655,3 +655,22 @@ Limits: a live-data session on a host without chrony cannot quote under v1_18 (t
 - Counted in `breaker_report.close_withdraw`.
 - It needs `close_reservation`.
 - It changes behaviour, so it is OFF in v1_18; time_stop stays off.
+
+## Phase 3 B4/B5: shadow routing (owner 21 Nov)
+
+`execution.routing.mode`: `fixed` (absent, every profile: the first maker venue rests, the other hedges) | `shadow`.
+- **What shadow records:** each passive primary and hedge decision adds one route record: eligibility (B1, the 9 checks with reason codes) and cost (B2) of every (rest, hedge) pair, with the B3 hash chain.
+- **Inputs:** read from the session's own state by `TradingSession.route_inputs`, one rule for replay, paper and live:
+  - book state and feed health;
+  - the instrument master;
+  - positions against the gate's venue cap;
+  - the router's quote share of the rate-limit window (read-only);
+  - the fee schedule;
+  - the hedge book's VWAP walk for the size.
+- **Not recorded:** a taker primary, an unwind or a flatten. These keep their venue.
+- **Not evaluable:** account, position mode and margin reservation have no reader for a counterfactual route. They are passed and listed in `not_evaluable_passes`; cost terms with no reader are listed as not evaluable by the score.
+- **The order flow is unchanged:** the fixed route trades, and `best` is COUNTERFACTUAL. A provider error is counted (`route_record_errors`), never raised.
+- **Refused at load:** `dynamic_role` (MAKER_MODEL_NOT_PERP_CALIBRATED, until the owner decides at Part D) and `split` (Part D).
+- **Hash:** absent from the execution hash while fixed.
+- **Manifest:** `execution_layer.layer.routing` gives the record count, the chain head, and how often `best` differs from the fixed route.
+- **Not built:** the B5 item "one action per market state with a reason code" (a policy table) is NOT DONE.
