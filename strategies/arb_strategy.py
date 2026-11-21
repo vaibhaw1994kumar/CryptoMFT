@@ -170,6 +170,11 @@ class ArbConfig:
     funding_close_lead_s: float = 0.0
     end_of_session_utc_s: float = -1.0
     close_unfilled_after_s: float = 0.0
+    # Owner 21 Nov (item 6 c): which resting CLOSING quotes quote withdrawal may cancel. "all" (the default, every profile; today's rule): every resting primary post-only quote is tested, so a closing
+    # quote sent by a non-edge trigger (time_stop, funding, inventory_limit, margin_limit, end_of_session: it rests at the maker touch whatever its edge) fails the edge test at once and is withdrawn and re-sent.
+    # "edge_closes_only": a closing quote whose signal's close_trigger is not "edge" is exempt from BOTH the validity withdrawal and the funding-window blanket withdrawal (a funding close fires inside that
+    # window); it lives until its order lifetime (maker_max_age_s) and close_unfilled_after_s reports it. Needs close_reservation (the trigger is recorded only then). Changes behaviour: OFF in every profile.
+    close_withdraw: str = "all"
     # W7 7.D (owner 17 Nov, profile block `cost_records.estimate_at_decision`): False (every profile up to v1_13) | True: each maker-taker signal carries `estimate`, the pre-trade cost and edge terms
     # the gate used, taken from the same variables (never recomputed). It changes no decision; only the signal row and the primary intent record gain the key.
     estimate_at_decision: bool = False
@@ -401,6 +406,10 @@ class CrossVenueArbStrategy:
             raise ValueError("the funding close trigger needs funding_window_s or funding_close_lead_s")
         if "end_of_session" in self.config.close_triggers and not 0 <= self.config.end_of_session_utc_s < 86400:
             raise ValueError("the end_of_session close trigger needs end_of_session_utc_s in [0, 86400)")
+        if self.config.close_withdraw not in ("all", "edge_closes_only"):
+            raise ValueError(f"ArbConfig.close_withdraw must be 'all' or 'edge_closes_only', got {self.config.close_withdraw!r}")
+        if self.config.close_withdraw != "all" and not (self.config.close_pairs == "reduce_only_quote" and self.config.close_reservation):
+            raise ValueError("ArbConfig.close_withdraw edge_closes_only needs close_pairs reduce_only_quote and close_reservation (a closing quote's trigger is recorded only with the reservation)")
         if self.config.maker_passive_side not in ("bid", "ask", "both"):
             raise ValueError(f"ArbConfig.maker_passive_side must be 'bid', 'ask' or 'both', got {self.config.maker_passive_side!r}")
         if self.config.join_touch_on_tick_rounding and not self.config.round_quotes_to_tick:
@@ -1450,6 +1459,8 @@ class ArbSessionStrategy:
         self.last_signal: ArbSignal | None = None
         self._no_requote_until_ns: dict[tuple[str, str], int] = {}                            # owner 16 Nov: (maker feed venue, side) -> no new quote before this time (arb.requote_delay_after_withdraw_s)
         self.requote_blocked_after_withdraw = 0
+        self.withdraw_exempt_checks = 0                     # item 6 c: evaluations at which a non-edge closing quote was kept from withdrawal (close_withdraw edge_closes_only)
+        self.withdraw_exempt_orders: set[str] = set()      # item 6 c: the distinct orders kept
         self.withdrawn_by_validity = 0
         self.close_pair_ids: set[str] = set()                                                 # Order 3 B: the opportunities that CLOSE a pair (the session passes close_pair to the OMS for them)
         self.close_pair_signals = 0
@@ -1568,7 +1579,8 @@ class ArbSessionStrategy:
         if window == "blocked":                                      # owner 14 Nov: the funding window starts: every resting primary quote is withdrawn (not only the ones whose edge fell)
             return [{"order_id": child.order_id, "net_bps": None, "reason": "funding_window"}
                     for plan in self.oms.plans.values() for child in plan.children
-                    if child.post_only and child.order_role == "PRIMARY" and child.state in _WITHDRAWABLE_STATES and child.venue in self._feed_name and child.quantity - child.filled_quantity > 0]
+                    if child.post_only and child.order_role == "PRIMARY" and child.state in _WITHDRAWABLE_STATES and child.venue in self._feed_name and child.quantity - child.filled_quantity > 0
+                    and not self._withdraw_exempt(plan, child)]
         if not self.strategy.config.quote_withdraw:
             return []
         floats = self.view_books() if self.view_books is not None else self.float_books(books, now_ns / 1_000_000_000)
@@ -1583,10 +1595,24 @@ class ArbSessionStrategy:
                 remaining = float(child.quantity - child.filled_quantity)
                 if remaining <= 0:
                     continue
+                if self._withdraw_exempt(plan, child):
+                    continue
                 valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s)
                 if not valid:
                     out.append({"order_id": child.order_id, "net_bps": net, "reason": why, "venue_feed": self._feed_name[child.venue], "side": child.side.value.lower()})
         return out
+
+    def _withdraw_exempt(self, plan, child) -> bool:
+        """Item 6 c (owner 21 Nov): with close_withdraw edge_closes_only, a resting closing quote sent by a non-edge trigger is not withdrawn (counted). "all" (the default): never exempt, today's rule."""
+        if self.strategy.config.close_withdraw == "all":
+            return False
+        sig = self.signals.get(plan.opportunity.opportunity_id)
+        trigger = getattr(sig, "close_trigger", None)
+        if trigger is None or trigger == "edge":
+            return False
+        self.withdraw_exempt_checks += 1
+        self.withdraw_exempt_orders.add(child.order_id)
+        return True
 
     def note_quote_withdrawn(self, q: dict, now_ns: int) -> None:
         """The session withdrew a quote for validity (its edge was gone): the same venue and side is not quoted again for arb.requote_delay_after_withdraw_s (owner 16 Nov). Off (0) = nothing is recorded."""

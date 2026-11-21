@@ -107,41 +107,101 @@ def _print_live_result(result: dict) -> None:
         raise SystemExit(2)
 
 
-async def _run_live_paper(args: argparse.Namespace) -> dict:
+VENUE_TESTNET_NOT_ARMED = (
+    "VENUE_TESTNET needs a CredentialBroker backed by your secret manager and the explicit arming flag --real-orders-testnet "
+    "(owner 21 Nov, item 6 a). Credentials are never accepted on the command line."
+)
+
+# Owner 21 Nov (item 6 a): where the testnet command gets its venue adapters. A callable (cfg, args) -> {venue: adapter}, called ONCE, after every refusal that needs no account has passed, so a refused
+# command never reads a secret. None (the default): no secret source is configured and the command refuses. The source is the owner's choice (the drill's Keychain reader, or environment variables
+# per the project rule); a real factory builds them with `testnet.build_testnet_adapters` (testnet hosts only, accounts verified). Tests set fake adapters here (no network, no key).
+TESTNET_ADAPTER_FACTORY = None
+
+
+def _load_strategy_setup(args: argparse.Namespace) -> dict:
+    # D7d (owner 9 Nov): the profile's own strategy and simulator settings, from a setup function named on the command line (`package.module:function`, called with `--strategy-profile`);
+    # it returns {"session_kwargs", "queue_simulation", "strategy_builder", ...}. Imported by name so the core imports no backtester package.
+    import importlib
+    module_name, _, function = args.strategy_setup.partition(":")
+    return getattr(importlib.import_module(module_name), function)(args.strategy_profile)
+
+
+def testnet_command_problems(args: argparse.Namespace, setup: dict, cfg) -> list[str]:
+    """Owner 21 Nov (item 6 a): every refusal of the testnet command that needs no account and no secret, in order. Empty = the command may build its adapters (the account checks A3, A6, A8 and the
+    fee check then run in LivePaperSession on the venues' own answers, before any order)."""
+    from .config import AMEND_GUARD_FLAGS, order_sending_lifecycle_problem
+    problems = []
+    origin = str(getattr(cfg, "origin", ""))
+    if origin != f"profile:{args.strategy_profile}":
+        problems.append(f"the config was built from {origin!r}, not from profile:{args.strategy_profile}: the lifecycle check reads the config's origin, so the two must be the same profile")
+    lifecycle = order_sending_lifecycle_problem(args.strategy_profile)
+    if lifecycle:
+        problems.append(lifecycle)
+    problems += [f"real-order requirement: {p}" for p in (setup.get("real_order_problems") or [])]
+    if "real_order_problems" not in setup:
+        problems.append("the strategy setup does not report real_order_problems: a real-order session cannot check the profile")
+    guard = (setup.get("session_kwargs") or {}).get("amend_guard")
+    if guard is not None:
+        missing = sorted(k for k in AMEND_GUARD_FLAGS if not guard["recorded"].get(k))
+        if missing:
+            problems.append(f"amend guard: decision_status does not record {missing} as true")
+    limits = (setup.get("session_kwargs") or {}).get("session_limits")
+    if not limits:
+        problems.append("the profile has no oms.session_limits: no daily loss stop, order rate or account start-up checks")
+    elif limits.get("clock_offset") is not None and not (limits["clock_offset"] or {}).get("source"):
+        problems.append("the profile's clock-offset gate names no clock source (A3)")
+    if not (getattr(args, "max_runtime_seconds", None) or 0) > 0:
+        problems.append("--max-runtime-seconds is required and must be > 0: the session length bound (flatten and cancel-all start --flatten-lead-seconds before it)")
+    return problems
+
+
+def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
+    """Build the live-paper (or testnet) session and run every start-up refusal; nothing connects to a feed or a venue here except the testnet adapter factory and the account start-up reads."""
     if args.queue_sim and args.maker_dry_run:
         raise SystemExit("--queue-sim and --maker-dry-run are two different simulated venues: choose one")
-    if args.execution_mode == "venue_testnet":
-        raise SystemExit(
-            "VENUE_TESTNET needs a CredentialBroker backed by your secret manager: "
-            "build adapters with crypto_stat_arb.testnet.build_testnet_adapters and "
-            "run LivePaperSession(..., execution_mode=ExecutionMode.VENUE_TESTNET) "
-            "from Python. Credentials are never accepted on the command line."
-        )
+    testnet = args.execution_mode == "venue_testnet"
+    if testnet and not getattr(args, "real_orders_testnet", False):
+        raise SystemExit(VENUE_TESTNET_NOT_ARMED)
+    if getattr(args, "real_orders_testnet", False) and not testnet:
+        raise SystemExit("--real-orders-testnet arms --execution-mode venue_testnet only")
+    if testnet:
+        if args.queue_sim or args.maker_dry_run:
+            raise SystemExit("venue_testnet sends orders to the venue testnets: --queue-sim and --maker-dry-run are simulated venues and cannot be combined with it")
+        if not args.strategy_setup or not args.strategy_profile:
+            raise SystemExit("venue_testnet needs --strategy-setup and --strategy-profile (the CANDIDATE profile's own strategy)")
     settings = _live_settings(args)
     queue_simulation = {} if args.queue_sim else None
-    session_kwargs, strategy_builder, incident_capture, profile_lifecycle = None, None, None, None
+    session_kwargs, strategy_builder, incident_capture, profile_lifecycle, session_writer = None, None, None, None, None
+    adapters, real_order = None, {}
     if args.strategy_setup:
-        # D7d (owner 9 Nov): the profile's own strategy and simulator settings, from a setup function named on the command line (`package.module:function`, called with `--strategy-profile`);
-        # it returns {"session_kwargs", "queue_simulation", "strategy_builder"}. Imported by name so the core imports no backtester package.
-        if not args.queue_sim:
+        if not args.queue_sim and not testnet:
             raise SystemExit("--strategy-setup needs --queue-sim (the strategy reads the queue simulator's views and states)")
         if not args.strategy_profile:
             raise SystemExit("--strategy-setup needs --strategy-profile")
-        import importlib
-        module_name, _, function = args.strategy_setup.partition(":")
-        setup = getattr(importlib.import_module(module_name), function)(args.strategy_profile)
+        setup = _load_strategy_setup(args)
         session_kwargs, strategy_builder = setup["session_kwargs"], setup["strategy_builder"]
-        queue_simulation = dict(setup["queue_simulation"])
         incident_capture = setup.get("incident_capture")          # W2b: the profile's incident_capture block (None for every profile without it)
         profile_lifecycle = setup.get("profile_lifecycle")        # owner 21 Nov (item 3): written into paper_summary.json
+        session_writer = setup.get("session_writer")              # owner 21 Nov (item 6 b): guard B's common set through the shared writer
+        if testnet:
+            problems = testnet_command_problems(args, setup, load_config(args.config)[0])
+            if problems:
+                raise SystemExit("venue_testnet refused before any account read or order: " + "; ".join(problems))
+            if TESTNET_ADAPTER_FACTORY is None:
+                raise SystemExit("venue_testnet refused: no testnet secret source is configured (cli.TESTNET_ADAPTER_FACTORY is None; the owner chooses the source)")
+            adapters = TESTNET_ADAPTER_FACTORY(load_config(args.config)[0], args)
+            real_order = {"real_order_strategy": True, "real_order_problems": list(setup["real_order_problems"])}
+        else:
+            queue_simulation = dict(setup["queue_simulation"])
     paper = LivePaperSession(
         args.config, args.output_dir,
         args.session_id or default_live_session_id(), settings,
-        execution_mode=ExecutionMode.INTERNAL_PAPER,
+        execution_mode=ExecutionMode.VENUE_TESTNET if testnet else ExecutionMode.INTERNAL_PAPER,
+        adapters=adapters,
         status_poll_seconds=max(args.status_poll_seconds, 1.0),
         flatten_lead_seconds=args.flatten_lead_seconds,
         queue_simulation=queue_simulation, session_kwargs=session_kwargs, strategy_builder=strategy_builder,
-        incident_capture=incident_capture, profile_lifecycle=profile_lifecycle,
+        incident_capture=incident_capture, profile_lifecycle=profile_lifecycle, session_writer=session_writer, **real_order,
     )
     if args.maker_dry_run:
         paper.cfg.strategies.setdefault("maker_simulation", {})["enabled"] = True
@@ -159,7 +219,29 @@ async def _run_live_paper(args: argparse.Namespace) -> dict:
             },
             apply_rule_changes=not args.status_only,
         )
-    return await _run_with_signals(paper.service, paper.run)
+    return paper
+
+
+async def _run_live_paper(args: argparse.Namespace) -> dict:
+    paper = build_live_paper(args)
+    result = await _run_with_signals(paper.service, paper.run)
+    if paper.session.execution_mode == ExecutionMode.VENUE_TESTNET:
+        result = testnet_printed_summary(result, paper.output_dir)
+    return result
+
+
+TESTNET_PRINTED_KEYS = ("status", "execution_mode", "profile_lifecycle", "flatten_started", "real_order_audit", "operator_open_items", "events_dropped_from_memory", "session_common_set")
+
+
+def testnet_printed_summary(result: dict, output_dir: Path) -> dict:
+    """Owner 21 Nov (item 6 a): what the testnet command PRINTS: aggregates only (account order data stays local: no order ids, no raw venue answers on the terminal). The full summary stays in the run's own
+    paper_summary.json on this host."""
+    out = {k: result[k] for k in TESTNET_PRINTED_KEYS if k in result}
+    failure = _persistence_failure(result)
+    out["live_feed"] = {"persistence_failure": failure} if failure else {}
+    out["paper_summary"] = str(Path(output_dir) / "paper_summary.json")
+    out["label"] = "VENUE_TESTNET: aggregates only; order-level files stay in the run directory on this host"
+    return out
 
 
 async def _run_live_orderbook(args: argparse.Namespace) -> dict:
@@ -366,6 +448,11 @@ def main() -> None:
                                  "e.g. new_backtest.session_replay:live_paper_setup",
     )
     paper.add_argument("--strategy-profile", help="the profile name handed to --strategy-setup, e.g. perp_perp_maker_taker_v1_5")
+    paper.add_argument(
+        "--real-orders-testnet", action="store_true",
+        help="owner 21 Nov (item 6 a): arm --execution-mode venue_testnet: the CANDIDATE profile's strategy sends real orders to the venue TESTNETS (no --queue-sim); "
+             "needs --strategy-setup, --strategy-profile and --max-runtime-seconds; refused without it. Credentials never come from the command line",
+    )
     paper.add_argument("--flatten-lead-seconds", type=float, default=20.0)
     paper.add_argument(
         "--status-only", action="store_true",

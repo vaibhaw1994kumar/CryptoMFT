@@ -1649,6 +1649,10 @@ class TradingSession:
         return {"breaker": self.breaker.summary() if self.breaker is not None else None, "breaker_alarms": list(self.breaker_alarms), "signals_blocked_by_breaker": self.signals_blocked_by_breaker,
                 **({"no_requote": {"withdrawn_by_validity": sum(getattr(s, "withdrawn_by_validity", 0) for s in self.strategies), "requote_blocked_after_withdraw": sum(getattr(s, "requote_blocked_after_withdraw", 0) for s in self.strategies)}}
                    if any(getattr(getattr(getattr(s, "strategy", None), "config", None), "requote_delay_after_withdraw_s", 0) > 0 for s in self.strategies) else {}),
+                **({"close_withdraw": {"mode": "edge_closes_only", "label": "item 6 c: non-edge closing quotes are not withdrawn",
+                                       "exempt_checks": sum(getattr(s, "withdraw_exempt_checks", 0) for s in self.strategies),
+                                       "exempt_orders": sum(len(getattr(s, "withdraw_exempt_orders", ())) for s in self.strategies)}}
+                   if any(getattr(getattr(getattr(s, "strategy", None), "config", None), "close_withdraw", "all") != "all" for s in self.strategies) else {}),
                 **({"amend_guard": dict(self.amend_guard_state)} if self.amend_guard_state is not None else {}),
                 **({"session_limits": self.limits_report()} if self._limits is not None else {}),
                 **({"feed_health": self.feed_health_report(getattr(self, "last_event_ts_ns", None) or None)} if self.feed_health is not None else {}),

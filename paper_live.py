@@ -99,11 +99,15 @@ class LivePaperSession:
         real_order_strategy: bool = False,
         real_order_problems: list | None = None,
         profile_lifecycle: dict | None = None,
+        session_writer: Callable[["LivePaperSession"], dict] | None = None,
     ) -> None:
         self.cfg, _ = load_config(Path(config_path))
         # Owner 21 Nov (single-candidate order, item 3): the profile's lifecycle, from the strategy setup ({"profile", "lifecycle", "candidate_evidence"}); written into paper_summary.json so a paper run of a
         # non-CANDIDATE profile says so and is never cited as candidate evidence. None (every caller without a profile setup): nothing is written, the summary is unchanged.
         self.profile_lifecycle = profile_lifecycle
+        # Owner 21 Nov (item 6 b, guard B): the writer of the session records common to every runtime (session_orders, session_fills, session_signals, session_decision_events, session_pair_economics and
+        # a paper session_manifest.json), handed in by the strategy setup like `strategy_builder`, so the core imports no backtester. None (every caller without a profile setup): nothing new is written.
+        self.session_writer = session_writer
         settings = settings or LiveFeedSettings(udp_enabled=False)
         settings = perpetual_feed_settings(self.cfg, settings)
         if set(settings.venues) != set(self.cfg.venues):
@@ -619,6 +623,8 @@ class LivePaperSession:
             )
         if self.profile_lifecycle is not None:
             summary["profile_lifecycle"] = self.profile_lifecycle
+        if self.session_writer is not None:
+            summary["session_common_set"] = self.session_writer(self)          # item 6 b: aggregates only (file names and counts)
         (self.output_dir / "paper_summary.json").write_text(
             json.dumps(summary, indent=2, sort_keys=True, default=str), encoding="utf-8"
         )
