@@ -1,0 +1,210 @@
+{
+ "a": "/Users/vaibhav/Documents/Newproject/out/integration/single_candidate/item6/runs/caseday_off",
+ "b": "/Users/vaibhav/Documents/Newproject/out/integration/single_candidate/item6/runs/caseday_on",
+ "equal": false,
+ "files_compared": 19,
+ "different": [
+  "maker_observations.jsonl",
+  "session_decision_events.jsonl",
+  "session_ems_path_coverage.json",
+  "session_fills.jsonl",
+  "session_intent_fills.jsonl",
+  "session_intent_journal.jsonl",
+  "session_lifecycle_report.json",
+  "session_limits_and_stops.json",
+  "session_manifest.json",
+  "session_markouts_decomposed.jsonl",
+  "session_orders.jsonl",
+  "session_pair_economics.json",
+  "session_pair_economics.jsonl",
+  "session_participation_audit.json",
+  "session_s0_audit.json",
+  "session_safety_events.jsonl",
+  "session_signals.jsonl",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "maker_observations.jsonl": {
+   "status": "DIFFERENT",
+   "row": 106,
+   "rows_a": 2693,
+   "rows_b": 818,
+   "first_difference": {
+    "at": "level_size",
+    "a": "743.6",
+    "b": "266.7"
+   }
+  },
+  "session_decision_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 76,
+   "rows_a": 2619,
+   "rows_b": 353,
+   "first_difference": {
+    "at": "ledger_event_id",
+    "a": "'3383e3f7-84ca-5348-ba1e-35b9183ec7df'",
+    "b": "'ff42c11c-80ce-514b-b4a7-dbd649472039'"
+   }
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 90410
+  },
+  "session_ems_path_coverage.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "checks.orders_checked",
+    "a": "2689",
+    "b": "715"
+   }
+  },
+  "session_fills.jsonl": {
+   "status": "DIFFERENT",
+   "row": 38,
+   "rows_a": 87,
+   "rows_b": 256,
+   "first_difference": {
+    "at": "average_price",
+    "a": "'97.26'",
+    "b": "'97.42'"
+   }
+  },
+  "session_intent_fills.jsonl": {
+   "status": "DIFFERENT",
+   "row": 38,
+   "rows_a": 87,
+   "rows_b": 256,
+   "first_difference": {
+    "at": "cap",
+    "a": "97.26",
+    "b": "97.42"
+   }
+  },
+  "session_intent_journal.jsonl": {
+   "status": "DIFFERENT",
+   "row": 362,
+   "rows_a": 10752,
+   "rows_b": 2267,
+   "first_difference": {
+    "at": "created_ts",
+    "a": "(absent)",
+    "b": "1793312343.3190608"
+   }
+  },
+  "session_lifecycle_report.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "by_regime.liquidity.high.adverse_tails_markout_bps.1s.n",
+    "a": "1",
+    "b": "2"
+   }
+  },
+  "session_limits_and_stops.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "ledger_event_type_counts.AMEND_CONFIRMED",
+    "a": "3",
+    "b": "190"
+   }
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "cash_by_venue.BINANCE",
+    "a": "'186.473270544'",
+    "b": "'90.831687124'"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "DIFFERENT",
+   "row": 112,
+   "rows_a": 261,
+   "rows_b": 768,
+   "first_difference": {
+    "at": "adverse_bps",
+    "a": "-2.0564495398704676",
+    "b": "2.0530719088446574"
+   }
+  },
+  "session_orders.jsonl": {
+   "status": "DIFFERENT",
+   "row": 92,
+   "rows_a": 2689,
+   "rows_b": 715,
+   "first_difference": {
+    "at": "cancel_reason",
+    "a": "'quote_withdrawn:edge_below_threshold'",
+    "b": "'replaced by 1d90cdf2-dadc-5a58-83a2-a27f775eaa06'"
+   }
+  },
+  "session_pair_economics.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "metadata.coverage.rows_kept",
+    "a": "41",
+    "b": "78"
+   }
+  },
+  "session_pair_economics.jsonl": {
+   "status": "DIFFERENT",
+   "row": 20,
+   "rows_a": 44,
+   "rows_b": 130,
+   "first_difference": {
+    "at": "hedge_avg_price",
+    "a": "97.32",
+    "b": "97.46"
+   }
+  },
+  "session_participation_audit.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "levels[0].own_filled",
+    "a": "0.1",
+    "b": "1.0"
+   }
+  },
+  "session_s0_audit.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "amend_reject_reasons.replace target is not open",
+    "a": "1",
+    "b": "2"
+   }
+  },
+  "session_safety_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 48512,
+   "rows_a": 55746,
+   "rows_b": 50282,
+   "first_difference": {
+    "at": "ledger_event_id",
+    "a": "'3383e3f7-84ca-5348-ba1e-35b9183ec7df'",
+    "b": "'ff42c11c-80ce-514b-b4a7-dbd649472039'"
+   }
+  },
+  "session_signals.jsonl": {
+   "status": "DIFFERENT",
+   "row": 72,
+   "rows_a": 2642,
+   "rows_b": 497,
+   "first_difference": {
+    "at": "buy_price",
+    "a": "97.35",
+    "b": "97.34"
+   }
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "59242ded0bd5f6e598f1ffe1c2899934266bdee728781b411a5fdbfd7b8e85a8",
+   "b": "dde8f8894652d113ae8e5339680e0728a10dc3826ded30b344683354e4a34d9c"
+  }
+ }
+}

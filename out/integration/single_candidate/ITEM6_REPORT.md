@@ -80,5 +80,27 @@ Runs in `item6/runs/`, compares `item6/runs/compare_*.json`.
 | G0 pinned hashes | **30/30 PASS** after the v1_18 re-pin (`item6/g0.txt`) |
 | G3, v1_9 identity (full 29 Oct day) | **14/14 equal** to `w1d/identity_1sol_v19`: the moved replay writer changed no byte |
 | v1_18 (`7adcbeef`) full day against the A1-on reference (`phase3_build/runs/a1_on`, `ec2cd611`) | differs only in `latency_report.json` (new) and the effective-settings hash; every other file equal (27 compared). Guard B on this run: complete |
-| 6 c ON against OFF, CASE profile | first 3 hours: identical (1 signal, 0 fills: no pair opened, so no closing quote to exempt). Not evidence either way; the full-day pair is CASE_TABLE_PLACEHOLDER |
+| 6 c ON against OFF, CASE profile | first 3 hours: identical (1 signal, 0 fills: no pair opened, so no closing quote to exempt). Not evidence either way; the full-day pair is below |
 
+
+## 6 c: ON against OFF, full 29 Oct day (CASE profile v1_18_case_exit_triggers: time_stop and funding triggers on)
+
+EXPLORATORY, 1 SOL clip, singapore latency (ASSUMED), fees Bybit VIP 5 + Binance VIP 9 (ASSUMED). Same day, same profile; ON adds `--set arb.close_withdraw=edge_closes_only --case close_withdraw_edge_closes_only`. Runs `item6/runs/caseday_off`, `caseday_on`; compare `item6/runs/compare_caseday_on_vs_off.json`. Both ran with other jobs at the same time (the wall times are not comparable; the outputs are deterministic).
+
+| | OFF (today's rule) | ON (edge_closes_only) |
+|---|---|---|
+| signals | 2,642 (2,510 time_stop, 18 edge, 114 opening) | 497 (268 time_stop, 18 edge, 211 opening) |
+| orders | 2,689 | 715 |
+| fills | 87 | 256 |
+| quotes withdrawn | 2,576 | 226 |
+| non-edge closing orders kept from withdrawal | n/a | 338 distinct orders (89,129 checks) |
+| position at the end | Bybit +1.90 / Binance -1.90 SOL | Bybit +0.917 / Binance -0.91 SOL |
+| equity at book mids (USDT, from 2,000) | -0.342 | -1.664 |
+
+What it shows:
+- OFF, a time_stop closing quote is withdrawn at once (it rests at the touch whatever its edge) and sent again: 2,510 time_stop signals and 2,576 withdrawals in the day, while the pairs stay open (1.9 SOL each side at the end).
+- ON, the closing quotes rest until their lifetime: churn falls by about 90 per cent, closes fill (256 fills against 87), and the open pairs end smaller.
+- The closes cost money: they rest at the maker touch whatever the edge, so the day ends 1.32 USDT lower at mids. This is the expected price of forced closes, not a result to quote.
+- Every file differs except the funding, economics and route-free files, because the orders differ; no behaviour change in v1_18 itself (the key is absent there).
+
+The switch stays OFF in v1_18 and in the CASE profile (owner 21 Nov; time_stop stays off). Turning it on is the owner's decision.
