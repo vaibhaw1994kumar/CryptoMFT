@@ -345,3 +345,171 @@ class SplitConfig:
                 raise ValueError(f"split.{name} must be a number >= 0, not {v!r}")
         if self.horizon_s <= 0 or self.volume_window_s <= 0 or self.min_recent_volume <= 0:
             raise ValueError("split.horizon_s, split.volume_window_s and split.min_recent_volume must be positive")
+
+
+# =====================================================================================================================================================
+# Phase 3 Part B (W8, owner 21 Nov): routing EVIDENCE for N venues. Pure functions beside `assign_rest_hedge` (whose two-venue rule and tests stay as they are). Nothing here is wired into a
+# session yet and nothing routes differently: B4 (shadow) records the choice next to the fixed route; `dynamic_role` and `split` stay refused until Part D.
+# =====================================================================================================================================================
+import hashlib as _hashlib
+import json as _json
+
+# B1: the eligibility checks, in the order they are evaluated. Each one is read from an existing reader by the caller (its source is copied into the state, as of the decision time).
+ELIGIBILITY_CHECKS = (
+    ("contract_permitted", "CONTRACT_NOT_PERMITTED"),        # the instrument is enabled for this venue and role
+    ("feed_healthy", "FEED_NOT_HEALTHY"),                    # feed health HEALTHY and the book valid (book gate)
+    ("account_confirmed", "ACCOUNT_NOT_CONFIRMED"),          # account state read and as the profile expects (A8 rows); a replay has no account: NOT_EVALUABLE is the caller's label
+    ("margin_reserved", "MARGIN_NOT_RESERVABLE"),            # risk reservation would succeed (risk.reserve / layer headroom)
+    ("inventory_ok", "INVENTORY_NOT_AVAILABLE"),
+    ("lot_tick_notional_ok", "LOT_TICK_NOTIONAL_INVALID"),   # the size and price on the venue's grid, above its minimum notional
+    ("position_mode_ok", "POSITION_MODE_MISMATCH"),          # one-way mode etc. (verify_accounts_for_start)
+    ("message_budget_ok", "MESSAGE_BUDGET_EXHAUSTED"),       # rate limits leave room for this order
+    ("pair_owner_ok", "PAIR_OWNED_ELSEWHERE"),               # the open pair's legs belong to this assignment (a reducing order keeps its venue)
+)
+
+
+@dataclass(frozen=True)
+class VenueRoleState:
+    """As-of inputs for one venue in one role (`rest` or `hedge`). A check that is None was NOT_EVALUABLE (no reader for it here: a replay has no account); it never passes silently.
+    `sources` names where each value was read (copied into the record)."""
+    venue: str
+    role: str
+    contract_permitted: bool | None = None
+    feed_healthy: bool | None = None
+    account_confirmed: bool | None = None
+    margin_reserved: bool | None = None
+    inventory_ok: bool | None = None
+    lot_tick_notional_ok: bool | None = None
+    position_mode_ok: bool | None = None
+    message_budget_ok: bool | None = None
+    pair_owner_ok: bool | None = None
+    sources: tuple = ()
+
+
+def eligible(state: VenueRoleState, *, not_evaluable_passes: tuple = ()) -> tuple[bool, tuple[str, ...]]:
+    """B1: (eligible, reason codes). A False check adds its code; a None check adds `<code>:NOT_EVALUABLE` and fails unless its field is named in `not_evaluable_passes` (a replay may pass
+    `account_confirmed` and `position_mode_ok` that way, and the record says so). Pure."""
+    if state.role not in ("rest", "hedge"):
+        raise ValueError(f"role must be rest or hedge, not {state.role!r}")
+    reasons = []
+    for name, code in ELIGIBILITY_CHECKS:
+        value = getattr(state, name)
+        if value is None:
+            if name not in not_evaluable_passes:
+                reasons.append(f"{code}:NOT_EVALUABLE")
+        elif not value:
+            reasons.append(code)
+    return not reasons, tuple(reasons)
+
+
+# B2: the cost terms of a (rest venue, hedge venue) route, per filled unit, bps. "already_in" says where each term already lives so no term is counted twice: the hedge slippage is the walk of
+# the hedge-venue book for the size (a VWAP for the size), so no separate impact term is added for the hedge venue; the adverse term is the resting venue's post-fill move from markouts.
+COST_TERMS = (
+    ("maker_bps", "rest", "the resting venue's maker fee (negative = rebate), crypto_stat_arb.fees"),
+    ("hedge_taker_bps", "hedge", "the hedge venue's taker fee, crypto_stat_arb.fees"),
+    ("hedge_slippage_bps", "hedge", "the hedge VWAP for the size against the touch: contains the depth walk (no separate impact term)"),
+    ("adverse_bps", "rest", "expected adverse move after a passive fill at the resting venue (markouts / adverse table)"),
+    ("miss_cost_bps", "hedge", "miss rate x loss of a missed hedge (p_fail x loss_fail_bps: SCENARIO_NOT_CALIBRATED)"),
+    ("latency_drift_bps", "hedge", "expected hedge-venue move over the fill-to-hedge interval (A1 intervals; ASSUMED until measured)"),
+    ("funding_bps", "pair", "expected funding over the holding time (strategy funding term), counted once for the pair"),
+    ("capital_bps", "pair", "cost of the margin the route ties up"),
+    ("tail_risk_bps", "pair", "CVaR penalty of the unhedged interval"),
+    ("residual_risk_bps", "pair", "penalty for the residual the route can leave (lot remainders, dust)"),
+)
+COST_TERM_NAMES = tuple(t[0] for t in COST_TERMS)
+
+
+@dataclass(frozen=True)
+class RouteCost:
+    """The cost terms of one route as of the decision, each a number or None (NOT_EVALUABLE: left out of the total and listed). `sources`: term -> where it was read."""
+    rest: str
+    hedge: str
+    terms: dict
+    sources: dict = field(default_factory=dict)
+
+
+def route_score(cost: RouteCost) -> dict:
+    """B2: {"total_bps", "parts", "not_evaluable"}. Unknown term names raise (a term outside COST_TERMS would be counted with no stated home). Pure."""
+    unknown = set(cost.terms) - set(COST_TERM_NAMES)
+    if unknown:
+        raise ValueError(f"unknown cost terms {sorted(unknown)}; the terms are {COST_TERM_NAMES}")
+    parts = {k: float(cost.terms[k]) for k in COST_TERM_NAMES if cost.terms.get(k) is not None}
+    return {"total_bps": sum(parts.values()), "parts": parts, "not_evaluable": [k for k in COST_TERM_NAMES if cost.terms.get(k) is None]}
+
+
+def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: tuple[str, str], not_evaluable_passes: tuple = ()) -> dict:
+    """B1 + B2 for N venues: every ordered (rest, hedge) pair with rest != hedge (the same contract on the same venue is never a route). Each route is INELIGIBLE (with the reasons of both
+    legs) or scored. Returns {"fixed", "fixed_route", "best", "routes"}: `best` is the cheapest eligible route (ties broken by the venue names), `fixed_route` the fixed pair's entry. Pure;
+    the fixed route is what trades (shadow): `best` is COUNTERFACTUAL."""
+    by = {(s.venue, s.role): s for s in states}
+    cost_by = {(c.rest, c.hedge): c for c in costs}
+    venues = sorted({s.venue for s in states})
+    routes = []
+    for rest in venues:
+        for hedge in venues:
+            if rest == hedge:
+                continue
+            reasons = []
+            for venue, role in ((rest, "rest"), (hedge, "hedge")):
+                st = by.get((venue, role))
+                if st is None:
+                    reasons.append(f"{role}:{venue}:NO_STATE")
+                    continue
+                ok, why = eligible(st, not_evaluable_passes=not_evaluable_passes)
+                reasons += [f"{role}:{venue}:{w}" for w in why]
+            c = cost_by.get((rest, hedge))
+            if c is None:
+                reasons.append("NO_COST_INPUTS")
+            entry = {"rest": rest, "hedge": hedge, "eligible": not reasons, "reasons": reasons}
+            if c is not None:
+                entry["score"] = route_score(c)
+            routes.append(entry)
+    usable = [r for r in routes if r["eligible"]]
+    best = min(usable, key=lambda r: (r["score"]["total_bps"], r["rest"], r["hedge"])) if usable else None
+    fixed_route = next((r for r in routes if (r["rest"], r["hedge"]) == tuple(fixed)), None)
+    return {"fixed": list(fixed), "fixed_route": fixed_route, "best": None if best is None else {"rest": best["rest"], "hedge": best["hedge"]},
+            "best_differs_from_fixed": best is not None and (best["rest"], best["hedge"]) != tuple(fixed), "routes": routes, "label": "COUNTERFACTUAL: the fixed route trades"}
+
+
+# B3: the route decision record. Every input is copied in as of the decision (no later lookup), and each record carries the hash of the previous one: a changed, removed or reordered record
+# breaks `verify_route_chain`. This is TAMPER-EVIDENT, not tamper-proof (whoever can rewrite the whole file can rewrite the chain).
+ROUTE_RECORD_SCHEMA = "route_decision/1"
+ROUTE_CHAIN_GENESIS = "0" * 64
+
+
+def _canonical(obj) -> str:
+    return _json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def route_record(seq: int, ts_ns: int, decision: dict, inputs: dict, versions: dict, prev_hash: str) -> dict:
+    """One record: seq, decision time, the decision (rank_routes output), the as-of inputs (states and costs as plain data), model and config versions, prev_hash and this record's hash."""
+    body = {"schema": ROUTE_RECORD_SCHEMA, "seq": int(seq), "ts_ns": int(ts_ns), "decision": decision, "inputs": inputs, "versions": versions, "prev_hash": prev_hash}
+    return {**body, "hash": _hashlib.sha256(_canonical(body).encode()).hexdigest()}
+
+
+def verify_route_chain(records: list[dict]) -> dict:
+    """{"ok", "records", "first_bad_seq", "why"}: every hash recomputes from its record and links to the previous one, starting at the genesis hash, seq 0, 1, 2, ... A TRUNCATED marker
+    (a record with "truncated": true) may only be last."""
+    prev = ROUTE_CHAIN_GENESIS
+    for i, rec in enumerate(records):
+        if rec.get("truncated"):
+            if i != len(records) - 1:
+                return {"ok": False, "records": len(records), "first_bad_seq": i, "why": "TRUNCATED marker before the end"}
+            continue
+        body = {k: v for k, v in rec.items() if k != "hash"}
+        if rec.get("seq") != i:
+            return {"ok": False, "records": len(records), "first_bad_seq": i, "why": "seq out of order (a record was removed or moved)"}
+        if rec.get("prev_hash") != prev:
+            return {"ok": False, "records": len(records), "first_bad_seq": i, "why": "prev_hash does not link"}
+        if _hashlib.sha256(_canonical(body).encode()).hexdigest() != rec.get("hash"):
+            return {"ok": False, "records": len(records), "first_bad_seq": i, "why": "hash does not recompute (the record was changed)"}
+        prev = rec["hash"]
+    return {"ok": True, "records": len(records), "first_bad_seq": None, "why": ""}
+
+
+def reproduce_route_decision(record: dict) -> dict:
+    """Re-run rank_routes from the record's own inputs alone (no later data): used to prove the record reproduces its decision."""
+    inp = record["inputs"]
+    states = [VenueRoleState(**{**s, "sources": tuple(map(tuple, s.get("sources", ())))}) for s in inp["states"]]
+    costs = [RouteCost(c["rest"], c["hedge"], dict(c["terms"]), dict(c.get("sources", {}))) for c in inp["costs"]]
+    return rank_routes(states, costs, fixed=tuple(inp["fixed"]), not_evaluable_passes=tuple(inp.get("not_evaluable_passes", ())))

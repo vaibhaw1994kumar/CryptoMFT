@@ -1994,6 +1994,65 @@ class TradingSession:
                 row.setdefault(key, record["ts_ns"])
         return [rows[key] for key in sorted(rows)]
 
+    # Phase 3 A1 (owner 21 Nov): per-chain causal intervals, joined from the router trace (order_timestamps), the ledger's OPPORTUNITY and HEDGE_CHAIN_OPENED events and the OMS hedge chains.
+    # Read-only over the run's own records; it changes nothing and nothing calls it unless a caller asks (the replay writes it only behind its switch).
+    CAUSAL_INTERVALS = (
+        ("decision_to_maker_send", "LOCAL"), ("maker_send_to_ack", "LOCAL"), ("maker_ack_to_fill", "LOCAL"), ("maker_fill_to_hedge_send", "LOCAL"),
+        ("hedge_send_to_hedge_fill", "LOCAL"), ("maker_send_to_venue_match", "CROSS"), ("hedge_send_to_venue_match", "CROSS"))
+
+    def causal_intervals(self, *, host: str = "NOT_RECORDED", network_path: str = "NOT_RECORDED") -> dict[str, Any]:
+        """Per hedge chain: decision -> maker send -> ack -> maker fill -> first hedge send -> last hedge fill, all observed on this session's clock (LOCAL), and send -> venue match (CROSS: a
+        venue-side time). With count, p50, p99, min and max in ms per interval. In a replay every time is the replay's simulated clock and latency model (clock MODEL_DERIVED); in a live session
+        LOCAL is the host's session clock and CROSS needs a synced clock (MonotonicSessionClock, the A3 clock gate). Host and network path are NOT_RECORDED unless the caller gives a recorded value.
+        A chain with no maker order (carried dust) has no maker intervals; a missing stamp leaves that interval None and is counted as missing."""
+        ts = {row["order_id"]: row for row in self.order_timestamps()}
+        decision: dict[str, int] = {}
+        opened: dict[str, dict[str, Any]] = {}
+        for e in self.ledger.events:
+            if e["event_type"] == "OPPORTUNITY":
+                decision.setdefault(str((e.get("opportunity") or {}).get("opportunity_id")), int(e["ts_ns"]))
+            elif e["event_type"] == "HEDGE_CHAIN_OPENED":
+                opened.setdefault(e["chain_id"], e)
+
+        def gap(a, b):
+            return None if a is None or b is None else int(b) - int(a)
+        rows: list[dict[str, Any]] = []
+        for parent_id, chains in sorted(self.oms.hedge_chains.items()):
+            plan = self.oms.plans.get(parent_id)
+            dec = decision.get(str(plan.opportunity.opportunity_id)) if plan is not None and getattr(plan, "opportunity", None) is not None else None
+            for chain_id, chain in sorted(chains.items()):
+                maker_id = (opened.get(chain_id) or {}).get("maker_order_id") or None
+                m = ts.get(maker_id, {}) if maker_id else {}
+                hedges = [ts.get(o, {}) for o in self.oms._chain_children.get(chain_id, [])]
+                first_send = min((h["order_send_ts_ns"] for h in hedges if "order_send_ts_ns" in h), default=None)
+                first_hedge = next((h for h in hedges if h.get("order_send_ts_ns") == first_send), {}) if first_send is not None else {}
+                last_fill = max((h["fill_observed_ts_ns"] for h in hedges if "fill_observed_ts_ns" in h), default=None)
+                values = {
+                    "decision_to_maker_send": gap(dec, m.get("order_send_ts_ns")) if maker_id else None,
+                    "maker_send_to_ack": gap(m.get("order_send_ts_ns"), m.get("ack_observed_ts_ns")),
+                    "maker_ack_to_fill": gap(m.get("ack_observed_ts_ns"), m.get("fill_observed_ts_ns")),
+                    "maker_fill_to_hedge_send": gap(m.get("fill_observed_ts_ns"), first_send),
+                    "hedge_send_to_hedge_fill": gap(first_send, last_fill),
+                    "maker_send_to_venue_match": gap(m.get("order_send_ts_ns"), m.get("venue_match_ts_ns")),
+                    "hedge_send_to_venue_match": gap(first_send, first_hedge.get("venue_match_ts_ns")),
+                }
+                rows.append({"chain_id": chain_id, "parent_id": parent_id, "maker_order_id": maker_id, "maker_venue": m.get("venue"), "hedge_children": len(hedges),
+                             "hedge_venue": first_hedge.get("venue"), "chain_state": chain.state.value, "intervals_ns": values})
+
+        def pct(sorted_vals: list[int], q: float) -> float:
+            k = max(0, min(len(sorted_vals) - 1, int(-(-q * len(sorted_vals) // 1)) - 1))          # nearest rank
+            return sorted_vals[k] / 1e6
+        summary = {}
+        for name, kind in self.CAUSAL_INTERVALS:
+            vals = sorted(r["intervals_ns"][name] for r in rows if r["intervals_ns"][name] is not None)
+            summary[name] = {"kind": kind, "count": len(vals), "missing": len(rows) - len(vals),
+                             **({"p50_ms": pct(vals, 0.50), "p99_ms": pct(vals, 0.99), "min_ms": vals[0] / 1e6, "max_ms": vals[-1] / 1e6} if vals else {})}
+        clock = "HOST_SESSION_CLOCK (LOCAL); CROSS needs the synced clock (A3 clock gate)" if self.live_data else "MODEL_DERIVED: the replay's simulated clock and latency model, not a measurement"
+        return {"label": "Phase 3 A1: per-chain causal intervals; EXPLORATORY", "clock": clock, "host": host, "network_path": network_path, "execution_mode": self.execution_mode.value,
+                "chains": len(rows), "intervals": summary, "rows": rows,
+                "limitations": ["CROSS intervals use a venue-side time; in a replay it is the latency model's, never measured",
+                                "the core latency report (latency_report.json, order_timestamps.jsonl) is written on the paper and run_backtest paths only; this file is built from the same router trace"]}
+
     def latency_report(self) -> dict[str, Any]:
         return {
             "schema_version": "1.0.0",

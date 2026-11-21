@@ -619,5 +619,98 @@ async def probe_server_clock(http_getter, venue: str, *, probes: int = 5, timeou
     return best_probe(out, source=f"server_time:{venue}")
 
 
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+# Phase 3 A5 (owner 21 Nov, decision 5): how far apart two events on two venues can be before their ORDER is uncertain. Pure functions and a report; nothing in a session calls them yet
+# (no switch, no profile key: every output is unchanged).
+#   Convention (stated, not chosen silently): every exchange timestamp is first CORRECTED onto our host clock by that venue's measured offset (a server-time probe of that venue:
+#   ClockMeasurement.offset_ns = local minus server, so corrected = venue timestamp + offset); then the pair is AMBIGUOUS when |t_a - t_b| <= u_a + u_b, PROPOSED RULE (owner 21 Nov),
+#   with u = the measurement's own uncertainty (half the best probe's round trip) + the venue timestamp's resolution. A resolution that is not recorded is NOT_RECORDED: the window is then a
+#   LOWER BOUND and says so; it is never guessed.
+#   Only a per-venue measurement bounds one venue's clock against another's. A host chrony reading bounds our host against UTC, not Bybit against Binance: a venue with no server-time probe has
+#   its venue-versus-venue term NOT_MEASURED and every pair with it is NOT_EVALUABLE (never a number). A replay has no measurement: NOT_EVALUABLE.
+#   Two receive times on our own host are ordered exactly by the monotonic clock (MonotonicSessionClock); they are reported in a separate section and are never ambiguous.
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+EVENT_ORDER_AMBIGUITY_RULE = "PROPOSED (owner 21 Nov, decision 5): AMBIGUOUS when |t_a - t_b| <= u_a + u_b on offset-corrected timestamps; u = measured uncertainty + timestamp resolution"
+
+
+@dataclass(frozen=True, slots=True)
+class VenueTimeUncertainty:
+    """One venue's clock terms for the ordering rule, each with its source. `offset_ns` / `uncertainty_ns` None = NOT_MEASURED; `resolution_ns` None = NOT_RECORDED."""
+    venue: str
+    offset_ns: int | None
+    uncertainty_ns: int | None
+    measurement_source: str                  # "server_time:<VENUE>" or "NOT_MEASURED: <why>"
+    resolution_ns: int | None = None
+    resolution_source: str = "NOT_RECORDED"
+
+    @property
+    def measured(self) -> bool:
+        return self.offset_ns is not None and self.uncertainty_ns is not None
+
+
+def venue_time_uncertainty(venue: str, measurement: ClockMeasurement | None, *, resolution_ns: int | None = None, resolution_source: str = "NOT_RECORDED") -> VenueTimeUncertainty:
+    """The venue's terms from a clock measurement. Only a server-time probe OF THAT VENUE counts (source "server_time:<venue>"); a chrony reading or another venue's probe gives NOT_MEASURED."""
+    venue = str(venue).upper()
+    res_src = resolution_source if resolution_ns is not None else "NOT_RECORDED"
+    if measurement is None:
+        return VenueTimeUncertainty(venue, None, None, "NOT_MEASURED: no measurement", resolution_ns, res_src)
+    if str(measurement.source).upper() != f"SERVER_TIME:{venue}":
+        return VenueTimeUncertainty(venue, None, None, f"NOT_MEASURED: {measurement.source} does not bound {venue}'s clock against another venue's", resolution_ns, res_src)
+    return VenueTimeUncertainty(venue, int(measurement.offset_ns), int(measurement.uncertainty_ns), str(measurement.source), resolution_ns, res_src)
+
+
+def ordering_window_ns(a: VenueTimeUncertainty, b: VenueTimeUncertainty) -> dict:
+    """The ambiguity window of a venue pair: {"window_ns", "lower_bound", "state", "why"}. state NOT_EVALUABLE (window None) when either venue is not measured; lower_bound True when a resolution is NOT_RECORDED."""
+    if not (a.measured and b.measured):
+        missing = [v.venue for v in (a, b) if not v.measured]
+        return {"window_ns": None, "lower_bound": None, "state": "NOT_EVALUABLE", "why": f"venue clock NOT_MEASURED: {missing}"}
+    window = a.uncertainty_ns + b.uncertainty_ns + (a.resolution_ns or 0) + (b.resolution_ns or 0)
+    unrecorded = [v.venue for v in (a, b) if v.resolution_ns is None]
+    return {"window_ns": window, "lower_bound": bool(unrecorded), "state": "MEASURED",
+            "why": f"timestamp resolution NOT_RECORDED for {unrecorded}: the window is a lower bound" if unrecorded else "measured uncertainty + recorded resolution"}
+
+
+def exchange_order(ts_a_ns: int, a: VenueTimeUncertainty, ts_b_ns: int, b: VenueTimeUncertainty) -> dict:
+    """The order of two exchange-time events on venues a and b: {"order": A_FIRST | B_FIRST | AMBIGUOUS | NOT_EVALUABLE, "gap_ns" (corrected b minus corrected a), "window_ns", "lower_bound"}.
+    A window that is only a lower bound can make a pair look ordered that is not: the result carries lower_bound so a report never states such an order as certain."""
+    w = ordering_window_ns(a, b)
+    if w["state"] != "MEASURED":
+        return {"order": "NOT_EVALUABLE", "gap_ns": None, "window_ns": None, "lower_bound": None, "why": w["why"]}
+    gap = (int(ts_b_ns) + b.offset_ns) - (int(ts_a_ns) + a.offset_ns)
+    order = "AMBIGUOUS" if abs(gap) <= w["window_ns"] else ("A_FIRST" if gap > 0 else "B_FIRST")
+    return {"order": order, "gap_ns": gap, "window_ns": w["window_ns"], "lower_bound": w["lower_bound"]}
+
+
+def own_host_order(mono_a_ns: int, mono_b_ns: int) -> str:
+    """Two receive times on our own host, from the one monotonic clock: ordered exactly (A_FIRST, B_FIRST, or SAME_TICK when equal). Never AMBIGUOUS."""
+    return "A_FIRST" if mono_a_ns < mono_b_ns else ("B_FIRST" if mono_a_ns > mono_b_ns else "SAME_TICK")
+
+
+def ordering_ambiguity_report(venues, exchange_pairs=(), own_host_pairs=(), *, host: str = "NOT_RECORDED", network_path: str = "NOT_RECORDED", representative: bool = False,
+                              not_representative_why: str = "no production-host measurement") -> dict:
+    """The A5 report. `venues`: VenueTimeUncertainty per venue. `exchange_pairs`: (kind, venue_a, ts_a_ns, venue_b, ts_b_ns) where the code compares two venues' exchange times (the cross-venue
+    skew gate, the time-integrity skew counters, the aligner), named by `kind`. `own_host_pairs`: (kind, mono_a_ns, mono_b_ns). Two sections, counts per order state, the window per venue pair, the host
+    and network path (NOT_RECORDED unless given), and a NOT_REPRESENTATIVE label unless the caller states the run is representative (a production host with per-venue measurements)."""
+    from collections import Counter
+    by_venue = {v.venue: v for v in venues}
+    names = sorted(by_venue)
+    windows = {f"{x}|{y}": ordering_window_ns(by_venue[x], by_venue[y]) for i, x in enumerate(names) for y in names[i + 1:]}
+    ex_counts: dict[str, Counter] = {}
+    for kind, va, ta, vb, tb in exchange_pairs:
+        a, b = by_venue.get(str(va).upper()), by_venue.get(str(vb).upper())
+        state = "NOT_EVALUABLE" if a is None or b is None else exchange_order(ta, a, tb, b)["order"]
+        ex_counts.setdefault(str(kind), Counter())[state] += 1
+    own_counts: dict[str, Counter] = {}
+    for kind, ma, mb in own_host_pairs:
+        own_counts.setdefault(str(kind), Counter())[own_host_order(ma, mb)] += 1
+    return {"rule": EVENT_ORDER_AMBIGUITY_RULE, "host": host, "network_path": network_path,
+            "representative": bool(representative), "label": "REPRESENTATIVE" if representative else f"NOT_REPRESENTATIVE: {not_representative_why}",
+            "venues": {n: {"offset_ns": v.offset_ns, "uncertainty_ns": v.uncertainty_ns, "measurement_source": v.measurement_source, "resolution_ns": v.resolution_ns,
+                           "resolution_source": v.resolution_source} for n, v in sorted(by_venue.items())},
+            "windows_by_venue_pair": windows,
+            "exchange_time_pairs": {k: dict(sorted(c.items())) for k, c in sorted(ex_counts.items())},
+            "own_host_pairs": {"ordered_by": "the host's monotonic clock (exact; never ambiguous)", "counts": {k: dict(sorted(c.items())) for k, c in sorted(own_counts.items())}}}
+
 # W1 feed health lives in feed_health.py (owner 16 Nov: its own module); every name is re-exported here so existing imports are unchanged.
 from .feed_health import FEED_STATES, FeedHealthMonitor, FeedHealthPolicy, _FeedRollup, _SEVERITY, feed_health_scan  # noqa: E402,F401
