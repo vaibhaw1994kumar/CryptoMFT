@@ -861,19 +861,8 @@ class SessionReplay:
         s = self.session
         if getattr(s, "dislocation", None) is not None:
             s.dislocation_report(self.last_ns)            # W6: an episode still open at the end of the data closes END_OF_RUN before the records are read
-        orders, fills = [], []
-        lifetime_ids = {e["order_id"] for e in s.ledger.events if e["event_type"] == "ORDER_LIFETIME_EXPIRED"}
-        withdrawn = {e["order_id"]: e.get("reason") for e in s.ledger.events if e["event_type"] == "QUOTE_WITHDRAWN"}        # owner 12 Nov: the order file shows why a quote was cancelled (only runs with quote_withdraw on have any)
-        for plan in s.oms.plans.values():
-            for child in plan.children:
-                terminal = [u for u in child.state_updates if str(u.get("resolved_order_state")) in ("CANCELLED", "FILLED", "REJECTED", "EXPIRED", "TIMED_OUT")]
-                orders.append({"cancel_reason": child.reject_reason or (f"quote_withdrawn:{withdrawn[child.order_id]}" if child.order_id in withdrawn else None), "terminal_ts_ns": int(terminal[-1]["event_ts_ns"]) if terminal else None,
-                               "lifetime_expired": child.order_id in lifetime_ids, "order_id": child.order_id, "venue": child.venue, "side": child.side.value, "quantity": str(child.quantity), "limit_price": None if child.limit_price is None else str(child.limit_price),
-                               "post_only": bool(child.post_only), "state": child.state.value, "filled_quantity": str(child.filled_quantity), "average_price": str(child.average_price), "fee": str(child.fee),
-                               "intent_id": child.intent_id})      # E0 step (e): the only new field in session_orders.jsonl
-        for e in s.ledger.events:
-            if e.get("event_type") == "FILL":
-                fills.append({k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items()})
+        rec = session_records(s, self.shim)                # owner 21 Nov (item 6 b): the session-only records, the same function the paper session writes with
+        orders, fills, signals = rec["orders"], rec["fills"], rec["signals"]
         mids = {}
         for (venue, instrument_id), book in s.books.items():
             if book.bids and book.asks:
@@ -881,8 +870,6 @@ class SessionReplay:
         positions = {f"{v}:{i}": str(q) for (v, i), q in s.ledger.positions.items()}
         cash = {v: str(c) for v, c in s.ledger.cash_deltas.items()}
         equity = sum((s.ledger.cash_deltas.get(v, Decimal(0)) for v in mids), Decimal(0)) + sum((q * mids[v] for (v, i), q in s.ledger.positions.items() if v in mids), Decimal(0))
-        signals = [{"opportunity_id": k, "ts": sig.ts, "buy_venue": sig.buy_venue, "sell_venue": sig.sell_venue, "qty": sig.qty, "buy_price": sig.buy_price, "sell_price": sig.sell_price,
-                    "net_edge_bps": sig.net_edge_bps, **({"estimate": sig.estimate} if sig.estimate is not None else {}), **({"close_trigger": sig.close_trigger} if getattr(sig, "close_trigger", None) is not None else {})} for k, sig in self.shim.signals.items()]      # W7 7.D: the key only when the profile asks
         return {
             "label": "EXPLORATORY: session runtime, not a result to quote", "runtime": "session", "profile": self.profile.get("name"), "pair": self.config.pair,
             "days": [self.config.start_date, self.config.end_date], "size_base": float(self.config.arb.max_position_base), "fee_presets": self.profile.get("fee_presets"),
@@ -899,7 +886,7 @@ class SessionReplay:
             "strategy_counters": {"evaluations": self.strategy.evaluations, "signals": self.strategy.signals, "best_edge_seen_bps": None if self.strategy.best_edge_seen_bps == float("-inf") else self.strategy.best_edge_seen_bps,
                                   "rejects": {k: v for k, v in self.strategy.rejects.items() if v}},
             "reject_trace": self.reject_trace,
-            "execution_layer": self._layer_report(), "intent_journal": list(s.intent_observer.layer.journal) if s.intent_observer is not None else None, "_maker_observations": self._observation_rows() if self.obs is not None else None, "_decision_events": [e for e in s.ledger.events if e["event_type"] in DECISION_EVENTS] or None, "intent_fills": list(s.intent_observer.layer.fills) if s.intent_observer is not None else None,
+            "execution_layer": self._layer_report(), "intent_journal": list(s.intent_observer.layer.journal) if s.intent_observer is not None else None, "_maker_observations": self._observation_rows() if self.obs is not None else None, "_decision_events": rec["_decision_events"], "intent_fills": list(s.intent_observer.layer.fills) if s.intent_observer is not None else None,
             **({} if self.decomp is None else {"markout_decomposed": {
                 "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
                 "by_venue_role": self.decomp.decomposed_summary(by=("venue", "role")), "excluded_counts": self.decomp.excluded_counts(), "fills_skipped_no_mid_before": self.decomp_skipped_no_mid,
@@ -942,6 +929,50 @@ class SessionReplay:
 
 
 DECISION_EVENTS = ("HEDGE_CAP_SIZE_AWARE", "QUOTE_WITHDRAWN")
+
+
+def session_records(s: TradingSession, shim: ArbSessionStrategy) -> dict[str, Any]:
+    """Owner 21 Nov (item 6 b, guard B): the session-only records of a run over (session, strategy): orders, fills, signals and decision events. A replay (`SessionReplay.result`) and a paper session
+    (`paper_session_writer`) build them here, so the two runtimes write the same rows with the same fields. Reads nothing replay-only (no queue executor, no simulated adapter, no markout decomposition)."""
+    orders, fills = [], []
+    lifetime_ids = {e["order_id"] for e in s.ledger.events if e["event_type"] == "ORDER_LIFETIME_EXPIRED"}
+    withdrawn = {e["order_id"]: e.get("reason") for e in s.ledger.events if e["event_type"] == "QUOTE_WITHDRAWN"}        # owner 12 Nov: the order file shows why a quote was cancelled (only runs with quote_withdraw on have any)
+    for plan in s.oms.plans.values():
+        for child in plan.children:
+            terminal = [u for u in child.state_updates if str(u.get("resolved_order_state")) in ("CANCELLED", "FILLED", "REJECTED", "EXPIRED", "TIMED_OUT")]
+            orders.append({"cancel_reason": child.reject_reason or (f"quote_withdrawn:{withdrawn[child.order_id]}" if child.order_id in withdrawn else None), "terminal_ts_ns": int(terminal[-1]["event_ts_ns"]) if terminal else None,
+                           "lifetime_expired": child.order_id in lifetime_ids, "order_id": child.order_id, "venue": child.venue, "side": child.side.value, "quantity": str(child.quantity), "limit_price": None if child.limit_price is None else str(child.limit_price),
+                           "post_only": bool(child.post_only), "state": child.state.value, "filled_quantity": str(child.filled_quantity), "average_price": str(child.average_price), "fee": str(child.fee),
+                           "intent_id": child.intent_id})      # E0 step (e): the only new field in session_orders.jsonl
+    for e in s.ledger.events:
+        if e.get("event_type") == "FILL":
+            fills.append({k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items()})
+    signals = [{"opportunity_id": k, "ts": sig.ts, "buy_venue": sig.buy_venue, "sell_venue": sig.sell_venue, "qty": sig.qty, "buy_price": sig.buy_price, "sell_price": sig.sell_price,
+                "net_edge_bps": sig.net_edge_bps, **({"estimate": sig.estimate} if sig.estimate is not None else {}), **({"close_trigger": sig.close_trigger} if getattr(sig, "close_trigger", None) is not None else {})} for k, sig in shim.signals.items()]      # W7 7.D: the key only when the profile asks
+    return {"orders": orders, "fills": fills, "signals": signals, "_decision_events": [e for e in s.ledger.events if e["event_type"] in DECISION_EVENTS] or None}
+
+
+# Owner 21 Nov (item 6 b): guard B's common set, the files every session runtime (replay with economics on, paper) writes. session_decision_events.jsonl: ABSENT MEANS NONE (owner 21 Nov, item 4): it is
+# written only when the run has a decision event, so an absent file is read as zero events, never as a gap (writing an empty file would add a file to every older replay and break the frozen comparisons).
+COMMON_SESSION_SET = ("session_orders.jsonl", "session_fills.jsonl", "session_signals.jsonl", "session_intent_journal.jsonl", "session_pair_economics.json", "session_pair_economics.jsonl",
+                      "economic_reconciliation.json", "funding_report.json", "latency_report.json", "session_manifest.json")
+ABSENT_MEANS_NONE = ("session_decision_events.jsonl",)
+
+
+def common_set_problems(run_dir: Path) -> list[str]:
+    """Guard B: what a run directory lacks of the common set (empty = complete). A file in ABSENT_MEANS_NONE is never a problem when absent; when present it must be JSON lines."""
+    run_dir = Path(run_dir)
+    problems = [f"missing {name}" for name in COMMON_SESSION_SET if not (run_dir / name).is_file()]
+    for name in ABSENT_MEANS_NONE:
+        path = run_dir / name
+        if path.is_file():
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                try:
+                    json.loads(line)
+                except ValueError:
+                    problems.append(f"{name}: line {n} is not JSON")
+                    break
+    return problems
 
 
 def s0_audit(ledger_events: list[dict], plans: dict, reprice_counters: dict | None = None) -> dict:
@@ -1208,7 +1239,7 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
            "ledger_event_type_counts": dict(sorted(collections.Counter(e["event_type"] for e in led).items())),
            "stop_quoting": {"signals_blocked_by_breaker": sess.signals_blocked_by_breaker, "breaker": sess.breaker_report().get("breaker"), "breaker_alarms": list(sess.breaker_alarms), "hedge_dust_carry": sess.breaker_report().get("hedge_dust_carry"),
                             **({"close_reservation": sess.oms.close_report()} if getattr(sess.oms, "close_reservation", False) else {}),
-                            **({"feed_health": {k: v for k, v in sess.breaker_report()["feed_health"].items() if k != "transition_rows"}} if sess.breaker_report().get("feed_health") is not None else {}), "session_limits": sess.breaker_report().get("session_limits"), "no_requote": sess.breaker_report().get("no_requote"), "amend_guard": sess.breaker_report().get("amend_guard"), "reprice_counters": dict(sess.reprice_counters), "amend_refusals": {k: v for k, v in sess.oms.realism_counters.items() if "amend" in k},
+                            **({"feed_health": {k: v for k, v in sess.breaker_report()["feed_health"].items() if k != "transition_rows"}} if sess.breaker_report().get("feed_health") is not None else {}), "session_limits": sess.breaker_report().get("session_limits"), "no_requote": sess.breaker_report().get("no_requote"), **({"close_withdraw": sess.breaker_report()["close_withdraw"]} if "close_withdraw" in sess.breaker_report() else {}), "amend_guard": sess.breaker_report().get("amend_guard"), "reprice_counters": dict(sess.reprice_counters), "amend_refusals": {k: v for k, v in sess.oms.realism_counters.items() if "amend" in k},
                             "margin_price_paused_at_end": sess.margin_price_paused, "signals_blocked_by_margin_price": sess.signals_blocked_by_margin_price,
                             "quotes_skipped_rate_limit": sess.quotes_skipped_rate_limit, "quotes_withdrawn": sess.quotes_withdrawn, "risk_gate_refusals_by_reason": dict(sess.gate_counts),
                             "kill_switch": bool(sess.oms.risk.kill_switch), "kill_switch_reason": getattr(sess.oms.risk, "kill_switch_reason", ""),
@@ -1228,6 +1259,17 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
         write_economics(replay, out)
     if getattr(replay.config, "causal_intervals", False):         # Phase 3 A1 (owner 21 Nov): observe-only, its own file (never session_*), off by default
         (out / "causal_intervals.json").write_text(json.dumps(sess.causal_intervals(), indent=1, sort_keys=True, default=str))
+    if getattr(replay.config, "latency_report", False):           # owner 21 Nov (item 6 b, guard B): the core's latency report, the file paper writes; observe-only, off by default
+        (out / "latency_report.json").write_text(json.dumps(replay_latency_report(sess), indent=2, sort_keys=True, default=str))
+
+
+def replay_latency_report(sess: TradingSession) -> dict[str, Any]:
+    """Owner 21 Nov (item 6 b): the core's `TradingSession.latency_report()` for a replay, with ONE change: `wall_clock_stages` keeps each stage's sample count and drops its timings, which are this
+    host's processing times and differ from run to run (a replay file must repeat byte for byte). A paper session writes the core's report unchanged."""
+    doc = sess.latency_report()
+    doc["wall_clock_stages"] = {"label": "REPLAY: host wall-clock processing times omitted (not reproducible); counts only", "counts": {k: v["count"] for k, v in doc["wall_clock_stages"].items()}}
+    doc["clock"] = "MODEL_DERIVED (replay): the latency model's draws and the recorded stamps, not a measurement of this host"
+    return doc
 
 
 ECONOMICS_FILES = ("economic_events.jsonl", "economic_reconciliation.json", "funding_report.json", "borrow_report.json", "transfers_report.json", "economics_gate.json")
@@ -1263,22 +1305,69 @@ def write_stage_trace(replay: "SessionReplay", result: dict, path: Path) -> int:
     return len(trace)
 
 
-def write_result(result: dict, out_dir: Path) -> None:
-    replay_interlock(out_dir=out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+REPLAY_HEDGE_PRICE_BASIS = "simulated fill price at hedge arrival (size-aware where the venue book has depth; with best bid/ask only, as Binance in March 2024, the touch is assumed to fit the size)"
+
+
+def write_session_common(result: dict, out_dir: Path, *, write_intent: bool = True, hedge_price_basis: str = REPLAY_HEDGE_PRICE_BASIS) -> None:
+    """Owner 21 Nov (item 6 b): the files of guard B's common set that come from the session records (signals, orders, fills, decision events, intent journal, pair economics), one writer for the replay
+    (write_result) and the paper session (paper_session_writer). `write_intent` False: the paper session already streamed its intent journal per record (W2a), so it is not written twice."""
     for name in ("signals", "orders", "fills"):
         with (out_dir / f"session_{name}.jsonl").open("w") as fh:
             for row in result[name]:
                 fh.write(json.dumps(row, default=str) + "\n")
+    if write_intent:
+        for key, name in (("intent_journal", "session_intent_journal"), ("intent_fills", "session_intent_fills")):      # E0 step (a): new log files, observation only
+            if result.get(key) is not None:
+                with (out_dir / f"{name}.jsonl").open("w") as fh:
+                    for row in result[key]:
+                        fh.write(json.dumps(row, default=str) + "\n")
+    if result.get("_decision_events"):                    # owner 12 Nov: every size-aware hedge cap decision and every quote withdrawal, one line each; written only when the run produced any (absent means none)
+        with (out_dir / "session_decision_events.jsonl").open("w") as fh:
+            for row in result["_decision_events"]:
+                fh.write(json.dumps({k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()}, sort_keys=True, default=str) + "\n")
+    if result.get("intent_journal") is not None:       # 11 Nov (09 Nov markout note): linked pair economics per maker fill, a new file; reads what the run wrote, changes nothing in it
+        from crypto_stat_arb.metrics import pair_economics
+        pe = pair_economics(result["fills"], result["intent_journal"], hedge_price_basis=hedge_price_basis)
+        with (out_dir / "session_pair_economics.jsonl").open("w") as fh:
+            for row in pe["rows"]:
+                fh.write(json.dumps(row, default=str) + "\n")
+        (out_dir / "session_pair_economics.json").write_text(json.dumps({"label": "EXPLORATORY: linked pair economics per maker fill, session runtime", "summary": pe["summary"], "metadata": pe["metadata"]}, indent=1, default=str))
+
+
+def paper_session_writer(paper) -> dict[str, Any]:
+    """Owner 21 Nov (item 6 b): what a paper session (simulated or with sends) writes at its end through the shared writer: session_orders, session_fills, session_signals, session_decision_events (only
+    when any), session_pair_economics and a PAPER session_manifest.json (no replay-only sections). Handed to the core's LivePaperSession by live_paper_setup, so the core imports no backtester."""
+    s = paper.session
+    shim = next(x for x in s.strategies if isinstance(x, ArbSessionStrategy))
+    rec = session_records(s, shim)
+    journal = list(s.intent_observer.layer.journal) if s.intent_observer is not None else None
+    rec["intent_journal"] = journal
+    rec["intent_fills"] = list(s.intent_observer.layer.fills) if s.intent_observer is not None else None
+    streamed = (paper.output_dir / "session_intent_journal.jsonl").is_file()
+    write_session_common(rec, paper.output_dir, write_intent=not streamed,
+                         hedge_price_basis=("venue fill price reported by the venue testnet" if s.execution_mode == ExecutionMode.VENUE_TESTNET else "simulated fill price (queue simulator on live public books)"))
+    strategy = shim.strategy
+    manifest = {"label": "EXPLORATORY: paper session (live public books), not a result to quote", "runtime": "paper", "execution_mode": s.execution_mode.value,
+                "profile": (paper.profile_lifecycle or {}).get("profile"), "profile_lifecycle": paper.profile_lifecycle,
+                "positions": {f"{v}:{i}": str(q) for (v, i), q in s.ledger.positions.items()}, "cash_by_venue": {v: str(c) for v, c in s.ledger.cash_deltas.items()},
+                "ledger_event_counts": dict(Counter(e["event_type"] for e in s.ledger.events)),
+                "strategy_counters": {"evaluations": strategy.evaluations, "signals": strategy.signals, "best_edge_seen_bps": None if strategy.best_edge_seen_bps == float("-inf") else strategy.best_edge_seen_bps,
+                                      "rejects": {k: v for k, v in strategy.rejects.items() if v}},
+                "counts": {"orders": len(rec["orders"]), "fills": len(rec["fills"]), "signals": len(rec["signals"]), "decision_events": len(rec["_decision_events"] or [])},
+                "intent_journal": "streamed per record (W2a)" if streamed else ("written at the end" if journal is not None else None),
+                "not_in_a_paper_manifest": "the replay-only sections (feed coverage, queue executor diagnostics, markout decomposition, ticks, hedge-fault injection)"}
+    (paper.output_dir / "session_manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
+    return {"files": sorted(p.name for p in paper.output_dir.iterdir() if p.name.startswith("session_")), **manifest["counts"]}
+
+
+def write_result(result: dict, out_dir: Path) -> None:
+    replay_interlock(out_dir=out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    write_session_common(result, out_dir)
     if result.get("reject_trace") is not None:
         with (out_dir / "session_reject_trace.jsonl").open("w") as fh:
             for ts, reason in result["reject_trace"]:
                 fh.write(json.dumps([ts, reason]) + "\n")
-    for key, name in (("intent_journal", "session_intent_journal"), ("intent_fills", "session_intent_fills")):      # E0 step (a): new log files, observation only
-        if result.get(key) is not None:
-            with (out_dir / f"{name}.jsonl").open("w") as fh:
-                for row in result[key]:
-                    fh.write(json.dumps(row, default=str) + "\n")
     if result.get("_maker_observations") is not None:       # E0 step (g): a new file, observation only
         with (out_dir / "maker_observations.jsonl").open("w") as fh:
             for row in result["_maker_observations"]:
@@ -1287,10 +1376,6 @@ def write_result(result: dict, out_dir: Path) -> None:
         (out_dir / "session_lifecycle_report.json").write_text(json.dumps(result["_lifecycle"], indent=1, default=str))
     if result.get("_ems_coverage") is not None:           # owner 12 Nov (section J): the EMS path coverage table, tactic and placement of every order, the per-order checks
         (out_dir / "session_ems_path_coverage.json").write_text(json.dumps(result["_ems_coverage"], indent=1, default=str))
-    if result.get("_decision_events"):                    # owner 12 Nov: every size-aware hedge cap decision and every quote withdrawal, one line each; written only when the run produced any (every earlier profile writes nothing new)
-        with (out_dir / "session_decision_events.jsonl").open("w") as fh:
-            for row in result["_decision_events"]:
-                fh.write(json.dumps({k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()}, sort_keys=True, default=str) + "\n")
     if result.get("manifest", {}).get("dislocation") is not None and result.get("_dislocation_episodes") is not None:       # W6: the notify-only episode records, one per closed episode
         with (out_dir / "session_dislocation_episodes.jsonl").open("w") as fh:
             for row in result["_dislocation_episodes"]:
@@ -1299,14 +1384,6 @@ def write_result(result: dict, out_dir: Path) -> None:
         with (out_dir / "session_markouts_decomposed.jsonl").open("w") as fh:
             for row in result["_markout_rows"]:
                 fh.write(json.dumps(row, default=str) + "\n")
-    if result.get("intent_journal") is not None:       # 11 Nov (09 Nov markout note): linked pair economics per maker fill, a new file; reads what the run wrote, changes nothing in it
-        from crypto_stat_arb.metrics import pair_economics
-        pe = pair_economics(result["fills"], result["intent_journal"],
-                            hedge_price_basis="simulated fill price at hedge arrival (size-aware where the venue book has depth; with best bid/ask only, as Binance in March 2024, the touch is assumed to fit the size)")
-        with (out_dir / "session_pair_economics.jsonl").open("w") as fh:
-            for row in pe["rows"]:
-                fh.write(json.dumps(row, default=str) + "\n")
-        (out_dir / "session_pair_economics.json").write_text(json.dumps({"label": "EXPLORATORY: linked pair economics per maker fill, session runtime", "summary": pe["summary"], "metadata": pe["metadata"]}, indent=1, default=str))
     (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes")}, indent=1, default=str))
 
 
@@ -1491,6 +1568,7 @@ def live_paper_setup(profile_name: str) -> dict:
     return {"session_kwargs": session_kwargs, "queue_simulation": asdict(cfg.maker), "strategy_builder": build,
             "real_order_problems": check_real_order_profile(profile),           # (c): empty when the profile meets every real-order requirement (v1_10 and later); a real-order session refuses otherwise
             "incident_capture": incident_capture_from_profile(profile),      # W2b: None for every profile without the block (nothing is built)
+            "session_writer": paper_session_writer,                           # owner 21 Nov (item 6 b): the paper session writes guard B's common set through the shared writer
             # owner 21 Nov (single-candidate item 3): paper without sends may run any profile; its summary says which lifecycle, and only the CANDIDATE's paper output is candidate evidence.
             # Paper WITH sends is refused for a non-CANDIDATE profile by the core session itself (TradingSession, VENUE_TESTNET).
             "profile_lifecycle": {"profile": profile.get("name"), "lifecycle": profile_lifecycle(profile.get("name")), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",

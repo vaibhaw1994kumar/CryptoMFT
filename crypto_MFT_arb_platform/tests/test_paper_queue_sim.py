@@ -500,3 +500,177 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
             asyncio.run(cli._run_live_paper(argparse.Namespace(**base)))
         with self.assertRaises(SystemExit):                                              # no profile
             asyncio.run(cli._run_live_paper(argparse.Namespace(**{**base, "queue_sim": True, "strategy_profile": None})))
+
+
+class TestnetCommand(unittest.TestCase):
+    """Owner 21 Nov (item 6 a): `live-paper --execution-mode venue_testnet --real-orders-testnet` with FAKE venue adapters only (no network, no key). The command refuses before any secret is read unless
+    every check that needs no account passes; the account start-up checks (A3, A6, A8, fees) then run on the venues' own answers; nothing is sent without the arming flag."""
+    CANDIDATE = "perp_perp_maker_taker_v1_18"
+
+    def args(self, tmp: Path, cfg_file: Path, **kw):
+        import argparse
+        base = dict(queue_sim=False, maker_dry_run=False, execution_mode="venue_testnet", real_orders_testnet=True, strategy_setup="new_backtest.session_replay:live_paper_setup",
+                    strategy_profile=self.CANDIDATE, venue=None, binance_market="linear", bybit_market="linear", binance_ws_base=None, binance_rest_base=None, bybit_ws_url=None, bybit_depth=50,
+                    http_timeout_seconds=10.0, initial_sync_timeout_seconds=15.0, reconnect_min_seconds=1.0, reconnect_max_seconds=30.0, rotate_seconds=3600.0, rotate_bytes=1000, no_fsync=True,
+                    max_runtime_seconds=600.0, max_events=None, no_trades=False, trade_stale_seconds=30.0, no_udp=True, udp_group="239.255.77.77", udp_port=19001, udp_interface="0.0.0.0", udp_ttl=1,
+                    udp_depth=20, udp_max_datagram_bytes=60000, monitor_interval_seconds=1.0, rest_reconcile_seconds=None, book_heartbeat_seconds=0.0, config=cfg_file, output_dir=tmp / "out",
+                    session_id="testnet-cmd", status_poll_seconds=0.0, flatten_lead_seconds=20.0, status_only=True)
+        base.update(kw)
+        return argparse.Namespace(**base)
+
+    def config(self, tmp: Path, name: str | None = None) -> Path:
+        d = tmp / f"cfg_{name or self.CANDIDATE}"
+        d.mkdir(parents=True, exist_ok=True)
+        return LivePaperRunsTheProfileStrategy().build_config(d, name or self.CANDIDATE)
+
+    def fakes(self, cfg_file: Path, leverage: int = 10):
+        """Fake venues that rest orders (AmendVenue) and answer every account start-up read as a correctly set up testnet account would (one-way, cross, the given leverage, the profile's fee rates)."""
+        from crypto_stat_arb.config import load_config
+        from crypto_stat_arb.fees import Liquidity
+        from crypto_stat_arb.testnet import AccountVerificationError, account_rules_binance, risk_tier_rows_binance
+        from test_oms_amend import AmendVenue
+        from test_session_limits_startup import BINANCE_BRACKETS, F07AccountRules
+        cfg, _ = load_config(cfg_file)
+
+        class FakeTestnetVenue(AmendVenue):
+            def account_fee_rates(self, instrument_id):
+                rate = lambda liq: cfg.instruments.fee_schedule.raw_rate_bps(self.venue, instrument_id, liq, None) / 10_000
+                return rate(Liquidity.MAKER), rate(Liquidity.TAKER)
+
+            def verify_account(self, instrument_id, margin_mode, want):
+                if want is not None and int(want) != leverage:
+                    raise AccountVerificationError(f"leverage is {leverage}, the profile needs {want}")
+                return {"event_type": "ACCOUNT_VERIFIED", "position_mode": "ONE_WAY", "margin_mode": margin_mode, "leverage": leverage}
+
+            def account_risk_tiers(self, instrument_id):
+                return tuple(risk_tier_rows_binance(BINANCE_BRACKETS, "SOLUSDT"))
+
+            def account_rules(self, instrument_id):
+                return account_rules_binance(BINANCE_BRACKETS, F07AccountRules.BINANCE_RISK, "SOLUSDT", 1)
+        return {v: FakeTestnetVenue(v) for v in cfg.venues}
+
+    def run_cmd(self, args, adapters=None, setup_edit=None):
+        """build_live_paper with a counting adapter factory; never runs the session (no feed, no chrony read). Returns (paper or the SystemExit, factory calls)."""
+        from unittest import mock
+        from crypto_stat_arb import cli
+        calls = []
+
+        def factory(cfg, a):
+            calls.append(a.strategy_profile)
+            return adapters
+        real_setup = cli._load_strategy_setup
+
+        def setup(a):
+            s = real_setup(a)
+            if setup_edit:
+                setup_edit(s)
+            return s
+        with mock.patch.object(cli, "TESTNET_ADAPTER_FACTORY", factory), mock.patch.object(cli, "_load_strategy_setup", setup):
+            try:
+                return cli.build_live_paper(args), calls
+            except SystemExit as exc:
+                return exc, calls
+
+    def close(self, paper):
+        LivePaperRunsTheProfileStrategy().close(paper)
+
+    def test_the_flag_exists_off_by_default_and_without_it_nothing_is_built_or_read(self):
+        from unittest import mock
+        from crypto_stat_arb import cli
+        captured = {}
+
+        async def fake(a):
+            captured["args"] = a
+            return {}
+        with mock.patch.object(cli, "_run_live_paper", fake), mock.patch.object(cli, "_print_live_result", lambda r: None), mock.patch.object(sys, "argv", ["crypto-stat-arb", "live-paper", "--config", "c.json"]):
+            cli.main()
+        self.assertFalse(captured["args"].real_orders_testnet)
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self.config(Path(tmp))
+            err, calls = self.run_cmd(self.args(Path(tmp), cfg, real_orders_testnet=False), self.fakes(cfg))
+            self.assertIsInstance(err, SystemExit)
+            self.assertIn("VENUE_TESTNET needs a CredentialBroker", str(err))
+            self.assertEqual(calls, [])                                                          # no secret source touched
+            err, calls = self.run_cmd(self.args(Path(tmp), cfg, execution_mode="internal_paper", queue_sim=True), self.fakes(cfg))
+            self.assertIn("arms --execution-mode venue_testnet only", str(err))
+
+    def test_every_refusal_comes_before_any_secret_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cand = self.config(tmp)
+            other = self.config(tmp, "perp_perp_maker_taker_v1_17")
+            cases = [
+                (self.args(tmp, cand, queue_sim=True), "simulated venues"),
+                (self.args(tmp, cand, strategy_setup=None), "needs --strategy-setup"),
+                (self.args(tmp, cand, max_runtime_seconds=None), "--max-runtime-seconds is required"),
+                (self.args(tmp, cand, strategy_profile="perp_perp_maker_taker_v1_17"), "not from profile:perp_perp_maker_taker_v1_17"),     # v1_18 config, v1_17 strategy
+                (self.args(tmp, other, strategy_profile="perp_perp_maker_taker_v1_17"), "is ARCHIVED"),                                   # not the CANDIDATE
+            ]
+            for args, text in cases:
+                err, calls = self.run_cmd(args, self.fakes(cand))
+                self.assertIsInstance(err, SystemExit, text)
+                self.assertIn(text, str(err))
+                self.assertEqual(calls, [], text)
+            edits = [
+                (lambda s: s.__setitem__("real_order_problems", ["oms.account_fee_check=None"]), "real-order requirement: oms.account_fee_check=None"),
+                (lambda s: s["session_kwargs"]["amend_guard"]["recorded"].__setitem__("testnet_amend_drill_passed", False), "amend guard"),
+                (lambda s: s["session_kwargs"].pop("session_limits"), "no oms.session_limits"),
+                (lambda s: s["session_kwargs"]["session_limits"]["clock_offset"].pop("source"), "names no clock source"),
+            ]
+            for edit, text in edits:
+                err, calls = self.run_cmd(self.args(tmp, cand), self.fakes(cand), setup_edit=edit)
+                self.assertIsInstance(err, SystemExit, text)
+                self.assertIn(text, str(err))
+                self.assertEqual(calls, [], text)
+
+    def test_no_secret_source_configured_refuses(self):
+        from crypto_stat_arb import cli
+        self.assertIsNone(cli.TESTNET_ADAPTER_FACTORY)                                           # the owner chooses the source; until then the command refuses
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self.config(Path(tmp))
+            with self.assertRaisesRegex(SystemExit, "no testnet secret source is configured"):
+                cli.build_live_paper(self.args(Path(tmp), cfg))
+
+    def test_a_wrong_account_refuses_the_start_through_the_command(self):
+        """The account checks run on the venues' answers before any order: Binance testnet leverage must be 10 (still open on the real account)."""
+        from crypto_stat_arb.testnet import AccountVerificationError
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self.config(Path(tmp))
+            adapters = self.fakes(cfg, leverage=20)
+            with self.assertRaisesRegex(AccountVerificationError, "leverage is 20"):
+                self.run_cmd(self.args(Path(tmp), cfg), adapters)
+            self.assertEqual([x for v in adapters.values() for x in v.submits], [])
+
+    def test_the_armed_command_builds_the_candidate_session_on_the_venue_adapters_with_its_limits_and_sends_nothing_at_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self.config(Path(tmp))
+            adapters = self.fakes(cfg)
+            paper, calls = self.run_cmd(self.args(Path(tmp), cfg), adapters)
+            self.assertNotIsInstance(paper, SystemExit, str(paper))
+            try:
+                self.assertEqual(calls, [self.CANDIDATE])                                        # the factory once, after every refusal
+                self.assertEqual(paper.session.execution_mode, ExecutionMode.VENUE_TESTNET)
+                self.assertTrue(paper.real_order_views)
+                self.assertIs(paper.session.router.adapters["BYBIT"], adapters["BYBIT"])
+                self.assertEqual(paper.feeder.adapters, {})                                       # no simulated venue
+                self.assertEqual(paper.profile_lifecycle["lifecycle"], "CANDIDATE")
+                self.assertEqual(sorted(paper.account_checks), ["account_rules", "tier_table", "verify_account"])
+                self.assertIsNotNone(paper.account_fee_check)
+                limits = paper.session_limits
+                self.assertEqual(limits["order_rate"], {"per_s": 2.0, "burst": 5})                # A1 from the profile
+                self.assertEqual(limits["daily_loss_stop"]["limit_usdt"], -5.0)                       # A2 from the profile (1 SOL clip)
+                self.assertEqual(paper.clock_source, "chrony")                                     # A3
+                self.assertIsNone(paper.session.oms.amend_blocked)                                 # v1_18 records both amend proofs
+                self.assertEqual(paper.settings.max_runtime_seconds, 600.0)
+                self.assertEqual([x for v in adapters.values() for x in v.submits], [])            # nothing sent at start
+            finally:
+                self.close(paper)
+
+    def test_the_printed_testnet_summary_holds_aggregates_only(self):
+        from crypto_stat_arb.cli import testnet_printed_summary
+        out = testnet_printed_summary({"status": "OK", "execution_mode": "venue_testnet", "orders": [{"order_id": "abc"}], "real_order_audit": {"alarm": False},
+                                       "live_feed": {"service": {"raw": "x"}}}, Path("o"))
+        self.assertNotIn("orders", out)
+        self.assertEqual(out["live_feed"], {})
+        self.assertEqual(out["real_order_audit"], {"alarm": False})
+        self.assertTrue(out["paper_summary"].endswith("paper_summary.json"))

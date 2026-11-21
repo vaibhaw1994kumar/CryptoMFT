@@ -1,0 +1,90 @@
+{
+ "a": "/Users/vaibhav/Documents/Newproject/out/integration/single_candidate/item6/runs/case_off",
+ "b": "/Users/vaibhav/Documents/Newproject/out/integration/single_candidate/item6/runs/case_on",
+ "equal": false,
+ "files_compared": 18,
+ "different": [
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 732
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 315
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1142
+  },
+  "session_ems_path_coverage.json": {
+   "status": "EQUAL",
+   "bytes": 2452
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 2192
+  },
+  "session_lifecycle_report.json": {
+   "status": "EQUAL",
+   "bytes": 7625
+  },
+  "session_limits_and_stops.json": {
+   "status": "EQUAL",
+   "bytes": 12626
+  },
+  "session_manifest.json": {
+   "status": "EQUAL_EXCEPT_EXCLUDED",
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 378
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 1396
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 171
+  },
+  "session_s0_audit.json": {
+   "status": "EQUAL",
+   "bytes": 806
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 119080
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1514
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "59242ded0bd5f6e598f1ffe1c2899934266bdee728781b411a5fdbfd7b8e85a8",
+   "b": "dde8f8894652d113ae8e5339680e0728a10dc3826ded30b344683354e4a34d9c"
+  }
+ }
+}

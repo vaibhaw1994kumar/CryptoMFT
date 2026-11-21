@@ -620,3 +620,35 @@ Limits: a live-data session on a host without chrony cannot quote under v1_18 (t
 - Replays run through `python -m new_backtest.batch_backtest session`. A run override (`--set a.b=value`) needs a case label (`--case`); the overrides, the label and the effective-settings hash (the profile after overrides) are in the release identity and the run record, the profile file hash is unchanged, and the session comparison treats a different effective hash as a difference.
 - The candidate sets `session_economics: true`: the session replay also writes the core economics files and the economics gate's verdict, as the paper session does.
 
+
+## Item 6: testnet command, the common session files, the non-edge close withdrawal (owner 21 Nov)
+
+**(a) Testnet command.** `crypto-stat-arb live-paper --execution-mode venue_testnet --real-orders-testnet --strategy-setup new_backtest.session_replay:live_paper_setup --strategy-profile perp_perp_maker_taker_v1_18 --config CFG --max-runtime-seconds N` (no `--queue-sim`).
+- Without `--real-orders-testnet` it refuses, as before.
+- Every refusal that needs no account runs before any secret is read:
+  - the config's origin is not the `--strategy-profile` (the lifecycle check reads the config's origin, so the two must be the same profile);
+  - the profile is not CANDIDATE;
+  - `real_order_problems` is not empty;
+  - an amend proof (`case2i_passed`, `testnet_amend_drill_passed`) is not recorded;
+  - there is no `oms.session_limits`;
+  - the clock gate names no source;
+  - `--max-runtime-seconds` is missing.
+- Then the adapters come from `cli.TESTNET_ADAPTER_FACTORY`, called once. It is None until the owner chooses the secret source (the drill's Keychain reader, or environment variables), so the command refuses.
+- The account start-up checks (A8 account, A6 tiers, F07 rules, the fee check) then run on the venues' answers, before any order.
+- Bounds come from the profile's `session_limits`: the order rate, the daily loss stop and the latched kill switch. Flatten and cancel-all start `--flatten-lead-seconds` before the run length ends.
+- The terminal shows aggregates only. Order-level files stay in the run directory.
+- Tested with fake adapters only.
+
+**(b) The common session files (guard B).**
+- `session_replay.COMMON_SESSION_SET`: `session_orders`, `session_fills`, `session_signals`, `session_intent_journal`, `session_pair_economics` (.json, .jsonl), `economic_reconciliation.json`, `funding_report.json`, `latency_report.json` and `session_manifest.json`.
+- `session_decision_events.jsonl`: absent means none.
+- One function builds the rows (`session_records`) and one writes them (`write_session_common`), for the replay and for the paper session. The paper session's writer comes in through `live_paper_setup` (`session_writer`), so the core imports no backtester.
+- The paper session's manifest has no replay-only sections.
+- The replay's `latency_report.json` is the core report, with the host's wall-clock stage timings left out (counts only), so a replay repeats byte for byte. Switch `latency_report`, observe-only, on in v1_18.
+
+**(c) Non-edge close withdrawal.**
+- `arb.close_withdraw`: `all` (the default, every profile) | `edge_closes_only`.
+- With `edge_closes_only`, a resting closing quote whose signal's `close_trigger` is not `edge` is exempt from the validity withdrawal and from the funding-window blanket withdrawal. It lives until its order lifetime, and `close_unfilled_after_s` reports it.
+- Counted in `breaker_report.close_withdraw`.
+- It needs `close_reservation`.
+- It changes behaviour, so it is OFF in v1_18; time_stop stays off.

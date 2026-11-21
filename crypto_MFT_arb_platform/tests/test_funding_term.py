@@ -190,5 +190,52 @@ class FundingWindow(unittest.TestCase):
         self.assertEqual(strat._funding_rates, {})                                               # no funding term configured: the rate is not kept
 
 
+
+class CloseWithdrawExemption(unittest.TestCase):
+    """Owner 21 Nov (item 6 c): arb.close_withdraw. "all" (default; every profile, v1_18 included) keeps today's rule. "edge_closes_only" keeps a resting closing quote sent by a NON-edge trigger out of both
+    the validity withdrawal and the funding-window blanket withdrawal; opening quotes and edge closes are withdrawn as before. time_stop stays off in v1_18."""
+    CLOSE = dict(close_pairs="reduce_only_quote", close_reservation=True, count_pending_exposure=True)
+
+    def shim(self, mode, **kw):
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        strat = stream(strategy("touch", close_withdraw=mode, **self.CLOSE, **kw))
+        plans, signals = {}, {}
+        for oid, trigger, side in (("close_ts", "time_stop", Side.SELL), ("close_edge", "edge", Side.SELL), ("open", None, Side.BUY)):
+            child = ChildOrder(order_id=oid, parent_id=oid, opportunity_id=f"o_{oid}", venue="BYBIT", instrument_id="SOL-USDT-PERP", side=side, quantity=Decimal("1"), limit_price=Decimal("100.2"),
+                               state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"), post_only=True)
+            plans[oid] = SimpleNamespace(children=[child], opportunity=SimpleNamespace(opportunity_id=f"o_{oid}"))
+            signals[f"o_{oid}"] = SimpleNamespace(close_trigger=trigger)
+        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(plans=plans), states={}, instruments=None, instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"},
+                                  view_books=lambda: {})
+        shim.signals.update(signals)
+        return strat, shim
+
+    def test_the_funding_window_blanket_withdrawal(self):
+        _, all_ = self.shim("all", funding_window_s=30.0)
+        self.assertEqual(sorted(q["order_id"] for q in all_.quotes_to_withdraw({}, int((FUND_T - 30.0) * 1e9))), ["close_edge", "close_ts", "open"])       # today's rule
+        _, only = self.shim("edge_closes_only", funding_window_s=30.0)
+        self.assertEqual(sorted(q["order_id"] for q in only.quotes_to_withdraw({}, int((FUND_T - 30.0) * 1e9))), ["close_edge", "open"])
+        self.assertEqual((only.withdraw_exempt_checks, only.withdraw_exempt_orders), (1, {"close_ts"}))
+        self.assertEqual((all_.withdraw_exempt_checks, all_.withdraw_exempt_orders), (0, set()))
+
+    def test_the_validity_withdrawal(self):
+        for mode, expect in (("all", ["close_edge", "close_ts", "open"]), ("edge_closes_only", ["close_edge", "open"])):
+            strat, shim = self.shim(mode, quote_withdraw=True)
+            strat.quote_validity = lambda *a: (False, -1.0, "edge_below_threshold")                 # every quote's edge is gone
+            out = shim.quotes_to_withdraw({}, int(NOW * 1e9))
+            self.assertEqual(sorted(q["order_id"] for q in out), expect, mode)
+            self.assertEqual({q["reason"] for q in out}, {"edge_below_threshold"})
+
+    def test_the_key_is_validated_and_off_in_the_candidate(self):
+        with self.assertRaisesRegex(ValueError, "must be 'all' or 'edge_closes_only'"):
+            strategy("touch", close_withdraw="some", **self.CLOSE)
+        with self.assertRaisesRegex(ValueError, "needs close_pairs reduce_only_quote and close_reservation"):
+            strategy("touch", close_withdraw="edge_closes_only", close_pairs="reduce_only_quote", count_pending_exposure=True)
+        from new_backtest.profiles import load_profile
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers"):
+            self.assertNotIn("close_withdraw", load_profile(name)["arb"], name)                    # absent = "all": the switch changes behaviour, so it stays off
+            self.assertNotIn("time_stop", load_profile("perp_perp_maker_taker_v1_18")["arb"]["close_triggers"])
+
+
 if __name__ == "__main__":
     unittest.main()

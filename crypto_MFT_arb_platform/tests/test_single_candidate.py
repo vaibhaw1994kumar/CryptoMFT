@@ -169,5 +169,83 @@ class SessionEconomicsSwitch(unittest.TestCase):
             self.assertTrue(cmp["equal"], cmp["different"])                                     # the switch changes no other output
 
 
+class GuardB(unittest.TestCase):
+    """Owner 21 Nov (items 4 and 6 b): guard B, the common set of files every session runtime writes. The replay (economics and latency_report on, as in v1_18) and a paper session (the paper writer
+    handed in by live_paper_setup) both write it; session_decision_events.jsonl absent means none."""
+
+    def _replay(self, out: Path, **switches):
+        from test_phase3 import _replay_run
+        return _replay_run(out, **switches)
+
+    def _paper(self, tmp: Path):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_paper_queue_sim import LivePaperRunsTheProfileStrategy as L
+        from crypto_stat_arb.live_feed import LiveFeedSettings
+        from crypto_stat_arb.paper_live import LivePaperSession
+        helper = L()
+        (tmp / "cfg").mkdir(parents=True)
+        cfg_file = helper.build_config(tmp / "cfg", CANDIDATE)
+        setup = sr.live_paper_setup(CANDIDATE)
+        paper = LivePaperSession(cfg_file, tmp / "paper", "guard-b", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
+                                 queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600,
+                                 profile_lifecycle=setup["profile_lifecycle"], session_writer=setup["session_writer"])
+        return helper, paper
+
+    def test_the_rule_absent_means_none_and_a_missing_file_is_named(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            for name in sr.COMMON_SESSION_SET:
+                (d / name).write_text("{}\n")
+            self.assertEqual(sr.common_set_problems(d), [])                                       # no session_decision_events.jsonl: not a gap
+            (d / "session_decision_events.jsonl").write_text("not json\n")
+            self.assertEqual(sr.common_set_problems(d), ["session_decision_events.jsonl: line 1 is not JSON"])
+            (d / "session_decision_events.jsonl").unlink()
+            (d / "latency_report.json").unlink()
+            self.assertEqual(sr.common_set_problems(d), ["missing latency_report.json"])
+
+    def test_the_replay_writes_the_common_set_with_the_candidates_switches_and_latency_report_is_observe_only(self):
+        self.assertTrue(P.apply_profile(P.load_profile(CANDIDATE), **RUN).latency_report)
+        self.assertFalse(P.apply_profile(P.load_profile("perp_perp_maker_taker_v1_17"), **RUN).latency_report)
+        with tempfile.TemporaryDirectory() as tmp:
+            self._replay(Path(tmp) / "off", session_economics=True)
+            self._replay(Path(tmp) / "on", session_economics=True, latency_report=True)
+            self.assertEqual(sr.common_set_problems(Path(tmp) / "off"), ["missing latency_report.json"])
+            self.assertEqual(sr.common_set_problems(Path(tmp) / "on"), [])
+            off = {p.name for p in (Path(tmp) / "off").iterdir()}
+            on = {p.name for p in (Path(tmp) / "on").iterdir()}
+            self.assertEqual(on - off, {"latency_report.json"})
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "latency_report.json"))
+            self.assertTrue(cmp["equal"], cmp["different"])                                       # observe-only
+            doc = json.loads((Path(tmp) / "on" / "latency_report.json").read_text())
+            self.assertTrue(doc["clock"].startswith("MODEL_DERIVED"))
+            self.assertTrue(all(isinstance(v, int) for v in doc["wall_clock_stages"]["counts"].values()))
+            self.assertNotIn("p50_ns", json.dumps(doc["wall_clock_stages"]))                       # host timings are not in a replay file
+            self._replay(Path(tmp) / "on2", session_economics=True, latency_report=True)
+            self.assertEqual((Path(tmp) / "on" / "latency_report.json").read_bytes(), (Path(tmp) / "on2" / "latency_report.json").read_bytes())     # repeats byte for byte
+
+    def test_a_paper_session_writes_the_common_set_through_the_shared_writer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            helper, paper = self._paper(Path(tmp))
+            try:
+                helper.feed(paper, 5)
+                summary = paper.finalize({"venues": {}})
+                self.assertNotEqual(summary.get("status"), "NO_MARKET_DATA")
+                self.assertEqual(sr.common_set_problems(paper.output_dir), [])
+                manifest = json.loads((paper.output_dir / "session_manifest.json").read_text())
+                self.assertEqual((manifest["runtime"], manifest["profile"], manifest["intent_journal"]), ("paper", CANDIDATE, "streamed per record (W2a)"))
+                self.assertEqual(set(manifest) & {"manifest", "events", "markout_decomposed", "grid_snaps", "fills_by_source"}, set())     # no replay-only section
+                self.assertEqual(summary["session_common_set"]["orders"], len((paper.output_dir / "session_orders.jsonl").read_text().splitlines()))
+                self.assertIn("session_orders.jsonl", summary["session_common_set"]["files"])
+            finally:
+                helper.close(paper)
+
+    def test_both_runtimes_build_their_rows_with_one_function(self):
+        import inspect
+        self.assertIn("session_records(s, self.shim)", inspect.getsource(sr.SessionReplay.result))
+        self.assertIn("session_records(s, shim)", inspect.getsource(sr.paper_session_writer))
+        self.assertIn("write_session_common(result, out_dir)", inspect.getsource(sr.write_result))
+        self.assertIn("write_session_common(rec, paper.output_dir", inspect.getsource(sr.paper_session_writer))
+
+
 if __name__ == "__main__":
     unittest.main()

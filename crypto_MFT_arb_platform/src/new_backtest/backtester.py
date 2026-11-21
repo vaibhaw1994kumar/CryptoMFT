@@ -165,6 +165,8 @@ class ArbBacktestConfig:
     # Phase 3 A1 (owner 21 Nov): the session replay also writes causal_intervals.json (TradingSession.causal_intervals: per-chain decision / send / ack / fill / hedge intervals from the router trace).
     # False (the default, every profile): nothing is written. Observe-only.
     causal_intervals: bool = False
+    # Owner 21 Nov (item 6 b, guard B): the session replay also writes latency_report.json (the core's TradingSession.latency_report, wall-clock stage timings omitted), the file a paper session writes.
+    latency_report: bool = False
     max_trade_log: int = 200_000     # cap in-memory fill log on long runs
     # The data-quality preflight blocks the run when a venue's data is CRITICAL
     # (QualityGate REJECTED). A written justification here runs it anyway; the

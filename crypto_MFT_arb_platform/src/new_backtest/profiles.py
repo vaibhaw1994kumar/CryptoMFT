@@ -176,6 +176,7 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("arb.funding_close_lead_s", "LEGACY_COMPAT", note="F05: the funding trigger fires within funding_window_s + this before a funding time, ASSUMED; 0 = the window alone"),
     Switch("arb.end_of_session_utc_s", "LEGACY_COMPAT", note="F05: the end_of_session trigger's UTC second of day, ASSUMED; -1 = off"),
     Switch("arb.close_unfilled_after_s", "LEGACY_COMPAT", note="F05: a closing quote resting longer is reported once as CLOSE_UNFILLED (no aggressive exit), ASSUMED; 0 = off"),
+    Switch("arb.close_withdraw", "LEGACY_COMPAT", note="item 6 c (owner 21 Nov): all (default, every profile; today's rule) | edge_closes_only = a closing quote sent by a non-edge trigger is not withdrawn by quote validity or the funding-window blanket withdrawal (needs close_reservation); CHANGES BEHAVIOUR, OFF in v1_18 (time_stop stays off)"),
     Switch("arb.close_pairs", "LEGACY_COMPAT", note="absent (off) in every profile, v1_10 included (owner 16 Nov, Order 3 B): reduce_only_quote = while a pair is open, also quote the opposite maker side for at most the open size by the same edge formula in the reducing direction, hedge reduce-only; a SEPARATE switch for the owner's approval, measured on and off"),
     Switch("arb.requote_delay_after_withdraw_s", "CALIBRATED", note="absent (0 = off, bit-identical) in every profile up to v1_9; v1_10 (owner 16 Nov) 1.0 ASSUMED: a quote withdrawn by validity is not placed again on the same venue and side for this long; counted (requote_blocked_after_withdraw)"),
     Switch("margin.mark_stamp", "LEGACY_COMPAT", note="restamp in every profile up to v1_9 (LEGACY: a mark is stamped with the time the evaluation saw it, so it lives 9-10 s against the 5 s limit); v1_10 (owner 16 Nov) own_timestamp: a mark older than 5 s by its OWN timestamp pauses, nothing is re-stamped"),
@@ -222,6 +223,7 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("ack_latency.period", "CALIBRATED", note="all (default): every calibration period"),
     Switch("session_economics", "LEGACY_COMPAT", note="false (default, every profile but the candidate); true in v1_18 (owner 21 Nov, single-candidate item 5): the session replay writes the core economics files and the economics gate's verdict"),
     Switch("causal_intervals", "LEGACY_COMPAT", note="false (default); true in v1_18 (Phase 3 A1, owner 21 Nov: observe-only switches ON in v1_18): causal_intervals.json, per-chain intervals from the router trace; changes no order"),
+    Switch("latency_report", "LEGACY_COMPAT", note="false (default); true in v1_18 (item 6 b, owner 21 Nov: observe-only switches ON in v1_18): the replay writes latency_report.json, the core's latency report (wall-clock stage timings omitted), the file paper writes; changes no order"),
 )
 MANDATORY = {s.key: s for s in SWITCHES if s.cls == "MANDATORY"}
 
