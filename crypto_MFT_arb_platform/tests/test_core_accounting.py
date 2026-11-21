@@ -850,7 +850,7 @@ class V118CandidatePairClose(unittest.TestCase):
     def test_the_exit_trigger_case_differs_from_v1_18_only_in_the_triggers(self):
         from new_backtest.profiles import load_profile
         a, b = load_profile("perp_perp_maker_taker_v1_18"), load_profile("perp_perp_maker_taker_v1_18_case_exit_triggers")
-        self.assertEqual({k for k in set(a) | set(b) if not k.startswith("_") and a.get(k) != b.get(k)}, {"name", "description", "arb", "decision_status", "session_economics"})        # session_economics: on in the candidate only (owner 21 Nov, single-candidate item 5)
+        self.assertEqual({k for k in set(a) | set(b) if not k.startswith("_") and a.get(k) != b.get(k)}, {"name", "description", "arb", "decision_status", "session_economics", "causal_intervals"})        # session_economics: on in the candidate only (owner 21 Nov, single-candidate item 5)
         self.assertEqual({k for k in set(a["arb"]) | set(b["arb"]) if a["arb"].get(k) != b["arb"].get(k)}, {"close_triggers"})
         self.assertEqual(b["arb"]["close_triggers"], ["edge", "time_stop", "funding"])
         self.assertEqual({k for k in a["decision_status"] if a["decision_status"][k] != b["decision_status"].get(k)}, {"testnet_amend_drill_passed", "case2i_passed"})

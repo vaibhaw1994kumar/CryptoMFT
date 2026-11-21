@@ -220,6 +220,8 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("ack_latency.source", "CALIBRATED", note="empirical (default): PostOnly ack latency drawn from the lifecycle calibration file (MEASURED_TESTNET_FROM_MAC)"),
     Switch("ack_latency.calibration_path", "CALIBRATED", note="the default calibration file (config/lifecycle_calibration_perp_bybit.json); the profile's calibration block names it"),
     Switch("ack_latency.period", "CALIBRATED", note="all (default): every calibration period"),
+    Switch("session_economics", "LEGACY_COMPAT", note="false (default, every profile but the candidate); true in v1_18 (owner 21 Nov, single-candidate item 5): the session replay writes the core economics files and the economics gate's verdict"),
+    Switch("causal_intervals", "LEGACY_COMPAT", note="false (default); true in v1_18 (Phase 3 A1, owner 21 Nov: observe-only switches ON in v1_18): causal_intervals.json, per-chain intervals from the router trace; changes no order"),
 )
 MANDATORY = {s.key: s for s in SWITCHES if s.cls == "MANDATORY"}
 

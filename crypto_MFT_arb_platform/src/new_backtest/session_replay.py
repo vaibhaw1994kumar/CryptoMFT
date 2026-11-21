@@ -1226,6 +1226,8 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
     (out / "session_participation_audit.json").write_text(json.dumps({"label": "EXPLORATORY: own passive fills vs the public volume printed at the same level over the day", **audit}, indent=1))
     if getattr(replay.config, "session_economics", False):
         write_economics(replay, out)
+    if getattr(replay.config, "causal_intervals", False):         # Phase 3 A1 (owner 21 Nov): observe-only, its own file (never session_*), off by default
+        (out / "causal_intervals.json").write_text(json.dumps(sess.causal_intervals(), indent=1, sort_keys=True, default=str))
 
 
 ECONOMICS_FILES = ("economic_events.jsonl", "economic_reconciliation.json", "funding_report.json", "borrow_report.json", "transfers_report.json", "economics_gate.json")

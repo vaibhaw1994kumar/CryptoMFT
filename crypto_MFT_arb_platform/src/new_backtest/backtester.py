@@ -162,6 +162,9 @@ class ArbBacktestConfig:
     # economic_reconciliation.json, funding_report.json, borrow_report.json, transfers_report.json) and the economics gate's verdict (economics_gate.json). False (the default, every profile but the
     # candidate): nothing is written, every output byte-identical. Read by SessionReplay's evidence writer only; this backtester's own loop has its own core-ledger close.
     session_economics: bool = False
+    # Phase 3 A1 (owner 21 Nov): the session replay also writes causal_intervals.json (TradingSession.causal_intervals: per-chain decision / send / ack / fill / hedge intervals from the router trace).
+    # False (the default, every profile): nothing is written. Observe-only.
+    causal_intervals: bool = False
     max_trade_log: int = 200_000     # cap in-memory fill log on long runs
     # The data-quality preflight blocks the run when a venue's data is CRITICAL
     # (QualityGate REJECTED). A written justification here runs it anyway; the

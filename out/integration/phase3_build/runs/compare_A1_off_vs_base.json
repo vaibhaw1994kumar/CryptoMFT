@@ -1,0 +1,111 @@
+{
+ "a": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_build/runs/base_v118",
+ "b": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_build/runs/a1_off",
+ "equal": true,
+ "files_compared": 24,
+ "different": [],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 65255
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 8546
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1395
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 2447
+  },
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 83799
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 26973
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 90410
+  },
+  "session_ems_path_coverage.json": {
+   "status": "EQUAL",
+   "bytes": 2313
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 134144
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 10100
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 169629
+  },
+  "session_lifecycle_report.json": {
+   "status": "EQUAL",
+   "bytes": 20302
+  },
+  "session_limits_and_stops.json": {
+   "status": "EQUAL",
+   "bytes": 14212
+  },
+  "session_manifest.json": {
+   "status": "EQUAL_EXCEPT_EXCLUDED",
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "EQUAL",
+   "bytes": 37713
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 33871
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 2190
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 14009
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 1111
+  },
+  "session_s0_audit.json": {
+   "status": "EQUAL",
+   "bytes": 992
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 10915724
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 106281
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  }
+ }
+}
