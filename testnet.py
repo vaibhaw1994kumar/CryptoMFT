@@ -1172,3 +1172,70 @@ def verify_accounts_for_start(readers: dict[str, Any], venues: tuple[str, ...], 
     if problems:
         raise AccountVerificationError("account settings differ from the profile or could not be verified: " + "; ".join(problems))
     return rows
+
+
+# Owner 21 Nov (item 6 a): the testnet command's secret source is ENVIRONMENT VARIABLES (the project rule: keys come only from environment variables). The names are the Keychain account names the
+# drill uses, so one key pair serves both. Labelled for what it is: a non-production, testnet-only source (CredentialBroker production=False); the core's production guard against an "environment"
+# backend is not bypassed. A variable is read at the moment of each request and never stored here; the broker wipes the bytes after the request. Values are never printed or logged.
+TESTNET_KEY_ENV = {"BYBIT": ("BYBIT_TESTNET_KEY", "BYBIT_TESTNET_SECRET"), "BINANCE": ("BINANCE_FUT_TESTNET_KEY", "BINANCE_FUT_TESTNET_SECRET")}
+
+
+class EnvironmentTestnetSecretManager:
+    """Testnet keys from environment variables (reference = venue). Read-only: create stores nothing, rotate and revoke are refused (rotate the keys at the venue and in the environment)."""
+
+    backend_name = "process-environment-testnet-only"
+    production_ready = False
+
+    def __init__(self, names: dict[str, tuple[str, str]] | None = None, environ: dict[str, str] | None = None) -> None:
+        import os
+        self.names = dict(names or TESTNET_KEY_ENV)
+        self.environ = os.environ if environ is None else environ
+
+    def missing(self, venues) -> list[str]:
+        """The variable NAMES (never values) that are absent or empty for these venues."""
+        out = []
+        for venue in venues:
+            if venue not in self.names:
+                out.append(f"{venue}: no environment variable names known")
+                continue
+            out += [name for name in self.names[venue] if not self.environ.get(name, "").strip()]
+        return out
+
+    def create(self, reference: str, version: int, secret) -> None:
+        return None                                   # the secret lives in the environment; nothing is stored
+
+    def read(self, reference: str, version: int) -> bytearray:
+        key_name, secret_name = self.names[reference]
+        key, secret = self.environ.get(key_name, "").strip(), self.environ.get(secret_name, "").strip()
+        if not key or not secret:
+            raise RuntimeError(f"testnet key for {reference} missing from the environment ({key_name}, {secret_name})")
+        return bytearray(f"{key}:{secret}".encode("ascii"))
+
+    def rotate(self, *args) -> None:
+        raise RuntimeError("the environment secret source is read-only: rotate the keys at the venue and in the environment")
+
+    def revoke(self, *args) -> None:
+        raise RuntimeError("the environment secret source is read-only: revoke the keys at the venue")
+
+
+def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None = None, http: HttpCall = urllib_http, clock_ns: Callable[[], int] = time.time_ns,
+                                 margin_mode: str | None = None, verify_accounts: bool = True) -> dict[str, TestnetVenueAdapter]:
+    """The testnet command's adapter factory: one credentialed TESTNET adapter per venue from environment variables. Refuses before any request when a variable is missing (names only in the message).
+    The broker's metadata and its access audit (no secret in either) go to `run_dir`. Testnet hosts only (the transports refuse any other); accounts are verified before any order."""
+    from pathlib import Path
+    from .credentials import CredentialEnvironment, CredentialPermission
+    venues = tuple(cfg.venues)
+    manager = EnvironmentTestnetSecretManager(environ=environ)
+    missing = manager.missing(venues)
+    if missing:
+        raise ValueError(f"testnet keys missing from the environment: {missing}")
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    broker = CredentialBroker(manager, run_dir / "credentials.json", run_dir / "credential_audit.jsonl", production=False)
+    for venue in venues:
+        broker.register(credential_id=f"testnet-{venue.lower()}", venue=venue, environment=CredentialEnvironment.TESTNET,
+                        permissions=(CredentialPermission.READ_MARKET, CredentialPermission.READ_ACCOUNT, CredentialPermission.TRADE, CredentialPermission.CANCEL),
+                        secret_reference=venue, secret=b"environment-reference", actor="testnet-command")
+    symbols = {v: {cfg.instrument_id: cfg.instruments.get(v, cfg.instrument_id).symbol} for v in venues}
+    return build_testnet_adapters(broker, {v: f"testnet-{v.lower()}" for v in venues}, symbols, http=http, clock_ns=clock_ns, markets=markets_for(cfg),
+                                  margin_modes={"BYBIT": margin_mode.upper()} if margin_mode else None, verify_accounts=verify_accounts)

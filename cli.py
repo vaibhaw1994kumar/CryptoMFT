@@ -112,10 +112,17 @@ VENUE_TESTNET_NOT_ARMED = (
     "(owner 21 Nov, item 6 a). Credentials are never accepted on the command line."
 )
 
-# Owner 21 Nov (item 6 a): where the testnet command gets its venue adapters. A callable (cfg, args) -> {venue: adapter}, called ONCE, after every refusal that needs no account has passed, so a refused
-# command never reads a secret. None (the default): no secret source is configured and the command refuses. The source is the owner's choice (the drill's Keychain reader, or environment variables
-# per the project rule); a real factory builds them with `testnet.build_testnet_adapters` (testnet hosts only, accounts verified). Tests set fake adapters here (no network, no key).
-TESTNET_ADAPTER_FACTORY = None
+def environment_adapter_factory(cfg, args: argparse.Namespace, setup: dict) -> dict:
+    """Owner 21 Nov (item 6 a): the testnet keys come from ENVIRONMENT VARIABLES (testnet.TESTNET_KEY_ENV: BYBIT_TESTNET_KEY / _SECRET, BINANCE_FUT_TESTNET_KEY / _SECRET). The broker's metadata and its
+    access audit (no secret in either) go to OUTPUT_DIR/testnet_credentials; Bybit's margin mode is the profile's verify_account margin_mode."""
+    from .testnet import environment_testnet_adapters
+    va = ((setup.get("session_kwargs") or {}).get("session_limits") or {}).get("verify_account") or {}
+    return environment_testnet_adapters(cfg, Path(args.output_dir) / "testnet_credentials", margin_mode=va.get("margin_mode"))
+
+
+# Owner 21 Nov (item 6 a): where the testnet command gets its venue adapters. A callable (cfg, args, setup) -> {venue: adapter}, called ONCE, after every refusal that needs no account has passed, so a
+# refused command never reads a secret. The owner chose environment variables (21 Nov). Tests set fake adapters here (no network, no key).
+TESTNET_ADAPTER_FACTORY = environment_adapter_factory
 
 
 def _load_strategy_setup(args: argparse.Namespace) -> dict:
@@ -188,8 +195,11 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
             if problems:
                 raise SystemExit("venue_testnet refused before any account read or order: " + "; ".join(problems))
             if TESTNET_ADAPTER_FACTORY is None:
-                raise SystemExit("venue_testnet refused: no testnet secret source is configured (cli.TESTNET_ADAPTER_FACTORY is None; the owner chooses the source)")
-            adapters = TESTNET_ADAPTER_FACTORY(load_config(args.config)[0], args)
+                raise SystemExit("venue_testnet refused: no testnet secret source is configured (cli.TESTNET_ADAPTER_FACTORY is None)")
+            try:
+                adapters = TESTNET_ADAPTER_FACTORY(load_config(args.config)[0], args, setup)
+            except ValueError as exc:
+                raise SystemExit(f"venue_testnet refused: {exc}") from None
             real_order = {"real_order_strategy": True, "real_order_problems": list(setup["real_order_problems"])}
         else:
             queue_simulation = dict(setup["queue_simulation"])
