@@ -225,6 +225,18 @@ SWITCHES: tuple[Switch, ...] = (
 )
 MANDATORY = {s.key: s for s in SWITCHES if s.cls == "MANDATORY"}
 
+# Owner 21 Nov (item 5, the pilot): the recorded decision for the eight switches PART 1 listed as UNDECIDED. No value changes: every one keeps its value in every profile.
+SWITCH_DECISIONS: dict[str, tuple[str, str]] = {
+    "do_not_quote": ("OFF_BY_DECISION", "owner 21 Nov, pilot: no profile pins a do-not-quote filter"),
+    "trace_rejects": ("OFF_BY_DECISION", "owner 21 Nov, pilot: the per-evaluation reject trace stays a diagnostic, off"),
+    "maker.level_creator_trade_only": ("OFF_BY_DECISION", "owner 21 Nov, pilot"),
+    "arb.end_of_session_utc_s": ("OFF_BY_DECISION", "owner 21 Nov, pilot: -1, the end_of_session close trigger off"),
+    "arb.max_pair_hold_s": ("INERT", "owner 21 Nov: stays inert (read only by the time_stop trigger, which is off)"),
+    "arb.funding_close_lead_s": ("INERT", "owner 21 Nov: stays inert (read only by the funding close trigger, which is off)"),
+    "arb.p_fail": ("SCENARIO_NOT_CALIBRATED", "owner 21 Nov: a scenario number; no execution logs exist"),
+    "arb.loss_fail_bps": ("SCENARIO_NOT_CALIBRATED", "owner 21 Nov: a scenario number from a simulated study, not execution logs"),
+}
+
 # Single-candidate order, PART 2 item 5 (owner 21 Nov): every numeric parameter of the profile's nested blocks (the fields that are not a registered switch) carries a label:
 #   ASSUMED (a starting or default value, no measurement), MEASURED (fitted or read from data or venue rules), APPROVED (the owner approved the value in an order).
 # Guard test A fails on a field that is neither a registered switch nor labelled here. Labels only: no value is read from here and no output changes.

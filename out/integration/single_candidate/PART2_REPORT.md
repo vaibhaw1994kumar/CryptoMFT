@@ -133,7 +133,7 @@ Files it would touch (extend, no new source file): `cli.py`, `paper_live.py`, `t
 | G3, v1_9 through `batch_backtest session` | **14/14 equal** to `w1d/identity_1sol_v19` |
 | v1_18 unchanged with the switch off | v1_18 (file `c99a7962`, before `session_economics`) through the new command = last night's `v118/a1_v118`: **18/18 equal** (full day) |
 | A repeat, economics on | **23/23 equal**, FIRST 3 HOURS of 29 Oct only (your speed-up; the full-day pair was stopped). First attempt differed only in `economics_gate.json` `run_dir` (the directory path); fixed, rerun equal |
-| Economics on, 3 h | economic_reconciliation **RECONCILED**, economics gate **0 failures**, funding COMPLETE, 2 warnings; 1 signal, 0 fills in the 3 hours (mechanics only, EXPLORATORY) |
+| Economics on, 3 h | economic_reconciliation **RECONCILED**, economics gate **0 failures**, no funding settlement in this run (0 processed), 2 warnings (the ASSUMED fee tiers of both venues); 1 signal, 0 fills in the 3 hours (mechanics only, EXPLORATORY) |
 
 Not run: a full-day economics-on v1_18 (the 3-hour pair replaced it).
 

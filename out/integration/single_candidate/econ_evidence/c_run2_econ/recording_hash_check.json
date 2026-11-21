@@ -1,0 +1,217 @@
+{
+ "checks": [
+  {
+   "part": "part-000001",
+   "file": "canonical",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000001",
+   "file": "derivatives",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000001",
+   "file": "quarantine",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000001",
+   "file": "raw",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000001",
+   "file": "trace",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000001",
+   "file": "trades",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000001",
+   "file": "wire",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000002",
+   "file": "canonical",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000002",
+   "file": "derivatives",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000002",
+   "file": "quarantine",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000002",
+   "file": "raw",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000002",
+   "file": "trace",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000002",
+   "file": "trades",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000002",
+   "file": "wire",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000003",
+   "file": "canonical",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000003",
+   "file": "derivatives",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000003",
+   "file": "quarantine",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000003",
+   "file": "raw",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000003",
+   "file": "trace",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000003",
+   "file": "trades",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000003",
+   "file": "wire",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000004",
+   "file": "canonical",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000004",
+   "file": "derivatives",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000004",
+   "file": "quarantine",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000004",
+   "file": "raw",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000004",
+   "file": "trace",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000004",
+   "file": "trades",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000004",
+   "file": "wire",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000005",
+   "file": "canonical",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000005",
+   "file": "derivatives",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000005",
+   "file": "quarantine",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000005",
+   "file": "raw",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000005",
+   "file": "trace",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000005",
+   "file": "trades",
+   "present": true,
+   "match": true
+  },
+  {
+   "part": "part-000005",
+   "file": "wire",
+   "present": true,
+   "match": true
+  }
+ ],
+ "mismatches": [],
+ "files_checked": 35,
+ "absent_in_manifest_only": []
+}

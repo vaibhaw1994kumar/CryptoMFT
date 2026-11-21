@@ -1,0 +1,90 @@
+{
+ "profile": "perp_perp_maker_taker_v1_18",
+ "mark_ticks": {
+  "exchange_mark": 32064,
+  "MARK_FROM_MID": 3
+ },
+ "exchange_mark_venues": [
+  "BINANCE",
+  "BYBIT"
+ ],
+ "funding_term_counters": {
+  "funding_window_not_evaluable": 24,
+  "funding_term_unavailable": 24
+ },
+ "next_funding_seen": {
+  "bybit": 1794182400.0,
+  "binance": 1794182400.0
+ },
+ "funding_report": {
+  "status": "COMPLETE",
+  "economic_status": "COMPLETE",
+  "data_coverage": "COMPLETE",
+  "data_gaps": 0,
+  "data_gaps_while_flat": 0,
+  "configuration": "VALID",
+  "rate_sources": {},
+  "mark_sources": {},
+  "settlement_revisions": {},
+  "records_off_schedule": [],
+  "rejected_records": 0,
+  "rejected_by_reason": {},
+  "rejected_samples": [],
+  "mark_basis": "NONE",
+  "settlements_on_book_mid": 0,
+  "FUNDING_MARK_FALLBACK": 0,
+  "unscheduled_instruments": [],
+  "horizon_ns": 1794179424850737000,
+  "settlements_booked": 0,
+  "settlement_times_processed": 0,
+  "rebooked_after_late_fills": 0,
+  "duplicate_rate_records_ignored": 0,
+  "realized_by_venue": {},
+  "flags": [],
+  "predicted": [
+   {
+    "venue": "BINANCE",
+    "instrument_id": "SOL-USDT-PERP",
+    "status": "PREDICTED (not booked)",
+    "next_funding_ts_ns": 1794182400000000000,
+    "predicted_rate": "-0.00003169",
+    "position": "0",
+    "mark_price": "87.02889563",
+    "predicted_amount": "-0E-16",
+    "settlement_asset": "USDT"
+   },
+   {
+    "venue": "BYBIT",
+    "instrument_id": "SOL-USDT-PERP",
+    "status": "PREDICTED (not booked)",
+    "next_funding_ts_ns": 1794182400000000000,
+    "predicted_rate": "0.00007502",
+    "position": "0",
+    "mark_price": "87.000",
+    "predicted_amount": "0E-11",
+    "settlement_asset": "USDT"
+   }
+  ],
+  "rules": {
+   "position_boundary": "fills matched strictly before the settlement timestamp count",
+   "mark_fallback": "exchange_mark",
+   "max_mark_age_ns": 60000000000,
+   "schedule_tolerance_ns": 1000000000,
+   "records_snapped_to_schedule": 0,
+   "predictions_observed": 32064,
+   "settle_lag_ns": 5000000000,
+   "max_rate_age_ns": null,
+   "stale_detection": "off (max_rate_age_ms not set)"
+  }
+ },
+ "signals": 1,
+ "orders": 1,
+ "fills": 0,
+ "events": {
+  "book": 156219,
+  "trade": 179406
+ },
+ "wall_s": 157.6,
+ "recording_unchanged": true,
+ "recording_files": 82
+}

@@ -125,6 +125,21 @@ class GuardA(unittest.TestCase):
         self.assertIn("absent in EVERY profile file", keys["do_not_quote"].note)
 
 
+class SwitchDecisions(unittest.TestCase):
+    def test_the_eight_owner_decisions_are_recorded_on_registered_switches_and_change_no_value(self):
+        """Owner 21 Nov (item 5, pilot): four OFF BY DECISION, two inert, two scenario numbers; v1_18's values are the ones PART 1 reported."""
+        keys = {s.key for s in P.SWITCHES}
+        self.assertEqual(set(P.SWITCH_DECISIONS) - keys, set())
+        self.assertEqual({k for k, v in P.SWITCH_DECISIONS.items() if v[0] == "OFF_BY_DECISION"}, {"do_not_quote", "trace_rejects", "maker.level_creator_trade_only", "arb.end_of_session_utc_s"})
+        cfg = P.apply_profile(P.load_profile(CANDIDATE), **RUN)
+        self.assertNotIn("do_not_quote", P.load_profile(CANDIDATE))
+        self.assertFalse(cfg.trace_rejects)
+        self.assertFalse(cfg.maker.level_creator_trade_only)
+        self.assertEqual(cfg.arb.end_of_session_utc_s, -1.0)
+        self.assertNotIn("time_stop", cfg.arb.close_triggers)
+        self.assertNotIn("funding", cfg.arb.close_triggers)
+
+
 class SessionEconomicsSwitch(unittest.TestCase):
     def _run(self, out: Path, economics: bool):
         from test_session_replay import RecordedReplayAndDecomposedMarkouts as R, RunRecordInterlockAndCompare as W

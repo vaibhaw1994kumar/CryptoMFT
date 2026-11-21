@@ -1,0 +1,83 @@
+| Key | v1_18 value | Label on its line | lines with this key |
+|---|---|---|---|
+| `oms.rate_limits.quote_share` | 0.7 | NONE | 1 |
+| `oms.rate_limits.quote_min_free` | 2 | NONE | 1 |
+| `oms.session_limits.order_rate.per_s` | 2.0 | NONE | 0 |
+| `oms.session_limits.order_rate.burst` | 5 | NONE | 0 |
+| `oms.session_limits.daily_loss_stop_usdt_per_sol_of_clip` | -5.0 | NONE | 1 |
+| `oms.session_limits.clock_offset.max_uncertainty_ms` | 5.0 | NONE | 0 |
+| `oms.session_limits.clock_offset.max_age_s` | 900 | NONE | 1 |
+| `oms.session_limits.clock_offset.max_offset_ms` | 5.0 | NONE | 0 |
+| `oms.session_limits.clock_offset.monotonic_clock.step_threshold_ms` | 50.0 | NONE | 0 |
+| `oms.session_limits.margin_warning.free_margin_multiple` | 10.0 | NONE | 0 |
+| `oms.session_limits.margin_warning.resume_hysteresis_s` | 5.0 | NONE | 0 |
+| `oms.session_limits.margin_warning.stressed_move_bps` | 190.0 | NONE | 0 |
+| `oms.session_limits.missing_marks_kill_s` | 60.0 | NONE | 1 |
+| `oms.session_limits.verify_account.leverage` | 10 | NONE | 0 |
+| `feed_health.delay_degraded_ms` | 500.0 | ASSUMED | 1 |
+| `feed_health.delay_unsafe_ms` | 2000.0 | ASSUMED | 1 |
+| `feed_health.silence_degraded_ms` | 500.0 | NONE | 1 |
+| `feed_health.silence_unsafe_ms` | 5000.0 | NONE | 1 |
+| `feed_health.own_lag_ms` | 100.0 | NONE | 1 |
+| `feed_health.recover_s` | 2.0 | ASSUMED | 1 |
+| `feed_health.feed_delayed_ms` | 1000.0 | NONE | 1 |
+| `dislocation.open_bps` | 10.0 | ASSUMED | 1 |
+| `dislocation.close_bps` | 8.0 | ASSUMED | 1 |
+| `dislocation.close_hold_s` | 1.0 | ASSUMED | 1 |
+| `dislocation.baseline_window_s` | 3600.0 | ASSUMED | 1 |
+| `dislocation.max_episode_s` | 600.0 | ASSUMED | 1 |
+| `dislocation.pair_max_skew_ms` | 500.0 | ASSUMED | 1 |
+| `dislocation.max_unobservable_s` | 5.0 | ASSUMED | 1 |
+| `dislocation.data_lookback_s` | 5.0 | ASSUMED | 1 |
+| `dislocation.venue_event_min_baseline_n` | 30 | ASSUMED | 1 |
+| `incident_capture.pre_seconds` | 90.0 | NONE | 1 |
+| `incident_capture.post_seconds` | 5.0 | NONE | 1 |
+| `incident_capture.mark_seconds` | 5.0 | ASSUMED | 1 |
+| `incident_capture.cooldown_seconds` | 30.0 | ASSUMED | 1 |
+| `incident_capture.max_captures` | 50 | ASSUMED | 1 |
+| `incident_capture.min_free_bytes` | 1073741824 | ASSUMED | 1 |
+| `execution.primary.reprice.band_down_bps` | 1.0 | ASSUMED | 1 |
+| `execution.primary.reprice.min_interval_ms` | 1000.0 | ASSUMED | 1 |
+| `execution.primary.reprice.max_age_s` | 15.0 | NONE | 1 |
+| `execution.hedge.slack_bps_floor` | 5.0 | NONE | 1 |
+| `execution.hedge.max_slip_bps` | 15.0 | ASSUMED, OWNER | 1 |
+| `execution.hedge.vol_k` | 0.0 | ASSUMED | 1 |
+| `execution.hedge.latency_s` | 0.0 | NONE | 1 |
+| `hedge_faults.seed` | 11 | OWNER | 2 |
+| `hedge_faults.max_retries` | 2 | NONE | 1 |
+| `hedge_faults.retry_backoff_s` | 0.25 | NONE | 1 |
+| `hedge_faults.unwind_band_bps` | 15.0 | DECISION_PENDING | 2 |
+| `hedge_faults.dust_alarm_after_s` | 60.0 | ASSUMED, OWNER | 1 |
+| `hedge_faults.dust_max_notional_usdt` | 50.0 | ASSUMED, OWNER | 1 |
+| `hedge_faults.dust_max_age_s` | 300.0 | ASSUMED, OWNER | 1 |
+| `hedge_faults.unwind_max_attempts` | 3 | DECISION_PENDING | 2 |
+| `hedge_faults.unknown_query_max_attempts` | 3 | NONE | 1 |
+| `margin.check_every_s` | 1.0 | NONE | 1 |
+| `margin.venues.bybit.initial_capital` | 1000.0 | NONE | 2 |
+| `margin.venues.bybit.liquidation_fee_bps` | 10.0 | NONE | 2 |
+| `margin.venues.bybit.tiers.0.max_notional` | 50000.0 | NONE | 0 |
+| `margin.venues.bybit.tiers.0.initial_rate` | 0.02 | NONE | 0 |
+| `margin.venues.bybit.tiers.0.maintenance_rate` | 0.01 | NONE | 0 |
+| `margin.venues.bybit.tiers.1.max_notional` | 500000.0 | NONE | 0 |
+| `margin.venues.bybit.tiers.1.initial_rate` | 0.05 | NONE | 0 |
+| `margin.venues.bybit.tiers.1.maintenance_rate` | 0.025 | NONE | 0 |
+| `margin.venues.binance.initial_capital` | 1000.0 | NONE | 2 |
+| `margin.venues.binance.liquidation_fee_bps` | 10.0 | NONE | 2 |
+| `margin.venues.binance.tiers.0.max_notional` | 50000.0 | NONE | 0 |
+| `margin.venues.binance.tiers.0.initial_rate` | 0.02 | NONE | 0 |
+| `margin.venues.binance.tiers.0.maintenance_rate` | 0.01 | NONE | 0 |
+| `margin.venues.binance.tiers.1.max_notional` | 500000.0 | NONE | 0 |
+| `margin.venues.binance.tiers.1.initial_rate` | 0.05 | NONE | 0 |
+| `margin.venues.binance.tiers.1.maintenance_rate` | 0.025 | NONE | 0 |
+| `breaker.consecutive_failures` | 3 | NONE | 1 |
+| `breaker.failure_rate_window_n` | 20 | NONE | 1 |
+| `breaker.failure_rate_thresh` | 0.05 | NONE | 1 |
+| `breaker.net_exposure_s` | 5.0 | NONE | 1 |
+| `breaker.unknown_order_s` | 2.0 | NONE | 1 |
+| `breaker.heartbeat_timeout_s` | 10.0 | ASSUMED, OWNER | 1 |
+| `breaker.tripped_unwind_retries` | 10 | NONE | 1 |
+| `timing.floors_ms.singapore.binance.entry` | 35.0 | NONE | 0 |
+| `timing.floors_ms.singapore.binance.cancel` | 35.0 | NONE | 0 |
+| `timing.dead_feed_s` | 5.0 | MANDATORY | 1 |
+| `timing.clock.host_offset_ns` | 0 | ASSUMED | 1 |
+| `timing.clock.uncertainty_ns` | 0 | NONE | 1 |
