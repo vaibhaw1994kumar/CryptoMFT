@@ -785,6 +785,136 @@ def require_safe_profile(doc: dict, *, latency_sensitivity: str | None = None) -
         raise UnsafeConfigError(f"profile {doc.get('name')}: " + "; ".join(reasons))
 
 
+# ---- Phase 3 Part 2 (owner 21 Nov; key path execution.budgets: coordinator 21 Nov, an engineering call inside the owner's decisions, reversible while the blocks are off) ------------------------------
+# The hedge and emergency budget blocks carry limits the core ALREADY has, one to one; no new counter and no invented number. Blocks off (absent): the old keys rule. Blocks on: each field set in a block
+# rules, and is written into its old key (one source of truth, so every downstream reader sees one value); an old key written in the profile with a DIFFERENT value refuses at load, naming both. A field left
+# out of a block is not set by the block (its old key, or the old key's default, still applies, as before). The entry block stays absent (owner 21 Nov). The blocks do not own the deadlines: they display the
+# shared residual clock (oms.residual.max_residual_age_ms) and the kill time (kill_after_ms) that govern them.
+BUDGET_BLOCK_FIELDS = {
+    # (block, field): (old key path, default when the old key is absent, type, what it governs)
+    ("hedge", "retries"): (("hedge_faults", "max_retries"), 0, int, "HedgePolicy.retry_limit: hedge children after the first, for a retryable reject, a query that did not find the order, "
+                                                                     "a partly filled remainder, or a child filled short of the chain's exposure"),
+    ("hedge", "max_slippage_bps"): (("execution", "hedge", "max_slip_bps"), 15.0, float, "the size_aware hedge cap's bound on the walk, per attempt, from the touch at send time (slack_bps_floor stays its own key)"),
+    ("emergency", "unwind_attempts"): (("hedge_faults", "unwind_max_attempts"), 3, int, "ResidualPolicy.max_unwind_attempts: the PLAN counter of unwind orders (FLATTEN_MAX_ATTEMPTS 20 and the breaker's tripped_unwind_retries stay outside)"),
+    ("emergency", "max_slippage_bps"): (("hedge_faults", "unwind_band_bps"), 15.0, float, "ResidualPolicy.unwind_price_slippage_bps, which sets THREE things: the OMS unwind price, the breaker flatten band and "
+                                                                                        "the risk-gate band"),
+}
+BUDGET_BLOCKS = ("hedge", "emergency")
+RESIDUAL_CLOCK_DEFAULT_MS = 5_000
+KILL_AFTER_MS = 30_000
+
+
+class BudgetBlockError(ValueError):
+    pass
+
+
+def _path_get(doc: dict, path: tuple):
+    cur: Any = doc
+    for k in path:
+        if not isinstance(cur, dict) or k not in cur:
+            return None, False
+        cur = cur[k]
+    return cur, True
+
+
+def residual_clock_ms(profile: dict) -> tuple[int, bool]:
+    """(the shared residual clock in ms, True when the profile sets it): `oms.residual.max_residual_age_ms`, default 5,000 when absent (every existing profile and hash unchanged)."""
+    res = ((profile.get("oms") or {}).get("residual") or {})
+    if set(res) - {"max_residual_age_ms"}:
+        raise BudgetBlockError(f"oms.residual: unknown key(s) {sorted(set(res) - {'max_residual_age_ms'})} (only max_residual_age_ms is a profile key)")
+    if "max_residual_age_ms" not in res:
+        return RESIDUAL_CLOCK_DEFAULT_MS, False
+    v = res["max_residual_age_ms"]
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0 or int(v) != v:
+        raise BudgetBlockError(f"oms.residual.max_residual_age_ms must be a whole number of ms > 0, got {v!r}")
+    return int(v), True
+
+
+def budget_load_problems(profile: dict) -> list[str]:
+    """Every load-time refusal of the budget blocks, the residual clock and cap dynamic (empty = loads). Pure."""
+    problems = []
+    try:
+        clock, clock_set = residual_clock_ms(profile)
+    except BudgetBlockError as exc:
+        return [str(exc)]
+    breaker = profile.get("breaker") or {}
+    if breaker.get("net_exposure_s") is not None and clock > float(breaker["net_exposure_s"]) * 1000:
+        problems.append(f"oms.residual.max_residual_age_ms {clock} is longer than the breaker's net_exposure_s ({float(breaker['net_exposure_s']) * 1000:g} ms): the breaker would trip before the residual clock acts")
+    budgets = (profile.get("execution") or {}).get("budgets")
+    if budgets is not None:
+        if not isinstance(budgets, dict):
+            return problems + ["execution.budgets must be a mapping of blocks"]
+        if "entry" in budgets:
+            problems.append("execution.budgets.entry: the entry block stays absent (owner 21 Nov; the entry-side limits that apply are listed in the contract, not copied)")
+        bad = sorted(set(budgets) - set(BUDGET_BLOCKS) - {"entry"})
+        if bad:
+            problems.append(f"execution.budgets: unknown block(s) {bad}; the blocks are {list(BUDGET_BLOCKS)}")
+        for block in BUDGET_BLOCKS:
+            fields = budgets.get(block)
+            if fields is None:
+                continue
+            if not isinstance(fields, dict):
+                problems.append(f"execution.budgets.{block} must be a mapping")
+                continue
+            allowed = [f for (b, f) in BUDGET_BLOCK_FIELDS if b == block]
+            for f in sorted(set(fields) - set(allowed)):
+                problems.append(f"execution.budgets.{block}.{f} is not a field (the {block} block has {allowed}; max_seconds is not a field: the shared residual clock governs)")
+            for f in allowed:
+                if f not in fields:
+                    continue
+                path, _default, kind, _what = BUDGET_BLOCK_FIELDS[(block, f)]
+                v = fields[f]
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or (kind is int and int(v) != v) or (f == "unwind_attempts" and v < 1):
+                    problems.append(f"execution.budgets.{block}.{f} must be a {'whole number' if kind is int else 'number'} >= {1 if f == 'unwind_attempts' else 0}, got {v!r}")
+                    continue
+                old, present = _path_get(profile, path)
+                if present and kind(old) != kind(v):
+                    problems.append(f"execution.budgets.{block}.{f} = {v!r} and its old key {'.'.join(path)} = {old!r} disagree: one source of truth, set one of them (or both to the same value)")
+    hedge = (profile.get("execution") or {}).get("hedge") or {}
+    if hedge.get("cap") == "dynamic":
+        b = budgets or {}
+        for block in BUDGET_BLOCKS:
+            if "max_slippage_bps" not in (b.get(block) or {}):
+                problems.append(f"execution.hedge.cap dynamic needs execution.budgets.{block}.max_slippage_bps (owner decision 2a)")
+        if not clock_set:
+            problems.append("execution.hedge.cap dynamic needs the shared residual clock set: oms.residual.max_residual_age_ms (owner 21 Nov, addendum 2)")
+    return problems
+
+
+def apply_budget_blocks(profile: dict) -> tuple[dict, dict | None]:
+    """(profile, report). Refuses (BudgetBlockError) on any load problem. With no budget block: the profile unchanged and report None. With blocks: a copy in which every field set in a block is written
+    into its old key and `execution.budgets` is removed (so the execution settings hash and every reader see the old keys, one value each), and the report for the manifest: each field's value and
+    source, and the governing deadlines. Idempotent."""
+    problems = budget_load_problems(profile)
+    if problems:
+        raise BudgetBlockError(f"profile {profile.get('name')}: " + "; ".join(problems))
+    budgets = (profile.get("execution") or {}).get("budgets")
+    if budgets is None:
+        return profile, None
+    import copy
+    doc = copy.deepcopy(profile)
+    report: dict = {"label": "execution.budgets ON (Phase 3 Part 2): the block fields rule and are written into their old keys; a field left out keeps its old key", "fields": {}}
+    for (block, f), (path, default, kind, what) in BUDGET_BLOCK_FIELDS.items():
+        old, present = _path_get(profile, path)
+        if f in (budgets.get(block) or {}):
+            v = kind(budgets[block][f])
+            cur = doc
+            for k in path[:-1]:
+                cur = cur.setdefault(k, {})
+            cur[path[-1]] = v
+            report["fields"][f"{block}.{f}"] = {"value": v, "source": f"execution.budgets.{block}.{f}", "old_key": ".".join(path), "governs": what}
+        else:
+            report["fields"][f"{block}.{f}"] = {"value": kind(old) if present else default, "source": ".".join(path) if present else f"default of {'.'.join(path)}",
+                                                "old_key": ".".join(path), "governs": what, "note": "not set in the block"}
+    clock, clock_set = residual_clock_ms(profile)
+    report["governing_deadlines"] = {"oms.residual.max_residual_age_ms": {"value": clock, "source": "profile" if clock_set else "default (absent)",
+                                                                          "uses": ["hedge chain age (ESCALATED at the limit)", "plan residual duration bound", "unwind urgency (AGGRESSIVE past it)",
+                                                                                   "working-unwind wait", "reported in the OMS policy report"]},
+                                     "kill_after_ms": {"value": KILL_AFTER_MS, "source": "FIXED_IN_CODE (raw_config_from_profile)", "uses": ["kill switch after a residual breach lasted this long"]}}
+    del doc["execution"]["budgets"]
+    return doc, report
+
+
 def raw_config_from_profile(
     profile: dict, *, pair: str, venues: tuple[str, ...], ticks: dict[str, str | float], quantity_steps: dict[str, str | float], size_base: float,
     seed: int = 7, max_book_age_s: float = 0.5, latency_sensitivity: str | None = None, venue_cap_base: float | None = None, min_notional_by_venue: dict[str, str] | None = None,
@@ -799,6 +929,8 @@ def raw_config_from_profile(
     from .fees import tier_rows
 
     require_safe_profile(profile, latency_sensitivity=latency_sensitivity)          # live and paper refuse what the backtest refuses (Track A item 4)
+    profile, budget_report = apply_budget_blocks(profile)                            # Phase 3 Part 2: blocks off = unchanged; on = the fields written into their old keys (one source of truth)
+    residual_clock, _clock_set = residual_clock_ms(profile)
     base, quote = pair[:-4], pair[-4:]
     instrument_id = f"{base}-{quote}-PERP"
     names = tuple(v.upper() for v in venues)
@@ -849,8 +981,8 @@ def raw_config_from_profile(
             "margin_accounts": {v: {"margin_enabled": True} for v in margin_venues},
         },
         "oms": {"timeouts": {"maker_ack_deadline": bool((profile.get("oms") or {}).get("maker_ack_deadline", False))},
-                "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": 5_000, "hedge_venue_priority": [names[-1], names[0]], "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
-                             "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": 30_000},
+                "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": [names[-1], names[0]], "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
+                             "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS},
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",
@@ -858,6 +990,8 @@ def raw_config_from_profile(
         "funding": {"rates": [], "settle_lag_ms": 5000, "mark_fallback": "exchange_mark", "max_mark_age_ms": 60000, "max_abs_rate": "0.03"},
     }
     notes["tick_and_step"] = "the dated grid passed by the caller (not read from the profile's venue_ticks)"
+    if budget_report is not None:
+        notes["budget_blocks"] = budget_report                                       # Phase 3 Part 2: the manifest states the source of every budget value (only when a block is set)
     notes["resync_delay_s"] = f"{profile.get('resync_delay_s', 5.0)} ASSUMED (profile setting; read by the replay driver, not part of AppConfig)"
     return raw, notes
 

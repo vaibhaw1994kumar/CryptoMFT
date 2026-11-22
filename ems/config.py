@@ -25,10 +25,19 @@ SECTION_TACTIC = {"primary": "PASSIVE", "hedge": "IOC_CAPPED", "unwind": "MARKET
 _RENAMED = {"PASSIVE_TOUCH": "PASSIVE with placement: touch", "PASSIVE_IMPROVE": "PASSIVE with placement: improve",
             "PASSIVE_DEEP": "PASSIVE with placement: deep"}
 
+# Phase 3 Part 3 (owner decision 1, 21 Nov): the cap values a profile may name. `dynamic` is accepted and checked at load (it needs both budget blocks' max_slippage_bps and the shared residual clock), and
+# the session runtime REFUSES to run it: NOT DONE, the dynamic quantile is not fitted (it needs A1 numbers from the production host); no value is invented.
+CAP_RULES = ("touch_slack", "size_aware", "conditional_edge_breakeven", "breakeven_plus_buffer", "dynamic")
+# Phase 3 Part 3 (owner decision 4): execution.hedge.schedule. fast (default, also when absent; today's behaviour) | capped_chunks | slices. The non-fast schedules are accepted at load and REFUSED by the
+# session runtime: NOT APPROVED, scheduled slices in the OMS (9B) are not built. Absent from as_dict while fast.
+HEDGE_SCHEDULES = ("fast", "capped_chunks", "slices")
+RUNTIME_REFUSED_CAP = "execution.hedge.cap dynamic is NOT DONE: the dynamic quantile is not fitted (it needs A1 timing numbers from the production host); the session runtime refuses to run it"
+RUNTIME_REFUSED_SCHEDULE = "execution.hedge.schedule {} is NOT APPROVED: scheduled hedge slices in the OMS (9B) are not built; the session runtime runs only fast"
+
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues"},
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule"},
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -84,6 +93,14 @@ class ExecutionConfig:
                 raise ExecutionConfigError(f"execution.{name}.tactic {t!r} no longer exists: use {_RENAMED[t]}")
             if t != want:
                 raise ExecutionConfigError(f"execution.{name}.tactic must be {want!r} (the only tactics are PASSIVE, IOC_CAPPED, MARKET_BANDED), not {t!r}")
+        if self.hedge.get("cap", "touch_slack") not in CAP_RULES:
+            raise ExecutionConfigError(f"execution.hedge.cap must be one of {CAP_RULES}, not {self.hedge.get('cap')!r}")
+        if self.hedge.get("schedule", "fast") not in HEDGE_SCHEDULES:
+            raise ExecutionConfigError(f"execution.hedge.schedule must be one of {HEDGE_SCHEDULES}, not {self.hedge.get('schedule')!r}")
+        if self.hedge.get("cap") == "dynamic":
+            v = self.hedge.get("max_slip_bps")
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0):
+                raise ExecutionConfigError("execution.hedge.max_slip_bps must be a number >= 0 (cap dynamic)")
         if self.hedge.get("cap_basis", "touch") not in ("touch", "size_vwap"):
             raise ExecutionConfigError(f"execution.hedge.cap_basis must be touch or size_vwap, not {self.hedge.get('cap_basis')!r}")
         if self.hedge.get("cap") == "size_aware":
@@ -114,7 +131,10 @@ class ExecutionConfig:
                 raise ExecutionConfigError("execution.hedge.cap breakeven_plus_buffer needs cap_buffer_bps >= 0 (bps given up against the break-even price)")
 
     def as_dict(self) -> dict:
-        out = {"pairing": self.pairing, "primary": dict(self.primary), "hedge": dict(self.hedge), "maker_maker": dict(self.maker_maker),
+        hedge = dict(self.hedge)
+        if hedge.get("schedule") == "fast":
+            del hedge["schedule"]                                   # fast written = absent: the hash does not move
+        out = {"pairing": self.pairing, "primary": dict(self.primary), "hedge": hedge, "maker_maker": dict(self.maker_maker),
                "unwind": dict(self.unwind), "price_cap_required": self.price_cap_required, "one_hedge_child": self.one_hedge_child,
                "risk_reservation": self.risk_reservation}
         if self.quote:

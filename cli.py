@@ -130,7 +130,11 @@ def _load_strategy_setup(args: argparse.Namespace) -> dict:
     # it returns {"session_kwargs", "queue_simulation", "strategy_builder", ...}. Imported by name so the core imports no backtester package.
     import importlib
     module_name, _, function = args.strategy_setup.partition(":")
-    return getattr(importlib.import_module(module_name), function)(args.strategy_profile)
+    fn = getattr(importlib.import_module(module_name), function)
+    overrides = list(getattr(args, "strategy_set", None) or [])
+    if overrides or getattr(args, "strategy_case", None):
+        return fn(args.strategy_profile, overrides=overrides, case_label=getattr(args, "strategy_case", None))      # A2 (owner 21 Nov): a labelled case of the profile, recorded in its identity
+    return fn(args.strategy_profile)
 
 
 def testnet_command_problems(args: argparse.Namespace, setup: dict, cfg) -> list[str]:
@@ -176,6 +180,8 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
             raise SystemExit("venue_testnet sends orders to the venue testnets: --queue-sim and --maker-dry-run are simulated venues and cannot be combined with it")
         if not args.strategy_setup or not args.strategy_profile:
             raise SystemExit("venue_testnet needs --strategy-setup and --strategy-profile (the CANDIDATE profile's own strategy)")
+        if getattr(args, "strategy_set", None):
+            raise SystemExit("venue_testnet refuses profile overrides (--strategy-set): real orders run the CANDIDATE as written")
     settings = _live_settings(args)
     queue_simulation = {} if args.queue_sim else None
     session_kwargs, strategy_builder, incident_capture, profile_lifecycle, session_writer = None, None, None, None, None
@@ -458,6 +464,9 @@ def main() -> None:
                                  "e.g. new_backtest.session_replay:live_paper_setup",
     )
     paper.add_argument("--strategy-profile", help="the profile name handed to --strategy-setup, e.g. perp_perp_maker_taker_v1_5")
+    paper.add_argument("--strategy-set", action="append", default=[], metavar="A.B=VALUE",
+                       help="a profile override for a labelled paper case (repeatable; needs --strategy-case; refused with venue_testnet)")
+    paper.add_argument("--strategy-case", default=None, help="the case label of a paper run with overrides (recorded in the profile identity)")
     paper.add_argument(
         "--real-orders-testnet", action="store_true",
         help="owner 21 Nov (item 6 a): arm --execution-mode venue_testnet: the CANDIDATE profile's strategy sends real orders to the venue TESTNETS (no --queue-sim); "

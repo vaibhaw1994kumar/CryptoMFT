@@ -513,3 +513,76 @@ def reproduce_route_decision(record: dict) -> dict:
     states = [VenueRoleState(**{**s, "sources": tuple(map(tuple, s.get("sources", ())))}) for s in inp["states"]]
     costs = [RouteCost(c["rest"], c["hedge"], dict(c["terms"]), dict(c.get("sources", {}))) for c in inp["costs"]]
     return rank_routes(states, costs, fixed=tuple(inp["fixed"]), not_evaluable_passes=tuple(inp.get("not_evaluable_passes", ())))
+
+
+# ---- Phase 3 C5 (owner decisions 4 and 6, 21 Nov): the hedge schedule, PURE, beside the split functions. Nothing in a session calls it: the session runtime runs `fast` only (scheduled slices in the
+# OMS are NOT APPROVED). The harness (new_backtest.hedge_schedule_study) evaluates schedules with it. The parameters are the caller's arguments, not profile keys (no number is invented in a profile).
+SCHEDULE_MODES = ("fast", "capped_chunks", "slices")
+
+
+def _lot_split(total: float, weights: list[float], lot: float) -> list[float]:
+    """Split `total` (a whole number of lots) by `weights` into lot multiples that sum exactly to `total`: largest remainder."""
+    lots = round(total / lot)
+    if abs(lots * lot - total) > 1e-9 * max(1.0, total):
+        raise ValueError(f"quantity {total} is not a whole number of lots of {lot}")
+    s = sum(weights)
+    raw = [lots * w / s for w in weights]
+    base = [math.floor(r + 1e-12) for r in raw]
+    left = lots - sum(base)
+    for i in sorted(range(len(raw)), key=lambda i: (-(raw[i] - base[i]), i))[:left]:
+        base[i] += 1
+    return [b * lot for b in base]
+
+
+def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: float = 0.0, chunk_qty: float | None = None, chunk_interval_s: float = 0.0,
+                   slices: int | None = None, horizon_s: float | None = None, kappa_h: float = 0.0) -> list[tuple[float, float]]:
+    """[(offset_s, qty)] for one hedge of `quantity` (lot multiples that sum exactly to it; a piece below `min_qty` is merged into the NEXT piece, the last into the previous one).
+    fast: [(0, quantity)], today's single hedge. capped_chunks: pieces of `chunk_qty` (the last takes the rest), one every `chunk_interval_s`. slices: `slices` pieces over `horizon_s`, piece i at
+    i * horizon_s / slices, sized from the trajectory x_i = Q sinh(kappa_h (1 - i/N)) / sinh(kappa_h) (linear, x_i = Q (1 - i/N), at kappa_h 0): an AC-SHAPED trajectory with kappa_h set by the
+    caller, not Almgren-Chriss fitted from risk aversion, volatility and impact. Pure."""
+    if mode not in SCHEDULE_MODES:
+        raise ValueError(f"schedule mode must be one of {SCHEDULE_MODES}, not {mode!r}")
+    if not quantity > 0 or not lot > 0:
+        raise ValueError("quantity and lot must be > 0")
+    if mode == "fast":
+        _lot_split(quantity, [1.0], lot)
+        return [(0.0, quantity)]
+    if mode == "capped_chunks":
+        if chunk_qty is None or not chunk_qty > 0 or chunk_interval_s < 0:
+            raise ValueError("capped_chunks needs chunk_qty > 0 and chunk_interval_s >= 0")
+        n = max(1, math.ceil(quantity / chunk_qty - 1e-12))
+        weights = [min(chunk_qty, quantity - i * chunk_qty) for i in range(n)]
+        offsets = [i * chunk_interval_s for i in range(n)]
+    else:
+        if not slices or slices < 1 or horizon_s is None or horizon_s < 0 or kappa_h < 0:
+            raise ValueError("slices needs slices >= 1, horizon_s >= 0 and kappa_h >= 0")
+        traj = [(1 - i / slices) if kappa_h == 0 else math.sinh(kappa_h * (1 - i / slices)) / math.sinh(kappa_h) for i in range(slices + 1)]
+        weights = [traj[i] - traj[i + 1] for i in range(slices)]
+        offsets = [i * horizon_s / slices for i in range(slices)]
+    qtys = _lot_split(quantity, weights, lot)
+    pieces = [[o, q] for o, q in zip(offsets, qtys)]
+    merged: list[list[float]] = []
+    carry = 0.0
+    for o, q in pieces:                                   # a piece below the minimum (or zero) goes into the next piece
+        q += carry
+        if q < min_qty - 1e-12 or q <= 0:
+            carry = q
+            continue
+        merged.append([o, q])
+        carry = 0.0
+    if carry > 0:
+        if merged:
+            merged[-1][1] += carry
+        else:
+            merged.append([0.0, carry])
+    return [(float(o), round(q / lot) * lot) for o, q in merged]
+
+
+def schedule_refusal(schedule: list[tuple[float, float]], *, round_trip_s: float, residual_clock_s: float, breaker_net_exposure_s: float | None) -> str | None:
+    """Why a schedule must not start (checked before the first send), or None: the last piece's send time plus one round trip must fit inside the shorter of the shared residual clock and the breaker's
+    net-exposure limit (both act on the same exposure; at 5 s each in v1_18). Pure."""
+    limit = residual_clock_s if breaker_net_exposure_s is None else min(residual_clock_s, breaker_net_exposure_s)
+    finish = max(o for o, _ in schedule) + round_trip_s
+    if finish > limit:
+        return f"SCHEDULE_CANNOT_FINISH: last piece at {max(o for o, _ in schedule):g} s + round trip {round_trip_s:g} s = {finish:g} s > the {limit:g} s limit (min of residual clock and breaker net_exposure_s)"
+    return None

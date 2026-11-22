@@ -29,6 +29,7 @@ from .tactics import get_tactic
 from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record
 
 JOURNAL_MAX = 200_000
+ROUTE_RECORDS_MAX = JOURNAL_MAX              # Phase 3 Part 4 (owner decision 3): no silent cap: past it a record is counted as dropped and the file ends with a TRUNCATED marker
 
 
 class _Journal(list):
@@ -72,6 +73,11 @@ def hedge_slack_bps(hedge_cfg: dict, max_walk_bps: float) -> float | None:
 def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float) -> dict:
     """The cap fields of the OMS HedgePolicy, from the profile's `execution.hedge` block (one place, read by every session constructor). cap `size_aware` (owner 12 Nov) adds its three numbers;
     max_slip_bps 15 and vol_k 0 are ASSUMED, latency_s is the hedge latency the volatility term scales with."""
+    from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_SCHEDULE
+    if hedge_cfg.get("cap") == "dynamic":
+        raise ValueError(RUNTIME_REFUSED_CAP)                       # Phase 3 Part 3: accepted at load, refused here (every session constructor reads the hedge policy through this function)
+    if hedge_cfg.get("schedule", "fast") != "fast":
+        raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(hedge_cfg.get("schedule")))
     out = {"touch_slack_bps": hedge_slack_bps(hedge_cfg, max_walk_bps), "cap_basis": str(hedge_cfg.get("cap_basis", "touch"))}
     if hedge_cfg.get("cap") == "size_aware":
         out.update(size_aware=True, max_slip_bps=float(hedge_cfg.get("max_slip_bps", 15.0)), vol_k=float(hedge_cfg.get("vol_k", 0.0)), latency_s=float(hedge_cfg.get("latency_s", 0.0)))
@@ -131,6 +137,11 @@ def _log_violation(rec: dict, mode: str) -> None:
 class ExecutionLayer:
     def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered") -> None:
         self.cfg = cfg or ExecutionConfig()
+        from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_SCHEDULE
+        if self.cfg.hedge.get("cap") == "dynamic":
+            raise ValueError(RUNTIME_REFUSED_CAP)                   # Phase 3 Part 3: no runtime (session, paper or the old loop) runs cap dynamic
+        if self.cfg.hedge.get("schedule", "fast") != "fast":
+            raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(self.cfg.hedge.get("schedule")))
         self.instrument = instrument
         self.dispatch_mode = dispatch_mode
         self.intents: dict[str, ExecutionIntent] = {}
@@ -160,6 +171,7 @@ class ExecutionLayer:
         self.route_record_errors = 0
         self.route_record_first_error: str | None = None
         self.route_best_differs = 0
+        self.route_records_dropped = 0
         self._evidence_fn: Callable[..., dict | None] | None = None      # routing evidence (owner 14 Nov, steps B, C, E, F): (venue, side the order consumes, now, qty) -> {evidence name: value} or None. None: nothing is added to any journal record
 
     def set_evidence_provider(self, fn: Callable[..., dict | None] | None) -> None:
@@ -204,7 +216,10 @@ class ExecutionLayer:
         if self.cfg.routing_mode != "shadow" or self._route_inputs_fn is None or self._routing is None:
             return
         if not ((role == Role.PRIMARY and passive) or role == Role.HEDGE):
-            self.counts["route_shadow_skipped_own_venue"] += 1           # a taker primary, an unwind or a flatten keeps its venue (a reduce-only order belongs to the venue holding the position)
+            self.counts["route_shadow_skipped_own_venue"] += 1             # a taker primary, an unwind or a flatten keeps its venue (a reduce-only order belongs to the venue holding the position)
+            return
+        if len(self.route_records) >= ROUTE_RECORDS_MAX:
+            self.route_records_dropped += 1                                    # counted, and the file ends with a TRUNCATED marker (owner decision 3)
             return
         try:
             import dataclasses
@@ -560,6 +575,7 @@ class ExecutionLayer:
                 "reservations_leaked": self.leaked_reservations(),
                 **({"routing": {"mode": "shadow", "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL", "route_records": len(self.route_records),
                                 "route_chain_head": self._route_prev, "best_differs_from_fixed": self.route_best_differs, "route_record_errors": self.route_record_errors,
+                                "route_records_dropped": self.route_records_dropped, "truncated": self.route_records_dropped > 0, "record_file": "session_route_decisions.jsonl",
                                 **({"first_error": self.route_record_first_error} if self.route_record_first_error else {})}} if self.cfg.routing_mode == "shadow" else {})}
 
 
