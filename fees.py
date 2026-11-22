@@ -190,6 +190,17 @@ FEE_TIERS: dict[str, dict[str, Any]] = {
 }
 
 
+# Owner 22 Nov (A3 T1): the testnet accounts' own SOLUSDT rates as the start-up fee check read them on 22 Nov 2026 (Bybit testnet 2.0 / 5.5 bps, Binance USD-M testnet 2.0 / 4.0 bps). TESTNET ONLY: the
+# testnet command accepts a fee_presets override only to these tiers (cli.TESTNET_FEE_TIERS), in a labelled case; no profile names them. A mainnet account on these rates would still be read and checked.
+FEE_TIERS.update({
+    "bybit_perp_testnet": {"venue": "BYBIT", "maker_fee_bps": "2.0", "taker_fee_bps": "5.5", "fee_source": "VERIFIED", "conservative_unverified": False,
+                           "tier": "bybit_perp_testnet: the Bybit TESTNET account's SOLUSDT rates read by the start-up fee check, 22 Nov 2026; testnet drills only"},
+    "binance_perp_testnet": {"venue": "BINANCE", "maker_fee_bps": "2.0", "taker_fee_bps": "4.0", "fee_source": "VERIFIED", "conservative_unverified": False,
+                             "tier": "binance_perp_testnet: the Binance USD-M TESTNET account's SOLUSDT rates read by the start-up fee check, 22 Nov 2026; testnet drills only"},
+})
+TESTNET_FEE_TIERS = frozenset(("bybit_perp_testnet", "binance_perp_testnet"))
+
+
 def tier_rows(tiers: dict[str, str], instrument_id: str) -> list[dict[str, Any]]:
     """Config rows (the format FeeSchedule.from_config reads) for {venue name: tier name}; the venue is the tier's own, so a tier cannot be applied to the wrong venue."""
     rows = []

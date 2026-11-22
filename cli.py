@@ -137,6 +137,22 @@ def _load_strategy_setup(args: argparse.Namespace) -> dict:
     return fn(args.strategy_profile)
 
 
+def testnet_override_problems(overrides, case_label) -> list[str]:
+    """Owner 22 Nov (A3 T1): the one override the testnet command accepts is the fee tier of a venue set to that venue's TESTNET tier (fees.TESTNET_FEE_TIERS: the testnet accounts' own rates), so the
+    start-up fee check compares the testnet account with its own rates; it needs a case label (recorded in the profile identity). Anything else is refused, as before. Empty = accepted (or no override)."""
+    from .fees import FEE_TIERS, TESTNET_FEE_TIERS
+    problems = []
+    for item in overrides:
+        key, sep, value = str(item).partition("=")
+        venue = key[len("fee_presets."):] if key.startswith("fee_presets.") else None
+        tier = FEE_TIERS.get(value.strip())
+        if not sep or venue not in ("bybit", "binance") or value.strip() not in TESTNET_FEE_TIERS or tier is None or tier["venue"].lower() != venue:
+            problems.append(f"{item!r} is not fee_presets.<bybit|binance>=<that venue's testnet tier {sorted(TESTNET_FEE_TIERS)}>")
+    if overrides and not (isinstance(case_label, str) and case_label.strip()):
+        problems.append("a fee override needs --strategy-case (the case label is recorded in the profile identity)")
+    return problems
+
+
 def testnet_command_problems(args: argparse.Namespace, setup: dict, cfg) -> list[str]:
     """Owner 21 Nov (item 6 a): every refusal of the testnet command that needs no account and no secret, in order. Empty = the command may build its adapters (the account checks A3, A6, A8 and the
     fee check then run in LivePaperSession on the venues' own answers, before any order)."""
@@ -180,8 +196,9 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
             raise SystemExit("venue_testnet sends orders to the venue testnets: --queue-sim and --maker-dry-run are simulated venues and cannot be combined with it")
         if not args.strategy_setup or not args.strategy_profile:
             raise SystemExit("venue_testnet needs --strategy-setup and --strategy-profile (the CANDIDATE profile's own strategy)")
-        if getattr(args, "strategy_set", None):
-            raise SystemExit("venue_testnet refuses profile overrides (--strategy-set): real orders run the CANDIDATE as written")
+        bad = testnet_override_problems(getattr(args, "strategy_set", None) or [], getattr(args, "strategy_case", None))
+        if bad:
+            raise SystemExit("venue_testnet refuses profile overrides (--strategy-set): real orders run the CANDIDATE as written; " + "; ".join(bad))
     settings = _live_settings(args)
     queue_simulation = {} if args.queue_sim else None
     session_kwargs, strategy_builder, incident_capture, profile_lifecycle, session_writer = None, None, None, None, None
