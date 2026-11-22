@@ -167,6 +167,9 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("cost_records", "LEGACY_COMPAT", note="absent in every profile up to v1_13; v1_14 (W7 7.D only, owner 17 Nov) carries `estimate_at_decision: true`: each maker-taker signal row and its primary (maker) intent record gain an `estimate` dict, the pre-trade cost and edge terms the gate used, read from the same variables. It changes no decision; the other W7 keys are not built"),
     Switch("incident_capture", "LEGACY_COMPAT", note="absent in every profile up to v1_11; v1_12 (W2b, owner 17 Nov) carries the block: on a trigger the LIVE recorder cuts the last pre_seconds and the next post_seconds of the recording into its own small recording with a manifest (rule, window, frame counts, hashes, completeness). Read by the live feed service only; a replay never reads it; it changes no decision"),
     Switch("feed_health", "LEGACY_COMPAT", note="absent in every profile up to v1_10; v1_11 (W1, owner 17 Nov) carries the feed-health block: thresholds of the HEALTHY / DEGRADED / UNSAFE state model per (venue, instrument, stream), all ASSUMED; OBSERVATION only: the actions (block_new_quotes_on, withdraw_quotes_on) are none and feed_delayed_ms is null until the owner decides. Read by the session runtime only"),
+    Switch("oms.residual.max_residual_age_ms", "LEGACY_COMPAT", note="Phase 3 Part 2 (owner 21 Nov, addendum 3): the shared residual clock, default 5,000 ms when absent (every profile; hash unchanged); uses: hedge chain age, plan residual bound, unwind urgency, working-unwind wait, the policy report; refused when longer than the breaker's net_exposure_s"),
+    Switch("execution.budgets", "LEGACY_COMPAT", note="Phase 3 Part 2 (owner 21 Nov; key path coordinator 21 Nov): hedge {retries, max_slippage_bps} and emergency {unwind_attempts, max_slippage_bps}; absent (every profile) = off, the old keys rule; on = the fields rule and are written into hedge_faults.max_retries, execution.hedge.max_slip_bps, hedge_faults.unwind_max_attempts, hedge_faults.unwind_band_bps; a disagreement refuses at load; entry block absent. CHANGES BEHAVIOUR once a value differs: OFF in v1_18"),
+    Switch("execution.hedge.schedule", "LEGACY_COMPAT", note="Phase 3 Part 3 (owner decision 4): fast (default, also when absent) | capped_chunks | slices; non-fast accepted at load and REFUSED by the session runtime (NOT APPROVED: scheduled slices in the OMS are not built). OFF (fast) in v1_18"),
     Switch("oms.session_limits", "LEGACY_COMPAT", note="absent in every profile up to v1_9; v1_10 (owner 16 Nov, Order 3) carries the approved limits: order_rate (A1), daily_loss_stop_usdt_per_sol_of_clip (A2), clock_offset (A3), margin_warning (A4), missing_marks_kill_s (A5), tier_table (A6), verify_account (A8). Read by the session runtime only; each has a counter and a LIMIT_STATE event. Each is a REAL_ORDER_REQUIRED row"),
     Switch("oms.account_fee_check", "LEGACY_COMPAT", note="absent in every profile up to v1_8; v1_9 (owner 13 Nov) true: a declaration only (a backtest has no account to read): a live or paper session started with this profile reads the account's SOLUSDT maker/taker rates on both venues and refuses to start if they differ from fee_presets. REQUIRED for any profile used with real orders (crypto_stat_arb.config.REAL_ORDER_REQUIRED)"),
     Switch("oms.maker_ack_deadline", "LEGACY_COMPAT", note="off in every profile up to v1_8 (a sent PostOnly quote with no answer stays SENT, unwatched); v1_9 (owner 13 Nov) ON: it is watched from the send and, unanswered, queried, TIMED_OUT, kill switch. REQUIRED for any profile used with real orders (crypto_stat_arb.config.REAL_ORDER_REQUIRED)"),
@@ -436,6 +439,11 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
     bad = check_mandatory(doc)
     if bad:
         raise ProfileError(f"profile {doc.get('name')}: " + "; ".join(bad))
+    from crypto_stat_arb.config import BudgetBlockError, apply_budget_blocks
+    try:
+        doc_as_written, (doc, _budget_report) = doc, apply_budget_blocks(doc)          # Phase 3 Part 2: blocks off = unchanged; on = each field written into its old key (one source of truth); a disagreement refuses here
+    except BudgetBlockError as e:
+        raise ProfileError(str(e)) from e
     body = {k: v for k, v in doc.items() if not k.startswith("_") and k not in ("name", "description", "classification", "decision_status",
                                                                                "product_fee_consistency", "timing", "breaker", "margin",
                                                                                "fee_presets", "calibration", "execution", "hedge_move_calibration", "adverse_table", "do_not_quote", "dataset_settings", "oms", "feed_health", "incident_capture", "dislocation", "cost_records")}
@@ -513,7 +521,7 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         cfg.arb.do_not_quote, dq_info = load_do_not_quote(doc, dq, cfg.start_date)
     require_core_accounting(cfg, doc.get("name"))
     require_runtime(cfg, doc.get("name"))
-    cfg.release_identity = release_identity(cfg, doc)
+    cfg.release_identity = release_identity(cfg, doc_as_written)          # the identity of the profile AS WRITTEN (a budget block on is a different effective setting, even with equal values)
     if ds_applied:
         cfg.release_identity["dataset_settings"] = ds_applied
     cfg.release_identity["latency_sensitivity"] = sensitivity

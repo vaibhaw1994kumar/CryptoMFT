@@ -1,0 +1,132 @@
+{
+ "a": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_build/batch2/runs/v118_off_3h",
+ "b": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_build/batch2/runs/v118_shadow_3h",
+ "equal": false,
+ "files_compared": 27,
+ "different": [
+  "session_manifest.json",
+  "session_route_decisions.jsonl",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "EQUAL",
+   "bytes": 1202
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1048
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 7646
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1042
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 1330
+  },
+  "latency_report.json": {
+   "status": "EQUAL",
+   "bytes": 3762
+  },
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 732
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 315
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1142
+  },
+  "session_ems_path_coverage.json": {
+   "status": "EQUAL",
+   "bytes": 2452
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 2192
+  },
+  "session_lifecycle_report.json": {
+   "status": "EQUAL",
+   "bytes": 7625
+  },
+  "session_limits_and_stops.json": {
+   "status": "EQUAL",
+   "bytes": 12626
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "execution_layer.layer.config.routing",
+    "a": "(absent)",
+    "b": "{'mode': 'shadow'}"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 378
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 1396
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 171
+  },
+  "session_route_decisions.jsonl": {
+   "status": "ONLY_B"
+  },
+  "session_s0_audit.json": {
+   "status": "EQUAL",
+   "bytes": 806
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 119080
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1514
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "9f912b26ba724ee47b5ce51fafeda90fc5620423b52021c73357ae72e676cc7a",
+   "b": "280e29d95e8db074f363a25d896abd1926b0783765d6e00249fd969faabf295b"
+  }
+ }
+}

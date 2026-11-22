@@ -157,7 +157,7 @@ class RiskRuleTests(unittest.TestCase):
                            parent_filled_qty=2.0)
         xl.retarget(h, 97.0, qty=1.0, reason="retry")
         self.assertEqual(h.worst_price, 97.0)
-        fixed = layer(cfg={"hedge": {"tactic": "IOC_CAPPED", "cap": "fixed"}})
+        fixed = layer(cfg={"hedge": {"tactic": "IOC_CAPPED", "cap": "conditional_edge_breakeven"}})      # a cap rule fixed for the intent (Phase 3 Part 3: an unknown value such as "fixed" is now refused at load)
         q = primary(fixed)
         f = fixed.open_intent(role=Role.HEDGE, side="sell", qty=2.0, venues=(BINANCE,), worst_price=98.0, now=1.0, signal_id=7, parent=q,
                               parent_filled_qty=2.0)

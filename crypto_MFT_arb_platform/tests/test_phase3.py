@@ -182,7 +182,7 @@ class B4B5ShadowRouting(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             _shadow_run(Path(tmp) / "off")
             replay, result = _shadow_run(Path(tmp) / "on", "shadow")
-            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json"))
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json", sr.ROUTE_RECORD_FILE))
             self.assertTrue(cmp["equal"], cmp["different"])                                       # orders, fills, positions, ledger, every other file
             off_m = json.loads((Path(tmp) / "off" / "session_manifest.json").read_text())
             on_m = json.loads((Path(tmp) / "on" / "session_manifest.json").read_text())
@@ -215,7 +215,7 @@ class B4B5ShadowRouting(unittest.TestCase):
             layer = replay.session.intent_observer.layer
             self.assertGreater(layer.route_record_errors, 0)
             self.assertIn("ZeroDivisionError", layer.route_record_first_error)
-            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json"))
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json", sr.ROUTE_RECORD_FILE))
             self.assertTrue(cmp["equal"], cmp["different"])
 
     def test_route_inputs_fail_an_invalid_book_and_list_what_has_no_reader(self):
@@ -238,6 +238,353 @@ class B4B5ShadowRouting(unittest.TestCase):
             self.assertIn("FEED_NOT_HEALTHY", eligible(st[("BINANCE", "hedge")], not_evaluable_passes=got["not_evaluable_passes"])[1])
             self.assertTrue(eligible(st[("BYBIT", "rest")], not_evaluable_passes=got["not_evaluable_passes"])[0])
             self.assertIsNone(st[("BYBIT", "rest")].account_confirmed)                         # no reader: NOT_EVALUABLE, passed only because it is listed
+
+
+MAPPED = {"hedge": {"retries": 2, "max_slippage_bps": 15.0}, "emergency": {"unwind_attempts": 3, "max_slippage_bps": 15.0}}       # v1_18's own old-key values
+
+
+def _budget_profile(name="perp_perp_maker_taker_v1_18", budgets=None, drop_old=(), **top):
+    import copy
+    from new_backtest.profiles import load_profile
+    doc = copy.deepcopy(load_profile(name))
+    if budgets is not None:
+        doc["execution"]["budgets"] = copy.deepcopy(budgets)
+    for path in drop_old:
+        cur = doc
+        for k in path[:-1]:
+            cur = cur[k]
+        cur.pop(path[-1], None)
+    for k, v in top.items():
+        doc[k] = v
+    return doc
+
+
+def _budget_replay(out: Path, doc: dict, run: bool = True):
+    """The recorded test capture through a session replay of `doc` (budget tests: v1_18 itself)."""
+    from test_session_replay import RunRecordInterlockAndCompare as W, SLICES
+    from new_backtest.profiles import apply_profile
+    cap = out.parent / "capture"
+    if not cap.exists():
+        W._record(cap)
+    cfg = apply_profile(doc, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_budget")
+    cfg.arb.max_position_base = 1.0
+    cfg.arb.participation_max = 0.0
+    replay = sr.SessionReplay(cfg, doc, recorded=True)
+    if run:
+        result = replay.run_recorded(sr.iter_recorded_events(cap))
+        sr.write_result(result, out)
+        sr.write_evidence(replay, result, out)
+    return replay
+
+
+class Part2BudgetBlocks(unittest.TestCase):
+    """Phase 3 Part 2 (owner 21 Nov; key path execution.budgets, coordinator 21 Nov): the hedge and emergency blocks carry the core's own limits one to one; ON with the mapped values = OFF."""
+
+    def test_load_rules(self):
+        from crypto_stat_arb.config import budget_load_problems
+        ok = _budget_profile(budgets=MAPPED)
+        self.assertEqual(budget_load_problems(ok), [])
+        cases = [
+            ({"entry": {"max_slippage_bps": 1.0}}, "entry block stays absent"),
+            ({"wait": {}}, "unknown block"),
+            ({"hedge": {"max_seconds": 5.0}}, "max_seconds is not a field"),
+            ({"hedge": {"retries": 1.5}}, "whole number"),
+            ({"emergency": {"unwind_attempts": 0}}, ">= 1"),
+            ({"hedge": {"retries": 3}}, "execution.budgets.hedge.retries = 3 and its old key hedge_faults.max_retries = 2 disagree"),
+            ({"hedge": {"max_slippage_bps": 10.0}}, "old key execution.hedge.max_slip_bps = 15.0 disagree"),
+            ({"emergency": {"unwind_attempts": 4}}, "hedge_faults.unwind_max_attempts = 3 disagree"),
+            ({"emergency": {"max_slippage_bps": 12.0}}, "hedge_faults.unwind_band_bps = 15.0 disagree"),
+        ]
+        for budgets, text in cases:
+            probs = budget_load_problems(_budget_profile(budgets=budgets))
+            self.assertTrue(any(text in p for p in probs), (budgets, probs))
+        from new_backtest.profiles import ProfileError, apply_profile
+        with self.assertRaisesRegex(ProfileError, "disagree"):
+            apply_profile(_budget_profile(budgets={"hedge": {"retries": 3}}), pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", data_root="", output_dir="")
+
+    def test_the_residual_clock_key_and_its_check_against_the_breaker(self):
+        from crypto_stat_arb.config import budget_load_problems, residual_clock_ms
+        self.assertEqual(residual_clock_ms(_budget_profile()), (5000, False))                       # absent: the default, every profile unchanged
+        self.assertEqual(residual_clock_ms(_budget_profile(oms={"residual": {"max_residual_age_ms": 4000}})), (4000, True))
+        self.assertEqual(budget_load_problems(_budget_profile(oms={"residual": {"max_residual_age_ms": 5000}})), [])      # equal to the breaker's 5 s: not "strictly longer"
+        probs = budget_load_problems(_budget_profile(oms={"residual": {"max_residual_age_ms": 5001}}))
+        self.assertTrue(any("longer than the breaker's net_exposure_s" in p for p in probs), probs)
+        self.assertTrue(budget_load_problems(_budget_profile(oms={"residual": {"kill_after_ms": 1}})))
+        for path in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            from new_backtest.profiles import load_profile
+            self.assertEqual(budget_load_problems(load_profile(path.stem)), [], path.name)         # every existing profile loads
+
+    def test_the_residual_clock_reaches_the_core(self):
+        import copy
+        doc = _budget_profile()
+        doc["oms"] = {**copy.deepcopy(doc.get("oms") or {}), "residual": {"max_residual_age_ms": 4000}}
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _budget_replay(Path(tmp) / "x", doc, run=False)
+            self.assertEqual(r.session.oms.residual_policy.max_residual_age_ns, 4_000_000_000)
+            r0 = _budget_replay(Path(tmp) / "y", _budget_profile(), run=False)
+            self.assertEqual(r0.session.oms.residual_policy.max_residual_age_ns, 5_000_000_000)
+
+    def test_blocks_on_with_the_mapped_values_equal_blocks_off(self):
+        """Point 4 (equal sends) and the one-source rule: the same replay with the blocks ON at v1_18's own values writes byte-identical outputs; only the manifest adds the budget report."""
+        with tempfile.TemporaryDirectory() as tmp:
+            off = _budget_replay(Path(tmp) / "off", _budget_profile())
+            on = _budget_replay(Path(tmp) / "on", _budget_profile(budgets=MAPPED))
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json", sr.ROUTE_RECORD_FILE))
+            self.assertEqual(cmp["different"], ["session_manifest.json#effective_settings_sha256"])     # every output byte-identical; only the profile as written differs (the block is on)
+            self.assertEqual((on.session.oms.hedge_policy.retry_limit, on.session.oms.hedge_policy.max_slip_bps), (off.session.oms.hedge_policy.retry_limit, off.session.oms.hedge_policy.max_slip_bps))
+            self.assertEqual(on.session.oms.hedge_policy.retry_limit, 2)
+            m_on = json.loads((Path(tmp) / "on" / "session_manifest.json").read_text())
+            m_off = json.loads((Path(tmp) / "off" / "session_manifest.json").read_text())
+            report = m_on["manifest"]["config_notes"]["budget_blocks"]
+            self.assertEqual({k: v["source"] for k, v in report["fields"].items()},
+                             {"hedge.retries": "execution.budgets.hedge.retries", "hedge.max_slippage_bps": "execution.budgets.hedge.max_slippage_bps",
+                              "emergency.unwind_attempts": "execution.budgets.emergency.unwind_attempts", "emergency.max_slippage_bps": "execution.budgets.emergency.max_slippage_bps"})
+            self.assertEqual(report["governing_deadlines"]["oms.residual.max_residual_age_ms"]["value"], 5000)
+            self.assertNotIn("budget_blocks", m_off["manifest"]["config_notes"])
+            self.assertEqual(m_on["execution_layer"]["layer"]["config_sha256"], m_off["execution_layer"]["layer"]["config_sha256"])     # the old keys rule: the execution hash is unchanged
+            self.assertNotEqual(m_on["manifest"]["release_identity"]["effective_settings_sha256"], m_off["manifest"]["release_identity"]["effective_settings_sha256"])   # ON is still recorded
+
+    def test_each_use_of_the_emergency_slippage_follows_the_block(self):
+        """unwind_band_bps sets three things; for each, blocks ON at 15 = OFF, and a block value with the old key removed moves it (the block governs every use)."""
+        from decimal import Decimal
+        from crypto_stat_arb.ems.risk import plan_flatten_on_trip
+        from crypto_stat_arb.models import Side
+        from crypto_stat_arb.oms import UnwindUrgency
+        from crypto_stat_arb.orderbook import OrderBook
+        with tempfile.TemporaryDirectory() as tmp:
+            sessions = {"off": _budget_replay(Path(tmp) / "a", _budget_profile(), run=False).session,
+                        "on": _budget_replay(Path(tmp) / "b", _budget_profile(budgets=MAPPED), run=False).session,
+                        "on12": _budget_replay(Path(tmp) / "c", _budget_profile(budgets={"emergency": {"max_slippage_bps": 12.0}}, drop_old=[("hedge_faults", "unwind_band_bps")]), run=False).session}
+
+        def uses(s):
+            inst = s.cfg.instrument_id
+            book = OrderBook("BINANCE", inst)
+            book.bids, book.asks = {Decimal("100.00"): Decimal("5")}, {Decimal("100.02"): Decimal("5")}
+            unwind_px = s.oms._unwind_price("BINANCE", inst, Side.BUY, book, UnwindUrgency.NORMAL if hasattr(UnwindUrgency, "NORMAL") else list(UnwindUrgency)[1], 0)[0]
+            steps = plan_flatten_on_trip([], {"BINANCE": 1.0}, {"BINANCE": 100.01}, band_bps=float(s.oms.residual_policy.unwind_price_slippage_bps), attempt=0, retry_budget=10,
+                                         available={"BINANCE": True}, touch={"BINANCE": (100.00, 100.02)})
+            return {"oms_unwind_price": unwind_px, "breaker_flatten_band": [getattr(x, "worst_price", None) for x in steps], "risk_gate_band": s._gate_limits().band_bps}
+        off, on, on12 = (uses(sessions[k]) for k in ("off", "on", "on12"))
+        for use in ("oms_unwind_price", "breaker_flatten_band", "risk_gate_band"):
+            self.assertEqual(on[use], off[use], use)
+            self.assertNotEqual(on12[use], off[use], use)
+        self.assertEqual(on12["risk_gate_band"], 12.0)
+
+    def test_retries_and_unwind_attempts_reach_the_core_from_the_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = _budget_replay(Path(tmp) / "a", _budget_profile(budgets={"hedge": {"retries": 1}, "emergency": {"unwind_attempts": 2}},
+                                                                 drop_old=[("hedge_faults", "max_retries"), ("hedge_faults", "unwind_max_attempts")]), run=False).session
+            s0 = _budget_replay(Path(tmp) / "b", _budget_profile(), run=False).session
+        self.assertEqual((s.oms.residual_policy.max_unwind_attempts, s.oms.hedge_policy.retry_limit), (2, 1))
+        self.assertEqual((s0.oms.residual_policy.max_unwind_attempts, s0.oms.hedge_policy.retry_limit), (3, 2))
+
+
+class Part3CapDynamicAndSchedule(unittest.TestCase):
+    """Phase 3 Part 3 (owner decisions 1 and 4): cap dynamic and the hedge schedule are accepted and checked at load; the session runtime REFUSES them (NOT DONE / NOT APPROVED)."""
+
+    def test_the_cap_list_covers_every_profile_and_refuses_an_unknown_value(self):
+        from crypto_stat_arb.ems.config import CAP_RULES, ExecutionConfig, ExecutionConfigError
+        from new_backtest.profiles import load_profile
+        for path in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            cap = ((load_profile(path.stem).get("execution") or {}).get("hedge") or {}).get("cap")
+            self.assertTrue(cap is None or cap in CAP_RULES, (path.name, cap))
+        with self.assertRaisesRegex(ExecutionConfigError, "execution.hedge.cap must be one of"):
+            ExecutionConfig(hedge={"tactic": "IOC_CAPPED", "cap": "fixed"})                     # no alias (owner decision 1)
+        ExecutionConfig(hedge={"tactic": "IOC_CAPPED", "cap": "dynamic"})
+
+    def test_cap_dynamic_needs_both_slippage_fields_and_the_residual_clock_then_the_runtime_refuses(self):
+        import copy
+        from crypto_stat_arb.config import budget_load_problems
+        doc = _budget_profile()
+        doc["execution"]["hedge"]["cap"] = "dynamic"
+        probs = budget_load_problems(doc)
+        self.assertTrue(any("execution.budgets.hedge.max_slippage_bps" in p for p in probs))
+        self.assertTrue(any("execution.budgets.emergency.max_slippage_bps" in p for p in probs))
+        self.assertTrue(any("shared residual clock" in p for p in probs))
+        doc["execution"]["budgets"] = copy.deepcopy(MAPPED)
+        doc["oms"] = {**(doc.get("oms") or {}), "residual": {"max_residual_age_ms": 5000}}
+        self.assertEqual(budget_load_problems(doc), [])
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "cap dynamic is NOT DONE: the dynamic quantile is not fitted"):
+            _budget_replay(Path(tmp) / "x", doc, run=False)
+
+    def test_the_schedule_key(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import ExecutionLayer
+        base = {"tactic": "IOC_CAPPED", "cap": "size_aware", "max_slip_bps": 15.0}
+        self.assertEqual(ExecutionConfig(hedge={**base, "schedule": "fast"}).sha256(), ExecutionConfig(hedge=base).sha256())       # fast written = absent
+        for mode in ("capped_chunks", "slices"):
+            cfg = ExecutionConfig(hedge={**base, "schedule": mode})                                 # accepted at load
+            with self.assertRaisesRegex(ValueError, f"schedule {mode} is NOT APPROVED"):
+                ExecutionLayer(cfg, instrument="X")
+        with self.assertRaisesRegex(ExecutionConfigError, "schedule must be one of"):
+            ExecutionConfig(hedge={**base, "schedule": "twap"})
+        doc = _budget_profile()
+        doc["execution"]["hedge"]["schedule"] = "slices"
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "NOT APPROVED"):
+            _budget_replay(Path(tmp) / "x", doc, run=False)
+
+
+class Part4RouteRecordFile(unittest.TestCase):
+    """Phase 3 Part 4 (owner decision 3): session_route_decisions.jsonl, the hash chain inside, in the run record's output hashes; at the cap a TRUNCATED marker and the manifest counts it."""
+
+    def test_the_file_verifies_as_read_and_is_in_the_run_record(self):
+        from crypto_stat_arb.ems.venue_selector import reproduce_route_decision, verify_route_chain
+        with tempfile.TemporaryDirectory() as tmp:
+            _shadow_run(Path(tmp) / "off")
+            replay, _ = _shadow_run(Path(tmp) / "on", "shadow")
+            self.assertFalse((Path(tmp) / "off" / sr.ROUTE_RECORD_FILE).exists())                  # fixed: no file
+            recs = [json.loads(line) for line in (Path(tmp) / "on" / sr.ROUTE_RECORD_FILE).read_text().splitlines()]
+            self.assertEqual(len(recs), len(replay.session.intent_observer.layer.route_records))
+            self.assertTrue(verify_route_chain(recs)["ok"])
+            self.assertTrue(all(reproduce_route_decision(r) == r["decision"] for r in recs))
+            cmp = sr.compare_sessions(Path(tmp) / "off", Path(tmp) / "on", skip=(sr.RUN_RECORD, "session_manifest.json", sr.ROUTE_RECORD_FILE))
+            self.assertTrue(cmp["equal"], cmp["different"])
+
+    def test_at_the_cap_the_file_says_truncated_and_the_manifest_counts_it(self):
+        from unittest import mock
+        from crypto_stat_arb.ems import layer as L
+        from crypto_stat_arb.ems.venue_selector import verify_route_chain
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(L, "ROUTE_RECORDS_MAX", 1):
+            replay, _ = _shadow_run(Path(tmp) / "on", "shadow")
+            lines = [json.loads(x) for x in (Path(tmp) / "on" / sr.ROUTE_RECORD_FILE).read_text().splitlines()]
+            layer = replay.session.intent_observer.layer
+            self.assertGreater(layer.route_records_dropped, 0)
+            self.assertEqual(len(lines), 2)
+            self.assertEqual((lines[-1]["truncated"], lines[-1]["records_dropped"]), (True, layer.route_records_dropped))
+            self.assertTrue(verify_route_chain(lines)["ok"])                                          # the marker is allowed only last
+            m = json.loads((Path(tmp) / "on" / "session_manifest.json").read_text())["execution_layer"]["layer"]["routing"]
+            self.assertEqual((m["truncated"], m["route_records_dropped"], m["route_records"]), (True, layer.route_records_dropped, 1))
+
+    def test_the_run_record_hashes_the_file(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "on"
+            replay, result = _shadow_run(out, "shadow")
+            sr.write_run_record(out, replay)
+            doc = json.loads((out / sr.RUN_RECORD).read_text())
+            self.assertEqual(doc["outputs"][sr.ROUTE_RECORD_FILE]["sha256"], hashlib.sha256((out / sr.ROUTE_RECORD_FILE).read_bytes()).hexdigest())
+
+
+class C5HedgeSchedule(unittest.TestCase):
+    """Phase 3 C5 (owner decisions 4 and 6): the schedule as a pure function and its refusal before the first send. No session runs a non-fast schedule."""
+
+    def test_fast_is_todays_single_hedge(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        self.assertEqual(hedge_schedule(1.0, "fast", lot=0.01), [(0.0, 1.0)])
+
+    def test_pieces_are_lot_multiples_that_sum_exactly(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        for mode, kw in (("capped_chunks", dict(chunk_qty=0.3, chunk_interval_s=0.5)), ("slices", dict(slices=7, horizon_s=3.0)), ("slices", dict(slices=10, horizon_s=30.0, kappa_h=2.0))):
+            sched = hedge_schedule(1.0, mode, lot=0.01, **kw)
+            self.assertAlmostEqual(sum(q for _, q in sched), 1.0, places=12)
+            self.assertTrue(all(abs(q / 0.01 - round(q / 0.01)) < 1e-9 and q > 0 for _, q in sched))
+            self.assertEqual([o for o, _ in sched], sorted(o for o, _ in sched))
+
+    def test_capped_chunks(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        self.assertEqual(hedge_schedule(1.0, "capped_chunks", lot=0.01, chunk_qty=0.4, chunk_interval_s=0.25), [(0.0, 0.4), (0.25, 0.4), (0.5, 0.2)])
+
+    def test_slices_linear_and_front_loaded(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        lin = hedge_schedule(1.0, "slices", lot=0.01, slices=4, horizon_s=2.0)
+        self.assertEqual(lin, [(0.0, 0.25), (0.5, 0.25), (1.0, 0.25), (1.5, 0.25)])
+        front = [q for _, q in hedge_schedule(100.0, "slices", lot=0.01, slices=10, horizon_s=30.0, kappa_h=2.0)]
+        self.assertTrue(all(a >= b - 1e-9 for a, b in zip(front, front[1:])))                       # kappa_h > 0: non-increasing
+        near = [q for _, q in hedge_schedule(100.0, "slices", lot=0.01, slices=10, horizon_s=30.0, kappa_h=1e-6)]
+        self.assertTrue(all(abs(q - 10.0) <= 0.01 for q in near))                                    # kappa_h -> 0: linear
+        self.assertEqual(hedge_schedule(1.0, "slices", lot=0.01, slices=1, horizon_s=5.0), [(0.0, 1.0)])
+
+    def test_a_piece_below_the_minimum_merges_forward(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        sched = hedge_schedule(0.1, "slices", lot=0.01, slices=10, horizon_s=1.0, min_qty=0.07)
+        self.assertTrue(all(q >= 0.07 - 1e-12 for _, q in sched))
+        self.assertAlmostEqual(sum(q for _, q in sched), 0.1, places=12)
+
+    def test_refusal_before_the_first_send(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule, schedule_refusal
+        long = hedge_schedule(10.0, "slices", lot=0.01, slices=10, horizon_s=30.0)
+        self.assertIn("SCHEDULE_CANNOT_FINISH", schedule_refusal(long, round_trip_s=0.05, residual_clock_s=5.0, breaker_net_exposure_s=5.0))
+        short = hedge_schedule(10.0, "capped_chunks", lot=0.01, chunk_qty=5.0, chunk_interval_s=0.2)
+        self.assertIsNone(schedule_refusal(short, round_trip_s=0.05, residual_clock_s=5.0, breaker_net_exposure_s=5.0))
+        self.assertIn("SCHEDULE_CANNOT_FINISH", schedule_refusal(short, round_trip_s=0.05, residual_clock_s=5.0, breaker_net_exposure_s=0.2))    # the shorter limit governs
+
+    def test_bad_arguments_are_refused(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        for args, kw in ((("twap",), {}), (("capped_chunks",), {}), (("slices",), {"slices": 0, "horizon_s": 1.0})):
+            with self.assertRaises(ValueError):
+                hedge_schedule(1.0, *args, lot=0.01, **kw)
+        with self.assertRaisesRegex(ValueError, "whole number of lots"):
+            hedge_schedule(1.005, "fast", lot=0.01)
+
+
+class C5HarnessOnTheSessionCommand(unittest.TestCase):
+    """C5 harness (owner 21 Nov, option (1)-(3)): one fast run's own hedge decisions, the recorded hedge books, the arms evaluated OFFLINE; nothing sent, nothing fed back."""
+
+    def test_the_harness_reads_a_session_run_and_evaluates_each_arm(self):
+        from new_backtest import hedge_schedule_study as H
+        from test_session_replay import RunRecordInterlockAndCompare as W
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run"
+            replay, result = _replay_run(run, causal_intervals=True)
+            cap = Path(tmp) / "capture"
+            decisions = H.hedge_decisions(run)
+            self.assertEqual(len(decisions), sum(1 for r in replay.session.intent_observer.layer.journal if r.get("event") == "intent" and r.get("role") == "hedge"))
+            self.assertGreater(len(decisions), 0)
+            before = {p.name: p.read_bytes() for p in run.iterdir()}
+            profile = json.loads((run / "session_manifest.json").read_text())["profile"]
+            code = H.main([str(Path(tmp) / "study"), "--recording", str(cap), "--from-run", str(run), "--profile", profile, "--round-trip-s", "0.05", "--slices", "4", "--horizon-s", "1.0"])
+            self.assertEqual(code, 0)
+            self.assertEqual({p.name: p.read_bytes() for p in run.iterdir()}, before)                  # nothing fed back into the run
+            doc = json.loads((Path(tmp) / "study" / "hedge_schedule_study.json").read_text())
+            self.assertTrue(doc["label"].startswith("COUNTERFACTUAL"))
+            self.assertIn("does NOT reproduce", doc["label"])
+            self.assertEqual(set(doc["arms"]), {"fast", "capped_chunks", "slices"})
+            fast = doc["arms"]["fast"]
+            self.assertEqual(fast["decisions"], len(decisions))
+            self.assertTrue(all(r["pieces"] == 1 for r in fast["rows"]))
+            if fast["cost_bps_mean"] is not None:
+                self.assertEqual(fast["unhedged_base_seconds_mean"], 0.0)                              # fast: no wait
+
+    def test_walk_cost_and_a_refused_arm(self):
+        from decimal import Decimal as D
+        from new_backtest import hedge_schedule_study as H
+        snap = {"valid": True, "bids": [(D("100"), D("1")), (D("99"), D("1"))], "asks": [(D("101"), D("5"))]}
+        cost, share = H.walk_bps(snap, "sell", 2.0)
+        self.assertAlmostEqual(cost, 50.0)                                                             # VWAP 99.5 against the 100 touch
+        self.assertEqual(share, 1.0)
+        dec = [{"intent_id": "h", "ts": 1.0, "venue": "BINANCE", "side": "sell", "qty": 1.0}]
+        books = {int(1e9) + int(round(o * 1e9)): snap for o in (0.0, 1.0, 2.0, 3.0, 10.0, 20.0)}
+        res = H.evaluate(dec, books, {"slow": {"mode": "slices", "params": {"slices": 2, "horizon_s": 20.0}}}, lot=0.01, min_qty=0.0, round_trip_s=0.05, residual_clock_s=5.0, breaker_net_exposure_s=5.0)
+        self.assertEqual((res["slow"]["refused"], res["slow"]["refusal_reasons"]), (1, ["SCHEDULE_CANNOT_FINISH"]))
+
+
+class A2ParityCommand(unittest.TestCase):
+    """A2 (owner 21 Nov): the parity report over the common rows; the command's parser; the paper setup takes a labelled case."""
+
+    def test_the_report_is_equal_for_one_run_and_lists_every_difference(self):
+        import shutil
+        from new_backtest.batch_backtest import parity_report
+        with tempfile.TemporaryDirectory() as tmp:
+            _replay_run(Path(tmp) / "a")
+            shutil.copytree(Path(tmp) / "a", Path(tmp) / "b")
+            rep = parity_report(Path(tmp) / "a", Path(tmp) / "b")
+            self.assertTrue(rep["equal"], rep)
+            self.assertGreater(rep["files"]["session_fills.jsonl"]["paper_rows"], 0)
+            rows = (Path(tmp) / "b" / "session_fills.jsonl").read_text().splitlines()
+            first = json.loads(rows[0]); first["fill_price"] = "0.01"; rows[0] = json.dumps(first)
+            (Path(tmp) / "b" / "session_fills.jsonl").write_text("\n".join(rows) + "\n")
+            rep = parity_report(Path(tmp) / "a", Path(tmp) / "b")
+            self.assertFalse(rep["equal"])
+            d = rep["files"]["session_fills.jsonl"]["first_differences"][0]
+            self.assertEqual((d["row"], d["replay"]["fill_price"]), (0, "0.01"))
+
+    def test_the_paper_setup_takes_a_labelled_case_and_testnet_refuses_overrides(self):
+        from new_backtest.profiles import ProfileError
+        s = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["oms.session_limits.clock_offset.source=server_time"], case_label="a2_mac")
+        self.assertEqual(s["session_kwargs"]["session_limits"]["clock_offset"]["source"], "server_time")
+        self.assertNotEqual(s["profile_lifecycle"]["effective_settings_sha256"], sr.live_paper_setup("perp_perp_maker_taker_v1_18")["profile_lifecycle"]["effective_settings_sha256"])
+        with self.assertRaises(ProfileError):
+            sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["arb.p_fail=0.1"])            # an override needs a case label
 
 
 if __name__ == "__main__":

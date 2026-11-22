@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import itertools
 import json
 import math
 from dataclasses import asdict, dataclass, field
@@ -724,9 +725,96 @@ def session_main(argv: Iterable[str]) -> int:
     return 0
 
 
+PARITY_FILES = ("session_orders.jsonl", "session_fills.jsonl", "session_signals.jsonl", "session_decision_events.jsonl")
+PARITY_KEYS = {"session_orders.jsonl": ("venue", "side", "quantity", "limit_price", "post_only", "state", "filled_quantity"),
+               "session_fills.jsonl": ("venue", "side", "fill_quantity", "fill_price"),
+               "session_signals.jsonl": ("buy_venue", "sell_venue", "qty", "buy_price", "sell_price"),
+               "session_decision_events.jsonl": ("event_type", "reason")}
+
+
+def parity_report(paper_dir: Path, replay_dir: Path, *, max_rows: int = 50) -> dict:
+    """A2 (owner 21 Nov): paper against replay of the SAME recording, file by file over the common rows (orders, fills, signals, decision events): the row counts, the first rows that differ on
+    the compared fields (ids and times are not compared: they are minted at run time), and the paper session's and the replay's manifest counters side by side. Every difference is listed; the
+    explanation is written in the results file after reading them (none is assumed here)."""
+    def rows(d: Path, name: str) -> list[dict]:
+        f = d / name
+        return [json.loads(x) for x in f.read_text().splitlines()] if f.exists() else []         # session_decision_events.jsonl: absent means none
+    out = {"label": "A2 PARITY: paper session (live public books, queue simulator) against the session replay of its own recording; EXPLORATORY", "files": {}}
+    for name in PARITY_FILES:
+        a, b = rows(paper_dir, name), rows(replay_dir, name)
+        keys = PARITY_KEYS[name]
+        ka, kb = [tuple(str(r.get(k)) for k in keys) for r in a], [tuple(str(r.get(k)) for k in keys) for r in b]
+        diffs = [{"row": i, "paper": dict(zip(keys, x)) if x else None, "replay": dict(zip(keys, y)) if y else None}
+                 for i, (x, y) in enumerate(itertools.zip_longest(ka, kb)) if x != y][:max_rows]
+        out["files"][name] = {"paper_rows": len(a), "replay_rows": len(b), "equal_on_compared_fields": ka == kb, "compared_fields": list(keys), "first_differences": diffs}
+    pm = json.loads((paper_dir / "session_manifest.json").read_text()) if (paper_dir / "session_manifest.json").exists() else {}
+    rm = json.loads((replay_dir / "session_manifest.json").read_text()) if (replay_dir / "session_manifest.json").exists() else {}
+    out["counters"] = {"ledger_event_counts": {"paper": pm.get("ledger_event_counts"), "replay": rm.get("ledger_event_counts")},
+                       "strategy_counters": {"paper": pm.get("strategy_counters"), "replay": rm.get("strategy_counters")},
+                       "positions": {"paper": pm.get("positions"), "replay": rm.get("positions")}}
+    out["equal"] = all(f["equal_on_compared_fields"] for f in out["files"].values())
+    return out
+
+
+def build_parity_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="batch_backtest parity", description="A2: one paper session on the live public feeds (queue simulator, no venue contacted for trading), then the session replay of "
+                                                                          "its own recording with the same profile and overrides, then the parity report")
+    p.add_argument("profile")
+    p.add_argument("output_dir")
+    p.add_argument("--minutes", type=float, required=True, help="the paper session's length")
+    p.add_argument("--set", dest="overrides", action="append", default=[], metavar="A.B=VALUE", help="a profile override for BOTH runs (repeatable); needs --case")
+    p.add_argument("--case", dest="case_label", default=None)
+    p.add_argument("--date", default=None, help="the UTC date of the run (the dated tick grid); default: today")
+    p.add_argument("--from-recording", default=None, help="skip the paper run: compare an existing paper session directory (OUTPUT_DIR/live/SESSION) with its replay")
+    return p
+
+
+def parity_main(argv: Iterable[str]) -> int:
+    """A2 (owner 21 Nov): the one command. (1) The core config of the profile (with the overrides) as the paper command reads it; (2) `crypto-stat-arb live-paper --queue-sim` for --minutes on the
+    live PUBLIC feeds (no key, no order to any venue); (3) `batch_backtest session` on the recording that run wrote, with the same profile and overrides; (4) parity_report.json."""
+    import datetime as _dt
+    import subprocess
+    import sys
+    from .profiles import apply_overrides, apply_profile as _apply_profile, load_profile
+    from .session_replay import SessionReplay, dated_ticks
+    args = build_parity_arg_parser().parse_args(list(argv))
+    out = Path(args.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    date = args.date or _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+    profile = apply_overrides(load_profile(args.profile), args.overrides, args.case_label)
+    name = profile["name"]
+    if args.from_recording:
+        session_dir = Path(args.from_recording)
+    else:
+        cfg = _apply_profile(profile, dataset="mar2024", data_root="", pair="SOLUSDT", start_date=date, end_date=date, output_dir=str(out))
+        cfg.arb.max_position_base = 1.0
+        (out / "config.json").write_text(json.dumps(SessionReplay(cfg, profile, ticks=dated_ticks(date), recorded=True).raw_config, indent=1))
+        src = str(Path(__file__).resolve().parents[1])
+        cmd = ["live-paper", "--config", str(out / "config.json"), "--output-dir", str(out / "live"), "--session-id", "a2", "--binance-market", "linear", "--bybit-market", "linear",
+               "--queue-sim", "--strategy-setup", "new_backtest.session_replay:live_paper_setup", "--strategy-profile", name, "--max-runtime-seconds", str(int(args.minutes * 60)), "--no-udp",
+               *[x for o in args.overrides for x in ("--strategy-set", o)], *(["--strategy-case", args.case_label] if args.case_label else [])]
+        (out / "paper_command.json").write_text(json.dumps(cmd, indent=1))
+        with (out / "paper.log").open("w") as log:
+            code = subprocess.call([sys.executable, "-c", f"import sys; sys.path.insert(0, {src!r}); sys.argv = ['crypto-stat-arb', *{cmd!r}]; from crypto_stat_arb.cli import main; main()"],
+                                   stdout=log, stderr=subprocess.STDOUT)
+        if code:
+            raise SystemExit(f"the paper session failed ({code}); see {out / 'paper.log'}")
+        session_dir = out / "live" / "a2"
+    replay_args = [name, str(out / "replay"), "--recording", str(session_dir), "--date", date, *[x for o in args.overrides for x in ("--set", o)],
+                   *(["--case", args.case_label] if args.case_label else []), "--label", "A2 parity: the replay of the paper session's own recording"]
+    session_main(replay_args)
+    report = parity_report(session_dir / "paper", out / "replay")
+    report.update({"profile": name, "overrides": list(args.overrides), "case_label": args.case_label, "date": date, "paper_session": str(session_dir)})
+    (out / "parity_report.json").write_text(json.dumps(report, indent=1, default=str))
+    print(json.dumps({"equal": report["equal"], "files": {k: {x: v[x] for x in ("paper_rows", "replay_rows", "equal_on_compared_fields")} for k, v in report["files"].items()}}, indent=1))
+    return 0
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     import sys
     argv = list(argv) if argv is not None else sys.argv[1:]
+    if argv[:1] == ["parity"]:           # A2 (owner 21 Nov): paper on the live public feeds, the replay of its recording, the parity report
+        return parity_main(argv[1:])
     if argv[:1] == ["session"]:          # owner 21 Nov (single-candidate item 4): the session replay command; every other invocation is the two-pass batch runner, unchanged
         return session_main(argv[1:])
     args = build_arg_parser().parse_args(argv)

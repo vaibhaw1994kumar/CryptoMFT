@@ -1259,6 +1259,7 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
         write_economics(replay, out)
     if getattr(replay.config, "causal_intervals", False):         # Phase 3 A1 (owner 21 Nov): observe-only, its own file (never session_*), off by default
         (out / "causal_intervals.json").write_text(json.dumps(sess.causal_intervals(), indent=1, sort_keys=True, default=str))
+    write_route_records(sess.intent_observer.layer if sess.intent_observer is not None else None, out)       # Phase 3 Part 4: only with routing.mode shadow
     if getattr(replay.config, "latency_report", False):           # owner 21 Nov (item 6 b, guard B): the core's latency report, the file paper writes; observe-only, off by default
         (out / "latency_report.json").write_text(json.dumps(replay_latency_report(sess), indent=2, sort_keys=True, default=str))
 
@@ -1306,6 +1307,23 @@ def write_stage_trace(replay: "SessionReplay", result: dict, path: Path) -> int:
 
 
 REPLAY_HEDGE_PRICE_BASIS = "simulated fill price at hedge arrival (size-aware where the venue book has depth; with best bid/ask only, as Binance in March 2024, the touch is assumed to fit the size)"
+
+
+ROUTE_RECORD_FILE = "session_route_decisions.jsonl"
+
+
+def write_route_records(layer, out_dir: Path) -> dict | None:
+    """Phase 3 Part 4 (owner decision 3): the shadow route records, one JSON line each with their hash chain (crypto_stat_arb.ems.venue_selector.verify_route_chain checks the file as read), and, when the
+    record cap was reached, a last line {"truncated": true, ...} with the number dropped. Written only with execution.routing.mode shadow (every other run: no file). The run record hashes it like every output."""
+    if layer is None or layer.cfg.routing_mode != "shadow":
+        return None
+    with (Path(out_dir) / ROUTE_RECORD_FILE).open("w") as fh:
+        for rec in layer.route_records:
+            fh.write(json.dumps(rec, sort_keys=True, default=str) + "\n")
+        if layer.route_records_dropped:
+            fh.write(json.dumps({"truncated": True, "records_written": len(layer.route_records), "records_dropped": layer.route_records_dropped,
+                                 "label": "TRUNCATED: the record cap (ems.layer.ROUTE_RECORDS_MAX) was reached; the dropped decisions are counted here and in the manifest"}, sort_keys=True) + "\n")
+    return {"file": ROUTE_RECORD_FILE, "records": len(layer.route_records), "records_dropped": layer.route_records_dropped, "chain_head": layer._route_prev}
 
 
 def write_session_common(result: dict, out_dir: Path, *, write_intent: bool = True, hedge_price_basis: str = REPLAY_HEDGE_PRICE_BASIS) -> None:
@@ -1356,6 +1374,9 @@ def paper_session_writer(paper) -> dict[str, Any]:
                 "counts": {"orders": len(rec["orders"]), "fills": len(rec["fills"]), "signals": len(rec["signals"]), "decision_events": len(rec["_decision_events"] or [])},
                 "intent_journal": "streamed per record (W2a)" if streamed else ("written at the end" if journal is not None else None),
                 "not_in_a_paper_manifest": "the replay-only sections (feed coverage, queue executor diagnostics, markout decomposition, ticks, hedge-fault injection)"}
+    route = write_route_records(s.intent_observer.layer if s.intent_observer is not None else None, paper.output_dir)     # Phase 3 Part 4: the same writer as the replay
+    if route is not None:
+        manifest["route_records"] = route
     (paper.output_dir / "session_manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
     return {"files": sorted(p.name for p in paper.output_dir.iterdir() if p.name.startswith("session_")), **manifest["counts"]}
 
@@ -1519,16 +1540,16 @@ def compare_order_times(old_rows: list[dict], new_rows: list[dict], tolerance_s:
     return out
 
 
-def live_paper_setup(profile_name: str) -> dict:
+def live_paper_setup(profile_name: str, overrides=None, case_label: str | None = None) -> dict:
     """Phase D, D7d (owner 9 Nov): what `live-paper --strategy-setup new_backtest.session_replay:live_paper_setup --strategy-profile NAME` needs to run the PROFILE's strategy in a paper session: the same
     `ArbSessionStrategy` over `CrossVenueArbStrategy` the session replay builds, the profile's maker settings for the queue simulator, and the session rules the replay passes to `TradingSession`
     (fill-triggered dispatch, the maker venue, the hedge policy, the timing latency model, the maker order lifetime). Returns {"session_kwargs", "queue_simulation", "strategy_builder"}.
     The live feed supplies books and time; nothing here reads a dataset (the run-specific fields given to apply_profile are placeholders; the tick sizes come from the live config file, which `out/integration/paper_live/make_config.py` builds with the dated March ticks)."""
     from dataclasses import asdict
 
-    from .profiles import apply_profile, load_profile
+    from .profiles import apply_overrides, apply_profile, load_profile
 
-    profile = load_profile(profile_name)
+    profile = apply_overrides(load_profile(profile_name), overrides, case_label)        # A2 (owner 21 Nov): a labelled paper case; no overrides = the profile as written
     cfg = apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir="")
     if cfg.runtime != "session":
         raise ValueError(f"profile {profile_name} does not select the session runtime")

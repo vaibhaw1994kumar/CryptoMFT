@@ -1,0 +1,504 @@
+{
+ "label": "COUNTERFACTUAL, EXPLORATORY: schedules evaluated OFFLINE on the candidate's own hedge decisions and the recorded hedge-venue books; nothing was sent or fed back. Covers the candidate's own hedges (1 SOL clip); does NOT reproduce the earlier study's 100/500/1000 SOL M-vs-P numbers.",
+ "assumed": [
+  "no own-consumption memory between pieces (each piece walks the recorded book at its send time)",
+  "the book is the recorder's view at arrival, not the session's delayed view",
+  "arm parameters are harness arguments",
+  "round trip for the refusal check: the run's hedge send-to-fill p50 when given, else the --round-trip-s argument"
+ ],
+ "profile": "perp_perp_maker_taker_v1_18",
+ "reference_run": "out/integration/phase3_build/batch2/runs/v118_off",
+ "recording": "/Users/vaibhav/Documents/Newproject/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42",
+ "hedge_decisions": 18,
+ "limits": {
+  "residual_clock_s": 5.0,
+  "breaker_net_exposure_s": 5.0,
+  "round_trip_s": 0.038569528,
+  "round_trip_source": "causal_intervals.json hedge_send_to_hedge_fill p50 (MODEL_DERIVED)"
+ },
+ "arms": {
+  "fast": {
+   "spec": {
+    "mode": "fast"
+   },
+   "decisions": 18,
+   "refused": 0,
+   "refusal_reasons": [],
+   "cost_bps_mean": 0.0,
+   "cost_bps_p50": 0.0,
+   "unhedged_base_seconds_mean": 0.0,
+   "filled_share_mean": 1.0,
+   "rows": [
+    {
+     "intent_id": "sig18-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig39-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig44-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig44-H2",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig44-H3",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig44-H4",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig52-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig52-H2",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig52-H3",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig61-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H2",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H3",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H4",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H5",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H6",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H7",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H8",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    }
+   ]
+  },
+  "capped_chunks": {
+   "spec": {
+    "mode": "capped_chunks",
+    "params": {
+     "chunk_qty": 0.5,
+     "chunk_interval_s": 0.5
+    }
+   },
+   "decisions": 18,
+   "refused": 0,
+   "refusal_reasons": [],
+   "cost_bps_mean": 0.27048788514416905,
+   "cost_bps_p50": 0.0,
+   "unhedged_base_seconds_mean": 0.05,
+   "filled_share_mean": 1.0,
+   "rows": [
+    {
+     "intent_id": "sig18-H1",
+     "pieces": 2,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 2.5308766956879616,
+     "unhedged_base_seconds": 0.25
+    },
+    {
+     "intent_id": "sig39-H1",
+     "pieces": 2,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.25
+    },
+    {
+     "intent_id": "sig44-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig44-H2",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig44-H3",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig44-H4",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig52-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig52-H2",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig52-H3",
+     "pieces": 2,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 2.337905236907081,
+     "unhedged_base_seconds": 0.15000000000000002
+    },
+    {
+     "intent_id": "sig61-H1",
+     "pieces": 2,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.25
+    },
+    {
+     "intent_id": "sig70-H1",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H2",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H3",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H4",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H5",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H6",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H7",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    },
+    {
+     "intent_id": "sig70-H8",
+     "pieces": 1,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.0
+    }
+   ]
+  },
+  "slices": {
+   "spec": {
+    "mode": "slices",
+    "params": {
+     "slices": 4,
+     "horizon_s": 2.0,
+     "kappa_h": 0.0
+    }
+   },
+   "decisions": 18,
+   "refused": 0,
+   "refusal_reasons": [],
+   "cost_bps_mean": 1.0222865992808108,
+   "cost_bps_p50": 1.168952618454279,
+   "unhedged_base_seconds_mean": 0.24305555555555555,
+   "filled_share_mean": 1.0,
+   "rows": [
+    {
+     "intent_id": "sig18-H1",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 4.04940271310045,
+     "unhedged_base_seconds": 0.75
+    },
+    {
+     "intent_id": "sig39-H1",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 0.0,
+     "unhedged_base_seconds": 0.75
+    },
+    {
+     "intent_id": "sig44-H1",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0000000000000002,
+     "cost_vs_decision_touch_bps": 2.993393889347271,
+     "unhedged_base_seconds": 0.21499999999999994
+    },
+    {
+     "intent_id": "sig44-H2",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 2.7869529314617076,
+     "unhedged_base_seconds": 0.06500000000000002
+    },
+    {
+     "intent_id": "sig44-H3",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0000000000000002,
+     "cost_vs_decision_touch_bps": 2.993393889347271,
+     "unhedged_base_seconds": 0.21499999999999994
+    },
+    {
+     "intent_id": "sig44-H4",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0000000000000002,
+     "cost_vs_decision_touch_bps": 2.993393889347271,
+     "unhedged_base_seconds": 0.21499999999999994
+    },
+    {
+     "intent_id": "sig52-H1",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 2.4937655860350074,
+     "unhedged_base_seconds": 0.06500000000000002
+    },
+    {
+     "intent_id": "sig52-H2",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 2.4937655860350074,
+     "unhedged_base_seconds": 0.06500000000000002
+    },
+    {
+     "intent_id": "sig52-H3",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 2.337905236908558,
+     "unhedged_base_seconds": 0.6000000000000001
+    },
+    {
+     "intent_id": "sig61-H1",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": 5.890186437205957,
+     "unhedged_base_seconds": 0.75
+    },
+    {
+     "intent_id": "sig70-H1",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0000000000000002,
+     "cost_vs_decision_touch_bps": -1.3717421124816056,
+     "unhedged_base_seconds": 0.05999999999999999
+    },
+    {
+     "intent_id": "sig70-H2",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": -1.2345679012331525,
+     "unhedged_base_seconds": 0.06500000000000002
+    },
+    {
+     "intent_id": "sig70-H3",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": -1.2345679012331525,
+     "unhedged_base_seconds": 0.06500000000000002
+    },
+    {
+     "intent_id": "sig70-H4",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": -1.5432098765432685,
+     "unhedged_base_seconds": 0.15000000000000002
+    },
+    {
+     "intent_id": "sig70-H5",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": -1.2345679012331525,
+     "unhedged_base_seconds": 0.06500000000000002
+    },
+    {
+     "intent_id": "sig70-H6",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": -1.2345679012331525,
+     "unhedged_base_seconds": 0.06500000000000002
+    },
+    {
+     "intent_id": "sig70-H7",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": -1.5432098765432685,
+     "unhedged_base_seconds": 0.15000000000000002
+    },
+    {
+     "intent_id": "sig70-H8",
+     "pieces": 4,
+     "refused": null,
+     "filled_share": 1.0,
+     "cost_vs_decision_touch_bps": -1.2345679012331525,
+     "unhedged_base_seconds": 0.06500000000000002
+    }
+   ]
+  }
+ }
+}

@@ -674,3 +674,42 @@ Limits: a live-data session on a host without chrony cannot quote under v1_18 (t
 - **Hash:** absent from the execution hash while fixed.
 - **Manifest:** `execution_layer.layer.routing` gives the record count, the chain head, and how often `best` differs from the fixed route.
 - **Not built:** the B5 item "one action per market state with a reason code" (a policy table) is NOT DONE.
+
+## Phase 3, parts 2 to 5: budget blocks, cap and schedule, route record file, hedge schedule (owner 21 Nov)
+
+**Part 2, budget blocks.** `execution.budgets.hedge {retries, max_slippage_bps}` and `execution.budgets.emergency {unwind_attempts, max_slippage_bps}`. The key path is the coordinator's engineering call (21 Nov), reversible while the blocks are off.
+- **Mapping, one to one, no new counter:**
+  - `hedge.retries` -> `hedge_faults.max_retries` (HedgePolicy.retry_limit; its causes are listed in the `retries` section);
+  - `hedge.max_slippage_bps` -> `execution.hedge.max_slip_bps` (15.0, per attempt, from the touch at send time; `slack_bps_floor` stays its own key);
+  - `emergency.unwind_attempts` -> `hedge_faults.unwind_max_attempts` (the PLAN counter; FLATTEN_MAX_ATTEMPTS 20 and the breaker's `tripped_unwind_retries` stay outside);
+  - `emergency.max_slippage_bps` -> `hedge_faults.unwind_band_bps` (15.0). It sets THREE things: the OMS unwind price, the breaker flatten band and the risk-gate band.
+- **One source of truth:** blocks absent = the old keys rule. A block set = its fields rule and are written into their old keys. An old key written with a different value refuses at load, naming both. A field left out keeps its old key.
+- **Refused at load:** an entry block (it stays absent), an unknown block or field (including `max_seconds`), and a bad value.
+- **Manifest:** when a block is set, `config_notes.budget_blocks` shows each value, its source, and the governing deadlines: the shared residual clock, and `kill_after_ms` 30,000 (FIXED_IN_CODE).
+- **Hashes:** the execution hash is unchanged with blocks at the mapped values; the effective-settings hash records the block.
+
+**Part 2, the shared residual clock.** `oms.residual.max_residual_age_ms`, default 5,000 when absent (every profile; no hash moves).
+- **Uses:** the hedge chain age (ESCALATED at the limit), the plan residual duration bound, the unwind urgency (AGGRESSIVE past it), the working-unwind wait, and the OMS policy report.
+- **Refused at load** when longer than the breaker's `net_exposure_s`. Every current profile passes.
+
+**Part 3, cap `dynamic` and the hedge schedule.**
+- **Cap rules:** `execution.hedge.cap` must be one of touch_slack, size_aware, conditional_edge_breakeven, breakeven_plus_buffer, dynamic. An unknown value is refused (no alias `fixed`).
+- **`dynamic` at load:** it needs both blocks' `max_slippage_bps` and the shared residual clock set, or the profile refuses to load.
+- **`dynamic` at runtime: NOT DONE.** The dynamic quantile is not fitted (it needs A1 timing numbers from the production host). Every runtime (session replay, paper, testnet, the old loop) refuses it. No value is invented.
+- **`execution.hedge.schedule`:** `fast` (default, also when absent; absent from the hash) | `capped_chunks` | `slices`.
+- **Non-fast schedules at runtime: NOT APPROVED.** Scheduled hedge slices in the OMS (9B) are not built. Every runtime refuses them.
+
+**C5, the hedge schedule function** (`ems/venue_selector.py`, pure; called by no session).
+- `hedge_schedule(qty, mode, lot, ...)`:
+  - fast: `[(0, qty)]`;
+  - capped_chunks: pieces of `chunk_qty`, one every `chunk_interval_s`;
+  - slices: N pieces over T on an AC-SHAPED trajectory with `kappa_h` set by the caller (linear at 0). This is not Almgren-Chriss fitted from risk aversion, volatility and impact.
+- Pieces are lot multiples that sum exactly to the quantity; a piece below the minimum merges into the next.
+- `schedule_refusal`: the last piece plus one round trip must fit inside the shorter of the residual clock and the breaker's `net_exposure_s`, checked before the first send.
+- The parameters are the caller's, not profile keys.
+
+**Part 4, the route record file.** `session_route_decisions.jsonl`, written only in shadow mode.
+- One record per line, each with its hash and the previous record's hash; `verify_route_chain` checks the file as read.
+- The run record hashes the file like every output.
+- Past `ems.layer.ROUTE_RECORDS_MAX` (200,000), records are counted as dropped. The file ends with `{"truncated": true, "records_dropped": N}`, and the manifest's `execution_layer.layer.routing` shows `truncated` and `route_records_dropped`.
+- A paper session writes the file through the same writer.
