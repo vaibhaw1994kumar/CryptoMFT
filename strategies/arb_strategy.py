@@ -175,6 +175,12 @@ class ArbConfig:
     # "edge_closes_only": a closing quote whose signal's close_trigger is not "edge" is exempt from BOTH the validity withdrawal and the funding-window blanket withdrawal (a funding close fires inside that
     # window); it lives until its order lifetime (maker_max_age_s) and close_unfilled_after_s reports it. Needs close_reservation (the trigger is recorded only then). Changes behaviour: OFF in every profile.
     close_withdraw: str = "all"
+    # Phase 3 C4 (owner 22 Nov, build order of the W12 review): the stale-quote rule. "off" (the default, every profile): quote validity withdraws a resting quote only when its re-priced edge falls below the
+    # threshold minus the hysteresis, and an edge it cannot measure (no hedge price, stale hedge touch, hedge depth short) keeps the quote. "entry_checks": a resting quote is also withdrawn when a check the ENTRY
+    # applies would refuse it now: either book not tradeable (the entry's own _book_problem: not ready, stale, crossed, wide spread, toxic when block_on_toxic), the cross-venue skew above
+    # max_cross_venue_skew_s, the hedge touch older than max_touch_age_s, the hedge book unable to fill the remaining quantity, or no hedge price. Same thresholds as the entry (each ASSUMED where the entry's is);
+    # no hysteresis on these checks. Needs quote_withdraw. Changes cancels: OFF in every profile until the owner decides on an ON-against-OFF table.
+    stale_quote_rule: str = "off"
     # W7 7.D (owner 17 Nov, profile block `cost_records.estimate_at_decision`): False (every profile up to v1_13) | True: each maker-taker signal carries `estimate`, the pre-trade cost and edge terms
     # the gate used, taken from the same variables (never recomputed). It changes no decision; only the signal row and the primary intent record gain the key.
     estimate_at_decision: bool = False
@@ -410,6 +416,10 @@ class CrossVenueArbStrategy:
             raise ValueError(f"ArbConfig.close_withdraw must be 'all' or 'edge_closes_only', got {self.config.close_withdraw!r}")
         if self.config.close_withdraw != "all" and not (self.config.close_pairs == "reduce_only_quote" and self.config.close_reservation):
             raise ValueError("ArbConfig.close_withdraw edge_closes_only needs close_pairs reduce_only_quote and close_reservation (a closing quote's trigger is recorded only with the reservation)")
+        if self.config.stale_quote_rule not in ("off", "entry_checks"):
+            raise ValueError(f"ArbConfig.stale_quote_rule must be 'off' or 'entry_checks', got {self.config.stale_quote_rule!r}")
+        if self.config.stale_quote_rule != "off" and not self.config.quote_withdraw:
+            raise ValueError("ArbConfig.stale_quote_rule entry_checks needs quote_withdraw (it extends quote validity; without it nothing would run)")
         if self.config.maker_passive_side not in ("bid", "ask", "both"):
             raise ValueError(f"ArbConfig.maker_passive_side must be 'bid', 'ask' or 'both', got {self.config.maker_passive_side!r}")
         if self.config.join_touch_on_tick_rounding and not self.config.round_quotes_to_tick:
@@ -585,10 +595,11 @@ class CrossVenueArbStrategy:
             return None, "no_edge"
         return px, "ok"
 
-    def quote_validity(self, maker_venue: str, side: str, price: float, qty: float, books: dict, now: float) -> tuple[bool, float | None, str]:
+    def quote_validity(self, maker_venue: str, side: str, price: float, qty: float, books: dict, now: float, states: dict | None = None) -> tuple[bool, float | None, str]:
         """Quote validity: is a RESTING maker quote (`side` "buy" or "sell", `price`, remaining `qty`) still worth resting? Its net edge is recomputed by the entry rule's own formula (edge.maker_taker_expected_edge_bps,
         the one place an edge is computed) with the hedge priced at the VWAP the hedge venue's book gives for `qty` NOW, and compared with the entry threshold minus `quote_withdraw_hysteresis_bps`.
-        Returns (valid, net_bps, why). Valid with a reason when it cannot be measured (stale hedge touch, no price, not enough depth to price the size): an unmeasurable edge never withdraws a quote.
+        Returns (valid, net_bps, why). Valid with a reason when it cannot be measured (stale hedge touch, no price, not enough depth to price the size): with stale_quote_rule off an unmeasurable edge never withdraws a quote.
+        C4 (stale_quote_rule entry_checks): the entry's own book, skew, hedge-touch and hedge-depth checks withdraw it (reason "stale_rule:<check>"); `states` (feed name -> VenueState) feeds the toxic check.
         Pure apart from reading the books; it counts no rejects."""
         cfg = self.config
         if cfg.profile == "legacy_v0":
@@ -598,19 +609,27 @@ class CrossVenueArbStrategy:
         maker_fees, taker_fees = self.venues[maker_venue].fees, self.venues[taker_venue].fees
         key = "bid" if side == "buy" else "ask"
         hedge_side = "bid" if key == "bid" else "ask"          # a buy quote is hedged by SELLING into the hedge venue's bids; a sell quote by BUYING from its asks
+        stale_rule = cfg.stale_quote_rule != "off"              # C4 (owner 22 Nov): off = today's rule, an unmeasurable edge keeps the quote
+        if stale_rule:
+            for role, venue in (("maker", maker_venue), ("hedge", taker_venue)):
+                problem = self._book_problem(books[venue], (states or {}).get(venue), now)
+                if problem is not None:
+                    return False, None, f"stale_rule:{role}_{problem}"
+            if self._cross_venue_skew_exceeded(books[maker_venue], taker_book):
+                return False, None, "stale_rule:cross_venue_skew"
         if not taker_book.ready:
-            return True, None, "no_hedge_price"
+            return (False, None, "stale_rule:no_hedge_price") if stale_rule else (True, None, "no_hedge_price")
         if taker_book.touch_age_s(hedge_side, now) > cfg.max_touch_age_s:
-            return True, None, "stale_hedge_touch"
+            return (False, None, "stale_rule:hedge_touch_stale") if stale_rule else (True, None, "stale_hedge_touch")
         vwap_book = self._hedge_vwap_view(taker_book, hedge_side, qty)
         if vwap_book is None:
-            return True, None, "hedge_depth_unknown"
+            return (False, None, "stale_rule:hedge_depth_short") if stale_rule else (True, None, "hedge_depth_unknown")
         er = edge_mod.maker_taker_expected_edge_bps(
             price, key, vwap_book, qty, maker_fees.maker_bps, taker_fees.taker_bps,
             expected_hedge_move_bps=self._hedge_move_bps(key, maker_venue, taker_venue, books, price, None),
             expected_hedge_slippage_bps=cfg.expected_hedge_slippage_bps, funding_holding_bps=self._funding_holding_bps(maker_venue, taker_venue, key, now), p_fail=cfg.p_fail, loss_fail_bps=cfg.loss_fail_bps)
         if er.net_bps is None:
-            return True, None, "no_hedge_price"
+            return (False, None, "stale_rule:no_hedge_price") if stale_rule else (True, None, "no_hedge_price")
         net = er.net_bps - cfg.safety_buffer_bps
         if net < cfg.min_net_edge_bps - cfg.quote_withdraw_hysteresis_bps:
             return False, net, "edge_below_threshold"
@@ -711,22 +730,31 @@ class CrossVenueArbStrategy:
 
     # ── Gates ────────────────────────────────────────────────────────────────
 
-    def _venue_tradeable(self, venue: str, book: OrderBook, state: VenueState, now: float) -> bool:
+    def _book_problem(self, book: OrderBook, state: VenueState | None, now: float) -> str | None:
+        """THE entry's per-book check, in its order: the reject name of the first check the book fails, or None. Counts nothing. The entry (`_venue_tradeable`) and the C4 stale-quote rule both call it,
+        so they cannot disagree about a book. With no venue state (a caller that has none) the toxic check is skipped."""
         cfg = self.config
         if not book.ready:
-            self.rejects["not_ready"] += 1
-            return False
+            return "not_ready"
         if book.is_stale(now, cfg.max_book_age_s):
-            self.rejects["stale"] += 1
-            return False
+            return "stale"
         if book.is_crossed():
-            self.rejects["crossed"] += 1
-            return False
+            return "crossed"
         if book.spread_bps > cfg.max_spread_bps:
-            self.rejects["wide_spread"] += 1
-            return False
-        if cfg.block_on_toxic and state.is_toxic(book, cfg.toxic_trade_sign, cfg.toxic_depth_collapse):
-            self.rejects["toxic"] += 1
+            return "wide_spread"
+        if cfg.block_on_toxic and state is not None and state.is_toxic(book, cfg.toxic_trade_sign, cfg.toxic_depth_collapse):
+            return "toxic"
+        return None
+
+    def _cross_venue_skew_exceeded(self, book_a: OrderBook, book_b: OrderBook) -> bool:
+        """THE entry's cross-venue coherence check (max_cross_venue_skew_s; 0 = off), shared with the C4 stale-quote rule."""
+        cfg = self.config
+        return cfg.max_cross_venue_skew_s > 0.0 and abs(book_a.last_update_ts - book_b.last_update_ts) > cfg.max_cross_venue_skew_s
+
+    def _venue_tradeable(self, venue: str, book: OrderBook, state: VenueState, now: float) -> bool:
+        problem = self._book_problem(book, state, now)
+        if problem is not None:
+            self.rejects[problem] += 1
             return False
         return True
 
@@ -927,11 +955,9 @@ class CrossVenueArbStrategy:
         # within max_cross_venue_skew_s of each other.  Without this gate a
         # stale Binance book (T-490ms) is compared against a fresh Bybit book
         # (T), giving a spread that was never simultaneously actionable.
-        if cfg.max_cross_venue_skew_s > 0.0:
-            skew = abs(buy_book.last_update_ts - sell_book.last_update_ts)
-            if skew > cfg.max_cross_venue_skew_s:
-                self.rejects["cross_venue_skew"] += 1
-                return None
+        if self._cross_venue_skew_exceeded(buy_book, sell_book):
+            self.rejects["cross_venue_skew"] += 1
+            return None
 
         if cfg.mode == MAKER_TAKER:
             if cfg.maker_passive_side == "ask":                       # passive sell on the maker venue only, hedge buys
@@ -1461,6 +1487,7 @@ class ArbSessionStrategy:
         self.requote_blocked_after_withdraw = 0
         self.withdraw_exempt_checks = 0                     # item 6 c: evaluations at which a non-edge closing quote was kept from withdrawal (close_withdraw edge_closes_only)
         self.withdraw_exempt_orders: set[str] = set()      # item 6 c: the distinct orders kept
+        self.stale_rule_withdrawals: dict[str, int] = {}     # C4 (owner 22 Nov): quotes the stale-quote rule withdrew, by reason (empty unless arb.stale_quote_rule is on)
         self.withdrawn_by_validity = 0
         self.close_pair_ids: set[str] = set()                                                 # Order 3 B: the opportunities that CLOSE a pair (the session passes close_pair to the OMS for them)
         self.close_pair_signals = 0
@@ -1597,7 +1624,8 @@ class ArbSessionStrategy:
                     continue
                 if self._withdraw_exempt(plan, child):
                     continue
-                valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s)
+                valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s,
+                                                                **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}))
                 if not valid:
                     out.append({"order_id": child.order_id, "net_bps": net, "reason": why, "venue_feed": self._feed_name[child.venue], "side": child.side.value.lower()})
         return out
@@ -1617,6 +1645,8 @@ class ArbSessionStrategy:
     def note_quote_withdrawn(self, q: dict, now_ns: int) -> None:
         """The session withdrew a quote for validity (its edge was gone): the same venue and side is not quoted again for arb.requote_delay_after_withdraw_s (owner 16 Nov). Off (0) = nothing is recorded."""
         self.withdrawn_by_validity += 1
+        if str(q.get("reason", "")).startswith("stale_rule:"):                    # C4: counted per reason only when the rule is on (no other path writes this prefix)
+            self.stale_rule_withdrawals[q["reason"]] = self.stale_rule_withdrawals.get(q["reason"], 0) + 1
         delay = self.strategy.config.requote_delay_after_withdraw_s
         if delay > 0 and q.get("venue_feed") is not None:
             self._no_requote_until_ns[(q["venue_feed"], q["side"])] = now_ns + int(delay * 1_000_000_000)

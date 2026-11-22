@@ -8,7 +8,7 @@ so a paper fill can never be labelled as a venue fill (and vice versa).
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from dataclasses import asdict, replace as dataclass_replace
 from enum import StrEnum
 from decimal import Decimal
@@ -1734,6 +1734,10 @@ class TradingSession:
                                        "exempt_checks": sum(getattr(s, "withdraw_exempt_checks", 0) for s in self.strategies),
                                        "exempt_orders": sum(len(getattr(s, "withdraw_exempt_orders", ())) for s in self.strategies)}}
                    if any(getattr(getattr(getattr(s, "strategy", None), "config", None), "close_withdraw", "all") != "all" for s in self.strategies) else {}),
+                **({"stale_quote_rule": {"mode": "entry_checks", "label": "C4: a resting quote is withdrawn when an entry check would refuse it now (thresholds = the entry's own)",
+                                         "withdrawn_by_reason": dict(sorted(Counter(r for s in self.strategies for r, n in getattr(s, "stale_rule_withdrawals", {}).items() for _ in range(n)).items())),
+                                         "withdrawn": sum(sum(getattr(s, "stale_rule_withdrawals", {}).values()) for s in self.strategies)}}
+                   if any(getattr(getattr(getattr(s, "strategy", None), "config", None), "stale_quote_rule", "off") != "off" for s in self.strategies) else {}),
                 **({"amend_guard": dict(self.amend_guard_state)} if self.amend_guard_state is not None else {}),
                 **({"session_limits": self.limits_report()} if self._limits is not None else {}),
                 **({"feed_health": self.feed_health_report(getattr(self, "last_event_ts_ns", None) or None)} if self.feed_health is not None else {}),
