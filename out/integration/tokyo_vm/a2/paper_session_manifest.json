@@ -1,0 +1,44 @@
+{
+ "label": "EXPLORATORY: paper session (live public books), not a result to quote",
+ "runtime": "paper",
+ "execution_mode": "INTERNAL_PAPER",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "profile_lifecycle": {
+  "profile": "perp_perp_maker_taker_v1_18",
+  "lifecycle": "CANDIDATE",
+  "candidate_evidence": true,
+  "effective_settings_sha256": "280e29d95e8db074f363a25d896abd1926b0783765d6e00249fd969faabf295b"
+ },
+ "positions": {},
+ "cash_by_venue": {},
+ "ledger_event_counts": {
+  "FEED_CONTROL_STATE_TRANSITION": 52,
+  "FEED_CONTROL_VENUE_CANCEL": 26,
+  "MARGIN_STATE_TRANSITION": 2,
+  "FEED_HEALTH_STATE": 56,
+  "RMS_RECONCILIATION": 1
+ },
+ "strategy_counters": {
+  "evaluations": 148224,
+  "signals": 0,
+  "best_edge_seen_bps": null,
+  "rejects": {
+   "no_edge": 148084,
+   "cross_venue_skew": 280
+  }
+ },
+ "counts": {
+  "orders": 0,
+  "fills": 0,
+  "signals": 0,
+  "decision_events": 0
+ },
+ "intent_journal": "streamed per record (W2a)",
+ "not_in_a_paper_manifest": "the replay-only sections (feed coverage, queue executor diagnostics, markout decomposition, ticks, hedge-fault injection)",
+ "route_records": {
+  "file": "session_route_decisions.jsonl",
+  "records": 0,
+  "records_dropped": 0,
+  "chain_head": "0000000000000000000000000000000000000000000000000000000000000000"
+ }
+}

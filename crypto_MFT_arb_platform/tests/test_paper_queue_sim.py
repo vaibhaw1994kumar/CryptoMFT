@@ -186,6 +186,45 @@ class PaperWiringEqualsReplayWiring(unittest.TestCase):
         self.assertEqual(a, b)
 
 
+
+class TestnetFeeCase(unittest.TestCase):
+    """Owner 22 Nov (A3 T1, in chat: "Labelled testnet fee case"): the testnet accounts are on retail rates, so the start-up fee check refused v1_18's VIP presets (correctly). The testnet command now
+    accepts ONE kind of override: fee_presets.<venue> set to that venue's TESTNET tier (the accounts' own rates), with a case label. Every other override is refused before anything is built."""
+
+    def test_only_the_testnet_fee_tiers_with_a_case_label_are_accepted(self):
+        from crypto_stat_arb import cli
+        from crypto_stat_arb.fees import FEE_TIERS, TESTNET_FEE_TIERS
+        ok = ["fee_presets.bybit=bybit_perp_testnet", "fee_presets.binance=binance_perp_testnet"]
+        self.assertEqual(cli.testnet_override_problems(ok, "testnet_account_fees"), [])
+        self.assertEqual(cli.testnet_override_problems([], None), [])
+        self.assertIn("needs --strategy-case", " ".join(cli.testnet_override_problems(ok, None)))
+        for bad in ("arb.p_fail=0.1", "fee_presets.bybit=bybit_perp_mm", "fee_presets.bybit=binance_perp_testnet", "fee_presets.okx=bybit_perp_testnet", "fee_presets.bybit"):
+            self.assertTrue(cli.testnet_override_problems([bad], "c"), bad)
+        self.assertEqual({(FEE_TIERS[t]["venue"], FEE_TIERS[t]["maker_fee_bps"], FEE_TIERS[t]["taker_fee_bps"]) for t in TESTNET_FEE_TIERS},
+                         {("BYBIT", "2.0", "5.5"), ("BINANCE", "2.0", "4.0")})          # the rates the 22 Nov start-up check read on the testnet accounts
+
+    def test_no_profile_names_a_testnet_tier(self):
+        from crypto_stat_arb.fees import TESTNET_FEE_TIERS
+        from new_backtest.profiles import load_profile
+        root = Path(__file__).resolve().parents[1] / "profiles"
+        for f in sorted(root.glob("*.yaml")):
+            doc = load_profile(f.stem) if not f.stem.endswith(".freeze") else None
+            if doc is None:
+                continue
+            self.assertFalse(set((doc.get("fee_presets") or {}).values()) & TESTNET_FEE_TIERS, f.stem)
+
+    def test_any_other_override_is_refused_before_any_secret_is_read(self):
+        cmd = TestnetCommand()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cand = cmd.config(tmp)
+            for overrides, case in ((["arb.p_fail=0.1"], "c"), (["fee_presets.bybit=bybit_perp_mm"], "c"), (["fee_presets.bybit=bybit_perp_testnet"], None)):
+                err, calls = cmd.run_cmd(cmd.args(tmp, cand, strategy_set=overrides, strategy_case=case), cmd.fakes(cand))
+                self.assertIsInstance(err, SystemExit, overrides)
+                self.assertIn("venue_testnet refuses profile overrides", str(err))
+                self.assertEqual(calls, [], overrides)
+
+
 if __name__ == "__main__":
     unittest.main()
 

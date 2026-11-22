@@ -1,0 +1,139 @@
+{
+ "label": "EXPLORATORY: A5 on the AWS Tokyo VM, public endpoints only, no key",
+ "recording": "../out/integration/a2_parity/vm_1h/live/a2",
+ "probe_rounds": 20,
+ "probe_every_s": 15.0,
+ "probe_summary": {
+  "BYBIT": {
+   "n": 20,
+   "offset_ms": {
+    "min": -1.083871,
+    "p50": -0.768323,
+    "max": -0.313064
+   },
+   "uncertainty_ms(half best RTT)": {
+    "min": 2.345074,
+    "p50": 2.8837905,
+    "p90": 3.713912,
+    "max": 3.781964
+   }
+  },
+  "BINANCE": {
+   "n": 20,
+   "offset_ms": {
+    "min": -0.636136,
+    "p50": -0.0516405,
+    "max": 0.576291
+   },
+   "uncertainty_ms(half best RTT)": {
+    "min": 1.609604,
+    "p50": 1.76941,
+    "p90": 2.084992,
+    "max": 2.132066
+   }
+  }
+ },
+ "resolution_check": {
+  "BYBIT": {
+   "events": 118138,
+   "whole_ms": 118138
+  },
+  "BINANCE": {
+   "events": 33171,
+   "whole_ms": 33171
+  }
+ },
+ "cross_venue_event_pairs": 151308,
+ "report_with_best_probe": {
+  "rule": "PROPOSED (owner 21 Nov, decision 5): AMBIGUOUS when |t_a - t_b| <= u_a + u_b on offset-corrected timestamps; u = measured uncertainty + timestamp resolution",
+  "host": "AWS EC2 ap-northeast-1 i-0fb5ce52a3444952d (8 vCPU, Amazon Linux 2023)",
+  "network_path": "AWS ap-northeast-1 public internet to api.bybit.com / fapi.binance.com (REST), stream.bybit.com / fstream.binance.com (ws)",
+  "representative": false,
+  "label": "NOT_REPRESENTATIVE: owner has not stated this VM is the production host; one probe series; own-host pairs use wall-clock receive stamps, not the monotonic clock",
+  "venues": {
+   "BINANCE": {
+    "offset_ns": 209329,
+    "uncertainty_ns": 1609604,
+    "measurement_source": "server_time:BINANCE",
+    "resolution_ns": 1000000,
+    "resolution_source": "RECORDED: every exchange timestamp in the recording is a whole ms"
+   },
+   "BYBIT": {
+    "offset_ns": -847666,
+    "uncertainty_ns": 2345074,
+    "measurement_source": "server_time:BYBIT",
+    "resolution_ns": 1000000,
+    "resolution_source": "RECORDED: every exchange timestamp in the recording is a whole ms"
+   }
+  },
+  "windows_by_venue_pair": {
+   "BINANCE|BYBIT": {
+    "window_ns": 5954678,
+    "lower_bound": false,
+    "state": "MEASURED",
+    "why": "measured uncertainty + recorded resolution"
+   }
+  },
+  "exchange_time_pairs": {
+   "consecutive_cross_venue_events": {
+    "AMBIGUOUS": 13234,
+    "A_FIRST": 137844,
+    "B_FIRST": 230
+   }
+  },
+  "own_host_pairs": {
+   "ordered_by": "the host's monotonic clock (exact; never ambiguous)",
+   "counts": {
+    "consecutive_cross_venue_receives_WALL_CLOCK": {
+     "A_FIRST": 151308
+    }
+   }
+  }
+ },
+ "report_with_median_probe": {
+  "rule": "PROPOSED (owner 21 Nov, decision 5): AMBIGUOUS when |t_a - t_b| <= u_a + u_b on offset-corrected timestamps; u = measured uncertainty + timestamp resolution",
+  "host": "AWS EC2 ap-northeast-1 i-0fb5ce52a3444952d (8 vCPU, Amazon Linux 2023)",
+  "network_path": "AWS ap-northeast-1 public internet to api.bybit.com / fapi.binance.com (REST), stream.bybit.com / fstream.binance.com (ws)",
+  "representative": false,
+  "label": "NOT_REPRESENTATIVE: owner has not stated this VM is the production host; one probe series; own-host pairs use wall-clock receive stamps, not the monotonic clock",
+  "venues": {
+   "BINANCE": {
+    "offset_ns": -87785,
+    "uncertainty_ns": 1770611,
+    "measurement_source": "server_time:BINANCE",
+    "resolution_ns": 1000000,
+    "resolution_source": "RECORDED: every exchange timestamp in the recording is a whole ms"
+   },
+   "BYBIT": {
+    "offset_ns": -1083871,
+    "uncertainty_ns": 2910830,
+    "measurement_source": "server_time:BYBIT",
+    "resolution_ns": 1000000,
+    "resolution_source": "RECORDED: every exchange timestamp in the recording is a whole ms"
+   }
+  },
+  "windows_by_venue_pair": {
+   "BINANCE|BYBIT": {
+    "window_ns": 6681441,
+    "lower_bound": false,
+    "state": "MEASURED",
+    "why": "measured uncertainty + recorded resolution"
+   }
+  },
+  "exchange_time_pairs": {
+   "consecutive_cross_venue_events": {
+    "AMBIGUOUS": 15037,
+    "A_FIRST": 136045,
+    "B_FIRST": 226
+   }
+  },
+  "own_host_pairs": {
+   "ordered_by": "the host's monotonic clock (exact; never ambiguous)",
+   "counts": {
+    "consecutive_cross_venue_receives_WALL_CLOCK": {
+     "A_FIRST": 151308
+    }
+   }
+  }
+ }
+}

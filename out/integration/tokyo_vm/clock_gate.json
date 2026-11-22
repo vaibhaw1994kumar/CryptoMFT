@@ -1,0 +1,158 @@
+{
+ "label": "EXPLORATORY: v1_18 clock gate (chrony source) on the AWS Tokyo VM",
+ "limits": {
+  "max_uncertainty_ms": 5.0,
+  "max_age_s": 900,
+  "max_offset_ms": 5.0,
+  "source": "chrony",
+  "monotonic_clock": {
+   "step_threshold_ms": 50.0
+  }
+ },
+ "parsed_fields_of_first_reading": {
+  "reference_id": "A9FEA97B",
+  "reference_name": "169.254.169.123",
+  "stratum": 4,
+  "ref_time_ns": 1795364033000000000,
+  "system_offset_ns": -3030,
+  "last_offset_ns": -3860,
+  "rms_offset_ns": 17806,
+  "frequency_ppm": 0.406,
+  "root_delay_ns": 400465,
+  "root_dispersion_ns": 293583,
+  "update_interval_s": 16.2,
+  "leap_status": "Normal"
+ },
+ "chronyc_tracking_first_reading": "Reference ID    : A9FEA97B (169.254.169.123)\nStratum         : 4\nRef time (UTC)  : Sun Nov 22 16:13:53 2026\nSystem time     : 0.000003030 seconds slow of NTP time\nLast offset     : -0.000003860 seconds\nRMS offset      : 0.000017806 seconds\nFrequency       : 0.406 ppm fast\nResidual freq   : -0.002 ppm\nSkew            : 0.086 ppm\nRoot delay      : 0.000400465 seconds\nRoot dispersion : 0.000293583 seconds\nUpdate interval : 16.2 seconds\nLeap status     : Normal\n",
+ "readings": [
+  {
+   "i": 0,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.50 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 1.499851402,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.293576
+  },
+  {
+   "i": 1,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.50 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 6.505511669,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.299026
+  },
+  {
+   "i": 2,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.51 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 11.508537807,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.30447
+  },
+  {
+   "i": 3,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.51 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 16.512103572,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.309914
+  },
+  {
+   "i": 4,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.50 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 5.516343734,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.299181
+  },
+  {
+   "i": 5,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.51 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 10.520317889,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.304615
+  },
+  {
+   "i": 6,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.51 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 15.523423691,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.310047
+  },
+  {
+   "i": 7,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.50 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 4.526436615,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.29852
+  },
+  {
+   "i": 8,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.51 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 9.529560162,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.303919
+  },
+  {
+   "i": 9,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.51 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 14.532491824,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.309317
+  },
+  {
+   "i": 10,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.50 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 2.536628001,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.297848
+  },
+  {
+   "i": 11,
+   "state": "ok",
+   "detail": "offset -0.00 ms, uncertainty 0.51 ms",
+   "source": "chrony:169.254.169.123:stratum4",
+   "ref_age_s": 7.539714938,
+   "root_delay_ms": 0.400465,
+   "root_dispersion_ms": 0.30324
+  }
+ ],
+ "gate_report": {
+  "max_offset_ms": 5.0,
+  "max_offset_label": "ASSUMED (owner to set)",
+  "offset_checked": "the measured offset",
+  "evaluations": {
+   "ok": {
+    "n": 12,
+    "max_abs_offset_ms": 0.003825,
+    "max_uncertainty_ms": 0.513405
+   }
+  },
+  "last": {
+   "state": "ok",
+   "offset_ms": -0.003409,
+   "uncertainty_ms": 0.506881
+  },
+  "invalid_reason": null
+ },
+ "states": {
+  "ok": 12
+ }
+}

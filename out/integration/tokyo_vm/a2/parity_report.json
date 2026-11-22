@@ -1,0 +1,102 @@
+{
+ "label": "A2 PARITY: paper session (live public books, queue simulator) against the session replay of its own recording; EXPLORATORY",
+ "files": {
+  "session_orders.jsonl": {
+   "paper_rows": 0,
+   "replay_rows": 0,
+   "equal_on_compared_fields": true,
+   "compared_fields": [
+    "venue",
+    "side",
+    "quantity",
+    "limit_price",
+    "post_only",
+    "state",
+    "filled_quantity"
+   ],
+   "first_differences": []
+  },
+  "session_fills.jsonl": {
+   "paper_rows": 0,
+   "replay_rows": 0,
+   "equal_on_compared_fields": true,
+   "compared_fields": [
+    "venue",
+    "side",
+    "fill_quantity",
+    "fill_price"
+   ],
+   "first_differences": []
+  },
+  "session_signals.jsonl": {
+   "paper_rows": 0,
+   "replay_rows": 0,
+   "equal_on_compared_fields": true,
+   "compared_fields": [
+    "buy_venue",
+    "sell_venue",
+    "qty",
+    "buy_price",
+    "sell_price"
+   ],
+   "first_differences": []
+  },
+  "session_decision_events.jsonl": {
+   "paper_rows": 0,
+   "replay_rows": 0,
+   "equal_on_compared_fields": true,
+   "compared_fields": [
+    "event_type",
+    "reason"
+   ],
+   "first_differences": []
+  }
+ },
+ "counters": {
+  "ledger_event_counts": {
+   "paper": {
+    "FEED_CONTROL_STATE_TRANSITION": 52,
+    "FEED_CONTROL_VENUE_CANCEL": 26,
+    "MARGIN_STATE_TRANSITION": 2,
+    "FEED_HEALTH_STATE": 56,
+    "RMS_RECONCILIATION": 1
+   },
+   "replay": {
+    "FEED_CONTROL_STATE_TRANSITION": 35,
+    "FEED_CONTROL_VENUE_CANCEL": 17,
+    "MARGIN_STATE_TRANSITION": 2,
+    "FEED_HEALTH_STATE": 56
+   }
+  },
+  "strategy_counters": {
+   "paper": {
+    "evaluations": 148224,
+    "signals": 0,
+    "best_edge_seen_bps": null,
+    "rejects": {
+     "no_edge": 148084,
+     "cross_venue_skew": 280
+    }
+   },
+   "replay": {
+    "evaluations": 148625,
+    "signals": 0,
+    "best_edge_seen_bps": null,
+    "rejects": {
+     "no_edge": 148488,
+     "cross_venue_skew": 274
+    }
+   }
+  },
+  "positions": {
+   "paper": {},
+   "replay": {}
+  }
+ },
+ "equal": true,
+ "profile": "perp_perp_maker_taker_v1_18",
+ "overrides": [],
+ "case_label": null,
+ "date": "2026-11-22",
+ "paper_session": "../out/integration/a2_parity/vm_1h/live/a2"
+}

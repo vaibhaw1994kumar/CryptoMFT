@@ -1,0 +1,21 @@
+[
+ "live-paper",
+ "--config",
+ "../out/integration/a2_parity/vm_1h/config.json",
+ "--output-dir",
+ "../out/integration/a2_parity/vm_1h/live",
+ "--session-id",
+ "a2",
+ "--binance-market",
+ "linear",
+ "--bybit-market",
+ "linear",
+ "--queue-sim",
+ "--strategy-setup",
+ "new_backtest.session_replay:live_paper_setup",
+ "--strategy-profile",
+ "perp_perp_maker_taker_v1_18",
+ "--max-runtime-seconds",
+ "3600",
+ "--no-udp"
+]
