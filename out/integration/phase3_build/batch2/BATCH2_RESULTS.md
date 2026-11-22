@@ -70,3 +70,10 @@ Note: the first run of the chain failed at start (the snapshot lacked `profiles/
 ## Not run on this Mac
 - A1 real timings, A5 real numbers, the C1 fit: need the production host.
 - A3 drills: need the production host and testnet keys.
+
+## Shadow ON in v1_18 (22 Nov)
+`execution.routing: {mode: shadow}` added to v1_18 (observe-only; owner rule: ON once its tests and the switch-off identity pass). File hash `7adcbeef` -> **`f2f2f096a402a8a318637816df2a0eeff74dc2c0e25a3bee0f3da3294b44e9ca`**, re-pinned in GATES.md. NOT FROZEN, READY TO PIN; the owner re-pins.
+- G1 after the change: **UNCHANGED** (93; 4,119 passed), run alone (`g1_shadow_on_compare.txt`).
+- G0: 30/30 PASS.
+- One test updated: the CASE profile now also differs from v1_18 in `execution` (shadow is in the candidate only).
+- v1_18 replays now write `session_route_decisions.jsonl`. Shadow on against off was checked on the first 3 hours (1 decision); a full-day shadow run is not done yet.
