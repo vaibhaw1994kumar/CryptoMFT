@@ -1,0 +1,8 @@
+core HEAD aa3779e + uncommitted C4:
+ session.py                 |  6 +++-
+ strategies/arb_strategy.py | 76 ++++++++++++++++++++++++++++++++--------------
+ 2 files changed, 58 insertions(+), 24 deletions(-)
+outer HEAD d1b2961 + uncommitted:
+ .../src/new_backtest/profiles.py                   |  1 +
+ crypto_MFT_arb_platform/tests/test_phase3.py       | 81 ++++++++++++++++++++++
+ 2 files changed, 82 insertions(+)

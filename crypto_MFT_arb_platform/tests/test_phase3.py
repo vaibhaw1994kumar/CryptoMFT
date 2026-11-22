@@ -587,5 +587,86 @@ class A2ParityCommand(unittest.TestCase):
             sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["arb.p_fail=0.1"])            # an override needs a case label
 
 
+
+class C4StaleQuoteRule(unittest.TestCase):
+    """Phase 3 C4 (owner 22 Nov): arb.stale_quote_rule. off (default; every profile, v1_18 included) = today's validity: an unmeasurable edge keeps the quote. entry_checks = a resting quote is also withdrawn
+    when an entry check would refuse it now, through THE entry's own helpers (_book_problem, _cross_venue_skew_exceeded, the hedge touch and _hedge_vwap_view), so the two cannot disagree. SYNTHETIC books."""
+    NOW = 100.0
+
+    def strategy(self, rule="off", **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=2.0, max_position_base=2.0, depth_utilisation=1.0, max_walk_bps=5.0,
+                   safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, max_book_age_s=1000.0, max_spread_bps=1000.0, max_cross_venue_skew_s=0.0, quote_withdraw=True, stale_quote_rule=rule)
+        cfg.update(kw)
+        return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+
+    def books(self, maker_bids=None, maker_asks=None, hedge_bids=None, maker_ts=None, hedge_ts=None):
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        maker = float_mirror("bybit", "SOLUSDT", maker_bids or {100.20: 10.0, 100.19: 10.0}, maker_asks or {100.30: 10.0, 100.31: 10.0}, self.NOW if maker_ts is None else maker_ts)
+        hedge = float_mirror("binance", "SOLUSDT", hedge_bids or {100.30: 10.0, 100.29: 10.0}, {100.40: 10.0, 100.41: 10.0}, self.NOW if hedge_ts is None else hedge_ts)
+        return {"bybit": maker, "binance": hedge}
+
+    def both(self, books, now=None, qty=1.0, **kw):
+        now = self.NOW if now is None else now
+        return (self.strategy("off", **kw).quote_validity("bybit", "buy", 100.20, qty, books, now),
+                self.strategy("entry_checks", **kw).quote_validity("bybit", "buy", 100.20, qty, books, now))
+
+    def test_a_measurable_quote_gets_the_same_answer_on_and_off(self):
+        off, on = self.both(self.books())
+        self.assertEqual(off, on)
+        self.assertEqual(off[2], "ok")
+
+    def test_the_unmeasurable_cases_keep_the_quote_off_and_withdraw_it_on(self):
+        off, on = self.both(self.books(), now=self.NOW + 61.0)                                     # hedge touch older than max_touch_age_s (60)
+        self.assertEqual((off, on), ((True, None, "stale_hedge_touch"), (False, None, "stale_rule:hedge_touch_stale")))
+        off, on = self.both(self.books(), qty=50.0)                                                # the hedge book holds 20: it cannot fill the remaining 50
+        self.assertEqual((off, on), ((True, None, "hedge_depth_unknown"), (False, None, "stale_rule:hedge_depth_short")))
+
+    def test_each_book_check_of_the_entry_withdraws_with_its_role(self):
+        crossed = self.books(maker_bids={100.35: 1.0}, maker_asks={100.30: 1.0})                   # crossed maker book: the reason is the ENTRY's own verdict on it (its first failing check)
+        _, on = self.both(crossed)
+        entry_says = self.strategy("off")._book_problem(crossed["bybit"], None, self.NOW)
+        self.assertIn(entry_says, ("not_ready", "crossed"))
+        self.assertEqual(on, (False, None, f"stale_rule:maker_{entry_says}"))
+        _, on = self.both(self.books(), max_spread_bps=5.0)                                        # the maker spread is ~10 bps
+        self.assertEqual(on, (False, None, "stale_rule:maker_wide_spread"))
+        _, on = self.both(self.books(hedge_ts=self.NOW - 5.0), max_book_age_s=1.0)                 # hedge book older than max_book_age_s
+        self.assertEqual(on, (False, None, "stale_rule:hedge_stale"))
+        off, on = self.both(self.books(hedge_ts=self.NOW - 0.5), max_cross_venue_skew_s=0.2)        # books 0.5 s apart, limit 0.2 s
+        self.assertEqual(on, (False, None, "stale_rule:cross_venue_skew"))
+        self.assertTrue(off[0])                                                                     # off: book state and skew are entry checks only
+
+    def test_the_entry_counts_the_same_rejects_through_the_shared_helper(self):
+        from crypto_stat_arb.simulation.venue_state import VenueState
+        s = self.strategy("off", max_spread_bps=5.0)
+        b = self.books()
+        self.assertFalse(s._venue_tradeable("bybit", b["bybit"], VenueState("bybit"), self.NOW))
+        self.assertEqual(s.rejects["wide_spread"], 1)
+        s = self.strategy("off")
+        self.assertTrue(s._venue_tradeable("bybit", b["bybit"], VenueState("bybit"), self.NOW))
+        self.assertEqual(sum(s.rejects.get(k, 0) for k in ("not_ready", "stale", "crossed", "wide_spread", "toxic")), 0)
+
+    def test_the_session_shim_counts_only_real_withdrawals_by_reason(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        shim = ArbSessionStrategy(self.strategy("entry_checks"), ledger=None, oms=SimpleNamespace(plans={}), states={}, instruments=None, instrument_id="X",
+                                  venue_names={"bybit": "BYBIT", "binance": "BINANCE"}, view_books=lambda: {})
+        shim.note_quote_withdrawn({"reason": "stale_rule:hedge_touch_stale", "venue_feed": "bybit", "side": "buy"}, 1)
+        shim.note_quote_withdrawn({"reason": "edge_below_threshold", "venue_feed": "bybit", "side": "buy"}, 2)
+        self.assertEqual(shim.stale_rule_withdrawals, {"stale_rule:hedge_touch_stale": 1})
+        self.assertEqual(shim.withdrawn_by_validity, 2)
+
+    def test_the_key_is_validated_and_off_in_the_candidate(self):
+        with self.assertRaisesRegex(ValueError, "must be 'off' or 'entry_checks'"):
+            self.strategy("on")
+        with self.assertRaisesRegex(ValueError, "needs quote_withdraw"):
+            self.strategy("entry_checks", quote_withdraw=False)
+        from new_backtest.profiles import load_profile
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers"):
+            self.assertNotIn("stale_quote_rule", load_profile(name)["arb"], name)                  # absent = off: the switch changes cancels, so it stays off
+
+
 if __name__ == "__main__":
     unittest.main()
