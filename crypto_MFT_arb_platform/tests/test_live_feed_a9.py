@@ -258,5 +258,120 @@ class W1LiveRecords(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(off["timing"]["venues"]["BYBIT"]["feed_age_ns_max"], 0)           # LEGACY without arrival stamps: unchanged
 
 
+
+class TimedBybitBookAndTradeSocket(TimedBybitSocket):
+    """One fake Bybit connection that becomes a book stream or a trade stream by what it is subscribed to (both use the same URL): trade frame i is a publicTrade message handed over at start + i / rate."""
+
+    def __init__(self, n, rate, trade_n, trade_rate):
+        super().__init__(n, rate)
+        self.trade_n, self.trade_rate, self.mode, self._mode_set = trade_n, trade_rate, None, asyncio.Event()
+
+    async def send(self, message):
+        self.mode = "trade" if "publicTrade" in str(message) else "book"
+        self._mode_set.set()
+
+    async def recv(self):
+        if self.mode is None:
+            await self._mode_set.wait()
+        if self.mode == "book":
+            return await super().recv()
+        if self.i >= self.trade_n:
+            await self._never.wait()
+        if self.start is None:
+            self.start = time.perf_counter()
+        wait = self.start + self.i / self.trade_rate - time.perf_counter()
+        if wait > 0:
+            await asyncio.sleep(wait)
+        i, self.i = self.i, self.i + 1
+        return json.dumps({"topic": "publicTrade.BTCUSDT", "type": "snapshot", "ts": 1000 + i,
+                           "data": [{"T": int(time.time() * 1000), "s": "BTCUSDT", "S": "Buy" if i % 2 else "Sell", "v": "0.1", "p": "100.5", "i": f"t{i}", "BT": False, "seq": 10 + i}]})
+
+
+class RecorderWriteTimerAndTradeArrival(unittest.IsolatedAsyncioTestCase):
+    """Owner 22 Nov (A1 follow-up): the recorder's write time is measured for every canonical book event and trade (measurement only), and trade frames can be stamped at arrival (trade_arrival_stamp,
+    OBSERVE-ONLY, off by default): the stamps are recorded beside the trade, while the trade's receive_ts_ns (what decisions and replays read) stays the processing stamp."""
+
+    async def run_service(self, trade_arrival: bool, trade_cost_s: float = 0.0):
+        with tempfile.TemporaryDirectory() as d:
+            service = LiveOrderBookService(ROOT / "config" / "research.json", Path(d), "a1f", LiveFeedSettings(
+                venues=("BYBIT",), durable=False, reconnect_min_seconds=0.01, reconnect_max_seconds=0.02, arrival_stamp=True, trade_streams_enabled=True, udp_enabled=False,
+                trade_arrival_stamp=trade_arrival))
+            service.websocket_connector = lambda venue, url: TimedBybitBookAndTradeSocket(1500, 1000.0, 400, 400.0)
+            if trade_cost_s:
+                real = service._process_trade_frame
+
+                def slow(*args, **kwargs):
+                    end = time.perf_counter() + trade_cost_s
+                    while time.perf_counter() < end:
+                        pass                                                  # a trade processor slower than the trade stream: frames wait
+                    return real(*args, **kwargs)
+                service._process_trade_frame = slow
+            runner = asyncio.create_task(service.run())
+            await asyncio.sleep(1.6)
+            service.request_stop()
+            summary = (await asyncio.wait_for(runner, timeout=10))["service"]          # the recorder's close returns the manifest; the service summary is under "service"
+            part = Path(d) / "a1f" / "part-000001"
+            read = lambda name: [json.loads(line) for line in (part / name).read_text().splitlines()]
+            return {"summary": summary, "wire": read("wire.jsonl"), "trace": read("trace.jsonl"), "trades": read("trades.jsonl"), "stats": service.stats["BYBIT"],
+                    "writes": service.recorder_write_stats.get("BYBIT", {}), "trade_arrival": dict(service.trade_arrival_stats.get("BYBIT", {})), "last": service.last_record_write_ns}
+
+    async def test_off_by_default_nothing_changes_for_trades_and_every_write_is_timed(self):
+        self.assertFalse(LiveFeedSettings().trade_arrival_stamp)
+        r = await self.run_service(False)
+        trade_rows = [t for t in r["trace"] if t["disposition"] == "TRADE"]
+        self.assertGreater(len(trade_rows), 50)
+        self.assertTrue(all("arrival_ts_ns" not in t and "receive_mono_ns" not in t for t in trade_rows))
+        trade_wire = {t["wire_ref"] for t in trade_rows}
+        self.assertTrue(all("receive_mono_ns" not in w for w in r["wire"] if w["wire_ref"] in trade_wire))
+        self.assertNotIn("trade_arrival", r["summary"])
+        self.assertEqual(r["writes"]["book"]["writes"], r["stats"].canonical_events)               # one timed write per canonical book event
+        self.assertEqual(r["writes"]["trade"]["writes"], r["stats"].trade_ticks)                   # and per trade
+        self.assertTrue(isinstance(r["last"], int) and r["last"] >= 0)
+        self.assertEqual(r["summary"]["recorder_write"]["venues"]["BYBIT"]["book"]["writes"], r["stats"].canonical_events)
+
+    async def test_on_the_trade_stamps_are_recorded_beside_the_trade_and_its_receive_time_is_unchanged(self):
+        r = await self.run_service(True)
+        trade_rows = [t for t in r["trace"] if t["disposition"] == "TRADE"]
+        self.assertGreater(len(trade_rows), 50)
+        mono = {w["wire_ref"]: w.get("receive_mono_ns") for w in r["wire"]}
+        for t in trade_rows:
+            self.assertIsInstance(t["arrival_ts_ns"], int)
+            self.assertLessEqual(t["arrival_ts_ns"], t["receive_ts_ns"])                             # arrival comes first; receive_ts_ns is still the processing stamp
+            self.assertEqual(t["receive_mono_ns"], mono[t["wire_ref"]])                              # the wire record carries the same monotonic arrival stamp
+        self.assertTrue(all("arrival_ts_ns" not in row for row in r["trades"]))                     # the canonical trade row is unchanged (replays read it)
+        self.assertGreater(r["trade_arrival"]["frames"], 50)
+        self.assertTrue(r["summary"]["trade_arrival"]["stamp"])
+
+    async def test_a_slow_trade_processor_shows_as_arrival_to_processing_time_only_with_the_stamps(self):
+        r = await self.run_service(True, trade_cost_s=0.006)                                       # 400 trades/s arriving, ~160/s processed
+        gaps_ms = [(t["receive_ts_ns"] - t["arrival_ts_ns"]) / 1e6 for t in r["trace"] if t["disposition"] == "TRADE"]
+        self.assertGreater(max(gaps_ms), 200.0)                                                     # our own queueing, now separable from the venue's delay
+        self.assertGreater(r["trade_arrival"]["max_backlog_frames"], 10)
+
+    def test_the_paper_row_carries_the_write_time_of_its_event(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.paper_live import LivePaperSession
+        rows = []
+        fake = SimpleNamespace(events=[], max_events_in_memory=10, dropped_from_memory=0, feeder=None, maker_simulator=None, clock_ns=lambda: 2_000,
+                               session=SimpleNamespace(on_event=lambda *a, **k: None, stage_timer=SimpleNamespace(add=lambda *a: None)),
+                               service=SimpleNamespace(book_gate=SimpleNamespace(suspended=False), last_record_write_ns=1234), _write_row=rows.append)
+        event = SimpleNamespace(event_id="e1", venue="BYBIT", exchange_ts_ns=1_000, receive_ts_ns=1_500)
+        LivePaperSession._on_event(fake, event, None, SimpleNamespace(value="VALID"), True)
+        self.assertEqual(rows[-1]["record_write_ns"], 1234)
+        fake.service.last_record_write_ns = None
+        LivePaperSession._on_event(fake, event, None, SimpleNamespace(value="VALID"), True)
+        self.assertNotIn("record_write_ns", rows[-1])
+
+    def test_the_profile_key_is_parsed_and_absent_from_every_profile(self):
+        from crypto_stat_arb.config import session_limits_from_profile
+        from new_backtest.profiles import load_profile
+        base = load_profile("perp_perp_maker_taker_v1_18")
+        block = dict(base["oms"]["session_limits"], trade_arrival_stamp=True)
+        self.assertTrue(session_limits_from_profile({"oms": {"session_limits": block}}, 1.0)["trade_arrival_stamp"])
+        self.assertNotIn("trade_arrival_stamp", session_limits_from_profile(base, 1.0))
+        for f in sorted((ROOT / "profiles").glob("*.yaml")):
+            self.assertNotIn("trade_arrival_stamp", f.read_text(), f.name)
+
+
 if __name__ == "__main__":
     unittest.main()

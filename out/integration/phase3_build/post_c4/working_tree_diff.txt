@@ -1,0 +1,13 @@
+ cli.py                     |  21 +++++++-
+ config.py                  |   4 +-
+ fees.py                    |  11 ++++
+ live_feed.py               | 122 +++++++++++++++++++++++++++++++++++++++------
+ paper_live.py              |   3 ++
+ session.py                 |   6 ++-
+ strategies/arb_strategy.py |  76 +++++++++++++++++++---------
+ 7 files changed, 202 insertions(+), 41 deletions(-)
+ .../src/new_backtest/profiles.py                   |   1 +
+ crypto_MFT_arb_platform/tests/test_live_feed_a9.py | 115 +++++++++++++++++++++
+ .../tests/test_paper_queue_sim.py                  |  39 +++++++
+ crypto_MFT_arb_platform/tests/test_phase3.py       |  81 +++++++++++++++
+ 4 files changed, 236 insertions(+)

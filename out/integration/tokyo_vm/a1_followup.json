@@ -1,0 +1,231 @@
+{
+ "label": "EXPLORATORY: A1 follow-up from the A2 paper session (AWS Tokyo VM), report only",
+ "clock": {
+  "readings": 60,
+  "every": "the session's chrony read interval",
+  "abs_offset_ms": {
+   "p50": 0.0017,
+   "p99": 0.011,
+   "max": 0.011
+  },
+  "root_delay_ms": {
+   "p50": 0.4307,
+   "p99": 0.5344,
+   "max": 0.5344
+  },
+  "root_dispersion_ms": {
+   "p50": 0.3194,
+   "p99": 0.4216,
+   "max": 0.4216
+  },
+  "root_distance_ms": {
+   "p50": 0.5406,
+   "p99": 0.6888,
+   "max": 0.6888
+  },
+  "gate_uncertainty_ms": {
+   "p50": 0.5411,
+   "p99": 0.6888,
+   "max": 0.6888
+  },
+  "strata": [
+   4
+  ],
+  "leap": [
+   "Normal"
+  ]
+ },
+ "sample": {
+  "start_utc": "2026-11-22T16:15:03Z",
+  "end_utc": "2026-11-22T17:15:03Z",
+  "messages": {
+   "BINANCE.book": 33171,
+   "BINANCE.trade": 55512,
+   "BYBIT.book": 118138,
+   "BYBIT.trade": 14174
+  }
+ },
+ "exchange_to_receive_ms": {
+  "BINANCE.book": {
+   "n": 33171,
+   "min": 1.603,
+   "p50": 2.209,
+   "p90": 4.138,
+   "p99": 18.01,
+   "p999": 81.777,
+   "max": 403.281,
+   "gt_50ms": 73,
+   "gt_100ms": 25,
+   "gt_500ms": 0
+  },
+  "BINANCE.trade": {
+   "n": 55512,
+   "min": 1.952,
+   "p50": 12.936,
+   "p90": 52.224,
+   "p99": 612.502,
+   "p999": 748.87,
+   "max": 1328.909,
+   "gt_50ms": 5887,
+   "gt_100ms": 2664,
+   "gt_500ms": 897
+  },
+  "BYBIT.book": {
+   "n": 118138,
+   "min": 2.279,
+   "p50": 4.164,
+   "p90": 5.882,
+   "p99": 16.592,
+   "p999": 112.635,
+   "max": 508.568,
+   "gt_50ms": 236,
+   "gt_100ms": 129,
+   "gt_500ms": 2
+  },
+  "BYBIT.trade": {
+   "n": 14174,
+   "min": 5.193,
+   "p50": 6.976,
+   "p90": 43.477,
+   "p99": 396.768,
+   "p999": 578.357,
+   "max": 1308.297,
+   "gt_50ms": 1190,
+   "gt_100ms": 846,
+   "gt_500ms": 20
+  }
+ },
+ "source_to_receive_ms (book: Binance T, Bybit cts)": {
+  "BINANCE.book": {
+   "n": 33171,
+   "min": 2.603,
+   "p50": 7.701,
+   "p90": 17.469,
+   "p99": 31.024,
+   "p999": 84.314,
+   "max": 408.281,
+   "gt_50ms": 79,
+   "gt_100ms": 25,
+   "gt_500ms": 0
+  },
+  "BYBIT.book": {
+   "n": 118138,
+   "min": 4.332,
+   "p50": 12.089,
+   "p90": 22.284,
+   "p99": 27.281,
+   "p999": 117.226,
+   "max": 532.568,
+   "gt_50ms": 265,
+   "gt_100ms": 137,
+   "gt_500ms": 3
+  }
+ },
+ "by_hour_exchange_to_receive_ms": {
+  "BINANCE.book|2026-11-22T16:00Z": {
+   "n": 24874,
+   "p50": 2.215,
+   "p99": 17.003,
+   "max": 403.281
+  },
+  "BINANCE.book|2026-11-22T17:00Z": {
+   "n": 8297,
+   "p50": 2.192,
+   "p99": 24.839,
+   "max": 157.745
+  },
+  "BINANCE.trade|2026-11-22T16:00Z": {
+   "n": 38377,
+   "p50": 13.073,
+   "p99": 625.331,
+   "max": 1307.15
+  },
+  "BINANCE.trade|2026-11-22T17:00Z": {
+   "n": 17135,
+   "p50": 12.664,
+   "p99": 136.1,
+   "max": 1328.909
+  },
+  "BYBIT.book|2026-11-22T16:00Z": {
+   "n": 87889,
+   "p50": 3.787,
+   "p99": 16.574,
+   "max": 508.568
+  },
+  "BYBIT.book|2026-11-22T17:00Z": {
+   "n": 30249,
+   "p50": 5.12,
+   "p99": 16.641,
+   "max": 251.092
+  },
+  "BYBIT.trade|2026-11-22T16:00Z": {
+   "n": 10290,
+   "p50": 6.933,
+   "p99": 401.883,
+   "max": 1308.297
+  },
+  "BYBIT.trade|2026-11-22T17:00Z": {
+   "n": 3884,
+   "p50": 6.99,
+   "p99": 54.125,
+   "max": 1163.376
+  }
+ },
+ "receive_to_processed_ms (book frames)": {
+  "BINANCE.book": {
+   "n": 33171,
+   "min": 1.004,
+   "p50": 1.475,
+   "p90": 2.491,
+   "p99": 14.545,
+   "p999": 18.491,
+   "max": 600.886,
+   "gt_50ms": 3,
+   "gt_100ms": 2,
+   "gt_500ms": 1
+  },
+  "BYBIT.book": {
+   "n": 118138,
+   "min": 0.542,
+   "p50": 0.979,
+   "p90": 1.246,
+   "p99": 14.149,
+   "p999": 24.617,
+   "max": 540.263,
+   "gt_50ms": 13,
+   "gt_100ms": 5,
+   "gt_500ms": 1
+  }
+ },
+ "parts": [
+  "out/integration/a2_parity/vm_1h/live/a2/part-000001",
+  "out/integration/a2_parity/vm_1h/live/a2/part-000002",
+  "out/integration/a2_parity/vm_1h/live/a2/part-000003"
+ ],
+ "timestamp_step_ns": {
+  "BINANCE.book": {
+   "exchange_ts": 19000000,
+   "source_ts": 22000000,
+   "receive_ts": 8414,
+   "exchange_ts_all_whole_ms": true
+  },
+  "BINANCE.trade": {
+   "exchange_ts": 1000000,
+   "source_ts": null,
+   "receive_ts": 311698,
+   "exchange_ts_all_whole_ms": true
+  },
+  "BYBIT.book": {
+   "exchange_ts": 1000000,
+   "source_ts": 1000000,
+   "receive_ts": 6327,
+   "exchange_ts_all_whole_ms": true
+  },
+  "BYBIT.trade": {
+   "exchange_ts": 1000000,
+   "source_ts": null,
+   "receive_ts": 351796,
+   "exchange_ts_all_whole_ms": true
+  }
+ }
+}
