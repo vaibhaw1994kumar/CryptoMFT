@@ -222,6 +222,10 @@ class LiveFeedSettings:
     # receive_ts_ns, the book's last receive time and the stream-liveness evidence are the ARRIVAL stamps, so a processor that falls behind shows as book age and the gate marks the book STALE. The processing time is
     # kept as well (arrival_stats: backlog frames and arrival-to-processing time). Book frames only (trade and derivative streams keep their processing stamps).
     arrival_stamp: bool = False
+    # Owner 22 Nov (A1 follow-up): stamp each TRADE frame at arrival too, OBSERVE-ONLY. Off (the default): trade frames are stamped when processed, as before. On: a reader task per trade connection takes
+    # frames off the socket as they arrive and stamps wall and monotonic time; the stamps are RECORDED (the wire record's receive_mono_ns, the trace row's arrival_ts_ns) and counted (trade_arrival_stats),
+    # while the trade's receive_ts_ns, which every decision and replay reads, stays the processing stamp. So the trade delay can be split into the venue's part and our queueing, and nothing else changes.
+    trade_arrival_stamp: bool = False
     # W1 (owner 17 Nov): the recorder writes a `feed_health` block into each part manifest (per venue: frames, canonical events, delay statistics, silences, reconnects, backlog, exchange-time substitutions).
     # Off (the default): the part manifest is exactly as before.
     feed_health_block: bool = False
@@ -622,7 +626,7 @@ class RotatingLiveRecorder:
         self._resolve_frame(wire, "CANONICAL")
 
     @_persisting
-    def record_trade(self, wire: WireFrame, raw: RawFrame, tick: TradeTick) -> None:
+    def record_trade(self, wire: WireFrame, raw: RawFrame, tick: TradeTick, arrival_ts_ns: int | None = None) -> None:
         line = self._canonical_json(tick.to_dict()) + "\n"
         self._trade_handle.write(line)
         self._part_bytes += len(line)
@@ -636,6 +640,7 @@ class RotatingLiveRecorder:
             "receive_ts_ns": tick.receive_ts_ns,
             "arrival_ordinal": tick.arrival_ordinal,
             "disposition": "TRADE",
+            **({"arrival_ts_ns": int(arrival_ts_ns), "receive_mono_ns": wire.receive_mono_ns} if arrival_ts_ns is not None else {}),     # owner 22 Nov: trade arrival stamps, only when on
         }) + "\n")
         self._flush(self._trade_handle)
         self._flush(self._trace_handle)
@@ -1380,6 +1385,12 @@ class LiveOrderBookService:
         self._arrival: dict[str, _ArrivalBox] = {}           # A9 fix b: the arrival queue per book connection (only with settings.arrival_stamp)
         self._arrival_in_flight: tuple[int, int] | None = None       # (wall, monotonic) arrival stamps of the frame being processed
         self.arrival_stats: dict[str, dict[str, int]] = {}
+        self._trade_arrival: dict[str, _ArrivalBox] = {}     # owner 22 Nov: the arrival queue per TRADE connection (only with settings.trade_arrival_stamp; observe-only)
+        self.trade_arrival_stats: dict[str, dict[str, int]] = {}
+        # Owner 22 Nov (A1 follow-up): how long the recorder's write of each canonical book event and trade takes (monotonic, per venue and stream; measurement only). last_record_write_ns is the
+        # write of the book event being processed now, so the paper row of that event can give "our processing" with and without it.
+        self.recorder_write_stats: dict[str, dict[str, dict[str, int]]] = {}
+        self.last_record_write_ns: int | None = None
         # Venue-to-host delay (backlog) and host-clock offset, for alerts and the summary.
         # Decisions are blocked by the trading session's own monitor (same policy).
         self.time_monitor = TimeIntegrityMonitor(self.config.time_policy, tuple(self.settings.venues))
@@ -2083,11 +2094,12 @@ class LiveOrderBookService:
                 "TRADE_CONNECTED", StructuredLogLevel.INFO,
                 "trade connector established", venue=venue, host=self._host(url),
             )
-            while not self.stop_event.is_set():
-                frame = await asyncio.wait_for(
-                    websocket.recv(), timeout=self.settings.trade_stale_seconds
-                )
-                self._process_trade_frame(venue, url, frame, channel="trade")
+            try:
+                while not self.stop_event.is_set():
+                    frame, arrival = await self._next_trade_frame(venue, websocket)
+                    self._process_trade_frame(venue, url, frame, channel="trade", arrival=arrival)
+            finally:
+                await self._stop_trade_arrival_reader(venue)
 
     async def _run_bybit_trade_connection(self) -> None:
         venue = "BYBIT"
@@ -2101,11 +2113,12 @@ class LiveOrderBookService:
                 "trade connector established", venue=venue, host=self._host(url),
             )
             await websocket.send(json.dumps({"op": "subscribe", "args": [topic]}))
-            while not self.stop_event.is_set():
-                frame = await asyncio.wait_for(
-                    websocket.recv(), timeout=self.settings.trade_stale_seconds
-                )
-                self._process_trade_frame(venue, url, frame, channel=topic)
+            try:
+                while not self.stop_event.is_set():
+                    frame, arrival = await self._next_trade_frame(venue, websocket)
+                    self._process_trade_frame(venue, url, frame, channel=topic, arrival=arrival)
+            finally:
+                await self._stop_trade_arrival_reader(venue)
 
     async def _run_binance_connection(self) -> None:
         venue = "BINANCE"
@@ -2453,6 +2466,8 @@ class LiveOrderBookService:
                 "book_stream_silences": st.book_stream_silences, "stale_disconnects": st.stale_disconnects, "reconnects": st.reconnects, "resyncs": st.resyncs, "feed_delayed_events": st.feed_delayed_events,
                 "trade_ticks": st.trade_ticks, "book_state": self.books[venue].state.value, "book_gaps": self.books[venue].stats.gaps, "book_stale_transitions": self.books[venue].stats.stale_transitions,
                 "timing": (timing.get("venues") or {}).get(venue), "arrival": dict(self.arrival_stats.get(venue, {})) or None,
+                **({"trade_arrival": dict(self.trade_arrival_stats.get(venue, {})) or None} if self.settings.trade_arrival_stamp else {}),
+                "recorder_write": self.recorder_write_report()["venues"].get(venue),
             }
         return {"label": "cumulative since the session start", "arrival_stamp": self.settings.arrival_stamp, "venues": venues,
                 "host_clock": timing.get("host_clock"), "host_offset_correction": {k: v for k, v in (timing.get("host_offset_correction") or {}).items() if k != "aligner"},
@@ -2529,6 +2544,73 @@ class LiveOrderBookService:
             box.error = exc
             box.event.set()
 
+    # ---- Owner 22 Nov (A1 follow-up): the recorder write timer and trade arrival stamps, measurement only -------------------------------------------------------------------------------------------------
+    RECORD_WRITE_LIMITS_NS = (1_000_000, 10_000_000, 100_000_000)
+
+    def _note_record_write(self, venue: str, stream: str, ns: int) -> None:
+        row = self.recorder_write_stats.setdefault(venue, {}).setdefault(stream, {"writes": 0, "total_ns": 0, "max_ns": 0, "over_1ms": 0, "over_10ms": 0, "over_100ms": 0})
+        row["writes"] += 1
+        row["total_ns"] += ns
+        row["max_ns"] = max(row["max_ns"], ns)
+        for limit, key in zip(self.RECORD_WRITE_LIMITS_NS, ("over_1ms", "over_10ms", "over_100ms")):
+            if ns > limit:
+                row[key] += 1
+
+    def recorder_write_report(self) -> dict[str, Any]:
+        """The recorder's write time per venue and stream (book: canonical event, trade: canonical trade), cumulative. A write that triggers the bounded flush includes the flush."""
+        return {"label": "monotonic time of recorder.record_event / record_trade per record; includes the bounded flush when one falls on that write",
+                "venues": {venue: {stream: {**row, "mean_ns": row["total_ns"] // row["writes"] if row["writes"] else None} for stream, row in sorted(streams.items())}
+                           for venue, streams in sorted(self.recorder_write_stats.items())}}
+
+    async def _next_trade_frame(self, venue: str, websocket: WebSocketLike) -> tuple[str | bytes, tuple[int, int] | None]:
+        """The next trade frame and its ARRIVAL stamps (wall, monotonic); with trade_arrival_stamp off, (frame, None) exactly as before (one recv with the trade stale timeout). A stale trade feed raises
+        TimeoutError either way, so the trade connector's handling is unchanged."""
+        if not self.settings.trade_arrival_stamp:
+            return await asyncio.wait_for(websocket.recv(), timeout=self.settings.trade_stale_seconds), None
+        box = self._trade_arrival.get(venue)
+        if box is None or box.task is None:
+            box = self._trade_arrival[venue] = _ArrivalBox()
+            self.trade_arrival_stats.setdefault(venue, {"frames": 0, "max_backlog_frames": 0, "max_arrival_to_processing_ns": 0})
+            box.task = asyncio.create_task(self._trade_arrival_reader(websocket, box))
+        while not box.queue:
+            if box.error is not None:
+                raise box.error
+            box.event.clear()
+            await box.event.wait()
+        frame, wall, mono = box.queue.popleft()
+        stats = self.trade_arrival_stats[venue]
+        stats["frames"] += 1
+        stats["max_backlog_frames"] = max(stats["max_backlog_frames"], len(box.queue) + 1)
+        stats["max_arrival_to_processing_ns"] = max(stats["max_arrival_to_processing_ns"], self.monotonic_ns() - mono)
+        await asyncio.sleep(0)                                # as for book frames: let the reader stamp what has arrived meanwhile before this frame is processed
+        return frame, (wall, mono)
+
+    async def _trade_arrival_reader(self, websocket: WebSocketLike, box: _ArrivalBox) -> None:
+        """Takes trade frames off the connection as they arrive and stamps them; the trade stream's own stale rule (trade_stale_seconds since the last frame). No book rule applies to trades."""
+        taken = 0
+        try:
+            while True:
+                frame = await asyncio.wait_for(websocket.recv(), timeout=self.settings.trade_stale_seconds)
+                wall, mono = self.clock_ns(), self.monotonic_ns()
+                box.last_arrival_mono_ns = mono
+                box.queue.append((frame, wall, mono))
+                box.event.set()
+                taken += 1
+                if taken % 64 == 0:
+                    await asyncio.sleep(0)
+        except asyncio.CancelledError:
+            raise
+        except BaseException as exc:                          # a stale feed (TimeoutError), a closed connection: handed to the processor after the frames already queued
+            box.error = exc
+            box.event.set()
+
+    async def _stop_trade_arrival_reader(self, venue: str) -> None:
+        box = self._trade_arrival.pop(venue, None)
+        if box is not None and box.task is not None:
+            box.task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await box.task
+
     async def _stop_arrival_reader(self, venue: str) -> None:
         box = self._arrival.pop(venue, None)
         if box is not None and box.task is not None:
@@ -2598,6 +2680,7 @@ class LiveOrderBookService:
         adapter_version: str,
         *,
         trade_stream: bool = False,
+        receive_mono_ns: int | None = None,
     ) -> tuple[WireFrame, RawFrame, dict[str, Any]] | None:
         stats = self.stats[venue]
         wire = self.recorder.capture_wire(
@@ -2607,7 +2690,8 @@ class LiveOrderBookService:
             transport=transport,
             receive_ts_ns=receive_ts_ns,
             original_frame=original_frame,
-            **({"receive_mono_ns": self._arrival_in_flight[1]} if self._arrival_in_flight is not None and not trade_stream else {}),
+            **({"receive_mono_ns": receive_mono_ns} if receive_mono_ns is not None
+               else {"receive_mono_ns": self._arrival_in_flight[1]} if self._arrival_in_flight is not None and not trade_stream else {}),
         )
         if trade_stream:
             stats.trade_raw_frames += 1
@@ -2647,8 +2731,9 @@ class LiveOrderBookService:
         original_frame: str | bytes,
         *,
         channel: str,
+        arrival: tuple[int, int] | None = None,
     ) -> int:
-        receive_ts_ns = self.clock_ns()
+        receive_ts_ns = self.clock_ns()                       # the processing stamp: what every decision and replay reads (owner 22 Nov: unchanged by trade_arrival_stamp)
         adapter_version = (
             "binance-trade-v1" if venue == "BINANCE" else "bybit-public-trade-v1"
         )
@@ -2661,6 +2746,7 @@ class LiveOrderBookService:
             receive_ts_ns,
             adapter_version,
             trade_stream=True,
+            receive_mono_ns=None if arrival is None else arrival[1],
         )
         if captured is None:
             return 0
@@ -2720,7 +2806,9 @@ class LiveOrderBookService:
             tick = replace(tick, arrival_ordinal=self.arrival_ordinal)
             if self.trade_listener is not None:
                 self.trade_listener(tick)
-            self.recorder.record_trade(wire, raw, tick)
+            started = time.perf_counter_ns()
+            self.recorder.record_trade(wire, raw, tick, arrival_ts_ns=None if arrival is None else arrival[0])
+            self._note_record_write(venue, "trade", time.perf_counter_ns() - started)
             self.stats[venue].trade_ticks += 1
             if self.publisher is not None:
                 self.publisher.publish_trade(tick, self.clock_ns())
@@ -2909,7 +2997,10 @@ class LiveOrderBookService:
         self, wire: WireFrame, raw: RawFrame, event: MarketEvent
     ) -> BookState:
         self.arrival_ordinal += 1
+        started = time.perf_counter_ns()
         self.recorder.record_event(wire, raw, event, self.arrival_ordinal)
+        self.last_record_write_ns = time.perf_counter_ns() - started
+        self._note_record_write(event.venue, "book", self.last_record_write_ns)
         if self.pre_event_listener is not None:
             # Timers (in-flight arrivals) run against the book *before* this update.
             self.pre_event_listener(event)
@@ -3060,6 +3151,9 @@ class LiveOrderBookService:
                 else {"enabled": False}
             ),
             "venues": {venue: asdict(stats) for venue, stats in self.stats.items()},
+            "recorder_write": self.recorder_write_report(),
+            **({"trade_arrival": {"stamp": True, "label": "observe-only: trade receive_ts_ns stays the processing stamp", "venues": {v: dict(r) for v, r in sorted(self.trade_arrival_stats.items())}}}
+               if self.settings.trade_arrival_stamp else {}),
             "strategy_gate": {
                 "suspended": self.book_gate.suspended,
                 "reason": self.book_gate.reason,

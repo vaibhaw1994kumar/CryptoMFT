@@ -127,6 +127,8 @@ class LivePaperSession:
         self.session_limits = session_limits
         if session_limits is not None and session_limits.get("feed_arrival_stamp"):
             settings = _dc_replace(settings, arrival_stamp=True)          # owner 17 Nov (A9 fix b): book frames stamped at arrival
+        if session_limits is not None and session_limits.get("trade_arrival_stamp"):
+            settings = _dc_replace(settings, trade_arrival_stamp=True)    # owner 22 Nov (A1 follow-up): trade frames stamped at arrival too, observe-only
         if incident_capture is not None:
             settings = _dc_replace(settings, incident_capture=incident_capture)      # W2b: the profile's incident_capture block (None, the default: nothing is built)
         if (session_kwargs or {}).get("feed_health") and (session_kwargs or {})["feed_health"].get("recorder_health_block"):
@@ -382,6 +384,7 @@ class LivePaperSession:
             "record_type": "EVENT", "event_id": event.event_id, "venue": event.venue,
             "exchange_ts_ns": event.exchange_ts_ns, "receive_ts_ns": event.receive_ts_ns,
             "processed_ts_ns": now, "book_state": state.value, "accepted": accepted,
+            **({"record_write_ns": self.service.last_record_write_ns} if getattr(self.service, "last_record_write_ns", None) is not None else {}),   # owner 22 Nov: the recorder's write of this event, inside receive -> processed
         })
 
     def _on_derivative(self, ticker) -> None:
