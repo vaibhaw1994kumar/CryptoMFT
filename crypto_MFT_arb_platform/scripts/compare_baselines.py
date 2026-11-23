@@ -131,7 +131,8 @@ OUTER_ROOT = Path(__file__).resolve().parents[2]          # Newproject/ (the out
 STATUSES = ("PINNED", "FROZEN", "NOT_FROZEN", "NOT_CREATED", "GOLDEN", "GOLDEN_NOCHECK")
 GROUPS = ("inputs", "profiles", "freeze", "golden")
 # owner 18 Nov 2026 (go-live stage 1): these profiles are PINNED; the block must list each of them as PINNED or FROZEN, never NOT_FROZEN or absent (a line edited back is a FAIL, not an INFO)
-MUST_BE_PINNED = tuple(f"crypto_MFT_arb_platform/profiles/perp_perp_maker_taker_v1_{n}.yaml" for n in (11, 12, 13, 14, 15))
+# owner 23 Nov 2026: v1_18 (the production candidate) PINNED at f2f2f096 as well
+MUST_BE_PINNED = tuple(f"crypto_MFT_arb_platform/profiles/perp_perp_maker_taker_v1_{n}.yaml" for n in (11, 12, 13, 14, 15, 18))
 
 
 def _file_sha(p: Path):
