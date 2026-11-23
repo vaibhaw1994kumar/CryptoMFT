@@ -1,0 +1,10 @@
+core HEAD e99f289 + uncommitted cancel-owed:
+ config.py        |  4 +++-
+ config_schema.py |  2 +-
+ execution.py     |  6 +++++
+ oms.py           | 72 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 4 files changed, 79 insertions(+), 5 deletions(-)
+outer HEAD 3a73c34 + uncommitted:
+ .../src/new_backtest/profiles.py                   |   1 +
+ crypto_MFT_arb_platform/tests/test_oms_amend.py    | 125 +++++++++++++++++++++
+ 2 files changed, 126 insertions(+)

@@ -1059,5 +1059,130 @@ class SessionQuoteBookTests(unittest.TestCase):
         self.assertEqual(self.session._quote_book, {})
 
 
+
+class CancelRaceVenue(AmendVenue):
+    """Owner 23 Nov (the cancel race): the venue rejects the next `rejects` cancels as "not open" although the order is resting (a cancel that overtook its order: Bybit 110001 after an "accepted" create,
+    Binance -2011); later cancels work. A query answers what the venue holds: resting (ACKNOWLEDGED, or PARTIAL with `partial` filled), or the scripted terminal state."""
+
+    def __init__(self, venue, rejects=1, partial=None):
+        super().__init__(venue, "confirm")
+        self.rejects, self.partial = rejects, partial
+
+    def handle(self, req, book):
+        if req.action == OrderAction.CANCEL and self.rejects > 0 and req.target_order_id in self.open:
+            self.rejects -= 1
+            self.cancels.append(req.target_order_id)
+            return (_cb(req, ExecutionEventType.REJECTED, reason="cancel target is not open (bybit 110001: order not exists)"),)
+        return super().handle(req, book)
+
+    def query_order(self, order_id):
+        if order_id in self.open and order_id not in self.status:
+            state = ExecutionEventType.PARTIAL if self.partial else ExecutionEventType.ACKNOWLEDGED
+            return VenueOrderStatus(order_id=order_id, venue=self.venue, instrument_id=INSTR_FT, state=state, cumulative_filled_quantity=Decimal(self.partial or "0"),
+                                    average_price=Decimal("60060") if self.partial else Decimal("0"), venue_ts_ns=1)
+        return super().query_order(order_id)
+
+
+class CancelOwedResend(unittest.TestCase):
+    """Owner 23 Nov (the cancel race; owner: "Yes, both"): a cancel the venue rejects while the order stays resting. Off (cancel_owed_resends 0, every profile): today's behaviour, the quote stays up. On: the OMS
+    re-sends the owed cancel when the re-query shows the order resting, with a fresh idempotency key, for every caller (validity, book gate, kill switch), then one alarm when the resends are used up."""
+
+    def build(self, resends, rejects=1, partial=None):
+        from crypto_stat_arb.execution import OrderTimeoutPolicy
+        inst = _ft_instruments()
+        self.venue, binance = CancelRaceVenue("BYBIT", rejects, partial), ScriptedVenue("BINANCE", ["fill"], price="60000")
+        self.oms = OMS(inst, risk(), Ledger(), router=StrategyDirectedRouter(inst, adapters={"BYBIT": self.venue, "BINANCE": binance}), dispatch_policy=DispatchPolicy.FILL_TRIGGERED,
+                       hedge_policy=HedgePolicy(retry_limit=1), order_timeout_policy=OrderTimeoutPolicy(cancel_owed_resends=resends))
+        self.plan = self.oms.execute(_ft_opportunity(), _ft_books(), maker_venue="BYBIT")
+        self.maker = self.plan.children[0]
+        self.assertEqual(self.maker.state, OrderState.ACKNOWLEDGED)
+        if partial == "half":
+            self.venue.partial = str(self.maker.quantity / 2)                               # a resting order with half its size filled
+        self.t = 100 * MS + 5 * MS
+
+    def run_queries(self, steps=8):
+        for _ in range(steps):
+            self.t += 500 * MS
+            self.oms.check_order_deadlines(self.t)
+
+    def events(self, kind):
+        return [e for e in self.oms.ledger.events if e.get("event_type") == kind and e.get("order_id") == self.maker.order_id]
+
+    def test_off_the_rejected_cancel_is_never_sent_again_and_a_second_withdrawal_is_a_replayed_reject(self):
+        self.build(0)
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t, "edge_below_threshold", -1.0))
+        self.run_queries()
+        self.assertEqual(self.maker.state, OrderState.ACKNOWLEDGED)                       # the re-query found it resting
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t + MS, "edge_below_threshold", -1.0))     # the strategy offers it again ...
+        self.assertEqual(self.venue.cancels, [self.maker.order_id])                       # ... but the router replays the first cancel's reply: the venue saw ONE cancel
+        self.assertIn(self.maker.order_id, self.venue.open)                               # today's behaviour, kept with the switch off
+        self.assertEqual(self.events("CANCEL_OWED"), [])
+
+    def test_on_the_validity_withdrawal_is_re_sent_and_the_quote_ends_cancelled_at_the_venue(self):
+        self.build(2)
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t, "edge_below_threshold", -1.0))
+        self.run_queries()
+        self.assertEqual(self.venue.cancels, [self.maker.order_id] * 2)                   # the rejected one and the re-sent one: the resend REACHED the venue (fresh key) and was honoured
+        self.assertNotIn(self.maker.order_id, self.venue.open)
+        self.assertEqual(self.maker.state, OrderState.CANCELLED)
+        self.assertEqual((len(self.events("CANCEL_OWED")), len(self.events("CANCEL_OWED_RESENT")), len(self.events("CANCEL_OWED_RESOLVED"))), (1, 1, 1))
+        self.assertEqual(self.events("CANCEL_OWED_UNRESOLVED"), [])
+
+    def test_on_the_book_gate_and_the_kill_switch_cancels_are_re_sent_too(self):
+        for call in (lambda oms, t: oms.cancel_open_orders("book gate", t),
+                     lambda oms, t: oms.activate_kill_switch(now_ns=t, reason="test kill", operator_id="test", keep_risk_reducing=True)):
+            self.build(2)
+            call(self.oms, self.t)
+            self.run_queries()
+            self.assertNotIn(self.maker.order_id, self.venue.open)                        # E4: before the fix the quote was still resting 5 s after the kill
+            self.assertEqual(self.maker.state, OrderState.CANCELLED)
+            self.assertEqual(len(self.events("CANCEL_OWED_RESENT")), 1)
+
+    def test_a_resting_partial_order_is_re_sent(self):
+        self.build(2, partial="half")
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t, "edge_below_threshold", -1.0))
+        self.run_queries()
+        self.assertEqual(len(self.events("CANCEL_OWED_RESENT")), 1)
+        self.assertNotIn(self.maker.order_id, self.venue.open)
+
+    def test_a_legitimate_reject_sends_nothing_more_and_clears_the_owed_cancel(self):
+        self.build(2)
+        self.venue.status[self.maker.order_id] = (ExecutionEventType.FILLED, str(self.maker.quantity), "60060")   # the order had filled at the venue before the cancel arrived
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t, "edge_below_threshold", -1.0))
+        self.run_queries()
+        self.assertEqual(self.venue.cancels, [self.maker.order_id])
+        self.assertEqual(self.events("CANCEL_OWED_RESENT"), [])
+        self.assertEqual(len(self.events("CANCEL_OWED_RESOLVED")), 1)
+
+    def test_a_venue_that_keeps_rejecting_gets_n_resends_then_exactly_one_alarm(self):
+        self.build(2, rejects=10)
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t, "edge_below_threshold", -1.0))
+        self.run_queries(12)
+        self.assertEqual(len(self.venue.cancels), 3)                                       # the first cancel and two resends, each with its own key (none replayed)
+        self.assertEqual(len(self.events("CANCEL_OWED_RESENT")), 2)
+        self.assertEqual(len(self.events("CANCEL_OWED_UNRESOLVED")), 1)
+        self.assertEqual(self.oms.realism_counters.get("cancel_owed_unresolved"), 1)
+
+    def test_a_withdrawal_of_an_order_not_yet_sent_reports_nothing(self):
+        self.build(0)
+        self.maker.state = OrderState.CREATED                                             # built, not sent, nothing in the router: there is nothing to cancel yet
+        before = len(self.oms.ledger.events)
+        self.assertFalse(self.oms.withdraw_quote(self.maker.order_id, self.t, "edge_below_threshold", -1.0))
+        self.assertEqual(len(self.oms.ledger.events), before)
+        self.assertEqual(self.venue.cancels, [])
+
+    def test_the_key_is_validated_emitted_only_when_set_and_absent_from_every_profile(self):
+        from crypto_stat_arb.config import raw_config_from_profile
+        from crypto_stat_arb.execution import OrderTimeoutPolicy
+        from new_backtest.profiles import load_profile
+        with self.assertRaisesRegex(ValueError, "below max_queries"):
+            OrderTimeoutPolicy(cancel_owed_resends=3, max_queries=3)
+        with self.assertRaisesRegex(ValueError, "below max_queries"):
+            OrderTimeoutPolicy(cancel_owed_resends=-1)
+        root = Path(__file__).resolve().parents[1] / "profiles"
+        for f in sorted(root.glob("*.yaml")):
+            self.assertNotIn("cancel_owed_resends", f.read_text(), f.name)
+
+
 if __name__ == "__main__":
     unittest.main()
