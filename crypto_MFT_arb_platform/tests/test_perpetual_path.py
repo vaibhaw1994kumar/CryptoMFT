@@ -328,18 +328,20 @@ class AccountSnapshotTests(unittest.TestCase):
             (200, {"retCode": 0, "result": {"list": [row("c-part", "b2", "PartiallyFilled", "0.004", "60050.5")], "nextPageCursor": ""}}),   # page 2
             (200, {"retCode": 0, "result": {"list": [row("c-filled", "b3", "Filled", "0.010", "60050.5"), row("c-gone", "b4", "Cancelled"),
                                                        row("c-part", "b2", "PartiallyFilled", "0.004", "60050.5", t="1700000040000")], "nextPageCursor": ""}}),   # order/history (an older copy of c-part: the later report wins)
+            (200, {"retCode": 0, "result": {"list": [row("c-closed", "b5", "Cancelled"), row("c-old", "b6", "Cancelled", t="1690000000000")], "nextPageCursor": ""}}),   # order/realtime openOnly=1 (owner 23 Nov): a cancelled order history does not show; one older than since is dropped
             (200, {"retCode": 0, "result": {"list": [ex("e1", "b3", "c-filled", "0.006"), ex("e2", "b3", "c-filled", "0.004")], "nextPageCursor": "x2"}}),   # execution/list page 1
             (200, {"retCode": 0, "result": {"list": [ex("e3", "b2", "c-part", "0.004"), ex("f1", "", "", "0", "Funding"), ex("e2", "b3", "c-filled", "0.004")], "nextPageCursor": ""}}),   # page 2: a funding row, a repeated e2
             (200, {"retCode": 0, "result": {"list": [{"symbol": "BTCUSDT", "side": "Sell", "size": "0.014", "positionIdx": 0, "avgPrice": "60050.5"}], "nextPageCursor": ""}}),
         ])
         snap = self.adapter(transport).account_snapshot(self.SINCE_NS)
         calls = [(urlparse(c[1]).path, parse_qs(urlparse(c[1]).query)) for c in http.calls]
-        self.assertEqual([p for p, _ in calls], ["/v5/order/realtime", "/v5/order/realtime", "/v5/order/history", "/v5/execution/list", "/v5/execution/list", "/v5/position/list"])
+        self.assertEqual([p for p, _ in calls], ["/v5/order/realtime", "/v5/order/realtime", "/v5/order/history", "/v5/order/realtime", "/v5/execution/list", "/v5/execution/list", "/v5/position/list"])
+        self.assertEqual(calls[3][1]["openOnly"], ["1"])
         self.assertEqual(calls[1][1]["cursor"], ["o2"])                                                      # the page cursor is passed back
         self.assertEqual((calls[2][1]["startTime"], calls[2][1]["endTime"], calls[2][1]["limit"]), (["1700000000000"], [str(self.NOW_MS)], ["50"]))
-        self.assertEqual(calls[3][1]["limit"], ["100"])
+        self.assertEqual(calls[4][1]["limit"], ["100"])
         by = {o.order_id: o for o in snap.orders}
-        self.assertEqual(sorted(by), ["c-filled", "c-gone", "c-open", "c-part"])                              # keyed by orderLinkId
+        self.assertEqual(sorted(by), ["c-closed", "c-filled", "c-gone", "c-open", "c-part"])                    # keyed by orderLinkId; c-old (before since) dropped
         self.assertEqual((by["c-open"].state.value, by["c-part"].state.value, by["c-filled"].state.value, by["c-gone"].state.value), ("ACKNOWLEDGED", "PARTIAL", "FILLED", "CANCELLED"))
         self.assertEqual(by["c-part"].observed_ts_ns, 1_700_000_050_000 * 1_000_000)                          # the later report of c-part won
         self.assertEqual(sorted((e.execution_id, e.order_id) for e in snap.executions), [("e1", "c-filled"), ("e2", "c-filled"), ("e3", "c-part")])      # the funding row is not a fill, e2 counts once
@@ -349,7 +351,7 @@ class AccountSnapshotTests(unittest.TestCase):
 
     def test_bybit_an_order_without_a_client_id_is_flagged_and_failures_close_the_gate(self):
         row = {"orderLinkId": "", "orderId": "b9", "orderStatus": "Filled", "cumExecQty": "0.001", "avgPrice": "60000", "updatedTime": "1700000050000"}
-        _, t = self.bybit([(200, {"retCode": 0, "result": {"list": [row]}}), (200, {"retCode": 0, "result": {"list": []}}), (200, {"retCode": 0, "result": {"list": []}}),
+        _, t = self.bybit([(200, {"retCode": 0, "result": {"list": [row]}}), (200, {"retCode": 0, "result": {"list": []}}), (200, {"retCode": 0, "result": {"list": []}}), (200, {"retCode": 0, "result": {"list": []}}),
                            (200, {"retCode": 0, "result": {"list": [{"symbol": "BTCUSDT", "side": "", "size": "0", "positionIdx": 0}]}})])
         snap = self.adapter(t).account_snapshot(self.SINCE_NS)
         self.assertEqual([o.order_id for o in snap.orders], ["venue-order:b9"])                               # not ours: the OMS flags it and never cancels it
@@ -357,11 +359,20 @@ class AccountSnapshotTests(unittest.TestCase):
         _, t = self.bybit([(200, {"retCode": 10001, "retMsg": "params error"})])
         with self.assertRaisesRegex(ConnectionError, "params error"):
             self.adapter(t).account_snapshot(self.SINCE_NS)
-        _, t = self.bybit([(200, {"retCode": 0, "result": {"list": [dict(row, orderStatus="Weird")]}}), (200, {"retCode": 0, "result": {"list": []}})])
+        _, t = self.bybit([(200, {"retCode": 0, "result": {"list": [dict(row, orderStatus="Weird")]}}), (200, {"retCode": 0, "result": {"list": []}}), (200, {"retCode": 0, "result": {"list": []}})])
         with self.assertRaisesRegex(ConnectionError, "unmapped"):
             self.adapter(t).account_snapshot(self.SINCE_NS)
-        _, t = self.bybit([(200, {"retCode": 0, "result": {"list": []}})] * 3 + [(200, {"retCode": 0, "result": {"list": [{"symbol": "BTCUSDT", "side": "Buy", "size": "0.01", "positionIdx": 1}]}})])
+        _, t = self.bybit([(200, {"retCode": 0, "result": {"list": []}})] * 4 + [(200, {"retCode": 0, "result": {"list": [{"symbol": "BTCUSDT", "side": "Buy", "size": "0.01", "positionIdx": 1}]}})])
         with self.assertRaisesRegex(ValueError, "hedge"):
+            self.adapter(t).account_snapshot(self.SINCE_NS)
+
+    def test_bybit_a_full_recent_closed_list_that_does_not_reach_since_refuses_the_snapshot(self):
+        """Owner 23 Nov: /v5/order/realtime openOnly=1 holds at most the 500 most recent closed orders. Full, and newer than the snapshot start: closed orders may be missing, so the snapshot is
+        refused (ValueError: the OMS keeps the restart gate closed), never taken as complete."""
+        rows = [{"orderLinkId": f"c{i}", "orderId": f"b{i}", "orderStatus": "Cancelled", "cumExecQty": "0", "avgPrice": "0", "updatedTime": "1700000050000"} for i in range(500)]
+        pages = [(200, {"retCode": 0, "result": {"list": rows[i:i + 50], "nextPageCursor": "" if i == 450 else f"p{i}"}}) for i in range(0, 500, 50)]
+        _, t = self.bybit([(200, {"retCode": 0, "result": {"list": []}}), (200, {"retCode": 0, "result": {"list": []}}), *pages])
+        with self.assertRaisesRegex(ValueError, "the list is full"):
             self.adapter(t).account_snapshot(self.SINCE_NS)
 
     def test_a_cursor_that_never_ends_raises_instead_of_looping(self):

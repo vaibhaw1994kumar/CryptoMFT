@@ -1,0 +1,81 @@
+{
+ "label": "READ-ONLY Bybit testnet check, counts only (no order ids, no raw responses); keys from the macOS Keychain",
+ "host": "api-testnet.bybit.com",
+ "asked_at_utc": "2026-11-23 07:04:39",
+ "drill_window_utc": "2026-11-22 22:05:00 to 22:10:00",
+ "hours_since_drill": 8.91,
+ "queries": {
+  "realtime_default (open orders)": {
+   "rows": 0,
+   "by_status": {},
+   "created_in_drill_window": 0,
+   "drill_window_by_status": {},
+   "drill_window_zero_fill": 0,
+   "drill_window_qty": [],
+   "drill_window_post_only": 0,
+   "drill_window_with_client_id": 0
+  },
+  "realtime_openOnly_1 (recent closed orders)": {
+   "rows": 11,
+   "by_status": {
+    "Cancelled": 9,
+    "Filled": 2
+   },
+   "created_in_drill_window": 6,
+   "drill_window_by_status": {
+    "Cancelled": 6
+   },
+   "drill_window_zero_fill": 6,
+   "drill_window_qty": [
+    "0.1"
+   ],
+   "drill_window_post_only": 6,
+   "drill_window_with_client_id": 6
+  },
+  "history_adapter_windows": {
+   "rows": 0,
+   "by_status": {},
+   "created_in_drill_window": 0,
+   "drill_window_by_status": {},
+   "drill_window_zero_fill": 0,
+   "drill_window_qty": [],
+   "drill_window_post_only": 0,
+   "drill_window_with_client_id": 0,
+   "windows": 1
+  },
+  "history_no_window (venue default: last 7 days)": {
+   "rows": 2,
+   "by_status": {
+    "Filled": 2
+   },
+   "created_in_drill_window": 0,
+   "drill_window_by_status": {},
+   "drill_window_zero_fill": 0,
+   "drill_window_qty": [],
+   "drill_window_post_only": 0,
+   "drill_window_with_client_id": 0
+  },
+  "history_drill_window_only": {
+   "rows": 0,
+   "by_status": {},
+   "created_in_drill_window": 0,
+   "drill_window_by_status": {},
+   "drill_window_zero_fill": 0,
+   "drill_window_qty": [],
+   "drill_window_post_only": 0,
+   "drill_window_with_client_id": 0
+  }
+ },
+ "adapter_account_snapshot": {
+  "orders": 6,
+  "by_state": {
+   "CANCELLED": 6
+  },
+  "in_drill_window": 6,
+  "executions": 0,
+  "positions": {
+   "SOL-USDT-PERP": "0"
+  }
+ },
+ "requests_sent": 14
+}

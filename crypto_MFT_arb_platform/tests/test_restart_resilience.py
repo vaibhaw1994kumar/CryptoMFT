@@ -766,6 +766,7 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
             http = FakeHttp([
                 (200, {"retCode": 0, "result": {"list": [], "nextPageCursor": ""}}),                                               # order/realtime: nothing open any more
                 (200, {"retCode": 0, "result": {"list": [order], "nextPageCursor": ""}}),                                          # order/history
+                (200, {"retCode": 0, "result": {"list": [], "nextPageCursor": ""}}),                                               # order/realtime openOnly=1 (owner 23 Nov)
                 (200, {"retCode": 0, "result": {"list": [execution("e1", "0.004"), execution("e2", "0.006")], "nextPageCursor": ""}}),
                 (200, {"retCode": 0, "result": {"list": [{"symbol": "BTCUSDT", "side": "Sell", "size": "0.010", "positionIdx": 0}], "nextPageCursor": ""}}),
             ])
@@ -790,7 +791,7 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
         from test_forward_testnet_calibration import FakeHttp, SECRET
         now_ms = 1_700_000_100_000
         empty = (200, {"retCode": 0, "result": {"list": [], "nextPageCursor": ""}})
-        http = FakeHttp([empty, empty, empty, (200, {"retCode": 0, "result": {"list": [{"symbol": "BTCUSDT", "side": "", "size": "0", "positionIdx": 0}], "nextPageCursor": ""}})])
+        http = FakeHttp([empty, empty, empty, empty, (200, {"retCode": 0, "result": {"list": [{"symbol": "BTCUSDT", "side": "", "size": "0", "positionIdx": 0}], "nextPageCursor": ""}})])
         transport = BybitV5LinearTestnetTransport(symbols={INSTR_FT: "BTCUSDT"}, http=http, clock_ms=lambda: now_ms)
         live = TestnetVenueAdapter("BYBIT", lambda req: transport(req, SECRET))
         quiet = ScriptedAccount(VenueAccountSnapshot("BINANCE", (), (), {}, 1))
@@ -848,6 +849,34 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
             oms.execute(_ft_opportunity("opp-new-2"), _ft_books(), maker_venue="BYBIT")
             self.assertEqual(len(bybit.submits), 1)
             store.close()
+
+    def test_owner_rule_only_an_open_or_filled_unknown_order_holds_and_the_position_must_still_agree(self):
+        """Owner 23 Nov: an order no plan knows holds new risk only while the venue shows it open or with a fill (the venue's own filled quantity) or an execution; CANCELLED or REJECTED with
+        no fill is reported only. The venue position against the ledger must still agree: a closed, unfilled stray does not excuse a position that differs."""
+        from crypto_stat_arb.models import OrderState
+        from crypto_stat_arb.plan_store import VenueExecution, VenueOrderSnapshot
+        stray = lambda state, filled="0": VenueOrderSnapshot(order_id="drill-1", venue="BYBIT", instrument_id=INSTR_FT, state=state, filled_quantity=Decimal(filled), average_price=Decimal("0"), venue_order_id="v-9")
+        flat = {INSTR_FT: Decimal("0")}
+        cases = [("cancelled, no fill", dict(extra_orders=(stray(OrderState.CANCELLED),), positions=flat), True, None),
+                 ("rejected, no fill", dict(extra_orders=(stray(OrderState.REJECTED),), positions=flat), True, None),
+                 ("cancelled after a partial fill", dict(extra_orders=(stray(OrderState.CANCELLED, "0.002"),), positions=flat), False, "unknown_venue_order"),
+                 ("cancelled, no fill, but an execution for it", dict(extra_orders=(stray(OrderState.CANCELLED),), positions=flat,
+                                                                     extra_executions=(VenueExecution("x1", "drill-1", "BYBIT", INSTR_FT, Decimal("0.002"), Decimal("60060"), 400 * MS),)), False, "unknown_venue_order"),
+                 ("still open", dict(extra_orders=(stray(OrderState.ACKNOWLEDGED),), positions=flat), False, "unknown_venue_order"),
+                 ("cancelled, no fill, position differs", dict(extra_orders=(stray(OrderState.CANCELLED),), positions={INSTR_FT: Decimal("-0.010")}), False, "venue_position_differs")]
+        for label, kw, opens, problem in cases:
+            with tempfile.TemporaryDirectory() as directory:
+                plan_path = Path(directory) / "oms.sqlite"
+                parent_id, maker = self._first_session(plan_path)
+                oms, store, bybit, binance = self._restart(plan_path, gate=False)
+                by_acct, bn_acct = self._account(maker, OrderState.ACKNOWLEDGED, "0", **kw)
+                report = oms.reconcile_account_after_restart({"BYBIT": by_acct, "BINANCE": bn_acct}, 600 * MS, books=_ft_books())
+                self.assertEqual(report["gate_open"], opens, (label, report))
+                if problem:
+                    self.assertTrue(any(problem in p for p in report["problems"].get("BYBIT", [])), (label, report))
+                else:
+                    self.assertEqual((report["problems"], report["unknown_closed_unfilled_reported"]), ({}, {"BYBIT": 1}), label)
+                store.close()
 
     def test_an_unknown_order_a_position_that_differs_or_a_failed_fetch_each_keep_new_risk_held(self):
         from crypto_stat_arb.models import OrderState

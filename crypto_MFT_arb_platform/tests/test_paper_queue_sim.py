@@ -275,16 +275,19 @@ class RestartReconciliationAtStart(unittest.TestCase):
             finally:
                 self.close(paper)
 
-    def test_today_s_rule_a_closed_order_no_plan_knows_keeps_new_risk_held(self):
-        """Owner decision pending (reported): with an empty store, a CANCELLED order the platform did not place (a drill's, say) within the 24 h lookback holds new risk. Kept as written."""
+    def test_owner_rule_a_closed_unfilled_order_no_plan_knows_is_reported_only(self):
+        """Owner 23 Nov: an order no plan knows that the venue shows CANCELLED with no fill (its own filled quantity) cannot have moved the position: it is reported, and the gate opens when the
+        position agrees. Was: it held new risk for 24 h."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             cmd = TestnetCommand()
             paper = self.build(tmp, "s1", self.snapshot_fakes(cmd, cmd.config(tmp), foreign=(("BINANCE", "drill-order-1"),)))
             try:
                 report = paper._reconcile_after_restart(paper.clock_ns())
-                self.assertFalse(report["gate_open"])
-                self.assertEqual(paper.restart_summary()["problem_counts"], {"unknown_venue_order": 1})
+                self.assertTrue(report["gate_open"], report)
+                self.assertEqual(report["unknown_closed_unfilled_reported"], {"BINANCE": 1})
+                self.assertEqual((paper.restart_summary()["problem_counts"], paper.restart_summary()["unknown_closed_unfilled_reported"]), ({}, 1))
+                self.assertEqual([e["count"] for e in paper.session.oms.ledger.events if e["event_type"] == "RESTART_UNKNOWN_ORDER_REPORTED"], [1])
             finally:
                 self.close(paper)
 
