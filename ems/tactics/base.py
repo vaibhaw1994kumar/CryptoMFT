@@ -64,6 +64,56 @@ GAP_STATUSES = ("GAP", "NO_GAP_WITHIN_CAPTURE", "FEED_FAULT", "NOT_EVALUABLE")
 MARKET_BANDED_REASONS = ("BREAKER_FLATTEN", "TIME_TO_LIMIT_FLATTEN")
 
 
+# ── B5 policy table (Phase 3, owner 23 Nov batch; design W8_W9_W12 "Policy table (W13-B7)"). OBSERVE-ONLY: it documents the arb session's existing answer to each market state; nothing reads it at
+# run time and it changes no decision. One row per state: (action, reason_code, component, status). Actions are the existing ones only: maintain (keep the quote), amend (re-price it: S0 decide_reprice,
+# AMEND or CANCEL_REPLACE), cancel (withdraw resting quotes), reduce (flatten / unwind), pause (no new quotes or new risk; hedges, unwinds and cancels are never held). reason_code is the string the
+# component itself writes (a trailing * = a prefix the component completes). component = "<file under crypto_stat_arb>:<function>". status: BUILT (the component acts in the candidate v1_18),
+# BUILT_OFF (the component exists, its switch is off in v1_18), NO_CONSUMER (the state is observed or named but nothing acts on it). It is NOT choose_tactic for arb hedges (refused for maker_taker).
+POLICY_ACTIONS = ("maintain", "amend", "cancel", "reduce", "pause")
+POLICY_STATUSES = ("BUILT", "BUILT_OFF", "NO_CONSUMER")
+POLICY_TABLE: dict[str, tuple[str, str, str, str]] = {
+    # resting quote: validity (arb.quote_withdraw, ON in v1_18), then the S0 repricing rule (execution.primary.reprice, ON)
+    "QUOTE_EDGE_HOLDS":               ("maintain", "ok", "strategies/arb_strategy.py:quote_validity", "BUILT"),
+    "QUOTE_EDGE_GONE":                ("cancel", "edge_below_threshold", "strategies/arb_strategy.py:quote_validity", "BUILT"),
+    "QUOTE_HEDGE_TOUCH_STALE":        ("maintain", "stale_hedge_touch", "strategies/arb_strategy.py:quote_validity", "BUILT"),       # unmeasurable edge keeps the quote (C4 off)
+    "QUOTE_HEDGE_DEPTH_SHORT":        ("maintain", "hedge_depth_unknown", "strategies/arb_strategy.py:quote_validity", "BUILT"),     # likewise
+    "QUOTE_FAILS_ENTRY_CHECK":        ("cancel", "stale_rule:*", "strategies/arb_strategy.py:quote_validity", "BUILT_OFF"),         # C4 arb.stale_quote_rule entry_checks
+    "QUOTE_TARGET_INSIDE_BAND":       ("maintain", "inside_band", "ems/tactics/passive.py:decide_reprice", "BUILT"),
+    "QUOTE_TARGET_MOVED_ADVERSE":     ("amend", "adverse_move", "ems/tactics/passive.py:decide_reprice", "BUILT"),
+    "QUOTE_AT_MAX_AGE":               ("amend", "max_age", "ems/tactics/passive.py:decide_reprice", "BUILT"),                       # CANCEL_REPLACE at the current target
+    "QUOTE_NO_TARGET":                ("cancel", "no_edge_at_current_hedge_price", "ems/tactics/passive.py:decide_reprice", "BUILT"),
+    "FUNDING_WINDOW":                 ("cancel", "funding_window", "strategies/arb_strategy.py:quotes_to_withdraw", "BUILT"),
+    # entry: the strategy's own book and coherence checks (the entry never sends; the reject is counted)
+    "BOOK_NOT_READY":                 ("pause", "not_ready", "strategies/arb_strategy.py:_book_problem", "BUILT"),
+    "BOOK_STALE":                     ("pause", "stale", "strategies/arb_strategy.py:_book_problem", "BUILT"),
+    "BOOK_CROSSED":                   ("pause", "crossed", "strategies/arb_strategy.py:_book_problem", "BUILT"),
+    "BOOK_WIDE_SPREAD":               ("pause", "wide_spread", "strategies/arb_strategy.py:_book_problem", "BUILT"),
+    "BOOK_TOXIC":                     ("pause", "toxic", "strategies/arb_strategy.py:_book_problem", "BUILT_OFF"),                  # arb.block_on_toxic false since v1_7
+    "CROSS_VENUE_SKEW":               ("pause", "cross_venue_skew", "strategies/arb_strategy.py:_cross_venue_skew_exceeded", "BUILT"),
+    # feed health (W1; v1_18 block_new_quotes_on and withdraw_quotes_on DEGRADED)
+    "FEED_TURNS_DEGRADED":            ("cancel", "feed_health:*", "session.py:_feed_health_changed", "BUILT"),
+    "FEED_DEGRADED":                  ("pause", "signals_blocked_by_feed_health", "session.py:_feed_health_blocks", "BUILT"),
+    # session limits (oms.session_limits, Order 3) and the breaker
+    "CLOCK_UNCERTAIN":                ("pause", "clock_*", "session.py:_new_quote_stop", "BUILT"),
+    "MARGIN_WARNING":                 ("pause", "margin_warning", "session.py:_new_quote_stop", "BUILT"),
+    "DAILY_LOSS_STOP":                ("cancel", "daily_loss_stop", "session.py:_limits_step", "BUILT"),                            # latched kill: quotes cancelled, hedges finish
+    "MISSING_MARKS":                  ("cancel", "missing_marks", "session.py:_limits_step", "BUILT"),
+    "BREAKER_PAUSED":                 ("pause", "signals_blocked_by_breaker", "session.py:on_event", "BUILT"),                     # PAUSED or TRIPPED: no new risk
+    "BREAKER_TRIPPED":                ("reduce", "TRIPPED", "circuit_breaker.py:state", "BUILT"),
+    # OMS new-risk holds (every new-risk entry goes through OMS._new_risk_hold)
+    "RESIDUAL_BREACH":                ("pause", "residual_breach_hold", "oms.py:_new_risk_hold", "BUILT"),
+    "HEDGE_OUTCOME_UNKNOWN":          ("pause", "hedge_unknown_block", "oms.py:_new_risk_hold", "BUILT"),
+    "UNWIND_EXHAUSTED":               ("pause", "unwind_exhausted_alarm", "oms.py:_new_risk_hold", "BUILT"),
+    "RESTART_UNRECONCILED":           ("pause", "restart_reconciliation_pending", "oms.py:_new_risk_hold", "BUILT"),               # venue_testnet sessions (fix a)
+    "DUST_AT_BOUND":                  ("pause", "DUST_BOUND_REACHED", "oms.py:_dust_aggregate_check", "BUILT"),
+    # observed or named, no consumer
+    "BOOK_THINNING":                  ("maintain", "NO_CONSUMER:W3_book_risk_not_built", "", "NO_CONSUMER"),
+    "VENUE_DISLOCATION":              ("maintain", "NO_CONSUMER:W6_notify_only", "cross_venue.py:DislocationMonitor", "NO_CONSUMER"),
+    "TOXIC_FLOW":                     ("maintain", "NO_CONSUMER:vpin_absent", "", "NO_CONSUMER"),
+}
+POLICY_STATES = tuple(POLICY_TABLE)
+
+
 @dataclass(frozen=True)
 class MarketState:
     """What the choice reads. All of it is known at decision time; nothing here is a forecast.

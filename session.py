@@ -1184,7 +1184,7 @@ class TradingSession:
             if quotes is None:
                 continue
             for q in quotes(self.books, now_ns):
-                if self.oms.withdraw_quote(q["order_id"], now_ns, q["reason"], q["net_bps"]):
+                if self.oms.withdraw_quote(q["order_id"], now_ns, q["reason"], q["net_bps"], **({"detail": {"book_ages_ms": q["book_ages_ms"]}} if "book_ages_ms" in q else {})):   # C4: ages only on a stale-rule record
                     self.quotes_withdrawn += 1
                     note = getattr(strategy, "note_quote_withdrawn", None)
                     if note is not None and q.get("side") is not None:

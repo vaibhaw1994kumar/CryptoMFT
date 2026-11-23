@@ -3025,9 +3025,10 @@ class OMS:
             event_ts_ns=ts_ns, observed_ts_ns=ts_ns,
         ))
 
-    def withdraw_quote(self, order_id: str, now_ns: int, reason: str, net_bps: float | None = None) -> bool:
+    def withdraw_quote(self, order_id: str, now_ns: int, reason: str, net_bps: float | None = None, detail: dict | None = None) -> bool:
         """Quote validity (owner 12 Nov): cancel one resting maker quote whose edge no longer clears the threshold, through the same cancel path as the order lifetime (the cancel tier of the rate limiter).
-        Returns False when the order is not a live order with no cancel in flight. A fill that lands before the venue honours the cancel is booked by the normal fill path, once, and hedged."""
+        Returns False when the order is not a live order with no cancel in flight. A fill that lands before the venue honours the cancel is booked by the normal fill path, once, and hedged.
+        `detail` (C4, owner 23 Nov batch): extra fields for the QUOTE_WITHDRAWN record (the stale-quote rule's two book ages); absent, the record is exactly the old one."""
         for plan in self.plans.values():
             order = next((x for x in plan.children if x.order_id == order_id), None)
             if order is None:
@@ -3042,9 +3043,9 @@ class OMS:
                 self.realism_counters["decisions_held_amend_query_owed"] = self.realism_counters.get("decisions_held_amend_query_owed", 0) + 1
                 return False
             if order.state == OrderState.AMEND_PENDING or self._lineage_of.get(order_id):
-                self.ledger.record("QUOTE_WITHDRAWN", now_ns, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, reason=reason, net_edge_bps=net_bps)
+                self.ledger.record("QUOTE_WITHDRAWN", now_ns, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, reason=reason, net_edge_bps=net_bps, **(detail or {}))
                 return self.urgent_cancel(order_id, now_ns, reason)
-            self.ledger.record("QUOTE_WITHDRAWN", now_ns, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, reason=reason, net_edge_bps=net_bps)
+            self.ledger.record("QUOTE_WITHDRAWN", now_ns, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, reason=reason, net_edge_bps=net_bps, **(detail or {}))
             self.note_cancel_requested(order_id, now_ns)
             self._cancel_working_orders(plan, [order], now_ns)
             return True

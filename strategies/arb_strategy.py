@@ -181,6 +181,13 @@ class ArbConfig:
     # max_cross_venue_skew_s, the hedge touch older than max_touch_age_s, the hedge book unable to fill the remaining quantity, or no hedge price. Same thresholds as the entry (each ASSUMED where the entry's is);
     # no hysteresis on these checks. Needs quote_withdraw. Changes cancels: OFF in every profile until the owner decides on an ON-against-OFF table.
     stale_quote_rule: str = "off"
+    # Phase 3 C3 (owner 23 Nov batch): entry refusal on hedge depth. "off" (default, every profile). "refuse_short": an entry whose hedge quantity does not fit inside the hedge cap on the hedge book
+    # at the decision (depth within touch -/+ entry_hedge_depth_cap_bps below the quantity, while the book shows a level beyond that price) is refused (reject hedge_depth_short_at_cap); when the
+    # visible book ends inside the cap and holds less than the quantity, the depth is UNKNOWN (a captured or best-bid/ask-only book): counted (hedge_depth_unknown_at_cap_admitted) and admitted.
+    # "refuse_short_and_unknown": the unknown case is refused too (reject hedge_depth_unknown_at_cap). The size-aware cap never goes past the touch by more than execution.hedge.max_slip_bps, so the
+    # check uses that bound (apply_profile copies it into entry_hedge_depth_cap_bps). No synthetic depth: the recorded book only. Changes entries: OFF in every profile.
+    entry_hedge_depth_check: str = "off"
+    entry_hedge_depth_cap_bps: float = 0.0
     # W7 7.D (owner 17 Nov, profile block `cost_records.estimate_at_decision`): False (every profile up to v1_13) | True: each maker-taker signal carries `estimate`, the pre-trade cost and edge terms
     # the gate used, taken from the same variables (never recomputed). It changes no decision; only the signal row and the primary intent record gain the key.
     estimate_at_decision: bool = False
@@ -416,6 +423,10 @@ class CrossVenueArbStrategy:
             raise ValueError(f"ArbConfig.close_withdraw must be 'all' or 'edge_closes_only', got {self.config.close_withdraw!r}")
         if self.config.close_withdraw != "all" and not (self.config.close_pairs == "reduce_only_quote" and self.config.close_reservation):
             raise ValueError("ArbConfig.close_withdraw edge_closes_only needs close_pairs reduce_only_quote and close_reservation (a closing quote's trigger is recorded only with the reservation)")
+        if self.config.entry_hedge_depth_check not in ("off", "refuse_short", "refuse_short_and_unknown"):
+            raise ValueError(f"ArbConfig.entry_hedge_depth_check must be 'off', 'refuse_short' or 'refuse_short_and_unknown', got {self.config.entry_hedge_depth_check!r}")
+        if self.config.entry_hedge_depth_check != "off" and not self.config.entry_hedge_depth_cap_bps > 0:
+            raise ValueError("ArbConfig.entry_hedge_depth_check needs entry_hedge_depth_cap_bps > 0 (the hedge cap's bound past the touch; from execution.hedge.max_slip_bps)")
         if self.config.stale_quote_rule not in ("off", "entry_checks"):
             raise ValueError(f"ArbConfig.stale_quote_rule must be 'off' or 'entry_checks', got {self.config.stale_quote_rule!r}")
         if self.config.stale_quote_rule != "off" and not self.config.quote_withdraw:
@@ -775,6 +786,36 @@ class CrossVenueArbStrategy:
         slack = touch * cfg.max_walk_bps / 10_000.0
         limit = touch + slack if side == "ask" else touch - slack
         return book.depth_within(side, limit) * cfg.depth_utilisation
+
+    def _hedge_depth_at_cap(self, book: OrderBook, side: str, qty: float) -> str | None:
+        """C3 (owner 23 Nov batch): None when the hedge for `qty` fits inside the cap bound on the hedge book (`side` "bid": the hedge sells into the bids; "ask": it buys from the asks), else
+        "short" (the book shows a level past the cap price and the depth inside the cap is below `qty`) or "unknown" (the visible book ends inside the cap with less than `qty`: a captured or
+        best-bid/ask-only book cannot say). Counts nothing."""
+        is_bid = side == "bid"
+        touch = book.best_bid if is_bid else book.best_ask
+        if touch <= 0:
+            return "unknown"
+        cap = touch * (1.0 - self.config.entry_hedge_depth_cap_bps / 10_000.0) if is_bid else touch * (1.0 + self.config.entry_hedge_depth_cap_bps / 10_000.0)
+        if book.depth_within(side, cap) + 1e-12 >= qty:
+            return None
+        prices = book._sorted_bids() if is_bid else book._sorted_asks()
+        deepest = prices[-1] if prices else touch
+        return "short" if (deepest < cap if is_bid else deepest > cap) else "unknown"
+
+    def _entry_hedge_depth_refused(self, book: OrderBook, side: str, qty: float) -> bool:
+        """C3: True (counted as a reject) when the entry must be refused; off: always False and nothing is counted."""
+        cfg = self.config
+        if cfg.entry_hedge_depth_check == "off":
+            return False
+        verdict = self._hedge_depth_at_cap(book, side, qty)
+        if verdict is None:
+            return False
+        if verdict == "short" or cfg.entry_hedge_depth_check == "refuse_short_and_unknown":
+            key = f"hedge_depth_{verdict}_at_cap"
+            self.rejects[key] = self.rejects.get(key, 0) + 1
+            return True
+        self.rejects["hedge_depth_unknown_at_cap_admitted"] = self.rejects.get("hedge_depth_unknown_at_cap_admitted", 0) + 1     # counted beside the rejects; the entry goes on
+        return False
 
     def _inventory_room(
         self, buy_venue: str, sell_venue: str, inv: InventoryBook, pending: "PendingExposure | None" = None,
@@ -1158,6 +1199,8 @@ class CrossVenueArbStrategy:
         if qty * max_bid < cfg.min_clip_notional:
             self.rejects["participation" if part_cut else "clip_too_small"] = self.rejects.get("participation" if part_cut else "clip_too_small", 0) + 1
             return None
+        if self._entry_hedge_depth_refused(taker_book, "bid", qty):                   # C3: off in every profile
+            return None
         if self._dnq_skip("bid", max_bid, maker_venue, books, states, maker_fees.maker_bps, taker_fees.taker_bps, now):
             return None
 
@@ -1321,6 +1364,8 @@ class CrossVenueArbStrategy:
         qty, part_cut = self._participation_qty(states[maker_venue], min_ask, qty, now, maker_venue, "ask")
         if qty * min_ask < cfg.min_clip_notional:
             self.rejects["participation" if part_cut else "clip_too_small"] = self.rejects.get("participation" if part_cut else "clip_too_small", 0) + 1
+            return None
+        if self._entry_hedge_depth_refused(taker_book, "ask", qty):                   # C3: off in every profile (a passive sell is hedged by buying the hedge venue's asks)
             return None
         if self._dnq_skip("ask", min_ask, maker_venue, books, states, maker_fees.maker_bps, taker_fees.taker_bps, now):
             return None
@@ -1627,8 +1672,21 @@ class ArbSessionStrategy:
                 valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s,
                                                                 **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}))
                 if not valid:
-                    out.append({"order_id": child.order_id, "net_bps": net, "reason": why, "venue_feed": self._feed_name[child.venue], "side": child.side.value.lower()})
+                    q = {"order_id": child.order_id, "net_bps": net, "reason": why, "venue_feed": self._feed_name[child.venue], "side": child.side.value.lower()}
+                    if why.startswith("stale_rule:"):                          # C4 remainder (owner 23 Nov batch): the two book ages on a stale-rule withdrawal record; no other reason carries them
+                        q["book_ages_ms"] = self._stale_rule_book_ages_ms(self._feed_name[child.venue], floats, now_s)
+                    out.append(q)
         return out
+
+    @staticmethod
+    def _stale_rule_book_ages_ms(maker_feed: str, books: dict, now_s: float) -> dict:
+        """C4 remainder: the age of the maker book and of the hedge book (seconds since each book's last update, in ms, 3 decimals) when the stale-quote rule withdrew a quote. None for a book that
+        has never updated (OrderBook.age_s is infinite). Observe-only: read from the same view books quote_validity was given."""
+        hedge_feed = next(v for v in books if v != maker_feed)
+        def age(feed: str) -> float | None:
+            a = books[feed].age_s(now_s)
+            return None if math.isinf(a) else round(a * 1000.0, 3)
+        return {"maker": age(maker_feed), "hedge": age(hedge_feed)}
 
     def _withdraw_exempt(self, plan, child) -> bool:
         """Item 6 c (owner 21 Nov): with close_withdraw edge_closes_only, a resting closing quote sent by a non-edge trigger is not withdrawn (counted). "all" (the default): never exempt, today's rule."""
