@@ -87,7 +87,7 @@ def public_book(venue: str, instrument_id: str, seq: int) -> MarketEvent:
                                   "sequence": seq, "bids": [{"price": p, "quantity": q} for p, q in bids], "asks": [{"price": p, "quantity": q} for p, q in asks]})
 
 
-def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain"):
+def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain", plan_store_path: Path | None = None):
     from new_backtest.profiles import apply_profile, load_profile
     from new_backtest.session_replay import SessionReplay, dated_ticks
     from crypto_stat_arb.config import config_from_raw
@@ -111,8 +111,16 @@ def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: st
                         secret_reference=venue, secret=b"keychain-reference", actor="testnet-amend-drill")
     adapters = build_testnet_adapters(broker, {v: f"drill-{v.lower()}" for v in KEYS}, {v: {app.instrument_id: "SOLUSDT"} for v in KEYS},
                                       markets={v: "linear" for v in KEYS}, margin_modes={"BYBIT": "CROSS"}, verify_accounts=True)
+    store = {}
+    execution_config = ExecutionConfig(pairing="none", quote={"inventory_cap_base": "1"})
+    if plan_store_path is not None:                          # T2 (owner 23 Nov): the live session's own plan store (paper_live keeps it at <output root>/plan_store.sqlite) and the profile's own
+        from crypto_stat_arb.plan_store import ParentPlanStore   # execution block (pairing maker_taker: an arb package, as the candidate trades)
+        from new_backtest.session_replay import live_paper_setup
+        rules = live_paper_setup(profile_name)["session_kwargs"]          # the live testnet command's own session rules: FILL_TRIGGERED dispatch (the hedge only after a maker fill), the hedge
+        store = {"plan_store": ParentPlanStore(plan_store_path), **{k: rules[k] for k in ("dispatch_policy", "hedge_policy", "maker_venues")}}   # policy, the maker venues (owner 23 Nov: a first
+        execution_config = rules["execution_config"]                                  # T2 run without them dispatched the package simultaneously on testnet; see T2 results)
     session = TradingSession(app, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters, strategies=[], intent_journal=True, layer_risk_mode="count",
-                             execution_config=ExecutionConfig(pairing="none", quote={"inventory_cap_base": "1"}))
+                             execution_config=execution_config, **store)
     session.oms.amend_enabled = True             # the OMS's own switch, for this drill only; no profile's real-order amend guard is changed
     return app, session, adapters
 
@@ -400,19 +408,127 @@ class Drill:
         return out
 
 
+T2_STATE = "t2_child_state.json"                           # local working file of the T2 child (holds the plan's ids; never copied into a report)
+
+
+def t2_place(store_dir: Path, profile_name: str, keys: str) -> None:
+    """T2 child (owner 23 Nov): the killed session. One ARB package (the maker bid rests on Bybit, 20 ticks below the bid, the venue minimum; the hedge would sell on Binance), its plan saved in the
+    plan store, the venue asked that it rests, then the process KILLS ITSELF with SIGKILL: no handler, no cleanup, the quote stays at the venue."""
+    import os
+    import signal
+    from crypto_stat_arb.models import Opportunity
+    app, session, adapters = build(store_dir / "child_tmp", profile_name, keys, plan_store_path=store_dir / "plan_store.sqlite")
+    from crypto_stat_arb.oms import DispatchPolicy
+    if session.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:      # never a package whose hedge goes out before the maker fills
+        raise SystemExit(f"T2 refuses: the OMS dispatch policy is {session.oms.dispatch_policy}, not FILL_TRIGGERED")
+    drill = Drill(app, session, adapters)
+    for venue in ("BYBIT", "BINANCE"):
+        drill.refresh(venue)
+    books, inst, now = session.books, app.instrument_id, drill.now()
+    bid = Decimal(str(books[("BYBIT", inst)].best_bid)) - 20 * TICK
+    hedge = Decimal(str(books[("BINANCE", inst)].best_bid))
+    fingerprint = session.oms.eligibility_policy.evaluate(books, now).fingerprint if session.oms.eligibility_policy is not None else ""
+    opportunity = Opportunity(opportunity_id=f"t2-{int(time.time())}", strategy_id="t2_drill", instrument_id=inst, observed_ts_ns=now, buy_venue="BYBIT", sell_venue="BINANCE",
+                              eligibility_fingerprint=fingerprint, buy_price=bid, sell_price=hedge, quantity=SIZE["BYBIT"], gross_edge_bps=Decimal("10"), estimated_net_edge_bps=Decimal("2"),
+                              source_event_ids=tuple(books[(v, inst)].last_event_id for v in ("BYBIT", "BINANCE")))
+    plan = session.oms.execute(opportunity, books, maker_venue="BYBIT")
+    maker = plan.children[0]
+    drill.drill_orders["BYBIT"].append(maker.order_id)
+    drill.settle(1.5)
+    state = {"parent_id": plan.parent_id, "maker_order_id": maker.order_id, "maker_state": maker.state.value, "plan_state": plan.state.value,
+             "venue_open": drill.snapshot("BYBIT")["open_drill_orders"], "reject_reason": str(maker.reject_reason or "")[:160]}
+    (store_dir / T2_STATE).write_text(json.dumps(state))
+    sys.stdout.flush()
+    os.kill(os.getpid(), signal.SIGKILL)                     # the crash: nothing after this runs
+
+
+def step_t2(out_dir: Path, profile_name: str, keys: str) -> dict:
+    """Owner 23 Nov, A3 T2 at the OMS level (the strategy does not quote on the thin testnet books, and a real-order session needs a clock source this Mac lacks): a child process places a quote and
+    is SIGKILLed; a fresh process rebuilds the session from the same plan store, holds new risk, and runs OMS.reconcile_account_after_restart against the REAL testnet accounts (the call the live
+    session makes once its books are valid). Case 1 "adopt": the quote still rests: it must be adopted with no second order, then withdrawn. Case 2 "ended_while_down": the quote is cancelled at the
+    venue before the restart (the order ended while the session was down: on Bybit only /v5/order/realtime openOnly=1 shows it): the plan must be settled and the gate open, nothing resent.
+    Counts only in the report; the child's ids stay in a temporary folder."""
+    import os
+    out: dict = {}
+    for case in ("adopt", "ended_while_down"):
+        with tempfile.TemporaryDirectory() as tmp:
+            store_dir = Path(tmp)
+            child = subprocess.run([sys.executable, __file__, str(out_dir), "--t2-child", str(store_dir), "--profile", profile_name, "--keys", keys], capture_output=True, text=True, timeout=180)
+            row: dict = {"child_returncode": child.returncode, "child_killed_by_sigkill": child.returncode == -9}
+            if not (store_dir / T2_STATE).exists():
+                row.update(result="ERROR", error=f"the child left no state (rc {child.returncode}): {child.stderr[-300:]}")
+                out[case] = row
+                continue
+            st = json.loads((store_dir / T2_STATE).read_text())
+            row.update(child_maker_state=st["maker_state"], child_venue_open=st["venue_open"], **({"child_reject": st["reject_reason"]} if st["reject_reason"] else {}))
+            app, session, adapters = build(store_dir / "restart_tmp", profile_name, keys, plan_store_path=store_dir / "plan_store.sqlite")
+            drill = Drill(app, session, adapters)
+            drill.drill_orders["BYBIT"].append(st["maker_order_id"])
+            oms = session.oms
+            try:
+                if case == "ended_while_down":                   # the order ends while the session is down: cancelled at the venue directly, not through the restarted OMS
+                    adapters["BYBIT"].transport({"action": "CANCEL", "instrument_id": app.instrument_id, "order_id": st["maker_order_id"]})
+                    time.sleep(2.0)
+                    row["venue_open_after_cancel_while_down"] = drill.snapshot("BYBIT")["open_drill_orders"]
+                row["plan_reloaded"] = st["parent_id"] in oms.plans
+                row["plan_unreconciled_at_start"] = st["parent_id"] in oms._restart_unreconciled
+                oms.hold_new_risk_until_restart_reconciled()        # as paper_live: closed before anything else
+                for venue in ("BYBIT", "BINANCE"):
+                    drill.refresh(venue)
+                submits_before = sum(1 for e in session.ledger.events if e["event_type"] == "ORDER_LIFECYCLE" and e.get("lifecycle_event") == "SUBMIT")
+                report = oms.reconcile_account_after_restart(adapters, drill.now(), books=session.books)
+                plan = oms.plans.get(st["parent_id"])
+                child_order = next((c for c in plan.children if c.order_id == st["maker_order_id"]), None) if plan else None
+                row.update(gate_open=report["gate_open"], problem_counts={k: len(v) for k, v in report["problems"].items()}, problem_kinds=sorted({p.split(":", 1)[0] for v in report["problems"].values() for p in v}),
+                           unknown_closed_unfilled_reported=report.get("unknown_closed_unfilled_reported"), plan_adopted_or_settled=st["parent_id"] not in oms._restart_unreconciled,
+                           order_state_after=child_order.state.value if child_order else None, plan_state_after=plan.state.value if plan else None,
+                           orders_sent_by_restart=sum(1 for e in session.ledger.events if e["event_type"] == "ORDER_LIFECYCLE" and e.get("lifecycle_event") == "SUBMIT") - submits_before,
+                           venue_open_after_reconcile=drill.snapshot("BYBIT")["open_drill_orders"])
+                if case == "adopt" and child_order is not None:
+                    row["withdraw_returned"] = oms.withdraw_quote(child_order.order_id, drill.now(), "t2_withdraw_after_adopt", None)
+                    drill.settle(2.0)
+                    row["order_state_after_withdraw"] = child_order.state.value
+                    row["venue_open_after_withdraw"] = drill.snapshot("BYBIT")["open_drill_orders"]
+                row["positions_end"] = {v: drill.snapshot(v)["position"] for v in ("BYBIT", "BINANCE")}
+                ok = (row["child_killed_by_sigkill"] and st["venue_open"] == 1 and row["plan_reloaded"] and row["plan_unreconciled_at_start"] and row["gate_open"]
+                      and row["plan_adopted_or_settled"] and row["orders_sent_by_restart"] == 0 and all(p == "0" for p in row["positions_end"].values()))
+                if case == "adopt":
+                    ok = ok and row["order_state_after"] == "ACKNOWLEDGED" and row["venue_open_after_reconcile"] == 1 and row.get("withdraw_returned") and row["venue_open_after_withdraw"] == 0
+                else:
+                    ok = ok and row["venue_open_after_cancel_while_down"] == 0 and row["order_state_after"] == "CANCELLED" and row["venue_open_after_reconcile"] == 0
+                row["result"] = "PASS" if ok else "FAIL"
+            except Exception as exc:                                 # reported, never hidden
+                row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:200]}")
+            finally:
+                if drill.snapshot("BYBIT")["open_drill_orders"]:        # never leave the drill's quote resting
+                    adapters["BYBIT"].transport({"action": "CANCEL", "instrument_id": app.instrument_id, "order_id": st["maker_order_id"]})
+                    row["cleanup_cancel_sent"] = True
+        out[case] = row
+    return out
+
+
 def main() -> int:
     out_dir = Path(sys.argv[1])
+    if "--t2-child" in sys.argv:                                  # the T2 child process (killed by itself)
+        t2_place(Path(sys.argv[sys.argv.index("--t2-child") + 1]), sys.argv[sys.argv.index("--profile") + 1], sys.argv[sys.argv.index("--keys") + 1])
+        return 1
     wait_s = float(sys.argv[sys.argv.index("--fill-wait-s") + 1]) if "--fill-wait-s" in sys.argv else 60.0
     out_dir.mkdir(parents=True, exist_ok=True)
     profile_name = sys.argv[sys.argv.index("--profile") + 1] if "--profile" in sys.argv else "perp_perp_maker_taker_v1_15"
     keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
     chosen = set((sys.argv[sys.argv.index("--steps") + 1] if "--steps" in sys.argv else "A,B,B2,C,D,F07").split(","))
     race_n = int(sys.argv[sys.argv.index("--race-n") + 1]) if "--race-n" in sys.argv else 5
-    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R"}
+    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R", "T2"}
     venues_run = tuple((sys.argv[sys.argv.index("--venues") + 1] if "--venues" in sys.argv else "BYBIT,BINANCE").split(","))
     unknown |= set(venues_run) - {"BYBIT", "BINANCE"}
     if keys not in ("keychain", "env") or unknown:
-        raise SystemExit(f"--keys keychain|env and --steps from A,B,B2,C,D,F07,T1,R (unknown: {sorted(unknown)})")
+        raise SystemExit(f"--keys keychain|env and --steps from A,B,B2,C,D,F07,T1,R,T2 (unknown: {sorted(unknown)})")
+    if chosen == {"T2"}:                                          # T2 runs its own processes and sessions
+        report = {"label": "TESTNET T2 restart drill at the OMS level (owner 23 Nov); counts only, no order ids", "profile": profile_name,
+                  "key_source": "environment variables (testnet only)" if keys == "env" else "macOS Keychain", "T2": step_t2(out_dir, profile_name, keys)}
+        (out_dir / "testnet_t2_restart_drill.json").write_text(json.dumps(report, indent=1, default=str))
+        print(json.dumps({k: v.get("result") for k, v in report["T2"].items()}, indent=1))
+        return 0
     with tempfile.TemporaryDirectory() as tmp:
         app, session, adapters = build(Path(tmp), profile_name, keys)
         drill = Drill(app, session, adapters)

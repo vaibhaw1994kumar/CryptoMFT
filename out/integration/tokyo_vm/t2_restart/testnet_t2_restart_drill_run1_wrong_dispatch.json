@@ -1,0 +1,56 @@
+{
+ "label": "TESTNET T2 restart drill at the OMS level (owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "macOS Keychain",
+ "T2": {
+  "adopt": {
+   "child_returncode": -9,
+   "child_killed_by_sigkill": true,
+   "child_maker_state": "CREATED",
+   "child_venue_open": 0,
+   "plan_reloaded": true,
+   "plan_unreconciled_at_start": false,
+   "gate_open": true,
+   "problem_counts": {},
+   "problem_kinds": [],
+   "unknown_closed_unfilled_reported": {},
+   "plan_adopted_or_settled": true,
+   "order_state_after": "CREATED",
+   "plan_state_after": "CLOSED",
+   "orders_sent_by_restart": 0,
+   "venue_open_after_reconcile": 0,
+   "withdraw_returned": false,
+   "order_state_after_withdraw": "CREATED",
+   "venue_open_after_withdraw": 0,
+   "positions_end": {
+    "BYBIT": "0",
+    "BINANCE": "0"
+   },
+   "result": "FAIL"
+  },
+  "ended_while_down": {
+   "child_returncode": -9,
+   "child_killed_by_sigkill": true,
+   "child_maker_state": "REJECTED",
+   "child_venue_open": 0,
+   "child_reject": "expired without fill",
+   "venue_open_after_cancel_while_down": 0,
+   "plan_reloaded": true,
+   "plan_unreconciled_at_start": false,
+   "gate_open": true,
+   "problem_counts": {},
+   "problem_kinds": [],
+   "unknown_closed_unfilled_reported": {},
+   "plan_adopted_or_settled": true,
+   "order_state_after": "REJECTED",
+   "plan_state_after": "CLOSED",
+   "orders_sent_by_restart": 0,
+   "venue_open_after_reconcile": 0,
+   "positions_end": {
+    "BYBIT": "0",
+    "BINANCE": "0"
+   },
+   "result": "FAIL"
+  }
+ }
+}

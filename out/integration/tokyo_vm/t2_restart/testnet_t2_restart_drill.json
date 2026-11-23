@@ -1,0 +1,55 @@
+{
+ "label": "TESTNET T2 restart drill at the OMS level (owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "macOS Keychain",
+ "T2": {
+  "adopt": {
+   "child_returncode": -9,
+   "child_killed_by_sigkill": true,
+   "child_maker_state": "ACKNOWLEDGED",
+   "child_venue_open": 1,
+   "plan_reloaded": true,
+   "plan_unreconciled_at_start": true,
+   "gate_open": true,
+   "problem_counts": {},
+   "problem_kinds": [],
+   "unknown_closed_unfilled_reported": {},
+   "plan_adopted_or_settled": true,
+   "order_state_after": "ACKNOWLEDGED",
+   "plan_state_after": "ACKNOWLEDGED",
+   "orders_sent_by_restart": 0,
+   "venue_open_after_reconcile": 1,
+   "withdraw_returned": true,
+   "order_state_after_withdraw": "CANCELLED",
+   "venue_open_after_withdraw": 0,
+   "positions_end": {
+    "BYBIT": "0",
+    "BINANCE": "0"
+   },
+   "result": "PASS"
+  },
+  "ended_while_down": {
+   "child_returncode": -9,
+   "child_killed_by_sigkill": true,
+   "child_maker_state": "ACKNOWLEDGED",
+   "child_venue_open": 1,
+   "venue_open_after_cancel_while_down": 0,
+   "plan_reloaded": true,
+   "plan_unreconciled_at_start": true,
+   "gate_open": true,
+   "problem_counts": {},
+   "problem_kinds": [],
+   "unknown_closed_unfilled_reported": {},
+   "plan_adopted_or_settled": true,
+   "order_state_after": "CANCELLED",
+   "plan_state_after": "CLOSED",
+   "orders_sent_by_restart": 0,
+   "venue_open_after_reconcile": 0,
+   "positions_end": {
+    "BYBIT": "0",
+    "BINANCE": "0"
+   },
+   "result": "PASS"
+  }
+ }
+}

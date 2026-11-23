@@ -1,0 +1,22 @@
+{
+ "BYBIT": {
+  "orders_last_hour_by_state": {
+   "CANCELLED": 5
+  },
+  "open": 0,
+  "executions_last_hour": 0,
+  "exec_qty_by_side": {},
+  "position": "0"
+ },
+ "BINANCE": {
+  "orders_last_hour_by_state": {
+   "FILLED": 4
+  },
+  "open": 0,
+  "executions_last_hour": 4,
+  "exec_qty_by_side": {
+   "None": 0.4
+  },
+  "position": "0"
+ }
+}
