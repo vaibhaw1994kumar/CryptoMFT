@@ -521,6 +521,54 @@ class RecoveryAfterRestart(Base):
             self.assertEqual(recovered.residual_base, 0)
             store2.close()
 
+    def restart_later(self, hedge_at_venue: OrderState, hedge_filled: str, gap_s: int = 30):
+        """The A3 T3 case (owner 23 Nov, follow-up item 4): the process dies with the hedge sent and unanswered; it restarts LATER than the residual age (5 s) and the venue's account is applied."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        path = Path(d.name) / "plans.sqlite"
+        store = ParentPlanStore(path)
+        self.build(hedge=["silent"], store=store)
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        (chain,) = self.chains
+        hedge = self.hedge_children()[0]
+        parent_id = self.plan.parent_id
+        store.close()
+        store2 = ParentPlanStore(path)
+        self.addCleanup(store2.close)
+        self.binance2 = Venue("BINANCE", [])
+        ledger2 = Ledger()
+        oms2 = OMS(instrument_master(), risk(), ledger2, router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": Venue("BYBIT"), "BINANCE": self.binance2}),
+                   dispatch_policy=DispatchPolicy.FILL_TRIGGERED, plan_store=store2)
+        oms2._books.update(books())
+        t = (1 + gap_s) * S
+        oms2.reconcile_plan(parent_id, {
+            hedge.order_id: VenueOrderSnapshot(order_id=hedge.order_id, venue="BINANCE", instrument_id=INSTR, state=hedge_at_venue, filled_quantity=Decimal(hedge_filled),
+                                               average_price=Decimal("60000") if Decimal(hedge_filled) else Decimal("0"), observed_ts_ns=t),
+            self.maker.order_id: VenueOrderSnapshot(order_id=self.maker.order_id, venue="BYBIT", instrument_id=INSTR, state=OrderState.FILLED, filled_quantity=Decimal("0.01"),
+                                                    average_price=Decimal("60060"), observed_ts_ns=t)}, t)
+        return oms2, ledger2, oms2.hedge_chains[parent_id][chain.chain_id], oms2.plans[parent_id]
+
+    def test_a_hedge_that_filled_while_the_process_was_down_ends_labelled_as_a_hedge_after_a_late_restart(self):
+        oms2, ledger2, chain2, plan2 = self.restart_later(OrderState.FILLED, "0.01")
+        path = [(e["from_state"], e["to_state"]) for e in ledger2.events if e["event_type"] == "HEDGE_STATE"]
+        self.assertEqual(path, [("SUBMITTED", "HEDGED"), ("HEDGED", "RECONCILED")])     # until 23 Nov: SUBMITTED, ESCALATED ("residual age limit"), UNWINDING, RECONCILED ("unwound")
+        self.assertEqual((chain2.hedged_qty, chain2.unwound_qty), (0.01, 0.0))
+        self.assertFalse(any(e["event_type"] == "HEDGE_LATE_FILL" for e in ledger2.events))
+        self.assertEqual(oms2.realism_counters.get("hedge_residual_age_breaches", 0), 0)  # the hedge failure statistics see no breach
+        (rec,) = [r for r in oms2.hedge_records if r["chain_id"] == chain2.chain_id]
+        self.assertEqual((rec["state"], rec["hedged_qty"], rec["unwind_attempts"]), ("RECONCILED", 0.01, 0))
+        self.assertEqual((len(self.binance2.submits), plan2.residual_base), (0, 0))
+
+    def test_a_hedge_the_venue_did_not_fill_is_still_unwound_after_a_late_restart_labelled_by_the_venues_answer(self):
+        oms2, ledger2, chain2, plan2 = self.restart_later(OrderState.CANCELLED, "0")      # the IOC hedge ended at the venue with nothing filled
+        path = [(e["from_state"], e["to_state"]) for e in ledger2.events if e["event_type"] == "HEDGE_STATE"]
+        self.assertEqual(path[0], ("SUBMITTED", "REJECTED"))                            # the venue's answer (IOC found nothing) is read first, not the residual clock
+        self.assertIn(("REJECTED", "UNWINDING"), path)
+        self.assertEqual(chain2.hedged_qty, 0.0)
+        self.assertEqual(sum(1 for o in plan2.children if o.order_role == "HEDGE"), 1)        # no second hedge after the restart (what the venue got is the unwind)
+        self.assertTrue(any(o.order_role == "UNWIND" for o in plan2.children))
+        self.assertTrue(any(o.order_role == "UNWIND" for o in plan2.children))          # the exposure is closed through the unwind path, never by a second hedge
+
 
 
 def book_at(venue, bid, ask, ts_ns):
@@ -693,3 +741,60 @@ class SessionPassesTheMakerVenue(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PositionVenue(Venue):
+    """A fake venue that keeps its own position and, like Binance (-2022, seen in the A3 T8 testnet drill, 23 Nov 2026), REJECTS a reduce-only order that would not reduce it."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.position = Decimal("0")
+        self.rejected_reduce_only = 0
+
+    def handle(self, req, book):
+        if req.action != OrderAction.CANCEL and req.reduce_only:
+            sign = Decimal("1") if req.side.value == "BUY" else Decimal("-1")
+            if not ((sign < 0 and 0 < req.quantity <= self.position) or (sign > 0 and 0 < req.quantity <= -self.position)):
+                self.submits.append(req)
+                self.rejected_reduce_only += 1
+                return (cb(req, ExecutionEventType.REJECTED, reason="binance -2022: ReduceOnly Order is rejected."),)
+        out = super().handle(req, book)
+        for c in out:
+            if c.event_type == ExecutionEventType.FILLED:
+                self.position += c.last_fill_quantity if req.side.value == "BUY" else -c.last_fill_quantity
+        return out
+
+
+class T8UnwindAfterRejectedHedge(Base):
+    """Owner 23 Nov, follow-up item 3: the T8 case on fake venues. The maker fills, the venue rejects the hedge (-4024, not retryable), the unwind goes to the venues in their priority
+    (the hedge venue first). The rule "reduce-only only where the order reduces that venue's position" is F05 (b), `oms.py` _execute_residual_unwind, applied when arb.close_reservation
+    is on (the arb strategy shim sets it from the profile; v1_18: true). With it, no order is rejected before the one that closes the exposure. With it off (every reference profile)
+    the unwind is always reduce-only: the first one, on a venue with no position, is refused (-2022) and the maker-venue one closes; that path is pinned here as it is."""
+
+    def run_t8(self, close_reservation: bool):
+        self.build(hedge=[("reject", "binance -4024: Limit price can't be lower than 68.5834.")], policy=HedgePolicy(retry_limit=2))
+        self.binance = PositionVenue("BINANCE", [("reject", "binance -4024: Limit price can't be lower than 68.5834.")], price="60000")
+        self.bybit = PositionVenue("BYBIT", [], price="60060")                         # the maker already rests (sent to the first fake); later orders fill
+        self.oms.router.adapters.update({"BYBIT": self.bybit, "BINANCE": self.binance})
+        self.oms.close_reservation = close_reservation
+        self.bybit.position = Decimal("-0.01") if self.maker.side.value == "SELL" else Decimal("0.01")      # the maker's fill happens AT the venue (it reaches the OMS as a stream update)
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.advance_time(1 * S + 50 * MS, self.books)
+        unwinds = [o for o in self.plan.children if o.order_role == "UNWIND"]
+        return unwinds
+
+    def test_v1_18_setting_no_rejected_order_before_the_one_that_closes_the_exposure(self):
+        unwinds = self.run_t8(close_reservation=True)
+        (chain,) = self.chains
+        self.assertEqual(chain.reject_labels, ["price_band_reject"])                   # the venue's reject, classified (core 5499f30), not retried
+        self.assertEqual([(o.venue, o.reduce_only, o.state) for o in unwinds], [("BINANCE", False, OrderState.FILLED)])   # venue priority kept; not reduce-only: no position there to reduce
+        self.assertEqual(self.binance.rejected_reduce_only, 0)
+        self.assertEqual(self.oms.ledger.positions.get(("BYBIT", INSTR), Decimal("0")) + self.oms.ledger.positions.get(("BINANCE", INSTR), Decimal("0")), Decimal("0"))
+        self.assertEqual(self.plan.residual_base, 0)
+
+    def test_reference_profiles_setting_always_reduce_only_first_unwind_refused_then_closed(self):
+        unwinds = self.run_t8(close_reservation=False)
+        self.assertEqual([(o.venue, o.reduce_only, o.state) for o in unwinds][:1], [("BINANCE", True, OrderState.REJECTED)])
+        self.assertEqual(self.binance.rejected_reduce_only, 1)
+        self.assertEqual(self.plan.residual_base, 0)                                    # closed by the maker-venue unwind after the refusal
+        self.assertTrue(any(o.venue == "BYBIT" and o.reduce_only and o.state == OrderState.FILLED for o in unwinds))
