@@ -100,6 +100,7 @@ class LivePaperSession:
         real_order_problems: list | None = None,
         profile_lifecycle: dict | None = None,
         session_writer: Callable[["LivePaperSession"], dict] | None = None,
+        plan_store_path: str | Path | None = None,
     ) -> None:
         self.cfg, _ = load_config(Path(config_path))
         # Owner 21 Nov (single-candidate order, item 3): the profile's lifecycle, from the strategy setup ({"profile", "lifecycle", "candidate_evidence"}); written into paper_summary.json so a paper run of a
@@ -206,12 +207,30 @@ class LivePaperSession:
             from .simulation.queue_adapter import SimulatedVenueFeeder, build_queue_simulation
             adapters, self._views, self._states, self.queue_executor = build_queue_simulation(self.cfg, queue_simulation)
         kwargs = dict(session_kwargs or {})
+        # Owner 23 Nov (fix a): a session that sends real orders (venue_testnet with venue adapters) keeps its plans in a plan store OUTSIDE the session folder (the recorder refuses an existing session
+        # folder, so a restart uses a new session id): <output root>/plan_store.sqlite by default, or plan_store_path. A restarted session reloads the killed one's open plans, and its restart gate stays
+        # closed until reconcile_account_after_restart has put the venues' own accounts through the OMS (see _reconcile_after_restart). Every other mode builds nothing here: unchanged.
+        self.restart_reconcile = execution_mode == ExecutionMode.VENUE_TESTNET and adapters is not None
+        self.restart_report: dict | None = None
+        # Owner 23 Nov (fix b): the graceful stop of a session that sends real orders (a signal, or the run-length bound): flatten as before, cancel every resting post-only quote, drain for at most
+        # flatten_lead_seconds while the OMS keeps querying, then stop and read each venue's open orders. A second signal stops at once. Every other mode keeps the old stop (unchanged).
+        self.graceful_stop = self.restart_reconcile
+        self._shutdown: dict | None = None
+        self.plan_store_path: str | None = None
+        self._restart_venues = dict(adapters) if self.restart_reconcile else {}
+        if self.restart_reconcile:
+            from .plan_store import ParentPlanStore
+            store_path = Path(plan_store_path) if plan_store_path is not None else self.service.recorder.session_dir.parent / "plan_store.sqlite"
+            kwargs.setdefault("plan_store", ParentPlanStore(store_path))
+            self.plan_store_path = str(store_path)
         if session_limits is not None:
             kwargs.setdefault("session_limits", session_limits)
         self.session = TradingSession(
             self.cfg, execution_mode=execution_mode, live_data=True,
             adapters=adapters, books=books, clock_ns=clock_ns, **kwargs,
         )
+        if self.restart_reconcile:
+            self.session.oms.hold_new_risk_until_restart_reconciled()      # owner 23 Nov (fix a): closed before the feed starts; opened only by the reconciliation
         if queue_simulation is not None:
             # exchange-time eligibility stays off (ets None) until a measured host-clock offset exists (D7d); the venue names are the feed's own, so the name map is the identity
             self.feeder = SimulatedVenueFeeder(self.session, {v: v for v in self.cfg.venues}, self._views, self._states, adapters, ets_of=lambda ns: None)
@@ -363,6 +382,8 @@ class LivePaperSession:
     ) -> None:
         started = time.perf_counter_ns()
         now = self.clock_ns()
+        if self.restart_reconcile and self.restart_report is None and all(b.state == BookState.VALID for b in self.service.books.values()):
+            self._reconcile_after_restart(now)                        # owner 23 Nov (fix a): once, when every book is first valid (a missed maker fill's hedge needs the hedge venue's book)
         if len(self.events) < self.max_events_in_memory:
             self.events.append(event)
         else:
@@ -387,6 +408,96 @@ class LivePaperSession:
             **({"record_write_ns": self.service.last_record_write_ns} if getattr(self.service, "last_record_write_ns", None) is not None else {}),   # owner 22 Nov: the recorder's write of this event, inside receive -> processed
         })
 
+    def _stop_steps(self, now: int) -> None:
+        """The ticker's stop logic, one place: the run-length flatten (as before) and, owner 23 Nov (fix b), for a session that sends real orders the explicit quote cancel and the bounded drain."""
+        if (
+            not self.flatten_started
+            and self.settings.max_runtime_seconds
+            and self.started_ts_ns is not None
+            and now - self.started_ts_ns
+            >= int(self.settings.max_runtime_seconds * 1_000_000_000) - self.flatten_lead_ns
+        ):
+            self.flatten_started = True
+            sent = self.session.enter_flatten(now)
+            self._write_row({
+                "record_type": "FLATTEN_STARTED", "ts_ns": now, "exit_intents": sent,
+            })
+            if self.graceful_stop and self._shutdown is None:
+                self._begin_shutdown(now, "run_length_bound", stop_service=False)     # the quotes are cancelled explicitly, not left to their lifetime
+        if self._shutdown is not None and self._shutdown["stop_service"] and not self.service.stop_event.is_set():
+            if (self.session.oms.live_quotes() == 0 and not self.session.oms._cancel_owed) or now >= self._shutdown["deadline_ns"]:
+                self._shutdown["drained_ts_ns"] = now
+                self._shutdown["live_quotes_at_stop"] = self.session.oms.live_quotes()
+                self.service.request_stop()
+
+    def request_graceful_stop(self) -> None:
+        """Owner 23 Nov (fix b): the signal handler (SIGINT / SIGTERM). A session that sends real orders flattens, cancels its resting quotes and drains (bounded) before it stops; a second signal, or any
+        other mode, stops at once as before."""
+        if not self.graceful_stop or self._shutdown is not None:
+            if self._shutdown is not None:
+                self._shutdown["second_signal"] = True
+            self.service.request_stop()
+            return
+        self._begin_shutdown(self.clock_ns(), "signal", stop_service=True)
+
+    def _begin_shutdown(self, now_ns: int, why: str, *, stop_service: bool) -> None:
+        if not self.flatten_started:
+            self.flatten_started = True
+            sent = self.session.enter_flatten(now_ns)
+            self._write_row({"record_type": "FLATTEN_STARTED", "ts_ns": now_ns, "exit_intents": sent, "why": why})
+        cancelled = self.session.oms.cancel_quotes_for_shutdown(f"shutdown:{why}", now_ns)
+        self._shutdown = {"why": why, "started_ts_ns": now_ns, "deadline_ns": now_ns + self.flatten_lead_ns, "quotes_cancel_counted": cancelled, "stop_service": stop_service}
+        self._write_row({"record_type": "SHUTDOWN_QUOTE_CANCEL", "ts_ns": now_ns, "why": why, "cancelled": cancelled, "live_quotes": self.session.oms.live_quotes()})
+
+    def _venue_open_orders(self) -> dict:
+        """Read-only, after the stop: each venue's open order count from its own account (no ids)."""
+        out = {}
+        for venue, adapter in self._restart_venues.items():
+            try:
+                snap = adapter.account_snapshot(self.clock_ns() - 3_600_000_000_000)
+                out[venue] = sum(1 for o in snap.orders if o.state.value in ("SENT", "ACKNOWLEDGED", "PARTIAL", "CANCEL_PENDING", "AMEND_PENDING"))
+            except Exception as exc:                                    # noqa: BLE001 - reported, never hidden
+                out[venue] = f"unread:{type(exc).__name__}"
+        return out
+
+    def shutdown_summary(self) -> dict | None:
+        if not self.graceful_stop:
+            return None
+        s = dict(self._shutdown or {"why": "none: the session ended without a graceful stop (killed, or the feed ended first)"})
+        if "started_ts_ns" in s and "drained_ts_ns" in s:
+            s["drain_s"] = round((s["drained_ts_ns"] - s["started_ts_ns"]) / 1e9, 3)
+        s.pop("deadline_ns", None)
+        s["oms_live_quotes_at_end"] = self.session.oms.live_quotes()
+        s["venue_open_orders_after"] = self._venue_open_orders()
+        return s
+
+    def _reconcile_after_restart(self, now_ns: int) -> dict:
+        """Owner 23 Nov (fix a): the venues' accounts through OMS.reconcile_account_after_restart, once. A recovered quote the venue still holds is adopted into its plan (the session manages it from here);
+        a venue order no plan knows is flagged and holds new risk (it may not be ours: it is never cancelled here); a fetch that fails keeps the gate closed. The paper row keeps the problems (local
+        file); the summary keeps counts only."""
+        try:
+            report = self.session.oms.reconcile_account_after_restart(self._restart_venues, now_ns, books=self.session.books)
+        except Exception as exc:                                       # noqa: BLE001 - the gate stays closed (the pending marker is still there)
+            report = {"error": f"{type(exc).__name__}: {str(exc)[:200]}", "gate_open": False}
+        self.restart_report = report
+        self._write_row({"record_type": "RESTART_RECONCILIATION", "ts_ns": now_ns, **{k: v for k, v in report.items()}})
+        return report
+
+    def restart_summary(self) -> dict | None:
+        """Counts only (no order ids): what the start-up reconciliation found."""
+        if not self.restart_reconcile:
+            return None
+        r = self.restart_report
+        if r is None:
+            return {"plan_store": self.plan_store_path, "ran": False, "gate_open": False, "why": "the books never became valid together, so the reconciliation did not run and no new risk was taken"}
+        problems = r.get("problems") or {}
+        kinds: dict[str, int] = {}
+        for rows in problems.values():
+            for row in rows:
+                kinds[str(row).split(":", 1)[0]] = kinds.get(str(row).split(":", 1)[0], 0) + 1
+        return {"plan_store": self.plan_store_path, "ran": True, "gate_open": bool(r.get("gate_open")), "recovered_open_plans": r.get("recovered_open_plans"),
+                "venues_fetched": r.get("venues_fetched"), "since_basis": r.get("since_basis"), "gap_hours": r.get("gap_hours"), "problem_counts": kinds, **({"error": r["error"]} if "error" in r else {})}
+
     def _on_derivative(self, ticker) -> None:
         session = getattr(self, "session", None)
         if session is not None:
@@ -403,18 +514,7 @@ class LivePaperSession:
             await asyncio.sleep(self.tick_seconds)
             now = self.clock_ns()
             self.session.tick(now)
-            if (
-                not self.flatten_started
-                and self.settings.max_runtime_seconds
-                and self.started_ts_ns is not None
-                and now - self.started_ts_ns
-                >= int(self.settings.max_runtime_seconds * 1_000_000_000) - self.flatten_lead_ns
-            ):
-                self.flatten_started = True
-                sent = self.session.enter_flatten(now)
-                self._write_row({
-                    "record_type": "FLATTEN_STARTED", "ts_ns": now, "exit_intents": sent,
-                })
+            self._stop_steps(now)
             if self.session_clock is not None:
                 self._check_wall_step()
             if self.clock_source == "chrony" and now >= self._next_chrony_ns:
@@ -589,6 +689,10 @@ class LivePaperSession:
             ),
         )
         summary["live_feed"] = service_summary
+        if self.restart_reconcile:
+            summary["restart_reconciliation"] = self.restart_summary()
+        if self.graceful_stop:
+            summary["shutdown"] = self.shutdown_summary()
         # W1 (audit A1 1.8): in a live session the SERVICE's gate acts (it passes its verdict to the session, whose own gate is never evaluated), so the block above read INITIAL_SYNC with 0 transitions
         # while quoting had been suspended many times. The acting gate is reported beside it and the session's block is labelled.
         if isinstance(summary.get("book_integrity_gate"), dict):

@@ -73,7 +73,7 @@ def _live_settings(args: argparse.Namespace) -> LiveFeedSettings:
     )
 
 
-async def _run_with_signals(service, runner) -> dict:
+async def _run_with_signals(service, runner, on_signal=None) -> dict:
     loop = asyncio.get_running_loop()
     registered = []
     for name in ("SIGINT", "SIGTERM"):
@@ -81,7 +81,7 @@ async def _run_with_signals(service, runner) -> dict:
         if sig is None:
             continue
         try:
-            loop.add_signal_handler(sig, service.request_stop)
+            loop.add_signal_handler(sig, on_signal or service.request_stop)       # owner 23 Nov (fix b): a live testnet session stops gracefully (cancel, drain); the rest as before
             registered.append(sig)
         except (NotImplementedError, RuntimeError):
             pass
@@ -235,6 +235,7 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
         flatten_lead_seconds=args.flatten_lead_seconds,
         queue_simulation=queue_simulation, session_kwargs=session_kwargs, strategy_builder=strategy_builder,
         incident_capture=incident_capture, profile_lifecycle=profile_lifecycle, session_writer=session_writer, **real_order,
+        **({"plan_store_path": args.plan_store} if getattr(args, "plan_store", None) else {}),
     )
     if args.maker_dry_run:
         paper.cfg.strategies.setdefault("maker_simulation", {})["enabled"] = True
@@ -257,13 +258,13 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
 
 async def _run_live_paper(args: argparse.Namespace) -> dict:
     paper = build_live_paper(args)
-    result = await _run_with_signals(paper.service, paper.run)
+    result = await _run_with_signals(paper.service, paper.run, **({"on_signal": paper.request_graceful_stop} if paper.graceful_stop else {}))   # owner 23 Nov (fix b): testnet only; the rest as before
     if paper.session.execution_mode == ExecutionMode.VENUE_TESTNET:
         result = testnet_printed_summary(result, paper.output_dir)
     return result
 
 
-TESTNET_PRINTED_KEYS = ("status", "execution_mode", "profile_lifecycle", "flatten_started", "real_order_audit", "operator_open_items", "events_dropped_from_memory", "session_common_set")
+TESTNET_PRINTED_KEYS = ("status", "execution_mode", "profile_lifecycle", "flatten_started", "real_order_audit", "operator_open_items", "events_dropped_from_memory", "session_common_set", "restart_reconciliation", "shutdown")
 
 
 def testnet_printed_summary(result: dict, output_dir: Path) -> dict:
@@ -484,6 +485,7 @@ def main() -> None:
     paper.add_argument("--strategy-set", action="append", default=[], metavar="A.B=VALUE",
                        help="a profile override for a labelled paper case (repeatable; needs --strategy-case; refused with venue_testnet)")
     paper.add_argument("--strategy-case", default=None, help="the case label of a paper run with overrides (recorded in the profile identity)")
+    paper.add_argument("--plan-store", default=None, help="venue_testnet only (owner 23 Nov, fix a): the plan store a restarted session reloads; default <output-dir>/plan_store.sqlite (outside the session folder, so a restart with a new --session-id finds it)")
     paper.add_argument(
         "--real-orders-testnet", action="store_true",
         help="owner 21 Nov (item 6 a): arm --execution-mode venue_testnet: the CANDIDATE profile's strategy sends real orders to the venue TESTNETS (no --queue-sim); "

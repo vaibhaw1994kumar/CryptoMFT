@@ -640,6 +640,15 @@ class OMS:
         plan.terminal_outcome = outcome.value
         return self._release_and_close(plan, ts_ns)
 
+    def cancel_quotes_for_shutdown(self, reason: str, now_ns: int) -> int:
+        """Owner 23 Nov (fix b): a live session that stops cancels every resting POST-ONLY quote (opening and closing), through the same cancel sweep as the kill switch; hedges and unwinds in flight
+        (not post-only) are kept and finish. Returns the number of orders the sweep counted as cancelled."""
+        return self._cancel_orders(reason, now_ns, venue=None, preserve_risk_reducing=False, ledger_event="SHUTDOWN_QUOTE_CANCEL", keep=lambda plan, order: not order.post_only)
+
+    def live_quotes(self) -> int:
+        """Post-only orders that may still be live at a venue (a cancel in flight counts until confirmed)."""
+        return sum(1 for plan in self.plans.values() for order in plan.children if order.post_only and order.state in LIVE_ORDER_STATES)
+
     def cancel_open_orders(self, reason: str, now_ns: int) -> int:
         return self._cancel_orders(
             reason, now_ns, venue=None, preserve_risk_reducing=False,
@@ -4944,6 +4953,12 @@ class OMS:
                     self._hedge_move(plan, chain, HedgeState.RECONCILED, ts_ns, "unwound and reconciled", unwound_qty=chain.exposure_qty - chain.hedged_qty)
             elif chain.state is HedgeState.HEDGED and plan.state == PlanState.CLOSED and plan.residual_base == 0:
                 self._hedge_move(plan, chain, HedgeState.RECONCILED, ts_ns, "positions and orders reconciled")
+
+    def hold_new_risk_until_restart_reconciled(self, reason: str = "restart_reconciliation_pending") -> None:
+        """Owner 23 Nov (fix a): a live session that can send real orders closes the restart gate at construction, before its feed starts, so no new risk goes out before
+        reconcile_account_after_restart has run (that call clears this marker and leaves only what the venues' accounts did not settle)."""
+        self.restart_reconcile_gate = True
+        self._restart_account_problems.setdefault("ALL", []).append(reason)
 
     def reconcile_account_after_restart(self, venues: Mapping[str, Any], now_ns: int, books: dict[tuple[str, str], OrderBook] | None = None) -> dict[str, Any]:
         """Owner 13 Nov (exchange-side restart reconciliation). After a restart the OMS asks every venue for its account (`venues[name].account_snapshot(since_ns)` -> VenueAccountSnapshot: orders open and
