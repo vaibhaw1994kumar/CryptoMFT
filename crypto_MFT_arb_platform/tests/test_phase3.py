@@ -578,6 +578,46 @@ class A2ParityCommand(unittest.TestCase):
             d = rep["files"]["session_fills.jsonl"]["first_differences"][0]
             self.assertEqual((d["row"], d["replay"]["fill_price"]), (0, "0.01"))
 
+    def test_both_sides_empty_is_not_evaluable_never_equal(self):
+        """Owner 23 Nov batch (VM_RESULTS_22NOV): four EMPTY row files were reported equal. Now: NOT_EVALUABLE, `equal` null."""
+        from new_backtest.batch_backtest import parity_report
+        with tempfile.TemporaryDirectory() as tmp:
+            for side in ("a", "b"):
+                (Path(tmp) / side).mkdir()
+                (Path(tmp) / side / "session_manifest.json").write_text(json.dumps({"strategy_counters": {"evaluations": 10, "signals": 0, "rejects": {"no_edge": 10}}}))
+            rep = parity_report(Path(tmp) / "a", Path(tmp) / "b")
+            self.assertEqual((rep["verdict"], rep["equal"]), ("NOT_EVALUABLE", None))
+            self.assertTrue(rep["equal_by_part"]["row_files"])
+
+    def test_strategy_counters_and_gate_windows_are_compared(self):
+        import shutil
+        from new_backtest.batch_backtest import parity_report, parity_gate_windows, parity_strategy_counters
+        c = parity_strategy_counters({"evaluations": 100, "signals": 2, "best_edge_seen_bps": None, "rejects": {"no_edge": 90, "cross_venue_skew": 8}},
+                                     {"evaluations": 101, "signals": 2, "rejects": {"no_edge": 91, "cross_venue_skew": 8}})
+        self.assertFalse(c["equal"])
+        self.assertEqual(c["differing"], ["evaluations", "rejects.no_edge"])
+        self.assertEqual(c["counters"]["evaluations"]["replay_minus_paper"], 1)
+        fh = lambda ts, state: {"event_type": "FEED_HEALTH_STATE", "ts_ns": ts, "venue": "BYBIT", "instrument_id": "X", "stream": "book", "state": state}
+        live = {"event_type": "FEED_CONTROL_STATE_TRANSITION", "ts_ns": 1, "venue": "BYBIT", "new_risk_allowed": False}
+        tib = {"event_type": "TIME_INTEGRITY_BLOCK", "ts_ns": 3}
+        g = parity_gate_windows([live, fh(10, "DEGRADED"), fh(30, "HEALTHY"), tib, fh(50, "UNSAFE")], [fh(10, "DEGRADED"), fh(30, "HEALTHY"), tib, fh(50, "UNSAFE")])
+        self.assertTrue(g["equal"])                                                                    # the live-only book gate is listed, not counted
+        key = "FEED_HEALTH_STATE|BYBIT|X|book"
+        self.assertEqual(g["gates"][key]["first_paper"], [[10, 30], [50, None]])
+        self.assertTrue(g["gates"]["FEED_CONTROL_STATE_TRANSITION|BYBIT"]["live_only"])
+        g = parity_gate_windows([fh(10, "DEGRADED"), fh(30, "HEALTHY")], [fh(12, "DEGRADED"), fh(30, "HEALTHY"), tib])
+        self.assertFalse(g["equal"])
+        self.assertEqual(g["point_blocks"]["TIME_INTEGRITY_BLOCK"], {"paper": 0, "replay": 1, "equal": False})
+        with tempfile.TemporaryDirectory() as tmp:                                                     # a run with fills: a counter difference alone makes it DIFFERENT
+            _replay_run(Path(tmp) / "a")
+            shutil.copytree(Path(tmp) / "a", Path(tmp) / "b")
+            self.assertEqual(parity_report(Path(tmp) / "a", Path(tmp) / "b")["verdict"], "EQUAL")
+            m = json.loads((Path(tmp) / "b" / "session_manifest.json").read_text())
+            m["strategy_counters"]["evaluations"] = m["strategy_counters"].get("evaluations", 0) + 1
+            (Path(tmp) / "b" / "session_manifest.json").write_text(json.dumps(m))
+            rep = parity_report(Path(tmp) / "a", Path(tmp) / "b")
+            self.assertEqual((rep["verdict"], rep["equal"], rep["equal_by_part"]["row_files"]), ("DIFFERENT", False, True))
+
     def test_the_paper_setup_takes_a_labelled_case_and_testnet_refuses_overrides(self):
         from new_backtest.profiles import ProfileError
         s = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["oms.session_limits.clock_offset.source=server_time"], case_label="a2_mac")
@@ -658,6 +698,26 @@ class C4StaleQuoteRule(unittest.TestCase):
         self.assertEqual(shim.stale_rule_withdrawals, {"stale_rule:hedge_touch_stale": 1})
         self.assertEqual(shim.withdrawn_by_validity, 2)
 
+    def test_a_stale_rule_withdrawal_carries_both_book_ages_and_no_other_reason_does(self):
+        """C4 remainder (owner 23 Nov batch): the maker and hedge book ages (ms since each book's last update) on a stale-rule withdrawal; observe-only."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        from crypto_stat_arb.session import TradingSession
+        books = self.books(maker_ts=self.NOW - 0.25, hedge_ts=self.NOW - 2.0)
+        self.assertEqual(ArbSessionStrategy._stale_rule_book_ages_ms("bybit", books, self.NOW), {"maker": 250.0, "hedge": 2000.0})
+        never = self.books(hedge_ts=0.0)
+        self.assertEqual(ArbSessionStrategy._stale_rule_book_ages_ms("bybit", never, self.NOW)["hedge"], None)    # a book that never updated
+        calls = []
+        oms = SimpleNamespace(withdraw_quote=lambda *a, **k: calls.append((a, k)) or True)
+        quotes = [{"order_id": "a", "net_bps": None, "reason": "stale_rule:hedge_stale", "venue_feed": "bybit", "side": "buy", "book_ages_ms": {"maker": 1.0, "hedge": 2.0}},
+                  {"order_id": "b", "net_bps": -2.0, "reason": "edge_below_threshold", "venue_feed": "bybit", "side": "buy"}]
+        strat = SimpleNamespace(quotes_to_withdraw=lambda books, now: quotes, note_quote_withdrawn=lambda q, now: None)
+        fake = SimpleNamespace(strategies=[strat], oms=oms, books={}, quotes_withdrawn=0)
+        TradingSession._withdraw_invalid_quotes(fake, 5)
+        self.assertEqual(calls[0][1], {"detail": {"book_ages_ms": {"maker": 1.0, "hedge": 2.0}}})
+        self.assertEqual(calls[1], (("b", 5, "edge_below_threshold", -2.0), {}))                    # any other reason: the old call, byte for byte
+        self.assertEqual(fake.quotes_withdrawn, 2)
+
     def test_the_key_is_validated_and_off_in_the_candidate(self):
         with self.assertRaisesRegex(ValueError, "must be 'off' or 'entry_checks'"):
             self.strategy("on")
@@ -666,6 +726,164 @@ class C4StaleQuoteRule(unittest.TestCase):
         from new_backtest.profiles import load_profile
         for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers"):
             self.assertNotIn("stale_quote_rule", load_profile(name)["arb"], name)                  # absent = off: the switch changes cancels, so it stays off
+
+
+
+class B5PolicyTable(unittest.TestCase):
+    """Phase 3 B5 (owner 23 Nov batch): ems/tactics/base.py POLICY_TABLE, one (action, reason_code, component, status) per market state. Observe-only. Every BUILT/BUILT_OFF row's reason string is
+    found in its named component (SOURCE check); the rows whose component is pure or cheap are DRIVEN through the real component (quote validity, the S0 repricing rule, the entry's book and skew
+    checks); a NO_CONSUMER row fails loudly once something consumes it."""
+    SRC = Path(__file__).resolve().parents[1] / "src" / "crypto_stat_arb"
+
+    def table(self):
+        from crypto_stat_arb.ems.tactics.base import POLICY_ACTIONS, POLICY_STATES, POLICY_STATUSES, POLICY_TABLE
+        return POLICY_TABLE, POLICY_STATES, POLICY_ACTIONS, POLICY_STATUSES
+
+    def test_one_row_per_state_with_known_values(self):
+        table, states, actions, statuses = self.table()
+        self.assertEqual(len(states), len(set(states)))
+        for state, row in table.items():
+            self.assertEqual(len(row), 4, state)
+            self.assertIn(row[0], actions, state)
+            self.assertIn(row[3], statuses, state)
+
+    def test_every_built_row_names_a_component_that_writes_its_reason(self):
+        import ast
+        table, *_ = self.table()
+        for state, (action, reason, component, status) in table.items():
+            if status == "NO_CONSUMER":
+                continue
+            path, fn = component.split(":")
+            text = (self.SRC / path).read_text()
+            node = next((n for n in ast.walk(ast.parse(text)) if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == fn), None)
+            self.assertIsNotNone(node, f"{state}: {component} not found")
+            body = ast.get_source_segment(text, node)
+            self.assertIn(reason.rstrip("*"), body, f"{state}: {reason!r} not written by {component}")
+
+    def test_the_cheap_components_are_driven_and_agree_with_the_table(self):
+        from crypto_stat_arb.ems.tactics.passive import RepriceConfig, RepriceState, decide_reprice
+        table, *_ = self.table()
+        c4 = C4StaleQuoteRule()
+        c4.NOW = C4StaleQuoteRule.NOW
+        seen = {}
+        validity = lambda rule, books, **kw: c4.strategy(rule, **{k: v for k, v in kw.items() if k not in ("now", "qty")}).quote_validity("bybit", "buy", 100.20, kw.get("qty", 1.0), books, kw.get("now", c4.NOW))
+        as_row = lambda v: ("maintain" if v[0] else "cancel", v[2])
+        seen["QUOTE_EDGE_HOLDS"] = as_row(validity("off", c4.books()))
+        seen["QUOTE_EDGE_GONE"] = as_row(validity("off", c4.books(), min_net_edge_bps=50.0))
+        seen["QUOTE_HEDGE_TOUCH_STALE"] = as_row(validity("off", c4.books(), now=c4.NOW + 61.0))
+        seen["QUOTE_HEDGE_DEPTH_SHORT"] = as_row(validity("off", c4.books(), qty=50.0))
+        v = as_row(validity("entry_checks", c4.books(), qty=50.0))
+        self.assertTrue(v[1].startswith("stale_rule:"))
+        seen["QUOTE_FAILS_ENTRY_CHECK"] = (v[0], "stale_rule:*")
+        cfg = RepriceConfig(enabled=True, band_down_bps=1.0, min_interval_ms=1000.0, max_age_s=15.0)
+        act = {"HOLD": "maintain", "AMEND": "amend", "CANCEL_REPLACE": "amend", "CANCEL": "cancel"}
+        rp = lambda target, now=1.0: (lambda d: (act[d.action], d.reason))(decide_reprice(cfg, "buy", 100.0, target, now, RepriceState(0.0)))
+        seen["QUOTE_TARGET_INSIDE_BAND"] = rp(99.995)
+        seen["QUOTE_TARGET_MOVED_ADVERSE"] = rp(99.90)
+        seen["QUOTE_AT_MAX_AGE"] = rp(99.995, now=16.0)
+        seen["QUOTE_NO_TARGET"] = rp(None)
+        s = c4.strategy("off", max_spread_bps=5.0, max_book_age_s=1.0)
+        crossed = c4.books(maker_bids={100.35: 1.0}, maker_asks={100.30: 1.0})
+        entry = lambda book: ("pause", s._book_problem(book, None, c4.NOW))
+        seen["BOOK_WIDE_SPREAD"] = entry(c4.books()["bybit"])
+        seen["BOOK_STALE"] = entry(c4.books(maker_ts=c4.NOW - 5.0)["bybit"])
+        r = entry(crossed["bybit"])
+        seen["BOOK_CROSSED" if r[1] == "crossed" else "BOOK_NOT_READY"] = r
+        skew = c4.strategy("off", max_cross_venue_skew_s=0.2)
+        b = c4.books(hedge_ts=c4.NOW - 0.5)
+        self.assertTrue(skew._cross_venue_skew_exceeded(b["bybit"], b["binance"]))
+        seen["CROSS_VENUE_SKEW"] = ("pause", "cross_venue_skew")
+        for state, got in seen.items():
+            self.assertEqual(got, table[state][:2], state)
+        self.assertEqual(len(seen), 13)
+
+    def test_no_consumer_rows_have_none_and_built_off_rows_are_off_in_the_candidate(self):
+        from new_backtest.profiles import load_profile
+        table, *_ = self.table()
+        deciders = "".join((self.SRC / f).read_text() for f in ("strategies/arb_strategy.py", "oms.py", "session.py")).lower()
+        self.assertEqual(table["BOOK_THINNING"][3], "NO_CONSUMER")
+        self.assertNotIn("book_risk", deciders)                                                       # W3 not built: when it is, this row must change
+        self.assertNotIn("vpin", deciders)
+        self.assertNotIn("dislocation", ((self.SRC / "strategies/arb_strategy.py").read_text() + (self.SRC / "oms.py").read_text()).lower())   # W6 notify-only: no decider reads an episode
+        arb = load_profile("perp_perp_maker_taker_v1_18")["arb"]
+        self.assertFalse(arb["block_on_toxic"])
+        self.assertNotIn("stale_quote_rule", arb)
+        self.assertTrue(arb["quote_withdraw"])
+        self.assertEqual({k for k, r in table.items() if r[3] == "BUILT_OFF"}, {"QUOTE_FAILS_ENTRY_CHECK", "BOOK_TOXIC"})
+
+
+
+class C3EntryHedgeDepth(unittest.TestCase):
+    """Phase 3 C3 (owner 23 Nov batch): arb.entry_hedge_depth_check. off (default, every profile) | refuse_short | refuse_short_and_unknown. The bound is the hedge cap's own (execution.hedge.max_slip_bps
+    past the touch). SYNTHETIC books; the recorded book only, no synthetic depth in the rule."""
+    NOW = 100.0
+
+    def strategy(self, check="off", cap_bps=0.5, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=2.0, max_position_base=2.0, depth_utilisation=1.0,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, entry_hedge_depth_check=check,
+                   **({"entry_hedge_depth_cap_bps": cap_bps} if check != "off" else {}))
+        cfg.update(kw)
+        return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+
+    def books(self, hedge_bids):
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        return {"bybit": float_mirror("bybit", "SOLUSDT", {100.20: 10.0, 100.19: 10.0}, {100.30: 10.0, 100.31: 10.0}, self.NOW),
+                "binance": float_mirror("binance", "SOLUSDT", hedge_bids, {101.00: 10.0, 101.01: 10.0}, self.NOW)}
+
+    def signal(self, strat, books):
+        from crypto_stat_arb.simulation.venue_state import VenueState
+        from crypto_stat_arb.strategies.arb_strategy import InventoryBook
+        return strat._evaluate_maker_taker("bybit", "binance", books, {v: VenueState(v) for v in books}, InventoryBook(), self.NOW)
+
+    THIN = {100.30: 0.5, 100.29: 2.0, 100.28: 5.0}                       # a 2.0 clip needs the second level: 1 bp past the touch
+
+    def test_short_unknown_and_fit_are_told_apart(self):
+        s = self.strategy("refuse_short", cap_bps=0.5)                     # cap 100.30 x (1 - 0.5 bp) = 100.295: only the touch (0.5) is inside
+        b = self.books(self.THIN)["binance"]
+        self.assertEqual(s._hedge_depth_at_cap(b, "bid", 2.0), "short")      # the book shows levels past the cap
+        self.assertIsNone(s._hedge_depth_at_cap(b, "bid", 0.5))
+        bbo = self.books({100.30: 0.5})["binance"]                          # a best-bid/ask-only (or captured) book that ends inside the cap
+        self.assertEqual(s._hedge_depth_at_cap(bbo, "bid", 2.0), "unknown")
+        self.assertIsNone(self.strategy("refuse_short", cap_bps=15.0)._hedge_depth_at_cap(b, "bid", 2.0))     # the v1_18 bound: 7.5 inside
+
+    def test_the_modes_refuse_count_or_admit(self):
+        b = self.books(self.THIN)["binance"]
+        bbo = self.books({100.30: 0.5})["binance"]
+        off = self.strategy("off")
+        self.assertFalse(off._entry_hedge_depth_refused(b, "bid", 2.0))
+        self.assertEqual({k: v for k, v in off.rejects.items() if "hedge_depth" in k and v}, {})        # off counts nothing
+        s = self.strategy("refuse_short")
+        self.assertTrue(s._entry_hedge_depth_refused(b, "bid", 2.0))
+        self.assertFalse(s._entry_hedge_depth_refused(bbo, "bid", 2.0))
+        self.assertEqual((s.rejects["hedge_depth_short_at_cap"], s.rejects["hedge_depth_unknown_at_cap_admitted"]), (1, 1))
+        s = self.strategy("refuse_short_and_unknown")
+        self.assertTrue(s._entry_hedge_depth_refused(bbo, "bid", 2.0))
+        self.assertEqual(s.rejects["hedge_depth_unknown_at_cap"], 1)
+
+    def test_the_entry_is_refused_on_and_sent_off(self):
+        sig = self.signal(self.strategy("off"), self.books(self.THIN))
+        self.assertIsNotNone(sig)
+        self.assertGreater(sig.qty, 0.5)                                    # the walk band (5 bps) reaches past a 0.5 bp cap
+        on = self.strategy("refuse_short", cap_bps=0.5)
+        self.assertIsNone(self.signal(on, self.books(self.THIN)))
+        self.assertEqual(on.rejects["hedge_depth_short_at_cap"], 1)
+        wide = self.strategy("refuse_short", cap_bps=15.0)
+        self.assertEqual(self.signal(wide, self.books(self.THIN)).qty, sig.qty)    # a cap wider than the walk band never refuses: the entry already sizes from the depth inside the band
+
+    def test_validation_profile_copy_and_off_in_the_candidate(self):
+        from new_backtest.profiles import apply_overrides, apply_profile, load_profile
+        with self.assertRaisesRegex(ValueError, "must be 'off', 'refuse_short' or 'refuse_short_and_unknown'"):
+            self.strategy("on")
+        with self.assertRaisesRegex(ValueError, "needs entry_hedge_depth_cap_bps"):
+            self.strategy("refuse_short", cap_bps=0.0)
+        kw = dict(dataset="mar2024", data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir=tempfile.gettempdir())
+        self.assertEqual(apply_profile(load_profile("perp_perp_maker_taker_v1_18"), **kw).arb.entry_hedge_depth_check, "off")
+        self.assertNotIn("entry_hedge_depth_check", load_profile("perp_perp_maker_taker_v1_18")["arb"])
+        on = apply_profile(apply_overrides(load_profile("perp_perp_maker_taker_v1_18"), ["arb.entry_hedge_depth_check=refuse_short"], "c3_on"), **kw).arb
+        self.assertEqual((on.entry_hedge_depth_check, on.entry_hedge_depth_cap_bps), ("refuse_short", 15.0))   # copied from execution.hedge.max_slip_bps
 
 
 if __name__ == "__main__":

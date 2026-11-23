@@ -752,8 +752,96 @@ def parity_report(paper_dir: Path, replay_dir: Path, *, max_rows: int = 50) -> d
     out["counters"] = {"ledger_event_counts": {"paper": pm.get("ledger_event_counts"), "replay": rm.get("ledger_event_counts")},
                        "strategy_counters": {"paper": pm.get("strategy_counters"), "replay": rm.get("strategy_counters")},
                        "positions": {"paper": pm.get("positions"), "replay": rm.get("positions")}}
-    out["equal"] = all(f["equal_on_compared_fields"] for f in out["files"].values())
+    # Owner 23 Nov batch (VM_RESULTS_22NOV: four EMPTY row files were reported "equal"): the strategy counters and the closed-gate windows are compared too, and a run where neither side had a
+    # signal, an order or a fill is NOT_EVALUABLE (never "equal": empty files prove nothing).
+    out["strategy_counters"] = parity_strategy_counters(pm.get("strategy_counters") or {}, rm.get("strategy_counters") or {})
+    out["gate_windows"] = parity_gate_windows(_parity_gate_events(paper_dir, paper=True), _parity_gate_events(replay_dir, paper=False), max_rows=max_rows)
+    rows_equal = all(f["equal_on_compared_fields"] for f in out["files"].values())
+    activity = {side: sum(out["files"][n][f"{side}_rows"] for n in ("session_signals.jsonl", "session_orders.jsonl", "session_fills.jsonl")) for side in ("paper", "replay")}
+    if not any(activity.values()):
+        out["verdict"], out["equal"] = "NOT_EVALUABLE", None
+        out["not_evaluable_reason"] = "neither side had a signal, an order or a fill: equal row files are empty files and prove nothing"
+    else:
+        same = rows_equal and out["strategy_counters"]["equal"] and out["gate_windows"]["equal"]
+        out["verdict"], out["equal"] = ("EQUAL" if same else "DIFFERENT"), same
+    out["equal_by_part"] = {"row_files": rows_equal, "strategy_counters": out["strategy_counters"]["equal"], "gate_windows": out["gate_windows"]["equal"]}
     return out
+
+
+def parity_strategy_counters(paper: dict, replay: dict) -> dict:
+    """A2 parity: the strategy counters side by side (evaluations, signals, every reject reason), with the difference replay minus paper. Equal only if every counter is."""
+    def flat(c: dict) -> dict:
+        out = {k: v for k, v in c.items() if k != "rejects" and isinstance(v, (int, float)) and not isinstance(v, bool)}
+        out.update({f"rejects.{k}": v for k, v in (c.get("rejects") or {}).items()})
+        return out
+    a, b = flat(paper), flat(replay)
+    rows = {k: {"paper": a.get(k), "replay": b.get(k), "replay_minus_paper": (b.get(k) or 0) - (a.get(k) or 0)} for k in sorted(set(a) | set(b))}
+    return {"equal": all(r["paper"] == r["replay"] for r in rows.values()), "counters": rows,
+            "differing": sorted(k for k, r in rows.items() if r["paper"] != r["replay"])}
+
+
+# A2 parity: what closes a gate on new risk, per ledger event type: (key fields, closed?). A window opens when the key goes closed and ends when it opens again (None = still closed at the end).
+PARITY_GATE_RULES = {
+    "FEED_HEALTH_STATE": (("venue", "instrument_id", "stream"), lambda e: e.get("state") != "HEALTHY"),
+    "BREAKER_STATE_TRANSITION": ((), lambda e: e.get("state") != "OK"),
+    "LIMIT_STATE": (("limit",), lambda e: e.get("state") == "ACTIVE"),
+    "FEED_CONTROL_STATE_TRANSITION": (("venue",), lambda e: e.get("new_risk_allowed") is False),
+}
+PARITY_GATE_LIVE_ONLY = ("FEED_CONTROL_STATE_TRANSITION",)        # the live book-integrity gate: a replay has none, so it is listed and never counted against equality
+PARITY_POINT_EVENTS = ("TIME_INTEGRITY_BLOCK",)
+
+
+def _parity_gate_events(d: Path, *, paper: bool) -> list[dict]:
+    """The gate events of one side, in ledger order: the paper session's full ledger (ledger.jsonl, else ledger_stream.jsonl), the replay's session_safety_events.jsonl."""
+    names = ("ledger.jsonl", "ledger_stream.jsonl", "session_safety_events.jsonl") if paper else ("session_safety_events.jsonl",)
+    f = next((d / n for n in names if (d / n).exists()), None)
+    if f is None:
+        return []
+    wanted = (*PARITY_GATE_RULES, *PARITY_POINT_EVENTS)
+    out = []
+    with f.open() as fh:
+        for line in fh:
+            if not line.strip() or not any(w in line for w in wanted):
+                continue
+            e = json.loads(line)
+            if e.get("event_type") in wanted:
+                out.append(e)
+    return out
+
+
+def parity_gate_windows(paper_events: list[dict], replay_events: list[dict], *, max_rows: int = 50) -> dict:
+    """A2 parity: the closed-gate windows of each side per gate (event type and key), and the point blocks counted. Equal when every gate that both sides can have shows the same windows (start and
+    end ts_ns) and the point counts match. Live-only gates (the book-integrity gate) are listed with the paper's windows and left out of the verdict."""
+    def windows(events: list[dict]) -> dict:
+        open_at: dict = {}
+        out: dict = {}
+        for e in events:
+            rule = PARITY_GATE_RULES.get(e.get("event_type"))
+            if rule is None:
+                continue
+            fields, closed = rule
+            key = "|".join([e["event_type"], *(str(e.get(k)) for k in fields)])
+            if closed(e):
+                open_at.setdefault(key, int(e["ts_ns"]))
+            elif key in open_at:
+                out.setdefault(key, []).append([open_at.pop(key), int(e["ts_ns"])])
+        for key, start in open_at.items():
+            out.setdefault(key, []).append([start, None])
+        return out
+    pw, rw = windows(paper_events), windows(replay_events)
+    gates = {}
+    for key in sorted(set(pw) | set(rw)):
+        a, b = pw.get(key, []), rw.get(key, [])
+        closed_s = lambda ws: round(sum((e - s) for s, e in ws if e is not None) / 1e9, 3)
+        live_only = key.split("|")[0] in PARITY_GATE_LIVE_ONLY
+        gates[key] = {"paper_windows": len(a), "replay_windows": len(b), "paper_closed_s": closed_s(a), "replay_closed_s": closed_s(b), "equal": a == b,
+                      "live_only": live_only, "first_paper": a[:max_rows], "first_replay": b[:max_rows]}
+    points = {k: {"paper": sum(1 for e in paper_events if e.get("event_type") == k), "replay": sum(1 for e in replay_events if e.get("event_type") == k)} for k in PARITY_POINT_EVENTS}
+    for v in points.values():
+        v["equal"] = v["paper"] == v["replay"]
+    equal = all(g["equal"] for g in gates.values() if not g["live_only"]) and all(v["equal"] for v in points.values())
+    return {"equal": equal, "gates": gates, "point_blocks": points,
+            "rule": "a window opens when the gate's key goes closed and ends when it opens again (end null = still closed at the end); live-only gates are listed and left out of the verdict"}
 
 
 def build_parity_arg_parser() -> argparse.ArgumentParser:
@@ -806,7 +894,7 @@ def parity_main(argv: Iterable[str]) -> int:
     report = parity_report(session_dir / "paper", out / "replay")
     report.update({"profile": name, "overrides": list(args.overrides), "case_label": args.case_label, "date": date, "paper_session": str(session_dir)})
     (out / "parity_report.json").write_text(json.dumps(report, indent=1, default=str))
-    print(json.dumps({"equal": report["equal"], "files": {k: {x: v[x] for x in ("paper_rows", "replay_rows", "equal_on_compared_fields")} for k, v in report["files"].items()}}, indent=1))
+    print(json.dumps({"verdict": report["verdict"], "equal": report["equal"], "equal_by_part": report["equal_by_part"], "files": {k: {x: v[x] for x in ("paper_rows", "replay_rows", "equal_on_compared_fields")} for k, v in report["files"].items()}}, indent=1))
     return 0
 
 

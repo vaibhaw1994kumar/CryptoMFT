@@ -1,0 +1,10 @@
+core HEAD cc37675 + uncommitted batch 3 (C3, B5, C4 ages):
+ ems/tactics/base.py        | 50 ++++++++++++++++++++++++++++++++++++++
+ oms.py                     |  9 +++----
+ session.py                 |  2 +-
+ strategies/arb_strategy.py | 60 +++++++++++++++++++++++++++++++++++++++++++++-
+ 4 files changed, 115 insertions(+), 6 deletions(-)
+outer HEAD bf7d989 + uncommitted:
+ .../src/new_backtest/batch_backtest.py             | 92 +++++++++++++++++++++-
+ .../src/new_backtest/profiles.py                   |  9 +++
+ 2 files changed, 99 insertions(+), 2 deletions(-)

@@ -181,6 +181,8 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("arb.end_of_session_utc_s", "LEGACY_COMPAT", note="F05: the end_of_session trigger's UTC second of day, ASSUMED; -1 = off"),
     Switch("arb.close_unfilled_after_s", "LEGACY_COMPAT", note="F05: a closing quote resting longer is reported once as CLOSE_UNFILLED (no aggressive exit), ASSUMED; 0 = off"),
     Switch("arb.close_withdraw", "LEGACY_COMPAT", note="item 6 c (owner 21 Nov): all (default, every profile; today's rule) | edge_closes_only = a closing quote sent by a non-edge trigger is not withdrawn by quote validity or the funding-window blanket withdrawal (needs close_reservation); CHANGES BEHAVIOUR, OFF in v1_18 (time_stop stays off)"),
+    Switch("arb.entry_hedge_depth_check", "LEGACY_COMPAT", note="Phase 3 C3 (owner 23 Nov batch): off (default, every profile) | refuse_short = an entry whose hedge does not fit inside the hedge cap bound (execution.hedge.max_slip_bps past the touch, copied into arb.entry_hedge_depth_cap_bps) on the recorded hedge book is refused (hedge_depth_short_at_cap); a book that ends inside the cap is depth UNKNOWN, counted and admitted | refuse_short_and_unknown = unknown refused too; CHANGES ENTRIES, OFF in v1_18"),
+    Switch("arb.entry_hedge_depth_cap_bps", "LEGACY_COMPAT", note="Phase 3 C3: absent (copied from execution.hedge.max_slip_bps when entry_hedge_depth_check is on) | an explicit bound in bps; read only with the check on"),
     Switch("arb.stale_quote_rule", "LEGACY_COMPAT", note="Phase 3 C4 (owner 22 Nov): off (default, every profile; today's rule: an unmeasurable edge keeps the quote) | entry_checks = a resting quote is also withdrawn when an entry check would refuse it now (either book not tradeable, cross-venue skew, hedge touch stale, hedge depth short, no hedge price; the entry's own thresholds, no hysteresis; needs quote_withdraw); CHANGES CANCELS, OFF in v1_18"),
     Switch("arb.close_pairs", "LEGACY_COMPAT", note="absent (off) in every profile, v1_10 included (owner 16 Nov, Order 3 B): reduce_only_quote = while a pair is open, also quote the opposite maker side for at most the open size by the same edge formula in the reducing direction, hedge reduce-only; a SEPARATE switch for the owner's approval, measured on and off"),
     Switch("arb.requote_delay_after_withdraw_s", "CALIBRATED", note="absent (0 = off, bit-identical) in every profile up to v1_9; v1_10 (owner 16 Nov) 1.0 ASSUMED: a quote withdrawn by validity is not placed again on the same venue and side for this long; counted (requote_blocked_after_withdraw)"),
@@ -504,6 +506,13 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         raise ProfileError(f"profile {doc.get('name')}: cost_records keys not built (W7: only estimate_at_decision): {sorted(unknown_cr)}")
     if cr.get("estimate_at_decision"):
         cfg_kw["arb"] = {**(cfg_kw.get("arb") or {}), "estimate_at_decision": True}     # W7 7.D: carried to the strategy config; the strategy writes the estimate, nothing reads it
+    arb_kw = cfg_kw.get("arb") or {}
+    if arb_kw.get("entry_hedge_depth_check", "off") != "off" and "entry_hedge_depth_cap_bps" not in arb_kw:
+        # Phase 3 C3 (owner 23 Nov batch): the entry depth check uses the hedge cap's own bound past the touch (one source of truth: execution.hedge.max_slip_bps)
+        slip = ((doc.get("execution") or {}).get("hedge") or {}).get("max_slip_bps")
+        if slip is None:
+            raise ProfileError(f"profile {doc.get('name')}: arb.entry_hedge_depth_check needs execution.hedge.max_slip_bps (the cap bound it checks against) or arb.entry_hedge_depth_cap_bps")
+        cfg_kw["arb"] = {**arb_kw, "entry_hedge_depth_cap_bps": float(slip)}
     cfg_kw.update(overrides)
     sensitivity = cfg_kw.pop("latency_sensitivity", None)
     check_latency_preset(doc, cfg_kw.get("latency_preset"), timing_preset, sensitivity)

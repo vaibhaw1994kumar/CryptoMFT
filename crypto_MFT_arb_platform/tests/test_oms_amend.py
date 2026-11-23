@@ -1184,5 +1184,32 @@ class CancelOwedResend(unittest.TestCase):
             self.assertNotIn("cancel_owed_resends", f.read_text(), f.name)
 
 
+
+class C4WithdrawDetail(unittest.TestCase):
+    """Phase 3 C4 remainder (owner 23 Nov batch): OMS.withdraw_quote's `detail` lands on the QUOTE_WITHDRAWN record (the stale-quote rule's two book ages); without it the record is the old one.
+    Borrows AmendTests.build (not its evidence-writing tearDown)."""
+    build = AmendTests.build
+
+    def setUp(self):
+        self.t = 100 * MS
+
+    def withdrawn(self):
+        return [e for e in self.oms.ledger.events if e["event_type"] == "QUOTE_WITHDRAWN"]
+
+    def test_without_detail_the_record_has_no_new_field(self):
+        self.build()
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t + MS, "edge_below_threshold", -0.4))
+        (rec,) = self.withdrawn()
+        self.assertNotIn("book_ages_ms", rec)
+        self.assertEqual((rec["reason"], rec["net_edge_bps"]), ("edge_below_threshold", -0.4))
+
+    def test_detail_is_written_on_the_record(self):
+        self.build()
+        ages = {"maker": 12.5, "hedge": 640.0}
+        self.assertTrue(self.oms.withdraw_quote(self.maker.order_id, self.t + MS, "stale_rule:hedge_stale", None, detail={"book_ages_ms": ages}))
+        (rec,) = self.withdrawn()
+        self.assertEqual(rec["book_ages_ms"], ages)
+        self.assertIn(self.maker.order_id, self.bybit.cancels)
+
 if __name__ == "__main__":
     unittest.main()

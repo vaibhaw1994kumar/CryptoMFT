@@ -713,3 +713,21 @@ Limits: a live-data session on a host without chrony cannot quote under v1_18 (t
 - The run record hashes the file like every output.
 - Past `ems.layer.ROUTE_RECORDS_MAX` (200,000), records are counted as dropped. The file ends with `{"truncated": true, "records_dropped": N}`, and the manifest's `execution_layer.layer.routing` shows `truncated` and `route_records_dropped`.
 - A paper session writes the file through the same writer.
+
+## Phase 3 batch 3: entry refusal on hedge depth (C3), the policy table (B5), stale-rule book ages (C4), the parity report (owner 23 Nov)
+
+**C3, `arb.entry_hedge_depth_check`** (`off` default, every profile; CHANGES ENTRIES, OFF in v1_18).
+- `refuse_short`: an entry whose hedge quantity does not fit inside the hedge cap's bound on the recorded hedge book at the decision is refused (reject `hedge_depth_short_at_cap`). The bound is `arb.entry_hedge_depth_cap_bps`, copied from `execution.hedge.max_slip_bps` (the size-aware cap never goes further past the touch); a profile with neither refuses to load.
+- Depth SHORT (the book shows a level past the cap price) is kept apart from depth UNKNOWN (the visible book ends inside the cap with less than the quantity: a captured or best-bid/ask-only book). `refuse_short` counts unknown (`hedge_depth_unknown_at_cap_admitted`) and admits; `refuse_short_and_unknown` refuses it (`hedge_depth_unknown_at_cap`).
+- The entry already sizes the quote from the visible hedge depth inside `max_walk_bps` (times `depth_utilisation`), so the check can refuse only when the walk band is wider than the cap bound. In v1_18 (2 bps band, 15 bps bound) it never refuses. No synthetic depth: the recorded book only. Valid on captures with real hedge-venue depth (29 Oct 2026); not on March 2024 (Binance best bid/ask only) or Oct 2024 (the Binance "book" is a trade copy).
+
+**B5, the policy table** (`ems/tactics/base.py` `POLICY_TABLE`; observe-only, read by nothing at run time).
+- One row per market state: (action, reason_code, component, status). Actions: maintain, amend, cancel, reduce, pause. Status: BUILT (acts in v1_18), BUILT_OFF (exists, switch off), NO_CONSUMER (observed or named, nothing acts).
+- The reason code is the string the component itself writes. The test finds it in the named function; the cheap components are driven, and their answer must equal the row.
+- A NO_CONSUMER row (book thinning, dislocation, toxic flow) fails its test once a decider reads it, so the table cannot fall behind silently.
+
+**C4 remainder.** A `stale_rule:*` withdrawal's `QUOTE_WITHDRAWN` record carries `book_ages_ms {maker, hedge}`. Every other withdrawal record is unchanged. The re-check of resting quotes on risk changes is NOT BUILT.
+
+**Parity report** (`batch_backtest parity`).
+- Beside the row files it compares the strategy counters and the closed-gate windows (feed health, breaker, session limits; the live book-integrity gate is listed as live-only) and the time-integrity block counts.
+- `verdict` is NOT_EVALUABLE (`equal` null) when neither side had a signal, an order or a fill; otherwise EQUAL only when every part agrees, else DIFFERENT.
