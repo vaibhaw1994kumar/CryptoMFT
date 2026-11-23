@@ -1,0 +1,15 @@
+core HEAD cc37675 + uncommitted batch 3 (C3, B5, C4 ages) + batch 4 (C1 mechanism with the not-priced refusal, D1, D2):
+ ems/config.py              | 11 +++++-
+ ems/layer.py               | 93 +++++++++++++++++++++++++++++++++++++++++++---
+ ems/risk.py                | 59 +++++++++++++++++++++++++++++
+ ems/tactics/base.py        | 50 +++++++++++++++++++++++++
+ ems/venue_selector.py      | 30 +++++++++++++++
+ hedge_lifecycle.py         |  1 +
+ oms.py                     | 32 +++++++++++++---
+ session.py                 |  5 ++-
+ strategies/arb_strategy.py | 60 +++++++++++++++++++++++++++++-
+ 9 files changed, 325 insertions(+), 16 deletions(-)
+outer HEAD bf7d989 + uncommitted (batch 3 parity fix + batch 4 offsets):
+ .../src/new_backtest/batch_backtest.py             | 99 +++++++++++++++++++++-
+ .../src/new_backtest/profiles.py                   |  9 ++
+ 2 files changed, 106 insertions(+), 2 deletions(-)

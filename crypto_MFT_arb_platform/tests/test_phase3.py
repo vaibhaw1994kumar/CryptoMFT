@@ -607,6 +607,8 @@ class A2ParityCommand(unittest.TestCase):
         self.assertTrue(g["gates"]["FEED_CONTROL_STATE_TRANSITION|BYBIT"]["live_only"])
         g = parity_gate_windows([fh(10, "DEGRADED"), fh(30, "HEALTHY")], [fh(12, "DEGRADED"), fh(30, "HEALTHY"), tib])
         self.assertFalse(g["equal"])
+        self.assertEqual(g["gates"][key]["offsets_ms_paper_minus_replay"], [[-2e-06, 0.0]])          # 2 ns earlier on the paper side, same end
+        self.assertEqual(g["gates"][key]["max_abs_offset_ms"], 2e-06)
         self.assertEqual(g["point_blocks"]["TIME_INTEGRITY_BLOCK"], {"paper": 0, "replay": 1, "equal": False})
         with tempfile.TemporaryDirectory() as tmp:                                                     # a run with fills: a counter difference alone makes it DIFFERENT
             _replay_run(Path(tmp) / "a")
@@ -884,6 +886,155 @@ class C3EntryHedgeDepth(unittest.TestCase):
         self.assertNotIn("entry_hedge_depth_check", load_profile("perp_perp_maker_taker_v1_18")["arb"])
         on = apply_profile(apply_overrides(load_profile("perp_perp_maker_taker_v1_18"), ["arb.entry_hedge_depth_check=refuse_short"], "c3_on"), **kw).arb
         self.assertEqual((on.entry_hedge_depth_check, on.entry_hedge_depth_cap_bps), ("refuse_short", 15.0))   # copied from execution.hedge.max_slip_bps
+
+
+
+class C1DynamicCapMechanism(unittest.TestCase):
+    """Phase 3 C1 mechanism (owner 23 Nov batch): cap dynamic reads a FITTED table given as an explicit input (execution.hedge.dynamic_table {path, sha256}); while it is absent every runtime refuses.
+    No fitted table exists: the tables below are TEST FIXTURES (numbers chosen for the arithmetic, not fitted); a fixture is accepted only by building the object directly, never by the loader."""
+
+    def table(self, rows=(("all", "0.5", 3.0), ("all", "2", 8.0))):
+        from decimal import Decimal as D
+        from crypto_stat_arb.ems.layer import DynamicCapTable
+        return DynamicCapTable("test-fixture", "TEST FIXTURE, not fitted", "TEST", 0.99, tuple((r, D(q), b) for r, q, b in rows))
+
+    def test_the_cap_follows_the_row_for_the_size_and_never_passes_the_absolute_limit(self):
+        from decimal import Decimal as D
+        from crypto_stat_arb.ems.layer import hedge_cap_dynamic
+        t, tick = self.table(), D("0.01")
+        cap, binds, row = hedge_cap_dynamic("sell", D("100.00"), D("0.4"), t, 15.0, tick)            # 3 bps below the bid, a sell floor rounds UP
+        self.assertEqual((cap, binds, row[2]), (D("99.97"), False, 3.0))
+        cap, binds, row = hedge_cap_dynamic("buy", D("100.00"), D("1.5"), t, 15.0, tick)             # 8 bps above the ask, a buy cap rounds DOWN
+        self.assertEqual((cap, binds, row[2]), (D("100.08"), False, 8.0))
+        cap, binds, row = hedge_cap_dynamic("buy", D("100.00"), D("1.5"), t, 5.0, tick)              # the absolute limit binds
+        self.assertEqual((cap, binds), (D("100.05"), True))
+        cap, binds, row = hedge_cap_dynamic("buy", D("100.00"), D("3"), t, 15.0, tick)               # beyond the table: the absolute limit, recorded as such
+        self.assertEqual((cap, binds, row), (D("100.15"), True, None))
+        cap, _, _ = hedge_cap_dynamic("buy", D("100.003"), D("0.4"), t, 15.0, tick)                  # 100.033 on the grid without loosening: 100.03
+        self.assertEqual(cap, D("100.03"))
+
+    def test_the_loader_refuses_anything_not_fitted_or_not_verifiable(self):
+        import hashlib
+        from crypto_stat_arb.ems.layer import load_dynamic_cap_table
+        good = {"status": "FITTED", "source": "x", "delay_basis": "y", "quantile": 0.99, "rows": [{"regime": "all", "size_max_base": 1, "cap_bps": 4.0}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            def spec(doc, sha=None):
+                f = Path(tmp) / "t.json"
+                f.write_text(json.dumps(doc))
+                return {"path": str(f), "sha256": sha or hashlib.sha256(f.read_bytes()).hexdigest()}
+            self.assertEqual(load_dynamic_cap_table(spec(good)).rows[0][2], 4.0)
+            for doc, msg in (({**good, "status": "TEST_FIXTURE"}, "status must be 'FITTED'"), ({**good, "source": ""}, "source must say"),
+                             ({**good, "quantile": 1.0}, "quantile"), ({**good, "rows": [{"regime": "high_vol", "size_max_base": 1, "cap_bps": 4.0}]}, "no regime provider"),
+                             ({**good, "rows": []}, "no rows"), ({**good, "rows": [{"regime": "all", "size_max_base": 2, "cap_bps": 1.0}, {"regime": "all", "size_max_base": 1, "cap_bps": 2.0}]}, "strictly increasing")):
+                with self.assertRaisesRegex(ValueError, msg):
+                    load_dynamic_cap_table(spec(doc))
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                load_dynamic_cap_table(spec(good, sha="0" * 64))
+
+    def test_the_runtime_refuses_without_a_table_and_the_key_is_checked(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import ExecutionLayer, hedge_policy_fields
+        hedge = {"tactic": "IOC_CAPPED", "cap": "dynamic", "max_slip_bps": 15.0}
+        with self.assertRaisesRegex(ValueError, "cap dynamic is NOT DONE"):
+            hedge_policy_fields(hedge, 2.0)
+        with self.assertRaisesRegex(ValueError, "cap dynamic is NOT DONE"):
+            ExecutionLayer(ExecutionConfig(hedge=hedge), instrument="X")
+        with self.assertRaisesRegex(ValueError, "does not price the hedge from the fitted table"):            # a table given, but a runtime that does not price from it (the old loop)
+            ExecutionLayer(ExecutionConfig(hedge={**hedge, "dynamic_table": {"path": "t.json", "sha256": "0" * 64}}), instrument="X")
+        ExecutionLayer(ExecutionConfig(hedge={**hedge, "dynamic_table": {"path": "t.json", "sha256": "0" * 64}}), instrument="X", oms_prices_dynamic_cap=True)   # the session's OMS does
+        with self.assertRaisesRegex(ExecutionConfigError, "read only with cap dynamic"):
+            ExecutionConfig(hedge={"tactic": "IOC_CAPPED", "cap": "size_aware", "dynamic_table": {"path": "a", "sha256": "b"}})
+        with self.assertRaisesRegex(ExecutionConfigError, "must be"):
+            ExecutionConfig(hedge={**hedge, "dynamic_table": {"path": "a"}})
+        self.assertNotEqual(ExecutionConfig(hedge=hedge).sha256(), ExecutionConfig(hedge={**hedge, "dynamic_table": {"path": "t.json", "sha256": "0" * 64}}).sha256())   # the table is part of the identity
+
+    def test_the_oms_prices_a_hedge_from_the_table_and_records_it(self):
+        from dataclasses import replace
+        from decimal import Decimal as D
+        from types import SimpleNamespace
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        from crypto_stat_arb.models import Side
+        from crypto_stat_arb.oms import OMS
+        events, counters = [], {}
+        fake = SimpleNamespace(hedge_policy=replace(HedgePolicy(), dynamic_cap_table=self.table(), max_slip_bps=15.0), realism_counters=counters,
+                               instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(tick_size=D("0.01"))),
+                               ledger=SimpleNamespace(record=lambda kind, ts, **kw: events.append((kind, kw))))
+        spec = {"side": Side.SELL, "venue": "BINANCE", "instrument_id": "X", "limit_price": D("99.00")}
+        plan, chain = SimpleNamespace(parent_id="p"), SimpleNamespace(chain_id="c")
+        cap = OMS._dynamic_cap(fake, plan, chain, spec, D("100.00"), D("1"), 5, 1)
+        self.assertEqual(cap, D("99.92"))                                                              # the 2-SOL row: 8 bps below the bid
+        (kind, rec), = events
+        self.assertEqual((kind, rec["table_sha256"], rec["row"]["cap_bps"], rec["beyond_table"]), ("HEDGE_CAP_DYNAMIC", "test-fixture", 8.0, False))
+        OMS._dynamic_cap(fake, plan, chain, spec, D("100.00"), D("5"), 6, 1)
+        self.assertEqual(counters, {"hedge_cap_dynamic_beyond_table": 1})
+        self.assertEqual(OMS._dynamic_cap(fake, plan, chain, spec, D("100.00"), D("1"), 7, 1, record=False), D("99.92"))
+        self.assertEqual(len(events), 2)                                                               # a dry run records nothing
+        self.assertIsNone(HedgePolicy().dynamic_cap_table)                                             # every other cap rule: no table
+
+
+class D1D2CandidateReservationsAndFallback(unittest.TestCase):
+    """Phase 3 Part D, D1 and D2 (owner 23 Nov batch): FAKE VENUES only; no runtime reads these (dynamic_role and split stay refused)."""
+
+    def book(self):
+        from crypto_stat_arb.ems.risk import ReservationBook, RiskLimits
+        return ReservationBook(), RiskLimits(venue_cap=2.0, net_ceiling=3.0)
+
+    def test_candidate_reservations_are_all_or_none(self):
+        rb, lim = self.book()
+        why, verdicts = rb.reserve_candidates("h1", "sell", 1.0, ["BINANCE", "OKX"], lim, {})
+        self.assertEqual(why, "")
+        self.assertEqual(rb.candidates_of("h1"), ["BINANCE", "OKX"])
+        rb2, _ = self.book()
+        rb2.reserve("other", "OKX", "sell", 1.5)                                                       # OKX has 0.5 of headroom left
+        why, verdicts = rb2.reserve_candidates("h1", "sell", 1.0, ["BINANCE", "OKX"], lim, {})
+        self.assertEqual((why, verdicts["OKX"], verdicts["BINANCE"]), ("OKX:venue_cap:OKX", "venue_cap:OKX", ""))
+        self.assertEqual(rb2.candidates_of("h1"), [])                                                  # nothing written: none, not some
+        why, _ = rb.reserve_candidates("h1", "sell", 1.0, ["BINANCE"], lim, {})
+        self.assertEqual(why, "BINANCE:already_reserved")
+        why, verdicts = self.book()[0].reserve_candidates("h2", "sell", 1.0, ["BINANCE", "OKX"], lim, {}, margin_ok=lambda v, s, q: "margin_short" if v == "OKX" else "")
+        self.assertEqual(why, "OKX:margin_short")
+
+    def test_the_chosen_is_revalidated_and_the_unchosen_released(self):
+        rb, lim = self.book()
+        rb.reserve_candidates("h1", "sell", 1.0, ["BINANCE", "OKX"], lim, {})
+        self.assertEqual(rb.revalidate_candidate("h1", "OKX", lim, {}), "")
+        rb.reserve("late", "OKX", "sell", 1.5)                                                         # another order took OKX headroom in between
+        self.assertEqual(rb.revalidate_candidate("h1", "OKX", lim, {}), "venue_cap:OKX")
+        self.assertEqual(rb.candidates_of("h1"), ["BINANCE", "OKX"])                                   # revalidation writes nothing
+        self.assertEqual(rb.keep_candidate("h1", "BINANCE"), 1.0)                                      # OKX's 1.0 freed
+        self.assertEqual((rb.candidates_of("h1"), rb.held["h1"].venue), ([], "BINANCE"))
+        rb.reserve_candidates("h3", "buy", 0.5, ["BINANCE", "OKX"], lim, {"BINANCE": -1.0})
+        self.assertEqual(rb.release_candidates("h3"), 1.0)
+        with self.assertRaisesRegex(ValueError, "holds no candidate"):
+            rb.keep_candidate("h3", "OKX")
+
+    def test_fallback_is_the_fixed_pair_only_when_it_is_healthy_now(self):
+        from crypto_stat_arb.ems.venue_selector import RouteCost, VenueRoleState, rank_routes, route_fallback
+        ok = dict(contract_permitted=True, feed_healthy=True, account_confirmed=True, margin_reserved=True, inventory_ok=True, lot_tick_notional_ok=True, position_mode_ok=True,
+                  message_budget_ok=True, pair_owner_ok=True)
+        def fixed_now(bad=None):
+            bad = bad or {}
+            states = [VenueRoleState(v, role, **{**ok, **bad.get((v, role), {})}) for v in ("BYBIT", "BINANCE", "OKX") for role in ("rest", "hedge")]
+            costs = [RouteCost(r, h, {"maker_bps": 0.0, "hedge_taker_bps": 5.0}) for r in ("BYBIT", "BINANCE", "OKX") for h in ("BYBIT", "BINANCE", "OKX") if r != h]
+            return rank_routes(states, costs, fixed=("BYBIT", "BINANCE"))["fixed_route"]
+        okx = {"rest": "BYBIT", "hedge": "OKX"}
+        self.assertEqual(route_fallback(okx, "", fixed_now())["reason"], "DYNAMIC_CHOICE")
+        f = route_fallback(okx, "venue_cap:OKX", fixed_now())                                          # the dynamic choice failed its fill-time revalidation
+        self.assertEqual((f["action"], f["rest"], f["hedge"], f["reason"], f["dynamic_failure"]), ("ROUTE", "BYBIT", "BINANCE", "FALLBACK_FIXED_HEALTHY", "venue_cap:OKX"))
+        f = route_fallback(okx, "venue_cap:OKX", fixed_now({("BINANCE", "hedge"): {"feed_healthy": False}}))
+        self.assertEqual((f["action"], f["block_new_entries"], f["fixed_reasons"]), ("NO_ROUTE", True, ["hedge:BINANCE:FEED_NOT_HEALTHY"]))
+        f = route_fallback(None, "", fixed_now({("BYBIT", "rest"): {"account_confirmed": None}}))      # NOT_EVALUABLE never passes silently
+        self.assertEqual((f["action"], f["dynamic_failure"]), ("NO_ROUTE", "NO_DYNAMIC_CHOICE"))
+        self.assertEqual(route_fallback(None, "", None)["fixed_reasons"], ["NO_FIXED_ROUTE"])
+
+    def test_every_hedge_order_is_a_capped_ioc_on_another_contract_or_venue(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_order_problems
+        base = dict(rest_venue="BYBIT", rest_instrument="SOL-USDT-PERP", hedge_venue="BINANCE", hedge_instrument="SOL-USDT-PERP", order_type="LIMIT", time_in_force="IOC", limit_price=100)
+        self.assertEqual(hedge_order_problems(**base), [])
+        self.assertEqual(hedge_order_problems(**{**base, "hedge_venue": "BYBIT"}), ["HEDGE_SAME_CONTRACT_SAME_VENUE"])
+        self.assertEqual(hedge_order_problems(**{**base, "hedge_venue": "BYBIT", "hedge_instrument": "SOL-USDT-SPOT"}), [])     # another contract on the same venue
+        self.assertEqual(hedge_order_problems(**{**base, "time_in_force": "GTC"}), ["HEDGE_TIME_IN_FORCE_GTC"])
+        self.assertEqual(hedge_order_problems(**{**base, "order_type": "MARKET", "limit_price": None}), ["HEDGE_NOT_CAPPED"])
 
 
 if __name__ == "__main__":

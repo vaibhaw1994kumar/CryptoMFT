@@ -836,6 +836,13 @@ def parity_gate_windows(paper_events: list[dict], replay_events: list[dict], *, 
         live_only = key.split("|")[0] in PARITY_GATE_LIVE_ONLY
         gates[key] = {"paper_windows": len(a), "replay_windows": len(b), "paper_closed_s": closed_s(a), "replay_closed_s": closed_s(b), "equal": a == b,
                       "live_only": live_only, "first_paper": a[:max_rows], "first_replay": b[:max_rows]}
+        if a and len(a) == len(b):
+            # batch 4: the same number of windows: each pair's start and end offset, paper minus replay (ms), so a clock skew (wall-clock against recorded event time) can be told apart from a
+            # structural difference. Equality stays strict; the offsets only describe it.
+            off = lambda x, y: None if x is None or y is None else round((x - y) / 1e6, 6)
+            pairs = [[off(pa[0], ra[0]), off(pa[1], ra[1])] for pa, ra in zip(a, b)]
+            gates[key]["offsets_ms_paper_minus_replay"] = pairs[:max_rows]
+            gates[key]["max_abs_offset_ms"] = max((abs(v) for pr in pairs for v in pr if v is not None), default=None)
     points = {k: {"paper": sum(1 for e in paper_events if e.get("event_type") == k), "replay": sum(1 for e in replay_events if e.get("event_type") == k)} for k in PARITY_POINT_EVENTS}
     for v in points.values():
         v["equal"] = v["paper"] == v["replay"]

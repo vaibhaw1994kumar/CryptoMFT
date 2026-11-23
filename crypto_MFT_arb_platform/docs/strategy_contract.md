@@ -731,3 +731,32 @@ Limits: a live-data session on a host without chrony cannot quote under v1_18 (t
 **Parity report** (`batch_backtest parity`).
 - Beside the row files it compares the strategy counters and the closed-gate windows (feed health, breaker, session limits; the live book-integrity gate is listed as live-only) and the time-integrity block counts.
 - `verdict` is NOT_EVALUABLE (`equal` null) when neither side had a signal, an order or a fill; otherwise EQUAL only when every part agrees, else DIFFERENT.
+
+## Phase 3 batch 4: the cap `dynamic` mechanism (C1) and Part D's D1 and D2 on fake venues (owner 23 Nov)
+
+**C1, cap `dynamic` takes a fitted table as an explicit input.**
+- The table is named in the profile: `execution.hedge.dynamic_table {path, sha256}`, read only with `cap: dynamic`.
+- While it is absent, every runtime refuses cap dynamic as before (RUNTIME_REFUSED_CAP).
+- The loader (`ems/layer.py` `load_dynamic_cap_table`) checks the file's sha256 and refuses:
+  - a table whose `status` is not FITTED (no value is invented);
+  - a table without `source` or `delay_basis`;
+  - a quantile outside (0, 1);
+  - empty, unordered or bad rows;
+  - any regime but `all` (the hedge path has no regime provider: NOT BUILT).
+- The cap (`hedge_cap_dynamic`): the hedge touch moved against us by the row's `cap_bps` for the hedge size, never past `max_slip_bps`, on the venue's grid without loosening.
+  - A size beyond the table is capped at the absolute limit and counted (`hedge_cap_dynamic_beyond_table`).
+  - The OMS records every decision as `HEDGE_CAP_DYNAMIC` (the table's sha256, the row, the cap).
+- Only the session runtime's OMS prices from the table. The execution layer refuses cap dynamic unless its caller says so (`oms_prices_dynamic_cap`, set by the session when its hedge policy holds a table). So the old backtester loop refuses it even with a table, rather than run with another cap.
+- No fitted table exists (it needs the A1 numbers from the production host), so no profile can run it yet.
+
+**Parity report, offsets.** When both sides have the same number of windows for a gate, each pair's start and end offset (paper minus replay, ms) and the largest one are listed. Equality stays strict; the offsets only tell a clock skew apart from a structural difference.
+
+**D1, candidate reservations** (`ems/risk.py` `ReservationBook`; read by no runtime).
+- One parent may reserve its leg on every candidate venue at once: all or none.
+- At fill time the chosen venue is checked again against what everything else holds now. The unchosen candidates are then released.
+- A split across venues is not atomic: each piece is its own intent.
+
+**D2, fallback and per-order hedge checks** (`ems/venue_selector.py`; read by no runtime).
+- `route_fallback`: the dynamic choice when it passed its fill-time check. Otherwise the fixed pair, but only if it is eligible NOW on every B1 check (NOT_EVALUABLE never passes). Otherwise NO_ROUTE: block new entries and leave the reduction path to run.
+- `hedge_order_problems`: the maker and the hedge are never the same contract on the same venue, and a hedge is a capped IOC (never GTC, never uncapped).
+- `dynamic_role` and `split` stay REFUSED. Wiring D1 and D2 into the OMS waits for them (D3, D4).

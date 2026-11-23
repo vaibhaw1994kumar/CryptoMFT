@@ -41,3 +41,35 @@ Switches by kind:
 - **Observe-only, ON in v1_18:** `causal_intervals` (A1).
 - **Observe-only, nothing to switch yet:** A5 (pure functions, no session call); B1 to B3 (pure functions; shadow mode B4 and its record file come next).
 - **Change behaviour, stay OFF in the core and in v1_18:** `execution.routing.mode` dynamic_role and split (Part D); `execution.hedge.cap: dynamic`; the budget blocks; the C3 entry refusal; the C4 stale-quote rule; the hedge schedule (anything but `fast`). Each needs an ON-against-OFF table before the owner turns it on.
+
+
+## Phase 3 status across parts A to D, after batches 3 and 4 (23 Nov 2026)
+
+Owner 23 Nov: "keep doing what is correct and complete phase3". The build order of 20-21 Nov (`out/integration/w12_phase3/BUILD_ORDER_AND_SWITCHES.md`) and the design session's batch of 22 Nov. "NOT RUN" = needs the production host, a testnet run or the owner's yes; "NOT DONE" = not built, with the reason.
+
+| Part | Item | Status | Where / why |
+|---|---|---|---|
+| A1 | per-chain causal intervals | DONE (ON in v1_18); real host numbers MEASURED for feed and processing only (VM 22 Nov); send-to-ack, ack-to-fill, hedge timings NOT MEASURED (no order on mainnet) | batch 1; `tokyo_vm/VM_RESULTS_22NOV.md` |
+| A1 follow-up | recorder write timer, trade arrival stamps | DONE (observe-only) | core e99f289 |
+| A2 | paper-vs-replay command | DONE; first VM hour MECHANICS ONLY (0 signals); the parity report fix (counters, gate windows, NOT_EVALUABLE, offsets) DONE in batches 3-4; the labelled CASE rerun NOT RUN (VM, owner) | `batch_backtest parity` |
+| A3 | testnet drills | T1 (option iii, direct orders) PASS on both testnets; T1 as a session test, T2-T8 NOT RUN (owner; T2 waited for fix (a), now committed) | `tokyo_vm/option_iii/` |
+| A3 follow-ups | cancel-owed resend; restart reconciliation (a); signal cancel and drain (b) | DONE, committed; resend covered by unit tests only; (a) not verified on Bybit (snapshot gap); (b) not run on a testnet session | core 3495e5f, cc37675 |
+| A4 | written plan | DONE | `w12_phase3/A3_A4_PLAN.md` |
+| A5 | event-order ambiguity, clock report | DONE; VM clock gate PASS | batch 1; `tokyo_vm/` |
+| B1-B3 | eligibility, cost score, route record (hash chain) | DONE (pure) | batch 1 |
+| B4 | shadow routing | DONE, ON in v1_18 (observe-only) | B4 commit d1b2961 |
+| B5 | tests | DONE (part 1) | `test_phase3.py::B4B5ShadowRouting` |
+| B5 | policy table | DONE (observe-only), batch 3 | `ems/tactics/base.py` POLICY_TABLE |
+| C1 | cap dynamic: load rules | DONE | batch 2 |
+| C1 | cap dynamic: mechanism (fitted table as explicit input, refusals) | DONE, batch 4; **the fitted table NOT DONE** (needs A1 send/fill timings from the production host) | `ems/layer.py` |
+| C2 | budget blocks, residual clock | DONE (blocks off) | batch 2 |
+| C3 | entry refusal on hedge depth | DONE, OFF; cannot refuse in v1_18 by construction (walk band 2 bps inside the 15 bps bound); the tight-bound 3 h case (1 signal) did not show it acting: unit tests only | batch 3 |
+| C4 | stale-quote rule; book ages | DONE, OFF; the re-check on risk changes NOT BUILT (owner has not asked) | C4 commit 042870a; batch 3 |
+| C5 | schedule function, refusal, harness | DONE; a schedule in a live session NOT APPROVED | batch 2 |
+| D1 | candidate reservations, all or none, release of the unchosen, fill-time revalidation | DONE on fake venues, batch 4; NOT WIRED (dynamic_role and split refused) | `ems/risk.py` |
+| D2 | fallback only when the fixed pair is eligible now; per-order hedge checks | DONE on fake venues, batch 4; NOT WIRED | `ems/venue_selector.py` |
+| D3 | dynamic_role (spot-fit maker model labelled ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED) | NOT DONE: owner decision 7 (replays refused until Part D is decided); the design session's order did not include it | |
+| D4 | split with correlated failures, parent residual across venues | NOT DONE: not in the design session's order ("NOT a go ... to build dynamic_role, split or a schedule in the live hedge path"); the allocation functions exist (`split_taker`, `split_multi_venue`) | |
+| D5 | tests: same-venue hedge refused, reservation all or none, fallback only when qualified, unknown child never free capacity | three DONE in batch 4 (`D1D2CandidateReservationsAndFallback`); the fourth is the existing chain rule, tested by `test_core_hedge_scenarios::test_u3` (no new package while a hedge is UNKNOWN) | |
+
+Owner items still open: re-pin v1_18 (f2f2f096); the 24 h unknown-closed-order rule of (a); the Bybit `openOnly=1` read-only testnet check; the A2 CASE rerun on the VM; hostmeasure-derive after 23 Nov 17:15 UTC and the preset candidates; the remaining A3 drills; D3 and D4 go/no-go; turning any OFF switch on.
