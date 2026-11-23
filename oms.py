@@ -369,6 +369,7 @@ class OMS:
         self._hedge_held: dict[str, str] = {}                               # chain_id -> why the dispatch is held (bad book, price cap): re-checked on every timer
         self._hedge_dispatching = 0
         self._hedge_finalizing = 0
+        self._venue_state_applying = 0      # follow-up item 4 (owner 23 Nov): reconcile_plan applies a batch of venue order states before the hedge timers judge the plan
         self.hedge_records: list[dict[str, Any]] = []
         self.reject_records: list[dict[str, object]] = []      # Phase C: one record per rejected child, classified by the venue code table
         self._rejects_classified: set[str] = set()
@@ -1658,7 +1659,7 @@ class OMS:
                 order_id=order_id, venue=venue, side=side.value,
                 quantity=quantity, order_type=order_type.value,
                 time_in_force=tif.value, price=price,
-                urgency=urgency.value, reduce_only=True,
+                urgency=urgency.value, reduce_only=order.reduce_only,          # follow-up item 3 (owner 23 Nov): the child's own flag (F05 b), not a constant: True whenever close_reservation is off
                 attempt=plan.unwind_attempts, elapsed_ns=elapsed_ns,
             )
             try:
@@ -1670,7 +1671,7 @@ class OMS:
                     maker_taker_intent=(
                         MakerTakerIntent.MAKER if post_only else MakerTakerIntent.TAKER
                     ),
-                    time_in_force=tif, post_only=post_only, reduce_only=True,
+                    time_in_force=tif, post_only=post_only, reduce_only=order.reduce_only,   # item 3 (A3 T8, 23 Nov): until now always True, so an unwind on a venue with no position was refused (-2022) even with F05 b on
                     parent_opportunity_id=order.opportunity_id,
                     parent_order_id=plan.parent_id, order_id=order_id,
                     created_ts_ns=attempt_ts,
@@ -4934,7 +4935,7 @@ class OMS:
         return out
 
     def _hedge_progress_all(self, now_ns: int) -> None:
-        if self._hedge_dispatching or self._hedge_finalizing:
+        if self._hedge_dispatching or self._hedge_finalizing or self._venue_state_applying:
             return
         if self.dust_on:
             self._dust_check(now_ns)
@@ -4944,7 +4945,7 @@ class OMS:
                 self._fill_triggered_settle(plan, self._hedge_specs[parent_id], now_ns)
 
     def _fill_triggered_settle(self, plan: ParentPlan, spec: dict[str, Any], ts_ns: int) -> None:
-        if self._hedge_dispatching or self._hedge_finalizing:
+        if self._hedge_dispatching or self._hedge_finalizing or self._venue_state_applying:
             return
         for chain in list(self.hedge_chains.get(plan.parent_id, {}).values()):
             if chain.state is HedgeState.HEDGE_PENDING and chain.chain_id in self._hedge_held:
@@ -5134,6 +5135,18 @@ class OMS:
         except KeyError as exc:
             raise ValueError(f"unknown parent plan {parent_id}") from exc
         unresolved = []
+        # Follow-up item 4 (owner 23 Nov, A3 T3): every venue state of the batch is applied BEFORE the hedge timers judge the plan. Applied one by one, a restart later than the residual age
+        # (5 s) escalated the chain on the maker's update, before the hedge's own FILLED was read: the hedge then counted as a late fill and the chain ended "unwound" (hedged 0, unwound all).
+        self._venue_state_applying += 1
+        try:
+            self._reconcile_plan_apply(plan, parent_id, venue_orders, now_ns, unresolved)
+        finally:
+            self._venue_state_applying -= 1
+        if parent_id in self._hedge_specs and plan.state != PlanState.CLOSED:
+            self._fill_triggered_settle(plan, self._hedge_specs[parent_id], now_ns)
+        return self._reconcile_plan_tail(plan, parent_id, venue_orders, now_ns, unresolved, venue_executions, venue_positions)
+
+    def _reconcile_plan_apply(self, plan: ParentPlan, parent_id: str, venue_orders: dict[str, VenueOrderSnapshot], now_ns: int, unresolved: list[str]) -> None:
         for order in plan.children:
             snapshot = venue_orders.get(order.order_id)
             if snapshot is None:
@@ -5171,6 +5184,8 @@ class OMS:
                 venue_order_id=snapshot.venue_order_id,
             ))
 
+    def _reconcile_plan_tail(self, plan: ParentPlan, parent_id: str, venue_orders: dict[str, VenueOrderSnapshot], now_ns: int, unresolved: list[str],
+                             venue_executions: dict[str, Decimal] | None, venue_positions: dict[tuple[str, str], Decimal] | None) -> ParentPlan:
         for order in plan.children:
             if order.filled_quantity and order.fee == 0:
                 self._price_fills(order, now_ns)
