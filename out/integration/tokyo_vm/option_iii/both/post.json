@@ -1,0 +1,25 @@
+{
+ "ts_utc": "2026-11-22T22:06:55Z",
+ "since_s": 7200.0,
+ "venues": {
+  "BINANCE": {
+   "orders_in_window_by_state": {},
+   "open_orders": 0,
+   "executions": 0,
+   "executed_qty": "0",
+   "positions": {
+    "SOL-USDT-PERP": "0"
+   }
+  },
+  "BYBIT": {
+   "orders_in_window_by_state": {},
+   "open_orders": 0,
+   "executions": 0,
+   "executed_qty": "0",
+   "positions": {
+    "SOL-USDT-PERP": "0"
+   }
+  }
+ },
+ "flat": true
+}

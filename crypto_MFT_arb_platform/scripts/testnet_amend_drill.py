@@ -20,7 +20,13 @@ every drill order's venue-reported fill is booked once; the amend journal audit 
 recorded as REDACTED fixtures for F07 (only the fields F07 parses, prices rounded, times to the hour, no ids, no balances) in tests/fixtures/f07_account_rules; a per-venue outcome table is written.
 The drill sets oms.amend_enabled directly (testnet only); the profile flags testnet_amend_drill_passed and case2i_passed are NOT changed (bypassed for the drill, they stay false).
 
-Usage: python3.12 scripts/testnet_amend_drill.py OUT_DIR [--fill-wait-s 60] [--profile NAME]
+Option (iii) of A3 T1 (owner 23 Nov): `--keys env` reads the four testnet variables from the environment (the VM; the Keychain stays the default), and `--steps` runs only the named steps (default: the
+original A,B,B2,C,D,F07). Two more steps, both on the platform's OMS, post-only buys 20 ticks below the bid at the venue minimum (no fill):
+  T1 rest one quote and cancel it: the venue must show it open, the arb's own withdrawal path (OMS.withdraw_quote) must end it, and the venue must show it gone; submit and cancel round trips are timed.
+  R  the cancel race: place and withdraw at once, --race-n times per venue, with the OMS's owed-cancel resend on (oms.cancel_owed_resends 2, set directly for the drill): counts the cancels the venue
+     rejected as "not open", the OMS's resends and any CANCEL_OWED_UNRESOLVED; every drill order must end with nothing open at the venue.
+
+Usage: python3.12 scripts/testnet_amend_drill.py OUT_DIR [--fill-wait-s 60] [--profile NAME] [--keys keychain|env] [--steps A,B,B2,C,D,F07,T1,R] [--race-n 5] [--venues BYBIT,BINANCE]
 """
 from __future__ import annotations
 
@@ -81,7 +87,7 @@ def public_book(venue: str, instrument_id: str, seq: int) -> MarketEvent:
                                   "sequence": seq, "bids": [{"price": p, "quantity": q} for p, q in bids], "asks": [{"price": p, "quantity": q} for p, q in asks]})
 
 
-def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15"):
+def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain"):
     from new_backtest.profiles import apply_profile, load_profile
     from new_backtest.session_replay import SessionReplay, dated_ticks
     from crypto_stat_arb.config import config_from_raw
@@ -89,8 +95,16 @@ def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15"):
     cfg = apply_profile(profile, dataset=None, data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir=str(tmp))
     raw = SessionReplay(cfg, profile, ticks=dated_ticks("2026-10-29"), recorded=True).raw_config
     app, _ = config_from_raw(raw)
-    manager = CallbackSecretManager("macos-keychain", create=lambda *a: None, read=read_secret, rotate=refuse, revoke=refuse)
-    broker = CredentialBroker(manager, tmp / "credentials.json", tmp / "credential_audit.jsonl")
+    if keys == "env":                                        # option (iii), owner 23 Nov: the VM's environment variables (names only in any message)
+        from crypto_stat_arb.testnet import EnvironmentTestnetSecretManager
+        manager = EnvironmentTestnetSecretManager()
+        missing = manager.missing(tuple(KEYS))
+        if missing:
+            raise SystemExit(f"testnet keys missing from the environment: {missing}")
+        broker = CredentialBroker(manager, tmp / "credentials.json", tmp / "credential_audit.jsonl", production=False)
+    else:
+        manager = CallbackSecretManager("macos-keychain", create=lambda *a: None, read=read_secret, rotate=refuse, revoke=refuse)
+        broker = CredentialBroker(manager, tmp / "credentials.json", tmp / "credential_audit.jsonl")
     for venue in KEYS:
         broker.register(credential_id=f"drill-{venue.lower()}", venue=venue, environment=CredentialEnvironment.TESTNET,
                         permissions=(CredentialPermission.READ_MARKET, CredentialPermission.READ_ACCOUNT, CredentialPermission.TRADE, CredentialPermission.CANCEL),
@@ -131,9 +145,17 @@ class Drill:
     def quote(self, venue: str, price: Decimal) -> object:
         self.n += 1
         plan = self.session.oms.execute_quote(quote_id=f"drill-{venue.lower()}-{self.n}-{int(time.time())}", strategy_id="drill", instrument_id=self.inst, venue=venue, side=Side.BUY, price=price,
-                                              quantity=SIZE[venue], books=self.session.books, observed_ts_ns=self.now())
+                                              quantity=self.size(venue, price), books=self.session.books, observed_ts_ns=self.now())
         self.drill_orders[venue] += [c.order_id for c in plan.children]
         return plan
+
+    def size(self, venue: str, price: Decimal) -> Decimal:
+        """The venue minimum, and on Binance at least 5 USDT notional AT THIS PRICE with a 10 % margin (owner 23 Nov: 0.07 SOL was set at about 72.6; at 70.3, 20 ticks below the bid, it is 4.92 USDT
+        and Binance refuses it, -4164), rounded UP to the 0.01 SOL lot."""
+        if venue != "BINANCE" or price <= 0:
+            return SIZE[venue]
+        need = (Decimal("5.5") / price / Decimal("0.01")).to_integral_value(rounding="ROUND_CEILING") * Decimal("0.01")
+        return max(SIZE[venue], need)
 
     def live(self, plan):
         return [c for c in plan.children if c.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.AMEND_PENDING, OrderState.SENT)]
@@ -316,6 +338,57 @@ class Drill:
             out[venue] = {"unknown": parsed.get("unknown"), "risk_id_known": parsed.get("risk_id") != "UNKNOWN", "fixture": f"{venue.lower()}.json"}
         return out
 
+    def step_t1(self, venue):
+        """Option (iii) T1: rest one quote, withdraw it through the arb's own path, confirm both at the venue. Round trips timed (wall clock around the synchronous REST calls, OMS work included)."""
+        book = self.refresh(venue)
+        price = Decimal(str(book.best_bid)) - 20 * TICK
+        started = time.perf_counter()
+        plan = self.quote(venue, price)
+        submit_ms = (time.perf_counter() - started) * 1000
+        head = plan.children[0]
+        out = {"placed_state": head.state.value, "submit_round_trip_ms": round(submit_ms, 1), **({"placed_reject_reason": str(head.reject_reason)[:160]} if head.reject_reason else {})}
+        out["venue_open_before"] = self.snapshot(venue)["open_drill_orders"]
+        started = time.perf_counter()
+        out["withdraw_returned"] = self.session.oms.withdraw_quote(head.order_id, self.now(), "drill_t1_withdraw", None)
+        out["cancel_round_trip_ms"] = round((time.perf_counter() - started) * 1000, 1)
+        self.settle(1.5)
+        out["oms_state_after"] = head.state.value
+        out["venue_open_after"] = self.snapshot(venue)["open_drill_orders"]
+        out["result"] = "PASS" if (head.state == OrderState.CANCELLED and out["venue_open_before"] == 1 and out["withdraw_returned"] and out["venue_open_after"] == 0) else "FAIL"
+        if self.live(plan):
+            self.cancel_all(plan)
+        return out
+
+    def step_race(self, venue, n=5):
+        """Option (iii) R: place and withdraw at once, n times, with the owed-cancel resend on; nothing may stay open at the venue."""
+        oms = self.session.oms
+        before = oms.cancel_owed_resends
+        oms.cancel_owed_resends = 2                              # the drill sets the OMS switch directly (testnet only); no profile is changed
+        heads, rounds = [], []
+        try:
+            for _ in range(n):
+                book = self.refresh(venue)
+                price = Decimal(str(book.best_bid)) - 20 * TICK
+                started = time.perf_counter()
+                plan = self.quote(venue, price)
+                head = plan.children[0]
+                heads.append(head)
+                placed = head.state.value                                   # what the venue's create reply left, before the immediate withdrawal
+                ok = oms.withdraw_quote(head.order_id, self.now(), "drill_race_withdraw", None)
+                rounds.append({"placed": placed, "withdraw_returned": ok, "place_then_cancel_ms": round((time.perf_counter() - started) * 1000, 1)})
+                self.settle(2.0)
+        finally:
+            oms.cancel_owed_resends = before
+        ids = {h.order_id for h in heads}
+        count = lambda kind: sum(1 for e in self.session.ledger.events if e["event_type"] == kind and e.get("order_id") in ids)
+        out = {"orders": len(heads), "cancels_rejected_not_open": count("CANCEL_REJECTED_ORDER_REQUERIED"), "owed_cancels": count("CANCEL_OWED"), "resends": count("CANCEL_OWED_RESENT"),
+               "unresolved_alarms": count("CANCEL_OWED_UNRESOLVED"), "oms_end_states": sorted({h.state.value for h in heads}), "venue_open_after": self.snapshot(venue)["open_drill_orders"],
+               "place_then_cancel_ms": sorted(r["place_then_cancel_ms"] for r in rounds), "withdrawals_returned_true": sum(1 for r in rounds if r["withdraw_returned"]),
+               "placed_states": sorted({r["placed"] for r in rounds})}
+        out["race_seen"] = out["cancels_rejected_not_open"] > 0
+        out["result"] = "PASS" if (out["venue_open_after"] == 0 and out["unresolved_alarms"] == 0 and out["oms_end_states"] == ["CANCELLED"]) else "FAIL"
+        return out
+
     def flatten(self):
         out = {}
         for venue in self.adapters:
@@ -332,22 +405,34 @@ def main() -> int:
     wait_s = float(sys.argv[sys.argv.index("--fill-wait-s") + 1]) if "--fill-wait-s" in sys.argv else 60.0
     out_dir.mkdir(parents=True, exist_ok=True)
     profile_name = sys.argv[sys.argv.index("--profile") + 1] if "--profile" in sys.argv else "perp_perp_maker_taker_v1_15"
+    keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
+    chosen = set((sys.argv[sys.argv.index("--steps") + 1] if "--steps" in sys.argv else "A,B,B2,C,D,F07").split(","))
+    race_n = int(sys.argv[sys.argv.index("--race-n") + 1]) if "--race-n" in sys.argv else 5
+    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R"}
+    venues_run = tuple((sys.argv[sys.argv.index("--venues") + 1] if "--venues" in sys.argv else "BYBIT,BINANCE").split(","))
+    unknown |= set(venues_run) - {"BYBIT", "BINANCE"}
+    if keys not in ("keychain", "env") or unknown:
+        raise SystemExit(f"--keys keychain|env and --steps from A,B,B2,C,D,F07,T1,R (unknown: {sorted(unknown)})")
     with tempfile.TemporaryDirectory() as tmp:
-        app, session, adapters = build(Path(tmp), profile_name)
+        app, session, adapters = build(Path(tmp), profile_name, keys)
         drill = Drill(app, session, adapters)
         steps = drill.report["steps"]
         try:
-            for venue in ("BYBIT", "BINANCE"):
-                for name, fn in (("A_amend_moves_the_same_order", drill.step_a), ("B_amend_to_a_crossing_price", drill.step_b), ("B2_amend_refused_out_of_band", drill.step_b2),
-                                 ("C_amend_after_a_fill", lambda v: drill.step_c(v, wait_s)), ("D_reduce_only_at_the_minimum", drill.step_d)):
+            for venue in venues_run:
+                for key, name, fn in (("A", "A_amend_moves_the_same_order", drill.step_a), ("B", "B_amend_to_a_crossing_price", drill.step_b), ("B2", "B2_amend_refused_out_of_band", drill.step_b2),
+                                      ("C", "C_amend_after_a_fill", lambda v: drill.step_c(v, wait_s)), ("D", "D_reduce_only_at_the_minimum", drill.step_d),
+                                      ("T1", "T1_rest_and_cancel", drill.step_t1), ("R", "R_cancel_race", lambda v: drill.step_race(v, race_n))):
+                    if key not in chosen:
+                        continue
                     try:
                         steps[f"{venue}:{name}"] = fn(venue)
                     except Exception as exc:          # a step that cannot run is reported, never hidden
                         steps[f"{venue}:{name}"] = {"result": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
-            try:
-                drill.report["f07_fixtures"] = drill.record_fixtures(ROOT / "tests/fixtures/f07_account_rules")
-            except Exception as exc:
-                drill.report["f07_fixtures"] = {"result": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+            if "F07" in chosen:
+                try:
+                    drill.report["f07_fixtures"] = drill.record_fixtures(ROOT / "tests/fixtures/f07_account_rules")
+                except Exception as exc:
+                    drill.report["f07_fixtures"] = {"result": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
         finally:
             drill.report["cleanup"] = drill.flatten()
             try:
@@ -355,6 +440,9 @@ def main() -> int:
             except Exception as exc:
                 drill.report["booked_once"] = {"result": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
             drill.report["profile"] = profile_name
+            drill.report["key_source"] = "environment variables (testnet only)" if keys == "env" else "macOS Keychain"
+            drill.report["steps_run"] = sorted(chosen)
+            drill.report["venues_run"] = list(venues_run)
             drill.report["flags"] = "testnet_amend_drill_passed and case2i_passed bypassed for the drill (oms.amend_enabled set directly, testnet only); they stay false in every profile"
             drill.report["counts"] = {"ledger_event_types": {k: sum(1 for e in session.ledger.events if e["event_type"] == k) for k in
                                                              ("AMEND_REQUESTED", "AMEND_CONFIRMED", "AMEND_REJECTED", "AMEND_TIMEOUT", "VENUE_ORDER_QUERY", "FILL")},

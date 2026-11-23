@@ -1,0 +1,6 @@
+{
+ "BYBIT:T1_rest_and_cancel": "PASS",
+ "BYBIT:R_cancel_race": "PASS",
+ "BINANCE:T1_rest_and_cancel": "FAIL",
+ "BINANCE:R_cancel_race": "FAIL"
+}
