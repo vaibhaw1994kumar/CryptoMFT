@@ -496,7 +496,8 @@ class LivePaperSession:
             for row in rows:
                 kinds[str(row).split(":", 1)[0]] = kinds.get(str(row).split(":", 1)[0], 0) + 1
         return {"plan_store": self.plan_store_path, "ran": True, "gate_open": bool(r.get("gate_open")), "recovered_open_plans": r.get("recovered_open_plans"),
-                "venues_fetched": r.get("venues_fetched"), "since_basis": r.get("since_basis"), "gap_hours": r.get("gap_hours"), "problem_counts": kinds, **({"error": r["error"]} if "error" in r else {})}
+                "venues_fetched": r.get("venues_fetched"), "since_basis": r.get("since_basis"), "gap_hours": r.get("gap_hours"), "problem_counts": kinds,
+                "unknown_closed_unfilled_reported": sum((r.get("unknown_closed_unfilled_reported") or {}).values()), **({"error": r["error"]} if "error" in r else {})}
 
     def _on_derivative(self, ticker) -> None:
         session = getattr(self, "session", None)

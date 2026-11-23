@@ -92,6 +92,8 @@ SOURCE_RANK = {
     OrderUpdateSource.PRIVATE_STREAM.value: 3,
     OrderUpdateSource.REST_QUERY.value: 4,
 }
+# Owner 23 Nov (restart reconciliation): the venue states in which an order no plan knows, with no fill, is reported only (it cannot have moved the position).
+RESTART_REPORT_ONLY_STATES = frozenset({OrderState.CANCELLED, OrderState.REJECTED})
 TERMINAL_ORDER_STATES = {
     OrderState.FILLED, OrderState.REJECTED, OrderState.TIMED_OUT, OrderState.CANCELLED
 }
@@ -5027,10 +5029,18 @@ class OMS:
             for ex in snap.executions:
                 executions.setdefault(ex.order_id, {})[ex.execution_id] = ex          # a repeated execution id is the same execution
         executed = {oid: sum((e.quantity for e in rows.values()), Decimal("0")) for oid, rows in executions.items()}
+        reported_unknown: dict[str, list[str]] = {}
         for name, snap in snapshots.items():
             for oid, order in ((o.order_id, o) for o in snap.orders):
                 if oid not in known_orders:
-                    self._restart_account_problems.setdefault(name, []).append(f"unknown_venue_order:{oid}")
+                    if order.state in RESTART_REPORT_ONLY_STATES and order.filled_quantity == 0 and oid not in executions:
+                        # owner 23 Nov: an order no plan knows that the venue shows CLOSED with no fill (its own filled quantity) cannot have moved the position: reported, it holds nothing.
+                        # The venue position against the ledger (below) must still agree, and an execution for it, an open one or one with any fill still holds new risk.
+                        reported_unknown.setdefault(name, []).append(oid)
+                    else:
+                        self._restart_account_problems.setdefault(name, []).append(f"unknown_venue_order:{oid}")
+        for name, oids in sorted(reported_unknown.items()):
+            self.ledger.record("RESTART_UNKNOWN_ORDER_REPORTED", now_ns, venue=name, order_ids=sorted(oids), rule="closed_with_no_fill_reported_only", count=len(oids))
             for oid in {e.order_id for e in snap.executions} - known_orders:
                 self._restart_account_problems.setdefault(name, []).append(f"execution_for_unknown_order:{oid}")
         booked_executions = 0
@@ -5068,7 +5078,8 @@ class OMS:
                 for name in {o.venue for o in plan.children}:
                     self._restart_account_problems.setdefault(name, []).append(f"plan_unreconciled:{plan.parent_id}")
         report = {"venues_fetched": sorted(snapshots), "since_ns": since_ns, "since_basis": since_basis, "gap_hours": round(gap_ns / 3.6e12, 3), "recovered_open_plans": len(open_plans), "orders_with_a_booked_fill_here": booked_executions,
-                  "problems": {k: sorted(set(v)) for k, v in self._restart_account_problems.items()}, "gate_open": not (self._restart_unreconciled or self._restart_account_problems)}
+                  "problems": {k: sorted(set(v)) for k, v in self._restart_account_problems.items()}, "gate_open": not (self._restart_unreconciled or self._restart_account_problems),
+                  "unknown_closed_unfilled_reported": {k: len(v) for k, v in sorted(reported_unknown.items())}}
         self.ledger.record("RESTART_ACCOUNT_RECONCILIATION", now_ns, **{k: v for k, v in report.items() if k != "since_ns"}, since_ns=since_ns)
         return report
 

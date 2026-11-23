@@ -990,6 +990,18 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
                 return rows
         raise ConnectionError(f"bybit {path} paging did not end")
 
+    RECENT_CLOSED_MAX = 500          # Bybit v5: /v5/order/realtime with openOnly=1 returns at most the 500 most recent closed orders
+
+    def _recent_closed_orders(self, symbol: str, key: str, secret: bytes, since_ms: int) -> list[dict[str, Any]]:
+        """Owner 23 Nov (read-only testnet check, out/integration/tokyo_vm/bybit_history_check/): Bybit's /v5/order/history did not show a Cancelled order with no fill in any window (0 of the drill's 6,
+        9 h after), while /v5/order/realtime with openOnly=1 showed all 6. So the snapshot also reads that list (closed orders updated since `since_ms`). The list holds at most the 500 most recent
+        closed orders: when it is full and its oldest row is newer than `since_ms`, closed orders may be missing, and the snapshot is REFUSED (ValueError: the restart gate stays closed), never taken as complete."""
+        rows = self._all_pages("/v5/order/realtime", key, secret, {"category": self.category, "symbol": symbol, "openOnly": 1, "limit": 50})
+        stamp = lambda r: int(r.get("updatedTime") or r.get("createdTime") or 0)
+        if len(rows) >= self.RECENT_CLOSED_MAX and min((stamp(r) for r in rows), default=0) > since_ms:
+            raise ValueError(f"bybit recent closed orders: the list is full ({len(rows)}) and does not reach back to the snapshot start; closed orders may be missing")
+        return [r for r in rows if stamp(r) >= since_ms]
+
     def account_fee_rate(self, request, symbol, key, secret) -> dict[str, Any]:
         """The account's own maker/taker fee rate for the symbol: GET /v5/account/fee-rate (category, symbol; verified against the venue's docs 14 Nov 2026: result.list rows with symbol, takerFeeRate, makerFeeRate).
         The docs do not state the unit; the rates are read as fractions (0.0002 = 2 bps) and a value that is not a fraction below 1 raises. Read-only."""
@@ -1008,7 +1020,8 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
         """The account as the venue holds it (see the Binance transport): orders keyed by `orderLinkId` (the client id this platform sent; an order placed another way has none and is reported as
         `venue-order:<id>`, which the OMS flags), the open orders plus the order history of each window, executions (execType Trade only) since `since_ns` keyed by `execId`, and the one-way position per
         instrument, signed (Buy positive, Sell negative). Limits used: history and executions are asked in windows under 7 days with cursor paging (50 orders / 100 executions a page); Bybit keeps a
-        Cancelled, Rejected or Deactivated order with no fill only 24 hours, so a plan whose only order was cancelled with no fill more than a day before the restart cannot be shown by the venue and stays unreconciled."""
+        Cancelled, Rejected or Deactivated order with no fill only 24 hours, so a plan whose only order was cancelled with no fill more than a day before the restart cannot be shown by the venue and stays unreconciled.
+        Owner 23 Nov: the testnet's /v5/order/history showed no such order at all, so the recent closed orders (/v5/order/realtime openOnly=1) are read too (`_recent_closed_orders`)."""
         now_ms = self.clock_ms()
         windows = self._snapshot_windows(int(request["since_ns"]) // 1_000_000, now_ms)
         orders: dict[str, dict[str, Any]] = {}
@@ -1018,6 +1031,7 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
             rows = self._all_pages("/v5/order/realtime", key, secret, {"category": self.category, "symbol": symbol, "limit": 50})
             for start, end in windows:
                 rows += self._all_pages("/v5/order/history", key, secret, {"category": self.category, "symbol": symbol, "startTime": start, "endTime": end, "limit": 50})
+            rows += self._recent_closed_orders(symbol, key, secret, windows[0][0] if windows else now_ms)
             for row in rows:
                 native = str(row.get("orderStatus", ""))
                 state = self.STATUS.get(native)
