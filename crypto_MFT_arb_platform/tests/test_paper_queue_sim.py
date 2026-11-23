@@ -225,6 +225,237 @@ class TestnetFeeCase(unittest.TestCase):
                 self.assertEqual(calls, [], overrides)
 
 
+
+class RestartReconciliationAtStart(unittest.TestCase):
+    """Owner 23 Nov (fix a): a live session that sends real orders keeps its plans in a plan store outside the session folder, holds new risk from construction, and runs
+    OMS.reconcile_account_after_restart once when its books are first valid, so a restarted session finds and manages a quote a killed one left. Fake venues only: no network, no key."""
+
+    def snapshot_fakes(self, cmd, cfg, foreign=()):
+        from crypto_stat_arb.models import OrderState
+        from crypto_stat_arb.plan_store import VenueAccountSnapshot, VenueOrderSnapshot
+        fakes = cmd.fakes(cfg)
+        for venue, fake in fakes.items():
+            def account_snapshot(since_ns, fake=fake, venue=venue):
+                orders = [VenueOrderSnapshot(order_id=oid, venue=venue, instrument_id="SOL-USDT-PERP", state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"), average_price=Decimal("0"))
+                          for oid in fake.open]
+                orders += [VenueOrderSnapshot(order_id=oid, venue=venue, instrument_id="SOL-USDT-PERP", state=OrderState.CANCELLED, filled_quantity=Decimal("0"), average_price=Decimal("0"))
+                           for v, oid in foreign if v == venue]
+                return VenueAccountSnapshot(venue=venue, orders=tuple(orders), executions=(), positions={"SOL-USDT-PERP": Decimal("0")})
+            fake.account_snapshot = account_snapshot
+        return fakes
+
+    def build(self, tmp, session_id, adapters):
+        cmd = TestnetCommand()
+        cfg = cmd.config(tmp)
+        paper, _ = cmd.run_cmd(cmd.args(tmp, cfg, session_id=session_id), adapters)
+        self.assertNotIsInstance(paper, SystemExit, str(paper))
+        return paper
+
+    def close(self, paper):
+        LivePaperRunsTheProfileStrategy().close(paper)
+        store = paper.session.oms.plan_store
+        if store is not None:
+            store.connection.close()
+
+    def test_the_store_sits_at_the_output_root_and_new_risk_is_held_until_the_reconciliation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            paper = self.build(tmp, "s1", self.snapshot_fakes(cmd, cmd.config(tmp)))
+            try:
+                self.assertTrue(paper.restart_reconcile)
+                self.assertEqual(Path(paper.plan_store_path), (tmp / "out" / "plan_store.sqlite"))        # outside the session folder, so a restart with a new session id finds it
+                self.assertIsNotNone(paper.session.oms.plan_store)
+                self.assertTrue(paper.session.oms.restart_reconcile_gate)
+                self.assertEqual(paper.session.oms._restart_account_problems, {"ALL": ["restart_reconciliation_pending"]})
+                self.assertEqual(paper.restart_summary()["ran"], False)                                  # the books never became valid: nothing ran, no new risk
+                report = paper._reconcile_after_restart(paper.clock_ns())                              # a clean account
+                self.assertTrue(report["gate_open"])
+                self.assertEqual(paper.restart_summary()["problem_counts"], {})
+            finally:
+                self.close(paper)
+
+    def test_today_s_rule_a_closed_order_no_plan_knows_keeps_new_risk_held(self):
+        """Owner decision pending (reported): with an empty store, a CANCELLED order the platform did not place (a drill's, say) within the 24 h lookback holds new risk. Kept as written."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            paper = self.build(tmp, "s1", self.snapshot_fakes(cmd, cmd.config(tmp), foreign=(("BINANCE", "drill-order-1"),)))
+            try:
+                report = paper._reconcile_after_restart(paper.clock_ns())
+                self.assertFalse(report["gate_open"])
+                self.assertEqual(paper.restart_summary()["problem_counts"], {"unknown_venue_order": 1})
+            finally:
+                self.close(paper)
+
+    def test_a_restarted_session_finds_the_resting_quote_and_adopts_it_without_a_second_order(self):
+        from crypto_stat_arb.models import MarketEvent, OrderState, Side
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            adapters = self.snapshot_fakes(cmd, cmd.config(tmp))
+            first = self.build(tmp, "s1", adapters)
+            try:
+                self.assertTrue(first._reconcile_after_restart(first.clock_ns())["gate_open"])
+                inst = first.cfg.instrument_id
+                for venue in first.cfg.venues:
+                    first.session.books[(venue, inst)].apply(MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": inst, "exchange_ts_ns": first.clock_ns(),
+                                                                                     "source_ts_ns": first.clock_ns(), "receive_ts_ns": first.clock_ns(), "sequence": 1,
+                                                                                     "bids": [{"price": "100.00", "quantity": "50"}], "asks": [{"price": "100.10", "quantity": "50"}]}))
+                from crypto_stat_arb.models import Opportunity
+                now = first.clock_ns()
+                fingerprint = first.session.oms.eligibility_policy.evaluate(first.session.books, now).fingerprint if first.session.oms.eligibility_policy is not None else ""
+                opportunity = Opportunity(opportunity_id="opp-restart-a", strategy_id="t", instrument_id=inst, observed_ts_ns=now, buy_venue="BYBIT", sell_venue="BINANCE", eligibility_fingerprint=fingerprint,
+                                          buy_price=Decimal("99.90"), sell_price=Decimal("100.00"), quantity=Decimal("0.1"), gross_edge_bps=Decimal("10"), estimated_net_edge_bps=Decimal("2"),
+                                          source_event_ids=tuple(first.session.books[(v, inst)].last_event_id for v in ("BYBIT", "BINANCE")))   # the books it was built from (route eligibility)
+                plan = first.session.oms.execute(opportunity, first.session.books, maker_venue="BYBIT")      # an arb package: the maker quote rests on Bybit (the fake venue), no fill
+                quote = plan.children[0]
+                self.assertEqual(quote.state, OrderState.ACKNOWLEDGED)
+                self.assertIn(quote.order_id, adapters["BYBIT"].open)
+            finally:
+                self.close(first)                                                                      # the first session is "killed": its quote is still resting at the venue
+            submits_before = len(adapters["BYBIT"].submits)
+            second = self.build(tmp, "s2", adapters)                                                   # a new session id, the same output root: the same store
+            try:
+                oms = second.session.oms
+                self.assertIn(plan.parent_id, oms.plans)                                               # the killed session's plan is back
+                self.assertIn(plan.parent_id, oms._restart_unreconciled)
+                report = second._reconcile_after_restart(second.clock_ns())
+                self.assertTrue(report["gate_open"], report)
+                self.assertNotIn(plan.parent_id, oms._restart_unreconciled)                            # adopted: the venue still holds it and the account agrees
+                child = next(c for c in oms.plans[plan.parent_id].children if c.order_id == quote.order_id)
+                self.assertEqual(child.state, OrderState.ACKNOWLEDGED)                                 # managed by the new session from here (validity or its lifetime can end it)
+                self.assertEqual(len(adapters["BYBIT"].submits), submits_before)                        # no second order for it
+                self.assertTrue(oms.withdraw_quote(child.order_id, second.clock_ns(), "drill", None))  # and the new session can withdraw it
+                self.assertNotIn(quote.order_id, adapters["BYBIT"].open)
+            finally:
+                self.close(second)
+
+    def test_an_internal_paper_session_builds_no_store_and_holds_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = LivePaperRunsTheProfileStrategy().build(Path(tmp))
+            try:
+                self.assertFalse(paper.restart_reconcile)
+                self.assertIsNone(paper.session.oms.plan_store)
+                self.assertFalse(paper.session.oms.restart_reconcile_gate)
+                self.assertIsNone(paper.restart_summary())
+                self.assertEqual(list(Path(tmp).rglob("plan_store.sqlite")), [])
+            finally:
+                LivePaperRunsTheProfileStrategy().close(paper)
+
+
+
+class GracefulStopCancelsQuotes(unittest.TestCase):
+    """Owner 23 Nov (fix b): SIGINT / SIGTERM on a session that sends real orders flattens, cancels every resting post-only quote, drains for at most flatten_lead_seconds while the OMS keeps querying,
+    then stops and reads each venue's open orders; a second signal stops at once. The run-length bound cancels the quotes explicitly too. Any other mode stops at once, as before. Fake venues only."""
+    snapshot_fakes, build, close = RestartReconciliationAtStart.snapshot_fakes, RestartReconciliationAtStart.build, RestartReconciliationAtStart.close     # the helpers only, not the tests
+
+    def rest_quote(self, paper):
+        from crypto_stat_arb.models import MarketEvent, Opportunity
+        self.assertTrue(paper._reconcile_after_restart(paper.clock_ns())["gate_open"])
+        inst = paper.cfg.instrument_id
+        for venue in paper.cfg.venues:
+            paper.session.books[(venue, inst)].apply(MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": inst, "exchange_ts_ns": paper.clock_ns(),
+                                                                             "source_ts_ns": paper.clock_ns(), "receive_ts_ns": paper.clock_ns(), "sequence": 1,
+                                                                             "bids": [{"price": "100.00", "quantity": "50"}], "asks": [{"price": "100.10", "quantity": "50"}]}))
+        now = paper.clock_ns()
+        fp = paper.session.oms.eligibility_policy.evaluate(paper.session.books, now).fingerprint if paper.session.oms.eligibility_policy is not None else ""
+        opp = Opportunity(opportunity_id=f"opp-stop-{now}", strategy_id="t", instrument_id=inst, observed_ts_ns=now, buy_venue="BYBIT", sell_venue="BINANCE", eligibility_fingerprint=fp,
+                          buy_price=Decimal("99.90"), sell_price=Decimal("100.00"), quantity=Decimal("0.1"), gross_edge_bps=Decimal("10"), estimated_net_edge_bps=Decimal("2"),
+                          source_event_ids=tuple(paper.session.books[(v, inst)].last_event_id for v in ("BYBIT", "BINANCE")))
+        return paper.session.oms.execute(opp, paper.session.books, maker_venue="BYBIT").children[0]
+
+    def test_a_signal_cancels_the_resting_quote_drains_and_then_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            adapters = self.snapshot_fakes(cmd, cmd.config(tmp))
+            paper = self.build(tmp, "s1", adapters)
+            try:
+                quote = self.rest_quote(paper)
+                self.assertIn(quote.order_id, adapters["BYBIT"].open)
+                paper.request_graceful_stop()
+                self.assertTrue(paper.flatten_started)
+                self.assertNotIn(quote.order_id, adapters["BYBIT"].open)                     # cancelled at the venue
+                self.assertFalse(paper.service.stop_event.is_set())                         # not stopped yet: the drain step decides
+                paper._stop_steps(paper.clock_ns())
+                self.assertTrue(paper.service.stop_event.is_set())                          # nothing live, nothing owed: stops now
+                s = paper.shutdown_summary()
+                self.assertEqual((s["why"], s["live_quotes_at_stop"], s["oms_live_quotes_at_end"], s["venue_open_orders_after"]), ("signal", 0, 0, {"BINANCE": 0, "BYBIT": 0}))
+            finally:
+                self.close(paper)
+
+    def test_a_quote_the_venue_will_not_cancel_is_waited_on_until_the_bound_then_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            adapters = self.snapshot_fakes(cmd, cmd.config(tmp))
+            paper = self.build(tmp, "s1", adapters)
+            try:
+                quote = self.rest_quote(paper)
+                stubborn = adapters["BYBIT"]
+                real = stubborn.handle
+                stubborn.handle = lambda req, book: () if req.action.value == "CANCEL" else real(req, book)    # a cancel that is never answered: the order stays live
+                paper.request_graceful_stop()
+                paper._stop_steps(paper.clock_ns())
+                self.assertFalse(paper.service.stop_event.is_set())                         # still live: wait
+                paper._stop_steps(paper.clock_ns() + paper.flatten_lead_ns + 1)
+                self.assertTrue(paper.service.stop_event.is_set())                          # the bound: stop and report what is left
+                s = paper.shutdown_summary()
+                self.assertEqual(s["live_quotes_at_stop"], 1)
+                self.assertEqual(s["venue_open_orders_after"]["BYBIT"], 1)                  # the venue still shows it: reported, never hidden
+            finally:
+                self.close(paper)
+
+    def test_a_second_signal_stops_at_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            adapters = self.snapshot_fakes(cmd, cmd.config(tmp))
+            paper = self.build(tmp, "s1", adapters)
+            try:
+                quote = self.rest_quote(paper)
+                stubborn = adapters["BYBIT"]
+                real = stubborn.handle
+                stubborn.handle = lambda req, book: () if req.action.value == "CANCEL" else real(req, book)
+                paper.request_graceful_stop()
+                self.assertFalse(paper.service.stop_event.is_set())
+                paper.request_graceful_stop()
+                self.assertTrue(paper.service.stop_event.is_set())
+                self.assertTrue(paper.shutdown_summary()["second_signal"])
+            finally:
+                self.close(paper)
+
+    def test_the_run_length_bound_cancels_the_quotes_explicitly_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            adapters = self.snapshot_fakes(cmd, cmd.config(tmp))
+            paper = self.build(tmp, "s1", adapters)
+            try:
+                quote = self.rest_quote(paper)
+                paper.started_ts_ns = paper.clock_ns() - int(paper.settings.max_runtime_seconds * 1e9)       # at the flatten lead
+                paper._stop_steps(paper.clock_ns())
+                self.assertTrue(paper.flatten_started)
+                self.assertNotIn(quote.order_id, adapters["BYBIT"].open)
+                self.assertEqual(paper.shutdown_summary()["why"], "run_length_bound")
+                self.assertFalse(paper.service.stop_event.is_set())                         # the feed stops itself at the run length, as before
+            finally:
+                self.close(paper)
+
+    def test_an_internal_paper_session_stops_at_once_as_before(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = LivePaperRunsTheProfileStrategy().build(Path(tmp))
+            try:
+                self.assertFalse(paper.graceful_stop)
+                paper.request_graceful_stop()
+                self.assertTrue(paper.service.stop_event.is_set())
+                self.assertIsNone(paper.shutdown_summary())
+                self.assertFalse(paper.flatten_started)
+            finally:
+                LivePaperRunsTheProfileStrategy().close(paper)
+
+
 if __name__ == "__main__":
     unittest.main()
 

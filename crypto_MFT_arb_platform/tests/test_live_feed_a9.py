@@ -352,7 +352,7 @@ class RecorderWriteTimerAndTradeArrival(unittest.IsolatedAsyncioTestCase):
         from types import SimpleNamespace
         from crypto_stat_arb.paper_live import LivePaperSession
         rows = []
-        fake = SimpleNamespace(events=[], max_events_in_memory=10, dropped_from_memory=0, feeder=None, maker_simulator=None, clock_ns=lambda: 2_000,
+        fake = SimpleNamespace(events=[], max_events_in_memory=10, dropped_from_memory=0, feeder=None, maker_simulator=None, clock_ns=lambda: 2_000, restart_reconcile=False,
                                session=SimpleNamespace(on_event=lambda *a, **k: None, stage_timer=SimpleNamespace(add=lambda *a: None)),
                                service=SimpleNamespace(book_gate=SimpleNamespace(suspended=False), last_record_write_ns=1234), _write_row=rows.append)
         event = SimpleNamespace(event_id="e1", venue="BYBIT", exchange_ts_ns=1_000, receive_ts_ns=1_500)

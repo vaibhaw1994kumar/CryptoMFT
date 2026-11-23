@@ -1,0 +1,14 @@
+core HEAD e99f289 + uncommitted (cancel-owed, fixes a and b):
+ cli.py           |  10 +++--
+ config.py        |   4 +-
+ config_schema.py |   2 +-
+ execution.py     |   6 +++
+ oms.py           |  87 +++++++++++++++++++++++++++++++++++--
+ paper_live.py    | 128 +++++++++++++++++++++++++++++++++++++++++++++++++------
+ 6 files changed, 216 insertions(+), 21 deletions(-)
+outer HEAD 3a73c34 + uncommitted:
+ .../scripts/testnet_amend_drill.py                 | 114 ++++++++--
+ .../src/new_backtest/profiles.py                   |   1 +
+ crypto_MFT_arb_platform/tests/test_oms_amend.py    | 125 +++++++++++
+ .../tests/test_paper_queue_sim.py                  | 231 +++++++++++++++++++++
+ 4 files changed, 458 insertions(+), 13 deletions(-)

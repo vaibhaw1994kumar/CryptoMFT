@@ -1,0 +1,9 @@
+{
+ "baseline": 93,
+ "now": 94,
+ "new_failures": [
+  "FAILED tests/test_live_feed_a9.py::RecorderWriteTimerAndTradeArrival::test_the_paper_row_carries_the_write_time_of_its_event"
+ ],
+ "no_longer_failing": [],
+ "UNCHANGED": false
+}
