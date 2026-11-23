@@ -396,6 +396,11 @@ class OMS:
         # Report deadline for a sent post-only quote (case 2l, the maker gateway outage): off, a quote whose submit or ack is lost stays SENT with no deadline until some other event looks at it (565 s in the
         # 2l replay); on, it is watched from the moment it is sent, like any order whose state is unknown: queried after the report timeout, never resent, timed out and the kill switch after max_queries.
         self.maker_ack_deadline = self.order_timeout_policy.maker_ack_deadline      # owner 13 Nov: from the policy (config oms.timeouts.maker_ack_deadline); tests and scenarios may still set the attribute
+        # Owner 23 Nov (cancel race): owed cancels (order id -> {resends, first_ts_ns, reason}) and the number of cancels each order has been sent through _cancel_working_orders. Both stay empty with
+        # cancel_owed_resends 0 (every profile today): the old behaviour, byte for byte.
+        self.cancel_owed_resends = self.order_timeout_policy.cancel_owed_resends
+        self._cancel_owed: dict[str, dict] = {}
+        self._cancel_attempts: dict[str, int] = {}
         self.alignment_rejections = 0
         self.plans: dict[str, ParentPlan] = (
             self.plan_store.load_all() if self.plan_store is not None else {}
@@ -2101,7 +2106,10 @@ class OMS:
                     self._persist(
                         plan, callback_ts, "THROTTLED_CHILD_CALLBACK_OBSERVED", **payload
                     )
-                    self.ingest_execution_callback(callback, callback_ts)
+                    if self.cancel_owed_resends and request.action == OrderAction.CANCEL:
+                        self._ingest_request_callback(plan, order, request, callback, callback_ts)    # owner 23 Nov: a released cancel's REJECTED is a cancel reply, not the order's
+                    else:
+                        self.ingest_execution_callback(callback, callback_ts)
             if order.filled_quantity:
                 self._price_fills(order, fill_ts)
                 self.ledger.apply_fill(order, self._next_execution_ts(fill_ts))
@@ -2199,6 +2207,11 @@ class OMS:
                 parent_id=plan.parent_id, order_id=order.order_id,
                 venue=order.venue, reason=callback.reason,
             )
+            if self.cancel_owed_resends and order.state not in TERMINAL_ORDER_STATES and order.order_id not in self._cancel_owed:
+                # owner 23 Nov: the cancel is OWED until the venue shows the order terminal; the re-query below decides (check_order_deadlines -> _settle_owed_cancel)
+                self._cancel_owed[order.order_id] = {"resends": 0, "first_ts_ns": observed_ts_ns, "reason": callback.reason}
+                self.realism_counters["cancel_owed_recorded"] = self.realism_counters.get("cancel_owed_recorded", 0) + 1
+                self.ledger.record("CANCEL_OWED", observed_ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, reason=callback.reason)
             if order.state not in TERMINAL_ORDER_STATES:
                 self._watch_order(order, observed_ts_ns, immediate=True)
             return
@@ -2276,7 +2289,7 @@ class OMS:
                 side=order.side, price=order.limit_price, quantity=order.quantity,
                 order_type=OrderType.LIMIT, time_in_force=TimeInForce.GTC,
                 reduce_only=order.reduce_only, created_ts_ns=ts_ns,
-                idempotency_key=stable_id("close-working-cancel", order.order_id),
+                idempotency_key=self._working_cancel_key(order.order_id),
             )
             callbacks = self.route_order(request)
             self._record_order_action(
@@ -2291,6 +2304,51 @@ class OMS:
                 self._ingest_request_callback(
                     plan, order, request, callback, self._next_execution_ts(ts_ns)
                 )
+
+    def _working_cancel_key(self, order_id: str) -> str:
+        """The idempotency key of a cancel from _cancel_working_orders. The first cancel of an order keeps the old key. With cancel_owed_resends on, each later attempt gets its own key: with one key per
+        order the router replays the FIRST cancel's cached reply (DUPLICATE_SUPPRESSED) and a second cancel never reaches the venue (owner 23 Nov, the cancel race)."""
+        if not self.cancel_owed_resends:
+            return stable_id("close-working-cancel", order_id)
+        n = self._cancel_attempts.get(order_id, 0)
+        self._cancel_attempts[order_id] = n + 1
+        return stable_id("close-working-cancel", order_id) if n == 0 else stable_id("close-working-cancel", order_id, n)
+
+    def _settle_owed_cancel(self, plan: ParentPlan, order: ChildOrder, ts_ns: int) -> None:
+        """Owner 23 Nov (cancel race): after a re-query, an owed cancel is cleared (the order is terminal), re-sent (the order is still resting, fewer than cancel_owed_resends resends so far) or given up
+        with one CANCEL_OWED_UNRESOLVED alarm (the resends are used up and the venue still shows the order). A resend is marked only when it is really dispatched (nothing in the router for the order)."""
+        owed = self._cancel_owed.get(order.order_id)
+        if owed is None:
+            return
+        if order.state in TERMINAL_ORDER_STATES:
+            self._cancel_owed.pop(order.order_id, None)
+            self.realism_counters["cancel_owed_resolved"] = self.realism_counters.get("cancel_owed_resolved", 0) + 1
+            self.ledger.record("CANCEL_OWED_RESOLVED", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, resends=owed["resends"], state=order.state.value)
+            return
+        if order.state not in RESTING_ORDER_STATES or self.router.has_pending_order(order.order_id):
+            return                                                    # a cancel or a report for it is still on its way: the next answer decides
+        if owed["resends"] >= self.cancel_owed_resends:
+            self._cancel_owed.pop(order.order_id, None)
+            self.realism_counters["cancel_owed_unresolved"] = self.realism_counters.get("cancel_owed_unresolved", 0) + 1
+            self.ledger.record("CANCEL_OWED_UNRESOLVED", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, resends=owed["resends"], first_ts_ns=owed["first_ts_ns"],
+                               reason=owed["reason"], state=order.state.value, alarm=True)
+            return
+        owed["resends"] += 1
+        self.realism_counters["cancel_owed_resent"] = self.realism_counters.get("cancel_owed_resent", 0) + 1
+        self.ledger.record("CANCEL_OWED_RESENT", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, attempt=owed["resends"], reason=owed["reason"])
+        self.note_cancel_requested(order.order_id, ts_ns)
+        self._cancel_working_orders(plan, [order], ts_ns)
+        if order.state in TERMINAL_ORDER_STATES:                      # the re-sent cancel was honoured at once: settled now, no later query is owed
+            self._settle_owed_cancel(plan, order, ts_ns)
+
+    def _purge_settled_owed_cancels(self, ts_ns: int) -> None:
+        """An owed cancel whose order became terminal by any other route (a fill, a cancel report on the stream) is cleared here, with its CANCEL_OWED_RESOLVED record."""
+        for order_id in list(self._cancel_owed):
+            found = next(((plan, x) for plan in self.plans.values() for x in plan.children if x.order_id == order_id), None)
+            if found is None:
+                self._cancel_owed.pop(order_id, None)
+            elif found[1].state in TERMINAL_ORDER_STATES:
+                self._settle_owed_cancel(found[0], found[1], ts_ns)
 
     def _escalate_residual_breach(self, plan: ParentPlan, ts_ns: int) -> None:
         since = self._residual_breach_since.setdefault(plan.parent_id, ts_ns)
@@ -2369,7 +2427,9 @@ class OMS:
         self._watch_order(order, ts_ns, immediate=(action == "CANCEL"))
 
     def check_order_deadlines(self, now_ns: int) -> int:
-        """Query venues for orders past their report deadline; never resend."""
+        """Query venues for orders past their report deadline; an order is never resent. With cancel_owed_resends on (owner 23 Nov), an OWED cancel may be re-sent here (_settle_owed_cancel)."""
+        if self._cancel_owed:
+            self._purge_settled_owed_cancels(now_ns)                  # owner 23 Nov: empty with cancel_owed_resends 0, so nothing runs
         policy = self.order_timeout_policy
         handled = self._check_amend_queries(now_ns) if self._amend_query_owed else 0
         for order_id, entry in sorted(
@@ -2419,6 +2479,8 @@ class OMS:
             self._hedge_on_query(plan, order, status is not None, query_ts)
             if status is not None:
                 self._apply_venue_status(plan, order, status, query_ts)
+                if self._cancel_owed:
+                    self._settle_owed_cancel(plan, order, query_ts)       # owner 23 Nov: an owed cancel is re-sent, cleared or given up here
                 if order.state in TERMINAL_ORDER_STATES or (
                     order.time_in_force == TimeInForce.GTC.value
                     and order.state in RESTING_ORDER_STATES
@@ -2962,6 +3024,10 @@ class OMS:
             if order is None:
                 continue
             if order.state not in LIVE_ORDER_STATES or order.state == OrderState.CANCEL_PENDING or self.router.has_pending_order(order_id):
+                return False
+            if order.state == OrderState.CREATED:
+                # owner 23 Nov: built, not sent: _cancel_working_orders sends nothing for it, so a withdrawal would be reported with no cancel. Refused: the caller decides again once it is acknowledged
+                self.realism_counters["withdraw_refused_not_sent"] = self.realism_counters.get("withdraw_refused_not_sent", 0) + 1
                 return False
             if self.amend_query_owed(order_id):                       # 2i item 2: the venue query after an amend timeout comes before any new decision on the quote (the caller tries again later)
                 self.realism_counters["decisions_held_amend_query_owed"] = self.realism_counters.get("decisions_held_amend_query_owed", 0) + 1

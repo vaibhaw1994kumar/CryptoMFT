@@ -405,6 +405,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             max_queries=int(timeout_config.get("max_queries", 3)),
             kill_on_unresolved=bool(timeout_config.get("kill_on_unresolved", True)),
             maker_ack_deadline=bool(timeout_config.get("maker_ack_deadline", False)),
+            cancel_owed_resends=int(timeout_config.get("cancel_owed_resends", 0)),
         ),
         book_sanity=BookSanityPolicy(
             max_mid_jump_bps=_optional_decimal(
@@ -982,7 +983,8 @@ def raw_config_from_profile(
                        **({"mark_stamp": str(margin["mark_stamp"])} if "mark_stamp" in margin else {})},   # owner 11 Nov: a missing price pauses new risk, it never trips the kill switch
             "margin_accounts": {v: {"margin_enabled": True} for v in margin_venues},
         },
-        "oms": {"timeouts": {"maker_ack_deadline": bool((profile.get("oms") or {}).get("maker_ack_deadline", False))},
+        "oms": {"timeouts": {"maker_ack_deadline": bool((profile.get("oms") or {}).get("maker_ack_deadline", False)),
+                             **({"cancel_owed_resends": int((profile.get("oms") or {})["cancel_owed_resends"])} if "cancel_owed_resends" in (profile.get("oms") or {}) else {})},   # owner 23 Nov: only when the profile sets it (identity)
                 "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": [names[-1], names[0]], "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
                              "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS},
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged

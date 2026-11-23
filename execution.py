@@ -455,10 +455,16 @@ class OrderTimeoutPolicy:
     # Owner 13 Nov: a PostOnly maker order is watched from the moment it is SENT, not only from its ACK, so a submit that never gets an answer is queried and, unresolved, TIMED_OUT with the kill switch.
     # Off by default (the older profiles); ON in v1_9 and REQUIRED for any profile used with real orders (config.REAL_ORDER_REQUIRED).
     maker_ack_deadline: bool = False
+    # Owner 23 Nov (cancel race): a cancel the venue REJECTS ("not open": a cancel that overtook its order) while the re-query then shows the order still resting is OWED. 0 (the default, every profile
+    # today): nothing is re-sent, the old behaviour. N > 0: each cancel attempt after the first gets a fresh idempotency key (the router no longer replays the first cancel's cached reject), and the OMS
+    # re-sends an owed cancel itself when a re-query finds the order resting, at most N times, then raises CANCEL_OWED_UNRESOLVED once. Kept below max_queries so the alarm comes before the timeout.
+    cancel_owed_resends: int = 0
 
     def __post_init__(self) -> None:
         if self.report_timeout_ns < 0 or self.query_interval_ns <= 0:
             raise ValueError("report timeout must be >= 0 and query interval > 0")
+        if self.cancel_owed_resends < 0 or (self.cancel_owed_resends and self.cancel_owed_resends >= self.max_queries):
+            raise ValueError("cancel_owed_resends must be >= 0 and below max_queries (the owed-cancel alarm comes before the unresolved-order timeout)")
         if self.max_queries < 1:
             raise ValueError("at least one venue query is required")
 
