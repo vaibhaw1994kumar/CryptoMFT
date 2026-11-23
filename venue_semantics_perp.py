@@ -23,6 +23,7 @@ Moved from new_backtest/venue_semantics_perp.py (a re-export stays there until P
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -98,6 +99,8 @@ _row(BINANCE, "REJECTED", "*", Kind.REJECT, "reject_other", "spec", True)
 _row(BINANCE, "REST", "-5022", Kind.REJECT, "postonly_reject", "observed", True, "GTX would take liquidity: refused on REST, no order created, no stream event")
 _row(BINANCE, "REST", "-2019", Kind.REJECT, "margin_insufficient", "spec", True, "code number from the venue's documentation, unverified here")
 _row(BINANCE, "REST", "-2022", Kind.REJECT, "reduce_only_reject", "spec", True, "code number from the venue's documentation, unverified here")
+_row(BINANCE, "REST", "-4024", Kind.REJECT, "price_band_reject", "observed", True,
+     "limit price outside the venue's price band (\"Limit price can't be lower than ...\"): seen on testnet 23 Nov 2026 (A3 T8, a hedge sell at half the bid); no order created")
 _row(BINANCE, "REST", "-4061", Kind.REJECT, "position_mode_reject", "spec", True, "position side does not match the account's position mode; unverified here")
 _row(BINANCE, "REST", "-1003", Kind.REJECT, "rate_limit", "spec", True, "no order created, retryable; code number unverified here")
 _row(BINANCE, "REST", "-1015", Kind.REJECT, "rate_limit", "spec", True, "order-rate limit; no order created; code number unverified here")
@@ -159,13 +162,34 @@ def classify_reject(market: str | None, reason: str) -> RejectClass:
     if head in _ENGINE_REJECTS:
         return RejectClass(_ENGINE_REJECTS[head][0], _ENGINE_REJECTS[head][0] in RETRYABLE_LABELS, "engine", True)
     markets = (market,) if market else (BYBIT, BINANCE)
-    for m in markets:
-        row = _T.get((m, "REST", reason))
-        if row is None:
-            for (rm, _status, rr), v in _T.items():
-                if rm == m and rr == reason and v.kind is Kind.REJECT:
-                    row = v
-                    break
-        if row is not None and row.kind is Kind.REJECT:
-            return RejectClass(row.label, bool(row.retry_permitted), row.basis, True)
+    for ms, key in _reason_keys(markets, reason):
+        for m in ms:
+            row = _T.get((m, "REST", key))
+            if row is None:
+                for (rm, _status, rr), v in _T.items():
+                    if rm == m and rr == key and v.kind is Kind.REJECT:
+                        row = v
+                        break
+            if row is not None and row.kind is Kind.REJECT:
+                return RejectClass(row.label, bool(row.retry_permitted), row.basis, True)
     return _UNCLASSIFIED
+
+
+# The live testnet transports (testnet.py) write a venue reject as text, not as the bare code: "binance -2022: ReduceOnly Order is rejected.", "bybit 110007: ...", the same inside an amend's
+# text ("amend rejected, order unchanged: bybit 110001: ..."), and a Bybit order's rejectReason as "bybit rejectReason=EC_..." / "..., rejectReason=EC_...". Until 23 Nov 2026 the classifier looked
+# up only the whole text, so EVERY live venue reject was UNCLASSIFIED (found by the A3 T8 testnet drill: -4024 and -2022 both unclassified, -2022 although it has a row).
+_VENUE_CODE = re.compile(r"\b(bybit|binance)\s+(-?\d+)\s*:", re.IGNORECASE)
+_EC_TOKEN = re.compile(r"\bEC_[A-Za-z]+\b")
+_VENUE_WORD = {"bybit": BYBIT, "binance": BINANCE}
+
+
+def _reason_keys(markets: tuple, reason: str):
+    """The lookup keys a reason carries, in order: the whole text (a bare code or stream reason, as before), then each `<venue> <code>:` code (only for that venue, and only when it is one of
+    `markets`), then each EC_ token. A text that names no code stays unclassified (fail closed)."""
+    yield markets, reason
+    for word, code in _VENUE_CODE.findall(reason):
+        m = _VENUE_WORD[word.lower()]
+        if m in markets:
+            yield (m,), code
+    for token in _EC_TOKEN.findall(reason):
+        yield markets, token
