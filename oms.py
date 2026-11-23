@@ -3350,6 +3350,25 @@ class OMS:
             raise ValueError("private stream update must declare PRIVATE_STREAM source")
         return self.ingest_order_update(update)
 
+    def apply_private_stream_update(self, update: CanonicalOrderUpdate) -> ParentPlan:
+        """Owner 23 Nov (private streams, private_stream.py): a venue stream message for one order, with the same follow-up as a venue query's answer (_apply_venue_status, check_order_deadlines):
+        the fill priced and booked once per delta, the exposure updated, and the plan finalized when the order has ended. Raises what the reducer raises (the router then owes a query)."""
+        plan = self.ingest_private_stream_update(update)
+        order = next(x for x in plan.children if x.order_id == update.order_id)
+        ts = update.observed_ts_ns
+        if order.filled_quantity:
+            self._price_fills(order, ts)
+            self.ledger.apply_fill(order, ts)
+            self._update_exposure_control(ts)
+        if order.state in TERMINAL_ORDER_STATES and plan.state != PlanState.CLOSED and order.order_id not in self._report_deadlines:
+            self._deferred_close.pop(plan.parent_id, None)
+            self._finalize_plan(plan, self._next_execution_ts(ts), self._books)
+        return plan
+
+    def owe_venue_query(self, order: ChildOrder, now_ns: int) -> None:
+        """Owner 23 Nov (private streams): an immediate venue query for this order (a stream reconnect, or a stream message the router will not apply). Not counted as an unknown-state order."""
+        self._watch_order(order, now_ns, immediate=True, count_unknown=False)
+
     def ingest_execution_callback(
         self, callback: ExecutionCallback, observed_ts_ns: int
     ) -> ParentPlan:

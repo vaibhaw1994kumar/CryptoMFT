@@ -439,6 +439,7 @@ class TradingSession:
         self.time_monitor = TimeIntegrityMonitor(cfg.time_policy, cfg.venues)
         self._init_feed_health(feed_health)
         self._init_dislocation(dislocation)
+        self.private_stream = None              # owner 23 Nov: the venues' private order streams (private_stream.py), attached only by a real-order session; None everywhere else (nothing changes)
         self.stage_timer = StageTimer()
         self.timestamp_sink: Callable[[dict[str, Any]], None] | None = None
         self.events_processed = 0
@@ -773,6 +774,8 @@ class TradingSession:
             return None
         if maker_venue is not None and not self._order_rate_ok(maker_venue, now, "quote"):
             return None                                  # owner 16 Nov (A1): the per-venue order rate is used up: this quote is SKIPPED (counted, never queued); hedges, unwinds, flattens and cancels never pass this test
+        if self.private_stream is not None and self._private_stream_blocks((opportunity.buy_venue, opportunity.sell_venue), now, opportunity.opportunity_id):
+            return None                                  # owner 23 Nov: a venue's private stream is down or its gap is open: no new package (both legs' venues must be heard)
         close_ids = getattr(strategy, "close_pair_ids", None)
         plan = (self.oms.execute(opportunity, self.books, dispatch_ts_ns=dispatch_ts, maker_venue=maker_venue, close_pair=True)
                 if close_ids and opportunity.opportunity_id in close_ids and maker_venue is not None          # Order 3 B: a closing quote: reduce-only quote and hedge (every other call is the unchanged one)
@@ -841,6 +844,8 @@ class TradingSession:
             return "dust_bound"
         if self.feed_health is not None and self._feed_health_blocks(now):
             return "feed_health"
+        if self.private_stream is not None and self._private_stream_blocks(self.private_stream.venues, now):
+            return "private_stream"
         return self._new_quote_stop(now)
 
     def _run_quote_strategy(self, strategy: Any, now: int) -> None:
@@ -1753,6 +1758,8 @@ class TradingSession:
     def tick(self, now_ns: int) -> int:
         """Run due timers without a market event (live idle periods)."""
         steps = self.oms.advance_time(now_ns, self.books)
+        if self.private_stream is not None:
+            self.private_stream.step(now_ns)             # a reconnect gap closes once every owed query has answered
         self._notify_closed_plans()
         self._breaker_step(now_ns)
         if self._limits is not None:
@@ -1762,6 +1769,43 @@ class TradingSession:
         if self.flattening:
             self.flatten_strategies(now_ns)
         return steps
+
+    # ---- private order streams (owner 23 Nov; private_stream.py) --------------------------------------------------------------------------------------------------------------
+    def attach_private_stream(self, router) -> None:
+        """Attach a PrivateStreamRouter (only a session that sends real orders; the stream clients call the three methods below on this session's event loop)."""
+        if self.execution_mode != ExecutionMode.VENUE_TESTNET:
+            raise ValueError("private order streams belong to a VENUE_TESTNET session only")
+        self.private_stream = router
+
+    def on_private_stream_message(self, venue: str, raw: dict, now_ns: int) -> int:
+        """One venue stream message: the OMS timers first (as for every venue answer), then the message, then what a tick runs after a venue answer (closed plans, quote callbacks)."""
+        self.oms.advance_time(now_ns, self.books)
+        applied = self.private_stream.deliver(venue, raw, now_ns)
+        self.private_stream.step(now_ns)
+        if applied:
+            self.last_event_ts_ns = max(self.last_event_ts_ns, now_ns)
+        self._notify_closed_plans()
+        self._pump_quote_callbacks(now_ns)
+        return applied
+
+    def private_stream_up(self, venue: str, now_ns: int) -> None:
+        self.oms.advance_time(now_ns, self.books)
+        self.private_stream.on_up(venue, now_ns)
+
+    def private_stream_down(self, venue: str, now_ns: int, why: str) -> None:
+        self.oms.advance_time(now_ns, self.books)
+        self.private_stream.on_down(venue, now_ns, why)
+
+    def _private_stream_blocks(self, venues, now: int, opportunity_id: str = "") -> bool:
+        """New risk is refused while a venue's private stream is down or its reconnect gap is open (hedges, unwinds and cancels never ask)."""
+        if self.private_stream is None:
+            return False
+        blocked = sorted({v for v in venues if v is not None and self.private_stream.blocks_new_risk(v)})
+        if blocked:
+            self.limit_blocks["private_stream"] = self.limit_blocks.get("private_stream", 0) + 1
+            if self.limit_blocks["private_stream"] <= 200:
+                self.ledger.record("NEW_RISK_HELD_PRIVATE_STREAM", now, opportunity_id=opportunity_id, venues=",".join(blocked))
+        return bool(blocked)
 
     def enter_flatten(self, now_ns: int) -> int:
         """Stop new entries and close open strategy stances (before shutdown)."""

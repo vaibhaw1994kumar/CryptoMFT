@@ -101,6 +101,7 @@ class LivePaperSession:
         profile_lifecycle: dict | None = None,
         session_writer: Callable[["LivePaperSession"], dict] | None = None,
         plan_store_path: str | Path | None = None,
+        private_streams: list | None = None,
     ) -> None:
         self.cfg, _ = load_config(Path(config_path))
         # Owner 21 Nov (single-candidate order, item 3): the profile's lifecycle, from the strategy setup ({"profile", "lifecycle", "candidate_evidence"}); written into paper_summary.json so a paper run of a
@@ -231,6 +232,16 @@ class LivePaperSession:
         )
         if self.restart_reconcile:
             self.session.oms.hold_new_risk_until_restart_reconciled()      # owner 23 Nov (fix a): closed before the feed starts; opened only by the reconciliation
+        # Owner 23 Nov (private streams, private_stream.py): OFF unless clients are handed in (None: nothing is built, every output unchanged). Real orders only. Messages are held until the restart
+        # reconciliation has run (an order the reconciliation adopts must exist before its stream message is applied).
+        self.private_streams = list(private_streams or [])
+        if self.private_streams:
+            if execution_mode != ExecutionMode.VENUE_TESTNET or adapters is None:
+                raise ValueError("private order streams need a VENUE_TESTNET session with venue adapters")
+            from .private_stream import PrivateStreamRouter
+            router = PrivateStreamRouter(self.session.oms, tuple(c.venue for c in self.private_streams))
+            router.hold = self.restart_reconcile
+            self.session.attach_private_stream(router)
         if queue_simulation is not None:
             # exchange-time eligibility stays off (ets None) until a measured host-clock offset exists (D7d); the venue names are the feed's own, so the name map is the identity
             self.feeder = SimulatedVenueFeeder(self.session, {v: v for v in self.cfg.venues}, self._views, self._states, adapters, ets_of=lambda ns: None)
@@ -481,6 +492,8 @@ class LivePaperSession:
             report = {"error": f"{type(exc).__name__}: {str(exc)[:200]}", "gate_open": False}
         self.restart_report = report
         self._write_row({"record_type": "RESTART_RECONCILIATION", "ts_ns": now_ns, **{k: v for k, v in report.items()}})
+        if self.session.private_stream is not None and self.session.private_stream.hold:
+            self.session.private_stream.release(now_ns)                  # the held stream messages, in arrival order, now that the plans the venue holds are known
         return report
 
     def restart_summary(self) -> dict | None:
@@ -610,13 +623,15 @@ class LivePaperSession:
         if self.clock_source in ("server_time", "chrony"):
             await self._probe_clock(self.started_ts_ns)         # quoting starts only after a measurement exists
         ticker = asyncio.create_task(self._ticker())
+        streams = [asyncio.create_task(c.run(self.service.stop_event, self.session)) for c in self.private_streams]
         try:
             service_summary = await self.service.run()
         finally:
             self.service.request_stop()
-            ticker.cancel()
-            with suppress(asyncio.CancelledError):
-                await ticker
+            for task in (ticker, *streams):
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
         return self.finalize(service_summary)
 
     def finalize(self, service_summary: dict[str, Any]) -> dict[str, Any]:
@@ -694,6 +709,8 @@ class LivePaperSession:
             summary["restart_reconciliation"] = self.restart_summary()
         if self.graceful_stop:
             summary["shutdown"] = self.shutdown_summary()
+        if self.session.private_stream is not None:
+            summary["private_streams"] = self.session.private_stream.report()      # aggregates only
         # W1 (audit A1 1.8): in a live session the SERVICE's gate acts (it passes its verdict to the session, whose own gate is never evaluated), so the block above read INITIAL_SYNC with 0 transitions
         # while quoting had been suspended many times. The acting gate is reported beside it and the session's block is labelled.
         if isinstance(summary.get("book_integrity_gate"), dict):
