@@ -471,6 +471,36 @@ def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: 
             "best_differs_from_fixed": best is not None and (best["rest"], best["hedge"]) != tuple(fixed), "routes": routes, "label": "COUNTERFACTUAL: the fixed route trades"}
 
 
+# ── Phase 3 D2 (owner 23 Nov batch; fake venues only, read by no runtime). What a dynamic route may fall back to, and the per-order checks every hedge must pass.
+HEDGE_TIME_IN_FORCE = ("IOC",)
+
+
+def route_fallback(dynamic_choice: dict | None, dynamic_failure: str, fixed_route_now: dict | None) -> dict:
+    """D2: the route a dynamic decision ends with. `dynamic_choice` {rest, hedge} is what the dynamic rule picked; `dynamic_failure` is why it cannot be taken now ('' = it can: revalidation
+    at fill time passed); `fixed_route_now` is rank_routes(...)["fixed_route"] evaluated NOW. The fixed pair is the fallback only if it is eligible now (every B1 check); else NO_ROUTE: block
+    new entries and leave the reduction path (unwinds, the breaker) to run. Pure."""
+    if dynamic_choice is not None and not dynamic_failure:
+        return {"action": "ROUTE", "rest": dynamic_choice["rest"], "hedge": dynamic_choice["hedge"], "reason": "DYNAMIC_CHOICE"}
+    failure = dynamic_failure or "NO_DYNAMIC_CHOICE"
+    if fixed_route_now is not None and fixed_route_now["eligible"]:
+        return {"action": "ROUTE", "rest": fixed_route_now["rest"], "hedge": fixed_route_now["hedge"], "reason": "FALLBACK_FIXED_HEALTHY", "dynamic_failure": failure}
+    return {"action": "NO_ROUTE", "rest": None, "hedge": None, "reason": "FIXED_NOT_HEALTHY", "dynamic_failure": failure, "block_new_entries": True,
+            "fixed_reasons": ["NO_FIXED_ROUTE"] if fixed_route_now is None else list(fixed_route_now["reasons"])}
+
+
+def hedge_order_problems(*, rest_venue: str, rest_instrument: str, hedge_venue: str, hedge_instrument: str, order_type: str, time_in_force: str, limit_price) -> list[str]:
+    """D2: the per-order checks of a hedge child. [] = it may go. The maker and the hedge are never the same contract on the same venue (the pair would net on one book: no hedge); a hedge is
+    a capped IOC (a limit price, time in force IOC), never GTC and never uncapped. Pure."""
+    problems = []
+    if rest_venue == hedge_venue and rest_instrument == hedge_instrument:
+        problems.append("HEDGE_SAME_CONTRACT_SAME_VENUE")
+    if str(order_type).upper() != "LIMIT" or limit_price is None:
+        problems.append("HEDGE_NOT_CAPPED")
+    if str(time_in_force).upper() not in HEDGE_TIME_IN_FORCE:
+        problems.append(f"HEDGE_TIME_IN_FORCE_{str(time_in_force).upper()}")
+    return problems
+
+
 # B3: the route decision record. Every input is copied in as of the decision (no later lookup), and each record carries the hash of the previous one: a changed, removed or reordered record
 # breaks `verify_route_chain`. This is TAMPER-EVIDENT, not tamper-proof (whoever can rewrite the whole file can rewrite the chain).
 ROUTE_RECORD_SCHEMA = "route_decision/1"

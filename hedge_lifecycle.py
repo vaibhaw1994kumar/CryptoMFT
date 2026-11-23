@@ -97,6 +97,7 @@ class HedgePolicy:
     max_slip_bps: float = 15.0                # size_aware: the absolute limit beyond the touch (ASSUMED)
     vol_k: float = 0.0                        # size_aware: the volatility/latency term k * short_vol_bps * sqrt(latency_s); k = 0 (ASSUMED) switches it off
     latency_s: float = 0.0                    # size_aware: the hedge latency the volatility term scales with
+    dynamic_cap_table: Any = None             # Phase 3 C1 mechanism: cap dynamic's FITTED table (ems.layer.DynamicCapTable); None = not cap dynamic. Refused at runtime while absent
     dust_carry: str = "off"                   # owner 16 Nov: "next_hedge" = a hedge chunk below the hedge venue's minimum is carried in a signed balance per (venue, instrument) and added to the next hedge; "off" (default) = the old refusal
     dust_alarm_after_s: float = 60.0          # ASSUMED (owner 16 Nov): carried dust older than this raises HEDGE_DUST_ALARM once (it never blocks new risk)
     dust_max_notional_usdt: float | None = None   # F06 (owner 20 Nov): aggregate dust cap, USDT per direction over every venue and instrument (same instrument netted across venues); None = no cap (ASSUMED placeholder 50)

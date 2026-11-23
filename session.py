@@ -352,7 +352,8 @@ class TradingSession:
             layer_cfg = dataclass_replace(execution_config, risk_reservation=layer_risk_mode) if execution_config is not None else ExecutionConfig(risk_reservation=layer_risk_mode)
             self.intent_observer = IntentObserver(ExecutionLayer(
                 layer_cfg, instrument=cfg.instrument_id,
-                dispatch_mode="fill_triggered" if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED else "simultaneous"))
+                dispatch_mode="fill_triggered" if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED else "simultaneous",
+                **({"oms_prices_dynamic_cap": True} if self.oms.hedge_policy.dynamic_cap_table is not None else {})))      # C1: this OMS prices cap dynamic from its fitted table
             self.oms.observer = self.intent_observer
             self.oms.route_mode = layer_route_mode
             if len(self.maker_venues) >= 1 and len(cfg.venues) == 2 and self.maker_venues[0] in cfg.venues:          # E0 step (d): fixed assignment, the first maker venue rests and the other venue hedges

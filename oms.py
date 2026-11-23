@@ -23,7 +23,7 @@ from .models import (
     stable_id,
 )
 from .orderbook import BookState, OrderBook
-from .ems.layer import hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
+from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
 from .hedge_lifecycle import HedgeLifecycle, HedgePolicy, HedgeState
 from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, classify_reject
 from .risk import (
@@ -4704,13 +4704,32 @@ class OMS:
         )
         return cap
 
+    def _dynamic_cap(self, plan, chain, spec, touch: Decimal, qty: Decimal, ts_ns: int, attempt: int, record: bool = True) -> Decimal:
+        """Cap rule dynamic (Phase 3 C1 mechanism): the fitted table's quantile for the hedge size, bounded by max_slip_bps, re-taken from the current touch on every attempt. A size beyond the table
+        is capped at the absolute limit and counted (hedge_cap_dynamic_beyond_table). Every decision is a ledger event (HEDGE_CAP_DYNAMIC) naming the table's sha256 and the row used."""
+        policy, side = self.hedge_policy, spec["side"]
+        tick = self.instruments.get(spec["venue"], spec["instrument_id"]).tick_size
+        cap, binds, row = hedge_cap_dynamic(side.value, touch, qty, policy.dynamic_cap_table, policy.max_slip_bps, tick)
+        if not record:
+            return cap
+        if row is None:
+            self.realism_counters["hedge_cap_dynamic_beyond_table"] = self.realism_counters.get("hedge_cap_dynamic_beyond_table", 0) + 1
+        elif binds:
+            self.realism_counters["hedge_cap_abs_limit_binds"] = self.realism_counters.get("hedge_cap_abs_limit_binds", 0) + 1
+        self.ledger.record("HEDGE_CAP_DYNAMIC", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, attempt=attempt, side=side.value, qty=str(qty), touch=str(touch), cap=str(cap),
+                           abs_limit_binds=binds, table_sha256=policy.dynamic_cap_table.sha256, quantile=policy.dynamic_cap_table.quantile,
+                           row=None if row is None else {"regime": row[0], "size_max_base": str(row[1]), "cap_bps": row[2]}, beyond_table=row is None)
+        return cap
+
     def _hedge_cap_value(self, plan, chain, spec, book, touch: Decimal, qty: Decimal, ts_ns: int, attempt: int, record: bool = True) -> Decimal:
         """The cap of one hedge attempt (the body of the dispatch's cap rule, shared with the dust sendability dry run, which calls it with record False: same price, no ledger event, no counter)."""
         cap = spec["limit_price"]
         tick = self.instruments.get(spec["venue"], spec["instrument_id"]).tick_size
         if cap % tick:                                            # a planned price off the grid is moved to the grid without loosening it (buy down, sell up), never sent as it is
             cap = limit_on_grid(spec["side"].value, cap, tick)
-        if self.hedge_policy.size_aware and self.hedge_policy.touch_slack_bps is not None:
+        if self.hedge_policy.dynamic_cap_table is not None:       # Phase 3 C1 mechanism: cap dynamic (only with a fitted table; no profile has one)
+            cap = self._dynamic_cap(plan, chain, spec, touch, qty, ts_ns, attempt, record)
+        elif self.hedge_policy.size_aware and self.hedge_policy.touch_slack_bps is not None:
             cap = self._size_aware_cap(plan, chain, spec, book, touch, qty, ts_ns, attempt, record)
         elif self.hedge_policy.touch_slack_bps is not None:      # cap rule touch_slack: re-taken from the CURRENT hedge touch on every attempt, on the venue's price grid, never inside the cap
             basis = touch

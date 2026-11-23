@@ -74,10 +74,15 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float) -> dict:
     """The cap fields of the OMS HedgePolicy, from the profile's `execution.hedge` block (one place, read by every session constructor). cap `size_aware` (owner 12 Nov) adds its three numbers;
     max_slip_bps 15 and vol_k 0 are ASSUMED, latency_s is the hedge latency the volatility term scales with."""
     from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_SCHEDULE
-    if hedge_cfg.get("cap") == "dynamic":
-        raise ValueError(RUNTIME_REFUSED_CAP)                       # Phase 3 Part 3: accepted at load, refused here (every session constructor reads the hedge policy through this function)
+    if hedge_cfg.get("cap") == "dynamic" and not hedge_cfg.get("dynamic_table"):
+        raise ValueError(RUNTIME_REFUSED_CAP)                       # Phase 3 Part 3: accepted at load, refused here while no fitted table is given (every session constructor reads the hedge policy through this function)
     if hedge_cfg.get("schedule", "fast") != "fast":
         raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(hedge_cfg.get("schedule")))
+    if hedge_cfg.get("cap") == "dynamic":                           # Phase 3 C1 mechanism: the fitted table is the explicit input
+        if hedge_cfg.get("max_slip_bps") is None:
+            raise ValueError("execution.hedge.cap dynamic needs execution.hedge.max_slip_bps (the absolute limit; from execution.budgets.hedge.max_slippage_bps)")
+        return {"touch_slack_bps": None, "cap_basis": str(hedge_cfg.get("cap_basis", "touch")), "dynamic_cap_table": load_dynamic_cap_table(hedge_cfg["dynamic_table"]),
+                "max_slip_bps": float(hedge_cfg["max_slip_bps"])}
     out = {"touch_slack_bps": hedge_slack_bps(hedge_cfg, max_walk_bps), "cap_basis": str(hedge_cfg.get("cap_basis", "touch"))}
     if hedge_cfg.get("cap") == "size_aware":
         out.update(size_aware=True, max_slip_bps=float(hedge_cfg.get("max_slip_bps", 15.0)), vol_k=float(hedge_cfg.get("vol_k", 0.0)), latency_s=float(hedge_cfg.get("latency_s", 0.0)))
@@ -109,6 +114,80 @@ def hedge_cap_size_aware(side: str, touch: Decimal, deepest: Decimal, slack_bps,
     return limit_on_grid(side, raw, tick), binds
 
 
+# ── Phase 3 C1 mechanism (owner 23 Nov batch): cap `dynamic`. The cap is the hedge touch moved against us by a FITTED quantile of the adverse price and depth move over the measured notification +
+# processing + routing delay, looked up by hedge size (and regime), never beyond the touch by more than max_slip_bps, on the venue's grid without loosening (a buy rounds down, a sell rounds up).
+# The table is an explicit input (execution.hedge.dynamic_table {path, sha256}); while it is absent every runtime refuses cap dynamic (RUNTIME_REFUSED_CAP). No value is invented here: the loader
+# refuses a table whose status is not FITTED. Regime: the hedge path has no regime provider (NOT BUILT), so a table may hold regime "all" rows only.
+DYNAMIC_CAP_STATUS = "FITTED"
+DYNAMIC_CAP_REGIMES = ("all",)
+
+
+class DynamicCapTable(NamedTuple):
+    sha256: str
+    source: str            # where and from what it was fitted (host, capture, dates)
+    delay_basis: str       # the delay the quantile spans (notification + processing + routing, and where it was measured)
+    quantile: float        # the quantile fitted (0 < q < 1)
+    rows: tuple            # ((regime, size_max_base: Decimal, cap_bps: float), ...): regime then size ascending
+
+    def row_for(self, qty: Decimal, regime: str = "all"):
+        """The first row of `regime` whose size bound covers `qty`; None when `qty` is above every bound (the caller then caps at the absolute limit and records it)."""
+        return next((r for r in self.rows if r[0] == regime and qty <= r[1]), None)
+
+
+def dynamic_cap_table_from_doc(doc: dict, sha256: str) -> DynamicCapTable:
+    """A DynamicCapTable from its JSON document (already read and its sha256 verified by the caller). Refuses anything not FITTED, any regime the hedge path cannot look up, and bad rows."""
+    import math
+    if doc.get("status") != DYNAMIC_CAP_STATUS:
+        raise ValueError(f"cap dynamic table: status must be {DYNAMIC_CAP_STATUS!r} (a fitted table), got {doc.get('status')!r}: no value is invented")
+    for k in ("source", "delay_basis"):
+        if not isinstance(doc.get(k), str) or not doc[k].strip():
+            raise ValueError(f"cap dynamic table: {k} must say where the table comes from")
+    q = doc.get("quantile")
+    if isinstance(q, bool) or not isinstance(q, (int, float)) or not 0.0 < float(q) < 1.0:
+        raise ValueError("cap dynamic table: quantile must be a number in (0, 1)")
+    rows = []
+    for r in doc.get("rows") or []:
+        regime, size, bps = r.get("regime"), r.get("size_max_base"), r.get("cap_bps")
+        if regime not in DYNAMIC_CAP_REGIMES:
+            raise ValueError(f"cap dynamic table: regime {regime!r} cannot be looked up (the hedge path has no regime provider: NOT BUILT); rows must use {DYNAMIC_CAP_REGIMES}")
+        if isinstance(size, bool) or not isinstance(size, (int, float, str)) or Decimal(str(size)) <= 0:
+            raise ValueError("cap dynamic table: size_max_base must be a positive size")
+        if isinstance(bps, bool) or not isinstance(bps, (int, float)) or not (float(bps) >= 0.0 and math.isfinite(float(bps))):
+            raise ValueError("cap dynamic table: cap_bps must be a finite number >= 0")
+        rows.append((regime, Decimal(str(size)), float(bps)))
+    if not rows:
+        raise ValueError("cap dynamic table: no rows")
+    for regime in {r[0] for r in rows}:
+        sizes = [r[1] for r in rows if r[0] == regime]
+        if sizes != sorted(sizes) or len(set(sizes)) != len(sizes):
+            raise ValueError(f"cap dynamic table: regime {regime!r} sizes must be strictly increasing")
+    return DynamicCapTable(sha256, doc["source"], doc["delay_basis"], float(q), tuple(rows))
+
+
+def load_dynamic_cap_table(spec: dict, base_dir=None) -> DynamicCapTable:
+    """Read execution.hedge.dynamic_table {path, sha256}: the file's sha256 must match, then dynamic_cap_table_from_doc."""
+    import hashlib
+    import json
+    from pathlib import Path
+    path = Path(spec["path"])
+    if not path.is_absolute() and base_dir is not None:
+        path = Path(base_dir) / path
+    data = path.read_bytes()
+    got = hashlib.sha256(data).hexdigest()
+    if got != spec["sha256"]:
+        raise ValueError(f"cap dynamic table {path}: sha256 {got} does not match the profile's {spec['sha256']}")
+    return dynamic_cap_table_from_doc(json.loads(data), got)
+
+
+def hedge_cap_dynamic(side: str, touch: Decimal, qty: Decimal, table: DynamicCapTable, max_slip_bps, tick: Decimal, regime: str = "all") -> tuple[Decimal, bool, tuple | None]:
+    """Cap rule `dynamic` for one hedge attempt: (cap, the absolute limit bound it, the table row used or None when the size is beyond the table)."""
+    row = table.row_for(qty, regime)
+    want = float(max_slip_bps) if row is None else row[2]
+    binds = row is None or want > float(max_slip_bps)
+    bps = min(want, float(max_slip_bps))
+    return limit_on_grid(side, touch_slack_price(side, touch, Decimal(str(bps))), tick), binds, row
+
+
 class HedgeRetry(NamedTuple):
     retry: bool
     due_ns: int | None         # when the retry is due (None = no retry)
@@ -135,11 +214,13 @@ def _log_violation(rec: dict, mode: str) -> None:
 
 
 class ExecutionLayer:
-    def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered") -> None:
+    def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered", oms_prices_dynamic_cap: bool = False) -> None:
         self.cfg = cfg or ExecutionConfig()
-        from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_SCHEDULE
-        if self.cfg.hedge.get("cap") == "dynamic":
-            raise ValueError(RUNTIME_REFUSED_CAP)                   # Phase 3 Part 3: no runtime (session, paper or the old loop) runs cap dynamic
+        from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_CAP_NOT_PRICED, RUNTIME_REFUSED_SCHEDULE
+        if self.cfg.hedge.get("cap") == "dynamic" and not self.cfg.hedge.get("dynamic_table"):
+            raise ValueError(RUNTIME_REFUSED_CAP)                   # Phase 3 Part 3: no runtime (session, paper or the old loop) runs cap dynamic without a fitted table (C1 mechanism)
+        if self.cfg.hedge.get("cap") == "dynamic" and not oms_prices_dynamic_cap:
+            raise ValueError(RUNTIME_REFUSED_CAP_NOT_PRICED)        # C1: only the session runtime's OMS prices from the table (OMS._dynamic_cap); any other caller (the old loop) would use another cap
         if self.cfg.hedge.get("schedule", "fast") != "fast":
             raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(self.cfg.hedge.get("schedule")))
         self.instrument = instrument

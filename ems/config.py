@@ -31,13 +31,15 @@ CAP_RULES = ("touch_slack", "size_aware", "conditional_edge_breakeven", "breakev
 # Phase 3 Part 3 (owner decision 4): execution.hedge.schedule. fast (default, also when absent; today's behaviour) | capped_chunks | slices. The non-fast schedules are accepted at load and REFUSED by the
 # session runtime: NOT APPROVED, scheduled slices in the OMS (9B) are not built. Absent from as_dict while fast.
 HEDGE_SCHEDULES = ("fast", "capped_chunks", "slices")
+RUNTIME_REFUSED_CAP_NOT_PRICED = ("execution.hedge.cap dynamic: this runtime does not price the hedge from the fitted table (only the session runtime's OMS does, OMS._dynamic_cap); "
+                                  "refused rather than run with another cap (the old backtester loop)")
 RUNTIME_REFUSED_CAP = "execution.hedge.cap dynamic is NOT DONE: the dynamic quantile is not fitted (it needs A1 timing numbers from the production host); the session runtime refuses to run it"
 RUNTIME_REFUSED_SCHEDULE = "execution.hedge.schedule {} is NOT APPROVED: scheduled hedge slices in the OMS (9B) are not built; the session runtime runs only fast"
 
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule"},
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table"},
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -97,6 +99,13 @@ class ExecutionConfig:
             raise ExecutionConfigError(f"execution.hedge.cap must be one of {CAP_RULES}, not {self.hedge.get('cap')!r}")
         if self.hedge.get("schedule", "fast") not in HEDGE_SCHEDULES:
             raise ExecutionConfigError(f"execution.hedge.schedule must be one of {HEDGE_SCHEDULES}, not {self.hedge.get('schedule')!r}")
+        if "dynamic_table" in self.hedge:
+            # Phase 3 C1 mechanism (owner 23 Nov batch): the FITTED table cap dynamic reads, named by path and sha256 (verified when a runtime loads it); only with cap dynamic
+            t = self.hedge["dynamic_table"]
+            if self.hedge.get("cap") != "dynamic":
+                raise ExecutionConfigError("execution.hedge.dynamic_table is read only with cap dynamic")
+            if not isinstance(t, dict) or set(t) != {"path", "sha256"} or not all(isinstance(t[k], str) and t[k] for k in ("path", "sha256")):
+                raise ExecutionConfigError("execution.hedge.dynamic_table must be {path, sha256} (the fitted table and its sha256)")
         if self.hedge.get("cap") == "dynamic":
             v = self.hedge.get("max_slip_bps")
             if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0):

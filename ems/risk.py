@@ -78,6 +78,65 @@ class ReservationBook:
     def reserve(self, intent_id: str, venue: str, side: str, qty: float) -> None:
         self.held[intent_id] = Reservation(venue, side, qty)
 
+    # ── Phase 3 D1 (owner 23 Nov batch; fake venues only, read by no runtime: dynamic_role and split stay refused). One parent may hold a reservation on EVERY candidate venue for its leg while the
+    # route is open, so the venue finally chosen cannot be refused for headroom another order took in between. All or none: the candidates are checked together and either every one is written
+    # (key "<intent>@<venue>") or none is. At fill time the chosen one is checked again against the book as it is NOW (`revalidate_candidate`) and the unchosen are released (`keep_candidate`).
+    # A split across venues is NOT atomic: each venue's piece is its own intent.
+    @staticmethod
+    def candidate_key(intent_id: str, venue: str) -> str:
+        return f"{intent_id}@{venue}"
+
+    def reserve_candidates(self, intent_id: str, side: str, qty: float, venues: list[str], limits: "RiskLimits", base: dict[str, float],
+                           margin_ok=None) -> tuple[str, dict[str, str]]:
+        """('' and {venue: ''} when every candidate fits and is written; else (the first refusal, {venue: why}) and NOTHING is written. `margin_ok(venue, side, qty) -> ''|why` is the margin
+        check of each candidate (None: not evaluated, and the verdict says so). A venue already holding this intent's candidate reservation is refused (no double reservation)."""
+        if not venues or len(set(venues)) != len(venues):
+            return "candidates_empty_or_repeated", {}
+        verdicts: dict[str, str] = {}
+        for v in venues:
+            if self.candidate_key(intent_id, v) in self.held:
+                verdicts[v] = "already_reserved"
+                continue
+            why = self.headroom_breach(limits, [(v, side, qty)], base)       # each candidate on its own: only ONE of them will trade
+            if not why and margin_ok is not None:
+                why = margin_ok(v, side, qty) or ""
+            verdicts[v] = why
+        first = next((f"{v}:{w}" for v, w in verdicts.items() if w), "")
+        if first:
+            return first, verdicts
+        for v in venues:
+            self.reserve(self.candidate_key(intent_id, v), v, side, qty)
+        return "", {**verdicts, **({} if margin_ok is not None else {"margin": "NOT_EVALUATED"})}
+
+    def candidates_of(self, intent_id: str) -> list[str]:
+        prefix = f"{intent_id}@"
+        return sorted(k[len(prefix):] for k in self.held if k.startswith(prefix))
+
+    def revalidate_candidate(self, intent_id: str, venue: str, limits: "RiskLimits", base: dict[str, float]) -> str:
+        """At fill time: does the chosen candidate still fit with everything ELSE held now (its own candidates set aside)? '' or the limit it breaks. Pure."""
+        key = self.candidate_key(intent_id, venue)
+        r = self.held.get(key)
+        if r is None:
+            return "not_reserved"
+        mine = {k: self.held.pop(k) for k in [self.candidate_key(intent_id, v) for v in self.candidates_of(intent_id)]}
+        try:
+            return self.headroom_breach(limits, [(venue, r.side, r.remaining)], base)
+        finally:
+            self.held.update(mine)
+
+    def keep_candidate(self, intent_id: str, venue: str) -> float:
+        """The chosen venue keeps its reservation (re-keyed to the intent id); every other candidate is released. Returns the quantity released."""
+        key = self.candidate_key(intent_id, venue)
+        if key not in self.held:
+            raise ValueError(f"{venue} holds no candidate reservation for {intent_id}")
+        freed = sum(self.release(self.candidate_key(intent_id, v)) for v in self.candidates_of(intent_id) if v != venue)
+        self.held[intent_id] = self.held.pop(key)
+        return freed
+
+    def release_candidates(self, intent_id: str) -> float:
+        """No route was taken: every candidate is released."""
+        return sum(self.release(self.candidate_key(intent_id, v)) for v in self.candidates_of(intent_id))
+
     def consume(self, intent_id: str, qty: float) -> None:
         r = self.held.get(intent_id)
         if r is not None:
