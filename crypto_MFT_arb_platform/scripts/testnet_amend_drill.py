@@ -87,7 +87,7 @@ def public_book(venue: str, instrument_id: str, seq: int) -> MarketEvent:
                                   "sequence": seq, "bids": [{"price": p, "quantity": q} for p, q in bids], "asks": [{"price": p, "quantity": q} for p, q in asks]})
 
 
-def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain", plan_store_path: Path | None = None):
+def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain", plan_store_path: Path | None = None, breaker: bool = False):
     from new_backtest.profiles import apply_profile, load_profile
     from new_backtest.session_replay import SessionReplay, dated_ticks
     from crypto_stat_arb.config import config_from_raw
@@ -119,6 +119,8 @@ def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: st
         rules = live_paper_setup(profile_name)["session_kwargs"]          # the live testnet command's own session rules: FILL_TRIGGERED dispatch (the hedge only after a maker fill), the hedge
         store = {"plan_store": ParentPlanStore(plan_store_path), **{k: rules[k] for k in ("dispatch_policy", "hedge_policy", "maker_venues")}}   # policy, the maker venues (owner 23 Nov: a first
         execution_config = rules["execution_config"]                                  # T2 run without them dispatched the package simultaneously on testnet; see T2 results)
+        if breaker:                                                                    # T6: the profile's own circuit breaker
+            store["breaker_config"] = rules["breaker_config"]
     session = TradingSession(app, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters, strategies=[], intent_journal=True, layer_risk_mode="count",
                              execution_config=execution_config, **store)
     session.oms.amend_enabled = True             # the OMS's own switch, for this drill only; no profile's real-order amend guard is changed
@@ -507,10 +509,344 @@ def step_t2(out_dir: Path, profile_name: str, keys: str) -> dict:
     return out
 
 
+# ---- A3 T3, T6, T8 (owner 23 Nov: "Testnet drills T3-T8"): one real maker fill on Bybit, the arb's own FILL_TRIGGERED hedge on Binance, a fault injected at the drill's transport wrapper ----
+# Faults are injected ONLY at the boundary between the platform and the venue (the drill wraps the native transport): the venue answers for real. Nothing in the core is changed for the drill.
+
+class DrillTransport:
+    """Wraps one venue's native testnet transport (testnet.py, below the credential broker). Counts every SUBMIT and REFUSES (raises, nothing sent) past the step's budget; optional fault hooks:
+    `mutate(request) -> request` before the send (T8: the hedge price moved outside the venue's band, so the VENUE rejects it), `after(request, events)` after the reply (T3: the kill point)."""
+
+    def __init__(self, inner, venue: str, budget: dict):
+        self.inner, self.venue, self.budget = inner, venue, budget
+        self.mutate = None
+        self.after = None
+        self.armed = False                                       # the faults act only while armed (never on the drill's own cleanup orders)
+
+    def __call__(self, request, secret):
+        if str(request.get("action")) == "SUBMIT":
+            self.budget["sent"] += 1
+            if self.budget["sent"] > self.budget["max"]:
+                self.budget["refused"] += 1
+                raise RuntimeError(f"drill submit budget {self.budget['max']} spent: refused, nothing sent")
+            if self.armed and self.mutate is not None:
+                request = self.mutate(request)
+        events = tuple(self.inner(request, secret))
+        if self.armed and self.after is not None and str(request.get("action")) == "SUBMIT":
+            self.after(request, events)
+        return events
+
+
+def wrap_transports(adapters, max_submits: int) -> tuple[dict, dict]:
+    budget = {"max": max_submits, "sent": 0, "refused": 0}
+    wraps = {}
+    for venue, adapter in adapters.items():
+        credentialed = adapter.transport                       # CredentialedTestnetTransport; its .transport is the native one
+        wraps[venue] = DrillTransport(credentialed.transport, venue, budget)
+        credentialed.transport = wraps[venue]
+    return wraps, budget
+
+
+def preflight(drill, session) -> dict:
+    """Shared by T3, T6, T8 (lesson of T2's accidental trades): the live session's FILL_TRIGGERED dispatch, the testnet hosts (asserted at import), the account check (build_testnet_adapters ran
+    VERIFY_ACCOUNT on both venues or raised), and a FLAT start by venue query: no position and no open SOLUSDT order on either venue. Any failure: refuse, nothing sent."""
+    from crypto_stat_arb.oms import DispatchPolicy
+    if session.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
+        raise SystemExit(f"refused: the OMS dispatch policy is {session.oms.dispatch_policy}, not FILL_TRIGGERED")
+    out = {"dispatch_policy": "FILL_TRIGGERED", "accounts_verified": True}
+    for venue in drill.adapters:
+        (native,) = drill.adapters[venue].transport({"action": "ACCOUNT_SNAPSHOT", "instrument_id": drill.inst, "since_ns": drill.now() - 3_600_000_000_000})
+        open_any = sum(1 for o in native["orders"] if o["state"] in ("NEW", "PARTIAL"))
+        pos = str(native["positions"].get(drill.inst, "0"))
+        out[venue] = {"position": pos, "open_orders": open_any}
+        if Decimal(pos) != 0 or open_any:
+            raise SystemExit(f"refused: {venue} is not flat at the start (position {pos}, open orders {open_any})")
+    return out
+
+
+def venue_state(drill) -> dict:
+    out = {}
+    for venue in drill.adapters:
+        (native,) = drill.adapters[venue].transport({"action": "ACCOUNT_SNAPSHOT", "instrument_id": drill.inst, "since_ns": drill.now() - 3_600_000_000_000})
+        out[venue] = {"position": str(native["positions"].get(drill.inst, "0")), "open_orders": sum(1 for o in native["orders"] if o["state"] in ("NEW", "PARTIAL"))}
+    out["net"] = str(sum(Decimal(out[v]["position"]) for v in drill.adapters))
+    return out
+
+
+def place_package(drill, session, tag: str):
+    """The arb package as the candidate trades it: a post-only maker BUY on Bybit JOINING the best bid (so a real seller can fill it), the hedge a capped IOC SELL on Binance after the fill."""
+    from crypto_stat_arb.models import Opportunity
+    for venue in ("BYBIT", "BINANCE"):
+        drill.refresh(venue)
+    books, inst, now = session.books, drill.inst, drill.now()
+    bid = Decimal(str(books[("BYBIT", inst)].best_bid))
+    hedge = Decimal(str(books[("BINANCE", inst)].best_bid))
+    fingerprint = session.oms.eligibility_policy.evaluate(books, now).fingerprint if session.oms.eligibility_policy is not None else ""
+    opportunity = Opportunity(opportunity_id=f"{tag}-{int(time.time())}", strategy_id=f"{tag}_drill", instrument_id=inst, observed_ts_ns=now, buy_venue="BYBIT", sell_venue="BINANCE",
+                              eligibility_fingerprint=fingerprint, buy_price=bid, sell_price=hedge, quantity=SIZE["BYBIT"], gross_edge_bps=Decimal("10"), estimated_net_edge_bps=Decimal("2"),
+                              source_event_ids=tuple(books[(v, inst)].last_event_id for v in ("BYBIT", "BINANCE")))
+    plan = session.oms.execute(opportunity, books, maker_venue="BYBIT")
+    drill.drill_orders["BYBIT"] += [c.order_id for c in plan.children]
+    return plan
+
+
+def drive(drill, session, plan, seconds: float, *, refresh_hedge_book=True, breaker=False, stop=None) -> None:
+    """The live session's work for this plan, by hand: fresh books, the maker's status from the venue (a fill there starts the OMS's own hedge), the OMS deadlines and hedge timers, and (T6) the
+    session's breaker step. Ends at `stop()` or after `seconds`."""
+    oms, inst = session.oms, drill.inst
+    end = time.time() + seconds
+    while time.time() < end:
+        drill.refresh("BYBIT")
+        if refresh_hedge_book:
+            drill.refresh("BINANCE")
+        for child in list(plan.children):
+            if child.venue == "BYBIT" and child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT):
+                status = session.router.query_order("BYBIT", child.order_id, drill.now())
+                if status is not None and status.state is not None:
+                    oms._apply_venue_status(plan, child, status, drill.now())
+        oms.check_order_deadlines(drill.now())
+        if breaker:                                              # the live session feeds the breaker's venue heartbeats from every message; here the REST round trips are the messages
+            for mon in session.breaker.connectivity.values():     # (both connections answer; T6's Binance BOOK is deliberately not updated, the connection is alive)
+                mon.record_heartbeat(drill.now() / 1e9)
+            session._breaker_step(drill.now())
+        if stop is not None and stop():
+            return
+        time.sleep(0.5)
+
+
+def maker_filled(plan) -> bool:
+    return any(c.venue == "BYBIT" and c.order_role == "PRIMARY" and c.filled_quantity > 0 for c in plan.children)
+
+
+def chain_path(session, plan) -> list[str]:
+    return [f"{e['from_state']}->{e['to_state']}" for e in session.ledger.events if e["event_type"] == "HEDGE_STATE" and e.get("parent_id") == plan.parent_id]
+
+
+def plan_summary(session, plan) -> dict:
+    hedges = [c for c in plan.children if c.order_role == "HEDGE"]
+    others = [c for c in plan.children if c.order_role not in ("HEDGE", "PRIMARY")]
+    rej = [r for r in session.oms.reject_records if r["order_id"] in {c.order_id for c in plan.children}]
+    return {"plan_state": plan.state.value, "residual_base": str(plan.residual_base), "maker_filled": str(sum((c.filled_quantity for c in plan.children if c.order_role == "PRIMARY"), Decimal("0"))),
+            "hedge_children": len(hedges), "hedge_states": [c.state.value for c in hedges], "hedge_filled": str(sum((c.filled_quantity for c in hedges), Decimal("0"))),
+            "other_children": [f"{c.order_role}:{c.venue}:{c.state.value}:{c.filled_quantity}" for c in others],
+            "reject_records": [{"label": r.get("label"), "retry_permitted": r.get("retry_permitted"), "reason": str(r.get("reason", ""))[:120]} for r in rej],
+            "chain_path": chain_path(session, plan), "live_children_left": sum(1 for c in plan.children if c.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT, OrderState.AMEND_PENDING))}
+
+
+def cleanup(drill, session, plan) -> dict:
+    if plan is not None:
+        for c in drill.live(plan):
+            session.oms.urgent_cancel(c.order_id, drill.now(), "drill_cleanup")
+        drill.settle(1.0)
+    flat = {}
+    for venue in drill.adapters:                               # the drill's own reduce-only close, AFTER the result was recorded (a needed cleanup is reported)
+        pos = Decimal(venue_state(drill)[venue]["position"])
+        if pos:
+            drill.raw(venue, "SELL" if pos > 0 else "BUY", abs(pos), reduce_only=True, tag="flat")
+            flat[venue] = str(pos)
+    return {"closed_by_drill_cleanup": flat, "after": venue_state(drill)}
+
+
+def fill_wait_or_not_run(drill, session, plan, wait_s: float, **kw) -> dict | None:
+    drive(drill, session, plan, wait_s, stop=lambda: maker_filled(plan), **kw)
+    if maker_filled(plan):
+        return None
+    for c in drill.live(plan):
+        session.oms.withdraw_quote(c.order_id, drill.now(), "drill_no_fill", None)
+    drill.settle(1.5)
+    return {"result": "NOT RUN", "why": f"no real maker fill on Bybit testnet within {wait_s:.0f} s (joined the best bid at 0.1 SOL); no synthetic fill is used", "venue_after": venue_state(drill)}
+
+
+def step_t8(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
+    """T8: an order the VENUE rejects on the hedge path. After a real Bybit maker fill, the OMS's first Binance hedge (capped IOC SELL) is sent with its price replaced at the drill's transport by half the
+    bid, outside Binance's price band, so Binance itself rejects it. Pass: the reject is mapped by the venue code table, a retry only if that row permits it, else the unwind path; no child left live
+    (no ghost); the net of both venues 0 at the end without the drill's cleanup (or the persistent alarm); orders within the budget."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app, session, adapters = build(Path(tmp), profile_name, keys, plan_store_path=Path(tmp) / "plan_store.sqlite")
+        drill = Drill(app, session, adapters)
+        row: dict = {"preflight": preflight(drill, session)}
+        wraps, budget = wrap_transports(adapters, max_submits=10)
+        mutated = {"n": 0}
+
+        def outside_band(request):
+            if mutated["n"] == 0 and request.get("time_in_force") == "IOC" and str(request.get("side")) == "SELL":
+                mutated["n"] += 1
+                return {**request, "price": str((Decimal(str(drill.session.books[("BINANCE", drill.inst)].best_bid)) / 2).quantize(TICK))}
+            return request
+        wraps["BINANCE"].mutate = outside_band
+        plan = None
+        try:
+            wraps["BINANCE"].armed = True
+            plan = place_package(drill, session, "t8")
+            not_run = fill_wait_or_not_run(drill, session, plan, wait_s)
+            if not_run:
+                row.update(not_run)
+                return row
+            drive(drill, session, plan, 45.0, stop=lambda: plan.state.value == "CLOSED" and not drill.live(plan))
+            wraps["BINANCE"].armed = False
+            row.update(plan=plan_summary(session, plan), hedge_prices_mutated=mutated["n"], venue_before_cleanup=venue_state(drill), submits=dict(budget))
+            p, v = row["plan"], row["venue_before_cleanup"]
+            first = p["reject_records"][0] if p["reject_records"] else {}
+            retried = p["hedge_children"] > 1
+            row["checks"] = {"venue_rejected_the_hedge": mutated["n"] == 1 and "REJECTED" in p["hedge_states"][:1],
+                             "mapped_by_code_table": bool(first) and first.get("label") not in (None, "unclassified", "UNCLASSIFIED"),
+                             "retry_only_if_permitted": retried == bool(first.get("retry_permitted")) if first else False,
+                             "no_ghost_child": p["live_children_left"] == 0 and all(v[x]["open_orders"] == 0 for x in ("BYBIT", "BINANCE")),
+                             "net_zero_without_cleanup": Decimal(v["net"]) == 0, "within_budget": budget["refused"] == 0}
+            row["result"] = "PASS" if all(row["checks"].values()) else "FAIL"
+        except Exception as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:240]}")
+        finally:
+            for w in wraps.values():
+                w.armed = False
+            row["cleanup"] = cleanup(drill, session, plan)
+            row["submits_total"] = dict(budget)
+        return row
+
+
+T3_STATE = "t3_child_state.json"
+
+
+def t3_child(store_dir: Path, profile_name: str, keys: str, wait_s: float) -> None:
+    """T3 child: the package; after a real maker fill the OMS sends the hedge; the KILL POINT is the drill's transport right after the hedge's SUBMIT returned (the venue has it, the OMS has not
+    confirmed it): SIGKILL, no handler. No fill in time: the quote is withdrawn and the child exits normally (T3 NOT RUN)."""
+    import os
+    import signal
+    app, session, adapters = build(store_dir / "child_tmp", profile_name, keys, plan_store_path=store_dir / "plan_store.sqlite")
+    drill = Drill(app, session, adapters)
+    state: dict = {"preflight": preflight(drill, session)}
+    wraps, budget = wrap_transports(adapters, max_submits=3)
+
+    def kill_after_hedge(request, events):
+        if request.get("time_in_force") == "IOC":
+            state.update(killed_after="hedge SUBMIT reply", hedge_reply=[e.get("event_type") for e in events], submits=dict(budget))
+            (store_dir / T3_STATE).write_text(json.dumps(state, default=str))
+            sys.stdout.flush()
+            os.kill(os.getpid(), signal.SIGKILL)
+    wraps["BINANCE"].after = kill_after_hedge
+    wraps["BINANCE"].armed = True
+    plan = place_package(drill, session, "t3")
+    state.update(parent_id=plan.parent_id, maker_order_id=plan.children[0].order_id)
+    not_run = fill_wait_or_not_run(drill, session, plan, wait_s)
+    state.update(not_run or {"error": "the maker filled but no hedge was sent before the drive ended"}, submits=dict(budget))
+    if not not_run:
+        drive(drill, session, plan, 10.0)
+    (store_dir / T3_STATE).write_text(json.dumps(state, default=str))
+
+
+def step_t3(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
+    """T3: restart with a position and a hedge in flight. The child is killed right after the hedge's send; a fresh process rebuilds the session from the plan store, holds new risk, reconciles against
+    the real accounts, then runs the OMS's timers for 30 s. Pass: the exposure is found from the venue positions; the hedge is confirmed (query) or re-sent at most once as a capped IOC; never sent twice;
+    the net of both venues 0 at the end without the drill's cleanup, or the persistent alarm latched."""
+    row: dict = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        store_dir = Path(tmp)
+        child = subprocess.run([sys.executable, __file__, str(out_dir), "--t3-child", str(store_dir), "--profile", profile_name, "--keys", keys, "--fill-wait-s", str(wait_s)],
+                               capture_output=True, text=True, timeout=wait_s + 240)
+        row.update(child_returncode=child.returncode, child_killed_by_sigkill=child.returncode == -9)
+        if not (store_dir / T3_STATE).exists():
+            row.update(result="ERROR", error=f"the child left no state (rc {child.returncode}): {child.stderr[-400:]}")
+            return row
+        st = json.loads((store_dir / T3_STATE).read_text())
+        row["child"] = {k: v for k, v in st.items() if k not in ("parent_id", "maker_order_id")}
+        app, session, adapters = build(store_dir / "restart_tmp", profile_name, keys, plan_store_path=store_dir / "plan_store.sqlite")
+        drill = Drill(app, session, adapters)
+        if st.get("result") == "NOT RUN" or "killed_after" not in st:
+            row.update(result=st.get("result", "ERROR"), why=st.get("why") or st.get("error"), venue_after=venue_state(drill))
+            if Decimal(row["venue_after"]["net"]) != 0 or any(row["venue_after"][v]["position"] != "0" for v in ("BYBIT", "BINANCE")):
+                row["cleanup"] = cleanup(drill, session, None)
+            return row
+        wraps, budget = wrap_transports(adapters, max_submits=4)
+        oms = session.oms
+        plan = None
+        try:
+            row["venue_at_restart"] = venue_state(drill)
+            row["plan_reloaded"] = st["parent_id"] in oms.plans
+            row["plan_unreconciled_at_start"] = st["parent_id"] in oms._restart_unreconciled
+            oms.hold_new_risk_until_restart_reconciled()
+            for venue in ("BYBIT", "BINANCE"):
+                drill.refresh(venue)
+            report = oms.reconcile_account_after_restart(adapters, drill.now(), books=session.books)
+            row.update(gate_open=report["gate_open"], problem_counts={k: len(v) for k, v in report["problems"].items()},
+                       problem_kinds=sorted({p.split(":", 1)[0] for v in report["problems"].values() for p in v}))
+            plan = oms.plans.get(st["parent_id"])
+            sent_before = budget["sent"]
+            if plan is not None:
+                drive(drill, session, plan, 30.0, stop=lambda: plan.state.value == "CLOSED" and not drill.live(plan))
+            row.update(orders_sent_after_restart=budget["sent"] - sent_before, plan=plan_summary(session, plan) if plan else None,
+                       alarms={"unwind_exhausted": len(oms.unwind_exhausted_alarms), "kill_switch": bool(oms.risk.kill_switch)}, venue_before_cleanup=venue_state(drill))
+            v = row["venue_before_cleanup"]
+            hedge_twice = Decimal(v["BINANCE"]["position"]) < -SIZE["BYBIT"]
+            row["checks"] = {"child_killed_after_the_hedge_send": row["child_killed_by_sigkill"], "plan_reloaded": row["plan_reloaded"],
+                             "exposure_found_at_restart": Decimal(row["venue_at_restart"]["BYBIT"]["position"]) != 0,
+                             "hedge_not_sent_twice": not hedge_twice and row["orders_sent_after_restart"] <= 1,
+                             "net_zero_or_alarm": Decimal(v["net"]) == 0 or bool(oms.unwind_exhausted_alarms) or bool(oms.risk.kill_switch)}
+            row["result"] = "PASS" if all(row["checks"].values()) else "FAIL"
+        except Exception as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:240]}")
+        finally:
+            row["cleanup"] = cleanup(drill, session, plan)
+            row["submits_after_restart"] = dict(budget)
+    return row
+
+
+def step_t6(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
+    """T6: the kill path on purpose. Drill override (recorded): hedge_policy.max_book_age_ns = 2 s (v1_18: none) and the Binance view book is NOT refreshed after the quote is placed, so after a real
+    maker fill the OMS HOLDS the hedge (hedge_book_stale): a held residual of one lot. The session's own breaker (v1_18: net_exposure_s 5) must trip; then: new risk refused, open chains escalated, the
+    exposure closed by the breaker/unwind path (capped, banded IOC), the breaker latched until a manual reset. Pass: tripped, a new quote refused while tripped, net 0 at the end without the drill's
+    cleanup (or the persistent alarm), the latch held until reset_breaker. The OMS kill switch (risk.kill_switch, reset only with a reconciliation id) is RECORDED, not required: the breaker is the
+    session's trip path."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app, session, adapters = build(Path(tmp), profile_name, keys, plan_store_path=Path(tmp) / "plan_store.sqlite", breaker=True)
+        drill = Drill(app, session, adapters)
+        row: dict = {"preflight": preflight(drill, session), "breaker": None if session.breaker is None else {"net_exposure_s": session.breaker.config.net_exposure_s}}
+        if session.breaker is None:
+            row.update(result="ERROR", error="no breaker in the drill session")
+            return row
+        wraps, budget = wrap_transports(adapters, max_submits=10)
+        session.oms.hedge_policy = __import__("dataclasses").replace(session.oms.hedge_policy, max_book_age_ns=2_000_000_000)
+        row["override"] = "hedge_policy.max_book_age_ns 2 s (drill only); the Binance view book is not refreshed after the quote is placed"
+        plan = None
+        try:
+            plan = place_package(drill, session, "t6")
+            not_run = fill_wait_or_not_run(drill, session, plan, wait_s, refresh_hedge_book=False, breaker=True)
+            if not_run:
+                row.update(not_run)
+                return row
+            drive(drill, session, plan, 20.0, refresh_hedge_book=False, breaker=True, stop=lambda: session.breaker.state() == "TRIPPED")
+            row["breaker_state_after_hold"] = session.breaker.state()
+            row["trip_after_the_fill"] = any(e["event_type"] == "BREAKER_TRIP" for e in session.ledger.events) and maker_filled(plan)
+            row["hedge_held_reasons"] = sorted({e.get("reason") for e in session.ledger.events if e["event_type"] == "HEDGE_DISPATCH_HELD"})
+            # the live session's own new-risk block (session.py, before every strategy's signal): breaker.allow_signal; asked, nothing sent
+            row["new_quote_while_tripped"] = {"allowed": bool(session.breaker.allow_signal(drill.now() / 1e9, session._net_abs())), "asked": "breaker.allow_signal (the session's per-signal check)"}
+            drive(drill, session, plan, 40.0, refresh_hedge_book=False, breaker=True,
+                  stop=lambda: Decimal(venue_state(drill)["net"]) == 0 and plan.state.value == "CLOSED")
+            row.update(plan=plan_summary(session, plan), breaker_state_before_reset=session.breaker.state(), oms_kill_switch=bool(session.oms.risk.kill_switch),
+                       breaker_events=[e["event_type"] for e in session.ledger.events if e["event_type"].startswith("BREAKER")][:12], venue_before_cleanup=venue_state(drill),
+                       breaker_trips=[{"cause": e.get("cause"), "chains_escalated": e.get("chains_escalated"), "net_base": e.get("net_base")} for e in session.ledger.events if e["event_type"] == "BREAKER_TRIP"],
+                       flatten_children=[f"{c.order_role}:{c.venue}:{c.side.value}:{c.state.value}" for p in session.oms.plans.values() if p.inherited_base for c in p.children])
+            session.reset_breaker(drill.now(), operator_id="t6-drill")
+            row["breaker_state_after_reset"] = session.breaker.state()
+            nq = row["new_quote_while_tripped"]
+            row["checks"] = {"breaker_tripped": row["breaker_state_after_hold"] == "TRIPPED", "tripped_on_net_exposure": any(str(x["cause"]).startswith("net_exposure") for x in row["breaker_trips"]), "latched_until_reset": row["breaker_state_before_reset"] == "TRIPPED" and row["breaker_state_after_reset"] == "OK",
+                             "new_risk_refused": not nq["allowed"],
+                             "net_zero_or_alarm": Decimal(row["venue_before_cleanup"]["net"]) == 0 or bool(session.breaker_alarms), "within_budget": budget["refused"] == 0}
+            row["result"] = "PASS" if all(row["checks"].values()) else "FAIL"
+        except Exception as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:240]}")
+        finally:
+            row["cleanup"] = cleanup(drill, session, plan)
+            row["submits_total"] = dict(budget)
+        return row
+
+
 def main() -> int:
     out_dir = Path(sys.argv[1])
     if "--t2-child" in sys.argv:                                  # the T2 child process (killed by itself)
         t2_place(Path(sys.argv[sys.argv.index("--t2-child") + 1]), sys.argv[sys.argv.index("--profile") + 1], sys.argv[sys.argv.index("--keys") + 1])
+        return 1
+    if "--t3-child" in sys.argv:                                  # the T3 child process (killed at the drill's kill point after the hedge send)
+        t3_child(Path(sys.argv[sys.argv.index("--t3-child") + 1]), sys.argv[sys.argv.index("--profile") + 1], sys.argv[sys.argv.index("--keys") + 1],
+                 float(sys.argv[sys.argv.index("--fill-wait-s") + 1]))
         return 1
     wait_s = float(sys.argv[sys.argv.index("--fill-wait-s") + 1]) if "--fill-wait-s" in sys.argv else 60.0
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -518,7 +854,7 @@ def main() -> int:
     keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
     chosen = set((sys.argv[sys.argv.index("--steps") + 1] if "--steps" in sys.argv else "A,B,B2,C,D,F07").split(","))
     race_n = int(sys.argv[sys.argv.index("--race-n") + 1]) if "--race-n" in sys.argv else 5
-    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R", "T2"}
+    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R", "T2", "T3", "T6", "T8"}
     venues_run = tuple((sys.argv[sys.argv.index("--venues") + 1] if "--venues" in sys.argv else "BYBIT,BINANCE").split(","))
     unknown |= set(venues_run) - {"BYBIT", "BINANCE"}
     if keys not in ("keychain", "env") or unknown:
@@ -528,6 +864,21 @@ def main() -> int:
                   "key_source": "environment variables (testnet only)" if keys == "env" else "macOS Keychain", "T2": step_t2(out_dir, profile_name, keys)}
         (out_dir / "testnet_t2_restart_drill.json").write_text(json.dumps(report, indent=1, default=str))
         print(json.dumps({k: v.get("result") for k, v in report["T2"].items()}, indent=1))
+        return 0
+    if chosen <= {"T3", "T6", "T8"}:                              # owner 23 Nov: one real maker fill each; run in the order given, the chain stops when a step does not end flat
+        report = {"label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids", "profile": profile_name,
+                  "key_source": "environment variables (testnet only)" if keys == "env" else "macOS Keychain", "fill_wait_s": wait_s, "steps": {}}
+        order = [s for s in sys.argv[sys.argv.index("--steps") + 1].split(",")]
+        for name in order:
+            fn = {"T8": step_t8, "T3": step_t3, "T6": step_t6}[name]
+            report["steps"][name] = fn(out_dir, profile_name, keys, wait_s)
+            (out_dir / "testnet_t3_t6_t8_drill.json").write_text(json.dumps(report, indent=1, default=str))
+            after = (report["steps"][name].get("cleanup") or {}).get("after") or report["steps"][name].get("venue_after") or {}
+            if any(after.get(v, {}).get("position", "0") != "0" or after.get(v, {}).get("open_orders", 0) for v in ("BYBIT", "BINANCE")):
+                report["stopped"] = f"after {name}: not flat ({after}); the remaining steps were not run"
+                break
+        (out_dir / "testnet_t3_t6_t8_drill.json").write_text(json.dumps(report, indent=1, default=str))
+        print(json.dumps({k: v.get("result") for k, v in report["steps"].items()}, indent=1))
         return 0
     with tempfile.TemporaryDirectory() as tmp:
         app, session, adapters = build(Path(tmp), profile_name, keys)

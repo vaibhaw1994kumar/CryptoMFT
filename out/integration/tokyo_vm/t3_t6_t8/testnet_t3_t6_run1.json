@@ -1,0 +1,166 @@
+{
+ "label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "macOS Keychain",
+ "fill_wait_s": 300.0,
+ "steps": {
+  "T3": {
+   "child_returncode": -9,
+   "child_killed_by_sigkill": true,
+   "child": {
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "killed_after": "hedge SUBMIT reply",
+    "hedge_reply": [
+     "ACKNOWLEDGED",
+     "FILLED"
+    ],
+    "submits": {
+     "max": 3,
+     "sent": 2,
+     "refused": 0
+    }
+   },
+   "venue_at_restart": {
+    "BINANCE": {
+     "position": "-0.1",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0.1",
+     "open_orders": 0
+    },
+    "net": "0.0"
+   },
+   "plan_reloaded": true,
+   "plan_unreconciled_at_start": true,
+   "gate_open": true,
+   "problem_counts": {},
+   "problem_kinds": [],
+   "orders_sent_after_restart": 0,
+   "plan": {
+    "plan_state": "CLOSED",
+    "residual_base": "0.0",
+    "maker_filled": "0.1",
+    "hedge_children": 1,
+    "hedge_states": [
+     "FILLED"
+    ],
+    "hedge_filled": "0.1",
+    "other_children": [],
+    "reject_records": [],
+    "chain_path": [
+     "SUBMITTED->ESCALATED",
+     "ESCALATED->UNWINDING",
+     "UNWINDING->RECONCILED"
+    ],
+    "live_children_left": 0
+   },
+   "alarms": {
+    "unwind_exhausted": 0,
+    "kill_switch": false
+   },
+   "venue_before_cleanup": {
+    "BINANCE": {
+     "position": "-0.1",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0.1",
+     "open_orders": 0
+    },
+    "net": "0.0"
+   },
+   "checks": {
+    "child_killed_after_the_hedge_send": true,
+    "plan_reloaded": true,
+    "exposure_found_at_restart": true,
+    "hedge_not_sent_twice": true,
+    "net_zero_or_alarm": true
+   },
+   "result": "PASS",
+   "cleanup": {
+    "closed_by_drill_cleanup": {
+     "BINANCE": "-0.1",
+     "BYBIT": "0.1"
+    },
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_after_restart": {
+    "max": 4,
+    "sent": 2,
+    "refused": 0
+   }
+  },
+  "T6": {
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "breaker": {
+    "net_exposure_s": 5.0
+   },
+   "override": "hedge_policy.max_book_age_ns 2 s (drill only); the Binance view book is not refreshed after the quote is placed",
+   "result": "NOT RUN",
+   "why": "no real maker fill on Bybit testnet within 300 s (joined the best bid at 0.1 SOL); no synthetic fill is used",
+   "venue_after": {
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "net": "0"
+   },
+   "cleanup": {
+    "closed_by_drill_cleanup": {},
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_total": {
+    "max": 10,
+    "sent": 1,
+    "refused": 0
+   }
+  }
+ }
+}

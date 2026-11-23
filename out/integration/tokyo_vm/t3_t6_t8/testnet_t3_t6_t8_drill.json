@@ -1,0 +1,58 @@
+{
+ "label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "macOS Keychain",
+ "fill_wait_s": 600.0,
+ "steps": {
+  "T6": {
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "breaker": {
+    "net_exposure_s": 5.0
+   },
+   "override": "hedge_policy.max_book_age_ns 2 s (drill only); the Binance view book is not refreshed after the quote is placed",
+   "result": "NOT RUN",
+   "why": "no real maker fill on Bybit testnet within 600 s (joined the best bid at 0.1 SOL); no synthetic fill is used",
+   "venue_after": {
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "net": "0"
+   },
+   "cleanup": {
+    "closed_by_drill_cleanup": {},
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_total": {
+    "max": 10,
+    "sent": 1,
+    "refused": 0
+   }
+  }
+ }
+}

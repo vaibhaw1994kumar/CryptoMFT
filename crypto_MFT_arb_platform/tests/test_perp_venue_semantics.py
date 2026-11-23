@@ -120,3 +120,34 @@ def test_classify_reject_finds_a_code_as_rest_or_stream_reason(market, reason, l
 def test_an_unknown_reason_is_unclassified_and_never_retryable(reason):
     v = classify_reject(None, reason)
     assert (v.label, v.retry_permitted, v.classified, v.basis) == ("unclassified", False, False, "none")
+
+
+# 23 Nov 2026 (A3 T8 on testnet): the live transports (testnet.py) write a venue reject as TEXT carrying the code; until this fix every one of them was "unclassified".
+@pytest.mark.parametrize("market,reason,label,retry", [
+    (BINANCE, "binance -4024: Limit price can't be lower than 68.5834.", "price_band_reject", False),          # recorded in the T8 drill (the price is the venue's, not an account value)
+    (BINANCE, "binance -2022: ReduceOnly Order is rejected.", "reduce_only_reject", False),                    # recorded in the T8 drill
+    (BINANCE, "binance -1015: Too many new orders.", "rate_limit", True),
+    (None, "binance -5022: Due to the order could not be executed as maker", "postonly_reject", False),
+    (BYBIT, "bybit 110007: ab not enough for new order", "margin_insufficient", False),
+    (BYBIT, "bybit 10006: Too many visits!", "rate_limit", True),
+    (BYBIT, "amend rejected, order unchanged: bybit 10006: Too many visits!", "rate_limit", True),           # the amend texts carry the code inside
+    (BINANCE, "replace target is not open (binance -2022: ReduceOnly Order is rejected.)", "reduce_only_reject", False),
+    (BYBIT, "bybit rejectReason=EC_PostOnlyWillTakeLiquidity", "postonly_reject", False),
+    (BYBIT, "bybit orderStatus=Cancelled, rejectReason=EC_ReduceOnlyRejected", "reduce_only_reject", False),
+])
+def test_the_live_transports_reject_texts_are_classified_by_their_code(market, reason, label, retry):
+    v = classify_reject(market, reason)
+    assert (v.label, v.retry_permitted, v.classified) == (label, retry, True)
+
+
+@pytest.mark.parametrize("market,reason", [
+    (BINANCE, "bybit 110007: ab not enough for new order"),        # a code is read only for the venue the text names, and only when that venue is the order's
+    (BYBIT, "binance -2022: ReduceOnly Order is rejected."),
+    (BINANCE, "binance -9999: some new venue error"),             # a code with no row stays unclassified (fail closed)
+    (None, "-2022 without a venue word: but no colon form"),
+    (BYBIT, "bybit orderStatus=Rejected, rejectReason=none"),
+    (None, "cancel target is not open"),
+])
+def test_a_text_without_a_known_code_of_the_orders_venue_stays_unclassified(market, reason):
+    v = classify_reject(market, reason)
+    assert (v.label, v.retry_permitted, v.classified) == ("unclassified", False, False)

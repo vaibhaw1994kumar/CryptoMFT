@@ -1,0 +1,101 @@
+{
+ "label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "macOS Keychain",
+ "fill_wait_s": 4.0,
+ "steps": {
+  "T8": {
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "plan": {
+    "plan_state": "CLOSED",
+    "residual_base": "0.0",
+    "maker_filled": "0.1",
+    "hedge_children": 1,
+    "hedge_states": [
+     "REJECTED"
+    ],
+    "hedge_filled": "0",
+    "other_children": [
+     "UNWIND:BINANCE:REJECTED:0",
+     "UNWIND:BYBIT:FILLED:0.1"
+    ],
+    "reject_records": [
+     {
+      "label": "unclassified",
+      "retry_permitted": false,
+      "reason": "binance -4024: Limit price can't be lower than 68.5834."
+     },
+     {
+      "label": "unclassified",
+      "retry_permitted": false,
+      "reason": "binance -2022: ReduceOnly Order is rejected."
+     }
+    ],
+    "chain_path": [
+     "MAKER_FILLED->HEDGE_PENDING",
+     "HEDGE_PENDING->SUBMITTED",
+     "SUBMITTED->REJECTED",
+     "REJECTED->UNWINDING",
+     "UNWINDING->RECONCILED"
+    ],
+    "live_children_left": 0
+   },
+   "hedge_prices_mutated": 1,
+   "venue_before_cleanup": {
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "net": "0"
+   },
+   "submits": {
+    "max": 10,
+    "sent": 4,
+    "refused": 0
+   },
+   "checks": {
+    "venue_rejected_the_hedge": true,
+    "mapped_by_code_table": false,
+    "retry_only_if_permitted": true,
+    "no_ghost_child": true,
+    "net_zero_without_cleanup": true,
+    "within_budget": true
+   },
+   "result": "FAIL",
+   "cleanup": {
+    "closed_by_drill_cleanup": {},
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_total": {
+    "max": 10,
+    "sent": 4,
+    "refused": 0
+   }
+  }
+ }
+}

@@ -1,0 +1,97 @@
+{
+ "label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "macOS Keychain",
+ "fill_wait_s": 600.0,
+ "steps": {
+  "T6": {
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "breaker": {
+    "net_exposure_s": 5.0
+   },
+   "override": "hedge_policy.max_book_age_ns 2 s (drill only); the Binance view book is not refreshed after the quote is placed",
+   "breaker_state_after_hold": "TRIPPED",
+   "hedge_held_reasons": [
+    "hedge_book_stale"
+   ],
+   "new_quote_while_tripped": {
+    "allowed": false,
+    "asked": "breaker.allow_signal (the session's per-signal check)"
+   },
+   "plan": {
+    "plan_state": "PARTIAL",
+    "residual_base": "0.1",
+    "maker_filled": "0.1",
+    "hedge_children": 0,
+    "hedge_states": [],
+    "hedge_filled": "0",
+    "other_children": [],
+    "reject_records": [],
+    "chain_path": [
+     "MAKER_FILLED->HEDGE_PENDING"
+    ],
+    "live_children_left": 0
+   },
+   "breaker_state_before_reset": "TRIPPED",
+   "oms_kill_switch": false,
+   "breaker_events": [
+    "BREAKER_STATE_TRANSITION",
+    "BREAKER_TRIP",
+    "BREAKER_TRIP_CANCEL"
+   ],
+   "venue_before_cleanup": {
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0.1",
+     "open_orders": 0
+    },
+    "net": "0.1"
+   },
+   "flatten_children": [],
+   "breaker_state_after_reset": "OK",
+   "checks": {
+    "breaker_tripped": true,
+    "latched_until_reset": true,
+    "new_risk_refused": true,
+    "net_zero_or_alarm": false,
+    "within_budget": true
+   },
+   "result": "FAIL",
+   "cleanup": {
+    "closed_by_drill_cleanup": {
+     "BYBIT": "0.1"
+    },
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_total": {
+    "max": 10,
+    "sent": 2,
+    "refused": 0
+   }
+  }
+ }
+}

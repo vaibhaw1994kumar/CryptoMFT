@@ -307,6 +307,19 @@ class RejectsRetryAndUnwind(Base):
         self.assertEqual(chain.retries, 0)
         self.assertTrue(any(h["to"] == "UNWINDING" and "not retryable" in h["reason"] for h in chain.events))
 
+    def test_the_live_transports_reject_text_is_classified_by_its_code_rate_limit_retried_price_band_unwound(self):
+        """23 Nov 2026 (A3 T8): the testnet transports reject with TEXT ("binance -1015: ..."); the OMS must classify it by the code, so a rate limit is retried and a price-band reject unwound."""
+        self.build(hedge=[("reject", "binance -1015: Too many new orders."), ("fill", None)], policy=HedgePolicy(retry_limit=1, retry_backoff_ns=100 * MS))
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.advance_time(1 * S + 200 * MS)
+        (chain,) = self.chains
+        self.assertEqual((chain.reject_labels, chain.retries, len(self.hedge_children()), chain.state), (["rate_limit"], 1, 2, H.RECONCILED))
+        self.build(hedge=[("reject", "binance -4024: Limit price can't be lower than 68.5834.")], policy=HedgePolicy(retry_limit=5))
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        (chain,) = self.chains
+        self.assertEqual((chain.reject_labels, chain.retries, len(self.hedge_children())), (["price_band_reject"], 0, 1))
+        self.assertIn(chain.state, (H.UNWINDING, H.RECONCILED, H.FAILED))
+
     def test_retry_exhaustion_unwinds_after_the_budget_and_never_resends_beyond_it(self):
         self.build(hedge=[("reject", "-1003")] * 3, policy=HedgePolicy(retry_limit=1, retry_backoff_ns=100 * MS))
         self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
