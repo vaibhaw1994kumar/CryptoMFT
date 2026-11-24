@@ -589,25 +589,25 @@ def place_package(drill, session, tag: str):
     return plan
 
 
-def drive(drill, session, plan, seconds: float, *, refresh_hedge_book=True, breaker=False, stop=None) -> None:
-    """The live session's work for this plan, by hand: fresh books, the maker's status from the venue (a fill there starts the OMS's own hedge), the OMS deadlines and hedge timers, and (T6) the
-    session's breaker step. Ends at `stop()` or after `seconds`."""
+def drive(drill, session, plan, seconds: float, *, refresh_hedge_book=True, breaker=False, stop=None, poll_maker=True) -> None:
+    """The live session's work for this plan: fresh books, the maker's status from the venue (`poll_maker`: a DRILL-ONLY query every 0.5 s; a live session does not poll a resting quote, see
+    FOLLOWUP_ITEMS_1_2_23NOV.md item 2), then `session.tick(now)`, the live session's own timer path (owner 24 Nov, item 1d fix: until then the drill called only check_order_deadlines and a hand-run
+    breaker step, so the residual clock and the held-hedge retry never ran: T6 run 2's 40 s with no action). Ends at `stop()` or after `seconds`."""
     oms, inst = session.oms, drill.inst
     end = time.time() + seconds
     while time.time() < end:
         drill.refresh("BYBIT")
         if refresh_hedge_book:
             drill.refresh("BINANCE")
-        for child in list(plan.children):
+        for child in (list(plan.children) if poll_maker else []):
             if child.venue == "BYBIT" and child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT):
                 status = session.router.query_order("BYBIT", child.order_id, drill.now())
                 if status is not None and status.state is not None:
                     oms._apply_venue_status(plan, child, status, drill.now())
-        oms.check_order_deadlines(drill.now())
         if breaker:                                              # the live session feeds the breaker's venue heartbeats from every message; here the REST round trips are the messages
             for mon in session.breaker.connectivity.values():     # (both connections answer; T6's Binance BOOK is deliberately not updated, the connection is alive)
                 mon.record_heartbeat(drill.now() / 1e9)
-            session._breaker_step(drill.now())
+        session.tick(drill.now())                                # OMS timers (deadlines, residual clock, held-hedge retry) and the breaker step, as the live session's 50 ms ticker
         if stop is not None and stop():
             return
         time.sleep(0.5)
@@ -790,7 +790,7 @@ def step_t3(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
 
 
 def step_t6(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
-    """T6: the kill path on purpose. Drill override (recorded): hedge_policy.max_book_age_ns = 2 s (v1_18: none) and the Binance view book is NOT refreshed after the quote is placed, so after a real
+    """T6 (check reworded by the owner, 24 Nov: the exposure closed within the bound, by the residual clock or the breaker; which one acted is reported): the kill path on purpose. Drill override (recorded): hedge_policy.max_book_age_ns = 2 s (v1_18: none) and the Binance view book is NOT refreshed after the quote is placed, so after a real
     maker fill the OMS HOLDS the hedge (hedge_book_stale): a held residual of one lot. The session's own breaker (v1_18: net_exposure_s 5) must trip; then: new risk refused, open chains escalated, the
     exposure closed by the breaker/unwind path (capped, banded IOC), the breaker latched until a manual reset. Pass: tripped, a new quote refused while tripped, net 0 at the end without the drill's
     cleanup (or the persistent alarm), the latch held until reset_breaker. The OMS kill switch (risk.kill_switch, reset only with a reconciliation id) is RECORDED, not required: the breaker is the
@@ -827,14 +827,215 @@ def step_t6(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
             session.reset_breaker(drill.now(), operator_id="t6-drill")
             row["breaker_state_after_reset"] = session.breaker.state()
             nq = row["new_quote_while_tripped"]
-            row["checks"] = {"breaker_tripped": row["breaker_state_after_hold"] == "TRIPPED", "tripped_on_net_exposure": any(str(x["cause"]).startswith("net_exposure") for x in row["breaker_trips"]), "latched_until_reset": row["breaker_state_before_reset"] == "TRIPPED" and row["breaker_state_after_reset"] == "OK",
-                             "new_risk_refused": not nq["allowed"],
-                             "net_zero_or_alarm": Decimal(row["venue_before_cleanup"]["net"]) == 0 or bool(session.breaker_alarms), "within_budget": budget["refused"] == 0}
+            # Owner 24 Nov ("apply all four", item 1): T6 asks "the held exposure is closed within the bound, by the residual clock OR the breaker", and reports which one acted. The breaker's own checks
+            # (latch, new risk refused) apply only when it was the one that acted.
+            fill_ts = next((e["ts_ns"] for e in session.ledger.events if e["event_type"] == "HEDGE_STATE" and e.get("parent_id") == plan.parent_id and e.get("reason") == "maker fill"), None)
+            esc = next((e for e in session.ledger.events if e["event_type"] == "HEDGE_STATE" and e.get("parent_id") == plan.parent_id and e.get("to_state") == "ESCALATED"), None)
+            tripped = bool(row["breaker_trips"])
+            acted = "breaker" if tripped and (esc is None or "breaker" in str(esc.get("reason"))) else "residual_clock" if esc is not None else "none"
+            bound_s = session.oms.residual_policy.max_residual_age_ns / 1e9
+            row["closed_by"] = acted
+            row["escalated_after_fill_s"] = round((esc["ts_ns"] - fill_ts) / 1e9, 3) if esc is not None and fill_ts is not None else None
+            row["residual_bound_s"] = bound_s
+            checks = {"exposure_closed": Decimal(row["venue_before_cleanup"]["net"]) == 0 and plan.state.value == "CLOSED",
+                      "acted_within_bound": row["escalated_after_fill_s"] is not None and row["escalated_after_fill_s"] <= bound_s + 1.0,     # + one drive step (the drill ticks every ~0.5-1 s)
+                      "net_zero_or_alarm": Decimal(row["venue_before_cleanup"]["net"]) == 0 or bool(session.breaker_alarms), "within_budget": budget["refused"] == 0}
+            if acted == "breaker":
+                checks.update(latched_until_reset=row["breaker_state_before_reset"] == "TRIPPED" and row["breaker_state_after_reset"] == "OK", new_risk_refused=not nq["allowed"])
+            row["checks"] = checks
             row["result"] = "PASS" if all(row["checks"].values()) else "FAIL"
         except Exception as exc:
             row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:240]}")
         finally:
             row["cleanup"] = cleanup(drill, session, plan)
+            row["submits_total"] = dict(budget)
+        return row
+
+
+def step_stream(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
+    """STREAM + T5 (owner 24 Nov: one testnet run of the private streams, keys from the environment, run on the Tokyo VM). The live session's FILL_TRIGGERED rules with the private streams attached
+    (private_stream.py). The maker fill is NOT polled: only the stream (or the OMS's own lifetime/queries) can tell the OMS. Records, aggregates only: the hosts that answered, the field names seen,
+    Bybit order-vs-execution topic order, stream-vs-REST order for the hedge, the client id across an amend, the fill-to-hedge times, and T5 (a cut stream: DOWN, new risk blocked, reconnect, gap
+    closed). Ends flat (the drill's cleanup is reported when it is needed)."""
+    import asyncio
+    return asyncio.run(_stream_async(out_dir, profile_name, keys, wait_s))
+
+
+async def _stream_async(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
+    import asyncio
+    from contextlib import asynccontextmanager
+    from crypto_stat_arb.private_stream import (BINANCE_FUTURES_TESTNET_WS, BYBIT_TESTNET_PRIVATE_WS, BinancePrivateStream, BybitPrivateStream, PrivateStreamRouter, _default_connector)
+    if keys == "env":
+        from crypto_stat_arb.testnet import EnvironmentTestnetSecretManager
+        manager = EnvironmentTestnetSecretManager()
+        creds = {v: (lambda v=v: bytes(manager.read(v, 1))) for v in ("BYBIT", "BINANCE")}
+    else:
+        creds = {v: (lambda v=v: bytes(read_secret(v, 1))) for v in ("BYBIT", "BINANCE")}
+    with tempfile.TemporaryDirectory() as tmp:
+        app, session, adapters = build(Path(tmp), profile_name, keys, plan_store_path=Path(tmp) / "plan_store.sqlite")
+        drill = Drill(app, session, adapters)
+        row: dict = {"preflight": preflight(drill, session), "fill_detection": "private stream only (the drill does not poll the maker)"}
+        wraps, budget = wrap_transports(adapters, max_submits=12)
+        router = PrivateStreamRouter(session.oms, ("BYBIT", "BINANCE"))
+        session.attach_private_stream(router)
+        # ---- recorder: field NAMES, counts and local arrival times per message kind; never values, ids or raw messages in the report
+        obs: dict = {"counts": {}, "fields": {}, "per_order": {}}
+        orig = session.on_private_stream_message
+
+        def record(venue, raw, now):
+            kind = f"{venue}:{raw.get('topic') or raw.get('e') or raw.get('op') or '?'}"
+            obs["counts"][kind] = obs["counts"].get(kind, 0) + 1
+            obs["fields"].setdefault(kind, set()).update(raw.keys())
+            items = raw.get("data") if isinstance(raw.get("data"), list) else ([raw["o"]] if isinstance(raw.get("o"), dict) else [])
+            for d in items:
+                if isinstance(d, dict):
+                    obs["fields"].setdefault(kind + ":row", set()).update(d.keys())
+                    cid = d.get("orderLinkId") or d.get("c")
+                    if cid:
+                        obs["per_order"].setdefault(cid, []).append({"t": now, "kind": kind, "status": d.get("orderStatus") or d.get("X"), "cum": d.get("cumExecQty") or d.get("z"),
+                                                                     "venue_ms": d.get("updatedTime") or d.get("execTime") or d.get("T")})
+            return orig(venue, raw, now)
+        session.on_private_stream_message = record
+        sockets: dict = {}
+
+        def connector(venue, url):
+            @asynccontextmanager
+            async def wrapped():
+                async with _default_connector(venue, url) as ws:
+                    sockets[venue] = ws
+                    yield ws
+            return wrapped()
+
+        stop = asyncio.Event()
+        tasks = {}
+
+        async def start(venue, client):
+            tasks[venue] = asyncio.create_task(client.run(stop, session))
+            for _ in range(60):
+                if router.state[venue] == "UP":
+                    return True
+                await asyncio.sleep(0.25)
+            return False
+
+        async def books():
+            for venue in ("BYBIT", "BINANCE"):
+                drill.seq += 1
+                ev = await asyncio.to_thread(public_book, venue, drill.inst, drill.seq)
+                session.books[(venue, drill.inst)].apply(ev)
+
+        async def adrive(seconds, until):
+            end = time.time() + seconds
+            while time.time() < end:
+                await books()
+                session.tick(drill.now())
+                if until():
+                    return True
+                await asyncio.sleep(0.2)
+            return False
+
+        hosts = {}
+        plan = None
+        try:
+            hosts["BYBIT"] = {"url_host": "stream-testnet.bybit.com", "up": await start("BYBIT", BybitPrivateStream(credentials=creds["BYBIT"], connector=connector))}
+            for url in (BINANCE_FUTURES_TESTNET_WS, "wss://fstream.binancefuture.com/ws"):
+                ok = await start("BINANCE", BinancePrivateStream(url=url, credentials=creds["BINANCE"], connector=connector))
+                hosts.setdefault("BINANCE", []).append({"url_host": url.split("/")[2], "up": ok})
+                if ok:
+                    break
+                tasks["BINANCE"].cancel()
+            row["hosts"] = hosts
+            if not (hosts["BYBIT"]["up"] and any(h["up"] for h in hosts["BINANCE"])):
+                row.update(result="NOT RUN", why="a private stream did not come UP", router=router.report())
+                return row
+            await adrive(2.0, lambda: False)
+            # ---- 1. amend: does the venue keep the client id in the stream across an amend? (a package placed at the bid, moved 50 ticks down, then withdrawn)
+            amend = {}
+            p1 = place_package(drill, session, "stream_amend")
+            await adrive(3.0, lambda: False)
+            maker1 = p1.children[0]
+            bid = Decimal(str(session.books[("BYBIT", drill.inst)].best_bid))
+            before = len(obs["per_order"].get(maker1.order_id, []))
+            amend["request"] = session.oms.request_amend(maker1.order_id, bid - 50 * TICK, drill.now(), reason="drill_amend_client_id")
+            await adrive(4.0, lambda: False)
+            rows_after = obs["per_order"].get(maker1.order_id, [])[before:]
+            ids_after = {c for c, r in obs["per_order"].items() if c != maker1.order_id and any(x["t"] > (rows_after[0]["t"] if rows_after else 0) for x in r)}
+            amend.update(stream_rows_under_the_root_id_after_amend=len(rows_after), statuses=sorted({str(r["status"]) for r in rows_after}),
+                         rows_under_other_ids_meanwhile=len(ids_after), doorbell_queries=router.counters.get("query_owed_amend_lineage", 0))
+            for c in drill.live(p1):
+                session.oms.withdraw_quote(c.order_id, drill.now(), "drill_amend_done", None)
+            await adrive(3.0, lambda: p1.state.value == "CLOSED")
+            amend["plan_state"] = p1.state.value
+            row["amend_client_id"] = amend
+            # ---- 2. fill to hedge: a package joining the bid; only the stream can report its fill
+            p2 = place_package(drill, session, "stream_fill")
+            filled = await adrive(wait_s, lambda: maker_filled(p2))
+            latency = {"maker_filled": filled}
+            if filled:
+                await adrive(10.0, lambda: p2.state.value == "CLOSED")
+                maker = p2.children[0]
+                first_fill_source = next((u["source"] for u in maker.state_updates if Decimal(str(u["cumulative_filled_quantity"])) > 0), None)
+                rows_m = obs["per_order"].get(maker.order_id, [])
+                fill_rows = [r for r in rows_m if r["cum"] not in (None, "", "0") and Decimal(str(r["cum"])) > 0]
+                hedge = next((c for c in p2.children if c.order_role == "HEDGE"), None)
+                hedge_t = next((t for t in adapters["BINANCE"].timings if hedge is not None and t["order_id"] == hedge.order_id), None)
+                seen = router.first_fill_seen_ns.get(maker.order_id)
+                latency.update(first_fill_source=first_fill_source)
+                if fill_rows and hedge_t and seen:
+                    venue_ms = int(fill_rows[0]["venue_ms"]) if fill_rows[0]["venue_ms"] else None
+                    latency.update(stream_arrival_to_hedge_send_ms=round((hedge_t["order_send_ts_ns"] - fill_rows[0]["t"]) / 1e6, 1),
+                                   venue_fill_to_stream_arrival_ms=(round((fill_rows[0]["t"] - venue_ms * 1_000_000) / 1e6, 1) if venue_ms else None),
+                                   venue_fill_to_hedge_send_ms=(round((hedge_t["order_send_ts_ns"] - venue_ms * 1_000_000) / 1e6, 1) if venue_ms else None),
+                                   clock_note="venue_fill_* use the venue's own stamp against this host's clock (offset not removed)")
+                kinds = [r["kind"] for r in fill_rows]
+                latency["bybit_fill_topic_order"] = kinds[:4]
+                if hedge is not None and hedge_t:
+                    h_rows = obs["per_order"].get(hedge.order_id, [])
+                    h_fill = next((r for r in h_rows if r["cum"] not in (None, "", "0") and Decimal(str(r["cum"])) > 0), None)
+                    latency["hedge_stream_vs_rest_ms"] = round((h_fill["t"] - hedge_t["response_ts_ns"]) / 1e6, 1) if h_fill else "no stream fill row for the hedge"
+                latency["plan"] = plan_summary(session, p2)
+            else:
+                for c in drill.live(p2):
+                    session.oms.withdraw_quote(c.order_id, drill.now(), "drill_no_fill", None)
+                await adrive(3.0, lambda: p2.state.value == "CLOSED")
+                latency["why"] = f"no real maker fill within {wait_s:.0f} s (joined the best bid); no synthetic fill"
+            row["fill_to_hedge"] = latency
+            # ---- 3. T5: cut the Bybit stream with a quote resting, then reconnect and close the gap
+            t5 = {}
+            p3 = place_package(drill, session, "stream_t5")
+            await adrive(3.0, lambda: False)
+            await sockets["BYBIT"].close()
+            down = await adrive(5.0, lambda: router.state["BYBIT"] != "UP")
+            t5["went_down"] = down
+            t5["new_risk_blocked_while_down"] = router.blocks_new_risk("BYBIT")
+            t5["dispatch_held_records"] = sum(1 for e in session.ledger.events if e["event_type"] == "NEW_RISK_HELD_PRIVATE_STREAM")
+            up = await adrive(40.0, lambda: router.state["BYBIT"] == "UP")
+            t5.update(back_up_and_gap_closed=up, router=router.report())
+            for c in drill.live(p3):
+                session.oms.withdraw_quote(c.order_id, drill.now(), "drill_t5_done", None)
+            await adrive(10.0, lambda: p3.state.value == "CLOSED")
+            t5["plan"] = plan_summary(session, p3)
+            row["T5"] = t5
+            row["fields_seen"] = {k: sorted(v) for k, v in obs["fields"].items()}
+            row["message_counts"] = obs["counts"]
+            row["router"] = router.report()
+            row["checks"] = {"both_streams_up": True, "maker_fill_seen_on_stream": latency.get("first_fill_source") == "PRIVATE_STREAM" if filled else None,
+                             "fill_to_hedge_under_1s": (latency.get("stream_arrival_to_hedge_send_ms", 1e9) < 1000) if filled else None,
+                             "t5_down_blocked_up_gap_closed": bool(t5["went_down"] and t5["back_up_and_gap_closed"]), "unknown_orders": router.counters.get("unknown_order", 0),
+                             "within_budget": budget["refused"] == 0}
+            row["result"] = "PASS" if all(v not in (False,) for k, v in row["checks"].items() if k != "unknown_orders") else "FAIL"
+        except Exception as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:240]}")
+        finally:
+            stop.set()
+            for t in tasks.values():
+                t.cancel()
+            for t in tasks.values():
+                try:
+                    await t
+                except BaseException:
+                    pass
+            open_plans = [p for p in session.oms.plans.values() if p.state.value != "CLOSED"]
+            row["cleanup"] = cleanup(drill, session, open_plans[0] if open_plans else None)
             row["submits_total"] = dict(budget)
         return row
 
@@ -854,7 +1055,7 @@ def main() -> int:
     keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
     chosen = set((sys.argv[sys.argv.index("--steps") + 1] if "--steps" in sys.argv else "A,B,B2,C,D,F07").split(","))
     race_n = int(sys.argv[sys.argv.index("--race-n") + 1]) if "--race-n" in sys.argv else 5
-    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R", "T2", "T3", "T6", "T8"}
+    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R", "T2", "T3", "T6", "T8", "STREAM"}
     venues_run = tuple((sys.argv[sys.argv.index("--venues") + 1] if "--venues" in sys.argv else "BYBIT,BINANCE").split(","))
     unknown |= set(venues_run) - {"BYBIT", "BINANCE"}
     if keys not in ("keychain", "env") or unknown:
@@ -865,19 +1066,19 @@ def main() -> int:
         (out_dir / "testnet_t2_restart_drill.json").write_text(json.dumps(report, indent=1, default=str))
         print(json.dumps({k: v.get("result") for k, v in report["T2"].items()}, indent=1))
         return 0
-    if chosen <= {"T3", "T6", "T8"}:                              # owner 23 Nov: one real maker fill each; run in the order given, the chain stops when a step does not end flat
+    if chosen <= {"T3", "T6", "T8", "STREAM"}:                              # owner 23 Nov: one real maker fill each; run in the order given, the chain stops when a step does not end flat
         report = {"label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids", "profile": profile_name,
                   "key_source": "environment variables (testnet only)" if keys == "env" else "macOS Keychain", "fill_wait_s": wait_s, "steps": {}}
         order = [s for s in sys.argv[sys.argv.index("--steps") + 1].split(",")]
         for name in order:
-            fn = {"T8": step_t8, "T3": step_t3, "T6": step_t6}[name]
+            fn = {"T8": step_t8, "T3": step_t3, "T6": step_t6, "STREAM": step_stream}[name]
             report["steps"][name] = fn(out_dir, profile_name, keys, wait_s)
-            (out_dir / "testnet_t3_t6_t8_drill.json").write_text(json.dumps(report, indent=1, default=str))
+            (out_dir / ("testnet_t3_t6_t8_drill.json" if "STREAM" not in chosen else "testnet_stream_drill.json")).write_text(json.dumps(report, indent=1, default=str))
             after = (report["steps"][name].get("cleanup") or {}).get("after") or report["steps"][name].get("venue_after") or {}
             if any(after.get(v, {}).get("position", "0") != "0" or after.get(v, {}).get("open_orders", 0) for v in ("BYBIT", "BINANCE")):
                 report["stopped"] = f"after {name}: not flat ({after}); the remaining steps were not run"
                 break
-        (out_dir / "testnet_t3_t6_t8_drill.json").write_text(json.dumps(report, indent=1, default=str))
+        (out_dir / ("testnet_t3_t6_t8_drill.json" if "STREAM" not in chosen else "testnet_stream_drill.json")).write_text(json.dumps(report, indent=1, default=str))
         print(json.dumps({k: v.get("result") for k, v in report["steps"].items()}, indent=1))
         return 0
     with tempfile.TemporaryDirectory() as tmp:

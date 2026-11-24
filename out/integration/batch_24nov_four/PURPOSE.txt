@@ -1,0 +1,4 @@
+purpose (run rule 24 Nov): ONE gate set for the batch: 1c tests; drill session.tick + STREAM + T6 check reworded; testnet.py IOC-unfilled tag; private_stream.py Bybit cumExecFee; oms.py venue-fee block.
+Trading path: oms.py (reducer fee block) -> G3 and the v1_18 3-hour switch-off identity. testnet.py, private_stream.py, scripts/ are live only.
+G1 once (working tree, not edited while it runs); G3 v1_9; v1_18 3 h against private_stream_23nov/runs/v118_off_3h (26/26 identical to batch4); G0. Side by side (rule 8).
+Skipped: full day (rule 5), G5, economics on/off (rule 6).

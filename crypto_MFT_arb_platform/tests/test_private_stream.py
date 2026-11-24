@@ -28,9 +28,11 @@ from test_fill_triggered import MS, Base
 KEY, SECRET = "KEYTEXT123", "SECRETTEXT456"
 
 
-def bybit_order(cid, status, cum, ts_ms, reason="EC_NoError", tif="PostOnly", avg="60060"):
-    return {"topic": "order.linear", "creationTime": ts_ms, "data": [{"category": "linear", "orderLinkId": cid, "orderStatus": status, "rejectReason": reason, "timeInForce": tif,
-                                                                      "cumExecQty": cum, "avgPrice": avg, "updatedTime": str(ts_ms), "orderId": "venue-1"}]}
+def bybit_order(cid, status, cum, ts_ms, reason="EC_NoError", tif="PostOnly", avg="60060", fee=None):
+    row = {"category": "linear", "orderLinkId": cid, "orderStatus": status, "rejectReason": reason, "timeInForce": tif, "cumExecQty": cum, "avgPrice": avg, "updatedTime": str(ts_ms), "orderId": "venue-1"}
+    if fee is not None:
+        row.update(cumExecFee=fee, feeCurrency="USDT")
+    return {"topic": "order.linear", "creationTime": ts_ms, "data": [row]}
 
 
 def binance_order(cid, status, cum, ts_ms, last="0", maker=True, tif="GTX", avg="60000"):
@@ -156,6 +158,68 @@ class DedupeAndFills(StreamBase):
         other.stream("Cancelled", "0", 20, reason="EC_PostOnlyWillTakeLiquidity")
         self.assertEqual(other.maker.state, OrderState.REJECTED)
         self.assertEqual(other.oms.reject_records[-1]["label"], "postonly_reject")
+
+
+class VenueFee(StreamBase):
+    """Owner 24 Nov: Bybit's order topic carries the order's cumulative fee (cumExecFee). It replaces the modelled fee for the quantity it covers, is booked once, never shrinks, never flips sign."""
+
+    def booked_fee(self):
+        return sum((Decimal(str(e["fee_delta"])) for e in self.ledger.events if e["event_type"] in ("FILL", "FEE_ADJUSTMENT") and e.get("order_id") == self.maker.order_id), Decimal("0"))
+
+    def fee_postings(self):
+        """The fee in the economics ledger (what the account balance moves by), not only the reporting row."""
+        return -sum((pt.quantity for e in self.ledger.economics.events if e.order_id == self.maker.order_id and str(getattr(e.event_type, "value", e.event_type)) == "FEE" for pt in e.postings), Decimal("0"))
+
+    def test_the_venue_cumulative_fee_is_the_order_fee_booked_once(self):
+        self.build(hedge=[("fill", None)])
+        self.stream("Filled", "0.01", 20, fee="0.012")
+        self.assertEqual((self.maker.fee, self.maker.fee_source), (Decimal("0.012"), "VENUE_REPORTED"))
+        self.assertEqual(self.booked_fee(), Decimal("0.012"))                    # the modelled fee was not added on top
+
+    def test_partial_then_full_repeat_and_out_of_order_keep_the_largest_cumulative_fee(self):
+        self.build(hedge=[("fill", None), ("fill", None)])
+        self.stream("PartiallyFilled", "0.004", 20, fee="0.0048")
+        self.assertEqual(self.booked_fee(), Decimal("0.0048"))
+        self.stream("Filled", "0.01", 22, fee="0.012")
+        self.stream("Filled", "0.01", 22, fee="0.012")                          # an exact repeat
+        self.stream("PartiallyFilled", "0.004", 21, fee="0.0048")               # an older message, late
+        self.assertEqual((self.maker.fee, self.booked_fee(), self.fee_postings()), (Decimal("0.012"), Decimal("0.012"), Decimal("0.012")))
+
+    def rest_partial_then(self, fee):
+        self.build(hedge=[("fill", None)])
+        self.say(ExecutionEventType.PARTIAL, "0.004")                           # a partial fill first priced by the model (REST query); the plan stays open
+        self.oms.owe_venue_query(self.maker, 15 * MS)
+        self.oms.check_order_deadlines(16 * MS)
+        modelled = self.maker.fee
+        self.stream("PartiallyFilled", "0.004", 20, fee=str(fee(modelled)))
+        return modelled
+
+    def test_a_fill_first_priced_by_the_model_then_the_venue_fee_of_the_same_sign_replaces_it_once(self):
+        modelled = self.rest_partial_then(lambda m: m * 2)
+        self.assertGreater(modelled, 0)
+        self.assertEqual((self.maker.fee, self.booked_fee()), (modelled * 2, modelled * 2))
+        self.assertEqual(self.fee_postings(), modelled * 2)                      # the account's fee postings (asset quantity) moved with it, not only the reporting row
+
+    def test_a_venue_fee_of_the_other_sign_never_replaces_the_booked_one_and_is_on_record(self):
+        modelled = self.rest_partial_then(lambda m: -m * 3)
+        self.assertEqual((self.maker.fee, self.booked_fee()), (modelled, modelled))
+        self.assertEqual(len([e for e in self.ledger.events if e["event_type"] == "VENUE_FEE_SIGN_CONFLICT"]), 1)
+
+    def test_after_the_plan_closed_a_same_content_stream_report_is_suppressed_fee_included(self):
+        """Limitation, on record: once the plan has closed on a REST answer, the stream's later report of the same fill (same state, same cumulative) is a suppressed duplicate, its fee included; the
+        modelled fee stays. On testnet the stream came 11.8 ms after the fill, before any REST answer, so this order is the rare one."""
+        self.build(hedge=[("fill", None)])
+        self.say(ExecutionEventType.FILLED, "0.01")
+        self.oms.owe_venue_query(self.maker, 15 * MS)
+        self.oms.check_order_deadlines(16 * MS)
+        modelled = self.maker.fee
+        self.stream("Filled", "0.01", 20, fee=str(modelled * 2))
+        self.assertEqual((self.maker.fee, self.booked_fee()), (modelled, modelled))
+
+    def test_binance_stream_commission_is_not_used(self):
+        self.build()
+        (row,) = parse_binance(binance_order("c", "FILLED", "0.01", 9, last="0.01"))
+        self.assertEqual(row[1].fee, Decimal("0"))
 
 
 class Doorbells(StreamBase):

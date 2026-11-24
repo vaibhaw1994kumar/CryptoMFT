@@ -932,3 +932,95 @@ class A5MissingMarks(unittest.TestCase):
         self.assertIsNone(s._price_pause_since)
         s._limits_step(200 * S)
         self.assertFalse(s.risk.kill_switch)
+
+
+class LateFillAfterTrip(unittest.TestCase):
+    """Follow-up item 1c (owner 23 Nov; FOLLOWUP_ITEMS_1_2_23NOV.md): a maker fill that arrives AFTER a breaker trip, while the hedge venue's book is stale. Fake venues only. Expected and checked: the chain opens,
+    the hedge is HELD (stale book), the 5 s residual clock escalates it on the session's own timer (`session.tick`, no market event), the unwind goes out on the maker venue, and the end is flat (or the
+    unwind-exhausted alarm with the exposure stated). New signals stay blocked by the trip throughout."""
+
+    def build(self, unwind_script=("fill",)):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_fill_triggered import Venue
+        from crypto_stat_arb.execution import DispatchPolicy
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+
+        class SilentCancelVenue(Venue):                         # the cancel sent on the trip is not answered: the order stays CANCEL_PENDING and its fill can still come
+            def handle(self, req, book):
+                from crypto_stat_arb.execution import OrderAction
+                if req.action == OrderAction.CANCEL:
+                    self.cancels += 1
+                    return ()
+                return super().handle(req, book)
+
+        self.maker_venue = SilentCancelVenue(B, ["ack", *unwind_script], price="60060.1")
+        self.hedge_venue = Venue(A, [], price="60000.0")
+        cfg = CircuitBreakerConfig(trip_on_gateway_down=True, heartbeat_timeout_s=2.0)
+        s = session(cfg, adapters={A: self.hedge_venue, B: self.maker_venue}, dispatch_policy=DispatchPolicy.FILL_TRIGGERED, maker_venues=(B,),
+                    hedge_policy=HedgePolicy(max_book_age_ns=2 * S))
+        with_books(s, "59999.9", "60000.0")
+        s._breaker_step(1 * S)
+        self.s = s
+        from dataclasses import replace
+        for v in CFG.venues:                                     # both books fresh at 2 s, when the quote goes out
+            bid, ask = ("59999.9", "60000.0") if v == A else ("60060.0", "60060.1")
+            s.books[(v, INSTR)].apply(snapshot(v, 2 * S, bid, ask, seq=2))
+        s.oms._books.update(s.books)
+        o = replace(opp("0.01"), buy_price=Decimal("60000.0"), sell_price=Decimal("60060.1"))     # 0.01 BTC at 60,000: above the minimum notional, inside the position limit
+        fp = s.oms.eligibility_policy.evaluate(s.books, 2 * S).fingerprint if s.oms.eligibility_policy is not None else None
+        o = replace(o, observed_ts_ns=2 * S, source_event_ids=(s.books[(o.buy_venue, INSTR)].last_event_id or "", s.books[(o.sell_venue, INSTR)].last_event_id or ""), **({"eligibility_fingerprint": fp} if fp else {}))
+        self.plan = s.oms.execute(o, s.books, dispatch_ts_ns=2 * S, maker_venue=B)        # an opportunity on the current books (the eligibility rule checks it)
+        (self.maker,) = self.plan.children
+        return s
+
+    def maker_fill(self, cum, ts):
+        from crypto_stat_arb.execution import CanonicalOrderUpdate, ExecutionEventType, OrderUpdateSource
+        self.s.oms.advance_time(ts, self.s.books)
+        self.s.oms.ingest_order_update(CanonicalOrderUpdate(update_id=f"late-{cum}-{ts}", source=OrderUpdateSource.PRIVATE_STREAM, parent_order_id=self.plan.parent_id,
+                                                            order_id=self.maker.order_id, venue=B, instrument_id=INSTR, state=ExecutionEventType.PARTIAL, event_ts_ns=ts, observed_ts_ns=ts,
+                                                            cumulative_filled_quantity=Decimal(cum), average_price=Decimal("60060.1")))
+
+    def tick_until(self, start, stop, step=S // 2):
+        t = start
+        while t <= stop:
+            self.s.note_venue_message(B, t)                      # the maker venue keeps talking; the hedge venue (A) is silent: its gateway looks down and its book goes stale
+            self.s.tick(t)
+            t += step
+
+    def chain_states(self):
+        return [e["state"] for e in events(self.s, "HEDGE_STATE")]
+
+    def test_a_late_maker_fill_after_a_trip_is_held_escalated_at_5_s_by_the_session_timer_and_closed_net_flat(self):
+        from crypto_stat_arb.hedge_lifecycle import HedgeState as H
+        s = self.build()
+        self.s.note_venue_message(B, 10 * S)
+        s._breaker_step(10 * S)                                  # A silent for 9 s with an open own order: TRIP (not a pause)
+        self.assertEqual(s.breaker.state(), "TRIPPED")
+        self.assertEqual(self.maker.state.value, "CANCEL_PENDING")         # the trip cancelled the resting quote; the venue has not answered
+        self.maker_fill("0.01", 11 * S)                          # the fill the cancel raced
+        (chain,) = s.oms.hedge_chains[self.plan.parent_id].values()
+        self.assertEqual([e["reason"] for e in events(s, "HEDGE_DISPATCH_HELD")], ["hedge_book_stale"])
+        self.assertEqual(self.hedge_venue.submits, [])           # HELD: nothing sent while the hedge book is stale
+        self.tick_until(11 * S + S // 2, 15 * S + S // 2)
+        self.assertNotEqual(chain.state, H.ESCALATED)            # not before the 5 s residual age
+        self.tick_until(16 * S, 20 * S)
+        (esc,) = [e for e in events(s, "HEDGE_STATE") if e.get("reason") == "residual age limit"]
+        self.assertLessEqual(abs(esc["ts_ns"] - 16 * S), 1_000)   # escalated (1 ns execution step after the deadline) at fill + 5 s by the session's own tick (no market event in between)
+        self.assertEqual(self.plan.state.value, "CLOSED")
+        net = sum(s.ledger.positions.values(), Decimal(0))
+        self.assertEqual(net, Decimal(0))                        # net flat
+        # FINDING (reported, not changed): the deterministic unwind keeps the venue priority (owner, item 3) and completes the hedge on the HEDGE venue, although that venue's book is stale and its
+        # gateway looks down; this fake venue fills it. Result: a hedged pair, not a flat maker leg.
+        self.assertEqual([e["venue"] for e in events(s, "UNWIND_INTENT")], [A])
+        self.assertEqual((s.ledger.positions[(B, INSTR)], s.ledger.positions[(A, INSTR)]), (Decimal("-0.01"), Decimal("0.01")))
+        self.assertFalse(s.breaker.allow_signal(20.0, 0.0))      # the trip stays latched: no new risk until a manual reset
+
+    def test_when_both_venues_refuse_the_unwind_the_plan_ends_in_the_alarm_with_the_exposure_stated(self):
+        s = self.build(unwind_script=(("reject", "bybit 110007: insufficient margin"),) * 10)
+        self.hedge_venue.script = [("reject", "binance -2019: Margin is insufficient.")] * 10
+        self.s.note_venue_message(B, 10 * S)
+        s._breaker_step(10 * S)
+        self.maker_fill("0.01", 11 * S)
+        self.tick_until(11 * S + S // 2, 60 * S)
+        self.assertIn(self.plan.parent_id, s.oms.unwind_exhausted_alarms)
+        self.assertEqual(sum(s.ledger.positions.values(), Decimal(0)), Decimal("-0.01"))  # the maker leg is still open, and on record

@@ -171,6 +171,27 @@ class FuturesTestnetTransportTests(unittest.TestCase):
             perp_request(post_only=True, time_in_force="GTC"), SECRET)
         self.assertEqual(parse_qs(urlparse(post_only.calls[0][1]).query)["timeInForce"], ["GTX"])
 
+    def test_an_ioc_the_venue_ended_unfilled_at_the_submit_is_the_retryable_ioc_unfilled_and_only_an_ioc(self):
+        """Owner 24 Nov (stream drill finding 1): on testnet a hedge IOC SELL that found nothing came back REJECTED "expired without fill", UNCLASSIFIED, and went straight to the unwind. Now an IOC/FOK
+        ended at the submit with no fill is `ioc_expired_unfilled` (label ioc_unfilled, retryable); a post-only or GTC order ended unfilled keeps the old, unclassified text (never retried blind)."""
+        from crypto_stat_arb.venue_semantics_perp import classify_reject
+        ioc = FakeHttp([(200, {"orderId": 11, "status": "EXPIRED", "executedQty": "0", "timeInForce": "IOC", "updateTime": 1_700_000_000_003})])
+        (event,) = BinanceFuturesTestnetTransport(symbols={PERP: "BTCUSDT"}, http=ioc)(perp_request(), SECRET)
+        self.assertEqual(event["event_type"], "REJECTED")
+        verdict = classify_reject("binance_futures", event["reason"])
+        self.assertEqual((verdict.label, verdict.retry_permitted), ("ioc_unfilled", True))
+        gtx = FakeHttp([(200, {"orderId": 12, "status": "EXPIRED", "executedQty": "0", "timeInForce": "GTX", "updateTime": 1_700_000_000_003})])
+        (event,) = BinanceFuturesTestnetTransport(symbols={PERP: "BTCUSDT"}, http=gtx)(perp_request(post_only=True, time_in_force="GTC"), SECRET)
+        self.assertEqual(event["reason"], "expired without fill")
+        self.assertFalse(classify_reject("binance_futures", event["reason"]).retry_permitted)
+        for tif, post_only, expect in (("IOC", False, "ioc_unfilled"), ("GTC", True, "unclassified")):
+            http = FakeHttp([(200, {"retCode": 0, "result": {"orderId": "b2"}}),
+                             (200, {"retCode": 0, "result": {"list": [{"orderId": "b2", "orderStatus": "Cancelled", "cumExecQty": "0", "avgPrice": "0", "updatedTime": "1700000000002"}]}})])
+            events = BybitV5LinearTestnetTransport(symbols={PERP: "BTCUSDT"}, http=http, clock_ms=lambda: 1_700_000_000_000)(
+                perp_request(venue="BYBIT", time_in_force=tif, post_only=post_only), SECRET)
+            (rej,) = [e for e in events if e["event_type"] == "REJECTED"]
+            self.assertEqual(classify_reject("bybit_linear", rej["reason"]).label, expect, tif)
+
     def test_binance_futures_account_must_be_one_way(self):
         hedge = FakeHttp([(200, {"dualSidePosition": True})])
         with self.assertRaisesRegex(ValueError, "hedge mode"):

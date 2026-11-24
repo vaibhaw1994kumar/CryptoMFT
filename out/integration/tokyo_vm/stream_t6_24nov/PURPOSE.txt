@@ -1,0 +1,1 @@
+purpose: T6 rerun with the session.tick drill fix (item 1d) + the owner-approved private-stream testnet check and T5 (24 Nov); testnet only, keys from ~/.cmft_testnet.env
