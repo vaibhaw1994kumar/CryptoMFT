@@ -281,6 +281,7 @@ class OMS:
         # the liquidity of each order's latest fill, and reporting-currency
         # prices for fees charged in a third token (e.g. BNB).
         self._fee_priced: dict[str, tuple[Decimal, Decimal]] = {}
+        self._fee_sign_conflicts: set[str] = set()          # owner 24 Nov: orders whose venue-reported fee had the other sign than the booked one (recorded once)
         self._order_liquidity: dict[str, str] = {}
         self.asset_prices: dict[tuple[str, str], Decimal] = {}
         self.matcher = matcher or DeterministicMatcher()
@@ -2860,10 +2861,22 @@ class OMS:
         # magnitude so a rebate (negative fee) is not replaced by zero.
         reported = [Decimal(str(item["fee"])) for item in order.state_updates if Decimal(str(item["fee"]))]
         if reported:
-            venue_fee = max(reported, key=abs)
-            if abs(venue_fee) > abs(order.fee):
+            venue_row = max((item for item in order.state_updates if Decimal(str(item["fee"]))), key=lambda item: abs(Decimal(str(item["fee"]))))
+            venue_fee = Decimal(str(venue_row["fee"]))
+            if abs(venue_fee) > abs(order.fee) and (order.fee == 0 or (venue_fee > 0) == (order.fee > 0)):
                 order.fee = venue_fee
                 order.fee_source = "VENUE_REPORTED"
+                if order.fee_asset:                                   # a modelled fee was booked in its asset: the venue's fee (USDT, the quote) replaces it in that asset too, so the posting moves with it
+                    order.fee_asset = self._assets(order.venue, order.instrument_id)[1]
+                    order.fee_quantity = venue_fee
+                # Owner 24 Nov (private streams, Bybit cumExecFee): the venue's CUMULATIVE fee covers the fill quantity of the update that carried it. The modelled pricing (_price_fills) restarts from
+                # there, so the covered quantity is never priced twice (the venue's fee replaces the modelled one for it) and a later uncovered fill is still priced.
+                covered = Decimal(str(venue_row["cumulative_filled_quantity"]))
+                self._fee_priced[order.order_id] = (covered, covered * Decimal(str(venue_row["average_price"])))
+            elif abs(venue_fee) > abs(order.fee) and order.order_id not in self._fee_sign_conflicts:
+                # a venue fee of the other sign never replaces a booked one (the ledger refuses a sign flip); on record once per order
+                self._fee_sign_conflicts.add(order.order_id)
+                self.ledger.record("VENUE_FEE_SIGN_CONFLICT", update.observed_ts_ns, parent_id=plan.parent_id, order_id=order.order_id, booked_fee=str(order.fee), venue_fee=str(venue_fee))
         if update.liquidity:
             self._order_liquidity[order.order_id] = update.liquidity
         order.reject_reason = str(winner.get("reason") or "") or None

@@ -15,7 +15,9 @@ Dedupe rule (the OMS reducer holds it; this module only gives each message a sta
     * update_id = stable_id("private-stream", venue, order id, native status, reason, cumulative quantity, venue time): an exact repeat is ORDER_UPDATE_DUPLICATE_SUPPRESSED.
     * The order's fill is the MAX cumulative over every source (stream, REST reply, REST query); the ledger books only the delta over what it booked: a fill reported by the stream AND by REST is booked once,
       and a lower cumulative that arrives late never lowers it. The state follows the reducer's rank (FILLED beats a late New).
-    * The stream carries no fee (0): the fee is priced as on the query path (the account's rate, the liquidity the venue reports or the post-only inference); the reducer never lowers a fee.
+    * Fee (owner 24 Nov): Bybit's order topic carries the order's CUMULATIVE fee (cumExecFee, USDT); it is passed on and replaces the modelled fee for the quantity it covers (the OMS never prices that
+      quantity twice, never lowers a fee and never flips its sign: a venue fee of the other sign is recorded, VENUE_FEE_SIGN_CONFLICT). Binance's stream gives a per-trade commission only: not used
+      (the account's rate, as on the query path). The order of Bybit's order and execution topics is UNVERIFIED; the fee does not depend on it.
 Doorbell rule (fail safe): a message this module cannot apply with certainty is NOT applied; the order is owed an immediate REST query (the tested path decides):
     an order of an amend lineage (the venue keeps the ROOT client id across an amend; its cumulative spans the old and the new order), an unmapped status, a cumulative above the order's quantity,
     and any update the reducer refuses. A client id no OMS order has (another session's or a manual order on the same account) is counted and never ingested (the reducer would kill-switch on it).
@@ -75,6 +77,7 @@ class StreamOrderMsg:
     venue_ts_ns: int
     venue_order_id: str = ""
     liquidity: str = ""         # MAKER / TAKER when the message says (Binance m on a trade), else ""
+    fee: Decimal = Decimal("0")  # the venue's CUMULATIVE fee for the order when the message carries one (Bybit order topic cumExecFee: cost positive, rebate negative, in USDT); 0 = not given
 
 
 def _dec(value: Any) -> Decimal:
@@ -103,7 +106,8 @@ def parse_bybit(msg: dict) -> list[tuple]:
                 rows.append(("ignored", "category"))
                 continue
             rows.append(("order", StreamOrderMsg(BYBIT, str(d.get("orderLinkId") or ""), str(d.get("orderStatus") or ""), str(d.get("rejectReason") or ""), str(d.get("timeInForce") or ""),
-                                                 _dec(d.get("cumExecQty")), _dec(d.get("avgPrice")), _ms_ns(d.get("updatedTime")), str(d.get("orderId") or ""))))
+                                                 _dec(d.get("cumExecQty")), _dec(d.get("avgPrice")), _ms_ns(d.get("updatedTime")), str(d.get("orderId") or ""),
+                                                 fee=_dec(d.get("cumExecFee")) if str(d.get("feeCurrency") or "USDT").upper() in ("USDT", "") else Decimal("0"))))
         return rows
     if topic.startswith("execution"):
         for d in msg.get("data") or []:
@@ -248,6 +252,7 @@ class PrivateStreamRouter:
             source=OrderUpdateSource.PRIVATE_STREAM, parent_order_id=plan.parent_id, order_id=order.order_id, venue=order.venue, instrument_id=order.instrument_id,
             state=state, event_ts_ns=msg.venue_ts_ns or now_ns, observed_ts_ns=now_ns, cumulative_filled_quantity=msg.cum_qty, average_price=msg.avg_price,
             reason=msg.reason if state == ExecutionEventType.REJECTED else "", venue_order_id=msg.venue_order_id, liquidity=liquidity,
+            fee=msg.fee if msg.cum_qty > 0 else Decimal("0"),
         )
         before = order.filled_quantity
         try:

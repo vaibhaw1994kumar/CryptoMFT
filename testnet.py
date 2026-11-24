@@ -104,7 +104,7 @@ def decimal_text(value: Any) -> str:
 
 def map_order_state(
     kind: str, executed: Decimal, average: Decimal, common: dict[str, Any], *,
-    submit: bool,
+    submit: bool, ioc: bool = False,
 ) -> tuple[dict[str, Any], ...]:
     """Translate a normalized venue state into canonical native events.
 
@@ -136,7 +136,10 @@ def map_order_state(
                 return (ack, {"event_type": "PARTIAL", **fill, **common}, cancelled)
             return (cancelled,)
         if submit:
-            return ({"event_type": "REJECTED", "reason": "expired without fill", **common},)
+            # Owner 24 Nov (stream drill finding 1): an IOC/FOK that the venue ended at the submit with nothing filled found no liquidity inside its price: the engine's `ioc_expired_unfilled`
+            # (venue_semantics_perp: label ioc_unfilled, retryable), so a hedge is retried within its budget instead of going straight to the unwind. Any other order ended at the submit with no fill (a
+            # post-only refused, a GTC expired) keeps the old text: unclassified, not retried.
+            return ({"event_type": "REJECTED", "reason": "ioc_expired_unfilled: expired without fill" if ioc else "expired without fill", **common},)
         return ({"event_type": "CANCELLED", **fill, **common},)
     if kind == "REJECTED":
         return ({
@@ -433,7 +436,7 @@ class BinanceSpotTestnetTransport(VenueTestnetTransport):
             common["event_ts_ns"] = int(venue_ms) * 1_000_000
         return map_order_state(
             self.STATUS.get(native_status, native_status), executed, average, common,
-            submit=submit,
+            submit=submit, ioc=str(payload.get("timeInForce", "")).upper() in ("IOC", "FOK"),
         )
 
     def submit(self, request, symbol, key, secret):
@@ -579,7 +582,8 @@ class BybitV5TestnetTransport(VenueTestnetTransport):
                 kind, executed, average, common = state
                 terminal = kind in {"FILLED", "CANCELLED", "REJECTED"}
                 if terminal or (resting and kind in {"NEW", "PARTIAL"}):
-                    mapped = map_order_state(kind, executed, average, common, submit=True)
+                    mapped = map_order_state(kind, executed, average, common, submit=True,
+                                             ioc=not request.get("post_only") and str(request.get("time_in_force", "")).upper() in ("IOC", "FOK"))
                     events.extend(item for item in mapped if item["event_type"] != "ACKNOWLEDGED")
                     return tuple(events)
             if attempt + 1 < self.settle_queries:
@@ -683,7 +687,7 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
         if executed and getattr(self, "_fills", None) is not None:
             common.update(self._fills)
         return map_order_state(
-            self.STATUS.get(native_status, native_status), executed, average, common, submit=submit,
+            self.STATUS.get(native_status, native_status), executed, average, common, submit=submit, ioc=str(payload.get("timeInForce", "")).upper() in ("IOC", "FOK"),
         )
 
     def _fill_details(self, symbol: str, order_id: Any, key: str, secret: bytes) -> dict[str, Any]:
