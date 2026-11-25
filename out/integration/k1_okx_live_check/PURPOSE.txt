@@ -1,0 +1,5 @@
+purpose (25 Nov; coordinator relaying the owner's "move to the next step"): first live check of K1. One bounded OKX PUBLIC market-data connection from the Mac:
+SOL-USDT-SWAP `books` + `trades` on wss://ws.okx.com/ws/v5/public, 600 s, no keys, no orders, no account endpoints. ctVal from the public instruments endpoint (my.okx.com: www.okx.com times out from the Mac).
+Checks: message counts, prevSeqId continuity breaks, parse/normalisation errors, keepalives, trades vs the book's touch. Output here only (nothing to data/, nothing to the VM).
+Latency from the Mac is NOT representative (production host is the Tokyo VM) and is reported only as context.
+Config: research.json copy relabelled SOL-USDT-SWAP with an OKX instrument row (market-data only; fees/strategy fields unused).

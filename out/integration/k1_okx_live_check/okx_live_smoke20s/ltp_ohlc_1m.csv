@@ -1,0 +1,3 @@
+schema_version,venue,instrument_id,interval,open_ts_ns,close_ts_ns,open_ts_utc,close_ts_utc,is_final,trade_count,first_trade_event_id,last_trade_event_id,open,high,low,close,base_volume,quote_volume
+1.0.0,OKX,SOL-USDT-SWAP,1m,1795594920000000000,1795594980000000000,2026-11-25T08:22:00+00:00,2026-11-25T08:23:00+00:00,True,1,dacccb2d-ab44-50ba-a69f-d99b3c3345d8,dacccb2d-ab44-50ba-a69f-d99b3c3345d8,67.8,67.8,67.8,67.8,5.43,368.154
+1.0.0,OKX,SOL-USDT-SWAP,1m,1795594980000000000,1795595040000000000,2026-11-25T08:23:00+00:00,2026-11-25T08:24:00+00:00,False,81,f74d1f4d-50eb-55a0-b73e-5f5d2103d173,75488830-7dd1-5767-b1fe-2bbebd56b294,67.8,67.81,67.73,67.73,1519.79,103010.4264

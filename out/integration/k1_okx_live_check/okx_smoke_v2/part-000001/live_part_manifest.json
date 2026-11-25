@@ -1,0 +1,75 @@
+{
+  "closed_ts_ns": 1795595343814814000,
+  "directory": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001",
+  "files": {
+    "canonical": {
+      "path": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001/canonical.jsonl",
+      "sha256": "cb4938f497c16bf88422f1499f58dfb8ff5e4d343593b1deac1b199395d1784a"
+    },
+    "quarantine": {
+      "path": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "raw": {
+      "path": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001/raw.jsonl",
+      "sha256": "98c9ee42eba5437ac0d02f3b06814a51a77c7ebd8f97975e6752ccf047577917"
+    },
+    "trace": {
+      "path": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001/trace.jsonl",
+      "sha256": "22b8178f5bd52dee9c54b8197e86f50c5958eec2e32ec0f7c9b6aef2e16082f0"
+    },
+    "trades": {
+      "path": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001/trades.jsonl",
+      "sha256": "1124f40a894e1f5e50888fe7eef94f88e8f9c6661bffa32f1650b5e4a9cee247"
+    },
+    "wire": {
+      "path": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001/wire.jsonl",
+      "sha256": "93097309e083b725edb4f65d89633a50e1f2ff0c059c0dee95e4a15aed0da1c4"
+    }
+  },
+  "part": 1,
+  "raw_manifest": {
+    "closed_at_utc": "2026-11-25T08:29:03.812452+00:00",
+    "first_raw_ref": "7248c0db-55ea-5e09-9dff-bd3e468a7cf6",
+    "first_receive_ts_ns": 1795595319466064000,
+    "last_raw_ref": "e3573774-425a-54a6-84e9-144b0f5dc02d",
+    "last_receive_ts_ns": 1795595343573369000,
+    "raw_file": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_smoke_v2/part-000001/raw.jsonl",
+    "raw_file_sha256": "98c9ee42eba5437ac0d02f3b06814a51a77c7ebd8f97975e6752ccf047577917",
+    "raw_schema_version": "1.0.0",
+    "record_count": 272,
+    "session_id": "okx_smoke_v2/part-000001",
+    "sources": [
+      {
+        "channel": "books",
+        "host": "ws.okx.com",
+        "vendor": "OKX",
+        "venue": "OKX"
+      },
+      {
+        "channel": "trades",
+        "host": "ws.okx.com",
+        "vendor": "OKX",
+        "venue": "OKX"
+      }
+    ],
+    "terminal_record_hash": "b29a9f552e314a4d229b4b7b3a109288337dd81b9f957c1dfbc5a4fdef3d6a15"
+  },
+  "stage_counts": {
+    "canonical": {
+      "on_disk": 232,
+      "recorded": 232
+    },
+    "consistent": true,
+    "derivatives": {
+      "on_disk": 0,
+      "recorded": 0
+    },
+    "trades": {
+      "on_disk": 38,
+      "recorded": 38
+    }
+  },
+  "started_ts_ns": 1795595319466064000,
+  "terminal_wire_record_hash": "bdc73cc1e86b83cdf8391119cdbe5903154b919fc75904e0f4fa550708a93bdf"
+}

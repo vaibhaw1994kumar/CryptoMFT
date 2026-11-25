@@ -1,0 +1,120 @@
+{
+ "label": "LIVE_PUBLIC_OKX from production host: Tokyo VM, owner-named 25 Nov",
+ "rest_host": "www.okx.com",
+ "seconds": 3600.0,
+ "instrument": {
+  "native_symbol": "SOL-USDT-SWAP",
+  "quantity_unit": "CONTRACTS",
+  "contract_multiplier": "1",
+  "price_tick_size": "0.01",
+  "quantity_step": "0.01",
+  "min_quantity": "0.01",
+  "status": "live"
+ },
+ "base_units": {
+  "tick_size": "0.01",
+  "quantity_step": "0.01",
+  "min_quantity": "0.01",
+  "contract_value": "1"
+ },
+ "stats": {
+  "connections": 1,
+  "connection_attempts": 1,
+  "disconnects": 0,
+  "resyncs": 0,
+  "raw_frames": 35555,
+  "book_stream_frames": 35734,
+  "control_frames": 360,
+  "parse_errors": 0,
+  "normalization_errors": 0,
+  "validation_errors": 0,
+  "subscription_acks": 2,
+  "subscription_rejections": 0,
+  "trade_raw_frames": 13273,
+  "trade_parse_errors": 0,
+  "trade_normalization_errors": 0,
+  "invalid_trades": 0,
+  "trade_ticks": 13272,
+  "last_error": ""
+ },
+ "book_integrity": {
+  "snapshots": 1,
+  "deltas_applied": 35553,
+  "buffered_deltas": 0,
+  "duplicates": 0,
+  "out_of_order": 0,
+  "gaps": 0,
+  "checksum_failures": 0,
+  "crossed_or_locked": 0,
+  "stale_transitions": 0,
+  "resyncs": 0,
+  "price_jumps": 0,
+  "confirmed_price_moves": 0,
+  "wide_spreads": 0,
+  "invalid_levels": 0
+ },
+ "final_book_state": "VALID",
+ "checks": {
+  "book_events": 35554,
+  "snapshots": 1,
+  "updates": 35553,
+  "keepalives": 0,
+  "states": {
+   "VALID": 35554
+  },
+  "invalid_reasons": {},
+  "seq_jumps": {
+   ">10": 30775,
+   "2-10": 4567,
+   "1": 211
+  },
+  "trades": 13272,
+  "trade_vs_touch": {
+   "book_not_valid": 1,
+   "within_touch_1tick": 12073,
+   "side_consistent": 12549,
+   "side_inconsistent": 722,
+   "outside_touch": 1198
+  },
+  "trade_dev_bps_max": 21.331371827877895,
+  "levels_max": {
+   "bids": 400,
+   "asks": 400
+  },
+  "book_recv_minus_book_ts_ms": {
+   "p1": 5.63,
+   "p50": 6.8,
+   "p90": 8.95,
+   "p99": 15.19,
+   "max": 319.0,
+   "n": 35554
+  },
+  "trade_recv_minus_fill_ts_ms": {
+   "p1": 4.78,
+   "p50": 6.08,
+   "p90": 12.8,
+   "p99": 214.87,
+   "max": 453.13,
+   "n": 13272
+  },
+  "rest_round_trip_ms": {
+   "p1": 30.82,
+   "p50": 37.55,
+   "p90": 46.29,
+   "p99": 56.15,
+   "max": 61.59,
+   "n": 359
+  },
+  "venue_clock_minus_host_ms": {
+   "p1": 9.03,
+   "p50": 12.09,
+   "p90": 15.14,
+   "p99": 19.43,
+   "max": 21.53,
+   "n": 359
+  },
+  "rest_errors": 0,
+  "latency_note": "book ts is OKX's book generation time and `books` pushes increments every 100 ms, so book delay includes that batching; trade ts is the fill time; neither is corrected for OKX's clock (venue_clock_minus_host_ms bounds it)"
+ },
+ "manifest_canonical_events": 35554
+}

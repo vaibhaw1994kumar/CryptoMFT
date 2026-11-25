@@ -1,0 +1,27 @@
+{
+  "closed_at_utc": "2026-11-25T08:33:28.611417+00:00",
+  "first_raw_ref": "2d1a573e-3289-53bc-be37-6001efe5c722",
+  "first_receive_ts_ns": 1795595009347522000,
+  "last_raw_ref": "6805efda-f74a-5f06-8f55-e08f93fbfd84",
+  "last_receive_ts_ns": 1795595608292846000,
+  "raw_file": "/Users/vaibhav/Documents/Newproject/out/integration/k1_okx_live_check/okx_live/part-000001/raw.jsonl",
+  "raw_file_sha256": "dbc7ca8663f5e0a3320998371b0f44faf0d1fdf57e783e5e8aa6ae8b3d1639b9",
+  "raw_schema_version": "1.0.0",
+  "record_count": 8651,
+  "session_id": "okx_live/part-000001",
+  "sources": [
+    {
+      "channel": "books",
+      "host": "ws.okx.com",
+      "vendor": "OKX",
+      "venue": "OKX"
+    },
+    {
+      "channel": "trades",
+      "host": "ws.okx.com",
+      "vendor": "OKX",
+      "venue": "OKX"
+    }
+  ],
+  "terminal_record_hash": "97ef30d32b2aabd6a97d30830845ae41974904821811948221b488acb7937def"
+}

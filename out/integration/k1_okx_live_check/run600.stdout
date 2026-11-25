@@ -1,0 +1,90 @@
+{
+ "label": "LIVE_PUBLIC_OKX_FROM_MAC (not the production host)",
+ "seconds": 600.0,
+ "instrument": {
+  "native_symbol": "SOL-USDT-SWAP",
+  "quantity_unit": "CONTRACTS",
+  "contract_multiplier": "1",
+  "price_tick_size": "0.01",
+  "quantity_step": "0.01",
+  "min_quantity": "0.01",
+  "status": "live"
+ },
+ "base_units": {
+  "tick_size": "0.01",
+  "quantity_step": "0.01",
+  "min_quantity": "0.01",
+  "contract_value": "1"
+ },
+ "stats": {
+  "connections": 1,
+  "connection_attempts": 1,
+  "disconnects": 0,
+  "resyncs": 0,
+  "raw_frames": 5884,
+  "book_stream_frames": 5913,
+  "control_frames": 60,
+  "parse_errors": 0,
+  "normalization_errors": 0,
+  "validation_errors": 0,
+  "subscription_acks": 2,
+  "subscription_rejections": 0,
+  "trade_raw_frames": 2767,
+  "trade_parse_errors": 0,
+  "trade_normalization_errors": 0,
+  "invalid_trades": 0,
+  "trade_ticks": 2766,
+  "last_error": ""
+ },
+ "book_integrity": {
+  "snapshots": 1,
+  "deltas_applied": 5882,
+  "buffered_deltas": 0,
+  "duplicates": 0,
+  "out_of_order": 0,
+  "gaps": 0,
+  "checksum_failures": 0,
+  "crossed_or_locked": 0,
+  "stale_transitions": 0,
+  "resyncs": 0,
+  "price_jumps": 0,
+  "confirmed_price_moves": 0,
+  "wide_spreads": 0,
+  "invalid_levels": 0
+ },
+ "final_book_state": "VALID",
+ "checks": {
+  "book_events": 5883,
+  "snapshots": 1,
+  "updates": 5882,
+  "keepalives": 0,
+  "states": {
+   "VALID": 5883
+  },
+  "invalid_reasons": {},
+  "seq_jumps": {
+   ">10": 4920,
+   "2-10": 921,
+   "1": 41
+  },
+  "trades": 2766,
+  "trade_vs_touch": {
+   "within_touch_1tick": 2571,
+   "side_consistent": 2479,
+   "side_inconsistent": 287,
+   "outside_touch": 195
+  },
+  "trade_dev_bps_max": 12.435081559505523,
+  "levels_max": {
+   "bids": 400,
+   "asks": 400
+  },
+  "recv_minus_exchange_ms_uncorrected": {
+   "p50": 67.33,
+   "p90": 88.93,
+   "p99": 312.74,
+   "n": 5883
+  }
+ },
+ "manifest_canonical_events": 5883
+}
