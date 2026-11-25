@@ -115,5 +115,137 @@ class EventOrderAmbiguityA5(unittest.TestCase):
         self.assertIn("PROPOSED", rep["rule"])
 
 
+class _FakeResponse:
+    def __init__(self, status, body, will_close):
+        self.status, self._body, self.will_close = status, body, will_close
+
+    def read(self):
+        return self._body
+
+
+class _FakeConnection:
+    """http.client.HTTPSConnection stand-in. Each scripted step is (status, server_ms, will_close, rtt_ns) or an Exception raised by getresponse()."""
+
+    def __init__(self, steps, clock):
+        self.steps, self.clock, self.sock, self.requests = steps, clock, object(), 0
+
+    def request(self, method, path, headers=None):
+        assert (method, path) == ("GET", "/api/v5/public/time")
+        self.requests += 1
+
+    def getresponse(self):
+        step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        status, server_ms, will_close, rtt_ns = step
+        self.clock.now += rtt_ns
+        body = json.dumps({"code": "0", "msg": "", "data": [{"ts": str(server_ms)}]})
+        return _FakeResponse(status, body, will_close)
+
+    def close(self):
+        self.sock = None
+
+
+class _Clock:
+    def __init__(self, start_ns):
+        self.now = start_ns
+
+    def __call__(self):
+        return self.now
+
+
+class OkxServerTimeProbeTests(unittest.TestCase):
+    """25 Nov: the OKX server-time probe over one kept connection (fakes; no network)."""
+
+    T0 = 1_700_000_000_000_000_000                                   # host ns; server ms values below are chosen against it
+
+    def probe(self, scripts):
+        from crypto_stat_arb.time_integrity import PersistentServerTimeProbe
+
+        clock = _Clock(self.T0)
+        made = []
+
+        def factory(host, timeout_s):
+            conn = _FakeConnection(scripts.pop(0), clock)
+            made.append((host, conn))
+            return conn
+        return PersistentServerTimeProbe("OKX", "www.okx.com", connection_factory=factory, clock_ns=clock), made, clock
+
+    def test_parse_okx_shapes_and_errors(self):
+        from crypto_stat_arb.time_integrity import parse_server_time_ns
+
+        self.assertEqual(parse_server_time_ns("OKX", '{"code":"0","msg":"","data":[{"ts":"1700000000123"}]}'), 1_700_000_000_123_000_000)
+        for body in ('{"code":"50011","msg":"Too Many Requests","data":[]}', '{"code":"0","data":[]}', '{"code":"0","data":[{"ts":"1"},{"ts":"2"}]}', '{"data":[{"ts":"1"}]}'):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                parse_server_time_ns("OKX", body)
+
+    def test_first_call_is_discarded_and_the_sign_is_local_minus_server(self):
+        ms = self.T0 // 1_000_000
+        # warm-up: the fastest call and a wild server time; it must not be used. Then five probes of 2 ms round trip where the server is 3 ms ahead of the host midpoint.
+        warm = (200, ms + 500, False, 1_000_000)
+        probes = [(200, (self.T0 + 1_000_000 + i * 2_000_000 + 1_000_000) // 1_000_000 + 3, False, 2_000_000) for i in range(5)]
+        p, made, _ = self.probe([[warm] + probes])
+        m = p.measure(5)
+        self.assertEqual(p.stats, {"connects": 1, "warmups_discarded": 1, "probes": 5, "errors": 0, "closed_by_venue": 0})
+        self.assertEqual(made[0][1].requests, 6)
+        self.assertEqual(m.source, "server_time:OKX")
+        self.assertEqual(m.uncertainty_ns, 1_000_000)
+        self.assertEqual(m.offset_ns, -3_000_000)                    # local minus server: a venue clock AHEAD of the host is a negative offset
+        from crypto_stat_arb.time_integrity import venue_time_uncertainty
+        self.assertTrue(venue_time_uncertainty("OKX", m).measured)
+
+    def test_a_closing_response_or_an_error_makes_the_next_call_a_warm_up_again(self):
+        ms = self.T0 // 1_000_000
+        ok = (200, ms, False, 1_000_000)
+        first = [ok, (200, ms, True, 1_000_000)]                     # warm-up, then a probe whose response says the connection will close
+        second = [ok, ok, ConnectionResetError("peer reset")]        # new connection: warm-up, one probe, then an error
+        third = [ok, ok, ok, ok]                                     # new connection: warm-up, then probes
+        p, made, _ = self.probe([first, second, third])
+        m = p.measure(5)
+        self.assertIsNotNone(m)
+        self.assertEqual(len(made), 3)
+        self.assertEqual({h for h, _ in made}, {"www.okx.com"})
+        self.assertEqual(p.stats["warmups_discarded"], 3)
+        self.assertEqual(p.stats["closed_by_venue"], 1)
+        self.assertEqual(p.stats["errors"], 1)
+        self.assertEqual(p.stats["probes"], 3)                       # 7 requests (probes + 2): warm, probe (closing, still valid), warm, probe, error, warm, probe
+        p.close()
+        self.assertIsNone(made[-1][1].sock)
+
+    def test_bad_status_counts_as_an_error_and_no_valid_probe_is_none(self):
+        ms = self.T0 // 1_000_000
+        p, _, _ = self.probe([[(200, ms, False, 1_000), (503, ms, False, 1_000)]] + [[(503, ms, False, 1_000)]] * 6)
+        self.assertIsNone(p.measure(1))
+        self.assertGreaterEqual(p.stats["errors"], 1)
+
+    def test_refusals(self):
+        from crypto_stat_arb.time_integrity import PersistentServerTimeProbe
+
+        for args, kwargs in ((("BINANCE",), {}), (("OKX", "evil.example"), {}), (("OKX",), {"timeout_s": 0})):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                PersistentServerTimeProbe(*args, **kwargs)
+        p, _, _ = self.probe([[]])
+        with self.assertRaises(ValueError):
+            p.measure(0)
+
+    def test_venue_clock_is_report_only(self):
+        from crypto_stat_arb.time_integrity import ClockMeasurement
+
+        monitor = TimeIntegrityMonitor(TimePolicy(), ("OKX",))
+        before = monitor.observe(event("OKX", 2_000, 1_000), now_ns=2_000)
+        self.assertNotIn("venue_clock_offsets", monitor.report())
+        monitor.record_venue_clock("OKX", ClockMeasurement(offset_ns=-2_500_000, uncertainty_ns=9_000_000, measured_ts_ns=5, source="server_time:OKX", samples=5))
+        monitor.record_venue_clock("OKX", None)
+        after = monitor.observe(event("OKX", 3_000, 2_000, 2), now_ns=3_000)
+        self.assertEqual(before.flags, after.flags)
+        self.assertFalse(monitor.host_clock_external)
+        self.assertIsNone(monitor.clock_offset_estimate_ns)
+        block = monitor.report()["venue_clock_offsets"]
+        self.assertTrue(block["report_only"])
+        self.assertEqual(block["venues"]["OKX"]["measurements"], 1)
+        self.assertEqual(block["venues"]["OKX"]["failed"], 1)
+        self.assertEqual(block["venues"]["OKX"]["last"]["offset_ns_local_minus_server"], -2_500_000)
+
+
 if __name__ == "__main__":
     unittest.main()

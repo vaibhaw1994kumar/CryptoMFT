@@ -421,3 +421,88 @@ class OkxSettingsTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 LiveFeedSettings(**{**good, **change}).validate()
         LiveFeedSettings(venues=("OKX",), okx_ws_url="wss://wseea.okx.com/ws/v5/public", okx_contract_value="0.1").validate()
+
+    def test_clock_probe_switch_refusals(self):
+        good = dict(venues=("OKX",), okx_market="linear", okx_contract_value="0.1")
+        self.assertIsNone(LiveFeedSettings().okx_clock_probe_seconds)                 # OFF by default
+        LiveFeedSettings(**good, okx_clock_probe_seconds=60.0).validate()
+        LiveFeedSettings(**good, okx_clock_probe_seconds=60.0, okx_time_host="my.okx.com").validate()
+        for change in ({"okx_clock_probe_seconds": 5.0}, {"okx_clock_probe_seconds": 0}, {"okx_clock_probe_seconds": -1.0},
+                       {"okx_clock_probe_seconds": 60.0, "okx_time_host": "evil.example"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                LiveFeedSettings(**{**good, **change}).validate()
+        with self.assertRaises(ValueError):
+            LiveFeedSettings(venues=("BINANCE", "BYBIT"), okx_clock_probe_seconds=60.0).validate()   # needs OKX in venues
+
+
+class OkxClockProbeServiceTests(unittest.IsolatedAsyncioTestCase):
+    """25 Nov: the OKX server-time probe inside the live service, on a fake HTTPS connection (no network). REPORT-ONLY."""
+
+    config_with_okx = OkxLiveFeedTests.config_with_okx
+    book = staticmethod(OkxLiveFeedTests.book)
+
+    def make(self, directory, probe_seconds, factory):
+        return LiveOrderBookService(
+            self.config_with_okx(directory), Path(directory), "okx-clock",
+            LiveFeedSettings(venues=("OKX",), okx_market="spot", okx_contract_value="1", okx_clock_probe_seconds=probe_seconds, max_events=1,
+                             reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False, udp_enabled=False),
+            websocket_connector=FakeConnector({"OKX": [FakeWebSocket([self.book("snapshot", -1, 10, [["100.0", "1", "0", "1"]], [["101.0", "1", "0", "1"]])])]}),
+            clock_ns=StepClock(), server_time_connection_factory=factory,
+        )
+
+    async def test_probe_reports_okx_offset_and_closes_its_connection(self):
+        from tests.test_time_integrity import _FakeConnection
+
+        made = []
+
+        class Clock:
+            now = 1_700_000_000_000_000_000
+
+            def __call__(self):
+                return self.now
+
+        clock = Clock()
+        ms = clock.now // 1_000_000
+
+        def factory(host, timeout_s):
+            conn = _FakeConnection([(200, ms + i, False, 1_000_000) for i in range(10)], clock)
+            made.append(conn)
+            return conn
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.make(directory, 10.0, factory)
+            service.clock_ns = clock
+            task = asyncio.create_task(service._okx_clock_forever())
+            for _ in range(500):
+                if service.time_monitor.venue_clocks:
+                    break
+                await asyncio.sleep(0.01)
+            service.stop_event.set()
+            await asyncio.wait_for(task, timeout=10)
+            entry = service.time_monitor.venue_clocks["OKX"]
+            self.assertEqual((entry["measurements"], entry["failed"]), (1, 0))
+            self.assertEqual(entry["last"]["source"], "server_time:OKX")
+            self.assertEqual(entry["last"]["samples"], 5)
+            self.assertEqual(service.okx_clock_probe_stats["warmups_discarded"], 1)
+            self.assertEqual(len(made), 1)
+            self.assertIsNone(made[0].sock)                                         # closed after the measurement
+            self.assertFalse(service.time_monitor.host_clock_external)             # never the host clock reference
+            self.assertIn("venue_clock_offsets", service.time_monitor.report())
+
+    async def test_off_makes_no_connection_and_no_report_block(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.make(directory, None, lambda host, timeout_s: calls.append(host))
+            await asyncio.wait_for(service.run(), timeout=30)
+            self.assertEqual(calls, [])
+            self.assertEqual(service.time_monitor.venue_clocks, {})
+            self.assertNotIn("venue_clock_offsets", service.time_monitor.report())
+
+    async def test_a_failing_probe_is_counted_and_never_stops_the_feed(self):
+        def factory(host, timeout_s):
+            raise OSError("no route")
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.make(directory, 10.0, factory)
+            await asyncio.wait_for(service.run(), timeout=30)
+            self.assertEqual(service.books["OKX"].state.value, "VALID")
+            if service.time_monitor.venue_clocks:                                   # the feed may stop before the first measurement ends
+                self.assertEqual(service.time_monitor.venue_clocks["OKX"]["measurements"], 0)

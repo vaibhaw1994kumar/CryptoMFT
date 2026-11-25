@@ -1,0 +1,9 @@
+purpose (run rule 24 Nov): ONE gate set for the OKX server-time probe (coordinator item 2, relayed owner "keep moving to the next steps", 25 Nov).
+- time_integrity.py: parse_server_time_ns OKX branch; PersistentServerTimeProbe (one kept HTTPS connection, first call after every connect discarded, re-warm after a closing response or an error);
+  TimeIntegrityMonitor.record_venue_clock (REPORT-ONLY; report key only once called).
+- live_feed.py: LiveFeedSettings.okx_clock_probe_seconds (None = OFF), okx_time_host (allow-list), refusals; _okx_clock_forever task only when the switch is on; constructor kwarg server_time_connection_factory.
+- Tests: test_time_integrity.py OkxServerTimeProbeTests (6), test_live_feed.py OkxSettingsTests.test_clock_probe_switch_refusals (1) + OkxClockProbeServiceTests (3). Fakes only, no network.
+time_integrity.py is on the replay path (TimeIntegrityMonitor) -> G3 (v1_9 identity) and the v1_18 3-hour switch-off identity. G1 once; G0. Side by side.
+Skipped: full day (rule 5: no change to closes, funding or end of day), G5, economics on/off (rule 6), any live connection (VM runs need the owner's yes each time).
+
+RESULT (25 Nov): G1 baseline 93 -> 93 UNCHANGED (4,268 passed, +10 new tests); G3 14/14 equal; v1_18 3-hour switch-off identity 26/26 equal; G0 PASS 31/31. Committed on the owner's typed "commit both if gates pass" (25 Nov).

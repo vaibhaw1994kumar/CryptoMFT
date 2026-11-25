@@ -45,7 +45,7 @@ Smaller facts from the docs:
 **OKX has no server-time probe** (`time_integrity.SERVER_TIME_URLS` holds Binance and Bybit only), so an OKX exchange-to-receive delay is **not clock-corrected**.
 
 ## Owner decisions
-1. Reset policy: resync (built) or continue (the docs).
+1. Reset policy: resync (built) or continue (the docs). **DECIDED 25 Nov: KEEP the resync.** Source: the owner's "it has my yes, close these open cases" in the coordinator's chat (relayed); the coordinator picked the recommended option. `orderbook.py` is unchanged. No reset was seen in the 70 minutes of live data (`k1_okx_live_check/RESULTS_25NOV.md`).
 2. How `ctVal` enters a live run. Today the caller passes `okx_contract_value` from an instruments row. Nothing fetches it at start-up, so nothing is typed in by the code, but nothing checks it either.
 3. Which book channel: `books` (400 levels every 100 ms, public) is built. `books5` is read by the adapter but not wired.
 4. A server-time probe for OKX, if OKX delays are to feed the feed-health rule.
