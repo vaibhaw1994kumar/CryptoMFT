@@ -123,3 +123,74 @@ class OrderBookTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def okx(sequence: int, previous: int, event_type: str = "BOOK_DELTA", bids=(("100.0", "2"),), asks=(("101.0", "2"),)) -> MarketEvent:
+    """K1: an OKX `books` event as the adapter builds it (native carries prevSeqId; the adapter's event id includes the receive time, so a keepalive repeating a seqId is a new event)."""
+    return MarketEvent.from_dict({
+        "event_id": f"okx-{sequence}-{previous}-{event_type}",
+        "event_type": event_type,
+        "venue": "OKX",
+        "instrument_id": "SOL-USDT-PERP",
+        "exchange_ts_ns": 1_000 + sequence,
+        "receive_ts_ns": 1_000 + sequence,
+        "sequence": sequence,
+        "bids": [list(x) for x in bids],
+        "asks": [list(x) for x in asks],
+        "native": {"prevSeqId": previous, "seqId": sequence},
+    })
+
+
+class OkxSequenceRuleTests(unittest.TestCase):
+    """K1: OKX continuity from its v5 docs (prevSeqId == the last seqId; keepalive; reset), on a core OrderBook."""
+
+    def valid_book(self) -> OrderBook:
+        book = OrderBook("OKX", "SOL-USDT-PERP")
+        self.assertEqual(book.apply(okx(10, -1, "BOOK_SNAPSHOT")), BookState.VALID)
+        return book
+
+    def test_update_follows_when_prev_equals_last_seq_even_with_a_jump(self):
+        book = self.valid_book()
+        self.assertEqual(book.apply(okx(15, 10, bids=(("100.0", "3"),), asks=())), BookState.VALID)
+        self.assertEqual(book.sequence, 15)
+        self.assertEqual(book.bids[book.best_bid], 3)
+
+    def test_keepalive_changes_nothing(self):
+        book = self.valid_book()
+        book.apply(okx(15, 10))
+        applied, duplicates, gaps = book.stats.deltas_applied, book.stats.duplicates, book.stats.gaps
+        self.assertEqual(book.apply(okx(15, 15, bids=(), asks=())), BookState.VALID)
+        self.assertEqual((book.sequence, book.stats.deltas_applied, book.stats.duplicates, book.stats.gaps), (15, applied, duplicates, gaps))
+
+    def test_gap_marks_the_book_for_resync(self):
+        book = self.valid_book()
+        self.assertEqual(book.apply(okx(20, 14)), BookState.GAP_DETECTED)
+        self.assertTrue(book.invalid_reason.startswith("sequence_gap:10->prev14"))
+        self.assertEqual(book.apply(okx(25, 20)), BookState.GAP_DETECTED)   # stays invalid until a new snapshot
+        self.assertEqual(book.apply(okx(30, -1, "BOOK_SNAPSHOT")), BookState.VALID)
+
+    def test_reset_is_not_dropped_as_out_of_order(self):
+        """The generic rule would ignore seqId 3 < 15 and keep the book VALID (silently frozen). OKX's documented reset resyncs here."""
+        book = self.valid_book()
+        book.apply(okx(15, 10))
+        self.assertEqual(book.apply(okx(3, 15)), BookState.GAP_DETECTED)
+        self.assertTrue(book.invalid_reason.startswith("sequence_reset:15->3"))
+
+    def test_same_sequence_with_levels_is_not_a_keepalive(self):
+        book = self.valid_book()
+        self.assertEqual(book.apply(okx(10, 10)), BookState.GAP_DETECTED)
+
+    def test_update_before_snapshot_is_buffered_then_chained(self):
+        book = OrderBook("OKX", "SOL-USDT-PERP")
+        self.assertEqual(book.apply(okx(15, 10, bids=(("100.0", "4"),), asks=())), BookState.SYNCING)
+        self.assertEqual(book.apply(okx(10, -1, "BOOK_SNAPSHOT")), BookState.VALID)
+        self.assertEqual((book.sequence, book.bids[book.best_bid]), (15, 4))
+
+    def test_other_venues_ignore_prevseqid(self):
+        """The OKX rule is keyed on venue OKX: a Binance event is judged by the old rules whatever its native holds."""
+        book = OrderBook("BINANCE", "BTC-USDT-SPOT")
+        book.apply(event(10, "BOOK_SNAPSHOT"))
+        odd = MarketEvent.from_dict({**{"event_type": "BOOK_DELTA", "venue": "BINANCE", "instrument_id": "BTC-USDT-SPOT", "exchange_ts_ns": 11,
+                                         "receive_ts_ns": 11, "sequence": 11, "bids": [["100.0", "2"]], "asks": [["101.0", "2"]]},
+                                      "native": {"prevSeqId": 99}})
+        self.assertEqual(book.apply(odd), BookState.VALID)

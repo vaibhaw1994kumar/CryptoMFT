@@ -146,3 +146,25 @@ def test_perp_envelope_filters_read_the_venue_maxima_and_the_bybit_tiers(tmp_pat
     assert [t["id"] for t in sol["bybit_risk_tiers"]] == [281, 282] and sol["bybit_risk_tiers"][0]["mm_deduction"] == "0"
     assert out["MNTUSDT"]["BINANCE"] is None and out["MNTUSDT"]["BYBIT"]["step"] == "0.1"
     assert out["XYZUSDT"] == {"BINANCE": None, "BYBIT": None, "bybit_risk_tiers": None}
+
+
+class OkxInstrumentRowTests(unittest.TestCase):
+    """K1: an OKX instruments item (field names from OKX's v5 docs, read 25 Nov). The VALUES below are TEST VALUES, not OKX facts: the real row comes from the public endpoint."""
+
+    ITEM = {"instType": "SWAP", "instId": "SOL-USDT-SWAP", "uly": "SOL-USDT", "instFamily": "SOL-USDT", "settleCcy": "USDT", "ctVal": "0.1",
+            "ctValCcy": "SOL", "ctType": "linear", "tickSz": "0.01", "lotSz": "0.01", "minSz": "0.01", "maxLmtSz": "100000", "state": "live",
+            "lever": "50", "listTime": "1600000000000", "expTime": ""}
+
+    def test_row_is_in_contracts_and_base_units_come_from_the_one_conversion(self):
+        from crypto_stat_arb.contract_master import normalize_okx, okx_base_units
+        (row,) = normalize_okx([self.ITEM], "swap", "https://www.okx.com/api/v5/public/instruments", "2026-11-25T00:00:00+00:00")
+        self.assertEqual((row["instrument_id"], row["quantity_unit"], row["contract_multiplier"], row["base_asset"], row["quote_asset"]),
+                         ("OKX:swap:SOL-USDT-SWAP", "CONTRACTS", "0.1", "SOL", "USDT"))
+        self.assertEqual((row["is_trading"], row["fee_scope"], row["maker_fee_rate"]), ("true", "ACCOUNT_SPECIFIC_AUTH_REQUIRED", ""))
+        self.assertEqual(okx_base_units(row), {"tick_size": "0.01", "quantity_step": "0.001", "min_quantity": "0.001", "contract_value": "0.1"})
+
+    def test_inverse_is_refused(self):
+        from crypto_stat_arb.contract_master import normalize_okx, okx_base_units
+        (row,) = normalize_okx([{**self.ITEM, "ctType": "inverse", "instId": "SOL-USD-SWAP", "uly": "SOL-USD", "ctValCcy": "USD"}], "swap", "x", "t")
+        with self.assertRaises(ValueError):
+            okx_base_units(row)

@@ -1,0 +1,331 @@
+{
+ "label": "MEASURED:hostmeasure",
+ "host": "ip-172-31-5-209.ap-northeast-1.compute.internal",
+ "started_wall_ns": 1795367745095288069,
+ "ended_wall_ns": 1795454146994096161,
+ "hours": 24.0,
+ "clock": {
+  "records": 1440,
+  "chronyc_failed": 0,
+  "unsynchronised": 0,
+  "synchronised_share": 1.0,
+  "offset_ms": {
+   "p50": -0.0,
+   "p90": 0.003,
+   "p99": 0.009,
+   "n": 1440,
+   "min": -0.029,
+   "max": 0.025
+  },
+  "abs_offset_ms": {
+   "p50": 0.001,
+   "p90": 0.004,
+   "p99": 0.013,
+   "n": 1440,
+   "min": 0.0,
+   "max": 0.029
+  },
+  "uncertainty_ms": {
+   "p50": 0.535,
+   "p90": 0.599,
+   "p99": 0.628,
+   "n": 1440,
+   "min": 0.363,
+   "max": 0.66
+  },
+  "last_update_age_s": {
+   "p50": 9.764,
+   "p90": 16.706,
+   "p99": 32.311,
+   "n": 1440,
+   "min": 0.283,
+   "max": 63.418
+  },
+  "strata": [
+   4
+  ],
+  "references": [
+   "169.254.169.123"
+  ],
+  "uncertainty_rule": "|system offset| + root dispersion + root delay / 2 (owner 20 Nov)"
+ },
+ "rest": {
+  "binance_futures": {
+   "round_trip_ms": {
+    "p50": 4.148,
+    "p90": 5.415,
+    "p99": 12.914,
+    "n": 8629,
+    "min": 3.316,
+    "max": 1327.673
+   },
+   "venue_clock_minus_host_ms": {
+    "p50": 0.051,
+    "p90": 0.586,
+    "p99": 3.431,
+    "n": 8629,
+    "min": -8.796,
+    "max": 625.743
+   },
+   "venue_clock_minus_ntp_ms": {
+    "p50": 0.051,
+    "p90": 0.587,
+    "p99": 3.428,
+    "n": 8629,
+    "min": -8.798,
+    "max": 625.741
+   },
+   "errors": 0,
+   "note": "venue clock figures carry +/- half the round trip"
+  },
+  "bybit_linear": {
+   "round_trip_ms": {
+    "p50": 7.667,
+    "p90": 9.887,
+    "p99": 15.442,
+    "n": 8629,
+    "min": 4.198,
+    "max": 237.196
+   },
+   "venue_clock_minus_host_ms": {
+    "p50": 0.923,
+    "p90": 1.531,
+    "p99": 3.773,
+    "n": 8629,
+    "min": -9.604,
+    "max": 115.892
+   },
+   "venue_clock_minus_ntp_ms": {
+    "p50": 0.924,
+    "p90": 1.531,
+    "p99": 3.775,
+    "n": 8629,
+    "min": -9.601,
+    "max": 115.894
+   },
+   "errors": 0,
+   "note": "venue clock figures carry +/- half the round trip"
+  }
+ },
+ "websocket_latency": {
+  "bybit:event": {
+   "receive_minus_event_ms": {
+    "p50": 8.063,
+    "p90": 16.605,
+    "p99": 23.508,
+    "n": 18042983,
+    "min": 5.054,
+    "max": 264.275
+   },
+   "corrected_by_chrony_ms": {
+    "p50": 8.063,
+    "p90": 16.605,
+    "p99": 23.508,
+    "n": 18042983,
+    "min": 5.056,
+    "max": 264.275
+   },
+   "records_without_a_chrony_offset": 0
+  },
+  "bybit:trade": {
+   "receive_minus_event_ms": {
+    "p50": 6.396,
+    "p90": 10.861,
+    "p99": 26.186,
+    "n": 633076,
+    "min": 4.92,
+    "max": 138.99
+   },
+   "corrected_by_chrony_ms": {
+    "p50": 6.396,
+    "p90": 10.863,
+    "p99": 26.185,
+    "n": 633076,
+    "min": 4.915,
+    "max": 138.988
+   },
+   "records_without_a_chrony_offset": 0
+  },
+  "bybit:bbo": {
+   "receive_minus_event_ms": {
+    "p50": 7.021,
+    "p90": 10.994,
+    "p99": 15.426,
+    "n": 1500418,
+    "min": 4.924,
+    "max": 239.45
+   },
+   "corrected_by_chrony_ms": {
+    "p50": 7.021,
+    "p90": 10.994,
+    "p99": 15.426,
+    "n": 1500418,
+    "min": 4.924,
+    "max": 239.45
+   },
+   "records_without_a_chrony_offset": 0
+  },
+  "binance:event": {
+   "receive_minus_event_ms": {
+    "p50": 7.219,
+    "p90": 175.037,
+    "p99": 84954.361,
+    "n": 24924008,
+    "min": 2.561,
+    "max": 95055.417
+   },
+   "corrected_by_chrony_ms": {
+    "p50": 7.219,
+    "p90": 175.034,
+    "p99": 84954.358,
+    "n": 24924008,
+    "min": 2.563,
+    "max": 95055.417
+   },
+   "records_without_a_chrony_offset": 0
+  },
+  "binance:trade": {
+   "receive_minus_event_ms": {
+    "p50": 133.234,
+    "p90": 152.756,
+    "p99": 153.672,
+    "n": 281326,
+    "min": 1.981,
+    "max": 308.51
+   },
+   "corrected_by_chrony_ms": {
+    "p50": 133.234,
+    "p90": 152.755,
+    "p99": 153.673,
+    "n": 281326,
+    "min": 1.979,
+    "max": 308.511
+   },
+   "records_without_a_chrony_offset": 0
+  },
+  "binance:bbo": {
+   "receive_minus_event_ms": {
+    "p50": 7.569,
+    "p90": 2169.69,
+    "p99": 89735.813,
+    "n": 13635426,
+    "min": 1.686,
+    "max": 95061.214
+   },
+   "corrected_by_chrony_ms": {
+    "p50": 7.569,
+    "p90": 2169.69,
+    "p99": 89735.815,
+    "n": 13635426,
+    "min": 1.688,
+    "max": 95061.214
+   },
+   "records_without_a_chrony_offset": 0
+  }
+ },
+ "book_publication_interval": {
+  "bybit:event": {
+   "publication_interval_ms": {
+    "p50": 21.0,
+    "p90": 58.0,
+    "p99": 160.0,
+    "n": 2815992,
+    "min": 1.0,
+    "max": 1732.0
+   },
+   "rule": "gaps between consecutive distinct venue event times (one pair's stream)"
+  },
+  "bybit:bbo": {
+   "publication_interval_ms": {
+    "p50": 19.0,
+    "p90": 140.0,
+    "p99": 551.0,
+    "n": 1500351,
+    "min": 1.0,
+    "max": 4202.0
+   },
+   "rule": "gaps between consecutive distinct venue event times (one pair's stream)"
+  },
+  "binance:event": {
+   "publication_interval_ms": {
+    "p50": 104.0,
+    "p90": 120.0,
+    "p99": 129.0,
+    "n": 814432,
+    "min": 22.0,
+    "max": 364.0
+   },
+   "rule": "gaps between consecutive distinct venue event times (one pair's stream)"
+  },
+  "binance:bbo": {
+   "publication_interval_ms": {
+    "p50": 2.0,
+    "p90": 38.0,
+    "p99": 162.0,
+    "n": 6350733,
+    "min": 1.0,
+    "max": 1157.0
+   },
+   "rule": "gaps between consecutive distinct venue event times (one pair's stream)"
+  }
+ },
+ "lead_lag": {
+  "SOLUSDT": {
+   "A": "bybit",
+   "B": "binance",
+   "on_local_receive_time": {
+    "moves_a": 63180,
+    "moves_b": 95092,
+    "matched": 51498,
+    "a_first": 28001,
+    "b_first": 23497,
+    "same_time": 0,
+    "a_first_share": 0.5437,
+    "lag_b_minus_a_ms": {
+     "p50": 3.44,
+     "p90": 251.409,
+     "p99": 469.641,
+     "n": 51498,
+     "min": -499.305,
+     "max": 499.99
+    },
+    "abs_lag_ms": {
+     "p50": 34.185,
+     "p90": 303.015,
+     "p99": 477.082,
+     "n": 51498,
+     "min": 0.073,
+     "max": 499.99
+    }
+   },
+   "on_venue_event_time": {
+    "moves_a": 63180,
+    "moves_b": 95092,
+    "matched": 53709,
+    "a_first": 20878,
+    "b_first": 30953,
+    "same_time": 1878,
+    "a_first_share": 0.3887,
+    "lag_b_minus_a_ms": {
+     "p50": -3.0,
+     "p90": 109.0,
+     "p99": 425.0,
+     "n": 53709,
+     "min": -500.0,
+     "max": 500.0
+    },
+    "abs_lag_ms": {
+     "p50": 11.0,
+     "p90": 190.0,
+     "p99": 451.0,
+     "n": 53709,
+     "min": 0.0,
+     "max": 500.0
+    }
+   },
+   "min_move_bps": 0.5,
+   "window_ms": 500.0
+  }
+ },
+ "replaces": "the singapore latency preset and the pre-12 Nov measurements (labelled ASSUMED, pre-migration, until this run exists)"
+}

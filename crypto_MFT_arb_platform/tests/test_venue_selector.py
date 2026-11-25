@@ -111,3 +111,61 @@ class SplitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class D4SplitHedgeCorrelatedFailures(unittest.TestCase):
+    """Phase 3 D4 (owner 25 Nov "GO"): a split hedge across venues with correlated failures and ONE parent residual. Fake venues, three of them (Bybit rests; Binance and OKX hedge). Pure functions:
+    not wired into the OMS hedge chain (routing.mode split stays refused)."""
+
+    def venues(self, bin_depth=0.6, okx_depth=1.0, bin_avail=True):
+        from crypto_stat_arb.ems.venue_selector import TakerVenue
+        # a SELL hedge takes bids: each venue's levels from the touch outward, falling
+        return [TakerVenue("BYBIT", True, 5.5, ((100.0, 5.0),)), TakerVenue("BINANCE", bin_avail, 4.5, ((100.0, bin_depth), (99.8, 5.0))),
+                TakerVenue("OKX", True, 5.0, ((99.98, okx_depth), (99.7, 5.0)))]
+
+    def test_the_hedge_is_split_across_the_hedge_venues_never_on_the_resting_venue(self):
+        from crypto_stat_arb.ems.venue_selector import split_hedge
+        out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 1.2, self.venues())
+        self.assertEqual(out["excluded"], ["BYBIT"])
+        self.assertNotIn("BYBIT", out["pieces"])
+        self.assertEqual(out["reason"], "SPLIT")
+        self.assertAlmostEqual(sum(out["pieces"].values()), 1.2)
+        self.assertEqual(set(out["pieces"]), {"BINANCE", "OKX"})
+
+    def test_a_different_contract_on_the_resting_venue_may_hedge(self):
+        from crypto_stat_arb.ems.venue_selector import split_hedge
+        out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 0.5, self.venues(), instruments={"BYBIT": "SOL-USDC-PERP"})
+        self.assertEqual(out["excluded"], [])
+
+    def test_one_parent_residual_across_venues_and_a_retry_only_where_nothing_failed(self):
+        from crypto_stat_arb.ems.venue_selector import settle_split_hedge
+        r = settle_split_hedge(1.2, {"BINANCE": {"sent": 0.6, "filled": 0.6, "failure": ""}, "OKX": {"sent": 0.6, "filled": 0.2, "failure": "ioc_unfilled"}}, hedge_venues=["BINANCE", "OKX"])
+        self.assertAlmostEqual(r["residual"], 0.4)                                # one number for the parent: 1.2 less 0.6 and 0.2
+        self.assertEqual((r["action"], r["retry_venues"], r["correlated"]), ("RETRY", ["BINANCE"], False))
+
+    def test_a_failure_takes_its_correlation_group_out_and_the_residual_goes_to_the_unwind(self):
+        from crypto_stat_arb.ems.venue_selector import settle_split_hedge
+        r = settle_split_hedge(1.2, {"BINANCE": {"sent": 0.6, "filled": 0.0, "failure": "venue_down"}, "OKX": {"sent": 0.6, "filled": 0.5, "failure": ""}},
+                               correlation_groups={"BINANCE": "region-a", "OKX": "region-a"}, hedge_venues=["BINANCE", "OKX"])
+        self.assertAlmostEqual(r["residual"], 0.7)
+        self.assertEqual((r["action"], r["correlated"]), ("UNWIND", True))
+        self.assertEqual(r["excluded"]["OKX"], "CORRELATED:region-a")
+
+    def test_the_same_non_retryable_cause_on_two_venues_is_correlated_even_without_groups(self):
+        from crypto_stat_arb.ems.venue_selector import settle_split_hedge
+        r = settle_split_hedge(1.0, {"BINANCE": {"sent": 0.5, "filled": 0.0, "failure": "margin_insufficient"}, "OKX": {"sent": 0.5, "filled": 0.0, "failure": "margin_insufficient"}},
+                               hedge_venues=["BINANCE", "OKX", "DERIBIT"])
+        self.assertEqual((r["action"], r["correlated"]), ("UNWIND", True))
+        self.assertTrue(r["excluded"]["DERIBIT"].startswith("CORRELATED_SAME_CAUSE"))
+
+    def test_fully_hedged_and_an_over_hedge_is_reported_not_hidden(self):
+        from crypto_stat_arb.ems.venue_selector import settle_split_hedge
+        r = settle_split_hedge(1.0, {"BINANCE": {"sent": 0.6, "filled": 0.6, "failure": ""}, "OKX": {"sent": 0.5, "filled": 0.5, "failure": ""}})
+        self.assertEqual((r["action"], r["residual"]), ("HEDGED", 0.0))
+        self.assertAlmostEqual(r["over_hedged"], 0.1)
+
+    def test_no_hedge_venue_left_is_unplaced(self):
+        from crypto_stat_arb.ems.venue_selector import split_hedge
+        from crypto_stat_arb.ems.venue_selector import TakerVenue
+        out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 1.0, [TakerVenue("BYBIT", True, 5.5, ((100.0, 5.0),))])
+        self.assertEqual((out["pieces"], out["unplaced"], out["reason"]), ({}, 1.0, "NO_HEDGE_VENUE"))

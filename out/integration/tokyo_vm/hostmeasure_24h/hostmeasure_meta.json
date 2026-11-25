@@ -1,0 +1,23 @@
+{
+ "label": "MEASURED:hostmeasure",
+ "tool": "ollog hostmeasure",
+ "network": "mainnet PUBLIC market data (no keys, no orders)",
+ "host": "ip-172-31-5-209.ap-northeast-1.compute.internal",
+ "platform": "Linux-6.1.190-237.442.amzn2023.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "markets": [
+  "bybit_linear",
+  "binance_futures"
+ ],
+ "symbols": "SOLUSDT",
+ "hours": 24.0,
+ "chrony_every_s": 60.0,
+ "rest_every_s": 10.0,
+ "started_wall_ns": 1795367745095288069,
+ "started_mono_ns": 4439797594388,
+ "ended_wall_ns": 1795454146994096161,
+ "ended_mono_ns": 90841696402688,
+ "capture_rc": 0,
+ "clock_records": 1440,
+ "rest_records": 17258
+}

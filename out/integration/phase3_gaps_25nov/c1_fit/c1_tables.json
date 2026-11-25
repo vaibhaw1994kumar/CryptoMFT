@@ -1,0 +1,236 @@
+{
+ "25.0ms_q0.95": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "25.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.95,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 0.0,
+    "samples": 701568
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 0.0,
+    "samples": 701257
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 0.0,
+    "samples": 700666
+   }
+  ]
+ },
+ "25.0ms_q0.99": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "25.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.99,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 1.4053,
+    "samples": 701568
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 1.4053,
+    "samples": 701257
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 1.4051,
+    "samples": 700666
+   }
+  ]
+ },
+ "25.0ms_q0.999": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "25.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.999,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 2.7929,
+    "samples": 701568
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 2.7925,
+    "samples": 701257
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 2.7929,
+    "samples": 700666
+   }
+  ]
+ },
+ "50.0ms_q0.95": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "50.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.95,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 1.305,
+    "samples": 701492
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 1.3048,
+    "samples": 701185
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 1.3048,
+    "samples": 700738
+   }
+  ]
+ },
+ "50.0ms_q0.99": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "50.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.99,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 1.4227,
+    "samples": 701492
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 1.4227,
+    "samples": 701185
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 1.4227,
+    "samples": 700738
+   }
+  ]
+ },
+ "50.0ms_q0.999": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "50.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.999,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 3.884,
+    "samples": 701492
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 3.884,
+    "samples": 701185
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 3.884,
+    "samples": 700738
+   }
+  ]
+ },
+ "100.0ms_q0.95": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "100.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.95,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 1.3439,
+    "samples": 701388
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 1.3439,
+    "samples": 701129
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 1.3439,
+    "samples": 700658
+   }
+  ]
+ },
+ "100.0ms_q0.99": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "100.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.99,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 2.6086,
+    "samples": 701388
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 2.6086,
+    "samples": 701129
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 2.6086,
+    "samples": 700658
+   }
+  ]
+ },
+ "100.0ms_q0.999": {
+  "status": "FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS",
+  "source": "production host (Tokyo VM, owner-named 25 Nov); mainnet PUBLIC Binance USD-M bbo 22-23 Nov 2026 (24 h); touch only, depth walk not included",
+  "delay_basis": "100.0 ms: clean feed p50 5.9 ms (production host) + fill-to-hedge-send 4.4 ms (TESTNET, Tokyo VM) + Binance REST round trip p99 12.9 ms (production host, hostmeasure 24 h); not mainnet send-to-fill",
+  "quantile": 0.999,
+  "rows": [
+   {
+    "regime": "all",
+    "size_max_base": "0.1",
+    "cap_bps": 4.2656,
+    "samples": 701388
+   },
+   {
+    "regime": "all",
+    "size_max_base": "1.0",
+    "cap_bps": 4.2656,
+    "samples": 701129
+   },
+   {
+    "regime": "all",
+    "size_max_base": "5.0",
+    "cap_bps": 4.2644,
+    "samples": 700658
+   }
+  ]
+ }
+}

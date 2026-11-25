@@ -1162,3 +1162,23 @@ class D3DynamicRoleWired(unittest.TestCase):
         from dataclasses import replace as dreplace
         bad = dreplace(plan.children[0], order_id="h-same", order_role="HEDGE", post_only=False, time_in_force="IOC")       # a hedge built on the resting venue itself
         self.assertTrue(s.intent_observer.route_venue(plan, bad, False, 3.0).startswith("REFUSED:HEDGE_SAME_CONTRACT_SAME_VENUE"))
+
+
+class C1FitProcedure(unittest.TestCase):
+    """Phase 3 C1 (owner 25 Nov): the fitting procedure. Nearest-rank quantile per size, nothing invented, and a table not fitted from production send-to-fill timings is refused by the loader."""
+
+    def test_nearest_rank_quantile_per_size_and_the_loader_refuses_a_non_fitted_status(self):
+        from crypto_stat_arb.ems.layer import dynamic_cap_table_from_doc, fit_dynamic_cap_table
+        doc = fit_dynamic_cap_table({"1": [0.0, 0.0, 1.4, 2.8], "5": [0.0, 1.4, 1.4, 4.2]}, 0.75, status="FITTED_FROM_PRODUCTION_HOST_MARKET_DATA_AND_TESTNET_TIMINGS", source="s", delay_basis="d")
+        self.assertEqual([(r["size_max_base"], r["cap_bps"], r["samples"]) for r in doc["rows"]], [("1", 1.4, 4), ("5", 1.4, 4)])
+        with self.assertRaisesRegex(ValueError, "status must be 'FITTED'"):
+            dynamic_cap_table_from_doc(doc, "h")
+        fitted = dynamic_cap_table_from_doc({**doc, "status": "FITTED"}, "h")              # the same rows under FITTED load (the mechanism); only production send-to-fill may be labelled so
+        self.assertEqual(fitted.row_for(__import__("decimal").Decimal("0.5"))[2], 1.4)
+
+    def test_no_samples_is_refused_never_filled_in(self):
+        from crypto_stat_arb.ems.layer import fit_dynamic_cap_table
+        with self.assertRaisesRegex(ValueError, "no value is invented"):
+            fit_dynamic_cap_table({"1": []}, 0.99, status="x", source="s", delay_basis="d")
+        with self.assertRaises(ValueError):
+            fit_dynamic_cap_table({"1": [1.0]}, 1.0, status="x", source="s", delay_basis="d")

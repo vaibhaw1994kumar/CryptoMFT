@@ -1,0 +1,393 @@
+{
+ "binance:bbo": {
+  "messages": 13635426,
+  "delay_over_1s_msgs": 1527073,
+  "delay_over_1s_share": 0.111993,
+  "peak_delay_s": 95.1,
+  "windows_over_1s": 62,
+  "window_total_s": 1842.9,
+  "longest_windows": [
+   {
+    "start_utc": "11-23 13:55:46",
+    "length_s": 1435.6,
+    "msgs": 1172774,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 95.1
+   },
+   {
+    "start_utc": "11-23 14:30:03",
+    "length_s": 206.9,
+    "msgs": 200674,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 13.0
+   },
+   {
+    "start_utc": "11-23 14:52:03",
+    "length_s": 44.2,
+    "msgs": 32781,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 3.3
+   },
+   {
+    "start_utc": "11-23 14:55:04",
+    "length_s": 35.1,
+    "msgs": 23384,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 2.3
+   },
+   {
+    "start_utc": "11-23 15:00:04",
+    "length_s": 31.4,
+    "msgs": 21097,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 2.1
+   },
+   {
+    "start_utc": "11-23 14:35:06",
+    "length_s": 28.1,
+    "msgs": 27263,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 2.0
+   },
+   {
+    "start_utc": "11-23 15:01:04",
+    "length_s": 21.4,
+    "msgs": 12839,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 1.5
+   },
+   {
+    "start_utc": "11-23 14:34:12",
+    "length_s": 13.9,
+    "msgs": 14782,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 1.4
+   }
+  ],
+  "windows_by_hour_utc": {
+   "3": 11,
+   "13": 1,
+   "14": 47,
+   "15": 3
+  },
+  "receive_gaps_over_2s": 0,
+  "longest_gaps": [],
+  "update_id_repeats": 0,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ },
+ "binance:book_events": {
+  "messages": 24924008,
+  "delay_over_1s_msgs": 1926778,
+  "delay_over_1s_share": 0.077306,
+  "peak_delay_s": 95.1,
+  "windows_over_1s": 23,
+  "window_total_s": 1840.9,
+  "longest_windows": [
+   {
+    "start_utc": "11-23 13:55:46",
+    "length_s": 1435.5,
+    "msgs": 1517947,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 95.1
+   },
+   {
+    "start_utc": "11-23 14:30:03",
+    "length_s": 206.8,
+    "msgs": 224316,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 13.0
+   },
+   {
+    "start_utc": "11-23 14:52:03",
+    "length_s": 44.2,
+    "msgs": 41137,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 3.3
+   },
+   {
+    "start_utc": "11-23 14:55:04",
+    "length_s": 34.9,
+    "msgs": 32629,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 2.3
+   },
+   {
+    "start_utc": "11-23 15:00:04",
+    "length_s": 31.3,
+    "msgs": 26815,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 2.1
+   },
+   {
+    "start_utc": "11-23 14:35:06",
+    "length_s": 28.0,
+    "msgs": 31989,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 2.0
+   },
+   {
+    "start_utc": "11-23 15:01:04",
+    "length_s": 21.3,
+    "msgs": 15154,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 1.5
+   },
+   {
+    "start_utc": "11-23 14:34:12",
+    "length_s": 14.1,
+    "msgs": 13750,
+    "first_delay_s": 1.0,
+    "peak_delay_s": 1.4
+   }
+  ],
+  "windows_by_hour_utc": {
+   "3": 3,
+   "13": 1,
+   "14": 16,
+   "15": 3
+  },
+  "receive_gaps_over_2s": 0,
+  "longest_gaps": [],
+  "update_id_repeats": 0,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ },
+ "binance:book_snapshots": {
+  "messages": 0,
+  "delay_over_1s_msgs": 0,
+  "delay_over_1s_share": null,
+  "peak_delay_s": 0.0,
+  "windows_over_1s": 0,
+  "window_total_s": 0,
+  "longest_windows": [],
+  "windows_by_hour_utc": {},
+  "receive_gaps_over_2s": 0,
+  "longest_gaps": [],
+  "update_id_repeats": 0,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ },
+ "binance:trades": {
+  "messages": 281326,
+  "delay_over_1s_msgs": 0,
+  "delay_over_1s_share": 0.0,
+  "peak_delay_s": 0.0,
+  "windows_over_1s": 0,
+  "window_total_s": 0,
+  "longest_windows": [],
+  "windows_by_hour_utc": {},
+  "receive_gaps_over_2s": 4659,
+  "longest_gaps": [
+   {
+    "at_utc": "11-22 22:59:23",
+    "gap_s": 11.7,
+    "delay_after_s": 0.1,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 22:08:14",
+    "gap_s": 11.3,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 17:54:48",
+    "gap_s": 11.1,
+    "delay_after_s": 0.2,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 17:29:43",
+    "gap_s": 10.9,
+    "delay_after_s": 0.2,
+    "msgs_in_first_1s_after": null
+   },
+   {
+    "at_utc": "11-22 21:14:35",
+    "gap_s": 10.9,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 22:58:33",
+    "gap_s": 10.4,
+    "delay_after_s": 0.1,
+    "msgs_in_first_1s_after": 3
+   },
+   {
+    "at_utc": "11-22 22:18:25",
+    "gap_s": 10.4,
+    "delay_after_s": 0.2,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 18:46:29",
+    "gap_s": 10.0,
+    "delay_after_s": 0.2,
+    "msgs_in_first_1s_after": null
+   }
+  ],
+  "update_id_repeats": 0,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ },
+ "bybit:bbo": {
+  "messages": 1500418,
+  "delay_over_1s_msgs": 0,
+  "delay_over_1s_share": 0.0,
+  "peak_delay_s": 0.0,
+  "windows_over_1s": 0,
+  "window_total_s": 0,
+  "longest_windows": [],
+  "windows_by_hour_utc": {},
+  "receive_gaps_over_2s": 191,
+  "longest_gaps": [
+   {
+    "at_utc": "11-22 20:47:38",
+    "gap_s": 4.2,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 19:05:15",
+    "gap_s": 3.9,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 4
+   },
+   {
+    "at_utc": "11-22 19:36:43",
+    "gap_s": 3.6,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 5
+   },
+   {
+    "at_utc": "11-22 19:04:17",
+    "gap_s": 3.5,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 20:40:32",
+    "gap_s": 3.5,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 7
+   },
+   {
+    "at_utc": "11-23 10:44:27",
+    "gap_s": 3.3,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 6
+   },
+   {
+    "at_utc": "11-22 17:53:20",
+    "gap_s": 3.3,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 2
+   },
+   {
+    "at_utc": "11-22 19:04:00",
+    "gap_s": 3.3,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 11
+   }
+  ],
+  "update_id_repeats": 1,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ },
+ "bybit:book_events": {
+  "messages": 18042983,
+  "delay_over_1s_msgs": 0,
+  "delay_over_1s_share": 0.0,
+  "peak_delay_s": 0.0,
+  "windows_over_1s": 0,
+  "window_total_s": 0,
+  "longest_windows": [],
+  "windows_by_hour_utc": {},
+  "receive_gaps_over_2s": 0,
+  "longest_gaps": [],
+  "update_id_repeats": 0,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ },
+ "bybit:book_snapshots": {
+  "messages": 0,
+  "delay_over_1s_msgs": 0,
+  "delay_over_1s_share": null,
+  "peak_delay_s": 0.0,
+  "windows_over_1s": 0,
+  "window_total_s": 0,
+  "longest_windows": [],
+  "windows_by_hour_utc": {},
+  "receive_gaps_over_2s": 0,
+  "longest_gaps": [],
+  "update_id_repeats": 0,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ },
+ "bybit:trades": {
+  "messages": 633076,
+  "delay_over_1s_msgs": 0,
+  "delay_over_1s_share": 0.0,
+  "peak_delay_s": 0.0,
+  "windows_over_1s": 0,
+  "window_total_s": 0,
+  "longest_windows": [],
+  "windows_by_hour_utc": {},
+  "receive_gaps_over_2s": 11903,
+  "longest_gaps": [
+   {
+    "at_utc": "11-22 19:13:21",
+    "gap_s": 27.1,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": null
+   },
+   {
+    "at_utc": "11-22 22:52:20",
+    "gap_s": 25.7,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": 5
+   },
+   {
+    "at_utc": "11-22 19:57:50",
+    "gap_s": 25.6,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": null
+   },
+   {
+    "at_utc": "11-22 19:25:52",
+    "gap_s": 25.0,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": null
+   },
+   {
+    "at_utc": "11-23 02:26:19",
+    "gap_s": 24.2,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": null
+   },
+   {
+    "at_utc": "11-22 18:39:15",
+    "gap_s": 23.9,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": null
+   },
+   {
+    "at_utc": "11-22 20:22:00",
+    "gap_s": 22.7,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": null
+   },
+   {
+    "at_utc": "11-22 19:40:11",
+    "gap_s": 22.4,
+    "delay_after_s": 0.0,
+    "msgs_in_first_1s_after": null
+   }
+  ],
+  "update_id_repeats": 0,
+  "update_id_backwards": 0,
+  "exchange_ts_backwards": 0
+ }
+}

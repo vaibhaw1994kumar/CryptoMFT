@@ -1,0 +1,10 @@
+purpose (run rule 24 Nov): ONE gate set for the D4 + C1 + K1 batch, on top of the (gated, still uncommitted) D1-D3 batch.
+- D4: ems/venue_selector.py split_hedge, settle_split_hedge (pure; not wired; split stays refused). Tests tests/test_venue_selector.py.
+- C1: ems/layer.py fit_dynamic_cap_table (pure; not called by any run). Tests tests/test_phase3.py C1FitProcedure.
+- K1: OKX market data only: adapters.py normalize_okx_books + okx_contracts_to_base; orderbook.py OKX prevSeqId rule (venue OKX only);
+  market_data_output.py normalize_okx_trades; contract_master.py normalize_okx + okx_base_units; live_feed.py OKX connection, text ping/pong, host allow-list,
+  settings refusals. Tests in test_orderbook.py, test_adapters_pipeline.py, test_contract_master.py, test_live_feed.py.
+Trading/replay path touched: orderbook.py (replay books) and ems/layer.py -> G3 (v1_9 identity) and the v1_18 3-hour switch-off identity. G1 once; G0. Side by side.
+Skipped: full day (rule 5: no change to closes, funding or end of day), G5, economics on/off (rule 6), any live OKX connection (recorded data arrives tomorrow).
+
+RESULT (25 Nov): G1 baseline 93 -> 93 UNCHANGED (4,258 passed, +25 new tests: C1 2, D4 7, K1 16); G3 14/14 equal; v1_18 3-hour switch-off identity 26/26 equal; G0 PASS 31/31.

@@ -334,3 +334,90 @@ class LiveFeedTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OkxLiveFeedTests(unittest.IsolatedAsyncioTestCase):
+    """K1 (owner 25 Nov): OKX public books + trades through the live service, on fake websockets (no network). The instrument row and ctVal are TEST VALUES."""
+
+    def config_with_okx(self, directory: str) -> Path:
+        config = json.loads((ROOT / "config" / "research.json").read_text())
+        okx_row = dict(next(x for x in config["instruments"] if x["venue"] == "BYBIT"), venue="OKX", symbol="BTC-USDT")
+        config["instruments"].append(okx_row)
+        path = Path(directory) / "with_okx.json"
+        path.write_text(json.dumps(config))
+        return path
+
+    @staticmethod
+    def book(action, previous, sequence, bids, asks):
+        return json.dumps({"arg": {"channel": "books", "instId": "BTC-USDT"}, "action": action, "data": [
+            {"asks": asks, "bids": bids, "ts": "1000", "checksum": 0, "prevSeqId": previous, "seqId": sequence}]})
+
+    async def test_books_trades_ping_pong_and_recording(self):
+        ack = json.dumps({"event": "subscribe", "arg": {"channel": "books", "instId": "BTC-USDT"}, "connId": "c1"})
+        books = FakeWebSocket([
+            ack,
+            self.book("snapshot", -1, 10, [["100.0", "1", "0", "1"]], [["101.0", "1", "0", "1"]]),
+            "pong",
+            self.book("update", 10, 15, [["100.0", "2", "0", "2"]], []),
+            self.book("update", 15, 15, [], []),                     # the documented keepalive
+        ])
+        trades = FakeWebSocket([
+            json.dumps({"event": "subscribe", "arg": {"channel": "trades", "instId": "BTC-USDT"}, "connId": "c2"}),
+            json.dumps({"arg": {"channel": "trades", "instId": "BTC-USDT"}, "data": [
+                {"instId": "BTC-USDT", "tradeId": "7", "px": "100.5", "sz": "0.5", "side": "sell", "ts": "1000", "count": "1", "source": "0", "seqId": 16}]}),
+            "pong",
+        ])
+        connector = FakeConnector({"OKX": [books, trades]})
+        with tempfile.TemporaryDirectory() as directory:
+            service = LiveOrderBookService(
+                self.config_with_okx(directory), Path(directory), "okx-live",
+                LiveFeedSettings(venues=("OKX",), okx_market="spot", okx_contract_value="1", trade_streams_enabled=True, max_events=3,
+                                 reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False, udp_enabled=False),
+                websocket_connector=connector, clock_ns=StepClock(),
+            )
+            manifest = await asyncio.wait_for(service.run(), timeout=30)
+            book = service.books["OKX"]
+            self.assertEqual((book.state.value, book.sequence, book.bids[book.best_bid]), ("VALID", 15, 2))
+            self.assertEqual(book.stats.gaps, 0)
+            stats = service.stats["OKX"]
+            self.assertEqual(stats.subscription_acks, 2)
+            self.assertGreaterEqual(stats.control_frames, 3)        # two acks and at least one pong
+            self.assertEqual((stats.parse_errors, stats.normalization_errors), (0, 0))
+            self.assertEqual(stats.trade_ticks, 1)
+            self.assertEqual({u for _, u in connector.urls}, {"wss://ws.okx.com/ws/v5/public"})
+            self.assertEqual(json.loads(books.sent[0]), {"op": "subscribe", "args": [{"channel": "books", "instId": "BTC-USDT"}]})
+            self.assertEqual(json.loads(trades.sent[0])["args"][0]["channel"], "trades")
+            self.assertEqual(manifest["canonical_events"], 3)
+            part = Path(directory) / "okx-live" / "part-000001"
+            events = [json.loads(x) for x in (part / "canonical.jsonl").read_text().splitlines()]
+            self.assertEqual([e["sequence"] for e in events], [10, 15, 15])
+            self.assertEqual({e["venue"] for e in events}, {"OKX"})
+            self.assertTrue(verify_wire_file(part / "wire.jsonl"))
+
+    async def test_subscription_error_is_not_silence(self):
+        error = json.dumps({"event": "error", "code": "60012", "msg": "Invalid request", "connId": "c1"})
+        books = FakeWebSocket([error])
+        later = FakeWebSocket([self.book("snapshot", -1, 10, [["100.0", "1", "0", "1"]], [["101.0", "1", "0", "1"]])])
+        connector = FakeConnector({"OKX": [books, later]})
+        with tempfile.TemporaryDirectory() as directory:
+            service = LiveOrderBookService(
+                self.config_with_okx(directory), Path(directory), "okx-reject",
+                LiveFeedSettings(venues=("OKX",), okx_market="spot", okx_contract_value="1", max_events=1,
+                                 reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False, udp_enabled=False),
+                websocket_connector=connector, clock_ns=StepClock(),
+            )
+            await asyncio.wait_for(service.run(), timeout=30)
+            self.assertEqual(service.stats["OKX"].subscription_rejections, 1)
+            self.assertIn("60012", service.stats["OKX"].last_error)
+
+
+class OkxSettingsTests(unittest.TestCase):
+    def test_refusals(self):
+        good = dict(venues=("OKX",), okx_market="linear", okx_contract_value="0.1")
+        LiveFeedSettings(**good).validate()
+        for change in ({"okx_contract_value": None}, {"okx_ws_url": "wss://ws.okx.com/ws/v5/private"}, {"okx_ws_url": "wss://evil.example/ws/v5/public"},
+                       {"okx_ws_url": "ws://ws.okx.com/ws/v5/public"}, {"okx_ping_seconds": 30}, {"rest_reconcile_seconds": 5.0},
+                       {"okx_market": "spot"}, {"okx_market": "inverse"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                LiveFeedSettings(**{**good, **change}).validate()
+        LiveFeedSettings(venues=("OKX",), okx_ws_url="wss://wseea.okx.com/ws/v5/public", okx_contract_value="0.1").validate()
