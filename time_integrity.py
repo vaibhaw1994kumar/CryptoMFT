@@ -153,6 +153,7 @@ class TimeIntegrityMonitor:
         # only as a cross-check. False (every run without a reference): the monitor is fed by its own estimate, as before (labelled circular in the audit).
         self.host_clock_external = False
         self.clock_cross_check: dict[str, Any] | None = None
+        self.venue_clocks: dict[str, dict[str, Any]] = {}       # report-only per-venue server-time offsets (record_venue_clock); empty unless a probe is switched on
         self._offset_window: deque[int] = deque()
         self._offset_sorted: list[int] = []
         self.aligner = (
@@ -274,6 +275,17 @@ class TimeIntegrityMonitor:
                                   "gap_ns": None if estimate is None else measurement.offset_ns - estimate, "source": measurement.source}
         return state
 
+    def record_venue_clock(self, venue: str, measurement: "ClockMeasurement | None") -> None:
+        """REPORT-ONLY (25 Nov, OKX server-time probe): one venue's clock against the host. It never touches the host clock monitor, the offset estimate, `observe()` or any blocking flag.
+        None counts a failed probe. The report gains `venue_clock_offsets` only once this has been called, so a run without the probe reports exactly as before."""
+        entry = self.venue_clocks.setdefault(venue, {"measurements": 0, "failed": 0, "last": None})
+        if measurement is None:
+            entry["failed"] += 1
+            return
+        entry["measurements"] += 1
+        entry["last"] = {"offset_ns_local_minus_server": measurement.offset_ns, "uncertainty_ns": measurement.uncertainty_ns, "measured_ts_ns": measurement.measured_ts_ns,
+                         "source": measurement.source, "samples": measurement.samples}
+
     @staticmethod
     def _percentile(values: list[int], percentile: float) -> int | None:
         if not values:
@@ -328,6 +340,7 @@ class TimeIntegrityMonitor:
                 **({"reference_cross_check": self.clock_cross_check} if self.clock_cross_check is not None else {}),
             },
             "policy": asdict(self.policy),
+            **({"venue_clock_offsets": {"report_only": True, "venues": self.venue_clocks}} if self.venue_clocks else {}),
         }
 
     def write_report(self, path: Path) -> dict[str, Any]:
@@ -598,7 +611,110 @@ def parse_server_time_ns(venue: str, body: Any) -> int:
             raise ValueError(f"bybit server time error {doc.get('retMsg')}")
         nano = (doc.get("result") or {}).get("timeNano")
         return int(nano) if nano else int(doc["time"]) * 1_000_000
+    if venue == "OKX":                                   # OKX v5: {"code": "0", "msg": "", "data": [{"ts": "<ms>"}]}
+        if str(doc.get("code")) != "0":
+            raise ValueError(f"okx server time error {doc.get('code')} {doc.get('msg')}")
+        data = doc.get("data") or []
+        if len(data) != 1:
+            raise ValueError("okx server time: expected exactly one data item")
+        return int(data[0]["ts"]) * 1_000_000
     raise ValueError(f"no server-time endpoint known for {venue}")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+# OKX server-time probe (25 Nov, after the K1 live check). A probe that opens a NEW connection per call (urlopen, as `probe_server_clock` does through `public_http_get`) times TCP + TLS +
+# request, and the venue stamps its time near the end of that interval, so "server minus local midpoint" comes out about one network round trip high (on the Tokyo VM: +12 ms for OKX by
+# a fresh connection, +2.5 ms over a kept connection, with Binance and Bybit at -0.2 / +0.9 ms as controls). This probe keeps ONE HTTPS connection and DISCARDS the first call after every
+# connect (the warm-up carries the handshake). http.client reconnects silently on the next request when a response says the connection will close, so such a response, or any error,
+# marks the probe cold and the next call is a warm-up again. The result is a ClockMeasurement (local minus server) from `best_probe`.
+# Used only behind LiveFeedSettings.okx_clock_probe_seconds (None = off); the measurement is REPORT-ONLY (TimeIntegrityMonitor.record_venue_clock): it never feeds the host clock monitor,
+# the clock gate or any blocking rule.
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+OKX_SERVER_TIME_HOSTS = frozenset({"www.okx.com", "my.okx.com"})
+OKX_SERVER_TIME_PATH = "/api/v5/public/time"
+
+
+def _default_https_connection(host: str, timeout_s: float):
+    import http.client
+
+    from .testnet import verified_ssl_context
+
+    return http.client.HTTPSConnection(host, timeout=timeout_s, context=verified_ssl_context())
+
+
+class PersistentServerTimeProbe:
+    """One kept HTTPS connection to a venue's time endpoint (OKX only today). `connection_factory(host, timeout_s)` returns an http.client.HTTPSConnection-like object (tests pass a fake)."""
+
+    VENUES = {"OKX": (OKX_SERVER_TIME_HOSTS, OKX_SERVER_TIME_PATH)}
+
+    def __init__(self, venue: str, host: str = "www.okx.com", *, timeout_s: float = 2.0, connection_factory=None, clock_ns=None):
+        if venue not in self.VENUES:
+            raise ValueError(f"no persistent server-time probe for {venue}")
+        hosts, self.path = self.VENUES[venue]
+        if host not in hosts:
+            raise ValueError(f"{venue} server-time host must be one of {sorted(hosts)}")
+        if timeout_s <= 0:
+            raise ValueError("timeout_s must be positive")
+        import time as _time
+
+        self.venue, self.host, self.timeout_s = venue, host, timeout_s
+        self._factory = connection_factory or _default_https_connection
+        self._clock = clock_ns or _time.time_ns
+        self._conn = None
+        self._warm = False
+        self.stats = {"connects": 0, "warmups_discarded": 0, "probes": 0, "errors": 0, "closed_by_venue": 0}
+
+    def _reset(self) -> None:
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+        self._conn, self._warm = None, False
+
+    def _request(self) -> tuple[int, Any, int, bool]:
+        if self._conn is None:
+            self._conn = self._factory(self.host, self.timeout_s)
+            self.stats["connects"] += 1
+        before = self._clock()
+        self._conn.request("GET", self.path, headers={"User-Agent": "crypto-stat-arb-platform/0.1", "Connection": "keep-alive"})
+        response = self._conn.getresponse()
+        body = response.read()
+        after = self._clock()
+        if response.status != 200:
+            raise ValueError(f"{self.venue} server time: http {response.status}")
+        closing = bool(getattr(response, "will_close", False)) or getattr(self._conn, "sock", object()) is None
+        return before, body, after, closing
+
+    def measure(self, probes: int = 5) -> ClockMeasurement | None:
+        """Up to `probes` valid samples on the kept connection, from at most `probes + 2` requests (a cold connection spends one on the discarded warm-up). The lowest round trip wins
+        (best_probe); None when no probe was valid."""
+        if probes < 1:
+            raise ValueError("probes must be at least 1")
+        out: list[tuple[int, int, int]] = []
+        for _ in range(probes + 2):
+            if len(out) >= probes:
+                break
+            try:
+                before, body, after, closing = self._request()
+                server = parse_server_time_ns(self.venue, body)
+            except Exception:
+                self.stats["errors"] += 1
+                self._reset()
+                continue
+            if not self._warm:
+                self.stats["warmups_discarded"] += 1
+                self._warm = True
+            else:
+                out.append((before, server, after))
+                self.stats["probes"] += 1
+            if closing:                                  # the next request() would reconnect silently: make it a warm-up
+                self.stats["closed_by_venue"] += 1
+                self._reset()
+        return best_probe(out, source=f"server_time:{self.venue}")
+
+    def close(self) -> None:
+        self._reset()
 
 
 async def probe_server_clock(http_getter, venue: str, *, probes: int = 5, timeout_s: float = 2.0, clock_ns=None) -> ClockMeasurement | None:

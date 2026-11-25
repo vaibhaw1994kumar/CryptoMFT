@@ -23,7 +23,7 @@ from .book_gate import BookIntegrityGate, CancelCallback, VenueControlCallback
 from .config import load_config
 from .canonical import validate_canonical_event
 from .models import BookState, EventType, MarketEvent, json_default
-from .time_integrity import TimeIntegrityMonitor
+from .time_integrity import OKX_SERVER_TIME_HOSTS, PersistentServerTimeProbe, TimeIntegrityMonitor
 from . import rest_reconcile
 from .cross_venue import CrossVenueMonitor
 from .market_data_output import (
@@ -205,6 +205,11 @@ class LiveFeedSettings:
     okx_ws_url: str | None = None
     okx_contract_value: str | None = None
     okx_ping_seconds: float = 20.0
+    # 25 Nov: OKX server-time probe (time_integrity.PersistentServerTimeProbe: one kept HTTPS connection, first call after every connect discarded). None (the default): OFF, no task, no
+    # connection, the report unchanged. A number: every that many seconds, one measurement (5 probes, then the connection is closed) goes to time_monitor.record_venue_clock("OKX"),
+    # REPORT-ONLY: it never feeds the host clock monitor, the clock gate or any blocking rule. Needs OKX in `venues`.
+    okx_clock_probe_seconds: float | None = None
+    okx_time_host: str = "www.okx.com"
     http_timeout_seconds: float = 10.0
     initial_sync_timeout_seconds: float = 15.0
     # Book-stream liveness (Phase D, D7, owner 8 Nov, Q-P2): a book is trusted only while its own stream is known to be alive, whatever the trade stream does. Every frame on the book
@@ -279,6 +284,13 @@ class LiveFeedSettings:
             raise ValueError("at least one venue is required")
         if any(x not in ("BINANCE", "BYBIT", "OKX") for x in self.venues):
             raise ValueError("venues must be BINANCE and/or BYBIT (or OKX, market data only)")
+        if self.okx_clock_probe_seconds is not None:
+            if "OKX" not in self.venues:
+                raise ValueError("okx_clock_probe_seconds needs OKX in venues")
+            if self.okx_clock_probe_seconds < 10:
+                raise ValueError("okx_clock_probe_seconds must be at least 10")
+            if self.okx_time_host not in OKX_SERVER_TIME_HOSTS:
+                raise ValueError(f"okx_time_host must be one of {sorted(OKX_SERVER_TIME_HOSTS)}")
         if "OKX" in self.venues:
             if self.okx_market not in ("spot", "linear"):
                 raise ValueError("okx_market must be spot or linear")
@@ -1395,8 +1407,10 @@ class LiveOrderBookService:
         trade_listener: Callable[[TradeTick], None] | None = None,
         derivative_listener: Callable[[Any], None] | None = None,
         pre_event_listener: Callable[[MarketEvent], None] | None = None,
+        server_time_connection_factory: Callable[[str, float], Any] | None = None,
     ) -> None:
         self.pre_event_listener = pre_event_listener
+        self.server_time_connection_factory = server_time_connection_factory      # tests pass a fake; None = a real HTTPS connection (only used with okx_clock_probe_seconds)
         self.config, _ = load_config(config_path)
         self.event_listener = event_listener
         self.trade_listener = trade_listener
@@ -1624,6 +1638,8 @@ class LiveOrderBookService:
                 )
                 for venue in self.settings.venues
             )
+        if self.settings.okx_clock_probe_seconds is not None:
+            tasks.append(asyncio.create_task(self._okx_clock_forever(), name="clock-okx"))
         tasks.append(asyncio.create_task(
             self._fail_closed(self._ohlc_clock(), io_errors=True), name="ohlc-clock"
         ))
@@ -2389,6 +2405,29 @@ class LiveOrderBookService:
             return snapshot_url.replace("&limit=1000", "&limit=100")
         category = "linear" if self.settings.bybit_market == "linear" else "spot"
         return f"https://api.bybit.com/v5/market/orderbook?category={category}&symbol={symbol}&limit=50"
+
+    async def _okx_clock_forever(self) -> None:
+        """25 Nov (switch okx_clock_probe_seconds): OKX's clock against the host, REPORT-ONLY. Each measurement opens one connection, discards its first call, keeps the best of five probes
+        and closes it (OKX may drop an idle kept connection between measurements). A failure is counted (record_venue_clock(None)) and never stops the session."""
+        probe = PersistentServerTimeProbe("OKX", self.settings.okx_time_host, timeout_s=min(self.settings.http_timeout_seconds, 5.0),
+                                          connection_factory=self.server_time_connection_factory, clock_ns=self.clock_ns)
+        try:
+            while not self.stop_event.is_set():
+                try:
+                    measurement = await asyncio.to_thread(probe.measure, 5)
+                except Exception:
+                    measurement = None
+                finally:
+                    probe.close()
+                self.time_monitor.record_venue_clock("OKX", measurement)
+                try:
+                    await asyncio.wait_for(self.stop_event.wait(), timeout=self.settings.okx_clock_probe_seconds)
+                    return
+                except TimeoutError:
+                    pass
+        finally:
+            probe.close()
+            self.okx_clock_probe_stats = dict(probe.stats)
 
     async def _reconcile_forever(self, venue: str) -> None:
         while not self.stop_event.is_set():
