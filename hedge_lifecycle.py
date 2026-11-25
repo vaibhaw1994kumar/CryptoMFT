@@ -105,6 +105,18 @@ class HedgePolicy:
     dust_max_age_s: float | None = None       # F06 (owner 20 Nov): carried dust older than this reaches the bound too; None = no age bound (ASSUMED placeholder 300)
     dust_bound_rule: str = "latch"            # Phase 2 F06 change (owner 20 Nov): "latch" (default, v1_16) = the age bound stops new quotes like the notional bound; "aggregate" = the age bound is an alarm only (DUST_AGE_REACHED), only the aggregate notional bound stops new risk, a quote whose hedge REDUCES the carried dust still goes out, carried dust is an end-of-session open item
     calibration_label: str = "DECISION_PENDING_CALIBRATION"
+    # 9B (owner 25 Nov, via the coordinator: "close these open cases"; C5): scheduled hedge slices. "fast" (default) = today's single hedge per maker fill and every field below unused. capped_chunks / slices:
+    # the hedge of a maker fill is cut by ems.venue_selector.hedge_schedule and each piece opens as an ORDINARY hedge chain when it is due (same cap, retries, unwind and residual clock), see OMS._hedge_schedule_*.
+    # The parameters are the profile's execution.hedge.schedule_* keys (no number is invented here). schedule_round_trip_s is required; schedule_breaker_net_exposure_s is the breaker's net-exposure limit
+    # (None = no breaker in this run). A schedule that cannot finish inside min(residual clock, breaker limit) is refused for that fill and the fill is hedged fast (HEDGE_SCHEDULE_REFUSED).
+    schedule: str = "fast"
+    schedule_chunk_qty: float | None = None
+    schedule_chunk_interval_s: float = 0.0
+    schedule_slices: int | None = None
+    schedule_horizon_s: float | None = None
+    schedule_kappa_h: float = 0.0
+    schedule_round_trip_s: float | None = None
+    schedule_breaker_net_exposure_s: float | None = None
 
 
 class IllegalHedgeTransition(ValueError):

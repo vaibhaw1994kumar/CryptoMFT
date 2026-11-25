@@ -32,18 +32,21 @@ _RENAMED = {"PASSIVE_TOUCH": "PASSIVE with placement: touch", "PASSIVE_IMPROVE":
 # Phase 3 Part 3 (owner decision 1, 21 Nov): the cap values a profile may name. `dynamic` is accepted and checked at load (it needs both budget blocks' max_slippage_bps and the shared residual clock), and
 # the session runtime REFUSES to run it: NOT DONE, the dynamic quantile is not fitted (it needs A1 numbers from the production host); no value is invented.
 CAP_RULES = ("touch_slack", "size_aware", "conditional_edge_breakeven", "breakeven_plus_buffer", "dynamic")
-# Phase 3 Part 3 (owner decision 4): execution.hedge.schedule. fast (default, also when absent; today's behaviour) | capped_chunks | slices. The non-fast schedules are accepted at load and REFUSED by the
-# session runtime: NOT APPROVED, scheduled slices in the OMS (9B) are not built. Absent from as_dict while fast.
+# Phase 3 Part 3 (owner decision 4): execution.hedge.schedule. fast (default, also when absent; today's behaviour) | capped_chunks | slices. Absent from as_dict while fast.
+# 9B (owner 25 Nov, via the coordinator: "close these open cases"): the session runtime's OMS runs capped_chunks and slices (OMS._hedge_schedule_*), with the parameters below; every other runtime (the old
+# backtester loop) still REFUSES a non-fast schedule. No profile sets one: OFF everywhere. The parameters are read only with a non-fast schedule and are absent from as_dict when not written.
 HEDGE_SCHEDULES = ("fast", "capped_chunks", "slices")
+SCHEDULE_KEYS = ("schedule_chunk_qty", "schedule_chunk_interval_s", "schedule_slices", "schedule_horizon_s", "schedule_kappa_h", "schedule_round_trip_s")
 RUNTIME_REFUSED_CAP_NOT_PRICED = ("execution.hedge.cap dynamic: this runtime does not price the hedge from the fitted table (only the session runtime's OMS does, OMS._dynamic_cap); "
                                   "refused rather than run with another cap (the old backtester loop)")
 RUNTIME_REFUSED_CAP = "execution.hedge.cap dynamic is NOT DONE: the dynamic quantile is not fitted (it needs A1 timing numbers from the production host); the session runtime refuses to run it"
-RUNTIME_REFUSED_SCHEDULE = "execution.hedge.schedule {} is NOT APPROVED: scheduled hedge slices in the OMS (9B) are not built; the session runtime runs only fast"
+RUNTIME_REFUSED_SCHEDULE = ("execution.hedge.schedule {}: only the session runtime's OMS runs a hedge schedule (9B), and only when its caller passes the breaker's net-exposure limit; "
+                            "this runtime runs only fast")
 
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table"},
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", *SCHEDULE_KEYS},
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -51,6 +54,30 @@ _SECTION_KEYS = {
 
 class ExecutionConfigError(ValueError):
     pass
+
+
+def _validate_schedule(hedge: dict) -> None:
+    """9B: the schedule parameters. Each must be a number in range; a non-fast schedule needs schedule_round_trip_s and its own parameters; a parameter without a non-fast schedule is refused (it would be read by nothing)."""
+    mode = hedge.get("schedule", "fast")
+    given = [k for k in SCHEDULE_KEYS if k in hedge]
+    if mode == "fast":
+        if given:
+            raise ExecutionConfigError(f"execution.hedge.{given[0]} is read only with a non-fast schedule")
+        return
+    for k in given:
+        v = hedge[k]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise ExecutionConfigError(f"execution.hedge.{k} must be a number >= 0")
+    need = ["schedule_round_trip_s"] + (["schedule_chunk_qty"] if mode == "capped_chunks" else ["schedule_slices", "schedule_horizon_s"])
+    missing = [k for k in need if k not in hedge]
+    if missing:
+        raise ExecutionConfigError(f"execution.hedge.schedule {mode} needs {', '.join(missing)}")
+    if not hedge["schedule_round_trip_s"] > 0:
+        raise ExecutionConfigError("execution.hedge.schedule_round_trip_s must be > 0")
+    if mode == "capped_chunks" and not hedge["schedule_chunk_qty"] > 0:
+        raise ExecutionConfigError("execution.hedge.schedule_chunk_qty must be > 0")
+    if mode == "slices" and (not isinstance(hedge["schedule_slices"], int) or hedge["schedule_slices"] < 1):
+        raise ExecutionConfigError("execution.hedge.schedule_slices must be a whole number >= 1")
 
 
 @dataclass
@@ -108,6 +135,7 @@ class ExecutionConfig:
             raise ExecutionConfigError(f"execution.hedge.cap must be one of {CAP_RULES}, not {self.hedge.get('cap')!r}")
         if self.hedge.get("schedule", "fast") not in HEDGE_SCHEDULES:
             raise ExecutionConfigError(f"execution.hedge.schedule must be one of {HEDGE_SCHEDULES}, not {self.hedge.get('schedule')!r}")
+        _validate_schedule(self.hedge)
         if "dynamic_table" in self.hedge:
             # Phase 3 C1 mechanism (owner 23 Nov batch): the FITTED table cap dynamic reads, named by path and sha256 (verified when a runtime loads it); only with cap dynamic
             t = self.hedge["dynamic_table"]

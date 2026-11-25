@@ -70,22 +70,35 @@ def hedge_slack_bps(hedge_cfg: dict, max_walk_bps: float) -> float | None:
     return touch_slack_bps(max_walk_bps, hedge_cfg.get("slack_bps_floor", 5.0))
 
 
-def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float) -> dict:
+_NOT_GIVEN = object()
+
+
+def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exposure_s=_NOT_GIVEN) -> dict:
     """The cap fields of the OMS HedgePolicy, from the profile's `execution.hedge` block (one place, read by every session constructor). cap `size_aware` (owner 12 Nov) adds its three numbers;
     max_slip_bps 15 and vol_k 0 are ASSUMED, latency_s is the hedge latency the volatility term scales with."""
     from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_SCHEDULE
     if hedge_cfg.get("cap") == "dynamic" and not hedge_cfg.get("dynamic_table"):
         raise ValueError(RUNTIME_REFUSED_CAP)                       # Phase 3 Part 3: accepted at load, refused here while no fitted table is given (every session constructor reads the hedge policy through this function)
+    sched: dict = {}
     if hedge_cfg.get("schedule", "fast") != "fast":
-        raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(hedge_cfg.get("schedule")))
+        if breaker_net_exposure_s is _NOT_GIVEN:                     # 9B: a caller that does not say the breaker limit cannot run a schedule (the refusal checks the schedule against it)
+            raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(hedge_cfg.get("schedule")))
+        sched = {"schedule": str(hedge_cfg["schedule"]), "schedule_round_trip_s": float(hedge_cfg["schedule_round_trip_s"]),
+                 "schedule_breaker_net_exposure_s": None if breaker_net_exposure_s is None else float(breaker_net_exposure_s),
+                 "schedule_chunk_qty": None if hedge_cfg.get("schedule_chunk_qty") is None else float(hedge_cfg["schedule_chunk_qty"]),
+                 "schedule_chunk_interval_s": float(hedge_cfg.get("schedule_chunk_interval_s", 0.0)),
+                 "schedule_slices": None if hedge_cfg.get("schedule_slices") is None else int(hedge_cfg["schedule_slices"]),
+                 "schedule_horizon_s": None if hedge_cfg.get("schedule_horizon_s") is None else float(hedge_cfg["schedule_horizon_s"]),
+                 "schedule_kappa_h": float(hedge_cfg.get("schedule_kappa_h", 0.0))}
     if hedge_cfg.get("cap") == "dynamic":                           # Phase 3 C1 mechanism: the fitted table is the explicit input
         if hedge_cfg.get("max_slip_bps") is None:
             raise ValueError("execution.hedge.cap dynamic needs execution.hedge.max_slip_bps (the absolute limit; from execution.budgets.hedge.max_slippage_bps)")
         return {"touch_slack_bps": None, "cap_basis": str(hedge_cfg.get("cap_basis", "touch")), "dynamic_cap_table": load_dynamic_cap_table(hedge_cfg["dynamic_table"]),
-                "max_slip_bps": float(hedge_cfg["max_slip_bps"])}
+                "max_slip_bps": float(hedge_cfg["max_slip_bps"]), **sched}
     out = {"touch_slack_bps": hedge_slack_bps(hedge_cfg, max_walk_bps), "cap_basis": str(hedge_cfg.get("cap_basis", "touch"))}
     if hedge_cfg.get("cap") == "size_aware":
         out.update(size_aware=True, max_slip_bps=float(hedge_cfg.get("max_slip_bps", 15.0)), vol_k=float(hedge_cfg.get("vol_k", 0.0)), latency_s=float(hedge_cfg.get("latency_s", 0.0)))
+    out.update(sched)
     return out
 
 
@@ -231,15 +244,15 @@ def _log_violation(rec: dict, mode: str) -> None:
 
 
 class ExecutionLayer:
-    def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered", oms_prices_dynamic_cap: bool = False) -> None:
+    def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered", oms_prices_dynamic_cap: bool = False, oms_runs_schedule: bool = False) -> None:
         self.cfg = cfg or ExecutionConfig()
         from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_CAP_NOT_PRICED, RUNTIME_REFUSED_SCHEDULE
         if self.cfg.hedge.get("cap") == "dynamic" and not self.cfg.hedge.get("dynamic_table"):
             raise ValueError(RUNTIME_REFUSED_CAP)                   # Phase 3 Part 3: no runtime (session, paper or the old loop) runs cap dynamic without a fitted table (C1 mechanism)
         if self.cfg.hedge.get("cap") == "dynamic" and not oms_prices_dynamic_cap:
             raise ValueError(RUNTIME_REFUSED_CAP_NOT_PRICED)        # C1: only the session runtime's OMS prices from the table (OMS._dynamic_cap); any other caller (the old loop) would use another cap
-        if self.cfg.hedge.get("schedule", "fast") != "fast":
-            raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(self.cfg.hedge.get("schedule")))
+        if self.cfg.hedge.get("schedule", "fast") != "fast" and not oms_runs_schedule:
+            raise ValueError(RUNTIME_REFUSED_SCHEDULE.format(self.cfg.hedge.get("schedule")))      # 9B: only the session runtime's OMS runs a schedule; any other caller (the old loop) refuses
         self.instrument = instrument
         self.dispatch_mode = dispatch_mode
         self.intents: dict[str, ExecutionIntent] = {}
