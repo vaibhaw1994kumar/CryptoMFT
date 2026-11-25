@@ -1,4 +1,4 @@
-# 9B: scheduled hedge slices in the OMS (built 25 Nov; OFF in every profile; not committed)
+# 9B: scheduled hedge slices in the OMS (built 25 Nov; OFF in every profile; committed core cfee35f / outer ab336a5)
 
 Source: the owner's "it has my yes, close these open cases" in the coordinator's chat, relayed. The design is `designs/W8_W9_W12_design.md` §2.1 row 9B. There is **no new source file**.
 
