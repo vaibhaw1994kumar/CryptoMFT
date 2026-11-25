@@ -275,7 +275,8 @@ class SessionReplay:
         hf, hedge_cfg = config.hedge_faults, (config.execution.hedge if getattr(config, "execution", None) is not None else {})
         hedge_policy = HedgePolicy(retry_limit=int(getattr(hf, "max_retries", 0) or 0), retry_backoff_ns=int(float(getattr(hf, "retry_backoff_s", 0.0) or 0.0) * _NS),
                                    query_attempt_limit=int(getattr(hf, "unknown_query_max_attempts", 3) or 3),
-                                   **hedge_policy_fields(hedge_cfg, config.arb.max_walk_bps), **hedge_dust_fields(profile))
+                                   **hedge_policy_fields(hedge_cfg, config.arb.max_walk_bps, breaker_net_exposure_s=None if breaker_config is None else breaker_config.net_exposure_s),
+                                   **hedge_dust_fields(profile))
         # E0 step (g): the maker observation records (place / fill / hedge arrival), observation only, ported from the backtester; maker_observations.jsonl is written with the run's output
         self.obs = None
         if observations:
@@ -1566,13 +1567,14 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         if v in venue_specs:
             venue_specs[v] = replace(venue_specs[v], trust_local_ts=bool(trust))
     hf, hedge_cfg = cfg.hedge_faults, (cfg.execution.hedge if getattr(cfg, "execution", None) is not None else {})
+    layer_risk_mode, breaker_config = profile_safety_values(profile, profile_safety_default(profile))      # 9B: before the hedge policy, which checks a schedule against the breaker limit (pure; moved up, unchanged)
     hedge_policy = HedgePolicy(retry_limit=int(getattr(hf, "max_retries", 0) or 0), retry_backoff_ns=int(float(getattr(hf, "retry_backoff_s", 0.0) or 0.0) * _NS),
                                query_attempt_limit=int(getattr(hf, "unknown_query_max_attempts", 3) or 3),
-                               **hedge_policy_fields(hedge_cfg, cfg.arb.max_walk_bps), **hedge_dust_fields(profile))
+                               **hedge_policy_fields(hedge_cfg, cfg.arb.max_walk_bps, breaker_net_exposure_s=None if breaker_config is None else breaker_config.net_exposure_s),
+                               **hedge_dust_fields(profile))
     timelines = Timelines(cfg.timing) if cfg.timing is not None else None
     # W2a (owner 17 Nov): the same rules as the replay, from the one builder. A paper session of v1_9 or later runs the PROFILE's own safety values (its breaker block and its layer risk mode, enforce;
     # `profile_safety_default`), and every paper session its execution config, the intent journal and the markout horizons: before this it ran none of them (audit A2 12.2 finding 4).
-    layer_risk_mode, breaker_config = profile_safety_values(profile, profile_safety_default(profile))
     session_kwargs = profile_session_rules(cfg, profile, names, hedge_policy=hedge_policy, latency_model=TimelinesLatencyModel(timelines) if timelines is not None else None,
                                            layer_risk_mode=layer_risk_mode, breaker_config=breaker_config)
 

@@ -412,16 +412,57 @@ class Part3CapDynamicAndSchedule(unittest.TestCase):
         from crypto_stat_arb.ems.layer import ExecutionLayer
         base = {"tactic": "IOC_CAPPED", "cap": "size_aware", "max_slip_bps": 15.0}
         self.assertEqual(ExecutionConfig(hedge={**base, "schedule": "fast"}).sha256(), ExecutionConfig(hedge=base).sha256())       # fast written = absent
+        # 9B (owner 25 Nov): a non-fast schedule needs its parameters at load; the old loop (an ExecutionLayer not told the OMS runs it) still refuses; the session runtime builds it.
+        params = {"capped_chunks": {"schedule_chunk_qty": 0.5, "schedule_chunk_interval_s": 1.0, "schedule_round_trip_s": 0.05},
+                  "slices": {"schedule_slices": 3, "schedule_horizon_s": 2.0, "schedule_round_trip_s": 0.05}}
         for mode in ("capped_chunks", "slices"):
-            cfg = ExecutionConfig(hedge={**base, "schedule": mode})                                 # accepted at load
-            with self.assertRaisesRegex(ValueError, f"schedule {mode} is NOT APPROVED"):
+            with self.assertRaisesRegex(ExecutionConfigError, f"schedule {mode} needs"):
+                ExecutionConfig(hedge={**base, "schedule": mode})
+            cfg = ExecutionConfig(hedge={**base, "schedule": mode, **params[mode]})
+            with self.assertRaisesRegex(ValueError, f"schedule {mode}: only the session runtime's OMS"):
                 ExecutionLayer(cfg, instrument="X")
+            ExecutionLayer(cfg, instrument="X", oms_runs_schedule=True)
         with self.assertRaisesRegex(ExecutionConfigError, "schedule must be one of"):
             ExecutionConfig(hedge={**base, "schedule": "twap"})
+        with self.assertRaisesRegex(ExecutionConfigError, "read only with a non-fast schedule"):
+            ExecutionConfig(hedge={**base, "schedule_slices": 3})
         doc = _budget_profile()
-        doc["execution"]["hedge"]["schedule"] = "slices"
-        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "NOT APPROVED"):
-            _budget_replay(Path(tmp) / "x", doc, run=False)
+        doc["execution"]["hedge"].update(schedule="slices", **params["slices"])
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "dust_carry next_hedge is not built"):
+            _budget_replay(Path(tmp) / "x", doc, run=False)                                 # v1_18 carries dust: schedule + dust carry is refused, not mixed
+        for k in ("dust_bound_rule", "dust_max_notional_usdt", "dust_max_age_s"):
+            doc["hedge_faults"].pop(k, None)                                            # the dust bound keys need the dust carry: off together
+        doc["hedge_faults"]["dust_carry"] = "off"
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = _budget_replay(Path(tmp) / "x", doc, run=False).session.oms.hedge_policy
+            self.assertEqual((policy.schedule, policy.schedule_slices, policy.schedule_round_trip_s), ("slices", 3, 0.05))
+            self.assertIsNone(policy.schedule_breaker_net_exposure_s)                  # this replay runs without the profile's breaker (profile_safety off): no breaker limit
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        with self.assertRaisesRegex(ValueError, "only the session runtime's OMS"):
+            hedge_policy_fields({**base, "schedule": "slices", **params["slices"]}, 2.0)       # a caller that does not pass the breaker limit cannot run a schedule
+        fields = hedge_policy_fields({**base, "schedule": "slices", **params["slices"]}, 2.0, breaker_net_exposure_s=5.0)
+        self.assertEqual((fields["schedule"], fields["schedule_breaker_net_exposure_s"], fields["schedule_horizon_s"]), ("slices", 5.0, 2.0))
+        self.assertNotIn("schedule", hedge_policy_fields(base, 2.0))                            # fast: the policy fields are what they always were
+
+
+class NineBScheduleThroughTheSession(unittest.TestCase):
+    """9B (owner 25 Nov): the hedge schedule switched ON through the session runtime on the recorded TEST capture (not the 29 Oct / 8 Nov recordings: run rule 6). Mechanism only, no result figure.
+    v1_18 with dust carry off (schedule + dust carry is refused), schedule slices 3 over 2 s, against the same profile fast."""
+
+    def test_the_schedule_runs_in_the_session_and_every_plan_closes(self):
+        params = {"schedule": "slices", "schedule_slices": 3, "schedule_horizon_s": 2.0, "schedule_round_trip_s": 0.05}
+        seen = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode, extra in (("fast", {}), ("slices", params)):
+                doc = _budget_profile()
+                for k in ("dust_bound_rule", "dust_max_notional_usdt", "dust_max_age_s"):
+                    doc["hedge_faults"].pop(k, None)
+                doc["hedge_faults"]["dust_carry"] = "off"
+                doc["execution"]["hedge"].update(extra)
+                oms = _budget_replay(Path(tmp) / mode, doc).session.oms
+                seen[mode] = (dict(oms.sched_stats), sum(len(c) for c in oms.hedge_chains.values()), sum(1 for p in oms.plans.values() if p.state.value != "CLOSED"))
+        self.assertEqual(seen["fast"], ({"schedules": 0, "refused": 0, "pieces_opened": 0, "pieces_cancelled": 0}, 1, 0))
+        self.assertEqual(seen["slices"], ({"schedules": 1, "refused": 0, "pieces_opened": 3, "pieces_cancelled": 0}, 3, 0))
 
 
 class Part4RouteRecordFile(unittest.TestCase):

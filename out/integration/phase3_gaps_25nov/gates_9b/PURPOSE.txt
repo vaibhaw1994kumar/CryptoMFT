@@ -1,0 +1,10 @@
+purpose (run rule 24 Nov): ONE gate set for the 9B batch (scheduled hedge slices in the OMS, OFF in every profile), on top of the gated, uncommitted OKX time-probe batch (gates_okx_time_probe, all PASS).
+- core: hedge_lifecycle.py HedgePolicy schedule_* fields; oms.py _hedge_schedule_start/_open_due/_cancel, timers, settle, escalate_open_chains, _cancel_orders; ems/config.py SCHEDULE_KEYS + _validate_schedule;
+  ems/layer.py hedge_policy_fields(breaker_net_exposure_s) + ExecutionLayer(oms_runs_schedule); session.py one kwarg.
+- outer: new_backtest/session_replay.py passes the breaker limit (paper setup: profile_safety_values moved before the hedge policy, unchanged).
+- tests: test_fill_triggered.py ScheduledHedgeSlices (12); test_phase3.py test_the_schedule_key rewritten + NineBScheduleThroughTheSession (1, test capture only).
+Replay path touched (oms.py, session_replay.py) -> G3 (v1_9 identity) and the v1_18 3-hour switch-off identity; G1 once; G0. Side by side.
+Skipped: full day (rule 5: every change is behind OMS.sched_on, no change to closes, funding or end of day); G4 (no new profile version: the 3-hour v1_18 switch-off identity is the off-identity);
+G5; ON-vs-OFF on 29 Oct / 8 Nov (rule 6: waits for the server's recorded data); any VM or testnet run (needs the owner's typed yes).
+
+RESULT (25 Nov): G1 baseline 93 -> 93 UNCHANGED (4,281 passed, +13 new tests); G3 14/14 equal; v1_18 3-hour switch-off identity 26/26 equal; G0 PASS 31/31. Committed on the owner's typed 'commit both if gates pass'.

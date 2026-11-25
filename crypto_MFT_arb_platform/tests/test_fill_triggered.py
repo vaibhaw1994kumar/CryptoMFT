@@ -798,3 +798,135 @@ class T8UnwindAfterRejectedHedge(Base):
         self.assertEqual(self.binance.rejected_reduce_only, 1)
         self.assertEqual(self.plan.residual_base, 0)                                    # closed by the maker-venue unwind after the refusal
         self.assertTrue(any(o.venue == "BYBIT" and o.reduce_only and o.state == OrderState.FILLED for o in unwinds))
+
+
+class ScheduledHedgeSlices(Base):
+    """9B (owner 25 Nov, via the coordinator: "close these open cases"): scheduled hedge slices in the OMS, OFF by default (HedgePolicy.schedule fast). Each piece is an ordinary hedge chain opened when due.
+    Scripted venues only. Maker sells 0.01 on BYBIT; the hedge buys on BINANCE (lot 0.001)."""
+
+    def chunks(self, interval_s=1.0, chunk="0.004", **kw):
+        return HedgePolicy(schedule="capped_chunks", schedule_chunk_qty=float(chunk), schedule_chunk_interval_s=interval_s, schedule_round_trip_s=0.05, **kw)
+
+    def hedge_qtys(self):
+        return [r.quantity for r in self.binance.submits]
+
+    def events(self, kind):
+        return [e for e in self.ledger.events if e["event_type"] == kind]
+
+    def test_off_by_default_nothing_is_scheduled(self):
+        self.build(hedge=[("fill", None)])
+        self.assertFalse(self.oms.sched_on)
+        self.fill("0.01", ExecutionEventType.FILLED)
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.01")])
+        self.assertEqual((self.oms._hedge_sched, self.events("HEDGE_SCHEDULE")), ({}, []))
+
+    def test_pieces_open_on_time_as_ordinary_chains_and_the_plan_waits_for_them(self):
+        self.build(policy=self.chunks())
+        fill_ts = 1 * S
+        self.fill("0.01", ExecutionEventType.FILLED, ts=fill_ts)
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.004")])                      # piece 1 at once
+        (sched,) = self.events("HEDGE_SCHEDULE")
+        self.assertEqual([(p["offset_s"], p["qty"]) for p in sched["pieces"]], [(0.0, "0.004"), (1.0, "0.004"), (2.0, "0.002")])
+        self.assertEqual(self.oms._hedge_specs[self.plan.parent_id]["requested_qty"], Decimal("0.004"))      # a piece is requested only when it opens
+        self.assertNotEqual(self.plan.state, PlanState.CLOSED)                         # pieces still due: the plan does not settle on a residual
+        seen = fill_ts + 1                                                               # the harness observes a report 1 ns after its event time: the schedule starts when the OMS sees the fill
+        self.assertEqual(self.oms.next_timer_ts(), seen + 1 * S)                        # the next piece is a timer
+        self.oms.advance_time(seen + 1 * S)
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.004")] * 2)
+        self.oms.advance_time(seen + 2 * S)
+        self.assertEqual(sum(self.hedge_qtys()), Decimal("0.01"))
+        self.assertEqual(len(self.chains), 3)
+        self.assertEqual({c.opened_ts for c in self.chains}, {seen / 1e9})             # every piece's residual clock starts at the maker fill
+        self.assertTrue(all(c.state == H.RECONCILED for c in self.chains))
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+        self.assertEqual(self.oms.sched_stats, {"schedules": 1, "refused": 0, "pieces_opened": 3, "pieces_cancelled": 0})
+
+    def test_a_schedule_that_cannot_finish_inside_the_residual_clock_is_refused_and_hedged_fast(self):
+        self.build(policy=self.chunks(interval_s=3.0))                                  # last piece at 6 s + 0.05 s > the 5 s residual clock
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.01")])
+        (ref,) = self.events("HEDGE_SCHEDULE_REFUSED")
+        self.assertIn("SCHEDULE_CANNOT_FINISH", ref["reason"])
+        self.assertEqual(self.plan.state, PlanState.CLOSED)
+
+    def test_the_breaker_limit_bounds_the_schedule_too(self):
+        self.build(policy=self.chunks(interval_s=1.0, schedule_breaker_net_exposure_s=1.5))        # last piece at 2 s > the 1.5 s breaker limit
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.01")])
+        self.assertEqual(len(self.events("HEDGE_SCHEDULE_REFUSED")), 1)
+
+    def test_a_later_maker_fill_never_hedges_a_scheduled_piece_twice(self):
+        self.build(policy=self.chunks())
+        self.fill("0.008", ts=1 * S)                                                    # pieces 0.004 now, 0.004 at +1 s
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.004")])
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S + 100 * MS)              # only the new 0.002 (one piece: hedged at once)
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.004"), Decimal("0.002")])
+        self.oms.advance_time(3 * S)
+        self.assertEqual(sum(self.hedge_qtys()), Decimal("0.01"))                       # exactly the maker's fill, never more
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    def test_an_escalated_chain_drops_the_pieces_not_yet_sent_into_the_unwind(self):
+        self.build(hedge=["ioc_nofill"], policy=self.chunks())                         # retry_limit 0: the first piece's IOC finds nothing and its chain escalates
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.advance_time(1 * S + 10 * MS)
+        (cancel,) = self.events("HEDGE_SCHEDULE_CANCELLED")
+        self.assertEqual((cancel["pieces"], cancel["quantity"]), (2, "0.006"))
+        self.oms.advance_time(10 * S)
+        self.assertEqual(len([r for r in self.binance.submits if r.quantity == Decimal("0.004")]), 1)          # no later piece was sent
+        self.assertEqual(self.oms._hedge_sched, {})
+        self.assertEqual(self.oms.sched_stats["pieces_cancelled"], 2)
+
+    def test_a_cancel_all_sends_no_further_piece(self):
+        self.build(policy=self.chunks())
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.cancel_open_orders("test kill", 1 * S + 10 * MS)
+        (cancel,) = self.events("HEDGE_SCHEDULE_CANCELLED")
+        self.assertEqual(cancel["pieces"], 2)
+        self.oms.advance_time(10 * S)
+        self.assertEqual(self.hedge_qtys()[:1], [Decimal("0.004")])
+        self.assertNotIn(Decimal("0.002"), self.hedge_qtys())                          # the last scheduled piece was never sent
+
+    def test_the_package_reservation_is_held_between_pieces(self):
+        self.build(policy=self.chunks())
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.assertEqual(self.oms.risk.stats_snapshot()["active_reservations"], 1)    # the unsent pieces stay inside the package reservation taken at execute
+        self.oms.advance_time(4 * S)
+        self.assertEqual(self.plan.state, PlanState.CLOSED)
+        self.assertEqual(self.oms.risk.stats_snapshot()["active_reservations"], 0)
+
+    def test_a_breaker_trip_drops_the_pieces_not_yet_sent(self):
+        self.build(policy=self.chunks())
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.escalate_open_chains(1 * S + 10 * MS, "breaker trip")               # what TradingSession does on a trip
+        (cancel,) = self.events("HEDGE_SCHEDULE_CANCELLED")
+        self.assertEqual((cancel["pieces"], cancel["reason"]), (2, "breaker trip"))
+        self.oms.advance_time(10 * S)
+        self.assertEqual([o.quantity for o in self.hedge_children()], [Decimal("0.004")])                      # no piece after the trip
+        unwinds = [o for o in self.plan.children if o.order_role == "UNWIND"]
+        self.assertEqual([(o.quantity, o.reduce_only) for o in unwinds], [(Decimal("0.006"), True)])          # what was not sent closes through the plan's ordinary unwind
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+        self.assertEqual(self.oms._hedge_sched, {})
+
+    def test_the_shutdown_quote_sweep_lets_the_pieces_finish(self):
+        self.build(policy=self.chunks())
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.cancel_quotes_for_shutdown("stop", 1 * S + 10 * MS)                  # hedges and unwinds in flight finish on a shutdown; the pieces are hedges
+        self.assertEqual(self.events("HEDGE_SCHEDULE_CANCELLED"), [])
+        self.oms.advance_time(4 * S)
+        self.assertEqual(sum(self.hedge_qtys()), Decimal("0.01"))
+
+    def test_pieces_of_a_plan_that_closed_are_dropped_and_the_timers_converge(self):
+        self.build(policy=self.chunks())
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.plan.state = PlanState.CLOSED                                             # forced: a plan closed by another path with pieces still due
+        self.oms.advance_time(10 * S)                                                  # must not raise "EMS timers did not converge"
+        self.assertEqual(self.oms._hedge_sched, {})
+        self.assertEqual(len(self.events("HEDGE_SCHEDULE_CANCELLED")), 1)
+        self.assertEqual(self.hedge_qtys(), [Decimal("0.004")])
+
+    def test_refusals(self):
+        from crypto_stat_arb.execution import StrategyDirectedRouter as R
+        for policy, why in ((HedgePolicy(schedule="twap"), "must be one of"), (HedgePolicy(schedule="slices", schedule_slices=3, schedule_horizon_s=1.0), "schedule_round_trip_s"),
+                            (HedgePolicy(schedule="slices", schedule_slices=3, schedule_horizon_s=1.0, schedule_round_trip_s=0.05, dust_carry="next_hedge"), "dust_carry next_hedge is not built")):
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                OMS(instrument_master(), risk(), Ledger(), router=R(instrument_master()), dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=policy)
