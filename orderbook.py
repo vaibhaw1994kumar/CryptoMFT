@@ -116,6 +116,9 @@ class OrderBook:
         if event.event_type == EventType.BOOK_SNAPSHOT:
             return self._apply_snapshot(event)
         elif event.event_type == EventType.BOOK_DELTA:
+            okx_previous = self._okx_previous(event)
+            if okx_previous is not None and self.sequence is not None:
+                return self._apply_okx_delta(event, okx_previous)
             if self.sequence is None:
                 self._buffer(event)
                 if self.dropped_through is None:     # an overflow stays a GAP
@@ -196,10 +199,43 @@ class OrderBook:
         their ``U`` is not ``pu + 1``: after the first delta that bridges the
         snapshot, continuity is ``pu == last applied u``. Other feeds: ``U <= last + 1``.
         """
+        okx_previous = self._okx_previous(delta)
+        if okx_previous is not None:
+            return okx_previous != self.sequence
         previous = delta.native.get("pu") if isinstance(delta.native, dict) else None
         if previous is not None and self.chained_delta:
             return int(previous) != self.sequence
         return delta.sequence_start > (self.sequence or 0) + 1
+
+    @staticmethod
+    def _okx_previous(event: MarketEvent) -> int | None:
+        """K1: an OKX `books` update carries prevSeqId (the previous message's seqId). Only OKX events have it, so every other venue keeps the rules above unchanged."""
+        if event.venue != "OKX" or not isinstance(event.native, dict) or "prevSeqId" not in event.native:
+            return None
+        return int(event.native["prevSeqId"])
+
+    def _apply_okx_delta(self, event: MarketEvent, previous: int) -> BookState:
+        """OKX continuity (v5 docs): an update follows only when prevSeqId equals the last seqId. seqIds are not contiguous, so the generic `start <= last + 1` rule cannot be used.
+        - prevSeqId == seqId with no levels: the documented no-change keepalive; the book is unchanged (its liveness is the frame itself).
+        - prevSeqId != the last seqId: a gap. Resync (a new snapshot); the book stays invalid until then.
+        - seqId below prevSeqId: OKX's documented reset after maintenance. The docs allow continuing; K1 resyncs instead (conservative; owner may relax it).
+        The check runs BEFORE the generic `sequence <= last` drop: otherwise a reset would be ignored as out of order while the book stayed VALID."""
+        if self.state in (BookState.GAP_DETECTED, BookState.CHECKSUM_FAILED, BookState.INVALID_DATA):
+            return self.state                   # already waiting for a resync
+        if previous != self.sequence:
+            reason = f"sequence_gap:{self.sequence}->prev{previous}-{event.sequence}"
+        elif event.sequence < previous:
+            reason = f"sequence_reset:{previous}->{event.sequence}"
+        elif event.sequence == previous:
+            if not event.bids and not event.asks:
+                return self.state               # keepalive
+            reason = f"same_sequence_with_levels:{event.sequence}"
+        else:
+            return self._apply_delta(event)
+        self.state = BookState.GAP_DETECTED
+        self.invalid_reason = reason
+        self.stats.gaps += 1
+        return self.state
 
     def _apply_delta(self, event: MarketEvent) -> BookState:
         self._update(self.bids, event.bids)

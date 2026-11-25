@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 from datetime import datetime, timezone
+from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -83,6 +84,9 @@ BINANCE_ENDPOINTS = {
 
 BYBIT_ENDPOINT = "https://api.bybit.com/v5/market/instruments-info"
 BYBIT_TICKERS_ENDPOINT = "https://api.bybit.com/v5/market/tickers"
+
+# K1 (owner 25 Nov): OKX public instruments (GET /api/v5/public/instruments?instType=SWAP). Not part of dump_contract_master: nothing new is fetched by an existing run.
+OKX_INSTRUMENTS_ENDPOINT = "https://www.okx.com/api/v5/public/instruments"
 
 BINANCE_FUNDING_INFO_ENDPOINTS = {
     "usd_m_futures": "https://fapi.binance.com/fapi/v1/fundingInfo",
@@ -492,6 +496,78 @@ def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writeheader()
         writer.writerows(rows)
     temporary.replace(path)
+
+
+def normalize_okx(
+    items: Iterable[dict[str, Any]],
+    category: str,
+    endpoint: str,
+    dump_ts: str,
+) -> list[dict[str, Any]]:
+    """K1: OKX instruments rows from the public endpoint's `data` items (field names from OKX's v5 docs, read 25 Nov). Derivative sizes are CONTRACTS of `ctVal`
+    (base asset for linear); the base-asset equivalents come from okx_base_units, which uses the adapter's one conversion. Fees and the funding interval are not on
+    this public endpoint: left empty and labelled as needing the account (fees) or another endpoint (funding)."""
+    rows: list[dict[str, Any]] = []
+    for item in items:
+        symbol = item["instId"]
+        inst_type = item.get("instType", "")
+        derivative = inst_type in {"SWAP", "FUTURES", "OPTION"}
+        inverse = item.get("ctType", "") == "inverse"
+        state = item.get("state", "")
+        row = _base_row(
+            dump_ts=dump_ts, exchange="OKX", category=category,
+            symbol=symbol, source_endpoint=endpoint, native=item,
+        )
+        uly = item.get("uly", "")
+        row.update({
+            "base_asset": item.get("baseCcy", "") or (item.get("ctValCcy", "") if derivative and not inverse else uly.split("-")[0]),
+            "quote_asset": item.get("quoteCcy", "") or (uly.split("-")[1] if "-" in uly else ""),
+            "settle_asset": item.get("settleCcy", ""),
+            "margin_asset": item.get("settleCcy", ""),
+            "contract_type": f"{inst_type}_{item.get('ctType', '').upper()}" if derivative else inst_type,
+            "underlying": uly,
+            "expiry_ts_ms": item.get("expTime", ""),
+            "launch_ts_ms": item.get("listTime", ""),
+            "status": state,
+            "is_trading": _bool(state == "live"),
+            "price_tick_size": item.get("tickSz", ""),
+            "quantity_step": item.get("lotSz", ""),
+            "min_quantity": item.get("minSz", ""),
+            "max_quantity": item.get("maxLmtSz", ""),
+            "contract_multiplier": item.get("ctVal", "") if derivative else "1",
+            "quantity_unit": "CONTRACTS" if derivative else "BASE_ASSET",
+            "is_linear": _bool(not inverse),
+            "is_inverse": _bool(inverse),
+            "fee_scope": "ACCOUNT_SPECIFIC_AUTH_REQUIRED",
+            "funding_applicable": _bool(inst_type == "SWAP"),
+            "funding_scope": "NOT_ON_INSTRUMENTS_ENDPOINT" if inst_type == "SWAP" else "NOT_APPLICABLE",
+            "max_leverage": item.get("lever", ""),
+            "margin_scope": "ACCOUNT_SPECIFIC_AUTH_REQUIRED",
+        })
+        rows.append(row)
+    return rows
+
+
+def okx_base_units(row: dict[str, Any]) -> dict[str, str]:
+    """An OKX row's order-size rules in the BASE asset (the unit the core trades and books), through the adapter's single contract conversion.
+    Refuses an inverse contract (ctVal is USD there) and a row without ctVal."""
+    from .adapters import okx_contracts_to_base
+    if row["exchange"] != "OKX":
+        raise ValueError("okx_base_units reads OKX rows only")
+    if row["is_inverse"] == "true":
+        raise ValueError(f"{row['native_symbol']}: inverse contracts are not supported (ctVal is in USD)")
+    if row["quantity_unit"] == "BASE_ASSET":
+        value = Decimal("1")
+    else:
+        if not row["contract_multiplier"]:
+            raise ValueError(f"{row['native_symbol']}: no ctVal")
+        value = Decimal(row["contract_multiplier"])
+    return {
+        "tick_size": row["price_tick_size"],
+        "quantity_step": okx_contracts_to_base(row["quantity_step"], value),
+        "min_quantity": okx_contracts_to_base(row["min_quantity"], value),
+        "contract_value": str(value),
+    }
 
 
 def dump_contract_master(

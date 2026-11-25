@@ -18,7 +18,7 @@ import time
 from typing import Any, Protocol
 from urllib.request import Request, urlopen
 
-from .adapters import normalize_binance_depth, normalize_bybit_depth
+from .adapters import normalize_binance_depth, normalize_bybit_depth, normalize_okx_books
 from .book_gate import BookIntegrityGate, CancelCallback, VenueControlCallback
 from .config import load_config
 from .canonical import validate_canonical_event
@@ -39,6 +39,7 @@ from .market_data_output import (
     UdpPublisherSettings,
     normalize_binance_trade,
     normalize_bybit_trades,
+    normalize_okx_trades,
 )
 from .derivatives import (
     BybitTickerMerger, normalize_binance_mark_price, validate_derivative_ticker, with_arrival,
@@ -175,6 +176,20 @@ class VenueLiveStats:
     last_error: str = ""
 
 
+# K1 (owner 25 Nov): OKX public market data only (no keys; K3 trading stays off). Hosts named in OKX's v5 docs (read 25 Nov); port 8443 is being retired, so 443.
+OKX_PUBLIC_WS_HOSTS = frozenset({"ws.okx.com", "wseea.okx.com", "wsus.okx.com"})
+OKX_DEFAULT_PUBLIC_WS = "wss://ws.okx.com/ws/v5/public"
+
+
+def check_okx_public_url(url: str) -> str:
+    """Only wss, only an OKX public host, only the public path. Anything else raises before a connection is made."""
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    if parsed.scheme != "wss" or parsed.hostname not in OKX_PUBLIC_WS_HOSTS or parsed.path != "/ws/v5/public":
+        raise ValueError(f"refusing OKX endpoint {parsed.scheme}://{parsed.hostname}{parsed.path}: only the public market-data hosts")
+    return url
+
+
 @dataclass(frozen=True, slots=True)
 class LiveFeedSettings:
     venues: tuple[str, ...] = ("BINANCE", "BYBIT")
@@ -184,6 +199,12 @@ class LiveFeedSettings:
     binance_rest_base: str | None = None
     bybit_ws_url: str | None = None
     bybit_depth: int = 50
+    # K1: OKX public books + trades. Listed in `venues` only when a config asks for it; nothing changes otherwise. okx_contract_value is ctVal from OKX's public instruments
+    # endpoint (contract_master.normalize_okx / okx_base_units), never typed in; 1 for spot. The text ping keeps the connection alive (OKX closes it after 30 s without data).
+    okx_market: str = "linear"
+    okx_ws_url: str | None = None
+    okx_contract_value: str | None = None
+    okx_ping_seconds: float = 20.0
     http_timeout_seconds: float = 10.0
     initial_sync_timeout_seconds: float = 15.0
     # Book-stream liveness (Phase D, D7, owner 8 Nov, Q-P2): a book is trusted only while its own stream is known to be alive, whatever the trade stream does. Every frame on the book
@@ -256,8 +277,22 @@ class LiveFeedSettings:
             raise ValueError("rest_reconcile_seconds must be positive")
         if not self.venues:
             raise ValueError("at least one venue is required")
-        if any(x not in ("BINANCE", "BYBIT") for x in self.venues):
-            raise ValueError("venues must be BINANCE and/or BYBIT")
+        if any(x not in ("BINANCE", "BYBIT", "OKX") for x in self.venues):
+            raise ValueError("venues must be BINANCE and/or BYBIT (or OKX, market data only)")
+        if "OKX" in self.venues:
+            if self.okx_market not in ("spot", "linear"):
+                raise ValueError("okx_market must be spot or linear")
+            if not self.okx_contract_value or Decimal(self.okx_contract_value) <= 0:
+                raise ValueError("OKX needs okx_contract_value (ctVal from the public instruments endpoint; 1 for spot)")
+            if self.okx_market == "spot" and Decimal(self.okx_contract_value) != 1:
+                raise ValueError("OKX spot sizes are base-asset quantities: okx_contract_value must be 1")
+            if not 0 < self.okx_ping_seconds < 30:
+                raise ValueError("okx_ping_seconds must be above 0 and below 30 (OKX closes a connection after 30 s without data)")
+            check_okx_public_url(self.okx_ws_url or OKX_DEFAULT_PUBLIC_WS)
+            if self.rest_reconcile_seconds is not None:
+                raise ValueError("rest_reconcile_seconds: there is no OKX REST book cross-check yet")
+            if self.derivative_streams_enabled:
+                raise ValueError("derivative streams: there is no OKX mark/funding stream yet")
         if self.binance_market not in ("spot", "linear"):
             raise ValueError("binance_market must be spot or linear")
         if self.bybit_market not in ("spot", "linear"):
@@ -1370,7 +1405,8 @@ class LiveOrderBookService:
         self.settings = settings or LiveFeedSettings()
         self.settings.validate()
         configured = set(self.config.venues)
-        if not set(self.settings.venues).issubset(configured):
+        # K1: OKX is market data only (K3 trading off), so it is never one of the strategy's trading venues; it needs only its instrument row (checked when its symbol is read below).
+        if not (set(self.settings.venues) - {"OKX"}).issubset(configured):
             raise ValueError(
                 f"requested venues must be configured; configured={sorted(configured)}"
             )
@@ -1845,8 +1881,12 @@ class LiveOrderBookService:
             try:
                 if venue == "BINANCE":
                     await self._run_binance_connection()
-                else:
+                elif venue == "BYBIT":
                     await self._run_bybit_connection()
+                elif venue == "OKX":
+                    await self._run_okx_connection()
+                else:
+                    raise ValueError(f"no book connector for {venue}")
                 if not self.stop_event.is_set():
                     raise ConnectionError("public feed connection closed")
             except asyncio.CancelledError:
@@ -1940,8 +1980,12 @@ class LiveOrderBookService:
             try:
                 if venue == "BINANCE":
                     await self._run_binance_trade_connection()
-                else:
+                elif venue == "BYBIT":
                     await self._run_bybit_trade_connection()
+                elif venue == "OKX":
+                    await self._run_okx_trade_connection()
+                else:
+                    raise ValueError(f"no trade connector for {venue}")
                 if not self.stop_event.is_set():
                     raise ConnectionError("public trade feed connection closed")
             except asyncio.CancelledError:
@@ -2225,6 +2269,75 @@ class LiveOrderBookService:
                     heartbeat.cancel()
                     with suppress(asyncio.CancelledError):
                         await heartbeat
+
+    def _okx_url(self) -> str:
+        return check_okx_public_url(self.settings.okx_ws_url or OKX_DEFAULT_PUBLIC_WS)
+
+    def _okx_subscribe(self, channel: str) -> str:
+        return json.dumps({"op": "subscribe", "args": [{"channel": channel, "instId": self.symbols["OKX"]}]})
+
+    async def _okx_ping(self, websocket: WebSocketLike) -> None:
+        """OKX's documented keepalive: the text 'ping' at an interval below 30 s; the venue answers with the text 'pong'."""
+        while not self.stop_event.is_set():
+            await asyncio.sleep(self.settings.okx_ping_seconds)
+            await websocket.send("ping")
+
+    async def _run_okx_connection(self) -> None:
+        venue = "OKX"
+        url = self._okx_url()
+        stats = self.stats[venue]
+        channel = "books"
+        async with self.websocket_connector(venue, url) as websocket:
+            stats.connections += 1
+            self._begin_connection(venue)
+            LOGGER.info("OKX connected: %s", self._host(url))
+            self._connector_log(
+                "CONNECTED", StructuredLogLevel.INFO,
+                "order-book connector established", venue=venue,
+                host=self._host(url),
+            )
+            await websocket.send(self._okx_subscribe(channel))
+            ping = asyncio.create_task(self._okx_ping(websocket))
+            try:
+                while not self.stop_event.is_set():
+                    frame, arrival = await self._next_book_frame(venue, websocket)
+                    state = self._process_websocket_frame(venue, url, frame, channel=channel, arrival=arrival)
+                    if state in (
+                            BookState.GAP_DETECTED, BookState.CHECKSUM_FAILED,
+                            BookState.INVALID_DATA,
+                        ):
+                        raise ResyncRequired(self.books[venue].invalid_reason)
+            finally:
+                await self._stop_arrival_reader(venue)
+                ping.cancel()
+                with suppress(asyncio.CancelledError):
+                    await ping
+
+    async def _run_okx_trade_connection(self) -> None:
+        venue = "OKX"
+        url = self._okx_url()
+        async with self.websocket_connector(venue, url) as websocket:
+            self.stats[venue].trade_connections += 1
+            LOGGER.info("OKX trades connected: %s", self._host(url))
+            self._connector_log(
+                "TRADE_CONNECTED", StructuredLogLevel.INFO,
+                "trade connector established", venue=venue, host=self._host(url),
+            )
+            await websocket.send(self._okx_subscribe("trades"))
+            ping = asyncio.create_task(self._okx_ping(websocket))
+            try:
+                while not self.stop_event.is_set():
+                    frame, arrival = await self._next_trade_frame(venue, websocket)
+                    self._process_trade_frame(venue, url, frame, channel="trades", arrival=arrival)
+            finally:
+                await self._stop_trade_arrival_reader(venue)
+                ping.cancel()
+                with suppress(asyncio.CancelledError):
+                    await ping
+
+    @staticmethod
+    def _is_okx_pong(venue: str, frame: str | bytes) -> bool:
+        return venue == "OKX" and (frame == "pong" or frame == b"pong")
 
     async def _book_heartbeat(self, websocket: WebSocketLike) -> None:
         """Application ping on the Bybit book connection: its pong is a book-stream frame, so a quiet book on a live stream keeps producing liveness evidence."""
@@ -2734,9 +2847,12 @@ class LiveOrderBookService:
         arrival: tuple[int, int] | None = None,
     ) -> int:
         receive_ts_ns = self.clock_ns()                       # the processing stamp: what every decision and replay reads (owner 22 Nov: unchanged by trade_arrival_stamp)
-        adapter_version = (
-            "binance-trade-v1" if venue == "BINANCE" else "bybit-public-trade-v1"
-        )
+        if self._is_okx_pong(venue, original_frame):
+            self.stats[venue].control_frames += 1           # K1: OKX's text pong is liveness only (not JSON, not recorded)
+            return 0
+        adapter_version = {
+            "BINANCE": "binance-trade-v1", "BYBIT": "bybit-public-trade-v1", "OKX": "okx-public-trade-v1",
+        }[venue]
         captured = self._capture_and_parse(
             venue,
             url,
@@ -2757,6 +2873,9 @@ class LiveOrderBookService:
             if venue == "BINANCE"
             else str(payload.get("topic", "")).startswith("publicTrade.")
             and isinstance(payload.get("data"), list)
+            if venue == "BYBIT"
+            else (payload.get("arg") or {}).get("channel") == "trades" and isinstance(payload.get("data"), list)
+            and "event" not in payload
         )
         if not is_trade:
             self.stats[venue].control_frames += 1
@@ -2768,10 +2887,17 @@ class LiveOrderBookService:
                 ticks = (normalize_binance_trade(
                     payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref
                 ),)
-            else:
+            elif venue == "BYBIT":
                 ticks = normalize_bybit_trades(
                     payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref
                 )
+            elif venue == "OKX":
+                ticks = normalize_okx_trades(
+                    payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref,
+                    contract_value=Decimal(str(self.settings.okx_contract_value)),
+                )
+            else:
+                raise ValueError(f"no trade adapter for {venue}")
             for tick in ticks:
                 self._resolve(venue, tick.symbol)
         except (KeyError, TypeError, ValueError) as exc:
@@ -2871,9 +2997,10 @@ class LiveOrderBookService:
                 stats["max_arrival_to_processing_ns"] = max(stats["max_arrival_to_processing_ns"], self.monotonic_ns() - arrival[1])
         self.books[venue].note_venue_message(receive_ts_ns)                  # and so is the book's age for the session's eligibility rule, which reads last_receive_ts_ns (D7d finding: without this a quiet book was marked stale by it)
         self.stats[venue].book_stream_frames += 1
-        adapter_version = (
-            "binance-depth-v1" if venue == "BINANCE" else "bybit-depth-v1"
-        )
+        if self._is_okx_pong(venue, original_frame):
+            self.stats[venue].control_frames += 1           # K1: OKX's text pong: stream liveness (counted above), not JSON, not recorded
+            return None
+        adapter_version = {"BINANCE": "binance-depth-v1", "BYBIT": "bybit-depth-v1", "OKX": "okx-books-v1"}[venue]
         captured = self._capture_and_parse(
             venue,
             url,
@@ -2893,7 +3020,11 @@ class LiveOrderBookService:
             return None
         try:
             event = self._normalize(venue, payload, receive_ts_ns, raw.raw_ref)
-            if not any(k in payload for k in (("E", "T") if venue == "BINANCE" else ("ts", "cts"))):
+            if venue == "OKX":
+                substituted = "EXCHANGE_TS_SUBSTITUTED" in event.quality_flags          # OKX's ts sits inside data[0]
+            else:
+                substituted = not any(k in payload for k in (("E", "T") if venue == "BINANCE" else ("ts", "cts")))
+            if substituted:
                 self.stats[venue].exchange_ts_substituted += 1      # W1 (0.2b): the venue sent no time of its own: the adapter used the receive time. Counted here; the event itself is unchanged
         except (KeyError, TypeError, ValueError) as exc:
             self.stats[venue].normalization_errors += 1
@@ -2955,6 +3086,14 @@ class LiveOrderBookService:
 
     def _check_subscription_reply(self, venue: str, payload: dict[str, Any]) -> None:
         """Bybit answers ``subscribe`` with ``success``; a refusal must not look like silence."""
+        if venue == "OKX":
+            # K1: OKX answers {"event": "subscribe", ...} or {"event": "error", "code", "msg"} (v5 docs)
+            if payload.get("event") == "subscribe":
+                self.stats[venue].subscription_acks += 1
+            elif payload.get("event") == "error":
+                self.stats[venue].subscription_rejections += 1
+                raise SubscriptionRejected(f"OKX subscription rejected: {payload.get('code', '')} {payload.get('msg') or 'no msg'}")
+            return
         if venue != "BYBIT" or payload.get("op") != "subscribe":
             return
         if payload.get("success") is True:
@@ -2970,6 +3109,13 @@ class LiveOrderBookService:
     def _is_book_payload(venue: str, payload: dict[str, Any]) -> bool:
         if venue == "BINANCE":
             return "u" in payload and ("b" in payload or "a" in payload)
+        if venue == "OKX":
+            return (
+                "event" not in payload and (payload.get("arg") or {}).get("channel") == "books"
+                and payload.get("action") in ("snapshot", "update") and isinstance(payload.get("data"), list)
+            )
+        if venue != "BYBIT":
+            raise ValueError(f"no book payload rule for {venue}")
         return (
             str(payload.get("topic", "")).startswith("orderbook.")
             and payload.get("type") in ("snapshot", "delta")
@@ -2989,6 +3135,13 @@ class LiveOrderBookService:
             return normalize_binance_depth(
                 payload, receive_ts_ns, self._resolve, raw_ref=raw_ref
             )
+        if venue == "OKX":
+            return normalize_okx_books(
+                payload, receive_ts_ns, self._resolve, raw_ref=raw_ref,
+                contract_value=Decimal(str(self.settings.okx_contract_value)),
+            )
+        if venue != "BYBIT":
+            raise ValueError(f"no book adapter for {venue}")
         return normalize_bybit_depth(
             payload, receive_ts_ns, self._resolve, raw_ref=raw_ref
         )

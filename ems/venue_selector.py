@@ -501,6 +501,57 @@ def hedge_order_problems(*, rest_venue: str, rest_instrument: str, hedge_venue: 
     return problems
 
 
+# ── Phase 3 D4 (owner 25 Nov "GO"): the split hedge with correlated failures and ONE parent residual across venues. Pure functions on fake venues; NOT wired into the OMS hedge chain (the session
+# still refuses execution.routing.mode split): the hedge path holds one hedge venue per chain, and a split needs at least two hedge venues besides the resting one (three venues; the testnets have two).
+def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: float, venues: list[TakerVenue], instruments: dict[str, str] | None = None) -> dict:
+    """D4: the pieces of one hedge across the hedge venues, by the split_taker rule (the next unit from the venue where it is cheapest after the taker fee, within each venue's notional limit).
+    The resting venue's own contract is never a hedge venue (the pair would net on one book). Returns {"pieces": {venue: qty}, "unplaced": qty no venue could take, "excluded": [...]}."""
+    instruments = instruments or {}
+    excluded = [v.venue for v in venues if v.venue == maker_venue and instruments.get(v.venue, maker_instrument) == maker_instrument]
+    usable = [v for v in venues if v.venue not in excluded]
+    if not usable:
+        return {"pieces": {}, "unplaced": float(quantity), "excluded": excluded, "reason": "NO_HEDGE_VENUE"}
+    res = split_taker(side, quantity, usable)
+    return {"pieces": {k: q for k, q in res.allocation.items() if q > 1e-12}, "unplaced": res.unfilled, "excluded": excluded, "reason": "SPLIT" if len(res.allocation) > 1 else "ONE_VENUE",
+            "average_effective_price": res.average_effective_price}
+
+
+NON_RETRYABLE_SPLIT_FAILURES = frozenset({"margin_insufficient", "reduce_only_reject", "position_mode_reject", "min_order_value_reject", "reject_other", "unclassified", "venue_down"})
+
+
+def settle_split_hedge(parent_qty: float, outcomes: dict[str, dict], *, correlation_groups: dict[str, str] | None = None, hedge_venues: list[str] | None = None, tolerance: float = 1e-9) -> dict:
+    """D4: settle one split hedge. `outcomes` {venue: {"sent": q, "filled": q, "failure": "" | label}}. ONE parent residual: parent_qty less every venue's fill (the maker fill is hedged as a whole,
+    never venue by venue). Correlated failures: a failed venue takes every venue of its correlation group out of the retry (the same cause would hit them: one cloud region, one clearing, one
+    account); two or more venues failing with the same non-retryable label count as correlated even without groups. What is left is retried only on venues neither failed nor correlated with a
+    failure; when none is left the residual goes to the unwind (on the resting venue). Returns {"filled", "residual", "action": HEDGED | RETRY | UNWIND, "retry_venues", "excluded": {venue: why},
+    "correlated": bool}."""
+    groups = correlation_groups or {}
+    filled = sum(float(o.get("filled", 0.0)) for o in outcomes.values())
+    residual = float(parent_qty) - filled
+    failed = {v: str(o.get("failure") or "") for v, o in outcomes.items() if o.get("failure")}
+    excluded: dict[str, str] = {v: f"FAILED:{why}" for v, why in failed.items()}
+    failed_groups = {groups[v] for v in failed if v in groups}
+    pool = list(hedge_venues) if hedge_venues is not None else list(outcomes)
+    for v in pool:
+        if v not in excluded and groups.get(v) in failed_groups:
+            excluded[v] = f"CORRELATED:{groups[v]}"
+    labels = [w for w in failed.values() if w in NON_RETRYABLE_SPLIT_FAILURES]
+    same_cause = len(labels) >= 2 and len(set(labels)) == 1
+    correlated = bool(failed_groups) or same_cause
+    if same_cause:
+        for v in pool:
+            excluded.setdefault(v, f"CORRELATED_SAME_CAUSE:{labels[0]}")
+    retry = [v for v in pool if v not in excluded]
+    if residual <= tolerance:
+        action = "HEDGED"
+    elif retry:
+        action = "RETRY"
+    else:
+        action = "UNWIND"
+    return {"filled": filled, "residual": max(residual, 0.0), "over_hedged": max(-residual, 0.0), "action": action, "retry_venues": retry if action == "RETRY" else [], "excluded": excluded,
+            "correlated": correlated}
+
+
 # B3: the route decision record. Every input is copied in as of the decision (no later lookup), and each record carries the hash of the previous one: a changed, removed or reordered record
 # breaks `verify_route_chain`. This is TAMPER-EVIDENT, not tamper-proof (whoever can rewrite the whole file can rewrite the chain).
 ROUTE_RECORD_SCHEMA = "route_decision/1"

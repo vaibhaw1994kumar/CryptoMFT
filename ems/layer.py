@@ -164,6 +164,23 @@ def dynamic_cap_table_from_doc(doc: dict, sha256: str) -> DynamicCapTable:
     return DynamicCapTable(sha256, doc["source"], doc["delay_basis"], float(q), tuple(rows))
 
 
+def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: str, source: str, delay_basis: str) -> dict:
+    """Phase 3 C1 (owner 25 Nov: "fit it only from timings you really have"): the fitting procedure. `moves_bps_by_size` {size_max_base: [adverse moves of the hedge touch over the measured delay,
+    in bps, one per sample]}; each row's cap_bps is the `quantile` of its samples (nearest-rank, no interpolation). `status` says what the table is fitted from: only a table fitted from production
+    send-to-fill timings may be called FITTED (the loader refuses any other status, so a table fitted from testnet timings never turns the cap on). Returns the table document (JSON-ready). Pure."""
+    import math
+    if not 0.0 < float(quantile) < 1.0:
+        raise ValueError("quantile must be in (0, 1)")
+    rows = []
+    for size in sorted(moves_bps_by_size, key=lambda x: Decimal(str(x))):
+        xs = sorted(float(x) for x in moves_bps_by_size[size])
+        if not xs:
+            raise ValueError(f"no samples for size {size}: no value is invented")
+        k = max(0, min(len(xs) - 1, math.ceil(float(quantile) * len(xs)) - 1))
+        rows.append({"regime": "all", "size_max_base": str(size), "cap_bps": round(max(xs[k], 0.0), 4), "samples": len(xs)})
+    return {"status": status, "source": source, "delay_basis": delay_basis, "quantile": float(quantile), "rows": rows}
+
+
 def load_dynamic_cap_table(spec: dict, base_dir=None) -> DynamicCapTable:
     """Read execution.hedge.dynamic_table {path, sha256}: the file's sha256 must match, then dynamic_cap_table_from_doc."""
     import hashlib

@@ -148,6 +148,44 @@ def normalize_bybit_trades(
     return tuple(ticks)
 
 
+def normalize_okx_trades(
+    payload: dict[str, Any],
+    receive_ts_ns: int,
+    instrument_id: str,
+    raw_ref: str,
+    *,
+    contract_value: Decimal,
+) -> tuple[TradeEvent, ...]:
+    """K1: an OKX `trades` push (v5 docs, read 25 Nov: data items {instId, tradeId, px, sz, side, ts, count, source, seqId}; for SWAP `sz` is CONTRACTS).
+    One message may aggregate several matches of one taker order at one price (`count`); it is kept as one trade. Size is converted to the base asset by the adapter's one conversion."""
+    from .adapters import okx_contracts_to_base
+    if payload.get("arg", {}).get("channel") != "trades":
+        raise ValueError("not an OKX trades push")
+    ticks = []
+    for index, item in enumerate(payload["data"]):
+        symbol = str(item["instId"])
+        trade_id = str(item["tradeId"])
+        exchange_ts_ns = int(item["ts"]) * 1_000_000
+        ticks.append(TradeEvent(
+            event_id=stable_id("trade", "OKX", symbol, trade_id, raw_ref, index),
+            venue="OKX",
+            instrument_id=instrument_id,
+            symbol=symbol,
+            trade_id=trade_id,
+            sequence=_trade_sequence(item.get("seqId", trade_id)),
+            exchange_ts_ns=exchange_ts_ns,
+            source_ts_ns=exchange_ts_ns,
+            receive_ts_ns=receive_ts_ns,
+            price=Decimal(str(item["px"])),
+            quantity=Decimal(okx_contracts_to_base(str(item["sz"]), contract_value)),
+            aggressor_side=str(item.get("side", "")).upper(),
+            raw_ref=raw_ref,
+            adapter_version="okx-public-trade-v1",
+            native=item,
+        ))
+    return tuple(ticks)
+
+
 @dataclass(slots=True)
 class _MutableOhlc:
     open: Decimal

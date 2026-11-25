@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 from .models import EventType, MarketEvent, stable_id
@@ -86,4 +87,79 @@ def normalize_bybit_depth(
         "asks": data.get("a", []),
         "quality_flags": quality_flags,
         "native": payload,
+    })
+
+
+# K1 (owner 25 Nov): OKX v5 public market data. Facts taken from OKX's v5 docs (read 25 Nov; to be re-checked on recorded data):
+# - a `books` push is {"arg": {"channel", "instId"}, "action": "snapshot" | "update", "data": [ {asks, bids, ts, checksum, prevSeqId, seqId} ]};
+#   each level is [price, size, "0" (deprecated), order count], all strings; for SWAP the size is a number of CONTRACTS.
+# - `checksum` is deprecated: fixed to 0, "must no longer be used". Continuity is prevSeqId == the previous message's seqId; a snapshot has prevSeqId -1.
+#   A no-change keepalive has empty asks/bids and prevSeqId == seqId; after maintenance a reset update may carry seqId < prevSeqId.
+OKX_BOOK_CHANNELS = ("books", "books5")
+
+
+def okx_contracts_to_base(size: str, contract_value: Decimal) -> str:
+    """The ONE place an OKX contract count becomes a base-asset quantity (size x ctVal). A ctVal of exactly 1 keeps the venue's string unchanged."""
+    if contract_value <= 0:
+        raise ValueError("OKX contract value must be positive")
+    if contract_value == 1:
+        return size
+    return str(Decimal(size) * contract_value)
+
+
+def normalize_okx_books(
+    payload: dict[str, Any],
+    receive_ts_ns: int,
+    resolve: SymbolResolver,
+    *,
+    contract_value: Decimal,
+    raw_ref: str = "",
+    adapter_version: str = "okx-books-v1",
+) -> MarketEvent:
+    """One OKX `books`/`books5` push as a core BOOK_SNAPSHOT / BOOK_DELTA, sizes in the BASE asset (contracts x ctVal; pass ctVal 1 for spot).
+    `native` is the data item with `arg` and `action`, so the book reads `prevSeqId` from it. The deprecated checksum is never validated."""
+    arg = payload["arg"]
+    channel = arg["channel"]
+    if channel not in OKX_BOOK_CHANNELS:
+        raise ValueError(f"OKX channel {channel!r} is not a book channel this adapter reads")
+    data = payload["data"]
+    if not isinstance(data, list) or len(data) != 1:
+        raise ValueError("OKX book push must carry exactly one data item")
+    item = data[0]
+    symbol = arg["instId"]
+    action = payload.get("action", "snapshot" if channel == "books5" else "")
+    if action not in ("snapshot", "update"):
+        raise ValueError(f"OKX book action {action!r} is not snapshot or update")
+    sequence = int(item["seqId"])
+    exchange_ms = int(item.get("ts", receive_ts_ns // 1_000_000))
+    quality_flags = []
+    if receive_ts_ns < exchange_ms * 1_000_000:
+        quality_flags.append("NEGATIVE_RECEIVE_LATENCY")
+    if "ts" not in item:
+        quality_flags.append("EXCHANGE_TS_SUBSTITUTED")
+
+    def levels(side: list) -> list[list[str]]:
+        return [[str(level[0]), okx_contracts_to_base(str(level[1]), contract_value)] for level in side]
+
+    native = {"arg": dict(arg), "action": action, **item}
+    if channel == "books5":
+        native.pop("prevSeqId", None)          # books5 is snapshot-only: no sequence chain to check
+    return MarketEvent.from_dict({
+        "event_id": stable_id("canonical", raw_ref or "OKX", symbol, sequence, receive_ts_ns),
+        "event_type": EventType.BOOK_SNAPSHOT if action == "snapshot" else EventType.BOOK_DELTA,
+        "venue": "OKX",
+        "instrument_id": resolve("OKX", symbol),
+        "exchange_ts_ns": exchange_ms * 1_000_000,
+        "source_ts_ns": exchange_ms * 1_000_000,
+        "receive_ts_ns": receive_ts_ns,
+        "sequence": sequence,
+        "sequence_start": sequence,
+        "raw_ref": raw_ref,
+        "schema_version": "1.2.0",
+        "adapter_version": adapter_version,
+        "checksum": "",
+        "bids": levels(item.get("bids", [])),
+        "asks": levels(item.get("asks", [])),
+        "quality_flags": quality_flags,
+        "native": native,
     })
