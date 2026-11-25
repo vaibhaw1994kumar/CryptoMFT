@@ -1,0 +1,1 @@
+purpose: testnet rerun of T6 (reworded check) and STREAM (Bybit cumExecFee, IOC-unfilled retry) on the 24 Nov batch; owner said rerun (25 Nov); keys from ~/.cmft_testnet.env

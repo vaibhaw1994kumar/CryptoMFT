@@ -138,6 +138,10 @@ class SessionReplay:
                  lifecycle_report: bool = False, regime_boundaries=None, breaker_config=None, profile_safety: bool = False, hedge_min_notional: float | None = None) -> None:
         if config.runtime != "session":
             raise ValueError("SessionReplay runs the session runtime only")
+        if getattr(getattr(config, "execution", None), "routing_mode", "fixed") == "dynamic_role":
+            # Phase 3 D3 (owner 25 Nov): dynamic_role runs in a live session (testnet, paper) only. No replay evidence of a dynamic route is produced: the March data has no Binance depth (a Binance resting
+            # quote's queue cannot be modelled), and on-against-off economics on 29 Oct / 8 Nov are not allowed (run rule of 24 Nov); the maker model is ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED.
+            raise ValueError("execution.routing.mode dynamic_role: refused in a replay (live sessions only; see session_replay.SessionReplay)")
         self.config, self.profile = config, profile
         if ((getattr(config, "release_identity", None) or {}).get("lifecycle_flag")) == "ARCHIVED_PROFILE":      # owner 21 Nov (single-candidate item 2): said on every ARCHIVED replay; recorded in release_identity
             import sys

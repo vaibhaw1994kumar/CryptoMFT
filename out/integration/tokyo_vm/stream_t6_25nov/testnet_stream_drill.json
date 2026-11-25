@@ -1,0 +1,438 @@
+{
+ "label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "environment variables (testnet only)",
+ "fill_wait_s": 120.0,
+ "steps": {
+  "T6": {
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "breaker": {
+    "net_exposure_s": 5.0
+   },
+   "override": "hedge_policy.max_book_age_ns 2 s (drill only); the Binance view book is not refreshed after the quote is placed",
+   "breaker_state_after_hold": "OK",
+   "trip_after_the_fill": false,
+   "hedge_held_reasons": [
+    "hedge_book_stale"
+   ],
+   "new_quote_while_tripped": {
+    "allowed": true,
+    "asked": "breaker.allow_signal (the session's per-signal check)"
+   },
+   "plan": {
+    "plan_state": "CLOSED",
+    "residual_base": "0.0",
+    "maker_filled": "0.1",
+    "hedge_children": 0,
+    "hedge_states": [],
+    "hedge_filled": "0",
+    "other_children": [
+     "UNWIND:BINANCE:REJECTED:0",
+     "UNWIND:BYBIT:FILLED:0.1"
+    ],
+    "reject_records": [
+     {
+      "label": "reduce_only_reject",
+      "retry_permitted": false,
+      "reason": "binance -2022: ReduceOnly Order is rejected."
+     }
+    ],
+    "chain_path": [
+     "MAKER_FILLED->HEDGE_PENDING",
+     "HEDGE_PENDING->ESCALATED",
+     "ESCALATED->UNWINDING",
+     "UNWINDING->RECONCILED"
+    ],
+    "live_children_left": 0
+   },
+   "breaker_state_before_reset": "OK",
+   "oms_kill_switch": false,
+   "breaker_events": [],
+   "venue_before_cleanup": {
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "net": "0"
+   },
+   "breaker_trips": [],
+   "flatten_children": [],
+   "breaker_state_after_reset": "OK",
+   "closed_by": "residual_clock",
+   "escalated_after_fill_s": 5.0,
+   "residual_bound_s": 5.0,
+   "checks": {
+    "exposure_closed": true,
+    "acted_within_bound": true,
+    "net_zero_or_alarm": true,
+    "within_budget": true
+   },
+   "result": "PASS",
+   "cleanup": {
+    "closed_by_drill_cleanup": {},
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_total": {
+    "max": 10,
+    "sent": 3,
+    "refused": 0
+   }
+  },
+  "STREAM": {
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "fill_detection": "private stream only (the drill does not poll the maker)",
+   "hosts": {
+    "BYBIT": {
+     "url_host": "stream-testnet.bybit.com",
+     "up": true
+    },
+    "BINANCE": [
+     {
+      "url_host": "stream.binancefuture.com",
+      "up": true
+     }
+    ]
+   },
+   "amend_client_id": {
+    "request": "REQUESTED",
+    "stream_rows_under_the_root_id_after_amend": 1,
+    "statuses": [
+     "New"
+    ],
+    "rows_under_other_ids_meanwhile": 0,
+    "doorbell_queries": 1,
+    "plan_state": "CLOSED"
+   },
+   "fill_to_hedge": {
+    "maker_filled": true,
+    "first_fill_source": "PRIVATE_STREAM",
+    "stream_arrival_to_hedge_send_ms": 4.3,
+    "venue_fill_to_stream_arrival_ms": 6.3,
+    "venue_fill_to_hedge_send_ms": 10.6,
+    "clock_note": "venue_fill_* use the venue's own stamp against this host's clock (offset not removed)",
+    "bybit_fill_topic_order": [
+     "BYBIT:order.linear"
+    ],
+    "hedge_stream_vs_rest_ms": 18.1,
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 1,
+     "hedge_states": [
+      "FILLED"
+     ],
+     "hedge_filled": "0.1",
+     "other_children": [],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->SUBMITTED",
+      "SUBMITTED->HEDGED",
+      "HEDGED->RECONCILED"
+     ],
+     "live_children_left": 0
+    }
+   },
+   "T5": {
+    "went_down": true,
+    "new_risk_blocked_while_down": true,
+    "dispatch_held_records": 0,
+    "back_up_and_gap_closed": true,
+    "router": {
+     "state": {
+      "BYBIT": "UP",
+      "BINANCE": "UP"
+     },
+     "counters": {
+      "applied": 6,
+      "connects": 3,
+      "disconnects": 1,
+      "fills_first_seen_on_stream": 1,
+      "ignored": 2,
+      "messages": 11,
+      "query_owed_amend_lineage": 2
+     },
+     "gap_owed": {
+      "BYBIT": 0,
+      "BINANCE": 0
+     },
+     "held": 0
+    },
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0",
+     "maker_filled": "0",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [],
+     "reject_records": [],
+     "chain_path": [],
+     "live_children_left": 0
+    }
+   },
+   "fields_seen": {
+    "BYBIT:order.linear": [
+     "creationTime",
+     "data",
+     "id",
+     "topic"
+    ],
+    "BYBIT:order.linear:row": [
+     "avgPrice",
+     "blockTradeId",
+     "cancelType",
+     "category",
+     "closeOnTrigger",
+     "closedPnl",
+     "createType",
+     "createdTime",
+     "cumExecFee",
+     "cumExecQty",
+     "cumExecValue",
+     "cumFeeDetail",
+     "feeCurrency",
+     "isLeverage",
+     "lastPriceOnCreated",
+     "leavesQty",
+     "leavesValue",
+     "marketUnit",
+     "orderId",
+     "orderIv",
+     "orderLinkId",
+     "orderStatus",
+     "orderType",
+     "parentOrderLinkId",
+     "placeType",
+     "positionIdx",
+     "price",
+     "qty",
+     "reduceOnly",
+     "rejectReason",
+     "rpiMatchedQty",
+     "rpiTakerAccess",
+     "side",
+     "slLimitPrice",
+     "slTriggerBy",
+     "slippageTolerance",
+     "slippageToleranceType",
+     "smpGroup",
+     "smpOrderId",
+     "smpType",
+     "stopLoss",
+     "stopOrderType",
+     "symbol",
+     "takeProfit",
+     "timeInForce",
+     "tpLimitPrice",
+     "tpTriggerBy",
+     "tpslMode",
+     "triggerBy",
+     "triggerDirection",
+     "triggerPrice",
+     "updatedTime"
+    ],
+    "BYBIT:execution.linear": [
+     "creationTime",
+     "data",
+     "id",
+     "topic"
+    ],
+    "BYBIT:execution.linear:row": [
+     "blockTradeId",
+     "category",
+     "closedSize",
+     "createType",
+     "execFee",
+     "execId",
+     "execPnl",
+     "execPrice",
+     "execQty",
+     "execTime",
+     "execType",
+     "execValue",
+     "extraFees",
+     "feeCurrency",
+     "feeRate",
+     "indexPrice",
+     "isLeverage",
+     "isMaker",
+     "leavesQty",
+     "markIv",
+     "markPrice",
+     "marketUnit",
+     "orderId",
+     "orderLinkId",
+     "orderPrice",
+     "orderQty",
+     "orderType",
+     "seq",
+     "side",
+     "stopOrderType",
+     "symbol",
+     "tradeIv",
+     "underlyingPrice"
+    ],
+    "BINANCE:TRADE_LITE": [
+     "E",
+     "L",
+     "S",
+     "T",
+     "c",
+     "e",
+     "i",
+     "l",
+     "m",
+     "p",
+     "q",
+     "s",
+     "t"
+    ],
+    "BINANCE:ORDER_TRADE_UPDATE": [
+     "E",
+     "T",
+     "e",
+     "o"
+    ],
+    "BINANCE:ORDER_TRADE_UPDATE:row": [
+     "L",
+     "N",
+     "R",
+     "S",
+     "T",
+     "V",
+     "X",
+     "a",
+     "ap",
+     "b",
+     "c",
+     "cp",
+     "er",
+     "f",
+     "gtd",
+     "i",
+     "l",
+     "m",
+     "n",
+     "o",
+     "ot",
+     "p",
+     "pP",
+     "pm",
+     "ps",
+     "q",
+     "rp",
+     "s",
+     "si",
+     "sp",
+     "ss",
+     "t",
+     "wt",
+     "x",
+     "z"
+    ],
+    "BINANCE:ACCOUNT_UPDATE": [
+     "E",
+     "T",
+     "a",
+     "e"
+    ]
+   },
+   "message_counts": {
+    "BYBIT:order.linear": 7,
+    "BYBIT:execution.linear": 1,
+    "BINANCE:TRADE_LITE": 1,
+    "BINANCE:ORDER_TRADE_UPDATE": 2,
+    "BINANCE:ACCOUNT_UPDATE": 1
+   },
+   "router": {
+    "state": {
+     "BYBIT": "UP",
+     "BINANCE": "UP"
+    },
+    "counters": {
+     "applied": 7,
+     "connects": 3,
+     "disconnects": 1,
+     "fills_first_seen_on_stream": 1,
+     "ignored": 2,
+     "messages": 12,
+     "query_owed_amend_lineage": 2
+    },
+    "gap_owed": {
+     "BYBIT": 0,
+     "BINANCE": 0
+    },
+    "held": 0
+   },
+   "checks": {
+    "both_streams_up": true,
+    "maker_fill_seen_on_stream": true,
+    "fill_to_hedge_under_1s": true,
+    "t5_down_blocked_up_gap_closed": true,
+    "unknown_orders": 0,
+    "within_budget": true
+   },
+   "result": "PASS",
+   "cleanup": {
+    "closed_by_drill_cleanup": {
+     "BINANCE": "-0.1",
+     "BYBIT": "0.1"
+    },
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_total": {
+    "max": 12,
+    "sent": 6,
+    "refused": 0
+   }
+  }
+ }
+}

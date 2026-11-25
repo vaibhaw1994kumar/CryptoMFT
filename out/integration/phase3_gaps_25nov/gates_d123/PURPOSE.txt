@@ -1,0 +1,3 @@
+purpose (run rule 24 Nov): ONE gate set for the D1+D2+D3 wiring batch (ems/config.py dynamic_role with label; ems/layer.py dynamic route, candidate reservations, hedge checks; ems/risk.py per-venue candidate sides; session.py _dynamic_route; arb_strategy maker_venue_of; session_replay refusal; drill D1D2 step + v1_18 layer rules) and tests.
+Trading path: session.py, ems/layer.py, ems/risk.py -> G3 and the v1_18 3-hour switch-off identity (reference batch_24nov_four/runs/v118_off_3h). G1 once; G0. Side by side.
+Skipped: full day (rule 5), G5, economics on/off (rule 6).

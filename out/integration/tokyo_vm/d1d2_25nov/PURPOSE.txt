@@ -1,0 +1,1 @@
+purpose: owner 25 Nov "yes, D1/D2 on testnet": candidate reservations all or none, release of the unchosen, fallback only to a healthy fixed pair, per-order hedge checks, Binance as maker; v1_18 session rules + drill override routing dynamic_role; production host: Tokyo VM (owner-named 25 Nov); TESTNET figures

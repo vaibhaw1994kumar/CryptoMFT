@@ -1,0 +1,194 @@
+{
+ "label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "key_source": "environment variables (testnet only)",
+ "fill_wait_s": 120.0,
+ "steps": {
+  "D1D2": {
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "rules_applied": {
+    "layer_risk_mode": "enforce",
+    "layer_route_mode": "count",
+    "close_reservation": true,
+    "routing": {
+     "mode": "dynamic_role",
+     "maker_model_label": "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
+    },
+    "breaker": false
+   },
+   "fill_detection": "drill polls the resting leg (REST, every 0.5 s); drill-only",
+   "case1_binance_rests": {
+    "decision": {
+     "action": "ROUTE",
+     "reason": "DYNAMIC_CHOICE",
+     "chosen_rest": "BINANCE",
+     "chosen_hedge": "BYBIT",
+     "failure": null,
+     "fixed_reasons": null,
+     "best": {
+      "rest": "BYBIT",
+      "hedge": "BINANCE"
+     },
+     "maker_model": "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
+    },
+    "maker_venue": "BINANCE",
+    "maker_side": "BUY",
+    "candidates_while_resting": [
+     "BINANCE",
+     "BYBIT"
+    ],
+    "maker_filled": true,
+    "candidates_after": [],
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 1,
+     "hedge_states": [
+      "FILLED"
+     ],
+     "hedge_filled": "0.1",
+     "other_children": [],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->SUBMITTED",
+      "SUBMITTED->HEDGED",
+      "HEDGED->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_venues": [
+     "BYBIT"
+    ],
+    "layer_counts": {
+     "candidate_reservations_made": 1,
+     "candidate_revalidation_passed": 1,
+     "candidate_qty_released": 0.1
+    }
+   },
+   "case2_bybit_rests": {
+    "decision": {
+     "action": "ROUTE",
+     "reason": "DYNAMIC_CHOICE",
+     "chosen_rest": "BYBIT",
+     "chosen_hedge": "BINANCE",
+     "failure": null,
+     "fixed_reasons": null,
+     "best": {
+      "rest": "BYBIT",
+      "hedge": "BINANCE"
+     },
+     "maker_model": "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
+    },
+    "candidates_while_resting": [
+     "BINANCE",
+     "BYBIT"
+    ],
+    "candidates_after": [],
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0",
+     "maker_filled": "0",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [],
+     "reject_records": [],
+     "chain_path": [],
+     "live_children_left": 0
+    }
+   },
+   "case3_fallback_skip": {
+    "override": "router.quote_has_room False for BINANCE (drill only)",
+    "decision": {
+     "action": "SKIP",
+     "reason": "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION",
+     "chosen_rest": "BINANCE",
+     "chosen_hedge": "BYBIT",
+     "failure": "NOT_ELIGIBLE:rest:BINANCE:MESSAGE_BUDGET_EXHAUSTED",
+     "fixed_reasons": null,
+     "best": {
+      "rest": "BYBIT",
+      "hedge": "BINANCE"
+     },
+     "maker_model": "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
+    },
+    "plan": false,
+    "orders_sent": 0
+   },
+   "case4_no_route": {
+    "override": "Binance book state STALE for one decision (drill only)",
+    "decision": {
+     "action": "NO_ROUTE",
+     "reason": "FIXED_NOT_HEALTHY",
+     "chosen_rest": "BINANCE",
+     "chosen_hedge": "BYBIT",
+     "failure": "NOT_ELIGIBLE:rest:BINANCE:FEED_NOT_HEALTHY",
+     "fixed_reasons": [
+      "hedge:BINANCE:FEED_NOT_HEALTHY"
+     ],
+     "best": null,
+     "maker_model": "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
+    },
+    "plan": false,
+    "orders_sent": 0
+   },
+   "case5_all_or_none": {
+    "override": "layer venue cap 0.15 SOL and a Bybit base of -0.06 SOL seen by the layer only (drill only): the chosen Binance bid fits, the Bybit candidate does not",
+    "plan_state": "CLOSED",
+    "refusals": 1,
+    "reservations_held_after": 0,
+    "orders_sent": 0
+   },
+   "checks": {
+    "binance_rested_and_reserved_both": true,
+    "candidates_released_at_the_end": true,
+    "hedge_on_the_other_venue_or_no_fill": true,
+    "fallback_skip_sent_nothing": true,
+    "no_route_sent_nothing": true,
+    "all_or_none_refused_sent_nothing": true,
+    "within_budget": true
+   },
+   "result": "PASS",
+   "cannot_show": [
+    "a split (two venues: a hedge may never go to the resting venue)",
+    "whether the cost score picks Binance by itself (roles named by the drill)",
+    "a hedge refused by its per-order checks (unit test only)"
+   ],
+   "cleanup": {
+    "closed_by_drill_cleanup": {
+     "BINANCE": "0.1",
+     "BYBIT": "-0.1"
+    },
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   },
+   "submits_total": {
+    "max": 12,
+    "sent": 5,
+    "refused": 0
+   }
+  }
+ }
+}

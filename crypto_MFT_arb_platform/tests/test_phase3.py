@@ -1039,3 +1039,126 @@ class D1D2CandidateReservationsAndFallback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class D3DynamicRoleWired(unittest.TestCase):
+    """Phase 3 D1 + D2 + D3 wired (owner 25 Nov "GO"): a TradingSession with execution.routing.mode dynamic_role (and the maker model's label), the layer in ENFORCE, FILL_TRIGGERED, the fixed pair
+    Bybit rests / Binance hedges. Fake venues only. The strategy names the maker venue it priced; the session checks that route, reserves on both venues, falls back only to a healthy fixed pair."""
+
+    LABEL = "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
+
+    def build(self, *, maker_script=("ack",), hedge_script=(), limits=None):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from decimal import Decimal as D
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        from crypto_stat_arb.execution import DispatchPolicy
+        from test_fill_triggered import Venue
+        from test_session_breaker import A, B, CFG, INSTR, S, session, snapshot
+        self.A, self.B, self.INSTR, self.S, self.D = A, B, INSTR, S, D
+        self.venues = {A: Venue(A, list(maker_script), price="60000.0"), B: Venue(B, list(hedge_script), price="60060.1")}
+        cfg = ExecutionConfig(routing={"mode": "dynamic_role", "maker_model_label": self.LABEL}, risk_reservation="enforce")
+        s = session(None, adapters=self.venues, dispatch_policy=DispatchPolicy.FILL_TRIGGERED, maker_venues=(B,), intent_journal=True, execution_config=cfg, layer_risk_mode="enforce",
+                    **({"gate_limits": limits} if limits is not None else {}))
+        for v, (bid, ask) in {A: ("59999.9", "60000.0"), B: ("60060.0", "60060.1")}.items():
+            s.books[(v, INSTR)].apply(snapshot(v, 2 * S, bid, ask, seq=2))
+        s.oms._books.update(s.books)
+        self.s = s
+        return s
+
+    def opp(self, maker):
+        from dataclasses import replace
+        from test_session_breaker import opp
+        o = replace(opp("0.01"), buy_price=self.D("60000.0"), sell_price=self.D("60060.1"), observed_ts_ns=2 * self.S,
+                    source_event_ids=tuple(self.s.books[(v, self.INSTR)].last_event_id or "" for v in (self.A, self.B)))
+        fp = self.s.oms.eligibility_policy.evaluate(self.s.books, 2 * self.S).fingerprint if self.s.oms.eligibility_policy is not None else ""
+        o = replace(o, eligibility_fingerprint=fp)
+
+        class Strat:
+            strategy_id = "s-1"
+
+            def maker_venue_of(self, opportunity_id):
+                return maker
+        return Strat(), o
+
+    def decisions(self):
+        return [e for e in self.s.ledger.events if e["event_type"] == "DYNAMIC_ROUTE_DECISION"]
+
+    def test_config_refuses_dynamic_role_without_the_label_and_a_replay_refuses_it(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        with self.assertRaisesRegex(ExecutionConfigError, "MAKER_MODEL_NOT_PERP_CALIBRATED"):
+            ExecutionConfig(routing={"mode": "dynamic_role", "maker_model_label": "FITTED"})
+        with self.assertRaisesRegex(ExecutionConfigError, "only with mode dynamic_role"):
+            ExecutionConfig(routing={"mode": "shadow", "maker_model_label": self.LABEL})
+        cfg = type("C", (), {"runtime": "session", "execution": ExecutionConfig(routing={"mode": "dynamic_role", "maker_model_label": self.LABEL})})()
+        with self.assertRaisesRegex(ValueError, "refused in a replay"):
+            sr.SessionReplay(cfg, {})
+
+    def test_binance_as_maker_routes_reserves_on_both_venues_keeps_the_chosen_at_the_fill_and_hedges_on_bybit(self):
+        s = self.build(hedge_script=[("fill", None)])
+        strat, o = self.opp(self.A)                                   # the strategy priced Binance (the buy venue) as the resting venue: a bid on Binance, the hedge sells on Bybit
+        plan = s._dispatch(strat, o, 2 * self.S, 2 * self.S)
+        (d,) = self.decisions()
+        self.assertEqual((d["action"], d["reason"], d["chosen_rest"], d["chosen_hedge"], d["maker_model"]), ("ROUTE", "DYNAMIC_CHOICE", self.A, self.B, self.LABEL))
+        (maker,) = plan.children
+        self.assertEqual((maker.venue, maker.side.value, maker.post_only), (self.A, "BUY", True))
+        layer = s.intent_observer.layer
+        it = s.intent_observer._by_order[maker.order_id]
+        self.assertEqual(layer.reservations.candidates_of(it.intent_id), sorted([self.A, self.B]))         # D1: both venues hold the candidate reservation while the quote rests
+        self.assertEqual(layer.counts["candidate_reservations_made"], 1)
+        from crypto_stat_arb.execution import CanonicalOrderUpdate, ExecutionEventType, OrderUpdateSource
+        s.oms.ingest_order_update(CanonicalOrderUpdate(update_id="f1", source=OrderUpdateSource.PRIVATE_STREAM, parent_order_id=plan.parent_id, order_id=maker.order_id, venue=self.A,
+                                                       instrument_id=self.INSTR, state=ExecutionEventType.FILLED, event_ts_ns=3 * self.S, observed_ts_ns=3 * self.S,
+                                                       cumulative_filled_quantity=self.D("0.01"), average_price=self.D("60000.0")))
+        self.assertEqual(layer.reservations.candidates_of(it.intent_id), [])                              # the first fill decided: Bybit's candidate released, Binance's kept (re-keyed)
+        self.assertEqual(layer.counts["candidate_revalidation_passed"], 1)
+        self.assertGreater(layer.counts["candidate_qty_released"], 0)
+        hedges = [c for c in plan.children if c.order_role == "HEDGE"]
+        self.assertEqual([(h.venue, h.side.value, h.time_in_force) for h in hedges], [(self.B, "SELL", "IOC")])
+        self.assertEqual(layer.counts["hedge_order_refused"], 0)                                          # D2: the hedge passed its per-order checks
+
+    def test_an_unfilled_quote_releases_every_candidate(self):
+        s = self.build()
+        strat, o = self.opp(self.A)
+        plan = s._dispatch(strat, o, 2 * self.S, 2 * self.S)
+        layer = s.intent_observer.layer
+        it = s.intent_observer._by_order[plan.children[0].order_id]
+        layer.settle(it, 5.0, "quote ended unfilled")
+        self.assertEqual((layer.reservations.candidates_of(it.intent_id), layer.counts["candidate_releases_unfilled"]), ([], 1))
+
+    def test_fallback_only_to_a_healthy_fixed_pair_and_never_at_a_price_priced_for_the_other_direction(self):
+        from crypto_stat_arb.orderbook import BookState
+        s = self.build()
+        strat, o = self.opp(self.A)
+        s.books[(self.A, self.INSTR)].state = BookState.STALE                           # the chosen route (Binance rests) is not eligible now; the fixed pair needs Binance as the HEDGE venue: also stale
+        self.assertIsNone(s._dispatch(strat, o, 2 * self.S, 2 * self.S))
+        (d,) = self.decisions()
+        self.assertEqual((d["action"], d["reason"]), ("NO_ROUTE", "FIXED_NOT_HEALTHY"))
+        self.assertEqual(len(s.oms.plans), 0)
+
+    def test_a_chosen_route_not_eligible_with_the_fixed_pair_healthy_is_skipped_not_traded_at_the_wrong_price(self):
+        s = self.build()
+        strat, o = self.opp(self.A)
+        s.oms.router.quote_has_room = lambda venue, instrument, now: venue != self.A     # only Binance's quote budget is used up: the chosen route fails, the fixed pair (Bybit rests) is eligible
+        self.assertIsNone(s._dispatch(strat, o, 2 * self.S, 2 * self.S))
+        (d,) = self.decisions()
+        self.assertEqual((d["action"], d["reason"]), ("SKIP", "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION"))
+        self.assertIn("MESSAGE_BUDGET_EXHAUSTED", d["failure"])
+
+    def test_a_candidate_that_does_not_fit_refuses_the_package_all_or_none(self):
+        from crypto_stat_arb.ems.risk_gate import GateLimits
+        s = self.build()
+        s.ledger.positions[(self.B, self.INSTR)] = self.D("-0.045")                        # Bybit near the LAYER's venue cap (0.05) on the SELL side: a resting ask there (the other candidate) would not fit;
+        s.intent_observer.layer.set_risk(lambda: __import__("crypto_stat_arb.ems.risk", fromlist=["RiskLimits"]).RiskLimits(venue_cap=0.05, net_ceiling=1.0), s._base_by_venue)   # the OMS's own 0.10 is not reached
+        strat, o = self.opp(self.A)
+        plan = s._dispatch(strat, o, 2 * self.S, 2 * self.S)
+        self.assertTrue(plan is None or plan.state.value in ("REJECTED", "CLOSED"))
+        self.assertEqual(s.intent_observer.layer.counts["candidate_reservation_refusals"], 1)
+        self.assertEqual(s.intent_observer.layer.reservations.held, {})                  # nothing written
+
+    def test_a_hedge_on_the_resting_venue_is_refused_by_the_per_order_check(self):
+        s = self.build()
+        strat, o = self.opp(self.A)
+        plan = s._dispatch(strat, o, 2 * self.S, 2 * self.S)
+        from dataclasses import replace as dreplace
+        bad = dreplace(plan.children[0], order_id="h-same", order_role="HEDGE", post_only=False, time_in_force="IOC")       # a hedge built on the resting venue itself
+        self.assertTrue(s.intent_observer.route_venue(plan, bad, False, 3.0).startswith("REFUSED:HEDGE_SAME_CONTRACT_SAME_VENUE"))

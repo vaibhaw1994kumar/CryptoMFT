@@ -87,7 +87,7 @@ def public_book(venue: str, instrument_id: str, seq: int) -> MarketEvent:
                                   "sequence": seq, "bids": [{"price": p, "quantity": q} for p, q in bids], "asks": [{"price": p, "quantity": q} for p, q in asks]})
 
 
-def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain", plan_store_path: Path | None = None, breaker: bool = False):
+def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain", plan_store_path: Path | None = None, breaker: bool = False, routing: dict | None = None):
     from new_backtest.profiles import apply_profile, load_profile
     from new_backtest.session_replay import SessionReplay, dated_ticks
     from crypto_stat_arb.config import config_from_raw
@@ -121,9 +121,21 @@ def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: st
         execution_config = rules["execution_config"]                                  # T2 run without them dispatched the package simultaneously on testnet; see T2 results)
         if breaker:                                                                    # T6: the profile's own circuit breaker
             store["breaker_config"] = rules["breaker_config"]
-    session = TradingSession(app, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters, strategies=[], intent_journal=True, layer_risk_mode="count",
+    layer_mode = "count"
+    if plan_store_path is not None:
+        layer_mode = rules["layer_risk_mode"]                                          # owner 25 Nov: the profile's OWN layer mode (v1_18: enforce); until then the drill ran count, where nothing is refused
+        store["layer_route_mode"] = rules["layer_route_mode"]
+    if routing is not None:                                                            # D1/D2 drill (owner 25 Nov): a DRILL OVERRIDE of the routing mode only; the profile is not edited
+        execution_config = __import__("dataclasses").replace(execution_config, routing=dict(routing))
+    session = TradingSession(app, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters, strategies=[], intent_journal=True, layer_risk_mode=layer_mode,
                              execution_config=execution_config, **store)
     session.oms.amend_enabled = True             # the OMS's own switch, for this drill only; no profile's real-order amend guard is changed
+    if plan_store_path is not None and profile_name != "perp_perp_maker_taker_v1_15":
+        arb = cfg.arb
+        if arb.close_pairs != "off" and arb.close_reservation:
+            session.oms.close_reservation = True             # owner 25 Nov: what the strategy shim sets for this profile (v1_18: true); the drill has no strategy, so it sets it the same way
+    session.drill_rules_applied = {"layer_risk_mode": layer_mode, "layer_route_mode": store.get("layer_route_mode", "count"), "close_reservation": bool(session.oms.close_reservation),
+                                   "routing": dict(routing) if routing else "profile", "breaker": bool(store.get("breaker_config"))}
     return app, session, adapters
 
 
@@ -600,8 +612,8 @@ def drive(drill, session, plan, seconds: float, *, refresh_hedge_book=True, brea
         if refresh_hedge_book:
             drill.refresh("BINANCE")
         for child in (list(plan.children) if poll_maker else []):
-            if child.venue == "BYBIT" and child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT):
-                status = session.router.query_order("BYBIT", child.order_id, drill.now())
+            if child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT):      # the resting leg, on whichever venue it rests (D3)
+                status = session.router.query_order(child.venue, child.order_id, drill.now())
                 if status is not None and status.state is not None:
                     oms._apply_venue_status(plan, child, status, drill.now())
         if breaker:                                              # the live session feeds the breaker's venue heartbeats from every message; here the REST round trips are the messages
@@ -614,7 +626,7 @@ def drive(drill, session, plan, seconds: float, *, refresh_hedge_book=True, brea
 
 
 def maker_filled(plan) -> bool:
-    return any(c.venue == "BYBIT" and c.order_role == "PRIMARY" and c.filled_quantity > 0 for c in plan.children)
+    return any(c.order_role == "PRIMARY" and c.filled_quantity > 0 for c in plan.children)
 
 
 def chain_path(session, plan) -> list[str]:
@@ -1040,6 +1052,149 @@ async def _stream_async(out_dir: Path, profile_name: str, keys: str, wait_s: flo
         return row
 
 
+DYNAMIC = {"mode": "dynamic_role", "maker_model_label": "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"}
+
+
+class PricedStrategy:
+    """The drill's stand-in for the strategy's priced roles: it names the maker venue of every opportunity it builds (ArbSessionStrategy.maker_venue_of)."""
+    strategy_id = "d1d2_drill"
+
+    def __init__(self):
+        self.maker: dict[str, str] = {}
+
+    def maker_venue_of(self, opportunity_id):
+        return self.maker.get(opportunity_id)
+
+
+def dynamic_package(drill, session, strat: PricedStrategy, maker: str, tag: str):
+    """An arb package whose resting leg is on `maker`: the bid JOINS the maker venue's best bid (a real seller can fill it), the hedge sells on the other venue (capped IOC after the fill). The buy venue
+    rests, so the maker side is BUY on either venue. Sent through the session's own _dispatch (the dynamic_role step, D1 reservations, D2 fallback). Returns the plan or None (no route: on record)."""
+    from crypto_stat_arb.models import Opportunity
+    other = "BINANCE" if maker == "BYBIT" else "BYBIT"
+    for venue in ("BYBIT", "BINANCE"):
+        drill.refresh(venue)
+    books, inst, now = session.books, drill.inst, drill.now()
+    bid = Decimal(str(books[(maker, inst)].best_bid))
+    hedge = Decimal(str(books[(other, inst)].best_bid))
+    qty = max(SIZE["BYBIT"], drill.size("BINANCE", bid if maker == "BINANCE" else hedge))          # both venues' minimums (Bybit 0.1 SOL, Binance 5 USDT with a margin)
+    fingerprint = session.oms.eligibility_policy.evaluate(books, now).fingerprint if session.oms.eligibility_policy is not None else ""
+    opp = Opportunity(opportunity_id=f"{tag}-{int(time.time() * 1000)}", strategy_id=strat.strategy_id, instrument_id=inst, observed_ts_ns=now, buy_venue=maker, sell_venue=other,
+                      eligibility_fingerprint=fingerprint, buy_price=bid, sell_price=hedge, quantity=qty, gross_edge_bps=Decimal("10"), estimated_net_edge_bps=Decimal("2"),
+                      source_event_ids=tuple(books[(v, inst)].last_event_id for v in (maker, other)))
+    strat.maker[opp.opportunity_id] = maker
+    plan = session._dispatch(strat, opp, now, now)
+    if plan is not None:
+        drill.drill_orders[maker] += [c.order_id for c in plan.children]
+    return plan
+
+
+def step_d1d2(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
+    """D1/D2 (+ the D3 route step) on the real testnets (owner 25 Nov: "D1/D2 on testnet"). The v1_18 session rules (FILL_TRIGGERED, layer ENFORCE, close_reservation) with ONE drill override:
+    execution.routing.mode dynamic_role with the maker model label. Cases: (1) Binance rests, Bybit hedges: route, candidate reservations on both venues, the first fill keeps the chosen and releases
+    the other, the hedge passes its per-order checks (or, no fill: every candidate released); (2) Bybit rests (the fixed pair through the dynamic step) and ends unfilled: candidates released;
+    (3) the fallback: Binance's quote budget forced used up (a drill override, no order): SKIP, the fixed pair healthy but the signal priced for the other direction; (4) Binance's book forced stale
+    (drill override): NO_ROUTE; (5) all or none: the layer's venue cap forced below Bybit's candidate (drill override): the package is refused, nothing sent. Testnet CANNOT show a split (two venues)
+    or whether the cost score picks Binance by itself (the roles here are named by the drill)."""
+    from crypto_stat_arb.orderbook import BookState
+    with tempfile.TemporaryDirectory() as tmp:
+        app, session, adapters = build(Path(tmp), profile_name, keys, plan_store_path=Path(tmp) / "plan_store.sqlite", routing=DYNAMIC)
+        drill = Drill(app, session, adapters)
+        layer = session.intent_observer.layer
+        row: dict = {"preflight": preflight(drill, session), "rules_applied": session.drill_rules_applied, "fill_detection": "drill polls the resting leg (REST, every 0.5 s); drill-only"}
+        wraps, budget = wrap_transports(adapters, max_submits=12)
+        strat = PricedStrategy()
+
+        def decision():
+            d = [e for e in session.ledger.events if e["event_type"] == "DYNAMIC_ROUTE_DECISION"][-1]
+            return {k: d.get(k) for k in ("action", "reason", "chosen_rest", "chosen_hedge", "failure", "fixed_reasons", "best", "maker_model")}
+
+        def candidates(plan):
+            it = session.intent_observer._by_order.get(plan.children[0].order_id) if plan is not None and plan.children else None
+            return [] if it is None else layer.reservations.candidates_of(it.intent_id)
+        plan = None
+        try:
+            # (1) Binance rests
+            plan = dynamic_package(drill, session, strat, "BINANCE", "d1d2_bin")
+            c1 = {"decision": decision(), "maker_venue": plan.children[0].venue if plan else None, "maker_side": plan.children[0].side.value if plan else None,
+                  "candidates_while_resting": candidates(plan)}
+            if plan is not None:
+                drive(drill, session, plan, wait_s, stop=lambda: maker_filled(plan))
+                c1["maker_filled"] = maker_filled(plan)
+                if c1["maker_filled"]:
+                    drive(drill, session, plan, 15.0, stop=lambda: plan.state.value == "CLOSED")
+                else:
+                    for c in drill.live(plan):
+                        session.oms.withdraw_quote(c.order_id, drill.now(), "drill_no_fill", None)
+                    drill.settle(2.0)
+                    drive(drill, session, plan, 5.0, stop=lambda: plan.state.value == "CLOSED")
+                c1.update(candidates_after=candidates(plan), plan=plan_summary(session, plan), hedge_venues=sorted({c.venue for c in plan.children if c.order_role == "HEDGE"}))
+            c1["layer_counts"] = {k: v for k, v in layer.counts.items() if k.startswith(("candidate", "hedge_order"))}
+            row["case1_binance_rests"] = c1
+            # (2) Bybit rests through the dynamic step, ends unfilled
+            p2 = dynamic_package(drill, session, strat, "BYBIT", "d1d2_byb")
+            c2 = {"decision": decision(), "candidates_while_resting": candidates(p2)}
+            if p2 is not None:
+                drive(drill, session, p2, 3.0, stop=lambda: False)
+                if not maker_filled(p2):
+                    for c in drill.live(p2):
+                        session.oms.withdraw_quote(c.order_id, drill.now(), "drill_end", None)
+                    drill.settle(2.0)
+                    drive(drill, session, p2, 5.0, stop=lambda: p2.state.value == "CLOSED")
+                else:
+                    drive(drill, session, p2, 15.0, stop=lambda: p2.state.value == "CLOSED")
+                c2.update(candidates_after=candidates(p2), plan=plan_summary(session, p2))
+            row["case2_bybit_rests"] = c2
+            # (3) fallback SKIP: Binance's quote budget forced used up (drill override; nothing is sent)
+            real_room = session.oms.router.quote_has_room
+            session.oms.router.quote_has_room = lambda venue, instrument, now: venue != "BINANCE" and real_room(venue, instrument, now)
+            sent_before = budget["sent"]
+            p3 = dynamic_package(drill, session, strat, "BINANCE", "d1d2_skip")
+            session.oms.router.quote_has_room = real_room
+            row["case3_fallback_skip"] = {"override": "router.quote_has_room False for BINANCE (drill only)", "decision": decision(), "plan": p3 is not None, "orders_sent": budget["sent"] - sent_before}
+            # (4) NO_ROUTE: Binance's book forced stale (drill override)
+            sent_before = budget["sent"]
+            drill.refresh("BYBIT"); drill.refresh("BINANCE")
+            book = session.books[("BINANCE", drill.inst)]
+            real_state = book.state
+            from crypto_stat_arb.models import Opportunity
+            other_bid = Decimal(str(session.books[("BYBIT", drill.inst)].best_bid))
+            opp = Opportunity(opportunity_id=f"d1d2_stale-{int(time.time() * 1000)}", strategy_id=strat.strategy_id, instrument_id=drill.inst, observed_ts_ns=drill.now(), buy_venue="BINANCE",
+                              sell_venue="BYBIT", buy_price=Decimal(str(book.best_bid)), sell_price=other_bid, quantity=SIZE["BYBIT"], gross_edge_bps=Decimal("10"), estimated_net_edge_bps=Decimal("2"),
+                              source_event_ids=tuple(session.books[(v, drill.inst)].last_event_id for v in ("BINANCE", "BYBIT")))
+            strat.maker[opp.opportunity_id] = "BINANCE"
+            book.state = BookState.STALE
+            p4 = session._dispatch(strat, opp, drill.now(), drill.now())
+            book.state = real_state
+            row["case4_no_route"] = {"override": "Binance book state STALE for one decision (drill only)", "decision": decision(), "plan": p4 is not None, "orders_sent": budget["sent"] - sent_before}
+            # (5) all or none: the layer's venue cap forced below the Bybit candidate (drill override)
+            sent_before = budget["sent"]
+            real_limits, real_base = layer._limits_fn, layer._base_fn
+            from crypto_stat_arb.ems.risk import RiskLimits
+            layer.set_risk(lambda: RiskLimits(venue_cap=0.15, net_ceiling=10.0), lambda: {"BYBIT": -0.06, "BINANCE": 0.0})      # the chosen Binance bid fits (0.1 <= 0.15); Bybit's candidate ask does not (0.16)
+            p5 = dynamic_package(drill, session, strat, "BINANCE", "d1d2_aon")
+            layer.set_risk(real_limits, real_base)
+            row["case5_all_or_none"] = {"override": "layer venue cap 0.15 SOL and a Bybit base of -0.06 SOL seen by the layer only (drill only): the chosen Binance bid fits, the Bybit candidate does not", "plan_state": None if p5 is None else p5.state.value,
+                                        "refusals": layer.counts.get("candidate_reservation_refusals", 0), "reservations_held_after": len(layer.reservations.held), "orders_sent": budget["sent"] - sent_before}
+            c = row
+            row["checks"] = {
+                "binance_rested_and_reserved_both": c["case1_binance_rests"]["maker_venue"] == "BINANCE" and sorted(c["case1_binance_rests"]["candidates_while_resting"]) == ["BINANCE", "BYBIT"],
+                "candidates_released_at_the_end": c["case1_binance_rests"].get("candidates_after") == [] and c["case2_bybit_rests"].get("candidates_after") == [],
+                "hedge_on_the_other_venue_or_no_fill": (not c["case1_binance_rests"].get("maker_filled")) or c["case1_binance_rests"].get("hedge_venues") == ["BYBIT"],
+                "fallback_skip_sent_nothing": c["case3_fallback_skip"]["decision"]["action"] == "SKIP" and c["case3_fallback_skip"]["orders_sent"] == 0,
+                "no_route_sent_nothing": c["case4_no_route"]["decision"]["action"] == "NO_ROUTE" and c["case4_no_route"]["orders_sent"] == 0,
+                "all_or_none_refused_sent_nothing": c["case5_all_or_none"]["refusals"] >= 1 and c["case5_all_or_none"]["orders_sent"] == 0,
+                "within_budget": budget["refused"] == 0}
+            row["result"] = "PASS" if all(row["checks"].values()) else "FAIL"
+            row["cannot_show"] = ["a split (two venues: a hedge may never go to the resting venue)", "whether the cost score picks Binance by itself (roles named by the drill)", "a hedge refused by its per-order checks (unit test only)"]
+        except Exception as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:240]}")
+        finally:
+            open_plans = [p for p in session.oms.plans.values() if p.state.value != "CLOSED"]
+            row["cleanup"] = cleanup(drill, session, open_plans[0] if open_plans else None)
+            row["submits_total"] = dict(budget)
+        return row
+
+
 def main() -> int:
     out_dir = Path(sys.argv[1])
     if "--t2-child" in sys.argv:                                  # the T2 child process (killed by itself)
@@ -1055,7 +1210,7 @@ def main() -> int:
     keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
     chosen = set((sys.argv[sys.argv.index("--steps") + 1] if "--steps" in sys.argv else "A,B,B2,C,D,F07").split(","))
     race_n = int(sys.argv[sys.argv.index("--race-n") + 1]) if "--race-n" in sys.argv else 5
-    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R", "T2", "T3", "T6", "T8", "STREAM"}
+    unknown = chosen - {"A", "B", "B2", "C", "D", "F07", "T1", "R", "T2", "T3", "T6", "T8", "STREAM", "D1D2"}
     venues_run = tuple((sys.argv[sys.argv.index("--venues") + 1] if "--venues" in sys.argv else "BYBIT,BINANCE").split(","))
     unknown |= set(venues_run) - {"BYBIT", "BINANCE"}
     if keys not in ("keychain", "env") or unknown:
@@ -1066,19 +1221,19 @@ def main() -> int:
         (out_dir / "testnet_t2_restart_drill.json").write_text(json.dumps(report, indent=1, default=str))
         print(json.dumps({k: v.get("result") for k, v in report["T2"].items()}, indent=1))
         return 0
-    if chosen <= {"T3", "T6", "T8", "STREAM"}:                              # owner 23 Nov: one real maker fill each; run in the order given, the chain stops when a step does not end flat
+    if chosen <= {"T3", "T6", "T8", "STREAM", "D1D2"}:                              # owner 23 Nov: one real maker fill each; run in the order given, the chain stops when a step does not end flat
         report = {"label": "TESTNET A3 drills at the OMS level from the Mac (parts level, not a session drill; owner 23 Nov); counts only, no order ids", "profile": profile_name,
                   "key_source": "environment variables (testnet only)" if keys == "env" else "macOS Keychain", "fill_wait_s": wait_s, "steps": {}}
         order = [s for s in sys.argv[sys.argv.index("--steps") + 1].split(",")]
         for name in order:
-            fn = {"T8": step_t8, "T3": step_t3, "T6": step_t6, "STREAM": step_stream}[name]
+            fn = {"T8": step_t8, "T3": step_t3, "T6": step_t6, "STREAM": step_stream, "D1D2": step_d1d2}[name]
             report["steps"][name] = fn(out_dir, profile_name, keys, wait_s)
-            (out_dir / ("testnet_t3_t6_t8_drill.json" if "STREAM" not in chosen else "testnet_stream_drill.json")).write_text(json.dumps(report, indent=1, default=str))
+            (out_dir / ("testnet_d1d2_drill.json" if "D1D2" in chosen else "testnet_stream_drill.json" if "STREAM" in chosen else "testnet_t3_t6_t8_drill.json")).write_text(json.dumps(report, indent=1, default=str))
             after = (report["steps"][name].get("cleanup") or {}).get("after") or report["steps"][name].get("venue_after") or {}
             if any(after.get(v, {}).get("position", "0") != "0" or after.get(v, {}).get("open_orders", 0) for v in ("BYBIT", "BINANCE")):
                 report["stopped"] = f"after {name}: not flat ({after}); the remaining steps were not run"
                 break
-        (out_dir / ("testnet_t3_t6_t8_drill.json" if "STREAM" not in chosen else "testnet_stream_drill.json")).write_text(json.dumps(report, indent=1, default=str))
+        (out_dir / ("testnet_d1d2_drill.json" if "D1D2" in chosen else "testnet_stream_drill.json" if "STREAM" in chosen else "testnet_t3_t6_t8_drill.json")).write_text(json.dumps(report, indent=1, default=str))
         print(json.dumps({k: v.get("result") for k, v in report["steps"].items()}, indent=1))
         return 0
     with tempfile.TemporaryDirectory() as tmp:
