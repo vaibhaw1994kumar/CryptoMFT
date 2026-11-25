@@ -86,10 +86,12 @@ class ReservationBook:
     def candidate_key(intent_id: str, venue: str) -> str:
         return f"{intent_id}@{venue}"
 
-    def reserve_candidates(self, intent_id: str, side: str, qty: float, venues: list[str], limits: "RiskLimits", base: dict[str, float],
+    def reserve_candidates(self, intent_id: str, side, qty: float, venues: list[str], limits: "RiskLimits", base: dict[str, float],
                            margin_ok=None) -> tuple[str, dict[str, str]]:
         """('' and {venue: ''} when every candidate fits and is written; else (the first refusal, {venue: why}) and NOTHING is written. `margin_ok(venue, side, qty) -> ''|why` is the margin
-        check of each candidate (None: not evaluated, and the verdict says so). A venue already holding this intent's candidate reservation is refused (no double reservation)."""
+        check of each candidate (None: not evaluated, and the verdict says so). A venue already holding this intent's candidate reservation is refused (no double reservation).
+        `side` is one side for every candidate, or {venue: side} (D3, owner 25 Nov: the same arb direction rests a BID on the buy venue or an ASK on the sell venue)."""
+        sides = side if isinstance(side, dict) else {v: side for v in venues}
         if not venues or len(set(venues)) != len(venues):
             return "candidates_empty_or_repeated", {}
         verdicts: dict[str, str] = {}
@@ -97,15 +99,15 @@ class ReservationBook:
             if self.candidate_key(intent_id, v) in self.held:
                 verdicts[v] = "already_reserved"
                 continue
-            why = self.headroom_breach(limits, [(v, side, qty)], base)       # each candidate on its own: only ONE of them will trade
+            why = self.headroom_breach(limits, [(v, sides[v], qty)], base)       # each candidate on its own: only ONE of them will trade
             if not why and margin_ok is not None:
-                why = margin_ok(v, side, qty) or ""
+                why = margin_ok(v, sides[v], qty) or ""
             verdicts[v] = why
         first = next((f"{v}:{w}" for v, w in verdicts.items() if w), "")
         if first:
             return first, verdicts
         for v in venues:
-            self.reserve(self.candidate_key(intent_id, v), v, side, qty)
+            self.reserve(self.candidate_key(intent_id, v), v, sides[v], qty)
         return "", {**verdicts, **({} if margin_ok is not None else {"margin": "NOT_EVALUATED"})}
 
     def candidates_of(self, intent_id: str) -> list[str]:

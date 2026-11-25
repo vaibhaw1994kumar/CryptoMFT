@@ -328,6 +328,9 @@ class ExecutionLayer:
         and an unwind or flatten keep the venue they were built for (a reduce-only order belongs to the venue that holds the position). With no assignment configured the decision is the order's own venue."""
         if self._routing is None:
             decision = RouteDecision(order_venue, "NO_ROUTING_RULE")
+        elif self.cfg.routing_mode == "dynamic_role" and ((role == Role.PRIMARY and passive) or role == Role.HEDGE):
+            # Phase 3 D3 (owner 25 Nov): the session chose the resting venue (TradingSession._dynamic_route) and the OMS built the hedge on the other venue of the package: each keeps its own venue
+            decision = RouteDecision(order_venue, "DYNAMIC_REST" if role == Role.PRIMARY else "DYNAMIC_HEDGE")
         elif role == Role.PRIMARY and passive:
             decision = RouteDecision(self._routing[0], "FIXED_REST")
         elif role == Role.HEDGE:
@@ -416,12 +419,29 @@ class ExecutionLayer:
         legs = [(sp["venues"][0], sp["side"], sp["qty"]) for sp in specs]
         if not gated:                                                     # `gated`: the caller already ran this check (IntentObserver.admit) and must not count it twice
             self._risk_gate(legs, signal_id)                              # may raise; nothing has been written yet
+        for sp in specs:                                                   # Phase 3 D1 (owner 25 Nov, dynamic_role only): every candidate venue must fit, checked before anything is written
+            if sp.get("candidates") and self.cfg.risk_reservation != "off" and self._limits_fn is not None:
+                breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["candidates"].items()}
+                bad = {v: w for v, w in breaches.items() if w}
+                if bad:
+                    self.counts["candidate_reservation_refusals"] += 1
+                    if self.cfg.risk_reservation == "enforce":
+                        raise RiskRefused("candidate_reservation:" + ";".join(f"{v}:{w}" for v, w in sorted(bad.items())))
         out = []
         for sp in specs:
             it = self._create(role=Role.PRIMARY, side=sp["side"], qty=sp["qty"], venues=sp["venues"], worst_price=sp["worst_price"],
                               now=now, signal_id=signal_id, parent=None, parent_filled_qty=0.0, urgency=sp.get("urgency", "normal"),
                               deadline_ts=sp.get("deadline_ts"), reason=sp.get("reason", ""), tactic_hint=sp.get("tactic_hint", ""), estimate=sp.get("estimate"))
-            self.reservations.reserve(it.intent_id, sp["venues"][0], sp["side"], sp["qty"])
+            cand = sp.get("candidates")
+            if cand and self._limits_fn is not None:
+                why, _ = self.reservations.reserve_candidates(it.intent_id, cand, sp["qty"], sorted(cand), self._limits_fn(), self._base_fn())
+                if why:                                                    # count mode, a candidate breaches: the chosen venue alone is reserved (as fixed mode); counted
+                    self.counts["candidate_reservations_partial"] += 1
+                    self.reservations.reserve(it.intent_id, sp["venues"][0], sp["side"], sp["qty"])
+                else:
+                    self.counts["candidate_reservations_made"] += 1
+            else:
+                self.reservations.reserve(it.intent_id, sp["venues"][0], sp["side"], sp["qty"])
             out.append(it)
         self.counts["reservations_made"] += len(out)
         return out
@@ -581,6 +601,12 @@ class ExecutionLayer:
             self.counts["overfills"] += 1
             self.counts["overfill_qty"] += max(0.0, min(qty, intent.filled_qty + qty - intent.qty))
         intent.filled_qty += qty
+        if self.reservations.candidates_of(intent.intent_id):            # Phase 3 D1: the first fill decides: the chosen venue is checked again NOW, keeps its reservation, the others are released
+            chosen = intent.venues[0]
+            why = self.reservations.revalidate_candidate(intent.intent_id, chosen, self._limits_fn(), self._base_fn()) if self._limits_fn is not None else "not_evaluated"
+            self.counts["candidate_revalidation_" + ("passed" if not why else "breached")] += 1
+            if chosen in self.reservations.candidates_of(intent.intent_id):
+                self.counts["candidate_qty_released"] += self.reservations.keep_candidate(intent.intent_id, chosen)
         self.reservations.consume(intent.intent_id, qty)
         if intent.terminal:
             return
@@ -614,6 +640,9 @@ class ExecutionLayer:
             self._move(intent, IntentState.WORKING, now, "settle")
         self._move(intent, IntentState.DONE if done else IntentState.FAILED, now, why or "settled")
         self.reservations.release(intent.intent_id)
+        if self.reservations.candidates_of(intent.intent_id):
+            self.counts["candidate_releases_unfilled"] += 1
+            self.reservations.release_candidates(intent.intent_id)            # Phase 3 D1: no fill, no route taken: every candidate is released
 
     def settle_signal(self, signal_id: int, now: float | None, why: str = "signal resolved") -> None:
         for iid in self._by_signal.get(signal_id, ()):
@@ -738,6 +767,16 @@ class IntentObserver:
         role = it.role if it is not None else (order.order_role or Role.PRIMARY)
         role = {"PRIMARY": Role.PRIMARY, "HEDGE": Role.HEDGE, "UNWIND": Role.UNWIND, "FLATTEN": Role.FLATTEN}.get(str(role).upper(), role)
         decision = self.layer.decide_route(role=role, passive=passive, order_venue=order.venue)
+        if self.layer.cfg.routing_mode == "dynamic_role" and role == Role.HEDGE:      # Phase 3 D2: the per-order checks of every hedge child; a failure is a refusal (enforce: the OMS rejects it)
+            from .venue_selector import hedge_order_problems
+            rest = next((c for c in plan.children if c.order_role == "PRIMARY"), None)
+            problems = hedge_order_problems(rest_venue=rest.venue if rest is not None else "", rest_instrument=rest.instrument_id if rest is not None else "", hedge_venue=order.venue,
+                                            hedge_instrument=order.instrument_id, order_type=order.order_type, time_in_force=order.time_in_force, limit_price=order.limit_price)
+            if problems:
+                self.layer.counts["hedge_order_refused"] += 1
+                if self.layer.journal.room():
+                    self.layer.journal.append({"seq": len(self.layer.journal), "event": "hedge_order_refused", "order_id": order.order_id, "problems": problems, "ts": now})
+                return "REFUSED:" + ",".join(problems)
         # Phase 3 B4: the shadow route record of this decision (observe-only; nothing when routing.mode is fixed). Its time is the dispatch time the OMS passes, in seconds, as ns (rounded).
         self.layer._shadow_route(role=role, passive=passive, side=order.side.value.lower(), qty=float(order.quantity), now_ns=int(round(now * 1e9)), order_id=order.order_id, decision=decision)
         if decision.venue != order.venue:
@@ -756,6 +795,10 @@ class IntentObserver:
         sid = self._signal.setdefault(plan.parent_id, len(self._signal) + 1)
         specs = [dict(side=c.side.value.lower(), qty=float(c.quantity), venues=(c.venue,), worst_price=self._px(c.limit_price),
                       reason="maker leg" if c.post_only else "taker leg") for c in plan.children]
+        if self.layer.cfg.routing_mode == "dynamic_role":                 # Phase 3 D1: the resting leg reserves on BOTH venues of the package (a bid on the buy venue, an ask on the sell venue)
+            for c, sp in zip(plan.children, specs):
+                if c.post_only:
+                    sp["candidates"] = {plan.opportunity.buy_venue: "buy", plan.opportunity.sell_venue: "sell"}
         est = self.estimate_fn(plan) if self.estimate_fn is not None else None
         if est is not None:
             for c, sp in zip(plan.children, specs):

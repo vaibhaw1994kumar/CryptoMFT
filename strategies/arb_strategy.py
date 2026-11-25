@@ -1775,6 +1775,11 @@ class ArbSessionStrategy:
         units = value / step
         return (units.to_integral_value(rounding="ROUND_FLOOR" if floor else "ROUND_CEILING")) * step
 
+    def maker_venue_of(self, opportunity_id: str) -> str | None:
+        """Phase 3 D3 (owner 25 Nov): the core venue name the strategy priced as the resting venue of this opportunity (its signal's maker venue), for the session's dynamic_role step; None if unknown."""
+        signal = self.signals.get(opportunity_id)
+        return None if signal is None else self.venue_names.get(signal.maker_venue)
+
     def to_opportunity(self, signal: ArbSignal, now_ns: int, books: dict | None = None, eligibility_fingerprint: str = "") -> Opportunity:
         buy_core, sell_core = self.venue_names[signal.buy_venue], self.venue_names[signal.sell_venue]
         buy_spec = self.instruments.get(buy_core, self.instrument_id)

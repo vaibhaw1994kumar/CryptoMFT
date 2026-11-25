@@ -13,7 +13,11 @@ PLACEMENTS = ("touch", "improve", "deep")
 # Phase 3 B4 (owner 21 Nov): execution.routing.mode. fixed (absent: today's assignment, the first maker venue rests, the other hedges) | shadow (the same orders, plus one route record per passive
 # primary and hedge decision: eligibility and cost of every (rest, hedge) pair, the best one COUNTERFACTUAL; observe-only). dynamic_role and split are Part D: refused at load
 # (dynamic_role: owner decision 7, MAKER_MODEL_NOT_PERP_CALIBRATED until Part D).
-ROUTING_MODES = ("fixed", "shadow")
+ROUTING_MODES = ("fixed", "shadow", "dynamic_role")
+# Phase 3 D3 (owner 25 Nov: "GO" for dynamic_role, overriding decision 7): dynamic_role is accepted ONLY when the config also carries the maker model's label, so it can never be read without it. The resting
+# venue of each package is the one the strategy priced (ArbConfig.maker_venues empty: the edge formula of each direction), checked by the B1 eligibility of that route, with candidate reservations on both
+# venues (D1) and the fixed pair as the only fallback, and only when it is eligible now (D2). A replay refuses it (session_replay): no replay evidence of a dynamic route is produced.
+DYNAMIC_ROLE_MAKER_MODEL_LABEL = "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
 ROUTING_REFUSED = {"dynamic_role": "MAKER_MODEL_NOT_PERP_CALIBRATED: dynamic_role replays are refused until the owner decides at Part D (owner decision 7, 21 Nov)",
                    "split": "Part D: a split route is not built (refused until Part D)"}
 PRICE_RULES = ("conditional_edge", "naive_edge")   # execution.primary.price_rule: conditional_edge (every perp profile) is the edge the signal was gated on; naive_edge is legacy_v0's, kept for that reference only
@@ -72,10 +76,15 @@ class ExecutionConfig:
             raise ExecutionConfigError(f"execution.one_hedge_child must be one of {ONE_HEDGE_CHILD}")
         if self.risk_reservation not in RISK_RESERVATION:
             raise ExecutionConfigError(f"execution.risk_reservation must be one of {RISK_RESERVATION}")
-        if set(self.routing) - {"mode"}:
-            raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode'})}")
+        if set(self.routing) - {"mode", "maker_model_label"}:
+            raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label'})}")
         mode = self.routing.get("mode", "fixed")
-        if mode in ROUTING_REFUSED:
+        if "maker_model_label" in self.routing and mode != "dynamic_role":
+            raise ExecutionConfigError("execution.routing.maker_model_label is read only with mode dynamic_role")
+        if mode == "dynamic_role":
+            if self.routing.get("maker_model_label") != DYNAMIC_ROLE_MAKER_MODEL_LABEL:
+                raise ExecutionConfigError(f"execution.routing.mode dynamic_role refused: {ROUTING_REFUSED['dynamic_role']} (accepted only with maker_model_label: {DYNAMIC_ROLE_MAKER_MODEL_LABEL})")
+        elif mode in ROUTING_REFUSED:
             raise ExecutionConfigError(f"execution.routing.mode {mode} refused: {ROUTING_REFUSED[mode]}")
         if mode not in ROUTING_MODES:
             raise ExecutionConfigError(f"execution.routing.mode must be one of {ROUTING_MODES}, not {mode!r}")

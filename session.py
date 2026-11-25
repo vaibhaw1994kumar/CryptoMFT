@@ -33,6 +33,7 @@ from .oms import LIVE_ORDER_STATES, OMS, instrument_assets
 from .circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from .hedge_lifecycle import HedgeState
 from .ems.risk import RestingChild, plan_flatten_on_trip
+from .ems.config import DYNAMIC_ROLE_MAKER_MODEL_LABEL as DYNAMIC_LABEL
 from .ems.risk_gate import ExposureView, GateChild, GateContext, GateLimits, evaluate as gate_evaluate
 from .orderbook import OrderBook
 from .plan_store import ParentPlanStore
@@ -761,7 +762,11 @@ class TradingSession:
                 + self.latency_model.draw(opportunity.buy_venue, "risk")
             )
         maker_venue = None
-        if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED:
+        if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED and self._dynamic_role:
+            maker_venue = self._dynamic_route(strategy, opportunity, now)        # Phase 3 D3 (owner 25 Nov): the strategy's priced roles, checked; None = no route now (on record)
+            if maker_venue is None:
+                return None
+        elif self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED:
             maker_venue = next((v for v in self.maker_venues if v in (opportunity.buy_venue, opportunity.sell_venue)), None)
             if maker_venue is None:
                 raise ValueError(f"FILL_TRIGGERED needs a maker venue: none of maker_venues {self.maker_venues} is a venue of the opportunity ({opportunity.buy_venue}, {opportunity.sell_venue})")
@@ -1769,6 +1774,52 @@ class TradingSession:
         if self.flattening:
             self.flatten_strategies(now_ns)
         return steps
+
+    # ---- Phase 3 D3 + D2 (owner 25 Nov "GO"): dynamic_role. OFF unless execution.routing.mode is dynamic_role (which needs the maker model's label). ------------------------------------------------------------
+    @property
+    def _dynamic_role(self) -> bool:
+        obs = getattr(self, "intent_observer", None)
+        return obs is not None and obs.layer.cfg.routing_mode == "dynamic_role"
+
+    def _dynamic_route(self, strategy: Any, opportunity: Opportunity, now: int) -> str | None:
+        """The resting venue of this package under dynamic_role. The ROLE is the one the strategy priced (its signal names the maker venue: the edge formula of that direction, fees, hedge VWAP); this
+        step checks that route's B1 eligibility now (route_inputs + rank_routes) and applies D2: the fixed pair is the only fallback, and only when it is eligible NOW; a fallback to the fixed pair
+        when the signal was priced for the other direction is not taken (the price would be wrong): the signal is skipped and the strategy evaluates the fixed direction on the next event.
+        One DYNAMIC_ROUTE_DECISION per call, with the reasons. The maker model is labelled ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED."""
+        from .ems.venue_selector import rank_routes, route_fallback
+        layer = self.intent_observer.layer
+        pick = getattr(strategy, "maker_venue_of", None)
+        chosen = pick(opportunity.opportunity_id) if pick is not None else None
+        venues = (opportunity.buy_venue, opportunity.sell_venue)
+        self.dynamic_route_counts = getattr(self, "dynamic_route_counts", {})
+
+        def count(key: str) -> None:
+            self.dynamic_route_counts[key] = self.dynamic_route_counts.get(key, 0) + 1
+        if chosen not in venues:
+            count("refused_no_maker_venue_from_strategy")
+            self.ledger.record("DYNAMIC_ROUTE_DECISION", now, opportunity_id=opportunity.opportunity_id, action="NO_ROUTE", reason="the strategy names no maker venue of this opportunity", maker_model=DYNAMIC_LABEL)
+            return None
+        other = venues[1] if chosen == venues[0] else venues[0]
+        fixed = layer._routing                                         # the fixed pair (the profile's first maker venue rests): the only fallback
+
+        def ranked_for(rest: str) -> dict:
+            side = "buy" if rest == opportunity.buy_venue else "sell"   # the resting side on that venue: the buy venue rests a bid, the sell venue an ask
+            got = self.route_inputs(role="rest", side=side, qty=float(opportunity.quantity), now_ns=now)
+            return rank_routes(got["states"], got["costs"], fixed=fixed or (rest, other), not_evaluable_passes=tuple(got.get("not_evaluable_passes", ())))
+        mine = ranked_for(chosen)
+        route = next((r for r in mine["routes"] if (r["rest"], r["hedge"]) == (chosen, other)), None)
+        failure = "" if route is not None and route["eligible"] else ("NO_ROUTE_ENTRY" if route is None else "NOT_ELIGIBLE:" + ";".join(route["reasons"]))
+        fixed_now = None
+        if failure and fixed is not None and set(fixed) == set(venues):
+            fixed_now = ranked_for(fixed[0])["fixed_route"]
+        decision = route_fallback({"rest": chosen, "hedge": other}, failure, fixed_now)
+        rest = decision.get("rest")
+        if decision["action"] == "ROUTE" and rest != chosen:
+            decision = {**decision, "action": "SKIP", "reason": "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION"}
+        count(decision["reason"])
+        self.ledger.record("DYNAMIC_ROUTE_DECISION", now, opportunity_id=opportunity.opportunity_id, action=decision["action"], reason=decision["reason"], chosen_rest=chosen, chosen_hedge=other,
+                           fixed=list(fixed) if fixed else None, failure=failure or None, fixed_reasons=decision.get("fixed_reasons"), best=mine.get("best"), maker_model=DYNAMIC_LABEL)
+        return chosen if decision["action"] == "ROUTE" else None
 
     # ---- private order streams (owner 23 Nov; private_stream.py) --------------------------------------------------------------------------------------------------------------
     def attach_private_stream(self, router) -> None:
