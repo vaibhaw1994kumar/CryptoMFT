@@ -117,6 +117,11 @@ class HedgePolicy:
     schedule_kappa_h: float = 0.0
     schedule_round_trip_s: float | None = None
     schedule_breaker_net_exposure_s: float | None = None
+    # D4 (owner 26 Nov "Yes, build D4"): the split hedge. Empty (default) = today's single hedge venue per plan and every split rule unused. ((venue, instrument_id), ...) = the profile's
+    # execution.routing.split.hedge_venues: the hedge of a maker fill is cut across them by ems.venue_selector.split_hedge (each piece an ordinary hedge chain bound to its venue), with ONE parent residual
+    # settled by settle_split_hedge, see OMS._hedge_split_*. split_groups: ((venue, group), ...), the profile's correlation_groups (empty: only the same-cause rule).
+    split_venues: tuple = ()
+    split_groups: tuple = ()
 
 
 class IllegalHedgeTransition(ValueError):
@@ -154,6 +159,11 @@ class HedgeLifecycle:
     _last_reject_ts: float | None = None
     _retry_origin: float | None = None
     _query_result: str | None = None
+    # D4 split: the chain's own hedge venue, contract and planned price (the venue's touch when the split was made). Empty = the plan's hedge spec decides (every chain outside a split); written to the
+    # snapshot and the record only when set, so every existing plan store and report is unchanged.
+    venue: str = ""
+    instrument_id: str = ""
+    planned_limit: str = ""
 
     @property
     def residual_qty(self) -> float:
@@ -263,6 +273,8 @@ class HedgeLifecycle:
         d.update(state=self.state.value, last_reject_retry_permitted=self._last_reject_retry_permitted, last_reject_ts=self._last_reject_ts, query_result=self._query_result,
                  retry_origin=self._retry_origin,
                  events=list(self.events))
+        if self.venue:
+            d.update(venue=self.venue, instrument_id=self.instrument_id, planned_limit=self.planned_limit)
         return d
 
     @classmethod
@@ -274,13 +286,15 @@ class HedgeLifecycle:
         c._last_reject_retry_permitted, c._last_reject_ts, c._query_result = snap["last_reject_retry_permitted"], snap["last_reject_ts"], snap["query_result"]
         c._retry_origin = snap.get("retry_origin")
         c.events = list(snap["events"])
+        c.venue, c.instrument_id, c.planned_limit = snap.get("venue", ""), snap.get("instrument_id", ""), snap.get("planned_limit", "")      # D4: absent in every snapshot outside a split
         return c
 
     def as_record(self) -> dict[str, Any]:
         return {"chain_id": self.chain_id, "state": self.state.value, "outcome": self.outcome, "exposure_qty": self.exposure_qty, "hedged_qty": self.hedged_qty,
                 "retries": self.retries, "retry_intervals_s": list(self.retry_intervals_s), "reject_labels": list(self.reject_labels), "timeouts": self.timeouts,
                 "partial_fills": self.partial_fills, "unwind_attempts": self.unwind_attempts, "query_failures": self.query_failures,
-                "residual_exposure_duration_s": self.residual_exposure_duration_s, "events": len(self.events)}
+                "residual_exposure_duration_s": self.residual_exposure_duration_s, "events": len(self.events),
+                **({"venue": self.venue, "instrument_id": self.instrument_id} if self.venue else {})}
 
 
 def hedge_state_of_plan(state: PlanState) -> HedgeState | None:

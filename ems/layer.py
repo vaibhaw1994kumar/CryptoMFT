@@ -73,12 +73,28 @@ def hedge_slack_bps(hedge_cfg: dict, max_walk_bps: float) -> float | None:
 _NOT_GIVEN = object()
 
 
-def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exposure_s=_NOT_GIVEN) -> dict:
+def split_policy_fields(routing: dict | None, hedge_cfg: dict) -> dict:
+    """D4: the split fields of the OMS HedgePolicy from the profile's execution.routing block ({} unless mode split, so every other profile's policy is unchanged). A split piece's planned price is the
+    venue's touch when the split is made, so the cap must be re-taken from the current touch on every attempt (touch_slack, size_aware or dynamic); a fixed-limit cap (conditional_edge_breakeven,
+    breakeven_plus_buffer) is priced from the opportunity's hedge venue only and is refused with split."""
+    if not routing or routing.get("mode", "fixed") != "split":
+        return {}
+    if hedge_cfg.get("cap", "touch_slack") not in ("touch_slack", "size_aware", "dynamic"):
+        raise ValueError(f"execution.routing.mode split needs a hedge cap re-taken from the touch (touch_slack, size_aware or dynamic), not {hedge_cfg.get('cap')!r}")
+    block = routing["split"]
+    return {"split_venues": tuple((str(e["venue"]), str(e["instrument"])) for e in block["hedge_venues"]),
+            "split_groups": tuple(sorted((str(v), str(g)) for v, g in (block.get("correlation_groups") or {}).items()))}
+
+
+def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exposure_s=_NOT_GIVEN, routing: dict | None = None) -> dict:
     """The cap fields of the OMS HedgePolicy, from the profile's `execution.hedge` block (one place, read by every session constructor). cap `size_aware` (owner 12 Nov) adds its three numbers;
-    max_slip_bps 15 and vol_k 0 are ASSUMED, latency_s is the hedge latency the volatility term scales with."""
+    max_slip_bps 15 and vol_k 0 are ASSUMED, latency_s is the hedge latency the volatility term scales with. `routing` (D4): the profile's execution.routing block; mode split adds the split fields."""
     from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_SCHEDULE
     if hedge_cfg.get("cap") == "dynamic" and not hedge_cfg.get("dynamic_table"):
         raise ValueError(RUNTIME_REFUSED_CAP)                       # Phase 3 Part 3: accepted at load, refused here while no fitted table is given (every session constructor reads the hedge policy through this function)
+    split = split_policy_fields(routing, hedge_cfg)
+    if split:
+        return {**hedge_policy_fields(hedge_cfg, max_walk_bps, breaker_net_exposure_s=breaker_net_exposure_s), **split}
     sched: dict = {}
     if hedge_cfg.get("schedule", "fast") != "fast":
         if breaker_net_exposure_s is _NOT_GIVEN:                     # 9B: a caller that does not say the breaker limit cannot run a schedule (the refusal checks the schedule against it)
@@ -244,9 +260,12 @@ def _log_violation(rec: dict, mode: str) -> None:
 
 
 class ExecutionLayer:
-    def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered", oms_prices_dynamic_cap: bool = False, oms_runs_schedule: bool = False) -> None:
+    def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered", oms_prices_dynamic_cap: bool = False, oms_runs_schedule: bool = False,
+                 oms_runs_split: bool = False) -> None:
         self.cfg = cfg or ExecutionConfig()
-        from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_CAP_NOT_PRICED, RUNTIME_REFUSED_SCHEDULE
+        from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_CAP_NOT_PRICED, RUNTIME_REFUSED_SCHEDULE, RUNTIME_REFUSED_SPLIT
+        if self.cfg.routing_mode == "split" and not oms_runs_split:
+            raise ValueError(RUNTIME_REFUSED_SPLIT)                 # D4: only the session runtime's OMS runs a split hedge; any other caller (the old loop) refuses
         if self.cfg.hedge.get("cap") == "dynamic" and not self.cfg.hedge.get("dynamic_table"):
             raise ValueError(RUNTIME_REFUSED_CAP)                   # Phase 3 Part 3: no runtime (session, paper or the old loop) runs cap dynamic without a fitted table (C1 mechanism)
         if self.cfg.hedge.get("cap") == "dynamic" and not oms_prices_dynamic_cap:
@@ -268,6 +287,7 @@ class ExecutionLayer:
         self._by_signal: dict[int, list[str]] = {}
         self.intent_of_origin: dict[tuple[int, str], str] = {}      # (origin order id, role) -> intent id (retries find their intent)
         self.counts: Counter = Counter()
+        self.split_holds: dict[str, str] = {}               # D4: primary intent id -> the key of its split-hedge reservation (every split venue), released when the plan closes
         self.violations: list[dict] = []
         self.refusals: list[dict] = []
         self._routing: tuple[str, str] | None = None
@@ -361,6 +381,8 @@ class ExecutionLayer:
         elif self.cfg.routing_mode == "dynamic_role" and ((role == Role.PRIMARY and passive) or role == Role.HEDGE):
             # Phase 3 D3 (owner 25 Nov): the session chose the resting venue (TradingSession._dynamic_route) and the OMS built the hedge on the other venue of the package: each keeps its own venue
             decision = RouteDecision(order_venue, "DYNAMIC_REST" if role == Role.PRIMARY else "DYNAMIC_HEDGE")
+        elif self.cfg.routing_mode == "split" and role == Role.HEDGE:
+            decision = RouteDecision(order_venue, "SPLIT_HEDGE")             # D4: each piece of a split hedge was built by the OMS for its own split venue
         elif role == Role.PRIMARY and passive:
             decision = RouteDecision(self._routing[0], "FIXED_REST")
         elif role == Role.HEDGE:
@@ -457,6 +479,16 @@ class ExecutionLayer:
                     self.counts["candidate_reservation_refusals"] += 1
                     if self.cfg.risk_reservation == "enforce":
                         raise RiskRefused("candidate_reservation:" + ";".join(f"{v}:{w}" for v, w in sorted(bad.items())))
+        split_ok: dict[int, bool] = {}
+        for i, sp in enumerate(specs):                                     # D4 (split only): the hedge leg must fit at its FULL size on EVERY split venue, all or none, checked before anything is written
+            if sp.get("split_hedge") and self.cfg.risk_reservation != "off" and self._limits_fn is not None:
+                breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["split_hedge"].items()}
+                bad = {v: w for v, w in breaches.items() if w}
+                split_ok[i] = not bad
+                if bad:
+                    self.counts["split_hedge_reservation_refusals"] += 1
+                    if self.cfg.risk_reservation == "enforce":
+                        raise RiskRefused("split_hedge_reservation:" + ";".join(f"{v}:{w}" for v, w in sorted(bad.items())))
         out = []
         for sp in specs:
             it = self._create(role=Role.PRIMARY, side=sp["side"], qty=sp["qty"], venues=sp["venues"], worst_price=sp["worst_price"],
@@ -472,6 +504,15 @@ class ExecutionLayer:
                     self.counts["candidate_reservations_made"] += 1
             else:
                 self.reservations.reserve(it.intent_id, sp["venues"][0], sp["side"], sp["qty"])
+            split = sp.get("split_hedge")
+            if split and self._limits_fn is not None and split_ok.get(len(out), True):
+                key = it.intent_id + ":split_hedge"                         # D4: held under its own key until the plan closes (IntentObserver.plan_closed); over-reserving is safe, under-reserving is not
+                why, _ = self.reservations.reserve_candidates(key, split, sp["qty"], sorted(split), self._limits_fn(), self._base_fn())
+                if why:
+                    self.counts["split_hedge_reservations_not_made"] += 1
+                else:
+                    self.split_holds[it.intent_id] = key
+                    self.counts["split_hedge_reservations_made"] += 1
             out.append(it)
         self.counts["reservations_made"] += len(out)
         return out
@@ -797,7 +838,7 @@ class IntentObserver:
         role = it.role if it is not None else (order.order_role or Role.PRIMARY)
         role = {"PRIMARY": Role.PRIMARY, "HEDGE": Role.HEDGE, "UNWIND": Role.UNWIND, "FLATTEN": Role.FLATTEN}.get(str(role).upper(), role)
         decision = self.layer.decide_route(role=role, passive=passive, order_venue=order.venue)
-        if self.layer.cfg.routing_mode == "dynamic_role" and role == Role.HEDGE:      # Phase 3 D2: the per-order checks of every hedge child; a failure is a refusal (enforce: the OMS rejects it)
+        if self.layer.cfg.routing_mode in ("dynamic_role", "split") and role == Role.HEDGE:      # Phase 3 D2 (and D4 split): the per-order checks of every hedge child; a failure is a refusal (enforce: the OMS rejects it)
             from .venue_selector import hedge_order_problems
             rest = next((c for c in plan.children if c.order_role == "PRIMARY"), None)
             problems = hedge_order_problems(rest_venue=rest.venue if rest is not None else "", rest_instrument=rest.instrument_id if rest is not None else "", hedge_venue=order.venue,
@@ -829,6 +870,12 @@ class IntentObserver:
             for c, sp in zip(plan.children, specs):
                 if c.post_only:
                     sp["candidates"] = {plan.opportunity.buy_venue: "buy", plan.opportunity.sell_venue: "sell"}
+        if self.layer.cfg.routing_mode == "split":                         # D4: the hedge of the resting leg reserves on EVERY split venue (the maker's own contract excluded), at its full size (a closing quote too: over-reserving is safe)
+            for c, sp in zip(plan.children, specs):
+                if c.post_only:
+                    hedge_side = "sell" if c.side.value.lower() == "buy" else "buy"
+                    sp["split_hedge"] = {e["venue"]: hedge_side for e in self.layer.cfg.routing["split"]["hedge_venues"]
+                                         if not (e["venue"] == c.venue and e["instrument"] == c.instrument_id)}
         est = self.estimate_fn(plan) if self.estimate_fn is not None else None
         if est is not None:
             for c, sp in zip(plan.children, specs):
@@ -921,6 +968,10 @@ class IntentObserver:
         sid = self._signal.get(plan.parent_id)
         if sid is not None:
             self.layer.settle_signal(sid, now, "plan closed")
+            for iid in self.layer._by_signal.get(sid, ()):                 # D4: the split-hedge reservation on every split venue ends with the plan
+                key = self.layer.split_holds.pop(iid, None)
+                if key is not None:
+                    self.layer.counts["split_hedge_qty_released"] += self.layer.reservations.release_candidates(key)
 
     def finalize(self, now: float) -> None:
         self.layer.finalize(now)

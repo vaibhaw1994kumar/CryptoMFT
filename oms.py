@@ -25,6 +25,7 @@ from .models import (
 from .orderbook import BookState, OrderBook
 from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
 from .ems.venue_selector import SCHEDULE_MODES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
+from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge          # D4: the split hedge's pieces and its one parent residual (pure)
 from .hedge_lifecycle import HedgeLifecycle, HedgePolicy, HedgeState
 from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, classify_reject
 from .risk import (
@@ -333,6 +334,22 @@ class OMS:
                 raise ValueError("hedge schedule with dust_carry next_hedge is not built (9B): use one or the other")
         self._hedge_sched: dict[str, list[list[Any]]] = {}
         self.sched_stats: dict[str, int] = {"schedules": 0, "refused": 0, "pieces_opened": 0, "pieces_cancelled": 0}
+        # D4 (owner 26 Nov "Yes, build D4"; HedgePolicy.split_venues, empty by default: the structures below stay empty and no rule reads them). A plan's hedge spec carries "split" when it is split; each
+        # piece is an ordinary hedge chain bound to its venue (HedgeLifecycle.venue). _split_handed: plan -> chains whose unhedged residual was handed to a retry on the venues left; _split_unwind: plans whose
+        # split settled to the ordinary unwind; _split_restored: plans recovered after a restart (no piece is re-split: what is left goes to the unwind).
+        self.split_on = bool(self.hedge_policy.split_venues)
+        if self.split_on:
+            if len(self.hedge_policy.split_venues) < 2:
+                raise ValueError("hedge split needs at least two split venues (a split that cannot split is the fixed route under another name)")
+            if self.sched_on or self.dust_on:
+                raise ValueError("hedge split with a hedge schedule (9B) or dust_carry next_hedge is not built (D4): one switch at a time")
+        self._split_groups: dict[str, str] = dict(self.hedge_policy.split_groups)
+        self._split_handed: dict[str, set[str]] = {}
+        self._split_unwind: set[str] = set()
+        self._split_restored: set[str] = set()
+        self._split_rounds: dict[str, int] = {}
+        self.split_stats: dict[str, int] = {"splits": 0, "pieces": 0, "one_venue": 0, "no_usable_venue": 0, "below_minimum": 0, "settled_hedged": 0, "retries": 0, "unwinds": 0,
+                                            "correlated": 0, "over_hedged": 0, "restored_no_resplit": 0}
         self._dust: dict[tuple[str, str], dict[str, Any]] = {}
         self._dust_plan_adj: dict[str, Decimal] = {}
         self._dust_host_plans: set[str] = set()
@@ -2727,6 +2744,8 @@ class OMS:
             hedged = sum((o.filled_quantity for o in plan.children if o.order_role == "HEDGE"), Decimal("0"))
             if all(state == OrderState.FILLED for state in states) and hedged < spec["max_qty"]:
                 states = states | {OrderState.PARTIAL}
+            if spec.get("split") and hedged > spec["max_qty"]:
+                states = states | {OrderState.PARTIAL}       # D4: an over-hedge (a late fill of a piece whose residual was handed on) is a residual, not a filled plan: FILLED could never reach the unwind
             maker_head = next((o for o in relevant if o.order_id == spec["maker_order_id"]), None)
             if maker_head is not None and self._lineage_part_filled(plan, maker_head):
                 states = states | {OrderState.PARTIAL}
@@ -4018,6 +4037,10 @@ class OMS:
                     spec["close_pair_alarmed"] = True
                 elif ev["event_type"] == "FLATTEN_SHADOW":
                     self._flatten_shadow.add(parent_id)
+                elif ev["event_type"] == "HEDGE_SPLIT_HANDED":                     # D4: written only with the split on
+                    self._split_handed.setdefault(parent_id, set()).update(ev["payload"]["chain_ids"])
+                elif ev["event_type"] == "HEDGE_SPLIT_UNWIND":
+                    self._split_unwind.add(parent_id)
                 elif ev["event_type"] == "HEDGE_SPEC":
                     spec = ev["payload"]
                 elif ev["event_type"] == "HEDGE_CHAIN":
@@ -4029,6 +4052,10 @@ class OMS:
                 continue
             if spec.get("close_pair"):
                 self._close_pair_plans.add(parent_id)                              # F05 (found 20 Nov): a closing plan is known as one after a restart too
+            if spec.get("split"):
+                if not self.split_on:
+                    raise ValueError(f"plan {parent_id} was split before the restart but this OMS runs no split: restart it with the same execution.routing")
+                self._split_restored.add(parent_id)                                # D4: no piece is re-split after a restart; what is left goes to the unwind
             if self.dust_on:
                 for ev in self.plan_store.events(parent_id):
                     if ev["event_type"] == "DUST_ADJUST" and "requested_qty" in ev["payload"]:
@@ -4086,11 +4113,19 @@ class OMS:
             "opportunity_id": opportunity.opportunity_id,
             **({"close_pair": True} if plan.parent_id in self._close_pair_plans else {}),          # Order 3 B: persisted with the spec, so the hedge stays reduce-only after a restart
         }
+        if self.split_on:
+            if self.close_reservation:
+                raise ValueError("hedge split with arb.close_reservation is refused (D4): the per-pair close reservation reads fills only on the opportunity's two venues")
+            if plan.parent_id not in self._close_pair_plans:                 # D4: a closing quote's hedge stays on the fixed venue (reduce-only there); every other plan's hedge is split
+                usable = [[v, i] for v, i in self.hedge_policy.split_venues if not (v == maker.venue and i == maker.instrument_id)]      # the maker's own contract is never a hedge venue
+                self._hedge_specs[plan.parent_id]["split"] = {"venues": usable}
         self._persist(plan, ts_ns, "HEDGE_SPEC", **self._hedge_specs[plan.parent_id])
 
     def _fill_triggered_settled(self, plan: ParentPlan, ts_ns: int | None = None) -> bool:
         spec = self._hedge_specs[plan.parent_id]
         chains = list(self.hedge_chains.get(plan.parent_id, {}).values())
+        if spec.get("split"):
+            return self._split_settled(plan, spec, chains)
         if any(c.state in (HedgeState.UNWINDING, HedgeState.ESCALATED, HedgeState.FAILED) for c in chains):
             if self.sched_on and self._hedge_sched.get(plan.parent_id):
                 self._hedge_schedule_cancel(plan, ts_ns, "a hedge chain escalated: the pieces not yet sent go to the plan's unwind")
@@ -4104,6 +4139,8 @@ class OMS:
     def _hedge_move(self, plan: ParentPlan, chain: HedgeLifecycle, to: HedgeState, ts_ns: int, reason: str, **kw: Any) -> None:
         frm = chain.state
         chain.move(to, ts_ns / 1e9, reason, **kw)
+        if to is HedgeState.RECONCILED and self.split_on and chain.chain_id in self._split_handed.get(plan.parent_id, ()):
+            chain.outcome = "handed_to_split_retry_reconciled"         # D4: its residual was hedged by a retry on the venues left, not unwound
         if to is not HedgeState.RETRYING:
             self._hedge_retry_due.pop(chain.chain_id, None)      # a retry that was waiting is cancelled by whatever ended the wait (a late success included): no stale timer, no second hedge
         if self.observer is not None and to in (HedgeState.ESCALATED, HedgeState.UNWINDING):
@@ -4279,6 +4316,9 @@ class OMS:
     def _hedge_for_maker_fill(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder, ts_ns: int) -> None:
         if spec.get("close_pair"):
             self._close_pair_guard(plan, spec, maker, ts_ns)
+        if spec.get("split"):
+            self._hedge_split_for_fill(plan, spec, maker, ts_ns)
+            return
         if self.dust_on:
             self._hedge_for_maker_fill_dust(plan, spec, maker, ts_ns)
             return
@@ -4370,26 +4410,207 @@ class OMS:
                            quantity=str(sum((r[1] for r in rows), Decimal("0"))), reason=reason)
 
     def _hedge_open_chain(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder | None, delta: Decimal, ts_ns: int, dust_included: Decimal | None = None,
-                          opened_ts_ns: int | None = None) -> None:
-        """Open one hedge chain for `delta` and try to send it. `dust_included` (dust carry only) is the signed carried exposure taken into this hedge; `maker` is None for the hedge of the carried balance alone (the dust host plan)."""
+                          opened_ts_ns: int | None = None, bind: tuple[str, str, Decimal] | None = None, reason: str | None = None) -> None:
+        """Open one hedge chain for `delta` and try to send it. `dust_included` (dust carry only) is the signed carried exposure taken into this hedge; `maker` is None for the hedge of the carried balance alone (the dust host plan).
+        `bind` (D4 split only): (venue, instrument, planned price) of this piece; the chain then hedges there instead of on the spec's venue."""
         seq = spec["chain_seq"]
         spec["chain_seq"] = seq + 1
         chain = HedgeLifecycle(
             chain_id=stable_id("hedge-chain", plan.parent_id, seq), exposure_qty=float(delta), retry_limit=self.hedge_policy.retry_limit,
             unwind_attempt_limit=max(1, self.residual_policy.max_unwind_attempts), max_residual_age_s=self.residual_policy.max_residual_age_ns / 1e9,
             query_attempt_limit=self.order_timeout_policy.max_queries, opened_ts=(ts_ns if opened_ts_ns is None else opened_ts_ns) / 1e9)
+        if bind is not None:
+            chain.venue, chain.instrument_id, chain.planned_limit = bind[0], bind[1], str(bind[2])
         self.hedge_chains.setdefault(plan.parent_id, {})[chain.chain_id] = chain
         self._chain_children[chain.chain_id] = []
         extra = {"dust_included": str(dust_included)} if dust_included else {}
+        if bind is not None:
+            extra.update(venue=bind[0], instrument_id=bind[1])
         self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
                            maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra)
-        self._hedge_move(plan, chain, HedgeState.HEDGE_PENDING, ts_ns, "maker fill" if maker is not None else "carried dust")
+        self._hedge_move(plan, chain, HedgeState.HEDGE_PENDING, ts_ns, reason or ("maker fill" if maker is not None else "carried dust"))
         if self.observer is not None:
+            view = self._chain_spec(spec, chain)
             if dust_included:
-                self.observer.chain_opened(plan, chain.chain_id, maker, spec, delta, ts_ns / 1e9, dust_included=float(abs(dust_included)))
+                self.observer.chain_opened(plan, chain.chain_id, maker, view, delta, ts_ns / 1e9, dust_included=float(abs(dust_included)))
             else:
-                self.observer.chain_opened(plan, chain.chain_id, maker, spec, delta, ts_ns / 1e9)
+                self.observer.chain_opened(plan, chain.chain_id, maker, view, delta, ts_ns / 1e9)
         self._hedge_try_dispatch(plan, spec, chain, ts_ns)
+
+    @staticmethod
+    def _chain_spec(spec: dict[str, Any], chain: HedgeLifecycle | None) -> dict[str, Any]:
+        """D4: the hedge spec as one chain sees it. A chain bound to a split venue reads its own venue, contract and planned price; every other chain reads the plan's spec itself. A READ-ONLY view: what the
+        plan's spec counts (requested_qty, chain_seq, lot_residual) is written to the plan's own spec, never to this copy."""
+        if chain is None or not chain.venue:
+            return spec
+        return dict(spec, venue=chain.venue, instrument_id=chain.instrument_id, limit_price=Decimal(chain.planned_limit) if chain.planned_limit else spec["limit_price"])
+
+    # ------------------------------------------------------------------------------------------------------------------
+    # D4 SPLIT HEDGE (owner 26 Nov "Yes, build D4"; HedgePolicy.split_venues, OFF = empty). The hedge of a maker fill is cut across the split venues (the maker's own contract excluded) by
+    # ems.venue_selector.split_hedge, each piece on its venue's lot and minimums, and each piece opens as an ORDINARY hedge chain bound to its venue (same cap rule re-taken from that venue's touch, same
+    # retries, unwind and residual clock, which starts at the maker fill). The plan has ONE parent residual: once every piece's chain has settled (hedged, or out of its own retries), settle_split_hedge
+    # decides: HEDGED; RETRY the residual on the venues neither failed nor correlated with a failure (new chains, the same residual clock); or UNWIND (the plan's ordinary unwind). An escalation (breaker,
+    # residual age, unknown state) of any piece escalates the plan as today. After a restart no piece is re-split: what is left goes to the unwind.
+    # ------------------------------------------------------------------------------------------------------------------
+    def _split_venues(self, spec: dict[str, Any]) -> list[tuple[str, str]]:
+        return [(v, i) for v, i in spec["split"]["venues"]]
+
+    def _hedge_split_for_fill(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder, ts_ns: int) -> None:
+        """The lot rule of a split (plan, Lots and retries): the parent target is floored to the COARSEST lot among the split venues, so every venue's piece can be on its own lot; the part-lot residual is
+        carried to the next maker fill and alarmed as today, with that coarsest lot."""
+        venues = self._split_venues(spec)
+        filled = min(self._lineage_filled(plan, maker), spec["max_qty"])
+        lot = max(self.instruments.get(v, i, ts_ns).quantity_step for v, i in venues)
+        target = (filled / lot).to_integral_value(rounding="ROUND_FLOOR") * lot if lot > 0 else filled
+        residual = filled - target
+        if residual != spec.get("lot_residual", Decimal("0")):
+            spec["lot_residual"] = residual
+            if residual > 0:
+                self.realism_counters["hedge_lot_residual"] = self.realism_counters.get("hedge_lot_residual", 0) + 1
+                self.ledger.record("HEDGE_LOT_RESIDUAL", ts_ns, parent_id=plan.parent_id, maker_order_id=maker.order_id, venue="SPLIT", maker_filled=str(maker.filled_quantity),
+                                   hedged_target=str(target), residual=str(residual), lot=str(lot))
+                total = abs(self.carried_residual_base(exclude=plan)) + residual
+                if lot > 0 and total >= lot and self.lot_residual_alarm is None:
+                    self.lot_residual_alarm = {"ts_ns": ts_ns, "venue": "SPLIT", "total_residual_base": str(total), "lot": str(lot), "parent_id": plan.parent_id}
+                    self.ledger.record("HEDGE_LOT_RESIDUAL_ALARM", ts_ns, persistent=True, **{k: v for k, v in self.lot_residual_alarm.items() if k != "ts_ns"})
+        delta = target - spec["requested_qty"]
+        if delta <= 0:
+            return
+        self._hedge_split_start(plan, spec, maker, delta, ts_ns, venues, opened_ts_ns=ts_ns, round_no=0)
+
+    def _hedge_split_start(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder | None, qty: Decimal, ts_ns: int, venues: list[tuple[str, str]], *, opened_ts_ns: int,
+                           round_no: int) -> Decimal:
+        """Cut `qty` across `venues` and open one bound chain per piece. Returns the quantity placed (the rest is below every venue's lot or minimum: it stays out of requested_qty, so the next maker fill or
+        the plan's unwind covers it)."""
+        side = spec["side"]
+        takers, rules, instruments, touch = [], {}, {}, {}
+        for v, i in venues:
+            inst = self.instruments.get(v, i, ts_ns)
+            book = self._books.get((v, i))
+            ok = self._hedge_dispatch_refusal({"venue": v, "instrument_id": i}, ts_ns) is None
+            levels = (sorted(book.asks.items()) if side == Side.BUY else sorted(book.bids.items(), reverse=True)) if ok else []
+            if ok:
+                touch[v] = book.best_ask if side == Side.BUY else book.best_bid
+            takers.append(TakerVenue(v, ok, float(inst.taker_fee_bps or 0), tuple((float(p), float(q)) for p, q in levels)))
+            rules[v] = (float(inst.quantity_step), float(inst.min_quantity), float(inst.min_notional or 0))
+            instruments[v] = i
+        res = split_hedge(maker.venue if maker is not None else "", maker.instrument_id if maker is not None else "", side.value.lower(), float(qty), takers, instruments, rules)
+        pieces: dict[str, Decimal] = {}
+        for v, q in res["pieces"].items():
+            step = self.instruments.get(v, instruments[v], ts_ns).quantity_step
+            d = (Decimal(str(q)) / step).to_integral_value(rounding="ROUND_HALF_EVEN") * step if step > 0 else Decimal(str(q))
+            if d > 0:
+                pieces[v] = d
+        while pieces and sum(pieces.values(), Decimal("0")) > qty:              # float rounding never sends more than asked: the largest piece gives back one lot
+            big = max(pieces, key=lambda n: (pieces[n], n))
+            pieces[big] -= self.instruments.get(big, instruments[big], ts_ns).quantity_step
+            if pieces[big] <= 0:
+                del pieces[big]
+        held = False
+        if not pieces and venues and not touch:                                 # no split venue has a usable book now: the whole quantity waits on the first split venue (HELD until its book is valid, as today)
+            v0, i0 = venues[0]
+            pieces, held = {v0: qty}, True
+            self.split_stats["no_usable_venue"] += 1
+        placed = sum(pieces.values(), Decimal("0"))
+        self.split_stats["splits"] += 1
+        self.split_stats["pieces"] += len(pieces)
+        if len(pieces) == 1:
+            self.split_stats["one_venue"] += 1
+        self.ledger.record("HEDGE_SPLIT", ts_ns, parent_id=plan.parent_id, maker_order_id=maker.order_id if maker is not None else "", quantity=str(qty), round=round_no,
+                           pieces={v: str(q) for v, q in sorted(pieces.items())}, unplaced=str(qty - placed), excluded=list(res["excluded"]),
+                           reason="NO_USABLE_VENUE_HELD" if held else res["reason"], venues=[v for v, _ in venues])
+        if qty - placed > 0:
+            self.split_stats["below_minimum"] += 1
+            self.ledger.record("HEDGE_SPLIT_BELOW_MINIMUM", ts_ns, parent_id=plan.parent_id, quantity=str(qty - placed), round=round_no,
+                               reason="below every split venue's lot or minimum: not sent (the next maker fill or the plan's unwind covers it)")
+        if round_no == 0:
+            spec["requested_qty"] += placed                                       # requested BEFORE any piece is sent (as 9B): every HEDGE_CHAIN event persists it, so a restart sees the parent quantity
+        why = "maker fill (split)" if round_no == 0 else f"split retry round {round_no}"
+        for v in sorted(pieces):                                                # deterministic order: by venue name
+            planned = touch.get(v, spec["limit_price"])
+            self._hedge_open_chain(plan, spec, maker, pieces[v], ts_ns, opened_ts_ns=opened_ts_ns, bind=(v, instruments[v], planned), reason=why)
+        return placed
+
+    def _split_escalated(self, chain: HedgeLifecycle) -> bool:
+        return any(e.get("to") == HedgeState.ESCALATED.value for e in chain.events)
+
+    def _split_settled(self, plan: ParentPlan, spec: dict[str, Any], chains: list[HedgeLifecycle]) -> bool:
+        """_fill_triggered_settled for a split plan. An escalation of any piece settles the plan as today (the residual goes to the unwind). A piece that ran out of its own retries does NOT: it waits for
+        the split settlement (_hedge_split_settle), which hands its residual to a retry or decides the unwind."""
+        pid = plan.parent_id
+        handed = self._split_handed.get(pid, set())
+        if any(c.state in (HedgeState.ESCALATED, HedgeState.FAILED) for c in chains):
+            return True
+        if any(c.state is HedgeState.UNWINDING and c.chain_id not in handed and self._split_escalated(c) for c in chains):
+            return True
+        if pid in self._split_unwind:
+            return True
+        maker = next((o for o in plan.children if o.order_id == spec["maker_order_id"]), None)
+        maker_done = maker is not None and maker.state in TERMINAL_ORDER_STATES and maker.state != OrderState.TIMED_OUT
+        return maker_done and not any(c.state in self._CHAIN_OPEN or (c.state is HedgeState.UNWINDING and c.chain_id not in handed) for c in chains)
+
+    def _hedge_split_settle(self, plan: ParentPlan, spec: dict[str, Any], ts_ns: int) -> None:
+        """settle_split_hedge, once every piece's chain has settled and at least one ran out of its own retries. Fills are read from the hedge ORDERS (a late fill after a chain settled is counted, so an
+        over-hedge is reported, never hidden)."""
+        pid = plan.parent_id
+        chains = list(self.hedge_chains.get(pid, {}).values())
+        handed = self._split_handed.setdefault(pid, set())
+        if pid in self._split_unwind or any(c.state in (HedgeState.ESCALATED, HedgeState.FAILED) or (c.state is HedgeState.UNWINDING and self._split_escalated(c)) for c in chains):
+            return
+        pending = [c for c in chains if c.state is HedgeState.UNWINDING and c.chain_id not in handed]
+        if not pending or any(c.state in self._CHAIN_OPEN for c in chains):
+            return
+        venues = self._split_venues(spec)
+        outcomes: dict[str, dict[str, Any]] = {}
+        for c in chains:
+            v = c.venue or spec["venue"]
+            o = outcomes.setdefault(v, {"sent": 0.0, "filled": 0.0, "failure": ""})
+            o["sent"] += c.exposure_qty
+            o["filled"] += float(sum((x.filled_quantity for x in plan.children if x.order_id in self._chain_children.get(c.chain_id, [])), Decimal("0")))
+            if c.state is HedgeState.UNWINDING or c.chain_id in handed:
+                o["failure"] = c.reject_labels[-1] if c.reject_labels else "unclassified"
+        res = settle_split_hedge(float(spec["requested_qty"]), outcomes, correlation_groups=self._split_groups, hedge_venues=[v for v, _ in venues])
+        action = res["action"]
+        if action == "RETRY" and pid in self._split_restored:
+            action = "UNWIND"
+            self.split_stats["restored_no_resplit"] += 1
+        if res["correlated"]:
+            self.split_stats["correlated"] += 1
+        if res["over_hedged"] > 0:
+            self.split_stats["over_hedged"] += 1
+            self.ledger.record("HEDGE_SPLIT_OVER_HEDGED", ts_ns, parent_id=pid, over_hedged=str(res["over_hedged"]), parent_qty=str(spec["requested_qty"]), filled=str(res["filled"]),
+                               note="more was hedged than the parent quantity: the plan's residual (from the fills) goes to the ordinary unwind")
+        self.ledger.record("HEDGE_SPLIT_SETTLED", ts_ns, parent_id=pid, action=action, decided=res["action"], parent_qty=str(spec["requested_qty"]), filled=str(res["filled"]),
+                           residual=str(res["residual"]), excluded=dict(sorted(res["excluded"].items())), correlated=res["correlated"], retry_venues=list(res["retry_venues"]),
+                           restored=pid in self._split_restored)
+        if action == "HEDGED":
+            self.split_stats["settled_hedged"] += 1
+            self._split_hand(plan, pending, ts_ns, [])
+            return
+        if action == "RETRY":
+            hedged = sum((x.filled_quantity for c in chains for x in plan.children if x.order_id in self._chain_children.get(c.chain_id, [])), Decimal("0"))
+            residual = spec["requested_qty"] - hedged
+            left = [(v, i) for v, i in venues if v in res["retry_venues"]]
+            maker = next((o for o in plan.children if o.order_id == spec["maker_order_id"]), None)
+            self._split_hand(plan, pending, ts_ns, [v for v, _ in left])
+            self.split_stats["retries"] += 1
+            start_ns = int(round(min(c.opened_ts for c in chains) * 1e9))       # the residual clock of the exposure: never reset by a retry round
+            self._split_rounds[pid] = self._split_rounds.get(pid, 0) + 1
+            placed = self._hedge_split_start(plan, spec, maker, residual, ts_ns, left, opened_ts_ns=start_ns, round_no=self._split_rounds[pid]) if residual > 0 else Decimal("0")
+            if placed > 0:
+                return
+            self.ledger.record("HEDGE_SPLIT_RETRY_PLACED_NOTHING", ts_ns, parent_id=pid, residual=str(residual))
+        self.split_stats["unwinds"] += 1
+        self._split_unwind.add(pid)
+        self._persist(plan, ts_ns, "HEDGE_SPLIT_UNWIND")
+
+    def _split_hand(self, plan: ParentPlan, pending: list[HedgeLifecycle], ts_ns: int, to_venues: list[str]) -> None:
+        if not pending:
+            return
+        ids = [c.chain_id for c in pending]
+        self._split_handed.setdefault(plan.parent_id, set()).update(ids)
+        self._persist(plan, ts_ns, "HEDGE_SPLIT_HANDED", chain_ids=ids, to_venues=to_venues)
+        self.ledger.record("HEDGE_SPLIT_HANDED", ts_ns, parent_id=plan.parent_id, chain_ids=ids, to_venues=to_venues)
 
     # ------------------------------------------------------------------------------------------------------------------
     # HEDGE DUST CARRY (owner 16 Nov; hedge_faults.dust_carry next_hedge; OFF by default).
@@ -4870,6 +5091,7 @@ class OMS:
         return cap
 
     def _hedge_try_dispatch(self, plan: ParentPlan, spec: dict[str, Any], chain: HedgeLifecycle, ts_ns: int) -> bool:
+        spec = self._chain_spec(spec, chain)                                      # D4: a split piece hedges on its own venue (read-only view; nothing below writes the spec)
         reason = self._hedge_dispatch_refusal(spec, ts_ns)
         if reason is not None:
             if self._hedge_held.get(chain.chain_id) != reason:
@@ -4925,7 +5147,7 @@ class OMS:
 
     def _hedge_refused(self, plan: ParentPlan, spec: dict[str, Any], chain: HedgeLifecycle, ts_ns: int, reason: str, code: str) -> None:
         """The hedge could not be built or sent (a lot, minimum or instrument rule): classified, never retried blind, goes to the unwind path."""
-        verdict = classify_reject(self._market_for(spec["venue"]), code)
+        verdict = classify_reject(self._market_for(self._chain_spec(spec, chain)["venue"]), code)
         chain.note_reject(ts_ns / 1e9, verdict.label, verdict.retry_permitted)
         if chain.state is HedgeState.HEDGE_PENDING:
             self._hedge_move(plan, chain, HedgeState.REJECTED, ts_ns, reason)
@@ -5102,6 +5324,8 @@ class OMS:
         for chain in list(self.hedge_chains.get(plan.parent_id, {}).values()):
             if chain.state is HedgeState.ESCALATED and not self._unknown_state_children(plan, ts_ns):
                 self._hedge_move(plan, chain, HedgeState.UNWINDING, ts_ns, "escalated: deterministic unwind")
+        if spec.get("split") and plan.state != PlanState.CLOSED:
+            self._hedge_split_settle(plan, spec, ts_ns)                           # D4: hand a residual to the venues left, or decide the unwind (it may open chains, so it runs here, not in the yes/no check)
         if plan.state != PlanState.CLOSED and self._fill_triggered_settled(plan, ts_ns):
             self._finalize_plan(plan, ts_ns, self._books)
             self._hedge_after_finalize(plan, ts_ns)
@@ -5112,7 +5336,9 @@ class OMS:
                 if plan.parent_id in self.unwind_exhausted_alarms:
                     self._hedge_move(plan, chain, HedgeState.FAILED, ts_ns, "unwind attempts exhausted")
                 elif plan.state == PlanState.CLOSED and plan.residual_base == 0:
-                    self._hedge_move(plan, chain, HedgeState.RECONCILED, ts_ns, "unwound and reconciled", unwound_qty=chain.exposure_qty - chain.hedged_qty)
+                    handed = self.split_on and chain.chain_id in self._split_handed.get(plan.parent_id, ())       # D4: hedged elsewhere by a split retry, recorded as such (HEDGE_SPLIT_HANDED)
+                    self._hedge_move(plan, chain, HedgeState.RECONCILED, ts_ns, "residual hedged by the split retry, reconciled" if handed else "unwound and reconciled",
+                                     unwound_qty=chain.exposure_qty - chain.hedged_qty)
             elif chain.state is HedgeState.HEDGED and plan.state == PlanState.CLOSED and plan.residual_base == 0:
                 self._hedge_move(plan, chain, HedgeState.RECONCILED, ts_ns, "positions and orders reconciled")
 

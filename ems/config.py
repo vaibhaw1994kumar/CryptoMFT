@@ -11,15 +11,20 @@ RISK_RESERVATION = ("off", "count", "enforce")
 TACTIC_CHOICES = ("off", "market_state")        # execution.tactic_choice: off = the profile's tactics as written (every arb profile); market_state = choose_tactic (tactics/base.py), not allowed with the arb pairing maker_taker
 PLACEMENTS = ("touch", "improve", "deep")
 # Phase 3 B4 (owner 21 Nov): execution.routing.mode. fixed (absent: today's assignment, the first maker venue rests, the other hedges) | shadow (the same orders, plus one route record per passive
-# primary and hedge decision: eligibility and cost of every (rest, hedge) pair, the best one COUNTERFACTUAL; observe-only). dynamic_role and split are Part D: refused at load
+# primary and hedge decision: eligibility and cost of every (rest, hedge) pair, the best one COUNTERFACTUAL; observe-only). split: D4, below. dynamic_role is Part D: refused at load
 # (dynamic_role: owner decision 7, MAKER_MODEL_NOT_PERP_CALIBRATED until Part D).
-ROUTING_MODES = ("fixed", "shadow", "dynamic_role")
+ROUTING_MODES = ("fixed", "shadow", "dynamic_role", "split")
+# D4 (owner 26 Nov "Yes, build D4"): split is accepted at load only with an explicit execution.routing.split block: hedge_venues [{venue, instrument}, ...] (at least two, no venue twice) and optionally
+# correlation_groups {venue: group}. The session runtime's OMS runs it (OMS._hedge_split_*); every other runtime refuses it (a replay: session_replay; the old loop: the layer). Refused with a non-fast hedge
+# schedule (9B): one switch at a time. The rest of the load checks (dust carry, close reservation, the cap rule, two usable venues for every resting venue) are where those settings are known
+# (ems.layer.hedge_policy_fields, the OMS, the session start).
+SPLIT_KEYS = ("hedge_venues", "correlation_groups")
+RUNTIME_REFUSED_SPLIT = "execution.routing.mode split: only the session runtime's OMS runs a split hedge (D4); this runtime refuses it"
 # Phase 3 D3 (owner 25 Nov: "GO" for dynamic_role, overriding decision 7): dynamic_role is accepted ONLY when the config also carries the maker model's label, so it can never be read without it. The resting
 # venue of each package is the one the strategy priced (ArbConfig.maker_venues empty: the edge formula of each direction), checked by the B1 eligibility of that route, with candidate reservations on both
 # venues (D1) and the fixed pair as the only fallback, and only when it is eligible now (D2). A replay refuses it (session_replay): no replay evidence of a dynamic route is produced.
 DYNAMIC_ROLE_MAKER_MODEL_LABEL = "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"
-ROUTING_REFUSED = {"dynamic_role": "MAKER_MODEL_NOT_PERP_CALIBRATED: dynamic_role replays are refused until the owner decides at Part D (owner decision 7, 21 Nov)",
-                   "split": "Part D: a split route is not built (refused until Part D)"}
+ROUTING_REFUSED = {"dynamic_role": "MAKER_MODEL_NOT_PERP_CALIBRATED: dynamic_role replays are refused until the owner decides at Part D (owner decision 7, 21 Nov)"}
 PRICE_RULES = ("conditional_edge", "naive_edge")   # execution.primary.price_rule: conditional_edge (every perp profile) is the edge the signal was gated on; naive_edge is legacy_v0's, kept for that reference only
 # execution.hedge.cap: touch_slack = today's rule, re-taken from the touch on every attempt; conditional_edge_breakeven = the capped_ioc_dp
 # policy's cap; breakeven_plus_buffer (phase 1-lite) = ONE fixed limit for the whole hedge chain: the price at which the trade nets zero after
@@ -54,6 +59,29 @@ _SECTION_KEYS = {
 
 class ExecutionConfigError(ValueError):
     pass
+
+
+def _validate_split(routing: dict, hedge: dict) -> None:
+    """D4: the split block. Present only with mode split; hedge_venues at least two {venue, instrument} entries, no venue twice; correlation_groups names only listed venues."""
+    mode = routing.get("mode", "fixed")
+    if "split" in routing and mode != "split":
+        raise ExecutionConfigError("execution.routing.split is read only with mode split")
+    if mode != "split":
+        return
+    block = routing.get("split")
+    if not isinstance(block, dict) or set(block) - set(SPLIT_KEYS) or "hedge_venues" not in block:
+        raise ExecutionConfigError(f"execution.routing.mode split needs an explicit execution.routing.split block with hedge_venues (keys {SPLIT_KEYS})")
+    hv = block["hedge_venues"]
+    if not isinstance(hv, list) or len(hv) < 2 or not all(isinstance(e, dict) and set(e) == {"venue", "instrument"} and all(isinstance(e[k], str) and e[k] for k in e) for e in hv):
+        raise ExecutionConfigError("execution.routing.split.hedge_venues must list at least two {venue, instrument} entries (a split that cannot split is the fixed route under another name)")
+    names = [e["venue"] for e in hv]
+    if len(set(names)) != len(names):
+        raise ExecutionConfigError("execution.routing.split.hedge_venues names a venue twice (one contract per venue)")
+    groups = block.get("correlation_groups", {})
+    if not isinstance(groups, dict) or not all(isinstance(k, str) and k in names and isinstance(g, str) and g for k, g in groups.items()):
+        raise ExecutionConfigError("execution.routing.split.correlation_groups must be {venue: group} over the listed hedge venues")
+    if hedge.get("schedule", "fast") != "fast":
+        raise ExecutionConfigError("execution.routing.mode split with a hedge schedule (9B) is not built: one switch at a time")
 
 
 def _validate_schedule(hedge: dict) -> None:
@@ -103,8 +131,8 @@ class ExecutionConfig:
             raise ExecutionConfigError(f"execution.one_hedge_child must be one of {ONE_HEDGE_CHILD}")
         if self.risk_reservation not in RISK_RESERVATION:
             raise ExecutionConfigError(f"execution.risk_reservation must be one of {RISK_RESERVATION}")
-        if set(self.routing) - {"mode", "maker_model_label"}:
-            raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label'})}")
+        if set(self.routing) - {"mode", "maker_model_label", "split"}:
+            raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label', 'split'})}")
         mode = self.routing.get("mode", "fixed")
         if "maker_model_label" in self.routing and mode != "dynamic_role":
             raise ExecutionConfigError("execution.routing.maker_model_label is read only with mode dynamic_role")
@@ -115,6 +143,7 @@ class ExecutionConfig:
             raise ExecutionConfigError(f"execution.routing.mode {mode} refused: {ROUTING_REFUSED[mode]}")
         if mode not in ROUTING_MODES:
             raise ExecutionConfigError(f"execution.routing.mode must be one of {ROUTING_MODES}, not {mode!r}")
+        _validate_split(self.routing, self.hedge)
         if self.tactic_choice not in TACTIC_CHOICES:
             raise ExecutionConfigError(f"execution.tactic_choice must be one of {TACTIC_CHOICES}")
         if self.tactic_choice != "off" and self.pairing == "maker_taker":

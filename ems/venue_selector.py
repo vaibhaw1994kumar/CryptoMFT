@@ -501,18 +501,56 @@ def hedge_order_problems(*, rest_venue: str, rest_instrument: str, hedge_venue: 
     return problems
 
 
-# ── Phase 3 D4 (owner 25 Nov "GO"): the split hedge with correlated failures and ONE parent residual across venues. Pure functions on fake venues; NOT wired into the OMS hedge chain (the session
-# still refuses execution.routing.mode split): the hedge path holds one hedge venue per chain, and a split needs at least two hedge venues besides the resting one (three venues; the testnets have two).
-def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: float, venues: list[TakerVenue], instruments: dict[str, str] | None = None) -> dict:
+# ── Phase 3 D4 (owner 25 Nov "GO"; wired 26 Nov, owner "Yes, build D4"): the split hedge with correlated failures and ONE parent residual across venues. The OMS runs it under
+# execution.routing.mode split (OMS._hedge_split_*), OFF in every profile; a replay refuses it. A split needs at least two hedge venues besides the resting contract (three venues; the testnets have two).
+def _floor_lot(q: float, lot: float) -> float:
+    if lot <= 0:
+        return q
+    return round(math.floor(q / lot + 1e-9) * lot, 12)
+
+
+def _fit_split_to_rules(pieces: dict[str, float], order: list[str], rules: dict[str, tuple[float, float, float]], price: dict[str, float], extra: float) -> tuple[dict[str, float], float]:
+    """D4: every piece on its own venue's lot and at or above its minimum quantity and notional. A piece's part-lot remainder, a piece below its venue's minimum, and `extra` (what the books could not
+    place) go to the cheapest venue (`order`) that can take them on its lot and above its minimum. Returns (pieces, what no venue can take: the lot residual)."""
+    lot = {v: float(rules[v][0]) for v in order}
+    below = lambda v, q: q < float(rules[v][1]) - 1e-12 or q * price[v] < float(rules[v][2]) - 1e-9
+    out, carry = {}, float(extra)
+    for v in order:
+        q = pieces.get(v, 0.0)
+        f = _floor_lot(q, lot[v])
+        carry += q - f
+        out[v] = f
+    for v in order:                                                       # a piece under its venue's minimum is never sent: it moves on
+        if out[v] > 0 and below(v, out[v]):
+            carry += out[v]
+            out[v] = 0.0
+    for v in order:                                                       # the cheapest venue that can take what moved, on its lot and above its minimum
+        take = _floor_lot(carry, lot[v])
+        if take > 1e-12 and not below(v, out[v] + take):
+            out[v] = round(out[v] + take, 12)
+            carry -= take
+    return {v: q for v, q in out.items() if q > 1e-12}, max(round(carry, 12), 0.0)
+
+
+def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: float, venues: list[TakerVenue], instruments: dict[str, str] | None = None,
+                rules: dict[str, tuple[float, float, float]] | None = None) -> dict:
     """D4: the pieces of one hedge across the hedge venues, by the split_taker rule (the next unit from the venue where it is cheapest after the taker fee, within each venue's notional limit).
-    The resting venue's own contract is never a hedge venue (the pair would net on one book). Returns {"pieces": {venue: qty}, "unplaced": qty no venue could take, "excluded": [...]}."""
+    The resting venue's own contract is never a hedge venue (the pair would net on one book). Returns {"pieces": {venue: qty}, "unplaced": qty no venue could take, "excluded": [...]}.
+    `rules` {venue: (lot, min_qty, min_notional)} (the OMS passes them): every piece is put on its venue's lot and minimums (_fit_split_to_rules); what the books could not place goes to the cheapest venue
+    too (an IOC finds what it finds and the chain's retries handle the rest), and `unplaced` is then only what no venue can take on its lot and minimum."""
     instruments = instruments or {}
     excluded = [v.venue for v in venues if v.venue == maker_venue and instruments.get(v.venue, maker_instrument) == maker_instrument]
-    usable = [v for v in venues if v.venue not in excluded]
+    usable = [v for v in venues if v.venue not in excluded and v.available]
     if not usable:
         return {"pieces": {}, "unplaced": float(quantity), "excluded": excluded, "reason": "NO_HEDGE_VENUE"}
     res = split_taker(side, quantity, usable)
-    return {"pieces": {k: q for k, q in res.allocation.items() if q > 1e-12}, "unplaced": res.unfilled, "excluded": excluded, "reason": "SPLIT" if len(res.allocation) > 1 else "ONE_VENUE",
+    pieces, unplaced = {k: q for k, q in res.allocation.items() if q > 1e-12}, res.unfilled
+    if rules is not None:
+        sign = 1.0 if side == "buy" else -1.0
+        touch = {v.venue: (v.levels[0][0] if v.levels else float("nan")) for v in usable}
+        order = sorted((v.venue for v in usable if v.levels), key=lambda n: (sign * touch[n] * (1.0 + sign * next(u.taker_bps for u in usable if u.venue == n) / 1e4), n))
+        pieces, unplaced = _fit_split_to_rules(pieces, order, rules, touch, unplaced)
+    return {"pieces": pieces, "unplaced": unplaced, "excluded": excluded, "reason": "SPLIT" if len(pieces) > 1 else "ONE_VENUE",
             "average_effective_price": res.average_effective_price}
 
 

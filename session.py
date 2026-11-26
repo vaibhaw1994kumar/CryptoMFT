@@ -332,6 +332,8 @@ class TradingSession:
             # engines' listeners, which were held back during the rebuild.
             registered = [l for l in self.ledger.trade_fill_listeners if l not in listeners]
             self.ledger.trade_fill_listeners = listeners + registered
+        if self.oms.split_on:
+            self._check_split_venues(cfg)
         if layer_risk_mode not in ("count", "enforce"):
             raise ValueError("layer_risk_mode must be count or enforce")
         if layer_risk_mode == "enforce" and not self._intent_journal:
@@ -355,7 +357,8 @@ class TradingSession:
                 layer_cfg, instrument=cfg.instrument_id,
                 dispatch_mode="fill_triggered" if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED else "simultaneous",
                 **({"oms_prices_dynamic_cap": True} if self.oms.hedge_policy.dynamic_cap_table is not None else {}),      # C1: this OMS prices cap dynamic from its fitted table
-                **({"oms_runs_schedule": True} if self.oms.hedge_policy.schedule != "fast" else {})))                   # 9B: this OMS runs the hedge schedule
+                **({"oms_runs_schedule": True} if self.oms.hedge_policy.schedule != "fast" else {}),                    # 9B: this OMS runs the hedge schedule
+                **({"oms_runs_split": True} if self.oms.split_on else {})))                                                # D4: this OMS runs the split hedge
             self.oms.observer = self.intent_observer
             self.oms.route_mode = layer_route_mode
             if len(self.maker_venues) >= 1 and len(cfg.venues) == 2 and self.maker_venues[0] in cfg.venues:          # E0 step (d): fixed assignment, the first maker venue rests and the other venue hedges
@@ -1775,6 +1778,28 @@ class TradingSession:
         if self.flattening:
             self.flatten_strategies(now_ns)
         return steps
+
+    def _check_split_venues(self, cfg) -> None:
+        """D4: refused at start unless every split venue is a venue of this session (its book and trades come in, it holds capital) with an instrument record (and a margin section when margin is
+        configured), the dispatch is fill-triggered, and every venue the strategy can rest on leaves at least two usable split venues once its own contract is excluded. On testnet each venue's private
+        stream is the router's (checked per order at send, as for every venue)."""
+        split = self.oms.hedge_policy.split_venues
+        if self.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
+            raise ValueError("execution.routing.mode split runs only under fill-triggered dispatch (the hedge follows the maker fill)")
+        margin_venues = set(getattr(cfg.margin, "venues", {}) or {}) if cfg.margin is not None else set()
+        for v, i in split:
+            if v not in cfg.venues:
+                raise ValueError(f"execution.routing.split names {v}, which is not a venue of this session (no book, no trades, no capital)")
+            cfg.instruments.get(v, i)                                         # raises: unknown instrument
+            if v not in cfg.initial_capital_by_venue:
+                raise ValueError(f"execution.routing.split names {v}, which holds no capital in this session")
+            if margin_venues and v not in margin_venues:
+                raise ValueError(f"execution.routing.split names {v}, which has no margin section while margin is configured")
+        resting = [m for m in self.maker_venues if m in cfg.venues] or list(cfg.venues)
+        for m in resting:
+            usable = [(v, i) for v, i in split if not (v == m and i == cfg.instrument_id)]
+            if len(usable) < 2:
+                raise ValueError(f"execution.routing.mode split refused: resting on {m} leaves {len(usable)} usable split venue(s); a split needs two (a split that cannot split is the fixed route)")
 
     # ---- Phase 3 D3 + D2 (owner 25 Nov "GO"): dynamic_role. OFF unless execution.routing.mode is dynamic_role (which needs the maker model's label). ------------------------------------------------------------
     @property
