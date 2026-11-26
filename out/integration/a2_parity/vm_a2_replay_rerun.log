@@ -1,0 +1,5 @@
+start 2026-11-26T07:59:54Z heads: outer 2f62ca0 + core 20746bf (committed; synced 25 Nov for the K1 OKX 1 h check)
+load ok ['arb.min_net_edge_bps=-2.0'] {} -2.0
+load ok ['arb.min_net_edge_bps=-2.0', 'timing.processing_ms.strategy=1.95'] {'strategy': 1.95} -2.0
+R0 done 2026-11-26T08:03:56Z
+R1 done 2026-11-26T08:07:54Z

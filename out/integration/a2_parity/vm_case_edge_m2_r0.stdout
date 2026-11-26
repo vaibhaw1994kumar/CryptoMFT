@@ -1,0 +1,48 @@
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_18",
+ "wall_s": 238.4,
+ "events": {
+  "book": 172498,
+  "trade": 134406
+ },
+ "signals": 25,
+ "orders": 30,
+ "fills": 10,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "1.5",
+  "BINANCE:SOL-USDT-PERP": "-1.5"
+ },
+ "ledger_events": 1289
+}
+{
+ "verdict": "DIFFERENT",
+ "equal": false,
+ "equal_by_part": {
+  "row_files": false,
+  "strategy_counters": false,
+  "gate_windows": false
+ },
+ "files": {
+  "session_orders.jsonl": {
+   "paper_rows": 46,
+   "replay_rows": 30,
+   "equal_on_compared_fields": false
+  },
+  "session_fills.jsonl": {
+   "paper_rows": 16,
+   "replay_rows": 10,
+   "equal_on_compared_fields": false
+  },
+  "session_signals.jsonl": {
+   "paper_rows": 38,
+   "replay_rows": 25,
+   "equal_on_compared_fields": false
+  },
+  "session_decision_events.jsonl": {
+   "paper_rows": 37,
+   "replay_rows": 24,
+   "equal_on_compared_fields": false
+  }
+ }
+}

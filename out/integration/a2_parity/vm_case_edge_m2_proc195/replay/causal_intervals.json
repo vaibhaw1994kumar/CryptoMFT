@@ -1,0 +1,169 @@
+{
+ "chains": 5,
+ "clock": "MODEL_DERIVED: the replay's simulated clock and latency model, not a measurement",
+ "execution_mode": "INTERNAL_SIMULATION",
+ "host": "NOT_RECORDED",
+ "intervals": {
+  "decision_to_maker_send": {
+   "count": 5,
+   "kind": "LOCAL",
+   "max_ms": 1e-06,
+   "min_ms": 1e-06,
+   "missing": 0,
+   "p50_ms": 1e-06,
+   "p99_ms": 1e-06
+  },
+  "hedge_send_to_hedge_fill": {
+   "count": 5,
+   "kind": "LOCAL",
+   "max_ms": 41.796058,
+   "min_ms": 36.95,
+   "missing": 0,
+   "p50_ms": 36.95,
+   "p99_ms": 41.796058
+  },
+  "hedge_send_to_venue_match": {
+   "count": 5,
+   "kind": "CROSS",
+   "max_ms": 41.796058,
+   "min_ms": 36.95,
+   "missing": 0,
+   "p50_ms": 36.95,
+   "p99_ms": 41.796058
+  },
+  "maker_ack_to_fill": {
+   "count": 5,
+   "kind": "LOCAL",
+   "max_ms": 4309.289417,
+   "min_ms": 24.833036,
+   "missing": 0,
+   "p50_ms": 976.696375,
+   "p99_ms": 4309.289417
+  },
+  "maker_fill_to_hedge_send": {
+   "count": 5,
+   "kind": "LOCAL",
+   "max_ms": 1e-06,
+   "min_ms": 1e-06,
+   "missing": 0,
+   "p50_ms": 1e-06,
+   "p99_ms": 1e-06
+  },
+  "maker_send_to_ack": {
+   "count": 5,
+   "kind": "LOCAL",
+   "max_ms": 12.268836,
+   "min_ms": 5.361005,
+   "missing": 0,
+   "p50_ms": 8.583039,
+   "p99_ms": 12.268836
+  },
+  "maker_send_to_venue_match": {
+   "count": 5,
+   "kind": "CROSS",
+   "max_ms": 12.268836,
+   "min_ms": 5.361005,
+   "missing": 0,
+   "p50_ms": 8.583039,
+   "p99_ms": 12.268836
+  }
+ },
+ "label": "Phase 3 A1: per-chain causal intervals; EXPLORATORY",
+ "limitations": [
+  "CROSS intervals use a venue-side time; in a replay it is the latency model's, never measured",
+  "the core latency report (latency_report.json, order_timestamps.jsonl) is written on the paper and run_backtest paths only; this file is built from the same router trace"
+ ],
+ "network_path": "NOT_RECORDED",
+ "rows": [
+  {
+   "chain_id": "12aeb4fd-3a75-5f56-8952-b9f4b85c3d2a",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 41796058,
+    "hedge_send_to_venue_match": 41796058,
+    "maker_ack_to_fill": 976696375,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 7226972,
+    "maker_send_to_venue_match": 7226972
+   },
+   "maker_order_id": "710f9b84-b3ac-5c20-9eca-82b9dad13ac9",
+   "maker_venue": "BYBIT",
+   "parent_id": "0d7e4a37-7bdc-5f74-bd47-2543f09bc32f"
+  },
+  {
+   "chain_id": "8724e18f-b6db-5b0f-a7a9-2e7d7770413f",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 36950000,
+    "hedge_send_to_venue_match": 36950000,
+    "maker_ack_to_fill": 4309289417,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 10108515,
+    "maker_send_to_venue_match": 10108515
+   },
+   "maker_order_id": "e416612a-fb5d-5abb-aed5-12984e753c4f",
+   "maker_venue": "BYBIT",
+   "parent_id": "23a18466-567e-5360-9944-1660e4c52c41"
+  },
+  {
+   "chain_id": "389ec874-677e-5db4-890f-3d12301dc32d",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 41218953,
+    "hedge_send_to_venue_match": 41218953,
+    "maker_ack_to_fill": 249360914,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 8583039,
+    "maker_send_to_venue_match": 8583039
+   },
+   "maker_order_id": "23800eda-5389-5146-b5bd-3e5bf07d2821",
+   "maker_venue": "BYBIT",
+   "parent_id": "8f19e889-5866-56a7-aee3-723b25e88e50"
+  },
+  {
+   "chain_id": "8f8f6cfb-af26-553e-a193-62f5e131852b",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 36950000,
+    "hedge_send_to_venue_match": 36950000,
+    "maker_ack_to_fill": 2247892351,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 12268836,
+    "maker_send_to_venue_match": 12268836
+   },
+   "maker_order_id": "983d5aef-720f-53fd-b903-d5fcf914e262",
+   "maker_venue": "BYBIT",
+   "parent_id": "e088c56c-4d85-5968-ac97-ef987447b69d"
+  },
+  {
+   "chain_id": "f62dafa3-721d-5756-9e13-1413b25794c9",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 36950000,
+    "hedge_send_to_venue_match": 36950000,
+    "maker_ack_to_fill": 24833036,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 5361005,
+    "maker_send_to_venue_match": 5361005
+   },
+   "maker_order_id": "58976a9f-808c-5579-bd79-57ec4bf533e9",
+   "maker_venue": "BYBIT",
+   "parent_id": "e6044d34-7767-5517-b530-34eb39dea130"
+  }
+ ]
+}

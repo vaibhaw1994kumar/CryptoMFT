@@ -1,0 +1,239 @@
+{
+  "borrow": {
+    "report": "borrow_report.json",
+    "status": "NOT_CONFIGURED"
+  },
+  "checks": [
+    {
+      "check": "BINANCE_identity_exact",
+      "detail": "residual 0E-8",
+      "passed": true
+    },
+    {
+      "check": "BINANCE_trading_pnl_matches_trade_ledger",
+      "detail": "economic 0.20100 vs trade ledger 0.201000000000000000000000040 (difference -4.0E-26; tolerance 1E-9 for average-cost division rounding)",
+      "passed": true
+    },
+    {
+      "check": "BINANCE_fees_match_trade_ledger",
+      "detail": "economic net fees 0.04213688 vs trade ledger 0.04213688",
+      "passed": true
+    },
+    {
+      "check": "BINANCE_funding_matches_trade_ledger",
+      "detail": "economic funding 0 vs account state 0",
+      "passed": true
+    },
+    {
+      "check": "BYBIT_identity_exact",
+      "detail": "residual 0E-7",
+      "passed": true
+    },
+    {
+      "check": "BYBIT_trading_pnl_matches_trade_ledger",
+      "detail": "economic -0.1800 vs trade ledger -0.18000 (difference 0.00000; tolerance 1E-9 for average-cost division rounding)",
+      "passed": true
+    },
+    {
+      "check": "BYBIT_fees_match_trade_ledger",
+      "detail": "economic net fees 0.0247823 vs trade ledger 0.0247823",
+      "passed": true
+    },
+    {
+      "check": "BYBIT_funding_matches_trade_ledger",
+      "detail": "economic funding 0 vs account state 0",
+      "passed": true
+    },
+    {
+      "check": "plan_net_pnl_matches_equity_pnl",
+      "detail": "plans -0.04591918 vs equity excluding funding/borrow/buy-ins/liquidations -0.04591918 (difference 0E-8, tolerance 1: plans mark residuals at close-time mids)",
+      "passed": true
+    }
+  ],
+  "consolidated": {
+    "borrow_accrual": "0",
+    "borrow_cost_at_accrual_time": "0",
+    "borrow_forced_close": "0",
+    "closing_equity": "1999.95408082",
+    "deposits": "0",
+    "fees_at_fill_time": "-0.06691918",
+    "funding": "0",
+    "identity_residual": "0E-8",
+    "inventory_revaluation": "0.0",
+    "liquidation": "0",
+    "opening_equity": "2000.0",
+    "rebates_at_fill_time": "0",
+    "strategy_equity_pnl": "-0.04591918",
+    "trading_pnl": "0.02100",
+    "transfer_fees": "0",
+    "transfer_flow": "0",
+    "transfer_valuation": "0",
+    "transfers": "0",
+    "valuation_adjustments": "0",
+    "withdrawals": "0"
+  },
+  "estimated": [],
+  "fee_profile": {
+    "BINANCE": {
+      "conservative_unverified": true,
+      "fee_asset": "QUOTE",
+      "from_schedule": true,
+      "maker_bps": "0.0",
+      "source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "taker_bps": "1.7",
+      "tier": "binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 (recorded, not built: a BNB fee needs a BNB price)"
+    },
+    "BYBIT": {
+      "conservative_unverified": true,
+      "fee_asset": "QUOTE",
+      "from_schedule": true,
+      "maker_bps": "1.0",
+      "source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "taker_bps": "3.2",
+      "tier": "bybit_perp_vip5: linear VIP 5 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read"
+    }
+  },
+  "funding": {
+    "report": "funding_report.json",
+    "settlements_booked": 0,
+    "status": "COMPLETE"
+  },
+  "ledger": {
+    "balances": {
+      "BINANCE:main:SOL-USDT-PERP": "-1.4",
+      "BINANCE:main:USDT": "1102.70186312",
+      "BYBIT:main:SOL-USDT-PERP": "1.4",
+      "BYBIT:main:USDT": "897.2522177"
+    },
+    "duplicates_ignored": 0,
+    "events": 22,
+    "events_by_type": {
+      "FEE": 10,
+      "OPENING_BALANCE": 2,
+      "TRADE_FILL": 10
+    },
+    "late_events": 0,
+    "reporting_currency": "USDT",
+    "reversed_events": 0,
+    "schema_version": "1.0.0"
+  },
+  "limitations": [
+    "Funding is settled from rate records for configured perpetuals (funding_report.json).",
+    "Unconstrained inventory: spot shorts are admitted without financing (borrow NOT_MODELLED).",
+    "No-rebalancing mode: each venue trades only its own pre-funded balances (no transfers).",
+    "Perpetual margin is not modelled: contract positions are valued at mid x multiplier (ECO04).",
+    "The maker dry-run simulator's fills are a separate harness and are not booked in this ledger.",
+    "Venue-reported equity is not available in simulation or internal paper mode."
+  ],
+  "mark_missing": [],
+  "reporting_currency": "USDT",
+  "schema_version": "1.0.0",
+  "status": "RECONCILED",
+  "transfers": {
+    "report": "transfers_report.json",
+    "status": "NO_REBALANCING"
+  },
+  "venue_reported_equity": "NOT_AVAILABLE (paper/simulation)",
+  "venues": {
+    "BINANCE": {
+      "borrow_accrual": "0",
+      "borrow_cost_at_accrual_time": "0",
+      "borrow_flags": [],
+      "borrow_forced_close": "0",
+      "borrow_interest_revaluation": "0",
+      "borrow_notes": [],
+      "borrow_open": "0",
+      "borrow_recall": "0",
+      "borrow_repay": "0",
+      "borrow_status": "NOT_APPLICABLE",
+      "closing_equity": "1000.15886312",
+      "deposits": "0",
+      "estimated": [],
+      "fee_asset_revaluation": "0E-8",
+      "fee_fallbacks": {},
+      "fee_sources": {
+        "ASSUMED_PUBLIC_SCHEDULE_UNVERIFIED": 5
+      },
+      "fees_and_rebates_at_close": "-0.04213688",
+      "fees_at_fill_time": "-0.04213688",
+      "funding": "0",
+      "funding_flags": [],
+      "identity_residual": "0E-8",
+      "inventory_revaluation": "0.0",
+      "liquidation": "0",
+      "missing_prices": [],
+      "not_applicable": [
+        "BORROW"
+      ],
+      "not_modelled": [],
+      "opening_equity": "1000.0",
+      "out_of_plan_fees": "0",
+      "rebates_at_fill_time": "0",
+      "strategy_equity_pnl": "0.15886312",
+      "trading_pnl": "0.20100",
+      "transfer_fees": "0",
+      "transfer_fees_at_initiation": "0",
+      "transfer_flow": "0",
+      "transfer_mode": "NO_REBALANCING",
+      "transfer_valuation": "0",
+      "transfers": "0",
+      "unvalued_borrow_accruals": [],
+      "unvalued_fee_events": [],
+      "unvalued_transfer_fees": [],
+      "valuation_adjustments": "0",
+      "withdrawals": "0"
+    },
+    "BYBIT": {
+      "borrow_accrual": "0",
+      "borrow_cost_at_accrual_time": "0",
+      "borrow_flags": [],
+      "borrow_forced_close": "0",
+      "borrow_interest_revaluation": "0",
+      "borrow_notes": [],
+      "borrow_open": "0",
+      "borrow_recall": "0",
+      "borrow_repay": "0",
+      "borrow_status": "NOT_APPLICABLE",
+      "closing_equity": "999.7952177",
+      "deposits": "0",
+      "estimated": [],
+      "fee_asset_revaluation": "0E-7",
+      "fee_fallbacks": {},
+      "fee_sources": {
+        "ASSUMED_PUBLIC_SCHEDULE_UNVERIFIED": 5
+      },
+      "fees_and_rebates_at_close": "-0.0247823",
+      "fees_at_fill_time": "-0.0247823",
+      "funding": "0",
+      "funding_flags": [],
+      "identity_residual": "0E-7",
+      "inventory_revaluation": "0.0",
+      "liquidation": "0",
+      "missing_prices": [],
+      "not_applicable": [
+        "BORROW"
+      ],
+      "not_modelled": [],
+      "opening_equity": "1000.0",
+      "out_of_plan_fees": "0",
+      "rebates_at_fill_time": "0",
+      "strategy_equity_pnl": "-0.2047823",
+      "trading_pnl": "-0.1800",
+      "transfer_fees": "0",
+      "transfer_fees_at_initiation": "0",
+      "transfer_flow": "0",
+      "transfer_mode": "NO_REBALANCING",
+      "transfer_valuation": "0",
+      "transfers": "0",
+      "unvalued_borrow_accruals": [],
+      "unvalued_fee_events": [],
+      "unvalued_transfer_fees": [],
+      "valuation_adjustments": "0",
+      "withdrawals": "0"
+    }
+  },
+  "warnings": [
+    "BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 (recorded, not built: a BNB fee needs a BNB price), maker 0.0 / taker 1.7 bps) for 5 fee event(s); verify the account tier",
+    "BYBIT: fees use an ASSUMED tier (bybit_perp_vip5: linear VIP 5 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read, maker 1.0 / taker 3.2 bps) for 5 fee event(s); verify the account tier"
+  ]
+}
