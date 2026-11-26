@@ -170,7 +170,7 @@ class B4B5ShadowRouting(unittest.TestCase):
         self.assertEqual(ExecutionConfig(routing={"mode": "shadow"}).as_dict()["routing"], {"mode": "shadow"})
         with self.assertRaisesRegex(ExecutionConfigError, "MAKER_MODEL_NOT_PERP_CALIBRATED"):
             ExecutionConfig(routing={"mode": "dynamic_role"})
-        with self.assertRaisesRegex(ExecutionConfigError, "split.*refused"):
+        with self.assertRaisesRegex(ExecutionConfigError, "split needs an explicit execution.routing.split block"):       # D4 (26 Nov): split is accepted only with its explicit block
             ExecutionConfig(routing={"mode": "split"})
         with self.assertRaises(ExecutionConfigError):
             ExecutionConfig(routing={"mode": "best"})

@@ -1,0 +1,10 @@
+purpose (run rule 24 Nov): ONE gate set for the D4 split-wiring batch (owner 26 Nov "Yes, build D4"): the split hedge wired into the OMS and the session, OFF in every profile.
+- core: hedge_lifecycle.py (HedgePolicy split_venues/split_groups; HedgeLifecycle venue/instrument_id/planned_limit, written only when set); ems/venue_selector.py (split_hedge rules: lots and minimums);
+  ems/config.py (routing mode split + split block, refused with a 9B schedule); ems/layer.py (split_policy_fields, oms_runs_split guard, SPLIT_HEDGE route, split-venue reservations all or none);
+  oms.py (_hedge_split_*, _split_settled, per-chain spec view, restore, split-only over-hedge guard in the reducer); session.py (oms_runs_split, _check_split_venues).
+- outer: new_backtest/session_replay.py (split refused in a replay; paper/testnet setup passes the routing block; split refused with arb.close_reservation).
+- tests: test_fill_triggered.py SplitHedgeD4 (14); test_venue_selector.py one rules test; test_phase3.py test_the_mode_key (split now needs its block).
+Replay path touched (oms.py, session_replay.py) -> G3 (v1_9 identity, 14 files) and the v1_18 3-hour switch-off identity (26 files); G1 once; G0. Side by side, ~20 minutes (pytest is the long pole).
+RESULT (26 Nov): G1 baseline 93 -> 93 UNCHANGED (4,296 passed, +15 new tests); G0 PASS 31/31; G3 14/14 equal; v1_18 3-hour switch-off identity 26/26 equal (identity runs rerun via rerun_identity.sh
+after the snapshot was given profiles/ and config/; first attempt could not find the profile). Committed on the owner's typed "Yes, commit both" (core 7d670b1).
+Skipped: full day (every change is behind split_on / spec "split"); G4 (no profile version changes); ON-vs-OFF (no third venue's recorded data; rule 6); any VM or testnet run (needs the owner's typed yes).

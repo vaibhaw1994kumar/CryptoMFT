@@ -169,3 +169,14 @@ class D4SplitHedgeCorrelatedFailures(unittest.TestCase):
         from crypto_stat_arb.ems.venue_selector import TakerVenue
         out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 1.0, [TakerVenue("BYBIT", True, 5.5, ((100.0, 5.0),))])
         self.assertEqual((out["pieces"], out["unplaced"], out["reason"]), ({}, 1.0, "NO_HEDGE_VENUE"))
+
+    def test_d4_rules_every_piece_on_its_lot_and_minimum_and_what_is_left_goes_to_the_cheapest_venue(self):
+        """26 Nov (D4 wiring): the OMS passes each venue's (lot, min_qty, min_notional). A piece under its venue's minimum moves on; a remainder goes to the cheapest venue that takes it."""
+        from crypto_stat_arb.ems.venue_selector import split_hedge
+        rules = {"BINANCE": (0.1, 0.1, 5.0), "OKX": (0.01, 0.01, 5.0)}
+        out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 1.2, self.venues(), rules=rules)      # BINANCE 0.6 at 100 is the cheapest touch after fees, OKX takes the rest
+        self.assertEqual((out["pieces"], out["unplaced"]), ({"BINANCE": 0.6, "OKX": 0.6}, 0.0))
+        out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 1.2, self.venues(), rules={"BINANCE": (0.1, 0.7, 5.0), "OKX": (0.01, 0.01, 5.0)})
+        self.assertEqual((out["pieces"], out["unplaced"]), ({"OKX": 1.2}, 0.0))             # BINANCE's 0.6 is under its 0.7 minimum: it moves to the cheapest venue that can take it (OKX)
+        out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 0.05, self.venues(), rules={"BINANCE": (0.1, 0.1, 5.0), "OKX": (0.01, 0.1, 5.0)})
+        self.assertEqual((out["pieces"], out["unplaced"]), ({}, 0.05))                      # under every venue's minimum: unplaced (the OMS's lot-residual path)

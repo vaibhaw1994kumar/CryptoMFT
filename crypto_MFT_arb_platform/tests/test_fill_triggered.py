@@ -930,3 +930,333 @@ class ScheduledHedgeSlices(Base):
                             (HedgePolicy(schedule="slices", schedule_slices=3, schedule_horizon_s=1.0, schedule_round_trip_s=0.05, dust_carry="next_hedge"), "dust_carry next_hedge is not built")):
             with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
                 OMS(instrument_master(), risk(), Ledger(), router=R(instrument_master()), dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=policy)
+
+
+# ── D4 split hedge (owner 26 Nov "Yes, build D4"): three fake venues, no network. BYBIT rests the maker (sells 0.01 at 60060); the hedge BUYS on the split venues BINANCE (the cheaper touch, only
+# 0.004 there) and FAKE_C (60000.10, deep). A second contract on BYBIT stands in for "a different contract on the maker's venue".
+PERP2 = "BTC-USDT-PERP2"
+
+
+def split_master(mins=None):
+    from crypto_stat_arb.instruments import InstrumentMaster
+    from crypto_stat_arb.models import Instrument
+    mins = mins or {}
+    rows = [("BINANCE", INSTR), ("BYBIT", INSTR), ("FAKE_C", INSTR), ("BYBIT", PERP2)]
+    return InstrumentMaster([Instrument(instrument_id=i, venue=v, symbol="BTCUSDT", base="BTC", quote="USDT", tick_size=Decimal("0.10"), quantity_step=Decimal("0.001"),
+                                        min_quantity=Decimal(mins.get((v, i), "0.001")), min_notional=Decimal("5"), taker_fee_bps=Decimal("4")) for v, i in rows])
+
+
+def split_book(venue, bid, ask, ask_qty="1", instr=INSTR):
+    from crypto_stat_arb.models import MarketEvent
+    from crypto_stat_arb.orderbook import OrderBook
+    b = OrderBook(venue, instr)
+    b.apply(MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": instr, "exchange_ts_ns": 1, "receive_ts_ns": 1, "sequence": 1,
+                                   "bids": [[bid, "1"]], "asks": [[ask, ask_qty]]}))
+    return b
+
+
+def split_books():
+    return {("BINANCE", INSTR): split_book("BINANCE", "59999.90", "60000.00", "0.004"), ("BYBIT", INSTR): split_book("BYBIT", "60060.00", "60060.10"),
+            ("FAKE_C", INSTR): split_book("FAKE_C", "59999.90", "60000.10"), ("BYBIT", PERP2): split_book("BYBIT", "59999.90", "60000.20", instr=PERP2)}
+
+
+SPLIT_BC = (("BINANCE", INSTR), ("FAKE_C", INSTR))
+
+
+class SplitHedgeD4(unittest.TestCase):
+    """D4: the split hedge in the OMS, OFF by default (HedgePolicy.split_venues empty). Each piece is an ordinary hedge chain bound to its venue; ONE parent residual settles them."""
+
+    def build(self, b=(), c=(), *, venues=SPLIT_BC, groups=(), retries=0, backoff_ns=0, mins=None, store=None, observer=None, qty="0.01", book_over=None, **pol):
+        self.ledger = Ledger()
+        self.bybit = Venue("BYBIT", ("ack",), price="60060")
+        self.b = Venue("BINANCE", b, price="60000")
+        self.c = Venue("FAKE_C", c, price="60000.1")
+        master = split_master(mins)
+        policy = HedgePolicy(retry_limit=retries, retry_backoff_ns=backoff_ns, touch_slack_bps=5.0, split_venues=tuple(venues), split_groups=tuple(groups), **pol) if venues else None
+        self.oms = OMS(master, risk(), self.ledger, router=StrategyDirectedRouter(master, adapters={"BYBIT": self.bybit, "BINANCE": self.b, "FAKE_C": self.c}),
+                       dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=policy, plan_store=store)
+        if observer is not None:
+            self.oms.observer = observer
+        bks = split_books()
+        bks.update(book_over or {})
+        self.plan = self.oms.execute(opportunity(qty), bks, maker_venue="BYBIT")
+        self.maker = self.plan.children[0]
+        self.n = 0
+        return self
+
+    def fill(self, cum, state=ExecutionEventType.FILLED, ts=1 * S):
+        self.n += 1
+        self.oms.ingest_order_update(maker_update(self.plan, self.maker, self.n, state, cum, ts))
+
+    @property
+    def chains(self):
+        return sorted(self.oms.hedge_chains.get(self.plan.parent_id, {}).values(), key=lambda c: c.chain_id)
+
+    def by_venue(self):
+        out: dict[str, list] = {}
+        for o in self.plan.children:
+            if o.order_role == "HEDGE":
+                out.setdefault(o.venue, []).append(o.quantity)
+        return out
+
+    def events(self, kind):
+        return [e for e in self.ledger.events if e["event_type"] == kind]
+
+    def unwinds(self):
+        return [o for o in self.plan.children if o.order_role == "UNWIND"]
+
+    # 1
+    def test_off_by_default_one_chain_on_the_fixed_venue_and_no_split_record(self):
+        self.build(venues=())
+        self.assertFalse(self.oms.split_on)
+        self.fill("0.01")
+        self.assertEqual(self.by_venue(), {"BINANCE": [Decimal("0.01")]})
+        self.assertNotIn("split", self.oms._hedge_specs[self.plan.parent_id])
+        (chain,) = self.chains
+        self.assertEqual((chain.venue, chain.state), ("", H.RECONCILED))
+        self.assertNotIn("venue", chain.snapshot())                                    # a chain outside a split writes nothing new: every existing plan store is unchanged
+        self.assertNotIn("venue", chain.as_record())
+        self.assertEqual(self.events("HEDGE_SPLIT"), [])
+
+    # 2
+    def test_both_hedge_venues_fill_one_residual_zero_and_the_maker_contract_is_never_a_hedge_venue(self):
+        self.build(venues=(("BYBIT", INSTR),) + SPLIT_BC)                            # the maker's own contract is listed: it is excluded
+        self.fill("0.01")
+        self.assertEqual(self.oms._hedge_specs[self.plan.parent_id]["split"]["venues"], [list(v) for v in SPLIT_BC])
+        self.assertEqual(self.by_venue(), {"BINANCE": [Decimal("0.004")], "FAKE_C": [Decimal("0.006")]})
+        self.assertEqual([(c.venue, c.exposure_qty, c.state) for c in sorted(self.chains, key=lambda c: c.venue)],
+                         [("BINANCE", 0.004, H.RECONCILED), ("FAKE_C", 0.006, H.RECONCILED)])
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+        (split,) = self.events("HEDGE_SPLIT")
+        self.assertEqual((split["pieces"], Decimal(split["unplaced"]), split["reason"]), ({"BINANCE": "0.004", "FAKE_C": "0.006"}, 0, "SPLIT"))
+        self.assertEqual(self.events("HEDGE_SPLIT_SETTLED"), [])                    # nothing failed: no settlement needed
+        self.assertEqual(len({c.opened_ts for c in self.chains}), 1)                  # every piece's residual clock starts at the maker fill
+
+    # 3
+    def test_a_different_contract_on_the_makers_venue_is_a_hedge_venue(self):
+        self.build(venues=(("BYBIT", INSTR), ("BYBIT", PERP2), ("FAKE_C", INSTR)), book_over={("FAKE_C", INSTR): split_book("FAKE_C", "59999.90", "60000.10", "0.004")})
+        self.fill("0.01")
+        legs = sorted((o.venue, o.instrument_id) for o in self.plan.children if o.order_role == "HEDGE")
+        self.assertIn(("BYBIT", PERP2), legs)
+        self.assertNotIn(("BYBIT", INSTR), legs)
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    # 4
+    def test_a_non_retryable_reject_on_b_hands_the_residual_to_c(self):
+        self.build(b=[("reject", "-2019")], retries=1)                                # margin refusal on BINANCE: non-retryable
+        self.fill("0.01")
+        self.assertEqual(self.by_venue(), {"BINANCE": [Decimal("0.004")], "FAKE_C": [Decimal("0.006"), Decimal("0.004")]})
+        (settled,) = self.events("HEDGE_SPLIT_SETTLED")
+        self.assertEqual((settled["action"], settled["retry_venues"], settled["excluded"]), ("RETRY", ["FAKE_C"], {"BINANCE": "FAILED:margin_insufficient"}))
+        self.assertEqual((self.plan.state, self.plan.residual_base, self.unwinds()), (PlanState.CLOSED, 0, []))
+        b_chain = next(c for c in self.chains if c.venue == "BINANCE")
+        self.assertEqual((b_chain.state, b_chain.outcome), (H.RECONCILED, "handed_to_split_retry_reconciled"))
+        retry = [c for c in self.chains if c.venue == "FAKE_C" and c.exposure_qty == 0.004]
+        self.assertEqual(len(retry), 1)
+        self.assertEqual(retry[0].opened_ts, b_chain.opened_ts)                       # the retry keeps the exposure's age: the clock is not reset
+        self.assertEqual(len(self.b.submits), 1)                                       # the failed venue is never asked again
+        self.assertEqual(self.events("HEDGE_SPLIT_HANDED")[0]["to_venues"], ["FAKE_C"])
+
+    # 5
+    def test_one_correlation_group_takes_c_out_with_b_and_the_residual_is_unwound(self):
+        self.build(b=[("reject", "-2019")], groups=(("BINANCE", "g1"), ("FAKE_C", "g1")))
+        self.fill("0.01")
+        (settled,) = self.events("HEDGE_SPLIT_SETTLED")
+        self.assertEqual((settled["action"], settled["correlated"], settled["excluded"]["FAKE_C"]), ("UNWIND", True, "CORRELATED:g1"))
+        self.assertEqual(self.by_venue(), {"BINANCE": [Decimal("0.004")], "FAKE_C": [Decimal("0.006")]})      # no retry on C
+        self.assertEqual([o.quantity for o in self.unwinds()], [Decimal("0.004")])                             # the one parent residual goes to the plan's ordinary unwind
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    # 6
+    def test_the_same_non_retryable_cause_on_both_venues_counts_as_correlated(self):
+        self.build(b=[("reject", "-2019")], c=[("reject", "-2019")])
+        self.fill("0.01")
+        (settled,) = self.events("HEDGE_SPLIT_SETTLED")                                # through the OMS path: the labels the classifier puts on the chains
+        self.assertEqual((settled["action"], settled["correlated"]), ("UNWIND", True))
+        self.assertEqual([c.reject_labels for c in self.chains], [["margin_insufficient"], ["margin_insufficient"]])
+        self.assertEqual(sum(o.quantity for o in self.unwinds()), Decimal("0.01"))
+        self.assertEqual(self.oms.split_stats["correlated"], 1)
+
+    # 7
+    def test_an_unknown_piece_on_b_escalates_the_plan_and_c_does_not_hide_it(self):
+        self.build(b=["silent"])
+        self.fill("0.01")
+        self.assertEqual(sorted((c.venue, c.state) for c in self.chains), [("BINANCE", H.SUBMITTED), ("FAKE_C", H.HEDGED)])
+        self.assertNotEqual(self.plan.state, PlanState.CLOSED)                         # C hedged its piece; the plan still waits on B's unknown piece
+        self.assertEqual(self.events("HEDGE_SPLIT_SETTLED"), [])
+        self.oms.advance_time(1 * S + 600 * S)
+        b_chain = next(c for c in self.chains if c.venue == "BINANCE")
+        self.assertEqual(b_chain.state, H.FAILED)
+        self.assertTrue(self.oms.risk.kill_switch)
+        self.assertIn(self.plan.parent_id, self.oms.unwind_exhausted_alarms)
+        self.assertEqual(self.events("HEDGE_SPLIT_SETTLED"), [])                     # the escalation path, not a split retry
+        self.assertEqual(len(self.b.submits), 1)
+
+    # 8
+    def test_a_breaker_trip_mid_split_escalates_both_pieces(self):
+        self.build(b=[("reject", "binance -1015: Too many new orders.")], c=[("reject", "binance -1015: Too many new orders.")], retries=1, backoff_ns=100 * S)
+        self.fill("0.01")
+        self.assertEqual({c.state for c in self.chains}, {H.RETRYING})
+        moved = self.oms.escalate_open_chains(1 * S + 10 * MS, "breaker trip")
+        self.assertEqual(len(moved), 2)
+        self.assertTrue(all(any(e["to"] == "ESCALATED" for e in c.events) for c in self.chains))
+        self.assertEqual(sum(o.quantity for o in self.unwinds()), Decimal("0.01"))
+        self.assertEqual(self.events("HEDGE_SPLIT_SETTLED"), [])
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    # 9
+    def test_a_cancel_all_cancels_on_both_venues(self):
+        self.build(b=["ack"], c=["ack"])
+        self.fill("0.01")
+        self.oms.cancel_open_orders("test kill", 1 * S + 10 * MS)
+        self.assertEqual((self.b.cancels, self.c.cancels), (1, 1))
+
+    # 10
+    def test_a_piece_under_bs_minimum_moves_to_c_and_a_total_under_every_minimum_stays_a_lot_residual(self):
+        self.build(mins={("BINANCE", INSTR): "0.005"})
+        self.fill("0.01")
+        self.assertEqual(self.by_venue(), {"FAKE_C": [Decimal("0.01")]})
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+        self.build(mins={("BINANCE", INSTR): "0.005", ("FAKE_C", INSTR): "0.005"}, qty="0.006")      # (a package below the fixed hedge venue's minimum is refused at execute, as today)
+        self.fill("0.003", ExecutionEventType.PARTIAL)
+        self.assertEqual(self.by_venue(), {})                                          # never sent below a venue's minimum
+        (below,) = self.events("HEDGE_SPLIT_BELOW_MINIMUM")
+        self.assertEqual(below["quantity"], "0.003")
+        self.assertEqual(self.oms._hedge_specs[self.plan.parent_id]["requested_qty"], Decimal("0"))      # not requested: the next maker fill covers it (the lot-residual path)
+        self.fill("0.006", ts=2 * S)
+        self.assertEqual(self.by_venue(), {"BINANCE": [Decimal("0.006")]})           # both pieces (0.004, 0.002) were under 0.005: the whole goes to the cheapest venue that takes it on its lot and minimum
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    # 11
+    def test_the_layer_reserves_the_full_hedge_on_every_split_venue_all_or_none_and_releases_at_close(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        from crypto_stat_arb.ems.layer import ExecutionLayer, IntentObserver
+        from crypto_stat_arb.ems.risk import RiskLimits as LayerLimits
+        cfg = ExecutionConfig(routing={"mode": "split", "split": {"hedge_venues": [{"venue": v, "instrument": i} for v, i in SPLIT_BC]}}, risk_reservation="enforce")
+        with self.assertRaisesRegex(ValueError, "only the session runtime's OMS runs a split"):
+            ExecutionLayer(cfg, instrument=INSTR)
+        for base_c, refused in ((0.0, False), (0.995, True)):
+            with self.subTest(refused=refused):
+                layer = ExecutionLayer(cfg, instrument=INSTR, oms_runs_split=True)
+                layer.set_risk(lambda: LayerLimits(venue_cap=1.0, net_ceiling=10.0), lambda b=base_c: {"FAKE_C": b})
+                obs = IntentObserver(layer)
+                if refused:
+                    self.build(observer=obs)                                           # enforce: FAKE_C has no headroom for the full hedge, so the package is refused before anything is sent
+                    self.assertEqual((self.plan.state, self.maker.state), (PlanState.CLOSED, OrderState.CREATED))
+                    self.assertTrue(self.events("LAYER_RISK_REFUSED"))
+                    self.assertEqual((layer.counts["split_hedge_reservation_refusals"], [k for k in layer.reservations.held if "split_hedge" in k]), (1, []))
+                    continue
+                self.build(observer=obs)
+                held = sorted(k for k in layer.reservations.held if "split_hedge" in k)
+                self.assertEqual(len(held), 2)                                         # BINANCE and FAKE_C, the full hedge size each
+                self.assertTrue(all(layer.reservations.held[k].remaining == 0.01 for k in held))
+                self.fill("0.01")
+                self.assertEqual(self.plan.state, PlanState.CLOSED)
+                self.assertEqual([k for k in layer.reservations.held if "split_hedge" in k], [])
+                self.assertEqual(layer.counts["split_hedge_reservations_made"], 1)
+
+    # 12
+    def test_a_restart_mid_split_restores_each_chain_on_its_venue_and_never_re_splits(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "plans.sqlite"
+            store = ParentPlanStore(path)
+            self.build(b=[("reject", "-2019")], c=["silent"], retries=1, store=store)
+            self.fill("0.01")
+            parent_id = self.plan.parent_id
+            c_order = next(o for o in self.plan.children if o.order_role == "HEDGE" and o.venue == "FAKE_C")
+            self.assertEqual(self.events("HEDGE_SPLIT_SETTLED"), [])                 # C's piece is still in flight
+            store.close()
+            store2 = ParentPlanStore(path)
+            c2 = Venue("FAKE_C", [])
+            master = split_master()
+            oms2 = OMS(master, risk(), Ledger(), router=StrategyDirectedRouter(master, adapters={"BYBIT": Venue("BYBIT"), "BINANCE": Venue("BINANCE"), "FAKE_C": c2}),
+                       dispatch_policy=DispatchPolicy.FILL_TRIGGERED, plan_store=store2,
+                       hedge_policy=HedgePolicy(retry_limit=1, touch_slack_bps=5.0, split_venues=SPLIT_BC))
+            self.assertEqual(sorted((c.venue, c.state) for c in oms2.hedge_chains[parent_id].values()), [("BINANCE", H.UNWINDING), ("FAKE_C", H.SUBMITTED)])
+            oms2._books.update(split_books())
+            oms2.reconcile_plan(parent_id, {
+                c_order.order_id: VenueOrderSnapshot(order_id=c_order.order_id, venue="FAKE_C", instrument_id=INSTR, state=OrderState.FILLED, filled_quantity=Decimal("0.006"),
+                                                     average_price=Decimal("60000.1"), observed_ts_ns=2 * S),
+                self.maker.order_id: VenueOrderSnapshot(order_id=self.maker.order_id, venue="BYBIT", instrument_id=INSTR, state=OrderState.FILLED, filled_quantity=Decimal("0.01"),
+                                                        average_price=Decimal("60060"), observed_ts_ns=2 * S)}, 2 * S)
+            settled = [e for e in oms2.ledger.events if e["event_type"] == "HEDGE_SPLIT_SETTLED"]
+            self.assertEqual([(e["decided"], e["action"], e["restored"]) for e in settled], [("RETRY", "UNWIND", True)])
+            self.assertEqual(len(c2.submits), 0)                                       # no piece is re-split after the restart
+            plan2 = oms2.plans[parent_id]
+            self.assertEqual(sum(o.quantity for o in plan2.children if o.order_role == "UNWIND"), Decimal("0.004"))
+            store2.close()
+
+    # 13
+    def test_load_refusals(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        one = {"mode": "split", "split": {"hedge_venues": [{"venue": "BINANCE", "instrument": INSTR}]}}
+        two = {"mode": "split", "split": {"hedge_venues": [{"venue": v, "instrument": i} for v, i in SPLIT_BC]}}
+        with self.assertRaisesRegex(ExecutionConfigError, "at least two"):
+            ExecutionConfig(routing=one)
+        with self.assertRaisesRegex(ExecutionConfigError, "names a venue twice"):
+            ExecutionConfig(routing={"mode": "split", "split": {"hedge_venues": [{"venue": "BINANCE", "instrument": INSTR}, {"venue": "BINANCE", "instrument": PERP2}]}})
+        with self.assertRaisesRegex(ExecutionConfigError, "correlation_groups"):
+            ExecutionConfig(routing={"mode": "split", "split": dict(two["split"], correlation_groups={"OKX": "g"})})
+        with self.assertRaisesRegex(ExecutionConfigError, "hedge schedule"):
+            ExecutionConfig(routing=two, hedge={"tactic": "IOC_CAPPED", "cap": "touch_slack", "schedule": "capped_chunks", "schedule_chunk_qty": 1.0, "schedule_round_trip_s": 0.05})
+        with self.assertRaisesRegex(ExecutionConfigError, "read only with mode split"):
+            ExecutionConfig(routing={"mode": "shadow", "split": two["split"]})
+        self.assertNotIn("dynamic_role", ExecutionConfig(routing=two).as_dict()["routing"]["mode"])      # one mode at a time: split and dynamic_role can never be combined
+        with self.assertRaisesRegex(ValueError, "re-taken from the touch"):
+            hedge_policy_fields({"cap": "breakeven_plus_buffer", "cap_buffer_bps": 1.0}, 5.0, routing=two)
+        self.assertEqual(hedge_policy_fields({"cap": "touch_slack"}, 5.0, routing=two)["split_venues"], SPLIT_BC)
+        self.assertNotIn("split_venues", hedge_policy_fields({"cap": "touch_slack"}, 5.0))
+        from crypto_stat_arb.execution import StrategyDirectedRouter as R
+        for policy, why in ((HedgePolicy(split_venues=SPLIT_BC[:1]), "at least two"), (HedgePolicy(split_venues=SPLIT_BC, dust_carry="next_hedge"), "one switch at a time"),
+                            (HedgePolicy(split_venues=SPLIT_BC, schedule="capped_chunks", schedule_chunk_qty=0.004, schedule_round_trip_s=0.05), "one switch at a time")):
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                OMS(split_master(), risk(), Ledger(), router=R(split_master()), dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=policy)
+        oms = OMS(split_master(), risk(), Ledger(), router=R(split_master()), dispatch_policy=DispatchPolicy.FILL_TRIGGERED,
+                  hedge_policy=HedgePolicy(touch_slack_bps=5.0, split_venues=SPLIT_BC))
+        oms.close_reservation = True
+        with self.assertRaisesRegex(ValueError, "close_reservation"):
+            oms.execute(opportunity("0.01"), split_books(), maker_venue="BYBIT")
+        from types import SimpleNamespace
+        from new_backtest.session_replay import SessionReplay
+        with self.assertRaisesRegex(ValueError, "split: refused in a replay"):
+            SessionReplay(SimpleNamespace(runtime="session", execution=SimpleNamespace(routing_mode="split")), {})
+        from crypto_stat_arb.session import TradingSession
+        fake = SimpleNamespace(oms=SimpleNamespace(hedge_policy=HedgePolicy(split_venues=(("BINANCE", INSTR), ("BYBIT", PERP2))), dispatch_policy=DispatchPolicy.FILL_TRIGGERED),
+                               maker_venues=("BYBIT",))
+        cfg = SimpleNamespace(venues=("BINANCE", "BYBIT"), instruments=split_master(), initial_capital_by_venue={"BINANCE": 1, "BYBIT": 1}, margin=None, instrument_id=INSTR)
+        TradingSession._check_split_venues(fake, cfg)                                  # resting on BYBIT leaves BINANCE and BYBIT's second contract: accepted
+        fake.oms.hedge_policy = HedgePolicy(split_venues=SPLIT_BC)
+        with self.assertRaisesRegex(ValueError, "not a venue of this session"):
+            TradingSession._check_split_venues(fake, cfg)                              # the two-venue session has no third venue (the testnets)
+        fake.oms.hedge_policy, fake.maker_venues = HedgePolicy(split_venues=(("BINANCE", INSTR), ("BYBIT", INSTR))), ("BYBIT",)
+        with self.assertRaisesRegex(ValueError, "leaves 1 usable split venue"):
+            TradingSession._check_split_venues(fake, cfg)
+
+    # 14
+    def test_an_over_hedge_is_reported_not_hidden(self):
+        from crypto_stat_arb.ems.venue_selector import settle_split_hedge
+        r = settle_split_hedge(1.0, {"B": {"sent": 0.5, "filled": 0.7, "failure": ""}, "C": {"sent": 0.5, "filled": 0.5, "failure": ""}})
+        self.assertEqual((r["action"], round(r["over_hedged"], 9), r["residual"]), ("HEDGED", 0.2, 0.0))
+        self.build(b=[("ioc_partial", "0.002")], c=[("fill", None), "silent"], retries=0)      # B fills 0.002 of its 0.004 and is out of retries; C fills its piece, then the retry on C is in flight
+        self.fill("0.01")
+        (settled,) = self.events("HEDGE_SPLIT_SETTLED")
+        self.assertEqual((settled["action"], Decimal(settled["residual"])), ("RETRY", Decimal("0.002")))
+        b_order = next(o for o in self.plan.children if o.order_role == "HEDGE" and o.venue == "BINANCE")
+        c_retry = [o for o in self.plan.children if o.order_role == "HEDGE" and o.venue == "FAKE_C"][-1]
+        upd = lambda uid, order, cum, ts: CanonicalOrderUpdate(update_id=uid, source=OrderUpdateSource.PRIVATE_STREAM, parent_order_id=self.plan.parent_id, order_id=order.order_id,
+                                                               venue=order.venue, instrument_id=INSTR, state=ExecutionEventType.FILLED, event_ts_ns=ts, observed_ts_ns=ts + 1, sequence=ts,
+                                                               cumulative_filled_quantity=Decimal(cum), average_price=Decimal("60000"))
+        self.oms.ingest_order_update(upd("late-b", b_order, "0.004", 2 * S))            # B's late fill after its residual was handed on (plan still open)
+        self.oms.ingest_order_update(upd("c-retry", c_retry, "0.002", 3 * S))
+        hedged = sum((o.filled_quantity for o in self.plan.children if o.order_role == "HEDGE"), Decimal("0"))
+        self.assertEqual(hedged, Decimal("0.012"))                                     # 0.002 more than the parent: booked, not hidden
+        self.assertTrue(self.events("HEDGE_LATE_FILL"))
+        self.assertEqual(sum(o.quantity for o in self.unwinds()), Decimal("0.002"))     # the plan's ordinary unwind closes the over-hedge
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+        self.build(b=[("ioc_partial", "0.002")], retries=0)                            # after the plan closed, a late fill is refused ON RECORD (late_fill_after_close refuse, today's rule)
+        self.fill("0.01")
+        b_order = next(o for o in self.plan.children if o.order_role == "HEDGE" and o.venue == "BINANCE")
+        with self.assertRaisesRegex(ValueError, "immutable"):
+            self.oms.ingest_order_update(upd("late-b2", b_order, "0.004", 3 * S))
+        self.assertTrue(self.events("CLOSED_PLAN_UPDATE_REJECTED"))

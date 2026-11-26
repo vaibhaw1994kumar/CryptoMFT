@@ -142,6 +142,9 @@ class SessionReplay:
             # Phase 3 D3 (owner 25 Nov): dynamic_role runs in a live session (testnet, paper) only. No replay evidence of a dynamic route is produced: the March data has no Binance depth (a Binance resting
             # quote's queue cannot be modelled), and on-against-off economics on 29 Oct / 8 Nov are not allowed (run rule of 24 Nov); the maker model is ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED.
             raise ValueError("execution.routing.mode dynamic_role: refused in a replay (live sessions only; see session_replay.SessionReplay)")
+        if getattr(getattr(config, "execution", None), "routing_mode", "fixed") == "split":
+            # D4 (owner 26 Nov): the split hedge runs in a live session only. The recorded data has two venues (a split needs a third), and March has no Binance depth.
+            raise ValueError("execution.routing.mode split: refused in a replay (live sessions only; the recordings have two venues)")
         self.config, self.profile = config, profile
         if ((getattr(config, "release_identity", None) or {}).get("lifecycle_flag")) == "ARCHIVED_PROFILE":      # owner 21 Nov (single-candidate item 2): said on every ARCHIVED replay; recorded in release_identity
             import sys
@@ -1568,9 +1571,13 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
             venue_specs[v] = replace(venue_specs[v], trust_local_ts=bool(trust))
     hf, hedge_cfg = cfg.hedge_faults, (cfg.execution.hedge if getattr(cfg, "execution", None) is not None else {})
     layer_risk_mode, breaker_config = profile_safety_values(profile, profile_safety_default(profile))      # 9B: before the hedge policy, which checks a schedule against the breaker limit (pure; moved up, unchanged)
+    routing = cfg.execution.routing if getattr(cfg, "execution", None) is not None else {}
+    if (routing or {}).get("mode") == "split" and getattr(cfg.arb, "close_reservation", False):
+        raise ValueError("execution.routing.mode split with arb.close_reservation is refused (D4): the per-pair close reservation reads fills only on the opportunity's two venues")
     hedge_policy = HedgePolicy(retry_limit=int(getattr(hf, "max_retries", 0) or 0), retry_backoff_ns=int(float(getattr(hf, "retry_backoff_s", 0.0) or 0.0) * _NS),
                                query_attempt_limit=int(getattr(hf, "unknown_query_max_attempts", 3) or 3),
-                               **hedge_policy_fields(hedge_cfg, cfg.arb.max_walk_bps, breaker_net_exposure_s=None if breaker_config is None else breaker_config.net_exposure_s),
+                               **hedge_policy_fields(hedge_cfg, cfg.arb.max_walk_bps, breaker_net_exposure_s=None if breaker_config is None else breaker_config.net_exposure_s,
+                                                     **({"routing": routing} if (routing or {}).get("mode") == "split" else {})),
                                **hedge_dust_fields(profile))
     timelines = Timelines(cfg.timing) if cfg.timing is not None else None
     # W2a (owner 17 Nov): the same rules as the replay, from the one builder. A paper session of v1_9 or later runs the PROFILE's own safety values (its breaker block and its layer risk mode, enforce;
