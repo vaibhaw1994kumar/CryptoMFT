@@ -1,0 +1,3605 @@
+{
+ "label": "EXPLORATORY: session runtime, not a result to quote",
+ "runtime": "session",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "pair": "SOLUSDT",
+ "days": [
+  "2026-10-30",
+  "2026-10-30"
+ ],
+ "size_base": 1.0,
+ "fee_presets": {
+  "bybit": "bybit_perp_vip5",
+  "binance": "binance_perp_vip9"
+ },
+ "events": {
+  "book": 521461,
+  "trade": 951232
+ },
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "2.0",
+  "BINANCE:SOL-USDT-PERP": "-2.0"
+ },
+ "cash_by_venue": {
+  "BYBIT": "-191.009099",
+  "BINANCE": "191.0475164"
+ },
+ "equity_at_book_mids": "-0.0215826",
+ "residual_at_end": {
+  "net_position_base": "0.0",
+  "flag": "FLAT_NET",
+  "carried_residual_base": "0.0",
+  "open_residual_base": "0",
+  "total_residual_base": "0.0",
+  "open_residual_plans": 0,
+  "limit_breaches": 0
+ },
+ "participation": {
+  "cap_on": true,
+  "prints_it_binds_on": 0.0,
+  "excess_fill_qty": 0.0
+ },
+ "ledger_event_counts": {
+  "FEED_CONTROL_STATE_TRANSITION": 47,
+  "FEED_CONTROL_VENUE_CANCEL": 23,
+  "MARGIN_STATE_TRANSITION": 24,
+  "OPPORTUNITY": 21,
+  "PLAN_STATE_TRANSITION": 166,
+  "ROUTE_ELIGIBILITY": 21,
+  "PRE_TRADE_VALIDATION": 21,
+  "PACKAGE_RISK_RESERVED": 21,
+  "PACKAGE_DISPATCH_STARTED": 21,
+  "CHILD_DISPATCH_STARTED": 23,
+  "ORDER_LIFECYCLE": 153,
+  "ORDER_STATE_UPDATE_APPLIED": 111,
+  "ORDER_REPORT_DEADLINE_SET": 26,
+  "CHILD_DISPATCH_IN_FLIGHT": 23,
+  "CHILD_DISPATCH_COMPLETED": 23,
+  "PACKAGE_DISPATCH_COMPLETED": 21,
+  "PACKAGE_DISPATCH_THROTTLED": 21,
+  "CHILD_REPORT_OBSERVED": 48,
+  "QUOTE_WITHDRAWN": 16,
+  "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 17,
+  "RMS_INTERNAL_RECONCILIATION": 21,
+  "PACKAGE_RISK_RELEASED": 21,
+  "PLAN_CLOSED": 21,
+  "ORDER_LIFETIME_EXPIRED": 1,
+  "FILL": 4,
+  "HEDGE_CHAIN_OPENED": 2,
+  "HEDGE_STATE": 8,
+  "HEDGE_CAP_SIZE_AWARE": 2,
+  "HEDGE_SUBMIT": 2,
+  "LEGGING_LIMIT_BOUND": 2,
+  "LEGGING_LIMIT_CLEARED": 2,
+  "FEED_HEALTH_STATE": 524,
+  "ORDER_REJECT_CLASSIFIED": 2,
+  "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 1,
+  "CLOSE_RESERVED": 11,
+  "CLOSE_PAIR_QUOTE": 11,
+  "CLOSE_RESERVATION_RELEASED": 11,
+  "TIME_INTEGRITY_BLOCK": 15660,
+  "AMEND_REQUESTED": 2,
+  "AMEND_CONFIRMED": 2,
+  "QUOTE_URGENT_CANCEL": 2
+ },
+ "strategy_counters": {
+  "evaluations": 494599,
+  "signals": 31,
+  "best_edge_seen_bps": 1.1092293240623905,
+  "rejects": {
+   "no_edge": 943949,
+   "stale_touch": 382,
+   "inventory": 34687,
+   "maker_limit": 862,
+   "cross_venue_skew": 12442,
+   "participation_size_capped": 53,
+   "participation": 52,
+   "tick_rounding_joined_touch": 8
+  }
+ },
+ "execution_layer": {
+  "layer": {
+   "config": {
+    "pairing": "maker_taker",
+    "primary": {
+     "tactic": "PASSIVE",
+     "placement": "deep",
+     "price_rule": "conditional_edge",
+     "reprice": {
+      "enabled": true,
+      "source": "ILLUSTRATIVE_NOT_FITTED",
+      "band_down_bps": 1.0,
+      "band_up_bps": null,
+      "debounce_ms": null,
+      "jump_bps": null,
+      "min_interval_ms": 1000.0,
+      "max_age_s": 15.0,
+      "queue_hold": true,
+      "amend_first": true
+     }
+    },
+    "hedge": {
+     "tactic": "IOC_CAPPED",
+     "cap": "size_aware",
+     "slack_bps_floor": 5.0,
+     "max_slip_bps": 15.0,
+     "vol_k": 0.0,
+     "latency_s": 0.0
+    },
+    "maker_maker": {},
+    "unwind": {
+     "tactic": "MARKET_BANDED"
+    },
+    "price_cap_required": true,
+    "one_hedge_child": "enforce",
+    "risk_reservation": "enforce",
+    "routing": {
+     "mode": "shadow"
+    }
+   },
+   "config_sha256": "e3222461af12f762c207d08e952d4ee05e40f72a093d91ac9c359ef3b494879f",
+   "intents": 23,
+   "intents_by_state": {
+    "failed": 19,
+    "done": 4
+   },
+   "counts": {
+    "intents_primary": 21,
+    "reservations_made": 21,
+    "children": 25,
+    "children_PASSIVE": 23,
+    "route_decisions": 23,
+    "intents_hedge": 2,
+    "children_IOC_CAPPED": 2,
+    "max_live_hedge_children": 1,
+    "reservations_open_at_end": 0
+   },
+   "journal_entries": 94,
+   "fills_journaled": 4,
+   "one_hedge_child_mode": "enforce",
+   "risk_reservation_mode": "enforce",
+   "violations": [],
+   "risk_refusals": [],
+   "reservations_open": 0,
+   "reservations_released": 21,
+   "reservations_leaked": [],
+   "routing": {
+    "mode": "shadow",
+    "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL",
+    "route_records": 23,
+    "route_chain_head": "bb2be628ce2cd9c6b0c40bc05c87cdb727a4fc0fcfcc34a67f25df587efe6954",
+    "best_differs_from_fixed": 1,
+    "route_record_errors": 0,
+    "route_records_dropped": 0,
+    "truncated": false,
+    "record_file": "session_route_decisions.jsonl"
+   }
+  },
+  "observer_counts": {
+   "primary_children": 21,
+   "cap_looser_than_opportunity_price": 2,
+   "hedge_children": 2,
+   "orders_without_intent": 0
+  },
+  "layer_rule_errors": {},
+  "layer_rule_error_samples": [],
+  "observation_only": true,
+  "observation": {
+   "counts": {
+    "maker_place": 21,
+    "maker_fill": 2,
+    "hedge_arrival": 2
+   },
+   "rows_kept": 25,
+   "rows_dropped": 0,
+   "maker_fill_causes": {
+    "trade": 1,
+    "trade_confirmed_cross_before": 1
+   },
+   "maker_fill_uncertainty_flags": {},
+   "consume_liquidity_by_venue": {
+    "BYBIT": true,
+    "BINANCE": true
+   },
+   "note": "observation only: nothing in the run reads these rows; consume_liquidity True = an own hedge fill removes the walked quantity from the book it walked"
+  },
+  "exec_reconciliation": {
+   "checked": true,
+   "ok": true,
+   "fills_journaled": 4,
+   "fill_kinds": {
+    "child": 4
+   },
+   "notional": 382.07,
+   "problems": {},
+   "problems_more": {},
+   "overfills": [],
+   "overfill_count": 0,
+   "per_venue": {
+    "BINANCE": {
+     "base_journal": -2.0,
+     "base_ledger": -2.0,
+     "cash_journal": 191.0475164,
+     "cash_ledger": 191.0475164,
+     "ok": true
+    },
+    "BYBIT": {
+     "base_journal": 2.0,
+     "base_ledger": 2.0,
+     "cash_journal": -191.009099,
+     "cash_ledger": -191.009099,
+     "ok": true
+    }
+   },
+   "cash_pnl_journal": 0.03841740000001437,
+   "cash_pnl_engine": 0.03841740000001437,
+   "fees_journal": 0.05158259999999999,
+   "fees_engine": 0.05158259999999999,
+   "mode": "count",
+   "reservations_leaked": [],
+   "funding_not_modelled": true
+  }
+ },
+ "markout_decomposed": {
+  "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
+  "by_venue_role": {
+   "BYBIT|maker": {
+    "1s": {
+     "n": 2,
+     "captured_bps": 0.5235603256714801,
+     "adverse_bps": -1.04909428189074,
+     "fee_bps": -0.9999999999999999,
+     "net_bps": -1.5255339562192598,
+     "notional_weighted_net_bps": -1.5235601060814123,
+     "m_bps": -0.5255339562192599,
+     "stats": {
+      "captured_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 0.5235603256714801,
+       "median": 0.5235603256714801,
+       "p5": 0.5233382922349389,
+       "p95": 0.5237823591080214,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "adverse_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -1.04909428189074,
+       "median": -1.0490942818907403,
+       "p5": -4.8191726936018275,
+       "p95": 2.720984129820347,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "fee_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.9999999999999999,
+       "median": -0.9999999999999999,
+       "p5": -0.9999999999999999,
+       "p95": -0.9999999999999999,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "net_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -1.52553395621926,
+       "median": -1.5255339562192605,
+       "p5": -5.295390334493806,
+       "p95": 2.2443224220552853,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "m_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.52553395621926,
+       "median": -0.5255339562192605,
+       "p5": -4.295390334493806,
+       "p95": 3.2443224220552853,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      }
+     },
+     "support": {
+      "kept": 2,
+      "excluded": {}
+     }
+    },
+    "5s": {
+     "n": 2,
+     "captured_bps": 0.5235603256714801,
+     "adverse_bps": -9.944932445764877,
+     "fee_bps": -0.9999999999999999,
+     "net_bps": -10.421372120093396,
+     "notional_weighted_net_bps": -10.42408391161248,
+     "m_bps": -9.421372120093396,
+     "stats": {
+      "captured_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 0.5235603256714801,
+       "median": 0.5235603256714801,
+       "p5": 0.5233382922349389,
+       "p95": 0.5237823591080214,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "adverse_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -9.944932445764877,
+       "median": -9.944932445764877,
+       "p5": -15.123961034623598,
+       "p95": -4.7659038569061565,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "fee_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.9999999999999999,
+       "median": -0.9999999999999999,
+       "p5": -0.9999999999999999,
+       "p95": -0.9999999999999999,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "net_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -10.421372120093396,
+       "median": -10.421372120093396,
+       "p5": -15.600622742388659,
+       "p95": -5.242121497798136,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "m_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -9.421372120093396,
+       "median": -9.421372120093396,
+       "p5": -14.60062274238866,
+       "p95": -4.242121497798134,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      }
+     },
+     "support": {
+      "kept": 2,
+      "excluded": {}
+     }
+    },
+    "30s": {
+     "n": 2,
+     "captured_bps": 0.5235603256714801,
+     "adverse_bps": 0.5247938447641214,
+     "fee_bps": -0.9999999999999999,
+     "net_bps": 0.04835417043560153,
+     "notional_weighted_net_bps": 0.0471203542502531,
+     "m_bps": 1.0483541704356014,
+     "stats": {
+      "captured_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 0.5235603256714801,
+       "median": 0.5235603256714801,
+       "p5": 0.5233382922349389,
+       "p95": 0.5237823591080214,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "adverse_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 0.5247938447641214,
+       "median": 0.5247938447641212,
+       "p5": -1.8314496541960898,
+       "p95": 2.881037343724332,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "fee_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.9999999999999999,
+       "median": -0.9999999999999999,
+       "p5": -0.9999999999999999,
+       "p95": -0.9999999999999999,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "net_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 0.04835417043560142,
+       "median": 0.04835417043560142,
+       "p5": -2.308111361961151,
+       "p95": 2.404819702832354,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "m_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 1.0483541704356014,
+       "median": 1.0483541704356014,
+       "p5": -1.3081113619611509,
+       "p95": 3.404819702832354,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      }
+     },
+     "support": {
+      "kept": 2,
+      "excluded": {}
+     }
+    }
+   },
+   "BINANCE|taker": {
+    "1s": {
+     "n": 2,
+     "captured_bps": -0.5233137135735493,
+     "adverse_bps": 4.187824223126486,
+     "fee_bps": -1.7,
+     "net_bps": 1.9645105095529367,
+     "notional_weighted_net_bps": 1.9631952841471445,
+     "m_bps": 3.6645105095529367,
+     "stats": {
+      "captured_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.5233137135735493,
+       "median": -0.5233137135735493,
+       "p5": -0.5235108907538166,
+       "p95": -0.5231165363932819,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "adverse_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 4.187824223126486,
+       "median": 4.187824223126485,
+       "p5": 1.3603527523845025,
+       "p95": 7.0152956938684685,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "fee_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -1.7,
+       "median": -1.7,
+       "p5": -1.7,
+       "p95": -1.7,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "net_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 1.9645105095529365,
+       "median": 1.9645105095529365,
+       "p5": -0.8627637840087793,
+       "p95": 4.791784803114652,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "m_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 3.6645105095529367,
+       "median": 3.6645105095529367,
+       "p5": 0.8372362159912207,
+       "p95": 6.491784803114652,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      }
+     },
+     "support": {
+      "kept": 2,
+      "excluded": {}
+     }
+    },
+    "5s": {
+     "n": 2,
+     "captured_bps": -0.5233137135735493,
+     "adverse_bps": 12.033805468887664,
+     "fee_bps": -1.7,
+     "net_bps": 9.810491755314116,
+     "notional_weighted_net_bps": 9.812899806795247,
+     "m_bps": 11.510491755314115,
+     "stats": {
+      "captured_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.5233137135735493,
+       "median": -0.5233137135735493,
+       "p5": -0.5235108907538166,
+       "p95": -0.5231165363932819,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "adverse_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 12.033805468887664,
+       "median": 12.033805468887664,
+       "p5": 6.8575347796516635,
+       "p95": 17.210076158123663,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "fee_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -1.7,
+       "median": -1.7,
+       "p5": -1.7,
+       "p95": -1.7,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "net_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 9.810491755314114,
+       "median": 9.810491755314114,
+       "p5": 4.634023888897846,
+       "p95": 14.986959621730385,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "m_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 11.510491755314114,
+       "median": 11.510491755314114,
+       "p5": 6.334023888897846,
+       "p95": 16.68695962173038,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      }
+     },
+     "support": {
+      "kept": 2,
+      "excluded": {}
+     }
+    },
+    "30s": {
+     "n": 2,
+     "captured_bps": -0.5233137135735493,
+     "adverse_bps": 2.092378511272273,
+     "fee_bps": -1.7,
+     "net_bps": -0.1309352023012762,
+     "notional_weighted_net_bps": -0.13005908859098597,
+     "m_bps": 1.5690647976987238,
+     "stats": {
+      "captured_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.5233137135735493,
+       "median": -0.5233137135735493,
+       "p5": -0.5235108907538166,
+       "p95": -0.5231165363932819,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "adverse_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 2.092378511272273,
+       "median": 2.092378511272273,
+       "p5": 0.20923785112722731,
+       "p95": 3.9755191714173184,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "fee_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -1.7,
+       "median": -1.7,
+       "p5": -1.7,
+       "p95": -1.7,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "net_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": -0.1309352023012763,
+       "median": -0.1309352023012762,
+       "p5": -2.0142730396265893,
+       "p95": 1.7524026350240365,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      },
+      "m_bps": {
+       "status": "ok",
+       "n": 2,
+       "mean": 1.5690647976987235,
+       "median": 1.5690647976987238,
+       "p5": -0.3142730396265893,
+       "p95": 3.452402635024036,
+       "blocks": 1,
+       "ci95": null,
+       "ci_status": "insufficient_blocks"
+      }
+     },
+     "support": {
+      "kept": 2,
+      "excluded": {}
+     }
+    }
+   }
+  },
+  "excluded_counts": {
+   "1s": {},
+   "5s": {},
+   "30s": {}
+  },
+  "fills_skipped_no_mid_before": 0,
+  "rows": 12,
+  "age_rule": "off (no mid_max_age_s)"
+ },
+ "markout_summary": {
+  "1s": {
+   "count": 4.0,
+   "qty_weighted_markout_bps": 1.0460921605214513,
+   "adverse_rate": 0.5
+  },
+  "5s": {
+   "count": 4.0,
+   "qty_weighted_markout_bps": 1.045080122123069,
+   "adverse_rate": 0.5
+  },
+  "30s": {
+   "count": 4.0,
+   "qty_weighted_markout_bps": 1.3091342346465207,
+   "adverse_rate": 0.5
+  }
+ },
+ "markout_by_venue_role": {
+  "binance/taker": {
+   "1s": {
+    "count": 2.0,
+    "qty_weighted_markout_bps": 3.1415803652323904,
+    "adverse_rate": 0.5
+   },
+   "5s": {
+    "count": 2.0,
+    "qty_weighted_markout_bps": 10.464850036536522,
+    "adverse_rate": 0.0
+   },
+   "30s": {
+    "count": 2.0,
+    "qty_weighted_markout_bps": 1.0460248754091144,
+    "adverse_rate": 0.5
+   }
+  },
+  "bybit/maker": {
+   "1s": {
+    "count": 2.0,
+    "qty_weighted_markout_bps": -1.0493960441894878,
+    "adverse_rate": 0.5
+   },
+   "5s": {
+    "count": 2.0,
+    "qty_weighted_markout_bps": -8.374689792290384,
+    "adverse_rate": 1.0
+   },
+   "30s": {
+    "count": 2.0,
+    "qty_weighted_markout_bps": 1.5722435938839272,
+    "adverse_rate": 0.5
+   }
+  }
+ },
+ "gate_events": [
+  {
+   "event_type": "ORDER_LIFETIME_EXPIRED",
+   "ts_ns": 1793318445323670763,
+   "parent_id": "bef35169-cdc5-527d-a125-f6259d54d228"
+  },
+  {
+   "event_type": "ORDER_REJECT_CLASSIFIED",
+   "ts_ns": 1793318469625423204,
+   "parent_id": "5b5e9097-9e8c-566c-99ff-a056a293fb98",
+   "reason": "postonly_would_take_liquidity"
+  },
+  {
+   "event_type": "HEDGE_TOUCH_PAST_PLANNED_LIMIT",
+   "ts_ns": 1793318469778318275,
+   "parent_id": "e3456abe-ad7f-5006-b82a-db88b374be10",
+   "chain_id": "c2ad3628-4803-58ad-959d-50d945219635",
+   "reason": "touch_past_planned_limit"
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524688371068
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524732128203
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524733487504
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524734530434
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524738108705
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524739110398
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524742156914
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524743406881
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524746568442
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524747526984
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524750401759
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524751308755
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524754288396
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524757842111
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524758947428
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524762022948
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524763056811
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524766387448
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524767473709
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524770673953
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524773843729
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524775069872
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524778368670
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524779357108
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524782568913
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524785667587
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524786708674
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524790056082
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524791380098
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524794620086
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524795411996
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524798469864
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524801760486
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524802753694
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524805637355
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524806387929
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524807365586
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524810208352
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524810860030
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524813570869
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524814145303
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524814864157
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524815387495
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524818053680
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524818759530
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524821574093
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524822381302
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524823443468
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524826512246
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524830028911
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524833739729
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524835111704
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524838572194
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524839506131
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524842280428
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524843457649
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524846757138
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524849945430
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524851139752
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524854213810
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524855083597
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524857913738
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524859385400
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524862517516
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524863419372
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524866251618
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524867504280
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524870591653
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524873900269
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524875230225
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524878664547
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524881973483
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524883227167
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524886264066
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524887385062
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524890428031
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524893701642
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524894659282
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524895511366
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524898630508
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524901606823
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524902496426
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524903415204
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524906376240
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524907171467
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524910108138
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524910994365
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524914022797
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524914930504
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524917663654
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524918496291
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524919313680
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524922016213
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524922640440
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524923329087
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524926072627
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524926653834
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524927414406
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524930639466
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524933859407
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524934880766
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524937634385
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524938995179
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524942343379
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524943357365
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524946120722
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524946815821
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524947504228
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524950255543
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524951016446
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524953721063
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524954261323
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524954869029
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524957705232
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524958702857
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524961649837
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524962695552
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524963295103
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524965916575
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524966574485
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524967382426
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524970365503
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524971446194
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524974451563
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524977699606
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524978635696
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524979218265
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524982094443
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524982828866
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524983398512
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524986102267
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524986714201
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524987226619
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524989746550
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524990381588
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524991090654
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524993887744
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524994613220
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524995335010
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524996893183
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524997438232
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319524998080142
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525000882101
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525001529982
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525002456465
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525005378047
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525005978350
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525008588460
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525009147395
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525009853044
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525010428130
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525014579592
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525015421335
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525018250876
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525018972545
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525021683815
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525117866120
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525133287184
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525152044685
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525174654840
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525191448189
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525206800604
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525219164080
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525231920391
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525244983887
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525256633068
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525265515275
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525277147795
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525285383343
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525296001987
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525304975866
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525315714114
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319525327079013
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534665996427
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534711156041
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534729055937
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534742211073
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534749451130
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534754177687
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534758150665
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534761806821
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534765599272
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534769985613
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534773760881
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534777346556
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534780698192
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534791928680
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534799325850
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534815903054
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534828194897
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534839723572
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534844485646
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534848778332
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534855963526
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534861705262
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534865579946
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534869672438
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534873007043
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534877108311
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534881042447
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534892748494
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534905097553
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534918453645
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534941412051
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534946095478
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534953502497
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534961401997
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534969713737
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319534978103484
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535009241102
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535032399983
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535047017073
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535057482571
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535066894819
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535075362952
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535082444543
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535102630014
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535117358452
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535134072032
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535156458067
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535168162501
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535184408687
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535212647953
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535230753866
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535244245021
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535265949091
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319535274471736
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545180691729
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545201589076
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545213710585
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545222954507
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545246449147
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545273216973
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545300675689
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545316889385
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545335718647
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545351562762
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545369125598
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545382182385
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545402011642
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545433125499
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545456848034
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545476047759
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545498989115
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545523110165
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545548752862
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545561707909
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545573492969
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545586161360
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545598063840
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545609779421
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545624572081
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545638216576
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545650475271
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545661314354
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545673165648
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545684642232
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545693226462
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545701618883
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545713004637
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545726305991
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545742355179
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545756817241
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545769124828
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545781220689
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545790844461
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545798256611
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545807769205
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545816422353
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545825333504
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545836228581
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545844604392
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545855781806
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545866934305
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545875924784
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545927169780
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545935846133
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545943862281
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545955434438
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545968492533
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545987646125
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319545996470434
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319546008014429
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319546019233355
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552516358726
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552577249128
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552587126876
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552595318150
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552603919842
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552617841460
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552633018075
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552652712276
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552665790898
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552677838682
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552689702463
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552698310096
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552709488586
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552717715928
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552728924884
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552741033042
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552750285451
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552761126890
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552769648632
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552777880643
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552785730760
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552794035006
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552802523756
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552813906117
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552824851351
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552834176746
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552845716200
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552858263779
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552865517551
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552875471100
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552883263289
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552891184308
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552899078718
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552908033880
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552916193867
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552928406921
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552939488800
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552947890167
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552956209701
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552966771578
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552982599621
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319552992248580
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553003271850
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553015268940
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553027016002
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553036470539
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553041570674
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553051317327
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553058963328
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553065221398
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553071766626
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553078804053
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553083982825
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553089284477
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553101798614
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553112773202
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553120085133
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553126640369
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553132718302
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553138843915
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553144433455
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553149929831
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319553156318455
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559553116541
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559575673828
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559589291169
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559596403286
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559607272238
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559618080076
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559628471826
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559639736588
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559657906371
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559671365583
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559683808798
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559708066844
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559738240731
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559761959369
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559780337211
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559802859472
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559815181721
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559833529316
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559845454123
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559863007683
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559881245774
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559894227035
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559912968367
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559935296965
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559952909706
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559965862094
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559982962397
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319559995598093
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319560013300031
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319560029948018
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319560043236705
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319560061442605
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319560078927237
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319560096629956
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568094130491
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568109948607
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568123236442
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568141373022
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568152991475
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568161529179
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568168649231
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568174780044
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568179657544
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568191204914
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568210423287
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568228232335
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568242843494
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568256419608
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568265219621
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568279988676
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568299770706
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568323279722
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568341833442
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568359839245
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568374949727
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568400767299
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568423076431
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568452013495
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568459073776
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568465205290
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568470527130
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568476326113
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568481168908
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568493246820
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568516062630
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568540224356
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568548473259
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568559657891
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568569019464
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568580106674
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568598583100
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568612863715
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568623452253
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568641334087
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568658813639
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568675081381
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568694626946
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568715282968
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568740858517
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568753173222
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568758756631
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568764566454
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568769919853
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568775159641
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568780033193
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568789105946
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568812577191
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319568831264892
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574121644902
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574132869640
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574142282549
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574153526592
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574162385877
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574173564177
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574185245849
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574193568059
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574205621646
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574213571560
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574221440583
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574229526502
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574237898705
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574248783437
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574257197629
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574270524316
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574282332204
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574290502731
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574300669369
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574306162780
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574313665228
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574321220715
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574329372266
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574336997733
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574345823345
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574358402505
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574366098925
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574374306130
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574382207383
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574393951311
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574405175618
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574413781117
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574422321295
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574437182171
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574448106286
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574456717106
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574469128252
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574480421016
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574492141981
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574504117742
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574512687946
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574520944023
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574531568418
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574541120337
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574549727170
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574558847662
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574569821049
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574578114797
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574586833919
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574597118919
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574607581001
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574615979834
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574626701931
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574632493640
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574643620394
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319574655499305
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319579821687650
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319579868175850
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319579872965144
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319579882884721
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319579890836649
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793319579899011834
+  }
+ ],
+ "grid_snaps": {
+  "price": 17,
+  "quantity": 1
+ },
+ "fills_by_source": {
+  "BYBIT": {
+   "trade": 1,
+   "trade_confirmed_cross_before": 1
+  },
+  "BINANCE": {}
+ },
+ "manifest": {
+  "invalid_book_policy": {
+   "invalid_book_policy": "RESUBSCRIBE_AFTER_ASSUMED_DELAY",
+   "resync_delay_s": 5.0,
+   "resync_delay_label": "ASSUMED",
+   "resyncs": [
+    {
+     "venue": "BYBIT",
+     "invalid_since_ns": 1793319580020765860,
+     "resync_at_ns": 1793319586426449181,
+     "wait_ns": 6405683321,
+     "reason": "FEED_SILENT:5.0s",
+     "by": "UNAVAILABLE",
+     "state_after": "STALE"
+    },
+    {
+     "venue": "BYBIT",
+     "invalid_since_ns": 1793319580020765860,
+     "resync_at_ns": 1793319595210166190,
+     "wait_ns": 15189400330,
+     "reason": "FEED_SILENT:5.0s",
+     "by": "UNAVAILABLE",
+     "state_after": "STALE"
+    },
+    {
+     "venue": "BYBIT",
+     "invalid_since_ns": 1793319580020765860,
+     "resync_at_ns": 1793319601599396397,
+     "wait_ns": 21578630537,
+     "reason": "FEED_SILENT:5.0s",
+     "by": "UNAVAILABLE",
+     "state_after": "STALE"
+    },
+    {
+     "venue": "BYBIT",
+     "invalid_since_ns": 1793319580020765860,
+     "resync_at_ns": 1793319606646714720,
+     "wait_ns": 26625948860,
+     "reason": "FEED_SILENT:5.0s",
+     "by": "UNAVAILABLE",
+     "state_after": "STALE"
+    },
+    {
+     "venue": "BYBIT",
+     "invalid_since_ns": 1793319580020765860,
+     "resync_at_ns": 1793319607976880759,
+     "wait_ns": 27956114899,
+     "reason": "FEED_SILENT:5.0s",
+     "by": "DATA_SNAPSHOT",
+     "state_after": "VALID"
+    },
+    {
+     "venue": "BINANCE",
+     "invalid_since_ns": 1793319748989369868,
+     "resync_at_ns": 1793319749233412136,
+     "wait_ns": 244042268,
+     "reason": "GAP_DETECTED:sequence_gap:11963567778704->11963579926396-11963579946074",
+     "by": "DATA_SNAPSHOT",
+     "state_after": "VALID"
+    },
+    {
+     "venue": "BINANCE",
+     "invalid_since_ns": 1793319769095754071,
+     "resync_at_ns": 1793319769256699618,
+     "wait_ns": 160945547,
+     "reason": "GAP_DETECTED:sequence_gap:11963587162361->11963587173390-11963587196663",
+     "by": "DATA_SNAPSHOT",
+     "state_after": "VALID"
+    },
+    {
+     "venue": "BINANCE",
+     "invalid_since_ns": 1793319773887744009,
+     "resync_at_ns": 1793319773978583849,
+     "wait_ns": 90839840,
+     "reason": "GAP_DETECTED:sequence_gap:11963587984302->11963588126635-11963588148445",
+     "by": "DATA_SNAPSHOT",
+     "state_after": "VALID"
+    },
+    {
+     "venue": "BINANCE",
+     "invalid_since_ns": 1793319779049966135,
+     "resync_at_ns": 1793319779153009326,
+     "wait_ns": 103043191,
+     "reason": "GAP_DETECTED:sequence_gap:11963588687876->11963589512805-11963589531029",
+     "by": "DATA_SNAPSHOT",
+     "state_after": "VALID"
+    },
+    {
+     "venue": "BINANCE",
+     "invalid_since_ns": 1793319779280818366,
+     "resync_at_ns": 1793319783243958605,
+     "wait_ns": 3963140239,
+     "reason": "GAP_DETECTED:sequence_gap:11963589549758->11963589549936-11963589566585",
+     "by": "DATA_SNAPSHOT",
+     "state_after": "VALID"
+    }
+   ],
+   "resync_unavailable_count": 4,
+   "resyncs_by_source": {
+    "DATA_SNAPSHOT": 6,
+    "UNAVAILABLE": 4
+   },
+   "suspension_intervals_ns": [
+    [
+     1793318406843006198,
+     1793318407457017012,
+     "BINANCE:SYNCING"
+    ],
+    [
+     1793319519263576635,
+     1793319519313243569,
+     "BINANCE:STALE"
+    ],
+    [
+     1793319534665996427,
+     1793319607976880759,
+     "BYBIT:STALE"
+    ],
+    [
+     1793319717193388966,
+     1793319717415317390,
+     "BINANCE:STALE"
+    ],
+    [
+     1793319721245988361,
+     1793319722078791446,
+     "BYBIT:STALE"
+    ],
+    [
+     1793319722566755058,
+     1793319748989369868,
+     "BINANCE:STALE"
+    ],
+    [
+     1793319748989369868,
+     1793319749233412136,
+     "BINANCE:GAP_DETECTED"
+    ],
+    [
+     1793319769095754071,
+     1793319769256699618,
+     "BINANCE:GAP_DETECTED"
+    ],
+    [
+     1793319773887744009,
+     1793319773978583849,
+     "BINANCE:GAP_DETECTED"
+    ],
+    [
+     1793319779049966135,
+     1793319779153009326,
+     "BINANCE:GAP_DETECTED"
+    ],
+    [
+     1793319779280818366,
+     1793319783243958605,
+     "BINANCE:GAP_DETECTED"
+    ],
+    [
+     1793319796779195908,
+     1793319796818136303,
+     "BYBIT:STALE"
+    ],
+    [
+     1793319797864852223,
+     1793319798125326031,
+     "BYBIT:STALE"
+    ],
+    [
+     1793322014703688459,
+     1793322014735950572,
+     "BINANCE:STALE"
+    ],
+    [
+     1793323140258001651,
+     1793323140353135769,
+     "BYBIT:STALE"
+    ],
+    [
+     1793323854765906038,
+     1793323855787573213,
+     "BINANCE:STALE"
+    ],
+    [
+     1793323862909720530,
+     1793323864462114418,
+     "BINANCE:STALE"
+    ],
+    [
+     1793323878385566546,
+     1793323879842525740,
+     "BINANCE:STALE"
+    ],
+    [
+     1793323881269012553,
+     1793323884192121630,
+     "BINANCE:STALE"
+    ],
+    [
+     1793323885143316886,
+     1793323887340624839,
+     "BINANCE:STALE"
+    ],
+    [
+     1793323887807485377,
+     1793323887878137162,
+     "BYBIT:STALE"
+    ],
+    [
+     1793323888712275085,
+     1793323888909273624,
+     "BYBIT:STALE"
+    ],
+    [
+     1793328847304118559,
+     1793328847338854416,
+     "BYBIT:STALE"
+    ],
+    [
+     1793329149066037204,
+     1793329149078840443,
+     "BYBIT:STALE"
+    ]
+   ],
+   "suspended_seconds_by_day": {
+    "2026-10-30": {
+     "BINANCE:GAP_DETECTED": 4.562011085,
+     "BINANCE:STALE": 35.877909568,
+     "BINANCE:SYNCING": 0.614010814,
+     "BYBIT:STALE": 74.853425158
+    }
+   },
+   "suspended_seconds_total_by_day": {
+    "2026-10-30": 115.907356625
+   }
+  },
+  "coverage": {
+   "venues": {
+    "bybit": {
+     "first_ns": 1793318406843006198,
+     "last_ns": 1793329206800308651
+    },
+    "binance": {
+     "first_ns": 1793318407269212102,
+     "last_ns": 1793329206794071819
+    }
+   },
+   "common_window_ns": [
+    1793318407269212102,
+    1793329206794071819
+   ],
+   "common_window_hours": 2.9998680165880556,
+   "excluded_span": [
+    {
+     "venue_with_data_until": "bybit",
+     "excluded_from_ns": 1793329206794071819,
+     "excluded_to_ns": 1793329206800308651,
+     "excluded_seconds": 0.006236832
+    }
+   ],
+   "label": "DATA_LIMITATION: the span after one venue's data ends is excluded from the comparison and from the suspended seconds; it is not a suspension"
+  },
+  "suspended_seconds_two_ways": {
+   "any_message_age (the rule), common hours only": {
+    "2026-10-30": 115.481150721
+   },
+   "book_change_age_only (older reading), common hours only": {
+    "2026-10-30": 149.204791076
+   },
+   "any_message_age, whole run (incl. the span after a venue's data ends: a data limitation, not a suspension)": {
+    "2026-10-30": 115.907356625
+   }
+  },
+  "price_sanity_core_stats": {
+   "BYBIT": {
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 9,
+    "invalid_levels": 0,
+    "resyncs": 1,
+    "snapshots": 2,
+    "deltas_applied": 418539
+   },
+   "BINANCE": {
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 9,
+    "invalid_levels": 0,
+    "resyncs": 9,
+    "snapshots": 9,
+    "deltas_applied": 102784
+   }
+  },
+  "time_integrity_blocks": 15660,
+  "dislocation": {
+   "label": "NOTIFY-ONLY: dislocation episodes are recorded and classed; nothing reads them (no quote, hedge, risk or kill-switch decision)",
+   "policy": {
+    "open_bps": 10.0,
+    "close_bps": 8.0,
+    "close_hold_s": 1.0,
+    "baseline_window_s": 3600.0,
+    "max_episode_s": 600.0,
+    "pair_max_skew_ms": 500.0,
+    "sample_every_s": 1.0,
+    "max_unobservable_s": 5.0,
+    "data_lookback_s": 5.0,
+    "venue_event_min_baseline_n": 30,
+    "size_base": 1.0
+   },
+   "episodes": 48,
+   "by_class": {
+    "DATA": 40,
+    "VENUE_EVENT": 0,
+    "TRADEABLE": 8,
+    "UNCLASSIFIED": 0
+   },
+   "by_duration": {
+    "<1s": 0,
+    "1-10s": 41,
+    "10-60s": 7,
+    "60-600s": 0,
+    ">=600s": 0
+   },
+   "samples": 514976,
+   "unobservable_s": 24.590822843,
+   "venue_signal_available": true,
+   "fail_closed_rule": {
+    "DATA": "no new quotes",
+    "UNCLASSIFIED": "no new quotes",
+    "VENUE_EVENT": "no new risk on that venue plus an alarm (any flatten stays manual)",
+    "TRADEABLE": "normal limits"
+   },
+   "fail_closed_enabled": false,
+   "data_limit": null
+  },
+  "model_choices": {
+   "consume_liquidity_on_own_taker_fills": {
+    "BYBIT": true,
+    "BINANCE": true,
+    "status": "DELIBERATE_MODEL_CHOICE (owner 12 Nov): an own hedge or unwind fill removes the walked quantity from the book it walked; the public view book is not changed by it (every level on both venues, tested)"
+   }
+  },
+  "mark_source": {
+   "exchange_mark_ticks": 106090,
+   "MARK_FROM_MID_ticks": 0,
+   "venues_with_exchange_marks": [
+    "BINANCE",
+    "BYBIT"
+   ],
+   "label": "the margin check marks a position with the venue's exchange mark when the recorded derivatives stream has one (age at most mark_max_age, 5 s ASSUMED), else with the last good mark or valid book mid (kept for up to 5 s; after that the price is missing and new risk is paused, not the kill switch); MARK_FROM_MID is the replay's labelled fallback for a venue with no exchange mark (replay only; funding is not settled from it)"
+  },
+  "sequence_gap_counter_of_the_core_book": "NOT REPORTED: synthetic sequence, gaps NOT_MEASURED",
+  "entry_gates": {
+   "book_age_rule": "core, 500 ms, age from the last message of any kind (owner 8 Nov Q-G1)",
+   "dead_feed_5s": "not a blocking gate; the resubscribe trigger only (Q-G2)",
+   "price_sanity_500bps": "core, kept (Q-G3)",
+   "time_integrity": "core, host-offset correction on (Q-G4)",
+   "circuit_breaker": "in the core (CircuitBreaker + pre-send risk gate in TradingSession, Track A item 1, off by default); ON: the profile's breaker block (profile_safety); old-path trips are in the parity report"
+  },
+  "feed": {
+   "adapter_version": "research-feed-canonical-v1",
+   "sequence_numbers": "SYNTHETIC",
+   "sequence_gaps": {
+    "status": "NOT_MEASURED",
+    "count": null,
+    "reason": "the files carry no update ids; the sequence is constructed contiguous by the converter, so a gap can never show and zero would mean nothing"
+   },
+   "trade_ids": "TRADE_ID_CONSTRUCTED where the record has no id",
+   "resync_snapshots": "SIMULATED: the data's own state at the resync time, repaired of a cross; not an exchange snapshot",
+   "counts": {
+    "snapshots": 0,
+    "delta_messages": 0,
+    "delta_records": 0,
+    "trades": 0,
+    "levels_changed": 0,
+    "crossed_messages": 0,
+    "crossed_snapshots": 0,
+    "resync_snapshots": 0
+   }
+  },
+  "ticks": {
+   "bybit": 0.01,
+   "binance": 0.01
+  },
+  "quantity_step": {
+   "values": {
+    "binance": 0.01,
+    "bybit": 0.1
+   },
+   "label": "PUBLISHED_CURRENT_RULES_NOT_HISTORICAL",
+   "fetched": "2026-11-08",
+   "sources": {
+    "binance": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+    "bybit": "https://api.bybit.com/v5/market/instruments-info?category=linear&symbol=SOLUSDT"
+   }
+  },
+  "config_notes": {
+   "silent_carry_bound": "below_one_lot: residual bound 0.01 base (risk.max_residual_base and oms.residual.max_residual_base)",
+   "book_sanity": "core defaults (500 bps mid jump and spread), KEPT (owner 8 Nov, Q-G3); the backtester has no price-sanity gate; triggers are counted in the manifest",
+   "time": "core defaults except feed age = max_book_age_s and correct_host_offset true (owner 8 Nov, Q-G4); replay receive stamps are the backtester's",
+   "quality": "core defaults (preflight limits are not used by the session)",
+   "monitoring": "core defaults",
+   "oms.timeouts": "core defaults",
+   "risk.limits": "notional and gross limits set far above any clip: the backtester's own limits are position and margin based",
+   "tick_and_step": "the dated grid passed by the caller (not read from the profile's venue_ticks)",
+   "resync_delay_s": "5.0 ASSUMED (profile setting; read by the replay driver, not part of AppConfig)",
+   "fees": "PROFILE_FEES: a replay books the profile's fee_presets; no account rates are read (a live or paper session that sends real orders refuses to start unless the account's rates equal them)",
+   "funding_window": "evaluated only where the run has derivative data (next funding times); without it every evaluation counts funding_window_not_evaluable and nothing is blocked",
+   "effective_seeds": {
+    "run_seed": 7,
+    "hedge_fault_seed": 11,
+    "latency_seed": 7,
+    "source": "profile key (seed, hedge_faults.seed)"
+   },
+   "mark_stamp": "own_timestamp (a mark older than the limit by its own timestamp pauses; nothing is re-stamped)",
+   "real_order_requirements": "met",
+   "feed_health": {
+    "runtime": "session",
+    "time_policy": {
+     "correct_host_offset": true,
+     "max_feed_delay_ms (FEED_DELAYED, blocking)": 1000.0,
+     "max_feed_age_ms (STALE_FEED, not blocking)": 500.0,
+     "max_cross_venue_skew_ms (report only)": 500.0,
+     "max_host_offset_ms": 100.0,
+     "max_host_drift_ppm": 500.0,
+     "negative_latency_tolerance_ms": 0.0,
+     "host_offset_quantile": 0.01,
+     "host_offset_window": 2000,
+     "host_offset_min_samples": 20,
+     "source": "core defaults chosen in raw_config_from_profile except where the profile's feed_health block sets feed_delayed_ms"
+    },
+    "book_gate_max_book_age_ms": 500.0,
+    "dead_feed_s (resubscribe trigger)": 5.0,
+    "resync_delay_s": 5.0,
+    "trust_local_ts": {
+     "bybit": false,
+     "binance": false
+    },
+    "breaker_heartbeat_timeout_s": 10.0,
+    "feed_health_block": {
+     "delay_degraded_ms": 500.0,
+     "delay_unsafe_ms": 2000.0,
+     "silence_degraded_ms": 500.0,
+     "silence_unsafe_ms": 5000.0,
+     "own_lag_ms": 100.0,
+     "recover_s": 2.0,
+     "burst_window_ms": 100.0,
+     "burst_count": 200,
+     "feed_delayed_ms": 1000.0,
+     "actions": {
+      "block_new_quotes_on": "DEGRADED",
+      "withdraw_quotes_on": "DEGRADED",
+      "withdraw_quotes_scope": "hedge_venue",
+      "unsafe": "cancel_quotes_and_pause",
+      "own_lag": "no_new_quotes"
+     },
+     "recorder_health_block": true
+    },
+    "session_limits_feed_arrival_stamp": true
+   },
+   "session_limits": {
+    "config": {
+     "clip_base": 1.0,
+     "order_rate": {
+      "per_s": 2.0,
+      "burst": 5
+     },
+     "daily_loss_stop": {
+      "usdt_per_sol_of_clip": -5.0,
+      "limit_usdt": -5.0
+     },
+     "clock_offset": {
+      "max_uncertainty_ms": 5.0,
+      "max_age_s": 900.0,
+      "max_offset_ms": 5.0,
+      "source": "chrony",
+      "monotonic_clock": {
+       "step_threshold_ms": 50.0
+      }
+     },
+     "margin_warning": {
+      "free_margin_multiple": 10.0,
+      "resume_hysteresis_s": 5.0,
+      "stressed_move_bps": 190.0
+     },
+     "missing_marks_kill_s": 60.0,
+     "tier_table": "read_at_start",
+     "feed_arrival_stamp": true,
+     "account_tier_check": true,
+     "verify_account": {
+      "enabled": true,
+      "margin_mode": "cross",
+      "leverage": 10
+     }
+    },
+    "tier_table": "replays keep the ASSUMED margin tiers (the account-read tiers are a real-order start-up step), labelled",
+    "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking",
+    "verify_account": "a start-up step for paper and live; not run in a replay"
+   }
+  },
+  "safety_from_profile": {
+   "profile_safety": true,
+   "layer_risk_mode": "enforce",
+   "breaker": {
+    "consecutive_failures": 3,
+    "failure_rate_window_s": null,
+    "failure_rate_thresh": 0.05,
+    "failure_rate_window_n": 20,
+    "trip_on_failed_unwind": true,
+    "net_exposure_s": 5.0,
+    "unknown_order_s": 2.0,
+    "trip_on_gateway_down": true,
+    "heartbeat_timeout_s": 10.0,
+    "ack_latency_k_factor": 5.0,
+    "ack_latency_window": 50,
+    "tripped_unwind_retries": 10,
+    "pause_on_gateway_down_when_flat": true,
+    "simulated_operator_reset_s": null
+   },
+   "layer_route_mode": "count",
+   "reconcile_mode": "count",
+   "not_set_by_the_profile": "layer_route_mode and reconcile_mode have no profile key (count); risk_gate_mode is off in the session"
+  },
+  "timing": {
+   "latency_model": {
+    "source": "timelines:profile",
+    "stage_map": {
+     "entry": "entry",
+     "cancel": "cancel",
+     "submit_reject": "ack_report",
+     "cancel_report": "cancel_report"
+    },
+    "zero_stages": {
+     "strategy": 21,
+     "risk": 21,
+     "submit_ack": 25,
+     "fill": 2
+    },
+    "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)",
+    "timelines": {
+     "binance.ack_report": {
+      "mean_ms": 36.0,
+      "jitter_ms": 8.0,
+      "draws": 0,
+      "source": "ASSUMED:latency_preset"
+     },
+     "binance.cancel": {
+      "mean_ms": 40.0,
+      "jitter_ms": 8.0,
+      "draws": 0,
+      "source": "ASSUMED:floor_ms"
+     },
+     "binance.cancel_report": {
+      "mean_ms": 36.0,
+      "jitter_ms": 8.0,
+      "draws": 0,
+      "source": "ASSUMED:latency_preset"
+     },
+     "binance.entry": {
+      "mean_ms": 40.0,
+      "jitter_ms": 8.0,
+      "draws": 2,
+      "source": "ASSUMED:floor_ms"
+     },
+     "binance.feed": {
+      "mean_ms": 36.0,
+      "jitter_ms": 8.0,
+      "draws": 0,
+      "source": "ASSUMED:latency_preset"
+     },
+     "binance.fill_report": {
+      "mean_ms": 36.0,
+      "jitter_ms": 8.0,
+      "draws": 0,
+      "source": "ASSUMED:latency_preset"
+     },
+     "bybit.ack_report": {
+      "mean_ms": 2.0,
+      "jitter_ms": 2.5,
+      "draws": 2,
+      "source": "ASSUMED:latency_preset"
+     },
+     "bybit.cancel": {
+      "mean_ms": 6.0,
+      "jitter_ms": 2.5,
+      "draws": 17,
+      "source": "ASSUMED:latency_preset"
+     },
+     "bybit.cancel_report": {
+      "mean_ms": 2.0,
+      "jitter_ms": 2.5,
+      "draws": 17,
+      "source": "ASSUMED:latency_preset"
+     },
+     "bybit.entry": {
+      "mean_ms": 6.0,
+      "jitter_ms": 2.5,
+      "draws": 23,
+      "source": "ASSUMED:latency_preset"
+     },
+     "bybit.feed": {
+      "mean_ms": 2.0,
+      "jitter_ms": 2.5,
+      "draws": 0,
+      "source": "ASSUMED:latency_preset"
+     },
+     "bybit.fill_report": {
+      "mean_ms": 2.0,
+      "jitter_ms": 2.5,
+      "draws": 2,
+      "source": "ASSUMED:latency_preset"
+     }
+    }
+   },
+   "truth_books": {}
+  },
+  "release_identity": {
+   "profile": "perp_perp_maker_taker_v1_18",
+   "profile_status": "WORKING",
+   "profile_sha256": "f2f2f096a402a8a318637816df2a0eeff74dc2c0e25a3bee0f3da3294b44e9ca",
+   "profile_path": "/home/ec2-user/cmft2/crypto_MFT_arb_platform/profiles/perp_perp_maker_taker_v1_18.yaml",
+   "profile_lifecycle": "CANDIDATE",
+   "effective_settings_sha256": "53a320e2fa5e05c7f3417539aca563ddc61fd4ecc36575dc1f13018d97abbc6f",
+   "overrides": [
+    "arb.stale_quote_rule=entry_checks"
+   ],
+   "case_label": "c4_stale_quote_rule_on_30oct",
+   "decision_status": {
+    "block_on_toxic": "OFF_BY_HOLDOUT_GATE_SCORE_EXPLORATORY_SHA256_e1db1d0cf6c847ec8162ef891f7c4b27dbcedb38f45d7c8de18814c2897b256f",
+    "march_stamps": "ASSUMED_CONSTRUCTED_LOCAL_TS_NOT_TRUSTED_PRESET_FEED_DELAY_APPLIED",
+    "net_ceiling_multiple": "DECISION_PENDING_CALIBRATION",
+    "fill_headroom_base": "DECISION_PENDING_CALIBRATION",
+    "breaker": "DECISION_PENDING_CALIBRATION",
+    "unwind_band_bps": "DECISION_PENDING_CALIBRATION",
+    "unwind_max_attempts": "DECISION_PENDING_CALIBRATION",
+    "case2i_passed": true,
+    "testnet_amend_drill_passed": true,
+    "residual_limit": "DECISION_PENDING_CALIBRATION",
+    "unwind_band_core": "DECISION_PENDING_CALIBRATION",
+    "hedge_unknown_escalation": "DECISION_PENDING_CALIBRATION",
+    "p_fail": "SCENARIO_NOT_CALIBRATED",
+    "loss_fail_bps": "SCENARIO_NOT_CALIBRATED",
+    "fees": "PUBLIC_SCHEDULE_UNVERIFIED_BYBIT_VIP5_BINANCE_VIP9",
+    "requote": "TRADER_SET_NOT_FITTED_OFF_BY_DEFAULT",
+    "queue_parameters": "SPOT_PRIOR_PERP_UNVALIDATED",
+    "hedge_move": "PROBE_ARRIVAL_ESTIMATE_45MS_PINNED_BY_SHA256_EXPLORATORY",
+    "adverse_table": "MARKET_DATA_LABELS_TRAIN_ONLY_PINNED_BY_SHA256_EXPLORATORY",
+    "s1_label_resolution": "BELOW_DATA_RESOLUTION_50MS_MARCH_2024_BYBIT_RECEIVE_TIME_CONSTRUCTED_BINANCE_BEST_BID_ASK",
+    "data_manifest": "REQUIRED_AT_RUN",
+    "unknown_queue_fit": "PER_DAY_FILE_FROM_STRICTLY_EARLIER_DAYS"
+   },
+   "code": {
+    "sha256_sources": "ca5cb6e3baa4975e97e0ce3ce69d0332726a942c7a80df4899175605bc6d496f",
+    "n_files": 99,
+    "git_rev": "unknown",
+    "git_dirty": false
+   },
+   "data": {
+    "manifests_sha256": null,
+    "manifest_files": [],
+    "day_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "files_listed": 0
+   },
+   "fee_snapshot_sha256": "485b47f4075ca74bb53090ea2328a600db639609304a01dc480d3e9ea750f995",
+   "fee_schedule": {
+    "source": "core crypto_stat_arb.fees.FEE_TIERS",
+    "rows": [
+     {
+      "instrument_id": "SOL-USDT-PERP",
+      "effective_from": "1970-01-01T00:00:00Z",
+      "venue": "BYBIT",
+      "maker_fee_bps": "1.0",
+      "taker_fee_bps": "3.2",
+      "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "conservative_unverified": true,
+      "tier": "bybit_perp_vip5: linear VIP 5 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read"
+     },
+     {
+      "instrument_id": "SOL-USDT-PERP",
+      "effective_from": "1970-01-01T00:00:00Z",
+      "venue": "BINANCE",
+      "maker_fee_bps": "0.0",
+      "taker_fee_bps": "1.7",
+      "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "conservative_unverified": true,
+      "tier": "binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 (recorded, not built: a BNB fee needs a BNB price)"
+     }
+    ],
+    "rows_sha256": "96fbfe34366e775230fc4f2a3c7440f97486a2c31bab0111f0a6b3d3a3f33f8a"
+   },
+   "funding_source": "core",
+   "margin_source": "core",
+   "ledger_source": "core",
+   "runtime": "session",
+   "resync_delay_s": 5.0,
+   "resync_delay_label": "ASSUMED",
+   "funding_modelled": false,
+   "fee_presets": {
+    "bybit": "bybit_perp_vip5",
+    "binance": "binance_perp_vip9"
+   },
+   "instrument_master_sha256": null,
+   "calibration_file": "/home/ec2-user/cmft2/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
+   "calibration_cutoff": "2026-11-01T19:55:22Z",
+   "calibration": {
+    "file": "/home/ec2-user/cmft2/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
+    "file_sha256": "4984335f71e91afff6b9a42432c2694c08b1b782e6b6ed2bcaebbc31ef83d5c0",
+    "content_sha256": "93d66954c9bb9140e84d9290172c3e70660d29c18be607e6bed5eb345a1726bb",
+    "product": "perp",
+    "venue": "bybit",
+    "schema": "lifecycle_calibration_perp/v1",
+    "networks_with_data": [
+     "testnet"
+    ]
+   },
+   "git": {
+    "outer": {
+     "repo": "/home/ec2-user/cmft2",
+     "error": "CalledProcessError"
+    },
+    "core": {
+     "repo": "/home/ec2-user/cmft2/crypto_MFT_arb_platform/src/crypto_stat_arb",
+     "error": "CalledProcessError"
+    }
+   },
+   "seed": 7,
+   "latency_preset": "singapore",
+   "execution": {
+    "config": {
+     "pairing": "maker_taker",
+     "primary": {
+      "tactic": "PASSIVE",
+      "placement": "deep",
+      "price_rule": "conditional_edge",
+      "reprice": {
+       "enabled": true,
+       "source": "ILLUSTRATIVE_NOT_FITTED",
+       "band_down_bps": 1.0,
+       "band_up_bps": null,
+       "debounce_ms": null,
+       "jump_bps": null,
+       "min_interval_ms": 1000.0,
+       "max_age_s": 15.0,
+       "queue_hold": true,
+       "amend_first": true
+      }
+     },
+     "hedge": {
+      "tactic": "IOC_CAPPED",
+      "cap": "size_aware",
+      "slack_bps_floor": 5.0,
+      "max_slip_bps": 15.0,
+      "vol_k": 0.0,
+      "latency_s": 0.0
+     },
+     "maker_maker": {},
+     "unwind": {
+      "tactic": "MARKET_BANDED"
+     },
+     "price_cap_required": true,
+     "one_hedge_child": "enforce",
+     "risk_reservation": "enforce",
+     "routing": {
+      "mode": "shadow"
+     }
+    },
+    "config_sha256": "e3222461af12f762c207d08e952d4ee05e40f72a093d91ac9c359ef3b494879f"
+   },
+   "dataset_settings": {
+    "dataset": "mar2024",
+    "applied": {
+     "maker": {
+      "dedupe_window_s": 0.15,
+      "evidence_window_ms": 50.0
+     }
+    }
+   },
+   "latency_sensitivity": null,
+   "hedge_move_calibration": {
+    "file": "/home/ec2-user/cmft2/crypto_MFT_arb_platform/config/hedge_move_arrival45ms_mar2024_train_0301_0307_v1.json",
+    "sha256": "c369b1b97af87dd7cecf146cce0583361be0d026a1d6dc6e3fed0d32506e8de7",
+    "days": [
+     "2024-03-01",
+     "2024-03-02",
+     "2024-03-03",
+     "2024-03-04",
+     "2024-03-05",
+     "2024-03-06",
+     "2024-03-07"
+    ],
+    "horizon_s": 0.045,
+    "n": {
+     "bid": 2037,
+     "ask": 2450680
+    },
+    "method": "PROBE: one 1 SOL Bybit bid per 15 s slot at the strategy's quote depth (qv2_probe.py, v1.1 fill rules, 00:00-02:00 UTC slice of each day); bid = the Binance mid move (bps) from each simulated probe fill to fill + 45 ms, mean over all fills. The 45 ms is an ASSUMED hedge arrival delay (the singapore preset gives about 31-52 ms for a hedge), NOT measured on mainnet. The probe is bid-only: the ask value is the market-data value, carried over unchanged and unused while maker_passive_side is bid"
+   },
+   "adverse_table": {
+    "file": "/home/ec2-user/cmft2/crypto_MFT_arb_platform/config/adverse_table_mar2024_train_0301_0307_fullday_v1.json",
+    "sha256": "9c06b5c983e7d56cbaeacbd6eb188a6f42fa79246fd78e99febafbe090198854",
+    "days": [
+     "2024-03-01",
+     "2024-03-02",
+     "2024-03-03",
+     "2024-03-04",
+     "2024-03-05",
+     "2024-03-06",
+     "2024-03-07"
+    ],
+    "dims": [
+     "depth",
+     "flow"
+    ],
+    "shrink_k": 1000.0,
+    "events": 4724361,
+    "version": "adverse_table_v1",
+    "horizon_s": 0.05,
+    "requote_horizon_s": 1.0
+   }
+  },
+  "differences_from_backtester_loop": [
+   "timing is shared (profile timing block through Timelines; venue-truth books built by this driver): the old text 'no timing timelines or venue-truth books' is no longer true (corrected 10 Nov)",
+   "STILL MISSING in the session runtime (Phase E): E0 ems/ layer (repricing, tactics, PASSIVE placements, risk gate, pairing, venue selector); E1 maker order lifetime as a timer (the OMS deadline fires only on an event or tick); E2 the fault presets and the conditional scenarios other than outage_on_fill (hedge-fault injection itself is built and opt-in: hedge_fault_injection=True, ghost and partial hedge included; the manifest key hedge_fault_injection lists what it refuses); E3 participation cap and size sweep; circuit breaker: in the core but not switched on in this replay; the backtester's margin step (the core margin engine replaces it)",
+   "message-end cross invalidates the core book",
+   "sequence SYNTHETIC, gaps NOT_MEASURED"
+  ]
+ },
+ "run": {
+  "profile_overrides": [
+   "arb.stale_quote_rule=entry_checks"
+  ],
+  "case_label": "c4_stale_quote_rule_on_30oct",
+  "hedge_min_notional": 5.0,
+  "profile": "perp_perp_maker_taker_v1_18",
+  "minutes_limit": 180.0,
+  "wall_s": 1092.6,
+  "session": "93e115d71676480a9bd269194e7d22b9",
+  "profile_safety": true,
+  "labels": [
+   "EXPLORATORY",
+   "30 Oct 2026 server recording (Tokyo VM): NO catalog.json and NO live_part_manifest.json, so the files cannot be shown unchanged since recording; parts have no wire.jsonl, so no keepalive notes",
+   "window: the first 180 minutes of the capture (30 Oct 00:00:06 UTC on); Bybit book gap 83 s in part-000066 (in the window if the part times hold)",
+   "no own orders on the venues: simulated fills show mechanics only",
+   "regime boundaries fitted on 29 Oct (out of sample here)",
+   "size 1.0 SOL clip, net ceiling 1.0 SOL + headroom, 2.0 SOL gross per venue (owner 11 Nov; sweep settings), participation cap off",
+   "processing time strategy 0.0 ms + risk 0.0 ms (ASSUMED_ZERO)",
+   "marks: the recorded derivatives stream when present, else MARK_FROM_MID (replay only)"
+  ]
+ }
+}

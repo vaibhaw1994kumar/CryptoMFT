@@ -1,0 +1,6 @@
+start 2026-11-27T16:12:39Z heads: outer 2f62ca0 + core 20746bf (committed; synced 25 Nov for the K1 OKX 1 h check)
+load ok v1_18 as written off True
+load ok ['arb.stale_quote_rule=entry_checks'] entry_checks True
+read ok 2000 events; first receive_ts_ns 1793318406837420154 venues ['BINANCE', 'BYBIT']
+OFF exit 0 2026-11-27T16:31:16Z
+ON exit 0 2026-11-27T16:31:16Z
