@@ -107,6 +107,17 @@ def okx_contracts_to_base(size: str, contract_value: Decimal) -> str:
     return str(Decimal(size) * contract_value)
 
 
+def okx_base_to_contracts(quantity: str, contract_value: Decimal) -> str:
+    """K3 (owner 27 Nov): the ONE place a base-asset order quantity becomes an OKX contract count (base / ctVal), the inverse of okx_contracts_to_base. The result is exact (Decimal): whether it
+    is a whole number of the instrument's lot and at least its minimum is the transport's check before anything is sent, never rounded here."""
+    if contract_value <= 0:
+        raise ValueError("OKX contract value must be positive")
+    if contract_value == 1:
+        return quantity
+    text = format((Decimal(quantity) / contract_value).normalize(), "f")
+    return text if text != "-0" else "0"
+
+
 def normalize_okx_books(
     payload: dict[str, Any],
     receive_ts_ns: int,

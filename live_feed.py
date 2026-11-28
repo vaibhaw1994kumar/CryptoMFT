@@ -181,12 +181,20 @@ OKX_PUBLIC_WS_HOSTS = frozenset({"ws.okx.com", "wseea.okx.com", "wsus.okx.com"})
 OKX_DEFAULT_PUBLIC_WS = "wss://ws.okx.com/ws/v5/public"
 
 
-def check_okx_public_url(url: str) -> str:
-    """Only wss, only an OKX public host, only the public path. Anything else raises before a connection is made."""
+# K3 (owner 27 Nov, global region): the OKX DEMO public feed. Demo orders execute on the demo book, so a demo-trading session must read demo prices (as the Bybit and Binance testnet sessions read
+# their testnet public feeds): a split piece's planned price and its touch cap would otherwise come from another market. UNVERIFIED host (the global docs could not be read from this host; the EEA
+# copy names wseeapap.okx.com for EEA demo): the global demo host wspap.okx.com (port 8443) is from earlier OKX docs as remembered. Allowed only with LiveFeedSettings.okx_demo.
+OKX_DEMO_PUBLIC_WS_HOSTS = frozenset({"wspap.okx.com"})
+OKX_DEMO_PUBLIC_WS = "wss://wspap.okx.com:8443/ws/v5/public"
+
+
+def check_okx_public_url(url: str, *, demo: bool = False) -> str:
+    """Only wss, only an OKX public host (the demo hosts when `demo`, the mainnet ones otherwise: never mixed), only the public path. Anything else raises before a connection is made."""
     from urllib.parse import urlparse
     parsed = urlparse(url)
-    if parsed.scheme != "wss" or parsed.hostname not in OKX_PUBLIC_WS_HOSTS or parsed.path != "/ws/v5/public":
-        raise ValueError(f"refusing OKX endpoint {parsed.scheme}://{parsed.hostname}{parsed.path}: only the public market-data hosts")
+    hosts = OKX_DEMO_PUBLIC_WS_HOSTS if demo else OKX_PUBLIC_WS_HOSTS
+    if parsed.scheme != "wss" or parsed.hostname not in hosts or parsed.path != "/ws/v5/public":
+        raise ValueError(f"refusing OKX endpoint {parsed.scheme}://{parsed.hostname}{parsed.path}: only the {'demo' if demo else 'mainnet'} public market-data hosts")
     return url
 
 
@@ -210,6 +218,8 @@ class LiveFeedSettings:
     # REPORT-ONLY: it never feeds the host clock monitor, the clock gate or any blocking rule. Needs OKX in `venues`.
     okx_clock_probe_seconds: float | None = None
     okx_time_host: str = "www.okx.com"
+    # K3 (owner 27 Nov): True = OKX book and trades from the DEMO public host (a demo-trading session); False (the default) = mainnet public, as K1. Nothing else changes.
+    okx_demo: bool = False
     http_timeout_seconds: float = 10.0
     initial_sync_timeout_seconds: float = 15.0
     # Book-stream liveness (Phase D, D7, owner 8 Nov, Q-P2): a book is trusted only while its own stream is known to be alive, whatever the trade stream does. Every frame on the book
@@ -300,7 +310,7 @@ class LiveFeedSettings:
                 raise ValueError("OKX spot sizes are base-asset quantities: okx_contract_value must be 1")
             if not 0 < self.okx_ping_seconds < 30:
                 raise ValueError("okx_ping_seconds must be above 0 and below 30 (OKX closes a connection after 30 s without data)")
-            check_okx_public_url(self.okx_ws_url or OKX_DEFAULT_PUBLIC_WS)
+            check_okx_public_url(self.okx_ws_url or (OKX_DEMO_PUBLIC_WS if self.okx_demo else OKX_DEFAULT_PUBLIC_WS), demo=self.okx_demo)
             if self.rest_reconcile_seconds is not None:
                 raise ValueError("rest_reconcile_seconds: there is no OKX REST book cross-check yet")
             if self.derivative_streams_enabled:
@@ -2287,7 +2297,8 @@ class LiveOrderBookService:
                         await heartbeat
 
     def _okx_url(self) -> str:
-        return check_okx_public_url(self.settings.okx_ws_url or OKX_DEFAULT_PUBLIC_WS)
+        demo = self.settings.okx_demo
+        return check_okx_public_url(self.settings.okx_ws_url or (OKX_DEMO_PUBLIC_WS if demo else OKX_DEFAULT_PUBLIC_WS), demo=demo)
 
     def _okx_subscribe(self, channel: str) -> str:
         return json.dumps({"op": "subscribe", "args": [{"channel": channel, "instId": self.symbols["OKX"]}]})

@@ -27,7 +27,7 @@ from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_awar
 from .ems.venue_selector import SCHEDULE_MODES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
 from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge          # D4: the split hedge's pieces and its one parent residual (pure)
 from .hedge_lifecycle import HedgeLifecycle, HedgePolicy, HedgeState
-from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, classify_reject
+from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, OKX as _MKT_OKX, classify_reject
 from .risk import (
     PreTradeDecision, ReconciliationReport, RiskEngine, VenueRiskSnapshot,
 )
@@ -3002,7 +3002,7 @@ class OMS:
     @staticmethod
     def _market_for(venue: str) -> str | None:
         v = venue.lower()
-        return _MKT_BYBIT if "bybit" in v else _MKT_BINANCE if "binance" in v else None
+        return _MKT_BYBIT if "bybit" in v else _MKT_BINANCE if "binance" in v else _MKT_OKX if "okx" in v else None      # K3: OKX rejects go through the OKX rows (before: unclassified)
 
     def _classify_reject(self, plan: ParentPlan, order: ChildOrder, ts_ns: int) -> None:
         """Every reject goes through the one venue code table (venue_semantics_perp.classify_reject), once per order: the label and whether the same

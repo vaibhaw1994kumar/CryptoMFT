@@ -142,6 +142,23 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         assumed=("self_trade_prevention", "rate_limits:UID_ENDPOINT"),
         notes="category=linear; positionIdx 0 = one-way mode (the adapter requires one-way)",
     ),
+    # K3 (owner 27 Nov): OKX v5 SWAP, demo trading, HEDGE-ONLY (no post-only, no amend). Limits from OKX's v5 docs (EEA copy, read 27 Nov): place, cancel and order details each 60 per 2 s
+    # per (user, instrument), shared by REST and websocket. Present only for a session that lists OKX as a trading venue (scoped_rate_limiter builds buckets for the session's venues only).
+    ("OKX", "PERP"): VenueCapabilities(
+        "OKX", "PERP",
+        order_types=("limit", "market", "ioc", "fok", "post_only"),
+        time_in_force=("IOC", "FOK"),
+        post_only="order type post_only (NOT used: OKX is a hedge-only venue in K3)",
+        reduce_only="VENUE",
+        amend="SUPPORTED",
+        self_trade_prevention=("cancel_maker", "cancel_taker", "cancel_both"),
+        rate_limits=(RateLimit("UID_ENDPOINT", "/api/v5/trade/order", 60, 2, "requests", "DOCUMENTED"),
+                     RateLimit("UID_ENDPOINT", "/api/v5/trade/cancel-order", 60, 2, "requests", "DOCUMENTED"),
+                     RateLimit("UID_ENDPOINT", "GET /api/v5/trade/order", 60, 2, "requests", "DOCUMENTED")),
+        sources=("https://www.okx.com/docs-v5/en/ (EEA copy my.okx.com/docs-v5/en/ read 27 Nov; the global copy could not be read from this host)",),
+        assumed=("self_trade_prevention", "rate_limits: per (user, instrument) kept as per user: the platform trades one instrument per venue"),
+        notes="instType SWAP, net position mode (posSide omitted), tdMode cross; sz in contracts (ctVal); demo requests carry x-simulated-trading: 1",
+    ),
 }
 
 # What each of our adapters implements (from crypto_stat_arb.testnet / execution). (e), owner 17 Nov: the two perpetual transports amend IN PLACE (Bybit amend-order, Binance modify-order):
@@ -161,6 +178,9 @@ ADAPTERS: dict[tuple[str, str], AdapterCapabilities] = {
     ("BYBIT", "PERP"): AdapterCapabilities("BybitV5LinearTestnetTransport", ("LIMIT", "MARKET"),
                                            ("GTC", "IOC", "FOK"), post_only=True,
                                            reduce_only_sent=True, replace=True),
+    ("OKX", "PERP"): AdapterCapabilities("OkxV5SwapDemoTransport", ("LIMIT", "MARKET"),       # K3: hedge-only: IOC limit or market, reduce-only, no post-only, no amend
+                                         ("IOC",), post_only=False,
+                                         reduce_only_sent=True, replace=False),
 }
 
 _VENUE_ORDER_TYPE = {"Limit": "LIMIT", "Market": "MARKET", "LIMIT_MAKER": "LIMIT"}

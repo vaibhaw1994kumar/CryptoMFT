@@ -1,6 +1,6 @@
 """Perpetual venue message semantics: native status / reason code -> the shared order-lifecycle events (order_state_machine.Kind).
 
-Bybit linear (V5 private order stream, orderStatus + rejectReason) and Binance USD-M (ORDER_TRADE_UPDATE x/X, REST error code).
+Bybit linear (V5 private order stream, orderStatus + rejectReason), Binance USD-M (ORDER_TRADE_UPDATE x/X, REST error code) and, K3 (27 Nov), OKX v5 SWAP (orders channel state, REST sCode; spec only).
 Shared vocabulary: order_state_machine.State / Kind (backtester names; OMS02 names: CANCEL_PENDING = CANCEL_REQUESTED, TIMED_OUT = UNKNOWN).
 
 Every row says WHERE it comes from:
@@ -32,6 +32,7 @@ from .order_state_machine import Kind
 ERROR_CODE = "ORDER_TRANSITION_UNEXPECTED"
 BYBIT = "bybit_linear"
 BINANCE = "binance_futures"
+OKX = "okx_swap"                # K3 (owner 27 Nov, "yes, global"): OKX v5 SWAP on the demo environment, hedge-only (IOC limit, market, reduce-only, cancel, query)
 
 
 class UnmappedVenueStatus(ValueError):
@@ -105,6 +106,19 @@ _row(BINANCE, "REST", "-4061", Kind.REJECT, "position_mode_reject", "spec", True
 _row(BINANCE, "REST", "-1003", Kind.REJECT, "rate_limit", "spec", True, "no order created, retryable; code number unverified here")
 _row(BINANCE, "REST", "-1015", Kind.REJECT, "rate_limit", "spec", True, "order-rate limit; no order created; code number unverified here")
 
+# ---- OKX v5 SWAP (K3, owner 27 Nov): private `orders` channel `state` and REST sCode. NOTHING here is observed yet: no OKX demo order has been sent. The four codes are the ones read in OKX's
+# v5 docs (EEA copy, 27 Nov); every other OKX code is UNCLASSIFIED (not retried, fail closed) until a demo run shows the venue's real texts, as T8 did for Bybit and Binance.
+# The states take any reason: OKX's order push carries no reject reason field (a refusal is an sCode on the place request).
+_row(OKX, "live", "*", Kind.ACK, "ack", "spec", False)
+_row(OKX, "partially_filled", "*", Kind.FILL, "partial_fill", "spec", False)
+_row(OKX, "filled", "*", Kind.FILL, "fill", "spec", True)
+_row(OKX, "canceled", "*", Kind.CANCEL_CONFIRM, "cancel_confirmed", "spec", True, "an IOC that ended unfilled at the submit is the engine row ioc_expired_unfilled (testnet.map_order_state), not this row")
+_row(OKX, "mmp_canceled", "*", Kind.CANCEL_CONFIRM, "mmp_cancel", "spec", True, "market-maker protection cancel: venue cancel, not ours")
+_row(OKX, "REST", "50011", Kind.REJECT, "rate_limit", "spec", True, "too many requests; no order created, retryable; code from the docs, unverified by an order")
+_row(OKX, "REST", "50102", Kind.REJECT, "timestamp_reject", "spec", True, "request timestamp expired (more than 30 s off): the clock check, not retried")
+_row(OKX, "REST", "51000", Kind.REJECT, "parameter_reject", "spec", True, "parameter error (the docs' example: posSide missing in long/short mode): a configuration error, not retried")
+_row(OKX, "REST", "60009", Kind.REJECT, "login_reject", "spec", True, "websocket login failed: the stream is DOWN, never retried in a loop")
+
 # ---- engine-side refusals (no venue code, so not rows of the venue table above: mapping_table() stays observed / spec only) --------------------
 # nothing was executed; the same request may be tried again when the market allows
 _ENGINE_REJECTS: dict[str, tuple[str, str]] = {
@@ -161,7 +175,7 @@ def classify_reject(market: str | None, reason: str) -> RejectClass:
     head = reason.split(":", 1)[0].strip()
     if head in _ENGINE_REJECTS:
         return RejectClass(_ENGINE_REJECTS[head][0], _ENGINE_REJECTS[head][0] in RETRYABLE_LABELS, "engine", True)
-    markets = (market,) if market else (BYBIT, BINANCE)
+    markets = (market,) if market else (BYBIT, BINANCE)                  # K3: OKX is looked up only when the adapter names it (the old default stays two markets: identity)
     for ms, key in _reason_keys(markets, reason):
         for m in ms:
             row = _T.get((m, "REST", key))
@@ -178,9 +192,9 @@ def classify_reject(market: str | None, reason: str) -> RejectClass:
 # The live testnet transports (testnet.py) write a venue reject as text, not as the bare code: "binance -2022: ReduceOnly Order is rejected.", "bybit 110007: ...", the same inside an amend's
 # text ("amend rejected, order unchanged: bybit 110001: ..."), and a Bybit order's rejectReason as "bybit rejectReason=EC_..." / "..., rejectReason=EC_...". Until 23 Nov 2026 the classifier looked
 # up only the whole text, so EVERY live venue reject was UNCLASSIFIED (found by the A3 T8 testnet drill: -4024 and -2022 both unclassified, -2022 although it has a row).
-_VENUE_CODE = re.compile(r"\b(bybit|binance)\s+(-?\d+)\s*:", re.IGNORECASE)
+_VENUE_CODE = re.compile(r"\b(bybit|binance|okx)\s+(-?\d+)\s*:", re.IGNORECASE)      # K3: "okx <sCode>: <sMsg>" (testnet.OkxV5SwapDemoTransport writes it so)
 _EC_TOKEN = re.compile(r"\bEC_[A-Za-z]+\b")
-_VENUE_WORD = {"bybit": BYBIT, "binance": BINANCE}
+_VENUE_WORD = {"bybit": BYBIT, "binance": BINANCE, "okx": OKX}
 
 
 def _reason_keys(markets: tuple, reason: str):

@@ -54,6 +54,13 @@ BINANCE_SPOT_TESTNET_URL = "https://testnet.binance.vision"
 BINANCE_FUTURES_TESTNET_URL = "https://testnet.binancefuture.com"
 BYBIT_TESTNET_URL = "https://api-testnet.bybit.com"
 TESTNET_HOSTS = frozenset({"testnet.binance.vision", "testnet.binancefuture.com", "api-testnet.bybit.com"})
+# K3 (owner 27 Nov, "yes, global"): OKX demo trading. OKX's demo REST runs on the region's PRODUCTION host; only the header `x-simulated-trading: 1` makes a request demo (OKX v5 docs, EEA copy read
+# 27 Nov; the global copy could not be read from this host; the official python-okx SDK sends every request to https://www.okx.com and sets the header from its demo flag, read 27 Nov). So this host
+# NEVER joins TESTNET_HOSTS (which guards every other transport): it is allowed only to OkxV5SwapDemoTransport, which cannot build a request without the demo header (the two-part rule, owner
+# decision 8 as proposed). Global region only (owner 27 Nov): the EEA and US hosts are not listed.
+OKX_DEMO_REST_URL = "https://www.okx.com"
+OKX_DEMO_REST_HOSTS = frozenset({"www.okx.com"})
+OKX_DEMO_HEADER = ("x-simulated-trading", "1")
 
 HttpCall = Callable[[str, str, dict[str, str], bytes | None, float], tuple[int, str]]
 
@@ -95,6 +102,28 @@ def split_secret(secret: memoryview) -> tuple[str, bytes]:
     if not separator or not key or not value:
         raise ValueError("testnet secret must be formatted as api_key:api_secret")
     return key.decode("ascii"), value
+
+
+def split_secret_okx(secret: memoryview) -> tuple[str, bytes, str]:
+    """K3: OKX secret material is ``api_key:api_secret:passphrase`` (ASCII). Split on the FIRST TWO colons only: a passphrase may contain a colon (an OKX key is a UUID and its secret hex, so
+    neither holds one). Bybit and Binance keep split_secret unchanged."""
+    raw = bytes(secret)
+    key, sep1, rest = raw.partition(b":")
+    value, sep2, passphrase = rest.partition(b":")
+    if not sep1 or not sep2 or not key or not value or not passphrase:
+        raise ValueError("OKX demo secret must be formatted as api_key:api_secret:passphrase")
+    return key.decode("ascii"), value, passphrase.decode("ascii")
+
+
+class OkxSecret:
+    """The OKX signing secret and passphrase, handed to the transport's methods in place of the bare secret bytes. Never printed: repr shows nothing."""
+    __slots__ = ("secret", "passphrase")
+
+    def __init__(self, secret: bytes, passphrase: str) -> None:
+        self.secret, self.passphrase = secret, passphrase
+
+    def __repr__(self) -> str:
+        return "OkxSecret(<redacted>)"
 
 
 def decimal_text(value: Any) -> str:
@@ -152,6 +181,7 @@ def map_order_state(
 
 class VenueTestnetTransport:
     venue = ""
+    ALLOWED_HOSTS = TESTNET_HOSTS          # K3: the OKX demo transport alone overrides it (OKX_DEMO_REST_HOSTS)
 
     def __init__(
         self, *, base_url: str, symbols: dict[str, str], http: HttpCall = urllib_http,
@@ -161,7 +191,7 @@ class VenueTestnetTransport:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         parsed = urlparse(base_url)
-        if parsed.scheme != "https" or parsed.hostname not in TESTNET_HOSTS:
+        if parsed.scheme != "https" or parsed.hostname not in self.ALLOWED_HOSTS:
             raise ValueError(f"refusing non-testnet endpoint {base_url!r}")
         self.base_url = base_url.rstrip("/")
         self.symbols = dict(symbols)
@@ -198,10 +228,14 @@ class VenueTestnetTransport:
         """No amend on this transport (spot): refused, never sent as a second order. The OMS records AMEND_REJECTED and keeps the old order."""
         return ({"event_type": "REJECTED", "reason": f"amend not supported by {type(self).__name__}: refused, nothing sent"},)
 
+    def _split(self, secret: memoryview):
+        """The secret material as (key, signing secret). OKX overrides it (three parts: key, secret, passphrase)."""
+        return split_secret(secret)
+
     def __call__(
         self, request: dict[str, Any], secret: memoryview
     ) -> tuple[dict[str, Any], ...]:
-        key, secret_bytes = split_secret(secret)
+        key, secret_bytes = self._split(secret)
         action = str(request["action"])
         try:
             symbol = self.symbols[str(request["instrument_id"])] if action != "ACCOUNT_SNAPSHOT" else ""
@@ -1114,12 +1148,355 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
             event["leverage"] = leverage
         return (event,)
 
+def okx_client_order_id(order_id: str) -> str:
+    """K3: the OKX `clOrdId` of a core order id. OKX allows at most 32 alphanumeric characters; the core ids are UUIDs (36 with hyphens), so the clOrdId is the UUID's 32 hex digits, a 1:1 map
+    (okx_order_id_of is its inverse). A core id that is not a UUID is refused before anything is sent."""
+    import uuid
+    try:
+        return uuid.UUID(str(order_id)).hex
+    except ValueError as exc:
+        raise ValueError(f"OKX clOrdId needs a UUID order id (32 hex digits); refusing {order_id!r}") from exc
+
+
+def okx_order_id_of(client_order_id: str) -> str:
+    """The core order id of an OKX `clOrdId` (32 hex digits -> the canonical UUID text); anything else is returned unchanged, so it matches no OMS order (counted, never ingested)."""
+    import uuid
+    text = str(client_order_id or "")
+    if len(text) == 32:
+        try:
+            return str(uuid.UUID(hex=text))
+        except ValueError:
+            return text
+    return text
+
+
+class OkxV5SwapDemoTransport(VenueTestnetTransport):
+    """K3 (owner 27 Nov, "yes, global"): OKX v5 SWAP on the DEMO environment, HEDGE-ONLY (owner decision 3 as proposed): IOC (or FOK) limit and market orders, reduce-only, cancel, query, the account
+    snapshot, the account's fee rate, the account rules and the account check. No post-only, no resting order, no amend (the base class refuses a REPLACE, nothing is sent).
+
+    Every request goes to OKX_DEMO_REST_HOSTS with the header `x-simulated-trading: 1` (_send refuses a request without it, before any connection). Signing (OKX v5 docs): OK-ACCESS-SIGN =
+    Base64(HMAC-SHA256(secret, timestamp + METHOD + requestPath[?query] + body)), timestamp ISO-8601 UTC with milliseconds; OK-ACCESS-KEY, OK-ACCESS-PASSPHRASE.
+    Sizes: OKX `sz` is a number of CONTRACTS. The core trades base units: `adapters.okx_base_to_contracts` converts, and a size that is not a whole number of the instrument's lot, or under its
+    minimum, or a price off its tick, is refused here before sending (`instrument_check:`). Every quantity reported back is base units (`adapters.okx_contracts_to_base`).
+    Net position mode (posSide omitted), tdMode cross (owner decision 2 as proposed) or isolated; the account is only READ (verify_account), never set.
+    A refusal is reported as `okx <sCode>: <sMsg>` (venue_semantics_perp classifies it; only 50011, 50102, 51000 and 60009 have rows). No answer (a transport error, HTTP 5xx, code 50004 "endpoint
+    request timeout": the old okx_demo.py's ambiguity rule) raises, so the OMS queries the order and never resends it.
+    Fees: neither the order row's `fee` nor a fill's fee is passed on (their sign and scope are UNVERIFIED on demo): the account's rate applies, as for the Binance stream.
+    UNVERIFIED (no demo request has been sent): every response shape here is from OKX's v5 docs (EEA copy) and the old okx_demo.py; `51603` as "order does not exist" on a query is from the docs'
+    error list as remembered, unverified; the demo listing SOL-USDT-SWAP and its ctVal/lotSz/minSz/tickSz (the instrument rules come from the session config, never fetched here)."""
+
+    venue = "OKX"
+    ALLOWED_HOSTS = OKX_DEMO_REST_HOSTS
+    STATUS = {"live": "NEW", "partially_filled": "PARTIAL", "filled": "FILLED", "canceled": "CANCELLED", "mmp_canceled": "CANCELLED"}
+    AMBIGUOUS_CODES = frozenset({"50004"})                      # endpoint request timeout: the order may exist (old okx_demo.py rule)
+    NOT_FOUND_CODES = frozenset({"51603"})                      # order does not exist (UNVERIFIED code)
+    SNAPSHOT_RETENTION_MS = 3 * 86_400_000                      # /api/v5/trade/fills keeps 3 days (orders-history 7): a longer restart gap is refused, never guessed
+    SNAPSHOT_WINDOW_MS = 3 * 86_400_000
+    PAGE = 100
+    TD_MODES = ("cross", "isolated")
+
+    def __init__(self, *, instruments: dict[str, dict[str, Any]], base_url: str = OKX_DEMO_REST_URL, td_mode: str = "cross", **kwargs: Any) -> None:
+        super().__init__(base_url=base_url, **kwargs)
+        if td_mode not in self.TD_MODES:
+            raise ValueError(f"OKX tdMode must be cross or isolated, got {td_mode!r}")
+        self.td_mode = td_mode
+        self.instruments: dict[str, dict[str, Decimal]] = {}
+        for instrument_id in self.symbols:
+            row = (instruments or {}).get(instrument_id)
+            if row is None:
+                raise ValueError(f"OKX needs the instrument rules (ct_val, lot_size, min_size, tick_size) of {instrument_id}: from the venue's instruments, never guessed")
+            rules = {k: Decimal(str(row[k])) for k in ("ct_val", "lot_size", "min_size", "tick_size")}
+            if any(v <= 0 for v in rules.values()):
+                raise ValueError(f"OKX instrument rules of {instrument_id} must all be positive")
+            self.instruments[instrument_id] = rules
+        self._client_of: dict[str, str] = {}
+
+    # ---- signing and sending ---------------------------------------------------------------------------------------------------------------
+    def _split(self, secret: memoryview):
+        key, value, passphrase = split_secret_okx(secret)
+        return key, OkxSecret(value, passphrase)
+
+    def _timestamp(self) -> str:
+        from datetime import datetime, timezone
+        ms = int(self.clock_ms())
+        return datetime.fromtimestamp(ms // 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + f".{ms % 1000:03d}Z"
+
+    @staticmethod
+    def sign(secret: bytes, timestamp: str, method: str, request_path: str, body: str) -> str:
+        import base64
+        return base64.b64encode(hmac.new(secret, f"{timestamp}{method.upper()}{request_path}{body}".encode(), hashlib.sha256).digest()).decode("ascii")
+
+    def _send(self, method: str, url: str, headers: dict[str, str], data: bytes | None) -> tuple[int, str]:
+        """The only way out: refuses a request without the demo header, or to any host but the demo REST host, before any connection."""
+        if headers.get(OKX_DEMO_HEADER[0]) != OKX_DEMO_HEADER[1]:
+            raise ValueError("refusing an OKX request without the demo header x-simulated-trading: 1")
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname not in self.ALLOWED_HOSTS:
+            raise ValueError(f"refusing OKX endpoint {parsed.scheme}://{parsed.hostname}: only the demo REST host")
+        status, text = self.http(method, url, headers, data, self.timeout_seconds)
+        self.requests_sent += 1
+        return status, text
+
+    def _request(self, method: str, path: str, key: str, secret: OkxSecret, *, params: dict[str, Any] | None = None, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+        query = urlencode({k: v for k, v in (params or {}).items() if v is not None})
+        request_path = f"{path}?{query}" if query else path
+        body_text = json.dumps(body, separators=(",", ":")) if body is not None else ""
+        timestamp = self._timestamp()
+        headers = {"OK-ACCESS-KEY": key, "OK-ACCESS-SIGN": self.sign(secret.secret, timestamp, method, request_path, body_text), "OK-ACCESS-TIMESTAMP": timestamp,
+                   "OK-ACCESS-PASSPHRASE": secret.passphrase, "Content-Type": "application/json", OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1]}
+        status, text = self._send(method, f"{self.base_url}{request_path}", headers, body_text.encode() if body is not None else None)
+        if status >= 500 or status == 0:
+            raise ConnectionError(f"okx demo HTTP {status}")
+        try:
+            payload = json.loads(text) if text else {}
+        except json.JSONDecodeError as exc:
+            raise ConnectionError("okx demo returned non-JSON") from exc
+        if not isinstance(payload, dict):
+            raise ConnectionError("okx demo returned an unexpected shape")
+        if str(payload.get("code")) in self.AMBIGUOUS_CODES:
+            raise ConnectionError(f"okx {payload.get('code')}: no answer (the request may have been applied)")
+        return status, payload
+
+    def _data(self, payload: dict[str, Any], what: str) -> list[dict[str, Any]]:
+        if str(payload.get("code")) != "0":
+            raise ConnectionError(f"okx {what} failed: {payload.get('code')}: {str(payload.get('msg') or '')[:80]}")
+        data = payload.get("data")
+        if not isinstance(data, list):
+            raise ConnectionError(f"okx {what} returned no data list")
+        return data
+
+    # ---- sizes, ids, states ----------------------------------------------------------------------------------------------------------------
+    def _cl(self, order_id: str) -> str:
+        cl = okx_client_order_id(order_id)
+        self._client_of[cl] = str(order_id)
+        return cl
+
+    def _order_id_of(self, cl: str) -> str:
+        return self._client_of.get(str(cl), okx_order_id_of(cl))
+
+    def to_contracts(self, instrument_id: str, quantity: Any) -> tuple[str | None, str]:
+        """(contracts, "") or (None, why): the order size in contracts when it is a whole number of the lot and at least the minimum."""
+        from .adapters import okx_base_to_contracts
+        rules = self.instruments[instrument_id]
+        size = Decimal(okx_base_to_contracts(decimal_text(quantity), rules["ct_val"]))
+        if size <= 0 or size % rules["lot_size"] != 0:
+            return None, f"instrument_check: {decimal_text(quantity)} base is {decimal_text(size)} contracts, not a whole number of the lot {decimal_text(rules['lot_size'])}: refused, nothing sent"
+        if size < rules["min_size"]:
+            return None, f"instrument_check: {decimal_text(size)} contracts is under the minimum {decimal_text(rules['min_size'])}: refused, nothing sent"
+        return decimal_text(size), ""
+
+    def to_base(self, instrument_id: str, contracts: Any) -> Decimal:
+        from .adapters import okx_contracts_to_base
+        return Decimal(okx_contracts_to_base(decimal_text(contracts or "0"), self.instruments[instrument_id]["ct_val"]))
+
+    def _row_state(self, row: dict[str, Any], instrument_id: str):
+        native = str(row.get("state", ""))
+        executed = self.to_base(instrument_id, row.get("accFillSz") or "0")
+        average = Decimal(str(row.get("avgPx") or "0"))
+        common: dict[str, Any] = {"venue_order_id": str(row.get("ordId", "")), "native_status": native}
+        if row.get("uTime"):
+            common["event_ts_ns"] = int(row["uTime"]) * 1_000_000
+        return self.STATUS.get(native, native), executed, average, common
+
+    def _state(self, cl: str, symbol: str, instrument_id: str, key: str, secret: OkxSecret):
+        _status, payload = self._request("GET", "/api/v5/trade/order", key, secret, params={"instId": symbol, "clOrdId": cl})
+        if str(payload.get("code")) in self.NOT_FOUND_CODES:
+            return None
+        rows = self._data(payload, "order query")
+        return self._row_state(rows[0], instrument_id) if rows else None
+
+    # ---- orders ----------------------------------------------------------------------------------------------------------------------------
+    def submit(self, request, symbol, key, secret):
+        instrument_id = str(request["instrument_id"])
+        order_type = str(request.get("order_type", "LIMIT")).upper()
+        tif = str(request.get("time_in_force", "")).upper()
+        if request.get("post_only") or (order_type != "MARKET" and tif not in ("IOC", "FOK")):
+            return ({"event_type": "REJECTED", "reason": f"okx demo is a hedge-only venue (K3): IOC/FOK limit or market only, not {order_type} {tif or ''}{' post-only' if request.get('post_only') else ''}: refused, nothing sent"},)
+        size, why = self.to_contracts(instrument_id, request["quantity"])
+        if size is None:
+            return ({"event_type": "REJECTED", "reason": why},)
+        body: dict[str, Any] = {"instId": symbol, "tdMode": self.td_mode, "side": "buy" if request["side"] == "BUY" else "sell",
+                                "ordType": "market" if order_type == "MARKET" else tif.lower(), "sz": size, "clOrdId": self._cl(request["order_id"])}
+        if order_type != "MARKET":
+            price = Decimal(str(request["price"]))
+            if price <= 0 or price % self.instruments[instrument_id]["tick_size"] != 0:
+                return ({"event_type": "REJECTED", "reason": f"instrument_check: price {decimal_text(price)} is not on the tick {decimal_text(self.instruments[instrument_id]['tick_size'])}: refused, nothing sent"},)
+            body["px"] = decimal_text(price)
+        if request.get("reduce_only"):
+            body["reduceOnly"] = True                   # net mode only (verified at start-up)
+        _status, payload = self._request("POST", "/api/v5/trade/order", key, secret, body=body)
+        rows = payload.get("data") if isinstance(payload.get("data"), list) else []
+        row = rows[0] if rows else {}
+        code, s_code = str(payload.get("code")), str(row.get("sCode", payload.get("code")))
+        if code != "0" or s_code != "0":
+            shown = s_code if s_code not in ("", "0", "None") else code
+            return ({"event_type": "REJECTED", "reason": f"okx {shown}: {str(row.get('sMsg') or payload.get('msg') or '')[:120]}"},)
+        events: list[dict[str, Any]] = [{"event_type": "ACKNOWLEDGED", "venue_order_id": str(row.get("ordId", ""))}]
+        for attempt in range(self.settle_queries):
+            state = self._state(body["clOrdId"], symbol, instrument_id, key, secret)
+            if state is not None and state[0] in {"FILLED", "CANCELLED", "REJECTED"}:
+                kind, executed, average, common = state
+                mapped = map_order_state(kind, executed, average, common, submit=True, ioc=body["ordType"] in ("ioc", "fok"))
+                events.extend(item for item in mapped if item["event_type"] != "ACKNOWLEDGED")
+                return tuple(events)
+            if attempt + 1 < self.settle_queries:
+                self.sleep(self.settle_interval_seconds)
+        return tuple(events)
+
+    def query(self, request, symbol, key, secret):
+        state = self._state(self._cl(request["order_id"]), symbol, str(request["instrument_id"]), key, secret)
+        if state is None:
+            raise ConnectionError("order not visible at venue yet")          # as Bybit: absence right after a submit is not proof the venue never received it
+        kind, executed, average, common = state
+        return map_order_state(kind, executed, average, common, submit=False)
+
+    def cancel(self, request, symbol, key, secret):
+        """Cancel by clOrdId, then READ the order: its state answers, whatever the cancel's code (an order that already ended is reported as it ended; a refused cancel of a live order raises,
+        so the OMS asks again). No cancel code is interpreted (none is verified on OKX)."""
+        target = request.get("target_order_id") or request["order_id"]
+        instrument_id = str(request["instrument_id"])
+        cl = self._cl(target)
+        _status, payload = self._request("POST", "/api/v5/trade/cancel-order", key, secret, body={"instId": symbol, "clOrdId": cl})
+        rows = payload.get("data") if isinstance(payload.get("data"), list) else []
+        accepted = str(payload.get("code")) == "0" and str((rows[0] if rows else {}).get("sCode", "0")) == "0"
+        state = self._state(cl, symbol, instrument_id, key, secret)
+        if state is None:
+            if accepted:
+                return ({"event_type": "CANCELLED"},)
+            raise ConnectionError("okx cancel refused and the order is not visible: query later")
+        kind, executed, average, common = state
+        if not accepted and kind in ("NEW", "PARTIAL"):
+            code = (rows[0] if rows else {}).get("sCode") or payload.get("code")
+            raise ConnectionError(f"okx cancel refused (okx {code}) and the order is still live: cancel again")
+        return map_order_state(kind, executed, average, common, submit=False)
+
+    # ---- account reads (read-only) -----------------------------------------------------------------------------------------------------------
+    def account_fee_rate(self, request, symbol, key, secret) -> dict[str, Any]:
+        """GET /api/v5/account/trade-fee (instType SWAP, instFamily from the instId). OKX gives a rate as a signed fraction, NEGATIVE = a commission charged, positive = a rebate (docs; UNVERIFIED on
+        demo); USDT-margined contracts use makerU/takerU. Returned as the platform's convention, a positive fraction = a cost (0.0002 = 2 bps). A rate of 1 or more, or a missing field, raises."""
+        family = symbol.rsplit("-", 1)[0] if symbol.endswith("-SWAP") else symbol
+        _status, payload = self._request("GET", "/api/v5/account/trade-fee", key, secret, params={"instType": "SWAP", "instFamily": family})
+        rows = self._data(payload, "trade-fee")
+        if len(rows) != 1:
+            raise ConnectionError(f"okx trade-fee returned {len(rows)} rows for {family}")
+        row = rows[0]
+        maker, taker = row.get("makerU") or row.get("maker"), row.get("takerU") or row.get("taker")
+        if maker in (None, "") or taker in (None, ""):
+            raise ConnectionError("okx trade-fee: no maker/taker rate for USDT-margined contracts")
+        maker_cost, taker_cost = -Decimal(str(maker)), -Decimal(str(taker))
+        if abs(maker_cost) >= 1 or abs(taker_cost) >= 1:
+            raise ConnectionError("okx trade-fee returned a rate of 1 or more: not a fraction")
+        return {"event_type": "ACCOUNT_FEE_RATE", "maker_rate": decimal_text(maker_cost), "taker_rate": decimal_text(taker_cost), "sign_basis": "OKX negative = charged, negated (UNVERIFIED on demo)"}
+
+    def _config(self, key, secret) -> dict[str, Any]:
+        _status, payload = self._request("GET", "/api/v5/account/config", key, secret)
+        rows = self._data(payload, "account config")
+        if len(rows) != 1:
+            raise ConnectionError("okx account config returned no single row")
+        return rows[0]
+
+    def _leverage(self, symbol: str, key, secret) -> str:
+        _status, payload = self._request("GET", "/api/v5/account/leverage-info", key, secret, params={"instId": symbol, "mgnMode": self.td_mode})
+        rows = [r for r in self._data(payload, "leverage-info") if str(r.get("instId", symbol)) == symbol]
+        return _known(rows[0].get("lever")) if rows else "UNKNOWN"
+
+    def verify_account(self, request, symbol, key, secret):
+        """READ the account (never set it; the owner sets it once in OKX demo): net position mode, an account level that trades SWAP (not 1 = simple/spot), the profile's margin mode equal to the
+        tdMode this transport sends, and, when the profile names one, the symbol's leverage (GET /api/v5/account/leverage-info)."""
+        config = self._config(key, secret)
+        if str(config.get("posMode")) != "net_mode":
+            raise ValueError(f"okx account position mode is {config.get('posMode') or 'unknown'}; the platform trades net mode only (change it in the account, not from code)")
+        if str(config.get("acctLv")) in ("", "1"):
+            raise ValueError("okx account level is simple (spot only) or unknown: it cannot trade SWAP (change it in the account, not from code)")
+        expected = str(request.get("expected_margin_mode") or self.td_mode).lower()
+        if expected != self.td_mode:
+            raise ValueError(f"okx orders are sent with tdMode {self.td_mode}, the profile expects {expected}")
+        event = {"event_type": "ACCOUNT_VERIFIED", "market": "linear", "position_mode": "ONE_WAY", "margin_mode": self.td_mode.upper(), "reduce_only_accepted": REDUCE_ONLY_NOTE.replace("both venues", "Bybit and Binance") + "; OKX: reduceOnly in net mode per the docs, UNVERIFIED by an order"}
+        expected_leverage = request.get("expected_leverage")
+        if expected_leverage is not None:
+            leverage = self._leverage(symbol, key, secret)
+            if leverage == "UNKNOWN":
+                raise ConnectionError("okx leverage-info returned no leverage for the symbol: it cannot be verified")
+            if int(Decimal(leverage)) != int(expected_leverage):
+                raise ValueError(f"okx leverage for {symbol} is {leverage}, the profile expects {expected_leverage}; change it in the account, not from code")
+            event["leverage"] = int(Decimal(leverage))
+        return (event,)
+
+    def account_rules(self, request, symbol, key, secret) -> dict[str, Any]:
+        """F07 shape, read-only: the position mode, the tdMode and the symbol's leverage. OKX's tier ladder is not read (UNKNOWN, listed), so nothing is defaulted."""
+        config = self._config(key, secret)
+        leverage = self._leverage(symbol, key, secret)
+        rules = {"venue": "OKX", "symbol": symbol, "source": "OKX /api/v5/account/config + /api/v5/account/leverage-info", "fetched_ts_ns": None, "risk_id": "UNKNOWN",
+                 "max_notional": "UNKNOWN", "leverage": leverage, "margin_mode": self.td_mode.upper(), "position_trade_mode": _known(config.get("posMode")),
+                 "auto_add_margin": "UNKNOWN", "maintenance_rate": "UNKNOWN",
+                 "initial_rate": "UNKNOWN" if leverage == "UNKNOWN" or Decimal(leverage) <= 0 else str(Decimal(1) / Decimal(leverage)), "mark_price": "UNKNOWN"}
+        rules["unknown"] = sorted(k for k, v in rules.items() if v == "UNKNOWN")
+        return {"event_type": "ACCOUNT_RULES", "rules": rules}
+
+    def _pages(self, path: str, params: dict[str, Any], id_field: str, key, secret) -> list[dict[str, Any]]:
+        """OKX paging: newest first, `after` = the last row's id gives older rows; a short page ends it. A page that does not end is raised, never truncated."""
+        rows: list[dict[str, Any]] = []
+        after = None
+        for _ in range(self.SNAPSHOT_MAX_PAGES):
+            _status, payload = self._request("GET", path, key, secret, params={**params, "limit": str(self.PAGE), **({"after": after} if after else {})})
+            page = self._data(payload, path)
+            rows += page
+            if len(page) < self.PAGE:
+                return rows
+            after = str(page[-1].get(id_field) or "")
+            if not after:
+                raise ConnectionError(f"okx {path}: a full page without {id_field} cannot be paged")
+        raise ConnectionError(f"okx {path} paging did not end")
+
+    def account_snapshot(self, request, key, secret) -> dict[str, Any]:
+        """The account as OKX holds it (see the Binance transport): pending orders, the order history and the fills since `since_ns`, keyed by the client id (clOrdId -> the core id; an order with no
+        clOrdId is `venue-order:<ordId>`, which the OMS flags), and the net position per instrument in base units. Read-only. OKX keeps fills 3 days on /trade/fills: an older `since` is refused."""
+        now_ms = self.clock_ms()
+        since_ms = int(request["since_ns"]) // 1_000_000
+        self._snapshot_windows(since_ms, now_ms)                          # raises on a future or too-old start
+        orders: dict[str, dict[str, Any]] = {}
+        executions: dict[str, dict[str, Any]] = {}
+        positions: dict[str, str] = {}
+        for instrument_id, symbol in sorted(self.symbols.items()):
+            base = {"instType": "SWAP", "instId": symbol}
+            rows = self._pages("/api/v5/trade/orders-pending", base, "ordId", key, secret)
+            rows += self._pages("/api/v5/trade/orders-history", {**base, "begin": str(since_ms), "end": str(now_ms)}, "ordId", key, secret)
+            for row in rows:
+                if str(row.get("instId", symbol)) != symbol:
+                    raise ConnectionError(f"okx returned an order for {row.get('instId')} on the {symbol} query")
+                kind, executed, average, _common = self._row_state(row, instrument_id)
+                if kind not in ("NEW", "PARTIAL", "FILLED", "CANCELLED", "REJECTED"):
+                    raise ConnectionError(f"unmapped venue order state {kind!r}")
+                client_id = self._order_id_of(row["clOrdId"]) if row.get("clOrdId") else f"venue-order:{row.get('ordId')}"
+                updated = int(row.get("uTime") or row.get("cTime") or now_ms)
+                if client_id in orders and int(orders[client_id]["observed_ts_ns"]) >= updated * 1_000_000:
+                    continue
+                orders[client_id] = {"order_id": client_id, "venue_order_id": str(row.get("ordId", "")), "instrument_id": instrument_id, "state": kind,
+                                     "filled_quantity": decimal_text(executed), "average_price": decimal_text(average),
+                                     "fee": decimal_text(-Decimal(str(row.get("fee") or "0"))), "observed_ts_ns": updated * 1_000_000}
+            for row in self._pages("/api/v5/trade/fills", {**base, "begin": str(since_ms), "end": str(now_ms)}, "billId", key, secret):
+                trade_id = str(row.get("tradeId") or row.get("billId"))
+                executions[trade_id] = {"execution_id": trade_id, "order_id": self._order_id_of(row["clOrdId"]) if row.get("clOrdId") else f"venue-order:{row.get('ordId')}",
+                                        "instrument_id": instrument_id, "quantity": decimal_text(self.to_base(instrument_id, row.get("fillSz"))), "price": decimal_text(row.get("fillPx") or "0"),
+                                        "ts_ns": int(row.get("ts") or 0) * 1_000_000, "fee": decimal_text(-Decimal(str(row.get("fee") or "0")))}
+            _status, payload = self._request("GET", "/api/v5/account/positions", key, secret, params=base)
+            amount = Decimal("0")
+            for row in self._data(payload, "positions"):
+                size = Decimal(str(row.get("pos") or "0"))
+                if size and str(row.get("posSide", "net")) != "net":
+                    raise ValueError("okx position is in long/short mode; the platform trades net mode only")
+                amount += self.to_base(instrument_id, size)
+            positions[instrument_id] = decimal_text(amount)
+        return {"event_type": "ACCOUNT_SNAPSHOT", "orders": list(orders.values()), "executions": sorted(executions.values(), key=lambda e: (e["ts_ns"], e["execution_id"])),
+                "positions": positions, "fetched_ts_ns": now_ms * 1_000_000}
+
 
 TRANSPORTS = {
     ("BINANCE", "spot"): BinanceSpotTestnetTransport,
     ("BINANCE", "linear"): BinanceFuturesTestnetTransport,
     ("BYBIT", "spot"): BybitV5TestnetTransport,
     ("BYBIT", "linear"): BybitV5LinearTestnetTransport,
+    ("OKX", "linear"): OkxV5SwapDemoTransport,                   # K3: demo only, hedge-only; needs the instrument rules (build_testnet_adapters instrument_rules)
 }
 
 
@@ -1133,6 +1510,7 @@ def build_testnet_adapters(
     markets: dict[str, str] | None = None,
     margin_modes: dict[str, str] | None = None,
     verify_accounts: bool = True,
+    instrument_rules: dict[str, dict[str, dict[str, Any]]] | None = None,
 ) -> dict[str, TestnetVenueAdapter]:
     """One credentialed testnet adapter per venue (fails closed on gaps).
 
@@ -1149,6 +1527,10 @@ def build_testnet_adapters(
         kwargs: dict[str, Any] = {"symbols": symbols[venue], "http": http}
         if transport_cls is BybitV5LinearTestnetTransport:
             kwargs["expected_margin_mode"] = (margin_modes or {}).get(venue)
+        if transport_cls is OkxV5SwapDemoTransport:                    # K3: contract value, lot, minimum and tick in OKX units, from the venue's instruments (never guessed: missing raises)
+            kwargs["instruments"] = (instrument_rules or {}).get(venue) or {}
+            if (margin_modes or {}).get(venue):
+                kwargs["td_mode"] = str(margin_modes[venue]).lower()
         transport = transport_cls(**kwargs)
         credentialed = CredentialedTestnetTransport(broker, credential_id, venue, transport)
         if verify_accounts and market == "linear":
@@ -1195,7 +1577,9 @@ def verify_accounts_for_start(readers: dict[str, Any], venues: tuple[str, ...], 
 # Owner 21 Nov (item 6 a): the testnet command's secret source is ENVIRONMENT VARIABLES (the project rule: keys come only from environment variables). The names are the Keychain account names the
 # drill uses, so one key pair serves both. Labelled for what it is: a non-production, testnet-only source (CredentialBroker production=False); the core's production guard against an "environment"
 # backend is not bypassed. A variable is read at the moment of each request and never stored here; the broker wipes the bytes after the request. Values are never printed or logged.
-TESTNET_KEY_ENV = {"BYBIT": ("BYBIT_TESTNET_KEY", "BYBIT_TESTNET_SECRET"), "BINANCE": ("BINANCE_FUT_TESTNET_KEY", "BINANCE_FUT_TESTNET_SECRET")}
+TESTNET_KEY_ENV = {"BYBIT": ("BYBIT_TESTNET_KEY", "BYBIT_TESTNET_SECRET"), "BINANCE": ("BINANCE_FUT_TESTNET_KEY", "BINANCE_FUT_TESTNET_SECRET"),
+                   # K3 (owner 27 Nov): OKX DEMO keys, three parts (the old okx_demo.py's names, so one key set serves both stacks). Read as key:secret:passphrase (split_secret_okx).
+                   "OKX": ("OKX_DEMO_API_KEY", "OKX_DEMO_API_SECRET", "OKX_DEMO_PASSPHRASE")}
 
 
 class EnvironmentTestnetSecretManager:
@@ -1204,7 +1588,7 @@ class EnvironmentTestnetSecretManager:
     backend_name = "process-environment-testnet-only"
     production_ready = False
 
-    def __init__(self, names: dict[str, tuple[str, str]] | None = None, environ: dict[str, str] | None = None) -> None:
+    def __init__(self, names: dict[str, tuple[str, ...]] | None = None, environ: dict[str, str] | None = None) -> None:
         import os
         self.names = dict(names or TESTNET_KEY_ENV)
         self.environ = os.environ if environ is None else environ
@@ -1223,11 +1607,11 @@ class EnvironmentTestnetSecretManager:
         return None                                   # the secret lives in the environment; nothing is stored
 
     def read(self, reference: str, version: int) -> bytearray:
-        key_name, secret_name = self.names[reference]
-        key, secret = self.environ.get(key_name, "").strip(), self.environ.get(secret_name, "").strip()
-        if not key or not secret:
-            raise RuntimeError(f"testnet key for {reference} missing from the environment ({key_name}, {secret_name})")
-        return bytearray(f"{key}:{secret}".encode("ascii"))
+        names = tuple(self.names[reference])                              # two names (key, secret) or, K3, three for OKX (key, secret, passphrase): joined with ':' in that order
+        values = [self.environ.get(name, "").strip() for name in names]
+        if not all(values):
+            raise RuntimeError(f"testnet key for {reference} missing from the environment ({', '.join(names)})")
+        return bytearray(":".join(values).encode("ascii"))
 
     def rotate(self, *args) -> None:
         raise RuntimeError("the environment secret source is read-only: rotate the keys at the venue and in the environment")
@@ -1243,6 +1627,8 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
     from pathlib import Path
     from .credentials import CredentialEnvironment, CredentialPermission
     venues = tuple(cfg.venues)
+    if "OKX" in venues:
+        raise ValueError("OKX is a hedge-only demo venue (K3): it is not a strategy venue of the testnet command; a session that hedges on it is not wired yet (TradingSession refuses hedge_venues)")
     manager = EnvironmentTestnetSecretManager(environ=environ)
     missing = manager.missing(venues)
     if missing:

@@ -57,6 +57,14 @@ class AppConfig:
     margin: Any = None
     # ``risk.transfers``: inter-venue transfer routes and rebalancing (ECO05, transfers.py).
     transfers: dict[str, Any] = field(default_factory=dict)
+    # K3 (owner 27 Nov, owner decision 4 as proposed): ``strategy.hedge_venues``: venues that only HEDGE (OKX demo), kept apart from ``venues`` (the strategy's pair is unchanged). Validated at load;
+    # TradingSession REFUSES a non-empty list at start until the third-venue wiring and owner decision 7 exist (see TradingSession: HEDGE_VENUES_NOT_WIRED). Empty (the default): nothing changes.
+    hedge_venues: tuple[str, ...] = ()
+
+    @property
+    def trading_venues(self) -> tuple[str, ...]:
+        """The strategy's venues, then the hedge-only venues: every venue an order may go to (every per-venue start check must cover these)."""
+        return tuple(self.venues) + tuple(self.hedge_venues)
 
 
 def _optional_decimal(value: Any, default: str | None) -> Decimal | None:
@@ -209,6 +217,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
         strategy_id=raw["strategy"]["strategy_id"],
         instrument_id=raw["strategy"]["instrument_id"],
         venues=tuple(raw["strategy"]["venues"]),  # type: ignore[arg-type]
+        hedge_venues=_hedge_venues(raw),
         quantity=d(raw["strategy"]["quantity"]),
         entry_bps=d(raw["strategy"]["entry_bps"]),
         min_net_edge_bps=d(raw["strategy"]["min_net_edge_bps"]),
@@ -1014,6 +1023,28 @@ def _transfer_section(raw: dict) -> dict[str, Any]:
     if len(keys) != len(set(keys)):
         raise ValueError("duplicate transfer route")
     return section
+
+
+def _hedge_venues(raw: dict) -> tuple[str, ...]:
+    """K3: ``strategy.hedge_venues`` (absent = ()). Each is a distinct venue, not one of ``venues``, with an instrument row for the strategy's instrument and capital in ``risk``. A list that does
+    not hold is refused at load, before any session exists."""
+    listed = raw["strategy"].get("hedge_venues") or []
+    if not isinstance(listed, (list, tuple)) or not all(isinstance(v, str) and v for v in listed):
+        raise ValueError("strategy.hedge_venues must be a list of venue names")
+    venues = set(raw["strategy"]["venues"])
+    if len(set(listed)) != len(listed):
+        raise ValueError(f"strategy.hedge_venues lists a venue twice: {list(listed)}")
+    if venues & set(listed):
+        raise ValueError(f"strategy.hedge_venues repeats a strategy venue: {sorted(venues & set(listed))}")
+    instrument_id = raw["strategy"]["instrument_id"]
+    rows = {(x.get("venue"), x.get("instrument_id")) for x in raw.get("instruments", [])}
+    capital = (raw.get("risk") or {}).get("initial_capital_by_venue") or {}
+    for v in listed:
+        if (v, instrument_id) not in rows:
+            raise ValueError(f"strategy.hedge_venues names {v}, which has no instrument row for {instrument_id}")
+        if v not in capital:
+            raise ValueError(f"strategy.hedge_venues names {v}, which holds no capital (risk.initial_capital_by_venue)")
+    return tuple(listed)
 
 
 def _validate_strategy_venues(raw: dict) -> None:

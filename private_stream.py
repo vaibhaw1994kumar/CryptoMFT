@@ -10,6 +10,7 @@ Pieces
     PrivateStreamRouter           a StreamOrderMsg -> a PRIVATE_STREAM CanonicalOrderUpdate for the OMS order with that client id; the gap rule; the new-risk block; aggregates
     BybitPrivateStream            wss://stream-testnet.bybit.com/v5/private: auth, subscribe order.linear + execution.linear, ping every 20 s, pong within 10 s
     BinancePrivateStream          USD-M user data stream: listenKey (POST, PUT keepalive every 30 min) on the testnet REST host, ws on the testnet stream host, ORDER_TRADE_UPDATE
+    OkxPrivateStream              K3 (27 Nov): OKX v5 DEMO private host: login, subscribe orders (SWAP), text ping every 20 s, pong within 10 s; parse_okx converts contracts to base
 
 Dedupe rule (the OMS reducer holds it; this module only gives each message a stable id)
     * update_id = stable_id("private-stream", venue, order id, native status, reason, cumulative quantity, venue time): an exact repeat is ORDER_UPDATE_DUPLICATE_SUPPRESSED.
@@ -46,11 +47,15 @@ from urllib.parse import urlparse
 from .execution import CanonicalOrderUpdate, ExecutionEventType, OrderUpdateSource
 from .models import OrderState, PlanState, stable_id
 from .order_state_machine import Kind
-from .venue_semantics_perp import BINANCE, BYBIT, UnmappedVenueStatus, map_stream_update
+from .venue_semantics_perp import BINANCE, BYBIT, OKX, UnmappedVenueStatus, map_stream_update
 
 BYBIT_TESTNET_PRIVATE_WS = "wss://stream-testnet.bybit.com/v5/private"          # spec: the venue's documented testnet private host
 BINANCE_FUTURES_TESTNET_WS = "wss://stream.binancefuture.com/ws"                # spec: the USD-M testnet user-data host (fstream.binancefuture.com is also documented); UNVERIFIED
-STREAM_HOSTS = frozenset({"stream-testnet.bybit.com", "stream.binancefuture.com", "fstream.binancefuture.com"})
+# K3 (owner 27 Nov, global region): OKX DEMO private websocket. UNVERIFIED: the global docs could not be read from this host (27 Nov); the EEA copy names wss://wseeapap.okx.com/ws/v5/private for EEA
+# demo, and the global demo host wspap.okx.com (port 8443) is from earlier OKX docs as remembered. Only the hostname is allow-listed; the URL is a constructor argument. The mainnet private hosts
+# (ws.okx.com, wseea.okx.com, wsus.okx.com) are NOT listed, so they are refused before any connection.
+OKX_DEMO_PRIVATE_WS = "wss://wspap.okx.com:8443/ws/v5/private"
+STREAM_HOSTS = frozenset({"stream-testnet.bybit.com", "stream.binancefuture.com", "fstream.binancefuture.com", "wspap.okx.com"})
 
 _LIVE = frozenset({OrderState.CREATED, OrderState.SENT, OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.CANCEL_PENDING, OrderState.AMEND_PENDING})
 _TERMINAL = frozenset({OrderState.FILLED, OrderState.REJECTED, OrderState.CANCELLED, OrderState.TIMED_OUT})
@@ -132,6 +137,39 @@ def parse_binance(msg: dict) -> list[tuple]:
     return [("order", StreamOrderMsg(BINANCE, str(o.get("c") or ""), str(o.get("X") or ""), "", str(o.get("f") or ""), _dec(o.get("z")), _dec(o.get("ap")), ts, str(o.get("i") or ""), liquidity))]
 
 
+def parse_okx(msg: dict, contract_values: dict[str, Decimal]) -> list[tuple]:
+    """K3: one OKX v5 private message -> rows: ("order", StreamOrderMsg) | ("liquidity", ...) is folded into the order row | ("control", event, success, text) | ("ignored", what).
+    The `orders` channel carries the fills (OKX v5 docs, EEA copy): ordId, clOrdId (32 hex digits -> the core id), state, accFillSz (CUMULATIVE, in CONTRACTS: converted to base here, through
+    the adapter's one conversion, so a fill is never booked in contracts), fillSz/fillPx/execType of the last fill, uTime. No sequence field was found: the gap rule is the connection one.
+    `fee` is NOT used (whether it is per fill or cumulative is UNVERIFIED): the account's rate applies. An instrument without a contract value is ignored (counted), never guessed."""
+    from .adapters import okx_contracts_to_base
+    from .testnet import okx_order_id_of
+    if "event" in msg:
+        event = str(msg.get("event"))
+        if event in ("login", "subscribe", "unsubscribe"):
+            ok = str(msg.get("code", "0")) == "0"
+            return [("control", event, ok, "" if ok else f"{msg.get('code')}: {str(msg.get('msg') or '')[:80]}")]
+        if event == "error":
+            return [("control", "error", False, f"{msg.get('code')}: {str(msg.get('msg') or '')[:80]}")]
+        return [("ignored", event or "no_event")]
+    arg = msg.get("arg") or {}
+    if str(arg.get("channel")) != "orders":
+        return [("ignored", str(arg.get("channel") or "no_channel"))]
+    rows: list[tuple] = []
+    for d in msg.get("data") or []:
+        inst = str(d.get("instId") or "")
+        value = contract_values.get(inst)
+        if value is None:
+            rows.append(("ignored", "okx_instrument_without_contract_value"))
+            continue
+        liquidity = ""
+        if _dec(d.get("fillSz")) > 0 and str(d.get("execType") or "") in ("M", "T"):
+            liquidity = "MAKER" if d["execType"] == "M" else "TAKER"
+        rows.append(("order", StreamOrderMsg(OKX, okx_order_id_of(str(d.get("clOrdId") or "")), str(d.get("state") or ""), "", str(d.get("ordType") or ""),
+                                             _dec(okx_contracts_to_base(str(_dec(d.get("accFillSz"))), value)), _dec(d.get("avgPx")), _ms_ns(d.get("uTime")), str(d.get("ordId") or ""), liquidity)))
+    return rows
+
+
 def _event_type(kind: Kind, terminal: bool) -> ExecutionEventType:
     if kind is Kind.ACK:
         return ExecutionEventType.ACKNOWLEDGED
@@ -147,9 +185,10 @@ def _event_type(kind: Kind, terminal: bool) -> ExecutionEventType:
 class PrivateStreamRouter:
     """The OMS side of the private streams: one per session, venues by the OMS's venue names (BYBIT, BINANCE). Not thread-safe by design: the stream tasks run on the session's event loop."""
 
-    def __init__(self, oms, venues: tuple[str, ...]) -> None:
+    def __init__(self, oms, venues: tuple[str, ...], *, okx_contract_values: dict[str, Decimal] | None = None) -> None:
         self.oms = oms
         self.venues = tuple(venues)
+        self.okx_contract_values = {k: Decimal(str(v)) for k, v in (okx_contract_values or {}).items()}     # K3: instId -> ctVal (OKX sizes are contracts); empty = no OKX instrument is read
         self.state = {v: "DOWN" for v in self.venues}             # DOWN | GAP | UP; DOWN until the first accepted login
         self.gap_owed: dict[str, set[str]] = {v: set() for v in self.venues}
         self.counters: dict[str, int] = {}
@@ -172,7 +211,7 @@ class PrivateStreamRouter:
 
     def _market(self, venue: str) -> str | None:
         v = venue.lower()
-        return BYBIT if "bybit" in v else BINANCE if "binance" in v else None
+        return BYBIT if "bybit" in v else BINANCE if "binance" in v else OKX if "okx" in v else None
 
     def _lookup(self, venue: str, client_id: str):
         key = (venue, client_id)
@@ -209,7 +248,8 @@ class PrivateStreamRouter:
     def _apply(self, venue: str, raw: dict, now_ns: int) -> int:
         market = self._market(venue)
         self._count("messages")
-        rows = parse_bybit(raw) if market == BYBIT else parse_binance(raw) if market == BINANCE else [("ignored", "venue")]
+        rows = (parse_bybit(raw) if market == BYBIT else parse_binance(raw) if market == BINANCE else parse_okx(raw, self.okx_contract_values) if market == OKX
+                else [("ignored", "venue")])
         applied = 0
         for row in rows:
             if row[0] == "order":
@@ -472,3 +512,77 @@ class BinancePrivateStream(_StreamClient):
             if msg.get("e") == "listenKeyExpired":
                 raise ConnectionError("listenKey expired")
             sink.on_private_stream_message(self.venue, msg, self.clock_ns())
+
+
+async def _recv_text(ws, timeout: float) -> str:
+    raw = await asyncio.wait_for(ws.recv(), timeout)
+    return raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+
+
+class OkxPrivateStream(_StreamClient):
+    """K3: the OKX v5 DEMO private stream: login, subscribe `orders` (instType SWAP, one instId), text `ping` every 20 s and a text `pong` within 10 s (OKX closes a connection after 30 s without
+    data). Login (OKX v5 docs): {"op": "login", "args": [{apiKey, passphrase, timestamp, sign}]}, timestamp in epoch SECONDS, sign = Base64(HMAC-SHA256(secret, timestamp + "GET" +
+    "/users/self/verify")); a refusal (code 60009 and any other) is DOWN (PermissionError), and the client's backoff, not a tight loop, decides the next try. The channel pushes nothing at subscribe:
+    the router's on_up queries every live OKX order (the gap rule). Keys are read at connect time, never stored or logged."""
+
+    PING_S = 20.0
+    PONG_TIMEOUT_S = 10.0
+    LOGIN_TIMEOUT_S = 10.0
+
+    def __init__(self, venue: str = "OKX", url: str = OKX_DEMO_PRIVATE_WS, *, inst_id: str = "SOL-USDT-SWAP", **kwargs: Any) -> None:
+        super().__init__(venue, url, **kwargs)
+        self.inst_id = inst_id
+
+    def _key_secret_passphrase(self) -> tuple[str, bytes, str]:
+        from .testnet import split_secret_okx
+        raw = self._credentials()
+        return split_secret_okx(raw if isinstance(raw, memoryview) else memoryview(bytes(raw)))
+
+    async def _await_event(self, ws, event: str) -> None:
+        deadline = asyncio.get_running_loop().time() + self.LOGIN_TIMEOUT_S
+        while True:
+            left = deadline - asyncio.get_running_loop().time()
+            if left <= 0:
+                raise TimeoutError(f"no {event} answer")
+            text = await _recv_text(ws, left)
+            if text == "pong":
+                continue
+            msg = json.loads(text)
+            if msg.get("event") == "error":
+                raise PermissionError(f"{event} refused: {msg.get('code')}")
+            if msg.get("event") == event:
+                if str(msg.get("code", "0")) != "0":
+                    raise PermissionError(f"{event} refused: {msg.get('code')}")
+                return
+
+    async def _login(self, ws) -> None:
+        import base64
+        key, secret, passphrase = self._key_secret_passphrase()
+        timestamp = str(self.clock_ns() // 1_000_000_000)
+        sign = base64.b64encode(hmac.new(secret, f"{timestamp}GET/users/self/verify".encode(), hashlib.sha256).digest()).decode("ascii")
+        await ws.send(json.dumps({"op": "login", "args": [{"apiKey": key, "passphrase": passphrase, "timestamp": timestamp, "sign": sign}]}))
+        del key, secret, passphrase, sign
+        await self._await_event(ws, "login")
+        await ws.send(json.dumps({"op": "subscribe", "args": [{"channel": "orders", "instType": "SWAP", "instId": self.inst_id}]}))
+        await self._await_event(ws, "subscribe")
+
+    async def _session(self, ws, stop: asyncio.Event, sink) -> None:
+        loop = asyncio.get_running_loop()
+        next_ping = loop.time() + self.PING_S
+        ping_sent: float | None = None
+        while not stop.is_set():
+            now = loop.time()
+            if ping_sent is not None and now - ping_sent > self.PONG_TIMEOUT_S:
+                raise TimeoutError("pong missing")
+            if now >= next_ping and ping_sent is None:
+                await ws.send("ping")
+                ping_sent, next_ping = now, now + self.PING_S
+            wait = max(0.01, min(next_ping, (ping_sent + self.PONG_TIMEOUT_S) if ping_sent is not None else next_ping) - now)
+            try:
+                text = await _recv_text(ws, wait)
+            except asyncio.TimeoutError:
+                continue
+            if text == "pong":
+                ping_sent = None
+                continue
+            sink.on_private_stream_message(self.venue, json.loads(text), self.clock_ns())

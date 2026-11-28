@@ -53,6 +53,9 @@ ACTION_COSTS: dict[tuple[str, str], dict[str, int]] = {
     ("BYBIT", "/v5/order/create"): {SUBMIT: 1},
     ("BYBIT", "/v5/order/cancel"): {CANCEL_ACTION: 1},
     ("BYBIT", "/v5/order/amend"): {REPLACE: 1},
+    ("OKX", "/api/v5/trade/order"): {SUBMIT: 1},                  # K3: OKX v5, 60 per 2 s per (user, instrument) each (docs); no amend is sent (hedge-only)
+    ("OKX", "/api/v5/trade/cancel-order"): {CANCEL_ACTION: 1},
+    ("OKX", "GET /api/v5/trade/order"): {QUERY: 1},
 }
 QUERY_WEIGHT_FUTURES = {("BINANCE", "PERP"): 1}       # GET /fapi/v1/order (assumed)
 HOSTS = {("BINANCE", "SPOT"): "api.binance.com", ("BINANCE", "PERP"): "fapi.binance.com",
