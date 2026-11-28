@@ -1171,8 +1171,11 @@ def okx_order_id_of(client_order_id: str) -> str:
 
 
 class OkxV5SwapDemoTransport(VenueTestnetTransport):
-    """K3 (owner 27 Nov, "yes, global"): OKX v5 SWAP on the DEMO environment, HEDGE-ONLY (owner decision 3 as proposed): IOC (or FOK) limit and market orders, reduce-only, cancel, query, the account
-    snapshot, the account's fee rate, the account rules and the account check. No post-only, no resting order, no amend (the base class refuses a REPLACE, nothing is sent).
+    """K3 (owner 27 Nov, "yes, global") and K3B phase 1 (owner 28 Nov: "We are adding Okx as the third exchange... maker on Okx and hedge on Bybit or Binance"): OKX v5 SWAP on the DEMO environment
+    (OKX's testnet), a FULL venue: post-only (`ordType post_only`) and GTC limit orders that rest, IOC/FOK limit and market orders, reduce-only, amend in place (REPLACE -> amend-order), cancel,
+    query, the account snapshot, the account's fee rate, the account rules and the account check. (Until 28 Nov it was hedge-only: post-only, resting orders and amends were refused.)
+    A post-only that would take liquidity is CANCELLED by OKX (not refused on the place request): reported as REJECTED with the order's cancelSource quoted, UNCLASSIFIED until a demo order shows the
+    real value (K3B drill). Amend fields (newSz = the new TOTAL size in contracts, newPx) and every amend outcome are from the v5 docs: spec, UNVERIFIED.
 
     Every request goes to OKX_DEMO_REST_HOSTS with the header `x-simulated-trading: 1` (_send refuses a request without it, before any connection). Signing (OKX v5 docs): OK-ACCESS-SIGN =
     Base64(HMAC-SHA256(secret, timestamp + METHOD + requestPath[?query] + body)), timestamp ISO-8601 UTC with milliseconds; OK-ACCESS-KEY, OK-ACCESS-PASSPHRASE.
@@ -1298,29 +1301,56 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
             common["event_ts_ns"] = int(row["uTime"]) * 1_000_000
         return self.STATUS.get(native, native), executed, average, common
 
-    def _state(self, cl: str, symbol: str, instrument_id: str, key: str, secret: OkxSecret):
+    def _order_row(self, cl: str, symbol: str, key: str, secret: OkxSecret) -> dict[str, Any] | None:
         _status, payload = self._request("GET", "/api/v5/trade/order", key, secret, params={"instId": symbol, "clOrdId": cl})
         if str(payload.get("code")) in self.NOT_FOUND_CODES:
             return None
         rows = self._data(payload, "order query")
-        return self._row_state(rows[0], instrument_id) if rows else None
+        return rows[0] if rows else None
+
+    def _state(self, cl: str, symbol: str, instrument_id: str, key: str, secret: OkxSecret):
+        row = self._order_row(cl, symbol, key, secret)
+        return self._row_state(row, instrument_id) if row is not None else None
+
+    def _tick_check(self, instrument_id: str, price: Decimal) -> str:
+        tick = self.instruments[instrument_id]["tick_size"]
+        if price <= 0 or price % tick != 0:
+            return f"instrument_check: price {decimal_text(price)} is not on the tick {decimal_text(tick)}: refused, nothing sent"
+        return ""
+
+    @staticmethod
+    def _end_fields(row: dict[str, Any]) -> str:
+        """The fields that say why OKX ended an order, quoted as seen (UNKNOWN when absent; never interpreted until a demo order shows them)."""
+        return f"okx state={_known(row.get('state'))}, cancelSource={_known(row.get('cancelSource'))}, cancelSourceReason={_known(row.get('cancelSourceReason'))}"
 
     # ---- orders ----------------------------------------------------------------------------------------------------------------------------
     def submit(self, request, symbol, key, secret):
         instrument_id = str(request["instrument_id"])
         order_type = str(request.get("order_type", "LIMIT")).upper()
         tif = str(request.get("time_in_force", "")).upper()
-        if request.get("post_only") or (order_type != "MARKET" and tif not in ("IOC", "FOK")):
-            return ({"event_type": "REJECTED", "reason": f"okx demo is a hedge-only venue (K3): IOC/FOK limit or market only, not {order_type} {tif or ''}{' post-only' if request.get('post_only') else ''}: refused, nothing sent"},)
+        post_only = bool(request.get("post_only"))
+        if order_type == "MARKET":
+            if post_only:
+                return ({"event_type": "REJECTED", "reason": "instrument_check: a market order cannot be post-only: refused, nothing sent"},)
+            ord_type = "market"
+        elif post_only:
+            ord_type = "post_only"                       # K3B: rests until filled or cancelled (OKX has no GTD/GTX on this type); a crossing one is cancelled by the venue
+        elif tif in ("IOC", "FOK"):
+            ord_type = tif.lower()
+        elif tif == "GTC":
+            ord_type = "limit"
+        else:
+            return ({"event_type": "REJECTED", "reason": f"instrument_check: time in force {tif or 'none'} is not one OKX takes (GTC, IOC, FOK, post-only): refused, nothing sent"},)
         size, why = self.to_contracts(instrument_id, request["quantity"])
         if size is None:
             return ({"event_type": "REJECTED", "reason": why},)
         body: dict[str, Any] = {"instId": symbol, "tdMode": self.td_mode, "side": "buy" if request["side"] == "BUY" else "sell",
-                                "ordType": "market" if order_type == "MARKET" else tif.lower(), "sz": size, "clOrdId": self._cl(request["order_id"])}
+                                "ordType": ord_type, "sz": size, "clOrdId": self._cl(request["order_id"])}
         if order_type != "MARKET":
             price = Decimal(str(request["price"]))
-            if price <= 0 or price % self.instruments[instrument_id]["tick_size"] != 0:
-                return ({"event_type": "REJECTED", "reason": f"instrument_check: price {decimal_text(price)} is not on the tick {decimal_text(self.instruments[instrument_id]['tick_size'])}: refused, nothing sent"},)
+            why = self._tick_check(instrument_id, price)
+            if why:
+                return ({"event_type": "REJECTED", "reason": why},)
             body["px"] = decimal_text(price)
         if request.get("reduce_only"):
             body["reduceOnly"] = True                   # net mode only (verified at start-up)
@@ -1332,16 +1362,62 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
             shown = s_code if s_code not in ("", "0", "None") else code
             return ({"event_type": "REJECTED", "reason": f"okx {shown}: {str(row.get('sMsg') or payload.get('msg') or '')[:120]}"},)
         events: list[dict[str, Any]] = [{"event_type": "ACKNOWLEDGED", "venue_order_id": str(row.get("ordId", ""))}]
+        resting = ord_type in ("post_only", "limit")      # K3B: as Bybit, a resting order settles once the venue shows it live (or ended)
         for attempt in range(self.settle_queries):
-            state = self._state(body["clOrdId"], symbol, instrument_id, key, secret)
-            if state is not None and state[0] in {"FILLED", "CANCELLED", "REJECTED"}:
+            order_row = self._order_row(body["clOrdId"], symbol, key, secret)
+            state = self._row_state(order_row, instrument_id) if order_row is not None else None
+            if state is not None and (state[0] in {"FILLED", "CANCELLED", "REJECTED"} or (resting and state[0] in {"NEW", "PARTIAL"})):
                 kind, executed, average, common = state
-                mapped = map_order_state(kind, executed, average, common, submit=True, ioc=body["ordType"] in ("ioc", "fok"))
+                mapped = map_order_state(kind, executed, average, common, submit=True, ioc=ord_type in ("ioc", "fok"))
+                if ord_type == "post_only" and kind == "CANCELLED" and executed <= 0:
+                    # K3B: OKX cancels a post-only that would take liquidity (it is not refused on the place request). Which cancelSource says so is UNVERIFIED: quoted, UNCLASSIFIED (fail closed)
+                    mapped = tuple({**item, "reason": f"post-only order ended by venue at the submit, no fill: {self._end_fields(order_row)}"} if item["event_type"] == "REJECTED" else item
+                                   for item in mapped)
                 events.extend(item for item in mapped if item["event_type"] != "ACKNOWLEDGED")
                 return tuple(events)
             if attempt + 1 < self.settle_queries:
                 self.sleep(self.settle_interval_seconds)
         return tuple(events)
+
+    def amend(self, request, symbol, key, secret):
+        """K3B (owner 28 Nov): OKX amend-order (POST /api/v5/trade/amend-order) moves the SAME order, as Bybit's amend: addressed by the ROOT clOrdId (the venue keeps it across amends), `newSz` the
+        new TOTAL size in contracts (the REPLACE carries the quote's total; the docs: a partially filled order's newSz includes the filled part), `newPx` the new price. Lot, minimum and tick are checked
+        before anything is sent. The amend counts only when the venue shows the order at the new price: REPLACED and the order live for the replacement id, which becomes an alias of the venue order
+        (its filled base at that moment is the alias base, in BASE units). Refused (any non-zero code): REJECTED, order unchanged. Ended after the amend: amend_ended_events with the end fields quoted
+        (no cross evidence is read: which OKX field says "post-only would take liquidity" is UNVERIFIED). Accepted but not shown yet: AMEND_ACCEPTED (the OMS waits and queries).
+        A 50004 / HTTP 5xx raises in _request (ambiguous: the OMS queries, never resends). Every response shape here is from the v5 docs: spec, UNVERIFIED."""
+        instrument_id = str(request["instrument_id"])
+        root, _base, _since = self._root(str(request["target_order_id"]))
+        size, why = self.to_contracts(instrument_id, request["quantity"])
+        if size is None:
+            return ({"event_type": "REJECTED", "reason": f"amend rejected, order unchanged: {why}"},)
+        new_price = Decimal(str(request["price"]))
+        why = self._tick_check(instrument_id, new_price)
+        if why:
+            return ({"event_type": "REJECTED", "reason": f"amend rejected, order unchanged: {why}"},)
+        cl = self._cl(root)
+        _status, payload = self._request("POST", "/api/v5/trade/amend-order", key, secret,
+                                         body={"instId": symbol, "clOrdId": cl, "newSz": size, "newPx": decimal_text(new_price)})
+        rows = payload.get("data") if isinstance(payload.get("data"), list) else []
+        row = rows[0] if rows else {}
+        code, s_code = str(payload.get("code")), str(row.get("sCode", payload.get("code")))
+        if code != "0" or s_code != "0":
+            shown = s_code if s_code not in ("", "0", "None") else code
+            return ({"event_type": "REJECTED", "reason": f"amend rejected, order unchanged: okx {shown}: {str(row.get('sMsg') or payload.get('msg') or '')[:120]}"},)
+        for attempt in range(self.settle_queries):
+            order_row = self._order_row(cl, symbol, key, secret)
+            if order_row is not None:
+                kind, executed, average, _common = self._row_state(order_row, instrument_id)
+                if kind in ("CANCELLED", "REJECTED"):
+                    return amend_ended_events(str(request["target_order_id"]), executed, average, None, self._end_fields(order_row))
+                if Decimal(str(order_row.get("px") or "0")) == new_price:
+                    self._aliases[str(request["order_id"])] = {"root": root, "base": executed, "since_ms": self.clock_ms()}
+                    if kind in ("NEW", "PARTIAL"):
+                        return ({"event_type": "REPLACED"}, {"event_type": "ACKNOWLEDGED", "venue_order_id": str(order_row.get("ordId", "")), "native_status": str(order_row.get("state", ""))})
+                    return ({"event_type": "REPLACED"},)    # it filled right after the amend: the next query reports it
+            if attempt + 1 < self.settle_queries:
+                self.sleep(self.settle_interval_seconds)
+        return ({"event_type": "AMEND_ACCEPTED"},)
 
     def query(self, request, symbol, key, secret):
         state = self._state(self._cl(request["order_id"]), symbol, str(request["instrument_id"]), key, secret)
@@ -1496,7 +1572,7 @@ TRANSPORTS = {
     ("BINANCE", "linear"): BinanceFuturesTestnetTransport,
     ("BYBIT", "spot"): BybitV5TestnetTransport,
     ("BYBIT", "linear"): BybitV5LinearTestnetTransport,
-    ("OKX", "linear"): OkxV5SwapDemoTransport,                   # K3: demo only, hedge-only; needs the instrument rules (build_testnet_adapters instrument_rules)
+    ("OKX", "linear"): OkxV5SwapDemoTransport,                   # K3/K3B: demo (OKX's testnet) only, a full venue; needs the instrument rules (build_testnet_adapters instrument_rules)
 }
 
 
@@ -1628,7 +1704,7 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
     from .credentials import CredentialEnvironment, CredentialPermission
     venues = tuple(cfg.venues)
     if "OKX" in venues:
-        raise ValueError("OKX is a hedge-only demo venue (K3): it is not a strategy venue of the testnet command; a session that hedges on it is not wired yet (TradingSession refuses hedge_venues)")
+        raise ValueError("OKX is not wired as a session venue yet (K3B phase 2: the start checks, books, breaker and flatten cover two venues): the testnet command refuses it")
     manager = EnvironmentTestnetSecretManager(environ=environ)
     missing = manager.missing(venues)
     if missing:

@@ -280,7 +280,10 @@ class PrivateStreamRouter:
         if self.oms._lineage_of.get(order.order_id) or order.replaces_order_id:
             return self._doorbell(plan, order, venue, "amend_lineage", now_ns, msg.status)
         try:
-            mapped = map_stream_update(msg.market, msg.status, msg.reason, tif=msg.tif, cancel_requested=order.state == OrderState.CANCEL_PENDING, cum_filled=float(msg.cum_qty))
+            # K3B (28 Nov): for OKX, an order the OMS already holds as ended (our REST cancel confirmed, or the submit's settle saw the venue end it) is not "a cancel we did not ask for": its late
+            # `canceled` push is the venue confirming what REST said (else every normal OKX withdrawal would alarm). Bybit and Binance keep the old rule (CANCEL_PENDING only).
+            known_end = order.state == OrderState.CANCEL_PENDING or (msg.market == OKX and order.state in _TERMINAL)
+            mapped = map_stream_update(msg.market, msg.status, msg.reason, tif=msg.tif, cancel_requested=known_end, cum_filled=float(msg.cum_qty))
             state = _event_type(mapped.kind, mapped.terminal)
         except UnmappedVenueStatus:
             return self._doorbell(plan, order, venue, "unmapped_status", now_ns, msg.status)

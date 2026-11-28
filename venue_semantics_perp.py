@@ -32,7 +32,7 @@ from .order_state_machine import Kind
 ERROR_CODE = "ORDER_TRANSITION_UNEXPECTED"
 BYBIT = "bybit_linear"
 BINANCE = "binance_futures"
-OKX = "okx_swap"                # K3 (owner 27 Nov, "yes, global"): OKX v5 SWAP on the demo environment, hedge-only (IOC limit, market, reduce-only, cancel, query)
+OKX = "okx_swap"                # K3 (owner 27 Nov, "yes, global") / K3B (28 Nov): OKX v5 SWAP on the demo environment, a full venue (post-only maker, amend, IOC hedge, reduce-only)
 
 
 class UnmappedVenueStatus(ValueError):
@@ -141,6 +141,10 @@ def map_stream_update(market: str, status: str, reason: str = "", *, tif: str = 
     if market == BINANCE and status == "EXPIRED":
         gtx_refusal = tif.upper() == "GTX" and not cancel_requested and cum_filled <= 0.0
         return _T[(BINANCE, "EXPIRED", "gtx_not_ours" if gtx_refusal else "*")]
+    if market == OKX and status == "canceled" and tif.lower() == "post_only" and not cancel_requested and cum_filled <= 0.0:
+        # K3B (28 Nov): a post-only OKX cancelled with no fill and no cancel from us is most likely the venue refusing a crossing order, but which cancelSource says so is UNVERIFIED: not mapped (fail
+        # closed), so the stream router owes a REST query instead of booking it as a normal cancel. A row is added once a demo order shows the real field.
+        raise UnmappedVenueStatus(market, status, "post_only_cancel_not_ours")
     row = _T.get((market, status, reason))
     if row is None and (market, status) in _STATUS_WITH_ANY_REASON:
         row = _T[(market, status, "*")]

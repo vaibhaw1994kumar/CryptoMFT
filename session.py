@@ -166,6 +166,7 @@ def borrow_engine(cfg: AppConfig, ledger: Ledger, on_forced_close=None) -> Borro
 # built, because these per-venue paths still read the strategy's two venues only, so a third venue would trade without them (fail open): its books and the book gate; the latency model; the margin
 # and risk sections; the account check, fee check, tier read and clock probe at paper/testnet start (paper_live); the restart reconciliation; the breaker and flatten (two venues); the session's
 # private-stream router and the paper/testnet adapter factory; and owner decision 7, who closes the OKX position (split pieces build inventory there that no closing plan reduces).
+# K3B (owner 28 Nov): OKX becomes a full venue in `strategy.venues` and the strategy closes positions; this refusal stays until phase 2 makes every per-venue path cover N venues.
 HEDGE_VENUES_NOT_WIRED = ("strategy.hedge_venues refused at start: a hedge-only third venue is not wired into the session yet (books and book gate, latency, margin and risk, the start-up account, fee, "
                           "tier and clock checks, restart reconciliation, breaker and flatten, private streams, the adapter factory) and owner decision 7 (who closes the OKX position) is open")
 
