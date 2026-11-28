@@ -1,0 +1,10 @@
+purpose (run rule 24 Nov): ONE gate set for the K3 batch (owner 27 Nov, typed "yes, global" for the build): OKX v5 SWAP demo trading in the core, hedge-only, OFF unless a config lists OKX.
+- core: testnet.py (OkxV5SwapDemoTransport, OKX_DEMO_REST_HOSTS apart from TESTNET_HOSTS, split_secret_okx, three-name OKX keys, build_testnet_adapters instrument_rules, OKX refused as a strategy venue of the testnet command);
+  private_stream.py (parse_okx, OkxPrivateStream, router OKX market and contract values, demo private host); venue_semantics_perp.py (OKX rows, okx code regex); oms.py (_market_for okx);
+  adapters.py (okx_base_to_contracts); live_feed.py (okx_demo setting, demo public host); capabilities.py + rate_limits.py (OKX PERP row and buckets); config.py + config_schema.py (strategy.hedge_venues, trading_venues);
+  session.py (hedge_venues refused at start, HEDGE_VENUES_NOT_WIRED; _check_split_venues counts hedge venues).
+- tests: tests/test_okx_demo_k3.py (22); tests/test_capabilities.py (the matrix now lists OKX PERP).
+Replay path touched (oms.py _market_for, session.py constructor and split check, config.py loader) -> G3 (v1_9 identity, 14 files) and the v1_18 3-hour switch-off identity (26 files); G1 once; G0. Side by side, ~20 minutes.
+RESULT (27 Nov): G1 94 vs baseline 93: one new failure (test_paper_queue_sim TestnetCommand key-name test assumed every TESTNET_KEY_ENV name), test fixed to the session's venues, class rerun 6 passed (full suite not rerun).
+G0 PASS 31/31. Identity NOT equal to the pinned baselines (G3 4/14 differ, v1_18 3h 4/26 differ) but the D4 frozen source rerun today on the same inputs gives the SAME differences and is byte-equal to the K3 runs (G3 14/14, v1_18 26/26: ab/).
+Cause: the 29 Oct recording's files all have ctime 27 Nov 14:12:25 local and the replay now reads its derivatives.jsonl.gz (636 inputs vs 477): marks from the derivatives stream instead of the mid. Not done by this session.

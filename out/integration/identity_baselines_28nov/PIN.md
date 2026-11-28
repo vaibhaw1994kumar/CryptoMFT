@@ -1,0 +1,31 @@
+# Identity baselines, re-pinned 28 Nov 2026 (owner: "Intended, re-pin")
+
+**Why:** on 27 Nov at 14:12:25 IST every file of the 29 Oct recording changed. Its contents and modification times are as before, but it now has a new change time:
+- recording: `data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42`
+- the files' `derivatives.jsonl.gz` were created 12 Nov.
+- Since then the replay reads those files, so margin marks come from the recorded derivatives stream instead of the mid.
+- The owner confirmed on 28 Nov that the change was intended.
+
+**Results of the change:** every 29 Oct identity run differs from the earlier baselines in 4 files: G3 in 4 of 14, the v1_18 3-hour run in 4 of 26.
+- The first G3 difference is `MARK_FROM_MID` ticks, 809,026 before and 4 now.
+- The first signal moves by 0.001.
+- The earlier baselines are kept as they were, for the record: `out/integration/w1d/identity_1sol_v19` and `out/integration/batch_24nov_four/runs/v118_off_3h` (and `private_stream_23nov/runs/v118_off_3h`).
+
+## The pinned runs (use these from now on)
+| Gate | Folder | Recipe | Inputs read |
+|---|---|---|---|
+| G3 (v1_9 identity, 14 files) | `g3_v19_1sol/` | `python3.12 -I out/integration/day1/run_day.py perp_perp_maker_taker_v1_9 OUT --size 1 --gross 5 --src SRC` | 5,808 files, 2,624,253,582 bytes, inputs sha256 `7acf73f1a82275c5cf5841e98a5d009032b7f7536faf84d11bc267bf8d679015` |
+| v1_18 3-hour switch-off identity (26 files) | `v118_off_3h/` | `python3.12 -I out/integration/day1/run_day.py perp_perp_maker_taker_v1_18 OUT 180 --size 1 --hedge-min-notional 5 --regime-boundaries crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json --s0-audit --src SRC` | 636 files (159 of them `derivatives.jsonl.gz`), 307,689,564 bytes, inputs sha256 `1421c5eebbb5c0892d316ff83de4132685876f387231e410bc071fc52ea131a5` |
+
+- **Produced by** the committed code: the D4 gate's frozen source `out/integration/phase3_gaps_26nov/gates_d4_split/snap/src` (core 7d670b1, outer 7dcc1c4).
+  - No file under `crypto_MFT_arb_platform/src`, `profiles/`, `config/` or `out/integration/day1/` changed from 7dcc1c4 to outer HEAD 6d113ac.
+  - The runs were made on 27 Nov, after 14:12 IST.
+- **Copied from:** `out/integration/phase3_gaps_27nov/gates_k3_okx/ab/d4snap_g3` and `ab/d4snap_v118_off_3h`, unchanged (`cp -Rp`). The file hashes are in `SHA256SUMS` (42 files).
+- **Compare** as before: `new_backtest.session_replay.compare_sessions(PINNED, NEW)`. `session_run_record.json` is skipped. The manifest excludes `run` and `release_identity`, so the run labels are not compared.
+- **Checked against them:** the K3 build (uncommitted) is equal, G3 14/14 and v1_18 26/26 (`phase3_gaps_27nov/gates_k3_okx/runs/compare_*_new_baseline_vs_k3.json`).
+
+## Known label problem (not fixed here)
+`out/integration/day1/run_day.py` still labels every run "funding not included (no derivatives files locally); mark = mid". Since 27 Nov that is wrong for the mark: the run's own manifest label says marks come from the derivatives stream when present.
+- The labels sit under `run` and are not compared, so fixing them would not move these baselines.
+- Whether funding is now included was not checked: the funding report has a predicted mark price, and settlement was not looked at.
+- The fix is the owner's call.

@@ -1,0 +1,9 @@
+{
+ "baseline": 93,
+ "now": 94,
+ "new_failures": [
+  "FAILED tests/test_paper_queue_sim.py::TestnetCommand::test_the_default_source_is_environment_variables_and_missing_keys_refuse_before_any_request"
+ ],
+ "no_longer_failing": [],
+ "UNCHANGED": false
+}

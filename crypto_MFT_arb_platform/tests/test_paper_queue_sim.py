@@ -902,8 +902,8 @@ class TestnetCommand(unittest.TestCase):
         from unittest import mock
         from crypto_stat_arb import cli, testnet
         self.assertIs(cli.TESTNET_ADAPTER_FACTORY, cli.environment_adapter_factory)
-        names = [n for pair in testnet.TESTNET_KEY_ENV.values() for n in pair]
-        env = {k: v for k, v in os.environ.items() if k not in names}
+        names = [n for venue in ("BYBIT", "BINANCE") for n in testnet.TESTNET_KEY_ENV[venue]]       # the session's venues (K3 27 Nov: OKX's three names are asked for only when OKX is a session venue)
+        env = {k: v for k, v in os.environ.items() if k not in [n for names_ in testnet.TESTNET_KEY_ENV.values() for n in names_]}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env, clear=True):      # the missing-key check runs before the broker and any transport exist
             cfg = self.config(Path(tmp))
             with self.assertRaises(SystemExit) as ctx:

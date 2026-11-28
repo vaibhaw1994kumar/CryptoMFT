@@ -111,7 +111,7 @@ class CliTests(unittest.TestCase):
                               capture_output=True, text=True, check=True)
         rows = json.loads(done.stdout)
         self.assertEqual({(r["venue_capabilities"]["venue"], r["venue_capabilities"]["product"]) for r in rows},
-                         {("BINANCE", "SPOT"), ("BINANCE", "PERP"), ("BYBIT", "SPOT"), ("BYBIT", "PERP")})
+                         {("BINANCE", "SPOT"), ("BINANCE", "PERP"), ("BYBIT", "SPOT"), ("BYBIT", "PERP"), ("OKX", "PERP")})     # K3 (27 Nov): OKX demo SWAP, hedge-only
 
 
 if __name__ == "__main__":
