@@ -26,6 +26,8 @@ original A,B,B2,C,D,F07). Two more steps, both on the platform's OMS, post-only 
   R  the cancel race: place and withdraw at once, --race-n times per venue, with the OMS's owed-cancel resend on (oms.cancel_owed_resends 2, set directly for the drill): counts the cancels the venue
      rejected as "not open", the OMS's resends and any CANCEL_OWED_UNRESOLVED; every drill order must end with nothing open at the venue.
 
+K3B (owner 28 Nov): `--steps OKX` runs the OKX DEMO drill (OKX's testnet) on the transport and the private stream, keys from OKX_DEMO_* environment variables (step_okx).
+
 Usage: python3.12 scripts/testnet_amend_drill.py OUT_DIR [--fill-wait-s 60] [--profile NAME] [--keys keychain|env] [--steps A,B,B2,C,D,F07,T1,R] [--race-n 5] [--venues BYBIT,BINANCE]
 """
 from __future__ import annotations
@@ -1195,8 +1197,285 @@ def step_d1d2(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dic
         return row
 
 
+# ---- K3B phase 1 (owner 28 Nov): the OKX DEMO drill (OKX's testnet), transport level ----------------------------------------------------------------------------------------------------
+# OKX is not a session venue yet (K3B phase 2), so this step drives OkxV5SwapDemoTransport directly (and the OKX private stream beside it), not a TradingSession. Demo only: every request goes
+# to the demo REST host with x-simulated-trading: 1 (the transport refuses anything else); keys from OKX_DEMO_API_KEY / _SECRET / _PASSPHRASE in the environment, read per request, wiped.
+# Steps: S1 account check and fee rate; S2 one IOC buy at the minimum size and its reduce-only IOC close; S3 a post-only rest far below the bid, an amend one tick up, a cancel; S4 a post-only
+# at the ask (the venue should cancel it: its cancelSource is recorded); S5 a post-only amended to a crossing price. At most OKX_PLACE_BUDGET places. The report: aggregates only (no order ids,
+# no raw responses): event types, reasons, venue states, cancelSource values, filled base.
+OKX_INST, OKX_CORE = "SOL-USDT-SWAP", "SOL-USDT-PERP"
+OKX_PLACE_BUDGET = 8
+
+
+class _OkxDrillSink:
+    """The private stream's messages, parsed (parse_okx), kept per core order id in memory; the report keeps only the states per step."""
+
+    def __init__(self, contract_values):
+        self.ct, self.rows, self.ups, self.downs = contract_values, [], 0, []
+
+    def on_private_stream_message(self, venue, raw, now_ns):
+        from crypto_stat_arb.private_stream import parse_okx
+        sources = [str(d.get("cancelSource") or "") for d in (raw.get("data") or [])] if isinstance(raw, dict) else []
+        for i, row in enumerate(parse_okx(raw, self.ct)):
+            if row[0] == "order":
+                m = row[1]
+                self.rows.append({"order_id": m.client_id, "state": m.status, "ord_type": m.tif, "cum_base": str(m.cum_qty), "liquidity": m.liquidity,
+                                  "cancel_source": sources[i] if i < len(sources) else ""})
+        return 0
+
+    def private_stream_up(self, venue, now_ns):
+        self.ups += 1
+
+    def private_stream_down(self, venue, now_ns, why):
+        self.downs.append(str(why)[:80])
+
+
+def _okx_events(events) -> list[dict]:
+    keep = ("event_type", "reason", "cumulative_filled_quantity", "native_status")
+    return [{k: e[k] for k in keep if k in e} for e in events]
+
+
+def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream: bool = True, connector=None, stream_wait_s: float = 3.0) -> dict:
+    import asyncio
+    import threading
+    import uuid
+    from crypto_stat_arb.testnet import OKX_DEMO_HEADER, OKX_DEMO_REST_HOSTS, OKX_DEMO_REST_URL, EnvironmentTestnetSecretManager, OkxV5SwapDemoTransport, urllib_http
+    manager = EnvironmentTestnetSecretManager(environ=environ)
+    missing = manager.missing(["OKX"])
+    if missing:
+        raise SystemExit(f"OKX demo keys missing from the environment (names only): {missing}")
+    if urlparse(OKX_DEMO_REST_URL).hostname not in OKX_DEMO_REST_HOSTS:
+        raise SystemExit("refusing: the OKX REST URL is not the demo host")
+    inner = http or urllib_http
+    budget = {"places": 0, "refused": 0}
+
+    def guarded(method, url, headers, body, timeout):
+        if headers.get(OKX_DEMO_HEADER[0]) != OKX_DEMO_HEADER[1] or urlparse(url).hostname not in OKX_DEMO_REST_HOSTS:
+            raise ValueError("refusing an OKX request that is not a demo request")
+        if method == "POST" and urlparse(url).path == "/api/v5/trade/order":
+            if budget["places"] >= OKX_PLACE_BUDGET:
+                budget["refused"] += 1
+                raise RuntimeError("the drill's place budget is spent: refused, nothing sent")
+            budget["places"] += 1
+        return inner(method, url, headers, body, timeout)
+
+    def public(path):
+        status, text = guarded("GET", OKX_DEMO_REST_URL + path, {OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1]}, None, 10.0)
+        payload = json.loads(text)
+        if status != 200 or str(payload.get("code")) != "0":
+            raise ConnectionError(f"okx public {path.split('?')[0]} failed: {payload.get('code')}")
+        return payload["data"]
+
+    report: dict = {"label": "OKX DEMO drill (OKX's testnet; owner 28 Nov), transport level, not a session drill; counts and states only, no order ids", "instrument": OKX_INST, "steps": {}}
+    (ins,) = public(f"/api/v5/public/instruments?instType=SWAP&instId={OKX_INST}")
+    rules = {"ct_val": ins["ctVal"], "lot_size": ins["lotSz"], "min_size": ins["minSz"], "tick_size": ins["tickSz"]}
+    report["instrument_rules"] = {**rules, "ct_val_ccy": ins.get("ctValCcy"), "state": ins.get("state"), "basis": "observed: demo public instruments"}
+    t = OkxV5SwapDemoTransport(symbols={OKX_CORE: OKX_INST}, instruments={OKX_CORE: rules}, http=guarded, sleep=sleep, settle_queries=5)
+    tick, ct = Decimal(rules["tick_size"]), Decimal(rules["ct_val"])
+    qty = Decimal(rules["min_size"]) * ct                                                   # the smallest order, in base units
+
+    def call(request):
+        raw = manager.read("OKX", 1)
+        view = memoryview(raw)
+        try:
+            return t(request, view)
+        finally:
+            view.release()
+            raw[:] = b"\0" * len(raw)
+
+    def signed_get(path, params):
+        raw = manager.read("OKX", 1)
+        view = memoryview(raw)
+        try:
+            key, secret = t._split(view)
+            _status, payload = t._request("GET", path, key, secret, params=params)
+            return t._data(payload, path)
+        finally:
+            view.release()
+            raw[:] = b"\0" * len(raw)
+
+    def position() -> Decimal:
+        rows = signed_get("/api/v5/account/positions", {"instType": "SWAP", "instId": OKX_INST})
+        return sum((Decimal(str(r.get("pos") or "0")) for r in rows), Decimal("0")) * ct     # signed, base units (net mode)
+
+    def touch():
+        (b,) = public(f"/api/v5/market/books?instId={OKX_INST}&sz=5")
+        return Decimal(b["bids"][0][0]), Decimal(b["asks"][0][0])
+
+    def order(side, price, *, tif="GTC", post_only=False, reduce_only=False, order_type="LIMIT", qty_=None):
+        oid = str(uuid.uuid4())
+        req = {"action": "SUBMIT", "instrument_id": OKX_CORE, "order_id": oid, "side": side, "quantity": str(qty_ or qty), "price": None if price is None else str(price),
+               "order_type": order_type, "time_in_force": tif, "post_only": post_only, "reduce_only": reduce_only}
+        return oid, req, call(req)
+
+    sink = _OkxDrillSink({OKX_INST: ct})
+    labels: dict[str, str] = {}
+    loop_box: dict = {}
+    thread = None
+    if stream:
+        from crypto_stat_arb.private_stream import OkxPrivateStream
+        client = OkxPrivateStream("OKX", inst_id=OKX_INST, credentials=lambda: manager.read("OKX", 1), connector=connector)
+
+        def run_stream():
+            async def go():
+                loop_box["loop"], loop_box["stop"] = asyncio.get_running_loop(), asyncio.Event()
+                await client.run(loop_box["stop"], sink)
+            asyncio.run(go())
+
+        thread = threading.Thread(target=run_stream, daemon=True)
+        thread.start()
+        for _ in range(100):
+            if sink.ups or sink.downs:
+                break
+            sleep(0.1)
+    steps = report["steps"]
+    open_ids: list[str] = []
+    try:
+        try:
+            (facts,) = call({"action": "VERIFY_ACCOUNT", "instrument_id": OKX_CORE, "expected_margin_mode": "cross"})
+            fee = call({"action": "ACCOUNT_FEE_RATE", "instrument_id": OKX_CORE})[0]
+            before = position()
+            steps["S1_account"] = {"result": "PASS", "facts": {k: v for k, v in facts.items() if k != "event_type"}, "fee": {k: v for k, v in fee.items() if k != "event_type"},
+                                   "position_before_base": str(before)}
+            if before != 0:                       # the drill closes only what it opened: an account that already holds the instrument is not touched
+                steps["S1_account"]["result"] = "REFUSED"
+                report["stopped"] = f"the demo account already holds {before} base of {OKX_INST}: no order was sent (close it by hand, then rerun)"
+                report["refused_preexisting_position"] = True
+                return report
+        except Exception as exc:
+            steps["S1_account"] = {"result": "FAIL", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+            report["stopped"] = "the account check failed: no order was sent"
+            return report
+        # S2: one IOC buy at the minimum, then its reduce-only IOC close
+        row = steps["S2_ioc"] = {"result": "ERROR"}
+        try:
+            bid, ask = touch()
+            oid, _req, ev = order("BUY", ask + 5 * tick, tif="IOC")
+            labels[oid] = "S2_ioc_open"
+            row["open"] = _okx_events(ev)
+            sleep(stream_wait_s)
+            held = position()
+            row["position_after_open_base"] = str(held)
+            if held > 0:
+                bid, ask = touch()
+                oid2, _req, ev2 = order("SELL", bid - 5 * tick, tif="IOC", reduce_only=True, qty_=held)
+                labels[oid2] = "S2_ioc_close"
+                row["close"] = _okx_events(ev2)
+                sleep(stream_wait_s)
+            row["position_after_close_base"] = str(position())
+            row["result"] = "PASS" if any(e["event_type"] == "FILLED" for e in ev) and Decimal(row["position_after_close_base"]) == 0 else "CHECK"
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        # S3: post-only rest, amend one tick up, cancel
+        row = steps["S3_rest_amend_cancel"] = {"result": "ERROR"}
+        try:
+            bid, ask = touch()
+            oid, req, ev = order("BUY", bid - 20 * tick, post_only=True)
+            labels[oid] = "S3_rest"
+            open_ids.append(oid)
+            row["place"] = _okx_events(ev)
+            row["query_after_place"] = _okx_events(call({**req, "action": "QUERY"}))
+            new_id = str(uuid.uuid4())
+            labels[new_id] = "S3_rest"
+            amend = call({**req, "action": "REPLACE", "order_id": new_id, "target_order_id": oid, "price": str(bid - 19 * tick)})
+            row["amend"] = _okx_events(amend)
+            row["query_after_amend"] = _okx_events(call({**req, "action": "QUERY", "order_id": new_id}))
+            target = new_id if any(e["event_type"] == "REPLACED" for e in amend) else oid
+            row["cancel"] = _okx_events(call({**req, "action": "CANCEL", "order_id": target, "target_order_id": target}))
+            row["query_after_cancel"] = _okx_events(call({**req, "action": "QUERY", "order_id": target}))
+            open_ids.remove(oid)
+            sleep(stream_wait_s)
+            row["result"] = "PASS" if ([e["event_type"] for e in amend][:1] == ["REPLACED"] and row["query_after_cancel"][-1]["event_type"] == "CANCELLED") else "CHECK"
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        # S4: a post-only at the ask (would take liquidity)
+        row = steps["S4_post_only_cross"] = {"result": "ERROR"}
+        try:
+            bid, ask = touch()
+            oid, req, ev = order("BUY", ask, post_only=True)
+            labels[oid] = "S4_post_only_cross"
+            open_ids.append(oid)
+            row["place"] = _okx_events(ev)
+            if len(ev) == 1 and ev[0]["event_type"] == "REJECTED":          # refused on the place request (an sCode): no order exists, nothing to query
+                open_ids.remove(oid)
+                row.update(outcome="refused at the place request (no order created)", result="PASS")
+            else:
+                sleep(stream_wait_s)
+                try:
+                    last = call({**req, "action": "QUERY"})
+                    row["query"] = _okx_events(last)
+                    if last[-1]["event_type"] in ("CANCELLED", "REJECTED", "FILLED"):
+                        open_ids.remove(oid)
+                except ConnectionError as exc:
+                    row["query"] = f"not visible: {str(exc)[:80]}"
+                row["outcome"] = "cancelled by the venue after it was accepted" if ev[-1]["event_type"] == "REJECTED" else "not ended at the submit"
+                row["result"] = "PASS" if ev[-1]["event_type"] == "REJECTED" else "CHECK"
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        # S5: a post-only amended to a crossing price
+        row = steps["S5_amend_cross"] = {"result": "ERROR"}
+        try:
+            bid, ask = touch()
+            oid, req, ev = order("BUY", bid - 20 * tick, post_only=True)
+            labels[oid] = "S5_amend_cross"
+            open_ids.append(oid)
+            row["place"] = _okx_events(ev)
+            new_id = str(uuid.uuid4())
+            labels[new_id] = "S5_amend_cross"
+            amend = call({**req, "action": "REPLACE", "order_id": new_id, "target_order_id": oid, "price": str(ask + tick)})
+            row["amend"] = _okx_events(amend)
+            sleep(stream_wait_s)
+            last = call({**req, "action": "QUERY"})
+            row["query"] = _okx_events(last)
+            if last[-1]["event_type"] in ("CANCELLED", "REJECTED", "FILLED"):
+                open_ids.remove(oid)
+            row["result"] = "RECORDED"
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    finally:
+        cleanup = {"cancelled": 0, "cancel_errors": 0}
+        for oid in list(open_ids):
+            try:
+                call({"action": "CANCEL", "instrument_id": OKX_CORE, "order_id": oid, "target_order_id": oid})
+                cleanup["cancelled"] += 1
+            except Exception:
+                cleanup["cancel_errors"] += 1
+        try:
+            pending = signed_get("/api/v5/trade/orders-pending", {"instType": "SWAP", "instId": OKX_INST})
+            ours = {okx_cl for okx_cl in (str(r.get("clOrdId") or "") for r in pending)} & {uuid.UUID(i).hex for i in labels}
+            cleanup["drill_orders_still_open"] = len(ours)
+            held = position()
+            drill_owns_it = budget["places"] > 0 and not report.get("refused_preexisting_position")   # the account was flat at S1 and the drill placed orders: any position is the drill's
+            if held != 0 and not drill_owns_it:
+                cleanup["position_not_ours_left_untouched"] = True
+            if held != 0 and drill_owns_it:
+                oid, _req, ev = order("SELL" if held > 0 else "BUY", None, tif="IOC", reduce_only=True, order_type="MARKET", qty_=abs(held))
+                cleanup["flatten"] = _okx_events(ev)
+                held = position()
+            cleanup["position_after_base"] = str(held)
+        except Exception as exc:
+            cleanup["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        report["cleanup"] = cleanup
+        if stream and loop_box.get("loop") is not None:
+            sleep(stream_wait_s)
+            loop_box["loop"].call_soon_threadsafe(loop_box["stop"].set)
+            thread.join(timeout=15)
+        by_step: dict[str, list] = {}
+        for r in sink.rows:
+            by_step.setdefault(labels.get(r["order_id"], "not_ours"), []).append({k: v for k, v in r.items() if k != "order_id"})
+        report["stream"] = {"enabled": stream, "logins": sink.ups, "downs": sink.downs, "states_by_step": by_step}
+        report["budget"] = dict(budget)
+    return report
+
+
 def main() -> int:
     out_dir = Path(sys.argv[1])
+    if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "OKX":         # K3B (owner 28 Nov): the OKX demo drill, its own path (OKX is not a session venue yet)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        report = step_okx(out_dir)
+        (out_dir / "okx_demo_drill.json").write_text(json.dumps(report, indent=1, default=str))
+        print(json.dumps({k: v.get("result") for k, v in report["steps"].items()}, indent=1))
+        return 0
     if "--t2-child" in sys.argv:                                  # the T2 child process (killed by itself)
         t2_place(Path(sys.argv[sys.argv.index("--t2-child") + 1]), sys.argv[sys.argv.index("--profile") + 1], sys.argv[sys.argv.index("--keys") + 1])
         return 1

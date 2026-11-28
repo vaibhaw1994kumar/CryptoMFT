@@ -1,0 +1,7 @@
+purpose (run rule 24 Nov): ONE gate set for K3B phase 1 (owner 28 Nov, typed "Yes, start Phase 1"): OKX as a maker venue in the transport (post-only and GTC limit rest, amend in place,
+the stream rule for a post-only cancelled by the venue, capability and rate-limit rows). No session change (the hedge_venues and testnet-command refusals stay). Fakes only: no OKX request.
+- core: testnet.py (OkxV5SwapDemoTransport submit/amend/_order_row/_tick_check/_end_fields, refusal text), venue_semantics_perp.py (OKX post_only canceled not ours -> unmapped),
+  capabilities.py, rate_limits.py (amend-order), session.py (comment only).
+- tests: tests/test_okx_demo_k3.py (hedge-only test replaced by owner direction; OkxAmend 5, OkxMakerThroughTheOms 2, 2 post-only tests).
+Replay path: venue_semantics_perp.map_stream_update and the shared module imports -> G3 (v1_9, 14 files) and v1_18 3-hour switch-off identity (26 files) against out/integration/identity_baselines_28nov; G1 full suite once; G0. ~20 minutes.
+RESULT (28 Nov): G1 4326 passed / 93 failed+error = baseline, UNCHANGED; G3 14/14 and v1_18 3h 26/26 equal to identity_baselines_28nov; G0 PASS 31/31. Drill test added after G1 collection: rerun with the 5 drill-importing files, 263 passed.

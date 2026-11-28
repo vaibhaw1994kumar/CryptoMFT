@@ -168,14 +168,31 @@ class Orders(unittest.TestCase):
                 else:
                     self.assertTrue(events[-1]["reason"].startswith("ioc_expired_unfilled"))          # the engine row: retryable within the hedge budget
 
-    def test_hedge_only_post_only_or_resting_orders_and_amends_are_refused_with_nothing_sent(self):
-        t, fake = transport({})
-        for req in (submit_request(post_only=True, tif="GTC"), submit_request(tif="GTC")):
+    def test_k3b_post_only_and_gtc_limit_orders_rest_and_a_post_only_market_or_unknown_tif_is_refused_unsent(self):
+        """K3B (owner 28 Nov): OKX is a full venue. Until 28 Nov this test pinned the hedge-only refusal of post-only, resting orders and amends; the owner reversed decision 3."""
+        for post_only, tif, ord_type in ((True, "GTC", "post_only"), (False, "GTC", "limit")):
+            with self.subTest(ord_type=ord_type):
+                t, fake = transport({("POST", "/api/v5/trade/order"): [PLACE_OK], ("GET", "/api/v5/trade/order"): [ok(order_row("live"))]})
+                events = t(submit_request(post_only=post_only, tif=tif), SECRET_MV)
+                self.assertEqual([e["event_type"] for e in events], ["ACKNOWLEDGED"])                      # settled at once on the venue's "live" (one ACK, as Bybit): no settle query wasted
+                self.assertEqual(fake.paths("GET"), ["/api/v5/trade/order"])
+                self.assertEqual((fake.calls[0]["body"]["ordType"], fake.calls[0]["body"]["sz"], fake.calls[0]["body"]["px"]), (ord_type, "100", "150.25"))
+        for req, why in ((submit_request(order_type="MARKET", post_only=True), "cannot be post-only"), (submit_request(tif="GTD"), "time in force GTD")):
+            t, fake = transport({})
             (event,) = t(req, SECRET_MV)
-            self.assertIn("hedge-only", event["reason"])
-        (event,) = t({"action": "REPLACE", "instrument_id": INSTR, "order_id": "x", "target_order_id": OID, "quantity": "1", "price": "150"}, SECRET_MV)
-        self.assertIn("amend not supported", event["reason"])
-        self.assertEqual(fake.calls, [])
+            self.assertIn(why, event["reason"])
+            self.assertEqual(fake.calls, [])
+
+    def test_k3b_a_post_only_the_venue_cancels_at_the_submit_quotes_cancel_source_and_stays_unclassified(self):
+        row = {**order_row("canceled"), "cancelSource": "31", "cancelSourceReason": "venue text"}
+        t, _ = transport({("POST", "/api/v5/trade/order"): [PLACE_OK], ("GET", "/api/v5/trade/order"): [ok(row)]})
+        events = t(submit_request(post_only=True, tif="GTC"), SECRET_MV)
+        self.assertEqual([e["event_type"] for e in events], ["ACKNOWLEDGED", "REJECTED"])
+        self.assertIn("cancelSource=31", events[-1]["reason"])
+        self.assertIn("cancelSourceReason=venue text", events[-1]["reason"])
+        self.assertFalse(classify_reject(OKX, events[-1]["reason"]).classified)                             # not called postonly_reject until a demo order shows the value
+        t, _ = transport({("POST", "/api/v5/trade/order"): [PLACE_OK], ("GET", "/api/v5/trade/order"): [ok(order_row("canceled"))]})
+        self.assertIn("cancelSource=UNKNOWN", t(submit_request(post_only=True, tif="GTC"), SECRET_MV)[-1]["reason"])
 
     # 7
     def test_reduce_only_and_market_orders(self):
@@ -298,7 +315,7 @@ class Accounts(unittest.TestCase):
     def test_the_testnet_command_refuses_okx_as_a_strategy_venue(self):
         from types import SimpleNamespace
         from crypto_stat_arb.testnet import environment_testnet_adapters
-        with self.assertRaisesRegex(ValueError, "hedge-only demo venue"):
+        with self.assertRaisesRegex(ValueError, "not wired as a session venue yet"):
             environment_testnet_adapters(SimpleNamespace(venues=("BYBIT", "OKX")), "/nonexistent", environ={})
 
 
@@ -486,6 +503,293 @@ class HedgeVenues(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "strategy.hedge_venues refused at start"):
             TradingSession(SimpleNamespace(hedge_venues=("OKX",), venues=("BYBIT", "BINANCE")))
         self.assertIn("decision 7", HEDGE_VENUES_NOT_WIRED)
+
+
+
+# ---- K3B phase 1 (owner 28 Nov): amend in place, the stream rule for a post-only cancelled by the venue, and a maker order sent by the real OMS ---------------------------------------
+NEW_ID = "7a2d3c0f-1b5e-4f80-9a1c-2d3e4f5a6b7c"
+
+
+def replace_request(qty="1", price="150.30"):
+    return {"action": "REPLACE", "instrument_id": INSTR, "order_id": NEW_ID, "target_order_id": OID, "quantity": qty, "price": price, "order_type": "LIMIT", "time_in_force": "GTC",
+            "post_only": True, "reduce_only": False, "side": "BUY"}
+
+
+AMEND_OK = ok({"ordId": "o-1", "clOrdId": CL, "sCode": "0", "sMsg": "", "reqId": ""})
+
+
+class OkxAmend(unittest.TestCase):
+    def test_an_amend_moves_the_same_order_by_its_root_client_id_and_later_queries_net_out_the_old_fills_in_base(self):
+        t, fake = transport({("POST", "/api/v5/trade/amend-order"): [AMEND_OK],
+                             ("GET", "/api/v5/trade/order"): [ok({**order_row("partially_filled", "30", "150.25"), "px": "150.3"}),
+                                                              ok({**order_row("partially_filled", "70", "150.28"), "px": "150.3"})]})
+        events = t(replace_request(), SECRET_MV)
+        self.assertEqual([e["event_type"] for e in events], ["REPLACED", "ACKNOWLEDGED"])
+        self.assertEqual(fake.calls[0]["body"], {"instId": SYMBOL, "clOrdId": CL, "newSz": "100", "newPx": "150.3"})      # root id, TOTAL size in contracts (1 SOL / 0.01)
+        (event,) = t({"action": "QUERY", "instrument_id": INSTR, "order_id": NEW_ID}, SECRET_MV)
+        self.assertEqual(fake.calls[-1]["query"]["clOrdId"], CL)                                              # the replacement is asked for by the root id
+        self.assertEqual(Decimal(event["cumulative_filled_quantity"]), Decimal("0.4"))                       # 70 - 30 contracts = 0.4 base: the old order's 0.3 never counted twice
+
+    def test_a_refused_an_unseen_an_ended_and_an_ambiguous_amend(self):
+        t, _ = transport({("POST", "/api/v5/trade/amend-order"): [{"code": "1", "msg": "", "data": [{"sCode": "51503", "sMsg": "venue text"}]}]})
+        (event,) = t(replace_request(), SECRET_MV)
+        self.assertTrue(event["reason"].startswith("amend rejected, order unchanged: okx 51503:"))
+        self.assertFalse(classify_reject(OKX, event["reason"]).classified)                                     # no OKX amend code is interpreted (none verified)
+        t, _ = transport({("POST", "/api/v5/trade/amend-order"): [AMEND_OK], ("GET", "/api/v5/trade/order"): [ok({**order_row("live"), "px": "150.25"})]})
+        self.assertEqual([e["event_type"] for e in t(replace_request(), SECRET_MV)], ["AMEND_ACCEPTED"])     # the venue still shows the old price: nothing assumed
+        self.assertEqual(t._aliases, {})
+        t, _ = transport({("POST", "/api/v5/trade/amend-order"): [AMEND_OK], ("GET", "/api/v5/trade/order"): [ok({**order_row("canceled", "20", "150.25"), "cancelSource": "31"})]})
+        rej, cancelled = t(replace_request(), SECRET_MV)
+        self.assertEqual((rej["event_type"], cancelled["event_type"], cancelled["for_order_id"]), ("REJECTED", "CANCELLED", OID))
+        self.assertIn("reason UNKNOWN", rej["reason"])                                                         # never claimed to be a post-only cross without verified evidence
+        self.assertIn("cancelSource=31", rej["reason"])
+        self.assertEqual(Decimal(cancelled["cumulative_filled_quantity"]), Decimal("0.2"))
+        for answer in ({"code": "50004", "msg": "timeout", "data": []}, (502, {}), ConnectionError("reset")):
+            t, _ = transport({("POST", "/api/v5/trade/amend-order"): [answer]})
+            with self.subTest(answer=str(answer)[:30]), self.assertRaises(ConnectionError):
+                t(replace_request(), SECRET_MV)
+
+    def test_an_off_lot_under_minimum_or_off_tick_amend_is_refused_with_nothing_sent(self):
+        for qty, price, why in (("0.015", "150.30", "not a whole number of the lot"), ("1", "150.305", "not on the tick")):
+            t, fake = transport({})
+            (event,) = t(replace_request(qty, price), SECRET_MV)
+            self.assertTrue(event["reason"].startswith("amend rejected, order unchanged: instrument_check:"), event["reason"])
+            self.assertIn(why, event["reason"])
+            self.assertEqual(fake.calls, [])
+
+    def test_the_stream_does_not_book_a_post_only_the_venue_cancelled_as_a_normal_cancel(self):
+        from crypto_stat_arb.venue_semantics_perp import UnmappedVenueStatus, map_stream_update
+        with self.assertRaises(UnmappedVenueStatus):
+            map_stream_update(OKX, "canceled", "", tif="post_only", cancel_requested=False, cum_filled=0.0)
+        self.assertEqual(map_stream_update(OKX, "canceled", "", tif="post_only", cancel_requested=True).label, "cancel_confirmed")   # our own cancel
+        self.assertEqual(map_stream_update(OKX, "canceled", "", tif="ioc").label, "cancel_confirmed")                              # an IOC remainder
+        self.assertEqual(map_stream_update(OKX, "canceled", "", tif="post_only", cum_filled=0.5).label, "cancel_confirmed")         # part filled first
+
+    def test_the_capability_tables_list_okx_as_a_full_venue(self):
+        from crypto_stat_arb.capabilities import ADAPTERS, VENUES
+        from crypto_stat_arb.rate_limits import ACTION_COSTS, REPLACE
+        a = ADAPTERS[("OKX", "PERP")]
+        self.assertEqual((a.post_only, a.replace, a.reduce_only_sent, a.time_in_force), (True, True, True, ("GTC", "IOC", "FOK")))
+        self.assertIn("GTC", VENUES[("OKX", "PERP")].time_in_force)
+        self.assertIn("/api/v5/trade/amend-order", [r.name for r in VENUES[("OKX", "PERP")].rate_limits])
+        self.assertEqual(ACTION_COSTS[("OKX", "/api/v5/trade/amend-order")], {REPLACE: 1})
+
+
+class _FakeOkxVenue:
+    """A stateful fake of OKX v5 demo REST (no network): orders by clOrdId; an amend moves the SAME order; `fill(cl, contracts)`; `cross_amend` makes the venue cancel the order on an amend."""
+
+    def __init__(self, inst):
+        self.inst, self.orders, self.calls, self.cross_amend = inst, {}, [], False
+
+    def __call__(self, method, url, headers, body, timeout):
+        assert headers.get(OKX_DEMO_HEADER[0]) == "1"
+        parsed = urlparse(url)
+        path, data = parsed.path, json.loads(body) if body else {}
+        query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+        self.calls.append((method, path, data or query))
+        if method == "POST" and path == "/api/v5/trade/order":
+            self.orders[data["clOrdId"]] = {"ordId": f"okx-{len(self.orders) + 1}", "clOrdId": data["clOrdId"], "instId": data["instId"], "ordType": data["ordType"], "px": data.get("px", ""),
+                                            "sz": data["sz"], "state": "live", "accFillSz": "0", "avgPx": "", "uTime": "1700000000001"}
+            row = self.orders[data["clOrdId"]]
+            return 200, json.dumps(ok({"ordId": row["ordId"], "clOrdId": row["clOrdId"], "sCode": "0", "sMsg": ""}))
+        if method == "POST" and path == "/api/v5/trade/amend-order":
+            row = self.orders.get(data["clOrdId"])
+            if row is None or row["state"] not in ("live", "partially_filled"):
+                return 200, json.dumps({"code": "1", "msg": "", "data": [{"sCode": "51503", "sMsg": "venue text"}]})
+            if self.cross_amend:
+                row["state"] = "canceled"
+            else:
+                row["px"], row["sz"] = data["newPx"], data["newSz"]
+            return 200, json.dumps(ok({"ordId": row["ordId"], "clOrdId": row["clOrdId"], "sCode": "0", "sMsg": ""}))
+        if method == "POST" and path == "/api/v5/trade/cancel-order":
+            row = self.orders[data["clOrdId"]]
+            row["state"] = "canceled"
+            return 200, json.dumps(ok({"ordId": row["ordId"], "clOrdId": row["clOrdId"], "sCode": "0", "sMsg": ""}))
+        if method == "GET" and path == "/api/v5/trade/order":
+            row = self.orders.get(query["clOrdId"])
+            return 200, json.dumps(ok(dict(row)) if row else {"code": "51603", "msg": "Order does not exist", "data": []})
+        raise AssertionError(f"unscripted {method} {path}")
+
+    def fill(self, cl, contracts, price):
+        row = self.orders[cl]
+        row["accFillSz"] = str(Decimal(row["accFillSz"]) + Decimal(contracts))
+        row["avgPx"] = price
+        row["state"] = "filled" if Decimal(row["accFillSz"]) >= Decimal(row["sz"]) else "partially_filled"
+
+    def places(self):
+        return [c for c in self.calls if c[:2] == ("POST", "/api/v5/trade/order")]
+
+
+class OkxMakerThroughTheOms(unittest.TestCase):
+    """K3_RESULTS gap (OMS-sent order types for OKX untested end to end): the real OMS rests a post-only maker on OKX, the S0 path amends it (REPLACE), a fill is booked once in base, and the
+    shutdown cancel takes it down, all through TestnetVenueAdapter and OkxV5SwapDemoTransport into a fake OKX (ctVal 0.001: 1 contract = 0.001 BTC)."""
+
+    def build(self):
+        from dataclasses import replace as _r
+        from crypto_stat_arb.execution import OrderTimeoutPolicy
+        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from test_restart_resilience import INSTR_FT, ScriptedVenue, _ft_books, _ft_opportunity
+        from test_fill_triggered import split_book
+        self.fake = _FakeOkxVenue(OKX_INST)
+        okx = OkxV5SwapDemoTransport(symbols={INSTR_FT: OKX_INST}, instruments={INSTR_FT: {"ct_val": "0.001", "lot_size": "1", "min_size": "1", "tick_size": "0.1"}},
+                                     http=self.fake, clock_ms=lambda: NOW_MS, sleep=lambda s: None, settle_queries=2)
+        self.adapter = TestnetVenueAdapter("OKX", lambda req: okx(req, SECRET_MV))
+        master = three_venue_master()
+        self.oms = CoreOMS(master, risk(), Ledger(), router=StrategyDirectedRouter(master, adapters={"OKX": self.adapter, "BYBIT": ScriptedVenue("BYBIT", ["fill"] * 4, price="60060")}),
+                           dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=HedgePolicy(retry_limit=1),
+                           order_timeout_policy=OrderTimeoutPolicy(report_timeout_ns=100_000_000, query_interval_ns=50_000_000, max_queries=5))
+        self.oms.amend_enabled = True
+        books = _ft_books()
+        books[("OKX", INSTR_FT)] = split_book("OKX", "59999.90", "60000.00")
+        self.plan = self.oms.execute(_r(_ft_opportunity(), buy_venue="OKX", sell_venue="BYBIT"), books, maker_venue="OKX")
+        self.maker = self.plan.children[0]
+        return self
+
+    def test_post_only_rest_then_amend_then_a_fill_then_the_cancel(self):
+        self.build()
+        self.assertEqual((self.maker.venue, self.maker.state.value), ("OKX", "ACKNOWLEDGED"))
+        ((_m, _p, place),) = self.fake.places()
+        self.assertEqual((place["ordType"], place["sz"], place["side"]), ("post_only", "10", "buy"))             # 0.010 BTC = 10 contracts, post-only
+        cl = place["clOrdId"]
+        new_price = self.maker.limit_price - Decimal("0.1")
+        self.assertEqual(self.oms.request_amend(self.maker.order_id, new_price, 200_000_000), "REQUESTED")
+        self.assertEqual(len([e for e in self.oms.ledger.events if e["event_type"] == "AMEND_CONFIRMED"]), 1)
+        self.assertEqual((self.fake.orders[cl]["px"], len(self.fake.places())), (str(new_price), 1))            # the same venue order moved; never a second order
+        new = next(c for c in self.plan.children if c.replaces_order_id == self.maker.order_id)
+        self.assertEqual((self.maker.state.value, new.state.value), ("CANCELLED", "ACKNOWLEDGED"))
+        self.fake.fill(cl, "4", str(new_price))
+        status = self.adapter.query_order(new.order_id)
+        self.assertEqual((status.state, status.cumulative_filled_quantity), (ExecutionEventType.PARTIAL, Decimal("0.004")))   # base, never 4
+        self.oms.cancel_open_orders("test shutdown", 300_000_000)
+        self.assertEqual(self.fake.orders[cl]["state"], "canceled")
+        cancels = [c for c in self.fake.calls if c[1] == "/api/v5/trade/cancel-order"]
+        self.assertEqual([c[2]["clOrdId"] for c in cancels], [cl])                                                 # by the root id
+
+    def test_the_stream_s_late_canceled_after_our_own_cancel_raises_no_alarm_and_a_venue_cancel_is_queried(self):
+        from test_restart_resilience import INSTR_FT
+        for late in (True, False):
+            with self.subTest(stream_after_rest=late):
+                self.build()
+                router = PrivateStreamRouter(self.oms, ("OKX", "BYBIT"), okx_contract_values={OKX_INST: Decimal("0.001")})
+                router.on_up("OKX", 150_000_000)
+                self.oms._report_deadlines.pop(self.maker.order_id, None)
+                router.step(160_000_000)
+                cl = okx_client_order_id(self.maker.order_id)
+                msg = {"arg": {"channel": "orders", "instType": "SWAP", "instId": OKX_INST},
+                       "data": [{"instId": OKX_INST, "ordId": "okx-1", "clOrdId": cl, "state": "canceled", "ordType": "post_only", "accFillSz": "0", "fillSz": "0", "avgPx": "",
+                                 "uTime": "1700000000500"}]}
+                if late:                                                                                 # our cancel, confirmed on REST first; the stream's push comes after
+                    self.oms.cancel_open_orders("test shutdown", 300_000_000)
+                    self.assertEqual(self.maker.state.value, "CANCELLED")
+                    router.deliver("OKX", msg, 310_000_000)
+                    alarms = [e for e in self.oms.ledger.events if e["event_type"] == "PRIVATE_STREAM_QUERY_OWED" and e.get("alarm")]
+                    self.assertEqual(alarms, [], "a normal withdrawal must not alarm")
+                    self.assertEqual(self.maker.state.value, "CANCELLED")
+                else:                                                                                    # the venue ended a live post-only we never cancelled: not booked as our cancel, a query is owed
+                    self.assertEqual(router.deliver("OKX", msg, 310_000_000), 0)
+                    self.assertEqual(router.counters.get("query_owed_unmapped_status"), 1)
+                    self.assertEqual(self.maker.state.value, "ACKNOWLEDGED")
+
+    def test_an_amend_the_venue_ends_leaves_no_live_order_and_no_second_place(self):
+        self.build()
+        self.fake.cross_amend = True
+        self.oms.request_amend(self.maker.order_id, self.maker.limit_price - Decimal("0.1"), 200_000_000)
+        (rej,) = [e for e in self.oms.ledger.events if e["event_type"] == "AMEND_REJECTED"]
+        self.assertIn("reason UNKNOWN", rej["reason"])
+        self.assertEqual(self.maker.state.value, "CANCELLED")
+        self.assertEqual(len(self.fake.places()), 1)
+
+
+
+class _FakeOkxDemo(_FakeOkxVenue):
+    """The drill's fake: _FakeOkxVenue plus the public instruments and book, the account reads and positions. An IOC fills in full at its price, a post-only at or through the ask is cancelled
+    by the venue (cancelSource 31, a test value), an amend through the ask cancels the order."""
+
+    def __init__(self, pos="0", refuse_cross_place=False):
+        super().__init__("SOL-USDT-SWAP")
+        self.pos, self.refuse_cross_place = Decimal(pos), refuse_cross_place
+
+    def __call__(self, method, url, headers, body, timeout):
+        parsed = urlparse(url)
+        path = parsed.path
+        query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+        reply = lambda payload: (200, json.dumps(payload))
+        if path == "/api/v5/public/instruments":
+            return reply(ok({"instId": "SOL-USDT-SWAP", "ctVal": "1", "ctValCcy": "SOL", "lotSz": "0.01", "minSz": "0.01", "tickSz": "0.01", "state": "live"}))
+        if path == "/api/v5/market/books":
+            return reply(ok({"bids": [["140.00", "5", "0", "1"]], "asks": [["140.02", "5", "0", "1"]], "ts": "1"}))
+        if path == "/api/v5/account/config":
+            return reply(ok({"posMode": "net_mode", "acctLv": "2"}))
+        if path == "/api/v5/account/trade-fee":
+            return reply(ok({"makerU": "-0.0002", "takerU": "-0.0005"}))
+        if path == "/api/v5/account/positions":
+            return reply(ok({"instId": "SOL-USDT-SWAP", "pos": str(self.pos)}))
+        if path == "/api/v5/trade/orders-pending":
+            return reply(ok(*[dict(r) for r in self.orders.values() if r["state"] in ("live", "partially_filled")]))
+        data = json.loads(body) if body else {}
+        if (self.refuse_cross_place and path == "/api/v5/trade/order" and data.get("ordType") == "post_only" and Decimal(data["px"]) >= Decimal("140.02")):
+            self.calls.append((method, path, data))
+            return reply({"code": "1", "msg": "", "data": [{"sCode": "51999", "sMsg": "test refusal"}]})        # a test code: whether OKX refuses here instead is what S4 finds out
+        if path == "/api/v5/trade/amend-order" and Decimal(data.get("newPx", "0")) >= Decimal("140.02"):
+            self.cross_amend = True
+        out = super().__call__(method, url, headers, body, timeout)
+        self.cross_amend = False
+        if method == "POST" and path == "/api/v5/trade/order":
+            row = self.orders[data["clOrdId"]]
+            if data["ordType"] in ("ioc", "market"):
+                self.fill(data["clOrdId"], data["sz"], data.get("px") or "140.01")
+                self.pos += Decimal(data["sz"]) * (1 if data["side"] == "buy" else -1)
+            elif data["ordType"] == "post_only" and Decimal(data["px"]) >= Decimal("140.02"):
+                row["state"], row["cancelSource"] = "canceled", "31"
+        return out
+
+
+class OkxDemoDrillOnAFake(unittest.TestCase):
+    def run_drill(self, fake):
+        import importlib.util, tempfile
+        spec = importlib.util.spec_from_file_location("testnet_amend_drill", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+        drill = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drill)
+        with tempfile.TemporaryDirectory() as tmp:
+            return drill.step_okx(Path(tmp), environ={"OKX_DEMO_API_KEY": KEY, "OKX_DEMO_API_SECRET": SECRET, "OKX_DEMO_PASSPHRASE": PASS}, http=fake, sleep=lambda s: None, stream=False)
+
+    def test_a_crossing_post_only_refused_at_the_place_keeps_the_venue_code(self):
+        report = self.run_drill(_FakeOkxDemo(refuse_cross_place=True))
+        s4 = report["steps"]["S4_post_only_cross"]
+        self.assertEqual((s4["result"], s4["outcome"]), ("PASS", "refused at the place request (no order created)"))
+        self.assertTrue(s4["place"][-1]["reason"].startswith("okx 51999:"))
+        self.assertEqual(Decimal(report["cleanup"]["position_after_base"]), Decimal("0"))
+
+    def test_an_account_that_already_holds_the_instrument_is_not_touched(self):
+        fake = _FakeOkxDemo(pos="0.5")
+        report = self.run_drill(fake)
+        self.assertEqual(report["steps"]["S1_account"]["result"], "REFUSED")
+        self.assertTrue(report["refused_preexisting_position"])
+        self.assertEqual(fake.places(), [])                                                            # nothing placed, nothing closed
+        self.assertEqual(fake.pos, Decimal("0.5"))
+
+    def test_the_drill_runs_end_to_end_ends_flat_with_nothing_open_and_reports_no_order_ids(self):
+        import importlib.util, tempfile
+        spec = importlib.util.spec_from_file_location("testnet_amend_drill", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+        drill = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drill)
+        fake = _FakeOkxDemo()
+        env = {"OKX_DEMO_API_KEY": KEY, "OKX_DEMO_API_SECRET": SECRET, "OKX_DEMO_PASSPHRASE": PASS}
+        with tempfile.TemporaryDirectory() as tmp:
+            report = drill.step_okx(Path(tmp), environ=env, http=fake, sleep=lambda s: None, stream=False)
+        steps = report["steps"]
+        self.assertEqual({k: v["result"] for k, v in steps.items()},
+                         {"S1_account": "PASS", "S2_ioc": "PASS", "S3_rest_amend_cancel": "PASS", "S4_post_only_cross": "PASS", "S5_amend_cross": "RECORDED"})
+        self.assertIn("cancelSource=31", steps["S4_post_only_cross"]["place"][-1]["reason"])
+        self.assertIn("cancelSource", steps["S5_amend_cross"]["amend"][0]["reason"])
+        self.assertEqual((report["cleanup"]["drill_orders_still_open"], Decimal(report["cleanup"]["position_after_base"])), (0, Decimal("0")))
+        self.assertLessEqual(report["budget"]["places"], 8)
+        text = json.dumps(report)
+        for secret_text in (KEY, SECRET, PASS):
+            self.assertNotIn(secret_text, text)
+        for row in fake.orders.values():
+            self.assertNotIn(row["ordId"], text)                                                    # no venue order id in the report
+            self.assertNotIn(row["clOrdId"], text)
 
 
 if __name__ == "__main__":
