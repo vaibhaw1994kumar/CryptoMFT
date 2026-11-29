@@ -1,0 +1,5 @@
+purpose (29 Nov; owner, typed in the coordinator chat: "fix the funding reconciliation now, don't wait"): ONE gate set for the execution reconciliation's funding.
+ems/reconcile.reconcile_session passes the ledger's booked funding (Ledger.funding_received_by_venue, sign flipped to paid) as funding_by_venue; Ledger.recalculate_account_state reads the same
+new method (the loop branch moved, same sum). A run with no booked funding passes {} and keeps funding_not_modelled True (byte-identical output).
+G1 full suite once; v1_18 3-hour switch-off identity against out/integration/identity_baselines_28nov (26 files); G0. ~20 minutes.
+RESULT (29 Nov): G1 4338 passed / 93 failed+error = baseline, UNCHANGED (no new, none fixed); v1_18 3-hour identity EQUAL 26/26 to identity_baselines_28nov; G0 PASS 31/31. snap/ NOT to commit.

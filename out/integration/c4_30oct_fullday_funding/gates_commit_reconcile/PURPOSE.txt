@@ -1,0 +1,4 @@
+purpose (30 Nov; the owner typed "commit the funding option and the funding reconciliation fix too, as their own commits"): the gate set of the tree of that commit, before it.
+Tree: the tree above + the funding reconciliation fix (core ledger.py funding_received_by_venue, ems/reconcile.py funding paid from the ledger; tests FundingInTheExecutionReconciliation). NOT included: the duplicates clean-up, the OKX User-Agent, CLAUDE.md.
+The earlier gates/ and gates_reconcile/ ran on the whole local tree of their time, so they do not certify this tree. The export is in the session scratchpad, NOT here.
+G1 in the export (failure set vs baseline); v1_18 3-hour identity vs identity_baselines_28nov (26 files); G0.

@@ -532,6 +532,81 @@ class FundingRateFilesInTheReplay(unittest.TestCase):
             self.assertEqual(amount, -position[venue] * mark * rate, venue)
 
 
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class FundingInTheExecutionReconciliation(unittest.TestCase):
+    """Owner 29 Nov ("fix the funding reconciliation now"): the end-of-run execution reconciliation subtracts the funding the ledger booked (paid = minus net received, per venue), so booked
+    funding is not reported as a cash mismatch; a run without funding writes what it wrote before; a mismatch that is not funding is still caught; a reversed settlement nets out."""
+
+    H8 = FundingRateFilesInTheReplay.H8                                                    # the helpers only, not the other class's tests
+    _shifted_core_events = FundingRateFilesInTheReplay._shifted_core_events
+    _replay = FundingRateFilesInTheReplay._replay
+    _files = FundingRateFilesInTheReplay._files
+
+    def _run(self, files):
+        replay = self._replay(tuple(files))
+        result = replay.run_recorded(iter(self._shifted_core_events()))
+        return replay, result
+
+    def _fee_bps(self, replay):
+        return {replay.names[v]: (float(sp.fees.maker_bps), float(sp.fees.taker_bps)) for v, sp in replay.venue_specs.items()}
+
+    def test_booked_funding_is_not_a_cash_mismatch(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, _ = self._files(tmp)
+            replay, result = self._run(paths)
+        doc = result["execution_layer"]["exec_reconciliation"]
+        booked = {e.venue: e.postings[0].quantity for e in replay.session.funding.settled_events()}
+        self.assertTrue(booked)
+        self.assertTrue(doc["ok"])
+        self.assertEqual(doc["problems"], {})
+        self.assertFalse(doc["funding_not_modelled"])
+        self.assertEqual({v: Decimal(x) for v, x in doc["funding_paid_by_venue"].items()}, {v: -q for v, q in booked.items()})
+        from crypto_stat_arb.ems.reconcile import reconcile
+        with mock.patch("crypto_stat_arb.ems.reconcile.reconcile", side_effect=lambda **kw: reconcile(**{**kw, "funding_by_venue": {}})):
+            from crypto_stat_arb.ems.reconcile import reconcile_session
+            old_way = reconcile_session(replay.session, fee_bps=self._fee_bps(replay))
+        self.assertIn("cash", old_way["problems"])                                        # the same run with funding left out of the journal side: the mismatch this fixes
+
+    def test_a_run_without_funding_is_unchanged(self):
+        replay, result = self._run(())
+        doc = result["execution_layer"]["exec_reconciliation"]
+        self.assertTrue(doc["ok"])
+        self.assertTrue(doc["funding_not_modelled"])
+        self.assertNotIn("funding_paid_by_venue", doc)
+        self.assertNotIn("funding_source", doc)
+        self.assertEqual(replay.session.ledger.funding_received_by_venue(), {})
+
+    def test_a_wrong_fee_is_still_caught_with_funding_booked(self):
+        import tempfile
+        from crypto_stat_arb.ems.reconcile import reconcile_session
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, _ = self._files(tmp)
+            replay, _ = self._run(paths)
+        wrong = {v: (maker + 5.0, taker) for v, (maker, taker) in self._fee_bps(replay).items()}
+        doc = reconcile_session(replay.session, fee_bps=wrong)
+        self.assertFalse(doc["ok"])
+        self.assertFalse(doc["funding_not_modelled"])
+        self.assertTrue(doc["problems"])
+
+    def test_a_reversed_settlement_nets_out(self):
+        import tempfile
+        from crypto_stat_arb.ems.reconcile import reconcile_session
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, _ = self._files(tmp)
+            replay, _ = self._run(paths)
+        ledger = replay.session.ledger
+        first = next(iter(replay.session.funding.settled_events()))
+        ledger.reverse_funding(first.event_id, replay.last_ns + 1, "test reversal")
+        self.assertEqual(ledger.funding_received_by_venue()[first.venue], Decimal(0))
+        row = ledger.recalculate_account_state()["venues"][first.venue]
+        self.assertEqual(Decimal(str(row["funding"] if isinstance(row, dict) else row.funding)), Decimal(0))        # the account state reads the same sum
+        doc = reconcile_session(replay.session, fee_bps=self._fee_bps(replay))
+        self.assertTrue(doc["ok"])
+        self.assertEqual(doc["problems"], {})
+        self.assertEqual(Decimal(doc["funding_paid_by_venue"][first.venue]), Decimal(0))
+
+
 class MarkoutsOffByDefault(unittest.TestCase):
     def test_a_session_without_horizons_has_no_tracker_and_one_with_horizons_has_one(self):
         from crypto_stat_arb.config import load_config
