@@ -146,9 +146,57 @@ class OwnTakeLedger:
         return self.missing_by_price(side, now).get(float(price), 0.0)
 
 
+def notional_usdt(qty: float, price: float) -> float:
+    """The notional of `qty` base units at `price` (quote per base), in the quote currency (USDT for the SOLUSDT perps)."""
+    return float(qty) * float(price)
+
+
+def total_cost_usdt(notional: float, avg_bps: float) -> float:
+    """Owner 29 Nov (impact audit U-3, F10): an AVERAGE cost per unit in bps times the order's notional is the order's TOTAL cost in the quote currency. A sublinear average is not a sublinear
+    total: with avg = b (Q/D)^delta the total is b Q (Q/D)^delta / 1e4 x price, so doubling Q multiplies the average by 2^delta and the total by 2^(1+delta)."""
+    return float(notional) * float(avg_bps) / 1e4
+
+
+def avg_cost_bps_of_total(total_usdt: float, notional: float) -> float:
+    """The inverse of total_cost_usdt: the average cost per unit in bps of a total cost over a notional."""
+    if notional <= 0:
+        raise ValueError("notional must be positive")
+    return float(total_usdt) / float(notional) * 1e4
+
+
+LEVEL3_REFUSED = ("impact level 3 is refused at startup (owner 29 Nov, impact audit): "
+                  "R-1, the same displayed liquidity can be sold more than once (each taker walk runs on a fresh shifted copy of the book, every copy reports the (1, 0) snapshot marker, so the "
+                  "withheld takes are never reset and point at the wrong levels once the tick shift changes; reproduced: one 50-lot level sold three times); "
+                  "R-2, the strategy, OMS, PostOnly check, markouts and valuation read the UNSHIFTED core books while queues and fills run on the shifted venue feed. "
+                  "Level-3 results are not reliable until R-1 to R-4 are fixed")
+BACKTESTER_LEVEL_REFUSED = ("impact level {level} is refused on the backtester runtime (owner 29 Nov, impact audit R-6): backtester.py reads only impact.own_refill_tau_s, so a level-2 or level-3 "
+                            "block would be silently ignored; levels 2 and 3 exist only on the session runtime")
+
+
+def refuse_unsafe_impact(cfg: "ImpactConfig | None", *, runtime: str) -> None:
+    """The startup check of every run that carries an impact block: level 3 is refused everywhere (R-1, R-2); levels 2 and 3 are refused on the backtester runtime (R-6). None, level 0 and level 1
+    pass, so every run without an impact block is unchanged."""
+    if cfg is None or cfg.level < 2:
+        return
+    if runtime == "backtester":
+        raise ValueError(BACKTESTER_LEVEL_REFUSED.format(level=cfg.level))
+    if cfg.level >= 3:
+        raise ValueError(LEVEL3_REFUSED)
+
+
 class ImpactModel:
-    """The interface: the peak impact in bps of an aggressive order of `qty`. Levels 1 and 2 implement it."""
+    """The interface. Two quantities with separate names (owner 29 Nov, impact audit U-1):
+      avg_exec_cost_bps(qty)  the AVERAGE execution cost per unit against the touch, positive = worse for the order (level 1: the VWAP walk);
+      peak_mid_move_bps(qty)  the PEAK side-signed mid move a run of that size is followed by (level 2: the fitted curve; what the level-3 overlay shifts later prices by).
+    A level returns None for the quantity it does not predict. `cost_bps` is kept as the old name, so nothing that reads it changes: it is avg_exec_cost_bps at level 1 and peak_mid_move_bps at level 2
+    (the two meanings the audit found under one name)."""
     level = 0
+
+    def avg_exec_cost_bps(self, qty: float, **state) -> float | None:
+        return None
+
+    def peak_mid_move_bps(self, qty: float, **state) -> float | None:
+        return None
 
     def cost_bps(self, qty: float, **state) -> float | None:
         raise NotImplementedError
@@ -199,8 +247,13 @@ class DisplayedDepthImpact(ImpactModel):
         displayed = self.effective_depth_within_cap(levels, cap_price, buying, survival=1.0)
         return fill_range_totals(displayed, survival, own_unrefilled(own_takes, now, tau_s), low, high)
 
-    def cost_bps(self, qty: float, *, levels=(), survival: float = 1.0, **_) -> float | None:
+    def avg_exec_cost_bps(self, qty: float, *, levels=(), survival: float = 1.0, **_) -> float | None:
+        """The VWAP walk cost per unit against the touch (vwap_cost_bps)."""
         return self.vwap_cost_bps(levels, qty, survival)
+
+    def cost_bps(self, qty: float, *, levels=(), survival: float = 1.0, **_) -> float | None:
+        """Old name, kept: the average execution cost (avg_exec_cost_bps), NOT a peak."""
+        return self.avg_exec_cost_bps(qty, levels=levels, survival=survival)
 
 
 class CurveImpact(ImpactModel):
@@ -211,6 +264,11 @@ class CurveImpact(ImpactModel):
         self.cfg = cfg
 
     def cost_bps(self, qty: float, *, depth_k: float | None = None, daily_volume: float | None = None, sigma_daily_bps: float | None = None, **_) -> float | None:
+        """Old name, kept: the fitted PEAK mid move (peak_mid_move_bps), NOT an average execution cost."""
+        return self.peak_mid_move_bps(qty, depth_k=depth_k, daily_volume=daily_volume, sigma_daily_bps=sigma_daily_bps)
+
+    def peak_mid_move_bps(self, qty: float, *, depth_k: float | None = None, daily_volume: float | None = None, sigma_daily_bps: float | None = None, **_) -> float | None:
+        """The peak side-signed mid move after a run of `qty` (IMPACT_FIT_RULES.md: "This is the PEAK"), in bps."""
         c = self.cfg
         if qty <= 0:
             raise ValueError("qty must be positive")
@@ -258,6 +316,8 @@ class ImpactOverlay:
         self.cfg = cfg
         self.ticks = dict(ticks)
         self.model = model if model is not None else CurveImpact(cfg)
+        if self.model.level < 2:            # owner 29 Nov (audit U-1): the overlay shifts prices by a PEAK mid move; a level-1 model gives an average execution cost, which is not one
+            raise ValueError("ImpactOverlay needs a model that predicts a peak mid move (level 2); a level-1 model gives an average execution cost")
         self._perm: dict[str, float] = {v: 0.0 for v in ticks}              # the permanent part of every order so far, bps (never decays)
         self._live: dict[str, list[_Order]] = {v: [] for v in ticks}        # orders whose transient is still material
         self._last_ts: dict[str, float] = {v: -math.inf for v in ticks}
@@ -275,7 +335,7 @@ class ImpactOverlay:
         (and counts it) when no peak can be computed: such an order moves nothing."""
         if venue not in self.ticks:
             raise ValueError(f"unknown venue {venue!r}")
-        peak = peak_bps if peak_bps is not None else self.model.cost_bps(qty, **state)
+        peak = peak_bps if peak_bps is not None else self.model.peak_mid_move_bps(qty, **state)
         self.counts["orders"] += 1
         if peak is None or peak <= 0:
             self.counts["orders_without_peak"] += 1

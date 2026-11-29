@@ -529,6 +529,12 @@ class DeterministicVenueAdapter:
         self._fills: dict[str, tuple[Decimal, Decimal]] = {}
         self._consumed: dict[tuple[str, Side, Decimal], list[Decimal]] = {}
         self._book_marker: dict[str, tuple[int, int]] = {}
+        # B-2 (impact audit, owner 29 Nov; a run switch, True = today's rule): a new snapshot or resync releases every withheld take at once. A historical snapshot never reflects a simulated take, so
+        # False keeps the takes through it and applies the same rule as any other update (a vanished level drops its take; a published decrease is read as reflecting it).
+        self.release_withheld_on_snapshot = True
+        # Observation only (impact audit B-2 mechanics, 29 Nov): what the snapshot release did. Kept in memory, never written by the adapter, so no output changes.
+        self.release_stats = {"marker_changes": 0, "releases": 0, "takes_released": 0, "qty_released": Decimal("0"), "walk_takes_on_released": 0, "qty_used_from_released": Decimal("0")}
+        self._released: dict[tuple[str, Side, Decimal], Decimal] = {}
 
     @staticmethod
     def _callback(
@@ -642,9 +648,16 @@ class DeterministicVenueAdapter:
         keys = [key for key in self._consumed if key[0] == book.instrument_id]
         if self._book_marker.get(book.instrument_id) != marker:
             self._book_marker[book.instrument_id] = marker
-            for key in keys:
-                del self._consumed[key]
-            return
+            self.release_stats["marker_changes"] += 1
+            if self.release_withheld_on_snapshot:
+                if keys:
+                    self.release_stats["releases"] += 1
+                for key in keys:
+                    self.release_stats["takes_released"] += 1
+                    self.release_stats["qty_released"] += self._consumed[key][0]
+                    self._released[key] = self._released.get(key, Decimal("0")) + self._consumed[key][0]
+                    del self._consumed[key]
+                return
         for key in keys:
             taken, published = self._consumed[key]
             levels = book.asks if key[1] == Side.BUY else book.bids
@@ -708,6 +721,12 @@ class DeterministicVenueAdapter:
         levels = book.asks if side == Side.BUY else book.bids
         for price, take in takes:
             key = (book.instrument_id, side, price)
+            back = self._released.get(key)
+            if back:                                                  # observation only: this executed take used size a snapshot had released (B-2)
+                used_back = min(take, back)
+                self.release_stats["walk_takes_on_released"] += 1
+                self.release_stats["qty_used_from_released"] += used_back
+                self._released[key] = back - used_back
             used = self._consumed.get(key)
             self._consumed[key] = [
                 (used[0] if used else Decimal("0")) + take,
