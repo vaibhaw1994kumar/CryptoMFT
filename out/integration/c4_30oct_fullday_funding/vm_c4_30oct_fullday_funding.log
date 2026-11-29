@@ -1,0 +1,9 @@
+53506ee3ba6c2bf5a9c3ccfc50290aea9439dd86f1298b96af77bfdfa45e8b82  /home/ec2-user/cmft2/out/integration/c4_30oct_fullday_funding/funding_history/funding_BINANCE_SOLUSDT_20261030.jsonl
+0cb9831c99971cce116da9c6852e665eb529f252bd4ec199c14e3947482d3775  /home/ec2-user/cmft2/out/integration/c4_30oct_fullday_funding/funding_history/funding_BYBIT_SOLUSDT_20261030.jsonl
+start 2026-11-29T09:59:17Z heads: outer 2f62ca0 + core 20746bf (committed; synced 25 Nov for the K1 OKX 1 h check) + c4 funding option patch (29 Nov)
+               total        used        free      shared  buff/cache   available
+Mem:           31726         319       20820           0       10586       30977
+Swap:              0           0           0
+pids off=398435 on=398436
+OFF exit 0 2026-11-29T12:12:01Z
+ON exit 0 2026-11-29T12:12:01Z

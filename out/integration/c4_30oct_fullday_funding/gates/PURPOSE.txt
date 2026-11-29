@@ -1,0 +1,7 @@
+purpose (29 Nov; owner's "Yes, build and rerun", relayed by the coordinator): ONE gate set for the C4 funding option: settled funding-rate files as a session-replay run option
+(batch_backtest session --funding-rates FILE, repeatable -> SessionReplay(funding_rate_files) -> raw_config_from_profile(funding_rates_paths) -> funding.rates_paths -> session.funding_engine,
+FundingRateBook.load_jsonl). With no file given the raw config, the notes and the run record are unchanged.
+G1 full suite once; v1_18 3-hour switch-off identity against out/integration/identity_baselines_28nov (26 files; cheap, run beside G1 to show "no file = unchanged" observed, not argued); G0. ~20 minutes.
+RESULT (29 Nov): G1 4331 passed / 95 failed + 1 error against the 93 baseline. The 3 new failures are tests/test_okx_demo_k3.py::OkxDemoDrillOnAFake (ImportError of OKX_USER_AGENT: the
+OKX User-Agent fix was edited into testnet.py and the drill while G1 ran, after testnet was imported). On the current code the OKX, replay and 5 drill-importing files pass: 373.
+v1_18 3-hour switch-off identity (rerun: the first snapshot lacked profiles/ and config/): EQUAL to identity_baselines_28nov, 26/26 files. G0 PASS 31/31. The snap/ folder is NOT to commit.

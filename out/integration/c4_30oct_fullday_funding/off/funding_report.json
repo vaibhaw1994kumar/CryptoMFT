@@ -1,0 +1,70 @@
+{
+  "FUNDING_MARK_FALLBACK": 0,
+  "configuration": "VALID",
+  "data_coverage": "COMPLETE",
+  "data_gaps": 0,
+  "data_gaps_while_flat": 0,
+  "duplicate_rate_records_ignored": 0,
+  "economic_status": "COMPLETE",
+  "flags": [],
+  "horizon_ns": 1793404801120823062,
+  "mark_basis": "EXCHANGE_MARK",
+  "mark_sources": {
+    "funding record mark price": 6
+  },
+  "predicted": [
+    {
+      "instrument_id": "SOL-USDT-PERP",
+      "mark_price": "96.30000000",
+      "next_funding_ts_ns": 1793433600000000000,
+      "position": "-1.0",
+      "predicted_amount": "-0.00776659500000000",
+      "predicted_rate": "-0.00008065",
+      "settlement_asset": "USDT",
+      "status": "PREDICTED (not booked)",
+      "venue": "BINANCE"
+    },
+    {
+      "instrument_id": "SOL-USDT-PERP",
+      "mark_price": "96.280",
+      "next_funding_ts_ns": 1793404800000000000,
+      "position": "1.0",
+      "predicted_amount": "0.006902313200",
+      "predicted_rate": "-0.00007169",
+      "settlement_asset": "USDT",
+      "status": "PREDICTED (not booked)",
+      "venue": "BYBIT"
+    }
+  ],
+  "rate_sources": {
+    "OBSERVED": 6
+  },
+  "realized_by_venue": {
+    "BINANCE": "0.01963191371019460",
+    "BYBIT": "0.025769204640"
+  },
+  "rebooked_after_late_fills": 0,
+  "records_off_schedule": [],
+  "rejected_by_reason": {},
+  "rejected_records": 0,
+  "rejected_samples": [],
+  "rules": {
+    "mark_fallback": "exchange_mark",
+    "max_mark_age_ns": 60000000000,
+    "max_rate_age_ns": null,
+    "position_boundary": "fills matched strictly before the settlement timestamp count",
+    "predictions_observed": 732169,
+    "records_snapped_to_schedule": 2,
+    "schedule_tolerance_ns": 1000000000,
+    "settle_lag_ns": 5000000000,
+    "stale_detection": "off (max_rate_age_ms not set)"
+  },
+  "settlement_revisions": {
+    "r0": 6
+  },
+  "settlement_times_processed": 6,
+  "settlements_booked": 6,
+  "settlements_on_book_mid": 0,
+  "status": "COMPLETE",
+  "unscheduled_instruments": []
+}

@@ -646,6 +646,8 @@ def build_session_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--depth-quality", action="store_true")
     p.add_argument("--samples", action="store_true")
     p.add_argument("--hedge-min-notional", type=float, default=None)
+    p.add_argument("--funding-rates", dest="funding_rates", action="append", default=[], metavar="JSONL",
+                   help="a settled funding-rate file (funding-history JSONL) for the session's funding engine (repeatable, e.g. one per venue); none = no rates, as before")
     p.add_argument("--s0-audit", action="store_true")
     p.add_argument("--profile-safety", choices=("default", "on", "off"), default="default",
                    help="run with the profile's own safety values: default = session_replay.profile_safety_default (v1_9 and later)")
@@ -693,7 +695,8 @@ def session_main(argv: Iterable[str]) -> int:
         cfg.timing = dataclasses.replace(cfg.timing, processing_ms={k: v for k, v in (("strategy", args.processing_strategy_ms), ("risk", args.processing_risk_ms)) if v})
     safety = profile_safety_default(profile) if args.profile_safety == "default" else args.profile_safety == "on"
     replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
-                           regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional)
+                           regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional,
+                           funding_rate_files=tuple(args.funding_rates))
     if args.samples:
         replay.strategy.participation_sample_cap = 400_000
     recording = Path(args.recording)
@@ -717,6 +720,8 @@ def session_main(argv: Iterable[str]) -> int:
                      "labels": [*args.labels, f"size {args.size} SOL clip, net ceiling {args.size} SOL + headroom, {gross} SOL gross per venue (owner 11 Nov; sweep settings), participation cap {'ON' if args.cap else 'off'}",
                                 f"processing time strategy {ps} ms + risk {pr} ms" + (" (ASSUMED sensitivity)" if ps or pr else " (ASSUMED_ZERO)"),
                                 "marks: the recorded derivatives stream when present, else MARK_FROM_MID (replay only)"]}
+    if args.funding_rates:                       # owner 29 Nov: only when given, so a run without the option writes the same run record
+        result["run"]["funding_rate_files"] = [str(Path(f).resolve()) for f in args.funding_rates]
     write_result(result, out)
     write_evidence(replay, result, out, traded)
     if args.s0_audit:

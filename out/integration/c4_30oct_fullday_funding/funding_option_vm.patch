@@ -1,0 +1,253 @@
+--- a/src/crypto_stat_arb/session.py
++++ b/src/crypto_stat_arb/session.py
+@@ -122,6 +122,9 @@
+     if section.get("rates_path"):
+         from pathlib import Path
+         rates = FundingRateBook.from_jsonl(Path(section["rates_path"]))
++    for path in section.get("rates_paths") or ():           # C4 funding option (owner 29 Nov): settled-rate files, e.g. one per venue, into the same book; absent = unchanged
++        from pathlib import Path
++        rates.load_jsonl(Path(path))
+     for number, row in enumerate(section.get("rates", []), 1):
+         rates.add_row(row, f"config funding.rates[{number}]")
+     max_age = section.get("max_rate_age_ms")
+--- a/src/crypto_stat_arb/config.py
++++ b/src/crypto_stat_arb/config.py
+@@ -930,6 +930,7 @@
+ def raw_config_from_profile(
+     profile: dict, *, pair: str, venues: tuple[str, ...], ticks: dict[str, str | float], quantity_steps: dict[str, str | float], size_base: float,
+     seed: int = 7, max_book_age_s: float = 0.5, latency_sensitivity: str | None = None, venue_cap_base: float | None = None, min_notional_by_venue: dict[str, str] | None = None,
++    funding_rates_paths: tuple[str, ...] = (),
+ ) -> tuple[dict, dict[str, str]]:
+     """The run profile (a plain mapping: the YAML after any dataset settings and run overrides were merged) as the raw config the core reads, so a replay and a live run build
+     their `AppConfig` from the same profile through `config_from_raw`. Returns (raw, notes): `notes` names every value that the profile does not state and that was chosen here,
+@@ -937,7 +938,8 @@
+     (Bybit 0.005 in January 2022, 0.001 in March 2024); `size_base` is the run's clip (max position base at the profile's net ceiling multiple). `venue_cap_base` (owner 11 Nov, a run option, None = the ceiling as before)
+     raises the risk engine's per-venue position limit above the net ceiling, for a run that holds a larger gross position per venue with a small net.
+     `min_notional_by_venue` (owner 16 Nov, a run option, None = every venue keeps the replay's "1"): the minimum notional of the named lower-case venues for this run only, so a replay can model the real
+-    Binance SOLUSDT minimum (5 USDT, read from the live instrument rules there) for the hedge dust cases. The default is unchanged, so no golden moves."""
++    Binance SOLUSDT minimum (5 USDT, read from the live instrument rules there) for the hedge dust cases. The default is unchanged, so no golden moves.
++    `funding_rates_paths` (owner 29 Nov, a run option, () = unchanged): settled funding-rate JSONL files (the funding-history records) passed to the session's funding engine as `funding.rates_paths`."""
+     from .fees import tier_rows
+ 
+     require_safe_profile(profile, latency_sensitivity=latency_sensitivity)          # live and paper refuse what the backtest refuses (Track A item 4)
+@@ -1002,6 +1004,10 @@
+                          "settlement_asset": quote, "funding_interval_hours": 8, "funding_anchor": "1970-01-01T00:00:00Z"} for v, n in zip(venues, names)],
+         "funding": {"rates": [], "settle_lag_ms": 5000, "mark_fallback": "exchange_mark", "max_mark_age_ms": 60000, "max_abs_rate": "0.03"},
+     }
++    if funding_rates_paths:                 # C4 funding option (owner 29 Nov, a run option): settled funding-rate files for the session's funding engine; none given = the raw config is unchanged
++        from pathlib import Path
++        raw["funding"]["rates_paths"] = [str(Path(p).resolve()) for p in funding_rates_paths]
++        notes["funding_rates"] = f"settled funding rates from {len(funding_rates_paths)} file(s) given as a run option (funding.rates_paths); without the option the replay has no rates and every settlement is FUNDING_RATE_MISSING"
+     notes["tick_and_step"] = "the dated grid passed by the caller (not read from the profile's venue_ticks)"
+     if budget_report is not None:
+         notes["budget_blocks"] = budget_report                                       # Phase 3 Part 2: the manifest states the source of every budget value (only when a block is set)
+--- a/src/crypto_stat_arb/config_schema.py
++++ b/src/crypto_stat_arb/config_schema.py
+@@ -148,7 +148,7 @@
+                            "min_samples": ANY, "sample_interval_ms": ANY, "entry_z": ANY, "exit_z": ANY,
+                            "stop_z": ANY, "min_deviation_bps": ANY, "max_holding_ms": ANY, "cooldown_ms": ANY},
+     },
+-    "funding": {"rates": ANY, "rates_path": ANY, "mark_fallback": ANY, "max_abs_rate": ANY,
++    "funding": {"rates": ANY, "rates_path": ANY, "rates_paths": ANY, "mark_fallback": ANY, "max_abs_rate": ANY,
+                 "max_mark_age_ms": ANY, "max_rate_age_ms": ANY, "settle_lag_ms": ANY,
+                 "schedule_tolerance_ms": ANY},
+     # Free text for the people running the watcher; read by nothing.
+--- a/src/crypto_stat_arb/funding.py
++++ b/src/crypto_stat_arb/funding.py
+@@ -182,7 +182,11 @@
+ 
+     @classmethod
+     def from_jsonl(cls, path: Path) -> "FundingRateBook":
+-        book = cls()
++        return cls().load_jsonl(path)
++
++    def load_jsonl(self, path: Path) -> "FundingRateBook":
++        """Add every record of one JSONL file to this book (C4 funding option, 29 Nov: several files, one per venue, load into ONE book, so rejects keep their file:line origin and
++        a duplicate or a conflict across files is seen)."""
+         with path.open(encoding="utf-8") as handle:
+             for number, line in enumerate(handle, 1):
+                 if not line.strip():
+@@ -190,11 +194,11 @@
+                 try:
+                     row = json.loads(line)
+                 except json.JSONDecodeError as exc:
+-                    book.rejected.append({"origin": f"{path.name}:{number}", "reason": "UNPARSEABLE",
++                    self.rejected.append({"origin": f"{path.name}:{number}", "reason": "UNPARSEABLE",
+                                           "detail": str(exc)[:200], "record": line[:200]})
+                     continue
+-                book.add_row(row, f"{path.name}:{number}")
+-        return book
++                self.add_row(row, f"{path.name}:{number}")
++        return self
+ 
+     def validated(self, specs: dict[tuple[str, str], "FundingSpec"], max_abs_rate: Decimal) -> "FundingRateBook":
+         """A copy holding only usable records; the rest are rejected with a reason.
+--- a/src/new_backtest/session_replay.py
++++ b/src/new_backtest/session_replay.py
+@@ -135,7 +135,8 @@
+ 
+     def __init__(self, config, profile: dict, *, stream: Iterable | None = None, ticks: dict[str, float] | None = None, recorded: bool = False,
+                  decompose_markouts: bool = False, mark_from_mid: bool = False, hedge_fault_injection: bool = False, hedge_thin_book: tuple = (), layer_risk_mode: str | None = None, reconcile_mode: str = "count", observations: bool = True, layer_route_mode: str = "count",
+-                 lifecycle_report: bool = False, regime_boundaries=None, breaker_config=None, profile_safety: bool = False, hedge_min_notional: float | None = None) -> None:
++                 lifecycle_report: bool = False, regime_boundaries=None, breaker_config=None, profile_safety: bool = False, hedge_min_notional: float | None = None,
++                 funding_rate_files: tuple = ()) -> None:
+         if config.runtime != "session":
+             raise ValueError("SessionReplay runs the session runtime only")
+         if getattr(getattr(config, "execution", None), "routing_mode", "fixed") == "dynamic_role":
+@@ -198,7 +199,10 @@
+         size = float(config.arb.max_position_base)
+         raw, self.config_notes = raw_config_from_profile(profile, pair=config.pair, venues=venues, ticks=self.ticks, quantity_steps={v: quantity_steps()[v] for v in venues}, size_base=size,
+                                                          seed=config.seed, venue_cap_base=float(config.arb.max_venue_imbalance_base) or None,
+-                                                         min_notional_by_venue=None if hedge_min_notional is None else {v: repr(hedge_min_notional) for v in venues if v not in config.arb.maker_venues})        # owner 16 Nov: a run option, the hedge venue's minimum notional (dust cases)
++                                                         min_notional_by_venue=None if hedge_min_notional is None else {v: repr(hedge_min_notional) for v in venues if v not in config.arb.maker_venues},        # owner 16 Nov: a run option, the hedge venue's minimum notional (dust cases)
++                                                         funding_rates_paths=tuple(str(f) for f in funding_rate_files))        # owner 29 Nov: a run option, settled funding-rate files (none = unchanged)
++        for f in funding_rate_files:
++            note_file_read(Path(f).resolve())          # the run record hashes the funding files like every other input
+         self.app_config, self.raw_config = config_from_raw(raw)
+         self.config_notes["fees"] = "PROFILE_FEES: a replay books the profile's fee_presets; no account rates are read (a live or paper session that sends real orders refuses to start unless the account's rates equal them)"        # owner 14 Nov
+         self.config_notes["funding_window"] = "evaluated only where the run has derivative data (next funding times); without it every evaluation counts funding_window_not_evaluable and nothing is blocked"
+--- a/src/new_backtest/batch_backtest.py
++++ b/src/new_backtest/batch_backtest.py
+@@ -646,6 +646,8 @@
+     p.add_argument("--depth-quality", action="store_true")
+     p.add_argument("--samples", action="store_true")
+     p.add_argument("--hedge-min-notional", type=float, default=None)
++    p.add_argument("--funding-rates", dest="funding_rates", action="append", default=[], metavar="JSONL",
++                   help="a settled funding-rate file (funding-history JSONL) for the session's funding engine (repeatable, e.g. one per venue); none = no rates, as before")
+     p.add_argument("--s0-audit", action="store_true")
+     p.add_argument("--profile-safety", choices=("default", "on", "off"), default="default",
+                    help="run with the profile's own safety values: default = session_replay.profile_safety_default (v1_9 and later)")
+@@ -691,7 +693,8 @@
+         cfg.timing = dataclasses.replace(cfg.timing, processing_ms={k: v for k, v in (("strategy", args.processing_strategy_ms), ("risk", args.processing_risk_ms)) if v})
+     safety = profile_safety_default(profile) if args.profile_safety == "default" else args.profile_safety == "on"
+     replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
+-                           regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional)
++                           regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional,
++                           funding_rate_files=tuple(args.funding_rates))
+     if args.samples:
+         replay.strategy.participation_sample_cap = 400_000
+     recording = Path(args.recording)
+@@ -715,6 +718,8 @@
+                      "labels": [*args.labels, f"size {args.size} SOL clip, net ceiling {args.size} SOL + headroom, {gross} SOL gross per venue (owner 11 Nov; sweep settings), participation cap {'ON' if args.cap else 'off'}",
+                                 f"processing time strategy {ps} ms + risk {pr} ms" + (" (ASSUMED sensitivity)" if ps or pr else " (ASSUMED_ZERO)"),
+                                 "marks: the recorded derivatives stream when present, else MARK_FROM_MID (replay only)"]}
++    if args.funding_rates:                       # owner 29 Nov: only when given, so a run without the option writes the same run record
++        result["run"]["funding_rate_files"] = [str(Path(f).resolve()) for f in args.funding_rates]
+     write_result(result, out)
+     write_evidence(replay, result, out, traded)
+     if args.s0_audit:
+diff --git a/tests/test_session_replay.py b/tests/test_session_replay.py
+index 6b9f831..b5ebc77 100644
+--- a/tests/test_session_replay.py
++++ b/tests/test_session_replay.py
+@@ -412,6 +412,110 @@ class RecordedReplayAndDecomposedMarkouts(unittest.TestCase):
+             SessionReplay(cfg, profile).run_recorded(iter(()))
+ 
+ 
++class FundingRateFilesInTheReplay(unittest.TestCase):
++    """Owner 29 Nov (C4 funding): settled funding-rate files given as a run option reach the session's funding engine (funding.rates_paths). Without the option the raw config and every
++    decision are as before; with it, the settlement inside the stream is booked at the record's rate and mark, and nothing traded changes."""
++
++    H8 = 8 * 3600
++
++    @classmethod
++    def _shifted_core_events(cls):
++        """The synthetic stream moved so the 8-hour settlement (epoch 28,800 s) falls after the maker fill and its hedge (about 3 s in) and before the last event (about 9 s in)."""
++        from new_backtest.canonical_feed import CanonicalFeed
++        off = cls.H8 - 5.0
++        moved = []
++        for e in stream():
++            payload = dict(e.payload)
++            for k in ("timestamp", "exchange_ts"):
++                if k in payload:
++                    payload[k] = payload[k] + off
++            moved.append(TimedEvent(e.receive_ts + off, e.exchange_ts + off, e.venue, e.pair, e.kind, payload))
++        feed = CanonicalFeed("SOL-USDT-PERP", venue_names={"bybit": "BYBIT", "binance": "BINANCE"})
++        return list(feed.convert(moved))
++
++    def _replay(self, files=()):
++        profile = load_profile("perp_perp_maker_taker_v1_5")
++        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_funding_files")
++        cfg.arb.max_position_base = 1.0
++        cfg.arb.participation_max = 0.0
++        return SessionReplay(cfg, profile, recorded=True, funding_rate_files=files)
++
++    def _files(self, tmp):
++        rows = {"BYBIT": ("0.0001", "100.10"), "BINANCE": ("-0.0002", "100.20")}
++        paths = []
++        for venue, (rate, mark) in rows.items():
++            path = Path(tmp) / f"funding_{venue}.jsonl"
++            path.write_text(json.dumps({"venue": venue, "instrument_id": "SOL-USDT-PERP", "funding_ts_ms": self.H8 * 1000, "rate": rate, "mark_price": mark,
++                                        "settlement_history": True, "source": "OBSERVED"}) + "\n")
++            paths.append(str(path))
++        return paths, rows
++
++    def test_no_file_leaves_the_raw_config_unchanged(self):
++        from crypto_stat_arb.config import raw_config_from_profile
++        from crypto_stat_arb.config_schema import unknown_keys
++        profile = load_profile("perp_perp_maker_taker_v1_18")
++        args = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.001, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0)
++        plain, plain_notes = raw_config_from_profile(profile, **args)
++        default, default_notes = raw_config_from_profile(profile, funding_rates_paths=(), **args)
++        self.assertEqual((plain, plain_notes), (default, default_notes))
++        self.assertNotIn("rates_paths", plain["funding"])
++        self.assertNotIn("funding_rates", plain_notes)
++        given, notes = raw_config_from_profile(profile, funding_rates_paths=("a.jsonl", "b.jsonl"), **args)
++        self.assertEqual(given["funding"]["rates_paths"], [str(Path("a.jsonl").resolve()), str(Path("b.jsonl").resolve())])     # absolute: a run from another directory finds them
++        self.assertIn("funding_rates", notes)
++        self.assertEqual({k: v for k, v in given["funding"].items() if k != "rates_paths"}, plain["funding"])
++        self.assertFalse([k for k in unknown_keys(given) if "funding" in k])
++
++    def test_the_session_command_takes_the_option_repeated_and_defaults_to_none(self):
++        from new_backtest.batch_backtest import build_session_arg_parser
++        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30"]
++        self.assertEqual(build_session_arg_parser().parse_args(base).funding_rates, [])
++        self.assertEqual(build_session_arg_parser().parse_args(base + ["--funding-rates", "a.jsonl", "--funding-rates", "b.jsonl"]).funding_rates, ["a.jsonl", "b.jsonl"])
++
++    def test_two_files_load_into_one_book_and_a_reject_keeps_its_file_and_line(self):
++        import tempfile
++        from crypto_stat_arb.funding import FundingRateBook
++        with tempfile.TemporaryDirectory() as tmp:
++            paths, _ = self._files(tmp)
++            with open(paths[1], "a") as fh:
++                fh.write("not json\n")
++            book = FundingRateBook()
++            for path in paths:
++                book.load_jsonl(Path(path))
++        self.assertEqual(sorted(k[0] for k in book.realized), ["BINANCE", "BYBIT"])
++        self.assertEqual([r["origin"] for r in book.rejected], ["funding_BINANCE.jsonl:2"])
++
++    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
++    def test_the_files_book_the_settlement_and_change_no_decision(self):
++        import tempfile
++        from new_backtest.event_loader import files_read
++        plain = self._replay()
++        res0 = plain.run_recorded(iter(self._shifted_core_events()))
++        rep0 = plain.session.funding.report()
++        self.assertEqual(sorted(f["venue"] for f in res0["fills"]), ["BINANCE", "BYBIT"])
++        self.assertEqual(rep0["status"], "INCOMPLETE")
++        self.assertEqual(sorted({f["code"] for f in plain.session.funding.flags}), ["FUNDING_RATE_MISSING"])
++        self.assertEqual(list(plain.session.funding.settled_events()), [])
++        with tempfile.TemporaryDirectory() as tmp:
++            paths, rows = self._files(tmp)
++            withf = self._replay(tuple(paths))
++            res1 = withf.run_recorded(iter(self._shifted_core_events()))
++            self.assertTrue({str(Path(p).resolve()) for p in paths} <= set(files_read()))           # the run record hashes them
++        for key in ("signals", "orders", "fills", "positions"):
++            self.assertEqual(res0[key], res1[key], key)
++        rep1 = withf.session.funding.report()
++        self.assertEqual(rep1["status"], "COMPLETE")
++        self.assertEqual([f["code"] for f in withf.session.funding.flags], [])
++        self.assertTrue(all(f["ts_ns"] < self.H8 * 10**9 for f in res1["fills"]))                  # every fill is before the settlement, so the end position is the settled one
++        position = {v: Decimal(res1["positions"][f"{v}:SOL-USDT-PERP"]) for v in rows}
++        self.assertEqual(position, {"BYBIT": Decimal("1.0"), "BINANCE": Decimal("-1.0")})
++        booked = {e.venue: e.postings[0].quantity for e in withf.session.funding.settled_events()}
++        self.assertEqual(set(booked), {v for v, q in position.items() if q})
++        for venue, amount in booked.items():
++            rate, mark = (Decimal(x) for x in rows[venue])
++            self.assertEqual(amount, -position[venue] * mark * rate, venue)
++
++
+ class MarkoutsOffByDefault(unittest.TestCase):
+     def test_a_session_without_horizons_has_no_tracker_and_one_with_horizons_has_one(self):
+         from crypto_stat_arb.config import load_config

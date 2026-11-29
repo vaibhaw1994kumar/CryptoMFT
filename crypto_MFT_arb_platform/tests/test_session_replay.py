@@ -412,6 +412,126 @@ class RecordedReplayAndDecomposedMarkouts(unittest.TestCase):
             SessionReplay(cfg, profile).run_recorded(iter(()))
 
 
+class FundingRateFilesInTheReplay(unittest.TestCase):
+    """Owner 29 Nov (C4 funding): settled funding-rate files given as a run option reach the session's funding engine (funding.rates_path, a list). Without the option the raw config and every
+    decision are as before; with it, the settlement inside the stream is booked at the record's rate and mark, and nothing traded changes."""
+
+    H8 = 8 * 3600
+
+    @classmethod
+    def _shifted_core_events(cls):
+        """The synthetic stream moved so the 8-hour settlement (epoch 28,800 s) falls after the maker fill and its hedge (about 3 s in) and before the last event (about 9 s in)."""
+        from new_backtest.canonical_feed import CanonicalFeed
+        off = cls.H8 - 5.0
+        moved = []
+        for e in stream():
+            payload = dict(e.payload)
+            for k in ("timestamp", "exchange_ts"):
+                if k in payload:
+                    payload[k] = payload[k] + off
+            moved.append(TimedEvent(e.receive_ts + off, e.exchange_ts + off, e.venue, e.pair, e.kind, payload))
+        feed = CanonicalFeed("SOL-USDT-PERP", venue_names={"bybit": "BYBIT", "binance": "BINANCE"})
+        return list(feed.convert(moved))
+
+    def _replay(self, files=()):
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_funding_files")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        return SessionReplay(cfg, profile, recorded=True, funding_rate_files=files)
+
+    def _files(self, tmp):
+        rows = {"BYBIT": ("0.0001", "100.10"), "BINANCE": ("-0.0002", "100.20")}
+        paths = []
+        for venue, (rate, mark) in rows.items():
+            path = Path(tmp) / f"funding_{venue}.jsonl"
+            path.write_text(json.dumps({"venue": venue, "instrument_id": "SOL-USDT-PERP", "funding_ts_ms": self.H8 * 1000, "rate": rate, "mark_price": mark,
+                                        "settlement_history": True, "source": "OBSERVED"}) + "\n")
+            paths.append(str(path))
+        return paths, rows
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_no_file_leaves_the_config_unchanged_and_files_fill_rates_path(self):
+        import tempfile
+        from crypto_stat_arb.config_schema import unknown_keys
+        plain = self._replay()
+        self.assertNotIn("rates_path", plain.app_config.funding)
+        self.assertNotIn("funding_rates", plain.config_notes)
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, _ = self._files(tmp)
+            given = self._replay(tuple(paths))
+        self.assertEqual(given.app_config.funding["rates_path"], [str(Path(p).resolve()) for p in paths])     # absolute: a run from another directory finds them
+        self.assertIn("funding_rates", given.config_notes)
+        self.assertEqual({k: v for k, v in given.app_config.funding.items() if k != "rates_path"}, dict(plain.app_config.funding))
+        self.assertEqual(unknown_keys({"funding": {"rates_path": ["a.jsonl"]}}), [])
+        self.assertTrue(unknown_keys({"funding": {"rates_paths": ["a.jsonl"]}}))                                  # one key only (owner 29 Nov): the second name is gone
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_rates_path_as_one_string_loads_as_before(self):
+        import dataclasses
+        import tempfile
+        from crypto_stat_arb.funding import FundingRateBook
+        from crypto_stat_arb.session import funding_engine
+        replay = self._replay()
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, _ = self._files(tmp)
+            one = dataclasses.replace(replay.app_config, funding={**replay.app_config.funding, "rates_path": paths[0]})
+            listed = dataclasses.replace(replay.app_config, funding={**replay.app_config.funding, "rates_path": [paths[0]]})
+            expected = FundingRateBook.from_jsonl(Path(paths[0])).validated(funding_engine(one, replay.session.ledger).specs, Decimal("0.03"))
+            engines = [funding_engine(c, replay.session.ledger) for c in (one, listed)]
+        self.assertEqual(engines[0].rates.realized, engines[1].rates.realized)
+        self.assertEqual(sorted(engines[0].rates.realized), sorted(expected.realized))
+
+    def test_the_session_command_takes_the_option_repeated_and_defaults_to_none(self):
+        from new_backtest.batch_backtest import build_session_arg_parser
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30"]
+        self.assertEqual(build_session_arg_parser().parse_args(base).funding_rates, [])
+        self.assertEqual(build_session_arg_parser().parse_args(base + ["--funding-rates", "a.jsonl", "--funding-rates", "b.jsonl"]).funding_rates, ["a.jsonl", "b.jsonl"])
+
+    def test_two_files_load_into_one_book_and_a_reject_keeps_its_file_and_line(self):
+        import tempfile
+        from crypto_stat_arb.funding import FundingRateBook
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, _ = self._files(tmp)
+            with open(paths[1], "a") as fh:
+                fh.write("not json\n")
+            book = FundingRateBook()
+            for path in paths:
+                book.load_jsonl(Path(path))
+        self.assertEqual(sorted(k[0] for k in book.realized), ["BINANCE", "BYBIT"])
+        self.assertEqual([r["origin"] for r in book.rejected], ["funding_BINANCE.jsonl:2"])
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_the_files_book_the_settlement_and_change_no_decision(self):
+        import tempfile
+        from new_backtest.event_loader import files_read
+        plain = self._replay()
+        res0 = plain.run_recorded(iter(self._shifted_core_events()))
+        rep0 = plain.session.funding.report()
+        self.assertEqual(sorted(f["venue"] for f in res0["fills"]), ["BINANCE", "BYBIT"])
+        self.assertEqual(rep0["status"], "INCOMPLETE")
+        self.assertEqual(sorted({f["code"] for f in plain.session.funding.flags}), ["FUNDING_RATE_MISSING"])
+        self.assertEqual(list(plain.session.funding.settled_events()), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, rows = self._files(tmp)
+            withf = self._replay(tuple(paths))
+            res1 = withf.run_recorded(iter(self._shifted_core_events()))
+            self.assertTrue({str(Path(p).resolve()) for p in paths} <= set(files_read()))           # the run record hashes them
+        for key in ("signals", "orders", "fills", "positions"):
+            self.assertEqual(res0[key], res1[key], key)
+        rep1 = withf.session.funding.report()
+        self.assertEqual(rep1["status"], "COMPLETE")
+        self.assertEqual([f["code"] for f in withf.session.funding.flags], [])
+        self.assertTrue(all(f["ts_ns"] < self.H8 * 10**9 for f in res1["fills"]))                  # every fill is before the settlement, so the end position is the settled one
+        position = {v: Decimal(res1["positions"][f"{v}:SOL-USDT-PERP"]) for v in rows}
+        self.assertEqual(position, {"BYBIT": Decimal("1.0"), "BINANCE": Decimal("-1.0")})
+        booked = {e.venue: e.postings[0].quantity for e in withf.session.funding.settled_events()}
+        self.assertEqual(set(booked), {v for v, q in position.items() if q})
+        for venue, amount in booked.items():
+            rate, mark = (Decimal(x) for x in rows[venue])
+            self.assertEqual(amount, -position[venue] * mark * rate, venue)
+
+
 class MarkoutsOffByDefault(unittest.TestCase):
     def test_a_session_without_horizons_has_no_tracker_and_one_with_horizons_has_one(self):
         from crypto_stat_arb.config import load_config

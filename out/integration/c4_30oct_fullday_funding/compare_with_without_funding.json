@@ -1,0 +1,728 @@
+{
+ "off": {
+  "exec_reconciliation_with_funding": {
+   "saved": {
+    "ok": false,
+    "problems": {
+     "cash": [
+      {
+       "venue": "BINANCE",
+       "journal": 96.12138170000001,
+       "ledger": 96.1410136137102
+      },
+      {
+       "venue": "BYBIT",
+       "journal": -96.06859399999999,
+       "ledger": -96.04282479536
+      }
+     ],
+     "cash_pnl": [
+      {
+       "journal": 0.05278770000002453,
+       "engine": 0.0981888183501951
+      }
+     ]
+    },
+    "funding_not_modelled": true
+   },
+   "funding_received_by_venue": {
+    "BINANCE": 0.0196319137101946,
+    "BYBIT": 0.02576920464
+   },
+   "per_venue": {
+    "BINANCE": {
+     "saved_difference_ledger_minus_journal": 0.019631913710185245,
+     "booked_funding": 0.0196319137101946,
+     "journal_with_funding": 96.14101361371021,
+     "ledger": 96.1410136137102,
+     "cash_ok": true
+    },
+    "BYBIT": {
+     "saved_difference_ledger_minus_journal": 0.025769204639985333,
+     "booked_funding": 0.02576920464,
+     "journal_with_funding": -96.04282479535999,
+     "ledger": -96.04282479536,
+     "cash_ok": true
+    }
+   },
+   "cash_pnl_ok": true,
+   "other_saved_problems": [],
+   "recomputed_ok": true,
+   "recomputed_problems": []
+  },
+  "reconciliation_disagreement_events": 0,
+  "files": {
+   "borrow_report.json": "equal",
+   "causal_intervals.json": "equal",
+   "economic_events.jsonl": "DIFFERENT: lines new 20 old 14, first differing line 11",
+   "economic_reconciliation.json": "DIFFERENT",
+   "economics_gate.json": "DIFFERENT",
+   "funding_report.json": "DIFFERENT",
+   "latency_report.json": "equal",
+   "maker_observations.jsonl": "equal",
+   "session_decision_events.jsonl": "DIFFERENT: lines new 40 old 40, first differing line 20",
+   "session_dislocation_episodes.jsonl": "equal",
+   "session_ems_path_coverage.json": "equal",
+   "session_fills.jsonl": "DIFFERENT: lines new 6 old 6, first differing line 5",
+   "session_intent_fills.jsonl": "equal",
+   "session_intent_journal.jsonl": "equal",
+   "session_lifecycle_report.json": "equal",
+   "session_limits_and_stops.json": "DIFFERENT",
+   "session_manifest.json": "DIFFERENT",
+   "session_markouts_decomposed.jsonl": "equal",
+   "session_orders.jsonl": "equal",
+   "session_pair_economics.json": "equal",
+   "session_pair_economics.jsonl": "equal",
+   "session_participation_audit.json": "equal",
+   "session_route_decisions.jsonl": "equal",
+   "session_run_record.json": "DIFFERENT",
+   "session_s0_audit.json": "equal",
+   "session_safety_events.jsonl": "DIFFERENT: lines new 17721 old 17721, first differing line 16581",
+   "session_signals.jsonl": "equal",
+   "transfers_report.json": "equal"
+  },
+  "gate": {
+   "decision": "PASS",
+   "failures": [],
+   "funding": "COMPLETE",
+   "funding_data_coverage": "COMPLETE",
+   "reconciliation": "RECONCILED"
+  },
+  "funding_report": {
+   "status": "COMPLETE",
+   "economic_status": "COMPLETE",
+   "data_coverage": "COMPLETE",
+   "data_gaps": 0,
+   "settlements_booked": 6,
+   "settlement_times_processed": 6,
+   "realized_by_venue": {
+    "BINANCE": "0.01963191371019460",
+    "BYBIT": "0.025769204640"
+   },
+   "rate_sources": {
+    "OBSERVED": 6
+   },
+   "mark_sources": {
+    "funding record mark price": 6
+   },
+   "rejected_records": 0,
+   "records_off_schedule": []
+  },
+  "records_snapped_to_schedule": 2,
+  "funding_events": [
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "97.28",
+     "multiplier": "1",
+     "position": "2.0",
+     "rate": "-0.00010587",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793347200000000000"
+    },
+    "effective_ts_ns": 1793347200000000000,
+    "event_id": "eb4eee93bf05ecbbd668f918fed6acda",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BYBIT|SOL-USDT-PERP|1793347200000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 11,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.02059806720",
+      "venue": "BYBIT"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.02059806720",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793347200000000000,
+    "valuation_price": "97.28",
+    "valuation_source": "funding record mark price",
+    "venue": "BYBIT"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "97.29238922",
+     "multiplier": "1",
+     "position": "-2.0",
+     "rate": "0.00004334",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793347200001000000"
+    },
+    "effective_ts_ns": 1793347200000000000,
+    "event_id": "700bf004dbb084bd9a8ce07de1b1ef58",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BINANCE|SOL-USDT-PERP|1793347200000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 12,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.00843330429758960",
+      "venue": "BINANCE"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.00843330429758960",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793347200000000000,
+    "valuation_price": "97.29238922",
+    "valuation_source": "funding record mark price",
+    "venue": "BINANCE"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "94.836",
+     "multiplier": "1",
+     "position": "2.0",
+     "rate": "0.00000898",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793376000000000000"
+    },
+    "effective_ts_ns": 1793376000000000000,
+    "event_id": "1362b6f5616e425f7c599a5924c571a1",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BYBIT|SOL-USDT-PERP|1793376000000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 13,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "-0.001703254560",
+      "venue": "BYBIT"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "-0.001703254560",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793376000000000000,
+    "valuation_price": "94.836",
+    "valuation_source": "funding record mark price",
+    "venue": "BYBIT"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "94.82431563",
+     "multiplier": "1",
+     "position": "-2.0",
+     "rate": "0.00010000",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793376000000000000"
+    },
+    "effective_ts_ns": 1793376000000000000,
+    "event_id": "0e1b54b247b0e6bb989625a562157605",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BINANCE|SOL-USDT-PERP|1793376000000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 14,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.01896486312600000",
+      "venue": "BINANCE"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.01896486312600000",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793376000000000000,
+    "valuation_price": "94.82431563",
+    "valuation_source": "funding record mark price",
+    "venue": "BINANCE"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "96.28",
+     "multiplier": "1",
+     "position": "1.0",
+     "rate": "-0.0000714",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793404800000000000"
+    },
+    "effective_ts_ns": 1793404800000000000,
+    "event_id": "5da3e41baefa9dcb174fb1212e2c5eb4",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BYBIT|SOL-USDT-PERP|1793404800000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 19,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.0068743920",
+      "venue": "BYBIT"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.0068743920",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793404800000000000,
+    "valuation_price": "96.28",
+    "valuation_source": "funding record mark price",
+    "venue": "BYBIT"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "96.29576830",
+     "multiplier": "1",
+     "position": "-1.0",
+     "rate": "-0.00008065",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793404800002000000"
+    },
+    "effective_ts_ns": 1793404800000000000,
+    "event_id": "da24eea8fe5c59a23218e26e1017ff37",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BINANCE|SOL-USDT-PERP|1793404800000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 20,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "-0.00776625371339500",
+      "venue": "BINANCE"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "-0.00776625371339500",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793404800000000000,
+    "valuation_price": "96.29576830",
+    "valuation_source": "funding record mark price",
+    "venue": "BINANCE"
+   }
+  ],
+  "consolidated_new": {
+   "strategy_equity_pnl": "0.07818881835019460",
+   "trading_pnl": "0.11000",
+   "fees_at_fill_time": "-0.0772123",
+   "funding": "0.04540111835019460",
+   "inventory_revaluation": "0.0",
+   "identity_residual": "0E-17"
+  },
+  "consolidated_old": {
+   "strategy_equity_pnl": "0.0327877",
+   "trading_pnl": "0.11000",
+   "fees_at_fill_time": "-0.0772123",
+   "funding": "0",
+   "inventory_revaluation": "0.0",
+   "identity_residual": "0E-7"
+  }
+ },
+ "on": {
+  "exec_reconciliation_with_funding": {
+   "saved": {
+    "ok": false,
+    "problems": {
+     "cash": [
+      {
+       "venue": "BINANCE",
+       "journal": 191.0475164,
+       "ledger": 191.0593820599968
+      },
+      {
+       "venue": "BYBIT",
+       "journal": -191.009099,
+       "ledger": -190.97645540336
+      }
+     ],
+     "cash_pnl": [
+      {
+       "journal": 0.03841740000001437,
+       "engine": 0.08292665663680054
+      }
+     ]
+    },
+    "funding_not_modelled": true
+   },
+   "funding_received_by_venue": {
+    "BINANCE": 0.0118656599967996,
+    "BYBIT": 0.03264359664
+   },
+   "per_venue": {
+    "BINANCE": {
+     "saved_difference_ledger_minus_journal": 0.01186565999680056,
+     "booked_funding": 0.0118656599967996,
+     "journal_with_funding": 191.0593820599968,
+     "ledger": 191.0593820599968,
+     "cash_ok": true
+    },
+    "BYBIT": {
+     "saved_difference_ledger_minus_journal": 0.03264359663998562,
+     "booked_funding": 0.03264359664,
+     "journal_with_funding": -190.97645540335998,
+     "ledger": -190.97645540336,
+     "cash_ok": true
+    }
+   },
+   "cash_pnl_ok": true,
+   "other_saved_problems": [],
+   "recomputed_ok": true,
+   "recomputed_problems": []
+  },
+  "reconciliation_disagreement_events": 0,
+  "files": {
+   "borrow_report.json": "equal",
+   "causal_intervals.json": "equal",
+   "economic_events.jsonl": "DIFFERENT: lines new 16 old 10, first differing line None",
+   "economic_reconciliation.json": "DIFFERENT",
+   "economics_gate.json": "DIFFERENT",
+   "funding_report.json": "DIFFERENT",
+   "latency_report.json": "equal",
+   "maker_observations.jsonl": "equal",
+   "session_decision_events.jsonl": "DIFFERENT: lines new 26 old 26, first differing line 19",
+   "session_dislocation_episodes.jsonl": "equal",
+   "session_ems_path_coverage.json": "equal",
+   "session_fills.jsonl": "equal",
+   "session_intent_fills.jsonl": "equal",
+   "session_intent_journal.jsonl": "equal",
+   "session_lifecycle_report.json": "equal",
+   "session_limits_and_stops.json": "DIFFERENT",
+   "session_manifest.json": "DIFFERENT",
+   "session_markouts_decomposed.jsonl": "equal",
+   "session_orders.jsonl": "equal",
+   "session_pair_economics.json": "equal",
+   "session_pair_economics.jsonl": "equal",
+   "session_participation_audit.json": "equal",
+   "session_route_decisions.jsonl": "equal",
+   "session_run_record.json": "DIFFERENT",
+   "session_s0_audit.json": "equal",
+   "session_safety_events.jsonl": "DIFFERENT: lines new 17677 old 17677, first differing line 16580",
+   "session_signals.jsonl": "equal",
+   "transfers_report.json": "equal"
+  },
+  "gate": {
+   "decision": "PASS",
+   "failures": [],
+   "funding": "COMPLETE",
+   "funding_data_coverage": "COMPLETE",
+   "reconciliation": "RECONCILED"
+  },
+  "funding_report": {
+   "status": "COMPLETE",
+   "economic_status": "COMPLETE",
+   "data_coverage": "COMPLETE",
+   "data_gaps": 0,
+   "settlements_booked": 6,
+   "settlement_times_processed": 6,
+   "realized_by_venue": {
+    "BINANCE": "0.01186565999679960",
+    "BYBIT": "0.032643596640"
+   },
+   "rate_sources": {
+    "OBSERVED": 6
+   },
+   "mark_sources": {
+    "funding record mark price": 6
+   },
+   "rejected_records": 0,
+   "records_off_schedule": []
+  },
+  "records_snapped_to_schedule": 2,
+  "funding_events": [
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "97.28",
+     "multiplier": "1",
+     "position": "2.0",
+     "rate": "-0.00010587",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793347200000000000"
+    },
+    "effective_ts_ns": 1793347200000000000,
+    "event_id": "eb4eee93bf05ecbbd668f918fed6acda",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BYBIT|SOL-USDT-PERP|1793347200000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 11,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.02059806720",
+      "venue": "BYBIT"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.02059806720",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793347200000000000,
+    "valuation_price": "97.28",
+    "valuation_source": "funding record mark price",
+    "venue": "BYBIT"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "97.29238922",
+     "multiplier": "1",
+     "position": "-2.0",
+     "rate": "0.00004334",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793347200001000000"
+    },
+    "effective_ts_ns": 1793347200000000000,
+    "event_id": "700bf004dbb084bd9a8ce07de1b1ef58",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BINANCE|SOL-USDT-PERP|1793347200000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 12,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.00843330429758960",
+      "venue": "BINANCE"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.00843330429758960",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793347200000000000,
+    "valuation_price": "97.29238922",
+    "valuation_source": "funding record mark price",
+    "venue": "BINANCE"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "94.836",
+     "multiplier": "1",
+     "position": "2.0",
+     "rate": "0.00000898",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793376000000000000"
+    },
+    "effective_ts_ns": 1793376000000000000,
+    "event_id": "1362b6f5616e425f7c599a5924c571a1",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BYBIT|SOL-USDT-PERP|1793376000000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 13,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "-0.001703254560",
+      "venue": "BYBIT"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "-0.001703254560",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793376000000000000,
+    "valuation_price": "94.836",
+    "valuation_source": "funding record mark price",
+    "venue": "BYBIT"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "94.82431563",
+     "multiplier": "1",
+     "position": "-2.0",
+     "rate": "0.00010000",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793376000000000000"
+    },
+    "effective_ts_ns": 1793376000000000000,
+    "event_id": "0e1b54b247b0e6bb989625a562157605",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BINANCE|SOL-USDT-PERP|1793376000000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 14,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.01896486312600000",
+      "venue": "BINANCE"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.01896486312600000",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793376000000000000,
+    "valuation_price": "94.82431563",
+    "valuation_source": "funding record mark price",
+    "venue": "BINANCE"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "96.28",
+     "multiplier": "1",
+     "position": "2.0",
+     "rate": "-0.0000714",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793404800000000000"
+    },
+    "effective_ts_ns": 1793404800000000000,
+    "event_id": "5da3e41baefa9dcb174fb1212e2c5eb4",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BYBIT|SOL-USDT-PERP|1793404800000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 15,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "0.0137487840",
+      "venue": "BYBIT"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "0.0137487840",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793404800000000000,
+    "valuation_price": "96.28",
+    "valuation_source": "funding record mark price",
+    "venue": "BYBIT"
+   },
+   {
+    "account": "main",
+    "details": {
+     "interval_ns": "28800000000000",
+     "inverse": "false",
+     "mark_price": "96.29576830",
+     "multiplier": "1",
+     "position": "-2.0",
+     "rate": "-0.00008065",
+     "rate_asof_ns": "",
+     "revision": "0",
+     "venue_settlement_ts_ns": "1793404800002000000"
+    },
+    "effective_ts_ns": 1793404800000000000,
+    "event_id": "da24eea8fe5c59a23218e26e1017ff37",
+    "event_type": "FUNDING",
+    "fill_id": "",
+    "idempotency_key": "funding|BINANCE|SOL-USDT-PERP|1793404800000000000|r0",
+    "instrument_id": "SOL-USDT-PERP",
+    "late": false,
+    "order_id": "",
+    "ordinal": 16,
+    "postings": [
+     {
+      "account": "main",
+      "asset": "USDT",
+      "quantity": "-0.01553250742679000",
+      "venue": "BINANCE"
+     }
+    ],
+    "reference_id": "",
+    "reporting_value": "-0.01553250742679000",
+    "reverses": "",
+    "source": "OBSERVED",
+    "ts_ns": 1793404800000000000,
+    "valuation_price": "96.29576830",
+    "valuation_source": "funding record mark price",
+    "venue": "BINANCE"
+   }
+  ],
+  "consolidated_new": {
+   "strategy_equity_pnl": "0.04292665663679960",
+   "trading_pnl": "0.05000",
+   "fees_at_fill_time": "-0.0515826",
+   "funding": "0.04450925663679960",
+   "inventory_revaluation": "0.0",
+   "identity_residual": "0E-17"
+  },
+  "consolidated_old": {
+   "strategy_equity_pnl": "-0.0015826",
+   "trading_pnl": "0.05000",
+   "fees_at_fill_time": "-0.0515826",
+   "funding": "0",
+   "inventory_revaluation": "0.0",
+   "identity_residual": "0E-7"
+  }
+ }
+}

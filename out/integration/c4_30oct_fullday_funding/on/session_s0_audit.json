@@ -1,0 +1,35 @@
+{
+ "label": "EXPLORATORY: mechanics of S0 repricing on the 2026-10-29 capture, no profit claim",
+ "amend_requests": 3,
+ "amends_confirmed": 2,
+ "amends_rejected": 1,
+ "amend_timeouts": 0,
+ "amend_fallback_cancel": 0,
+ "amend_accepted_not_confirmed": 0,
+ "fills_during_amend_pending": 0,
+ "cancels_during_amend": 0,
+ "quotes_withdrawn": 24,
+ "late_fills_reducing_replacement": 0,
+ "duplicate_fills_booked_twice": 0,
+ "lineage_overfill": 0,
+ "lineage_overfill_alarms": 0,
+ "maker_filled": "2.0",
+ "hedge_filled": "2.0",
+ "hedged_equals_filled": true,
+ "two_live_orders": 0,
+ "controller_counters": {
+  "hold_inside_band": 40,
+  "hold_no_target_but_valid": 828,
+  "amend_price_snapped_to_tick": 3,
+  "amend_requests": 3,
+  "amends_confirmed": 2
+ },
+ "amend_reject_reasons": {
+  "post-only amend to a crossing price: order cancelled by venue: postonly_would_ta": 1
+ },
+ "amend_timeouts_lost": 0,
+ "amends_ended_by_crossing": 1,
+ "amend_queries_owed": 0,
+ "amend_owed_queries": 0,
+ "amend_owed_queries_answered": 0
+}

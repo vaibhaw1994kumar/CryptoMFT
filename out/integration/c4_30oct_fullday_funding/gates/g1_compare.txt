@@ -1,0 +1,11 @@
+{
+ "baseline": 93,
+ "now": 96,
+ "new_failures": [
+  "FAILED tests/test_okx_demo_k3.py::OkxDemoDrillOnAFake::test_a_crossing_post_only_refused_at_the_place_keeps_the_venue_code",
+  "FAILED tests/test_okx_demo_k3.py::OkxDemoDrillOnAFake::test_an_account_that_already_holds_the_instrument_is_not_touched",
+  "FAILED tests/test_okx_demo_k3.py::OkxDemoDrillOnAFake::test_the_drill_runs_end_to_end_ends_flat_with_nothing_open_and_reports_no_order_ids"
+ ],
+ "no_longer_failing": [],
+ "UNCHANGED": false
+}

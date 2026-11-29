@@ -135,7 +135,8 @@ class SessionReplay:
 
     def __init__(self, config, profile: dict, *, stream: Iterable | None = None, ticks: dict[str, float] | None = None, recorded: bool = False,
                  decompose_markouts: bool = False, mark_from_mid: bool = False, hedge_fault_injection: bool = False, hedge_thin_book: tuple = (), layer_risk_mode: str | None = None, reconcile_mode: str = "count", observations: bool = True, layer_route_mode: str = "count",
-                 lifecycle_report: bool = False, regime_boundaries=None, breaker_config=None, profile_safety: bool = False, hedge_min_notional: float | None = None) -> None:
+                 lifecycle_report: bool = False, regime_boundaries=None, breaker_config=None, profile_safety: bool = False, hedge_min_notional: float | None = None,
+                 funding_rate_files: tuple = ()) -> None:
         if config.runtime != "session":
             raise ValueError("SessionReplay runs the session runtime only")
         if getattr(getattr(config, "execution", None), "routing_mode", "fixed") == "dynamic_role":
@@ -199,6 +200,12 @@ class SessionReplay:
         raw, self.config_notes = raw_config_from_profile(profile, pair=config.pair, venues=venues, ticks=self.ticks, quantity_steps={v: quantity_steps()[v] for v in venues}, size_base=size,
                                                          seed=config.seed, venue_cap_base=float(config.arb.max_venue_imbalance_base) or None,
                                                          min_notional_by_venue=None if hedge_min_notional is None else {v: repr(hedge_min_notional) for v in venues if v not in config.arb.maker_venues})        # owner 16 Nov: a run option, the hedge venue's minimum notional (dust cases)
+        if funding_rate_files:                         # owner 29 Nov, a run option: settled funding-rate files into the core's funding.rates_path (a list); none given = the raw config is unchanged
+            raw["funding"]["rates_path"] = [str(Path(f).resolve()) for f in funding_rate_files]
+            self.config_notes["funding_rates"] = (f"settled funding rates from {len(funding_rate_files)} file(s) given as a run option (funding.rates_path); without the option the replay has no rates "
+                                                  "and every settlement is FUNDING_RATE_MISSING")
+        for f in funding_rate_files:
+            note_file_read(Path(f).resolve())          # the run record hashes the funding files like every other input
         self.app_config, self.raw_config = config_from_raw(raw)
         self.config_notes["fees"] = "PROFILE_FEES: a replay books the profile's fee_presets; no account rates are read (a live or paper session that sends real orders refuses to start unless the account's rates equal them)"        # owner 14 Nov
         self.config_notes["funding_window"] = "evaluated only where the run has derivative data (next funding times); without it every evaluation counts funding_window_not_evaluable and nothing is blocked"
