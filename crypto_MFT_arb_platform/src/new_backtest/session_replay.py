@@ -234,6 +234,11 @@ class SessionReplay:
         executor.own_overlay = config.own_impact in ("overlay", "refill")
         self.adapters = {self.names[v]: QueueAwareVenueAdapter(self.names[v], executor, tick_size=self.ticks[v], maker_fee_bps=self.venue_specs[v].fees.maker_bps, pair=config.pair,
                                                                state=self.states[v], truth=self.truth, feed_venue=v, view_book=(lambda v=v: self.views[v]), driver_fed=True) for v in venues}
+        if not getattr(config, "own_take_snapshot_release", True):          # B-2 (owner 29 Nov, off by default): our withheld takes are kept through a historical snapshot or resync
+            for a in self.adapters.values():
+                a.release_withheld_on_snapshot = False
+            self.config_notes["own_take_snapshot_release"] = ("OFF (B-2 switch): a snapshot or resync no longer releases our withheld takes at once; they leave as a published level shrinks or vanishes, as on any "
+                                                              "other update")
         # Hedge-fault injection (owner 11 Nov, the ghost hedge): OFF unless the run asks (an existing run never changes because its profile names a fault block). On, the config's hedge_faults reach the venue
         # simulators: outages (static or one per plan at the first hedge order), reject_prob, and the ghost policy (the hedge is held at the gateway and executed at the reconnect). Faults the simulator does not
         # model are refused here, not ignored.
@@ -612,7 +617,7 @@ class SessionReplay:
             if touch > 0:
                 limit = touch * (1.0 + cfg.depth_k_bps / 1e4) if side == "ask" else touch * (1.0 - cfg.depth_k_bps / 1e4)
                 dk = view.depth_within(side, limit)
-            peak = self._impact_model.cost_bps(float(qty), depth_k=dk)
+            peak = self._impact_model.peak_mid_move_bps(float(qty), depth_k=dk)
             out["impact"] = {"peak_bps": peak, "form": cfg.form, "depth_k": dk, "label": cfg.label + " (a fitted curve, a PROXY: not checked against real fills)"}
         if self._split_cfg is not None and qty and dq is not None and view.ready:
             out["order_split"] = self._split_evidence(fv, view, state, side, float(qty), now_s, dq, peak)

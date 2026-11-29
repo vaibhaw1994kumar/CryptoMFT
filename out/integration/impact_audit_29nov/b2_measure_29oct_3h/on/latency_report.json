@@ -1,0 +1,141 @@
+{
+  "clock": "MODEL_DERIVED (replay): the latency model's draws and the recorded stamps, not a measurement of this host",
+  "execution_mode": "INTERNAL_SIMULATION",
+  "limitations": [
+    "Market-data latency is measured from recorded receive and exchange timestamps after host-offset correction; it is not re-drawn during replay.",
+    "Resting orders fill only when the book trades through them; queue-position fills are modelled in the advanced SDK backtester."
+  ],
+  "measured": {
+    "defaulted_venues": [],
+    "profiles": {},
+    "schema_version": "1.0.0",
+    "seed": 0,
+    "source": "measured",
+    "stages": {
+      "BINANCE.market_data": {
+        "count": 101046,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 999411845,
+        "mean_ns": 39810561,
+        "p50_ns": 36216237,
+        "p95_ns": 59304147,
+        "p99_ns": 103884499,
+        "window": 100000
+      },
+      "BYBIT.market_data": {
+        "count": 294608,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 993109489,
+        "mean_ns": 7875041,
+        "p50_ns": 3053086,
+        "p95_ns": 32220914,
+        "p99_ns": 85478574,
+        "window": 100000
+      }
+    }
+  },
+  "model": {
+    "source": "timelines:profile",
+    "stage_map": {
+      "cancel": "cancel",
+      "cancel_report": "cancel_report",
+      "entry": "entry",
+      "submit_reject": "ack_report"
+    },
+    "timelines": {
+      "binance.ack_report": {
+        "draws": 0,
+        "jitter_ms": 8.0,
+        "mean_ms": 36.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "binance.cancel": {
+        "draws": 0,
+        "jitter_ms": 8.0,
+        "mean_ms": 40.0,
+        "source": "ASSUMED:floor_ms"
+      },
+      "binance.cancel_report": {
+        "draws": 0,
+        "jitter_ms": 8.0,
+        "mean_ms": 36.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "binance.entry": {
+        "draws": 0,
+        "jitter_ms": 8.0,
+        "mean_ms": 40.0,
+        "source": "ASSUMED:floor_ms"
+      },
+      "binance.feed": {
+        "draws": 0,
+        "jitter_ms": 8.0,
+        "mean_ms": 36.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "binance.fill_report": {
+        "draws": 0,
+        "jitter_ms": 8.0,
+        "mean_ms": 36.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "bybit.ack_report": {
+        "draws": 0,
+        "jitter_ms": 2.5,
+        "mean_ms": 2.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "bybit.cancel": {
+        "draws": 1,
+        "jitter_ms": 2.5,
+        "mean_ms": 6.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "bybit.cancel_report": {
+        "draws": 1,
+        "jitter_ms": 2.5,
+        "mean_ms": 2.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "bybit.entry": {
+        "draws": 1,
+        "jitter_ms": 2.5,
+        "mean_ms": 6.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "bybit.feed": {
+        "draws": 0,
+        "jitter_ms": 2.5,
+        "mean_ms": 2.0,
+        "source": "ASSUMED:latency_preset"
+      },
+      "bybit.fill_report": {
+        "draws": 0,
+        "jitter_ms": 2.5,
+        "mean_ms": 2.0,
+        "source": "ASSUMED:latency_preset"
+      }
+    },
+    "zero_stages": {
+      "risk": 1,
+      "strategy": 1,
+      "submit_ack": 1
+    },
+    "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)"
+  },
+  "schema_version": "1.0.0",
+  "wall_clock_stages": {
+    "counts": {
+      "feed_to_strategy_ns": 395313,
+      "route_decision_ns": 1,
+      "strategy_eval_ns": 390980
+    },
+    "label": "REPLAY: host wall-clock processing times omitted (not reproducible); counts only"
+  }
+}

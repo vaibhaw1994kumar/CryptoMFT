@@ -127,6 +127,7 @@ class ArbBacktestConfig:
     core_shadow: bool = False
     event_order: str = "legacy"
     own_impact: str = "legacy"
+    own_take_snapshot_release: bool = True      # B-2 (impact audit, owner 29 Nov): True = today's rule, a snapshot or resync releases our withheld takes at once; False keeps them through it (session runtime adapters)
     split: "SplitConfig | None" = None         # step F (owner 14 Nov): the order-split evidence journaled with every decision (observation only); None = off
     impact: "ImpactConfig | None" = None       # step C (owner 14 Nov): price impact of our own aggressive orders; None = off, byte-identical to every earlier run
     include_deltas: bool = True
@@ -592,6 +593,9 @@ class CrossVenueArbBacktester:
         # WP3 venue-truth books: per venue, the book as the EXCHANGE saw it at an arrival's exchange time, built from events the
         # feed has delivered or will deliver within the look-ahead window (receive order == exchange order within a venue, counted
         # when not). Taker arrivals execute against it; the strategy only ever reads self.books (receive time).
+        if config.runtime == "backtester":            # owner 29 Nov (impact audit R-6): this engine has no level 2 or 3; a block asking for one is refused, not ignored
+            from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
+            refuse_unsafe_impact(getattr(config, "impact", None), runtime="backtester")
         self._own_refill_tau: float | None = None   # own_impact "refill" (owner 15 Nov, step 2): the refill constant of our own takes, from impact.own_refill_tau_s
         if config.own_impact == "refill":
             if getattr(config, "impact", None) is None:

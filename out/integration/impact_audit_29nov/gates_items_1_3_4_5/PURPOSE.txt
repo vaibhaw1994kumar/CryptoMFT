@@ -1,0 +1,6 @@
+purpose (29 Nov; build order from the owner's "Yes, after C4", relayed): THE gate set of the impact-audit batch, items 1, 3, 4 and 5 (B-2) together, on one snapshot taken after the last edit
+(the earlier gates_items_1_3_4 run is superseded: its G1 ran while execution.py was edited).
+1 names and units; 3 refusals (level 3 everywhere, levels 2-3 on the backtester runtime); 4 scenario tests (3 expectedFailure: R-1, B-2, section 4 row 8);
+5 B-2 switch own_take_snapshot_release (true = today, default) + in-memory release counters (observation only).
+G1 full suite once; v1_18 3-hour switch-off identity vs out/integration/identity_baselines_28nov (26 files); G0. ~20 minutes.
+RESULT (29 Nov): G1 4361 passed / 93 failed+error = baseline, UNCHANGED (xfailed 11 -> 14: the three new expectedFailure tests R-1, B-2, section 4 row 8); v1_18 3-hour identity EQUAL 26/26; G0 PASS 31/31. snap/ NOT to commit.

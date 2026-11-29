@@ -1,0 +1,82 @@
+--- a/src/crypto_stat_arb/execution.py
++++ b/src/crypto_stat_arb/execution.py
+@@ -529,6 +529,12 @@
+         self._fills: dict[str, tuple[Decimal, Decimal]] = {}
+         self._consumed: dict[tuple[str, Side, Decimal], list[Decimal]] = {}
+         self._book_marker: dict[str, tuple[int, int]] = {}
++        # B-2 (impact audit, owner 29 Nov; a run switch, True = today's rule): a new snapshot or resync releases every withheld take at once. A historical snapshot never reflects a simulated take, so
++        # False keeps the takes through it and applies the same rule as any other update (a vanished level drops its take; a published decrease is read as reflecting it).
++        self.release_withheld_on_snapshot = True
++        # Observation only (impact audit B-2 mechanics, 29 Nov): what the snapshot release did. Kept in memory, never written by the adapter, so no output changes.
++        self.release_stats = {"marker_changes": 0, "releases": 0, "takes_released": 0, "qty_released": Decimal("0"), "walk_takes_on_released": 0, "qty_used_from_released": Decimal("0")}
++        self._released: dict[tuple[str, Side, Decimal], Decimal] = {}
+ 
+     @staticmethod
+     def _callback(
+@@ -642,9 +648,16 @@
+         keys = [key for key in self._consumed if key[0] == book.instrument_id]
+         if self._book_marker.get(book.instrument_id) != marker:
+             self._book_marker[book.instrument_id] = marker
+-            for key in keys:
+-                del self._consumed[key]
+-            return
++            self.release_stats["marker_changes"] += 1
++            if self.release_withheld_on_snapshot:
++                if keys:
++                    self.release_stats["releases"] += 1
++                for key in keys:
++                    self.release_stats["takes_released"] += 1
++                    self.release_stats["qty_released"] += self._consumed[key][0]
++                    self._released[key] = self._released.get(key, Decimal("0")) + self._consumed[key][0]
++                    del self._consumed[key]
++                return
+         for key in keys:
+             taken, published = self._consumed[key]
+             levels = book.asks if key[1] == Side.BUY else book.bids
+@@ -708,6 +721,12 @@
+         levels = book.asks if side == Side.BUY else book.bids
+         for price, take in takes:
+             key = (book.instrument_id, side, price)
++            back = self._released.get(key)
++            if back:                                                  # observation only: this executed take used size a snapshot had released (B-2)
++                used_back = min(take, back)
++                self.release_stats["walk_takes_on_released"] += 1
++                self.release_stats["qty_used_from_released"] += used_back
++                self._released[key] = back - used_back
+             used = self._consumed.get(key)
+             self._consumed[key] = [
+                 (used[0] if used else Decimal("0")) + take,
+--- a/src/new_backtest/backtester.py
++++ b/src/new_backtest/backtester.py
+@@ -127,6 +127,7 @@
+     core_shadow: bool = False
+     event_order: str = "legacy"
+     own_impact: str = "legacy"
++    own_take_snapshot_release: bool = True      # B-2 (impact audit, owner 29 Nov): True = today's rule, a snapshot or resync releases our withheld takes at once; False keeps them through it (session runtime adapters)
+     split: "SplitConfig | None" = None         # step F (owner 14 Nov): the order-split evidence journaled with every decision (observation only); None = off
+     impact: "ImpactConfig | None" = None       # step C (owner 14 Nov): price impact of our own aggressive orders; None = off, byte-identical to every earlier run
+     include_deltas: bool = True
+--- a/src/new_backtest/profiles.py
++++ b/src/new_backtest/profiles.py
+@@ -149,6 +149,7 @@
+     _mandatory("product_fee_consistency"),
+     Switch("book_tape_repair", "LEGACY_COMPAT", note="engine default True (and in v1): the trade tape lowers book levels, which double-depletes when the depth decrease arrives first; v1.1 sets False"),
+     Switch("own_impact", "LEGACY_COMPAT", note="legacy (v1): own taker consumption mutates the public book; overlay (v1.1): a shadow overlay cleared at the next public update of that level; refill (owner 15 Nov, off in every profile): the shadow persists through public updates and refills as 1 - exp(-t / impact.own_refill_tau_s)"),
++    Switch("own_take_snapshot_release", "LEGACY_COMPAT", note="absent in every profile (true = today's rule, bit-identical): with own taker consumption on (consume_liquidity), a new snapshot or resync of the book releases every take of ours it withholds at once; a historical snapshot never reflects a simulated take, so the size reappears (impact audit B-2). false (owner 29 Nov, a switch, off by default): the takes stay through it under the ordinary rule (a vanished level drops its take, a published decrease is read as reflecting it). Session runtime"),
+     Switch("maker.ledger_epoch", "LEGACY_COMPAT", note="off in v1; v1.1 sets True: a snapshot / reset invalidates old netting credit, ambiguous associations are flagged"),
+     Switch("execution.primary.reprice", "CALIBRATED", note="none in v1 / v1.1 / v1_2 (a resting quote is never repriced); v1_3 carries the S0 rule with every number null and enabled false: the trader (or the live values) supplies them, nothing is fitted"),
+     Switch("placement_book", "LEGACY_COMPAT", note="view in v1 / v1.1 (a passive order joins the strategy's feed-delayed book); v1_2 carries the switch: truth = the venue-truth book at the arrival's exchange time, the book PostOnly is judged on, when it is complete there, otherwise the view book (counted)"),
+--- a/src/new_backtest/session_replay.py
++++ b/src/new_backtest/session_replay.py
+@@ -241,6 +241,11 @@
+         executor.own_overlay = config.own_impact in ("overlay", "refill")
+         self.adapters = {self.names[v]: QueueAwareVenueAdapter(self.names[v], executor, tick_size=self.ticks[v], maker_fee_bps=self.venue_specs[v].fees.maker_bps, pair=config.pair,
+                                                                state=self.states[v], truth=self.truth, feed_venue=v, view_book=(lambda v=v: self.views[v]), driver_fed=True) for v in venues}
++        if not getattr(config, "own_take_snapshot_release", True):          # B-2 (owner 29 Nov, off by default): our withheld takes are kept through a historical snapshot or resync
++            for a in self.adapters.values():
++                a.release_withheld_on_snapshot = False
++            self.config_notes["own_take_snapshot_release"] = ("OFF (B-2 switch): a snapshot or resync no longer releases our withheld takes at once; they leave as a published level shrinks or vanishes, as on any "
++                                                              "other update")
+         # Hedge-fault injection (owner 11 Nov, the ghost hedge): OFF unless the run asks (an existing run never changes because its profile names a fault block). On, the config's hedge_faults reach the venue
+         # simulators: outages (static or one per plan at the first hedge order), reject_prob, and the ghost policy (the hedge is held at the gateway and executed at the reconnect). Faults the simulator does not
+         # model are refused here, not ignored.

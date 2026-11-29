@@ -1,0 +1,7 @@
+purpose (29 Nov; build order from the owner's "Yes, after C4", relayed by the coordinator): ONE gate set for impact-audit items 1, 3 and 4.
+1 names and units (impact.py: avg_exec_cost_bps / peak_mid_move_bps, cost_bps kept as the alias; notional_usdt, total_cost_usdt, avg_cost_bps_of_total; ImpactOverlay refuses a level-1 model and reads
+  the peak; session_replay split evidence reads peak_mid_move_bps). 3 refusals (impact.refuse_unsafe_impact: level 3 everywhere, levels 2-3 on the backtester runtime; called by batch_backtest
+  --impact, profiles.apply_profile for a profile impact block, CrossVenueArbBacktester). 4 tests (tests/test_impact_model.py: UnitsAndNames, UnsafeLevelsRefusedAtStartup, ValidationScenarios,
+  OwnConsumptionReplay.test_12; three expectedFailure: R-1, B-2, section 4 row 8).
+G1 full suite once; v1_18 3-hour switch-off identity vs out/integration/identity_baselines_28nov (26 files); G0. ~20 minutes.
+stopped (superseded by the batch gate set)

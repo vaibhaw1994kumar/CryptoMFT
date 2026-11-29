@@ -1,0 +1,10 @@
+{
+ "baseline": 93,
+ "now": 95,
+ "new_failures": [
+  "FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing",
+  "FAILED tests/test_perp_arb_legs.py::LegTimingTests::test_both_legs_are_priced_with_perpetual_fee_presets"
+ ],
+ "no_longer_failing": [],
+ "UNCHANGED": false
+}

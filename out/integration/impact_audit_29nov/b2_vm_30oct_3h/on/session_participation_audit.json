@@ -1,0 +1,22 @@
+{
+ "label": "EXPLORATORY: own passive fills vs the public volume printed at the same level over the day",
+ "levels": [
+  {
+   "venue": "BYBIT",
+   "price": "95.45",
+   "own_filled": 1.0,
+   "public_traded": 789.6000000000015,
+   "own_over_public": 0.0012664640324214769
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.54",
+   "own_filled": 1.0,
+   "public_traded": 4680.399999999992,
+   "own_over_public": 0.00021365695239723137
+  }
+ ],
+ "excess": [],
+ "levels_checked": 2,
+ "ok": true
+}

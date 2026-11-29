@@ -149,6 +149,7 @@ SWITCHES: tuple[Switch, ...] = (
     _mandatory("product_fee_consistency"),
     Switch("book_tape_repair", "LEGACY_COMPAT", note="engine default True (and in v1): the trade tape lowers book levels, which double-depletes when the depth decrease arrives first; v1.1 sets False"),
     Switch("own_impact", "LEGACY_COMPAT", note="legacy (v1): own taker consumption mutates the public book; overlay (v1.1): a shadow overlay cleared at the next public update of that level; refill (owner 15 Nov, off in every profile): the shadow persists through public updates and refills as 1 - exp(-t / impact.own_refill_tau_s)"),
+    Switch("own_take_snapshot_release", "LEGACY_COMPAT", note="absent in every profile (true = today's rule, bit-identical): with own taker consumption on (consume_liquidity), a new snapshot or resync of the book releases every take of ours it withholds at once; a historical snapshot never reflects a simulated take, so the size reappears (impact audit B-2). false (owner 29 Nov, a switch, off by default): the takes stay through it under the ordinary rule (a vanished level drops its take, a published decrease is read as reflecting it). Session runtime"),
     Switch("maker.ledger_epoch", "LEGACY_COMPAT", note="off in v1; v1.1 sets True: a snapshot / reset invalidates old netting credit, ambiguous associations are flagged"),
     Switch("execution.primary.reprice", "CALIBRATED", note="none in v1 / v1.1 / v1_2 (a resting quote is never repriced); v1_3 carries the S0 rule with every number null and enabled false: the trader (or the live values) supplies them, nothing is fitted"),
     Switch("placement_book", "LEGACY_COMPAT", note="view in v1 / v1.1 (a passive order joins the strategy's feed-delayed book); v1_2 carries the switch: truth = the venue-truth book at the arrival's exchange time, the book PostOnly is judged on, when it is complete there, otherwise the view book (counted)"),
@@ -542,6 +543,9 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         cfg.release_identity["adverse_table"] = {**at_info, "horizon_s": cfg.arb.adverse_horizon_s, "requote_horizon_s": cfg.arb.adverse_requote_horizon_s}
     if dq:
         cfg.release_identity["do_not_quote"] = dq_info
+    if doc.get("impact"):                         # owner 29 Nov (impact audit): a profile's impact block is checked at load, as --impact is (no profile sets one today)
+        from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
+        refuse_unsafe_impact(cfg.impact, runtime=str(getattr(cfg, "runtime", "backtester")))
     return cfg
 
 

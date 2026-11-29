@@ -1,0 +1,1 @@
+{"cancel_reason": "quote_withdrawn:edge_below_threshold", "terminal_ts_ns": 1793276998194087148, "lifetime_expired": false, "order_id": "396d4ace-433e-5987-a000-47deff54e3ad", "venue": "BYBIT", "side": "BUY", "quantity": "1.0", "limit_price": "100.42", "post_only": true, "state": "CANCELLED", "filled_quantity": "0.0", "average_price": "0", "fee": "0", "intent_id": "sig1-P1"}

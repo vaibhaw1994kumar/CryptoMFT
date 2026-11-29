@@ -681,6 +681,8 @@ def session_main(argv: Iterable[str]) -> int:
     if args.impact:
         from crypto_stat_arb.simulation.impact import ImpactConfig
         cfg.impact = ImpactConfig(**json.loads(Path(args.impact).read_text()))
+        from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
+        refuse_unsafe_impact(cfg.impact, runtime="session")         # owner 29 Nov (impact audit R-1, R-2): --impact level 3 is refused before anything runs
     if args.depth_quality:
         cfg.venue_state.depth_quality = True
     cfg.arb.max_position_base = args.size

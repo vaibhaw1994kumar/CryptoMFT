@@ -1,0 +1,6 @@
+purpose (30 Nov; the owner typed "commit the impact audit batch" in this chat): the gate set of the STAGED impact-only tree, before the commit.
+Staged: core simulation/impact.py + execution.py; outer backtester.py, profiles.py, tests/test_impact_model.py, batch_backtest.py hunk @@-681 (refuse_unsafe_impact),
+session_replay.py hunks @@-234 (B-2 wiring) and @@-612 (peak_mid_move_bps). NOT staged (other batches, no commit yes): funding option, funding reconciliation,
+duplicates clean-up, OKX User-Agent, CLAUDE.md. gates_items_1_3_4_5 ran on the whole local tree, so it does not certify this tree.
+The export (git checkout-index of both indexes + working profiles/config/docs + the .so; data/runs/reports/out symlinked) is in the session scratchpad, NOT here.
+G1 full suite in the export (failure set vs baseline; the pass count is lower: the funding/duplicates/User-Agent tests are absent); v1_18 3-hour identity vs identity_baselines_28nov (26 files); G0.

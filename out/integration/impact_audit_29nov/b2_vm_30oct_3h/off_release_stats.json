@@ -1,0 +1,30 @@
+{
+ "exit": 0,
+ "release_withheld_on_snapshot": {
+  "BYBIT": true,
+  "BINANCE": true
+ },
+ "release_stats": {
+  "BYBIT": {
+   "marker_changes": "0",
+   "releases": "0",
+   "takes_released": "0",
+   "qty_released": "0",
+   "walk_takes_on_released": "0",
+   "qty_used_from_released": "0"
+  },
+  "BINANCE": {
+   "marker_changes": "1",
+   "releases": "0",
+   "takes_released": "0",
+   "qty_released": "0",
+   "walk_takes_on_released": "0",
+   "qty_used_from_released": "0"
+  }
+ },
+ "consumption_events": {
+  "BYBIT": 0,
+  "BINANCE": 2
+ },
+ "label": "observation only: marker_changes = snapshot/resync marker changes the walk saw; releases = changes that released at least one withheld take; walk_takes_on_released / qty_used_from_released = executed takes that used size a release brought back"
+}
