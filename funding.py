@@ -182,7 +182,11 @@ class FundingRateBook:
 
     @classmethod
     def from_jsonl(cls, path: Path) -> "FundingRateBook":
-        book = cls()
+        return cls().load_jsonl(path)
+
+    def load_jsonl(self, path: Path) -> "FundingRateBook":
+        """Add every record of one JSONL file to this book (C4 funding option, 29 Nov: several files, one per venue, load into ONE book, so rejects keep their file:line origin and
+        a duplicate or a conflict across files is seen)."""
         with path.open(encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
                 if not line.strip():
@@ -190,11 +194,11 @@ class FundingRateBook:
                 try:
                     row = json.loads(line)
                 except json.JSONDecodeError as exc:
-                    book.rejected.append({"origin": f"{path.name}:{number}", "reason": "UNPARSEABLE",
+                    self.rejected.append({"origin": f"{path.name}:{number}", "reason": "UNPARSEABLE",
                                           "detail": str(exc)[:200], "record": line[:200]})
                     continue
-                book.add_row(row, f"{path.name}:{number}")
-        return book
+                self.add_row(row, f"{path.name}:{number}")
+        return self
 
     def validated(self, specs: dict[tuple[str, str], "FundingSpec"], max_abs_rate: Decimal) -> "FundingRateBook":
         """A copy holding only usable records; the rest are rejected with a reason.

@@ -119,9 +119,11 @@ def funding_engine(cfg: AppConfig, ledger: Ledger) -> FundingEngine:
                 rate_cap=spec.funding_rate_cap, rate_floor=spec.funding_rate_floor,
             ))
     rates = FundingRateBook()
-    if section.get("rates_path"):
+    paths = section.get("rates_path")
+    if paths:                                                # one path, or (owner 29 Nov) a list of paths, e.g. one settled-rate file per venue: all into the one book
         from pathlib import Path
-        rates = FundingRateBook.from_jsonl(Path(section["rates_path"]))
+        for path in ([paths] if isinstance(paths, (str, Path)) else paths):
+            rates.load_jsonl(Path(path))
     for number, row in enumerate(section.get("rates", []), 1):
         rates.add_row(row, f"config funding.rates[{number}]")
     max_age = section.get("max_rate_age_ms")
