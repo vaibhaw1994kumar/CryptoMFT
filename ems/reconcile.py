@@ -144,14 +144,21 @@ def reconcile_session(session, *, fee_bps: dict[str, tuple[float, float]], mode:
                       "venue": e["venue"], "side": side, "qty": q, "price": px, "fee": fee, "taker": str(order.get("liquidity", "")).upper() == "TAKER", "cap": layer._child_cap.get(oid)})
         log.append({"venue": e["venue"], "side": side, "qty": q, "price": px})
         fees_paid += fee
-    venues = sorted({f["venue"] for f in fills} | set(fee_bps))
+    # Funding (owner 29 Nov): the ledger books FUNDING into venue cash (positive = received), so the journal side subtracts the funding PAID (positive = cost) = minus the ledger's own net
+    # received per venue (Ledger.funding_received_by_venue, the sum the account state uses; reversals net out). A run that booked no funding passes {} and writes what it wrote before.
+    received = ledger.funding_received_by_venue()
+    funding_paid = {v: -float(x) for v, x in received.items()}
+    venues = sorted({f["venue"] for f in fills} | set(fee_bps) | set(received))
     inst = session.cfg.instrument_id
     inv_base = {v: float(ledger.positions.get((v, inst), 0)) for v in venues}
     inv_cash = {v: float(ledger.cash_deltas.get(v, 0)) for v in venues}
     doc = reconcile(fills=fills, intents=layer.intents, fee_bps=fee_bps, liquidation_fee_bps=None, inventory_base=inv_base, inventory_cash=inv_cash, fees_paid=fees_paid,
-                    funding_by_venue={}, trade_log=log, cash_pnl=sum(inv_cash.values()), truncated=bool(layer.counts.get("fills_truncated")), mode=mode)
+                    funding_by_venue=funding_paid, trade_log=log, cash_pnl=sum(inv_cash.values()), truncated=bool(layer.counts.get("fills_truncated")), mode=mode)
     doc["reservations_leaked"] = layer.leaked_reservations()
-    doc["funding_not_modelled"] = True
+    doc["funding_not_modelled"] = not received
+    if received:
+        doc["funding_paid_by_venue"] = {v: str(-x) for v, x in sorted(received.items())}
+        doc["funding_source"] = "the ledger's booked FUNDING per venue (Ledger.funding_received_by_venue), sign flipped to paid; reversals net out"
     if mode == "enforce" and (not doc["ok"] or doc["reservations_leaked"]):
         raise ExecutionReconciliationError(f"session fill journal and ledger disagree: {sorted(k for k, v in doc['problems'].items() if v)}; leaked reservations {doc['reservations_leaked']}")
     return doc

@@ -480,6 +480,16 @@ class Ledger:
             order_count=sum(len(plan.children) for plan in plans.values()),
         )
 
+    def funding_received_by_venue(self) -> dict[str, Decimal]:
+        """Net FUNDING booked per venue, in the reporting currency, positive = received (a reversal carries the negated value, so a rebooked settlement nets out). The one sum of
+        funding the account state and the execution reconciliation both read (owner 29 Nov). A venue appears only when a FUNDING event with an amount was booked on it."""
+        out: dict[str, Decimal] = {}
+        for event in self.events:
+            if event["event_type"] == "FUNDING" and event.get("amount") not in (None, ""):
+                venue = str(event["venue"])
+                out[venue] = out.get(venue, Decimal("0")) + Decimal(str(event["amount"]))
+        return out
+
     def recalculate_account_state(
         self,
         *,
@@ -492,7 +502,7 @@ class Ledger:
         initial = initial_capital_by_venue or {}
         positions: dict[tuple[str, str], PositionAccountState] = {}
         fees_by_venue: dict[str, Decimal] = {}
-        funding_by_venue: dict[str, Decimal] = {}
+        funding_by_venue = self.funding_received_by_venue()
         borrow_cost_by_venue: dict[str, Decimal] = {}
         transfer_fees_by_venue: dict[str, Decimal] = {}
         for event in self.events:
@@ -537,11 +547,6 @@ class Ledger:
                 fees_by_venue[key[0]] = fees_by_venue.get(
                     key[0], Decimal("0")
                 ) + fee_delta
-            elif event_type == "FUNDING" and event.get("amount") not in (None, ""):
-                venue = str(event["venue"])
-                funding_by_venue[venue] = funding_by_venue.get(
-                    venue, Decimal("0")
-                ) + Decimal(str(event["amount"]))
             elif event_type == "TRANSFER" and event.get("transfer_fee_cost") not in (None, ""):
                 venue = str(event["venue"])
                 transfer_fees_by_venue[venue] = transfer_fees_by_venue.get(
