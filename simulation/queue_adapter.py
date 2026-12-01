@@ -566,6 +566,8 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         return self._relay(self.executor.on_delta(self.venue, side, price, new_size, now, self.tick_size, self.maker_fee_bps, event_ts=ets))
 
     def feed_trade(self, price: float, volume: float, sign: int, now: float, ets: float | None, rpi: bool = False):
+        if self.own_take_rule == "provably_gone" and self.consume_liquidity:     # A2 option 2: a print THROUGH a price shows its original orders are gone; compared in the raw frame (A1)
+            self.release_traded_through(Decimal(repr(price)) - self._impact_dp(), CoreSide.BUY if sign > 0 else CoreSide.SELL)
         return self._relay(self.executor.on_trade(self.venue, price, volume, sign, now, self.maker_fee_bps, event_ts=ets, rpi=rpi))
 
     def feed_cross(self, view: SimBook, now: float, ets: float | None):

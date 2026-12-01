@@ -535,6 +535,15 @@ class DeterministicVenueAdapter:
         # Observation only (impact audit B-2 mechanics, 29 Nov): what the snapshot release did. Kept in memory, never written by the adapter, so no output changes.
         self.release_stats = {"marker_changes": 0, "releases": 0, "takes_released": 0, "qty_released": Decimal("0"), "walk_takes_on_released": 0, "qty_used_from_released": Decimal("0")}
         self._released: dict[tuple[str, Side, Decimal], Decimal] = {}
+        # A2 option 2 (owner, 1 Dec; a run switch, "reflected" = today's rule, bit-identical): "provably_gone" releases a withheld take ONLY when the original orders are provably gone: a trade
+        # THROUGH its price (release_traded_through), or its level shows zero while the same side still shows a deeper level (it emptied; it did not leave the captured window). A size drop, a trade
+        # AT the price, a level leaving the window, a snapshot and a resync release nothing: a historical book never reflects a simulated take. What we may take = max(0, shown - our take); size
+        # above the shown level adds on top. With the rule on, today's rule also runs on a copy of the takes and every taker walk records what it would have left (observe only, in memory).
+        self.own_take_rule = "reflected"
+        self.own_take_observe: list[dict] = []
+        self.own_take_stats = {"released_emptied": 0, "released_traded_through": 0, "kept_through_marker_change": 0}
+        self._consumed_today: dict[tuple[str, Side, Decimal], list[Decimal]] = {}
+        self._book_marker_today: dict[str, tuple[int, int]] = {}
 
     @staticmethod
     def _callback(
@@ -643,34 +652,78 @@ class DeterministicVenueAdapter:
         ),)
 
     def _refresh(self, book: OrderBook) -> None:
-        """Release withheld liquidity only as the venue's book reflects it."""
+        """Release withheld liquidity only as the venue's book reflects it (today's rule), or only when the original orders are provably gone (own_take_rule "provably_gone", A2 option 2)."""
+        if self.own_take_rule == "provably_gone":
+            self._refresh_reflected(book, self._consumed_today, self._book_marker_today, observe_only=True)
+            self._refresh_provably_gone(book)
+            return
+        self._refresh_reflected(book, self._consumed, self._book_marker)
+
+    def _refresh_reflected(self, book: OrderBook, consumed: dict, markers: dict, observe_only: bool = False) -> None:
+        """Today's rule on `consumed`: a snapshot or resync releases every take (unless release_withheld_on_snapshot is off); a vanished level drops its take; a published decrease is read as
+        reflecting ours; an increase is new size on top. `observe_only`: the copy today's rule keeps under option 2 (no release counters)."""
         marker = (book.stats.snapshots, book.stats.resyncs)
-        keys = [key for key in self._consumed if key[0] == book.instrument_id]
-        if self._book_marker.get(book.instrument_id) != marker:
-            self._book_marker[book.instrument_id] = marker
-            self.release_stats["marker_changes"] += 1
+        keys = [key for key in consumed if key[0] == book.instrument_id]
+        if markers.get(book.instrument_id) != marker:
+            markers[book.instrument_id] = marker
+            if not observe_only:
+                self.release_stats["marker_changes"] += 1
             if self.release_withheld_on_snapshot:
-                if keys:
+                if keys and not observe_only:
                     self.release_stats["releases"] += 1
                 for key in keys:
-                    self.release_stats["takes_released"] += 1
-                    self.release_stats["qty_released"] += self._consumed[key][0]
-                    self._released[key] = self._released.get(key, Decimal("0")) + self._consumed[key][0]
-                    del self._consumed[key]
+                    if not observe_only:
+                        self.release_stats["takes_released"] += 1
+                        self.release_stats["qty_released"] += consumed[key][0]
+                        self._released[key] = self._released.get(key, Decimal("0")) + consumed[key][0]
+                    del consumed[key]
                 return
         for key in keys:
-            taken, published = self._consumed[key]
+            taken, published = consumed[key]
             levels = book.asks if key[1] == Side.BUY else book.bids
             current = levels.get(key[2], Decimal("0"))
             if current <= 0:
-                del self._consumed[key]
+                del consumed[key]
                 continue
             if current < published:
                 taken -= published - current
                 if taken <= 0:
-                    del self._consumed[key]
+                    del consumed[key]
                     continue
-            self._consumed[key] = [taken, current]
+            consumed[key] = [taken, current]
+
+    def _refresh_provably_gone(self, book: OrderBook) -> None:
+        """A2 option 2: a take leaves only when its level shows zero while a deeper level on the same side is still shown (the level emptied). A trade through the price is the other release
+        (release_traded_through). Nothing else releases: a snapshot or resync (counted only), a size drop, a level that left the captured window."""
+        marker = (book.stats.snapshots, book.stats.resyncs)
+        if self._book_marker.get(book.instrument_id) != marker:
+            self._book_marker[book.instrument_id] = marker
+            self.release_stats["marker_changes"] += 1
+            if any(key[0] == book.instrument_id for key in self._consumed):
+                self.own_take_stats["kept_through_marker_change"] += 1
+        for key in [k for k in self._consumed if k[0] == book.instrument_id]:
+            levels = book.asks if key[1] == Side.BUY else book.bids
+            if levels.get(key[2], Decimal("0")) > 0:
+                continue
+            deeper = any(p > key[2] for p in levels) if key[1] == Side.BUY else any(p < key[2] for p in levels)
+            if deeper:
+                del self._consumed[key]
+                self.own_take_stats["released_emptied"] += 1
+
+    def release_traded_through(self, price: Decimal, aggressor: Side, instrument_id: str | None = None) -> int:
+        """A2 option 2: a print at `price` whose aggressor is `aggressor` traded THROUGH every level of the side it hit that is better than `price`: a sell print below a bid we took from, a buy
+        print above an ask we took from. Those takes are released (their original orders are provably gone). A print AT the price releases nothing. No effect under today's rule."""
+        if self.own_take_rule != "provably_gone":
+            return 0
+        released = 0
+        for key in list(self._consumed):
+            if key[1] != aggressor or (instrument_id is not None and key[0] != instrument_id):
+                continue
+            if (aggressor == Side.SELL and key[2] > price) or (aggressor == Side.BUY and key[2] < price):
+                del self._consumed[key]
+                released += 1
+        self.own_take_stats["released_traded_through"] += released
+        return released
 
     def available(self, book: OrderBook, side: Side, price: Decimal) -> Decimal:
         """Displayed quantity at ``price`` minus our own unreflected takes."""
@@ -683,10 +736,13 @@ class DeterministicVenueAdapter:
         ))
 
     def _walk(
-        self, book: OrderBook, side: Side, quantity: Decimal, limit: Decimal
+        self, book: OrderBook, side: Side, quantity: Decimal, limit: Decimal, consumed: dict | None = None
     ) -> tuple[Decimal, Decimal, list[tuple[Decimal, Decimal]]]:
-        if self.consume_liquidity:
-            self._refresh(book)
+        """`consumed`: walk against another set of withheld takes, with no refresh (the observe-only copy today's rule keeps under option 2); None = ours, refreshed first."""
+        if consumed is None:
+            if self.consume_liquidity:
+                self._refresh(book)
+            consumed = self._consumed
         levels = book.asks if side == Side.BUY else book.bids
         prices = sorted(levels) if side == Side.BUY else sorted(levels, reverse=True)
         remaining = quantity
@@ -698,7 +754,7 @@ class DeterministicVenueAdapter:
                 break
             if side == Side.SELL and price < limit:
                 break
-            used = self._consumed.get((book.instrument_id, side, price))
+            used = consumed.get((book.instrument_id, side, price))
             available = levels[price] - (
                 used[0] if used and self.consume_liquidity else Decimal("0")
             )
@@ -732,6 +788,9 @@ class DeterministicVenueAdapter:
                 (used[0] if used else Decimal("0")) + take,
                 levels.get(price, Decimal("0")),
             ]
+            if self.own_take_rule == "provably_gone":                    # observe only: today's rule keeps its own copy of every take
+                shadow = self._consumed_today.get(key)
+                self._consumed_today[key] = [(shadow[0] if shadow else Decimal("0")) + take, levels.get(price, Decimal("0"))]
         self.consumption_events += 1
 
     def _submit(
@@ -758,6 +817,10 @@ class DeterministicVenueAdapter:
         filled, average_price, takes = self._walk(
             book, request.side, request.quantity, limit
         )
+        if self.own_take_rule == "provably_gone" and self.consume_liquidity:      # observe only (A2 option 2): what today's rule would have left this walk
+            today, today_avg, _ = self._walk(book, request.side, request.quantity, limit, consumed=self._consumed_today)
+            self.own_take_observe.append({"order_id": request.order_id, "ts_ns": request.created_ts_ns, "instrument_id": request.instrument_id, "side": request.side.value,
+                                          "requested": request.quantity, "filled": filled, "average_price": average_price, "filled_today_rule": today, "average_price_today_rule": today_avg})
         if request.time_in_force == TimeInForce.FOK and filled < request.quantity:
             return (self._callback(
                 request, ExecutionEventType.REJECTED,
