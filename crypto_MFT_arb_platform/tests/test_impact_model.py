@@ -1218,6 +1218,166 @@ class RoundTripMoney(unittest.TestCase):
         self.check_money(flat)
 
 
+class OwnTakeProvablyGone(unittest.TestCase):
+    """A2 option 2 (owner, 1 Dec; switch own_take_release: provably_gone, OFF in every profile, so v1_18 is unchanged). Per venue, side and price: what we may take = max(0, recorded size -
+    our outstanding take); size above the recorded level counts as new and adds on top. A take is released ONLY when the original orders are provably gone: a trade THROUGH the price, or the level
+    shows zero while the same side still shows a deeper level (it emptied; it did not leave the captured window). NOT a release: a size drop, a trade AT the price, a level leaving the window,
+    a snapshot, a resync after a gap. The execution walk only (the decision books are a separate owner item). Fake books: bids 100.00 x 50, 99.99 x 100; we sell 30 at 100.00."""
+    setUp, build, delta = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.delta
+    sell30 = OwnTakeClearingRule.sell30
+    snapshot = OwnTakeThroughResync.snapshot
+
+    def start(self, bids=(("100.00", "50"), ("99.99", "100")), rule="provably_gone"):
+        a = self.build()
+        a.impact = None
+        a.own_take_rule = rule
+        book = self.tq.core_book([list(b) for b in bids], [["100.02", "50"], ["100.03", "100"]])
+        self.assertEqual(self.sell30(a, book), (Decimal("30"), Decimal("100.00")))
+        return a, book
+
+    def left(self, a, book, price="100.00", side="sell"):
+        return a.available(book, self.Side.SELL if side == "sell" else self.Side.BUY, Decimal(price))
+
+    def print_(self, a, price, aggressor):
+        a.feed_trade(float(price), 5.0, 1 if aggressor == "buy" else -1, 3.0, None)
+
+    def test_every_row_of_the_A2_table_under_option_2(self):
+        rows = {"50": Decimal("20"), "80": Decimal("50"), "40": Decimal("10"), "20": Decimal("0"), "5": Decimal("0")}
+        for shown, want in rows.items():
+            a, book = self.start()
+            self.delta(book, 2, bids=[("100.00", shown)])
+            self.assertEqual(self.left(a, book), want, shown)                                    # a size drop is not a release: the 30 stay withheld against what is shown
+            self.assertEqual(len(a._consumed), 1, shown)
+        a, book = self.start()
+        self.snapshot(book, 2)                                                                  # a snapshot with the same historical 50
+        self.assertEqual(self.left(a, book), Decimal("20"))
+
+    def test_a_trade_at_the_price_releases_nothing(self):
+        a, book = self.start()
+        self.print_(a, "100.00", "sell")
+        self.assertEqual(self.left(a, book), Decimal("20"))
+
+    def test_a_trade_through_the_price_releases_the_take(self):
+        a, book = self.start()
+        self.print_(a, "99.99", "sell")                                                         # a sell printed below 100.00: every bid at 100.00 traded
+        self.assertEqual(self.left(a, book), Decimal("50"))
+        self.assertEqual(a._consumed, {})
+
+    def test_a_buy_print_does_not_release_a_bid_take_and_the_ask_side_mirrors(self):
+        a, book = self.start()
+        self.print_(a, "100.05", "buy")                                                         # the other side traded: our bid take stays
+        self.assertEqual(self.left(a, book), Decimal("20"))
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="b", parent_opportunity_id="op", parent_order_id="pb", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.BUY, price=Decimal("100.02"), quantity=Decimal("20"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=4 * 10**9)
+        a.handle(r, book)
+        self.assertEqual(self.left(a, book, "100.02", "buy"), Decimal("30"))
+        self.print_(a, "100.02", "buy")                                                         # at the price: nothing
+        self.assertEqual(self.left(a, book, "100.02", "buy"), Decimal("30"))
+        self.print_(a, "100.03", "buy")                                                         # through: released
+        self.assertEqual(self.left(a, book, "100.02", "buy"), Decimal("50"))
+
+    def test_a_level_that_empties_with_a_deeper_level_shown_releases_the_take(self):
+        a, book = self.start()
+        self.delta(book, 2, bids=[("100.00", "0")])                                             # 99.99 is still shown: 100.00 emptied
+        self.assertEqual(self.left(a, book), Decimal("0"))
+        self.assertEqual(a._consumed, {})
+        self.delta(book, 3, bids=[("100.00", "50")])                                            # new orders at 100.00 are new size
+        self.assertEqual(self.left(a, book), Decimal("50"))
+
+    def test_a_level_that_leaves_the_window_and_returns_is_not_a_release(self):
+        a, book = self.start(bids=(("100.00", "50"),))                                          # 100.00 is the deepest level shown on the bid side
+        self.delta(book, 2, bids=[("100.00", "0")])                                             # zero with no deeper level shown: it left the captured window
+        self.assertEqual(self.left(a, book), Decimal("0"))                                      # read while it is out (the refresh runs on every read)
+        self.assertEqual(len(a._consumed), 1)
+        self.delta(book, 3, bids=[("100.00", "50")])
+        self.assertEqual(self.left(a, book), Decimal("20"))
+
+    def test_a_resync_after_a_gap_is_not_a_release(self):
+        a, book = self.start()
+        self.delta(book, 5, bids=[("99.99", "90")])                                             # a gap: 1 -> 5
+        self.snapshot(book, 6)                                                                  # the recovery snapshot
+        self.assertEqual(book.stats.resyncs, 1)
+        self.assertEqual(self.left(a, book), Decimal("20"))
+
+    def test_today_rule_is_unchanged_when_the_switch_is_off(self):
+        for shown, want in {"50": Decimal("20"), "80": Decimal("50"), "40": Decimal("20"), "20": Decimal("20"), "5": Decimal("5")}.items():
+            a, book = self.start(rule="reflected")
+            self.delta(book, 2, bids=[("100.00", shown)])
+            self.assertEqual(self.left(a, book), want, shown)
+        a, book = self.start(rule="reflected")
+        self.print_(a, "99.99", "sell")                                                         # today a print never touches a withheld take
+        self.assertEqual(self.left(a, book), Decimal("20"))
+
+    def test_observe_only_records_what_today_rule_would_have_left_per_walk(self):
+        a, book = self.start()
+        self.delta(book, 2, bids=[("100.00", "40")])                                            # today: read as 10 of ours reflected (20 left); option 2: 10 left
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="t2", parent_opportunity_id="op", parent_order_id="pt2", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.SELL, price=Decimal("100.00"), quantity=Decimal("25"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=5 * 10**9)
+        cb = a.handle(r, book)[-1]
+        self.assertEqual(cb.cumulative_filled_quantity, Decimal("10"))
+        row = a.own_take_observe[-1]
+        self.assertEqual((row["requested"], row["filled"], row["filled_today_rule"]), (Decimal("25"), Decimal("10"), Decimal("20")))
+        a2, book2 = self.start(rule="reflected")
+        self.assertEqual(a2.own_take_observe, [])                                               # switch off: nothing observed, nothing written
+
+    def test_level3_compares_a_shifted_print_in_the_raw_frame(self):
+        a, book = self.start()
+        a.impact = ImpactOverlay(ImpactConfig(level=3), {"bybit": 0.01, "binance": 0.01})
+        a.impact.applied_ticks[a.feed_venue] = -1                                               # the feed carries -1 tick: a raw 100.00 prints as 99.99
+        self.print_(a, "99.99", "sell")                                                         # raw 100.00: AT our price, no release
+        self.assertEqual(self.left(a, book), Decimal("20"))
+        self.print_(a, "99.98", "sell")                                                         # raw 99.99: through
+        self.assertEqual(self.left(a, book), Decimal("50"))
+
+    def test_the_profile_key_reaches_every_replay_adapter_is_off_by_default_and_is_validated(self):
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_18")
+        self.assertNotIn("own_take_release", profile)                                           # v1_18 does not set it: today's rule
+        for value, expect in ((None, "reflected"), ("reflected", "reflected"), ("provably_gone", "provably_gone")):
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_a2")
+            if value is not None:
+                cfg.own_take_release = value
+            replay = SessionReplay(cfg, profile, stream=stream())
+            self.assertEqual({a.own_take_rule for a in replay.adapters.values()}, {expect}, value)
+            self.assertEqual("own_take_release" in replay.config_notes, expect != "reflected")
+        cfg.own_take_release = "sometimes"
+        with self.assertRaises(ValueError):
+            SessionReplay(cfg, profile, stream=stream())
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_a_replay_writes_the_observe_only_walks_only_with_the_switch_on(self):
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        from test_session_replay import FundingRateFilesInTheReplay
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        out = {}
+        for value in ("reflected", "provably_gone"):
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_a2_run")
+            cfg.arb.max_position_base = 1.0
+            cfg.arb.participation_max = 0.0
+            cfg.own_take_release = value
+            replay = SessionReplay(cfg, profile, recorded=True)
+            out[value] = replay.run_recorded(iter(FundingRateFilesInTheReplay._shifted_core_events()))
+        self.assertNotIn("own_take_release", out["reflected"]["manifest"])                     # switch off: nothing written (v1_18's outputs unchanged)
+        block = out["provably_gone"]["manifest"]["own_take_release"]
+        self.assertEqual(block["rule"], "provably_gone")
+        self.assertGreaterEqual(len(block["walks"]), 1)                                         # the synthetic stream has one hedge walk
+        self.assertTrue(all({"filled", "filled_today_rule", "venue"} <= set(w) for w in block["walks"]))
+        self.assertEqual(out["reflected"]["fills"], out["provably_gone"]["fills"])             # one hedge on a fresh book: both rules fill the same
+
+    def test_the_backtester_runtime_refuses_it(self):
+        from new_backtest.backtester import ArbBacktestConfig
+        import dataclasses as dc
+        self.assertIn("own_take_release", {f.name for f in dc.fields(ArbBacktestConfig)})
+        self.assertEqual(ArbBacktestConfig.__dataclass_fields__["own_take_release"].default, "reflected")
+
+
+
 @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
 class OwnConsumptionReplay(unittest.TestCase):
     def run_replay(self, own_impact, impact):

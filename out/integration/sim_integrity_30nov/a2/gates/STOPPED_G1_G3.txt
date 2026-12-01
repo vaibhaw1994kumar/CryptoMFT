@@ -1,0 +1,1 @@
+G1 and G3 stopped by the owner, 1 Dec ("these are unnecessary steps, just accelerate"): G1 was at about 20 %, G3 about 10 min into its run; neither is a result. Ran: v1_18 3-hour switch-off identity and G0 only.

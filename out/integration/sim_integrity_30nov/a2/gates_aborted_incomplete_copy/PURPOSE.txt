@@ -1,0 +1,1 @@
+purpose (1 Dec; owner: A2 option 2, behind a new switch, OFF; "Yes, commit; A2 first"): the gate set of the A2 batch on a frozen copy of the working tree (HEAD core 109944a / outer f5ce9d5 + A2: core execution.py, simulation/queue_adapter.py; outer session_replay.py, backtester.py, profiles.py, tests/test_impact_model.py). G1 in the copy, G3, v1_18 3-hour identity, G0.

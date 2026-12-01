@@ -1,0 +1,113 @@
+F.FF.FFFF.                                                               [100%]
+=================================== FAILURES ===================================
+_ OwnTakeProvablyGone.test_a_buy_print_does_not_release_a_bid_take_and_the_ask_side_mirrors _
+
+self = <test_impact_model.OwnTakeProvablyGone testMethod=test_a_buy_print_does_not_release_a_bid_take_and_the_ask_side_mirrors>
+
+    def test_a_buy_print_does_not_release_a_bid_take_and_the_ask_side_mirrors(self):
+        a, book = self.start()
+        self.print_(a, "100.05", "buy")                                                         # the other side traded: our bid take stays
+        self.assertEqual(self.left(a, book), Decimal("20"))
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="b", parent_opportunity_id="op", parent_order_id="pb", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.BUY, price=Decimal("100.02"), quantity=Decimal("20"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=4 * 10**9)
+        a.handle(r, book)
+        self.assertEqual(self.left(a, book, "100.02", "buy"), Decimal("30"))
+        self.print_(a, "100.02", "buy")                                                         # at the price: nothing
+        self.assertEqual(self.left(a, book, "100.02", "buy"), Decimal("30"))
+        self.print_(a, "100.03", "buy")                                                         # through: released
+>       self.assertEqual(self.left(a, book, "100.02", "buy"), Decimal("50"))
+E       AssertionError: Decimal('30') != Decimal('50')
+
+tests/test_impact_model.py:1279: AssertionError
+_ OwnTakeProvablyGone.test_a_level_that_leaves_the_window_and_returns_is_not_a_release _
+
+self = <test_impact_model.OwnTakeProvablyGone testMethod=test_a_level_that_leaves_the_window_and_returns_is_not_a_release>
+
+    def test_a_level_that_leaves_the_window_and_returns_is_not_a_release(self):
+        a, book = self.start(bids=(("100.00", "50"),))                                          # 100.00 is the deepest level shown on the bid side
+        self.delta(book, 2, bids=[("100.00", "0")])                                             # zero with no deeper level shown: it left the captured window
+        self.assertEqual(self.left(a, book), Decimal("0"))                                      # read while it is out (the refresh runs on every read)
+>       self.assertEqual(len(a._consumed), 1)
+E       AssertionError: 0 != 1
+
+tests/test_impact_model.py:1293: AssertionError
+________ OwnTakeProvablyGone.test_a_resync_after_a_gap_is_not_a_release ________
+
+self = <test_impact_model.OwnTakeProvablyGone testMethod=test_a_resync_after_a_gap_is_not_a_release>
+
+    def test_a_resync_after_a_gap_is_not_a_release(self):
+        a, book = self.start()
+        self.delta(book, 5, bids=[("99.99", "90")])                                             # a gap: 1 -> 5
+        self.snapshot(book, 6)                                                                  # the recovery snapshot
+        self.assertEqual(book.stats.resyncs, 1)
+>       self.assertEqual(self.left(a, book), Decimal("20"))
+E       AssertionError: Decimal('50') != Decimal('20')
+
+tests/test_impact_model.py:1302: AssertionError
+_____ OwnTakeProvablyGone.test_a_trade_through_the_price_releases_the_take _____
+
+self = <test_impact_model.OwnTakeProvablyGone testMethod=test_a_trade_through_the_price_releases_the_take>
+
+    def test_a_trade_through_the_price_releases_the_take(self):
+        a, book = self.start()
+        self.print_(a, "99.99", "sell")                                                         # a sell printed below 100.00: every bid at 100.00 traded
+>       self.assertEqual(self.left(a, book), Decimal("50"))
+E       AssertionError: Decimal('20') != Decimal('50')
+
+tests/test_impact_model.py:1263: AssertionError
+______ OwnTakeProvablyGone.test_every_row_of_the_A2_table_under_option_2 _______
+
+self = <test_impact_model.OwnTakeProvablyGone testMethod=test_every_row_of_the_A2_table_under_option_2>
+
+    def test_every_row_of_the_A2_table_under_option_2(self):
+        rows = {"50": Decimal("20"), "80": Decimal("50"), "40": Decimal("10"), "20": Decimal("0"), "5": Decimal("0")}
+        for shown, want in rows.items():
+            a, book = self.start()
+            self.delta(book, 2, bids=[("100.00", shown)])
+>           self.assertEqual(self.left(a, book), want, shown)                                    # a size drop is not a release: the 30 stay withheld against what is shown
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Decimal('20') != Decimal('10') : 40
+
+tests/test_impact_model.py:1249: AssertionError
+__ OwnTakeProvablyGone.test_level3_compares_a_shifted_print_in_the_raw_frame ___
+
+self = <test_impact_model.OwnTakeProvablyGone testMethod=test_level3_compares_a_shifted_print_in_the_raw_frame>
+
+    def test_level3_compares_a_shifted_print_in_the_raw_frame(self):
+        a, book = self.start()
+        a.impact = ImpactOverlay(ImpactConfig(level=3), {"bybit": 0.01, "binance": 0.01})
+        a.impact.applied_ticks[a.feed_venue] = -1                                               # the feed carries -1 tick: a raw 100.00 prints as 99.99
+        self.print_(a, "99.99", "sell")                                                         # raw 100.00: AT our price, no release
+        self.assertEqual(self.left(a, book), Decimal("20"))
+        self.print_(a, "99.98", "sell")                                                         # raw 99.99: through
+>       self.assertEqual(self.left(a, book), Decimal("50"))
+E       AssertionError: Decimal('20') != Decimal('50')
+
+tests/test_impact_model.py:1334: AssertionError
+_ OwnTakeProvablyGone.test_observe_only_records_what_today_rule_would_have_left_per_walk _
+
+self = <test_impact_model.OwnTakeProvablyGone testMethod=test_observe_only_records_what_today_rule_would_have_left_per_walk>
+
+    def test_observe_only_records_what_today_rule_would_have_left_per_walk(self):
+        a, book = self.start()
+        self.delta(book, 2, bids=[("100.00", "40")])                                            # today: read as 10 of ours reflected (20 left); option 2: 10 left
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="t2", parent_opportunity_id="op", parent_order_id="pt2", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.SELL, price=Decimal("100.00"), quantity=Decimal("25"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=5 * 10**9)
+        cb = a.handle(r, book)[-1]
+>       self.assertEqual(cb.cumulative_filled_quantity, Decimal("10"))
+E       AssertionError: Decimal('20') != Decimal('10')
+
+tests/test_impact_model.py:1321: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::OwnTakeProvablyGone::test_a_buy_print_does_not_release_a_bid_take_and_the_ask_side_mirrors
+FAILED tests/test_impact_model.py::OwnTakeProvablyGone::test_a_level_that_leaves_the_window_and_returns_is_not_a_release
+FAILED tests/test_impact_model.py::OwnTakeProvablyGone::test_a_resync_after_a_gap_is_not_a_release
+FAILED tests/test_impact_model.py::OwnTakeProvablyGone::test_a_trade_through_the_price_releases_the_take
+FAILED tests/test_impact_model.py::OwnTakeProvablyGone::test_every_row_of_the_A2_table_under_option_2
+FAILED tests/test_impact_model.py::OwnTakeProvablyGone::test_level3_compares_a_shifted_print_in_the_raw_frame
+FAILED tests/test_impact_model.py::OwnTakeProvablyGone::test_observe_only_records_what_today_rule_would_have_left_per_walk
+7 failed, 3 passed, 90 deselected in 0.88s

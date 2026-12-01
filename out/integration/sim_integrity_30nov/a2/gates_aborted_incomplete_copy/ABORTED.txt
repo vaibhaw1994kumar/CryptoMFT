@@ -1,0 +1,1 @@
+aborted 1 Dec after ~20 s: the frozen copy lacked src/crypto_stat_arb/data, runs and reports (an rsync exclude); stopped by PID and rerun in ../gates. Not a result.

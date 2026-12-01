@@ -245,6 +245,15 @@ class SessionReplay:
                 a.release_withheld_on_snapshot = False
             self.config_notes["own_take_snapshot_release"] = ("OFF (B-2 switch): a snapshot or resync no longer releases our withheld takes at once; they leave as a published level shrinks or vanishes, as on any "
                                                               "other update")
+        self.own_take_release = getattr(config, "own_take_release", "reflected")
+        if self.own_take_release not in ("reflected", "provably_gone"):
+            raise ValueError(f"own_take_release must be 'reflected' (today) or 'provably_gone' (A2 option 2), not {self.own_take_release!r}")
+        if self.own_take_release != "reflected":                           # A2 option 2 (owner 1 Dec, off by default): the execution walk only; the decision books still read public depth
+            for a in self.adapters.values():
+                a.own_take_rule = self.own_take_release
+            self.config_notes["own_take_release"] = ("PROVABLY_GONE (A2 option 2): a withheld take of ours is released only by a trade THROUGH its price or when its level empties while a deeper level "
+                                                     "is shown; a size drop, a trade at the price, a level leaving the window, a snapshot or a resync release nothing. Execution walk only: sizing, "
+                                                     "C3, the edge and the hedge cap still read public depth. Every taker walk also records what today's rule would have left (own_take_release.walks)")
         # Hedge-fault injection (owner 11 Nov, the ghost hedge): OFF unless the run asks (an existing run never changes because its profile names a fault block). On, the config's hedge_faults reach the venue
         # simulators: outages (static or one per plan at the first hedge order), reject_prob, and the ghost policy (the hedge is held at the gateway and executed at the reconnect). Faults the simulator does not
         # model are refused here, not ignored.
@@ -815,6 +824,10 @@ class SessionReplay:
                    if self.hedge_fault_injection else {}),
                 **({"hedge_thin_book": {"attempts_levels_x_quantity": [list(a) for a in self.hedge_thin_book], "injected_by_venue": {n: dict(a.hedge_faults_injected) for n, a in self.adapters.items()},
                                         "label": "the hedge venue's truth book shows LESS than the capture for those attempts (no depth is added)"}} if self.hedge_thin_book else {}),
+                **({} if self.own_take_release == "reflected" else {"own_take_release": {
+                    "rule": self.own_take_release, "stats": {a.venue: {k: v for k, v in a.own_take_stats.items()} for a in self.adapters.values()},
+                    "walks": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()} | {"venue": a.venue} for a in self.adapters.values() for row in a.own_take_observe],
+                    "label": "observe only: per taker walk, filled under option 2 against filled_today_rule (the size today's rule would have left); the run itself used option 2"}}),
                 **({} if not (self.mark_from_mid or self.mark_ticks["exchange_mark"]) else {"mark_source": {
                     "exchange_mark_ticks": self.mark_ticks["exchange_mark"], "MARK_FROM_MID_ticks": self.mark_ticks["MARK_FROM_MID"], "venues_with_exchange_marks": sorted(self._exchange_mark_venues),
                     "label": "the margin check marks a position with the venue's exchange mark when the recorded derivatives stream has one (age at most mark_max_age, 5 s ASSUMED), else with the last good mark or valid book mid (kept for up to 5 s; after that the price is missing and new risk is paused, not the kill switch); MARK_FROM_MID is the replay's "

@@ -1,0 +1,49 @@
+{
+ "BINANCE": {
+  "events": {
+   "BOOK_SNAPSHOT": 4,
+   "BOOK_DELTA": 479739
+  },
+  "topics": {
+   "depthUpdate": 479739,
+   "?": 4
+  },
+  "snapshot_levels": {
+   "bids": {
+    "n": 4,
+    "min": 1000,
+    "median": 1000.0,
+    "max": 1000
+   },
+   "asks": {
+    "n": 4,
+    "min": 1000,
+    "median": 1000.0,
+    "max": 1000
+   }
+  }
+ },
+ "BYBIT": {
+  "events": {
+   "BOOK_SNAPSHOT": 3,
+   "BOOK_DELTA": 1711851
+  },
+  "topics": {
+   "orderbook.50.SOLUSDT": 1711854
+  },
+  "snapshot_levels": {
+   "bids": {
+    "n": 3,
+    "min": 50,
+    "median": 50,
+    "max": 50
+   },
+   "asks": {
+    "n": 3,
+    "min": 50,
+    "median": 50,
+    "max": 50
+   }
+  }
+ }
+}
