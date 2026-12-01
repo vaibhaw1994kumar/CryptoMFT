@@ -1,0 +1,115 @@
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+_ OneMarketState.test_after_every_book_event_core_view_and_raw_agree_on_the_shift _
+
+self = <test_impact_model.OneMarketState testMethod=test_after_every_book_event_core_view_and_raw_agree_on_the_shift>
+
+    def test_after_every_book_event_core_view_and_raw_agree_on_the_shift(self):
+        on, _ = None, None
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_a5")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+>       cfg.impact = self.one_state()
+                     ^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:1071: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OneMarketState testMethod=test_after_every_book_event_core_view_and_raw_agree_on_the_shift>
+kw = {}
+
+    def one_state(self, **kw):
+>       return ImpactConfig(one_market_state=True, cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **{**self.BIG, **kw})
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'one_market_state'
+
+tests/test_impact_model.py:1042: TypeError
+_ OneMarketState.test_core_books_carry_the_same_shift_as_the_view_while_the_raw_copy_does_not _
+
+self = <test_impact_model.OneMarketState testMethod=test_core_books_carry_the_same_shift_as_the_view_while_the_raw_copy_does_not>
+
+    def test_core_books_carry_the_same_shift_as_the_view_while_the_raw_copy_does_not(self):
+>       on, _ = self.run_replay(self.one_state())
+                                ^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:1051: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OneMarketState testMethod=test_core_books_carry_the_same_shift_as_the_view_while_the_raw_copy_does_not>
+kw = {}
+
+    def one_state(self, **kw):
+>       return ImpactConfig(one_market_state=True, cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **{**self.BIG, **kw})
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'one_market_state'
+
+tests/test_impact_model.py:1042: TypeError
+____ OneMarketState.test_the_hedge_cap_postonly_and_the_fill_read_one_frame ____
+
+self = <test_impact_model.OneMarketState testMethod=test_the_hedge_cap_postonly_and_the_fill_read_one_frame>
+
+    def test_the_hedge_cap_postonly_and_the_fill_read_one_frame(self):
+        """The order's case: raw best ask 100, shift +1 tick: the core book (what the strategy, the cap and PostOnly read) shows 101; a buy priced at 101 fills at 101; the take is withheld at
+        the RAW 100; a post-only buy at 101 is refused (it would cross the 101 the venue shows)."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import test_queue_adapter as tq
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        from crypto_stat_arb.models import Side
+        a = tq.adapter()
+        a.view_book = None
+        a.tick_size = 1.0
+>       a.impact = ImpactOverlay(ImpactConfig(level=3, one_market_state=True), {"bybit": 1.0, "binance": 1.0})
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'one_market_state'
+
+tests/test_impact_model.py:1103: TypeError
+_ OneMarketState.test_the_shift_is_timed_by_exchange_time_with_a_counted_receive_time_fallback _
+
+self = <test_impact_model.OneMarketState testMethod=test_the_shift_is_timed_by_exchange_time_with_a_counted_receive_time_fallback>
+
+    def test_the_shift_is_timed_by_exchange_time_with_a_counted_receive_time_fallback(self):
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        def build(one_state):
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_a5t")
+            cfg.impact = ImpactConfig(**{**self.BIG, "one_market_state": one_state, "cross_bybit_to_binance": 0.0, "cross_binance_to_bybit": 0.0})
+            r = SessionReplay(cfg, profile, stream=stream())
+            r.views["binance"].apply_snapshot([[100.0, 10.0]], [[100.1, 10.0]], 9.0)
+            r.impact.add_order("binance", 10.0, "sell", 1.0, peak_bps=10.0)                    # our sell arrived at 10.0 (host clock)
+            return r
+>       on = build(True)
+             ^^^^^^^^^^^
+
+tests/test_impact_model.py:1130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+one_state = True
+
+    def build(one_state):
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_a5t")
+>       cfg.impact = ImpactConfig(**{**self.BIG, "one_market_state": one_state, "cross_bybit_to_binance": 0.0, "cross_binance_to_bybit": 0.0})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'one_market_state'
+
+tests/test_impact_model.py:1125: TypeError
+_______________ OneMarketState.test_the_switch_is_off_by_default _______________
+
+self = <test_impact_model.OneMarketState testMethod=test_the_switch_is_off_by_default>
+
+    def test_the_switch_is_off_by_default(self):
+>       self.assertFalse(ImpactConfig(level=3).one_market_state)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ImpactConfig' object has no attribute 'one_market_state'
+
+tests/test_impact_model.py:1045: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::OneMarketState::test_after_every_book_event_core_view_and_raw_agree_on_the_shift
+FAILED tests/test_impact_model.py::OneMarketState::test_core_books_carry_the_same_shift_as_the_view_while_the_raw_copy_does_not
+FAILED tests/test_impact_model.py::OneMarketState::test_the_hedge_cap_postonly_and_the_fill_read_one_frame
+FAILED tests/test_impact_model.py::OneMarketState::test_the_shift_is_timed_by_exchange_time_with_a_counted_receive_time_fallback
+FAILED tests/test_impact_model.py::OneMarketState::test_the_switch_is_off_by_default
+5 failed, 100 deselected in 1.33s

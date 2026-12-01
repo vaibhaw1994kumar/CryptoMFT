@@ -1029,11 +1029,121 @@ class OwnTakeThroughResync(unittest.TestCase):
         self.assertEqual(released, 1)
 
 
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class OneMarketState(unittest.TestCase):
+    """Order 30 Nov A5, built 1 Dec (owner: "go ahead"; impact.one_market_state, OFF by default; Level 3 stays refused at startup). The Level 3 shift is applied ONCE, in the session's core books:
+    the strategy's view, the eligibility policy, the OMS hedge cap, PostOnly, valuation at book mids and the gates all read raw + shift; the venue's fill walk reads a raw copy (A1: our withheld
+    takes stay keyed by raw prices). The shift is timed by exchange time (receive time, counted, before the clock aligner has a sample; owner 1 Dec) and our own shift is visible from the fill's
+    arrival (Q-T1 kept at 0, owner 1 Dec). Each core book's last_event_id carries the shift it was read with (the market-data version every decision records)."""
+    run_replay = ReplayOverlay.run_replay
+    BIG = ReplayOverlay.BIG
+
+    def one_state(self, **kw):
+        return ImpactConfig(one_market_state=True, cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **{**self.BIG, **kw})
+
+    def test_the_switch_is_off_by_default(self):
+        self.assertFalse(ImpactConfig(level=3).one_market_state)
+        off, _ = self.run_replay(ImpactConfig(cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))
+        self.assertIsNone(off.raw_books)
+        self.assertIsNone(off.feeder.raw_books)
+
+    def test_core_books_carry_the_same_shift_as_the_view_while_the_raw_copy_does_not(self):
+        on, _ = self.run_replay(self.one_state())
+        k = on.impact.applied_ticks["binance"]
+        self.assertLess(k, 0)
+        dp = Decimal(repr(round(k * on.ticks["binance"], 12)))
+        core, raw, view = on.session.books[("BINANCE", on.instrument_id)], on.raw_books[("BINANCE", on.instrument_id)], on.views["binance"]
+        self.assertEqual(core.best_bid, raw.best_bid + dp)
+        self.assertEqual(core.best_ask, raw.best_ask + dp)
+        self.assertAlmostEqual(float(core.best_bid), view.best_bid, places=6)                  # the strategy's view and the core book agree (until 1 Dec: the core book was raw)
+        self.assertIn("|shift", core.last_event_id)
+        self.assertEqual(on.impact.applied_ticks["bybit"], 0)
+        self.assertEqual(on.session.books[("BYBIT", on.instrument_id)].best_bid, on.raw_books[("BYBIT", on.instrument_id)].best_bid)
+
+    def test_after_every_book_event_core_view_and_raw_agree_on_the_shift(self):
+        on, _ = None, None
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_a5")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        cfg.impact = self.one_state()
+        on = SessionReplay(cfg, profile, stream=stream())
+        inner, checked, shifted = on.feeder.on_book, [], []
+        def spy(event, **kw):
+            out = inner(event, **kw)
+            key = (event.venue, event.instrument_id)
+            core, raw = on.session.books[key], on.raw_books[key]
+            if core.bids and raw.bids and core.asks and raw.asks:
+                fv = on._feed_venue(event.venue)
+                dp = Decimal(repr(round(on.impact.applied_ticks[fv] * on.ticks[fv], 12)))
+                self.assertEqual((core.best_bid, core.best_ask), (raw.best_bid + dp, raw.best_ask + dp), event.event_id)
+                if on.views[fv].ready:
+                    self.assertAlmostEqual(float(core.best_bid), on.views[fv].best_bid, places=6)
+                checked.append(1)
+                if dp:
+                    shifted.append(1)
+            return out
+        on.feeder.on_book = spy
+        on.run()
+        self.assertGreater(len(checked), 0)
+        self.assertGreater(len(shifted), 0)                                                     # the check ran while a shift was on
+
+    def test_the_hedge_cap_postonly_and_the_fill_read_one_frame(self):
+        """The order's case: raw best ask 100, shift +1 tick: the core book (what the strategy, the cap and PostOnly read) shows 101; a buy priced at 101 fills at 101; the take is withheld at
+        the RAW 100; a post-only buy at 101 is refused (it would cross the 101 the venue shows)."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import test_queue_adapter as tq
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        from crypto_stat_arb.models import Side
+        a = tq.adapter()
+        a.view_book = None
+        a.tick_size = 1.0
+        a.impact = ImpactOverlay(ImpactConfig(level=3, one_market_state=True), {"bybit": 1.0, "binance": 1.0})
+        a.impact.applied_ticks[a.feed_venue] = +1
+        raw = tq.core_book([["99", "10"]], [["100", "10"], ["101", "10"]])
+        core = tq.core_book([["100", "10"]], [["101", "10"], ["102", "10"]])                    # the session's book: raw + 1 tick
+        a.raw_books = {(core.venue, core.instrument_id): raw}
+        def send(oid, side, price, tif=TimeInForce.IOC, post_only=False):
+            r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id=oid, parent_opportunity_id="op", parent_order_id="p" + oid, instrument_id=tq.INSTR, venue=tq.VENUE,
+                                             side=Side.BUY if side == "buy" else Side.SELL, price=Decimal(price), quantity=Decimal("1"), order_type=OrderType.LIMIT,
+                                             time_in_force=tif, post_only=post_only, created_ts_ns=2 * 10**9)
+            return r
+        cb = a.handle(send("b", "buy", str(core.best_ask)), core)[-1]                          # the strategy and the cap price at the ask they see: 101
+        self.assertEqual((cb.cumulative_filled_quantity, cb.average_price), (Decimal("1"), Decimal("101")))
+        self.assertEqual(a.available(raw, Side.BUY, Decimal("100")), Decimal("9"))             # withheld at the raw price
+        self.assertEqual(a._place_check(send("q", "buy", "101", TimeInForce.GTC, True), core).reason, "postonly_would_take_liquidity")
+        self.assertIsNone(a._place_check(send("q2", "buy", "100", TimeInForce.GTC, True), core))
+
+    def test_the_shift_is_timed_by_exchange_time_with_a_counted_receive_time_fallback(self):
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        def build(one_state):
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_a5t")
+            cfg.impact = ImpactConfig(**{**self.BIG, "one_market_state": one_state, "cross_bybit_to_binance": 0.0, "cross_binance_to_bybit": 0.0})
+            r = SessionReplay(cfg, profile, stream=stream())
+            r.views["binance"].apply_snapshot([[100.0, 10.0]], [[100.1, 10.0]], 9.0)
+            r.impact.add_order("binance", 10.0, "sell", 1.0, peak_bps=10.0)                    # our sell arrived at 10.0 (host clock)
+            return r
+        on = build(True)
+        self.assertEqual(on._impact_sync("binance", 10.5, 9.9), 0.0)                           # received after our order, executed at the exchange BEFORE it: not shifted
+        self.assertLess(on._impact_sync("binance", 10.6, 10.2), 0.0)                           # executed after it: shifted
+        self.assertEqual(on.impact_timing["exchange_time"], 2)
+        on2 = build(True)
+        self.assertLess(on2._impact_sync("binance", 10.5, None), 0.0)                          # no clock sample yet: receive time, counted
+        self.assertEqual(on2.impact_timing["receive_time_fallback"], 1)
+        off = build(False)
+        self.assertLess(off._impact_sync("binance", 10.5, 9.9), 0.0)                           # switch off (today, R-3): receive time, so it is shifted
+
+
 class StrategyAndVenueSeeOneMarket(unittest.TestCase):
     """Order 30 Nov, A5 (impact audit R-2): with Level 3 the strategy, the hedge cap and PostOnly read the RAW core book (session.books), while the simulated venue fills on the SHIFTED frame.
     The order's case: raw best ask 100, shifted ask 101 (one tick up after our own buying); the strategy prices its hedge limit at 100 from what it sees. SYNTHETIC; tests only. The two
     expectedFailure tests state the rule (the price the strategy acts on and the price the venue fills at are in one frame); the other tests pin what happens TODAY, by order type and side.
-    Level 3 stays refused at startup, so no run reaches this. The fix is a design decision for the owner (results file, A5)."""
+    Level 3 stays refused at startup, so no run reaches this. BUILT 1 Dec behind impact.one_market_state (OFF): these tests are the switch-OFF case (the adapter is given the raw core
+    book), so the two rule tests stay expectedFailure here; OneMarketState has the same case with the switch on, where it holds."""
     setUp, build, ioc = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.ioc
 
     def market(self):

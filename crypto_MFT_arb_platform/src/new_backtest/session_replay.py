@@ -38,7 +38,7 @@ from crypto_stat_arb.session import ExecutionMode, TradingSession
 from crypto_stat_arb.ems.venue_selector import SplitVenue, split_single_venue
 from crypto_stat_arb.simulation.impact import CurveImpact, DisplayedDepthImpact, ImpactOverlay, OwnTakeLedger
 from crypto_stat_arb.simulation.order_book import float_mirror
-from crypto_stat_arb.simulation.queue_adapter import QueueAwareVenueAdapter, SimulatedVenueFeeder
+from crypto_stat_arb.simulation.queue_adapter import QueueAwareVenueAdapter, SimulatedVenueFeeder, reprice_core_book
 from crypto_stat_arb.simulation.venue_state import VenueState
 from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy, CrossVenueArbStrategy
 
@@ -345,6 +345,8 @@ class SessionReplay:
             self.config_notes["own_impact"] = ("REFILL ON (ASSUMED tau " + str(config.impact.own_refill_tau_s) + " s): after an aggressive fill of ours the size taken is missing from the book the next taker walk reads, "
                                                "coming back as 1 - exp(-t / tau); a public update does not reset it; the core book is never touched")
         self.impact = None
+        self.raw_books = None                                              # A5 (impact.one_market_state): raw copies of the core books for the venue's fill walk; None = the core books are raw
+        self.impact_timing = {"exchange_time": 0, "receive_time_fallback": 0}
         if getattr(config, "impact", None) is not None and config.impact.level == 3:         # step C (owner 14 Nov): the reactive overlay. Absent (None / level below 3): nothing below exists
             self.impact = ImpactOverlay(config.impact, {v: self.ticks[v] for v in venues})
             for a in self.adapters.values():
@@ -353,6 +355,16 @@ class SessionReplay:
             self._impact_dp = {v: 0.0 for v in venues}                    # the price shift (price units) each venue's feed carries now, a whole number of its own ticks
             self.config_notes["impact"] = ("LEVEL 3 OVERLAY ON (" + config.impact.label + "): after each aggressive order of ours the later prices of its venue move by the permanent + decaying shift of the fitted curve, the other venue by the "
                                            "cross coefficient; the feed the views, the strategy and the maker fill engine read is shifted, the taker walk reads a shifted copy of the core book; the core books (gate, markouts, valuation) are NOT shifted")
+            if config.impact.one_market_state:                            # A5 (owner 1 Dec, OFF by default): one market state
+                import copy
+                self.raw_books = {key: copy.deepcopy(book) for key, book in self.session.books.items()}
+                self.feeder.raw_books = self.raw_books
+                for a in self.adapters.values():
+                    a.raw_books = self.raw_books
+                self.config_notes["impact_one_market_state"] = ("ON (order 30 Nov A5): the shift is applied ONCE, in the session's core books, so the strategy, eligibility, the OMS hedge cap, PostOnly, "
+                                                                "valuation at book mids and the gates read raw + shift, like the view and the venue; the fill walk reads a raw copy (our takes stay at raw "
+                                                                "prices). Timed by exchange time (receive time, counted, before the clock has a sample); our own shift is visible from the fill's arrival "
+                                                                "(Q-T1: 0). NOT shifted: the recorded exchange mark price stream. Each core book's last_event_id carries its shift")
         self._impact_model = CurveImpact(config.impact) if getattr(config, "impact", None) is not None and config.impact.level >= 2 else None       # step C level 2: the peak estimate journaled with each decision
         self._split_cfg = getattr(config, "split", None)                                                                                      # step E/F: the order-split evidence (observation only)
         self._outflow_ratios: tuple = ()
@@ -634,13 +646,23 @@ class SessionReplay:
         mid = view.mid if view.ready else 0.0
         if mid <= 0:
             return self._impact_dp[fv]
-        k = ov.shift_ticks(fv, now_s, mid)
+        t = now_s
+        if self.raw_books is not None:                                     # A5 (R-3): timed by when the event executed at the exchange; receive time, counted, before the clock has a sample (owner 1 Dec)
+            if ets is not None:
+                t = ets
+                self.impact_timing["exchange_time"] += 1
+            else:
+                self.impact_timing["receive_time_fallback"] += 1
+        k = ov.shift_ticks(fv, t, mid)
         if k != ov.applied_ticks[fv]:
             delta = round((k - ov.applied_ticks[fv]) * self.ticks[fv], 12)
             bids = [[round(p + delta, 8), q] for p, q in view.levels("bid", 100_000)]
             asks = [[round(p + delta, 8), q] for p, q in view.levels("ask", 100_000)]
             ov.applied_ticks[fv] = k
             self._impact_dp[fv] = round(k * self.ticks[fv], 12)
+            if self.raw_books is not None:                                 # A5: the core book follows the same shift, re-priced from its raw copy (no event: no snapshot, no release)
+                key = (self.names[fv], self.instrument_id)
+                reprice_core_book(self.session.books[key], self.raw_books[key], self._impact_dp[fv])
             if bids and asks:
                 view.apply_snapshot(bids, asks, now_s)
                 self.states[fv].on_book(view, now_s)
@@ -824,6 +846,8 @@ class SessionReplay:
                    if self.hedge_fault_injection else {}),
                 **({"hedge_thin_book": {"attempts_levels_x_quantity": [list(a) for a in self.hedge_thin_book], "injected_by_venue": {n: dict(a.hedge_faults_injected) for n, a in self.adapters.items()},
                                         "label": "the hedge venue's truth book shows LESS than the capture for those attempts (no depth is added)"}} if self.hedge_thin_book else {}),
+                **({} if self.raw_books is None else {"impact_one_market_state": {"shift_timing": dict(self.impact_timing),
+                    "label": "A5: the shift of each event by exchange time (receive time before the clock had a sample, counted); core books and views carry raw + shift"}}),
                 **({} if self.own_take_release == "reflected" else {"own_take_release": {
                     "rule": self.own_take_release, "stats": {a.venue: {k: v for k, v in a.own_take_stats.items()} for a in self.adapters.values()},
                     "walks": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()} | {"venue": a.venue} for a in self.adapters.values() for row in a.own_take_observe],
