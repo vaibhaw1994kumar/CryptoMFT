@@ -1,0 +1,1 @@
+purpose (1 Dec; the owner typed "Yes, commit; A2 first"): the gate set of the duplicates clean-up commit tree = HEAD (core c2e98a4 / outer b0d26c6) + session_replay.py with the 8 dead duplicate methods removed + tests/test_no_duplicate_definitions.py. Built by git archive of both HEADs in the scratchpad. G1, G3, v1_18 3-hour identity, G0.

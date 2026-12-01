@@ -581,30 +581,6 @@ class SessionReplay:
     def _feed_venue(self, core_name: str) -> str:
         return next(v for v, n in self.names.items() if n == core_name)
 
-    def _impact_sync(self, fv: str, now_s: float, ets) -> float:
-        """Level 3: the price shift (price units) venue `fv`'s feed carries at `now_s`. When the whole-tick shift changed, the view is re-seeded from its OWN current levels moved by the difference, and the maker fill engine
-        is told as it is for any snapshot (a depth change moves queues, never fills an order)."""
-        ov = self.impact
-        if not ov.orders:
-            return 0.0
-        view = self.views[fv]
-        mid = view.mid if view.ready else 0.0
-        if mid <= 0:
-            return self._impact_dp[fv]
-        k = ov.shift_ticks(fv, now_s, mid)
-        if k != ov.applied_ticks[fv]:
-            delta = round((k - ov.applied_ticks[fv]) * self.ticks[fv], 12)
-            bids = [[round(p + delta, 8), q] for p, q in view.levels("bid", 100_000)]
-            asks = [[round(p + delta, 8), q] for p, q in view.levels("ask", 100_000)]
-            ov.applied_ticks[fv] = k
-            self._impact_dp[fv] = round(k * self.ticks[fv], 12)
-            if bids and asks:
-                view.apply_snapshot(bids, asks, now_s)
-                self.states[fv].on_book(view, now_s)
-                adapter = self.adapters[self.names[fv]]
-                self._deliver(adapter, adapter.feed_snapshot(view, now_s, ets), int(now_s * _NS), int(now_s * _NS))
-        return self._impact_dp[fv]
-
     def _routing_evidence(self, venue: str, side: str, now_s: float, qty: float | None = None) -> dict | None:
         """The routing evidence the layer journals with a decision, for the side the order consumes of one venue's book (steps B, C, E, F; OBSERVATION ONLY, nothing is sent from it):
           depth_quality  gap depth, survival, cancel-to-trade, spike (VenueState), when depth_quality is on
@@ -685,63 +661,6 @@ class SessionReplay:
             return False
         max_age = cfg.max_book_age_s if cfg.max_book_age_s is not None else self.config.arb.max_book_age_s
         return dead_feed_blocks({v: self.views[v].age_s(now_s) for v in self.venues}, max_age, cfg.dead_feed_s, self._feed_state, self.timing_stats)
-
-    def _book_only_suspension(self, venue: str, now_ns: int) -> None:
-        """Owner 8 Nov (Q-G1): suspended seconds reported BOTH ways. The session's gate measures age from the venue's last message of any kind; this counts the same blocks with age from the last BOOK
-        change only (the older reading), so the part of the suspension that is only a quiet best-bid/ask feed shows."""
-        self._last_book_ns[venue] = now_ns
-        limit = self.session.cfg.max_book_age_ns
-        blocked = any(
-            (now_ns - self._last_book_ns.get(v, -10 ** 18)) > limit or self.session.books[(v, self.instrument_id)].state.value in ("SYNCING", "GAP_DETECTED", "CHECKSUM_FAILED", "INVALID_DATA", "PRICE_ANOMALY")
-            for v in (self.names[x] for x in self.venues))
-        if blocked and self._bo_since is None:
-            self._bo_since = now_ns
-        elif not blocked and self._bo_since is not None:
-            self._bo_intervals.append((self._bo_since, now_ns))
-            self._bo_since = None
-
-    def _common_window_ns(self) -> tuple[int, int] | None:
-        """The span in which BOTH venues have data (owner 8 Nov): from the later first message to the earlier last message. The Binance tape ends at about 17 h on 2022-01-05 and 2022-01-13."""
-        if len(self.venue_span) < len(self.venues):
-            return None
-        return max(v[0] for v in self.venue_span.values()), min(v[1] for v in self.venue_span.values())
-
-    def _seconds_by_day(self, intervals, clip: tuple[int, int] | None) -> dict[str, float]:
-        out: dict[str, int] = {}
-        for a, b in intervals:
-            if clip is not None:
-                a, b = max(a, clip[0]), min(b, clip[1])
-            for day, ns in self.session.book_gate._segments(a, b):
-                out[day] = out.get(day, 0) + ns
-        return {d: ns / 1e9 for d, ns in sorted(out.items())}
-
-    def _book_only_seconds(self, clip) -> dict[str, float]:
-        """Book-change-age reading, per UTC day, including a suspension still open at the last event, clipped to the common window."""
-        intervals = list(self._bo_intervals) + ([(self._bo_since, self.last_ns)] if self._bo_since is not None else [])
-        return self._seconds_by_day(intervals, clip)
-
-    def _coverage(self) -> dict:
-        w = self._common_window_ns()
-        spans = {v: {"first_ns": a, "last_ns": b} for v, (a, b) in self.venue_span.items()}
-        if w is None:
-            return {"venues": spans, "common_window_ns": None}
-        excluded_after = [{"venue_with_data_until": v, "excluded_from_ns": w[1], "excluded_to_ns": span["last_ns"], "excluded_seconds": (span["last_ns"] - w[1]) / 1e9} for v, span in spans.items() if span["last_ns"] > w[1]]
-        return {"venues": spans, "common_window_ns": list(w), "common_window_hours": (w[1] - w[0]) / 3.6e12, "excluded_span": excluded_after,
-                "label": "DATA_LIMITATION: the span after one venue's data ends is excluded from the comparison and from the suspended seconds; it is not a suspension"}
-
-    def _ets(self, exchange_ts_ns: int) -> float | None:
-        """When the event executed at the exchange, on the host clock (the backtester's `_event_host_ts`); None until the aligner has a sample."""
-        aligner = self.latency.aligner
-        return aligner.to_host(exchange_ts_ns / _NS) if aligner.ready else None
-
-    def _book(self, event: MarketEvent) -> None:
-        """Replay of one book event: the shared feeder (`SimulatedVenueFeeder`, core) does the backtester loop's work, this driver keeps only its own accounting."""
-        now = event.receive_ts_ns
-        self.events["book"] += 1
-        span = self.venue_span.setdefault(self._feed_venue(event.venue), [now, now])
-        span[1] = max(span[1], now)
-        self.feeder.on_book(event)
-        self._book_only_suspension(event.venue, now)
 
     def _book_only_suspension(self, venue: str, now_ns: int) -> None:
         """Owner 8 Nov (Q-G1): suspended seconds reported BOTH ways. The session's gate measures age from the venue's last message of any kind; this counts the same blocks with age from the last BOOK

@@ -1,0 +1,5 @@
+purpose (29 Nov; owner, typed in the coordinator chat: "Yes, clear them"): ONE gate set for the small duplicates batch:
+(1) one funding-file key: funding.rates_path takes one path or a list (session.funding_engine); rates_paths removed from config_schema/session/config.py; --funding-rates fills rates_path
+    (SessionReplay); (2) SessionReplay's dead duplicate methods removed (first _impact_sync, first _book_only_suspension.._ets, the unused feeder-path _book); the live methods are AST-equal
+    to before except __init__ (the funding plumbing); (3) tests/test_no_duplicate_definitions.py guard. G1 once; v1_18 3-hour identity vs identity_baselines_28nov (26 files); G0. ~20 minutes.
+RESULT (29 Nov): G1 4341 passed / 93 failed+error = baseline, UNCHANGED; v1_18 3-hour identity EQUAL 26/26 to identity_baselines_28nov; G0 PASS 31/31. snap/ NOT to commit.
