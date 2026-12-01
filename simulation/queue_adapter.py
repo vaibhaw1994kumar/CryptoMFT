@@ -275,15 +275,21 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
     def _taker_fill(self, request: CanonicalOrderRequest, book: CoreBook | None) -> tuple[ExecutionCallback, ...]:
         if self.observer is not None and request.action == OrderAction.SUBMIT:
             self.observer.hedge_arrival(self, request, self._at(request))
-        taker_book = self._taker_book(request, book)
+        # Level 3 (order 30 Nov, A1; impact audit R-1): the walk runs on the RAW book, with the request's cap moved into the raw frame, and the fill prices are moved back into the shifted frame
+        # the feed carries. Our withheld takes therefore stay keyed by raw prices and read the raw book's snapshot marker, so changing or reverting the shift never resets or moves them (until
+        # 30 Nov the walk ran on a shifted copy: a frame change read as "level gone", fell on another level, or released every take on the copy's own marker). No shift: the request as sent.
+        dp = self._impact_dp()
+        walk_request = dataclasses.replace(request, price=request.price - dp) if dp and request.price is not None else request
+        taker_book = self._taker_book(walk_request, book)
         own_book = None
         if self.own_ledger is not None and taker_book is not None:
-            own_book = taker_book = self._own_consumed(taker_book, self._at(request))     # step 2: our own recent takes are missing from the book (unshifted frame; the shift below moves every level alike)
-        if self.impact is not None and taker_book is not None:
-            taker_book = self._impact_shifted(taker_book)             # level 3: the walk reads the world the feed carries (our own earlier orders have moved this venue's prices)
-        callbacks = super().handle(request, taker_book)      # IOC / FOK / market: a taker fill, the deterministic walk
+            own_book = taker_book = self._own_consumed(taker_book, self._at(request))     # step 2: our own recent takes are missing from the book (unshifted frame)
+        callbacks = super().handle(walk_request, taker_book)      # IOC / FOK / market: a taker fill, the deterministic walk
+        if dp:
+            callbacks = tuple(dataclasses.replace(cb, average_price=cb.average_price + dp) if cb.average_price else cb for cb in callbacks)
+            self._remember(callbacks)
         if taker_book is not None:
-            self._count_walk_to_capture_end(request, taker_book, callbacks)
+            self._count_walk_to_capture_end(walk_request, taker_book, callbacks)
         if self.impact is not None:
             self._impact_record(request, callbacks)
         if self.own_ledger is not None and own_book is not None:
@@ -353,6 +359,13 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
                 remaining -= take
             if remaining <= Decimal("1e-12"):
                 break
+
+    def _impact_dp(self) -> Decimal:
+        """Level 3: the price shift (whole ticks x tick size) the overlay has applied to this venue's feed, as a Decimal; 0 with no overlay or no shift."""
+        if self.impact is None:
+            return Decimal(0)
+        ticks = self.impact.applied_ticks.get(self.feed_venue, 0)
+        return Decimal(repr(round(ticks * self.tick_size, 12))) if ticks else Decimal(0)
 
     def _impact_shifted(self, book: CoreBook) -> CoreBook:
         """A copy of the core book with every price moved by the whole ticks the overlay has applied to this venue's feed (the real core book is never touched). No copy when the shift is zero."""
@@ -602,11 +615,26 @@ class SimulatedVenueFeeder:
     `views` and `states` are keyed by the data source's venue name, `adapters` by the core venue name, `names` maps the first to the second; `ets_of(exchange_ts_ns)` gives the event's host-clock time
     (None until the clock has a sample); `delta_uses_book_size` is the profile's depth-size rule (the executor gets the level's new size, read back from the view book)."""
 
-    def __init__(self, session, names: dict[str, str], views: dict, states: dict, adapters: dict, *, ets_of, delta_uses_book_size: bool = True) -> None:
+    def __init__(self, session, names: dict[str, str], views: dict, states: dict, adapters: dict, *, ets_of, delta_uses_book_size: bool = True, price_shift_of=None,
+                 seed_view_from_core: bool = True, mark_from_mid: bool = False, exchange_mark_venues: set | None = None, mark_ticks: dict | None = None) -> None:
+        """Order 30 Nov, A4: the replay's book events come through `on_book` too (until then `SessionReplay._book` was an inline copy). Its three differences are options here:
+        - `price_shift_of(feed_venue, now_s, ets) -> float`: Level 3, the price shift the venue's feed carries (called after the core book applies the event, before the view reads it; it may re-seed
+          the view and feed the executor itself). None = no shift: every view price is exactly the event's.
+        - `seed_view_from_core`: a delta reaching a view that is not ready seeds the view from the core book once that is valid (a live feed can start with a REST snapshot that never reached us as an
+          event). True for paper; the replay passes its own setting.
+        - `mark_from_mid` (replay only, off unless asked): after the session has run, the last valid mid of the venue's core book becomes its mark, at most every 100 ms, for a venue with no exchange mark
+          (`exchange_mark_venues`, filled by the caller from the recorded derivatives stream); counted in `mark_ticks["MARK_FROM_MID"]`. The core's own rule (fail closed on a missing mark) is unchanged."""
         self.session, self.names, self.views, self.states, self.adapters = session, names, views, states, adapters
         self._feed_name = {core: feed for feed, core in names.items()}
         self.ets_of = ets_of
         self.delta_uses_book_size = delta_uses_book_size
+        self.price_shift_of = price_shift_of
+        self.seed_view_from_core = seed_view_from_core
+        self.mark_from_mid = mark_from_mid
+        self.exchange_mark_venues = exchange_mark_venues if exchange_mark_venues is not None else set()
+        self.mark_ticks = mark_ticks if mark_ticks is not None else {"MARK_FROM_MID": 0}
+        self._last_synth_mark_ns: dict[str, int] = {}
+        self.views_seeded_from_core = 0                                   # observation only: how often the not-ready seeding fired (never written by the feeder)
 
     def _deliver(self, adapter, produced, now_ns: int, exchange_ts_ns: int) -> None:
         if produced:
@@ -621,20 +649,24 @@ class SimulatedVenueFeeder:
             session.books[(event.venue, event.instrument_id)].apply(event)
         fv = self._feed_name[event.venue]
         view, state, adapter, ets = self.views[fv], self.states[fv], self.adapters.get(event.venue), self.ets_of(event.exchange_ts_ns)
+        dp = self.price_shift_of(fv, now_s, ets) if self.price_shift_of is not None else 0.0      # Level 3 (refused at startup today): 0.0 = every price below is exactly the event's
+        shift = (lambda price: float(price)) if not dp else (lambda price: round(float(price) + dp, 8))
+        px = lambda l: shift(l.price)                                                             # noqa: E731
         produced: list = []
         if event.event_type == EventType.BOOK_SNAPSHOT:
-            bids, asks = [[float(l.price), float(l.quantity)] for l in event.bids], [[float(l.price), float(l.quantity)] for l in event.asks]
+            bids, asks = [[px(l), float(l.quantity)] for l in event.bids], [[px(l), float(l.quantity)] for l in event.asks]
             if bids and asks:
                 view.apply_snapshot(bids, asks, now_s)
                 state.on_book(view, now_s)
                 if adapter is not None:
                     produced += adapter.feed_snapshot(view, now_s, ets)
         else:
-            if not view.ready:                                            # a live feed can start with a REST snapshot that never reached us as an event: the view is seeded from the core book once it is valid
+            if not view.ready and self.seed_view_from_core:               # a live feed can start with a REST snapshot that never reached us as an event: the view is seeded from the core book once it is valid
                 core = session.books[(event.venue, event.instrument_id)]
                 if core.state.value == "VALID" and core.bids and core.asks:
-                    view.apply_snapshot([[float(p), float(q)] for p, q in core.bids.items()], [[float(p), float(q)] for p, q in core.asks.items()], now_s)
-            levels = [("bid", float(l.price), float(l.quantity)) for l in event.bids] + [("ask", float(l.price), float(l.quantity)) for l in event.asks]
+                    view.apply_snapshot([[shift(p), float(q)] for p, q in core.bids.items()], [[shift(p), float(q)] for p, q in core.asks.items()], now_s)
+                    self.views_seeded_from_core += 1
+            levels = [("bid", px(l), float(l.quantity)) for l in event.bids] + [("ask", px(l), float(l.quantity)) for l in event.asks]
             for side, price, size in levels:
                 view.apply_delta(side, price, size, "modify", now_s)
             view.end_message()
@@ -645,7 +677,23 @@ class SimulatedVenueFeeder:
         if adapter is not None:                                   # (c), owner 17 Nov: a venue with no simulated adapter (a real-order session) gets the view and state update only
             produced += adapter.feed_cross(view, now_s, ets)
             self._deliver(adapter, produced, now, event.exchange_ts_ns)
-        return session.on_event(event, apply_book=False, **({} if gate_allowed is None else {"gate_allowed": gate_allowed}))
+        out = session.on_event(event, apply_book=False, **({} if gate_allowed is None else {"gate_allowed": gate_allowed}))
+        if self.mark_from_mid:
+            self._synth_mark(event)
+        return out
+
+    def _synth_mark(self, event: MarketEvent) -> None:
+        """MARK_FROM_MID (replay only, off unless asked): the last valid mid of the venue's core book as its mark, for a venue with no exchange mark, at most every 100 ms."""
+        if event.venue in self.exchange_mark_venues:
+            return
+        key = (event.venue, event.instrument_id)
+        book = self.session.books[key]
+        now = event.receive_ts_ns
+        if book.state.value != "VALID" or not book.bids or not book.asks or now - self._last_synth_mark_ns.get(event.venue, -10**18) < 100_000_000:
+            return
+        self._last_synth_mark_ns[event.venue] = now
+        self.session.exchange_marks[key] = (now, (book.best_bid + book.best_ask) / 2)
+        self.mark_ticks["MARK_FROM_MID"] = self.mark_ticks.get("MARK_FROM_MID", 0) + 1
 
     def on_trade(self, trade: TradeEvent) -> bool:
         """False when the print is unusable (non-positive price or size) and nothing was done."""
