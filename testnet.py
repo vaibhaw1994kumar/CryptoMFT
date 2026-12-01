@@ -61,6 +61,9 @@ TESTNET_HOSTS = frozenset({"testnet.binance.vision", "testnet.binancefuture.com"
 OKX_DEMO_REST_URL = "https://www.okx.com"
 OKX_DEMO_REST_HOSTS = frozenset({"www.okx.com"})
 OKX_DEMO_HEADER = ("x-simulated-trading", "1")
+# 29 Nov (first demo drill): OKX's Cloudflare front refuses Python's default User-Agent (HTTP 403, "error code: 1010", observed on the public instruments call); curl got JSON. Every OKX
+# request names a generic client instead (no user or project detail).
+OKX_USER_AGENT = ("User-Agent", "cmft-okx-demo/1")
 
 HttpCall = Callable[[str, str, dict[str, str], bytes | None, float], tuple[int, str]]
 
@@ -1246,7 +1249,8 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
         body_text = json.dumps(body, separators=(",", ":")) if body is not None else ""
         timestamp = self._timestamp()
         headers = {"OK-ACCESS-KEY": key, "OK-ACCESS-SIGN": self.sign(secret.secret, timestamp, method, request_path, body_text), "OK-ACCESS-TIMESTAMP": timestamp,
-                   "OK-ACCESS-PASSPHRASE": secret.passphrase, "Content-Type": "application/json", OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1]}
+                   "OK-ACCESS-PASSPHRASE": secret.passphrase, "Content-Type": "application/json", OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1],
+                   OKX_USER_AGENT[0]: OKX_USER_AGENT[1]}
         status, text = self._send(method, f"{self.base_url}{request_path}", headers, body_text.encode() if body is not None else None)
         if status >= 500 or status == 0:
             raise ConnectionError(f"okx demo HTTP {status}")
