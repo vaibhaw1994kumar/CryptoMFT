@@ -41,6 +41,7 @@ class ImpactConfig:
     cross_bybit_to_binance: float = 0.0     # the other venue's shift per unit of ours (bps per bps), by direction
     cross_binance_to_bybit: float = 0.0
     own_refill_tau_s: float = 3.5           # step 2 (owner 15 Nov): the refill constant of our own takes under own_impact "refill" (a take comes back as 1 - exp(-t / tau)); ASSUMED (the isolated-run fit of tau is 3.5 s, not identified well); read only by that mode
+    one_market_state: bool = False          # order 30 Nov A5 (owner 1 Dec, OFF): Level 3's shift applied ONCE, in the session's core books (strategy, cap, PostOnly, valuation, gates), timed by exchange time; the venue's fill walk reads a raw copy
     label: str = "ASSUMED"                  # where the numbers come from: ASSUMED | PROXY (fitted on public archives; say which in the profile)
 
     def __post_init__(self) -> None:
@@ -52,6 +53,8 @@ class ImpactConfig:
             v = getattr(self, name)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or math.isnan(v) or v < 0:
                 raise ValueError(f"impact.{name} must be a number >= 0, not {v!r}")
+        if not isinstance(self.one_market_state, bool):
+            raise ValueError("impact.one_market_state must be true or false")
         if not 0.0 <= self.permanent_fraction <= 1.0:
             raise ValueError("impact.permanent_fraction must be in [0, 1]")
         if self.tau_s <= 0 or self.depth_k_bps <= 0 or self.own_refill_tau_s <= 0:

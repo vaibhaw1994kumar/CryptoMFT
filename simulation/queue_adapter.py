@@ -61,6 +61,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             )
         super().__init__(venue, consume_liquidity=True)
         self.impact = None            # step C level 3 (owner 14 Nov): an ImpactOverlay, set by the replay driver when impact.level is 3; None = every taker walk is exactly as before
+        self.raw_books: dict | None = None   # A5 (owner 1 Dec, impact.one_market_state): the session's core books carry the Level 3 shift; the fill walk reads these raw copies (keyed (venue, instrument)), so A1's raw-frame takes hold. None = the book given is raw
         self.own_ledger = None        # step 2 (owner 15 Nov, own_impact "refill"): a simulation.impact.OwnTakeLedger, set by the replay driver; None = every taker walk is exactly as before. With it the walk reads a COPY of the book with our recent
         #                               takes removed (refilling as 1 - exp(-t / tau)) and the real core book is never touched, so two orders in a row cannot take the same liquidity
         self.observer = None          # E0 step (g): an optional observation sink (place / fill / hedge_arrival); it only RECORDS, nothing here reads it back
@@ -280,6 +281,8 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         # 30 Nov the walk ran on a shifted copy: a frame change read as "level gone", fell on another level, or released every take on the copy's own marker). No shift: the request as sent.
         dp = self._impact_dp()
         walk_request = dataclasses.replace(request, price=request.price - dp) if dp and request.price is not None else request
+        if self.raw_books is not None and book is not None and book.is_tradable:           # A5: the given core book is raw + shift; walk its raw copy (the shift is added back to the fill prices below)
+            book = self.raw_books.get((book.venue, book.instrument_id), book)
         taker_book = self._taker_book(walk_request, book)
         own_book = None
         if self.own_ledger is not None and taker_book is not None:
@@ -446,6 +449,8 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             if self.truth.complete_at(self.feed_venue, self._secs(self._arrival_ns)):
                 tb = self.truth.books[self.feed_venue]                                 # PostOnly is judged at ARRIVAL on the book the matching engine held (postonly_reject_model 'on'), when that book is complete
                 best_bid, best_ask = tb.best_bid, tb.best_ask
+                if self.raw_books is not None:                                         # A5: the truth book is raw; the venue the order meets carries the shift
+                    best_bid, best_ask = best_bid + float(self._impact_dp()), best_ask + float(self._impact_dp())
                 self.truth.stats["postonly_checks_truth_at_arrival"] += 1
             else:                                                                      # the backtester waits for a later event here; this path checks the view now (counted: BUILD item if it ever happens)
                 self.truth.stats["postonly_view_fallback_truth_incomplete"] += 1
@@ -606,6 +611,28 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
 _NS_PER_S = 1_000_000_000
 
 
+def shift_tag(dp: float) -> str:
+    """A5: the market-data version a shifted core book carries in its last_event_id (the overlay's shift in price units)."""
+    return f"|shift{round(dp, 12)!r}"
+
+
+def shifted_event(event: MarketEvent, dp: float) -> MarketEvent:
+    """A5: a book event with every price moved by `dp` (price units) and the shift in its id; the event itself when there is no shift."""
+    if not dp:
+        return event
+    d = Decimal(repr(round(dp, 12)))
+    return dataclasses.replace(event, event_id=event.event_id + shift_tag(dp), bids=tuple(Level(l.price + d, l.quantity) for l in event.bids),
+                               asks=tuple(Level(l.price + d, l.quantity) for l in event.asks))
+
+
+def reprice_core_book(core: CoreBook, raw: CoreBook, dp: float) -> None:
+    """A5: a change of shift re-prices the core book from its raw copy (raw + dp). No event is applied, so no snapshot or resync is counted and no withheld take is released; the id records the shift."""
+    d = Decimal(repr(round(dp, 12)))
+    core.bids = {p + d: q for p, q in raw.bids.items()}
+    core.asks = {p + d: q for p, q in raw.asks.items()}
+    core.last_event_id = (raw.last_event_id or "") + shift_tag(dp)
+
+
 class SimulatedVenueFeeder:
     """Phase D, D7a: the per-event feeding of the venue simulator, shared by replay and paper (moved here from the replay driver; the core never imports `new_backtest`).
 
@@ -637,6 +664,7 @@ class SimulatedVenueFeeder:
         self.mark_ticks = mark_ticks if mark_ticks is not None else {"MARK_FROM_MID": 0}
         self._last_synth_mark_ns: dict[str, int] = {}
         self.views_seeded_from_core = 0                                   # observation only: how often the not-ready seeding fired (never written by the feeder)
+        self.raw_books: dict | None = None                                # A5 (impact.one_market_state): raw copies of the core books; the core books then get each event moved by the shift
 
     def _deliver(self, adapter, produced, now_ns: int, exchange_ts_ns: int) -> None:
         if produced:
@@ -647,11 +675,16 @@ class SimulatedVenueFeeder:
         now_s = now / _NS_PER_S
         session.resync_if_due(now)
         session.oms.advance_time(now, session.books)
-        if apply_core:
-            session.books[(event.venue, event.instrument_id)].apply(event)
         fv = self._feed_name[event.venue]
         view, state, adapter, ets = self.views[fv], self.states[fv], self.adapters.get(event.venue), self.ets_of(event.exchange_ts_ns)
-        dp = self.price_shift_of(fv, now_s, ets) if self.price_shift_of is not None else 0.0      # Level 3 (refused at startup today): 0.0 = every price below is exactly the event's
+        if self.raw_books is not None and apply_core:                     # A5: the shift first (it may re-price the core book), then the raw copy and the core book (raw + shift) apply the event
+            dp = self.price_shift_of(fv, now_s, ets) if self.price_shift_of is not None else 0.0
+            self.raw_books[(event.venue, event.instrument_id)].apply(event)
+            session.books[(event.venue, event.instrument_id)].apply(shifted_event(event, dp))
+        else:
+            if apply_core:
+                session.books[(event.venue, event.instrument_id)].apply(event)
+            dp = self.price_shift_of(fv, now_s, ets) if self.price_shift_of is not None else 0.0      # Level 3 (refused at startup today): 0.0 = every price below is exactly the event's
         shift = (lambda price: float(price)) if not dp else (lambda price: round(float(price) + dp, 8))
         px = lambda l: shift(l.price)                                                             # noqa: E731
         produced: list = []
