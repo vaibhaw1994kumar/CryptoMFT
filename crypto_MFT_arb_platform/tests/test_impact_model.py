@@ -1,4 +1,5 @@
 """Owner 14 Nov, execution cost model step C: the impact interface (levels 1 to 3). Hand-calculated values; SYNTHETIC numbers, tests only, nothing here is a profit figure."""
+import dataclasses
 import math
 import sys
 from decimal import Decimal
@@ -708,10 +709,9 @@ class ValidationScenarios(unittest.TestCase):
             self.assertEqual("own_take_snapshot_release" in replay.config_notes, not expect)
 
     # 4 (R-1): under level 3 the same liquidity is sold more than once
-    @unittest.expectedFailure
     def test_4_R1_level3_must_not_sell_the_same_level_twice(self):
-        """R-1 (impact audit, reproduced): each taker walk runs on a fresh shifted copy of the book; every copy has the (1, 0) snapshot marker, so withheld takes stay keyed by shifted prices and
-        point at the wrong levels once the shift changes. Level 3 is refused at startup (item 3); this pins the defect until R-1 is fixed."""
+        """R-1 (impact audit): FIXED 30 Nov (order A1; Level3ConsumptionFrame has the full set): the walk runs on the raw book, so a change of shift no longer moves or resets our withheld takes.
+        Level 3 stays refused at startup (item 3)."""
         def real_prices(shifts, level3):
             tq, a = OwnConsumptionTakerWalk.build(None)
             a.view_book = None
@@ -727,7 +727,7 @@ class ValidationScenarios(unittest.TestCase):
             return out
         self.assertEqual(real_prices([0, 0, 0], False), [100.0, 99.99, 99.99])               # control
         self.assertEqual(real_prices([0, 0, 0], True), [100.0, 99.99, 99.99])                # a constant shift is right
-        self.assertEqual(real_prices([0, -1, 0], True), [100.0, 99.99, 99.99])               # TODAY: [100.0, 100.0, 100.0]
+        self.assertEqual(real_prices([0, -1, 0], True), [100.0, 99.99, 99.99])               # until 30 Nov: [100.0, 100.0, 100.0]
 
     # 7: the cross-venue response at several horizons, both directions and both venue orders
     def test_7_cross_venue_shift_at_several_horizons_both_directions(self):
@@ -803,6 +803,419 @@ class ValidationScenarios(unittest.TestCase):
             degraded.add_order("bybit", float(i), "buy" if i % 3 else "sell", 1.0, peak_bps=float(rng.random() * 5))
             self.assertEqual(degraded.shift_bps("binance", float(i) + 0.5), 0.0)              # no cross response: the other venue never moves
         self.assertIsNone(ImpactOverlay(ImpactConfig(level=3, form="depth", tau_s=10.0), TICKS).add_order("bybit", 0.0, "buy", 1.0))    # no depth_k: no peak, no shift, no error
+
+
+class Level3ConsumptionFrame(unittest.TestCase):
+    """Order 30 Nov, A1 (impact audit R-1): Level 3 must not sell the same liquidity more than once. Three states kept apart: (1) the raw market book, as the venue reported it; (2) the shifted
+    execution view, the prices the overlay moves; (3) our consumed liquidity, what we took and the venue has not genuinely refilled. Changing or reverting the shift never resets (3); only a market
+    event adds, changes or removes external liquidity. SYNTHETIC books, tests only (Level 3 stays refused at startup: refuse_unsafe_impact).
+    Cause found (30 Nov, scratch diagnostic before the fix): the walk ran on a shifted COPY of the book, so each withheld take was keyed by the price of the frame it was walked in, and the next walk's
+    refresh read a frame change as a market event: under shift -1 the take at 100.00 had no level there ("level gone": dropped); under shift +1 the key fell on another real level; and a real book
+    with more than one snapshot has another marker than the copy's (1, 0), so every frame switch released every take (counted as a B-2 snapshot release)."""
+
+    def setUp(self):
+        from crypto_stat_arb.models import MarketEvent, Side
+        self.MarketEvent, self.Side = MarketEvent, Side
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import test_queue_adapter as tq
+        self.tq = tq
+
+    def build(self, tick=0.01):
+        a = self.tq.adapter()
+        a.view_book = None
+        a.tick_size = tick
+        a.impact = ImpactOverlay(ImpactConfig(level=3), {"bybit": tick, "binance": tick})
+        return a
+
+    def ioc(self, a, book, oid, side, qty, limit, ts_s, shift):
+        """An IOC at `limit` (a price in the frame the strategy sees: the shifted one) sent while the overlay holds `shift` whole ticks; (filled, average price in the shifted frame)."""
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        a.impact.applied_ticks[a.feed_venue] = shift
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id=oid, parent_opportunity_id="op", parent_order_id="p" + oid, instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.BUY if side == "buy" else self.Side.SELL, price=Decimal(limit), quantity=Decimal(qty), order_type=OrderType.LIMIT,
+                                         time_in_force=TimeInForce.IOC, post_only=False, created_ts_ns=int(ts_s * 1e9))
+        cb = a.handle(r, book)[-1]
+        return cb.cumulative_filled_quantity, cb.average_price
+
+    def left(self, a, book, side, prices):
+        """What we may still take at each RAW price (state 1 minus state 3), read on the raw book."""
+        s = self.Side.BUY if side == "buy" else self.Side.SELL
+        return [a.available(book, s, Decimal(p)) for p in prices]
+
+    def delta(self, book, seq, bids=(), asks=()):
+        book.apply(self.MarketEvent.from_dict({"event_type": "BOOK_DELTA", "venue": self.tq.VENUE, "instrument_id": self.tq.INSTR, "exchange_ts_ns": seq * 10**9, "receive_ts_ns": seq * 10**9,
+                                               "sequence": seq, "bids": [list(x) for x in bids], "asks": [list(x) for x in asks]}))
+
+    def test_order_example_buy_080_then_shift_down_and_back(self):
+        """The order's exact case: asks 100,000 x 0.50, 100,001 x 0.80, 100,002 x 1.50; buy 0.80: 0.50 at 100,000 and 0.30 at 100,001; after: 0, 0.50, 1.50. Then shift -1 tick and back to 0,
+        with an order under each shift (the refresh runs only inside a walk): 100,000 stays at 0 until a market event adds to it."""
+        a = self.build(tick=1.0)
+        book = self.tq.core_book([["99999", "5"]], [["100000", "0.50"], ["100001", "0.80"], ["100002", "1.50"]])
+        asks = ("100000", "100001", "100002")
+        q, px = self.ioc(a, book, "b1", "buy", "0.80", "100010", 2.0, 0)
+        self.assertEqual(q, Decimal("0.80"))
+        self.assertEqual(px, (Decimal("0.50") * 100000 + Decimal("0.30") * 100001) / Decimal("0.80"))
+        self.assertEqual(self.left(a, book, "buy", asks), [Decimal("0"), Decimal("0.50"), Decimal("1.50")])
+        q, _ = self.ioc(a, book, "x1", "buy", "1", "99000", 3.0, -1)                          # under shift -1: an IOC that cannot fill, so the refresh runs in that frame
+        self.assertEqual(q, 0)
+        self.assertEqual(self.left(a, book, "buy", asks), [Decimal("0"), Decimal("0.50"), Decimal("1.50")])
+        q, _ = self.ioc(a, book, "x2", "buy", "1", "99000", 4.0, 0)                           # back to shift 0
+        self.assertEqual(self.left(a, book, "buy", asks), [Decimal("0"), Decimal("0.50"), Decimal("1.50")])
+        q, px = self.ioc(a, book, "b2", "buy", "0.50", "100010", 5.0, 0)                      # the next buy starts at 100,001: 100,000 was taken and nothing refilled it
+        self.assertEqual((q, px), (Decimal("0.50"), Decimal("100001")))
+        self.delta(book, 2, asks=[("100000", "0.90")])                                          # a market event: 100,000 grows from 0.50 to 0.90 (0.40 of new size)
+        self.assertEqual(self.left(a, book, "buy", asks)[0], Decimal("0.40"))
+
+    def sells(self, shifts, real_book_snapshots=1, qty="50"):
+        """50-lot IOC sells on bids 100.00 x 50, 99.99 x 100, 99.80 x 100, one per shift; the prices back in the raw frame, the B-2 releases counted, and what is left at each raw bid."""
+        a = self.build()
+        bids, asks = OwnConsumptionTakerWalk.BOOK
+        book = self.tq.core_book(bids, asks)
+        for n in range(1, real_book_snapshots):                                               # a real book that has seen more than one snapshot (its marker differs from a fresh copy's)
+            book.apply(self.MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": self.tq.VENUE, "instrument_id": self.tq.INSTR, "exchange_ts_ns": (n + 1) * 10**9,
+                                                   "receive_ts_ns": (n + 1) * 10**9, "sequence": n + 1, "bids": bids, "asks": asks}))
+        out = []
+        for i, k in enumerate(shifts):
+            q, px = self.ioc(a, book, f"s{i}", "sell", qty, str(Decimal("99.70") + k * Decimal("0.01")), 10.0 + i, k)
+            out.append((q, px - k * Decimal("0.01")))
+        return out, a.release_stats["releases"], self.left(a, book, "sell", ("100.00", "99.99", "99.80"))
+
+    def test_shifts_in_both_directions_and_back_never_sell_a_level_twice(self):
+        control, _, left0 = self.sells([0, 0, 0, 0])
+        self.assertEqual([p for _, p in control], [Decimal("100.00"), Decimal("99.99"), Decimal("99.99"), Decimal("99.80")])
+        self.assertEqual(left0, [Decimal("0"), Decimal("0"), Decimal("50")])
+        for shifts in ([0, -1, 0, 0], [0, 1, 0, 0], [-1, 0, -1, 0], [1, -1, 1, 0], [-1, -1, -1, -1], [2, -3, 0, 1]):
+            got, releases, left = self.sells(shifts)
+            self.assertEqual(got, control, shifts)                                            # the same raw levels and sizes as with no shift at all
+            self.assertEqual(left, left0, shifts)
+            self.assertEqual(releases, 0, shifts)
+
+    def test_a_real_book_with_several_snapshots_keeps_our_takes_through_a_shift(self):
+        control, _, left0 = self.sells([0, 0, 0, 0], real_book_snapshots=3)
+        got, releases, left = self.sells([0, -1, 0, 1], real_book_snapshots=3)
+        self.assertEqual((got, left, releases), (control, left0, 0))
+
+    def test_buy_side_and_a_partial_fill_consume_exactly_what_was_executed(self):
+        a = self.build()
+        bids, asks = OwnConsumptionTakerWalk.BOOK                                             # asks 100.02 x 50, 100.03 x 100
+        book = self.tq.core_book(bids, asks)
+        q, px = self.ioc(a, book, "p1", "buy", "200", "100.02", 2.0, -1)                      # shifted frame: asks 100.01 x 50, 100.02 x 100; the cap 100.02 takes both: 150 of 200
+        self.assertEqual(q, Decimal("150"))
+        self.assertEqual(self.left(a, book, "buy", ("100.02", "100.03")), [Decimal("0"), Decimal("0")])
+        q, _ = self.ioc(a, book, "p2", "buy", "10", "100.10", 3.0, 0)                        # nothing left on the ask side inside 100.10
+        self.assertEqual(q, 0)
+        self.delta(book, 2, asks=[("100.03", "130")])                                           # 30 of new size at 100.03
+        q, px = self.ioc(a, book, "p3", "buy", "40", "100.11", 4.0, 1)                        # shifted frame +1: the 30 shows at 100.04
+        self.assertEqual((q, px), (Decimal("30"), Decimal("100.04")))
+        self.assertEqual(self.left(a, book, "buy", ("100.02", "100.03")), [Decimal("0"), Decimal("0")])
+
+    def test_the_same_sequence_replayed_gives_the_same_fills(self):
+        seq = [0, -1, 0, 1, -2, 0]
+        self.assertEqual(self.sells(seq), self.sells(seq))
+        self.assertEqual(self.sells(seq, qty="37"), self.sells(seq, qty="37"))
+
+    def test_the_reported_price_is_the_shifted_one_the_view_shows(self):
+        got = []
+        a = self.build()
+        book = self.tq.core_book(*OwnConsumptionTakerWalk.BOOK)
+        for i, k in enumerate((-1, 0, 2)):
+            got.append(self.ioc(a, book, f"r{i}", "sell", "50", "99.00", 2.0 + i, k))
+        self.assertEqual(got, [(Decimal("50"), Decimal("99.99")), (Decimal("50"), Decimal("99.99")), (Decimal("50"), Decimal("100.01"))])     # raw 100.00, 99.99, 99.99 moved by -1, 0, +2 ticks
+
+
+class OwnTakeClearingRule(unittest.TestCase):
+    """Order 30 Nov, A2 (owner: "no count; prove the own-take clearing rule with fake-book tests"). The rule v1_18's session hedges run: the core adapter's withheld takes
+    (DeterministicVenueAdapter._consume / _refresh, through QueueAwareVenueAdapter; no Level 3 here). `own_impact: overlay` (OrderBook.consume_overlay, cleared by ANY public update of the level)
+    is used only by the old engine's TakerExecutor (backtester.py, REFERENCE profiles); nothing on the session runtime calls it.
+    Each case: bids 100.00 x 50, 99.99 x 100; we sell 30 at 100.00 (published 50 when taken); then ONE market event at 100.00, then we read what is left at 100.00.
+    These tests pin TODAY's rule; they are not a statement that it is right (see the results file, A2 proposal)."""
+    setUp, build, delta = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.delta     # the helpers only, not the other class's tests
+
+    def taken_then(self, after_qty=None, snapshot=False, switch_off=False):
+        a = self.build()
+        a.impact = None
+        if switch_off:
+            a.release_withheld_on_snapshot = False
+        book = self.tq.core_book([["100.00", "50"], ["99.99", "100"]], [["100.02", "50"]])
+        q, px = self.sell30(a, book)
+        self.assertEqual((q, px), (Decimal("30"), Decimal("100.00")))
+        self.assertEqual(a.available(book, self.Side.SELL, Decimal("100.00")), Decimal("20"))       # straight after: 50 - 30
+        if snapshot:
+            book.apply(self.MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": self.tq.VENUE, "instrument_id": self.tq.INSTR, "exchange_ts_ns": 3 * 10**9, "receive_ts_ns": 3 * 10**9,
+                                                   "sequence": 3, "bids": [["100.00", str(after_qty)], ["99.99", "100"]], "asks": [["100.02", "50"]]}))
+        elif after_qty is not None:
+            self.delta(book, 2, bids=[("100.00", str(after_qty))])
+        return a.available(book, self.Side.SELL, Decimal("100.00")), a
+
+    def sell30(self, a, book):
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="t", parent_opportunity_id="op", parent_order_id="pt", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.SELL, price=Decimal("99.90"), quantity=Decimal("30"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=2 * 10**9)
+        cb = a.handle(r, book)[-1]
+        return cb.cumulative_filled_quantity, cb.average_price
+
+    def test_same_size_keeps_the_whole_take(self):
+        self.assertEqual(self.taken_then(50)[0], Decimal("20"))                                  # 50 shown again: the venue has not reflected us, 30 stay withheld
+
+    def test_a_larger_size_is_new_size_on_top_of_our_take(self):
+        self.assertEqual(self.taken_then(80)[0], Decimal("50"))                                  # 80 - 30: the 30 of growth is read as new sellers, our 30 stay withheld
+
+    def test_a_smaller_size_is_read_as_reflecting_our_take(self):
+        self.assertEqual(self.taken_then(40)[0], Decimal("20"))                                  # down 10: read as 10 of our 30 reflected, 20 still withheld: 40 - 20
+        self.assertEqual(self.taken_then(20)[0], Decimal("20"))                                  # down 30: all of our take read as reflected, the take is dropped: 20 left
+        self.assertEqual(self.taken_then(5)[0], Decimal("5"))                                    # down 45 (more than we took): dropped, 5 left
+
+    def test_a_vanished_level_drops_the_take(self):
+        left, a = self.taken_then(0)
+        self.assertEqual(left, Decimal("0"))
+        self.assertEqual(a._consumed, {})
+
+    def test_a_snapshot_releases_the_take_by_default_and_keeps_it_with_the_switch_off(self):
+        self.assertEqual(self.taken_then(50, snapshot=True)[0], Decimal("50"))                   # default (B-2, v1_18 today): released at once, 50 shown, 50 left
+        self.assertEqual(self.taken_then(50, snapshot=True, switch_off=True)[0], Decimal("20"))  # own_take_snapshot_release false: kept, the ordinary rule applies
+        self.assertEqual(self.taken_then(40, snapshot=True, switch_off=True)[0], Decimal("20"))  # ... and a smaller size in the snapshot is read as before
+
+    def test_the_view_overlay_rule_clears_on_any_update_but_is_not_on_the_session_path(self):
+        from crypto_stat_arb.simulation.order_book import OrderBook
+        ob = OrderBook("bybit", "SOLUSDT", "absolute", own_overlay=True)
+        ob.apply_snapshot([[100.00, 50.0], [99.99, 100.0]], [[100.02, 50.0]], 1.0)
+        ob.consume_overlay("bid", 30.0, 99.90, 2.0)
+        self.assertAlmostEqual(ob.overlay_bid.get(100.0, 0.0), 30.0)
+        ob.apply_delta("bid", 100.00, 50.0, "modify", 3.0)                                       # the same size again: the overlay entry is still cleared
+        self.assertNotIn(100.0, ob.overlay_bid)
+        import inspect
+        from crypto_stat_arb.simulation import queue_adapter
+        self.assertNotIn("consume_overlay", inspect.getsource(queue_adapter))                    # the session runtime's venue adapter never writes the view overlay
+
+
+class OwnTakeThroughResync(unittest.TestCase):
+    """Order 30 Nov, A3: a restored historical snapshot or a resync must not bring back what our simulated hedge took. Built as the B-2 switch (own_take_snapshot_release false; OFF by default,
+    so v1_18 is unchanged). Here: take, a sequence gap (the book stops being valid), a recovery snapshot that cannot reflect our simulated take (a resync), then a later plain snapshot.
+    Record: no snapshot fell near the C4 hedges of 30 Oct, so this did not affect them; it stays a stress case for larger orders and more frequent hedging."""
+    setUp, build, delta = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.delta
+    sell30 = OwnTakeClearingRule.sell30
+
+    def snapshot(self, book, seq):
+        book.apply(self.MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": self.tq.VENUE, "instrument_id": self.tq.INSTR, "exchange_ts_ns": seq * 10**9, "receive_ts_ns": seq * 10**9,
+                                               "sequence": seq, "bids": [["100.00", "50"], ["99.99", "100"]], "asks": [["100.02", "50"]]}))
+
+    def run_case(self, switch_off):
+        a = self.build()
+        a.impact = None
+        a.release_withheld_on_snapshot = not switch_off
+        book = self.tq.core_book([["100.00", "50"], ["99.99", "100"]], [["100.02", "50"]])
+        self.assertEqual(self.sell30(a, book), (Decimal("30"), Decimal("100.00")))
+        left = [a.available(book, self.Side.SELL, Decimal("100.00"))]
+        self.delta(book, 5, bids=[("99.99", "90")])                                            # sequence 1 -> 5: a gap, the delta is held back, the book is not valid
+        gap = (book.stats.gaps, book.state.value)
+        self.snapshot(book, 6)                                                                  # the recovery snapshot (a resync): the same historical 50 at 100.00
+        left.append(a.available(book, self.Side.SELL, Decimal("100.00")))
+        resync = (book.stats.snapshots, book.stats.resyncs)
+        self.snapshot(book, 7)                                                                  # another plain snapshot, still the historical 50
+        left.append(a.available(book, self.Side.SELL, Decimal("100.00")))
+        return left, gap, resync, a.release_stats["takes_released"]
+
+    def test_with_the_switch_off_the_take_stays_consumed_through_gap_resync_and_snapshot(self):
+        left, gap, resync, released = self.run_case(switch_off=True)
+        self.assertEqual(gap[0], 1)
+        self.assertEqual(resync, (2, 1))                                                        # the recovery snapshot counted as a resync
+        self.assertEqual(left, [Decimal("20"), Decimal("20"), Decimal("20")])                  # 50 - 30 throughout: nothing came back
+        self.assertEqual(released, 0)
+
+    def test_the_default_releases_it_at_the_resync_today(self):
+        left, _gap, _resync, released = self.run_case(switch_off=False)
+        self.assertEqual(left, [Decimal("20"), Decimal("50"), Decimal("50")])                  # v1_18 today (B-2): the resync brings our 30 back at once
+        self.assertEqual(released, 1)
+
+
+class StrategyAndVenueSeeOneMarket(unittest.TestCase):
+    """Order 30 Nov, A5 (impact audit R-2): with Level 3 the strategy, the hedge cap and PostOnly read the RAW core book (session.books), while the simulated venue fills on the SHIFTED frame.
+    The order's case: raw best ask 100, shifted ask 101 (one tick up after our own buying); the strategy prices its hedge limit at 100 from what it sees. SYNTHETIC; tests only. The two
+    expectedFailure tests state the rule (the price the strategy acts on and the price the venue fills at are in one frame); the other tests pin what happens TODAY, by order type and side.
+    Level 3 stays refused at startup, so no run reaches this. The fix is a design decision for the owner (results file, A5)."""
+    setUp, build, ioc = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.ioc
+
+    def market(self):
+        a = self.build(tick=1.0)
+        book = self.tq.core_book([["99", "10"], ["98", "10"]], [["100", "10"], ["101", "10"]])      # raw: bid 99, ask 100
+        return a, book
+
+    def strategy_limits(self, book):
+        return book.best_ask, book.best_bid                                                     # what the strategy and the OMS hedge cap read: the raw core book
+
+    @unittest.expectedFailure
+    def test_A5_a_buy_priced_at_the_ask_the_strategy_sees_fills_at_that_ask(self):
+        a, book = self.market()
+        ask, _ = self.strategy_limits(book)
+        self.assertEqual(self.ioc(a, book, "b", "buy", "1", str(ask), 2.0, +1), (Decimal("1"), ask))       # TODAY: (0, 0): the IOC expires, the shifted ask is 101
+
+    @unittest.expectedFailure
+    def test_A5_a_sell_priced_at_the_bid_the_strategy_sees_fills_at_that_bid(self):
+        a, book = self.market()
+        _, bid = self.strategy_limits(book)
+        self.assertEqual(self.ioc(a, book, "s", "sell", "1", str(bid), 2.0, +1), (Decimal("1"), bid))      # TODAY: fills at 100, a bid the strategy never saw
+
+    def test_today_by_order_type_and_side(self):
+        a, book = self.market()
+        ask, bid = self.strategy_limits(book)
+        self.assertEqual((ask, bid), (Decimal("100"), Decimal("99")))
+        rows = {
+            "IOC buy at the seen ask, shift +1": self.ioc(a, book, "1", "buy", "1", str(ask), 2.0, +1),     # expires: the shifted ask is 101
+            "IOC sell at the seen bid, shift +1": self.ioc(a, book, "2", "sell", "1", str(bid), 3.0, +1),   # fills at 100: one tick better than the strategy expected
+            "IOC buy at the seen ask, shift -1": self.ioc(a, book, "3", "buy", "1", str(ask), 4.0, -1),     # fills at 99: one tick better
+            "IOC sell at the seen bid, shift -1": self.ioc(a, book, "4", "sell", "1", str(bid), 5.0, -1),   # expires: the shifted bid is 98
+        }
+        self.assertEqual(rows, {
+            "IOC buy at the seen ask, shift +1": (Decimal("0"), Decimal("0")),
+            "IOC sell at the seen bid, shift +1": (Decimal("1"), Decimal("100")),
+            "IOC buy at the seen ask, shift -1": (Decimal("1"), Decimal("99")),
+            "IOC sell at the seen bid, shift -1": (Decimal("0"), Decimal("0")),
+        })
+
+    def test_today_a_market_order_fills_at_the_shifted_touch(self):
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        a, book = self.market()
+        a.impact.applied_ticks[a.feed_venue] = +1
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="m", parent_opportunity_id="op", parent_order_id="pm", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.BUY, price=None, quantity=Decimal("1"), order_type=OrderType.MARKET, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=2 * 10**9)
+        cb = a.handle(r, book)[-1]
+        self.assertEqual((cb.cumulative_filled_quantity, cb.average_price), (Decimal("1"), Decimal("101")))     # the strategy saw 100
+
+    def test_today_post_only_is_judged_on_the_raw_book(self):
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        a, book = self.market()
+        a.impact.applied_ticks[a.feed_venue] = +1
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="q", parent_opportunity_id="op", parent_order_id="pq", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.SELL, price=Decimal("99"), quantity=Decimal("1"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.GTC, post_only=True,
+                                         created_ts_ns=2 * 10**9)
+        self.assertEqual(a._place_check(r, book).reason, "postonly_would_take_liquidity")      # a sell post-only at 99 crosses the RAW bid 99; on the shifted book (bid 100) it would cross too
+        r2 = dataclasses.replace(r, price=Decimal("100"), order_id="q2")
+        self.assertIsNone(a._place_check(r2, book))                                             # 100 passes on the raw book (ask 100), though the shifted bid is 100: it would rest crossed in the shifted queue view
+
+
+class RoundTripMoney(unittest.TestCase):
+    """Order 30 Nov, A7: round trips through the venue simulator's taker walk (QueueAwareVenueAdapter, the session runtime's adapter) BOOKED in the core Ledger, with inventory, cash, fees, funding
+    and realised P&L asserted at the end of each, and the ledger checked against the execution records (the callbacks). SYNTHETIC book: bids 100.00 x 50, 99.99 x 100, 99.80 x 100; asks
+    100.02 x 50, 100.03 x 100. Taker fee 1.7 bps (v1_18's ASSUMED Binance VIP9 rate). Not covered here (covered elsewhere or not at all, see the results file): the risk engine's position
+    limit (tests/test_pending_exposure_limits.py and the risk tests); the cross-venue response (ValidationScenarios test_7)."""
+    setUp, build, ioc, delta = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.ioc, Level3ConsumptionFrame.delta
+    FEE_BPS = Decimal("1.7")
+    INSTR = "SOL-USDT-PERP"
+
+    def harness(self, level3=False):
+        from crypto_stat_arb.ledger import Ledger
+        a = self.build()
+        if not level3:
+            a.impact = None
+        return a, self.tq.core_book(*OwnConsumptionTakerWalk.BOOK), Ledger(), []
+
+    def trade(self, h, oid, side, qty, limit, ts_s, shift=0, parent=None):
+        """One IOC through the adapter, booked in the ledger as the OMS books a fill (ChildOrder with the callback's cumulative quantity and average price, fee = notional x fee bps)."""
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        from crypto_stat_arb.models import ChildOrder
+        a, book, ledger, records = h
+        if a.impact is not None:
+            a.impact.applied_ticks[a.feed_venue] = shift
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id=oid, parent_opportunity_id="op", parent_order_id=parent or "p" + oid, instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.BUY if side == "buy" else self.Side.SELL, price=Decimal(limit), quantity=Decimal(qty), order_type=OrderType.LIMIT,
+                                         time_in_force=TimeInForce.IOC, post_only=False, created_ts_ns=int(ts_s * 1e9))
+        cb = a.handle(r, book)[-1]
+        q, px = cb.cumulative_filled_quantity, cb.average_price
+        records.append((side, q, px))
+        if q:
+            fee = q * px * self.FEE_BPS / Decimal(10_000)
+            ledger.apply_fill(ChildOrder(order_id=oid, parent_id=r.parent_order_id, opportunity_id="op", venue=self.tq.VENUE, instrument_id=self.tq.INSTR, side=r.side, quantity=Decimal(qty),
+                                         limit_price=Decimal(limit), filled_quantity=q, average_price=px, fee=fee, fee_source="ASSUMED", liquidity="TAKER"), int(ts_s * 1e9))
+        return q, px
+
+    def funding(self, h, ts_s, rate, mark):
+        from crypto_stat_arb.economics import EconomicEvent, EconomicEventType, Posting
+        a, book, ledger, _ = h
+        position = ledger.positions.get((self.tq.VENUE, self.tq.INSTR), Decimal("0"))
+        amount = -position * Decimal(mark) * Decimal(rate)
+        ledger.apply_funding(EconomicEvent(event_type=EconomicEventType.FUNDING, idempotency_key=f"funding|test|{ts_s}", ts_ns=int(ts_s * 1e9), effective_ts_ns=int(ts_s * 1e9),
+                                           postings=(Posting(self.tq.VENUE, "main", "USDT", amount),), venue=self.tq.VENUE, instrument_id=self.tq.INSTR,
+                                           reporting_value=amount, valuation_price=Decimal(mark), valuation_source="test"))
+        return amount
+
+    def check_money(self, h, mark="100.01", funding=Decimal("0")):
+        """The ledger against the execution records: position = signed filled quantity; cash = sell notional - buy notional - fees + funding; fees = sum of fee; realised P&L of a flat book =
+        sell notional - buy notional; equity = realised + unrealised - fees + funding."""
+        a, book, ledger, records = h
+        buys = [(q, p) for s, q, p in records if s == "buy" and q]
+        sells = [(q, p) for s, q, p in records if s == "sell" and q]
+        bq, bn = sum((q for q, _ in buys), Decimal("0")), sum((q * p for q, p in buys), Decimal("0"))
+        sq, sn = sum((q for q, _ in sells), Decimal("0")), sum((q * p for q, p in sells), Decimal("0"))
+        fees = (bn + sn) * self.FEE_BPS / Decimal(10_000)
+        state = ledger.recalculate_account_state(mark_prices={(self.tq.VENUE, self.tq.INSTR): Decimal(mark)})
+        row = state["venues"][self.tq.VENUE]
+        tol = Decimal("1e-18")
+        self.assertEqual(ledger.positions.get((self.tq.VENUE, self.tq.INSTR), Decimal("0")), bq - sq)
+        self.assertAlmostEqual(Decimal(row["cash_delta"]), sn - bn - fees + funding, delta=tol)
+        self.assertAlmostEqual(Decimal(row["fees"]), fees, delta=tol)
+        self.assertAlmostEqual(Decimal(row["funding"]), funding, delta=tol)
+        if bq == sq:
+            self.assertAlmostEqual(Decimal(row["realized_pnl"]), sn - bn, delta=tol)
+            self.assertEqual(Decimal(row["unrealized_pnl"]), 0)
+        self.assertAlmostEqual(Decimal(row["equity"]), Decimal(row["realized_pnl"]) + Decimal(row["unrealized_pnl"]) - Decimal(row["fees"]) + Decimal(row["funding"]), delta=tol)
+        return row
+
+    def test_buy_then_sell_with_a_funding_settlement_in_between(self):
+        h = self.harness()
+        self.assertEqual(self.trade(h, "b", "buy", "60", "100.10", 2.0), (Decimal("60"), (50 * Decimal("100.02") + 10 * Decimal("100.03")) / 60))
+        paid = self.funding(h, 3.0, "0.0001", "100.01")                                            # long 60 at a positive rate pays: -60 x 100.01 x 0.0001
+        self.assertEqual(paid, Decimal("-0.600060"))
+        self.assertEqual(self.trade(h, "s", "sell", "60", "99.90", 4.0), (Decimal("60"), (50 * Decimal("100.00") + 10 * Decimal("99.99")) / 60))
+        row = self.check_money(h, funding=paid)
+        self.assertLess(Decimal(row["equity"]), 0)                                                   # a round trip on a static book loses the spread, the walk, the fees and the funding
+
+    def test_sell_then_buy_stays_inside_a_position_limit_of_60(self):
+        h = self.harness()
+        limit, path = Decimal("60"), []
+        for oid, side, qty, cap in (("s1", "sell", "40", "99.90"), ("s2", "sell", "20", "99.90"), ("b1", "buy", "60", "100.10")):
+            self.trade(h, oid, side, qty, cap, 2.0 + len(path))
+            path.append(h[2].positions.get((self.tq.VENUE, self.tq.INSTR), Decimal("0")))
+        self.assertEqual(path, [Decimal("-40"), Decimal("-60"), Decimal("0")])
+        self.assertTrue(all(abs(p) <= limit for p in path))
+        self.check_money(h)
+
+    def test_a_partial_fill_moves_only_the_executed_quantity(self):
+        h = self.harness()
+        q, px = self.trade(h, "p", "buy", "200", "100.02", 2.0)                                   # only 50 inside the cap
+        self.assertEqual((q, px), (Decimal("50"), Decimal("100.02")))
+        row = self.check_money(h)
+        self.assertEqual(Decimal(row["cash_delta"]), -(50 * Decimal("100.02")) * (1 + self.FEE_BPS / Decimal(10_000)))
+        self.assertEqual(h[2].positions[(self.tq.VENUE, self.tq.INSTR)], Decimal("50"))
+
+    def test_two_parent_orders_at_the_same_instant_cannot_use_the_same_liquidity(self):
+        h = self.harness()
+        first = self.trade(h, "x", "buy", "50", "100.02", 2.0, parent="parentA")
+        second = self.trade(h, "y", "buy", "50", "100.02", 2.0, parent="parentB")                 # the same nanosecond, another parent
+        self.assertEqual((first, second), ((Decimal("50"), Decimal("100.02")), (Decimal("0"), Decimal("0"))))
+        self.check_money(h)
+
+    def test_liquidity_comes_back_only_by_a_market_event(self):
+        h = self.harness()
+        self.trade(h, "b1", "buy", "50", "100.02", 2.0)
+        self.assertEqual(self.trade(h, "b2", "buy", "10", "100.02", 3.0), (Decimal("0"), Decimal("0")))      # nothing refilled it: no fill
+        self.delta(h[1], 2, asks=[("100.02", "70")])                                                           # a market event: 20 of new size
+        self.assertEqual(self.trade(h, "b3", "buy", "30", "100.02", 4.0), (Decimal("20"), Decimal("100.02")))
+        self.check_money(h)
+
+    def test_level3_round_trip_money_does_not_depend_on_shift_changes(self):
+        """A1 in money terms: the same sells under shifts 0, -1, 0 and with no shift give the same position, cash, fees and P&L (in the raw frame). Fails if the double sale returns."""
+        def run(shifts):
+            h = self.harness(level3=True)
+            for i, k in enumerate(shifts):
+                self.trade(h, f"s{i}", "sell", "50", str(Decimal("99.70") + k * Decimal("0.01")), 2.0 + i, shift=k)
+            h[3][:] = [(s, q, p - k * Decimal("0.01")) for (s, q, p), k in zip(h[3], shifts)]             # the records back in the raw frame
+            return h
+        flat, moved = run([0, 0, 0]), run([0, -1, 0])
+        self.assertEqual(flat[3], moved[3])
+        self.assertEqual(flat[2].positions, moved[2].positions)
+        self.check_money(flat)
 
 
 @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")

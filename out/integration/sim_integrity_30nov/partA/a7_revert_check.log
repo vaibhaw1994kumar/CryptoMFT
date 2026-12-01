@@ -1,0 +1,39 @@
+..F...                                                                   [100%]
+=================================== FAILURES ===================================
+_ RoundTripMoney.test_level3_round_trip_money_does_not_depend_on_shift_changes _
+
+self = <test_impact_model.RoundTripMoney testMethod=test_level3_round_trip_money_does_not_depend_on_shift_changes>
+
+    def test_level3_round_trip_money_does_not_depend_on_shift_changes(self):
+        """A1 in money terms: the same sells under shifts 0, -1, 0 and with no shift give the same position, cash, fees and P&L (in the raw frame). Fails if the double sale returns."""
+        def run(shifts):
+            h = self.harness(level3=True)
+            for i, k in enumerate(shifts):
+                self.trade(h, f"s{i}", "sell", "50", str(Decimal("99.70") + k * Decimal("0.01")), 2.0 + i, shift=k)
+            h[3][:] = [(s, q, p - k * Decimal("0.01")) for (s, q, p), k in zip(h[3], shifts)]             # the records back in the raw frame
+            return h
+        flat, moved = run([0, 0, 0]), run([0, -1, 0])
+>       self.assertEqual(flat[3], moved[3])
+E       AssertionError: Lists differ: [('se[64 chars]Decimal('99.99')), ('sell', Decimal('50'), Decimal('99.99'))] != [('se[64 chars]Decimal('100.00')), ('sell', Decimal('50'), Decimal('100.00'))]
+E       
+E       First differing element 1:
+E       ('sell', Decimal('50'), Decimal('99.99'))
+E       ('sell', Decimal('50'), Decimal('100.00'))
+E       
+E         [('sell', Decimal('50'), Decimal('100.00')),
+E       -  ('sell', Decimal('50'), Decimal('99.99')),
+E       ?                                   ^^ ^^
+E       
+E       +  ('sell', Decimal('50'), Decimal('100.00')),
+E       ?                                   ^^^ ^^
+E       
+E       -  ('sell', Decimal('50'), Decimal('99.99'))]
+E       ?                                   ^^ ^^
+E       
+E       +  ('sell', Decimal('50'), Decimal('100.00'))]
+E       ?                                   ^^^ ^^
+
+tests/test_impact_model.py:1216: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::RoundTripMoney::test_level3_round_trip_money_does_not_depend_on_shift_changes
+1 failed, 5 passed, 81 deselected in 1.07s

@@ -180,7 +180,6 @@ class SessionReplay:
         # check and the kill switch (every margin breach of the 2026-10-29 run sat inside a BINANCE:STALE interval). Replay only: the core's rule (fail closed on a missing mark) is unchanged.
         self.mark_from_mid = mark_from_mid
         self._exchange_mark_venues: set[str] = set()
-        self._last_synth_mark_ns: dict[str, int] = {}
         self.mark_ticks = {"exchange_mark": 0, "MARK_FROM_MID": 0}
         reset_files_read()                # W2a: the input files this replay opens are noted from here on (the run record hashes them)
         self.first_ns = None              # the receive time of the first event processed; with last_ns the data span of the run record
@@ -321,7 +320,10 @@ class SessionReplay:
         self.strategy = CrossVenueArbStrategy(config.pair, self.venue_specs, config.arb)
         self.shim = ArbSessionStrategy(self.strategy, ledger=self.session.ledger, oms=self.session.oms, states=self.states, instruments=self.app_config.instruments,
                                        instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=self.session.alignment_policy, view_books=lambda: self.views)
-        self.feeder = SimulatedVenueFeeder(self.session, self.names, self.views, self.states, self.adapters, ets_of=self._ets, delta_uses_book_size=config.delta_uses_book_size)
+        # Order 30 Nov, A4: book events go through the shared feeder (paper's path), as trades already did. The replay's own settings: no not-ready seeding (the replay has never done it; kept so the
+        # outputs are unchanged), MARK_FROM_MID when asked, and the Level 3 shift hook (set below with the overlay; Level 3 is refused at startup today).
+        self.feeder = SimulatedVenueFeeder(self.session, self.names, self.views, self.states, self.adapters, ets_of=self._ets, delta_uses_book_size=config.delta_uses_book_size,
+                                           seed_view_from_core=False, mark_from_mid=self.mark_from_mid, exchange_mark_venues=self._exchange_mark_venues, mark_ticks=self.mark_ticks)
         self.reject_trace: list | None = [] if getattr(config, "trace_rejects", False) else None
         if self.reject_trace is not None:
             self.strategy.rejects = TracedRejects(self.strategy.rejects, self.strategy, self.reject_trace)
@@ -338,6 +340,7 @@ class SessionReplay:
             self.impact = ImpactOverlay(config.impact, {v: self.ticks[v] for v in venues})
             for a in self.adapters.values():
                 a.impact = self.impact
+            self.feeder.price_shift_of = self._impact_sync                 # A4: the feeder asks for the shift of each book event
             self._impact_dp = {v: 0.0 for v in venues}                    # the price shift (price units) each venue's feed carries now, a whole number of its own ticks
             self.config_notes["impact"] = ("LEVEL 3 OVERLAY ON (" + config.impact.label + "): after each aggressive order of ours the later prices of its venue move by the permanent + decaying shift of the fitted curve, the other venue by the "
                                            "cross coefficient; the feed the views, the strategy and the maker fill engine read is shifted, the taker walk reads a shifted copy of the core book; the core books (gate, markouts, valuation) are NOT shifted")
@@ -545,19 +548,6 @@ class SessionReplay:
             self._exchange_mark_venues.add(ticker.venue)
             self.mark_ticks["exchange_mark"] += 1
 
-    def _synth_mark(self, event) -> None:
-        """MARK_FROM_MID (replay only, off unless asked): the last valid mid of the venue's book as its mark, for a venue with no exchange mark, at most every 100 ms."""
-        if event.venue in self._exchange_mark_venues:
-            return
-        key = (event.venue, event.instrument_id)
-        book = self.session.books[key]
-        now = event.receive_ts_ns
-        if book.state.value != "VALID" or not book.bids or not book.asks or now - self._last_synth_mark_ns.get(event.venue, -10**18) < 100_000_000:
-            return
-        self._last_synth_mark_ns[event.venue] = now
-        self.session.exchange_marks[key] = (now, (book.best_bid + book.best_ask) / 2)
-        self.mark_ticks["MARK_FROM_MID"] += 1
-
     def _decomp_after(self, event) -> None:
         """Record the fills this event caused with the mid before it, then move that mid on to the state after it."""
         events = self.session.ledger.events
@@ -715,40 +705,14 @@ class SessionReplay:
             self.session.router._deliver_resting_fills(adapter.venue, produced, now_ns, exchange_ts_ns=exchange_ts_ns)
 
     def _book(self, event: MarketEvent) -> None:
-        """The backtester's `_apply_event` for a book event: the view book and venue state, then the maker executor (snapshot, or each level of the message, then the cross check), then the core session."""
+        """A book event: the replay's own counts, then the shared feeder (`SimulatedVenueFeeder.on_book`: resync, OMS time, the core book, the Level 3 shift, the view book and venue state, the maker
+        executor, the core session, MARK_FROM_MID), then the book-change-age suspension reading. Order 30 Nov, A4: until then this was an inline copy of the feeder's path."""
         now = event.receive_ts_ns
-        now_s = now / _NS
         self.events["book"] += 1
         span = self.venue_span.setdefault(self._feed_venue(event.venue), [now, now])
         span[1] = max(span[1], now)
-        self.session.resync_if_due(now)
-        self.session.oms.advance_time(now, self.session.books)         # in-flight orders land and timers fire BEFORE this event is applied (the backtester's _advance_to): an order sent at t - latency never sees an event received at t
-        self.session.books[(event.venue, event.instrument_id)].apply(event)
-        fv = self._feed_venue(event.venue)
-        view, state, adapter, ets = self.views[fv], self.states[fv], self.adapters[event.venue], self._ets(event.exchange_ts_ns)
-        dp = self._impact_sync(fv, now_s, ets) if self.impact is not None else 0.0          # level 3: the shift this venue's feed carries (0.0 = no overlay: every price below is exactly the event's)
-        px = (lambda l: float(l.price)) if not dp else (lambda l: round(float(l.price) + dp, 8))
-        produced: list = []
-        if event.event_type == EventType.BOOK_SNAPSHOT:
-            bids, asks = [[px(l), float(l.quantity)] for l in event.bids], [[px(l), float(l.quantity)] for l in event.asks]
-            if bids and asks:
-                view.apply_snapshot(bids, asks, now_s)
-                state.on_book(view, now_s)
-                produced += adapter.feed_snapshot(view, now_s, ets)
-        else:
-            levels = [("bid", px(l), float(l.quantity)) for l in event.bids] + [("ask", px(l), float(l.quantity)) for l in event.asks]
-            for side, price, size in levels:
-                view.apply_delta(side, price, size, "modify", now_s)
-            view.end_message()
-            state.on_book(view, now_s)
-            for side, price, size in levels:
-                produced += adapter.feed_delta(side, price, view.level_size(side, price) if self.config.delta_uses_book_size else size, now_s, ets)
-        produced += adapter.feed_cross(view, now_s, ets)
-        self._deliver(adapter, produced, now, event.exchange_ts_ns)
-        self.session.on_event(event, apply_book=False)
+        self.feeder.on_book(event)
         self._book_only_suspension(event.venue, now)
-        if self.mark_from_mid:
-            self._synth_mark(event)
 
     def _trade(self, trade: TradeEvent) -> None:
         if self.impact is not None:                                           # level 3: a print on a venue the overlay has moved is printed at the moved price

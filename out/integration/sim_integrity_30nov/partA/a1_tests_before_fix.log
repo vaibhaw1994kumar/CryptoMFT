@@ -1,0 +1,164 @@
+xFFFFF.                                                                  [100%]
+=================================== FAILURES ===================================
+_ Level3ConsumptionFrame.test_a_real_book_with_several_snapshots_keeps_our_takes_through_a_shift _
+
+self = <test_impact_model.Level3ConsumptionFrame testMethod=test_a_real_book_with_several_snapshots_keeps_our_takes_through_a_shift>
+
+    def test_a_real_book_with_several_snapshots_keeps_our_takes_through_a_shift(self):
+        control, _, left0 = self.sells([0, 0, 0, 0], real_book_snapshots=3)
+        got, releases, left = self.sells([0, -1, 0, 1], real_book_snapshots=3)
+>       self.assertEqual((got, left, releases), (control, left0, 0))
+E       AssertionError: Tuples differ: ([(De[53 chars]mal('100.00')), (Decimal('50'), Decimal('100.0[89 chars]], 3) != ([(De[53 chars]mal('99.99')), (Decimal('50'), Decimal('99.99'[82 chars]], 0)
+E       
+E       First differing element 0:
+E       [(Dec[52 chars]mal('100.00')), (Decimal('50'), Decimal('100.0[36 chars]0'))]
+E       [(Dec[52 chars]mal('99.99')), (Decimal('50'), Decimal('99.99'[33 chars]0'))]
+E       
+E         ([(Decimal('50'), Decimal('100.00')),
+E       -   (Decimal('50'), Decimal('100.00')),
+E       ?                            ^^^ ^^
+E       
+E       +   (Decimal('50'), Decimal('99.99')),
+E       ?                            ^^ ^^
+E       
+E       -   (Decimal('50'), Decimal('100.00')),
+E       ?                            ^^^ ^^
+E       
+E       +   (Decimal('50'), Decimal('99.99')),
+E       ?                            ^^ ^^
+E       
+E       -   (Decimal('50'), Decimal('100.00'))],
+E       ?                            ^^^ ^
+E       
+E       +   (Decimal('50'), Decimal('99.80'))],
+E       ?                            ^^ ^
+E       
+E       -  [Decimal('50'), Decimal('100'), Decimal('100')],
+E       -  3)
+E       +  [Decimal('0'), Decimal('0'), Decimal('50')],
+E       +  0)
+
+tests/test_impact_model.py:896: AssertionError
+_ Level3ConsumptionFrame.test_buy_side_and_a_partial_fill_consume_exactly_what_was_executed _
+
+self = <test_impact_model.Level3ConsumptionFrame testMethod=test_buy_side_and_a_partial_fill_consume_exactly_what_was_executed>
+
+    def test_buy_side_and_a_partial_fill_consume_exactly_what_was_executed(self):
+        a = self.build()
+        bids, asks = OwnConsumptionTakerWalk.BOOK                                             # asks 100.02 x 50, 100.03 x 100
+        book = self.tq.core_book(bids, asks)
+        q, px = self.ioc(a, book, "p1", "buy", "200", "100.02", 2.0, -1)                      # shifted frame: asks 100.01 x 50, 100.02 x 100; the cap 100.02 takes both: 150 of 200
+        self.assertEqual(q, Decimal("150"))
+>       self.assertEqual(self.left(a, book, "buy", ("100.02", "100.03")), [Decimal("0"), Decimal("0")])
+E       AssertionError: Lists differ: [Decimal('0'), Decimal('100')] != [Decimal('0'), Decimal('0')]
+E       
+E       First differing element 1:
+E       Decimal('100')
+E       Decimal('0')
+E       
+E       - [Decimal('0'), Decimal('100')]
+E       ?                         --
+E       
+E       + [Decimal('0'), Decimal('0')]
+
+tests/test_impact_model.py:904: AssertionError
+__ Level3ConsumptionFrame.test_order_example_buy_080_then_shift_down_and_back __
+
+self = <test_impact_model.Level3ConsumptionFrame testMethod=test_order_example_buy_080_then_shift_down_and_back>
+
+    def test_order_example_buy_080_then_shift_down_and_back(self):
+        """The order's exact case: asks 100,000 x 0.50, 100,001 x 0.80, 100,002 x 1.50; buy 0.80: 0.50 at 100,000 and 0.30 at 100,001; after: 0, 0.50, 1.50. Then shift -1 tick and back to 0,
+        with an order under each shift (the refresh runs only inside a walk): 100,000 stays at 0 until a market event adds to it."""
+        a = self.build(tick=1.0)
+        book = self.tq.core_book([["99999", "5"]], [["100000", "0.50"], ["100001", "0.80"], ["100002", "1.50"]])
+        asks = ("100000", "100001", "100002")
+        q, px = self.ioc(a, book, "b1", "buy", "0.80", "100010", 2.0, 0)
+        self.assertEqual(q, Decimal("0.80"))
+        self.assertEqual(px, (Decimal("0.50") * 100000 + Decimal("0.30") * 100001) / Decimal("0.80"))
+        self.assertEqual(self.left(a, book, "buy", asks), [Decimal("0"), Decimal("0.50"), Decimal("1.50")])
+        q, _ = self.ioc(a, book, "x1", "buy", "1", "99000", 3.0, -1)                          # under shift -1: an IOC that cannot fill, so the refresh runs in that frame
+        self.assertEqual(q, 0)
+>       self.assertEqual(self.left(a, book, "buy", asks), [Decimal("0"), Decimal("0.50"), Decimal("1.50")])
+E       AssertionError: Lists differ: [Decimal('0.30'), Decimal('0.80'), Decimal('1.50')] != [Decimal('0'), Decimal('0.50'), Decimal('1.50')]
+E       
+E       First differing element 0:
+E       Decimal('0.30')
+E       Decimal('0')
+E       
+E       - [Decimal('0.30'), Decimal('0.80'), Decimal('1.50')]
+E       ?            ---               ^
+E       
+E       + [Decimal('0'), Decimal('0.50'), Decimal('1.50')]
+E       ?                           ^
+
+tests/test_impact_model.py:861: AssertionError
+_ Level3ConsumptionFrame.test_shifts_in_both_directions_and_back_never_sell_a_level_twice _
+
+self = <test_impact_model.Level3ConsumptionFrame testMethod=test_shifts_in_both_directions_and_back_never_sell_a_level_twice>
+
+    def test_shifts_in_both_directions_and_back_never_sell_a_level_twice(self):
+        control, _, left0 = self.sells([0, 0, 0, 0])
+        self.assertEqual([p for _, p in control], [Decimal("100.00"), Decimal("99.99"), Decimal("99.99"), Decimal("99.80")])
+        self.assertEqual(left0, [Decimal("0"), Decimal("0"), Decimal("50")])
+        for shifts in ([0, -1, 0, 0], [0, 1, 0, 0], [-1, 0, -1, 0], [1, -1, 1, 0], [-1, -1, -1, -1], [2, -3, 0, 1]):
+            got, releases, left = self.sells(shifts)
+>           self.assertEqual(got, control, shifts)                                            # the same raw levels and sizes as with no shift at all
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Lists differ: [(Dec[52 chars]mal('100.00')), (Decimal('50'), Decimal('100.0[35 chars]9'))] != [(Dec[52 chars]mal('99.99')), (Decimal('50'), Decimal('99.99'[33 chars]0'))]
+E           
+E           First differing element 1:
+E           (Decimal('50'), Decimal('100.00'))
+E           (Decimal('50'), Decimal('99.99'))
+E           
+E             [(Decimal('50'), Decimal('100.00')),
+E           -  (Decimal('50'), Decimal('100.00')),
+E           -  (Decimal('50'), Decimal('100.00')),
+E           -  (Decimal('50'), Decimal('99.99'))]
+E           ?                                   ^
+E           
+E           +  (Decimal('50'), Decimal('99.99')),
+E           ?                                   ^
+E           
+E           +  (Decimal('50'), Decimal('99.99')),
+E           +  (Decimal('50'), Decimal('99.80'))] : [0, -1, 0, 0]
+
+tests/test_impact_model.py:889: AssertionError
+_ Level3ConsumptionFrame.test_the_reported_price_is_the_shifted_one_the_view_shows _
+
+self = <test_impact_model.Level3ConsumptionFrame testMethod=test_the_reported_price_is_the_shifted_one_the_view_shows>
+
+    def test_the_reported_price_is_the_shifted_one_the_view_shows(self):
+        got = []
+        a = self.build()
+        book = self.tq.core_book(*OwnConsumptionTakerWalk.BOOK)
+        for i, k in enumerate((-1, 0, 2)):
+            got.append(self.ioc(a, book, f"r{i}", "sell", "50", "99.00", 2.0 + i, k))
+>       self.assertEqual(got, [(Decimal("50"), Decimal("99.99")), (Decimal("50"), Decimal("99.99")), (Decimal("50"), Decimal("100.01"))])     # raw 100.00, 99.99, 99.99 moved by -1, 0, +2 ticks
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Lists differ: [(Dec[39 chars]('50'), Decimal('100.00')), (Decimal('50'), Decimal('100.02'))] != [(Dec[39 chars]('50'), Decimal('99.99')), (Decimal('50'), Decimal('100.01'))]
+E       
+E       First differing element 1:
+E       (Decimal('50'), Decimal('100.00'))
+E       (Decimal('50'), Decimal('99.99'))
+E       
+E         [(Decimal('50'), Decimal('99.99')),
+E       -  (Decimal('50'), Decimal('100.00')),
+E       ?                           ^^^ ^^
+E       
+E       +  (Decimal('50'), Decimal('99.99')),
+E       ?                           ^^ ^^
+E       
+E       -  (Decimal('50'), Decimal('100.02'))]
+E       ?                                ^
+E       
+E       +  (Decimal('50'), Decimal('100.01'))]
+E       ?                                ^
+
+tests/test_impact_model.py:923: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::Level3ConsumptionFrame::test_a_real_book_with_several_snapshots_keeps_our_takes_through_a_shift
+FAILED tests/test_impact_model.py::Level3ConsumptionFrame::test_buy_side_and_a_partial_fill_consume_exactly_what_was_executed
+FAILED tests/test_impact_model.py::Level3ConsumptionFrame::test_order_example_buy_080_then_shift_down_and_back
+FAILED tests/test_impact_model.py::Level3ConsumptionFrame::test_shifts_in_both_directions_and_back_never_sell_a_level_twice
+FAILED tests/test_impact_model.py::Level3ConsumptionFrame::test_the_reported_price_is_the_shifted_one_the_view_shows
+5 failed, 1 passed, 61 deselected, 1 xfailed in 0.74s

@@ -1,0 +1,37 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ ReplayBookPathIsTheSharedFeeder.test_every_book_event_reaches_the_feeder_and_the_driver_has_no_inline_copy _
+
+self = <test_session_replay.ReplayBookPathIsTheSharedFeeder testMethod=test_every_book_event_reaches_the_feeder_and_the_driver_has_no_inline_copy>
+
+    def test_every_book_event_reaches_the_feeder_and_the_driver_has_no_inline_copy(self):
+        import inspect
+        replay = self._replay()
+        calls = []
+        inner = replay.feeder.on_book
+        replay.feeder.on_book = lambda event, **kw: (calls.append(event.event_id), inner(event, **kw))[1]
+        replay.run_recorded(iter(FundingRateFilesInTheReplay._shifted_core_events()))
+>       self.assertGreater(len(calls), 0)
+E       AssertionError: 0 not greater than 0
+
+tests/test_session_replay.py:629: AssertionError
+----------------------------- Captured stderr call -----------------------------
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_5 is ARCHIVED (not the candidate); its results are never candidate evidence
+_ ReplayBookPathIsTheSharedFeeder.test_mark_from_mid_now_comes_from_the_feeder _
+
+self = <test_session_replay.ReplayBookPathIsTheSharedFeeder testMethod=test_mark_from_mid_now_comes_from_the_feeder>
+
+    def test_mark_from_mid_now_comes_from_the_feeder(self):
+        off, on = self._replay(), self._replay(mark_from_mid=True)
+>       self.assertFalse(off.feeder.mark_from_mid)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'SimulatedVenueFeeder' object has no attribute 'mark_from_mid'
+
+tests/test_session_replay.py:639: AttributeError
+----------------------------- Captured stderr call -----------------------------
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_5 is ARCHIVED (not the candidate); its results are never candidate evidence
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_5 is ARCHIVED (not the candidate); its results are never candidate evidence
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::ReplayBookPathIsTheSharedFeeder::test_every_book_event_reaches_the_feeder_and_the_driver_has_no_inline_copy
+FAILED tests/test_session_replay.py::ReplayBookPathIsTheSharedFeeder::test_mark_from_mid_now_comes_from_the_feeder
+2 failed, 112 deselected in 2.14s

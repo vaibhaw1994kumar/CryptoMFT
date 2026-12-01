@@ -607,6 +607,45 @@ class FundingInTheExecutionReconciliation(unittest.TestCase):
         self.assertEqual(Decimal(doc["funding_paid_by_venue"][first.venue]), Decimal(0))
 
 
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class ReplayBookPathIsTheSharedFeeder(unittest.TestCase):
+    """Order 30 Nov, A4: every book event of the replay goes through the shared feeder (`SimulatedVenueFeeder.on_book`, paper's path); `SessionReplay._book` keeps only the replay's own counts
+    and the book-change-age reading. MARK_FROM_MID moved into the feeder; the Level 3 shift is the feeder's `price_shift_of` hook (Level 3 refused at startup today)."""
+
+    def _replay(self, mark_from_mid=False):
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_feeder_path")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        return SessionReplay(cfg, profile, recorded=True, mark_from_mid=mark_from_mid)
+
+    def test_every_book_event_reaches_the_feeder_and_the_driver_has_no_inline_copy(self):
+        import inspect
+        replay = self._replay()
+        calls = []
+        inner = replay.feeder.on_book
+        replay.feeder.on_book = lambda event, **kw: (calls.append(event.event_id), inner(event, **kw))[1]
+        replay.run_recorded(iter(FundingRateFilesInTheReplay._shifted_core_events()))
+        self.assertGreater(len(calls), 0)
+        self.assertEqual(len(calls), replay.events["book"])
+        src = inspect.getsource(SessionReplay._book)
+        for inline in ("apply_snapshot", "apply_delta", "feed_snapshot", "feed_delta", "feed_cross", "on_event", "_impact_sync"):
+            self.assertNotIn(inline, src, inline)
+        self.assertFalse(replay.feeder.seed_view_from_core)                                    # the replay's own setting (it never seeded a not-ready view from the core book)
+        self.assertIsNone(replay.feeder.price_shift_of)                                        # no Level 3: no shift hook
+
+    def test_mark_from_mid_now_comes_from_the_feeder(self):
+        off, on = self._replay(), self._replay(mark_from_mid=True)
+        self.assertFalse(off.feeder.mark_from_mid)
+        self.assertTrue(on.feeder.mark_from_mid)
+        self.assertIs(on.feeder.mark_ticks, on.mark_ticks)                                     # one counter: the manifest's MARK_FROM_MID_ticks
+        for r in (off, on):
+            r.run_recorded(iter(FundingRateFilesInTheReplay._shifted_core_events()))
+        self.assertEqual(off.mark_ticks["MARK_FROM_MID"], 0)
+        self.assertGreater(on.mark_ticks["MARK_FROM_MID"], 0)
+        self.assertTrue(all(v in {k[0] for k in on.session.exchange_marks} for v in ("BYBIT", "BINANCE")))
+
+
 class MarkoutsOffByDefault(unittest.TestCase):
     def test_a_session_without_horizons_has_no_tracker_and_one_with_horizons_has_one(self):
         from crypto_stat_arb.config import load_config

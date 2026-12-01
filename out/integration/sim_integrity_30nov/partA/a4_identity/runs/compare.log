@@ -1,0 +1,4 @@
+snapA G3 True 14 [] 
+snapA v118_off_3h True 26 [] 
+snapSeed G3 None None None FileNotFoundError(2, 'No such file or directory')
+snapSeed v118_off_3h True 26 [] 
