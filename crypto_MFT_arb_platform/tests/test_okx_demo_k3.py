@@ -97,6 +97,7 @@ class Safety(unittest.TestCase):
         t, fake = transport({("POST", "/api/v5/trade/order"): [PLACE_OK], ("GET", "/api/v5/trade/order"): [ok(order_row("filled", "100", "150.2"))]})
         t(submit_request(), SECRET_MV)
         self.assertTrue(fake.calls and all(c["headers"].get(OKX_DEMO_HEADER[0]) == "1" for c in fake.calls))
+        self.assertTrue(all(c["headers"].get("User-Agent") == "cmft-okx-demo/1" for c in fake.calls))        # 29 Nov: OKX's Cloudflare refuses Python's default User-Agent (403, error 1010)
         with self.assertRaisesRegex(ValueError, "without the demo header"):
             t._send("GET", "https://www.okx.com/api/v5/account/config", {"OK-ACCESS-KEY": "k"}, None)
         self.assertEqual(t.requests_sent, len(fake.calls))                                            # the refused one was never sent

@@ -1,0 +1,36 @@
+{
+ "label": "OKX DEMO drill (OKX's testnet; owner 28 Nov), transport level, not a session drill; counts and states only, no order ids",
+ "instrument": "SOL-USDT-SWAP",
+ "steps": {
+  "S1_account": {
+   "result": "FAIL",
+   "error": "ValueError: okx account level is simple (spot only) or unknown: it cannot trade SWAP (change it in the account, not from code)"
+  }
+ },
+ "instrument_rules": {
+  "ct_val": "1",
+  "lot_size": "0.01",
+  "min_size": "0.01",
+  "tick_size": "0.01",
+  "ct_val_ccy": "SOL",
+  "state": "live",
+  "basis": "observed: demo public instruments"
+ },
+ "stopped": "the account check failed: no order was sent",
+ "cleanup": {
+  "cancelled": 0,
+  "cancel_errors": 0,
+  "drill_orders_still_open": 0,
+  "position_after_base": "0"
+ },
+ "stream": {
+  "enabled": true,
+  "logins": 1,
+  "downs": [],
+  "states_by_step": {}
+ },
+ "budget": {
+  "places": 0,
+  "refused": 0
+ }
+}

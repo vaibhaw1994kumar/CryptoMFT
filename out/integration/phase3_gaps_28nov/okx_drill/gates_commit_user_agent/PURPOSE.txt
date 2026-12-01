@@ -1,0 +1,1 @@
+purpose (1 Dec; the owner typed "Yes, commit; A2 first"): the gate set of the OKX User-Agent commit tree = the duplicates commit tree + core testnet.py (OKX_USER_AGENT) + scripts/testnet_amend_drill.py + tests/test_okx_demo_k3.py. G1, G3, v1_18 3-hour identity, G0.

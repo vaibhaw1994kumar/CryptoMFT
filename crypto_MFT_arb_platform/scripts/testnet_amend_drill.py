@@ -1239,7 +1239,7 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
     import asyncio
     import threading
     import uuid
-    from crypto_stat_arb.testnet import OKX_DEMO_HEADER, OKX_DEMO_REST_HOSTS, OKX_DEMO_REST_URL, EnvironmentTestnetSecretManager, OkxV5SwapDemoTransport, urllib_http
+    from crypto_stat_arb.testnet import OKX_DEMO_HEADER, OKX_DEMO_REST_HOSTS, OKX_DEMO_REST_URL, OKX_USER_AGENT, EnvironmentTestnetSecretManager, OkxV5SwapDemoTransport, urllib_http
     manager = EnvironmentTestnetSecretManager(environ=environ)
     missing = manager.missing(["OKX"])
     if missing:
@@ -1260,7 +1260,7 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
         return inner(method, url, headers, body, timeout)
 
     def public(path):
-        status, text = guarded("GET", OKX_DEMO_REST_URL + path, {OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1]}, None, 10.0)
+        status, text = guarded("GET", OKX_DEMO_REST_URL + path, {OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1], OKX_USER_AGENT[0]: OKX_USER_AGENT[1]}, None, 10.0)
         payload = json.loads(text)
         if status != 200 or str(payload.get("code")) != "0":
             raise ConnectionError(f"okx public {path.split('?')[0]} failed: {payload.get('code')}")
