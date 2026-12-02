@@ -286,6 +286,7 @@ def ems_path_coverage(events: list[Mapping[str, Any]], journal: list[Mapping[str
     paths: dict[str, Any] = {
         "intent_states": {s: states.get(s, 0) for s in ("accepted", "working", "partially_done", "done", "escalated", "failed", "unknown")},
         "maker_placed": len(makers), "maker_clipped_by_hedge_depth": clip_binding.get("depth", 0), "maker_sized_by_inventory": clip_binding.get("inventory", 0), "maker_sized_by_clip": clip_binding.get("clip", 0),
+        **({"maker_sized_by_participation": clip_binding["participation"]} if "participation" in clip_binding else {}),     # Step 4 P3 (arb.sizing_record): only when counted
         "maker_withdrawn_on_event": ev.get("QUOTE_WITHDRAWN", 0), "maker_expired_at_lifetime": ev.get("ORDER_LIFETIME_EXPIRED", 0),
         "maker_cancel_while_submitted": sum(1 for r in lifecycle_rows if r.get("cancel_while_sent")),
         "hedge_ioc_full": full, "hedge_ioc_partial": len(hedges) - full - zero, "hedge_ioc_zero": zero, "hedge_retry": hedge_to.get("RETRYING", 0),

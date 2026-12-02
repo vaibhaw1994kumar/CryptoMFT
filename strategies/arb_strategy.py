@@ -188,6 +188,16 @@ class ArbConfig:
     # check uses that bound (apply_profile copies it into entry_hedge_depth_cap_bps). No synthetic depth: the recorded book only. Changes entries: OFF in every profile.
     entry_hedge_depth_check: str = "off"
     entry_hedge_depth_cap_bps: float = 0.0
+    # Step 4 (owner 2 Dec, Option 2 sizing; option2_tier1_holes_30nov PART2_PLAN). Each OFF in every profile:
+    #   entry_size_rule  "walk_band" (default, today: 0.5 x the depth within max_walk_bps of the touch) | "hedge_cap": min(visible depth of the whole side, depth_utilisation x the depth within the hedge
+    #                    cap's own bound B = touch -/+ entry_hedge_depth_cap_bps (execution.hedge.max_slip_bps, 15 bps ASSUMED), placed on the price grid like the OMS cap). P2 (b): our own unrefilled
+    #                    takes are NOT netted at the decision (every sizing record says own_unrefilled_netted false). Needs C3 (entry_hedge_depth_check refuse_short or refuse_short_and_unknown).
+    #   edge_size        "pre_participation" (default, today: the edge is walked at the size before the participation cut) | "final" (2b: at the size the quote will have, after participation).
+    #   sizing_record    False (default) | True (P3, observation only): each maker-taker signal carries `sizing` (every cap, the binding one, the rule, the bound) and the maker-taker paths count
+    #                    clip_binding (depth, inventory, clip, participation), which the EMS path-coverage table reads (until then its maker_* sizing fields are false zeros on maker-taker runs).
+    entry_size_rule: str = "walk_band"
+    edge_size: str = "pre_participation"
+    sizing_record: bool = False
     # W7 7.D (owner 17 Nov, profile block `cost_records.estimate_at_decision`): False (every profile up to v1_13) | True: each maker-taker signal carries `estimate`, the pre-trade cost and edge terms
     # the gate used, taken from the same variables (never recomputed). It changes no decision; only the signal row and the primary intent record gain the key.
     estimate_at_decision: bool = False
@@ -328,6 +338,7 @@ class ArbSignal:
     close_pair: bool = False             # Order 3 B: this signal CLOSES an open pair (a reducing quote; its hedge is reduce-only)
     close_trigger: str | None = None     # F05: why a closing quote was sent ("edge" or a non-edge trigger); None for every opening signal and with the F05 keys off
     estimate: dict | None = None         # W7 7.D: the pre-trade estimate (ArbConfig.estimate_at_decision only; None otherwise and the key is never written)
+    sizing: dict | None = None           # Step 4 P3: every sizing cap of a maker-taker signal (ArbConfig.sizing_record only; None otherwise and the key is never written)
 
     # MAKER_TAKER: the passive leg is legs[0]; the hedge is a taker on the other venue, on the opposite side. For a passive
     # bid (the only direction before maker_passive_side) these equal buy_venue / sell_venue / "sell".
@@ -427,6 +438,12 @@ class CrossVenueArbStrategy:
             raise ValueError(f"ArbConfig.entry_hedge_depth_check must be 'off', 'refuse_short' or 'refuse_short_and_unknown', got {self.config.entry_hedge_depth_check!r}")
         if self.config.entry_hedge_depth_check != "off" and not self.config.entry_hedge_depth_cap_bps > 0:
             raise ValueError("ArbConfig.entry_hedge_depth_check needs entry_hedge_depth_cap_bps > 0 (the hedge cap's bound past the touch; from execution.hedge.max_slip_bps)")
+        if self.config.entry_size_rule not in ("walk_band", "hedge_cap"):
+            raise ValueError(f"ArbConfig.entry_size_rule must be 'walk_band' or 'hedge_cap', got {self.config.entry_size_rule!r}")
+        if self.config.entry_size_rule == "hedge_cap" and self.config.entry_hedge_depth_check == "off":
+            raise ValueError("ArbConfig.entry_size_rule hedge_cap needs entry_hedge_depth_check refuse_short or refuse_short_and_unknown (C3: owner 2 Dec)")
+        if self.config.edge_size not in ("pre_participation", "final"):
+            raise ValueError(f"ArbConfig.edge_size must be 'pre_participation' or 'final', got {self.config.edge_size!r}")
         if self.config.stale_quote_rule not in ("off", "entry_checks"):
             raise ValueError(f"ArbConfig.stale_quote_rule must be 'off' or 'entry_checks', got {self.config.stale_quote_rule!r}")
         if self.config.stale_quote_rule != "off" and not self.config.quote_withdraw:
@@ -701,22 +718,34 @@ class CrossVenueArbStrategy:
             return None
         return _VwapTouch(walk.vwap)
 
-    def _participation_qty(self, state, price: float, qty: float, now: float, venue: str = "", side: str = "bid") -> tuple[float, bool]:
-        """The quote size after the participation limit and whether the limit cut it: participation_max x the public volume printed at `price` on the maker venue in the last participation_window_s. Off (0): unchanged."""
+    def _participation_level(self, state, price: float, now: float, venue: str = "", side: str = "bid") -> tuple[float, float]:
+        """(the level price on the venue's own grid, the public volume printed there in the last participation_window_s). Reads only."""
         cfg = self.config
-        if cfg.participation_max <= 0:
-            return qty, False
         state.track_level_volume(cfg.participation_window_s)
         tick = self.participation_ticks.get(venue)
         if tick:                                    # the level is the price the ORDER will have on the venue's own grid (a bid rounds down, an ask up): the strategy may quote on a finer grid than the venue prints on
             n = price / tick
             price = round((math.floor(n + 1e-9) if side == "bid" else math.ceil(n - 1e-9)) * tick, 9)
-        seen = state.level_volume(price, now, cfg.participation_window_s)
-        key = (round(price, 9), int(now))
+        return price, state.level_volume(price, now, cfg.participation_window_s)
+
+    def _participation_limit(self, state, price: float, now: float, venue: str = "", side: str = "bid", sample: bool = True) -> float | None:
+        """participation_max x the public volume printed at the quote's level; None when the limit is off. Counts nothing (the cut, Step 4's 2b and the sizing record read it)."""
+        cfg = self.config
+        if cfg.participation_max <= 0:
+            return None
+        return cfg.participation_max * self._participation_level(state, price, now, venue, side)[1]
+
+    def _participation_qty(self, state, price: float, qty: float, now: float, venue: str = "", side: str = "bid") -> tuple[float, bool]:
+        """The quote size after the participation limit and whether the limit cut it: participation_max x the public volume printed at `price` on the maker venue in the last participation_window_s. Off (0): unchanged."""
+        cfg = self.config
+        if cfg.participation_max <= 0:
+            return qty, False
+        level, seen = self._participation_level(state, price, now, venue, side)
+        key = (round(level, 9), int(now))
         if self.participation_sample_cap and key != self._last_part_key and len(self.participation_samples) < self.participation_sample_cap:      # observation only (owner 14 Nov): one row per (price, second) of a candidate that reached this check
             self._last_part_key = key
-            self.participation_samples.append((round(now, 3), price, qty, seen))
-        limit = cfg.participation_max * seen
+            self.participation_samples.append((round(now, 3), level, qty, seen))
+        limit = self._participation_limit(state, price, now, venue, side)
         if limit >= qty - 1e-12:
             return qty, False
         self.rejects["participation_size_capped"] = self.rejects.get("participation_size_capped", 0) + 1
@@ -778,14 +807,54 @@ class CrossVenueArbStrategy:
             clip = min(clip, cfg.max_clip_notional / price)
         return max(0.0, clip)
 
+    def _band_bound(self, book: OrderBook, side: str, touch: float, bps: float) -> float:
+        """Step 4 P1 (B01-1): the bound `bps` past the hedge touch the way the OMS cap places it: Decimal, then on the hedge venue's price grid without loosening (the book's bid side is a sell
+        hedge: rounds up; the ask side is a buy hedge: rounds down). The float form touch x (1 - bps/1e4) gave 99.85000000000001 at touch 100.00 and 15 bps and dropped the 99.85 level the OMS cap
+        keeps. Without a declared tick the Decimal bound alone (exact where the bound lands on the grid)."""
+        from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+        t = Decimal(repr(touch))
+        slack = t * Decimal(repr(bps)) / Decimal(10_000)
+        bound = t - slack if side == "bid" else t + slack
+        tick = self.config.venue_ticks.get(getattr(book, "venue", None) or "", 0.0)
+        if tick and tick > 0:
+            dt = Decimal(repr(tick))
+            bound = (bound / dt).to_integral_value(rounding=ROUND_CEILING if side == "bid" else ROUND_FLOOR) * dt
+        return float(bound)
+
+    def _visible_depth(self, book: OrderBook, side: str) -> float:
+        return sum(book._bids.values()) if side == "bid" else sum(book._asks.values())
+
     def _tradeable_depth(self, book: OrderBook, side: str, touch: float) -> float:
-        """Depth reachable without walking more than max_walk_bps past the touch."""
+        """Depth reachable without walking more than max_walk_bps past the touch (walk_band, today's rule). Step 4 hedge_cap: min(the visible depth of the side, depth_utilisation x the depth within
+        the hedge cap's own bound B, placed on the grid as the OMS does (P1)); own unrefilled takes NOT netted (P2 (b))."""
         cfg = self.config
         if touch <= 0:
             return 0.0
+        if cfg.entry_size_rule == "hedge_cap":
+            inside = book.depth_within(side, self._band_bound(book, side, touch, cfg.entry_hedge_depth_cap_bps))
+            return min(self._visible_depth(book, side), cfg.depth_utilisation * inside)
         slack = touch * cfg.max_walk_bps / 10_000.0
         limit = touch + slack if side == "ask" else touch - slack
         return book.depth_within(side, limit) * cfg.depth_utilisation
+
+    def _sizing_record(self, side: str, book: OrderBook, touch: float, depth_cap: float, inv_cap: float, close: bool, clip_cap: float, part_limit: float | None, edge_size_base: float | None,
+                       qty: float) -> dict:
+        """Step 4 P3 (sizing_record only): every cap of a maker-taker signal, the binding one (ties listed) and the rule. Observation only: counted in clip_binding, read by no decision."""
+        cfg = self.config
+        caps = {"depth": depth_cap, "inventory": inv_cap, "clip": clip_cap}
+        if part_limit is not None:
+            caps["participation"] = part_limit
+        low = min(caps.values())
+        binding = sorted(k for k, v in caps.items() if v <= low + 1e-12)
+        for k in binding:
+            self.clip_binding[k] = self.clip_binding.get(k, 0) + 1
+        hedge_cap = cfg.entry_size_rule == "hedge_cap"
+        rec = {"side": side, "rule": cfg.entry_size_rule, "band_bps": cfg.entry_hedge_depth_cap_bps if hedge_cap else cfg.max_walk_bps, "hedge_touch": touch, "depth_cap": depth_cap,
+               ("close_cap" if close else "inv_cap"): inv_cap, "clip_cap": clip_cap, "participation_limit": part_limit, "binding": binding, "edge_size_base": edge_size_base, "edge_size": cfg.edge_size,
+               "qty": qty, "own_unrefilled_netted": False}
+        if hedge_cap:
+            rec.update({"cap_bound_bps": cfg.entry_hedge_depth_cap_bps, "cap_bound_price": self._band_bound(book, side, touch, cfg.entry_hedge_depth_cap_bps), "visible_depth": self._visible_depth(book, side)})
+        return rec
 
     def _hedge_depth_at_cap(self, book: OrderBook, side: str, qty: float) -> str | None:
         """C3 (owner 23 Nov batch): None when the hedge for `qty` fits inside the cap bound on the hedge book (`side` "bid": the hedge sells into the bids; "ask": it buys from the asks), else
@@ -795,7 +864,7 @@ class CrossVenueArbStrategy:
         touch = book.best_bid if is_bid else book.best_ask
         if touch <= 0:
             return "unknown"
-        cap = touch * (1.0 - self.config.entry_hedge_depth_cap_bps / 10_000.0) if is_bid else touch * (1.0 + self.config.entry_hedge_depth_cap_bps / 10_000.0)
+        cap = self._band_bound(book, side, touch, self.config.entry_hedge_depth_cap_bps)          # Step 4 P1: on the price grid, as the OMS cap (the float form dropped a level that lands on it)
         if book.depth_within(side, cap) + 1e-12 >= qty:
             return None
         prices = book._sorted_bids() if is_bid else book._sorted_asks()
@@ -1160,6 +1229,10 @@ class CrossVenueArbStrategy:
             edge_book, edge_qty = taker_book, self._max_clip(max_bid)
             if vwap_entry:
                 edge_qty = self._entry_quote_qty("bid", max_bid, taker_book, hedge_px, maker_venue, taker_venue, inventory, pending, close_cap)       # the size the signal will have, walked once: the same walk quote_validity uses
+                if cfg.edge_size == "final":                                                  # Step 4 2b (owner 2 Dec, OFF): the edge at the size the quote will have, after the participation cut
+                    part = self._participation_limit(states[maker_venue], max_bid, now, maker_venue, "bid", sample=False)
+                    if part is not None and part < edge_qty:
+                        edge_qty = part
                 edge_book = self._hedge_vwap_view(taker_book, "bid", edge_qty)
                 if edge_book is None:
                     self.rejects["no_depth"] += 1
@@ -1196,6 +1269,8 @@ class CrossVenueArbStrategy:
 
         qty = min(hedge_depth, inv_cap, self._max_clip(max_bid))
         qty, part_cut = self._participation_qty(states[maker_venue], max_bid, qty, now, maker_venue, "bid")
+        sizing = self._sizing_record("bid", taker_book, hedge_px, hedge_depth, inv_cap, close_cap is not None, self._max_clip(max_bid),
+                                     self._participation_limit(states[maker_venue], max_bid, now, maker_venue, "bid", sample=False), est_inputs[2] if est_inputs else None, qty) if cfg.sizing_record else None
         if qty * max_bid < cfg.min_clip_notional:
             self.rejects["participation" if part_cut else "clip_too_small"] = self.rejects.get("participation" if part_cut else "clip_too_small", 0) + 1
             return None
@@ -1255,6 +1330,7 @@ class CrossVenueArbStrategy:
             naive_edge_bps=naive_bps, conditional_edge_bps=cond_bps, edge_ref=edge_ref, close_pair=close_cap is not None,
             close_trigger=(force_close or "edge") if close_cap is not None and self.config.close_reservation else None,
             estimate=self._decision_estimate("bid", est_inputs, maker_book, hedge_px, max_bid, gross_bps, net_bps, vwap_entry) if cfg.estimate_at_decision else None,
+            sizing=sizing,
             legs=[
                 # Passive leg only. The hedge is fired on fill, not now — firing
                 # it up front would be a naked short against a maybe-fill.
@@ -1326,6 +1402,10 @@ class CrossVenueArbStrategy:
             edge_book, edge_qty = taker_book, self._max_clip(min_ask)
             if vwap_entry:
                 edge_qty = self._entry_quote_qty("ask", min_ask, taker_book, hedge_px, maker_venue, taker_venue, inventory, pending, close_cap)
+                if cfg.edge_size == "final":                                                  # Step 4 2b (owner 2 Dec, OFF): the edge at the size the quote will have, after the participation cut
+                    part = self._participation_limit(states[maker_venue], min_ask, now, maker_venue, "ask", sample=False)
+                    if part is not None and part < edge_qty:
+                        edge_qty = part
                 edge_book = self._hedge_vwap_view(taker_book, "ask", edge_qty)
                 if edge_book is None:
                     self.rejects["no_depth"] += 1
@@ -1362,6 +1442,8 @@ class CrossVenueArbStrategy:
 
         qty = min(hedge_depth, inv_cap, self._max_clip(min_ask))
         qty, part_cut = self._participation_qty(states[maker_venue], min_ask, qty, now, maker_venue, "ask")
+        sizing = self._sizing_record("ask", taker_book, hedge_px, hedge_depth, inv_cap, close_cap is not None, self._max_clip(min_ask),
+                                     self._participation_limit(states[maker_venue], min_ask, now, maker_venue, "ask", sample=False), est_inputs[2] if est_inputs else None, qty) if cfg.sizing_record else None
         if qty * min_ask < cfg.min_clip_notional:
             self.rejects["participation" if part_cut else "clip_too_small"] = self.rejects.get("participation" if part_cut else "clip_too_small", 0) + 1
             return None
@@ -1408,6 +1490,7 @@ class CrossVenueArbStrategy:
             naive_edge_bps=naive_bps, conditional_edge_bps=cond_bps, edge_ref=edge_ref, close_pair=close_cap is not None,
             close_trigger=(force_close or "edge") if close_cap is not None and self.config.close_reservation else None,
             estimate=self._decision_estimate("ask", est_inputs, maker_book, hedge_px, min_ask, gross_bps, net_bps, vwap_entry) if cfg.estimate_at_decision else None,
+            sizing=sizing,
             legs=[
                 # Passive leg only; the buy hedge is fired on fill (see _evaluate_maker_taker).
                 ArbLeg(maker_venue, "sell", qty, min_ask, False, min_ask, maker_fees.maker_bps),
