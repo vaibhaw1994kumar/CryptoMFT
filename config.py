@@ -330,6 +330,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             hedge_venue_priority=tuple(
                 residual_config.get("hedge_venue_priority", raw["strategy"]["venues"])
             ),
+            max_residual_base_by_venue=tuple((str(v), d(c)) for v, c in (residual_config.get("max_residual_base_by_venue") or {}).items()),   # K3B phase 2 step 2: three or more venues only
             unwind_urgency=UnwindUrgency(
                 residual_config.get("unwind_urgency", "NORMAL")
             ),
@@ -961,8 +962,21 @@ def raw_config_from_profile(
     carry = str(hedge.get("silent_carry_bound", "position_size"))
     if carry not in ("position_size", "below_one_lot"):
         raise ValueError(f"hedge_faults.silent_carry_bound must be position_size or below_one_lot, got {carry!r}")
-    residual_cap = str(quantity_steps[venues[-1]]) if carry == "below_one_lot" else size
-    notes["silent_carry_bound"] = f"{carry}: residual bound {residual_cap} base (risk.max_residual_base and oms.residual.max_residual_base)"
+    makers = {str(v).upper() for v in (arb.get("maker_venues") or ())}
+    if len(names) <= 2:                                                                       # two venues: the literal expressions, unchanged (identity)
+        residual_cap = str(quantity_steps[venues[-1]]) if carry == "below_one_lot" else size
+        priority, cap_by_venue = [names[-1], names[0]], None
+        notes["silent_carry_bound"] = f"{carry}: residual bound {residual_cap} base (risk.max_residual_base and oms.residual.max_residual_base)"
+    else:
+        # K3B phase 2 step 2 (owner 2 Dec): every venue is listed, the non-maker venues first, then the maker venues (the OMS unwinds a plan only on its own two venues). Under below_one_lot each venue's
+        # bound is one lot of that venue, read by the plan's hedge venue by name; the single bound (the risk engine's carried-residual check, and a plan with no hedge child) is the SMALLEST hedge-venue lot,
+        # ASSUMED (the cautious side: a remainder of at least that size can still be sent on some hedge venue).
+        priority = [n for n in names if n not in makers] + [n for n in names if n in makers]
+        hedge_lots = [quantity_steps[v] for v, n in zip(venues, names) if n not in makers] or [quantity_steps[v] for v in venues]
+        residual_cap = str(min(hedge_lots, key=float)) if carry == "below_one_lot" else size
+        cap_by_venue = {n: str(quantity_steps[v]) for v, n in zip(venues, names)} if carry == "below_one_lot" else None
+        notes["silent_carry_bound"] = (f"{carry}: residual bound {residual_cap} base (risk.max_residual_base and oms.residual.max_residual_base"
+                                       + (f"; the smallest hedge-venue lot, ASSUMED; per plan, its hedge venue's lot: {cap_by_venue})" if cap_by_venue else ")"))
     ceiling = float(arb.get("net_ceiling_multiple", 1.0)) * size_base + float(arb.get("fill_headroom_base", 0.0)) * size_base
     capital = {v.upper(): str((margin.get("venues") or {}).get(v, {}).get("initial_capital", 1000.0)) for v in venues}
     margin_venues = {}
@@ -999,7 +1013,7 @@ def raw_config_from_profile(
         },
         "oms": {"timeouts": {"maker_ack_deadline": bool((profile.get("oms") or {}).get("maker_ack_deadline", False)),
                              **({"cancel_owed_resends": int((profile.get("oms") or {})["cancel_owed_resends"])} if "cancel_owed_resends" in (profile.get("oms") or {}) else {})},   # owner 23 Nov: only when the profile sets it (identity)
-                "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": [names[-1], names[0]], "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
+                "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": priority, **({"max_residual_base_by_venue": cap_by_venue} if cap_by_venue else {}), "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
                              "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS,
                              **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {})},   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},

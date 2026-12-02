@@ -1190,6 +1190,7 @@ class OMS:
                 "max_residual_base": str(policy.max_residual_base),
                 "max_residual_age_ns": policy.max_residual_age_ns,
                 "hedge_venue_priority": list(policy.hedge_venue_priority),
+                **({"max_residual_base_by_venue": {v: str(c) for v, c in policy.max_residual_base_by_venue}} if policy.max_residual_base_by_venue else {}),   # three or more venues only
                 "unwind_urgency": policy.unwind_urgency.value,
                 "unwind_price_slippage_bps": str(
                     policy.unwind_price_slippage_bps
@@ -1379,7 +1380,7 @@ class OMS:
             return True
         if plan.inherited_base:
             return False        # a flatten plan's target is flat, not "within bound"
-        cap = self.residual_policy.max_residual_base
+        cap = self._residual_cap(plan)
         if abs(plan.residual_base) >= cap:
             return False
         # The bound applies to the total left open, not to each plan alone:
@@ -1478,11 +1479,28 @@ class OMS:
         price = limit_on_grid(side.value, raw_price, spec.tick_size)
         return price, OrderType.LIMIT, TimeInForce.IOC, False
 
+    def _residual_cap(self, plan: ParentPlan) -> Decimal:
+        """The residual bound for this plan. K3B phase 2 step 2 (owner 2 Dec): with a per-venue map (three or more venues), one lot of the plan's hedge venue by name (the venue of its HEDGE child);
+        a plan with no hedge child yet takes the smaller of its own two venues' bounds (ASSUMED, the cautious side). No map (every two-venue profile): the single max_residual_base, as before."""
+        by_venue = dict(self.residual_policy.max_residual_base_by_venue)
+        if not by_venue:
+            return self.residual_policy.max_residual_base
+        hedge = next((o.venue for o in plan.children if o.order_role == "HEDGE"), None)
+        if hedge in by_venue:
+            return by_venue[hedge]
+        own = [by_venue[v] for v in (plan.opportunity.buy_venue, plan.opportunity.sell_venue) if v in by_venue]
+        return min(own) if own else self.residual_policy.max_residual_base
+
     def _unwind_venues(self, plan: ParentPlan) -> tuple[str, ...]:
         if plan.inherited_base:
             # Close the position where it is: a hedge elsewhere would open a new one.
             return (plan.opportunity.buy_venue,)
         configured = self.residual_policy.hedge_venue_priority
+        if len(configured) > 2:
+            # K3B phase 2 step 2 (owner 2 Dec): with three or more venues a residual is unwound only on the plan's own two venues, in the configured order (no new position on a venue the plan
+            # never traded). Two or fewer listed: unchanged.
+            own = (plan.opportunity.buy_venue, plan.opportunity.sell_venue)
+            return tuple(v for v in configured if v in own) or tuple(dict.fromkeys(own))
         if configured:
             return configured
         return tuple(dict.fromkeys((
@@ -1559,7 +1577,7 @@ class OMS:
             return
         payload: dict[str, object] = {
             "residual_base": str(plan.residual_base), "unwind_attempts": plan.unwind_attempts,
-            "attempts_allowed": allowed, "max_residual_base": str(self.residual_policy.max_residual_base),
+            "attempts_allowed": allowed, "max_residual_base": str(self._residual_cap(plan)),
             **{**self.alert_context(ts_ns), "execution_blocked_reason": self.alert_context(ts_ns)["execution_blocked_reason"] or "unwind_exhausted_alarm"},      # this alarm is itself what blocks new risk from here on
         }
         self.unwind_exhausted_alarms[plan.parent_id] = dict(payload, ts_ns=ts_ns)
@@ -1667,7 +1685,7 @@ class OMS:
         if self.risk.kill_switch and not policy.allow_risk_reducing_under_stop:
             self._residual_event(
                 plan, "UNWIND_BLOCKED_BY_STRATEGY_STOP", ts_ns,
-                max_residual_base=policy.max_residual_base,
+                max_residual_base=self._residual_cap(plan),
             )
             return False
         if self.risk.kill_switch:
@@ -1996,7 +2014,7 @@ class OMS:
         if plan.residual_base != 0:
             self._residual_event(
                 plan, "RESIDUAL_DETECTED", ts_ns,
-                max_residual_base=self.residual_policy.max_residual_base,
+                max_residual_base=self._residual_cap(plan),
                 max_residual_age_ns=self.residual_policy.max_residual_age_ns,
             )
         if not self._residual_within_bound(plan):
@@ -2038,7 +2056,7 @@ class OMS:
                     self._dust_breach_recorded.add(plan.parent_id)
                     self._residual_event(
                         plan, "RESIDUAL_LIMIT_BREACH", ts_ns,
-                        max_residual_base=self.residual_policy.max_residual_base,
+                        max_residual_base=self._residual_cap(plan),
                         elapsed_ns=elapsed_ns,
                         max_residual_age_ns=self.residual_policy.max_residual_age_ns,
                         unwind_attempts=plan.unwind_attempts,
@@ -2070,7 +2088,7 @@ class OMS:
         if plan.residual_base != 0:
             self._residual_event(
                 plan, "RESIDUAL_WITHIN_APPROVED_BOUND", ts_ns,
-                max_residual_base=self.residual_policy.max_residual_base,
+                max_residual_base=self._residual_cap(plan),
             )
         return self._release_and_close(plan, ts_ns)
 

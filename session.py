@@ -1112,6 +1112,10 @@ class TradingSession:
         """One lot of the hedge venue (the venue that is not the maker venue): a net exposure below it is untradeable dust (owner 13 Nov). 0.0 when the venue pair or the instrument is not known."""
         venues = [v for v in self.cfg.venues if v not in self.maker_venues] or list(self.cfg.venues[-1:])
         try:
+            if len(self.cfg.venues) > 2:
+                # K3B phase 2 step 2 (owner 2 Dec): the net is session-wide, so no one plan's hedge venue applies; the smallest hedge-venue lot (ASSUMED): a net of at least that size can still be
+                # sent on some hedge venue, so it is not dust. Two venues: unchanged.
+                return min(float(self.oms.instruments.get(v, self.cfg.instrument_id, now_ns).quantity_step) for v in venues)
             return float(self.oms.instruments.get(venues[0], self.cfg.instrument_id, now_ns).quantity_step)
         except (KeyError, ValueError, IndexError):
             return 0.0

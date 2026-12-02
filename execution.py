@@ -70,6 +70,9 @@ class ResidualPolicy:
     # unwind-exhausted alarms: it blocks new risk, the operator reset clears it, and the session feeds it to the breaker's failed-unwind rule); at kill_after the kill switch plus that alarm and an
     # EXPOSURE_OPEN_NOT_FLATTENED record with the confirmed and possible exposure. No order is sent (R3, a blind reduce-only order, is NOT approved). False = today's behaviour.
     unwind_no_venue_alarm: bool = False
+    # K3B phase 2 step 2 (owner 2 Dec): with three or more venues, each venue's residual bound (one lot of that venue under silent_carry_bound below_one_lot), read by the plan's hedge venue
+    # by name. Empty (every two-venue profile) = the single max_residual_base, as before.
+    max_residual_base_by_venue: tuple[tuple[str, Decimal], ...] = ()
     # labels read from the config (oms.residual.decision_status / decision_notes); the config file is a release artifact, so they are part of the release identity
     decision_status: dict = field(default_factory=dict, compare=False)
     decision_notes: dict = field(default_factory=dict, compare=False)
@@ -87,6 +90,8 @@ class ResidualPolicy:
             raise ValueError("maximum one-sided notional must be non-negative")
         if len(set(self.hedge_venue_priority)) != len(self.hedge_venue_priority):
             raise ValueError("hedge venue priority must contain unique venues")
+        if any(cap < 0 for _, cap in self.max_residual_base_by_venue):
+            raise ValueError("a venue's maximum residual size must be non-negative")
 
 
 @dataclass(frozen=True)
