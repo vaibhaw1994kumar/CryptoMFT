@@ -544,8 +544,11 @@ class LivePaperSession:
             if self.status_poller is None or now < self._next_status_poll_ns:
                 continue
             self._next_status_poll_ns = now + self.status_poll_ns
+            admitted = self._admit_polls(now, {venue: (iid, 1) for venue, (iid, _) in self.status_poller.symbols.items()}, "INSTRUMENT_STATUS_POLL_THROTTLED")
+            if admitted is not None and not admitted:
+                continue
             try:
-                fetched = await asyncio.to_thread(self.status_poller.fetch)
+                fetched = await asyncio.to_thread(self.status_poller.fetch, admitted)
                 for change in self.status_poller.apply(fetched, self.clock_ns()):
                     self._write_row({"record_type": "INSTRUMENT_STATUS", **change})
             except Exception as exc:  # a failed poll must not stop trading data
@@ -555,11 +558,33 @@ class LivePaperSession:
                 })
 
     CLOCK_PROBE_SECONDS = 300.0                         # the ollog rule: the offset is re-measured every 300 s
+    CLOCK_PROBE_RETRY_SECONDS = 10.0                    # A2 (3 Dec): a probe refused by the POLLING tier is retried this soon (ASSUMED)
+
+    def _admit_polls(self, now: int, wanted: dict[str, tuple[str, int]], throttled_record: str, *, all_or_nothing: bool = False) -> set[str] | None:
+        """A2 (15 Oct gap order, EMS02, 3 Dec): with oms.rate_limits.poll_limited (OFF by default) each venue's poll asks the router's scoped limiter in the LOWEST tier first.
+        Returns the admitted venues (a refused venue is skipped this round and written as `throttled_record`); None when the switch is off or there are no scoped limits
+        (every poll is made, exactly as before). `wanted`: {venue: (instrument_id, number of requests)}."""
+        router = self.session.router
+        if not (self.cfg.rate_limits or {}).get("poll_limited") or router.scoped_limits is None:
+            return None
+        if all_or_nothing and not all(router.admit_poll(venue, iid, now, n, charge=False) for venue, (iid, n) in wanted.items()):
+            admitted: set[str] = set()                                  # one venue has no room: none is charged, none is polled (a clock probe needs every venue)
+            router.scoped_limits.polls_throttled += 1
+        else:
+            admitted = {venue for venue, (iid, n) in sorted(wanted.items()) if router.admit_poll(venue, iid, now, n)}
+        refused = sorted(set(wanted) - admitted)
+        if refused:
+            self._write_row({"record_type": throttled_record, "ts_ns": now, "venues": refused})
+        return admitted
 
     async def _probe_clock(self, now: int) -> None:
         """Owner 16 Nov (limit A3): measure the local clock against every venue's server time (five round trips each, the lowest wins) and hand the WORST venue to the gate (the conservative reading: both venues'
         stamps must be comparable). A venue whose probe fails leaves the gate with no fresh measurement, so it goes 'unknown' by age."""
         self._next_clock_probe_ns = now + int(self.CLOCK_PROBE_SECONDS * 1e9)
+        admitted = self._admit_polls(now, {venue: (self.cfg.instrument_id, 5) for venue in self.cfg.venues}, "CLOCK_PROBE_THROTTLED", all_or_nothing=True)
+        if admitted is not None and admitted != set(self.cfg.venues):
+            self._next_clock_probe_ns = now + int(self.CLOCK_PROBE_RETRY_SECONDS * 1e9)      # throttled: try again soon, not in 300 s (the gate must not go 'unknown' for that long)
+            return
         gate = self.session.clock_gate
         found = [await probe_server_clock(self.service.http_getter, venue, clock_ns=self.clock_ns) for venue in self.cfg.venues]
         if any(m is None for m in found):

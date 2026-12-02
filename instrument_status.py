@@ -89,9 +89,12 @@ class InstrumentStatusPoller:
 
         return is_perpetual(self.instruments.get(venue, instrument_id).product_type)
 
-    def fetch(self) -> dict[str, dict[str, Any]]:
+    def fetch(self, venues: set[str] | None = None) -> dict[str, dict[str, Any]]:
+        """`venues` (A2, 3 Dec): only these (the ones the rate limiter admitted this round); None = every venue (unchanged)."""
         fetched = {}
         for venue, (instrument_id, symbol) in sorted(self.symbols.items()):
+            if venues is not None and venue not in venues:
+                continue
             perpetual = self._perpetual(venue, instrument_id)
             if venue == "BINANCE" and perpetual:
                 # USD-M exchangeInfo lists every contract; it takes no symbol filter.

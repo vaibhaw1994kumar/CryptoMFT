@@ -1815,6 +1815,16 @@ class StrategyDirectedRouter:
         decision = self._scoped_check(venue, instrument_id, "SUBMIT", "NEW_RISK", ts_ns)
         return decision is None or decision.admitted
 
+    def admit_poll(self, venue: str, instrument_id: str, ts_ns: int, requests: int = 1, *, charge: bool = True) -> bool:
+        """A2 (15 Oct gap order, EMS02, 3 Dec): a public REST poll (instrument status, server time) asks the scoped limiter in the LOWEST tier (POLLING) before it is
+        made. Admitted: every request is charged at once. Refused: nothing is charged, the poll is skipped this round and counted (polls_throttled). Without scoped
+        limits every poll is admitted (nothing changes)."""
+        if self.scoped_limits is None:
+            return True
+        from .rate_limits import POLL, POLLING
+
+        return self.scoped_limits.admit_batch(venue, self._product(venue, instrument_id, ts_ns), POLL, POLLING, ts_ns, requests, charge=charge)
+
     def _scoped_check(self, venue: str, instrument_id: str, action: str, tier: str, ts_ns: int):
         if self.scoped_limits is None:
             return None

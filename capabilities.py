@@ -229,7 +229,7 @@ def configure_route(status: VenueRouteStatus, venue: str, product_type: str, *, 
     return status
 
 
-def scoped_rate_limiter(routes: dict[str, str], *, quote_share: float = 0.8, quote_min_free: int = 2):
+def scoped_rate_limiter(routes: dict[str, str], *, quote_share: float = 0.8, quote_min_free: int = 2, poll_share: float = 0.5, poll_min_free: int = 4):
     """EMS02: a ScopedRateLimiter for ``{venue: product_type}`` from the matrix's rate limits."""
     from .rate_limits import ScopedRateLimiter
 
@@ -237,7 +237,7 @@ def scoped_rate_limiter(routes: dict[str, str], *, quote_share: float = 0.8, quo
     for venue, product_type in routes.items():
         caps = capabilities(venue, product_type)
         limits[(venue, caps.product)] = caps.rate_limits
-    return ScopedRateLimiter(limits, quote_share=quote_share, quote_min_free=quote_min_free)
+    return ScopedRateLimiter(limits, quote_share=quote_share, quote_min_free=quote_min_free, poll_share=poll_share, poll_min_free=poll_min_free)
 
 
 def report(venues: tuple[str, ...] | None = None) -> list[dict[str, Any]]:

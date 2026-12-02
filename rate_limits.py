@@ -10,6 +10,10 @@ Priority tiers, per bucket (a request may use up to its tier's share of capacity
     NEW_RISK        capacity x quote_share (0.8), and at least quote_min_free (2) requests left free
     RISK_REDUCING   capacity            (hedges, unwinds, flattens)
     CANCEL          capacity            (cancels and order queries: recovery traffic)
+    POLLING         capacity x poll_share (0.5), and at least poll_min_free (4) requests left free: the LOWEST tier
+                    (15 Oct gap order A2, EMS02, 3 Dec): instrument-status polls and server-clock probes. Used only when
+                    the config's oms.rate_limits.poll_limited is true (OFF by default); polling never takes what new
+                    quotes, hedges or cancels could use, because its share is below theirs and it leaves more free.
 
 (Owner 12 Nov, the 2f finding: urgent actions have the whole window, new quotes have 80% of it and always leave room for two requests; the router queues a risk-reducing request with priority
 instead of refusing it, and skips a quote that does not fit its share.)
@@ -38,18 +42,20 @@ from typing import Iterable
 NEW_RISK = "NEW_RISK"
 RISK_REDUCING = "RISK_REDUCING"
 CANCEL = "CANCEL"
-TIERS = (NEW_RISK, RISK_REDUCING, CANCEL)
+POLLING = "POLLING"
+TIERS = (NEW_RISK, RISK_REDUCING, CANCEL, POLLING)
 
 SUBMIT, CANCEL_ACTION, REPLACE, QUERY = "SUBMIT", "CANCEL", "REPLACE", "QUERY"
+POLL = "POLL"                       # A2 (3 Dec): one public REST poll (instrument status, server time); spends IP weight only
 
 # (venue, limit name) -> {action: cost}. A limit an action does not touch is absent.
 # Binance counts new orders (and amends, assumed) in the account order count; cancels
 # and queries spend IP weight only (query weight assumed 1 for futures, 4 for spot).
 # Bybit charges every request to the IP limit and each endpoint to its own UID limit.
 ACTION_COSTS: dict[tuple[str, str], dict[str, int]] = {
-    ("BINANCE", "REQUEST_WEIGHT"): {SUBMIT: 1, CANCEL_ACTION: 1, REPLACE: 1, QUERY: 4},
+    ("BINANCE", "REQUEST_WEIGHT"): {SUBMIT: 1, CANCEL_ACTION: 1, REPLACE: 1, QUERY: 4, POLL: 1},       # POLL: exchangeInfo / time, weight 1 (ASSUMED for futures exchangeInfo)
     ("BINANCE", "ORDERS"): {SUBMIT: 1, REPLACE: 1},
-    ("BYBIT", "HTTP"): {SUBMIT: 1, CANCEL_ACTION: 1, REPLACE: 1, QUERY: 1},
+    ("BYBIT", "HTTP"): {SUBMIT: 1, CANCEL_ACTION: 1, REPLACE: 1, QUERY: 1, POLL: 1},
     ("BYBIT", "/v5/order/create"): {SUBMIT: 1},
     ("BYBIT", "/v5/order/cancel"): {CANCEL_ACTION: 1},
     ("BYBIT", "/v5/order/amend"): {REPLACE: 1},
@@ -111,13 +117,17 @@ class Decision:
 
 
 class ScopedRateLimiter:
-    def __init__(self, limits: dict[tuple[str, str], Iterable], *, quote_share: float = 0.8, quote_min_free: int = 2) -> None:
+    def __init__(self, limits: dict[tuple[str, str], Iterable], *, quote_share: float = 0.8, quote_min_free: int = 2,
+                 poll_share: float = 0.5, poll_min_free: int = 4) -> None:
         """Owner 12 Nov (the 2f finding): new quotes may use at most `quote_share` of each window and must leave at least `quote_min_free` requests free, so urgent actions always have room. Hedges, unwinds, flattens and cancels
         have the whole window (tiers RISK_REDUCING and CANCEL: share 1.0, nothing held back): the router never refuses them, it queues them with priority until the window allows (see StrategyDirectedRouter)."""
         if not 0 < quote_share <= 1 or quote_min_free < 0:
             raise ValueError("quote_share is a fraction in (0, 1] and quote_min_free is a count >= 0")
-        self.shares = {NEW_RISK: quote_share, RISK_REDUCING: 1.0, CANCEL: 1.0}
-        self.min_free = {NEW_RISK: quote_min_free, RISK_REDUCING: 0, CANCEL: 0}
+        if not 0 < poll_share <= quote_share or poll_min_free < quote_min_free:
+            raise ValueError("POLLING is the lowest tier: poll_share must be in (0, quote_share] and poll_min_free >= quote_min_free")
+        self.shares = {NEW_RISK: quote_share, RISK_REDUCING: 1.0, CANCEL: 1.0, POLLING: poll_share}
+        self.min_free = {NEW_RISK: quote_min_free, RISK_REDUCING: 0, CANCEL: 0, POLLING: poll_min_free}
+        self.polls_throttled = 0
         self.quote_share, self.quote_min_free = quote_share, quote_min_free
         self.buckets: dict[tuple[str, ...], Bucket] = {}
         self._by_route: dict[tuple[str, str], list[tuple[Bucket, dict[str, int]]]] = {}
@@ -158,6 +168,22 @@ class ScopedRateLimiter:
     def charge(self, venue: str, product: str, action: str, now_ns: int) -> None:
         for bucket, cost in self._touched(venue, product, action):
             bucket.charge(now_ns, cost)
+
+    def admit_batch(self, venue: str, product: str, action: str, tier: str, now_ns: int, count: int = 1, *, charge: bool = True) -> bool:
+        """A2 (3 Dec): `count` requests at once (a clock probe makes five): admitted only if every bucket has room for all of them in `tier`, then all are charged;
+        a refusal charges nothing and is counted (polls_throttled for the POLLING tier)."""
+        share, min_free = self.shares[tier], self.min_free[tier]
+        touched = self._touched(venue, product, action)
+        if all(bucket.room(now_ns, cost * count, share, min_free) for bucket, cost in touched):
+            if charge:                                                 # charge=False: a room check only (the caller admits several venues all or nothing)
+                for bucket, cost in touched:
+                    bucket.charge(now_ns, cost * count)
+            return True
+        if not charge:
+            return False
+        if tier == POLLING:
+            self.polls_throttled += 1
+        return False
 
     def note_throttle(self, decision: Decision) -> None:
         if decision.binding is not None:
