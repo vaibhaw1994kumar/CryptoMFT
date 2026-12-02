@@ -223,5 +223,32 @@ class RebalancingSessionTests(unittest.TestCase):
             store.close()
 
 
+
+class RequirementGapsC4Tests(unittest.TestCase):
+    """15 Oct gap order C4 (3 Dec): ECO05 transfers are not exercised by the candidate profile, so ONE scenario exercises them end to end: a delayed transfer that
+    FAILS at its confirmation time. And the requirement scope labels (ECO03 borrow, ECO04 ADL / insurance fund, ECO05 transfers) are written into the run manifest."""
+
+    def test_a_delayed_transfer_that_fails(self):
+        ledger, risk, engine = setup(route(delay_ms=300_000, outcomes=["FAILED"]))
+        engine.initiate("BINANCE", "BYBIT", "BTC", Decimal("0.01"), T0)
+        self.assertEqual(risk.balance_view("BINANCE", "BTC")["unavailable"], Decimal("0.01"))      # in transit: not usable at the source
+        self.assertEqual(risk.balance_view("BYBIT", "BTC")["free"], 0)                              # nor at the destination
+        engine.process(T0 + 5 * MINUTE - 1)                                                          # before the delay: still pending
+        self.assertEqual((len(engine.pending), engine.flags), (1, []))
+        engine.process(T0 + 5 * MINUTE)                                                              # at the delay: it fails
+        self.assertEqual(len(engine.pending), 0)
+        self.assertEqual(engine.completed[0]["outcome"], "FAILED")
+        self.assertEqual(engine.flags[0]["code"], "TRANSFER_FAILED")
+        self.assertEqual((btc(ledger, "BINANCE"), btc(ledger, "BINANCE", "in_transit"), btc(ledger, "BYBIT")), (Decimal("0.0499"), 0, 0))   # principal back, fee kept
+        self.assertEqual(risk.balance_view("BINANCE", "BTC")["unavailable"], 0)
+
+    def test_the_scope_labels_name_each_requirement(self):
+        from new_backtest.profiles import REQUIREMENT_SCOPE
+        self.assertEqual(set(REQUIREMENT_SCOPE), {"ECO03", "ECO04", "ECO05"})
+        self.assertIn("NOT_APPLICABLE", REQUIREMENT_SCOPE["ECO03"])
+        self.assertIn("NOT_MODELLED", REQUIREMENT_SCOPE["ECO04"])
+        self.assertIn("NOT_EXERCISED", REQUIREMENT_SCOPE["ECO05"])
+
+
 if __name__ == "__main__":
     unittest.main()

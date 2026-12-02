@@ -85,6 +85,16 @@ def require_runtime(cfg, name: str | None = None, *, engine: str | None = None) 
     if runtime == "session" and name is not None and profile_status(name) != "WORKING":
         raise ProfileError(f"profile {name} is a reference profile ({profile_status(name)}) and refuses the session runtime: reference results reproduce on the backtester's own loop only")
 
+
+# 15 Oct gap order C4 (3 Dec): what the candidate profiles do NOT cover, stated once and written into every session run's manifest (session_manifest.json,
+# manifest.requirement_scope). The pinned candidate profile (v1_18) itself is not edited (owner: pinned and unchanged).
+REQUIREMENT_SCOPE = {
+    "ECO03": "NOT_APPLICABLE: borrow, loans and interest are spot-margin financing; the candidate trades USDT-margined perpetuals on both venues, so nothing is borrowed",
+    "ECO04": "NOT_MODELLED: auto-deleveraging and the venues' insurance funds are not simulated (stated as unsupported in the margin model); liquidation tiers are ASSUMED in replay",
+    "ECO05": "NOT_EXERCISED: the transfer engine (transfers.py: delay, fee, failure) exists and is tested, but the candidate profile configures no transfer route; no run moves funds",
+}
+
+
 @dataclass(frozen=True)
 class Switch:
     key: str                  # dotted path into the profile document (and into ArbBacktestConfig unless `target` says otherwise)
@@ -152,6 +162,7 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("equity_curve", "LEGACY_COMPAT", note="owner 3 Dec: false (default: no equity curve) | true = the session replay writes session_equity_curve.jsonl (1 s and per-fill samples when every book is VALID) and session_equity_risk.json (drawdown, daily P&L, Sharpe/Sortino from daily P&L with a minimum of days, 1-minute VaR, exposure, the pair-to-equity bridge); observe-only; session runtime replay only"),
     Switch("arb_ticks_from_dataset", "LEGACY_COMPAT", note="owner 3 Dec (the tick-grid finding): false (default, today: the strategy rounds with arb.venue_ticks; v1_18 says 0.001, the March-2024 grid, while 2026 orders go out on 0.01) | true = it rounds with the run's dated grid, the one the core's instruments use, so the edge, the join/improve test and the S1 depth bucket are judged at the sent price; CAN CHANGE DECISIONS; session runtime replay only"),
     Switch("markout_resolve", "LEGACY_COMPAT", note="W12 item 5 (owner 2 Dec): touch_change (default, today: the plain markout tracker resolves at the next touch change of the fill's venue) | exact = at each horizon, on the mids before the next event; observation only; session runtime replay only"),
+    Switch("markout_fill_price_denominator", "LEGACY_COMPAT", note="B6 (15 Oct gap order, GAP02, 3 Dec): false (default) | true = the decomposed markouts also report captured / adverse / M / net on the FILL-PRICE denominator (the requirements' definition), beside the mid-denominator figures, both labelled; observation only"),
     Switch("markout_mid_max_age_s", "LEGACY_COMPAT", note="W12 item 5: null (default, today) | seconds = the decomposed markouts leave out a row whose mid is older than this (last book message of any kind), counted; observation only"),
     Switch("rpi_flag_any_case", "LEGACY_COMPAT", note="W12 item 7: false (default, today: only native 'rpi' marks a print RPI) | true = the recorder's upper-case 'RPI' too; CAN CHANGE FILLS when a recording has RPI prints; session runtime"),
     Switch("recorded_truth_books", "LEGACY_COMPAT", note="W12 item 2a (owner 2 Dec): false (default, every profile, bit-identical: a recorded session's taker arrivals and PostOnly checks read the core book as received) | true = the venue-truth books (timing.truth_books) are built from the recorded events at their exchange times; CAN CHANGE FILLS; session runtime only (refused on the backtester runtime and in paper)"),
@@ -162,7 +173,6 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("own_take_release", "LEGACY_COMPAT", note="absent in every profile (reflected = today's rule, bit-identical): a published decrease is read as reflecting our withheld take, a vanished level drops it. provably_gone (A2 option 2, owner 1 Dec, a switch, off by default): released only by a trade through the price or a level that empties while a deeper level is shown; a size drop, a trade at the price, a level leaving the window, a snapshot or a resync release nothing; every taker walk records what today's rule would have left (observe only). Execution walk only; session runtime (refused on the backtester runtime)"),
     Switch("own_take_snapshot_release", "LEGACY_COMPAT", note="absent in every profile (true = today's rule, bit-identical): with own taker consumption on (consume_liquidity), a new snapshot or resync of the book releases every take of ours it withholds at once; a historical snapshot never reflects a simulated take, so the size reappears (impact audit B-2). false (owner 29 Nov, a switch, off by default): the takes stay through it under the ordinary rule (a vanished level drops its take, a published decrease is read as reflecting it). Session runtime"),
     Switch("maker.ledger_epoch", "LEGACY_COMPAT", note="off in v1; v1.1 sets True: a snapshot / reset invalidates old netting credit, ambiguous associations are flagged"),
-    Switch("markout_fill_price_denominator", "LEGACY_COMPAT", note="B6 (15 Oct gap order, GAP02, 3 Dec): false (default) | true = the decomposed markouts also report captured / adverse / M / net on the FILL-PRICE denominator (the requirements' definition), beside the mid-denominator figures, both labelled; observation only"),
     Switch("execution.primary.reprice", "CALIBRATED", note="none in v1 / v1.1 / v1_2 (a resting quote is never repriced); v1_3 carries the S0 rule with every number null and enabled false: the trader (or the live values) supplies them, nothing is fitted"),
     Switch("placement_book", "LEGACY_COMPAT", note="view in v1 / v1.1 (a passive order joins the strategy's feed-delayed book); v1_2 carries the switch: truth = the venue-truth book at the arrival's exchange time, the book PostOnly is judged on, when it is complete there, otherwise the view book (counted) [OLD ENGINE ONLY (W12 item 2, 2 Dec): the session runtime does not read this key]"),
     Switch("fee_source", "LEGACY_COMPAT", note="presets in v1 / v1.1 / v1_2 / v1_3 / legacy_v0 (the backtester's own FEE_PRESETS); core in v1_4 (B2 step 4): the preset names are tier names of the core FeeSchedule (crypto_stat_arb.fees.FEE_TIERS) and every rate a run uses is that schedule's booked rate"),

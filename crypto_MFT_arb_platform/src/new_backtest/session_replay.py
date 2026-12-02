@@ -1112,6 +1112,7 @@ class SessionReplay:
                             for e in s.ledger.events if e["event_type"] in ("HEDGE_DISPATCH_HELD", "TIME_INTEGRITY_BLOCK", "ORDER_LIFETIME_EXPIRED", "ORDER_REJECT_CLASSIFIED", "HEDGE_TOUCH_PAST_PLANNED_LIMIT", "HEDGE_ALARM")][:500],
             "grid_snaps": dict(self.shim.grid_snaps), "fills_by_source": {n: dict(a.fills_by_source) for n, a in self.adapters.items()},
             "manifest": {
+                "requirement_scope": _requirement_scope(),      # C4 (15 Oct gap order): ECO03 / ECO04 / ECO05 labels
                 "invalid_book_policy": s.book_policy_report(self.last_ns),
                 "coverage": self._coverage(),
                 "suspended_seconds_two_ways": {"any_message_age (the rule), common hours only": self._seconds_by_day([(a, b) for a, b, c in s.book_gate.open_intervals(self.last_ns)], self._common_window_ns()),
@@ -1376,6 +1377,13 @@ def _first_json_difference(a, b, path: str = "") -> dict | None:
         return None if len(a) == len(b) else {"at": f"{path}[{min(len(a), len(b))}]", "a": f"{len(a)} items", "b": f"{len(b)} items"}
     return None if a == b else {"at": path or "(root)", "a": repr(a)[:200], "b": repr(b)[:200]}
 
+
+
+def _requirement_scope() -> dict:
+    """C4 (15 Oct gap order, 3 Dec): the requirement scope labels, held once in profiles.REQUIREMENT_SCOPE (imported here, not at module load: profiles imports the replay's neighbours)."""
+    from new_backtest.profiles import REQUIREMENT_SCOPE
+
+    return dict(REQUIREMENT_SCOPE)
 
 def compare_sessions(dir_a, dir_b, *, skip: Iterable[str] = (RUN_RECORD,), manifest_excluded=COMPARE_MANIFEST_EXCLUDED) -> dict:
     """Two replay output directories, file by file. A .jsonl file: rows equal as text, else the FIRST differing row (number, the first differing field, both values). A .json file: equal bytes, else the first
