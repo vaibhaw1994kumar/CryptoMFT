@@ -331,5 +331,38 @@ class MarkoutDecomposeParityTests(unittest.TestCase):
         self.assertEqual(new.decomposed_summary(by=("pair", "k")), ref.decomposed_summary(by=("pair", "k")))
 
 
+
+class MarkoutFillPriceDenominatorTests(unittest.TestCase):
+    """15 Oct gap order B6 (GAP02, 3 Dec): the requirements (and the 09 Nov note) divide captured and adverse by the FILL PRICE. With the switch on, each row and the
+    summary carry the fill-price figures BESIDE the old mid-denominator ones, both labelled; off (the default), rows are exactly as before."""
+
+    def tracker(self, on):
+        mt = MarkoutTracker((1.0,), decompose=True, fill_price_denominator=on)
+        mt.record_fill(10.0, "bybit", "buy", 99.0, 2.0, "maker", mid_at_fill=100.0, fee=-0.0198)
+        mt.resolve_asof(12.0, {"bybit": 101.0})
+        return mt
+
+    def test_off_the_rows_are_unchanged(self):
+        row = self.tracker(False).rows[0]
+        self.assertNotIn("captured_fp_bps", row)
+        self.assertAlmostEqual(row["captured_bps"], (100.0 - 99.0) / 100.0 * 1e4)
+
+    def test_on_the_fill_price_figures_sit_beside_the_old_ones(self):
+        row = self.tracker(True).rows[0]
+        self.assertAlmostEqual(row["captured_bps"], 100.0)                                   # old: / mid
+        self.assertAlmostEqual(row["captured_fp_bps"], (100.0 - 99.0) / 99.0 * 1e4)          # new: / fill price
+        self.assertAlmostEqual(row["adverse_fp_bps"], (101.0 - 100.0) / 99.0 * 1e4)
+        self.assertAlmostEqual(row["m_fp_bps"], (101.0 - 99.0) / 99.0 * 1e4)                  # M = C + D: fill price to the horizon mid, over the fill price
+        self.assertAlmostEqual(row["net_fp_bps"], row["m_fp_bps"] + row["fee_bps"])
+        summary = self.tracker(True).decomposed_summary()["all"]["1s"]
+        self.assertAlmostEqual(summary["captured_fp_bps"], row["captured_fp_bps"])
+        self.assertIn("fill price", summary["denominators"]["captured_fp_bps"])
+        self.assertIn("mid", summary["denominators"]["captured_bps"])
+
+    def test_the_switch_needs_decompose(self):
+        with self.assertRaises(ValueError):
+            MarkoutTracker((1.0,), fill_price_denominator=True)
+
+
 if __name__ == "__main__":
     unittest.main()

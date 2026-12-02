@@ -130,6 +130,7 @@ class ArbBacktestConfig:
     equity_curve: bool = False                   # owner 3 Dec (OFF): the session replay writes session_equity_curve.jsonl and session_equity_risk.json (observe-only; session runtime)
     arb_ticks_from_dataset: bool = False         # owner 3 Dec (OFF): the strategy rounds its quotes with the run's dated grid (the instruments' tick), not arb.venue_ticks (session runtime)
     markout_resolve: str = "touch_change"        # W12 item 5 (owner 2 Dec): "touch_change" (today: the plain tracker resolves at the next touch change of the venue) | "exact" (at each horizon, on the mids before the next event; session runtime only)
+    markout_fill_price_denominator: bool = False   # B6 (15 Oct gap order, GAP02, 3 Dec): the decomposed markouts ALSO on the fill-price denominator (*_fp_bps), beside the m0 ones; OFF = unchanged
     markout_mid_max_age_s: float | None = None   # W12 item 5: the decomposed tracker's age rule (None = off, today); a mid older than this at the fill or the horizon leaves the row out, counted
     rpi_flag_any_case: bool = False              # W12 item 7 (OFF): read a print's native "RPI" (the recorder's upper case) as well as "rpi" (session runtime)
     recorded_truth_books: bool = False           # W12 item 2a (owner 2 Dec, OFF): on a recorded session, build the venue-truth books (timing.truth_books) from the recorded events at their exchange times (session runtime only)
@@ -608,7 +609,7 @@ class CrossVenueArbBacktester:
             raise ValueError("own_take_decisions: this engine has no withheld-take rule to read (OWN-1 runs on the session runtime only)")
         if getattr(config, "own_take_refresh", "on_read") != "on_read":
             raise ValueError("own_take_refresh: this engine has no withheld-take rule to refresh (session runtime only)")
-        if getattr(config, "markout_resolve", "touch_change") != "touch_change" or getattr(config, "markout_mid_max_age_s", None) is not None:
+        if getattr(config, "markout_resolve", "touch_change") != "touch_change" or getattr(config, "markout_mid_max_age_s", None) is not None or getattr(config, "markout_fill_price_denominator", False):
             raise ValueError("markout_resolve / markout_mid_max_age_s: session-runtime markout options (W12 item 5)")
         if config.timing is not None and (getattr(config.timing, "accepted_ack_delay", "zero") != "zero" or getattr(config.timing, "ioc_fill_report_delay", "zero") != "zero"):
             raise ValueError("timing.accepted_ack_delay / ioc_fill_report_delay: the session runtime's report delays (W12 item B); this engine has none")

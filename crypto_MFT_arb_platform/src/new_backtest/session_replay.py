@@ -276,7 +276,8 @@ class SessionReplay:
         if decompose_markouts:
             from crypto_stat_arb.simulation.latency_model import MarkoutTracker
             self.decomp = MarkoutTracker(tuple(config.markout_horizons_s), decompose=True, **({"mid_max_age_s": float(config.markout_mid_max_age_s)}
-                                                                                                if getattr(config, "markout_mid_max_age_s", None) is not None else {}))   # W12 item 5 (OFF)
+                                                                                                if getattr(config, "markout_mid_max_age_s", None) is not None else {}),   # W12 item 5 (OFF)
+                                         **({"fill_price_denominator": True} if getattr(config, "markout_fill_price_denominator", False) else {}))           # B6 (GAP02, OFF)
         self._mid_pre: dict[str, float] = {}
         self._mid_pre_ts: dict[str, float] = {}                                 # W12 item 5: each venue's last book message (any kind), the age the rule reads
         self.markout_exact = getattr(config, "markout_resolve", "touch_change") == "exact"
