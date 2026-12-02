@@ -148,6 +148,7 @@ SCHEMA: dict[str, Any] = {
                            "min_samples": ANY, "sample_interval_ms": ANY, "entry_z": ANY, "exit_z": ANY,
                            "stop_z": ANY, "min_deviation_bps": ANY, "max_holding_ms": ANY, "cooldown_ms": ANY},
     },
+    "venue_state": {"depth_quality": ANY},          # Part 3 item 2 (owner 2 Dec): the depth-quality tracker on the live decision path
     "funding": {"rates": ANY, "rates_path": ANY, "mark_fallback": ANY, "max_abs_rate": ANY,
                 "max_mark_age_ms": ANY, "max_rate_age_ms": ANY, "settle_lag_ms": ANY,
                 "schedule_tolerance_ms": ANY},

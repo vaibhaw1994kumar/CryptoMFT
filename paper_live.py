@@ -246,6 +246,8 @@ class LivePaperSession:
             # exchange-time eligibility stays off (ets None) until a measured host-clock offset exists (D7d); the venue names are the feed's own, so the name map is the identity
             self.feeder = SimulatedVenueFeeder(self.session, {v: v for v in self.cfg.venues}, self._views, self._states, adapters, ets_of=lambda ns: None)
         self.real_order_views = False
+        if getattr(self.cfg, "depth_quality", False) and getattr(self, "_states", None):      # Part 3 item 2 (owner 2 Dec): the feed gap hook, as the replay wires it
+            self.session.attach_depth_quality(self._states)
         if strategy_builder is not None:
             # Phase D, D7d (owner 9 Nov): the strategy of the profile (ArbSessionStrategy for v1_5), built by a caller-supplied builder that reads this session's own ledger, OMS, views and states: the same
             # strategy object the replay runs, in place of the default spread strategy. The core never imports the builder's package: it is handed in by name (cli `--strategy-setup`).
@@ -261,6 +263,8 @@ class LivePaperSession:
                     raise ValueError("the profile does not meet the real-order requirements: " + "; ".join(real_order_problems))
                 from .simulation.queue_adapter import SimulatedVenueFeeder, build_live_views
                 self._views, self._states = build_live_views(self.cfg)
+                if getattr(self.cfg, "depth_quality", False):
+                    self.session.attach_depth_quality(self._states)
                 self.feeder = SimulatedVenueFeeder(self.session, {v: v for v in self.cfg.venues}, self._views, self._states, {}, ets_of=lambda ns: None)
                 self.real_order_views = True
             built = list(strategy_builder(self))

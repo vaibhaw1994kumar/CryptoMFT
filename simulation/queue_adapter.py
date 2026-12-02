@@ -797,7 +797,9 @@ def build_live_views(session_cfg) -> tuple[dict, dict]:
     The ONE builder of these objects: the simulated venue (`build_queue_simulation`) and a real-order session (views fed from the live feed, no simulated venue) both use it, so they cannot drift."""
     pair = session_cfg.instrument_id
     views = {venue: SimBook(venue, pair, delta_semantics="absolute", tape_repair=False, message_atomic=True) for venue in session_cfg.venues}       # tape repair off: a public print never edits the view book
-    states = {venue: VenueState(venue) for venue in session_cfg.venues}
+    from .venue_state import VenueStateConfig
+    dq = bool(getattr(session_cfg, "depth_quality", False))                 # Part 3 item 2 (owner 2 Dec): the core config's venue_state.depth_quality; off = today's VenueState, unchanged
+    states = {venue: (VenueState(venue, VenueStateConfig(depth_quality=True)) if dq else VenueState(venue)) for venue in session_cfg.venues}
     return views, states
 
 

@@ -1051,6 +1051,12 @@ class TradingSession:
         open_orders = sum(1 for plan in self.oms.plans.values() for order in plan.children if order.state in LIVE_ORDER_STATES)
         return self._net_abs(), pending, open_orders, unknown == 0
 
+    def attach_depth_quality(self, states: dict, name_of=None) -> None:
+        """Part 3 item 2 (owner 2 Dec): the ONE wiring of the depth-quality tracker to the core books, for the replay, paper and live alike: a sequence gap a venue's core book counts is told to that
+        venue's VenueState (note_feed_gap), so a depth gap seen within its window is FEED_FAULT, never a hole. `states` is keyed by the feed's venue name, or by `name_of(venue)`."""
+        key = name_of if name_of is not None else (lambda v: v)
+        self.feed_gap_hook = lambda venue, now_s: states[key(venue)].note_feed_gap(now_s)
+
     def _breaker_ingest(self, net: float, pending: int) -> None:
         """Feed the breaker from the ledger events written since the last step: a hedge chain's first outcome (success or failure), a hedge going UNKNOWN and being resolved, a failed unwind."""
         b = self.breaker

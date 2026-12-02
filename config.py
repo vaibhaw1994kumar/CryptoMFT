@@ -60,6 +60,9 @@ class AppConfig:
     # K3 (owner 27 Nov, owner decision 4 as proposed): ``strategy.hedge_venues``: venues that only HEDGE (OKX demo), kept apart from ``venues`` (the strategy's pair is unchanged). Validated at load;
     # TradingSession REFUSES a non-empty list at start until the third-venue wiring and owner decision 7 exist (see TradingSession: HEDGE_VENUES_NOT_WIRED). Empty (the default): nothing changes.
     hedge_venues: tuple[str, ...] = ()
+    # Part 3 item 2 (owner 2 Dec): `venue_state.depth_quality` in the core config, so a paper or live session builds the depth-quality tracker (VenueState) and wires the feed gap hook exactly as the
+    # replay does (build_live_views; TradingSession.attach_depth_quality). False (absent, every profile): nothing is built.
+    depth_quality: bool = False
 
     @property
     def trading_venues(self) -> tuple[str, ...]:
@@ -218,6 +221,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
         instrument_id=raw["strategy"]["instrument_id"],
         venues=tuple(raw["strategy"]["venues"]),  # type: ignore[arg-type]
         hedge_venues=_hedge_venues(raw),
+        depth_quality=bool((raw.get("venue_state") or {}).get("depth_quality", False)),
         quantity=d(raw["strategy"]["quantity"]),
         entry_bps=d(raw["strategy"]["entry_bps"]),
         min_net_edge_bps=d(raw["strategy"]["min_net_edge_bps"]),
@@ -998,7 +1002,8 @@ def raw_config_from_profile(
                 "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": [names[-1], names[0]], "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
                              "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS,
                              **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {})},   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
-                **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
+                **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},
+        **({"venue_state": {"depth_quality": True}} if (profile.get("venue_state") or {}).get("depth_quality") else {}),       # Part 3 item 2: only when the profile sets it (identity)      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",
                          "settlement_asset": quote, "funding_interval_hours": 8, "funding_anchor": "1970-01-01T00:00:00Z"} for v, n in zip(venues, names)],

@@ -341,8 +341,8 @@ class VenueState:
         return size < self.config.dq_gap_level_size            # warm-up (or no tick): the absolute rule, 0 = only an absent price is empty
 
     def _dq_scan(self, book, side: str) -> list | None:
-        """The gaps of one side, from the touch outward: [(start price, size before the gap, distance of its start from the touch in bps)]. None when fewer than two levels are shown. A gap that would only end at the edge of
-        the captured depth is not a gap (the edge is not a cliff)."""
+        """The gaps of one side, from the touch outward: [(start price, size before the gap, distance of its start from the touch in bps, end price = the first level after it)]. None when fewer than two
+        levels are shown. A gap that would only end at the edge of the captured depth is not a gap (the edge is not a cliff)."""
         cfg, tick = self.config, self._dq_tick
         lv = book.levels(side, max(2, int(cfg.dq_gap_scan_levels)))
         if len(lv) < 2:
@@ -357,14 +357,14 @@ class VenueState:
         for price, size in lv:
             k = int(round(abs(price - touch) / tick)) if tick > 0 else None
             if abs(price - prev_px) / touch * 1e4 > cfg.dq_gap_stretch_bps:                       # a price jump between two displayed levels
-                gaps.setdefault(prev_px, (prev_px, cum, abs(prev_px - touch) / touch * 1e4))
+                gaps.setdefault(prev_px, (prev_px, cum, abs(prev_px - touch) / touch * 1e4, price))
             if k is not None:
                 run += max(0, k - prev_k - 1)                                                       # absent ticks are thin
             if self._dq_thin(side, k, size):
                 run += 1
             else:
                 if run >= m_eff > 0 and tick > 0:
-                    gaps.setdefault(solid_px, (solid_px, solid_cum, abs(solid_px - touch) / touch * 1e4))
+                    gaps.setdefault(solid_px, (solid_px, solid_cum, abs(solid_px - touch) / touch * 1e4, price))
                 run, solid_px, solid_cum = 0, price, cum + size
             cum += size
             prev_px = price
@@ -380,7 +380,7 @@ class VenueState:
         """Persistence: a gap is identified by the price of the last solid level before it. Seen again = it persists; gone = its lifetime is counted in dq_stats by class."""
         stand = self._dq_gaps[side]
         now_keys = set()
-        for start_px, _, _ in found:
+        for start_px, *_ in found:
             key = round(start_px, 8)
             now_keys.add(key)
             cell = stand.get(key)
@@ -477,6 +477,8 @@ class VenueState:
         out = {"status": "NOT_EVALUABLE", "depth": None, "distance_bps": None, "levels": 0, "count_within_bps": None, "persistence": None, "first_gap_age_s": None}
         if not self._dq_on:
             return out
+        out["side"] = side                                                     # Part 3 item 1 (owner 2 Dec): the record says which side it is
+        out["data_quality"] = {"book_state": getattr(book, "state", None), "feed_fault": False, "captured_depth_reached": False}
         found = self._dq_scan(book, side)
         lv = book.levels(side, max(2, int(self.config.dq_gap_scan_levels)))
         out["levels"] = len(lv)
@@ -484,14 +486,25 @@ class VenueState:
             return out
         if not found:
             out.update(status="NO_GAP_WITHIN_CAPTURE", count_within_bps=0, captured_depth=sum(x[1] for x in lv))
+            out["data_quality"]["captured_depth_reached"] = True            # the scan reached the capture's edge: beyond it nothing is known, never a hole (owner 2 Dec)
             return out
         if self._dq_faulty(book, now):
             out["status"] = "FEED_FAULT"
+            out["data_quality"]["feed_fault"] = True
             return out
-        start_px, depth, dist = found[0]
+        start_px, depth, dist, end_px = found[0]
         cell = self._dq_gaps[side].get(round(start_px, 8))
         age = 0.0 if cell is None else max(0.0, now - cell[0])
         out.update(status="GAP", depth=depth, distance_bps=dist, count_within_bps=sum(1 for g in found if g[2] <= self.config.dq_gap_within_bps), persistence=self._dq_class(age), first_gap_age_s=age)
+        # Part 3 item 1 (owner 2 Dec): the hole's width and distance in ticks and bps, and the size a typical book would hold across it (APPROXIMATE: width x the rolling median level size at the
+        # gap's distance x price; None until the median has its samples or without the venue tick: never invented)
+        touch, tick = lv[0][0], self._dq_tick
+        out["width_bps"] = abs(end_px - start_px) / touch * 1e4
+        out["width_ticks"] = int(round(abs(end_px - start_px) / tick)) - 1 if tick > 0 else None
+        out["distance_ticks"] = int(round(abs(start_px - touch) / tick)) if tick > 0 else None
+        med = self._dq_med.get((side, self._dq_bucket(out["distance_ticks"] + 1))) if out["distance_ticks"] is not None else None
+        out["missing_notional"] = (out["width_ticks"] * med[0] * start_px) if (med is not None and med[1] >= self.config.dq_median_min_samples and out["width_ticks"]) else None
+        out["missing_notional_label"] = "APPROXIMATE"
         return out
 
     def depth_quality(self, book, now: float, side: str | None = None) -> dict | None:

@@ -198,6 +198,12 @@ class ArbConfig:
     entry_size_rule: str = "walk_band"
     edge_size: str = "pre_participation"
     sizing_record: bool = False
+    # Part 3 (owner 2 Dec; option2_tier1_holes_30nov PART3_PLAN item 3): book holes before a maker fill. "off" (default, every profile) | "size_to_gap", read from the hedge venue's depth-quality
+    # tracker (needs venue_state.depth_quality): H02, a hole at least hole_persistence_s old (1 s, ASSUMED) INSIDE the size the quote needs cuts it to depth_utilisation x the depth before the
+    # hole, and a cut below min_clip_notional withholds the quote (reject hole_inside_size); a younger hole is only counted; H01, a hole beyond the needed size or beyond the sizing band is counted,
+    # no veto. A gap seen in a feed fault is never a hole; beyond the last captured level the status is NO_GAP_WITHIN_CAPTURE, never a hole (owner 2 Dec). H03 and H04: R1/R2.
+    hole_policy: str = "off"
+    hole_persistence_s: float = 1.0
     # W7 7.D (owner 17 Nov, profile block `cost_records.estimate_at_decision`): False (every profile up to v1_13) | True: each maker-taker signal carries `estimate`, the pre-trade cost and edge terms
     # the gate used, taken from the same variables (never recomputed). It changes no decision; only the signal row and the primary intent record gain the key.
     estimate_at_decision: bool = False
@@ -442,6 +448,10 @@ class CrossVenueArbStrategy:
             raise ValueError(f"ArbConfig.entry_size_rule must be 'walk_band' or 'hedge_cap', got {self.config.entry_size_rule!r}")
         if self.config.entry_size_rule == "hedge_cap" and self.config.entry_hedge_depth_check == "off":
             raise ValueError("ArbConfig.entry_size_rule hedge_cap needs entry_hedge_depth_check refuse_short or refuse_short_and_unknown (C3: owner 2 Dec)")
+        if self.config.hole_policy not in ("off", "size_to_gap"):
+            raise ValueError(f"ArbConfig.hole_policy must be 'off' or 'size_to_gap', got {self.config.hole_policy!r}")
+        if not self.config.hole_persistence_s > 0:
+            raise ValueError("ArbConfig.hole_persistence_s must be > 0")
         if self.config.edge_size not in ("pre_participation", "final"):
             raise ValueError(f"ArbConfig.edge_size must be 'pre_participation' or 'final', got {self.config.edge_size!r}")
         if self.config.stale_quote_rule not in ("off", "entry_checks"):
@@ -482,6 +492,7 @@ class CrossVenueArbStrategy:
         self.fill_model_v1 = fill_model_v1
 
         self.clip_binding: dict[str, int] = {"depth": 0, "inventory": 0, "clip": 0}
+        self._hole_ctx = None                # Part 3: (states, now) of the maker-taker decision being evaluated, for the edge's size (hole_policy only)
         self.participation_samples: list[tuple] = []                              # observation only: (time, price, size, public volume at the level over the window); filled only when participation_sample_cap > 0
         self.participation_sample_cap = 0
         self.participation_ticks: dict[str, float] = {}                           # venue -> the instrument's own tick (set by the session shim); empty: the strategy's price is looked up as it is
@@ -757,7 +768,13 @@ class CrossVenueArbStrategy:
         clip = self._max_clip(price)
         depth = self._tradeable_depth(taker_book, side, hedge_px)
         room = close_cap if close_cap is not None else (self._inventory_room(maker_venue, taker_venue, inventory, pending) if side == "bid" else self._inventory_room(taker_venue, maker_venue, inventory, pending))
-        return clip if (depth <= 0 or room <= 0) else min(depth, room, clip)
+        if depth <= 0 or room <= 0:
+            return clip
+        size = min(depth, room, clip)
+        if self.config.hole_policy == "size_to_gap" and self._hole_ctx is not None:        # Part 3: the edge's size reads the same hole rule as the signal (counted there, not here)
+            states, now = self._hole_ctx
+            size = self._hole_size(taker_book, side, size, states.get(taker_venue), now, count=False)
+        return size
 
     def _quote_to_tick(self, venue: str, price: float, side: str) -> float:
         """The quote on the venue's price grid: bids round down, asks up (1e-9 of a tick of float slack)."""
@@ -836,6 +853,30 @@ class CrossVenueArbStrategy:
         slack = touch * cfg.max_walk_bps / 10_000.0
         limit = touch + slack if side == "ask" else touch - slack
         return book.depth_within(side, limit) * cfg.depth_utilisation
+
+    def _hole_size(self, book: OrderBook, side: str, needed: float, state, now: float, count: bool = True) -> float:
+        """Part 3 item 3 (hole_policy size_to_gap): the size the hedge side's holes leave of `needed`. Reads the depth-quality tracker's record of `side` (the side the hedge consumes). Counts its
+        outcome (hole_*) when `count`; the edge's size reads it with count False, so the edge and the signal cannot disagree."""
+        cfg = self.config
+        g = state.gap_depth(book, side, now) if state is not None else {"status": "NOT_EVALUABLE"}
+        status = g.get("status")
+        tally = (lambda k: self.rejects.__setitem__(k, self.rejects.get(k, 0) + 1)) if count else (lambda k: None)
+        if status == "FEED_FAULT":
+            tally("hole_feed_fault_ignored")                  # owner 2 Dec: a gap seen in a feed fault is never a hole
+            return needed
+        if status != "GAP":
+            if status == "NOT_EVALUABLE":
+                tally("hole_not_evaluable")
+            return needed                                     # NO_GAP_WITHIN_CAPTURE (a truncated capture included): never a hole
+        band = cfg.entry_hedge_depth_cap_bps if cfg.entry_size_rule == "hedge_cap" else cfg.max_walk_bps
+        if needed <= g["depth"] + 1e-12 or g["distance_bps"] > band:
+            tally("hole_beyond_size")                         # H01: no veto
+            return needed
+        if (g.get("first_gap_age_s") or 0.0) >= cfg.hole_persistence_s:
+            tally("hole_inside_size_cut")                     # H02: a persistent hole inside the size
+            return min(needed, cfg.depth_utilisation * g["depth"])
+        tally("hole_transient_counted")
+        return needed
 
     def _sizing_record(self, side: str, book: OrderBook, touch: float, depth_cap: float, inv_cap: float, close: bool, clip_cap: float, part_limit: float | None, edge_size_base: float | None,
                        qty: float) -> dict:
@@ -1177,6 +1218,7 @@ class CrossVenueArbStrategy:
     ) -> ArbSignal | None:
         """Rest a passive bid on maker_venue, hedge by selling on taker_venue. `close_cap` (Order 3 B only): the open size this bid may CLOSE (a short on the maker venue): it sizes the quote instead of the inventory room."""
         cfg = self.config
+        self._hole_ctx = (states, now) if cfg.hole_policy == "size_to_gap" else None
         if not self._maker_allowed(maker_venue):
             return None
         maker_book, taker_book = books[maker_venue], books[taker_venue]
@@ -1268,6 +1310,12 @@ class CrossVenueArbStrategy:
             return None
 
         qty = min(hedge_depth, inv_cap, self._max_clip(max_bid))
+        if cfg.hole_policy == "size_to_gap":                                         # Part 3 (owner 2 Dec, OFF): book holes on the hedge side before a maker fill
+            needed = qty
+            qty = self._hole_size(taker_book, "bid", qty, states.get(taker_venue), now)
+            if qty < needed - 1e-12 and qty * max_bid < cfg.min_clip_notional:
+                self.rejects["hole_inside_size"] = self.rejects.get("hole_inside_size", 0) + 1
+                return None
         qty, part_cut = self._participation_qty(states[maker_venue], max_bid, qty, now, maker_venue, "bid")
         sizing = self._sizing_record("bid", taker_book, hedge_px, hedge_depth, inv_cap, close_cap is not None, self._max_clip(max_bid),
                                      self._participation_limit(states[maker_venue], max_bid, now, maker_venue, "bid", sample=False), est_inputs[2] if est_inputs else None, qty) if cfg.sizing_record else None
@@ -1352,6 +1400,7 @@ class CrossVenueArbStrategy:
     ) -> ArbSignal | None:
         """Rest a passive ask on maker_venue, hedge by buying on taker_venue (mirror of _evaluate_maker_taker). `close_cap` (Order 3 B only): the open size this ask may CLOSE (a long on the maker venue)."""
         cfg = self.config
+        self._hole_ctx = (states, now) if cfg.hole_policy == "size_to_gap" else None
         if not self._maker_allowed(maker_venue):
             return None
         maker_book, taker_book = books[maker_venue], books[taker_venue]
@@ -1441,6 +1490,12 @@ class CrossVenueArbStrategy:
             return None
 
         qty = min(hedge_depth, inv_cap, self._max_clip(min_ask))
+        if cfg.hole_policy == "size_to_gap":                                         # Part 3 (owner 2 Dec, OFF): book holes on the hedge side before a maker fill
+            needed = qty
+            qty = self._hole_size(taker_book, "ask", qty, states.get(taker_venue), now)
+            if qty < needed - 1e-12 and qty * min_ask < cfg.min_clip_notional:
+                self.rejects["hole_inside_size"] = self.rejects.get("hole_inside_size", 0) + 1
+                return None
         qty, part_cut = self._participation_qty(states[maker_venue], min_ask, qty, now, maker_venue, "ask")
         sizing = self._sizing_record("ask", taker_book, hedge_px, hedge_depth, inv_cap, close_cap is not None, self._max_clip(min_ask),
                                      self._participation_limit(states[maker_venue], min_ask, now, maker_venue, "ask", sample=False), est_inputs[2] if est_inputs else None, qty) if cfg.sizing_record else None
