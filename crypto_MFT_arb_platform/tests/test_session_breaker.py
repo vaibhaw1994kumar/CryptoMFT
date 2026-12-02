@@ -298,6 +298,19 @@ class FedFromTheHedgeEvents(unittest.TestCase):
         s._breaker_step(3 * S)
         self.assertEqual(s.breaker.state(), "TRIPPED")
 
+    def test_a_no_unwind_venue_alarm_trips_the_failed_unwind_rule(self):
+        """Owner 30 Nov / 2 Dec (H04 case B, R1): UNWIND_NO_VENUE_ALARM also trips the breaker's failed-unwind rule, like an exhausted unwind; not when the rule is off."""
+        s = session(CircuitBreakerConfig(trip_on_failed_unwind=True))
+        s._breaker_step(1 * S)
+        s.ledger.record("UNWIND_NO_VENUE_ALARM", 2 * S, parent_id="p")
+        s._breaker_step(3 * S)
+        self.assertEqual(s.breaker.state(), "TRIPPED")
+        s = session(CircuitBreakerConfig(trip_on_failed_unwind=False))
+        s._breaker_step(1 * S)
+        s.ledger.record("UNWIND_NO_VENUE_ALARM", 2 * S, parent_id="p")
+        s._breaker_step(3 * S)
+        self.assertNotEqual(s.breaker.state(), "TRIPPED")
+
     def test_a_hedge_unknown_for_too_long_trips_and_is_cleared_when_resolved(self):
         s = session(CircuitBreakerConfig(unknown_order_s=5.0))
         s._breaker_step(1 * S)

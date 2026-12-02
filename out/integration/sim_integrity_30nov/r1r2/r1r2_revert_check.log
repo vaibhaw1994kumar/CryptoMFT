@@ -1,0 +1,166 @@
+FFFFFFF                                                                  [100%]
+=================================== FAILURES ===================================
+_ H04EveryUnwindVenueDown.test_a_venue_coming_back_closes_the_exposure_and_ends_the_episode _
+
+self = <test_core_hedge_scenarios.H04EveryUnwindVenueDown testMethod=test_a_venue_coming_back_closes_the_exposure_and_ends_the_episode>
+
+    def test_a_venue_coming_back_closes_the_exposure_and_ends_the_episode(self):
+        from test_fill_triggered import book_at
+>       self.down(True)
+
+tests/test_core_hedge_scenarios.py:1620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_core_hedge_scenarios.py:1532: in down
+    self.build(hedge=[("fill", None)], residual=_v118_residual(unwind_no_venue_alarm=switch) if switch is not None else _v118_residual())
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'unwind_no_venue_alarm': True}
+
+    def _v118_residual(**kw):
+        """v1_18's residual values read through the profile loader on 30 Nov (max_residual_age 5 s, kill_after 30 s, BINANCE then BYBIT, 3 unwind attempts); the bound 0.002 because the scenario
+        instrument's lot is 0.001 (v1_18: 0.01 SOL). From the option2_tier1_holes_30nov draft test_draft_b06_h04.py."""
+        from crypto_stat_arb.execution import ResidualPolicy
+>       return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'unwind_no_venue_alarm'
+
+tests/test_core_hedge_scenarios.py:1519: TypeError
+_ H04EveryUnwindVenueDown.test_r1_the_alarm_after_max_residual_age_with_no_unwind_venue _
+
+self = <test_core_hedge_scenarios.H04EveryUnwindVenueDown testMethod=test_r1_the_alarm_after_max_residual_age_with_no_unwind_venue>
+
+    def test_r1_the_alarm_after_max_residual_age_with_no_unwind_venue(self):
+>       self.down(True)
+
+tests/test_core_hedge_scenarios.py:1565: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_core_hedge_scenarios.py:1532: in down
+    self.build(hedge=[("fill", None)], residual=_v118_residual(unwind_no_venue_alarm=switch) if switch is not None else _v118_residual())
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'unwind_no_venue_alarm': True}
+
+    def _v118_residual(**kw):
+        """v1_18's residual values read through the profile loader on 30 Nov (max_residual_age 5 s, kill_after 30 s, BINANCE then BYBIT, 3 unwind attempts); the bound 0.002 because the scenario
+        instrument's lot is 0.001 (v1_18: 0.01 SOL). From the option2_tier1_holes_30nov draft test_draft_b06_h04.py."""
+        from crypto_stat_arb.execution import ResidualPolicy
+>       return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'unwind_no_venue_alarm'
+
+tests/test_core_hedge_scenarios.py:1519: TypeError
+_ H04EveryUnwindVenueDown.test_r2_at_kill_after_the_report_says_exposure_open_not_flattened _
+
+self = <test_core_hedge_scenarios.H04EveryUnwindVenueDown testMethod=test_r2_at_kill_after_the_report_says_exposure_open_not_flattened>
+
+    def test_r2_at_kill_after_the_report_says_exposure_open_not_flattened(self):
+>       self.down(True)
+
+tests/test_core_hedge_scenarios.py:1588: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_core_hedge_scenarios.py:1532: in down
+    self.build(hedge=[("fill", None)], residual=_v118_residual(unwind_no_venue_alarm=switch) if switch is not None else _v118_residual())
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'unwind_no_venue_alarm': True}
+
+    def _v118_residual(**kw):
+        """v1_18's residual values read through the profile loader on 30 Nov (max_residual_age 5 s, kill_after 30 s, BINANCE then BYBIT, 3 unwind attempts); the bound 0.002 because the scenario
+        instrument's lot is 0.001 (v1_18: 0.01 SOL). From the option2_tier1_holes_30nov draft test_draft_b06_h04.py."""
+        from crypto_stat_arb.execution import ResidualPolicy
+>       return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'unwind_no_venue_alarm'
+
+tests/test_core_hedge_scenarios.py:1519: TypeError
+_ H04EveryUnwindVenueDown.test_r2_the_kill_raises_r1_with_it_when_r1_is_not_yet_due _
+
+self = <test_core_hedge_scenarios.H04EveryUnwindVenueDown testMethod=test_r2_the_kill_raises_r1_with_it_when_r1_is_not_yet_due>
+
+    def test_r2_the_kill_raises_r1_with_it_when_r1_is_not_yet_due(self):
+        """R2 = the kill switch PLUS R1: with kill_after 2 s the kill (12 s, 2 s after the breach at 10 s) comes before R1's own 5 s (15 s); R1 is raised with the kill, and the statement follows."""
+        from dataclasses import replace as dc_replace
+>       self.build(hedge=[("fill", None)], residual=dc_replace(_v118_residual(unwind_no_venue_alarm=True), kill_after_ns=2 * S))
+                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core_hedge_scenarios.py:1604: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'unwind_no_venue_alarm': True}
+
+    def _v118_residual(**kw):
+        """v1_18's residual values read through the profile loader on 30 Nov (max_residual_age 5 s, kill_after 30 s, BINANCE then BYBIT, 3 unwind attempts); the bound 0.002 because the scenario
+        instrument's lot is 0.001 (v1_18: 0.01 SOL). From the option2_tier1_holes_30nov draft test_draft_b06_h04.py."""
+        from crypto_stat_arb.execution import ResidualPolicy
+>       return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'unwind_no_venue_alarm'
+
+tests/test_core_hedge_scenarios.py:1519: TypeError
+_________ H04EveryUnwindVenueDown.test_switch_off_is_todays_behaviour __________
+
+self = <test_core_hedge_scenarios.H04EveryUnwindVenueDown testMethod=test_switch_off_is_todays_behaviour>
+
+    def test_switch_off_is_todays_behaviour(self):
+        """The 30 Nov draft (characterisation), kept as the switch-off test: no order, the exposure stays open, no attempt counted, no alarm, the kill switch 30 s after the breach."""
+        for switch in (None, False):
+>           self.down(switch)
+
+tests/test_core_hedge_scenarios.py:1545: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_core_hedge_scenarios.py:1532: in down
+    self.build(hedge=[("fill", None)], residual=_v118_residual(unwind_no_venue_alarm=switch) if switch is not None else _v118_residual())
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'unwind_no_venue_alarm': False}
+
+    def _v118_residual(**kw):
+        """v1_18's residual values read through the profile loader on 30 Nov (max_residual_age 5 s, kill_after 30 s, BINANCE then BYBIT, 3 unwind attempts); the bound 0.002 because the scenario
+        instrument's lot is 0.001 (v1_18: 0.01 SOL). From the option2_tier1_holes_30nov draft test_draft_b06_h04.py."""
+        from crypto_stat_arb.execution import ResidualPolicy
+>       return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'unwind_no_venue_alarm'
+
+tests/test_core_hedge_scenarios.py:1519: TypeError
+_ UnwindNoVenueAlarmConfig.test_the_profile_key_reaches_the_policy_and_is_off_when_absent _
+
+self = <test_core_hedge_scenarios.UnwindNoVenueAlarmConfig testMethod=test_the_profile_key_reaches_the_policy_and_is_off_when_absent>
+
+    def test_the_profile_key_reaches_the_policy_and_is_off_when_absent(self):
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.execution import ResidualPolicy
+>       self.assertFalse(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1).unwind_no_venue_alarm)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ResidualPolicy' object has no attribute 'unwind_no_venue_alarm'
+
+tests/test_core_hedge_scenarios.py:1637: AttributeError
+_ FedFromTheHedgeEvents.test_a_no_unwind_venue_alarm_trips_the_failed_unwind_rule _
+
+self = <test_session_breaker.FedFromTheHedgeEvents testMethod=test_a_no_unwind_venue_alarm_trips_the_failed_unwind_rule>
+
+    def test_a_no_unwind_venue_alarm_trips_the_failed_unwind_rule(self):
+        """Owner 30 Nov / 2 Dec (H04 case B, R1): UNWIND_NO_VENUE_ALARM also trips the breaker's failed-unwind rule, like an exhausted unwind; not when the rule is off."""
+        s = session(CircuitBreakerConfig(trip_on_failed_unwind=True))
+        s._breaker_step(1 * S)
+        s.ledger.record("UNWIND_NO_VENUE_ALARM", 2 * S, parent_id="p")
+        s._breaker_step(3 * S)
+>       self.assertEqual(s.breaker.state(), "TRIPPED")
+E       AssertionError: 'OK' != 'TRIPPED'
+E       - OK
+E       + TRIPPED
+
+tests/test_session_breaker.py:307: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_core_hedge_scenarios.py::H04EveryUnwindVenueDown::test_a_venue_coming_back_closes_the_exposure_and_ends_the_episode
+FAILED tests/test_core_hedge_scenarios.py::H04EveryUnwindVenueDown::test_r1_the_alarm_after_max_residual_age_with_no_unwind_venue
+FAILED tests/test_core_hedge_scenarios.py::H04EveryUnwindVenueDown::test_r2_at_kill_after_the_report_says_exposure_open_not_flattened
+FAILED tests/test_core_hedge_scenarios.py::H04EveryUnwindVenueDown::test_r2_the_kill_raises_r1_with_it_when_r1_is_not_yet_due
+FAILED tests/test_core_hedge_scenarios.py::H04EveryUnwindVenueDown::test_switch_off_is_todays_behaviour
+FAILED tests/test_core_hedge_scenarios.py::UnwindNoVenueAlarmConfig::test_the_profile_key_reaches_the_policy_and_is_off_when_absent
+FAILED tests/test_session_breaker.py::FedFromTheHedgeEvents::test_a_no_unwind_venue_alarm_trips_the_failed_unwind_rule
+7 failed in 0.89s

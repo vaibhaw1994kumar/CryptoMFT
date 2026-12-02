@@ -787,6 +787,8 @@ class SessionReplay:
             doc["warning"] = "NON_ZERO_RESIDUAL_AT_END_OF_DAY"
         if snap.get("lot_residual_alarm") is not None:
             doc["lot_residual_alarm"] = snap["lot_residual_alarm"]
+        if getattr(self.session.oms, "exposure_open_not_flattened", None):          # owner 30 Nov (H04 R2, switch oms.unwind_no_venue_alarm): the key appears only when the kill switch found no unwind venue
+            doc["exposure_open_not_flattened"] = {pid: {k: v for k, v in rec.items()} for pid, rec in sorted(self.session.oms.exposure_open_not_flattened.items())}
         bf = self.session.breaker_report()
         dust_seen = (bf.get("breaker") or {}).get("max_dust_residual_base")
         if bf.get("breaker_flatten", {}).get("dust_now") or dust_seen:       # owner 13 Nov: dust (below one lot / below the venue minimum) is counted and shown here, key only when there was any

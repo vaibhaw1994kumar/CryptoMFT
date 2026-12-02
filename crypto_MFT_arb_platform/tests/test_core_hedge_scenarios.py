@@ -1510,3 +1510,140 @@ class HeldHedgeTimerConverges(Scenario):
         self.assertTrue(due and all(t / 1e9 - chain.opened_ts > chain.max_residual_age_s for t in due))
         self.oms.advance_time(t0 + 7 * S)                           # converges (used to raise) and the residual age escalated the chain
         self.assertNotEqual(chain.state, H.HEDGE_PENDING)
+
+
+def _v118_residual(**kw):
+    """v1_18's residual values read through the profile loader on 30 Nov (max_residual_age 5 s, kill_after 30 s, BINANCE then BYBIT, 3 unwind attempts); the bound 0.002 because the scenario
+    instrument's lot is 0.001 (v1_18: 0.01 SOL). From the option2_tier1_holes_30nov draft test_draft_b06_h04.py."""
+    from crypto_stat_arb.execution import ResidualPolicy
+    return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3, **kw)
+
+
+class H04EveryUnwindVenueDown(Scenario):
+    """Owner 30 Nov (option2_tier1_holes_30nov PART3_PLAN, H04 case B): a held hedge, and EVERY unwind venue untradable. Today an unwind venue that is skipped never consumes an attempt, so the
+    unwind-exhausted alarm never fires and the exposure stays open with only the kill switch 30 s into the breach. R1 and R2 approved (R3, a blind reduce-only order, NOT approved), built
+    2 Dec behind oms.residual.unwind_no_venue_alarm, OFF:
+      R1  when every unwind venue has been untradable for longer than max_residual_age, a persistent UNWIND_NO_VENUE_ALARM, once per episode, held in unwind_exhausted_alarms (so it blocks new
+          risk and the operator reset path applies) and fed to the breaker's failed-unwind rule (owner);
+      R2  at kill_after the kill switch trips (exists) plus R1, and EXPOSURE_OPEN_NOT_FLATTENED states the confirmed and the possible exposure.
+    Fill at 5 s; residual deadline 10 s (unwinding from there); R1 at 15 s; kill at 40 s (30 s after the breach at 10 s)."""
+
+    def down(self, switch):
+        self.build(hedge=[("fill", None)], residual=_v118_residual(unwind_no_venue_alarm=switch) if switch is not None else _v118_residual())
+        self.bybit.script = [("fill", None)]
+        self.books[("BINANCE", INSTR)].start_resync("stale")
+        self.books[("BYBIT", INSTR)].start_resync("stale")
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        return self
+
+    def events(self, kind):
+        return [e for e in self.ledger.events if e["event_type"] == kind]
+
+    def test_switch_off_is_todays_behaviour(self):
+        """The 30 Nov draft (characterisation), kept as the switch-off test: no order, the exposure stays open, no attempt counted, no alarm, the kill switch 30 s after the breach."""
+        for switch in (None, False):
+            self.down(switch)
+            self.oms.advance_time(int(9.9 * S))
+            self.assertEqual((self.chain.state, len(self.plan.children)), (H.HEDGE_PENDING, 1))
+            self.oms.advance_time(int(10.1 * S))
+            self.assertEqual(self.chain.state, H.UNWINDING)
+            self.assertEqual([e["venue"] for e in self.events("UNWIND_VENUE_SKIPPED")], ["BINANCE", "BYBIT"])
+            for t in (20, 39):
+                self.oms.advance_time(t * S)
+                self.assertFalse(self.oms.risk.kill_switch)
+            self.oms.advance_time(41 * S)
+            self.assertTrue(self.oms.risk.kill_switch)
+            self.assertTrue(self.events("RESIDUAL_BREACH_KILL_ESCALATION"))
+            self.oms.advance_time(300 * S)
+            self.assertEqual(self.unwinds(), [])
+            self.assertEqual(self.plan.unwind_attempts, 0)
+            self.assertNotIn(self.plan.parent_id, self.oms.unwind_exhausted_alarms)
+            self.assertEqual((self.events("UNWIND_NO_VENUE_ALARM"), self.events("EXPOSURE_OPEN_NOT_FLATTENED")), ([], []))
+            self.assertEqual((self.position("BYBIT"), self.position("BINANCE")), (2.0, 0.0))
+
+    def test_r1_the_alarm_after_max_residual_age_with_no_unwind_venue(self):
+        self.down(True)
+        self.oms.advance_time(int(14.9 * S))
+        self.assertEqual(self.events("UNWIND_NO_VENUE_ALARM"), [])                                   # untradable since the unwind began at 10 s: not yet 5 s
+        self.oms.advance_time(int(15.1 * S))
+        (alarm,) = self.events("UNWIND_NO_VENUE_ALARM")
+        self.assertEqual(alarm["parent_id"], self.plan.parent_id)
+        self.assertEqual(Decimal(alarm["confirmed_exposure_base"]), Decimal("2.0"))                   # the maker fill, unhedged
+        self.assertEqual(Decimal(alarm["possible_exposure_base"]), Decimal("0"))                      # no order is out
+        self.assertEqual(alarm["venues"], {"BINANCE": "book_not_tradable", "BYBIT": "book_not_tradable"})
+        self.assertAlmostEqual(alarm["seconds_since_exposure"], 10.1, places=6)                      # since the maker fill at 5 s
+        self.assertAlmostEqual(alarm["seconds_without_unwind_venue"], 5.1, places=6)
+        self.assertIn("confirmed_exposure_usdt", alarm)                                               # at the last mark of a book with both sides, or None (stated) when there is none
+        self.assertIn(self.plan.parent_id, self.oms.unwind_exhausted_alarms)                         # persistent: it blocks new risk like the unwind-exhausted alarm
+        self.assertEqual(self.oms.unwind_exhausted_alarms[self.plan.parent_id]["alarm"], "UNWIND_NO_VENUE_ALARM")
+        self.assertEqual(self.oms.alert_context(16 * S)["execution_blocked_reason"], "unwind_exhausted_alarm")
+        self.oms.advance_time(30 * S)
+        self.assertEqual(len(self.events("UNWIND_NO_VENUE_ALARM")), 1)                                # once
+        self.assertEqual(self.oms.realism_counters.get("unwind_no_venue_alarms"), 1)
+        self.assertEqual(self.oms.reset_unwind_exhausted_alarm(31 * S, operator="ops"), [self.plan.parent_id])     # the existing operator reset path
+        self.oms.advance_time(35 * S)
+        self.assertEqual(len(self.events("UNWIND_NO_VENUE_ALARM")), 1)                                # not raised again in the same episode after the reset
+
+    def test_r2_at_kill_after_the_report_says_exposure_open_not_flattened(self):
+        self.down(True)
+        self.oms.advance_time(39 * S)
+        self.assertEqual(self.events("EXPOSURE_OPEN_NOT_FLATTENED"), [])
+        self.oms.advance_time(41 * S)
+        self.assertTrue(self.oms.risk.kill_switch)
+        (rep,) = self.events("EXPOSURE_OPEN_NOT_FLATTENED")
+        self.assertEqual((Decimal(rep["confirmed_exposure_base"]), Decimal(rep["possible_exposure_base"])), (Decimal("2.0"), Decimal("0")))
+        self.assertEqual(rep["statement"], "exposure open, not flattened")
+        self.assertEqual(self.oms.exposure_open_not_flattened[self.plan.parent_id]["statement"], "exposure open, not flattened")
+        self.oms.advance_time(100 * S)
+        self.assertEqual(len(self.events("EXPOSURE_OPEN_NOT_FLATTENED")), 1)
+        self.assertEqual(self.unwinds(), [])                                                        # R3 (a blind order) is NOT built: still no order
+
+    def test_r2_the_kill_raises_r1_with_it_when_r1_is_not_yet_due(self):
+        """R2 = the kill switch PLUS R1: with kill_after 2 s the kill (12 s, 2 s after the breach at 10 s) comes before R1's own 5 s (15 s); R1 is raised with the kill, and the statement follows."""
+        from dataclasses import replace as dc_replace
+        self.build(hedge=[("fill", None)], residual=dc_replace(_v118_residual(unwind_no_venue_alarm=True), kill_after_ns=2 * S))
+        self.books[("BINANCE", INSTR)].start_resync("stale")
+        self.books[("BYBIT", INSTR)].start_resync("stale")
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        self.oms.advance_time(int(11.9 * S))
+        self.assertEqual((self.oms.risk.kill_switch, self.events("UNWIND_NO_VENUE_ALARM")), (False, []))
+        self.oms.advance_time(int(12.1 * S))
+        self.assertTrue(self.oms.risk.kill_switch)
+        (alarm,) = self.events("UNWIND_NO_VENUE_ALARM")
+        self.assertEqual(alarm["raised_by"], "kill_switch")
+        self.assertEqual(len(self.events("EXPOSURE_OPEN_NOT_FLATTENED")), 1)
+        self.oms.advance_time(20 * S)
+        self.assertEqual(len(self.events("UNWIND_NO_VENUE_ALARM")), 1)
+
+    def test_a_venue_coming_back_closes_the_exposure_and_ends_the_episode(self):
+        from test_fill_triggered import book_at
+        self.down(True)
+        self.oms.advance_time(20 * S)
+        self.assertEqual(len(self.events("UNWIND_NO_VENUE_ALARM")), 1)
+        self.oms._books[("BYBIT", INSTR)] = book_at("BYBIT", "99.0", "101.0", 59 * S)
+        self.oms.on_book_update("BYBIT", INSTR, 60 * S)
+        self.oms.advance_time(60 * S)
+        self.assertEqual([(o.venue, o.filled_quantity) for o in self.unwinds()], [("BYBIT", Decimal("2.0"))])
+        self.assertEqual((self.position("BYBIT"), self.position("BINANCE")), (0.0, 0.0))
+        self.assertIn(self.plan.parent_id, self.oms.unwind_exhausted_alarms)                         # the alarm stays until an operator resets it (persistent), though flat now
+
+
+class UnwindNoVenueAlarmConfig(unittest.TestCase):
+    """The switch reaches the OMS from a profile (oms.unwind_no_venue_alarm -> oms.residual.unwind_no_venue_alarm -> ResidualPolicy), absent = off and absent from the raw config (identity)."""
+
+    def test_the_profile_key_reaches_the_policy_and_is_off_when_absent(self):
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.assertFalse(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1).unwind_no_venue_alarm)
+        from new_backtest.profiles import load_profile
+        from new_backtest.session_replay import SessionReplay  # noqa: F401  (the replay's own path builds the raw config)
+        from crypto_stat_arb.config import raw_config_from_profile
+        prof = load_profile("perp_perp_maker_taker_v1_18")
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        raw, _ = raw_config_from_profile(prof, **kw)
+        self.assertNotIn("unwind_no_venue_alarm", raw["oms"]["residual"])                              # v1_18: absent, so the raw config is unchanged
+        self.assertFalse(config_from_raw(raw)[0].residual_policy.unwind_no_venue_alarm)
+        on = dict(prof, oms={**(prof.get("oms") or {}), "unwind_no_venue_alarm": True})
+        raw, _ = raw_config_from_profile(on, **kw)
+        self.assertIs(raw["oms"]["residual"]["unwind_no_venue_alarm"], True)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_no_venue_alarm)
