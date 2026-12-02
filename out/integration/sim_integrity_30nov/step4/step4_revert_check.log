@@ -1,0 +1,264 @@
+FFFFFFFFFF                                                               [100%]
+=================================== FAILURES ===================================
+_ Step4OptionTwoSizing.test_2b_final_prices_the_edge_at_the_size_actually_quoted _
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_2b_final_prices_the_edge_at_the_size_actually_quoted>
+
+    def test_2b_final_prices_the_edge_at_the_size_actually_quoted(self):
+        out = {}
+        for mode in ("pre_participation", "final"):
+>           s = self.hedge_cap(edge_size=mode, participation_max=0.1, estimate_at_decision=True)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1364: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_phase3.py:1244: in hedge_cap
+    return self.strategy(**{"entry_size_rule": "hedge_cap", "entry_hedge_depth_check": "refuse_short", "entry_hedge_depth_cap_bps": 15.0, **kw})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_2b_final_prices_the_edge_at_the_size_actually_quoted>
+kw = {'entry_size_rule': 'hedge_cap', 'entry_hedge_depth_check': 'refuse_short', 'entry_hedge_depth_cap_bps': 15.0, 'edge_size': 'pre_participation', ...}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'entry_size_rule'
+
+tests/test_phase3.py:1241: TypeError
+_____________ Step4OptionTwoSizing.test_hedge_cap_needs_c3_at_load _____________
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_hedge_cap_needs_c3_at_load>
+
+    def test_hedge_cap_needs_c3_at_load(self):
+        with self.assertRaisesRegex(ValueError, "entry_size_rule hedge_cap needs entry_hedge_depth_check"):
+>           self.strategy(entry_size_rule="hedge_cap")
+
+tests/test_phase3.py:1290: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'entry_size_rule'
+
+tests/test_phase3.py:1241: TypeError
+_ Step4OptionTwoSizing.test_hedge_cap_sizes_on_the_bound_and_walk_band_is_unchanged _
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_hedge_cap_sizes_on_the_bound_and_walk_band_is_unchanged>
+
+    def test_hedge_cap_sizes_on_the_bound_and_walk_band_is_unchanged(self):
+>       walk, cap = self.strategy(), self.hedge_cap()
+                                     ^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1272: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_phase3.py:1244: in hedge_cap
+    return self.strategy(**{"entry_size_rule": "hedge_cap", "entry_hedge_depth_check": "refuse_short", "entry_hedge_depth_cap_bps": 15.0, **kw})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_hedge_cap_sizes_on_the_bound_and_walk_band_is_unchanged>
+kw = {'entry_size_rule': 'hedge_cap', 'entry_hedge_depth_check': 'refuse_short', 'entry_hedge_depth_cap_bps': 15.0}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'entry_size_rule'
+
+tests/test_phase3.py:1241: TypeError
+_ Step4OptionTwoSizing.test_hedge_cap_visible_depth_guard_binds_only_above_utilisation_one _
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_hedge_cap_visible_depth_guard_binds_only_above_utilisation_one>
+
+    def test_hedge_cap_visible_depth_guard_binds_only_above_utilisation_one(self):
+>       cap = self.hedge_cap(depth_utilisation=2.0)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1282: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_phase3.py:1244: in hedge_cap
+    return self.strategy(**{"entry_size_rule": "hedge_cap", "entry_hedge_depth_check": "refuse_short", "entry_hedge_depth_cap_bps": 15.0, **kw})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_hedge_cap_visible_depth_guard_binds_only_above_utilisation_one>
+kw = {'entry_size_rule': 'hedge_cap', 'entry_hedge_depth_check': 'refuse_short', 'entry_hedge_depth_cap_bps': 15.0, 'depth_utilisation': 2.0}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'entry_size_rule'
+
+tests/test_phase3.py:1241: TypeError
+_ Step4OptionTwoSizing.test_p1_a_bound_that_lands_on_the_grid_keeps_its_level_on_both_sides _
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_p1_a_bound_that_lands_on_the_grid_keeps_its_level_on_both_sides>
+
+    def test_p1_a_bound_that_lands_on_the_grid_keeps_its_level_on_both_sides(self):
+        """B01-1: touch 100.00 and 15 bps give 99.85 exactly on the grid; the float form 99.85000000000001 dropped that level (C3 said short while the hedge would fill)."""
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        s = self.strategy(entry_hedge_depth_check="refuse_short", entry_hedge_depth_cap_bps=15.0)
+        bids = float_mirror("binance", "SOLUSDT", {100.00: 1.0, 99.85: 5.0, 99.84: 5.0}, {100.50: 5.0}, self.NOW)
+>       self.assertIsNone(s._hedge_depth_at_cap(bids, "bid", 3.0))                                     # 1 + 5 inside the bound
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 'short' is not None
+
+tests/test_phase3.py:1264: AssertionError
+______ Step4OptionTwoSizing.test_p3_off_writes_nothing_and_counts_nothing ______
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_p3_off_writes_nothing_and_counts_nothing>
+
+    def test_p3_off_writes_nothing_and_counts_nothing(self):
+        s = self.strategy()
+        sig = self.signal(s, self.books())
+>       self.assertIsNone(sig.sizing)
+                          ^^^^^^^^^^
+E       AttributeError: 'ArbSignal' object has no attribute 'sizing'
+
+tests/test_phase3.py:1325: AttributeError
+____ Step4OptionTwoSizing.test_p3_on_records_every_cap_and_the_binding_one _____
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_p3_on_records_every_cap_and_the_binding_one>
+
+    def test_p3_on_records_every_cap_and_the_binding_one(self):
+>       s = self.hedge_cap(sizing_record=True, max_clip_base=5.0, max_position_base=100.0)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1329: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_phase3.py:1244: in hedge_cap
+    return self.strategy(**{"entry_size_rule": "hedge_cap", "entry_hedge_depth_check": "refuse_short", "entry_hedge_depth_cap_bps": 15.0, **kw})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_p3_on_records_every_cap_and_the_binding_one>
+kw = {'entry_size_rule': 'hedge_cap', 'entry_hedge_depth_check': 'refuse_short', 'entry_hedge_depth_cap_bps': 15.0, 'sizing_record': True, ...}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'entry_size_rule'
+
+tests/test_phase3.py:1241: TypeError
+___ Step4OptionTwoSizing.test_p3_participation_binding_and_the_coverage_key ____
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_p3_participation_binding_and_the_coverage_key>
+
+    def test_p3_participation_binding_and_the_coverage_key(self):
+        from crypto_stat_arb.metrics import ems_path_coverage
+>       s = self.hedge_cap(sizing_record=True, participation_max=0.1)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_phase3.py:1244: in hedge_cap
+    return self.strategy(**{"entry_size_rule": "hedge_cap", "entry_hedge_depth_check": "refuse_short", "entry_hedge_depth_cap_bps": 15.0, **kw})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_p3_participation_binding_and_the_coverage_key>
+kw = {'entry_size_rule': 'hedge_cap', 'entry_hedge_depth_check': 'refuse_short', 'entry_hedge_depth_cap_bps': 15.0, 'sizing_record': True, ...}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'entry_size_rule'
+
+tests/test_phase3.py:1241: TypeError
+_ Step4OptionTwoSizing.test_the_interlock_no_c3_refusal_on_identical_books_with_p1 _
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_the_interlock_no_c3_refusal_on_identical_books_with_p1>
+
+    def test_the_interlock_no_c3_refusal_on_identical_books_with_p1(self):
+        """Under hedge_cap the size is at most utilisation x the depth inside the same bound C3 checks, so C3 never refuses on its own size; touches include 100.00 and 120.00, where 15 bps lands
+        on the grid (the P1 case)."""
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        for util in (0.5, 1.0):
+>           s = self.hedge_cap(depth_utilisation=util)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1303: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_phase3.py:1244: in hedge_cap
+    return self.strategy(**{"entry_size_rule": "hedge_cap", "entry_hedge_depth_check": "refuse_short", "entry_hedge_depth_cap_bps": 15.0, **kw})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_the_interlock_no_c3_refusal_on_identical_books_with_p1>
+kw = {'entry_size_rule': 'hedge_cap', 'entry_hedge_depth_check': 'refuse_short', 'entry_hedge_depth_cap_bps': 15.0, 'depth_utilisation': 0.5}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'entry_size_rule'
+
+tests/test_phase3.py:1241: TypeError
+_ Step4OptionTwoSizing.test_the_profile_loader_refuses_hedge_cap_without_c3_before_any_data _
+new_backtest.profiles.ProfileError: profile perp_perp_maker_taker_v1_18.arb: unknown field(s) ['entry_size_rule']
+
+During handling of the above exception, another exception occurred:
+
+self = <test_phase3.Step4OptionTwoSizing testMethod=test_the_profile_loader_refuses_hedge_cap_without_c3_before_any_data>
+
+    def test_the_profile_loader_refuses_hedge_cap_without_c3_before_any_data(self):
+        from new_backtest.profiles import ProfileError, apply_overrides, apply_profile, load_profile
+        doc = apply_overrides(load_profile("perp_perp_maker_taker_v1_18"), ["arb.entry_size_rule=hedge_cap"], "step4-test")
+>       with self.assertRaisesRegex(ProfileError, "hedge_cap"):
+E       AssertionError: "hedge_cap" does not match "profile perp_perp_maker_taker_v1_18.arb: unknown field(s) ['entry_size_rule']"
+
+tests/test_phase3.py:1316: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_2b_final_prices_the_edge_at_the_size_actually_quoted
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_hedge_cap_needs_c3_at_load
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_hedge_cap_sizes_on_the_bound_and_walk_band_is_unchanged
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_hedge_cap_visible_depth_guard_binds_only_above_utilisation_one
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_p1_a_bound_that_lands_on_the_grid_keeps_its_level_on_both_sides
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_p3_off_writes_nothing_and_counts_nothing
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_p3_on_records_every_cap_and_the_binding_one
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_p3_participation_binding_and_the_coverage_key
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_the_interlock_no_c3_refusal_on_identical_books_with_p1
+FAILED tests/test_phase3.py::Step4OptionTwoSizing::test_the_profile_loader_refuses_hedge_cap_without_c3_before_any_data
+10 failed, 68 deselected in 1.12s

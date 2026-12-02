@@ -1223,3 +1223,149 @@ class C1FitProcedure(unittest.TestCase):
             fit_dynamic_cap_table({"1": []}, 0.99, status="x", source="s", delay_basis="d")
         with self.assertRaises(ValueError):
             fit_dynamic_cap_table({"1": [1.0]}, 1.0, status="x", source="s", delay_basis="d")
+
+
+class Step4OptionTwoSizing(unittest.TestCase):
+    """Owner 2 Dec, Step 4 (option2_tier1_holes_30nov PART2_PLAN): P1 band bounds on the price grid; P3 sizing fields per signal behind arb.sizing_record (OFF; owner 2 Dec: a switch, so v1_18's
+    output stays byte-identical); hedge_cap behind arb.entry_size_rule (OFF), P2 (b): own takes NOT netted, every record says own_unrefilled_netted false; hedge_cap needs C3 (refuse_short or
+    refuse_short_and_unknown); 2b behind arb.edge_size: final (OFF). No 2c. SYNTHETIC books, tests only."""
+    NOW = 100.0
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=60.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+        return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+
+    def hedge_cap(self, **kw):
+        return self.strategy(**{"entry_size_rule": "hedge_cap", "entry_hedge_depth_check": "refuse_short", "entry_hedge_depth_cap_bps": 15.0, **kw})
+
+    HEDGE_BIDS = {100.33: 2.0, 100.30: 4.0, 100.25: 10.0, 100.10: 50.0}     # touch 100.33; 15 bps -> 100.1795, on the 0.01 grid (a sell rounds up) 100.18; 5 bps -> 100.2798
+
+    def books(self, hedge_bids=None):
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        return {"bybit": float_mirror("bybit", "SOLUSDT", {100.20: 10.0, 100.19: 10.0}, {100.30: 10.0, 100.31: 10.0}, self.NOW),
+                "binance": float_mirror("binance", "SOLUSDT", hedge_bids or self.HEDGE_BIDS, {100.40: 10.0, 100.41: 10.0}, self.NOW)}
+
+    def signal(self, strat, books):
+        from crypto_stat_arb.simulation.venue_state import VenueState
+        from crypto_stat_arb.strategies.arb_strategy import InventoryBook
+        return strat._evaluate_maker_taker("bybit", "binance", books, {v: VenueState(v) for v in books}, InventoryBook(), self.NOW)
+
+    # P1
+    def test_p1_a_bound_that_lands_on_the_grid_keeps_its_level_on_both_sides(self):
+        """B01-1: touch 100.00 and 15 bps give 99.85 exactly on the grid; the float form 99.85000000000001 dropped that level (C3 said short while the hedge would fill)."""
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        s = self.strategy(entry_hedge_depth_check="refuse_short", entry_hedge_depth_cap_bps=15.0)
+        bids = float_mirror("binance", "SOLUSDT", {100.00: 1.0, 99.85: 5.0, 99.84: 5.0}, {100.50: 5.0}, self.NOW)
+        self.assertIsNone(s._hedge_depth_at_cap(bids, "bid", 3.0))                                     # 1 + 5 inside the bound
+        self.assertEqual(s._hedge_depth_at_cap(bids, "bid", 7.0), "short")
+        asks = float_mirror("binance", "SOLUSDT", {99.50: 5.0}, {100.00: 1.0, 100.15: 5.0, 100.16: 5.0}, self.NOW)
+        self.assertIsNone(s._hedge_depth_at_cap(asks, "ask", 3.0))
+        self.assertEqual(s._hedge_depth_at_cap(asks, "ask", 7.0), "short")
+
+    # hedge_cap
+    def test_hedge_cap_sizes_on_the_bound_and_walk_band_is_unchanged(self):
+        walk, cap = self.strategy(), self.hedge_cap()
+        b = self.books()["binance"]
+        self.assertAlmostEqual(walk._tradeable_depth(b, "bid", 100.33), 0.5 * (2.0 + 4.0))          # walk_band: 5 bps -> 100.33 and 100.30
+        self.assertAlmostEqual(cap._tradeable_depth(b, "bid", 100.33), 0.5 * (2.0 + 4.0 + 10.0))    # hedge_cap: inside 100.18, own takes NOT netted (P2 (b))
+        self.assertEqual(self.signal(walk, self.books()).qty, 3.0)
+        sig = self.signal(cap, self.books())
+        self.assertEqual(sig.qty, 8.0)
+        self.assertEqual({k: v for k, v in cap.rejects.items() if "hedge_depth" in k and v}, {})     # C3 on, no refusal: the interlock
+
+    def test_hedge_cap_visible_depth_guard_binds_only_above_utilisation_one(self):
+        cap = self.hedge_cap(depth_utilisation=2.0)
+        b = self.books()["binance"]
+        self.assertAlmostEqual(cap._tradeable_depth(b, "bid", 100.33), min(66.0, 2.0 * 16.0))       # 32 inside 66 visible
+        thin = self.books({100.33: 2.0, 100.30: 4.0})["binance"]
+        self.assertAlmostEqual(cap._tradeable_depth(thin, "bid", 100.33), 6.0)                       # 2 x 6 = 12 > 6 visible: the visible depth binds
+
+    def test_hedge_cap_needs_c3_at_load(self):
+        with self.assertRaisesRegex(ValueError, "entry_size_rule hedge_cap needs entry_hedge_depth_check"):
+            self.strategy(entry_size_rule="hedge_cap")
+        for check in ("refuse_short", "refuse_short_and_unknown"):
+            self.hedge_cap(entry_hedge_depth_check=check)
+        with self.assertRaises(ValueError):
+            self.strategy(entry_size_rule="bigger")
+        with self.assertRaises(ValueError):
+            self.strategy(edge_size="largest")
+
+    def test_the_interlock_no_c3_refusal_on_identical_books_with_p1(self):
+        """Under hedge_cap the size is at most utilisation x the depth inside the same bound C3 checks, so C3 never refuses on its own size; touches include 100.00 and 120.00, where 15 bps lands
+        on the grid (the P1 case)."""
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        for util in (0.5, 1.0):
+            s = self.hedge_cap(depth_utilisation=util)
+            for touch in (80.00, 100.00, 101.00, 120.00, 133.37):
+                for side in ("bid", "ask"):
+                    sign = -1 if side == "bid" else 1
+                    levels = {round(touch + sign * 0.01 * k, 2): 1.0 + k for k in range(0, 40)}
+                    book = float_mirror("binance", "SOLUSDT", levels if side == "bid" else {touch - 1.0: 5.0}, levels if side == "ask" else {touch + 1.0: 5.0}, self.NOW)
+                    qty = s._tradeable_depth(book, side, touch)
+                    self.assertGreater(qty, 0)
+                    self.assertIsNone(s._hedge_depth_at_cap(book, side, qty), (util, touch, side, qty))
+
+    def test_the_profile_loader_refuses_hedge_cap_without_c3_before_any_data(self):
+        from new_backtest.profiles import ProfileError, apply_overrides, apply_profile, load_profile
+        doc = apply_overrides(load_profile("perp_perp_maker_taker_v1_18"), ["arb.entry_size_rule=hedge_cap"], "step4-test")
+        with self.assertRaisesRegex(ProfileError, "hedge_cap"):
+            apply_profile(doc, dataset="mar2024", data_root="unused", pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/unused")
+        cfg = apply_profile(load_profile("perp_perp_maker_taker_v1_18"), dataset="mar2024", data_root="unused", pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/unused")
+        self.assertEqual((cfg.arb.entry_size_rule, cfg.arb.edge_size, cfg.arb.sizing_record), ("walk_band", "pre_participation", False))      # v1_18: all off
+
+    # P3
+    def test_p3_off_writes_nothing_and_counts_nothing(self):
+        s = self.strategy()
+        sig = self.signal(s, self.books())
+        self.assertIsNone(sig.sizing)
+        self.assertEqual({k: v for k, v in s.clip_binding.items() if v}, {})
+
+    def test_p3_on_records_every_cap_and_the_binding_one(self):
+        s = self.hedge_cap(sizing_record=True, max_clip_base=5.0, max_position_base=100.0)
+        sig = self.signal(s, self.books())
+        z = sig.sizing
+        self.assertEqual(sig.qty, 5.0)
+        self.assertEqual((z["rule"], z["own_unrefilled_netted"], z["cap_bound_bps"], z["band_bps"]), ("hedge_cap", False, 15.0, 15.0))
+        self.assertAlmostEqual(z["depth_cap"], 8.0)
+        self.assertAlmostEqual(z["visible_depth"], 66.0)
+        self.assertAlmostEqual(z["clip_cap"], 5.0)
+        self.assertGreater(z["inv_cap"], 5.0)
+        self.assertIsNone(z["participation_limit"])                                                   # participation off
+        self.assertEqual(z["binding"], ["clip"])
+        self.assertEqual(z["qty"], 5.0)
+        self.assertEqual({k: v for k, v in s.clip_binding.items() if v}, {"clip": 1})
+        w = self.strategy(sizing_record=True)
+        z = self.signal(w, self.books()).sizing
+        self.assertEqual((z["rule"], z["band_bps"], z["binding"]), ("walk_band", 5.0, ["depth"]))
+        self.assertNotIn("visible_depth", z)
+
+    def test_p3_participation_binding_and_the_coverage_key(self):
+        from crypto_stat_arb.metrics import ems_path_coverage
+        s = self.hedge_cap(sizing_record=True, participation_max=0.1)
+        s._participation_limit = lambda state, price, now, venue="", side="bid", sample=True: 3.0          # 10% of 30 SOL printed at the level (synthetic)
+        sig = self.signal(s, self.books())
+        self.assertEqual(sig.qty, 3.0)
+        self.assertEqual((sig.sizing["participation_limit"], sig.sizing["binding"]), (3.0, ["participation"]))
+        self.assertEqual({k: v for k, v in s.clip_binding.items() if v}, {"participation": 1})
+        cov = ems_path_coverage([], [], [], set(), {}, {"participation": 4}, {}, [], None)
+        self.assertEqual(cov["paths"]["maker_sized_by_participation"], 4)
+        cov0 = ems_path_coverage([], [], [], set(), {}, {}, {}, [], None)
+        self.assertNotIn("maker_sized_by_participation", cov0["paths"])
+
+    # 2b
+    def test_2b_final_prices_the_edge_at_the_size_actually_quoted(self):
+        out = {}
+        for mode in ("pre_participation", "final"):
+            s = self.hedge_cap(edge_size=mode, participation_max=0.1, estimate_at_decision=True)
+            s._participation_limit = lambda state, price, now, venue="", side="bid", sample=True: 3.0
+            sig = self.signal(s, self.books())
+            out[mode] = sig
+            self.assertEqual(sig.qty, 3.0)
+        self.assertEqual(out["pre_participation"].estimate["edge_size_base"], 8.0)                 # today: the edge is walked at the size before participation
+        self.assertEqual(out["final"].estimate["edge_size_base"], 3.0)                              # 2b: at the size quoted
+        self.assertGreater(out["final"].estimate["conditional_edge_bps"], out["pre_participation"].estimate["conditional_edge_bps"])   # a shorter walk: a better hedge VWAP

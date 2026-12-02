@@ -206,6 +206,9 @@ class SessionReplay:
         for f in funding_rate_files:
             note_file_read(Path(f).resolve())          # the run record hashes the funding files like every other input
         self.app_config, self.raw_config = config_from_raw(raw)
+        if getattr(config.arb, "entry_size_rule", "walk_band") == "hedge_cap":         # Step 4 P2 (b) (owner 2 Dec): said in every output of a hedge_cap run
+            self.config_notes["entry_size_rule"] = {"rule": "hedge_cap", "own_unrefilled_netted": False, "cap_bound_bps": config.arb.entry_hedge_depth_cap_bps, "depth_utilisation": config.arb.depth_utilisation,
+                                                    "note": "EXPLORATORY; sizes on the depth inside the hedge cap bound on the price grid; our own unrefilled takes are NOT netted at the decision (only the execution walk nets them); 15 bps and 0.5 ASSUMED"}
         self.config_notes["fees"] = "PROFILE_FEES: a replay books the profile's fee_presets; no account rates are read (a live or paper session that sends real orders refuses to start unless the account's rates equal them)"        # owner 14 Nov
         self.config_notes["funding_window"] = "evaluated only where the run has derivative data (next funding times); without it every evaluation counts funding_window_not_evaluable and nothing is blocked"
         # Owner 16 Nov (seeds, the 5 s mark rule): every manifest records the seeds the run used (a profile key from v1_10, the current defaults before) and the mark-stamp rule, frozen profiles included.
@@ -892,7 +895,7 @@ def session_records(s: TradingSession, shim: ArbSessionStrategy) -> dict[str, An
         if e.get("event_type") == "FILL":
             fills.append({k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items()})
     signals = [{"opportunity_id": k, "ts": sig.ts, "buy_venue": sig.buy_venue, "sell_venue": sig.sell_venue, "qty": sig.qty, "buy_price": sig.buy_price, "sell_price": sig.sell_price,
-                "net_edge_bps": sig.net_edge_bps, **({"estimate": sig.estimate} if sig.estimate is not None else {}), **({"close_trigger": sig.close_trigger} if getattr(sig, "close_trigger", None) is not None else {})} for k, sig in shim.signals.items()]      # W7 7.D: the key only when the profile asks
+                "net_edge_bps": sig.net_edge_bps, **({"estimate": sig.estimate} if sig.estimate is not None else {}), **({"close_trigger": sig.close_trigger} if getattr(sig, "close_trigger", None) is not None else {}), **({"sizing": sig.sizing} if getattr(sig, "sizing", None) is not None else {})} for k, sig in shim.signals.items()]      # W7 7.D: the key only when the profile asks
     return {"orders": orders, "fills": fills, "signals": signals, "_decision_events": [e for e in s.ledger.events if e["event_type"] in DECISION_EVENTS] or None}
 
 
