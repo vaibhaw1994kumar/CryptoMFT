@@ -1,0 +1,6 @@
+B group G1 (2 Dec), frozen tree treeB2, pytest -n 8 (xdist check passed on the A5 tree: a5/gates/XDIST_CHECK.txt), run alongside the v1_18 3-hour replay.
+g1_compare.txt: 95 against the 93 baseline. The 2 new ones are both tests/platform_kit/test_minreq_execution.py::test_performance_limits_are_enforced_on_the_target_platform_only
+([Linux-False], [Windows-True]): "feature_overhead_us above threshold", a microsecond timing threshold measured under load (8 workers + the replay).
+Rerun alone on the same frozen tree (minreq_rerun_alone.log): both pass; the file's only failure is test_build_identity_reports_the_installed_distribution_version, which is in the 93 baseline.
+Code touched by this group: simulation/impact.py, simulation/queue_adapter.py, new_backtest/{session_replay,profiles,batch_backtest}.py; none is imported by tests/platform_kit's timing test.
+Reading: failure set = the 93 baseline once the 2 load-timed tests are rerun alone. G3 not run (owner 1 Dec).

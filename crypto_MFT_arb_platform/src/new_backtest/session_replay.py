@@ -330,7 +330,7 @@ class SessionReplay:
         self.shim = ArbSessionStrategy(self.strategy, ledger=self.session.ledger, oms=self.session.oms, states=self.states, instruments=self.app_config.instruments,
                                        instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=self.session.alignment_policy, view_books=lambda: self.views)
         # Order 30 Nov, A4: book events go through the shared feeder (paper's path), as trades already did. The replay's own settings: no not-ready seeding (the replay has never done it; kept so the
-        # outputs are unchanged), MARK_FROM_MID when asked, and the Level 3 shift hook (set below with the overlay; Level 3 is refused at startup today).
+        # outputs are unchanged), MARK_FROM_MID when asked, and the Level 3 shift hook (set below with the overlay; Level 3 runs only through an explicit --impact, labelled EXPLORATORY: Part D, 1 Dec).
         self.feeder = SimulatedVenueFeeder(self.session, self.names, self.views, self.states, self.adapters, ets_of=self._ets, delta_uses_book_size=config.delta_uses_book_size,
                                            seed_view_from_core=False, mark_from_mid=self.mark_from_mid, exchange_mark_venues=self._exchange_mark_venues, mark_ticks=self.mark_ticks)
         self.reject_trace: list | None = [] if getattr(config, "trace_rejects", False) else None
@@ -1169,7 +1169,8 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
         ov = replay.impact
         (out / "session_impact.json").write_text(json.dumps({"label": "EXPLORATORY: level-3 impact overlay; the settings are in impact_settings, the label says where they come from", "impact_settings": dataclasses.asdict(ov.cfg) if hasattr(ov.cfg, "__dataclass_fields__") else {},
             "counts": ov.counts, "orders": len(ov.orders), "orders_by_venue": {v: sum(1 for o in ov.orders if o.venue == v) for v in ov.ticks}, "mean_peak_bps": (sum(o.peak_bps for o in ov.orders) / len(ov.orders)) if ov.orders else None,
-            "max_peak_bps": max((o.peak_bps for o in ov.orders), default=None), "final_applied_ticks": ov.applied_ticks, "tick": ov.ticks}, indent=1))
+            "max_peak_bps": max((o.peak_bps for o in ov.orders), default=None), "final_applied_ticks": ov.applied_ticks, "tick": ov.ticks,
+            "range_label": getattr(ov.model, "range_label", None), "range_counts": getattr(ov.model, "range_counts", None), "cross_label": ov.cross_label}, indent=1))     # order 30 Nov B4, B5
     sess = replay.session
     led = sess.ledger.events
     (out / "session_safety_events.jsonl").write_text(safety_event_text(led))

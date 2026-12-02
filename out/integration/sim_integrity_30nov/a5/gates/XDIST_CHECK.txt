@@ -1,0 +1,6 @@
+xdist check (2 Dec; coordinator relaying the owner's "Yes, install it"; pytest-xdist 3.8.0, execnet 2.1.2)
+Same frozen A5 tree, same command plus -n 8.
+  serial (g1_pytest.log):         92 failed + 1 error = 93, 4405 passed, 15 xfailed, 15:19
+  -n 8   (g1_xdist_pytest.log):   92 failed + 1 error = 93, 4405 passed, 15 xfailed,  6:37
+Failure SET (FAILED/ERROR node ids): identical, 93 = 93, diff empty. Against the baseline: g1_xdist_compare.txt UNCHANGED.
+Decision (per the coordinator's rule): G1 runs with -n 8 from now on; each gate file says so.

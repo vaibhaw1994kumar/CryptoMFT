@@ -148,8 +148,8 @@ class UnitsAndNames(unittest.TestCase):
 
 
 class UnsafeLevelsRefusedAtStartup(unittest.TestCase):
-    """Owner 29 Nov, impact audit item 3: level 3 is refused at startup (R-1 double sale, R-2 two frames) and levels 2 and 3 on the backtester runtime (R-6: it would ignore them). The overlay's own
-    mechanics stay testable (the classes below build SessionReplay directly); every run entry point refuses."""
+    """Owner 29 Nov, impact audit item 3, as amended by Part D (owner 1 Dec): Level 3 is no longer refused on the session runtime (A1-A5 and B2 are in; see PartDLevel3Gate). Levels 2 and 3 stay refused
+    on the backtester runtime (R-6: it would ignore them)."""
 
     def test_the_rule(self):
         from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
@@ -157,22 +157,10 @@ class UnsafeLevelsRefusedAtStartup(unittest.TestCase):
             refuse_unsafe_impact(cfg, runtime="session")
             refuse_unsafe_impact(cfg, runtime="backtester")
         refuse_unsafe_impact(ImpactConfig(level=2), runtime="session")                                     # level 2 is journal only on the session: allowed
-        with self.assertRaisesRegex(ValueError, "R-1.*R-2"):
-            refuse_unsafe_impact(ImpactConfig(level=3), runtime="session")
+        refuse_unsafe_impact(ImpactConfig(level=3), runtime="session")                                     # Part D: allowed through --impact
         for level in (2, 3):
             with self.assertRaisesRegex(ValueError, "R-6"):
                 refuse_unsafe_impact(ImpactConfig(level=level), runtime="backtester")
-
-    def test_the_session_command_refuses_impact_level_3_before_reading_any_data(self):
-        import json
-        import tempfile
-        from new_backtest.batch_backtest import session_main
-        with tempfile.TemporaryDirectory() as tmp:
-            imp = Path(tmp) / "level3.json"
-            imp.write_text(json.dumps({"level": 3, "form": "volume", "y": 0.1, "sigma_daily_bps": 500.0, "daily_volume": 1e7, "delta_volume": 0.5, "tau_s": 10.0}))
-            with self.assertRaisesRegex(ValueError, "level 3 is refused"):
-                session_main(["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)])
-            self.assertFalse((Path(tmp) / "out").exists())                                                # nothing was written
 
     def test_the_backtester_runtime_refuses_levels_2_and_3_and_keeps_level_1_and_none(self):
         from new_backtest.backtester import ArbBacktestConfig, CrossVenueArbBacktester
@@ -262,7 +250,7 @@ class Overlay(unittest.TestCase):
         o = ImpactOverlay(cfg, TICKS)
         self.assertAlmostEqual(o.add_order("bybit", 100.0, "buy", 25.0, depth_k=100.0), 1.5)
         self.assertIsNone(o.add_order("bybit", 101.0, "buy", 25.0))                                         # no depth_k: no peak
-        self.assertEqual(o.counts, {"orders": 2, "orders_without_peak": 1})
+        self.assertEqual(o.counts, {"orders": 2, "orders_without_peak": 1, "orders_peak_within_depletion": 0, "depletion_bps_total": 0.0})
         self.assertEqual(len(o.orders), 1)
         with self.assertRaises(ValueError):
             o.add_order("kraken", 1.0, "buy", 1.0, peak_bps=1.0)
@@ -339,7 +327,7 @@ class ReplayOverlay(unittest.TestCase):
 
     def test_a_taker_fill_is_recorded_and_the_later_prices_of_its_venue_move_by_whole_ticks(self):
         off, _ = self.run_replay(None)
-        on, res = self.run_replay(ImpactConfig(cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))
+        on, res = self.run_replay(ImpactConfig(one_market_state=False, cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))     # A5 switched off explicitly (on by default under level 3 since 2 Dec)
         self.assertIsNone(off.impact)
         self.assertGreaterEqual(len(on.impact.orders), 1)
         o = on.impact.orders[0]
@@ -1031,7 +1019,7 @@ class OwnTakeThroughResync(unittest.TestCase):
 
 @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
 class OneMarketState(unittest.TestCase):
-    """Order 30 Nov A5, built 1 Dec (owner: "go ahead"; impact.one_market_state, OFF by default; Level 3 stays refused at startup). The Level 3 shift is applied ONCE, in the session's core books:
+    """Order 30 Nov A5, built 1 Dec (owner: "go ahead"; impact.one_market_state; since 2 Dec ON by default under level 3, which Part D allows through --impact). The Level 3 shift is applied ONCE, in the session's core books:
     the strategy's view, the eligibility policy, the OMS hedge cap, PostOnly, valuation at book mids and the gates all read raw + shift; the venue's fill walk reads a raw copy (A1: our withheld
     takes stay keyed by raw prices). The shift is timed by exchange time (receive time, counted, before the clock aligner has a sample; owner 1 Dec) and our own shift is visible from the fill's
     arrival (Q-T1 kept at 0, owner 1 Dec). Each core book's last_event_id carries the shift it was read with (the market-data version every decision records)."""
@@ -1041,11 +1029,16 @@ class OneMarketState(unittest.TestCase):
     def one_state(self, **kw):
         return ImpactConfig(one_market_state=True, cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **{**self.BIG, **kw})
 
-    def test_the_switch_is_off_by_default(self):
-        self.assertFalse(ImpactConfig(level=3).one_market_state)
-        off, _ = self.run_replay(ImpactConfig(cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))
+    def test_the_switch_defaults_on_under_level_3_and_an_explicit_false_is_kept(self):
+        """Owner 2 Dec (R-2): an absent key means ON under level 3 and off at every other level; an explicit true or false is kept."""
+        self.assertTrue(ImpactConfig(level=3).one_market_state)
+        self.assertEqual([ImpactConfig(level=n).one_market_state for n in (0, 1, 2)], [False, False, False])
+        self.assertFalse(ImpactConfig(level=3, one_market_state=False).one_market_state)
+        off, _ = self.run_replay(ImpactConfig(one_market_state=False, cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))
         self.assertIsNone(off.raw_books)
         self.assertIsNone(off.feeder.raw_books)
+        on, _ = self.run_replay(ImpactConfig(cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))
+        self.assertIsNotNone(on.raw_books)
 
     def test_core_books_carry_the_same_shift_as_the_view_while_the_raw_copy_does_not(self):
         on, _ = self.run_replay(self.one_state())
@@ -1528,3 +1521,180 @@ class OwnConsumptionReplay(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _PeakStub(ImpactModel):
+    """A level-2 model with a fixed peak (bps): the T-2 tests need a known peak, not a fitted one."""
+    level = 2
+
+    def __init__(self, peak):
+        self.peak = peak
+
+    def peak_mid_move_bps(self, qty, **_):
+        return self.peak
+
+
+class BCorrectness(unittest.TestCase):
+    """Order 30 Nov Part B (owner 1-2 Dec), B2 to B5: costs in total USDT in one place and no double charge between Level 1 and Level 3 (B2), the intercept (B3), the calibrated size range (B4)
+    and the cross-venue rule per direction and horizon (B5). SYNTHETIC numbers, tests only, nothing here is a profit figure."""
+
+    # B2: the order's exact case
+    def test_b2_the_orders_walk_cost_in_total_usdt(self):
+        """asks 200.00 x 40, 200.10 x 30, 200.20 x 30; buy 100 SOL: executed notional 20,009 against 20,000 at the touch: 9 USDT extra in total, 0.09 USDT per SOL, 4.5 bps average."""
+        from crypto_stat_arb.simulation.impact import WalkCost
+        w = DisplayedDepthImpact().walk_cost([(200.00, 40.0), (200.10, 30.0), (200.20, 30.0)], 100.0)
+        self.assertIsInstance(w, WalkCost)
+        self.assertAlmostEqual(w.executed_notional, 20_009.0, places=9)
+        self.assertAlmostEqual(w.reference_notional, 20_000.0, places=9)
+        self.assertAlmostEqual(w.extra_usdt, 9.0, places=9)
+        self.assertAlmostEqual(w.extra_per_unit, 0.09, places=12)
+        self.assertAlmostEqual(w.avg_bps, 4.5, places=9)
+        # one place: the total is the average rate times ITS matching notional (the touch notional for a touch-relative rate), never the executed notional
+        self.assertAlmostEqual(total_cost_usdt(w.reference_notional, w.avg_bps), 9.0, places=9)
+        self.assertNotAlmostEqual(total_cost_usdt(w.executed_notional, w.avg_bps), 9.0, places=3)      # 9.0045: the wrong pairing
+        self.assertIsNone(DisplayedDepthImpact().walk_cost([(200.00, 40.0)], 100.0))                    # cannot be filled on the shown depth
+
+    def t2_adapter(self, peak, consume=True):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import test_queue_adapter as tq
+        a = tq.adapter()
+        a.view_book = None
+        a.consume_liquidity = consume
+        a.impact = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=1.0), {"bybit": 0.01, "binance": 0.01}, model=_PeakStub(peak))
+        book = tq.core_book([["199.90", "100"]], [["200.00", "40"], ["200.10", "30"], ["200.20", "30"]])
+        return tq, a, book
+
+    def t2_buy(self, tq, a, book, qty, oid="b1", ts=2.0):
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        from crypto_stat_arb.models import Side
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id=oid, parent_opportunity_id="op", parent_order_id="p" + oid, instrument_id=tq.INSTR, venue=tq.VENUE, side=Side.BUY,
+                                         price=Decimal("200.50"), quantity=Decimal(qty), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False, created_ts_ns=int(ts * 1e9))
+        return a.handle(r, book)[-1]
+
+    def test_b2_level3_never_charges_again_what_the_level1_walk_charged(self):
+        """Audit T-2, owner 2 Dec: the fitted peak is a MID move that already contains the run eating levels. Our walk's depletion stays withheld, so Level 3 records the peak LESS the mid move our
+        own depletion caused. Buy 70: 200.00 and 200.10 emptied, ask 200.00 -> 200.20, bid 199.90: mid 199.95 -> 200.05, d = 0.10 / 199.95 = 5.0013 bps."""
+        d = 0.10 / 199.95 * 1e4
+        tq, a, book = self.t2_adapter(8.0)
+        self.assertEqual(self.t2_buy(tq, a, book, "70").cumulative_filled_quantity, Decimal("70"))
+        self.assertAlmostEqual(a.impact.orders[-1].peak_bps, 8.0 - d, places=9)
+        self.assertAlmostEqual(a.impact.counts["depletion_bps_total"], d, places=9)
+        self.assertEqual(a.impact.shift_ticks(a.feed_venue, 3.0, 200.20), 6)                               # 2.9987 bps of 200.20 = 6 ticks, not the 16 a full 8 bps would give
+        tq, a, book = self.t2_adapter(4.0)                                                             # a peak no larger than the depletion: no shift at all, counted
+        self.t2_buy(tq, a, book, "70")
+        self.assertEqual(a.impact.orders, [])
+        self.assertEqual(a.impact.counts["orders_peak_within_depletion"], 1)
+        tq, a, book = self.t2_adapter(8.0)                                                             # inside the touch level: the touch does not move, nothing to take out
+        self.t2_buy(tq, a, book, "20")
+        self.assertAlmostEqual(a.impact.orders[-1].peak_bps, 8.0, places=12)
+        tq, a, book = self.t2_adapter(8.0, consume=False)                                              # no withheld takes: the next order sees no depletion, so the whole peak applies
+        self.t2_buy(tq, a, book, "70")
+        self.assertAlmostEqual(a.impact.orders[-1].peak_bps, 8.0, places=12)
+
+    # B3: the intercept
+    def test_b3_a_negative_intercept_is_refused_with_its_reason_and_never_clipped(self):
+        from crypto_stat_arb.simulation.impact import curve_rejects
+        with self.assertRaisesRegex(ValueError, r"B3.*negative intercept.*not admissible"):
+            ImpactConfig(level=2, form="depth", a_bps=-0.3, b_bps=2.0, delta=0.5)
+        self.assertEqual(ImpactConfig(level=2, a_bps=0.0, b_bps=2.0).a_bps, 0.0)                       # the boundary: 0 is admissible
+        self.assertEqual(ImpactConfig(level=2, a_bps=1e-12, b_bps=2.0).a_bps, 1e-12)
+        for bad in ({"delta": 0.0}, {"delta_volume": 0.0}, {"b_bps": -1.0}, {"a_bps": float("nan")}, {"a_bps": float("inf")}):
+            with self.assertRaises(ValueError, msg=bad):
+                ImpactConfig(level=2, **bad)
+        # the fit's check is the loader's check (one function): a rejected fit is reported by name, never clipped to 0
+        self.assertEqual(curve_rejects(a_bps=0.5, b_bps=2.0, delta=0.5), [])
+        reasons = curve_rejects(a_bps=-0.3, b_bps=2.0, delta=0.5)
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("a_bps", reasons[0])
+        self.assertEqual(len(curve_rejects(a_bps=-0.3, b_bps=-1.0, delta=0.0)), 3)
+
+    # B4: the calibrated size range
+    def test_b4_a_prediction_outside_the_fitted_range_is_counted_and_labelled_scenario(self):
+        cfg = ImpactConfig(level=2, form="depth", a_bps=0.0, b_bps=2.0, delta=0.5, calibrated_q_over_d_range=[0.0001, 0.05], calibrated_q_max_base=300.0)
+        m = CurveImpact(cfg)
+        self.assertEqual(m.range_label, "NO_PREDICTION")
+        m.peak_mid_move_bps(10.0, depth_k=1000.0)                                                      # Q/D 0.01, Q 10: inside
+        self.assertEqual((m.range_counts["in_range"], m.range_label), (1, "IN_CALIBRATED_RANGE"))
+        m.peak_mid_move_bps(200.0, depth_k=1000.0)                                                     # Q/D 0.2: outside, still answered (warn)
+        m.peak_mid_move_bps(400.0, depth_k=100_000.0)                                                  # Q/D 0.004 inside, but Q 400 > 300
+        self.assertEqual(m.range_counts["out_of_range"], 2)
+        self.assertEqual(m.range_label, "SCENARIO")
+        self.assertAlmostEqual(m.peak_mid_move_bps(200.0, depth_k=1000.0), 2.0 * 0.2 ** 0.5)             # the value itself is unchanged; only the label says what it is
+        r = CurveImpact(dataclasses.replace(cfg, out_of_range="refuse"))
+        r.peak_mid_move_bps(10.0, depth_k=1000.0)
+        with self.assertRaisesRegex(ValueError, "outside the calibrated range"):
+            r.peak_mid_move_bps(200.0, depth_k=1000.0)
+
+    def test_b4_volume_form_range_no_range_and_invalid_settings(self):
+        v = CurveImpact(ImpactConfig(level=2, form="volume", y=0.8, sigma_daily_bps=200.0, daily_volume=1e6, delta_volume=0.5, calibrated_q_over_v_range=[1e-6, 1e-3]))
+        v.peak_mid_move_bps(100.0)                                                                     # Q/V 1e-4
+        v.peak_mid_move_bps(5000.0)                                                                    # Q/V 5e-3
+        self.assertEqual((v.range_counts["in_range"], v.range_counts["out_of_range"]), (1, 1))
+        u = CurveImpact(ImpactConfig(level=2, form="depth", b_bps=2.0))                                # no recorded range: every prediction is UNCALIBRATED_RANGE
+        u.peak_mid_move_bps(10.0, depth_k=100.0)
+        self.assertEqual((u.range_counts["uncalibrated"], u.range_label), (1, "UNCALIBRATED_RANGE"))
+        self.assertIsNone(u.peak_mid_move_bps(10.0))                                                   # no depth: no prediction, nothing counted
+        self.assertEqual(u.range_counts["uncalibrated"], 1)
+        for bad in ({"calibrated_q_over_d_range": [0.5, 0.1]}, {"calibrated_q_over_d_range": [-0.1, 0.1]}, {"calibrated_q_over_v_range": [0.1]}, {"calibrated_q_max_base": 0.0},
+                    {"out_of_range": "maybe"}):
+            with self.assertRaises(ValueError, msg=bad):
+                ImpactConfig(level=2, **bad)
+
+    # B5: cross-venue response per direction and horizon
+    TABLE = {"bybit->binance": {"0": 0.25, "1": 0.60, "10": 0.84, "60": 0.95}, "binance->bybit": {"0": 0.16, "1": 0.86, "10": 1.00, "60": 1.02}}
+
+    def test_b5_the_other_venue_moves_by_the_horizon_coefficient_of_each_orders_age(self):
+        """Owner 2 Dec: k(age) linear between 0, 1, 10 and 60 s and held after 60 s; each order's cross term is k(age) x that order's own term. OBSERVATIONAL (co-movement), default 0."""
+        o = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=0.25, tau_s=10.0, cross_by_horizon=self.TABLE), TICKS)
+        o.add_order("bybit", 0.0, "buy", 1.0, peak_bps=8.0)
+        own = lambda u: 8.0 * (0.25 + 0.75 * math.exp(-u / 10.0))
+        for u, k in ((0.5, 0.25 + 0.5 * 0.35), (5.0, 0.60 + 4.0 / 9.0 * 0.24), (10.0, 0.84), (35.0, 0.84 + 0.5 * 0.11), (100.0, 0.95), (5000.0, 0.95)):
+            self.assertAlmostEqual(o.shift_bps("bybit", u), own(u), msg=u)
+            self.assertAlmostEqual(o.shift_bps("binance", u), k * own(u), msg=u)
+        self.assertEqual(o.cross_label, "OBSERVATIONAL")
+        p = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=1.0, cross_by_horizon=self.TABLE), TICKS)   # the other direction reads its own row
+        p.add_order("binance", 0.0, "sell", 1.0, peak_bps=4.0)
+        self.assertAlmostEqual(p.shift_bps("bybit", 5.0), -4.0 * (0.86 + 4.0 / 9.0 * 0.14))
+        self.assertEqual(p.shift_bps("bybit", 0.0), 0.0)                                              # nothing at the order's own time
+        self.assertIsNone(ImpactOverlay(ImpactConfig(level=3), TICKS).cross_label)                    # default: no cross at all
+
+    def test_b5_many_orders_fast_path_equals_the_exact_sum(self):
+        o = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=0.25, tau_s=10.0, cross_by_horizon=self.TABLE), TICKS)
+        for i in range(40):
+            o.add_order("bybit", 7.0 * i, "buy" if i % 3 else "sell", 1.0, peak_bps=1.0 + i % 5)
+        exact = lambda t: sum((1 if od.sign > 0 else -1) * od.peak_bps * (0.25 + 0.75 * math.exp(-(t - od.ts) / 10.0)) * o.cross_k("bybit", "binance", t - od.ts) for od in o.orders if od.ts < t)
+        for t in (280.5, 300.0, 333.3, 1000.0):
+            self.assertAlmostEqual(o.shift_bps("binance", t), exact(t), places=9, msg=t)
+
+    def test_b5_invalid_cross_settings_are_refused(self):
+        for bad in ({"cross_by_horizon": {"bybit->okx": {"0": 0.1}}}, {"cross_by_horizon": {"bybit->binance": {"1": 0.6, "10": 0.8}}}, {"cross_by_horizon": {"bybit->binance": {"0": -0.1}}},
+                    {"cross_by_horizon": {"bybit->binance": {"0": 0.2}}, "cross_bybit_to_binance": 0.2}, {"cross_by_horizon": {"bybit->binance": {"x": 0.2}}}):
+            with self.assertRaises(ValueError, msg=bad):
+                ImpactConfig(level=3, **bad)
+
+
+class PartDLevel3Gate(unittest.TestCase):
+    """Order 30 Nov Part D (owner 1 Dec, "Level 3 should not refuse now"): Level 3 is no longer refused at startup on the session runtime. It stays OFF in every profile (a profile's impact block
+    may not set level 3; it is used only through an explicit --impact, labelled EXPLORATORY). R-6 stays: levels 2 and 3 are refused on the old backtester engine."""
+
+    def test_the_rule(self):
+        from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
+        refuse_unsafe_impact(ImpactConfig(level=3), runtime="session")                                 # --impact level 3: allowed
+        with self.assertRaisesRegex(ValueError, "explicit --impact"):
+            refuse_unsafe_impact(ImpactConfig(level=3), runtime="session", source="profile")
+        for level in (2, 3):
+            with self.assertRaisesRegex(ValueError, "R-6"):
+                refuse_unsafe_impact(ImpactConfig(level=level), runtime="backtester")
+
+    def test_the_session_command_no_longer_refuses_impact_level_3(self):
+        import json
+        import tempfile
+        from new_backtest.batch_backtest import session_main
+        with tempfile.TemporaryDirectory() as tmp:
+            imp = Path(tmp) / "level3.json"
+            imp.write_text(json.dumps({"level": 3, "form": "volume", "y": 0.1, "sigma_daily_bps": 500.0, "daily_volume": 1e7, "delta_volume": 0.5, "tau_s": 10.0}))
+            # it now runs (an absent recording path gives an empty run today: a separate, older issue) and writes the overlay summary labelled EXPLORATORY, with B4's and B5's labels
+            self.assertEqual(session_main(["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)]), 0)
+            summary = json.loads((Path(tmp) / "out" / "session_impact.json").read_text())
+            self.assertTrue(summary["label"].startswith("EXPLORATORY"))
+            self.assertEqual((summary["range_label"], summary["cross_label"]), ("NO_PREDICTION", None))

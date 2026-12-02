@@ -546,7 +546,7 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         cfg.release_identity["do_not_quote"] = dq_info
     if doc.get("impact"):                         # owner 29 Nov (impact audit): a profile's impact block is checked at load, as --impact is (no profile sets one today)
         from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
-        refuse_unsafe_impact(cfg.impact, runtime=str(getattr(cfg, "runtime", "backtester")))
+        refuse_unsafe_impact(cfg.impact, runtime=str(getattr(cfg, "runtime", "backtester")), source="profile")     # Part D (owner 1 Dec): a profile may not set level 3
     return cfg
 
 

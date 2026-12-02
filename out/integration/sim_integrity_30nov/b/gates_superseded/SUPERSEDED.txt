@@ -1,0 +1,1 @@
+Stopped by PID on 2 Dec before finishing: superseded by the owner's 2 Dec answer (one_market_state ON by default under Level 3), which changed simulation/impact.py after this tree was frozen. Not a result. The gates for the group are in b/gates.

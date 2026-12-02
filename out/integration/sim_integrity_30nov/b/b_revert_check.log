@@ -1,0 +1,164 @@
+FFFFFFFFFF                                                               [100%]
+=================================== FAILURES ===================================
+_ BCorrectness.test_b2_level3_never_charges_again_what_the_level1_walk_charged _
+
+self = <test_impact_model.BCorrectness testMethod=test_b2_level3_never_charges_again_what_the_level1_walk_charged>
+
+    def test_b2_level3_never_charges_again_what_the_level1_walk_charged(self):
+        """Audit T-2, owner 2 Dec: the fitted peak is a MID move that already contains the run eating levels. Our walk's depletion stays withheld, so Level 3 records the peak LESS the mid move our
+        own depletion caused. Buy 70: 200.00 and 200.10 emptied, ask 200.00 -> 200.20, bid 199.90: mid 199.95 -> 200.05, d = 0.10 / 199.95 = 5.0013 bps."""
+        d = 0.10 / 199.95 * 1e4
+        tq, a, book = self.t2_adapter(8.0)
+        self.assertEqual(self.t2_buy(tq, a, book, "70").cumulative_filled_quantity, Decimal("70"))
+>       self.assertAlmostEqual(a.impact.orders[-1].peak_bps, 8.0 - d, places=9)
+E       AssertionError: 8.0 != 2.9987496874218547 within 9 places (5.001250312578145 difference)
+
+tests/test_impact_model.py:1575: AssertionError
+___________ BCorrectness.test_b2_the_orders_walk_cost_in_total_usdt ____________
+
+self = <test_impact_model.BCorrectness testMethod=test_b2_the_orders_walk_cost_in_total_usdt>
+
+    def test_b2_the_orders_walk_cost_in_total_usdt(self):
+        """asks 200.00 x 40, 200.10 x 30, 200.20 x 30; buy 100 SOL: executed notional 20,009 against 20,000 at the touch: 9 USDT extra in total, 0.09 USDT per SOL, 4.5 bps average."""
+>       from crypto_stat_arb.simulation.impact import WalkCost
+E       ImportError: cannot import name 'WalkCost' from 'crypto_stat_arb.simulation.impact' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/impact.py)
+
+tests/test_impact_model.py:1539: ImportError
+_ BCorrectness.test_b3_a_negative_intercept_is_refused_with_its_reason_and_never_clipped _
+
+self = <test_impact_model.BCorrectness testMethod=test_b3_a_negative_intercept_is_refused_with_its_reason_and_never_clipped>
+
+    def test_b3_a_negative_intercept_is_refused_with_its_reason_and_never_clipped(self):
+>       from crypto_stat_arb.simulation.impact import curve_rejects
+E       ImportError: cannot import name 'curve_rejects' from 'crypto_stat_arb.simulation.impact' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/impact.py)
+
+tests/test_impact_model.py:1591: ImportError
+_ BCorrectness.test_b4_a_prediction_outside_the_fitted_range_is_counted_and_labelled_scenario _
+
+self = <test_impact_model.BCorrectness testMethod=test_b4_a_prediction_outside_the_fitted_range_is_counted_and_labelled_scenario>
+
+    def test_b4_a_prediction_outside_the_fitted_range_is_counted_and_labelled_scenario(self):
+>       cfg = ImpactConfig(level=2, form="depth", a_bps=0.0, b_bps=2.0, delta=0.5, calibrated_q_over_d_range=[0.0001, 0.05], calibrated_q_max_base=300.0)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'calibrated_q_over_d_range'
+
+tests/test_impact_model.py:1608: TypeError
+_____ BCorrectness.test_b4_volume_form_range_no_range_and_invalid_settings _____
+
+self = <test_impact_model.BCorrectness testMethod=test_b4_volume_form_range_no_range_and_invalid_settings>
+
+    def test_b4_volume_form_range_no_range_and_invalid_settings(self):
+>       v = CurveImpact(ImpactConfig(level=2, form="volume", y=0.8, sigma_daily_bps=200.0, daily_volume=1e6, delta_volume=0.5, calibrated_q_over_v_range=[1e-6, 1e-3]))
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'calibrated_q_over_v_range'
+
+tests/test_impact_model.py:1624: TypeError
+___________ BCorrectness.test_b5_invalid_cross_settings_are_refused ____________
+
+self = <test_impact_model.BCorrectness testMethod=test_b5_invalid_cross_settings_are_refused>
+
+    def test_b5_invalid_cross_settings_are_refused(self):
+        for bad in ({"cross_by_horizon": {"bybit->okx": {"0": 0.1}}}, {"cross_by_horizon": {"bybit->binance": {"1": 0.6, "10": 0.8}}}, {"cross_by_horizon": {"bybit->binance": {"0": -0.1}}},
+                    {"cross_by_horizon": {"bybit->binance": {"0": 0.2}}, "cross_bybit_to_binance": 0.2}, {"cross_by_horizon": {"bybit->binance": {"x": 0.2}}}):
+            with self.assertRaises(ValueError, msg=bad):
+>               ImpactConfig(level=3, **bad)
+E               TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'cross_by_horizon'
+
+tests/test_impact_model.py:1668: TypeError
+_______ BCorrectness.test_b5_many_orders_fast_path_equals_the_exact_sum ________
+
+self = <test_impact_model.BCorrectness testMethod=test_b5_many_orders_fast_path_equals_the_exact_sum>
+
+    def test_b5_many_orders_fast_path_equals_the_exact_sum(self):
+>       o = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=0.25, tau_s=10.0, cross_by_horizon=self.TABLE), TICKS)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'cross_by_horizon'
+
+tests/test_impact_model.py:1657: TypeError
+_ BCorrectness.test_b5_the_other_venue_moves_by_the_horizon_coefficient_of_each_orders_age _
+
+self = <test_impact_model.BCorrectness testMethod=test_b5_the_other_venue_moves_by_the_horizon_coefficient_of_each_orders_age>
+
+    def test_b5_the_other_venue_moves_by_the_horizon_coefficient_of_each_orders_age(self):
+        """Owner 2 Dec: k(age) linear between 0, 1, 10 and 60 s and held after 60 s; each order's cross term is k(age) x that order's own term. OBSERVATIONAL (co-movement), default 0."""
+>       o = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=0.25, tau_s=10.0, cross_by_horizon=self.TABLE), TICKS)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ImpactConfig.__init__() got an unexpected keyword argument 'cross_by_horizon'
+
+tests/test_impact_model.py:1643: TypeError
+________________________ PartDLevel3Gate.test_the_rule _________________________
+
+self = <test_impact_model.PartDLevel3Gate testMethod=test_the_rule>
+
+    def test_the_rule(self):
+        from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
+>       refuse_unsafe_impact(ImpactConfig(level=3), runtime="session")                                 # --impact level 3: allowed
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:1677: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cfg = ImpactConfig(level=3, form='depth', a_bps=0.0, b_bps=0.0, delta=0.5, depth_k_bps=5.0, y=0.0, sigma_daily_bps=0.0, dail... cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, own_refill_tau_s=3.5, one_market_state=False, label='ASSUMED')
+runtime = 'session'
+
+    def refuse_unsafe_impact(cfg: "ImpactConfig | None", *, runtime: str) -> None:
+        """The startup check of every run that carries an impact block: level 3 is refused everywhere (R-1, R-2); levels 2 and 3 are refused on the backtester runtime (R-6). None, level 0 and level 1
+        pass, so every run without an impact block is unchanged."""
+        if cfg is None or cfg.level < 2:
+            return
+        if runtime == "backtester":
+            raise ValueError(BACKTESTER_LEVEL_REFUSED.format(level=cfg.level))
+        if cfg.level >= 3:
+>           raise ValueError(LEVEL3_REFUSED)
+E           ValueError: impact level 3 is refused at startup (owner 29 Nov, impact audit): R-1, the same displayed liquidity can be sold more than once (each taker walk runs on a fresh shifted copy of the book, every copy reports the (1, 0) snapshot marker, so the withheld takes are never reset and point at the wrong levels once the tick shift changes; reproduced: one 50-lot level sold three times); R-2, the strategy, OMS, PostOnly check, markouts and valuation read the UNSHIFTED core books while queues and fills run on the shifted venue feed. Level-3 results are not reliable until R-1 to R-4 are fixed
+
+src/crypto_stat_arb/simulation/impact.py:187: ValueError
+__ PartDLevel3Gate.test_the_session_command_no_longer_refuses_impact_level_3 ___
+
+self = <test_impact_model.PartDLevel3Gate testMethod=test_the_session_command_no_longer_refuses_impact_level_3>
+
+    def test_the_session_command_no_longer_refuses_impact_level_3(self):
+        import json
+        import tempfile
+        from new_backtest.batch_backtest import session_main
+        with tempfile.TemporaryDirectory() as tmp:
+            imp = Path(tmp) / "level3.json"
+            imp.write_text(json.dumps({"level": 3, "form": "volume", "y": 0.1, "sigma_daily_bps": 500.0, "daily_volume": 1e7, "delta_volume": 0.5, "tau_s": 10.0}))
+            # it now runs (an absent recording path gives an empty run today: a separate, older issue) and writes the overlay summary labelled EXPLORATORY, with B4's and B5's labels
+>           self.assertEqual(session_main(["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)]), 0)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:1692: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/new_backtest/batch_backtest.py:687: in session_main
+    refuse_unsafe_impact(cfg.impact, runtime="session")         # owner 29 Nov (impact audit R-1, R-2): --impact level 3 is refused before anything runs
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cfg = ImpactConfig(level=3, form='volume', a_bps=0.0, b_bps=0.0, delta=0.5, depth_k_bps=5.0, y=0.1, sigma_daily_bps=500.0, d... cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, own_refill_tau_s=3.5, one_market_state=False, label='ASSUMED')
+runtime = 'session'
+
+    def refuse_unsafe_impact(cfg: "ImpactConfig | None", *, runtime: str) -> None:
+        """The startup check of every run that carries an impact block: level 3 is refused everywhere (R-1, R-2); levels 2 and 3 are refused on the backtester runtime (R-6). None, level 0 and level 1
+        pass, so every run without an impact block is unchanged."""
+        if cfg is None or cfg.level < 2:
+            return
+        if runtime == "backtester":
+            raise ValueError(BACKTESTER_LEVEL_REFUSED.format(level=cfg.level))
+        if cfg.level >= 3:
+>           raise ValueError(LEVEL3_REFUSED)
+E           ValueError: impact level 3 is refused at startup (owner 29 Nov, impact audit): R-1, the same displayed liquidity can be sold more than once (each taker walk runs on a fresh shifted copy of the book, every copy reports the (1, 0) snapshot marker, so the withheld takes are never reset and point at the wrong levels once the tick shift changes; reproduced: one 50-lot level sold three times); R-2, the strategy, OMS, PostOnly check, markouts and valuation read the UNSHIFTED core books while queues and fills run on the shifted venue feed. Level-3 results are not reliable until R-1 to R-4 are fixed
+
+src/crypto_stat_arb/simulation/impact.py:187: ValueError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::BCorrectness::test_b2_level3_never_charges_again_what_the_level1_walk_charged
+FAILED tests/test_impact_model.py::BCorrectness::test_b2_the_orders_walk_cost_in_total_usdt
+FAILED tests/test_impact_model.py::BCorrectness::test_b3_a_negative_intercept_is_refused_with_its_reason_and_never_clipped
+FAILED tests/test_impact_model.py::BCorrectness::test_b4_a_prediction_outside_the_fitted_range_is_counted_and_labelled_scenario
+FAILED tests/test_impact_model.py::BCorrectness::test_b4_volume_form_range_no_range_and_invalid_settings
+FAILED tests/test_impact_model.py::BCorrectness::test_b5_invalid_cross_settings_are_refused
+FAILED tests/test_impact_model.py::BCorrectness::test_b5_many_orders_fast_path_equals_the_exact_sum
+FAILED tests/test_impact_model.py::BCorrectness::test_b5_the_other_venue_moves_by_the_horizon_coefficient_of_each_orders_age
+FAILED tests/test_impact_model.py::PartDLevel3Gate::test_the_rule - ValueErro...
+FAILED tests/test_impact_model.py::PartDLevel3Gate::test_the_session_command_no_longer_refuses_impact_level_3
+10 failed, 104 deselected in 1.16s

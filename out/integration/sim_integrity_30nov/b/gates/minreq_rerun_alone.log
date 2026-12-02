@@ -1,0 +1,15 @@
+..................F...........                                           [100%]
+=================================== FAILURES ===================================
+________ test_build_identity_reports_the_installed_distribution_version ________
+
+    def test_build_identity_reports_the_installed_distribution_version() -> None:
+        """A report that cannot name its own build is not reproducible evidence."""
+    
+        identity = build_identity()
+>       assert identity["package_version"] != "0.0.0+local"
+E       AssertionError: assert '0.0.0+local' != '0.0.0+local'
+
+tests/platform_kit/test_minreq_execution.py:374: AssertionError
+=========================== short test summary info ============================
+FAILED tests/platform_kit/test_minreq_execution.py::test_build_identity_reports_the_installed_distribution_version
+1 failed, 29 passed in 80.95s (0:01:20)

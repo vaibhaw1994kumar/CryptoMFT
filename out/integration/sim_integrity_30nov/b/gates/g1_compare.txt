@@ -1,0 +1,10 @@
+{
+ "baseline": 93,
+ "now": 95,
+ "new_failures": [
+  "FAILED tests/platform_kit/test_minreq_execution.py::test_performance_limits_are_enforced_on_the_target_platform_only[Linux-False]",
+  "FAILED tests/platform_kit/test_minreq_execution.py::test_performance_limits_are_enforced_on_the_target_platform_only[Windows-True]"
+ ],
+ "no_longer_failing": [],
+ "UNCHANGED": false
+}

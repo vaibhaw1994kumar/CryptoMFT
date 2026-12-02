@@ -1,0 +1,15 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ OneMarketState.test_the_switch_defaults_on_under_level_3_and_an_explicit_false_is_kept _
+
+self = <test_impact_model.OneMarketState testMethod=test_the_switch_defaults_on_under_level_3_and_an_explicit_false_is_kept>
+
+    def test_the_switch_defaults_on_under_level_3_and_an_explicit_false_is_kept(self):
+        """Owner 2 Dec (R-2): an absent key means ON under level 3 and off at every other level; an explicit true or false is kept."""
+>       self.assertTrue(ImpactConfig(level=3).one_market_state)
+E       AssertionError: False is not true
+
+tests/test_impact_model.py:1034: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::OneMarketState::test_the_switch_defaults_on_under_level_3_and_an_explicit_false_is_kept
+1 failed, 113 deselected in 1.04s
