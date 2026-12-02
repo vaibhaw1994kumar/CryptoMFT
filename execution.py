@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal
 from enum import StrEnum
+import time
 import json
 from pathlib import Path
 from typing import Any, Callable, Protocol
@@ -549,6 +550,10 @@ class DeterministicVenueAdapter:
         self._consumed_today: dict[tuple[str, Side, Decimal], list[Decimal]] = {}
         self._book_marker_today: dict[str, tuple[int, int]] = {}
         self._take_version = 0                  # OWN-1: changes whenever the withheld takes may have changed (a take, a refresh, a release); a reader may cache withheld() on it
+        # The A2 refresh gap (owner 2 Dec, "fix A2 gap"; a run switch, "on_read" = today, bit-identical): the withheld takes are re-checked only when a walk or an availability read happens, so what a
+        # take becomes depends on WHEN the next walk happens. "on_book_event": the shared feeder calls refresh_on_book on every book event, on the book the adapter walks. refresh_stats: the cost.
+        self.own_take_refresh = "on_read"
+        self.refresh_stats = {"calls": 0, "seconds": 0.0}
     @staticmethod
     def _callback(
         request: CanonicalOrderRequest,
@@ -670,6 +675,16 @@ class DeterministicVenueAdapter:
         else:
             self._refresh_reflected(book, consumed, markers, observe_only=True)
         return {k[2]: v[0] for k, v in consumed.items() if k[1] == side and v[0] > 0}
+
+    def refresh_on_book(self, book: OrderBook) -> None:
+        """The A2 refresh gap (own_take_refresh "on_book_event"): re-check the withheld takes on `book` now, after a book event, by the same rule a walk applies (own_take_release). No effect under
+        "on_read" (today), with consume_liquidity off, or with no take on this instrument. Counted and timed in refresh_stats."""
+        if self.own_take_refresh != "on_book_event" or not self.consume_liquidity or not any(k[0] == book.instrument_id for k in self._consumed):
+            return
+        t0 = time.perf_counter()
+        self._refresh(book)
+        self.refresh_stats["calls"] += 1
+        self.refresh_stats["seconds"] += time.perf_counter() - t0
 
     def _refresh(self, book: OrderBook) -> None:
         """Release withheld liquidity only as the venue's book reflects it (today's rule), or only when the original orders are provably gone (own_take_rule "provably_gone", A2 option 2)."""

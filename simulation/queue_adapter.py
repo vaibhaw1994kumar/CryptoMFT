@@ -718,6 +718,9 @@ class SimulatedVenueFeeder:
             if apply_core:
                 session.books[(event.venue, event.instrument_id)].apply(event)
             dp = self.price_shift_of(fv, now_s, ets) if self.price_shift_of is not None else 0.0      # Level 3 (only through an explicit --impact since Part D, 1 Dec): 0.0 = every price below is exactly the event's
+        if adapter is not None and getattr(adapter, "own_take_refresh", "on_read") == "on_book_event":     # the A2 refresh gap (owner 2 Dec, OFF): re-check our withheld takes on this event, on the book the adapter walks
+            key = (event.venue, event.instrument_id)
+            adapter.refresh_on_book((self.raw_books or {}).get(key) or session.books[key])
         shift = (lambda price: float(price)) if not dp else (lambda price: round(float(price) + dp, 8))
         px = lambda l: shift(l.price)                                                             # noqa: E731
         produced: list = []
