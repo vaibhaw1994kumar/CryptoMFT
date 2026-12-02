@@ -435,6 +435,78 @@ class OkxSettingsTests(unittest.TestCase):
             LiveFeedSettings(venues=("BINANCE", "BYBIT"), okx_clock_probe_seconds=60.0).validate()   # needs OKX in venues
 
 
+    def test_okx_derivatives_switch(self):
+        """2 Dec work order: OKX mark / index / funding. OFF by default; derivatives with OKX listed stay refused unless the switch is on; the switch needs the derivative streams, OKX in
+        venues, a linear market and the mainnet public host (the demo host is not known to carry these channels)."""
+        good = dict(venues=("BINANCE", "BYBIT", "OKX"), binance_market="linear", bybit_market="linear", okx_market="linear", okx_contract_value="0.01", derivative_streams_enabled=True)
+        self.assertFalse(LiveFeedSettings().okx_derivatives)
+        with self.assertRaisesRegex(ValueError, "okx_derivatives"):
+            LiveFeedSettings(**good).validate()
+        LiveFeedSettings(**good, okx_derivatives=True).validate()
+        LiveFeedSettings(**good, okx_derivatives=True, okx_derivative_channels=("mark-price", "funding-rate")).validate()
+        for change in ({"derivative_streams_enabled": False}, {"okx_market": "spot", "okx_contract_value": "1"}, {"okx_demo": True},
+                       {"okx_derivative_channels": ()}, {"okx_derivative_channels": ("index-tickers",)}, {"okx_derivative_channels": ("mark-price", "tickers")}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                LiveFeedSettings(**{**good, "okx_derivatives": True, **change}).validate()
+        with self.assertRaises(ValueError):
+            LiveFeedSettings(venues=("BINANCE", "BYBIT"), derivative_streams_enabled=True, okx_derivatives=True).validate()      # needs OKX in venues
+
+
+class OkxDerivativeLiveTests(unittest.IsolatedAsyncioTestCase):
+    """2 Dec: the OKX derivatives connection through the live service on fake websockets (no network). One connection, the three public channels; a rejection reconnects and is counted."""
+
+    def config(self, directory):
+        config = json.loads((ROOT / "config" / "perp_research.json").read_text())
+        config["instruments"].append(dict(next(x for x in config["instruments"] if x["venue"] == "BYBIT"), venue="OKX", symbol="BTC-USDT-SWAP"))
+        path = Path(directory) / "perp_okx.json"
+        path.write_text(json.dumps(config))
+        return path
+
+    def settings(self, **extra):
+        return LiveFeedSettings(venues=("OKX",), okx_market="linear", okx_contract_value="0.01", derivative_streams_enabled=True, okx_derivatives=True,
+                                reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False, udp_enabled=False, **extra)
+
+    async def test_one_connection_subscribes_the_three_channels_and_records_tickers(self):
+        from crypto_stat_arb.live_feed import OKX_DEFAULT_PUBLIC_WS
+        swap = "BTC-USDT-SWAP"
+        derivs = FakeWebSocket([
+            json.dumps({"event": "subscribe", "arg": {"channel": "mark-price", "instId": swap}, "connId": "c"}),
+            "pong",
+            json.dumps({"arg": {"channel": "mark-price", "instId": swap}, "data": [{"instId": swap, "markPx": "60000", "ts": "1000"}]}),
+            json.dumps({"arg": {"channel": "funding-rate", "instId": swap}, "data": [{"instId": swap, "fundingRate": "0.0001", "fundingTime": "28800000", "nextFundingTime": "57600000", "ts": "2000"}]}),
+        ])
+        connector = FakeConnector({"OKX": [derivs]})
+        with tempfile.TemporaryDirectory() as directory:
+            seen = []
+            service = LiveOrderBookService(self.config(directory), Path(directory), "okx-derivs", self.settings(), websocket_connector=connector, clock_ns=StepClock(),
+                                           derivative_listener=lambda t: (seen.append(t), len(seen) >= 2 and service.request_stop()))
+            service._venue_forever = lambda venue: asyncio.sleep(3600)                  # this test drives the derivatives connection only; the listener stops the run
+            await asyncio.wait_for(service.run(), timeout=30)
+            stats = service.stats["OKX"]
+            sent = [json.loads(x) for x in derivs.sent if x != "ping"]
+            rows = [json.loads(x) for x in (Path(directory) / "okx-derivs" / "part-000001" / "derivatives.jsonl").read_text().splitlines()]
+        self.assertEqual(sent[0], {"op": "subscribe", "args": [{"channel": "mark-price", "instId": swap}, {"channel": "funding-rate", "instId": swap},
+                                                                {"channel": "index-tickers", "instId": "BTC-USDT"}]})
+        self.assertIn(OKX_DEFAULT_PUBLIC_WS, {u for _, u in connector.urls})
+        self.assertEqual((stats.derivative_ticks, stats.derivative_errors, stats.subscription_acks), (2, 0, 1))
+        self.assertEqual([r["funding_rate"] for r in rows], [None, "0.0001"])
+
+    async def test_a_rejected_channel_reconnects_and_is_counted(self):
+        error = FakeWebSocket([json.dumps({"event": "error", "code": "60018", "msg": "channel doesn't exist", "connId": "c"})])
+        later = FakeWebSocket([json.dumps({"arg": {"channel": "mark-price", "instId": "BTC-USDT-SWAP"}, "data": [{"instId": "BTC-USDT-SWAP", "markPx": "60000", "ts": "1000"}]})])
+        connector = FakeConnector({"OKX": [error, later]})
+        with tempfile.TemporaryDirectory() as directory:
+            service = LiveOrderBookService(self.config(directory), Path(directory), "okx-derivs-reject", self.settings(), websocket_connector=connector, clock_ns=StepClock(),
+                                           derivative_listener=lambda t: service.request_stop())
+            service._venue_forever = lambda venue: asyncio.sleep(3600)
+            await asyncio.wait_for(service.run(), timeout=30)
+            stats = service.stats["OKX"]
+        self.assertEqual(stats.subscription_rejections, 1)
+        self.assertIn("60018", stats.last_error)
+        self.assertEqual(stats.derivative_connections, 2)
+        self.assertEqual(stats.derivative_ticks, 1)
+
+
 class OkxClockProbeServiceTests(unittest.IsolatedAsyncioTestCase):
     """25 Nov: the OKX server-time probe inside the live service, on a fake HTTPS connection (no network). REPORT-ONLY."""
 

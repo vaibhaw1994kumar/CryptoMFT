@@ -1,0 +1,207 @@
+..........................FFFFFFFFFFF.................F.FF.. [ 98%]
+.                                                                        [100%]
+=================================== FAILURES ===================================
+_ OkxDerivativeNormalizationTests.test_a_frame_with_several_rows_gives_distinct_event_ids _
+
+self = <test_perpetual_path.OkxDerivativeNormalizationTests testMethod=test_a_frame_with_several_rows_gives_distinct_event_ids>
+
+    def setUp(self):
+>       from crypto_stat_arb.derivatives import OkxDerivativeMerger
+E       ImportError: cannot import name 'OkxDerivativeMerger' from 'crypto_stat_arb.derivatives' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/derivatives.py)
+
+tests/test_perpetual_path.py:492: ImportError
+_ OkxDerivativeNormalizationTests.test_a_wrong_instrument_or_channel_is_refused_and_reset_forgets_the_state _
+
+self = <test_perpetual_path.OkxDerivativeNormalizationTests testMethod=test_a_wrong_instrument_or_channel_is_refused_and_reset_forgets_the_state>
+
+    def setUp(self):
+>       from crypto_stat_arb.derivatives import OkxDerivativeMerger
+E       ImportError: cannot import name 'OkxDerivativeMerger' from 'crypto_stat_arb.derivatives' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/derivatives.py)
+
+tests/test_perpetual_path.py:492: ImportError
+_ OkxDerivativeNormalizationTests.test_an_index_frame_before_any_mark_or_funding_is_not_emitted _
+
+self = <test_perpetual_path.OkxDerivativeNormalizationTests testMethod=test_an_index_frame_before_any_mark_or_funding_is_not_emitted>
+
+    def setUp(self):
+>       from crypto_stat_arb.derivatives import OkxDerivativeMerger
+E       ImportError: cannot import name 'OkxDerivativeMerger' from 'crypto_stat_arb.derivatives' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/derivatives.py)
+
+tests/test_perpetual_path.py:492: ImportError
+_ OkxDerivativeNormalizationTests.test_the_index_instrument_is_the_swap_without_its_suffix _
+
+self = <test_perpetual_path.OkxDerivativeNormalizationTests testMethod=test_the_index_instrument_is_the_swap_without_its_suffix>
+
+    def setUp(self):
+>       from crypto_stat_arb.derivatives import OkxDerivativeMerger
+E       ImportError: cannot import name 'OkxDerivativeMerger' from 'crypto_stat_arb.derivatives' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/derivatives.py)
+
+tests/test_perpetual_path.py:492: ImportError
+_ OkxDerivativeNormalizationTests.test_the_three_channels_merge_into_one_ticker_with_the_swap_symbol _
+
+self = <test_perpetual_path.OkxDerivativeNormalizationTests testMethod=test_the_three_channels_merge_into_one_ticker_with_the_swap_symbol>
+
+    def setUp(self):
+>       from crypto_stat_arb.derivatives import OkxDerivativeMerger
+E       ImportError: cannot import name 'OkxDerivativeMerger' from 'crypto_stat_arb.derivatives' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/derivatives.py)
+
+tests/test_perpetual_path.py:492: ImportError
+_ OkxDerivativeServiceTests.test_pongs_acks_pending_and_tickers_are_each_accounted _
+
+self = <test_perpetual_path.OkxDerivativeServiceTests testMethod=test_pongs_acks_pending_and_tickers_are_each_accounted>
+
+    def test_pongs_acks_pending_and_tickers_are_each_accounted(self):
+        seen = []
+        url = "wss://ws.okx.com/ws/v5/public"
+        with tempfile.TemporaryDirectory() as directory:
+>           service = self.service(directory, seen)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_perpetual_path.py:553: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_perpetual_path.OkxDerivativeServiceTests testMethod=test_pongs_acks_pending_and_tickers_are_each_accounted>
+directory = '/var/folders/x0/0vzkg7r50834skgzjf188hfw0000gn/T/tmp6lp_9bk2'
+seen = []
+
+    def service(self, directory, seen):
+        config = json.loads(PERP_CONFIG.read_text())
+        config["instruments"].append(dict(next(x for x in config["instruments"] if x["venue"] == "BYBIT"), venue="OKX", symbol=SWAP))
+        path = Path(directory) / "perp_okx.json"
+        path.write_text(json.dumps(config))
+        return LiveOrderBookService(path, Path(directory), "okx-derivs",
+>                                   LiveFeedSettings(venues=("BINANCE", "BYBIT", "OKX"), binance_market="linear", bybit_market="linear", okx_market="linear",
+                                                     okx_contract_value="0.01", derivative_streams_enabled=True, okx_derivatives=True, durable=False, udp_enabled=False),
+                                    derivative_listener=seen.append)
+E       TypeError: LiveFeedSettings.__init__() got an unexpected keyword argument 'okx_derivatives'
+
+tests/test_perpetual_path.py:545: TypeError
+___ OkxFundingHistoryTests.test_a_cursor_that_does_not_move_stops_the_pager ____
+
+self = <test_perpetual_path.OkxFundingHistoryTests testMethod=test_a_cursor_that_does_not_move_stops_the_pager>
+
+    def test_a_cursor_that_does_not_move_stops_the_pager(self):
+>       from crypto_stat_arb.funding_history import fetch_okx
+E       ImportError: cannot import name 'fetch_okx' from 'crypto_stat_arb.funding_history' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/funding_history.py)
+
+tests/test_perpetual_path.py:627: ImportError
+______ OkxFundingHistoryTests.test_an_error_code_is_not_an_empty_history _______
+
+self = <test_perpetual_path.OkxFundingHistoryTests testMethod=test_an_error_code_is_not_an_empty_history>
+
+    def test_an_error_code_is_not_an_empty_history(self):
+>       from crypto_stat_arb.funding_history import fetch_okx
+E       ImportError: cannot import name 'fetch_okx' from 'crypto_stat_arb.funding_history' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/funding_history.py)
+
+tests/test_perpetual_path.py:636: ImportError
+_ OkxFundingHistoryTests.test_either_row_order_pages_the_same_and_a_missing_realized_rate_is_skipped _
+
+self = <test_perpetual_path.OkxFundingHistoryTests testMethod=test_either_row_order_pages_the_same_and_a_missing_realized_rate_is_skipped>
+
+    def test_either_row_order_pages_the_same_and_a_missing_realized_rate_is_skipped(self):
+>       from crypto_stat_arb.funding_history import fetch_okx
+E       ImportError: cannot import name 'fetch_okx' from 'crypto_stat_arb.funding_history' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/funding_history.py)
+
+tests/test_perpetual_path.py:617: ImportError
+_ OkxFundingHistoryTests.test_pages_backwards_from_the_end_keeps_the_range_and_books_the_realized_rate _
+
+self = <test_perpetual_path.OkxFundingHistoryTests testMethod=test_pages_backwards_from_the_end_keeps_the_range_and_books_the_realized_rate>
+
+    def test_pages_backwards_from_the_end_keeps_the_range_and_books_the_realized_rate(self):
+>       from crypto_stat_arb.funding_history import fetch_okx
+E       ImportError: cannot import name 'fetch_okx' from 'crypto_stat_arb.funding_history' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/funding_history.py)
+
+tests/test_perpetual_path.py:602: ImportError
+_ OkxFundingHistoryTests.test_the_records_load_into_the_funding_book_and_snap_to_the_schedule _
+
+self = <test_perpetual_path.OkxFundingHistoryTests testMethod=test_the_records_load_into_the_funding_book_and_snap_to_the_schedule>
+
+    def test_the_records_load_into_the_funding_book_and_snap_to_the_schedule(self):
+        from crypto_stat_arb.funding import FundingRateBook
+>       from crypto_stat_arb.funding_history import fetch_okx, write_jsonl
+E       ImportError: cannot import name 'fetch_okx' from 'crypto_stat_arb.funding_history' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/funding_history.py)
+
+tests/test_perpetual_path.py:643: ImportError
+_________________ OkxSettingsTests.test_okx_derivatives_switch _________________
+
+self = <test_live_feed.OkxSettingsTests testMethod=test_okx_derivatives_switch>
+
+    def test_okx_derivatives_switch(self):
+        """2 Dec work order: OKX mark / index / funding. OFF by default; derivatives with OKX listed stay refused unless the switch is on; the switch needs the derivative streams, OKX in
+        venues, a linear market and the mainnet public host (the demo host is not known to carry these channels)."""
+        good = dict(venues=("BINANCE", "BYBIT", "OKX"), binance_market="linear", bybit_market="linear", okx_market="linear", okx_contract_value="0.01", derivative_streams_enabled=True)
+>       self.assertFalse(LiveFeedSettings().okx_derivatives)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'LiveFeedSettings' object has no attribute 'okx_derivatives'
+
+tests/test_live_feed.py:442: AttributeError
+___ OkxDerivativeLiveTests.test_a_rejected_channel_reconnects_and_is_counted ___
+
+self = <test_live_feed.OkxDerivativeLiveTests testMethod=test_a_rejected_channel_reconnects_and_is_counted>
+
+    async def test_a_rejected_channel_reconnects_and_is_counted(self):
+        error = FakeWebSocket([json.dumps({"event": "error", "code": "60018", "msg": "channel doesn't exist", "connId": "c"})])
+        later = FakeWebSocket([json.dumps({"arg": {"channel": "mark-price", "instId": "BTC-USDT-SWAP"}, "data": [{"instId": "BTC-USDT-SWAP", "markPx": "60000", "ts": "1000"}]})])
+        connector = FakeConnector({"OKX": [error, later]})
+        with tempfile.TemporaryDirectory() as directory:
+>           service = LiveOrderBookService(self.config(directory), Path(directory), "okx-derivs-reject", self.settings(max_runtime_seconds=0.5), websocket_connector=connector, clock_ns=StepClock())
+                                                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_live_feed.py:497: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_live_feed.OkxDerivativeLiveTests testMethod=test_a_rejected_channel_reconnects_and_is_counted>
+extra = {'max_runtime_seconds': 0.5}
+
+    def settings(self, **extra):
+>       return LiveFeedSettings(venues=("OKX",), okx_market="linear", okx_contract_value="0.01", derivative_streams_enabled=True, okx_derivatives=True,
+                                reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False, udp_enabled=False, **extra)
+E       TypeError: LiveFeedSettings.__init__() got an unexpected keyword argument 'okx_derivatives'
+
+tests/test_live_feed.py:466: TypeError
+_ OkxDerivativeLiveTests.test_one_connection_subscribes_the_three_channels_and_records_tickers _
+
+self = <test_live_feed.OkxDerivativeLiveTests testMethod=test_one_connection_subscribes_the_three_channels_and_records_tickers>
+
+    async def test_one_connection_subscribes_the_three_channels_and_records_tickers(self):
+        from crypto_stat_arb.live_feed import OKX_DEFAULT_PUBLIC_WS
+        swap = "BTC-USDT-SWAP"
+        derivs = FakeWebSocket([
+            json.dumps({"event": "subscribe", "arg": {"channel": "mark-price", "instId": swap}, "connId": "c"}),
+            "pong",
+            json.dumps({"arg": {"channel": "mark-price", "instId": swap}, "data": [{"instId": swap, "markPx": "60000", "ts": "1000"}]}),
+            json.dumps({"arg": {"channel": "funding-rate", "instId": swap}, "data": [{"instId": swap, "fundingRate": "0.0001", "fundingTime": "28800000", "nextFundingTime": "57600000", "ts": "2000"}]}),
+        ])
+        connector = FakeConnector({"OKX": [FakeWebSocket([]), derivs]})
+        with tempfile.TemporaryDirectory() as directory:
+>           service = LiveOrderBookService(self.config(directory), Path(directory), "okx-derivs", self.settings(max_runtime_seconds=0.5), websocket_connector=connector, clock_ns=StepClock())
+                                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_live_feed.py:480: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_live_feed.OkxDerivativeLiveTests testMethod=test_one_connection_subscribes_the_three_channels_and_records_tickers>
+extra = {'max_runtime_seconds': 0.5}
+
+    def settings(self, **extra):
+>       return LiveFeedSettings(venues=("OKX",), okx_market="linear", okx_contract_value="0.01", derivative_streams_enabled=True, okx_derivatives=True,
+                                reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False, udp_enabled=False, **extra)
+E       TypeError: LiveFeedSettings.__init__() got an unexpected keyword argument 'okx_derivatives'
+
+tests/test_live_feed.py:466: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_perpetual_path.py::OkxDerivativeNormalizationTests::test_a_frame_with_several_rows_gives_distinct_event_ids
+FAILED tests/test_perpetual_path.py::OkxDerivativeNormalizationTests::test_a_wrong_instrument_or_channel_is_refused_and_reset_forgets_the_state
+FAILED tests/test_perpetual_path.py::OkxDerivativeNormalizationTests::test_an_index_frame_before_any_mark_or_funding_is_not_emitted
+FAILED tests/test_perpetual_path.py::OkxDerivativeNormalizationTests::test_the_index_instrument_is_the_swap_without_its_suffix
+FAILED tests/test_perpetual_path.py::OkxDerivativeNormalizationTests::test_the_three_channels_merge_into_one_ticker_with_the_swap_symbol
+FAILED tests/test_perpetual_path.py::OkxDerivativeServiceTests::test_pongs_acks_pending_and_tickers_are_each_accounted
+FAILED tests/test_perpetual_path.py::OkxFundingHistoryTests::test_a_cursor_that_does_not_move_stops_the_pager
+FAILED tests/test_perpetual_path.py::OkxFundingHistoryTests::test_an_error_code_is_not_an_empty_history
+FAILED tests/test_perpetual_path.py::OkxFundingHistoryTests::test_either_row_order_pages_the_same_and_a_missing_realized_rate_is_skipped
+FAILED tests/test_perpetual_path.py::OkxFundingHistoryTests::test_pages_backwards_from_the_end_keeps_the_range_and_books_the_realized_rate
+FAILED tests/test_perpetual_path.py::OkxFundingHistoryTests::test_the_records_load_into_the_funding_book_and_snap_to_the_schedule
+FAILED tests/test_live_feed.py::OkxSettingsTests::test_okx_derivatives_switch
+FAILED tests/test_live_feed.py::OkxDerivativeLiveTests::test_a_rejected_channel_reconnects_and_is_counted
+FAILED tests/test_live_feed.py::OkxDerivativeLiveTests::test_one_connection_subscribes_the_three_channels_and_records_tickers
+14 failed, 47 passed, 12 subtests passed in 1.44s

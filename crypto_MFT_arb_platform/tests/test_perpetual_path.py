@@ -473,6 +473,186 @@ class FundingHistoryTests(unittest.TestCase):
             funding_history._get_json(lambda url: (200, "[]"), "https://evil.example", "/x", {})
 
 
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+# OKX mark / index / funding (2 Dec work order): the public derivatives channels merged into the canonical DerivativeTicker, and settled funding history.
+# MOCKED frames and HTTP only: no OKX connection. The frame and response shapes follow ccxt's OKX code and are NOT verified against OKX's v5 docs (see out/integration/okx_derivs/).
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+SWAP = "BTC-USDT-SWAP"
+
+
+def okx_frame(channel, **row):
+    inst = "BTC-USDT" if channel == "index-tickers" else SWAP
+    return {"arg": {"channel": channel, "instId": inst}, "data": [{"instId": inst, **row}]}
+
+
+class OkxDerivativeNormalizationTests(unittest.TestCase):
+    def setUp(self):
+        from crypto_stat_arb.derivatives import OkxDerivativeMerger
+        self.merger = OkxDerivativeMerger(SWAP)
+
+    def test_an_index_frame_before_any_mark_or_funding_is_not_emitted(self):
+        self.assertEqual(self.merger.normalize(okx_frame("index-tickers", idxPx="60000", ts="1000"), 1, PERP, "raw#1"), [])
+
+    def test_the_three_channels_merge_into_one_ticker_with_the_swap_symbol(self):
+        self.merger.normalize(okx_frame("index-tickers", idxPx="59990", ts="1000"), 1, PERP, "raw#1")
+        (mark,) = self.merger.normalize(okx_frame("mark-price", instType="SWAP", markPx="60010.5", ts="2000"), 2, PERP, "raw#2")
+        self.assertEqual((mark.symbol, mark.venue, mark.mark_price, mark.index_price, mark.funding_rate), (SWAP, "OKX", Decimal("60010.5"), Decimal("59990"), None))
+        self.assertEqual(mark.exchange_ts_ns, 2000 * 1_000_000)
+        validate_derivative_ticker(mark)
+        (fund,) = self.merger.normalize(okx_frame("funding-rate", instType="SWAP", fundingRate="0.0001", fundingTime=str(8 * HOUR_MS),
+                                                  nextFundingTime=str(16 * HOUR_MS), method="current_period", ts="3000"), 3, PERP, "raw#3")
+        self.assertEqual((fund.mark_price, fund.index_price, fund.funding_rate), (Decimal("60010.5"), Decimal("59990"), Decimal("0.0001")))
+        self.assertEqual(fund.next_funding_ts_ns, 8 * HOUR_MS * 1_000_000)                     # fundingTime: the upcoming settlement the rate applies to
+        self.assertEqual(fund.funding_interval_hours, Decimal("8"))                             # nextFundingTime - fundingTime
+        self.assertEqual(fund.adapter_version, "okx-swap-derivatives-v1")
+        self.assertIn("MERGED_CHANNELS", fund.quality_flags)
+        self.assertIn("CHANNEL_FUNDING_RATE", fund.quality_flags)
+        self.assertEqual(DerivativeTicker.from_dict(json.loads(json.dumps(fund.to_dict()))), fund)
+
+    def test_a_frame_with_several_rows_gives_distinct_event_ids(self):
+        frame = {"arg": {"channel": "mark-price", "instId": SWAP}, "data": [{"instId": SWAP, "markPx": "1", "ts": "1"}, {"instId": SWAP, "markPx": "2", "ts": "1"}]}
+        a, b = self.merger.normalize(frame, 1, PERP, "raw#1")
+        self.assertNotEqual(a.event_id, b.event_id)
+        self.assertEqual((a.mark_price, b.mark_price), (Decimal("1"), Decimal("2")))
+
+    def test_a_wrong_instrument_or_channel_is_refused_and_reset_forgets_the_state(self):
+        with self.assertRaisesRegex(ValueError, "unexpected OKX instrument"):
+            self.merger.normalize(okx_frame("mark-price", markPx="1", ts="1") | {"data": [{"instId": "ETH-USDT-SWAP", "markPx": "1", "ts": "1"}]}, 1, PERP, "raw")
+        with self.assertRaisesRegex(ValueError, "not an OKX derivatives channel"):
+            self.merger.normalize({"arg": {"channel": "books", "instId": SWAP}, "data": []}, 1, PERP, "raw")
+        self.merger.normalize(okx_frame("mark-price", markPx="5", ts="1"), 1, PERP, "raw")
+        self.merger.reset()
+        self.assertEqual(self.merger.normalize(okx_frame("index-tickers", idxPx="5", ts="2"), 2, PERP, "raw"), [])
+
+    def test_the_index_instrument_is_the_swap_without_its_suffix(self):
+        from crypto_stat_arb.derivatives import okx_index_inst_id
+        self.assertEqual(okx_index_inst_id("SOL-USDT-SWAP"), "SOL-USDT")
+        with self.assertRaises(ValueError):
+            okx_index_inst_id("SOL-USDT")
+
+
+class OkxDerivativeServiceTests(unittest.TestCase):
+    """The live service's frame path for OKX derivatives (no connection: frames are handed in)."""
+
+    def service(self, directory, seen):
+        config = json.loads(PERP_CONFIG.read_text())
+        config["instruments"].append(dict(next(x for x in config["instruments"] if x["venue"] == "BYBIT"), venue="OKX", symbol=SWAP))
+        path = Path(directory) / "perp_okx.json"
+        path.write_text(json.dumps(config))
+        return LiveOrderBookService(path, Path(directory), "okx-derivs",
+                                    LiveFeedSettings(venues=("BINANCE", "BYBIT", "OKX"), binance_market="linear", bybit_market="linear", okx_market="linear",
+                                                     okx_contract_value="0.01", derivative_streams_enabled=True, okx_derivatives=True, durable=False, udp_enabled=False),
+                                    derivative_listener=seen.append)
+
+    def test_pongs_acks_pending_and_tickers_are_each_accounted(self):
+        seen = []
+        url = "wss://ws.okx.com/ws/v5/public"
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.service(directory, seen)
+            n = [service._process_derivative_frame("OKX", url, "pong", channel="okx-derivatives"),
+                 service._process_derivative_frame("OKX", url, json.dumps({"event": "subscribe", "arg": {"channel": "mark-price", "instId": SWAP}, "connId": "c"}), channel="okx-derivatives"),
+                 service._process_derivative_frame("OKX", url, json.dumps(okx_frame("index-tickers", idxPx="59990", ts="1000")), channel="okx-derivatives"),
+                 service._process_derivative_frame("OKX", url, json.dumps(okx_frame("mark-price", markPx="60000", ts="2000")), channel="okx-derivatives"),
+                 service._process_derivative_frame("OKX", url, json.dumps(okx_frame("funding-rate", fundingRate="0.0002", fundingTime="28800000", nextFundingTime="57600000", ts="3000")),
+                                                   channel="okx-derivatives")]
+            service.recorder.flush_now()
+            part = service.recorder._part_dir
+            rows = [json.loads(x) for x in (part / "derivatives.jsonl").read_text().splitlines()]
+            trace = [json.loads(x) for x in (part / "trace.jsonl").read_text().splitlines()]
+            stats = service.stats["OKX"]
+            accounting = service.recorder.frame_accounting()
+            service.recorder.close({})
+            service.ohlc_writer.close()
+            service.ltp_writer.close()
+        self.assertEqual(n, [0, 0, 0, 1, 1])
+        self.assertEqual((stats.derivative_ticks, stats.derivative_errors, stats.parse_errors), (2, 0, 0))
+        self.assertEqual(stats.subscription_acks, 1)
+        self.assertEqual([r["mark_price"] for r in rows], ["60000", "60000"])
+        self.assertEqual([r["index_price"] for r in rows], ["59990", "59990"])
+        self.assertEqual([r["funding_rate"] for r in rows], [None, "0.0002"])
+        self.assertEqual({r["venue"] for r in rows}, {"OKX"})
+        self.assertEqual(sum(1 for t in trace if t.get("disposition") == "DERIVATIVE"), 2)
+        self.assertTrue(accounting["consistent"])
+        self.assertEqual([t.venue for t in seen], ["OKX", "OKX"])
+
+
+class OkxFundingHistoryTests(unittest.TestCase):
+    fake = FundingHistoryTests.fake
+
+    def history(self, stamps, *, realized=lambda ts: "0.0001", sort_newest_first=True):
+        def route(q):
+            limit, after = int(q["limit"]), int(q["after"]) if "after" in q else None
+            rows = [ts for ts in stamps if after is None or ts < after]
+            rows = sorted(rows, reverse=True)[:limit]
+            if not sort_newest_first:
+                rows = sorted(rows)
+            return {"code": "0", "msg": "", "data": [{"instType": "SWAP", "instId": SWAP, "fundingRate": "0.0003", "realizedRate": realized(ts),
+                                                      "fundingTime": str(ts), "method": "current_period", "formulaType": "noRate"} for ts in rows]}
+        return route
+
+    def candles(self, have):
+        def route(q):
+            ts = int(q["after"]) - 1                                  # after = settlement + 1: the newest candle earlier than that opens at the settlement
+            return {"code": "0", "msg": "", "data": [[str(ts), "60123.4", "60200", "60100", "60150", "1"]] if ts in have else []}
+        return route
+
+    def test_pages_backwards_from_the_end_keeps_the_range_and_books_the_realized_rate(self):
+        from crypto_stat_arb.funding_history import fetch_okx
+        stamps = [k * 8 * HOUR_MS for k in range(1, 8)]
+        http, calls = self.fake({"/api/v5/public/funding-rate-history": self.history(stamps),
+                                 "/api/v5/market/history-mark-price-candles": self.candles(set(stamps[:-1]))})
+        stats = {}
+        records = fetch_okx(SWAP, PERP, stamps[1], stamps[5], http=http, limit=2, stats=stats)
+        self.assertEqual([r["funding_ts_ms"] for r in records], stamps[1:6])
+        self.assertEqual({r["rate"] for r in records}, {"0.0001"})                            # realizedRate, not the requested fundingRate
+        self.assertEqual({r["requested_rate"] for r in records}, {"0.0003"})
+        self.assertTrue(all(r["settlement_history"] and r["source"] == "OBSERVED" for r in records))
+        self.assertEqual({r["mark_price"] for r in records}, {"60123.4"})
+        self.assertIn("mark", records[0]["mark_source"])
+        self.assertTrue(all(urlparse(u).hostname == "www.okx.com" for u in calls))
+
+    def test_either_row_order_pages_the_same_and_a_missing_realized_rate_is_skipped(self):
+        from crypto_stat_arb.funding_history import fetch_okx
+        stamps = [k * 8 * HOUR_MS for k in range(1, 6)]
+        http, _ = self.fake({"/api/v5/public/funding-rate-history": self.history(stamps, realized=lambda ts: "" if ts == stamps[2] else "0.0001", sort_newest_first=False)})
+        stats = {}
+        records = fetch_okx(SWAP, PERP, 0, 10**13, http=http, limit=2, with_marks=False, stats=stats)
+        self.assertEqual([r["funding_ts_ms"] for r in records], [ts for ts in stamps if ts != stamps[2]])
+        self.assertEqual(stats["skipped_no_realized_rate"], 1)
+        self.assertTrue(all(r["mark_price"] is None and r["mark_source"] == "" for r in records))
+
+    def test_a_cursor_that_does_not_move_stops_the_pager(self):
+        from crypto_stat_arb.funding_history import fetch_okx
+        stuck = lambda q: {"code": "0", "data": [{"instId": SWAP, "realizedRate": "0.0001", "fundingRate": "0.0001", "fundingTime": str(8 * HOUR_MS)},
+                                                 {"instId": SWAP, "realizedRate": "0.0001", "fundingRate": "0.0001", "fundingTime": str(16 * HOUR_MS)}]}
+        http, calls = self.fake({"/api/v5/public/funding-rate-history": stuck})
+        records = fetch_okx(SWAP, PERP, 0, 10**13, http=http, limit=2, with_marks=False)
+        self.assertEqual(len(records), 2)
+        self.assertLessEqual(len(calls), 2)
+
+    def test_an_error_code_is_not_an_empty_history(self):
+        from crypto_stat_arb.funding_history import fetch_okx
+        http, _ = self.fake({"/api/v5/public/funding-rate-history": lambda q: {"code": "51001", "msg": "Instrument ID does not exist", "data": []}})
+        with self.assertRaisesRegex(ConnectionError, "51001"):
+            fetch_okx(SWAP, PERP, 0, 10**13, http=http, with_marks=False)
+
+    def test_the_records_load_into_the_funding_book_and_snap_to_the_schedule(self):
+        from crypto_stat_arb.funding import FundingRateBook
+        from crypto_stat_arb.funding_history import fetch_okx, write_jsonl
+        stamps = [k * 8 * HOUR_MS + 3 for k in range(1, 4)]                                  # 3 ms after each boundary
+        http, _ = self.fake({"/api/v5/public/funding-rate-history": self.history(stamps)})
+        records = fetch_okx(SWAP, PERP, 0, 10**13, http=http, with_marks=False)
+        with tempfile.TemporaryDirectory() as directory:
+            path = write_jsonl(records, Path(directory) / "okx.jsonl")
+            book = FundingRateBook().load_jsonl(path)
+        self.assertEqual(book.rejected, [])
+        self.assertEqual(sorted(ts for (_, _, ts) in book.realized), [ts * 1_000_000 for ts in stamps])
+        self.assertEqual({r.rate for r in book.realized.values()}, {Decimal("0.0001")})
+        self.assertTrue(all(r.settlement_history and not r.predicted for r in book.realized.values()))
+
+
 def snapshot(venue, ts, sequence, bid, ask):
     native = {"lastUpdateId": sequence} if venue == "BINANCE" else {"u": sequence}
     return {"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": PERP,
