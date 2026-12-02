@@ -1,0 +1,55 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_ Phase2Step1HedgeVenueExplicit.test_requote_target_and_quote_validity_read_the_named_hedge_venue _
+
+self = <test_phase3.Phase2Step1HedgeVenueExplicit testMethod=test_requote_target_and_quote_validity_read_the_named_hedge_venue>
+
+    def test_requote_target_and_quote_validity_read_the_named_hedge_venue(self):
+        s = self.strategy()
+        two = s.requote_target("bybit", "buy", 1.0, self.books(decoy=False), self.NOW)
+>       self.assertEqual(s.requote_target("bybit", "buy", 1.0, self.books(), self.NOW, hedge_venue="binance"), two)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: CrossVenueArbStrategy.requote_target() got an unexpected keyword argument 'hedge_venue'
+
+tests/test_phase3.py:1393: TypeError
+_ Phase2Step1HedgeVenueExplicit.test_the_do_not_quote_filter_reads_the_named_hedge_book _
+
+self = <test_phase3.Phase2Step1HedgeVenueExplicit testMethod=test_the_do_not_quote_filter_reads_the_named_hedge_book>
+
+    def test_the_do_not_quote_filter_reads_the_named_hedge_book(self):
+        from types import SimpleNamespace
+        s = self.strategy()
+        seen = []
+    
+        class Seen(Exception):
+            pass
+    
+        def observe(now, maker_book, hedge_book, state):
+            seen.append(hedge_book.venue)
+            raise Seen()
+        s.config.do_not_quote = SimpleNamespace(skip=lambda side, vec: False)
+        s._quote_features = SimpleNamespace(observe=observe)
+        with self.assertRaises(Seen):
+>           s._dnq_skip("bid", 100.21, "bybit", self.books(), {"bybit": None}, -0.5, 5.0, self.NOW, hedge_venue="binance")
+E           TypeError: CrossVenueArbStrategy._dnq_skip() got an unexpected keyword argument 'hedge_venue'
+
+tests/test_phase3.py:1415: TypeError
+_ Phase2Step1HedgeVenueExplicit.test_the_session_driver_names_the_plans_other_leg _
+
+self = <test_phase3.Phase2Step1HedgeVenueExplicit testMethod=test_the_session_driver_names_the_plans_other_leg>
+
+    def test_the_session_driver_names_the_plans_other_leg(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        stub = SimpleNamespace(_feed_name={"BYBIT": "bybit", "BINANCE": "binance", "OKX": "okx"})
+        plan = SimpleNamespace(opportunity=SimpleNamespace(buy_venue="BYBIT", sell_venue="BINANCE"))
+>       self.assertEqual(ArbSessionStrategy._hedge_feed_of(stub, plan, SimpleNamespace(venue="BYBIT")), "binance")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: type object 'ArbSessionStrategy' has no attribute '_hedge_feed_of'
+
+tests/test_phase3.py:1423: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_phase3.py::Phase2Step1HedgeVenueExplicit::test_requote_target_and_quote_validity_read_the_named_hedge_venue
+FAILED tests/test_phase3.py::Phase2Step1HedgeVenueExplicit::test_the_do_not_quote_filter_reads_the_named_hedge_book
+FAILED tests/test_phase3.py::Phase2Step1HedgeVenueExplicit::test_the_session_driver_names_the_plans_other_leg
+3 failed, 78 deselected in 0.82s

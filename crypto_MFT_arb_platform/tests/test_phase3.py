@@ -1369,3 +1369,56 @@ class Step4OptionTwoSizing(unittest.TestCase):
         self.assertEqual(out["pre_participation"].estimate["edge_size_base"], 8.0)                 # today: the edge is walked at the size before participation
         self.assertEqual(out["final"].estimate["edge_size_base"], 3.0)                              # 2b: at the size quoted
         self.assertGreater(out["final"].estimate["conditional_edge_bps"], out["pre_participation"].estimate["conditional_edge_bps"])   # a shorter walk: a better hedge VWAP
+
+
+class Phase2Step1HedgeVenueExplicit(unittest.TestCase):
+    """K3B phase 2 step 1 (owner 2 Dec; okx_phase2_plan/PHASE2_PLAN_CHECK.md S4-S6, S8): the strategy is given the hedge venue explicitly instead of next(v != maker). With a third venue in
+    the books, next() picks whichever comes first (a silent mis-pick); with the hedge venue passed, the answer equals the two-venue answer. Two venues: the same venue, a pure refactor."""
+    NOW = 100.0
+
+    def strategy(self, **kw):
+        return Step4OptionTwoSizing().strategy(**kw)
+
+    def books(self, decoy=True):
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        b = {"bybit": float_mirror("bybit", "SOLUSDT", {100.20: 10.0, 100.19: 10.0}, {100.30: 10.0, 100.31: 10.0}, self.NOW)}
+        if decoy:                                                                            # a third venue BEFORE the hedge venue: next(v != maker) would take it
+            b["okx"] = float_mirror("okx", "SOLUSDT", {90.00: 10.0}, {90.10: 10.0}, self.NOW)
+        b["binance"] = float_mirror("binance", "SOLUSDT", {100.33: 2.0, 100.30: 4.0, 100.25: 10.0}, {100.40: 10.0, 100.41: 10.0}, self.NOW)
+        return b
+
+    def test_requote_target_and_quote_validity_read_the_named_hedge_venue(self):
+        s = self.strategy()
+        two = s.requote_target("bybit", "buy", 1.0, self.books(decoy=False), self.NOW)
+        self.assertEqual(s.requote_target("bybit", "buy", 1.0, self.books(), self.NOW, hedge_venue="binance"), two)
+        self.assertEqual(s.requote_target("bybit", "buy", 1.0, self.books(decoy=False), self.NOW, hedge_venue="binance"), two)       # two venues: the same answer either way
+        price = two[0] if two[0] is not None else 100.21
+        vtwo = s.quote_validity("bybit", "buy", price, 1.0, self.books(decoy=False), self.NOW)
+        self.assertEqual(s.quote_validity("bybit", "buy", price, 1.0, self.books(), self.NOW, hedge_venue="binance"), vtwo)
+        with self.assertRaises(KeyError):                                                    # today's lookup with a third venue: it picks okx (no fee row): the silent mis-pick made loud here
+            s.requote_target("bybit", "buy", 1.0, self.books(), self.NOW)
+
+    def test_the_do_not_quote_filter_reads_the_named_hedge_book(self):
+        from types import SimpleNamespace
+        s = self.strategy()
+        seen = []
+
+        class Seen(Exception):
+            pass
+
+        def observe(now, maker_book, hedge_book, state):
+            seen.append(hedge_book.venue)
+            raise Seen()
+        s.config.do_not_quote = SimpleNamespace(skip=lambda side, vec: False)
+        s._quote_features = SimpleNamespace(observe=observe)
+        with self.assertRaises(Seen):
+            s._dnq_skip("bid", 100.21, "bybit", self.books(), {"bybit": None}, -0.5, 5.0, self.NOW, hedge_venue="binance")
+        self.assertEqual(seen, ["binance"])
+
+    def test_the_session_driver_names_the_plans_other_leg(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        stub = SimpleNamespace(_feed_name={"BYBIT": "bybit", "BINANCE": "binance", "OKX": "okx"})
+        plan = SimpleNamespace(opportunity=SimpleNamespace(buy_venue="BYBIT", sell_venue="BINANCE"))
+        self.assertEqual(ArbSessionStrategy._hedge_feed_of(stub, plan, SimpleNamespace(venue="BYBIT")), "binance")
+        self.assertEqual(ArbSessionStrategy._hedge_feed_of(stub, plan, SimpleNamespace(venue="BINANCE")), "bybit")
