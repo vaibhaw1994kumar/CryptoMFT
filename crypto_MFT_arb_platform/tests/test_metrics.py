@@ -234,8 +234,27 @@ class DistributionStatsAndPairEconomics(unittest.TestCase):
         self.assertAlmostEqual(rows[0]["pair_net_bps"], -0.01 / 100.0 * 1e4)       # 0.006 / (100 * 0.6) of fee, per unit: 1 bp
         self.assertAlmostEqual(rows[1]["pair_net_bps"], rows[0]["pair_net_bps"])    # the same fee rate: the second row must not carry the first fill's fee
 
+    def test_the_summary_carries_the_usdt_totals_with_their_notional(self):
+        """Owner 2 Dec ("add the USDT total to the pair economics summary"): a bps figure never stands without its notional. gross: each row's gross bps x its HEDGED notional (hedged qty x maker
+        price) / 10,000; net: fully hedged rows only, gross minus both legs' fees, in USDT."""
+        j = [{"event": "intent", "intent_id": "sig1-P1", "role": "primary", "reason": "maker leg", "signal_id": 1, "venues": ["BYBIT"], "qty": 1.0, "created_ts": 1.0, "parent_id": ""},
+             {"event": "child", "intent_id": "sig1-P1", "order_id": "m1", "ts": 1.0}]
+        fills = []
+        for k, (mt, q, mp, hq, hp, mfee, hfee) in enumerate(((10.0, 2.0, 100.0, 2.0, 100.05, -0.01, 0.10), (20.0, 1.0, 100.0, 0.5, 100.02, 0.0, 0.0)), start=1):
+            j += [{"event": "intent", "intent_id": f"sig1-H{k}", "role": "hedge", "reason": "hedge after maker fill", "signal_id": 1, "venues": ["BINANCE"], "qty": q,
+                   "worst_price": 99.0, "created_ts": mt, "parent_id": "sig1-P1"}, {"event": "child", "intent_id": f"sig1-H{k}", "order_id": f"h{k}", "ts": mt + 0.01}]
+            fills += [self._fill("m1", "BYBIT", "buy", q, mp, mt, mfee), self._fill(f"h{k}", "BINANCE", "sell", hq, hp, mt + 0.05, hfee)]
+        u = metrics.pair_economics(fills, j, reps=20)["summary"]["pair_usdt"]
+        # row 1: fully hedged, 2 SOL: gross 5 bps of 200 USDT = 0.10, net 0.10 - (-0.01 + 0.10) = 0.01. Row 2: 0.5 of 1.0 hedged: gross 2 bps of 50 USDT = 0.01, no net.
+        self.assertAlmostEqual(u["gross_usdt_total"], 0.10 + 0.01, places=12)
+        self.assertAlmostEqual(u["gross_notional_usdt"], 200.0 + 50.0, places=12)
+        self.assertAlmostEqual(u["net_usdt_total"], 0.01, places=12)
+        self.assertAlmostEqual(u["net_notional_usdt"], 200.0, places=12)
+        self.assertEqual((u["rows_gross"], u["rows_net"]), (2, 1))
+        self.assertIn("notional", u["label"])
+
     def test_the_dictionary_defines_the_pair_metrics(self):
-        for name in ("pair_gross_bps", "pair_net_bps", "unhedged_interval_s"):
+        for name in ("pair_gross_bps", "pair_net_bps", "pair_usdt", "unhedged_interval_s"):
             self.assertIn(name, metrics.DICTIONARY)
 
 

@@ -31,3 +31,7 @@ On 2 Dec the Part C session applied item 2 of a 2 Dec order (relayed by another 
 | `crypto_MFT_arb_platform/src/new_backtest/impact_fit.py`, `tests/test_impact_fit.py`, `out/integration/cost/run_partc_fit.sh` (2 Dec versions) | `discarded/v1.18/partC_cross0_2dec/src/` | The cross-zero change (`settings_cross`, `cross_label`, `CROSS_RULE`, one test, output folder `fit_2dec/`). Rolled back. |
 | `out/integration/sim_integrity_30nov/partC/fit_2dec/` | `discarded/v1.18/partC_cross0_2dec/results/fit_2dec/` | The 2 Dec re-run: identical to `fit/` except for cross 0 and the label in each settings file. Rolled back. |
 | `out/integration/sim_integrity_30nov/partC/PARTC_RESULTS.md` (2 Dec version), `PARTC_FILES.md`, `fit/SUPERSEDED.md` | `discarded/v1.18/partC_cross0_2dec/results/` (as `PARTC_RESULTS_2dec.md`, `PARTC_FILES.md`, `fit_SUPERSEDED.md`) | The report, the file list for the cancelled item 6, and the note that marked `fit/` superseded. Rolled back. |
+
+## identity_baselines_28nov_pre_pair_usdt/ (2 Dec 2026)
+- `v118_off_3h/session_pair_economics.json` and `g3_v19_1sol/session_pair_economics.json`: the two identity baseline files as pinned on 28 Nov.
+- Replaced when the owner added the USDT totals to the pair-economics summary ("Always on, re-pin"). The new files differ only by `summary.pair_usdt` (`out/integration/identity_baselines_28nov/PIN.md`, 2 Dec section).

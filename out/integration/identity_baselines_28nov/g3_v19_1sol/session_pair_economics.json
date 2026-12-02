@@ -55,6 +55,15 @@
    "blocks": 1,
    "ci95": null,
    "ci_status": "insufficient_blocks"
+  },
+  "pair_usdt": {
+   "gross_usdt_total": 0.11000000000002899,
+   "gross_notional_usdt": 502.47,
+   "rows_gross": 8,
+   "net_usdt_total": -0.023436651734468985,
+   "net_notional_usdt": 493.65803734496836,
+   "rows_net": 7,
+   "label": "USDT = each row's bps x its notional / 10,000 (gross: hedged qty x maker price; net: fully hedged rows, qty x maker price, after both legs' fees); the bps statistics above are per unit, these are totals; funding and unwinds are not in the pair"
   }
  },
  "metadata": {

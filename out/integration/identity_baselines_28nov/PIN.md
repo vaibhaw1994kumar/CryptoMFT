@@ -29,3 +29,11 @@
 - The labels sit under `run` and are not compared, so fixing them would not move these baselines.
 - Whether funding is now included was not checked: the funding report has a predicted mark price, and settlement was not looked at.
 - The fix is the owner's call.
+
+## Re-pin, 2 Dec 2026: the USDT totals in the pair-economics summary (owner: "add the USDT total to the pair economics summary", then "Always on, re-pin")
+- **What changed:** one file per baseline, `session_pair_economics.json`. Its `summary` gains `pair_usdt`: gross and net totals in USDT, each with its notional and row count (core `metrics.pair_economics`).
+- **Checked first:** the v1_18 3-hour identity and the G3 v1_9 full day, run on the new code (`out/integration/sim_integrity_30nov/pair_usdt/gates`), differ from these baselines ONLY in that file, and only by `summary.pair_usdt`. All other files are equal: 25/26 and 13/14 byte-equal plus the one file. No decision, order or fill changed.
+- **Re-pinned:**
+  - `v118_off_3h/session_pair_economics.json`: `294e519c…` → `b6a2f612…`
+  - `g3_v19_1sol/session_pair_economics.json`: `5dc1d5d8…` → `20aa4f7f…`
+- **Kept:** the old files are in `discarded/v1.18/identity_baselines_28nov_pre_pair_usdt/`.

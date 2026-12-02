@@ -25,6 +25,15 @@
    "status": "unavailable",
    "n": 0,
    "reason": "no rows"
+  },
+  "pair_usdt": {
+   "gross_usdt_total": 0,
+   "gross_notional_usdt": 0,
+   "rows_gross": 0,
+   "net_usdt_total": 0,
+   "net_notional_usdt": 0,
+   "rows_net": 0,
+   "label": "USDT = each row's bps x its notional / 10,000 (gross: hedged qty x maker price; net: fully hedged rows, qty x maker price, after both legs' fees); the bps statistics above are per unit, these are totals; funding and unwinds are not in the pair"
   }
  },
  "metadata": {
