@@ -1,0 +1,254 @@
+FFFFFFF.F.FF                                                             [100%]
+=================================== FAILURES ===================================
+_______ Phase2Step7ValidPairRule.test_default_any_invalid_book_suspends ________
+
+self = <test_book_gate.Phase2Step7ValidPairRule testMethod=test_default_any_invalid_book_suspends>
+
+    def test_default_any_invalid_book_suspends(self):
+        b = self.books()
+        gate = BookIntegrityGate(max_book_age_ns=100, cancel_callback=lambda r, n: 0)
+        self.assertTrue(gate.allow(tuple(b.values()), 10))
+        b["OKX"].apply(event("OKX", 12, "BOOK_DELTA", 20))                                    # a hole: GAP_DETECTED
+        self.assertFalse(gate.allow(tuple(b.values()), 20))
+>       self.assertEqual(gate.hidden_venues, ())
+                         ^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'BookIntegrityGate' object has no attribute 'hidden_venues'
+
+tests/test_book_gate.py:185: AttributeError
+_ Phase2Step7ValidPairRule.test_valid_pair_hides_the_invalid_book_and_suspends_only_below_two _
+
+self = <test_book_gate.Phase2Step7ValidPairRule testMethod=test_valid_pair_hides_the_invalid_book_and_suspends_only_below_two>
+
+    def test_valid_pair_hides_the_invalid_book_and_suspends_only_below_two(self):
+        b = self.books()
+        control = []
+>       gate = BookIntegrityGate(max_book_age_ns=100, cancel_callback=lambda r, n: 0, venue_control_callback=lambda v, ok, r, n: control.append((v, ok)) or 0, min_valid_books=2)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: BookIntegrityGate.__init__() got an unexpected keyword argument 'min_valid_books'
+
+tests/test_book_gate.py:190: TypeError
+_ Phase2Step7HiddenVenues.test_a_quote_hedged_on_a_hidden_venue_is_withdrawn_even_with_quote_withdraw_off _
+
+self = <test_phase3.Phase2Step7HiddenVenues testMethod=test_a_quote_hedged_on_a_hidden_venue_is_withdrawn_even_with_quote_withdraw_off>
+
+    def test_a_quote_hedged_on_a_hidden_venue_is_withdrawn_even_with_quote_withdraw_off(self):
+        shim = self.shim(hidden=("OKX",))
+        self.assertFalse(shim.strategy.config.quote_withdraw)
+        out = shim.quotes_to_withdraw({}, int(100 * 1e9))
+>       self.assertEqual([(q["order_id"], q["reason"]) for q in out], [("q_okx", "hedge_venue_hidden")])
+E       AssertionError: Lists differ: [] != [('q_okx', 'hedge_venue_hidden')]
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 0:
+E       ('q_okx', 'hedge_venue_hidden')
+E       
+E       - []
+E       + [('q_okx', 'hedge_venue_hidden')]
+
+tests/test_phase3.py:1452: AssertionError
+___ Phase2Step7HiddenVenues.test_the_eligibility_check_skips_a_hidden_venue ____
+
+self = <test_phase3.Phase2Step7HiddenVenues testMethod=test_the_eligibility_check_skips_a_hidden_venue>
+
+    def test_the_eligibility_check_skips_a_hidden_venue(self):
+        from crypto_stat_arb.alignment import CrossVenueEligibilityPolicy
+        from crypto_stat_arb.orderbook import OrderBook
+        from crypto_stat_arb.models import MarketEvent
+        def snap(v):
+            return MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": v, "instrument_id": "X", "exchange_ts_ns": 10, "receive_ts_ns": 10, "sequence": 1, "bids": [["100", "1"]], "asks": [["101", "1"]]})
+        books = {}
+        for v in ("BYBIT", "BINANCE", "OKX"):
+            books[(v, "X")] = OrderBook(v, "X")
+            books[(v, "X")].apply(snap(v))
+        books[("OKX", "X")].start_resync("stale")
+        policy = CrossVenueEligibilityPolicy(instrument_id="X", required_venues=("BYBIT", "BINANCE", "OKX"), max_age_ns=10 ** 9)
+        self.assertFalse(policy.evaluate(books, 20).eligible)
+>       self.assertTrue(policy.evaluate(books, 20, exclude=("OKX",)).eligible)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: CrossVenueEligibilityPolicy.evaluate() got an unexpected keyword argument 'exclude'
+
+tests/test_phase3.py:1476: TypeError
+_ Phase2Step7HiddenVenues.test_the_profile_key_is_validated_and_absent_by_default _
+
+self = <test_phase3.Phase2Step7HiddenVenues testMethod=test_the_profile_key_is_validated_and_absent_by_default>
+
+    def test_the_profile_key_is_validated_and_absent_by_default(self):
+>       from crypto_stat_arb.config import book_gate_rule_from_profile
+E       ImportError: cannot import name 'book_gate_rule_from_profile' from 'crypto_stat_arb.config' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/config.py)
+
+tests/test_phase3.py:1479: ImportError
+____ Phase2Step7HiddenVenues.test_the_strategy_reads_only_the_visible_feeds ____
+
+self = <test_phase3.Phase2Step7HiddenVenues testMethod=test_the_strategy_reads_only_the_visible_feeds>
+
+    def test_the_strategy_reads_only_the_visible_feeds(self):
+        shim = self.shim(hidden=("OKX",))
+        floats = {"bybit": 1, "binance": 2, "okx": 3}
+>       self.assertEqual(shim._visible(floats), {"bybit": 1, "binance": 2})
+                         ^^^^^^^^^^^^^
+E       AttributeError: 'ArbSessionStrategy' object has no attribute '_visible'
+
+tests/test_phase3.py:1459: AttributeError
+_ Phase2Step7BookGateAndLossStop.test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back _
+
+self = <test_session_breaker.Phase2Step7BookGateAndLossStop testMethod=test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back>
+
+    def test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back(self):
+        s = self.loss_session()
+        s._limits_step(2 * S)
+        self.assertIsNotNone(s._loss_baseline)
+        s.books[(A, INSTR)].start_resync("stale")                                                  # the venue holding the long: no valid book
+        s._limits_step(3 * S)                                                                      # 3 s after its last update: the last mid stands in
+>       self.assertEqual(s.limit_counters.get("loss_stop_last_mid_used"), 1)
+E       AssertionError: None != 1
+
+tests/test_session_breaker.py:1109: AssertionError
+_______ Phase2Step7BookGateAndLossStop.test_an_invalid_third_venue_book ________
+
+self = <crypto_stat_arb.instruments.InstrumentMaster object at 0x102a29be0>
+venue = 'OKX', instrument_id = 'BTC-USDT-PERP', at_ns = None
+
+    def get(
+        self, venue: str, instrument_id: str, at_ns: int | None = None
+    ) -> Instrument:
+        try:
+>           versions = self._versions[(venue, instrument_id)]
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           KeyError: ('OKX', 'BTC-USDT-PERP')
+
+src/crypto_stat_arb/instruments.py:53: KeyError
+
+The above exception was the direct cause of the following exception:
+
+instruments = <crypto_stat_arb.instruments.InstrumentMaster object at 0x102a29be0>
+venue = 'OKX', instrument_id = 'BTC-USDT-PERP'
+
+    def instrument_assets(instruments: InstrumentMaster, venue: str, instrument_id: str) -> tuple[str, str]:
+        """(position asset, quote asset) a fill moves: base for spot, the contract for a perp.
+    
+        Raises ValueError for instruments absent from the master so that a fill
+        against an unknown or misconfigured instrument blocks accounting rather than
+        silently posting to a wrong asset.
+        """
+        try:
+>           spec = instruments.get(venue, instrument_id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/crypto_stat_arb/oms.py:240: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.instruments.InstrumentMaster object at 0x102a29be0>
+venue = 'OKX', instrument_id = 'BTC-USDT-PERP', at_ns = None
+
+    def get(
+        self, venue: str, instrument_id: str, at_ns: int | None = None
+    ) -> Instrument:
+        try:
+            versions = self._versions[(venue, instrument_id)]
+        except KeyError as exc:
+>           raise ValueError(f"unknown instrument {venue}/{instrument_id}") from exc
+E           ValueError: unknown instrument OKX/BTC-USDT-PERP
+
+src/crypto_stat_arb/instruments.py:55: ValueError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_session_breaker.Phase2Step7BookGateAndLossStop testMethod=test_an_invalid_third_venue_book>
+
+    def test_an_invalid_third_venue_book(self):
+        import dataclasses
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        from crypto_stat_arb.orderbook import OrderBook
+        s = self.loss_session()
+        s.cfg = dataclasses.replace(s.cfg, venues=tuple(s.cfg.venues) + ("OKX",))                  # step 0 refuses a three-venue session at start: the third venue is added after it, test only
+        s.books[("OKX", INSTR)] = OrderBook("OKX", INSTR)
+        s.books[("OKX", INSTR)].apply(snapshot("OKX", 1))
+        s._limits_step(2 * S)
+        s.books[("OKX", INSTR)].start_resync("stale")
+        s._limits_step(20 * S)                                                                     # OKX holds nothing: no block
+        self.assertIsNone(s._new_quote_stop(20 * S))
+>       s.ledger.apply_fill(ChildOrder(order_id="f2", parent_id="p2", opportunity_id="o2", venue="OKX", instrument_id=INSTR, side=Side.SELL, quantity=Decimal("1"), limit_price=Decimal("100"),
+                                       state=OrderState.FILLED, filled_quantity=Decimal("1"), average_price=Decimal("100")), 21 * S)
+
+tests/test_session_breaker.py:1144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/ledger.py:213: in apply_fill
+    base_asset, quote_asset = self.asset_resolver(order.venue, order.instrument_id)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/crypto_stat_arb/oms.py:2275: in _assets
+    return instrument_assets(self.instruments, venue, instrument_id)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+instruments = <crypto_stat_arb.instruments.InstrumentMaster object at 0x102a29be0>
+venue = 'OKX', instrument_id = 'BTC-USDT-PERP'
+
+    def instrument_assets(instruments: InstrumentMaster, venue: str, instrument_id: str) -> tuple[str, str]:
+        """(position asset, quote asset) a fill moves: base for spot, the contract for a perp.
+    
+        Raises ValueError for instruments absent from the master so that a fill
+        against an unknown or misconfigured instrument blocks accounting rather than
+        silently posting to a wrong asset.
+        """
+        try:
+            spec = instruments.get(venue, instrument_id)
+        except (KeyError, ValueError):
+>           raise ValueError(
+                f"instrument {venue}/{instrument_id} is not in the instrument master; "
+                "register it before accepting fills"
+            )
+E           ValueError: instrument OKX/BTC-USDT-PERP is not in the instrument master; register it before accepting fills
+
+src/crypto_stat_arb/oms.py:242: ValueError
+__ Phase2Step7BookGateAndLossStop.test_the_gate_rule_reaches_the_session_gate __
+
+self = <test_session_breaker.Phase2Step7BookGateAndLossStop testMethod=test_the_gate_rule_reaches_the_session_gate>
+
+    def test_the_gate_rule_reaches_the_session_gate(self):
+>       self.assertIsNone(session().book_gate.min_valid_books)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'BookIntegrityGate' object has no attribute 'min_valid_books'
+
+tests/test_session_breaker.py:1083: AttributeError
+_____________ Phase2Step7BookGateAndLossStop.test_the_profile_key ______________
+
+self = <test_session_breaker.Phase2Step7BookGateAndLossStop testMethod=test_the_profile_key>
+
+    def test_the_profile_key(self):
+        from crypto_stat_arb.config import session_limits_from_profile
+        prof = {"oms": {"session_limits": {"daily_loss_stop_usdt_per_sol_of_clip": -5.0}}}
+        self.assertNotIn("loss_stop_last_mid_s", session_limits_from_profile(prof, 1.0))
+        prof["oms"]["session_limits"]["loss_stop_last_mid_s"] = 5
+>       self.assertEqual(session_limits_from_profile(prof, 1.0)["loss_stop_last_mid_s"], 5.0)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_session_breaker.py:1163: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+profile = {'oms': {'session_limits': {'daily_loss_stop_usdt_per_sol_of_clip': -5.0, 'loss_stop_last_mid_s': 5}}}
+clip_base = 1.0
+
+    def session_limits_from_profile(profile: dict, clip_base: float | None = None) -> dict | None:
+        """Owner 16 Nov (Order 3, limits A1-A6, A8): the profile's `oms.session_limits` block, validated and normalised for TradingSession; None when the profile has none (every earlier profile: the session then
+        builds nothing, writes nothing and its outputs are byte-identical). `clip_base` is the run's clip in SOL (arb.max_position_base): the daily loss stop is stated per SOL of clip and scales with it."""
+        block = (profile.get("oms") or {}).get("session_limits")
+        if not block:
+            return None
+        unknown = sorted(set(block) - set(SESSION_LIMIT_DEFAULT_KEYS))
+        if unknown:
+>           raise ValueError(f"oms.session_limits: unknown key(s) {unknown}")
+E           ValueError: oms.session_limits: unknown key(s) ['loss_stop_last_mid_s']
+
+src/crypto_stat_arb/config.py:532: ValueError
+=========================== short test summary info ============================
+FAILED tests/test_book_gate.py::Phase2Step7ValidPairRule::test_default_any_invalid_book_suspends
+FAILED tests/test_book_gate.py::Phase2Step7ValidPairRule::test_valid_pair_hides_the_invalid_book_and_suspends_only_below_two
+FAILED tests/test_phase3.py::Phase2Step7HiddenVenues::test_a_quote_hedged_on_a_hidden_venue_is_withdrawn_even_with_quote_withdraw_off
+FAILED tests/test_phase3.py::Phase2Step7HiddenVenues::test_the_eligibility_check_skips_a_hidden_venue
+FAILED tests/test_phase3.py::Phase2Step7HiddenVenues::test_the_profile_key_is_validated_and_absent_by_default
+FAILED tests/test_phase3.py::Phase2Step7HiddenVenues::test_the_strategy_reads_only_the_visible_feeds
+FAILED tests/test_session_breaker.py::Phase2Step7BookGateAndLossStop::test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back
+FAILED tests/test_session_breaker.py::Phase2Step7BookGateAndLossStop::test_an_invalid_third_venue_book
+FAILED tests/test_session_breaker.py::Phase2Step7BookGateAndLossStop::test_the_gate_rule_reaches_the_session_gate
+FAILED tests/test_session_breaker.py::Phase2Step7BookGateAndLossStop::test_the_profile_key
+10 failed, 2 passed, 156 deselected in 1.20s

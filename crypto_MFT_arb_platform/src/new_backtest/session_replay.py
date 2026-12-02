@@ -27,7 +27,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable
 
-from crypto_stat_arb.config import check_real_order_profile, config_from_raw, profile_lifecycle, dislocation_from_profile, feed_health_config_report, feed_health_from_profile, hedge_dust_fields, raw_config_from_profile, session_limits_from_profile
+from crypto_stat_arb.config import book_gate_rule_from_profile, check_real_order_profile, config_from_raw, profile_lifecycle, dislocation_from_profile, feed_health_config_report, feed_health_from_profile, hedge_dust_fields, raw_config_from_profile, session_limits_from_profile
 from crypto_stat_arb.derivatives import DerivativeTicker
 from crypto_stat_arb.metrics import regime_sample
 from crypto_stat_arb.ems.layer import hedge_policy_fields
@@ -127,6 +127,7 @@ def profile_session_rules(config, profile: dict, names: dict, *, hedge_policy, l
         "feed_health": feed_health_from_profile(profile),             # W1 (owner 17 Nov): None (nothing built) for every profile without the block
         "dislocation": dislocation_from_profile(profile, float(config.arb.max_position_base)),      # W6 (owner decision 5): notify-only episodes; None for every profile without the block
         "session_limits": session_limits_from_profile(profile, float(config.arb.max_position_base)),      # owner 16 Nov (Order 3): None for every profile without the block
+        **({"book_gate_rule": rule} if (rule := book_gate_rule_from_profile(profile)) is not None else {}),      # K3B phase 2 step 7 (owner 2 Dec, OFF): only when the profile sets it (identity)
     }
 
 
@@ -1576,6 +1577,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_decisions is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "own_take_refresh", "on_read") != "on_read":       # the A2 refresh gap (owner 2 Dec): set on the replay's adapters only in this build
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
+    if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
+        raise ValueError("oms.book_gate_rule valid_pair is not wired for paper sessions in this build (replay only)")
     venues = tuple(cfg.venues)
     names = {v: v.upper() for v in venues}
     fee_specs, _ = core_fee_specs(cfg.pair, cfg.bybit_fee_preset, cfg.binance_fee_preset)

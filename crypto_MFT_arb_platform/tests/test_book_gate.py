@@ -165,5 +165,44 @@ class AnyMessageAgeTests(unittest.TestCase):
         self.assertEqual(a.last_receive_ts_ns, T0 + 400_000_000)
 
 
+class Phase2Step7ValidPairRule(unittest.TestCase):
+    """K3B phase 2 step 7 (owner 2 Dec, switch OFF): under `min_valid_books=2` (the session's book_gate_rule valid_pair) an invalid book is HIDDEN (named in hidden_venues, its own orders
+    cancelled by the per-venue control as today) while at least two books are valid; the gate suspends only below two. Default (None): every venue must be valid, as today."""
+
+    def books(self):
+        out = {}
+        for i, v in enumerate(("BYBIT", "BINANCE", "OKX")):
+            out[v] = OrderBook(v, "BTC-USDT-SPOT")
+            out[v].apply(event(v, 10, "BOOK_SNAPSHOT", 10))
+        return out
+
+    def test_default_any_invalid_book_suspends(self):
+        b = self.books()
+        gate = BookIntegrityGate(max_book_age_ns=100, cancel_callback=lambda r, n: 0)
+        self.assertTrue(gate.allow(tuple(b.values()), 10))
+        b["OKX"].apply(event("OKX", 12, "BOOK_DELTA", 20))                                    # a hole: GAP_DETECTED
+        self.assertFalse(gate.allow(tuple(b.values()), 20))
+        self.assertEqual(gate.hidden_venues, ())
+
+    def test_valid_pair_hides_the_invalid_book_and_suspends_only_below_two(self):
+        b = self.books()
+        control = []
+        gate = BookIntegrityGate(max_book_age_ns=100, cancel_callback=lambda r, n: 0, venue_control_callback=lambda v, ok, r, n: control.append((v, ok)) or 0, min_valid_books=2)
+        self.assertTrue(gate.allow(tuple(b.values()), 10))
+        b["OKX"].apply(event("OKX", 12, "BOOK_DELTA", 20))
+        self.assertTrue(gate.allow(tuple(b.values()), 20))                                    # Bybit and Binance still valid: not suspended
+        self.assertEqual((gate.hidden_venues, gate.suspended, gate.suspend_count), (("OKX",), False, 0))
+        self.assertIn(("OKX", False), control)                                                # the invalid venue's own orders: the per-venue control, as today
+        self.assertEqual(gate.suspended_seconds_by_day(50), {})
+        self.assertGreater(sum(sum(d.values()) for d in gate.hidden_seconds_by_day(50).values()), 0)   # the hidden time is reported per venue
+        b["BINANCE"].apply(event("BINANCE", 12, "BOOK_DELTA", 30))
+        self.assertFalse(gate.allow(tuple(b.values()), 30))                                   # one valid book: suspended
+        self.assertTrue(gate.suspended)
+        b["OKX"].apply(event("OKX", 13, "BOOK_SNAPSHOT", 40))
+        b["BINANCE"].apply(event("BINANCE", 13, "BOOK_SNAPSHOT", 40))
+        self.assertTrue(gate.allow(tuple(b.values()), 40))
+        self.assertEqual(gate.hidden_venues, ())
+
+
 if __name__ == "__main__":
     unittest.main()

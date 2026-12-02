@@ -1070,3 +1070,96 @@ class LateFillAfterTrip(unittest.TestCase):
         self.tick_until(11 * S + S // 2, 60 * S)
         self.assertIn(self.plan.parent_id, s.oms.unwind_exhausted_alarms)
         self.assertEqual(sum(s.ledger.positions.values(), Decimal(0)), Decimal("-0.01"))  # the maker leg is still open, and on record
+
+
+class Phase2Step7BookGateAndLossStop(unittest.TestCase):
+    """K3B phase 2 step 7 (owner 2 Dec), two switches, both OFF by default.
+    book_gate_rule valid_pair: the session's gate hides an invalid book while two are valid (two venues: one invalid still suspends, as today).
+    oms.session_limits.loss_stop_last_mid_s (5 s, ASSUMED): the daily loss stop values a venue that HOLDS a position at its last valid mid for up to that long; then the mid is missing: no evaluation,
+    new entries blocked (LIMIT_STATE loss_stop_mid ACTIVE, recorded, never silent) until a valid mid is back. A venue with zero position needs no mid (owner); its cash still counts. The missing-marks
+    kill is unchanged."""
+
+    def test_the_gate_rule_reaches_the_session_gate(self):
+        self.assertIsNone(session().book_gate.min_valid_books)
+        s = session(book_gate_rule="valid_pair")
+        self.assertEqual(s.book_gate.min_valid_books, 2)
+        with self.assertRaisesRegex(ValueError, "book_gate_rule"):
+            session(book_gate_rule="any")
+        with_books(s)
+        self.assertEqual(s._hidden_venues(), ())
+        s.books[(A, INSTR)].start_resync("stale")
+        self.assertEqual(s._hidden_venues(), (A,))
+        self.assertEqual(session()._hidden_venues(), ())                                           # off: nothing is ever hidden
+        self.assertFalse(s.book_gate.allow(tuple(s.books.values()), 5 * S))                       # two venues, one invalid: suspended, as today
+
+    def loss_session(self, hold=5.0, venue=None):
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        s = session(session_limits=limits(daily_loss_stop={"usdt_per_sol_of_clip": -50.0, "limit_usdt": -50.0}, **({} if hold is None else {"loss_stop_last_mid_s": hold})), strategies=[Fake()])
+        with_books(s)
+        s.ledger.apply_fill(ChildOrder(order_id="f1", parent_id="p", opportunity_id="o", venue=venue or A, instrument_id=INSTR, side=Side.BUY, quantity=Decimal("10"), limit_price=Decimal("100"),
+                                       state=OrderState.FILLED, filled_quantity=Decimal("10"), average_price=Decimal("100")), 1)
+        return s
+
+    def test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back(self):
+        s = self.loss_session()
+        s._limits_step(2 * S)
+        self.assertIsNotNone(s._loss_baseline)
+        s.books[(A, INSTR)].start_resync("stale")                                                  # the venue holding the long: no valid book
+        s._limits_step(3 * S)                                                                      # 3 s after its last update: the last mid stands in
+        self.assertEqual(s.limit_counters.get("loss_stop_last_mid_used"), 1)
+        self.assertIsNone(s._new_quote_stop(3 * S))
+        s._limits_step(6 * S + 1)                                                                  # more than 5 s: missing
+        self.assertEqual(s._new_quote_stop(6 * S + 1), "loss_stop_mid_missing")
+        self.assertEqual([(e["limit"], e["state"]) for e in events(s, "LIMIT_STATE") if e["limit"] == "loss_stop_mid"], [("loss_stop_mid", "ACTIVE")])
+        self.assertEqual(s.limit_counters.get("loss_stop_skipped_evaluations"), 1)
+        calls = s.strategies[0].calls
+        s.on_event(snapshot(B, 6 * S + 2, seq=2), gate_allowed=True)
+        self.assertEqual(s.strategies[0].calls, calls)                                             # no new entry asked for
+        self.assertFalse(s.risk.kill_switch)                                                       # not a kill: the missing-marks kill is its own rule
+        s.books[(A, INSTR)].apply(snapshot(A, 8 * S, seq=3))
+        s._limits_step(9 * S)
+        self.assertIsNone(s._new_quote_stop(9 * S))
+        self.assertEqual([e["state"] for e in events(s, "LIMIT_STATE") if e["limit"] == "loss_stop_mid"], ["ACTIVE", "CLEARED"])
+
+    def test_a_venue_with_no_position_needs_no_mid(self):
+        s = self.loss_session(venue=A)
+        s._limits_step(2 * S)
+        s.books[(B, INSTR)].start_resync("stale")                                                  # B holds nothing
+        s._limits_step(20 * S)
+        self.assertIsNone(s._new_quote_stop(20 * S))
+        self.assertIsNone(s.limit_counters.get("loss_stop_skipped_evaluations"))
+
+    def test_an_invalid_third_venue_book(self):
+        import dataclasses
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        from crypto_stat_arb.orderbook import OrderBook
+        s = self.loss_session()
+        s.cfg = dataclasses.replace(s.cfg, venues=tuple(s.cfg.venues) + ("OKX",))                  # step 0 refuses a three-venue session at start: the third venue is added after it, test only
+        s.books[("OKX", INSTR)] = OrderBook("OKX", INSTR)
+        s.books[("OKX", INSTR)].apply(snapshot("OKX", 1))
+        s._limits_step(2 * S)
+        s.books[("OKX", INSTR)].start_resync("stale")
+        s._limits_step(20 * S)                                                                     # OKX holds nothing: no block
+        self.assertIsNone(s._new_quote_stop(20 * S))
+        s.ledger.positions[("OKX", INSTR)] = Decimal("-1")                                        # a short on OKX (set directly: OKX is not in this test's instrument master)
+        s._limits_step(22 * S)                                                                     # OKX now holds a short and its last valid mid is 22 s old
+        self.assertEqual(s._new_quote_stop(22 * S), "loss_stop_mid_missing")
+
+    def test_off_by_default_today_skips_as_before(self):
+        s = self.loss_session(hold=None)
+        s._limits_step(2 * S)
+        s.books[(A, INSTR)].start_resync("stale")
+        s._limits_step(20 * S)
+        self.assertIsNone(s._new_quote_stop(20 * S))                                               # today: the evaluation is skipped, nothing else
+        self.assertNotIn("loss_stop_last_mid_s", s.limits_report()["config"])
+        self.assertEqual([e for e in events(s, "LIMIT_STATE") if e["limit"] == "loss_stop_mid"], [])
+
+    def test_the_profile_key(self):
+        from crypto_stat_arb.config import session_limits_from_profile
+        prof = {"oms": {"session_limits": {"daily_loss_stop_usdt_per_sol_of_clip": -5.0}}}
+        self.assertNotIn("loss_stop_last_mid_s", session_limits_from_profile(prof, 1.0))
+        prof["oms"]["session_limits"]["loss_stop_last_mid_s"] = 5
+        self.assertEqual(session_limits_from_profile(prof, 1.0)["loss_stop_last_mid_s"], 5.0)
+        prof["oms"]["session_limits"]["loss_stop_last_mid_s"] = 0
+        with self.assertRaisesRegex(ValueError, "loss_stop_last_mid_s"):
+            session_limits_from_profile(prof, 1.0)

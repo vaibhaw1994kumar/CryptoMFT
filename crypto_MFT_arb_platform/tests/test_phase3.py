@@ -1422,3 +1422,63 @@ class Phase2Step1HedgeVenueExplicit(unittest.TestCase):
         plan = SimpleNamespace(opportunity=SimpleNamespace(buy_venue="BYBIT", sell_venue="BINANCE"))
         self.assertEqual(ArbSessionStrategy._hedge_feed_of(stub, plan, SimpleNamespace(venue="BYBIT")), "binance")
         self.assertEqual(ArbSessionStrategy._hedge_feed_of(stub, plan, SimpleNamespace(venue="BINANCE")), "bybit")
+
+
+class Phase2Step7HiddenVenues(unittest.TestCase):
+    """K3B phase 2 step 7 (owner 2 Dec, book_gate_rule valid_pair, OFF by default): a venue whose book is invalid is hidden from the strategy (its feed is removed from what the strategy reads, and the
+    eligibility check skips it); a resting maker quote whose plan's hedge venue is hidden is withdrawn ("hedge_venue_hidden"), whether or not quote_withdraw is on (owner: withdraw it)."""
+
+    def shim(self, hidden=()):
+        from decimal import Decimal
+        from types import SimpleNamespace
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        from test_entry_hedge_vwap import strategy
+        plans = {}
+        for oid, hedge in (("q_okx", "OKX"), ("q_binance", "BINANCE")):
+            child = ChildOrder(order_id=oid, parent_id=oid, opportunity_id=f"o_{oid}", venue="BYBIT", instrument_id="SOL-USDT-PERP", side=Side.BUY, quantity=Decimal("1"), limit_price=Decimal("100.2"),
+                               state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"), post_only=True)
+            plans[oid] = SimpleNamespace(parent_id=oid, children=[child], opportunity=SimpleNamespace(opportunity_id=f"o_{oid}", buy_venue="BYBIT", sell_venue=hedge))
+        shim = ArbSessionStrategy(strategy("touch"), ledger=None, oms=SimpleNamespace(plans=plans), states={}, instruments=None, instrument_id="X",
+                                  venue_names={"bybit": "BYBIT", "binance": "BINANCE", "okx": "OKX"}, view_books=lambda: {})
+        if hidden is not None:
+            shim.hidden_venues = lambda: tuple(hidden)
+        return shim
+
+    def test_a_quote_hedged_on_a_hidden_venue_is_withdrawn_even_with_quote_withdraw_off(self):
+        shim = self.shim(hidden=("OKX",))
+        self.assertFalse(shim.strategy.config.quote_withdraw)
+        out = shim.quotes_to_withdraw({}, int(100 * 1e9))
+        self.assertEqual([(q["order_id"], q["reason"]) for q in out], [("q_okx", "hedge_venue_hidden")])
+        self.assertEqual(self.shim(hidden=()).quotes_to_withdraw({}, int(100 * 1e9)), [])         # nothing hidden: today's answer (quote_withdraw off: nothing)
+        self.assertEqual(self.shim(hidden=None).quotes_to_withdraw({}, int(100 * 1e9)), [])       # no hook (the switch off): today's answer
+
+    def test_the_strategy_reads_only_the_visible_feeds(self):
+        shim = self.shim(hidden=("OKX",))
+        floats = {"bybit": 1, "binance": 2, "okx": 3}
+        self.assertEqual(shim._visible(floats), {"bybit": 1, "binance": 2})
+        self.assertEqual(self.shim(hidden=None)._visible(floats), floats)                          # off: the same mapping
+        self.assertIs(self.shim(hidden=None)._visible(floats), floats)
+
+    def test_the_eligibility_check_skips_a_hidden_venue(self):
+        from crypto_stat_arb.alignment import CrossVenueEligibilityPolicy
+        from crypto_stat_arb.orderbook import OrderBook
+        from crypto_stat_arb.models import MarketEvent
+        def snap(v):
+            return MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": v, "instrument_id": "X", "exchange_ts_ns": 10, "receive_ts_ns": 10, "sequence": 1, "bids": [["100", "1"]], "asks": [["101", "1"]]})
+        books = {}
+        for v in ("BYBIT", "BINANCE", "OKX"):
+            books[(v, "X")] = OrderBook(v, "X")
+            books[(v, "X")].apply(snap(v))
+        books[("OKX", "X")].start_resync("stale")
+        policy = CrossVenueEligibilityPolicy(instrument_id="X", required_venues=("BYBIT", "BINANCE", "OKX"), max_age_ns=10 ** 9)
+        self.assertFalse(policy.evaluate(books, 20).eligible)
+        self.assertTrue(policy.evaluate(books, 20, exclude=("OKX",)).eligible)
+
+    def test_the_profile_key_is_validated_and_absent_by_default(self):
+        from crypto_stat_arb.config import book_gate_rule_from_profile
+        self.assertIsNone(book_gate_rule_from_profile({}))
+        self.assertEqual(book_gate_rule_from_profile({"oms": {"book_gate_rule": "valid_pair"}}), "valid_pair")
+        self.assertEqual(book_gate_rule_from_profile({"oms": {"book_gate_rule": "every_venue"}}), "every_venue")
+        with self.assertRaisesRegex(ValueError, "book_gate_rule"):
+            book_gate_rule_from_profile({"oms": {"book_gate_rule": "any"}})
