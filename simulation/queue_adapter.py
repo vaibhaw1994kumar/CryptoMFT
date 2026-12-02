@@ -40,11 +40,14 @@ _NS = 1_000_000_000          # an int: ns / _NS is the correctly rounded float s
 _EPS = 1e-12
 
 
-def trade_is_rpi(trade) -> bool:
+def trade_is_rpi(trade, any_case: bool = False) -> bool:
     """True when a canonical trade print is flagged as a Retail Price Improvement print: `native["rpi"]` (True, or the text "true" / "1" of a CSV column). A print with no flag is not RPI, so every existing feed is unaffected."""
     if "RPI" in (getattr(trade, "quality_flags", None) or ()):
         return True                                      # item 4 (owner 20 Nov), upstreamed from the MM session (5201b34): a print whose quality flags carry "RPI" (the MM spot feed's marking) is RPI too
-    flag = (getattr(trade, "native", None) or {}).get("rpi", False)
+    native = getattr(trade, "native", None) or {}
+    flag = native.get("rpi", False)
+    if any_case and "rpi" not in native:
+        flag = native.get("RPI", False)                  # W12 item 7 (switch rpi_flag_any_case, OFF): the recorder writes Bybit's "RPI" in upper case
     return flag is True or str(flag).strip().lower() in ("true", "1")
 
 
@@ -265,6 +268,13 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
                 request, ExecutionEventType.REJECTED,
                 reason="queue adapter rests post-only orders only; a marketable order is a taker fill",
             ),)
+        elif mine and getattr(self, "cancel_time_basis", "receive") == "exchange":
+            # W12 item 2b (switch session_cancel_time_basis, OFF): the cancel takes effect at the venue before the first venue event stamped at or after its effective (arrival) time; until then the
+            # order rests and can still fill. Its answer comes with that event (_due_cancels), through the resting-fill delivery.
+            target = request.target_order_id or request.order_id
+            self.pending_cancels = getattr(self, "pending_cancels", {})
+            self.pending_cancels[target] = (request, self._at(request))
+            callbacks = ()
         elif mine:
             callbacks = self._cancel_own(request)
         elif replace_mine:
@@ -547,9 +557,9 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             self.observer.place(self, request, order, now)
         return (self._callback(request, ExecutionEventType.ACKNOWLEDGED),)
 
-    def _cancel_own(self, request: CanonicalOrderRequest) -> tuple[ExecutionCallback, ...]:
+    def _cancel_own(self, request: CanonicalOrderRequest, at: float | None = None) -> tuple[ExecutionCallback, ...]:
         target = request.target_order_id or request.order_id
-        order = self.executor.cancel(self._maker_id[target], self._at(request))
+        order = self.executor.cancel(self._maker_id[target], self._at(request) if at is None else at)
         if order is None:
             return (self._callback(request, ExecutionEventType.REJECTED, reason="cancel target is not open"),)
         filled, notional = self._cum.get(target, (0.0, 0.0))
@@ -625,14 +635,37 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
 
     # ---- the driver feeds the executor (the backtester loop's calls, in its order) ---------------------------------------------
 
+    def _due_cancels(self, ets: float | None, now: float) -> tuple:
+        """W12 item 2b: the held cancels whose effective time this venue event has reached (stamped after it, or at it under cancel-first ties), applied BEFORE the event; their answers as
+        (request, callback) pairs for the resting-fill delivery. A cancel whose order has ended meanwhile (filled) is dropped: nothing is open to answer for."""
+        pending = getattr(self, "pending_cancels", None)
+        if not pending:
+            return ()
+        t = ets if ets is not None else now
+        out = []
+        for target, (request, effective) in list(pending.items()):
+            if t > effective or (t == effective and not getattr(self, "market_first_ties", True)):
+                del pending[target]
+                if self._maker_id.get(target) is None or self.executor.orders.get(self._maker_id[target]) is None:
+                    continue
+                callbacks = self._cancel_own(request, at=effective)
+                self._remember(callbacks)
+                out.extend((request, cb) for cb in callbacks)
+        return tuple(out)
+
     def feed_snapshot(self, view: SimBook, now: float, ets: float | None):
+        held = self._due_cancels(ets, now)
         self.executor.mark_adverse(self.venue, view, now, self.tick_size)
-        return self._relay(self.executor.on_snapshot(self.venue, view, now, self.tick_size, self.maker_fee_bps, event_ts=ets))
+        return held + self._relay(self.executor.on_snapshot(self.venue, view, now, self.tick_size, self.maker_fee_bps, event_ts=ets))
 
     def feed_delta(self, side: str, price: float, new_size: float, now: float, ets: float | None):
-        return self._relay(self.executor.on_delta(self.venue, side, price, new_size, now, self.tick_size, self.maker_fee_bps, event_ts=ets))
+        held = self._due_cancels(ets, now)
+        return held + self._relay(self.executor.on_delta(self.venue, side, price, new_size, now, self.tick_size, self.maker_fee_bps, event_ts=ets))
 
     def feed_trade(self, price: float, volume: float, sign: int, now: float, ets: float | None, rpi: bool = False):
+        held = self._due_cancels(ets, now)
+        if held:
+            return held + self.feed_trade(price, volume, sign, now, ets, rpi)
         if self.own_take_rule == "provably_gone" and self.consume_liquidity:     # A2 option 2: a print THROUGH a price shows its original orders are gone; compared in the raw frame (A1)
             self.release_traded_through(Decimal(repr(price)) - self._impact_dp(), CoreSide.BUY if sign > 0 else CoreSide.SELL)
         return self._relay(self.executor.on_trade(self.venue, price, volume, sign, now, self.maker_fee_bps, event_ts=ets, rpi=rpi))
@@ -736,7 +769,8 @@ class SimulatedVenueFeeder:
         session, now = self.session, event.receive_ts_ns
         now_s = now / _NS_PER_S
         session.resync_if_due(now)
-        session.oms.advance_time(now, session.books)
+        market_first = getattr(self, "market_first_ties", False)           # W12 item 2c (switch session_equal_time_policy, OFF): the timers due AT the event's time run after the venue has it
+        session.oms.advance_time(now - 1 if market_first else now, session.books)
         fv = self._feed_name[event.venue]
         view, state, adapter, ets = self.views[fv], self.states[fv], self.adapters.get(event.venue), self.ets_of(event.exchange_ts_ns)
         if self.raw_books is not None and apply_core:                     # A5: the shift first (it may re-price the core book), then the raw copy and the core book (raw + shift) apply the event
@@ -777,6 +811,8 @@ class SimulatedVenueFeeder:
         if adapter is not None:                                   # (c), owner 17 Nov: a venue with no simulated adapter (a real-order session) gets the view and state update only
             produced += adapter.feed_cross(view, now_s, ets)
             self._deliver(adapter, produced, now, event.exchange_ts_ns)
+        if market_first:
+            session.oms.advance_time(now, session.books)
         out = session.on_event(event, apply_book=False, **({} if gate_allowed is None else {"gate_allowed": gate_allowed}))
         if self.mark_from_mid:
             self._synth_mark(event)
@@ -802,7 +838,8 @@ class SimulatedVenueFeeder:
         price, volume = float(trade.price), float(trade.quantity)
         if price <= 0 or volume <= 0:
             return False
-        session.oms.advance_time(now, session.books)
+        market_first = getattr(self, "market_first_ties", False)           # W12 item 2c (OFF): as for a book event
+        session.oms.advance_time(now - 1 if market_first else now, session.books)
         session.note_venue_message(trade.venue, now)                      # a print proves the feed alive: its books' age runs from it (owner 8 Nov, Q-G1)
         if getattr(session, "feed_health", None) is not None:             # W1: the trade stream's rate and delay (observation; its silence is not a fault)
             session.feed_health_trade(trade, now)
@@ -812,8 +849,10 @@ class SimulatedVenueFeeder:
         view.on_trade(price, volume, sign, now_s)
         state.on_trade(now_s, price, volume, sign)
         if adapter is not None:                                   # (c): no simulated venue, no simulated fill: a fill can only come from the real venue's own report
-            produced = list(adapter.feed_trade(price, volume, sign, now_s, ets, rpi=trade_is_rpi(trade))) + list(adapter.feed_cross(view, now_s, ets))
+            produced = list(adapter.feed_trade(price, volume, sign, now_s, ets, rpi=trade_is_rpi(trade, getattr(self, "rpi_any_case", False)))) + list(adapter.feed_cross(view, now_s, ets))
             self._deliver(adapter, produced, now, trade.exchange_ts_ns)
+        if market_first:
+            session.oms.advance_time(now, session.books)
         return True
 
 

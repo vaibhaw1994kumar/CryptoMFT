@@ -198,6 +198,7 @@ class TradingSession:
         gate_on_every_event: bool = False,
         book_gate_rule: str = "every_venue",
         markout_horizons_s: tuple[float, ...] | None = None,
+        markout_resolve: str = "touch_change",
         intent_journal: bool = False,
         breaker_config: CircuitBreakerConfig | None = None,
         risk_gate_mode: str = "off",
@@ -247,6 +248,9 @@ class TradingSession:
         # that does not pass horizons: the session replay passes the profile's `markout_horizons_s`. It reads the books and the ledger; it changes no decision.
         self.markouts = None
         self._markout_horizons_s = markout_horizons_s
+        if markout_resolve not in ("touch_change", "exact"):
+            raise ValueError(f"markout_resolve must be touch_change or exact, got {markout_resolve!r}")
+        self._markout_resolve = markout_resolve                  # W12 item 5 (OFF = touch_change): "exact" = the driver resolves before each event, at the horizons
         self._intent_journal = intent_journal           # E0 step (a) (owner 10 Nov): journal the OMS's orders as execution-layer intents; observation only, read by nothing
         self.intent_observer = None
         self._markout_touch: dict[str, tuple] = {}
@@ -594,7 +598,7 @@ class TradingSession:
                 self._seen_gaps[(event.venue, event.instrument_id)] = gaps
                 self.feed_gap_hook(event.venue, now / 1e9)
         self.oms.on_book_update(event.venue, event.instrument_id, now)
-        if self.markouts is not None:                    # the backtester's trigger: resolve when THIS venue's touch changed (not on every update), so both read the same mid at the same moments
+        if self.markouts is not None and getattr(self, "_markout_resolve", "touch_change") == "touch_change":                    # the backtester's trigger: resolve when THIS venue's touch changed (not on every update), so both read the same mid at the same moments
             mb = self.books[(event.venue, event.instrument_id)]
             touch = (mb.best_bid, mb.best_ask) if mb.bids and mb.asks else None
             if touch is not None and touch != self._markout_touch.get(event.venue):

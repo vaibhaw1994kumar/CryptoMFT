@@ -463,8 +463,8 @@ class MandatoryControl:
 
 MANDATORY_CONTROLS: tuple[MandatoryControl, ...] = (
     MandatoryControl('arb.dispatch_mode', ('simultaneous',), 'the hedge waits for the maker fill (Method A)'),
-    MandatoryControl('valuation', ('last_mark',), 'R11: open position marked at the common timestamp'),
-    MandatoryControl('equity_bridge', ('off', None), 'ledger identity checked at the end of every run'),
+    MandatoryControl('valuation', ('last_mark',), 'R11: open position marked at the common timestamp [OLD ENGINE ONLY (W12 item 2, 2 Dec): the session runtime does not read this key]'),
+    MandatoryControl('equity_bridge', ('off', None), 'ledger identity checked at the end of every run [OLD ENGINE ONLY (W12 item 2, 2 Dec): the session runtime does not read this key]'),
     MandatoryControl('enforce_book_state', (False,), 'no pricing or fills from a non-valid book (WP4)'),
     MandatoryControl('trade_dedupe', ('off', None), 'trades de-duplicated (native id when present)'),
     MandatoryControl('delta_uses_book_size', (False,), 'depth-size fix'),
@@ -481,7 +481,7 @@ MANDATORY_CONTROLS: tuple[MandatoryControl, ...] = (
     MandatoryControl('timing.truth_books', (False,), 'venue-truth books for arrivals (WP3)'),
     MandatoryControl('arb.net_ceiling_multiple', (), '1.0 in the perp profile — DECISION_PENDING (1x vs fill headroom)'),
     MandatoryControl('margin', (None,), 'margin model configured in a perp profile'),
-    MandatoryControl('postonly_reject_model', ('off', None), 'perp profile: PostOnly would-cross orders are rejected at exchange arrival time (lifecycle task 5); perp profiles only'),
+    MandatoryControl('postonly_reject_model', ('off', None), 'perp profile: PostOnly would-cross orders are rejected at exchange arrival time (lifecycle task 5); perp profiles only [OLD ENGINE ONLY (W12 item 2, 2 Dec): the session runtime does not read this key]'),
     MandatoryControl('product_fee_consistency', (False,), "fee preset must match the venue's product"),
     MandatoryControl('execution.one_hedge_child', ('off',), 'execution layer: one live hedge child per hedge intent (counted, or refused in enforce mode)'),
     MandatoryControl('execution.risk_reservation', ('off',), 'execution layer: primary exposure is checked and reserved in one call and released at the terminal state (counted, or refused in enforce mode)'),
