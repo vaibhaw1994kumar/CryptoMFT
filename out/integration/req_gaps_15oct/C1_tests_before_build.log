@@ -1,0 +1,49 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+______ HealthAndVersionTests.test_health_runs_its_checks_without_network _______
+
+self = <test_release.HealthAndVersionTests testMethod=test_health_runs_its_checks_without_network>
+
+    def test_health_runs_its_checks_without_network(self):
+        from unittest import mock
+>       from crypto_stat_arb.release import health_check
+E       ImportError: cannot import name 'health_check' from 'crypto_stat_arb.release' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/release.py)
+
+tests/test_release.py:145: ImportError
+_____________ HealthAndVersionTests.test_the_cli_has_both_commands _____________
+
+self = <test_release.HealthAndVersionTests testMethod=test_the_cli_has_both_commands>
+
+    def test_the_cli_has_both_commands(self):
+        import contextlib, io, json
+        from crypto_stat_arb import cli
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+>           cli.main(["version"])
+E           TypeError: main() takes 0 positional arguments but 1 was given
+
+tests/test_release.py:157: TypeError
+___________ HealthAndVersionTests.test_the_core_tree_hash_is_stable ____________
+
+self = <test_release.HealthAndVersionTests testMethod=test_the_core_tree_hash_is_stable>
+
+    def test_the_core_tree_hash_is_stable(self):
+>       from crypto_stat_arb.release import version_info
+E       ImportError: cannot import name 'version_info' from 'crypto_stat_arb.release' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/release.py)
+
+tests/test_release.py:140: ImportError
+________ HealthAndVersionTests.test_version_reports_every_required_part ________
+
+self = <test_release.HealthAndVersionTests testMethod=test_version_reports_every_required_part>
+
+    def test_version_reports_every_required_part(self):
+>       from crypto_stat_arb.release import version_info
+E       ImportError: cannot import name 'version_info' from 'crypto_stat_arb.release' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/release.py)
+
+tests/test_release.py:127: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_release.py::HealthAndVersionTests::test_health_runs_its_checks_without_network
+FAILED tests/test_release.py::HealthAndVersionTests::test_the_cli_has_both_commands
+FAILED tests/test_release.py::HealthAndVersionTests::test_the_core_tree_hash_is_stable
+FAILED tests/test_release.py::HealthAndVersionTests::test_version_reports_every_required_part
+4 failed, 4 deselected in 0.62s

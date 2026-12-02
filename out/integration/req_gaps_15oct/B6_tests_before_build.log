@@ -1,0 +1,57 @@
+........................FFF                                              [100%]
+=================================== FAILURES ===================================
+_______ MarkoutFillPriceDenominatorTests.test_off_the_rows_are_unchanged _______
+
+self = <test_markout_by_venue_role.MarkoutFillPriceDenominatorTests testMethod=test_off_the_rows_are_unchanged>
+
+    def test_off_the_rows_are_unchanged(self):
+>       row = self.tracker(False).rows[0]
+              ^^^^^^^^^^^^^^^^^^^
+
+tests/test_markout_by_venue_role.py:346: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_markout_by_venue_role.MarkoutFillPriceDenominatorTests testMethod=test_off_the_rows_are_unchanged>
+on = False
+
+    def tracker(self, on):
+>       mt = MarkoutTracker((1.0,), decompose=True, fill_price_denominator=on)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: MarkoutTracker.__init__() got an unexpected keyword argument 'fill_price_denominator'
+
+tests/test_markout_by_venue_role.py:340: TypeError
+_ MarkoutFillPriceDenominatorTests.test_on_the_fill_price_figures_sit_beside_the_old_ones _
+
+self = <test_markout_by_venue_role.MarkoutFillPriceDenominatorTests testMethod=test_on_the_fill_price_figures_sit_beside_the_old_ones>
+
+    def test_on_the_fill_price_figures_sit_beside_the_old_ones(self):
+>       row = self.tracker(True).rows[0]
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_markout_by_venue_role.py:351: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_markout_by_venue_role.MarkoutFillPriceDenominatorTests testMethod=test_on_the_fill_price_figures_sit_beside_the_old_ones>
+on = True
+
+    def tracker(self, on):
+>       mt = MarkoutTracker((1.0,), decompose=True, fill_price_denominator=on)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: MarkoutTracker.__init__() got an unexpected keyword argument 'fill_price_denominator'
+
+tests/test_markout_by_venue_role.py:340: TypeError
+_______ MarkoutFillPriceDenominatorTests.test_the_switch_needs_decompose _______
+
+self = <test_markout_by_venue_role.MarkoutFillPriceDenominatorTests testMethod=test_the_switch_needs_decompose>
+
+    def test_the_switch_needs_decompose(self):
+        with self.assertRaises(ValueError):
+>           MarkoutTracker((1.0,), fill_price_denominator=True)
+E           TypeError: MarkoutTracker.__init__() got an unexpected keyword argument 'fill_price_denominator'
+
+tests/test_markout_by_venue_role.py:364: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_markout_by_venue_role.py::MarkoutFillPriceDenominatorTests::test_off_the_rows_are_unchanged
+FAILED tests/test_markout_by_venue_role.py::MarkoutFillPriceDenominatorTests::test_on_the_fill_price_figures_sit_beside_the_old_ones
+FAILED tests/test_markout_by_venue_role.py::MarkoutFillPriceDenominatorTests::test_the_switch_needs_decompose
+3 failed, 24 passed in 0.61s

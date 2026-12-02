@@ -1,0 +1,148 @@
+.......FFFFF                                                             [100%]
+=================================== FAILURES ===================================
+______ LearnedTimeTests.test_a_config_event_may_name_when_it_was_learned _______
+
+self = <test_perp_status_poll.LearnedTimeTests testMethod=test_a_config_event_may_name_when_it_was_learned>
+
+    def test_a_config_event_may_name_when_it_was_learned(self):
+        from crypto_stat_arb.config_schema import validate_config_keys
+        raw = json.loads((ROOT / "config" / "research.json").read_text())
+        raw["instrument_status_events"] = [{"venue": "BYBIT", "instrument_id": raw["instruments"][0]["instrument_id"], "effective_from": "2030-01-01T00:00:00Z",
+                                            "learned_at": "2030-01-02T00:00:00Z", "tick_size": "0.5"}]
+        raw["instrument_revisions"] = {"use_learned_time": True}
+>       validate_config_keys(raw)
+
+tests/test_perp_status_poll.py:183: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+document = {'strategy': {'strategy_id': 'cross_venue_btc_v1', 'instrument_id': 'BTC-USDT-SPOT', 'venues': ['BINANCE', 'BYBIT'], '...cy': {'enabled': True, 'seed': 7, 'preset': 'singapore', 'profiles': {}}, 'backtest': {'drain_horizon_ms': 10000}, ...}
+
+    def validate_config_keys(document: dict) -> None:
+        problems = unknown_keys(document)
+        if problems:
+>           raise ValueError(
+                "unknown config key(s): " + "; ".join(problems)
+                + " (a key the platform does not read would silently fall back to a default; "
+                  "fix the name, or add it to crypto_stat_arb.config_schema.SCHEMA if it is new)"
+            )
+E           ValueError: unknown config key(s): instrument_status_events[0].learned_at; instrument_revisions (did you mean 'instruments'?) (a key the platform does not read would silently fall back to a default; fix the name, or add it to crypto_stat_arb.config_schema.SCHEMA if it is new)
+
+src/crypto_stat_arb/config_schema.py:192: ValueError
+_____ LearnedTimeTests.test_off_a_revision_is_used_from_its_effective_time _____
+
+self = <test_perp_status_poll.LearnedTimeTests testMethod=test_off_a_revision_is_used_from_its_effective_time>
+
+    def test_off_a_revision_is_used_from_its_effective_time(self):
+        m = self.master()
+>       m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=100, source="test", tick_size=Decimal("0.5"), learned_ts_ns=250)
+
+tests/test_perp_status_poll.py:153: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.instruments.InstrumentMaster object at 0x105225ca0>
+venue = 'BYBIT', instrument_id = 'BTC-USDT-SPOT', effective_from_ns = 100
+source = 'test', status = None
+rule_changes = {'tick_size': Decimal('0.5'), 'learned_ts_ns': 250}
+
+    def apply_status(
+        self, venue: str, instrument_id: str, *, effective_from_ns: int,
+        source: str, status: str | None = None, **rule_changes: Any,
+    ) -> Instrument | None:
+        """Append a new version when status or trading rules change."""
+        current = self.get(venue, instrument_id, effective_from_ns)
+        changes = {
+            key: value for key, value in rule_changes.items()
+>           if value is not None and getattr(current, key) != value
+                                     ^^^^^^^^^^^^^^^^^^^^^
+        }
+E       AttributeError: 'Instrument' object has no attribute 'learned_ts_ns'
+
+src/crypto_stat_arb/instruments.py:81: AttributeError
+__ LearnedTimeTests.test_on_a_revision_learned_after_the_decision_is_not_used __
+
+self = <test_perp_status_poll.LearnedTimeTests testMethod=test_on_a_revision_learned_after_the_decision_is_not_used>
+
+    def test_on_a_revision_learned_after_the_decision_is_not_used(self):
+        m = self.master()
+        m.use_learned_time = True
+>       m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=100, source="test", tick_size=Decimal("0.5"), learned_ts_ns=250)
+
+tests/test_perp_status_poll.py:159: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.instruments.InstrumentMaster object at 0x105216f60>
+venue = 'BYBIT', instrument_id = 'BTC-USDT-SPOT', effective_from_ns = 100
+source = 'test', status = None
+rule_changes = {'tick_size': Decimal('0.5'), 'learned_ts_ns': 250}
+
+    def apply_status(
+        self, venue: str, instrument_id: str, *, effective_from_ns: int,
+        source: str, status: str | None = None, **rule_changes: Any,
+    ) -> Instrument | None:
+        """Append a new version when status or trading rules change."""
+        current = self.get(venue, instrument_id, effective_from_ns)
+        changes = {
+            key: value for key, value in rule_changes.items()
+>           if value is not None and getattr(current, key) != value
+                                     ^^^^^^^^^^^^^^^^^^^^^
+        }
+E       AttributeError: 'Instrument' object has no attribute 'learned_ts_ns'
+
+src/crypto_stat_arb/instruments.py:81: AttributeError
+_ LearnedTimeTests.test_the_learned_time_is_recorded_beside_the_effective_time _
+
+self = <test_perp_status_poll.LearnedTimeTests testMethod=test_the_learned_time_is_recorded_beside_the_effective_time>
+
+    def test_the_learned_time_is_recorded_beside_the_effective_time(self):
+        m = self.master()
+>       m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=100, source="test", tick_size=Decimal("0.5"), learned_ts_ns=250)
+
+tests/test_perp_status_poll.py:144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.instruments.InstrumentMaster object at 0x105214290>
+venue = 'BYBIT', instrument_id = 'BTC-USDT-SPOT', effective_from_ns = 100
+source = 'test', status = None
+rule_changes = {'tick_size': Decimal('0.5'), 'learned_ts_ns': 250}
+
+    def apply_status(
+        self, venue: str, instrument_id: str, *, effective_from_ns: int,
+        source: str, status: str | None = None, **rule_changes: Any,
+    ) -> Instrument | None:
+        """Append a new version when status or trading rules change."""
+        current = self.get(venue, instrument_id, effective_from_ns)
+        changes = {
+            key: value for key, value in rule_changes.items()
+>           if value is not None and getattr(current, key) != value
+                                     ^^^^^^^^^^^^^^^^^^^^^
+        }
+E       AttributeError: 'Instrument' object has no attribute 'learned_ts_ns'
+
+src/crypto_stat_arb/instruments.py:81: AttributeError
+_ LearnedTimeTests.test_the_poller_and_the_recorded_log_carry_the_learned_time _
+
+self = <test_perp_status_poll.LearnedTimeTests testMethod=test_the_poller_and_the_recorded_log_carry_the_learned_time>
+
+    def test_the_poller_and_the_recorded_log_carry_the_learned_time(self):
+        import json, tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from crypto_stat_arb.runner import apply_recorded_instrument_status
+        m = self.master()
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "events.jsonl"
+            log.write_text(json.dumps({"record_type": "INSTRUMENT_STATUS", "venue": "BYBIT", "instrument_id": "BTC-USDT-SPOT", "effective_from_ns": 100,
+                                       "learned_ts_ns": 400, "source": "BYBIT_PUBLIC_REST", "changes": {"tick_size": "0.5"}}) + "\n")
+            self.assertEqual(apply_recorded_instrument_status(SimpleNamespace(instruments=m), log), 1)
+>       self.assertEqual(m.learned_at("BYBIT", "BTC-USDT-SPOT", 100), 400)
+                         ^^^^^^^^^^^^
+E       AttributeError: 'InstrumentMaster' object has no attribute 'learned_at'
+
+tests/test_perp_status_poll.py:175: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_perp_status_poll.py::LearnedTimeTests::test_a_config_event_may_name_when_it_was_learned
+FAILED tests/test_perp_status_poll.py::LearnedTimeTests::test_off_a_revision_is_used_from_its_effective_time
+FAILED tests/test_perp_status_poll.py::LearnedTimeTests::test_on_a_revision_learned_after_the_decision_is_not_used
+FAILED tests/test_perp_status_poll.py::LearnedTimeTests::test_the_learned_time_is_recorded_beside_the_effective_time
+FAILED tests/test_perp_status_poll.py::LearnedTimeTests::test_the_poller_and_the_recorded_log_carry_the_learned_time
+5 failed, 7 passed in 0.66s

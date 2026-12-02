@@ -1,0 +1,6 @@
+v1_18 3h identity vs identity_baselines_28nov/v118_off_3h: 25 of 26 files equal.
+session_limits_and_stops.json differs ONLY at:
+  /limits_that_bound/rate_limiter/buckets[0..2]/status  ASSUMED -> DOCUMENTED
+Those are the three Binance buckets (REQUEST_WEIGHT 2400/60s, ORDERS 300/10s, ORDERS 1200/60s), relabelled by A3 (limits cited from fapi exchangeInfo rateLimits, 3 Dec).
+No limit value, decision, order, fill, ledger or economics file changed. Owner decision: accept and re-pin the baseline file, or keep the old label.
+G0: PASS 31/31.

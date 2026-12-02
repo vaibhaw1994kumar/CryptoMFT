@@ -1,0 +1,206 @@
+.F..FFFFF                                                                [100%]
+=================================== FAILURES ===================================
+_______ CanonicalEnvelopeTests.test_negative_receive_latency_is_flagged ________
+
+self = <test_canonical_envelope.CanonicalEnvelopeTests testMethod=test_negative_receive_latency_is_flagged>
+
+    def test_negative_receive_latency_is_flagged(self):
+        event = normalize_binance_depth(
+            {"s": "BTCUSDT", "u": 7, "E": 2000, "b": [], "a": []},
+            1_000_000_000,
+            lambda _venue, _symbol: "BTC-USDT-SPOT",
+            raw_ref="raw-7",
+        )
+        self.assertIn("NEGATIVE_RECEIVE_LATENCY", event.quality_flags)
+        schema = json.loads((ROOT / "docs" / "schemas" / "canonical_event_envelope.schema.json").read_text())
+        self.assertIn("quality_flags", schema["required"])
+>       self.assertEqual(schema["properties"]["schema_version"]["enum"], ["1.2.0", "1.3.0"])         # B5 (3 Dec): 1.3.0 adds the connection epoch and reference-data version
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'enum'
+
+tests/test_canonical_envelope.py:78: KeyError
+____ EnvelopeEpochAndReferenceVersionTests.test_a_negative_epoch_is_refused ____
+
+self = <test_canonical_envelope.EnvelopeEpochAndReferenceVersionTests testMethod=test_a_negative_epoch_is_refused>
+
+    def test_a_negative_epoch_is_refused(self):
+        from dataclasses import replace
+        row = json.loads((ROOT / "tests" / "fixtures" / "bybit_book_snapshot.json").read_text())
+        with self.assertRaises(ValueError):
+>           validate_canonical_event(replace(MarketEvent.from_dict(row), connection_epoch=-1))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_canonical_envelope.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: MarketEvent.__init__() got an unexpected keyword argument 'connection_epoch'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1579: TypeError
+__ EnvelopeEpochAndReferenceVersionTests.test_an_old_row_loads_with_defaults ___
+
+self = <test_canonical_envelope.EnvelopeEpochAndReferenceVersionTests testMethod=test_an_old_row_loads_with_defaults>
+
+    def test_an_old_row_loads_with_defaults(self):
+        row = json.loads((ROOT / "tests" / "fixtures" / "bybit_book_snapshot.json").read_text())
+        self.assertNotIn("connection_epoch", row)
+        event = MarketEvent.from_dict(row)
+>       self.assertEqual((event.connection_epoch, event.reference_data_version, event.schema_version), (0, "", "1.2.0"))
+                          ^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'MarketEvent' object has no attribute 'connection_epoch'
+
+tests/test_canonical_envelope.py:89: AttributeError
+_ EnvelopeEpochAndReferenceVersionTests.test_the_live_service_stamps_the_epoch_and_the_instrument_revision _
+
+self = <test_canonical_envelope.EnvelopeEpochAndReferenceVersionTests testMethod=test_the_live_service_stamps_the_epoch_and_the_instrument_revision>
+
+    def test_the_live_service_stamps_the_epoch_and_the_instrument_revision(self):
+        import tempfile
+        from crypto_stat_arb.live_feed import LiveFeedSettings, LiveOrderBookService
+        row = json.loads((ROOT / "tests" / "fixtures" / "bybit_book_snapshot.json").read_text())
+        with tempfile.TemporaryDirectory() as d:
+            service = LiveOrderBookService(ROOT / "config" / "research.json", Path(d), "b5", LiveFeedSettings(durable=False, udp_enabled=False))
+            service.stats["BYBIT"].connections = 4
+>           event = service._stamp_envelope("BYBIT", MarketEvent.from_dict(row), service.stats["BYBIT"].connections)
+                    ^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'LiveOrderBookService' object has no attribute '_stamp_envelope'
+
+tests/test_canonical_envelope.py:123: AttributeError
+_ EnvelopeEpochAndReferenceVersionTests.test_the_new_fields_round_trip_for_books_and_trades _
+
+self = <test_canonical_envelope.EnvelopeEpochAndReferenceVersionTests testMethod=test_the_new_fields_round_trip_for_books_and_trades>
+
+    def test_the_new_fields_round_trip_for_books_and_trades(self):
+        from dataclasses import asdict, replace
+        from crypto_stat_arb.models import TradeEvent, json_default
+        row = json.loads((ROOT / "tests" / "fixtures" / "bybit_book_snapshot.json").read_text())
+>       event = replace(MarketEvent.from_dict(row), connection_epoch=3, reference_data_version="instruments@1700000000000000000", schema_version="1.3.0")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_canonical_envelope.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = MarketEvent(event_id='397d3940-26c2-51f2-bf52-2f336787de37', event_type=<EventType.BOOK_SNAPSHOT: 'BOOK_SNAPSHOT'>, ve...0', '1.000']], 's': 'BTCUSDT', 'seq': 100, 'u': 900}, 'topic': 'orderbook.50.BTCUSDT', 'ts': 1000, 'type': 'snapshot'})
+changes = {'connection_epoch': 3, 'reference_data_version': 'instruments@1700000000000000000', 'schema_version': '1.3.0', 'event_id': '397d3940-26c2-51f2-bf52-2f336787de37', ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: MarketEvent.__init__() got an unexpected keyword argument 'connection_epoch'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1579: TypeError
+_ EnvelopeEpochAndReferenceVersionTests.test_the_schema_allows_both_versions_and_the_two_fields _
+
+self = <test_canonical_envelope.EnvelopeEpochAndReferenceVersionTests testMethod=test_the_schema_allows_both_versions_and_the_two_fields>
+
+    def test_the_schema_allows_both_versions_and_the_two_fields(self):
+        schema = json.loads((ROOT / "docs" / "schemas" / "canonical_event_envelope.schema.json").read_text())
+>       self.assertEqual(schema["properties"]["connection_epoch"]["type"], "integer")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'connection_epoch'
+
+tests/test_canonical_envelope.py:112: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_canonical_envelope.py::CanonicalEnvelopeTests::test_negative_receive_latency_is_flagged
+FAILED tests/test_canonical_envelope.py::EnvelopeEpochAndReferenceVersionTests::test_a_negative_epoch_is_refused
+FAILED tests/test_canonical_envelope.py::EnvelopeEpochAndReferenceVersionTests::test_an_old_row_loads_with_defaults
+FAILED tests/test_canonical_envelope.py::EnvelopeEpochAndReferenceVersionTests::test_the_live_service_stamps_the_epoch_and_the_instrument_revision
+FAILED tests/test_canonical_envelope.py::EnvelopeEpochAndReferenceVersionTests::test_the_new_fields_round_trip_for_books_and_trades
+FAILED tests/test_canonical_envelope.py::EnvelopeEpochAndReferenceVersionTests::test_the_schema_allows_both_versions_and_the_two_fields
+6 failed, 3 passed in 0.58s

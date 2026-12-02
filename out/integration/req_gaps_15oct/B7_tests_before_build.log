@@ -1,0 +1,100 @@
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+_________ CrossVenueExchangeTimeTests.test_an_unknown_clock_is_refused _________
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_an_unknown_clock_is_refused>
+
+    def test_an_unknown_clock_is_refused(self):
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig
+        with self.assertRaises(ValueError):
+>           ArbConfig(cross_venue_skew_clock="local").validate() if hasattr(ArbConfig, "validate") else ArbConfig(cross_venue_skew_clock="local")
+                                                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           TypeError: ArbConfig.__init__() got an unexpected keyword argument 'cross_venue_skew_clock'
+
+tests/test_time_integrity.py:295: TypeError
+_____ CrossVenueExchangeTimeTests.test_off_receive_time_decides_as_before ______
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_off_receive_time_decides_as_before>
+
+    def test_off_receive_time_decides_as_before(self):
+>       st, a, b = self.strategy()
+                   ^^^^^^^^^^^^^^^
+
+tests/test_time_integrity.py:271: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_off_receive_time_decides_as_before>
+clock = 'receive'
+
+    def strategy(self, clock="receive"):
+        from crypto_stat_arb.strategies.arb_strategy import MAKER_TAKER, ArbConfig, CrossVenueArbStrategy
+        from new_backtest.config import BINANCE, BYBIT, make_venues
+        specs = make_venues("neutral")
+>       cfg = ArbConfig(mode=MAKER_TAKER, max_spread_bps=1000.0, max_cross_venue_skew_s=0.2, cross_venue_skew_clock=clock)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'cross_venue_skew_clock'
+
+tests/test_time_integrity.py:258: TypeError
+___ CrossVenueExchangeTimeTests.test_on_the_corrected_exchange_times_decide ____
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_on_the_corrected_exchange_times_decide>
+
+    def test_on_the_corrected_exchange_times_decide(self):
+>       st, a, b = self.strategy("exchange_corrected")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_time_integrity.py:277: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_on_the_corrected_exchange_times_decide>
+clock = 'exchange_corrected'
+
+    def strategy(self, clock="receive"):
+        from crypto_stat_arb.strategies.arb_strategy import MAKER_TAKER, ArbConfig, CrossVenueArbStrategy
+        from new_backtest.config import BINANCE, BYBIT, make_venues
+        specs = make_venues("neutral")
+>       cfg = ArbConfig(mode=MAKER_TAKER, max_spread_bps=1000.0, max_cross_venue_skew_s=0.2, cross_venue_skew_clock=clock)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'cross_venue_skew_clock'
+
+tests/test_time_integrity.py:258: TypeError
+_ CrossVenueExchangeTimeTests.test_on_without_exchange_time_it_falls_back_to_receive_and_counts _
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_on_without_exchange_time_it_falls_back_to_receive_and_counts>
+
+    def test_on_without_exchange_time_it_falls_back_to_receive_and_counts(self):
+>       st, a, b = self.strategy("exchange_corrected")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_time_integrity.py:286: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_on_without_exchange_time_it_falls_back_to_receive_and_counts>
+clock = 'exchange_corrected'
+
+    def strategy(self, clock="receive"):
+        from crypto_stat_arb.strategies.arb_strategy import MAKER_TAKER, ArbConfig, CrossVenueArbStrategy
+        from new_backtest.config import BINANCE, BYBIT, make_venues
+        specs = make_venues("neutral")
+>       cfg = ArbConfig(mode=MAKER_TAKER, max_spread_bps=1000.0, max_cross_venue_skew_s=0.2, cross_venue_skew_clock=clock)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'cross_venue_skew_clock'
+
+tests/test_time_integrity.py:258: TypeError
+____ CrossVenueExchangeTimeTests.test_the_core_book_keeps_the_exchange_time ____
+
+self = <test_time_integrity.CrossVenueExchangeTimeTests testMethod=test_the_core_book_keeps_the_exchange_time>
+
+    def test_the_core_book_keeps_the_exchange_time(self):
+        from crypto_stat_arb.orderbook import OrderBook as CoreBook
+>       self.assertIn("last_exchange_ts_ns", CoreBook.__dataclass_fields__)
+E       AssertionError: 'last_exchange_ts_ns' not found in {'venue': Field(name='venue',type='str',default=<dataclasses._MISSING_TYPE object at 0x100751e50>,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'instrument_id': Field(name='instrument_id',type='str',default=<dataclasses._MISSING_TYPE object at 0x100751e50>,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'bids': Field(name='bids',type='dict[Decimal, Decimal]',default=<dataclasses._MISSING_TYPE object at 0x100751e50>,default_factory=<class 'dict'>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'asks': Field(name='asks',type='dict[Decimal, Decimal]',default=<dataclasses._MISSING_TYPE object at 0x100751e50>,default_factory=<class 'dict'>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'sequence': Field(name='sequence',type='int | None',default=None,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'last_receive_ts_ns': Field(name='last_receive_ts_ns',type='int | None',default=None,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'last_event_id': Field(name='last_event_id',type='str | None',default=None,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'state': Field(name='state',type='BookState',default=<BookState.SYNCING: 'SYNCING'>,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'checksum_validator': Field(name='checksum_validator',type='ChecksumValidator | None',default=None,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'max_pending_deltas': Field(name='max_pending_deltas',type='int',default=10000,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'pending_deltas': Field(name='pending_deltas',type='dict[int, MarketEvent]',default=<dataclasses._MISSING_TYPE object at 0x100751e50>,default_factory=<class 'dict'>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'stats': Field(name='stats',type='BookIntegrityStats',default=<dataclasses._MISSING_TYPE object at 0x100751e50>,default_factory=<class 'crypto_stat_arb.orderbook.BookIntegrityStats'>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'invalid_reason': Field(name='invalid_reason',type='str',default='awaiting_snapshot',default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'recovery_pending': Field(name='recovery_pending',type='bool',default=False,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'max_mid_jump_bps': Field(name='max_mid_jump_bps',type='Decimal | None',default=Decimal('500'),default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'max_spread_bps': Field(name='max_spread_bps',type='Decimal | None',default=Decimal('500'),default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'jump_confirmation_updates': Field(name='jump_confirmation_updates',type='int',default=3,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'reference_mid': Field(name='reference_mid',type='Decimal | None',default=None,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'jump_streak': Field(name='jump_streak',type='int',default=0,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'chained_delta': Field(name='chained_delta',type='bool',default=False,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD), 'dropped_through': Field(name='dropped_through',type='int | None',default=None,default_factory=<dataclasses._MISSING_TYPE object at 0x100751e50>,init=True,repr=True,hash=None,compare=True,metadata=mappingproxy({}),kw_only=False,_field_type=_FIELD)}
+
+tests/test_time_integrity.py:299: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_time_integrity.py::CrossVenueExchangeTimeTests::test_an_unknown_clock_is_refused
+FAILED tests/test_time_integrity.py::CrossVenueExchangeTimeTests::test_off_receive_time_decides_as_before
+FAILED tests/test_time_integrity.py::CrossVenueExchangeTimeTests::test_on_the_corrected_exchange_times_decide
+FAILED tests/test_time_integrity.py::CrossVenueExchangeTimeTests::test_on_without_exchange_time_it_falls_back_to_receive_and_counts
+FAILED tests/test_time_integrity.py::CrossVenueExchangeTimeTests::test_the_core_book_keeps_the_exchange_time
+5 failed, 15 deselected in 0.52s

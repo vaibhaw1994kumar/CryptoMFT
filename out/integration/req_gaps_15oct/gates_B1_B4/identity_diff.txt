@@ -1,0 +1,4 @@
+3
+('/limits_that_bound/rate_limiter/buckets[0]/status', 'ASSUMED', 'DOCUMENTED', None)
+('/limits_that_bound/rate_limiter/buckets[1]/status', 'ASSUMED', 'DOCUMENTED', None)
+('/limits_that_bound/rate_limiter/buckets[2]/status', 'ASSUMED', 'DOCUMENTED', None)
