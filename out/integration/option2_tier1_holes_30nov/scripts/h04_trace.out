@@ -1,0 +1,33 @@
+== A: hedge book (BINANCE) not valid, maker book (BYBIT) valid
+  t=   5.5s chain HEDGE_PENDING hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 0 kill_esc 0
+  t=   9.0s chain HEDGE_PENDING hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 0 kill_esc 0
+  t=  10.5s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 1 kill_esc 0
+  t=  12.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 1 kill_esc 0
+  t=  20.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 1 kill_esc 0
+  t=  34.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 1 kill_esc 0
+  t=  36.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 1 kill_esc 0
+  t=  60.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 1 kill_esc 0
+  t= 120.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 1 kill_esc 0
+  counters: {'hedge_dispatch_held': 1, 'hedge_residual_age_breaches': 1, 'unwind_venue_skips': 1}
+== B: BOTH books not valid for the whole run
+  t=   5.5s chain HEDGE_PENDING hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 0 kill_esc 0
+  t=   9.0s chain HEDGE_PENDING hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 0 kill_esc 0
+  t=  10.5s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  12.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  20.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  34.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  36.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  60.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill True exhausted_alarm False held_events 1 skipped 2 kill_esc 1
+  t= 120.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill True exhausted_alarm False held_events 1 skipped 2 kill_esc 1
+  counters: {'residual_breach_kill_escalations': 1, 'hedge_dispatch_held': 1, 'hedge_residual_age_breaches': 1, 'unwind_venue_skips': 2, 'unwind_venue_skip_retries_suppressed': 18}
+== C: both not valid, BYBIT valid again at 60 s
+  t=   5.5s chain HEDGE_PENDING hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 0 kill_esc 0
+  t=   9.0s chain HEDGE_PENDING hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 0 kill_esc 0
+  t=  10.5s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  12.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  20.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  34.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  36.0s chain UNWINDING     hedges 0 unwinds 0 pos bybit +2.000 binance +0.000 residual 2.0 unwind_attempts 0 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t=  60.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  t= 120.0s chain RECONCILED    hedges 0 unwinds 1 pos bybit +0.000 binance +0.000 residual 0.0 unwind_attempts 1 kill False exhausted_alarm False held_events 1 skipped 2 kill_esc 0
+  counters: {'hedge_dispatch_held': 1, 'hedge_residual_age_breaches': 1, 'unwind_venue_skips': 2, 'unwind_venue_skip_retries_suppressed': 14}

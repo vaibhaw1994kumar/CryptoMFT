@@ -1,0 +1,24 @@
+== D1 (B01) multi-level buy and sell, same levels: view walk vs core walk / reach
+  BUY    5.0: view filled 5.0 vwap 100.33059999999999 worst 100.34 | core filled 5.0 vwap 100.3306 reach deepest 100.34 covered 5.0 | vwap diff 1.42e-14
+  SELL   5.0: view filled 5.0 vwap 100.286 worst 100.28 | core filled 5.0 vwap 100.286 reach deepest 100.28 covered 5.0 | vwap diff 0.00e+00
+  BUY    2.0: view filled 2.0 vwap 100.31649999999999 worst 100.32 | core filled 2.0 vwap 100.3165 reach deepest 100.32 covered 2.0 | vwap diff 1.42e-14
+  SELL   7.5: view filled 7.5 vwap 100.284 worst 100.28 | core filled 7.5 vwap 100.284 reach deepest 100.28 covered 7.5 | vwap diff 0.00e+00
+
+== D2 (B01) C3 / sizing bound in float vs the OMS cap in Decimal at an exact boundary
+  C3 bound (float, arb_strategy.py:797): 119.82000000000001; depth_within(bid, bound) = 1.0
+  C3 verdict for 10 SOL: 'short'
+  OMS cap at 15 bps (Decimal, touch_slack): 119.82; a 10 SOL IOC at that cap fills 10.0 @ 119.838
+  OMS size_aware cap for 10 SOL: deepest 119.82, cap 119.82, abs-limit binds True; IOC fills 10.0 @ 119.838
+  -> C3 says 'short' (refuse) while the hedge IOC at the OMS cap fills in full: the float bound excludes the level AT the bound.
+
+== D3 (B02) size above visible depth
+  view walk 5 SOL on 2.5 visible: filled 2.5 exhausted True; _hedge_vwap_view -> None
+  OMS size_aware, 2 levels: covered 2.5 < 5, levels 2, fallback False, deepest 100.29, cap 100.24: no insufficient-depth flag (only covered_qty in HEDGE_CAP_SIZE_AWARE)
+  OMS size_aware, 1 level : covered 0.5, levels 1, fallback True, cap 100.25 (touch_slack, counted hedge_cap_depth_fallback)
+  strategy C3 on the 2-level book (cap 15 bps): 'unknown'; on the 1-level book: 'unknown'
+
+== D4 (OWN) own unrefilled takes: walk subtracts them, depth_within does not (view book with own_overlay, as built by session_replay.py:235)
+  overlay {100.3: 3.0, 100.29: 1.0}; depth_within(2 bps) = 9.0 (no subtraction); walk 5 SOL: filled 5.0 vwap 100.2840 worst 100.28
+  strategy sizing _tradeable_depth = 4.5 (= 0.5 x depth_within, own takes NOT subtracted)
+  strategy edge  _hedge_vwap_view(5) = 100.2840 (own takes subtracted)
+  OMS reach on a core copy of the same levels: (Decimal('100.29'), Decimal('5.0'), 3) (a core book has no own-take notion)

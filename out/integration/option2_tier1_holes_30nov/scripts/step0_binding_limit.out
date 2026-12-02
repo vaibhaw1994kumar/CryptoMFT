@@ -1,0 +1,49 @@
+{
+ "i_01k": {
+  "signals": 72,
+  "clip_or_tie": 50,
+  "participation": 12,
+  "inventory_or_close_cap(depth_excluded_approx)": 8,
+  "depth_or_inventory_unmatched": 1,
+  "depth_or_inventory_unresolved": 1
+ },
+ "i_05k": {
+  "signals": 101,
+  "participation": 35,
+  "clip_or_tie": 34,
+  "inventory_or_close_cap(depth_excluded_approx)": 29,
+  "depth_or_inventory_unmatched": 3
+ },
+ "i_10k": {
+  "signals": 129,
+  "participation": 91,
+  "clip_or_tie": 19,
+  "depth_or_inventory_unmatched": 2,
+  "inventory_or_close_cap(depth_excluded_approx)": 16,
+  "depth_or_inventory_unresolved": 1
+ },
+ "i_20k": {
+  "signals": 129,
+  "participation": 102,
+  "clip_or_tie": 7,
+  "inventory_or_close_cap(depth_excluded_approx)": 17,
+  "depth_or_inventory_unmatched": 1,
+  "depth_or_inventory_unresolved": 2
+ },
+ "i_30k": {
+  "signals": 134,
+  "participation": 108,
+  "clip_or_tie": 6,
+  "inventory_or_close_cap(depth_excluded_approx)": 17,
+  "depth_or_inventory_unmatched": 1,
+  "depth_or_inventory_unresolved": 2
+ },
+ "i_50k": {
+  "signals": 139,
+  "participation": 111,
+  "clip_or_tie": 6,
+  "inventory_or_close_cap(depth_excluded_approx)": 16,
+  "depth_or_inventory_unmatched": 1,
+  "depth_or_inventory_unresolved": 5
+ }
+}

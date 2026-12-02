@@ -1,0 +1,80 @@
+{
+ "c3_15bps_mult:bid": {
+  "touches_with_bound_on_grid": 3,
+  "float_drops_the_level": 3,
+  "examples(touch, float bound, level)": [
+   [
+    "80",
+    "79.88000000000001",
+    "79.88"
+   ],
+   [
+    "100",
+    "99.85000000000001",
+    "99.85"
+   ],
+   [
+    "120",
+    "119.82000000000001",
+    "119.82"
+   ]
+  ]
+ },
+ "c3_15bps_mult:ask": {
+  "touches_with_bound_on_grid": 3,
+  "float_drops_the_level": 0,
+  "examples(touch, float bound, level)": []
+ },
+ "tradeable_2bps_sub:bid": {
+  "touches_with_bound_on_grid": 1,
+  "float_drops_the_level": 0,
+  "examples(touch, float bound, level)": []
+ },
+ "tradeable_2bps_sub:ask": {
+  "touches_with_bound_on_grid": 1,
+  "float_drops_the_level": 0,
+  "examples(touch, float bound, level)": []
+ },
+ "c3_5bps_mult:bid": {
+  "touches_with_bound_on_grid": 3,
+  "float_drops_the_level": 2,
+  "examples(touch, float bound, level)": [
+   [
+    "80",
+    "79.96000000000001",
+    "79.96"
+   ],
+   [
+    "120",
+    "119.94000000000001",
+    "119.94"
+   ]
+  ]
+ },
+ "c3_5bps_mult:ask": {
+  "touches_with_bound_on_grid": 3,
+  "float_drops_the_level": 2,
+  "examples(touch, float bound, level)": [
+   [
+    "80",
+    "80.03999999999999",
+    "80.04"
+   ],
+   [
+    "120",
+    "120.05999999999999",
+    "120.06"
+   ]
+  ]
+ },
+ "tradeable_15bps_sub(option2):bid": {
+  "touches_with_bound_on_grid": 3,
+  "float_drops_the_level": 0,
+  "examples(touch, float bound, level)": []
+ },
+ "tradeable_15bps_sub(option2):ask": {
+  "touches_with_bound_on_grid": 3,
+  "float_drops_the_level": 0,
+  "examples(touch, float bound, level)": []
+ }
+}
