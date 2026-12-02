@@ -57,6 +57,7 @@ class OrderBook:
     sequence: int | None = None
     last_receive_ts_ns: int | None = None
     last_event_id: str | None = None
+    last_exchange_ts_ns: int | None = None       # B7 (15 Oct gap order, DAT07, 3 Dec): the venue's own stamp of the last book event applied; read only by the exchange-time skew switch
     state: BookState = BookState.SYNCING
     checksum_validator: ChecksumValidator | None = None
     max_pending_deltas: int = 10_000
@@ -93,6 +94,7 @@ class OrderBook:
         self.chained_delta = False
         self.dropped_through = None
         self.last_receive_ts_ns = None
+        self.last_exchange_ts_ns = None
         self.last_event_id = None
         self.pending_deltas.clear()
         self.state = BookState.SYNCING
@@ -159,6 +161,7 @@ class OrderBook:
         self.sequence = event.sequence
         self.chained_delta = False
         self.last_receive_ts_ns = event.receive_ts_ns
+        self.last_exchange_ts_ns = event.exchange_ts_ns or None
         self.last_event_id = event.event_id
         self.stats.snapshots += 1
         if was_recovery:
@@ -243,6 +246,7 @@ class OrderBook:
         self.sequence = event.sequence
         self.chained_delta = True
         self.last_receive_ts_ns = event.receive_ts_ns
+        self.last_exchange_ts_ns = event.exchange_ts_ns or None
         self.last_event_id = event.event_id
         self.stats.deltas_applied += 1
         self.pending_deltas.pop(event.sequence, None)

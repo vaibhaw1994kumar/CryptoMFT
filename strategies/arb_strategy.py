@@ -278,6 +278,10 @@ class ArbConfig:
     # never simultaneously actionable (e.g. Bybit at T vs Binance at T-490ms).
     # 0.0 = disabled.  Default 0.2 s is half the per-venue max_book_age_s.
     max_cross_venue_skew_s: float = 0.2
+    # B7 (15 Oct gap order, DAT07, 3 Dec): which clock the cross-venue skew rule compares. "receive" (default) = each book's local receive time, exactly as before.
+    # "exchange_corrected" = each venue's own stamp of its last book event, moved onto the host clock by that venue's measured offset (local minus venue, from the
+    # session's server-time probe; 0 until one is measured, counted). A book without an exchange stamp falls back to receive time for that decision, counted.
+    cross_venue_skew_clock: str = "receive"
     # v1.1 step 9, opt-in (defaults keep every result unchanged). round_quotes_to_tick: a maker quote is rounded onto the venue's price grid BEFORE the
     # improve-the-touch check and the edge calculation (bids down, asks up), so the edge, the gate and the order that is sent are the same price.
     # venue_ticks = the declared tick per venue ({"bybit": 0.001, ...}), supplied by the runner from the dataset; there is no fallback (a missing tick is an
@@ -292,6 +296,8 @@ class ArbConfig:
     maker_venues: tuple = ()
 
     def __post_init__(self) -> None:
+        if self.cross_venue_skew_clock not in ("receive", "exchange_corrected"):
+            raise ValueError("arb.cross_venue_skew_clock must be 'receive' or 'exchange_corrected'")
         validate_maker_lifetime(self.maker_max_age_s)
         if self.requote_delay_after_withdraw_s < 0:
             raise ValueError("arb.requote_delay_after_withdraw_s must be >= 0")
@@ -509,6 +515,9 @@ class CrossVenueArbStrategy:
             "slow_ttf": 0,           # TTF gate: E[TTF] > max_ttf_s
             "cross_venue_skew": 0,   # cross-venue coherence: |ts_buy - ts_sell| > max_cross_venue_skew_s
         }
+        self._exchange_ts: dict[str, float] = {}                 # B7: feed -> the venue's stamp of its last book event (s); fed only with cross_venue_skew_clock "exchange_corrected"
+        self._clock_offset_s: dict[str, float] = {}              # B7: feed -> local minus venue clock (s), from the server-time probe
+        self.skew_clock_counts = {"exchange_corrected": 0, "fallback_receive": 0, "offset_unmeasured": 0}
         self.evaluations = 0
         self.signals = 0
         self.best_edge_seen_bps = float("-inf")
@@ -809,10 +818,33 @@ class CrossVenueArbStrategy:
             return "toxic"
         return None
 
+    def note_exchange_time(self, feed: str, ts_s: float | None) -> None:
+        """B7: the venue's own stamp of its last book event (seconds); None/0 = not known."""
+        if ts_s:
+            self._exchange_ts[feed] = float(ts_s)
+        else:
+            self._exchange_ts.pop(feed, None)                    # no stamp on the current book: never compare against an older one (falls back to receive, counted)
+
+    def set_venue_clock_offset(self, feed: str, offset_s: float) -> None:
+        """B7: local minus venue clock (seconds), from the server-time probe (time_integrity.ClockMeasurement.offset_ns / 1e9)."""
+        self._clock_offset_s[feed] = float(offset_s)
+
     def _cross_venue_skew_exceeded(self, book_a: OrderBook, book_b: OrderBook) -> bool:
-        """THE entry's cross-venue coherence check (max_cross_venue_skew_s; 0 = off), shared with the C4 stale-quote rule."""
+        """THE entry's cross-venue coherence check (max_cross_venue_skew_s; 0 = off), shared with the C4 stale-quote rule. B7: with cross_venue_skew_clock "exchange_corrected"
+        the two venues' own stamps, each moved onto the host clock by its measured offset, are compared; a missing stamp falls back to receive time (counted)."""
         cfg = self.config
-        return cfg.max_cross_venue_skew_s > 0.0 and abs(book_a.last_update_ts - book_b.last_update_ts) > cfg.max_cross_venue_skew_s
+        if cfg.max_cross_venue_skew_s <= 0.0:
+            return False
+        if cfg.cross_venue_skew_clock == "exchange_corrected":
+            ta, tb = self._exchange_ts.get(book_a.venue), self._exchange_ts.get(book_b.venue)
+            if ta is not None and tb is not None:
+                self.skew_clock_counts["exchange_corrected"] += 1
+                if book_a.venue not in self._clock_offset_s or book_b.venue not in self._clock_offset_s:
+                    self.skew_clock_counts["offset_unmeasured"] += 1
+                ca, cb = ta + self._clock_offset_s.get(book_a.venue, 0.0), tb + self._clock_offset_s.get(book_b.venue, 0.0)
+                return abs(ca - cb) > cfg.max_cross_venue_skew_s
+            self.skew_clock_counts["fallback_receive"] += 1
+        return abs(book_a.last_update_ts - book_b.last_update_ts) > cfg.max_cross_venue_skew_s
 
     def _venue_tradeable(self, venue: str, book: OrderBook, state: VenueState, now: float) -> bool:
         problem = self._book_problem(book, state, now)
@@ -1765,10 +1797,26 @@ class ArbSessionStrategy:
             out[feed] = float_mirror(feed, self.strategy.pair, book.bids, book.asks, ts)
         return out
 
+    def _floats(self, books: dict, now_s: float) -> dict[str, OrderBook] | None:
+        """The float books of one decision: the runtime's persistent view books when it passes them, else a mirror of the core books. B7 (DAT07, OFF by default): with
+        cross_venue_skew_clock "exchange_corrected" each venue's own stamp of its last book event is handed to the strategy from the CORE book first, on every path."""
+        if self.strategy.config.cross_venue_skew_clock == "exchange_corrected":
+            for feed, core in self.venue_names.items():
+                book = books.get((core, self.instrument_id))
+                if book is not None:
+                    self.strategy.note_exchange_time(feed, (getattr(book, "last_exchange_ts_ns", None) or 0) / 1_000_000_000)
+        return self.view_books() if self.view_books is not None else self.float_books(books, now_s)
+
+    def set_venue_clock_offsets(self, offsets_ns: dict[str, int]) -> None:
+        """B7: {core venue: local minus venue clock (ns)} from the session's server-time probe, handed to the strategy by feed name."""
+        for feed, core in self.venue_names.items():
+            if core in offsets_ns:
+                self.strategy.set_venue_clock_offset(feed, offsets_ns[core] / 1_000_000_000)
+
     def quote_targets(self, books: dict, now_ns: int) -> list[dict]:
         """S0, session side: for every resting primary maker quote with no cancel or amend in flight, the price it should sit at NOW (`requote_target`: the edge at the current hedge-venue VWAP for its remaining size, the
         S1 table at adverse_requote_horizon_s) or None when no price clears the edge. The session's controller decides and acts (decide_reprice, request_amend); nothing is sent from here."""
-        floats = self.view_books() if self.view_books is not None else self.float_books(books, now_ns / 1_000_000_000)
+        floats = self._floats(books, now_ns / 1_000_000_000)
         if floats is None:
             return []
         now_s = now_ns / 1_000_000_000
@@ -1812,7 +1860,7 @@ class ArbSessionStrategy:
                         gone.append({"order_id": child.order_id, "net_bps": None, "reason": "hedge_venue_hidden"})
         if not self.strategy.config.quote_withdraw:
             return gone
-        floats = self.view_books() if self.view_books is not None else self.float_books(books, now_ns / 1_000_000_000)
+        floats = self._floats(books, now_ns / 1_000_000_000)
         if floats is None:
             return gone
         now_s = now_ns / 1_000_000_000
@@ -1923,7 +1971,7 @@ class ArbSessionStrategy:
         if self.entry_gate is not None and self.entry_gate(now_s):
             self.entry_gate_blocked += 1
             return None
-        floats = self.view_books() if self.view_books is not None else self.float_books(books, now_s)
+        floats = self._floats(books, now_s)
         if floats is None:
             return None
         if hidden_names:                                                     # step 7: the strategy reads only the visible books
