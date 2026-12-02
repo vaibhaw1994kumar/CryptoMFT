@@ -1,0 +1,138 @@
+{
+ "off_20k (2b off)": {
+  "signals": 104,
+  "with_sizing_record": 104,
+  "binding_limit_per_quote": {
+   "participation": 85,
+   "clip": 7,
+   "inventory": 10,
+   "depth": 2
+  },
+  "binding_single": {
+   "participation": 85,
+   "clip": 7,
+   "inventory": 10,
+   "depth": 2
+  },
+  "ties": 0,
+  "edge_size_base_mean": 144.9466826923077,
+  "qty_mean": 58.638653846153844,
+  "quotes_cut_by_participation_after_the_edge_size": 85,
+  "conditional_edge_bps_mean": 1.0530205074452719,
+  "hedge_walk_bps_mean": 0.030985790904432,
+  "coverage": {
+   "maker_placed": 105,
+   "maker_clipped_by_hedge_depth": 2,
+   "maker_sized_by_inventory": 10,
+   "maker_sized_by_clip": 15,
+   "maker_sized_by_participation": 152,
+   "maker_withdrawn_on_event": 80,
+   "maker_expired_at_lifetime": 2,
+   "maker_cancel_while_submitted": 0,
+   "hedge_ioc_full": 169,
+   "hedge_ioc_partial": 0,
+   "hedge_ioc_zero": 1,
+   "unwind_intents": 0,
+   "unwind_orders": 0,
+   "unwind_exhausted_alarm": 0
+  },
+  "fills": 339,
+  "pair_net_bps": {
+   "status": "ok",
+   "n": 162,
+   "mean": 3.6358649374503123,
+   "median": 5.524822622107795,
+   "p5": 1.4081869542892917,
+   "p95": 7.585258718241203,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "pair_gross_bps": {
+   "status": "ok",
+   "n": 169,
+   "mean": 7.502902314017001,
+   "median": 8.226221079691342,
+   "p5": 4.108885464818311,
+   "p95": 10.29145525828485,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "equity_at_book_mids": "17.88695574500000000000000",
+  "positions_at_end": {
+   "BYBIT:SOL-USDT-PERP": "408.200000000000",
+   "BINANCE:SOL-USDT-PERP": "-408.20"
+  },
+  "label": "MECHANICS ONLY: 29 Oct capture REJECTED / CRITICAL; EXPLORATORY; v1_17, 204.1 SOL, singapore latency, profile fees; participation_max 0.10 ASSUMED"
+ },
+ "on_20k (2b on: arb.edge_size final)": {
+  "signals": 104,
+  "with_sizing_record": 104,
+  "binding_limit_per_quote": {
+   "participation": 85,
+   "clip": 7,
+   "inventory": 10,
+   "depth": 2
+  },
+  "binding_single": {
+   "participation": 85,
+   "clip": 7,
+   "inventory": 10,
+   "depth": 2
+  },
+  "ties": 0,
+  "edge_size_base_mean": 58.638653846153844,
+  "qty_mean": 58.638653846153844,
+  "quotes_cut_by_participation_after_the_edge_size": 0,
+  "conditional_edge_bps_mean": 1.0669305166781855,
+  "hedge_walk_bps_mean": 0.017083133791429117,
+  "coverage": {
+   "maker_placed": 105,
+   "maker_clipped_by_hedge_depth": 2,
+   "maker_sized_by_inventory": 10,
+   "maker_sized_by_clip": 15,
+   "maker_sized_by_participation": 108,
+   "maker_withdrawn_on_event": 80,
+   "maker_expired_at_lifetime": 2,
+   "maker_cancel_while_submitted": 0,
+   "hedge_ioc_full": 169,
+   "hedge_ioc_partial": 0,
+   "hedge_ioc_zero": 1,
+   "unwind_intents": 0,
+   "unwind_orders": 0,
+   "unwind_exhausted_alarm": 0
+  },
+  "fills": 339,
+  "pair_net_bps": {
+   "status": "ok",
+   "n": 162,
+   "mean": 3.6358649374503123,
+   "median": 5.524822622107795,
+   "p5": 1.4081869542892917,
+   "p95": 7.585258718241203,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "pair_gross_bps": {
+   "status": "ok",
+   "n": 169,
+   "mean": 7.502902314017001,
+   "median": 8.226221079691342,
+   "p5": 4.108885464818311,
+   "p95": 10.29145525828485,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "equity_at_book_mids": "17.88695574500000000000000",
+  "positions_at_end": {
+   "BYBIT:SOL-USDT-PERP": "408.200000000000",
+   "BINANCE:SOL-USDT-PERP": "-408.20"
+  },
+  "label": "MECHANICS ONLY: 29 Oct capture REJECTED / CRITICAL; EXPLORATORY; v1_17, 204.1 SOL, singapore latency, profile fees; participation_max 0.10 ASSUMED"
+ },
+ "run_on": "Tokyo VM (ec2 ap-northeast-1), ~/cmft_step4_20261202_1522, VM venv; code core dade37b / outer 071973b, code tree hash ba313f36a4af2598",
+ "identity_vs_i20k": "not run: the VM's packages differ from the Mac's, so the two VM runs are compared only with each other (owner 2 Dec)"
+}

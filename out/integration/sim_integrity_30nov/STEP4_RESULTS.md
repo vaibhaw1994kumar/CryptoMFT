@@ -52,16 +52,52 @@
 - **G1 and G3: deferred to the end of all changes** (owner, 2 Dec). G1 was stopped by PID at its start (`G1_STOPPED.txt`; `g1_pytest_STOPPED.log` is not a result).
 - **Targeted tests:** listed above.
 
+## Study: `walk_band`, 2b off against on, the 20k rung, 29 Oct — run on the Tokyo VM (owner 2 Dec), MECHANICS ONLY
+**Where and how.**
+- The first attempt on the Mac was stopped (owner, "just skip it"; `step4/study/STOPPED_NOT_A_RESULT.txt`). The owner then moved the study to the Tokyo VM ("run this study on the VM"; the yes typed in this chat).
+- **Code:** the committed code (core `dade37b`, outer `071973b`) was copied to a new folder, `~/cmft_step4_20261202_1522`. `~/cmft`, `/opt/cryptomft` and the services were not touched, and no keys, `config.yaml`, `Documents*` or data were copied. Code tree hash: `ba313f36a4af2598`.
+- **Data:** the VM's 29 Oct recording matches the Mac's, all 7,261 files sha256-equal.
+- **Runs:** both on the VM venv, side by side, with i_20k's settings: v1_17, 204.1 SOL, gross 408.2, capital 12,000 per venue, pair close on, `arb.sizing_record` on. 2b on is `--set arb.edge_size=final`.
+- **Comparison:** the two VM runs are compared only with each other. The VM's packages differ from the Mac's, so i_20k was not reused.
+- **Labels:** MECHANICS ONLY (the capture is REJECTED / CRITICAL for economics); EXPLORATORY; one day, one symbol; singapore latency; profile fees. **`participation_max` 0.10 is ASSUMED.**
+- **Files:** outputs in `step4/study/vm/`, summary in `study_summary.json` (`analyse_study.py`, read-only).
+
+**The binding limit per quote** (P3's sizing record, 104 signals, the same in both runs):
+
+| Binding limit | Quotes | Share |
+|---|---|---|
+| participation (10% of the volume at the level, ASSUMED) | 85 | 82% |
+| inventory | 10 | 10% |
+| clip | 7 | 7% |
+| hedge depth (2 bps band) | 2 | 2% |
+| ties | 0 | — |
+
+**2b, off against on:**
+
+| | 2b off | 2b on |
+|---|---|---|
+| The edge walked at a size of (mean) | 144.9 SOL | 58.6 SOL, the size quoted |
+| Quoted size (mean) | 58.6 SOL | 58.6 SOL |
+| Quotes cut by participation after the edge's size | 85 | 0 |
+| Hedge walk in the edge (mean) | 0.031 bps | 0.017 bps |
+| Conditional edge (mean) | 1.053 bps | 1.067 bps (per signal: +0.014 bps on average, +0.56 bps at most) |
+| Signals, quote prices and sizes | 104 | **identical** |
+| Orders, fills (339), pair economics | — | **identical files** |
+| Pair net bps (mean, n 162) | 3.64 | 3.64 |
+| Equity at book mids | 17.89 USDT | 17.89 USDT |
+
+**Reading:**
+- 2b does what it says: the edge is now priced at the size actually quoted, and the hedge walk it assumes is shorter.
+- **On this day it changed no quote, order or fill.** The walk difference is a fraction of a bp, below one quote tick, so the rounded quote price is the same.
+- Participation sets 82% of sizes here, so pricing the edge at the post-participation size matters only where the walk at the larger size crosses a tick. On 29 Oct that never happened.
+- No decision follows from one REJECTED capture day.
+
+**The coverage table** (now true numbers with `sizing_record` on) counts every evaluation that reached the sizing step, not only the signals sent. That is why `maker_sized_by_participation` is 152 (off) and 108 (on) against 85 signals. **Hedge depth bound 2 evaluations.**
+
 ## Runs skipped (owner, 2 Dec)
-- **The 2b study** (`walk_band`, 2b off against on, the 20k rung, 29 Oct, mechanics only) was **stopped by PID before it finished** (owner: "if the study is taking 2-4 hours, just skip it").
-  - `step4/study/STOPPED_NOT_A_RESULT.txt`: the partial runs are not a result.
-  - `step4/study/analyse_study.py` is kept for a later run. It summarises the binding limit per quote, the 2b effect, and the identity of off_20k against the 20 Nov i_20k.
-- **Not done, as a result:**
-  - the binding-limit-per-quote report;
-  - the 2b off-against-on comparison;
-  - the i_20k identity check, which would probably fail anyway: the 29 Oct recording was re-pinned on 28 Nov.
 - **No `hedge_cap` full-day study,** as ordered.
-- **G1 and G3** are deferred to the end of all changes (owner).
+- **The i_20k identity check:** not run. The VM's packages differ from the Mac's.
+- **G1 and G3:** deferred (G1 ran at the end, on the committed code; G3 is before a push).
 
 ## Not done, and open
 - **OWN-1** is approved by the owner ("Approve, build later") and not started. Ask the owner when.

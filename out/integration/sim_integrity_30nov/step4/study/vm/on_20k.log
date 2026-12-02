@@ -1,0 +1,17 @@
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_17 is ARCHIVED (not the candidate); its results are never candidate evidence
+{
+ "profile": "perp_perp_maker_taker_v1_17",
+ "wall_s": 4761.9,
+ "events": {
+  "book": 2191597,
+  "trade": 2732060
+ },
+ "signals": 104,
+ "orders": 275,
+ "fills": 339,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "408.200000000000",
+  "BINANCE:SOL-USDT-PERP": "-408.20"
+ },
+ "ledger_events": 57271
+}
