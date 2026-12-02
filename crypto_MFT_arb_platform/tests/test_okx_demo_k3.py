@@ -507,6 +507,28 @@ class HedgeVenues(unittest.TestCase):
 
 
 
+# ---- K3B phase 2, step 0 (owner 2 Dec; okx_phase2_plan/PHASE2_PLAN_CHECK.md section 3): more than two strategy venues refused until phase 2 is complete --------------------
+class Phase2Step0MoreThanTwoVenuesRefused(unittest.TestCase):
+    def test_the_session_refuses_three_strategy_venues_at_start(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.session import PHASE2_NOT_COMPLETE, TradingSession
+        with self.assertRaisesRegex(ValueError, "K3B phase 2 not complete"):
+            TradingSession(SimpleNamespace(hedge_venues=(), venues=("BYBIT", "BINANCE", "OKX")))
+        self.assertIn("K3B phase 2 not complete", PHASE2_NOT_COMPLETE)
+        try:                                                                                 # two venues: never this refusal (the stand-in fails later, on what it lacks)
+            TradingSession(SimpleNamespace(hedge_venues=(), venues=("BYBIT", "BINANCE")))
+        except Exception as exc:                                                             # noqa: BLE001
+            self.assertNotIn("K3B phase 2 not complete", str(exc))
+
+    def test_the_testnet_factory_refuses_three_venues(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.testnet import environment_testnet_adapters
+        with self.assertRaisesRegex(ValueError, "K3B phase 2 not complete"):
+            environment_testnet_adapters(SimpleNamespace(venues=("BYBIT", "BINANCE", "OKX")), "/nonexistent", environ={})
+        with self.assertRaisesRegex(ValueError, "testnet keys missing"):                    # two venues: the factory goes on to its own checks
+            environment_testnet_adapters(SimpleNamespace(venues=("BYBIT", "BINANCE")), "/nonexistent", environ={})
+
+
 # ---- K3B phase 1 (owner 28 Nov): amend in place, the stream rule for a post-only cancelled by the venue, and a maker order sent by the real OMS ---------------------------------------
 NEW_ID = "7a2d3c0f-1b5e-4f80-9a1c-2d3e4f5a6b7c"
 

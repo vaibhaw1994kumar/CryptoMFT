@@ -1,0 +1,30 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ Phase2Step0MoreThanTwoVenuesRefused.test_the_session_refuses_three_strategy_venues_at_start _
+
+self = <test_okx_demo_k3.Phase2Step0MoreThanTwoVenuesRefused testMethod=test_the_session_refuses_three_strategy_venues_at_start>
+
+    def test_the_session_refuses_three_strategy_venues_at_start(self):
+        from types import SimpleNamespace
+>       from crypto_stat_arb.session import PHASE2_NOT_COMPLETE, TradingSession
+E       ImportError: cannot import name 'PHASE2_NOT_COMPLETE' from 'crypto_stat_arb.session' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/session.py)
+
+tests/test_okx_demo_k3.py:514: ImportError
+_ Phase2Step0MoreThanTwoVenuesRefused.test_the_testnet_factory_refuses_three_venues _
+ValueError: OKX is not wired as a session venue yet (K3B phase 2: the start checks, books, breaker and flatten cover two venues): the testnet command refuses it
+
+During handling of the above exception, another exception occurred:
+
+self = <test_okx_demo_k3.Phase2Step0MoreThanTwoVenuesRefused testMethod=test_the_testnet_factory_refuses_three_venues>
+
+    def test_the_testnet_factory_refuses_three_venues(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.testnet import environment_testnet_adapters
+>       with self.assertRaisesRegex(ValueError, "K3B phase 2 not complete"):
+E       AssertionError: "K3B phase 2 not complete" does not match "OKX is not wired as a session venue yet (K3B phase 2: the start checks, books, breaker and flatten cover two venues): the testnet command refuses it"
+
+tests/test_okx_demo_k3.py:526: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_okx_demo_k3.py::Phase2Step0MoreThanTwoVenuesRefused::test_the_session_refuses_three_strategy_venues_at_start
+FAILED tests/test_okx_demo_k3.py::Phase2Step0MoreThanTwoVenuesRefused::test_the_testnet_factory_refuses_three_venues
+2 failed, 34 deselected in 0.71s
