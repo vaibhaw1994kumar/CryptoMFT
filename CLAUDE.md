@@ -98,7 +98,10 @@ Key docs: `docs/strategy_contract.md` (the strategy rules), `docs/economic_ledge
 ## Working rules
 
 - One session edits the code at a time. Check for running jobs first, and stop only your own PIDs; never `pkill` by pattern.
-- No commit, push or branch switch without the owner's go-ahead.
+- No push or branch switch without the owner's go-ahead. **Never push to GitHub** (owner, 2 Dec 2026: "don't push to github"; the repo is public).
+- **Standing go-ahead for local commits (owner, 2 Dec 2026: "make that yes as default in each session, decide automatically").** Each session may commit its own finished batch locally, in both repos, by file, as soon as that batch's gates pass: the targeted tests, the v1_18 3-hour identity (26/26) and G0, plus G1/G3 when the owner's current gate rule asks for them. State the commit hashes and what was and wasn't run in the report. Do not commit another session's files, uncommitted work that failed a gate, frozen profiles, or snap folders.
+  - **Still needs the owner's yes each time:** any push or PR; a branch switch; a VM sync or VM run (the coordinator syncs the VM after commits); creating a new source file (extend, don't create); deleting or overwriting results (move to `discarded/`); anything that uses keys, testnet or demo accounts, or real orders; changing a pinned or frozen profile; design choices the owner has not decided.
+  - A failing gate means no commit: report it.
 - Back up before editing, to `crypto_MFT_arb_platform/_backups/<task>_<timestamp>/`.
 - No writes to `data/`, no downloads, and nothing applied to the VM without asking.
 - Latency preset is `singapore`. `colocated_both` is only for a labelled latency sensitivity run.

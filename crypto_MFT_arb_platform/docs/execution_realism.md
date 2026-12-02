@@ -353,3 +353,22 @@ Known gaps: quote reservation excludes fees; risk-reducing unwind orders are
 not blocked by inventory; a package's reservation is held until the plan
 closes, so balances are briefly double-counted between fill and close
 (conservative).
+
+## Tiers (owner 2 Dec 2026; `out/integration/impact_audit_29nov/TIER_DEFINITIONS.md`)
+- **Tier 1 = Level 1, the walk.** The immediate execution cost of an aggressive order of ours: crossing the spread and consuming displayed liquidity on the simulated book at arrival (our earlier withheld takes removed).
+  - **Reference price:** the **touch** at arrival, the first level on the side the order consumes.
+  - **Output:** average cost in bps, and total USDT (= touch notional × average bps / 10,000). Positive = worse for the order.
+  - **Not included:** fees, funding, the other venue's hedge, any later price move.
+  - **Tier 1 owns book consumption:** the adapter's walk records our takes.
+- **The half-spread at arrival is its own line.** Tier 1 is measured from the touch, so the half-spread is not inside it; adding the two never counts it twice.
+- **Tier 2 = Levels 2 and 3, the response beyond the walk.** How later prices move after our order: the Level-2 fitted peak, applied by the Level-3 overlay.
+  - **Handoff (B2):** Tier 2 = `max(0, peak − depletion_bps)`, where `depletion_bps` is the mid move our own withheld depletion already left. It is continuous, and it is 0 at and above the point where depletion explains the whole peak.
+  - **Two parts, reported separately:** persistent (`permanent_fraction`) and temporary (the decaying rest).
+  - **Labels:** OBSERVATIONAL and PROXY; not a proven causal effect of our order.
+  - **Tier 2 never changes withheld takes.**
+- **In the outputs,** with no renaming of the levels:
+  - `WalkCost.tier = 1`;
+  - the Level-2 journal record has `tier: 2`;
+  - `session_impact.json` has a `tiers` section: Tier 1 average bps and total USDT, the half-spread, and Tier 2's persistent and temporary parts, each separate;
+  - when Level 3 is on, the run result and `session_pair_economics.json` carry `impact_level3`, the Level-3 state. No with-versus-without P&L difference is claimed from one run: that needs a paired run.
+- **Known limit, accepted as flagged (owner 2 Dec):** the depletion is subtracted once, for the shift's whole life. After a withheld take is released, the response is under-charged (the optimistic direction). It is not fixed.

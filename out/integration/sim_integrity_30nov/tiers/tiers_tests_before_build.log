@@ -1,0 +1,57 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+__ TierDefinitions.test_the_handoff_below_at_and_above_the_peak_with_no_jump ___
+
+self = <test_impact_model.TierDefinitions testMethod=test_the_handoff_below_at_and_above_the_peak_with_no_jump>
+
+    def test_the_handoff_below_at_and_above_the_peak_with_no_jump(self):
+        rows = {}
+        for d in (7.9, 8.0 - 1e-9, 8.0, 8.1, 12.0):
+            o = self.overlay()
+            o.add_order("bybit", 0.0, "buy", 1.0, depth_k=1.0, depletion_bps=d)
+>           rows[d] = o.tier2[-1]
+                      ^^^^^^^
+E           AttributeError: 'ImpactOverlay' object has no attribute 'tier2'
+
+tests/test_impact_model.py:2107: AttributeError
+_________ TierDefinitions.test_the_summary_shows_each_line_separately __________
+
+self = <test_impact_model.TierDefinitions testMethod=test_the_summary_shows_each_line_separately>
+
+    def test_the_summary_shows_each_line_separately(self):
+        o = self.overlay()
+>       o.record_tier1("bybit", 1.0, "buy", 10.0, avg_bps=2.0, total_usdt=0.2, reference_notional=1000.0, half_spread_bps=0.5)
+        ^^^^^^^^^^^^^^
+E       AttributeError: 'ImpactOverlay' object has no attribute 'record_tier1'
+
+tests/test_impact_model.py:2135: AttributeError
+_ TierDefinitions.test_tier1_is_the_walk_against_the_touch_and_the_half_spread_is_its_own_line _
+
+self = <test_impact_model.TierDefinitions testMethod=test_tier1_is_the_walk_against_the_touch_and_the_half_spread_is_its_own_line>
+
+    def test_tier1_is_the_walk_against_the_touch_and_the_half_spread_is_its_own_line(self):
+        from crypto_stat_arb.simulation.impact import WalkCost
+>       self.assertEqual(DisplayedDepthImpact().walk_cost([(200.00, 40.0), (200.10, 30.0), (200.20, 30.0)], 100.0).tier, 1)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'WalkCost' object has no attribute 'tier'
+
+tests/test_impact_model.py:2119: AttributeError
+_ TierOutputsInTheReplay.test_on_carries_tiers_and_the_level3_state_off_adds_nothing _
+
+self = <test_impact_model.TierOutputsInTheReplay testMethod=test_on_carries_tiers_and_the_level3_state_off_adds_nothing>
+
+    def test_on_carries_tiers_and_the_level3_state_off_adds_nothing(self):
+        _, off = self.run_replay(None)
+        self.assertNotIn("impact_level3", off)
+        on, res = self.run_replay(ImpactConfig(cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))
+>       self.assertEqual(res["impact_level3"]["on"], True)
+                         ^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'impact_level3'
+
+tests/test_impact_model.py:2159: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::TierDefinitions::test_the_handoff_below_at_and_above_the_peak_with_no_jump
+FAILED tests/test_impact_model.py::TierDefinitions::test_the_summary_shows_each_line_separately
+FAILED tests/test_impact_model.py::TierDefinitions::test_tier1_is_the_walk_against_the_touch_and_the_half_spread_is_its_own_line
+FAILED tests/test_impact_model.py::TierOutputsInTheReplay::test_on_carries_tiers_and_the_level3_state_off_adds_nothing
+4 failed, 133 deselected in 1.45s

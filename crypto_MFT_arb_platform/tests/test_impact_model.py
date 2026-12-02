@@ -733,17 +733,26 @@ class ValidationScenarios(unittest.TestCase):
                 self.assertEqual(o.shift_bps(dst, 0.0), 0.0)                                 # nothing at the order's own time
 
     # 8: lot-multiple fill quantities on the refill walk
-    @unittest.expectedFailure
     def test_8_each_level_of_a_refill_walk_fills_a_whole_number_of_lots(self):
-        """Audit section 4 row 8: the refill ledger removes a FRACTIONAL size (50 e^-1 = 18.394), so the walk fills 31.606 at 100.00 and 8.394 at 99.99. The order total is a lot multiple; the
-        per-level pieces are not, which no venue would print. Expected to fail until the refill walk is floored to the lot."""
+        """Audit section 4 row 8 (fixed 2 Dec, owner: "close all open items of 29th Nov"): the refill ledger removes a FRACTIONAL size (50 e^-1 = 18.394...), so the walk filled 31.606... at 100.00
+        and 8.393... at 99.99, pieces no venue would print. With the venue's lot (adapter.lot_size, the quantity step; the replay sets it) each level's size left is floored to the lot, the walk
+        carries the remainder to the next level, and the order's total is unchanged."""
         tq, a = OwnConsumptionTakerWalk.build(3.5)
+        a.lot_size = 0.001                                                                   # the finest SOL lot of either venue
         book = tq.core_book(*self.BOOK)
         self.order(tq, a, book, "a", "sell", "60", 2.0)
         q, px = self.order(tq, a, book, "b", "sell", "40", 5.5)                              # two levels: the piece at 100.00 follows from the average
+        self.assertEqual(q, Decimal("40"))                                                   # the total is unchanged
         piece = (px - Decimal("99.99")) * q / Decimal("0.01")
-        lot = Decimal("0.001")                                                               # the finest SOL lot of either venue
+        lot = Decimal("0.001")
         self.assertEqual(piece % lot, 0, piece)
+        self.assertEqual((q - piece) % lot, 0)                                               # and the rest at 99.99 too
+        self.assertEqual(piece, Decimal("31.606"))                                           # 50 - 18.3939... floored to the lot; the 0.000...06 goes to the next level
+        b, b2 = OwnConsumptionTakerWalk.build(3.5)
+        book2 = b.core_book(*self.BOOK)
+        self.order(b, b2, book2, "a", "sell", "60", 2.0)
+        q2, px2 = self.order(b, b2, book2, "b", "sell", "40", 5.5)                           # no lot set (every other caller): today's fractional walk, unchanged
+        self.assertNotEqual(((px2 - Decimal("99.99")) * q2 / Decimal("0.01")) % lot, 0)
 
     # 10: walk + fee = total, in USDT, against the conversion helpers
     def test_10_walk_plus_fee_is_the_total_cost_in_usdt(self):
@@ -2089,3 +2098,75 @@ class OwnTakeRefreshReplay(unittest.TestCase):
         self.assertTrue(all(a.own_take_refresh == "on_book_event" for a in on_r.adapters.values()))
         with self.assertRaisesRegex(ValueError, "own_take_refresh"):
             self.replay("sometimes")
+
+
+class TierDefinitions(unittest.TestCase):
+    """Owner 2 Dec ("Yes, approve all"; impact_audit_29nov/TIER_DEFINITIONS.md): Tier 1 = Level 1, the walk (cost against the TOUCH at arrival; the half-spread reported as its own line);
+    Tier 2 = Levels 2 and 3, the response beyond the walk (temporary and persistent parts). No renaming: a `tier` field on the outputs. The handoff max(0, peak - depletion_bps) is continuous and
+    is 0 at and above the boundary. The handoff limit (depletion subtracted once, for the shift's whole life) is accepted as flagged, not fixed."""
+
+    def overlay(self, phi=0.25):
+        return ImpactOverlay(ImpactConfig(level=3, permanent_fraction=phi, tau_s=10.0), TICKS, model=_PeakStub(8.0))
+
+    def test_the_handoff_below_at_and_above_the_peak_with_no_jump(self):
+        rows = {}
+        for d in (7.9, 8.0 - 1e-9, 8.0, 8.1, 12.0):
+            o = self.overlay()
+            o.add_order("bybit", 0.0, "buy", 1.0, depth_k=1.0, depletion_bps=d)
+            rows[d] = o.tier2[-1]
+        self.assertAlmostEqual(rows[7.9]["peak_used_bps"], 0.1, places=12)                     # below: the part of the peak beyond the walk
+        self.assertAlmostEqual(rows[8.0 - 1e-9]["peak_used_bps"], 1e-9, places=15)             # just below: tiny, no jump
+        self.assertEqual((rows[8.0]["peak_used_bps"], rows[8.1]["peak_used_bps"], rows[12.0]["peak_used_bps"]), (0.0, 0.0, 0.0))     # at and above: Tier 2 is 0
+        for d, r in rows.items():
+            self.assertEqual((r["tier"], r["peak_fitted_bps"]), (2, 8.0), d)
+            self.assertAlmostEqual(r["persistent_bps"], 0.25 * r["peak_used_bps"], places=15)
+            self.assertAlmostEqual(r["temporary_bps"], 0.75 * r["peak_used_bps"], places=15)
+        self.assertLess(abs(rows[8.0 - 1e-9]["peak_used_bps"] - rows[8.0]["peak_used_bps"]), 1e-8)
+
+    def test_tier1_is_the_walk_against_the_touch_and_the_half_spread_is_its_own_line(self):
+        from crypto_stat_arb.simulation.impact import WalkCost
+        self.assertEqual(DisplayedDepthImpact().walk_cost([(200.00, 40.0), (200.10, 30.0), (200.20, 30.0)], 100.0).tier, 1)
+        self.assertEqual(WalkCost(1.0, 1.0, 0.0, 0.0, 0.0).tier, 1)
+        b = BCorrectness("test_b2_the_orders_walk_cost_in_total_usdt")
+        for consume in (True, False):
+            tq, a, book = b.t2_adapter(8.0, consume=consume)              # bid 199.90 x 100; asks 200.00 x 40, 200.10 x 30, 200.20 x 30
+            b.t2_buy(tq, a, book, "70")
+            (t1,) = a.impact.tier1
+            vwap = (40 * 200.00 + 30 * 200.10) / 70
+            self.assertEqual(t1["tier"], 1)
+            self.assertAlmostEqual(t1["avg_bps"], (vwap - 200.00) / 200.00 * 1e4, places=9)        # 2.142857 bps against the touch
+            self.assertAlmostEqual(t1["total_usdt"], 70 * (vwap - 200.00), places=9)               # 3.0 USDT
+            self.assertAlmostEqual(t1["half_spread_bps"], 0.05 / 199.95 * 1e4, places=9)           # (200.00 - 199.90) / 2 at the mid 199.95: a separate line
+            self.assertEqual(len(a.impact.tier2), 1)
+
+    def test_the_summary_shows_each_line_separately(self):
+        o = self.overlay()
+        o.record_tier1("bybit", 1.0, "buy", 10.0, avg_bps=2.0, total_usdt=0.2, reference_notional=1000.0, half_spread_bps=0.5)
+        o.record_tier1("bybit", 2.0, "sell", 10.0, avg_bps=4.0, total_usdt=0.4, reference_notional=1000.0, half_spread_bps=1.5)
+        o.add_order("bybit", 3.0, "buy", 1.0, depth_k=1.0, depletion_bps=2.0)                 # used 6.0: persistent 1.5, temporary 4.5
+        s = o.tier_summary()
+        self.assertEqual((s["tier_1"]["orders"], s["tier_1"]["total_usdt"]), (2, 0.6000000000000001))
+        self.assertAlmostEqual(s["tier_1"]["avg_bps"], 0.6 / 2000.0 * 1e4)                      # 3.0 bps: total over the touch notional
+        self.assertAlmostEqual(s["half_spread"]["mean_bps"], 1.0)
+        self.assertEqual(s["tier_2"]["orders"], 1)
+        self.assertAlmostEqual(s["tier_2"]["persistent_bps_mean"], 1.5)
+        self.assertAlmostEqual(s["tier_2"]["temporary_bps_mean"], 4.5)
+        self.assertIn("accepted as flagged", s["handoff_limit"])
+        self.assertIn("OBSERVATIONAL", s["tier_2"]["label"])
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class TierOutputsInTheReplay(unittest.TestCase):
+    """The run's outputs carry the tiers and the Level-3 state only when Level 3 is on; with it off (every profile, v1_18) nothing is added."""
+    run_replay = ReplayOverlay.run_replay
+    BIG = ReplayOverlay.BIG
+
+    def test_on_carries_tiers_and_the_level3_state_off_adds_nothing(self):
+        _, off = self.run_replay(None)
+        self.assertNotIn("impact_level3", off)
+        on, res = self.run_replay(ImpactConfig(cross_bybit_to_binance=0.0, cross_binance_to_bybit=0.0, **self.BIG))
+        self.assertEqual(res["impact_level3"]["on"], True)
+        self.assertIn("no with-versus-without difference", res["impact_level3"]["note"])
+        tiers = on.impact.tier_summary()
+        self.assertGreaterEqual(tiers["tier_1"]["orders"], 1)
+        self.assertGreaterEqual(tiers["tier_2"]["orders"], 1)

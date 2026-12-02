@@ -349,6 +349,9 @@ class SessionReplay:
             self.strategy.rejects = TracedRejects(self.strategy.rejects, self.strategy, self.reject_trace)
         self.session.strategies.append(self.shim)
         self.session.strategy = self.shim
+        steps = quantity_steps()
+        for v in venues:                                                   # the venue's lot (owner 2 Dec, audit row 8): read only by the refill walk (own_impact refill, off in every profile)
+            self.adapters[self.names[v]].lot_size = steps.get(v)
         if config.own_impact == "refill":                                  # step 2 (owner 15 Nov): our own takes live in a ledger per venue adapter; the taker walk reads a copy of the book with them removed (they refill as 1 - exp(-t / tau))
             for a in self.adapters.values():
                 a.own_ledger = OwnTakeLedger(config.impact.own_refill_tau_s)
@@ -635,7 +638,7 @@ class SessionReplay:
                 limit = touch * (1.0 + cfg.depth_k_bps / 1e4) if side == "ask" else touch * (1.0 - cfg.depth_k_bps / 1e4)
                 dk = view.depth_within(side, limit)
             peak = self._impact_model.peak_mid_move_bps(float(qty), depth_k=dk)
-            out["impact"] = {"peak_bps": peak, "form": cfg.form, "depth_k": dk, "label": cfg.label + " (a fitted curve, a PROXY: not checked against real fills)"}
+            out["impact"] = {"peak_bps": peak, "form": cfg.form, "depth_k": dk, "tier": 2, "label": cfg.label + " (a fitted curve, a PROXY: not checked against real fills)"}      # tier: owner 2 Dec
         if self._split_cfg is not None and qty and dq is not None and view.ready:
             out["order_split"] = self._split_evidence(fv, view, state, side, float(qty), now_s, dq, peak)
         return out or None
@@ -831,6 +834,14 @@ class SessionReplay:
         dp = self._shift_dp(fv) if self.raw_books is not None else Decimal(0)
         return NetBook(book, lambda side: self._own_withheld(name, side, dp))
 
+    def _level3_state(self) -> dict:
+        """The Level-3 state every P&L figure of the run carries when the overlay was on (owner 2 Dec): what moved later prices and how; no with-versus-without difference is claimed."""
+        from crypto_stat_arb.simulation.impact import CROSS_VENUE_NOTE, cross_venue_values
+        cfg = self.impact.cfg
+        return {"on": True, "label": cfg.label, "form": cfg.form, "permanent_fraction": cfg.permanent_fraction, "kernel": cfg.kernel, "tau_s": cfg.tau_s,
+                "one_market_state": bool(getattr(cfg, "one_market_state", False)), "cross_venue_values": cross_venue_values(cfg), "cross_venue_note": CROSS_VENUE_NOTE,
+                "note": "EXPLORATORY: later prices were moved by our own simulated impact (Level 3); fills change with it, so no with-versus-without difference is claimed from one run (that needs a paired run)"}
+
     def _residual_at_end(self) -> dict[str, Any]:
         """Owner 11 Nov (D1): what is still open when the run ends. The residual rule does not flatten a residual inside its approved bound (and a part-lot residual cannot be sent: it is below every venue's minimum), so it is
         reported here, not left to be found in the positions: the OMS's own residual snapshot, the net position over both venues, and a flag when that net is not zero (an unhedged leg or a carried residual)."""
@@ -868,6 +879,7 @@ class SessionReplay:
             "label": "EXPLORATORY: session runtime, not a result to quote", "runtime": "session", "profile": self.profile.get("name"), "pair": self.config.pair,
             "days": [self.config.start_date, self.config.end_date], "size_base": float(self.config.arb.max_position_base), "fee_presets": self.profile.get("fee_presets"),
             "events": dict(self.events), "signals": signals, "orders": orders, "fills": fills, "positions": positions, "cash_by_venue": cash, "equity_at_book_mids": str(equity),
+            **({"impact_level3": self._level3_state()} if self.impact is not None else {}),          # owner 2 Dec (tiers, Instruction 7): every P&L figure says Level 3 was on; absent when off
             "residual_at_end": self._residual_at_end(),
             **({"_lifecycle": self._lifecycle(fills, list(self.decomp.rows) if self.decomp is not None else [])} if self.lifecycle_report else {}),
             **({"_ems_coverage": self._ems_coverage()} if self.lifecycle_report else {}),
@@ -1234,7 +1246,8 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
             "counts": ov.counts, "orders": len(ov.orders), "orders_by_venue": {v: sum(1 for o in ov.orders if o.venue == v) for v in ov.ticks}, "mean_peak_bps": (sum(o.peak_bps for o in ov.orders) / len(ov.orders)) if ov.orders else None,
             "max_peak_bps": max((o.peak_bps for o in ov.orders), default=None), "final_applied_ticks": ov.applied_ticks, "tick": ov.ticks,
             "range_label": getattr(ov.model, "range_label", None), "range_counts": getattr(ov.model, "range_counts", None), "cross_label": ov.cross_label,     # order 30 Nov B4, B5
-            "cross_venue_values": cross_venue_values(ov.cfg), "cross_venue_note": CROSS_VENUE_NOTE}, indent=1))                                                 # owner 2 Dec, step 1b
+            "cross_venue_values": cross_venue_values(ov.cfg), "cross_venue_note": CROSS_VENUE_NOTE,                                                 # owner 2 Dec, step 1b
+            "tiers": ov.tier_summary()}, indent=1))                                                                                           # owner 2 Dec, TIER_DEFINITIONS.md
     sess = replay.session
     led = sess.ledger.events
     (out / "session_safety_events.jsonl").write_text(safety_event_text(led))
@@ -1354,7 +1367,8 @@ def write_session_common(result: dict, out_dir: Path, *, write_intent: bool = Tr
         with (out_dir / "session_pair_economics.jsonl").open("w") as fh:
             for row in pe["rows"]:
                 fh.write(json.dumps(row, default=str) + "\n")
-        (out_dir / "session_pair_economics.json").write_text(json.dumps({"label": "EXPLORATORY: linked pair economics per maker fill, session runtime", "summary": pe["summary"], "metadata": pe["metadata"]}, indent=1, default=str))
+        (out_dir / "session_pair_economics.json").write_text(json.dumps({"label": "EXPLORATORY: linked pair economics per maker fill, session runtime", "summary": pe["summary"], "metadata": pe["metadata"],
+                                                                          **({"impact_level3": result["impact_level3"]} if "impact_level3" in result else {})}, indent=1, default=str))
 
 
 def paper_session_writer(paper) -> dict[str, Any]:

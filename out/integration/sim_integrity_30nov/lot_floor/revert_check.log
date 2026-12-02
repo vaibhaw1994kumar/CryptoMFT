@@ -1,0 +1,25 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ ValidationScenarios.test_8_each_level_of_a_refill_walk_fills_a_whole_number_of_lots _
+
+self = <test_impact_model.ValidationScenarios testMethod=test_8_each_level_of_a_refill_walk_fills_a_whole_number_of_lots>
+
+    def test_8_each_level_of_a_refill_walk_fills_a_whole_number_of_lots(self):
+        """Audit section 4 row 8 (fixed 2 Dec, owner: "close all open items of 29th Nov"): the refill ledger removes a FRACTIONAL size (50 e^-1 = 18.394...), so the walk filled 31.606... at 100.00
+        and 8.393... at 99.99, pieces no venue would print. With the venue's lot (adapter.lot_size, the quantity step; the replay sets it) each level's size left is floored to the lot, the walk
+        carries the remainder to the next level, and the order's total is unchanged."""
+        tq, a = OwnConsumptionTakerWalk.build(3.5)
+        a.lot_size = 0.001                                                                   # the finest SOL lot of either venue
+        book = tq.core_book(*self.BOOK)
+        self.order(tq, a, book, "a", "sell", "60", 2.0)
+        q, px = self.order(tq, a, book, "b", "sell", "40", 5.5)                              # two levels: the piece at 100.00 follows from the average
+        self.assertEqual(q, Decimal("40"))                                                   # the total is unchanged
+        piece = (px - Decimal("99.99")) * q / Decimal("0.01")
+        lot = Decimal("0.001")
+>       self.assertEqual(piece % lot, 0, piece)
+E       AssertionError: Decimal('0.0000279414280000000000000') != 0 : 31.6060279414280000000000000
+
+tests/test_impact_model.py:748: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::ValidationScenarios::test_8_each_level_of_a_refill_walk_fills_a_whole_number_of_lots
+1 failed, 136 deselected in 1.00s
