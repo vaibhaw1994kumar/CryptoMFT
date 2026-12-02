@@ -251,6 +251,14 @@ class SessionReplay:
         self.own_take_release = getattr(config, "own_take_release", "reflected")
         if self.own_take_release not in ("reflected", "provably_gone"):
             raise ValueError(f"own_take_release must be 'reflected' (today) or 'provably_gone' (A2 option 2), not {self.own_take_release!r}")
+        self.own_take_refresh = getattr(config, "own_take_refresh", "on_read")
+        if self.own_take_refresh not in ("on_read", "on_book_event"):
+            raise ValueError(f"own_take_refresh must be 'on_read' (today) or 'on_book_event' (the A2 refresh gap fix), not {self.own_take_refresh!r}")
+        if self.own_take_refresh != "on_read":                             # the A2 refresh gap (owner 2 Dec, OFF): the feeder re-checks the withheld takes on every book event
+            for a in self.adapters.values():
+                a.own_take_refresh = self.own_take_refresh
+            self.config_notes["own_take_refresh"] = ("ON_BOOK_EVENT: our withheld takes are re-checked on every book event (by the " + self.own_take_release + " rule), not only when a walk reads "
+                                                     "them, so a take no longer depends on when the next walk happens; this can change fills")
         if self.own_take_release != "reflected":                           # A2 option 2 (owner 1 Dec, off by default): the execution walk only; the decision books still read public depth
             for a in self.adapters.values():
                 a.own_take_rule = self.own_take_release
@@ -900,6 +908,8 @@ class SessionReplay:
                                         "label": "the hedge venue's truth book shows LESS than the capture for those attempts (no depth is added)"}} if self.hedge_thin_book else {}),
                 **({} if self.raw_books is None else {"impact_one_market_state": {"shift_timing": dict(self.impact_timing),
                     "label": "A5: the shift of each event by exchange time (receive time before the clock had a sample, counted); core books and views carry raw + shift"}}),
+                **({} if self.own_take_refresh == "on_read" else {"own_take_refresh": {"mode": self.own_take_refresh,          # the A2 refresh gap (switch on only): the cost of the re-check
+                    "by_venue": {n: {"calls": a.refresh_stats["calls"], "seconds": round(a.refresh_stats["seconds"], 6)} for n, a in sorted(self.adapters.items())}}}),
                 **({} if self.own_take_release == "reflected" else {"own_take_release": {
                     "rule": self.own_take_release, "stats": {a.venue: {k: v for k, v in a.own_take_stats.items()} for a in self.adapters.values()},
                     "walks": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()} | {"venue": a.venue} for a in self.adapters.values() for row in a.own_take_observe],
@@ -1550,6 +1560,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError(f"profile {profile_name} does not select the session runtime")
     if getattr(cfg, "own_take_decisions", False):           # OWN-1 (owner 2 Dec): built for the replay only; a paper session would silently read public depth, so it is refused
         raise ValueError("own_take_decisions is not wired for paper sessions in this build (replay only)")
+    if getattr(cfg, "own_take_refresh", "on_read") != "on_read":       # the A2 refresh gap (owner 2 Dec): set on the replay's adapters only in this build
+        raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     venues = tuple(cfg.venues)
     names = {v: v.upper() for v in venues}
     fee_specs, _ = core_fee_specs(cfg.pair, cfg.bybit_fee_preset, cfg.binance_fee_preset)

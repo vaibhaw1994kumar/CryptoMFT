@@ -1,0 +1,84 @@
+{
+ "a": "out/integration/identity_baselines_28nov/g3_v19_1sol",
+ "b": "out/integration/sim_integrity_30nov/t0/gates/runs/v19_on_fullday",
+ "equal": false,
+ "files_compared": 15,
+ "different": [
+  "session_manifest.json",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 19023
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 3996
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 48925
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 4339
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 10590
+  },
+  "session_limits_and_stops.json": {
+   "status": "EQUAL",
+   "bytes": 6198
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "manifest.config_notes.own_take_refresh",
+    "a": "(absent)",
+    "b": "'ON_BOOK_EVENT: our withheld takes are re-checked on every book event (by the reflected rule), not only when a walk reads them, so a take no longer depends on when the next walk happens; this can chan"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "EQUAL",
+   "bytes": 16491
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 4669
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 2183
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 5995
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 958
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 20687
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1117
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "569e20e4137d0c5e30c3e99529d75d2514549a00c8d39e5385891e16c6d01f1f",
+   "b": "46f27a3839f439a19b8f2fee142c4a3ca0fb2296e5304ff76041741cfd58d50a"
+  }
+ }
+}

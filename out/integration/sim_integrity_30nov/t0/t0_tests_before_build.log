@@ -1,0 +1,125 @@
+FFFFFF                                                                   [100%]
+=================================== FAILURES ===================================
+_______________ OwnTakeRefreshOnBookEvent.test_no_takes_no_work ________________
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_no_takes_no_work>
+
+    def test_no_takes_no_work(self):
+        a = self.build()
+        a.impact = None
+        a.own_take_refresh = "on_book_event"
+        book = self.tq.core_book([["100.00", "50"]], [["100.02", "50"]])
+>       a.refresh_on_book(book)
+        ^^^^^^^^^^^^^^^^^
+E       AttributeError: 'QueueAwareVenueAdapter' object has no attribute 'refresh_on_book'
+
+tests/test_impact_model.py:2051: AttributeError
+____________ OwnTakeRefreshOnBookEvent.test_off_is_todays_lazy_rule ____________
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_off_is_todays_lazy_rule>
+
+    def test_off_is_todays_lazy_rule(self):
+        for rule, mid in (("reflected", "20"), ("provably_gone", "0")):
+            a, book = self.start(rule, "on_read")
+>           self.event(a, book, 2, mid)
+
+tests/test_impact_model.py:2041: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_off_is_todays_lazy_rule>
+a = <crypto_stat_arb.simulation.queue_adapter.QueueAwareVenueAdapter object at 0x106e83a70>
+book = OrderBook(venue='BYBIT', instrument_id='SOL-USDT-PERP', bids={Decimal('100.00'): Decimal('20'), Decimal('99.99'): Deci... jump_confirmation_updates=3, reference_mid=Decimal('100.01'), jump_streak=0, chained_delta=True, dropped_through=None)
+seq = 2, shown = '20'
+
+    def event(self, a, book, seq, shown):
+        """A book event as the feeder delivers it: the book applies it, then (switch on) the adapter re-checks its takes on that book."""
+        self.delta(book, seq, bids=[("100.00", shown)])
+>       a.refresh_on_book(book)
+        ^^^^^^^^^^^^^^^^^
+E       AttributeError: 'QueueAwareVenueAdapter' object has no attribute 'refresh_on_book'
+
+tests/test_impact_model.py:2020: AttributeError
+__ OwnTakeRefreshOnBookEvent.test_provably_gone_sees_an_emptying_no_walk_saw ___
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_provably_gone_sees_an_emptying_no_walk_saw>
+
+    def test_provably_gone_sees_an_emptying_no_walk_saw(self):
+        a, book = self.start("provably_gone", "on_book_event")
+>       self.event(a, book, 2, "0")                                        # emptied while 99.99 is shown: released on that event
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:2034: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_provably_gone_sees_an_emptying_no_walk_saw>
+a = <crypto_stat_arb.simulation.queue_adapter.QueueAwareVenueAdapter object at 0x106e83a10>
+book = OrderBook(venue='BYBIT', instrument_id='SOL-USDT-PERP', bids={Decimal('99.99'): Decimal('100')}, asks={Decimal('100.02...jump_confirmation_updates=3, reference_mid=Decimal('100.005'), jump_streak=0, chained_delta=True, dropped_through=None)
+seq = 2, shown = '0'
+
+    def event(self, a, book, seq, shown):
+        """A book event as the feeder delivers it: the book applies it, then (switch on) the adapter re-checks its takes on that book."""
+        self.delta(book, seq, bids=[("100.00", shown)])
+>       a.refresh_on_book(book)
+        ^^^^^^^^^^^^^^^^^
+E       AttributeError: 'QueueAwareVenueAdapter' object has no attribute 'refresh_on_book'
+
+tests/test_impact_model.py:2020: AttributeError
+_ OwnTakeRefreshOnBookEvent.test_reflected_50_20_50_no_longer_depends_on_read_timing _
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_reflected_50_20_50_no_longer_depends_on_read_timing>
+
+    def test_reflected_50_20_50_no_longer_depends_on_read_timing(self):
+        a, book = self.start("reflected", "on_book_event")
+>       self.event(a, book, 2, "20")                                       # no walk between the two events
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:2027: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_reflected_50_20_50_no_longer_depends_on_read_timing>
+a = <crypto_stat_arb.simulation.queue_adapter.QueueAwareVenueAdapter object at 0x106e8a7e0>
+book = OrderBook(venue='BYBIT', instrument_id='SOL-USDT-PERP', bids={Decimal('100.00'): Decimal('20'), Decimal('99.99'): Deci... jump_confirmation_updates=3, reference_mid=Decimal('100.01'), jump_streak=0, chained_delta=True, dropped_through=None)
+seq = 2, shown = '20'
+
+    def event(self, a, book, seq, shown):
+        """A book event as the feeder delivers it: the book applies it, then (switch on) the adapter re-checks its takes on that book."""
+        self.delta(book, seq, bids=[("100.00", shown)])
+>       a.refresh_on_book(book)
+        ^^^^^^^^^^^^^^^^^
+E       AttributeError: 'QueueAwareVenueAdapter' object has no attribute 'refresh_on_book'
+
+tests/test_impact_model.py:2020: AttributeError
+_ OwnTakeRefreshOnBookEvent.test_refused_on_the_old_engine_and_an_invalid_value _
+
+self = <test_impact_model.OwnTakeRefreshOnBookEvent testMethod=test_refused_on_the_old_engine_and_an_invalid_value>
+
+    def test_refused_on_the_old_engine_and_an_invalid_value(self):
+        from new_backtest.backtester import ArbBacktestConfig, CrossVenueArbBacktester
+        from new_backtest.arb_strategy import MAKER_TAKER, ArbConfig
+        from new_backtest.fill_engine import MakerConfig
+>       cfg = ArbBacktestConfig(data_root="unused", venues=("bybit", "binance"), pair="BTCUSDT", start_date="2026-10-01", end_date="2026-10-01", latency_preset="colocated_both",
+                                bybit_fee_preset="bybit_perp_mm", binance_fee_preset="binance_perp_vip0", maker=MakerConfig(min_queue_ahead=0.5, cancel_model="proportional"),
+                                arb=ArbConfig(mode=MAKER_TAKER, maker_max_age_s=10.0), own_take_refresh="on_book_event")
+E       TypeError: ArbBacktestConfig.__init__() got an unexpected keyword argument 'own_take_refresh'
+
+tests/test_impact_model.py:2058: TypeError
+__ OwnTakeRefreshReplay.test_off_is_identical_and_on_re_checks_on_book_events __
+
+self = <test_impact_model.OwnTakeRefreshReplay testMethod=test_off_is_identical_and_on_re_checks_on_book_events>
+args = ()
+kwds = {'result': <TestCaseFunction test_off_is_identical_and_on_re_checks_on_book_events>}
+
+    def __call__(self, *args, **kwds):
+>       return self.run(*args, **kwds)
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: OwnTakeRefreshReplay.run() got an unexpected keyword argument 'result'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/unittest/case.py:690: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::OwnTakeRefreshOnBookEvent::test_no_takes_no_work
+FAILED tests/test_impact_model.py::OwnTakeRefreshOnBookEvent::test_off_is_todays_lazy_rule
+FAILED tests/test_impact_model.py::OwnTakeRefreshOnBookEvent::test_provably_gone_sees_an_emptying_no_walk_saw
+FAILED tests/test_impact_model.py::OwnTakeRefreshOnBookEvent::test_reflected_50_20_50_no_longer_depends_on_read_timing
+FAILED tests/test_impact_model.py::OwnTakeRefreshOnBookEvent::test_refused_on_the_old_engine_and_an_invalid_value
+FAILED tests/test_impact_model.py::OwnTakeRefreshReplay::test_off_is_identical_and_on_re_checks_on_book_events
+6 failed, 127 deselected in 1.10s

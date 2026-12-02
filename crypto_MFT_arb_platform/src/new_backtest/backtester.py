@@ -127,6 +127,7 @@ class ArbBacktestConfig:
     core_shadow: bool = False
     event_order: str = "legacy"
     own_impact: str = "legacy"
+    own_take_refresh: str = "on_read"            # the A2 refresh gap (owner 2 Dec): "on_book_event" re-checks the withheld takes on every book event (session runtime only; refused on this engine)
     own_take_decisions: bool = False             # OWN-1 (owner 2 Dec): the decisions read the books net of the adapters' withheld takes (session runtime only; refused on this engine)
     own_take_release: str = "reflected"          # A2 (owner 1 Dec): "reflected" = today's rule; "provably_gone" = option 2, a withheld take leaves only when its orders are provably gone (session runtime adapters; refused on this engine)
     own_take_snapshot_release: bool = True      # B-2 (impact audit, owner 29 Nov): True = today's rule, a snapshot or resync releases our withheld takes at once; False keeps them through it (session runtime adapters)
@@ -597,6 +598,8 @@ class CrossVenueArbBacktester:
         # when not). Taker arrivals execute against it; the strategy only ever reads self.books (receive time).
         if getattr(config, "own_take_decisions", False):
             raise ValueError("own_take_decisions: this engine has no withheld-take rule to read (OWN-1 runs on the session runtime only)")
+        if getattr(config, "own_take_refresh", "on_read") != "on_read":
+            raise ValueError("own_take_refresh: this engine has no withheld-take rule to refresh (session runtime only)")
         if config.runtime == "backtester" and getattr(config, "own_take_release", "reflected") != "reflected":
             raise ValueError("own_take_release: this engine has no withheld-take rule (its own takes use own_impact); A2 option 2 runs on the session runtime only")
         if config.runtime == "backtester":            # owner 29 Nov (impact audit R-6): this engine has no level 2 or 3; a block asking for one is refused, not ignored

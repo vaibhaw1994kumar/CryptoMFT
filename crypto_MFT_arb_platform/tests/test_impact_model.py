@@ -1996,3 +1996,96 @@ class OwnTakeDecisionsReplay(unittest.TestCase):
         cfg.own_take_decisions = True
         with self.assertRaisesRegex(ValueError, "own_take_decisions"):
             SessionReplay(cfg, profile, stream=stream())
+
+
+class OwnTakeRefreshOnBookEvent(unittest.TestCase):
+    """The A2 refresh gap (owner 2 Dec, "fix A2 gap"; found by the OWN-1 work, option2_tier1_holes_30nov/test_drafts/test_draft_own1.py): the adapter re-checks its withheld takes only when a
+    walk or an availability read happens, never on a book event (the feeder is driver_fed), so what a take becomes depends on WHEN the next walk happens. Switch own_take_refresh: on_read (default,
+    today) | on_book_event: the shared feeder re-checks the takes on every book event, on the book the adapter walks. Fake books: bids 100.00 x 50, 99.99 x 100; we sell 30 at 100.00."""
+    setUp, build, delta = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.delta
+    sell30 = OwnTakeClearingRule.sell30
+
+    def start(self, rule, refresh):
+        a = self.build()
+        a.impact = None
+        a.own_take_rule = rule
+        a.own_take_refresh = refresh
+        book = self.tq.core_book([["100.00", "50"], ["99.99", "100"]], [["100.02", "50"], ["100.03", "100"]])
+        self.assertEqual(self.sell30(a, book), (Decimal("30"), Decimal("100.00")))
+        return a, book
+
+    def event(self, a, book, seq, shown):
+        """A book event as the feeder delivers it: the book applies it, then (switch on) the adapter re-checks its takes on that book."""
+        self.delta(book, seq, bids=[("100.00", shown)])
+        a.refresh_on_book(book)
+
+    def left(self, a, book):
+        return a.available(book, self.Side.SELL, Decimal("100.00"))
+
+    def test_reflected_50_20_50_no_longer_depends_on_read_timing(self):
+        a, book = self.start("reflected", "on_book_event")
+        self.event(a, book, 2, "20")                                       # no walk between the two events
+        self.event(a, book, 3, "50")
+        self.assertEqual(self.left(a, book), Decimal("50"))                # as if a read had happened at 20 (the draft's "read between" value)
+        self.assertEqual(a.refresh_stats["calls"], 1)                     # the drop to 20 released the whole take; at 50 nothing was left to re-check
+
+    def test_provably_gone_sees_an_emptying_no_walk_saw(self):
+        a, book = self.start("provably_gone", "on_book_event")
+        self.event(a, book, 2, "0")                                        # emptied while 99.99 is shown: released on that event
+        self.event(a, book, 3, "50")
+        self.assertEqual(self.left(a, book), Decimal("50"))
+
+    def test_off_is_todays_lazy_rule(self):
+        for rule, mid in (("reflected", "20"), ("provably_gone", "0")):
+            a, book = self.start(rule, "on_read")
+            self.event(a, book, 2, mid)
+            self.event(a, book, 3, "50")
+            self.assertEqual(self.left(a, book), Decimal("20"), rule)       # the drafts' "no read between" value: unchanged
+            self.assertEqual(a.refresh_stats["calls"], 0, rule)
+
+    def test_no_takes_no_work(self):
+        a = self.build()
+        a.impact = None
+        a.own_take_refresh = "on_book_event"
+        book = self.tq.core_book([["100.00", "50"]], [["100.02", "50"]])
+        a.refresh_on_book(book)
+        self.assertEqual(a.refresh_stats["calls"], 0)                        # nothing withheld: nothing to re-check
+
+    def test_refused_on_the_old_engine_and_an_invalid_value(self):
+        from new_backtest.backtester import ArbBacktestConfig, CrossVenueArbBacktester
+        from new_backtest.arb_strategy import MAKER_TAKER, ArbConfig
+        from new_backtest.fill_engine import MakerConfig
+        cfg = ArbBacktestConfig(data_root="unused", venues=("bybit", "binance"), pair="BTCUSDT", start_date="2026-10-01", end_date="2026-10-01", latency_preset="colocated_both",
+                                bybit_fee_preset="bybit_perp_mm", binance_fee_preset="binance_perp_vip0", maker=MakerConfig(min_queue_ahead=0.5, cancel_model="proportional"),
+                                arb=ArbConfig(mode=MAKER_TAKER, maker_max_age_s=10.0), own_take_refresh="on_book_event")
+        with self.assertRaisesRegex(ValueError, "own_take_refresh"):
+            CrossVenueArbBacktester(cfg)
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class OwnTakeRefreshReplay(unittest.TestCase):
+    """The switch reaches the adapters through the replay, and the shared feeder calls the re-check on every book event only when it is on."""
+
+    def replay(self, refresh):
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_t0")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        if refresh is not None:
+            cfg.own_take_refresh = refresh
+        r = SessionReplay(cfg, profile, stream=stream())
+        return r, r.run()
+
+    def test_off_is_identical_and_on_re_checks_on_book_events(self):
+        absent_r, absent = self.replay(None)
+        off_r, off = self.replay("on_read")
+        for key in ("fills", "orders", "signals", "positions", "cash_by_venue", "ledger_event_counts"):
+            self.assertEqual(absent[key], off[key], key)
+        self.assertTrue(all(a.refresh_stats["calls"] == 0 for a in off_r.adapters.values()))
+        on_r, _ = self.replay("on_book_event")
+        self.assertIn("own_take_refresh", on_r.config_notes)
+        self.assertTrue(all(a.own_take_refresh == "on_book_event" for a in on_r.adapters.values()))
+        with self.assertRaisesRegex(ValueError, "own_take_refresh"):
+            self.replay("sometimes")
