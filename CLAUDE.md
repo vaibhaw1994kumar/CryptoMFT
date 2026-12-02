@@ -36,32 +36,43 @@ One platform. Every rule lives once in `src/crypto_stat_arb`, and backtest and l
 
 ## Core map
 
-There are two parallel stacks. `new_backtest` uses only `crypto_stat_arb.quality` from the core, so a fix in one stack does not reach the other.
+Checked against the code on 29 Nov 2026.
 
-| Job | Core platform `src/crypto_stat_arb/` | Backtester `src/new_backtest/` |
+**Most of the integration is done.** The working run path is `batch_backtest session`, which runs `new_backtest/session_replay.py`. That drives the core `session.py`, `oms.py`, the EMS layer, `ledger.py`, `funding.py` and the economics gate: the same objects that paper (`paper_live.py`) and testnet use.
+
+**34 modules in `new_backtest/` are now 5-line re-exports of core modules.** Each is marked "Temporary re-export (Phase A, removed in Phase F)". Edit the core module, never the re-export.
+
+**Before building anything, find its job in this table and extend that module.**
+
+| Job | Core `src/crypto_stat_arb/` (edit here) | Still in `src/new_backtest/` |
 |---|---|---|
-| Orders / lifecycle | `oms.py` | `fill_engine.py`, `execution/layer.py`, `order_state_machine.py` (spec, compared by tests) |
-| Order book | `orderbook.py`, `book_gate.py` | `order_book.py`, `queue_v2/rebuild.py` |
-| Maker fill simulation | `maker_sim.py`, `maker_engine.py`, `sim_engine/` (C++), used by paper and `simulate-maker` | `fill_engine.py` `MakerExecutor` + `queue_v2/`, used by all arb backtests |
-| Cancellation model | none named (book update caps queue ahead) | `queue_v2/cancel_models.py`, `MakerConfig.cancel_model` |
-| Fill prediction | none | `fill_model.py`, `fill_model_v1.py` (holds V1 and V2), `fill_model_queue.py`, `fill_model_deep.py` |
-| Risk | `risk.py`, `rate_limits.py` | `execution/risk.py`, `circuit_breaker.py` |
-| Ledger / economics | `ledger.py`, `economics.py`, `economics_gate.py` | `valuation.py`, `execution/reconcile.py` |
-| Funding | `funding.py`, `funding_history.py` | `funding_settler.py` |
-| Margin | `margin.py`, `transfers.py` | `margin_model.py` |
-| Fees | `fees.py` | `config.py` |
-| Latency / clock | `latency.py`, `sim_clock.py` | `latency_model.py`, `timing.py`, `virtual_clock.py` |
+| Session, orders, lifecycle | `session.py`, `oms.py`, `order_state_machine.py`, `hedge_lifecycle.py` | none |
+| Execution layer (intents, tactics, risk reservation, reconciliation cross-check) | `ems/`: `layer.py`, `intent.py`, `tactics/`, `risk.py`, `reconcile.py`, `venue_selector.py` | re-exports only (`execution/`) |
+| Order book | `orderbook.py` (core book), `book_gate.py`, `simulation/order_book.py` (float view book) | re-export |
+| Maker fill simulation (replay and paper) | `simulation/queue_adapter.py` (`QueueAwareVenueAdapter`, `SimulatedVenueFeeder`), `simulation/fill_engine.py` (`MakerExecutor`), `simulation/queue_v2/` (including `cancel_models.py`), `simulation/postonly.py` | re-exports |
+| Older maker simulator (not on the arb path) | `maker_sim.py`, `maker_engine.py`, `sim_engine/` (C++). Used only by `cli.py simulate-maker`, `session_audit.py` and two scripts. To be retired in Phase F (D7e). | none |
+| Fill prediction | none | `fill_model.py` (`EmpiricalFillModel`, used by the replay), `fill_model_v1.py` (V1 and V2), `fill_model_queue.py`, `fill_model_deep.py`, `fill_label.py` |
+| Price impact, own consumed liquidity | `simulation/impact.py` (levels 1–3, `OwnTakeLedger`). Own takes are also tracked in `execution.py` (`consume_liquidity`) and in the view book's `own_overlay`: three mechanisms for one job (see `out/integration/impact_audit_29nov/IMPACT_AUDIT.md`). | The fit scripts are in `out/integration/cost/`: logic in `out/`, not yet moved. |
+| Strategy and edge | `strategies/arb_strategy.py`, `strategies/edge.py` (the one place an edge is computed) | re-exports |
+| Risk | `risk.py`, `rate_limits.py`, `circuit_breaker.py`, `ems/risk.py` | re-exports |
+| Ledger / economics | `ledger.py`, `economics.py`, `economics_gate.py`, `valuation.py` | `core_accounting.py` (the old engine's adapter onto the core ledger) |
+| Funding | `funding.py` (`FundingRateBook`, `FundingEngine`; settled-rate files through the config key `funding.rates_path`), `funding_history.py` (the `cli funding-history` download) | `funding_settler.py`: REFERENCE profiles only |
+| Margin | `margin.py`, `transfers.py` | `margin_model.py`: REFERENCE profiles only |
+| Fees | `fees.py` | `config.py` (`core_fee_specs`, venue setup) |
+| Latency, clock, truth books | `latency.py`, `sim_clock.py`, `simulation/latency_model.py`, `simulation/timing.py` | `virtual_clock.py` |
+| Simulated faults | `simulation/hedge_faults.py`, `simulation/fault_presets.py` | re-exports |
 | Data quality | `quality.py`, `dataset_manifest.py` | `quality_preflight.py`, `data_manifest.py` |
-| Release identity | `release.py` | `profiles.py` |
-| Quote repricing (S0, v1_3) | `ems/tactics/passive.py` (`decide_reprice`, `RepriceConfig`: the rule, pure) | `requote.py` (simulator glue), `arb_strategy.py` `requote_target` (edge at the current hedge price) |
+| Release identity, profiles | `release.py` | `profiles.py` (profile loading) |
+| Quote repricing (S0) | `ems/tactics/passive.py` (`decide_reprice`, `RepriceConfig`: the rule, pure) | `requote.py` (old-engine glue) |
 
 Backtester only:
-- Replay engine: `backtester.py`; runner and walk-forward: `batch_backtest.py`
-- Signal: `arb_strategy.py`, `edge.py` (the one place an edge is computed)
-- Maker queue: `queue_v2/`; execution: `execution/` (intents, three tactics, risk reservation, reconciliation)
-- Data: `event_loader.py`, `cross_venue_feed.py`, `venue_state.py`
-- Faults: `hedge_faults.py`, `fault_presets.py`; PostOnly: `postonly.py`
-- Fill models: `fill_model*.py`, `fill_label.py`; hedge move: `market_hedge_move.py`
+- **Run driver:** `session_replay.py`, the working path (`batch_backtest session`).
+  - Its `_book` re-implements `SimulatedVenueFeeder.on_book` inline instead of calling it. The differences: the level-3 shift, `mark_from_mid`, and view seeding.
+  - Merging the two needs the owner's yes.
+- **`backtester.py` is the OLD replay engine,** kept for the reference profiles. Don't add features to it.
+- **Runner:** `batch_backtest.py`.
+- **Data:** `event_loader.py`, `canonical_feed.py`, `cross_venue_feed.py`.
+- **Hedge move:** `market_hedge_move.py`.
 
 Out of scope: `src/trading_platform_poc/`, except `opportunity.py` and its tests, whose logic is ported into the core and not copied. `crypto_stat_arb` is the only live stack. `src/hft_platform_kit/` is the kit layer.
 
@@ -74,7 +85,7 @@ Key docs: `docs/strategy_contract.md` (the strategy rules), `docs/economic_ledge
 - `legacy_v0` must stay byte-identical. Do not change its defaults.
 - Reference profiles (owner, 7 Nov 2026): `legacy_v0`, `v1`, `v1_1` (the CONTROL), `v1_2` (frozen), `v1_3`, `spot_perp_basis_v1`, `spot_spot_maker_taker_v1`. They keep the old accounting modules (`funding_settler`, `margin_model`, fee presets, `valuation.py`'s accounting role) so results reproduce byte for byte, and runners print them as REFERENCE_ONLY (v1.1: CONTROL). The old modules move to `discarded/` in Phase F.
 - Working profile: `perp_perp_maker_taker_v1_4` and every later version use only the core accounting (`fee_source`, `funding_source`, `margin_source`, `ledger_source` all `core`). A non-reference profile that would call an old accounting module is refused at startup. S0 (repricing) is measured inside v1_4, on vs off.
-- Current run path: `out/queue_v2/qv2_march_run.py`, started by the pool scripts there. This is temporary; the plan is to merge the runners into `batch_backtest.py`.
+- Current run path (checked 29 Nov 2026): `python -m new_backtest.batch_backtest session <profile> <out> ...`. Add `--recording` for a recorded live session, and `--funding-rates` for settled funding files. `out/queue_v2/qv2_march_run.py` and its pool scripts are the older path, through `backtester.py`.
 - There is no working walk-forward yet. `run_sol_wf.py` is retired, in `discarded/v1.0/`.
 - Latest status: the newest `execution_layer_progress_report.html` and `v1_1_fix_ladder_report.html`.
 

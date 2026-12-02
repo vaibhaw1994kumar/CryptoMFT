@@ -19,7 +19,7 @@ Each headline claim was re-tested to try to disprove it, by running code where p
 | B-2: simulated takes return on any snapshot | **Holds as a mechanism; no effect on C4** | Snapshot times were read from the 30 Oct VM recording. None fell near a C4 hedge. |
 | B-3: booked funding gives a reconciliation cash mismatch | **Holds** | `ledger._record_funding` adds to `cash_deltas`, and the build session confirmed it in the VM's code. It shows only at the end of the run and cannot stop trading. |
 | R-1: level 3 sells the same liquidity more than once | **Holds, now reproduced** | In-memory run: one 50-lot level was sold three times. |
-| R-2: under level 3 the strategy and venue see different prices | **Holds** | Nothing assigns the views to `session.books`; the session books get raw events only. |
+| R-2: under level 3 the strategy and venue see different prices | **Holds, but the strategy's side was wrong (corrected 30 Nov by the build session's A5, re-checked)** | The arb strategy reads the replay's SHIFTED view books (`session_replay.py:321-322` `view_books=lambda: self.views`, used at `arb_strategy.py:1740`). The hedge cap (`oms.py`), PostOnly at arrival and valuation read the RAW core books. So the mismatch is strategy and queue (shifted) against OMS, PostOnly and valuation (raw), not strategy against venue as R-2 says. |
 | "None of the fitted parameters has an interval" (said in chat) | **Wrong** | phi and cross have intervals; a, b, δ and Y do not. |
 | P-1: the sweep can't be reproduced | **Overstated** | The original settings survive in `impact_overlay_settings_first_fit.json`. |
 | P-2: the size never reached the fills | **Wrong reading** | All four large runs filled 263.19 SOL. The fill limit is the public prints, which is expected. |
