@@ -11,11 +11,66 @@
 Every number is a setting (ImpactConfig), fitted on public archives and labelled PROXY, or ASSUMED. With ImpactConfig.level 0 (the default) nothing here is built or called."""
 from __future__ import annotations
 
+import bisect
 import math
 from dataclasses import dataclass, field
 
 KERNELS = ("exp", "power")
 FORMS = ("depth", "volume")
+OUT_OF_RANGE = ("warn", "refuse")
+CROSS_DIRECTIONS = ("bybit->binance", "binance->bybit")
+CROSS_LABEL = "OBSERVATIONAL"          # B5: a cross coefficient is co-movement of the other venue's mid, not our trade's causal effect
+
+
+def _finite(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+NEGATIVE_INTERCEPT = ("a negative intercept is not admissible for the defined target (order 30 Nov B3, owner): the target is the PEAK side-signed mid move after a run of ours, and a < 0 predicts a move "
+                      "AGAINST the aggressor for small orders, which the 100 ms mid grid produces (audit K-9), not the market. A fit with a < 0 is a REJECTED fit: report it, never clip it to 0")
+
+
+def curve_rejects(*, a_bps, b_bps, delta) -> list[str]:
+    """B3: the admissibility of a form-(a) curve, cost_bps = a + b (Q / D_k) ^ delta. ONE check for the fit (a fit that fails it is rejected and reported) and the loader (ImpactConfig refuses it).
+    The reasons, one per failed parameter; [] when admissible. Nothing is ever clipped."""
+    out = []
+    if not _finite(a_bps):
+        out.append(f"a_bps = {a_bps!r}: must be a finite number >= 0")
+    elif a_bps < 0:
+        out.append(f"a_bps = {a_bps!r} (B3): {NEGATIVE_INTERCEPT}")
+    if not _finite(b_bps) or b_bps < 0:
+        out.append(f"b_bps = {b_bps!r}: must be a finite number >= 0")
+    if not _finite(delta) or delta <= 0:
+        out.append(f"delta = {delta!r}: must be a finite number > 0")
+    return out
+
+
+def _cross_table(spec) -> dict[str, tuple[tuple[float, ...], tuple[float, ...]]] | None:
+    """B5: {direction: (horizons ascending, coefficients)} from cross_by_horizon; None for None. Each direction must start at horizon 0; coefficients are finite and >= 0."""
+    if spec is None:
+        return None
+    if not isinstance(spec, dict) or not spec:
+        raise ValueError(f"impact.cross_by_horizon must be a non-empty mapping of {CROSS_DIRECTIONS}, not {spec!r}")
+    out = {}
+    for direction, row in spec.items():
+        if direction not in CROSS_DIRECTIONS:
+            raise ValueError(f"impact.cross_by_horizon: unknown direction {direction!r} (one of {CROSS_DIRECTIONS})")
+        if not isinstance(row, dict) or not row:
+            raise ValueError(f"impact.cross_by_horizon[{direction!r}] must map horizons (s) to coefficients")
+        pts = []
+        for h, k in row.items():
+            try:
+                hf = float(h)
+            except (TypeError, ValueError):
+                raise ValueError(f"impact.cross_by_horizon[{direction!r}]: horizon {h!r} is not a number of seconds") from None
+            if not math.isfinite(hf) or hf < 0 or not _finite(k) or k < 0:
+                raise ValueError(f"impact.cross_by_horizon[{direction!r}]: horizon {h!r} -> {k!r} needs a horizon >= 0 and a coefficient >= 0")
+            pts.append((hf, float(k)))
+        pts.sort()
+        if pts[0][0] != 0.0:
+            raise ValueError(f"impact.cross_by_horizon[{direction!r}] must include horizon 0")
+        out[direction] = (tuple(h for h, _ in pts), tuple(k for _, k in pts))
+    return out
 
 
 @dataclass
@@ -41,7 +96,18 @@ class ImpactConfig:
     cross_bybit_to_binance: float = 0.0     # the other venue's shift per unit of ours (bps per bps), by direction
     cross_binance_to_bybit: float = 0.0
     own_refill_tau_s: float = 3.5           # step 2 (owner 15 Nov): the refill constant of our own takes under own_impact "refill" (a take comes back as 1 - exp(-t / tau)); ASSUMED (the isolated-run fit of tau is 3.5 s, not identified well); read only by that mode
-    one_market_state: bool = False          # order 30 Nov A5 (owner 1 Dec, OFF): Level 3's shift applied ONCE, in the session's core books (strategy, cap, PostOnly, valuation, gates), timed by exchange time; the venue's fill walk reads a raw copy
+    one_market_state: bool | None = None    # order 30 Nov A5 (owner 1 Dec): Level 3's shift applied ONCE, in the session's core books (strategy, cap, PostOnly, valuation, gates), timed by exchange time; the venue's fill walk reads a raw copy.
+                                            # None (absent) = ON under level 3, off otherwise (owner 2 Dec, R-2: a Level-3 run is in one frame unless it says false); an explicit true or false is kept
+    # order 30 Nov B5 (owner 2 Dec): the other venue's move per direction and HORIZON, {"bybit->binance": {"0": k0, "1": k1, "10": k10, "60": k60}, "binance->bybit": {...}}; k(age) is linear between the
+    # horizons and held after the last; each order's cross term is k(age) x that order's own term. OBSERVATIONAL (co-movement of the other venue's mid at the same horizon), not our trade's causal effect.
+    # None (the default) = the scalar cross_* fields above, which default to 0. Setting both is refused (one cross rule).
+    cross_by_horizon: dict | None = None
+    # order 30 Nov B4 (owner 2 Dec): the size range the fit was calibrated on. Outside it a prediction is extrapolation: "warn" (the default) answers, counts it and labels the run SCENARIO; "refuse"
+    # stops the run. No range recorded: every prediction is labelled UNCALIBRATED_RANGE.
+    calibrated_q_over_d_range: list | tuple | None = None    # [min, max] of Q / D_k (form a), dimensionless
+    calibrated_q_over_v_range: list | tuple | None = None    # [min, max] of Q / V_daily (form b), dimensionless
+    calibrated_q_max_base: float | None = None               # the largest order size of the fit, base units (SOL)
+    out_of_range: str = "warn"                               # "warn" | "refuse"
     label: str = "ASSUMED"                  # where the numbers come from: ASSUMED | PROXY (fitted on public archives; say which in the profile)
 
     def __post_init__(self) -> None:
@@ -49,10 +115,31 @@ class ImpactConfig:
             raise ValueError(f"impact.level must be 0, 1, 2 or 3, not {self.level!r}")
         if self.form not in FORMS or self.kernel not in KERNELS:
             raise ValueError(f"impact.form must be one of {FORMS} and impact.kernel one of {KERNELS}")
+        rejects = curve_rejects(a_bps=self.a_bps, b_bps=self.b_bps, delta=self.delta)        # B3: the loader's check IS the fit's check (one function)
+        if rejects:
+            raise ValueError("impact: rejected curve: " + "; ".join(rejects))
+        if not _finite(self.delta_volume) or self.delta_volume <= 0:
+            raise ValueError(f"impact.delta_volume must be a finite number > 0, not {self.delta_volume!r}")
+        for name in ("calibrated_q_over_d_range", "calibrated_q_over_v_range"):
+            v = getattr(self, name)
+            if v is None:
+                continue
+            if not isinstance(v, (list, tuple)) or len(v) != 2 or not all(_finite(x) for x in v) or not 0 <= v[0] <= v[1]:
+                raise ValueError(f"impact.{name} must be [min, max] with 0 <= min <= max, not {v!r}")
+            setattr(self, name, (float(v[0]), float(v[1])))
+        if self.calibrated_q_max_base is not None and (not _finite(self.calibrated_q_max_base) or self.calibrated_q_max_base <= 0):
+            raise ValueError(f"impact.calibrated_q_max_base must be a number > 0, not {self.calibrated_q_max_base!r}")
+        if self.out_of_range not in OUT_OF_RANGE:
+            raise ValueError(f"impact.out_of_range must be one of {OUT_OF_RANGE}, not {self.out_of_range!r}")
+        self._cross_table = _cross_table(self.cross_by_horizon)
+        if self._cross_table is not None and (self.cross_bybit_to_binance or self.cross_binance_to_bybit):
+            raise ValueError("impact: set cross_by_horizon OR the scalar cross_* fields, not both (one cross rule)")
         for name in ("a_bps", "b_bps", "delta", "depth_k_bps", "y", "sigma_daily_bps", "daily_volume", "delta_volume", "permanent_fraction", "tau_s", "beta", "cross_bybit_to_binance", "cross_binance_to_bybit", "own_refill_tau_s"):
             v = getattr(self, name)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or math.isnan(v) or v < 0:
                 raise ValueError(f"impact.{name} must be a number >= 0, not {v!r}")
+        if self.one_market_state is None:
+            self.one_market_state = self.level >= 3
         if not isinstance(self.one_market_state, bool):
             raise ValueError("impact.one_market_state must be true or false")
         if not 0.0 <= self.permanent_fraction <= 1.0:
@@ -167,24 +254,32 @@ def avg_cost_bps_of_total(total_usdt: float, notional: float) -> float:
     return float(total_usdt) / float(notional) * 1e4
 
 
-LEVEL3_REFUSED = ("impact level 3 is refused at startup (owner 29 Nov, impact audit): "
-                  "R-1, the same displayed liquidity can be sold more than once (each taker walk runs on a fresh shifted copy of the book, every copy reports the (1, 0) snapshot marker, so the "
-                  "withheld takes are never reset and point at the wrong levels once the tick shift changes; reproduced: one 50-lot level sold three times); "
-                  "R-2, the strategy, OMS, PostOnly check, markouts and valuation read the UNSHIFTED core books while queues and fills run on the shifted venue feed. "
-                  "Level-3 results are not reliable until R-1 to R-4 are fixed")
+@dataclass(frozen=True)
+class WalkCost:
+    """B2: one walk's cost (quote currency, USDT for the SOLUSDT perps). avg_bps is against the touch, so total = total_cost_usdt(reference_notional, avg_bps) = extra_usdt; never multiply a total again."""
+    executed_notional: float
+    reference_notional: float
+    extra_usdt: float
+    extra_per_unit: float
+    avg_bps: float
+
+
+LEVEL3_PROFILE_REFUSED = ("impact level 3 in a profile is refused (order 30 Nov Part D, owner 1 Dec): Level 3 stays OFF in every profile and is used only through an explicit --impact, "
+                          "its output labelled EXPLORATORY")
 BACKTESTER_LEVEL_REFUSED = ("impact level {level} is refused on the backtester runtime (owner 29 Nov, impact audit R-6): backtester.py reads only impact.own_refill_tau_s, so a level-2 or level-3 "
                             "block would be silently ignored; levels 2 and 3 exist only on the session runtime")
 
 
-def refuse_unsafe_impact(cfg: "ImpactConfig | None", *, runtime: str) -> None:
-    """The startup check of every run that carries an impact block: level 3 is refused everywhere (R-1, R-2); levels 2 and 3 are refused on the backtester runtime (R-6). None, level 0 and level 1
-    pass, so every run without an impact block is unchanged."""
+def refuse_unsafe_impact(cfg: "ImpactConfig | None", *, runtime: str, source: str = "cli") -> None:
+    """The startup check of every run that carries an impact block. Part D (owner 1 Dec, after A1-A5 and B2): Level 3 is no longer refused on the session runtime when it comes from an explicit
+    --impact (source "cli"); a PROFILE's impact block may not set level 3 (source "profile"). Levels 2 and 3 stay refused on the backtester runtime (R-6). None, level 0 and level 1 pass, so every
+    run without an impact block is unchanged."""
     if cfg is None or cfg.level < 2:
         return
     if runtime == "backtester":
         raise ValueError(BACKTESTER_LEVEL_REFUSED.format(level=cfg.level))
-    if cfg.level >= 3:
-        raise ValueError(LEVEL3_REFUSED)
+    if cfg.level >= 3 and source == "profile":
+        raise ValueError(LEVEL3_PROFILE_REFUSED)
 
 
 class ImpactModel:
@@ -236,6 +331,17 @@ class DisplayedDepthImpact(ImpactModel):
         v = self.vwap(levels, qty, survival)
         return None if v is None else abs(v - levels[0][0]) / levels[0][0] * 1e4
 
+    def walk_cost(self, levels, qty: float, survival: float = 1.0) -> "WalkCost | None":
+        """B2: the walk's cost in total USDT, in one place: executed notional (VWAP x qty) against the reference notional (touch x qty); the extra is their difference, per unit and as the average bps
+        against the touch. The total is total_cost_usdt(reference_notional, avg_bps): a touch-relative rate pairs with the TOUCH notional. None when the effective depth cannot fill qty."""
+        v = self.vwap(levels, qty, survival)
+        if v is None:
+            return None
+        touch = levels[0][0]
+        executed, reference = notional_usdt(qty, v), notional_usdt(qty, touch)
+        extra = abs(executed - reference)
+        return WalkCost(executed, reference, extra, extra / qty, avg_cost_bps_of_total(extra, reference))
+
     def effective_depth_within_cap(self, levels, cap_price: float, buying: bool, survival: float = 1.0) -> float:
         """Effective size resting at prices no worse than the cap (<= cap for a buy, >= cap for a sell): the `executable_depth_within_cap` of a MarketState."""
         total = 0.0
@@ -265,6 +371,32 @@ class CurveImpact(ImpactModel):
 
     def __init__(self, cfg: ImpactConfig) -> None:
         self.cfg = cfg
+        self.range_counts = {"in_range": 0, "out_of_range": 0, "uncalibrated": 0}     # B4: every prediction made, by where its size lies against the fit's recorded range
+
+    @property
+    def range_label(self) -> str:
+        """B4: SCENARIO when any prediction was outside the calibrated range (extrapolation, not an estimate); UNCALIBRATED_RANGE when the fit records no range; IN_CALIBRATED_RANGE; NO_PREDICTION."""
+        c = self.range_counts
+        if c["out_of_range"]:
+            return "SCENARIO"
+        if c["uncalibrated"]:
+            return "UNCALIBRATED_RANGE"
+        return "IN_CALIBRATED_RANGE" if c["in_range"] else "NO_PREDICTION"
+
+    def _check_range(self, qty: float, ratio: float) -> None:
+        c = self.cfg
+        rng, name = (c.calibrated_q_over_d_range, "Q/D_k") if c.form == "depth" else (c.calibrated_q_over_v_range, "Q/V_daily")
+        if rng is None and c.calibrated_q_max_base is None:
+            self.range_counts["uncalibrated"] += 1
+            return
+        outside = (rng is not None and not rng[0] <= ratio <= rng[1]) or (c.calibrated_q_max_base is not None and qty > c.calibrated_q_max_base)
+        if not outside:
+            self.range_counts["in_range"] += 1
+            return
+        if c.out_of_range == "refuse":
+            raise ValueError(f"impact: an order of {qty!r} base ({name} = {ratio:.6g}) is outside the calibrated range of this fit ({name} in {rng}, Q <= {c.calibrated_q_max_base}; label "
+                             f"{c.label!r}); out_of_range 'refuse' stops the run (order 30 Nov B4)")
+        self.range_counts["out_of_range"] += 1
 
     def cost_bps(self, qty: float, *, depth_k: float | None = None, daily_volume: float | None = None, sigma_daily_bps: float | None = None, **_) -> float | None:
         """Old name, kept: the fitted PEAK mid move (peak_mid_move_bps), NOT an average execution cost."""
@@ -278,11 +410,13 @@ class CurveImpact(ImpactModel):
         if c.form == "depth":
             if not depth_k or depth_k <= 0:
                 return None
+            self._check_range(qty, qty / depth_k)
             return c.a_bps + c.b_bps * (qty / depth_k) ** c.delta
         vol = daily_volume or c.daily_volume
         sig = sigma_daily_bps or c.sigma_daily_bps
         if not vol or vol <= 0 or not sig or sig <= 0:
             return None
+        self._check_range(qty, qty / vol)
         return c.y * sig * (qty / vol) ** c.delta_volume
 
     def size_for_peak_bps(self, target_bps: float, *, depth_k: float | None = None, daily_volume: float | None = None, sigma_daily_bps: float | None = None) -> float | None:
@@ -327,15 +461,18 @@ class ImpactOverlay:
         self._last_q: dict[str, float] = {v: -math.inf for v in ticks}
         self.orders: list[_Order] = []
         self.applied_ticks: dict[str, int] = {v: 0 for v in ticks}          # the whole-tick shift the replay's feed of each venue carries NOW (set by the driver at each event; the taker walk reads it, so both see one world)
-        self.counts = {"orders": 0, "orders_without_peak": 0}
+        self.counts = {"orders": 0, "orders_without_peak": 0, "orders_peak_within_depletion": 0, "depletion_bps_total": 0.0}
+        self._sorted = True                 # orders were added in time order (the replay): the B5 horizon sum may stop at the first order older than the last horizon
 
     def g(self, age_s: float) -> float:
         c = self.cfg
         return math.exp(-age_s / c.tau_s) if c.kernel == "exp" else (1.0 + age_s / c.tau_s) ** (-c.beta)
 
-    def add_order(self, venue: str, ts: float, side: str, qty: float, peak_bps: float | None = None, **state) -> float | None:
+    def add_order(self, venue: str, ts: float, side: str, qty: float, peak_bps: float | None = None, depletion_bps: float = 0.0, **state) -> float | None:
         """Record an aggressive order of ours that filled `qty` on `venue` at `ts`. The peak is given, or comes from the model with the decision-time `state` (depth_k, daily_volume, ...). Returns the peak used, None
-        (and counts it) when no peak can be computed: such an order moves nothing."""
+        (and counts it) when no peak can be computed: such an order moves nothing.
+        B2 (audit T-2, owner 2 Dec): `depletion_bps` is the mid move our own walk's withheld depletion already leaves on the book the next order sees (Level 1's charge). The fitted peak contains it, so
+        the overlay records peak - depletion; when the peak is no larger, the order adds no shift (counted)."""
         if venue not in self.ticks:
             raise ValueError(f"unknown venue {venue!r}")
         peak = peak_bps if peak_bps is not None else self.model.peak_mid_move_bps(qty, **state)
@@ -343,7 +480,15 @@ class ImpactOverlay:
         if peak is None or peak <= 0:
             self.counts["orders_without_peak"] += 1
             return None
+        if depletion_bps and depletion_bps > 0:
+            self.counts["depletion_bps_total"] += float(depletion_bps)
+            peak -= float(depletion_bps)
+            if peak <= 0:
+                self.counts["orders_peak_within_depletion"] += 1
+                return None
         o = _Order(venue, float(ts), 1 if str(side).lower().startswith("b") else -1, float(peak))
+        if self.orders and o.ts < self.orders[-1].ts:
+            self._sorted = False
         self.orders.append(o)
         self._last_ts[venue] = max(self._last_ts[venue], o.ts)
         phi = self.cfg.permanent_fraction
@@ -376,10 +521,55 @@ class ImpactOverlay:
             return c.cross_binance_to_bybit
         return 0.0
 
+    def _horizon_row(self, from_venue: str, to_venue: str):
+        table = getattr(self.cfg, "_cross_table", None)
+        return table.get(f"{from_venue}->{to_venue}") if table else None
+
+    def cross_k(self, from_venue: str, to_venue: str, age_s: float) -> float:
+        """The cross coefficient at an order's age: B5's horizon row (linear between horizons, held after the last) or, without one, the scalar coefficient."""
+        row = self._horizon_row(from_venue, to_venue)
+        if row is None:
+            return self.cross_coefficient(from_venue, to_venue)
+        hs, ks = row
+        if age_s >= hs[-1]:
+            return ks[-1]
+        i = bisect.bisect_right(hs, age_s) - 1
+        if i < 0:
+            return ks[0]
+        return ks[i] + (ks[i + 1] - ks[i]) * (age_s - hs[i]) / (hs[i + 1] - hs[i])
+
+    @property
+    def cross_label(self) -> str | None:
+        """B5: OBSERVATIONAL when any cross coefficient is non-zero (co-movement, not a causal effect of our trade); None when the other venue never moves."""
+        table = getattr(self.cfg, "_cross_table", None) or {}
+        nonzero = any(any(ks) for _hs, ks in table.values()) or self.cfg.cross_bybit_to_binance or self.cfg.cross_binance_to_bybit
+        return CROSS_LABEL if nonzero else None
+
+    def _cross_by_horizon(self, w: str, venue: str, t: float, row) -> float:
+        """sum over our orders i on w before t of k(t - ts_i) x term_i(t) = k_last x own(w, t) + sum over the orders younger than the last horizon of (k(age) - k_last) x term_i(t)."""
+        hs, ks = row
+        k_last, h_last = ks[-1], hs[-1]
+        total = k_last * self.own_shift_bps(w, t) if k_last else 0.0
+        phi = self.cfg.permanent_fraction
+        for o in reversed(self.orders):
+            age = t - o.ts
+            if age >= h_last:
+                if self._sorted:
+                    break
+                continue
+            if o.venue != w or age <= 0:
+                continue
+            total += (self.cross_k(w, venue, age) - k_last) * o.sign * o.peak_bps * (phi + (1.0 - phi) * self.g(age))
+        return total
+
     def shift_bps(self, venue: str, t: float) -> float:
         total = self.own_shift_bps(venue, t)
         for w in self.ticks:
             if w != venue:
+                row = self._horizon_row(w, venue)
+                if row is not None:
+                    total += self._cross_by_horizon(w, venue, t, row)
+                    continue
                 k = self.cross_coefficient(w, venue)
                 if k:
                     total += k * self.own_shift_bps(w, t)

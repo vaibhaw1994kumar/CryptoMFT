@@ -287,6 +287,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         own_book = None
         if self.own_ledger is not None and taker_book is not None:
             own_book = taker_book = self._own_consumed(taker_book, self._at(request))     # step 2: our own recent takes are missing from the book (unshifted frame)
+        pre_walk = self._impact_levels(walk_request, taker_book) if self.impact is not None else None      # B2: what we may take before this walk (only with the overlay on)
         callbacks = super().handle(walk_request, taker_book)      # IOC / FOK / market: a taker fill, the deterministic walk
         if dp:
             callbacks = tuple(dataclasses.replace(cb, average_price=cb.average_price + dp) if cb.average_price else cb for cb in callbacks)
@@ -294,7 +295,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         if taker_book is not None:
             self._count_walk_to_capture_end(walk_request, taker_book, callbacks)
         if self.impact is not None:
-            self._impact_record(request, callbacks)
+            self._impact_record(request, callbacks, pre_walk)
         if self.own_ledger is not None and own_book is not None:
             self._own_record(request, callbacks, own_book)
         if (request.time_in_force == TimeInForce.IOC and len(callbacks) == 1 and callbacks[0].event_type == ExecutionEventType.REJECTED
@@ -383,11 +384,43 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
                                   bids=tuple(Level(p + dp, q) for p, q in book.bids.items()), asks=tuple(Level(p + dp, q) for p, q in book.asks.items())))
         return shifted
 
-    def _impact_record(self, request: CanonicalOrderRequest, callbacks) -> None:
-        """Level 3: an aggressive order of ours that filled moves the later prices: record it with the depth within k bps of the touch it consumed (the decision-time state of the level-2 form)."""
+    def _impact_levels(self, request: CanonicalOrderRequest, book: CoreBook | None):
+        """B2 (audit T-2, owner 2 Dec): before a taker walk, the levels of the side it takes as (price, size we may take), touch first, and the other side's best price. None when our takes are not
+        withheld (consume_liquidity off and no own-take ledger): the next order then sees no depletion, so Level 1 charges nothing that Level 3 could charge again."""
+        if book is None or (not self.consume_liquidity and self.own_ledger is None):
+            return None
+        buy = request.side == CoreSide.BUY
+        levels = sorted(book.asks) if buy else sorted(book.bids, reverse=True)
+        mine = [(p, self.available(book, request.side, p) if self.consume_liquidity else (book.asks if buy else book.bids)[p]) for p in levels]
+        other = (max(book.bids) if book.bids else None) if buy else (min(book.asks) if book.asks else None)
+        return [(p, q) for p, q in mine if q > 0], other
+
+    @staticmethod
+    def _depletion_mid_move_bps(pre_walk, filled: Decimal) -> float:
+        """B2: the mid move (bps, >= 0) our walk's depletion leaves: the touch of the side taken before and after removing `filled` from the sizes we could take, the other side unchanged. A walk that
+        empties every level shown keeps the last level as the touch (nothing beyond the capture is known)."""
+        if pre_walk is None or filled <= 0:
+            return 0.0
+        levels, other = pre_walk
+        if not levels:
+            return 0.0
+        before, after, left = levels[0][0], levels[-1][0], filled
+        for price, size in levels:
+            if size > left:
+                after = price
+                break
+            left -= size
+        mid = lambda touch: (touch + other) / 2 if other is not None else touch
+        m0 = mid(before)
+        return float(abs(mid(after) - m0) / m0 * 10000)
+
+    def _impact_record(self, request: CanonicalOrderRequest, callbacks, pre_walk=None) -> None:
+        """Level 3: an aggressive order of ours that filled moves the later prices: record it with the depth within k bps of the touch it consumed (the decision-time state of the level-2 form), less
+        the mid move our own withheld depletion already leaves on the book (B2)."""
         qty = max((float(cb.cumulative_filled_quantity) for cb in callbacks if cb.event_type in (ExecutionEventType.FILLED, ExecutionEventType.PARTIAL)), default=0.0)
         if qty <= 0:
             return
+        depletion = self._depletion_mid_move_bps(pre_walk, max(cb.cumulative_filled_quantity for cb in callbacks if cb.event_type in (ExecutionEventType.FILLED, ExecutionEventType.PARTIAL)))
         now_s = self._at(request)
         side = "buy" if request.side == CoreSide.BUY else "sell"
         depth_k = None
@@ -397,7 +430,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             touch = view.best_ask if side == "buy" else view.best_bid
             limit = touch * (1.0 + k / 1e4) if side == "buy" else touch * (1.0 - k / 1e4)
             depth_k = view.depth_within("ask" if side == "buy" else "bid", limit)
-        self.impact.add_order(self.feed_venue, now_s, side, qty, depth_k=depth_k)
+        self.impact.add_order(self.feed_venue, now_s, side, qty, depth_k=depth_k, depletion_bps=depletion)
 
     def _thinned(self, request: CanonicalOrderRequest, book: CoreBook | None) -> CoreBook | None:
         """The book a hedge attempt executes against when `hedge_thin_attempts` thins it (see the attribute), else the book it was given."""
@@ -684,7 +717,7 @@ class SimulatedVenueFeeder:
         else:
             if apply_core:
                 session.books[(event.venue, event.instrument_id)].apply(event)
-            dp = self.price_shift_of(fv, now_s, ets) if self.price_shift_of is not None else 0.0      # Level 3 (refused at startup today): 0.0 = every price below is exactly the event's
+            dp = self.price_shift_of(fv, now_s, ets) if self.price_shift_of is not None else 0.0      # Level 3 (only through an explicit --impact since Part D, 1 Dec): 0.0 = every price below is exactly the event's
         shift = (lambda price: float(price)) if not dp else (lambda price: round(float(price) + dp, 8))
         px = lambda l: shift(l.price)                                                             # noqa: E731
         produced: list = []
