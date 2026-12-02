@@ -239,7 +239,9 @@ class LivePaperSession:
             if execution_mode != ExecutionMode.VENUE_TESTNET or adapters is None:
                 raise ValueError("private order streams need a VENUE_TESTNET session with venue adapters")
             from .private_stream import PrivateStreamRouter
-            router = PrivateStreamRouter(self.session.oms, tuple(c.venue for c in self.private_streams))
+            from .testnet import private_stream_router_options
+            stream_venues = tuple(c.venue for c in self.private_streams)
+            router = PrivateStreamRouter(self.session.oms, stream_venues, **private_stream_router_options(adapters, stream_venues))      # K3B phase 2 step 6 (C13): OKX's contract values
             router.hold = self.restart_reconcile
             self.session.attach_private_stream(router)
         if queue_simulation is not None:

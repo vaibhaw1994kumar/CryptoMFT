@@ -1620,6 +1620,57 @@ def build_testnet_adapters(
     return adapters
 
 
+def okx_contract_values_of(adapters) -> dict[str, Decimal]:
+    """K3B phase 2 step 6 (owner 2 Dec; C13): instId -> contract value of every OKX instrument, from the OKX adapter's own instrument rules (the transport refuses to be built without them: never
+    guessed). Empty when no adapter is OKX."""
+    out: dict[str, Decimal] = {}
+    for adapter in (adapters or {}).values():
+        inner = getattr(getattr(adapter, "transport", None), "transport", None)
+        if isinstance(inner, OkxV5SwapDemoTransport):
+            for core_id, rules in inner.instruments.items():
+                out[inner.symbols[core_id]] = rules["ct_val"]
+    return out
+
+
+def private_stream_router_options(adapters, stream_venues) -> dict[str, Any]:
+    """Step 6 (C13): the PrivateStreamRouter's extra arguments. No OKX stream: none (the router is built as today). An OKX stream: the contract values, or a refusal at start when there are none
+    (without them every OKX order message would be dropped silently)."""
+    if "OKX" not in tuple(stream_venues):
+        return {}
+    values = okx_contract_values_of(adapters)
+    if not values:
+        raise ValueError("an OKX private stream needs the contract value of every OKX instrument (from the OKX adapter's instrument rules): refused at start")
+    return {"okx_contract_values": values}
+
+
+def testnet_adapter_options(venues, symbols: dict[str, dict[str, str]], margin_mode: str | None, *, http: HttpCall = urllib_http) -> dict[str, Any]:
+    """Step 6 (C16, C13): build_testnet_adapters' margin modes and instrument rules. Without OKX: exactly today's (`{"BYBIT": MODE}` or None, no rules, nothing read). With OKX: OKX's margin mode
+    too, and its instrument rules (ctVal, lotSz, minSz, tickSz) READ from the OKX demo public instruments, one request per instrument, refused when not listed (never guessed)."""
+    mode = margin_mode.upper() if margin_mode else None
+    out: dict[str, Any] = {"margin_modes": {"BYBIT": mode} if mode else None}
+    if "OKX" not in tuple(venues):
+        return out
+    if mode:
+        out["margin_modes"] = {"BYBIT": mode, "OKX": mode}
+    rules: dict[str, dict[str, str]] = {}
+    for core_id, inst in (symbols.get("OKX") or {}).items():
+        url = f"{OKX_DEMO_REST_URL}/api/v5/public/instruments?instType=SWAP&instId={inst}"
+        if urlparse(url).hostname not in OKX_DEMO_REST_HOSTS:
+            raise ValueError("refusing: the OKX instruments request is not to the demo host")
+        status, text = http("GET", url, {OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1], OKX_USER_AGENT[0]: OKX_USER_AGENT[1]}, None, 10.0)
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            payload = {}
+        rows = [r for r in (payload.get("data") or []) if str(r.get("instId")) == inst]
+        if status != 200 or str(payload.get("code")) != "0" or len(rows) != 1:
+            raise ValueError(f"OKX instrument rules of {inst} could not be read from the demo public instruments (status {status}): refused, never guessed")
+        r = rows[0]
+        rules[core_id] = {"ct_val": str(r["ctVal"]), "lot_size": str(r["lotSz"]), "min_size": str(r["minSz"]), "tick_size": str(r["tickSz"])}
+    out["instrument_rules"] = {"OKX": rules}
+    return out
+
+
 def markets_for(cfg) -> dict[str, str]:
     """venue -> ``linear`` for perpetual instruments, ``spot`` otherwise."""
     from .funding import is_perpetual
@@ -1725,4 +1776,4 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
                         secret_reference=venue, secret=b"environment-reference", actor="testnet-command")
     symbols = {v: {cfg.instrument_id: cfg.instruments.get(v, cfg.instrument_id).symbol} for v in venues}
     return build_testnet_adapters(broker, {v: f"testnet-{v.lower()}" for v in venues}, symbols, http=http, clock_ns=clock_ns, markets=markets_for(cfg),
-                                  margin_modes={"BYBIT": margin_mode.upper()} if margin_mode else None, verify_accounts=verify_accounts)
+                                  verify_accounts=verify_accounts, **testnet_adapter_options(venues, symbols, margin_mode, http=http))     # step 6: without OKX exactly today's margin_modes
