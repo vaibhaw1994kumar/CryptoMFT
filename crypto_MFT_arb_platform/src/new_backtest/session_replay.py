@@ -353,8 +353,10 @@ class SessionReplay:
                 a.impact = self.impact
             self.feeder.price_shift_of = self._impact_sync                 # A4: the feeder asks for the shift of each book event
             self._impact_dp = {v: 0.0 for v in venues}                    # the price shift (price units) each venue's feed carries now, a whole number of its own ticks
+            from crypto_stat_arb.simulation.impact import CROSS_VENUE_NOTE, cross_venue_values
             self.config_notes["impact"] = ("LEVEL 3 OVERLAY ON (" + config.impact.label + "): after each aggressive order of ours the later prices of its venue move by the permanent + decaying shift of the fitted curve, the other venue by the "
-                                           "cross coefficient; the feed the views, the strategy and the maker fill engine read is shifted, the taker walk reads a shifted copy of the core book; the core books (gate, markouts, valuation) are NOT shifted")
+                                           f"cross coefficient {json.dumps(cross_venue_values(config.impact))} ({CROSS_VENUE_NOTE}); the feed the views, the strategy and the maker fill engine read is shifted; the taker walk reads the raw book "
+                                           "with its cap moved into the raw frame (A1); with one_market_state (on by default under level 3) the core books carry the same shift, otherwise they are NOT shifted")
             if config.impact.one_market_state:                            # A5 (owner 1 Dec, OFF by default): one market state
                 import copy
                 self.raw_books = {key: copy.deepcopy(book) for key, book in self.session.books.items()}
@@ -1167,10 +1169,12 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
     replay_interlock(out_dir=out)
     if getattr(replay, "impact", None) is not None:                     # step C: what the overlay did (aggregates only)
         ov = replay.impact
+        from crypto_stat_arb.simulation.impact import CROSS_VENUE_NOTE, cross_venue_values
         (out / "session_impact.json").write_text(json.dumps({"label": "EXPLORATORY: level-3 impact overlay; the settings are in impact_settings, the label says where they come from", "impact_settings": dataclasses.asdict(ov.cfg) if hasattr(ov.cfg, "__dataclass_fields__") else {},
             "counts": ov.counts, "orders": len(ov.orders), "orders_by_venue": {v: sum(1 for o in ov.orders if o.venue == v) for v in ov.ticks}, "mean_peak_bps": (sum(o.peak_bps for o in ov.orders) / len(ov.orders)) if ov.orders else None,
             "max_peak_bps": max((o.peak_bps for o in ov.orders), default=None), "final_applied_ticks": ov.applied_ticks, "tick": ov.ticks,
-            "range_label": getattr(ov.model, "range_label", None), "range_counts": getattr(ov.model, "range_counts", None), "cross_label": ov.cross_label}, indent=1))     # order 30 Nov B4, B5
+            "range_label": getattr(ov.model, "range_label", None), "range_counts": getattr(ov.model, "range_counts", None), "cross_label": ov.cross_label,     # order 30 Nov B4, B5
+            "cross_venue_values": cross_venue_values(ov.cfg), "cross_venue_note": CROSS_VENUE_NOTE}, indent=1))                                                 # owner 2 Dec, step 1b
     sess = replay.session
     led = sess.ledger.events
     (out / "session_safety_events.jsonl").write_text(safety_event_text(led))

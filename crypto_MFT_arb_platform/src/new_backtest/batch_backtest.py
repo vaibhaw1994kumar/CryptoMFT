@@ -681,8 +681,14 @@ def session_main(argv: Iterable[str]) -> int:
         from crypto_stat_arb.ems.venue_selector import SplitConfig
         cfg.split = SplitConfig(**json.loads(Path(args.split).read_text()))
     if args.impact:
+        import hashlib
         from crypto_stat_arb.simulation.impact import ImpactConfig
-        cfg.impact = ImpactConfig(**json.loads(Path(args.impact).read_text()))
+        if not (isinstance(args.case_label, str) and args.case_label.strip()):                  # owner 2 Dec, step 1a: an --impact run is always a labelled case
+            raise ValueError(f"an --impact run needs a case label (--case LABEL); settings {args.impact}")
+        impact_path = Path(args.impact).resolve()
+        impact_bytes = impact_path.read_bytes()
+        cfg.impact = ImpactConfig(**json.loads(impact_bytes))
+        cfg.release_identity["impact_settings"] = {"path": str(impact_path), "sha256": hashlib.sha256(impact_bytes).hexdigest(), "case_label": args.case_label.strip()}
         from crypto_stat_arb.simulation.impact import refuse_unsafe_impact
         refuse_unsafe_impact(cfg.impact, runtime="session")         # Part D (owner 1 Dec): an explicit --impact level 3 runs (output labelled EXPLORATORY); the check keeps only the rules that still apply
     if args.depth_quality:

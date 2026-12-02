@@ -1,0 +1,6 @@
+Step 1 G1 (2 Dec), frozen tree treeS1 (B follow-up a-c + Part C's 3 source files), pytest -n 8 run ALONE (no replay alongside).
+g1_compare.txt: 95 against the 93 baseline; 4,436 passed, 15 xfailed. The 2 extra are timing tests:
+  tests/platform_kit/test_minreq_execution.py::test_performance_limits_are_enforced_on_the_target_platform_only[Linux-False]  (microsecond overhead threshold)
+  tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing  (the arrival-stamp timing test seen flaking under parallel load before)
+Rerun alone on the same frozen tree (timing_rerun_alone.log): 4 passed (both parametrised cases of the first, and the second).
+Reading: failure set = the 93 baseline with these two timing tests rerun alone. Under -n 8 they are load-sensitive; the A5 xdist check happened to pass them.

@@ -1,0 +1,75 @@
+FF.F                                                                     [100%]
+=================================== FAILURES ===================================
+_ RoundTripMoney.test_level3_buy_then_reverse_at_cross_zero_and_at_the_fitted_values _
+
+self = <test_impact_model.RoundTripMoney testMethod=test_level3_buy_then_reverse_at_cross_zero_and_at_the_fitted_values>
+
+    def test_level3_buy_then_reverse_at_cross_zero_and_at_the_fitted_values(self):
+        """Owner 2 Dec, step 1c. Cross-venue values used: 0 / 0 and the fitted 0.78 (Bybit -> Binance) / 0.22 (Binance -> Bybit), which are OBSERVATIONAL (same-moment co-movement), not our causal
+        effect. The 20 bps peak at 100.01 is 20 ticks on the venue we bought on; the other venue moves by cross x 20 bps: 0.78 -> 15.6 bps = 16 ticks, 0.22 -> 4.4 bps = 4 ticks.
+        Round-trip P&L of 30 SOL (USDT, after 1.7 bps taker fees on both legs), SYNTHETIC, no run:
+          reverse on the same venue (either cross)        sell 100.20: 30 x 0.18 - fees = +4.58978
+          Bybit buy, Binance sell, cross 0                sell 100.00: 30 x -0.02 - fees = -1.10997
+          Bybit buy, Binance sell, cross 0.78             sell 100.16: 30 x 0.14 - fees = +3.68980
+          Binance buy, Bybit sell, cross 0                sell 100.00: -1.10997
+          Binance buy, Bybit sell, cross 0.22             sell 100.04: 30 x 0.02 - fees = +0.08999
+        The cross value alone moves the cross-venue round trip by 30 x 16 ticks = 4.80 USDT (0.78) and 30 x 4 ticks = 1.20 USDT (0.22): an assumed, not a measured, effect of our trade."""
+        fee = lambda b, s: Decimal("30") * (b + s) * Decimal("1.7") / Decimal(10_000)
+        cases = {("same", 0.0, 0.0): ("BYBIT", "BYBIT", "100.20"), ("same", 0.78, 0.22): ("BYBIT", "BYBIT", "100.20"),
+                 ("bb->bn", 0.0, 0.0): ("BYBIT", "BINANCE", "100.00"), ("bb->bn", 0.78, 0.22): ("BYBIT", "BINANCE", "100.16"),
+                 ("bn->bb", 0.0, 0.0): ("BINANCE", "BYBIT", "100.00"), ("bn->bb", 0.78, 0.22): ("BINANCE", "BYBIT", "100.04")}
+        for (name, k1, k2), (bv, sv, sell_expected) in cases.items():
+            buy, sell, pnl = self.reverse_round_trip(k1, k2, bv, sv)
+            self.assertEqual(buy, Decimal("100.02"), (name, k1))
+            self.assertEqual(sell, Decimal(sell_expected), (name, k1))
+            self.assertEqual(pnl, Decimal("30") * (sell - buy) - fee(buy, sell), (name, k1))
+>       self.assertEqual(round(self.reverse_round_trip(0.78, 0.22, "BYBIT", "BINANCE")[2], 5), Decimal("3.68980"))
+E       AssertionError: Decimal('3.17908') != Decimal('3.68980')
+
+tests/test_impact_model.py:1379: AssertionError
+_ PartDLevel3Gate.test_every_level3_output_names_the_cross_values_and_says_not_causal _
+
+self = <test_impact_model.PartDLevel3Gate testMethod=test_every_level3_output_names_the_cross_values_and_says_not_causal>
+
+    def test_every_level3_output_names_the_cross_values_and_says_not_causal(self):
+>       from crypto_stat_arb.simulation.impact import CROSS_VENUE_NOTE, cross_venue_values
+E       ImportError: cannot import name 'CROSS_VENUE_NOTE' from 'crypto_stat_arb.simulation.impact' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/impact.py)
+
+tests/test_impact_model.py:1773: ImportError
+__ PartDLevel3Gate.test_the_session_command_no_longer_refuses_impact_level_3 ___
+
+self = <test_impact_model.PartDLevel3Gate testMethod=test_the_session_command_no_longer_refuses_impact_level_3>
+
+    def test_the_session_command_no_longer_refuses_impact_level_3(self):
+        import json
+        import tempfile
+        from new_backtest.batch_backtest import session_main
+        with tempfile.TemporaryDirectory() as tmp:
+            imp = Path(tmp) / "level3.json"
+            imp.write_text(json.dumps({"level": 3, "form": "volume", "y": 0.1, "sigma_daily_bps": 500.0, "daily_volume": 1e7, "delta_volume": 0.5, "tau_s": 10.0}))
+            args = ["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)]
+>           with self.assertRaisesRegex(ValueError, "--impact run needs a case label"):              # owner 2 Dec, step 1a: refused before anything runs
+E           AssertionError: ValueError not raised
+
+tests/test_impact_model.py:1758: AssertionError
+----------------------------- Captured stdout call -----------------------------
+{
+ "profile": "perp_perp_maker_taker_v1_18",
+ "wall_s": 0.0,
+ "events": {
+  "book": 0,
+  "trade": 0
+ },
+ "signals": 0,
+ "orders": 0,
+ "fills": 0,
+ "positions": {},
+ "ledger_events": 0
+}
+----------------------------- Captured stderr call -----------------------------
+session economics: reconciliation RECONCILED, gate failures 0
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::RoundTripMoney::test_level3_buy_then_reverse_at_cross_zero_and_at_the_fitted_values
+FAILED tests/test_impact_model.py::PartDLevel3Gate::test_every_level3_output_names_the_cross_values_and_says_not_causal
+FAILED tests/test_impact_model.py::PartDLevel3Gate::test_the_session_command_no_longer_refuses_impact_level_3
+3 failed, 1 passed, 112 deselected in 1.39s

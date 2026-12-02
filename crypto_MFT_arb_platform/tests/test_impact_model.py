@@ -1308,7 +1308,8 @@ class RoundTripMoney(unittest.TestCase):
         self.check_money(h)
 
     def test_level3_round_trip_money_does_not_depend_on_shift_changes(self):
-        """A1 in money terms: the same sells under shifts 0, -1, 0 and with no shift give the same position, cash, fees and P&L (in the raw frame). Fails if the double sale returns."""
+        """A1 in money terms: the same sells under shifts 0, -1, 0 and with no shift give the same position, cash, fees and P&L (in the raw frame). Fails if the double sale returns.
+        Cross-venue values used: 0 and 0 (ImpactConfig(level=3) defaults; one venue only, so the cross rule cannot enter). The cross-venue cases are test_level3_buy_then_reverse_*."""
         def run(shifts):
             h = self.harness(level3=True)
             for i, k in enumerate(shifts):
@@ -1319,6 +1320,66 @@ class RoundTripMoney(unittest.TestCase):
         self.assertEqual(flat[3], moved[3])
         self.assertEqual(flat[2].positions, moved[2].positions)
         self.check_money(flat)
+
+    def reverse_round_trip(self, cross_bb, cross_bn, buy_venue, sell_venue):
+        """Owner 2 Dec, step 1c: buy 30 SOL on one venue, reverse it 1 s later on `sell_venue`, both through the session runtime's taker walk with ONE level-3 overlay (fixed peak 20 bps, phi = 1, so
+        the shift does not decay). Both books: bids 100.00 x 50, 99.99 x 100, 99.80 x 100; asks 100.02 x 50, 100.03 x 100; taker fee 1.7 bps. The buy takes 30 of the 50 at the touch, so B2's
+        depletion is 0. Returns (buy price, sell price, round-trip P&L in USDT after fees)."""
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        from crypto_stat_arb.models import MarketEvent
+        from crypto_stat_arb.orderbook import OrderBook
+        from crypto_stat_arb.simulation.fill_engine import MakerConfig, MakerExecutor
+        from crypto_stat_arb.simulation.queue_adapter import QueueAwareVenueAdapter
+        from new_backtest.fill_model import EmpiricalFillModel
+        overlay = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=1.0, cross_bybit_to_binance=cross_bb, cross_binance_to_bybit=cross_bn), {"bybit": 0.01, "binance": 0.01},
+                                model=_PeakStub(20.0))
+        bids, asks = OwnConsumptionTakerWalk.BOOK
+        venues = {}
+        for v in ("BYBIT", "BINANCE"):
+            a = QueueAwareVenueAdapter(v, MakerExecutor(EmpiricalFillModel(), MakerConfig(fill_evidence="trade_confirm")), tick_size=0.01, maker_fee_bps=-0.5, pair="SOLUSDT")
+            a.view_book, a.impact = None, overlay
+            book = OrderBook(v, self.INSTR)
+            book.apply(MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": v, "instrument_id": self.INSTR, "exchange_ts_ns": 10**9, "receive_ts_ns": 10**9, "sequence": 1,
+                                              "bids": bids, "asks": asks}))
+            venues[v] = (a, book)
+
+        def ioc(v, side, limit, ts):
+            a, book = venues[v]
+            overlay.applied_ticks[a.feed_venue] = overlay.shift_ticks(a.feed_venue, ts, 100.01)       # what the replay's driver sets at each event
+            r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id=f"{v}{side}", parent_opportunity_id="op", parent_order_id=f"p{v}{side}", instrument_id=self.INSTR, venue=v,
+                                             side=self.Side.BUY if side == "buy" else self.Side.SELL, price=Decimal(limit), quantity=Decimal("30"), order_type=OrderType.LIMIT,
+                                             time_in_force=TimeInForce.IOC, post_only=False, created_ts_ns=int(ts * 1e9))
+            cb = a.handle(r, book)[-1]
+            self.assertEqual(cb.cumulative_filled_quantity, Decimal("30"))
+            return cb.average_price
+        buy = ioc(buy_venue, "buy", "100.50", 2.0)
+        sell = ioc(sell_venue, "sell", "99.50", 3.0)
+        pnl = Decimal("30") * (sell - buy) - Decimal("30") * (buy + sell) * self.FEE_BPS / Decimal(10_000)
+        return buy, sell, pnl
+
+    def test_level3_buy_then_reverse_at_cross_zero_and_at_the_fitted_values(self):
+        """Owner 2 Dec, step 1c. Cross-venue values used: 0 / 0 and the fitted 0.78 (Bybit -> Binance) / 0.22 (Binance -> Bybit), which are OBSERVATIONAL (same-moment co-movement), not our causal
+        effect. The 20 bps peak at 100.01 is 20 ticks on the venue we bought on; the other venue moves by cross x 20 bps: 0.78 -> 15.6 bps = 16 ticks, 0.22 -> 4.4 bps = 4 ticks.
+        Round-trip P&L of 30 SOL (USDT, after 1.7 bps taker fees on both legs), SYNTHETIC, no run:
+          reverse on the same venue (either cross)        sell 100.20: 30 x 0.18 - 1.021122 fees = +4.378878
+          Bybit buy, Binance sell, cross 0                sell 100.00: 30 x -0.02 - 1.020102 fees = -1.620102
+          Bybit buy, Binance sell, cross 0.78             sell 100.16: 30 x 0.14 - 1.020918 fees = +3.179082
+          Binance buy, Bybit sell, cross 0                sell 100.00: -1.620102
+          Binance buy, Bybit sell, cross 0.22             sell 100.04: 30 x 0.02 - 1.020306 fees = -0.420306
+        The cross value alone moves the cross-venue round trip by 30 x 16 ticks = 4.80 USDT (0.78) and 30 x 4 ticks = 1.20 USDT (0.22): an assumed, not a measured, effect of our trade."""
+        fee = lambda b, s: Decimal("30") * (b + s) * Decimal("1.7") / Decimal(10_000)
+        cases = {("same", 0.0, 0.0): ("BYBIT", "BYBIT", "100.20"), ("same", 0.78, 0.22): ("BYBIT", "BYBIT", "100.20"),
+                 ("bb->bn", 0.0, 0.0): ("BYBIT", "BINANCE", "100.00"), ("bb->bn", 0.78, 0.22): ("BYBIT", "BINANCE", "100.16"),
+                 ("bn->bb", 0.0, 0.0): ("BINANCE", "BYBIT", "100.00"), ("bn->bb", 0.78, 0.22): ("BINANCE", "BYBIT", "100.04")}
+        for (name, k1, k2), (bv, sv, sell_expected) in cases.items():
+            buy, sell, pnl = self.reverse_round_trip(k1, k2, bv, sv)
+            self.assertEqual(buy, Decimal("100.02"), (name, k1))
+            self.assertEqual(sell, Decimal(sell_expected), (name, k1))
+            self.assertEqual(pnl, Decimal("30") * (sell - buy) - fee(buy, sell), (name, k1))
+        self.assertEqual(self.reverse_round_trip(0.78, 0.22, "BYBIT", "BINANCE")[2], Decimal("3.179082"))
+        self.assertEqual(self.reverse_round_trip(0.0, 0.0, "BYBIT", "BINANCE")[2], Decimal("-1.620102"))
+        self.assertEqual(self.reverse_round_trip(0.78, 0.22, "BINANCE", "BYBIT")[2], Decimal("-0.420306"))
+        self.assertEqual(self.reverse_round_trip(0.0, 0.0, "BYBIT", "BYBIT")[2], Decimal("4.378878"))
 
 
 class OwnTakeProvablyGone(unittest.TestCase):
@@ -1693,8 +1754,24 @@ class PartDLevel3Gate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             imp = Path(tmp) / "level3.json"
             imp.write_text(json.dumps({"level": 3, "form": "volume", "y": 0.1, "sigma_daily_bps": 500.0, "daily_volume": 1e7, "delta_volume": 0.5, "tau_s": 10.0}))
-            # it now runs (an absent recording path gives an empty run today: a separate, older issue) and writes the overlay summary labelled EXPLORATORY, with B4's and B5's labels
-            self.assertEqual(session_main(["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)]), 0)
+            args = ["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)]
+            with self.assertRaisesRegex(ValueError, "--impact run needs a case label"):              # owner 2 Dec, step 1a: refused before anything runs
+                session_main(args)
+            self.assertFalse((Path(tmp) / "out").exists())
+            # with --case it runs (an absent recording path gives an empty run today: a separate, older issue) and writes the overlay summary labelled EXPLORATORY, with B4's and B5's labels
+            self.assertEqual(session_main(args + ["--case", "level3-test"]), 0)
             summary = json.loads((Path(tmp) / "out" / "session_impact.json").read_text())
             self.assertTrue(summary["label"].startswith("EXPLORATORY"))
             self.assertEqual((summary["range_label"], summary["cross_label"]), ("NO_PREDICTION", None))
+            self.assertEqual(summary["cross_venue_values"], {"bybit->binance": 0.0, "binance->bybit": 0.0})            # step 1b
+            self.assertEqual(summary["cross_venue_note"], "cross-venue response OBSERVATIONAL (same-moment co-movement), not our causal effect")
+            ident = json.loads((Path(tmp) / "out" / "session_manifest.json").read_text())["manifest"]["release_identity"]["impact_settings"]
+            import hashlib
+            self.assertEqual(ident, {"path": str(imp.resolve()), "sha256": hashlib.sha256(imp.read_bytes()).hexdigest(), "case_label": "level3-test"})     # step 1a
+
+    def test_every_level3_output_names_the_cross_values_and_says_not_causal(self):
+        from crypto_stat_arb.simulation.impact import CROSS_VENUE_NOTE, cross_venue_values
+        self.assertEqual(CROSS_VENUE_NOTE, "cross-venue response OBSERVATIONAL (same-moment co-movement), not our causal effect")
+        self.assertEqual(cross_venue_values(ImpactConfig(level=3, cross_bybit_to_binance=0.78, cross_binance_to_bybit=0.22)), {"bybit->binance": 0.78, "binance->bybit": 0.22})
+        table = {"bybit->binance": {"0": 0.25, "60": 0.95}}
+        self.assertEqual(cross_venue_values(ImpactConfig(level=3, cross_by_horizon=table)), {"bybit->binance": {"0": 0.25, "60": 0.95}, "binance->bybit": 0.0})
