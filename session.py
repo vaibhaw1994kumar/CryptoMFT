@@ -1069,7 +1069,7 @@ class TradingSession:
                     b.on_unknown_order(key, ts, "")
                 elif frm == "UNKNOWN" and chain in self._breaker_unknown:
                     b.on_order_resolved(self._breaker_unknown[chain])
-            elif kind == "UNWIND_EXHAUSTED_ALARM":
+            elif kind in ("UNWIND_EXHAUSTED_ALARM", "UNWIND_NO_VENUE_ALARM"):      # owner 30 Nov (H04 R1): no unwind venue also trips the failed-unwind rule
                 b.on_failed_unwind(ts, net, pending)
 
     def _breaker_step(self, now_ns: int) -> None:

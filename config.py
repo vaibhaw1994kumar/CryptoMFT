@@ -346,6 +346,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
                 int(residual_config["kill_after_ms"]) * 1_000_000
                 if residual_config.get("kill_after_ms") is not None else None
             ),
+            unwind_no_venue_alarm=bool(residual_config.get("unwind_no_venue_alarm", False)),      # owner 30 Nov H04 R1/R2 (2 Dec, OFF)
             decision_status=dict(residual_config.get("decision_status", {})),
             decision_notes=dict(residual_config.get("decision_notes", {})),
         ),
@@ -995,7 +996,8 @@ def raw_config_from_profile(
         "oms": {"timeouts": {"maker_ack_deadline": bool((profile.get("oms") or {}).get("maker_ack_deadline", False)),
                              **({"cancel_owed_resends": int((profile.get("oms") or {})["cancel_owed_resends"])} if "cancel_owed_resends" in (profile.get("oms") or {}) else {})},   # owner 23 Nov: only when the profile sets it (identity)
                 "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": [names[-1], names[0]], "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
-                             "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS},
+                             "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS,
+                             **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {})},   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",

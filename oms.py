@@ -310,6 +310,11 @@ class OMS:
         self._reject_after_fill_alarmed: set[str] = set()
         # UNWIND_EXHAUSTED_ALARM: parent_id -> alarm payload. Persistent: blocks new risk until reset_unwind_exhausted_alarm().
         self.unwind_exhausted_alarms: dict[str, dict[str, object]] = {}
+        # Owner 30 Nov (H04 case B, R1/R2; residual_policy.unwind_no_venue_alarm, OFF): since when every unwind venue of a plan is untradable, the plans alarmed in the current episode, and the
+        # "exposure open, not flattened" records written at the kill switch (parent_id -> record; the run report reads it).
+        self._no_venue_since: dict[str, int] = {}
+        self._no_venue_alarmed: set[str] = set()
+        self.exposure_open_not_flattened: dict[str, dict[str, object]] = {}
         self._late_fill_alerted: set[str] = set()
         self._residual_breach_since: dict[str, int] = {}
         self._residual_next_check: dict[str, int] = {}
@@ -1555,6 +1560,55 @@ class OMS:
         self.ledger.record("UNWIND_EXHAUSTED_ALARM", ts_ns, parent_id=plan.parent_id, **payload)
         self._persist(plan, ts_ns, "UNWIND_EXHAUSTED_ALARM", **payload)
 
+    def _unwind_venues_down(self, plan: ParentPlan, books) -> dict[str, str] | None:
+        """H04 R1: {venue: reason} when EVERY unwind venue of the plan is untradable now (no book, or a book that is not tradable), else None."""
+        down: dict[str, str] = {}
+        for venue in self._unwind_venues(plan):
+            book = books.get((venue, plan.opportunity.instrument_id))
+            if book is not None and book.is_tradable:
+                return None
+            down[venue] = "book_unavailable" if book is None else "book_not_tradable"
+        return down or None
+
+    def _exposure_figures(self, plan: ParentPlan, ts_ns: int) -> dict[str, object]:
+        """H04 R1/R2: the confirmed exposure (the plan's open residual, base; USDT at the last mid of a book of the instrument that still shows both sides, None when there is none), the possible
+        exposure (quantity still working in the plan's live orders) and the time since the exposure formed: the maker fill (the plan's hedge chain opened), else the residual's start."""
+        confirmed = plan.residual_base
+        mark = next((m for (v, i), m in sorted(self._exposure_mark_prices().items()) if i == plan.opportunity.instrument_id), None)
+        possible = sum((o.quantity - o.filled_quantity for o in plan.children if o.state in LIVE_ORDER_STATES), Decimal("0"))
+        opened = [c.opened_ts for c in self.hedge_chains.get(plan.parent_id, {}).values()]
+        return {"confirmed_exposure_base": str(confirmed), "confirmed_exposure_usdt": None if mark is None else str(abs(confirmed) * mark),
+                "mark_note": "the last mid of a book that shows both sides (it may not be tradable)" if mark is not None else "no book of the instrument shows both sides: no USDT figure",
+                "possible_exposure_base": str(possible),
+                "seconds_since_exposure": (ts_ns / 1e9 - min(opened)) if opened else (None if plan.residual_since_ts_ns is None else (ts_ns - plan.residual_since_ts_ns) / 1e9),
+                "exposure_since": "the maker fill (hedge chain opened)" if opened else "the residual formed"}
+
+    def _raise_no_unwind_venue_alarm(self, plan: ParentPlan, ts_ns: int, down: dict[str, str], raised_by: str) -> None:
+        """H04 R1: the persistent UNWIND_NO_VENUE_ALARM, once per episode (an episode ends when an unwind venue is tradable again). Held in unwind_exhausted_alarms, so it blocks new risk and only
+        reset_unwind_exhausted_alarm() clears it; the session feeds it to the breaker's failed-unwind rule. No order is sent."""
+        if plan.parent_id in self._no_venue_alarmed:
+            return
+        self._no_venue_alarmed.add(plan.parent_id)
+        since = self._no_venue_since.get(plan.parent_id, ts_ns)
+        payload: dict[str, object] = {"alarm": "UNWIND_NO_VENUE_ALARM", "raised_by": raised_by, "venues": dict(down), "seconds_without_unwind_venue": (ts_ns - since) / 1e9,
+                                      **self._exposure_figures(plan, ts_ns), "max_residual_age_s": self.residual_policy.max_residual_age_ns / 1e9}
+        if plan.parent_id not in self.unwind_exhausted_alarms:
+            self.unwind_exhausted_alarms[plan.parent_id] = dict(payload, ts_ns=ts_ns, execution_blocked_reason="unwind_no_venue_alarm")
+        self.realism_counters["unwind_no_venue_alarms"] = self.realism_counters.get("unwind_no_venue_alarms", 0) + 1
+        self.ledger.record("UNWIND_NO_VENUE_ALARM", ts_ns, parent_id=plan.parent_id, **payload)
+        self._persist(plan, ts_ns, "UNWIND_NO_VENUE_ALARM", **payload)
+
+    def _check_no_unwind_venue(self, plan: ParentPlan, ts_ns: int, books) -> None:
+        """H04 R1 (residual_policy.unwind_no_venue_alarm): every unwind venue untradable for longer than max_residual_age raises the alarm; a tradable venue ends the episode."""
+        down = self._unwind_venues_down(plan, books)
+        if down is None:
+            self._no_venue_since.pop(plan.parent_id, None)
+            self._no_venue_alarmed.discard(plan.parent_id)
+            return
+        since = self._no_venue_since.setdefault(plan.parent_id, ts_ns)
+        if ts_ns - since >= self.residual_policy.max_residual_age_ns:
+            self._raise_no_unwind_venue_alarm(plan, ts_ns, down, raised_by="max_residual_age")
+
     def alert_context(self, now_ns: int) -> dict[str, object]:
         """What every alert carries (owner 12 Nov): the confirmed residual, the hedge quantity still pending, the age of the oldest exposure, and why execution is blocked. Read-only.
         confirmed_residual_base  the net unhedged base the OMS holds (open plans plus carried residual of closed ones)
@@ -1806,6 +1860,8 @@ class OMS:
                 return True
             if order.state in LIVE_ORDER_STATES:
                 return False
+        if policy.unwind_no_venue_alarm:
+            self._check_no_unwind_venue(plan, ts_ns, books)
         if plan.inherited_base and dust_seen and len(dust_seen) == len(venues):
             if plan.parent_id not in self._unwind_dust:                      # every venue refuses the quantity as below its minimum: DUST, recorded once and never retried
                 self._unwind_dust[plan.parent_id] = {"residual_base": plan.residual_base, "venues": [v for v, _ in dust_seen], "ts_ns": ts_ns}
@@ -2422,6 +2478,15 @@ class OMS:
             "RESIDUAL_BREACH_KILL_ESCALATION", ts_ns, parent_id=plan.parent_id,
             breach_since_ts_ns=since, cancelled_orders=cancelled,
         )
+        if self.residual_policy.unwind_no_venue_alarm:                     # H04 R2 (owner 30 Nov): the kill switch PLUS R1, and the statement with both figures; no order is sent (R3 not approved)
+            down = self._unwind_venues_down(plan, self._books)
+            if down is not None:
+                self._no_venue_since.setdefault(plan.parent_id, ts_ns)
+                self._raise_no_unwind_venue_alarm(plan, ts_ns, down, raised_by="kill_switch")
+                if plan.parent_id not in self.exposure_open_not_flattened:
+                    record = {"statement": "exposure open, not flattened", "venues": dict(down), **self._exposure_figures(plan, ts_ns)}
+                    self.exposure_open_not_flattened[plan.parent_id] = dict(record, ts_ns=ts_ns)
+                    self.ledger.record("EXPOSURE_OPEN_NOT_FLATTENED", ts_ns, parent_id=plan.parent_id, **record)
 
     def _apply_venue_status(
         self, plan: ParentPlan, order: ChildOrder, status: VenueOrderStatus, ts_ns: int

@@ -65,6 +65,10 @@ class ResidualPolicy:
     # breach is still open after ``kill_after_ns`` the kill switch trips.
     hold_new_risk_on_breach: bool = True
     kill_after_ns: int | None = None
+    # Owner 30 Nov (H04 case B, R1 + R2; built 2 Dec, OFF): when EVERY unwind venue has been untradable for longer than max_residual_age, a persistent UNWIND_NO_VENUE_ALARM (held with the
+    # unwind-exhausted alarms: it blocks new risk, the operator reset clears it, and the session feeds it to the breaker's failed-unwind rule); at kill_after the kill switch plus that alarm and an
+    # EXPOSURE_OPEN_NOT_FLATTENED record with the confirmed and possible exposure. No order is sent (R3, a blind reduce-only order, is NOT approved). False = today's behaviour.
+    unwind_no_venue_alarm: bool = False
     # labels read from the config (oms.residual.decision_status / decision_notes); the config file is a release artifact, so they are part of the release identity
     decision_status: dict = field(default_factory=dict, compare=False)
     decision_notes: dict = field(default_factory=dict, compare=False)
