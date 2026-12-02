@@ -632,6 +632,23 @@ def session_dataset(profile: dict, name: str) -> str | None:
     return name
 
 
+def session_fault_options(args) -> dict:
+    """W12 item 4 (owner 2 Dec): the replay's fault options from the command, opt-in and only with a --case label (a fault run is a labelled case, never the base result). None asked: {} (the
+    replay is called exactly as before). --hedge-thin-book "LEVELS:QTY,..." = attempt i of each hedge plan sees the hedge book thinned to that (levels, quantity per level); 0:0 = no fill."""
+    out: dict = {}
+    if getattr(args, "hedge_faults", False):
+        out["hedge_fault_injection"] = True
+    spec = getattr(args, "hedge_thin_book", None)
+    if spec:
+        try:
+            out["hedge_thin_book"] = tuple((int(n), float(q)) for n, q in (part.split(":") for part in spec.split(",")))
+        except ValueError as exc:
+            raise ValueError(f"--hedge-thin-book must be levels:quantity pairs separated by commas (e.g. 1:0.5,0:0), got {spec!r}") from exc
+    if out and not getattr(args, "case_label", None):
+        raise ValueError("--hedge-faults and --hedge-thin-book make a fault case: they need --case (the label recorded in release_identity and the run record)")
+    return out
+
+
 def build_session_arg_parser() -> argparse.ArgumentParser:
     """`batch_backtest session`: the session-runtime replay of one recorded live session (owner 21 Nov, single-candidate PART 2 item 4). The options are run_day.py's, moved here as they were."""
     p = argparse.ArgumentParser(prog="batch_backtest session", description="Session-runtime replay of a recorded live session with one profile (runtime: session)")
@@ -658,6 +675,10 @@ def build_session_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--depth-quality", action="store_true")
     p.add_argument("--samples", action="store_true")
     p.add_argument("--hedge-min-notional", type=float, default=None)
+    p.add_argument("--keepalive-notes", action="store_true", help="W12 item 7: feed the book connections' control frames (pongs, acks) to the session as the live service does (load_keepalive_notes); can change book-age blocks")
+    p.add_argument("--recording-quality", action="store_true", help="W12 item 6: write session_recording_quality.json (the recording's real sequence gaps and the preflight book checks; report only)")
+    p.add_argument("--hedge-faults", action="store_true", help="W12 item 4: inject the profile's hedge_faults block (outages, reject_prob, the ghost policy); needs --case; unsupported fault kinds are refused")
+    p.add_argument("--hedge-thin-book", default=None, metavar="LEVELS:QTY,...", help="W12 item 4: attempt i of each hedge plan sees the hedge book thinned to (levels, quantity per level); needs --case")
     p.add_argument("--funding-rates", dest="funding_rates", action="append", default=[], metavar="JSONL",
                    help="a settled funding-rate file (funding-history JSONL) for the session's funding engine (repeatable, e.g. one per venue); none = no rates, as before")
     p.add_argument("--s0-audit", action="store_true")
@@ -714,9 +735,16 @@ def session_main(argv: Iterable[str]) -> int:
     safety = profile_safety_default(profile) if args.profile_safety == "default" else args.profile_safety == "on"
     replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
                            regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional,
-                           funding_rate_files=tuple(args.funding_rates))
+                           funding_rate_files=tuple(args.funding_rates), **session_fault_options(args))
     if args.samples:
         replay.strategy.participation_sample_cap = 400_000
+    if args.keepalive_notes:                                                   # W12 item 7 (OFF)
+        from .session_replay import load_keepalive_notes
+        replay.keepalive_notes = load_keepalive_notes(args.recording)
+        replay.config_notes["keepalive_notes"] = f"ON: {len(replay.keepalive_notes)} control frames of the book connections fed as feed-alive messages"
+    if args.recording_quality:                                                 # W12 item 6: report only
+        from .session_replay import RecordingQuality
+        replay.recording_quality = RecordingQuality()
     recording = Path(args.recording)
     events = iter_recorded_events(recording)
     if args.minutes is not None:
@@ -741,6 +769,8 @@ def session_main(argv: Iterable[str]) -> int:
     if args.funding_rates:                       # owner 29 Nov: only when given, so a run without the option writes the same run record
         result["run"]["funding_rate_files"] = [str(Path(f).resolve()) for f in args.funding_rates]
     write_result(result, out)
+    if replay.recording_quality is not None:
+        (out / "session_recording_quality.json").write_text(json.dumps(replay.recording_quality.report(), indent=1, default=str))
     write_evidence(replay, result, out, traded)
     if args.s0_audit:
         (out / "session_s0_audit.json").write_text(json.dumps(s0_audit(replay.session.ledger.events, replay.session.oms.plans, replay.session.reprice_counters), indent=1, default=str))

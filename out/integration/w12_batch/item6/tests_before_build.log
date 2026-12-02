@@ -1,0 +1,27 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ W12Item6RecordingQualityReport.test_real_gaps_are_counted_per_venue_and_a_snapshot_restarts_the_chain _
+
+self = <test_session_replay.W12Item6RecordingQualityReport testMethod=test_real_gaps_are_counted_per_venue_and_a_snapshot_restarts_the_chain>
+
+    def test_real_gaps_are_counted_per_venue_and_a_snapshot_restarts_the_chain(self):
+>       from new_backtest.session_replay import RecordingQuality
+E       ImportError: cannot import name 'RecordingQuality' from 'new_backtest.session_replay' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/session_replay.py)
+
+tests/test_session_replay.py:2216: ImportError
+___ W12Item6RecordingQualityReport.test_the_command_option_is_off_by_default ___
+
+self = <test_session_replay.W12Item6RecordingQualityReport testMethod=test_the_command_option_is_off_by_default>
+
+    def test_the_command_option_is_off_by_default(self):
+        from new_backtest.batch_backtest import build_session_arg_parser
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30", "--dataset", "mar2024"]
+>       self.assertFalse(build_session_arg_parser().parse_args(base).recording_quality)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Namespace' object has no attribute 'recording_quality'
+
+tests/test_session_replay.py:2232: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12Item6RecordingQualityReport::test_real_gaps_are_counted_per_venue_and_a_snapshot_restarts_the_chain
+FAILED tests/test_session_replay.py::W12Item6RecordingQualityReport::test_the_command_option_is_off_by_default
+2 failed, 128 deselected in 0.91s

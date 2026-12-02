@@ -1,0 +1,37 @@
+{
+ "label": "REPORT ONLY (W12 item 6): the recording's real sequence gaps and the preflight book checks; nothing is blocked",
+ "sequence_rule": "BYBIT: sequence_start = last update id + 1; BINANCE: native pu = last u; a snapshot restarts the chain",
+ "sequence": {
+  "BINANCE": {
+   "snapshots": 1,
+   "deltas_checked": 16749,
+   "gaps": 0,
+   "first_gaps_ns": []
+  },
+  "BYBIT": {
+   "snapshots": 1,
+   "deltas_checked": 44848,
+   "gaps": 0,
+   "first_gaps_ns": []
+  }
+ },
+ "book_checks": {
+  "BINANCE": {
+   "price_jumps": 0,
+   "wide_spreads": 0,
+   "invalid_levels": 0,
+   "crossed_books": 0,
+   "stale_intervals": 0,
+   "events": 297190
+  },
+  "BYBIT": {
+   "price_jumps": 0,
+   "wide_spreads": 0,
+   "invalid_levels": 0,
+   "crossed_books": 0,
+   "stale_intervals": 0,
+   "events": 137518
+  }
+ },
+ "recorded_quality_flags": {}
+}

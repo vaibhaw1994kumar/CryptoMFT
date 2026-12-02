@@ -127,6 +127,12 @@ class ArbBacktestConfig:
     core_shadow: bool = False
     event_order: str = "legacy"
     own_impact: str = "legacy"
+    markout_resolve: str = "touch_change"        # W12 item 5 (owner 2 Dec): "touch_change" (today: the plain tracker resolves at the next touch change of the venue) | "exact" (at each horizon, on the mids before the next event; session runtime only)
+    markout_mid_max_age_s: float | None = None   # W12 item 5: the decomposed tracker's age rule (None = off, today); a mid older than this at the fill or the horizon leaves the row out, counted
+    rpi_flag_any_case: bool = False              # W12 item 7 (OFF): read a print's native "RPI" (the recorder's upper case) as well as "rpi" (session runtime)
+    recorded_truth_books: bool = False           # W12 item 2a (owner 2 Dec, OFF): on a recorded session, build the venue-truth books (timing.truth_books) from the recorded events at their exchange times (session runtime only)
+    session_cancel_time_basis: bool = False      # W12 item 2b (OFF): the session runtime honours cancel_time_basis (exchange: a cancel takes effect before the first venue event stamped at or after it)
+    session_equal_time_policy: bool = False      # W12 item 2c (OFF): the session runtime honours timing.equal_time_policy (market_first: an event at t reaches the venue before the timers due at t)
     own_take_refresh: str = "on_read"            # the A2 refresh gap (owner 2 Dec): "on_book_event" re-checks the withheld takes on every book event (session runtime only; refused on this engine)
     own_take_decisions: bool = False             # OWN-1 (owner 2 Dec): the decisions read the books net of the adapters' withheld takes (session runtime only; refused on this engine)
     own_take_release: str = "reflected"          # A2 (owner 1 Dec): "reflected" = today's rule; "provably_gone" = option 2, a withheld take leaves only when its orders are provably gone (session runtime adapters; refused on this engine)
@@ -600,6 +606,11 @@ class CrossVenueArbBacktester:
             raise ValueError("own_take_decisions: this engine has no withheld-take rule to read (OWN-1 runs on the session runtime only)")
         if getattr(config, "own_take_refresh", "on_read") != "on_read":
             raise ValueError("own_take_refresh: this engine has no withheld-take rule to refresh (session runtime only)")
+        if getattr(config, "markout_resolve", "touch_change") != "touch_change" or getattr(config, "markout_mid_max_age_s", None) is not None:
+            raise ValueError("markout_resolve / markout_mid_max_age_s: session-runtime markout options (W12 item 5)")
+        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case"):
+            if getattr(config, name, False):
+                raise ValueError(f"{name}: a session-runtime switch (W12 items 2 and 7); this engine applies its own rule")
         if config.runtime == "backtester" and getattr(config, "own_take_release", "reflected") != "reflected":
             raise ValueError("own_take_release: this engine has no withheld-take rule (its own takes use own_impact); A2 option 2 runs on the session runtime only")
         if config.runtime == "backtester":            # owner 29 Nov (impact audit R-6): this engine has no level 2 or 3; a block asking for one is refused, not ignored

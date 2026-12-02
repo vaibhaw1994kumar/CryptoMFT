@@ -1,0 +1,140 @@
+F.FF                                                                  [100%]
+=================================== FAILURES ===================================
+_ W12Item2RecordedPathHonoursTheProfile.test_a_recorded_events_feed_the_truth_books_at_their_exchange_times _
+
+self = <test_session_replay.W12Item2RecordedPathHonoursTheProfile testMethod=test_a_recorded_events_feed_the_truth_books_at_their_exchange_times>
+
+    def test_a_recorded_events_feed_the_truth_books_at_their_exchange_times(self):
+        from collections import Counter
+        from crypto_stat_arb.models import MarketEvent
+        from crypto_stat_arb.simulation.order_book import OrderBook as SimBook
+        from crypto_stat_arb.simulation.timing import TruthBooks
+>       from new_backtest.session_replay import recorded_truth_stream, truth_apply_recorded
+E       ImportError: cannot import name 'recorded_truth_stream' from 'new_backtest.session_replay' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/session_replay.py)
+
+tests/test_session_replay.py:2104: ImportError
+_ W12Item2RecordedPathHonoursTheProfile.test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills (basis='exchange', print_ets=2.9) _
+
+self = <test_session_replay.W12Item2RecordedPathHonoursTheProfile testMethod=test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills>
+
+    def test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills(self):
+        from test_queue_adapter import adapter, core_book, request
+        from crypto_stat_arb.execution import ExecutionEventType, OrderAction
+        from crypto_stat_arb.models import Side
+        S = 1_000_000_000
+        for basis, print_ets, expect in (("exchange", 2.9, "FILLED"), ("exchange", 3.1, "CANCELLED"), ("receive", 2.9, "CANCELLED_AT_ARRIVAL")):
+            with self.subTest(basis=basis, print_ets=print_ets):
+                a = adapter()
+                a.cancel_time_basis = basis
+                a.handle(request("m1", Side.BUY, "100.00", "10"), core_book([["100.00", "5"]], [["100.02", "50"]]))
+                out = a.handle(request("c1", Side.BUY, "100.00", "10", action=OrderAction.CANCEL, target="m1", ts=3 * S), None)
+                if expect == "CANCELLED_AT_ARRIVAL":
+                    self.assertEqual([c.event_type for c in out], [ExecutionEventType.CANCELLED])            # today: the order leaves at the cancel's arrival
+                    self.assertEqual(a.feed_trade(100.00, 20.0, -1, 3.5, print_ets), ())
+                    continue
+>               self.assertEqual(out, ())                                                                  # held: the venue has not reached the cancel's time yet
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AssertionError: Tuples differ: (ExecutionCallback(schema_version='1.0.0',[478 chars]''),) != ()
+E               
+E               First tuple contains 1 additional elements.
+E               First extra element 0:
+E               ExecutionCallback(schema_version='1.0.0', callback_id='6a3f4784-ae7e-590c-8c48-7f22c5167008', request_id='3906f453-3ec8-5e52-a9ad-59407ba7eccc', order_id='c1', parent_opportunity_id='op', parent_order_id='parent', venue='BYBIT', instrument_id='SOL-USDT-PERP', event_type=<ExecutionEventType.CANCELLED: 'CANCELLED'>, event_ts_ns=3000000000, cumulative_filled_quantity=Decimal('0.0'), last_fill_quantity=Decimal('0'), average_price=Decimal('0'), reason='', native={'adapter': 'deterministic-venue-adapter-v2'}, liquidity='')
+E               
+E               Diff is 848 characters long. Set self.maxDiff to None to see it.
+
+tests/test_session_replay.py:2066: AssertionError
+_ W12Item2RecordedPathHonoursTheProfile.test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills (basis='exchange', print_ets=3.1) _
+
+self = <test_session_replay.W12Item2RecordedPathHonoursTheProfile testMethod=test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills>
+
+    def test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills(self):
+        from test_queue_adapter import adapter, core_book, request
+        from crypto_stat_arb.execution import ExecutionEventType, OrderAction
+        from crypto_stat_arb.models import Side
+        S = 1_000_000_000
+        for basis, print_ets, expect in (("exchange", 2.9, "FILLED"), ("exchange", 3.1, "CANCELLED"), ("receive", 2.9, "CANCELLED_AT_ARRIVAL")):
+            with self.subTest(basis=basis, print_ets=print_ets):
+                a = adapter()
+                a.cancel_time_basis = basis
+                a.handle(request("m1", Side.BUY, "100.00", "10"), core_book([["100.00", "5"]], [["100.02", "50"]]))
+                out = a.handle(request("c1", Side.BUY, "100.00", "10", action=OrderAction.CANCEL, target="m1", ts=3 * S), None)
+                if expect == "CANCELLED_AT_ARRIVAL":
+                    self.assertEqual([c.event_type for c in out], [ExecutionEventType.CANCELLED])            # today: the order leaves at the cancel's arrival
+                    self.assertEqual(a.feed_trade(100.00, 20.0, -1, 3.5, print_ets), ())
+                    continue
+>               self.assertEqual(out, ())                                                                  # held: the venue has not reached the cancel's time yet
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AssertionError: Tuples differ: (ExecutionCallback(schema_version='1.0.0',[478 chars]''),) != ()
+E               
+E               First tuple contains 1 additional elements.
+E               First extra element 0:
+E               ExecutionCallback(schema_version='1.0.0', callback_id='6a3f4784-ae7e-590c-8c48-7f22c5167008', request_id='3906f453-3ec8-5e52-a9ad-59407ba7eccc', order_id='c1', parent_opportunity_id='op', parent_order_id='parent', venue='BYBIT', instrument_id='SOL-USDT-PERP', event_type=<ExecutionEventType.CANCELLED: 'CANCELLED'>, event_ts_ns=3000000000, cumulative_filled_quantity=Decimal('0.0'), last_fill_quantity=Decimal('0'), average_price=Decimal('0'), reason='', native={'adapter': 'deterministic-venue-adapter-v2'}, liquidity='')
+E               
+E               Diff is 848 characters long. Set self.maxDiff to None to see it.
+
+tests/test_session_replay.py:2066: AssertionError
+_ W12Item2RecordedPathHonoursTheProfile.test_c_market_first_feeds_the_venue_before_the_timers_due_at_the_same_time _
+
+self = <test_session_replay.W12Item2RecordedPathHonoursTheProfile testMethod=test_c_market_first_feeds_the_venue_before_the_timers_due_at_the_same_time>
+
+    def test_c_market_first_feeds_the_venue_before_the_timers_due_at_the_same_time(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.models import MarketEvent
+        from crypto_stat_arb.simulation.queue_adapter import SimulatedVenueFeeder
+        S = 1_000_000_000
+    
+        def run(market_first):
+            calls = []
+            session = SimpleNamespace(resync_if_due=lambda n: None, oms=SimpleNamespace(advance_time=lambda t, books: calls.append(("timers", t))),
+                                      books={("BYBIT", "X"): SimpleNamespace(apply=lambda e: calls.append(("core_book",)))},
+                                      router=SimpleNamespace(_deliver_resting_fills=lambda *a, **k: None), on_event=lambda e, **k: calls.append(("session",)))
+            view = SimpleNamespace(apply_snapshot=lambda b, a, t: None, ready=True)
+            state = SimpleNamespace(on_book=lambda v, t: None)
+            adapter = SimpleNamespace(feed_snapshot=lambda v, t, e: calls.append(("venue",)) or [], feed_cross=lambda v, t, e: [], own_take_refresh="on_read")
+            f = SimulatedVenueFeeder(session, {"bybit": "BYBIT"}, {"bybit": view}, {"bybit": state}, {"BYBIT": adapter}, ets_of=lambda x: None)
+            if market_first:
+                f.market_first_ties = True
+            f.on_book(MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": "BYBIT", "instrument_id": "X", "exchange_ts_ns": 5 * S, "receive_ts_ns": 5 * S, "sequence": 1,
+                                             "bids": [["100", "1"]], "asks": [["101", "1"]]}))
+            return calls
+        self.assertEqual(run(False), [("timers", 5 * S), ("core_book",), ("venue",), ("session",)])                      # today: cancel-first
+>       self.assertEqual(run(True), [("timers", 5 * S - 1), ("core_book",), ("venue",), ("timers", 5 * S), ("session",)])   # market_first
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Lists differ: [('timers', 5000000000), ('core_book',), ('venue',), ('session',)] != [('timers', 4999999999), ('core_book',), ('venue',), [32 chars]n',)]
+E       
+E       First differing element 0:
+E       ('timers', 5000000000)
+E       ('timers', 4999999999)
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 4:
+E       ('session',)
+E       
+E       - [('timers', 5000000000), ('core_book',), ('venue',), ('session',)]
+E       + [('timers', 4999999999),
+E       +  ('core_book',),
+E       +  ('venue',),
+E       +  ('timers', 5000000000),
+E       +  ('session',)]
+
+tests/test_session_replay.py:2097: AssertionError
+_ W12Item2RecordedPathHonoursTheProfile.test_the_switches_are_off_by_default_and_refused_on_the_old_engine_and_in_paper _
+
+self = <test_session_replay.W12Item2RecordedPathHonoursTheProfile testMethod=test_the_switches_are_off_by_default_and_refused_on_the_old_engine_and_in_paper>
+
+    def test_the_switches_are_off_by_default_and_refused_on_the_old_engine_and_in_paper(self):
+        from new_backtest.backtester import ArbBacktestConfig
+        cfg = ArbBacktestConfig.__dataclass_fields__
+        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy"):
+>           self.assertIs(cfg[name].default, False, name)
+                          ^^^^^^^^^
+E           KeyError: 'recorded_truth_books'
+
+tests/test_session_replay.py:2047: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12Item2RecordedPathHonoursTheProfile::test_a_recorded_events_feed_the_truth_books_at_their_exchange_times
+SUBFAILED(basis='exchange', print_ets=2.9) tests/test_session_replay.py::W12Item2RecordedPathHonoursTheProfile::test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills
+SUBFAILED(basis='exchange', print_ets=3.1) tests/test_session_replay.py::W12Item2RecordedPathHonoursTheProfile::test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills
+FAILED tests/test_session_replay.py::W12Item2RecordedPathHonoursTheProfile::test_c_market_first_feeds_the_venue_before_the_timers_due_at_the_same_time
+FAILED tests/test_session_replay.py::W12Item2RecordedPathHonoursTheProfile::test_the_switches_are_off_by_default_and_refused_on_the_old_engine_and_in_paper
+5 failed, 1 passed, 117 deselected, 1 subtests passed in 1.16s

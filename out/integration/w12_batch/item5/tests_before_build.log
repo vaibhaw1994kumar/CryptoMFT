@@ -1,0 +1,55 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+__________ W12Item5MarkoutOptions.test_defaults_and_the_horizons_key ___________
+
+self = <test_session_replay.W12Item5MarkoutOptions testMethod=test_defaults_and_the_horizons_key>
+
+    def test_defaults_and_the_horizons_key(self):
+        from new_backtest.backtester import ArbBacktestConfig
+        f = ArbBacktestConfig.__dataclass_fields__
+>       self.assertEqual((f["markout_resolve"].default, f["markout_mid_max_age_s"].default), ("touch_change", None))
+                          ^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'markout_resolve'
+
+tests/test_session_replay.py:2169: KeyError
+_ W12Item5MarkoutOptions.test_exact_stops_the_touch_trigger_and_the_replay_resolves_before_each_event _
+
+self = <test_session_replay.W12Item5MarkoutOptions testMethod=test_exact_stops_the_touch_trigger_and_the_replay_resolves_before_each_event>
+
+    def test_exact_stops_the_touch_trigger_and_the_replay_resolves_before_each_event(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_session_breaker import A, session, snapshot
+        for mode, expect in (("touch_change", 1), ("exact", 0)):
+>           s = session(markout_horizons_s=(1.0,), markout_resolve=mode)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_session_replay.py:2178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+breaker = None
+kw = {'markout_horizons_s': (1.0,), 'markout_resolve': 'touch_change'}
+
+    def session(breaker=None, **kw):
+>       return TradingSession(CFG, execution_mode=ExecutionMode.INTERNAL_SIMULATION, breaker_config=breaker, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: TradingSession.__init__() got an unexpected keyword argument 'markout_resolve'
+
+tests/test_session_breaker.py:26: TypeError
+___ W12Item5MarkoutOptions.test_the_age_rule_reaches_the_decomposed_tracker ____
+
+self = <test_session_replay.W12Item5MarkoutOptions testMethod=test_the_age_rule_reaches_the_decomposed_tracker>
+
+    def test_the_age_rule_reaches_the_decomposed_tracker(self):
+        r = GhostHedgeInTheReplay._replay(self)
+>       self.assertIsNone(r.decomp.mid_max_age_s)                                         # off: today
+                          ^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'NoneType' object has no attribute 'mid_max_age_s'
+
+tests/test_session_replay.py:2196: AttributeError
+----------------------------- Captured stderr call -----------------------------
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_5 is ARCHIVED (not the candidate); its results are never candidate evidence
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12Item5MarkoutOptions::test_defaults_and_the_horizons_key
+FAILED tests/test_session_replay.py::W12Item5MarkoutOptions::test_exact_stops_the_touch_trigger_and_the_replay_resolves_before_each_event
+FAILED tests/test_session_replay.py::W12Item5MarkoutOptions::test_the_age_rule_reaches_the_decomposed_tracker
+3 failed, 125 deselected in 1.20s

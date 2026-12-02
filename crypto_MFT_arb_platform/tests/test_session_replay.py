@@ -2029,3 +2029,235 @@ class W12Item1DatasetIsNamed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(SystemExit, "--dataset"):
             main([tmp, "--recording", "/tmp/r", "--date", "2026-10-29"])                                       # a replay without it: refused before anything runs
 
+
+
+class W12Item2RecordedPathHonoursTheProfile(unittest.TestCase):
+    """W12 item 2 (owner 2 Dec, "Yes, send them"), three switches, all OFF (absent = today, byte for byte):
+    (a) recorded_truth_books: on a RECORDED session the venue-truth books (the profile's timing.truth_books) are built from the recorded events at their exchange times, so taker arrivals and
+        PostOnly checks read the book as the exchange held it; today the replay skips them when `recorded`.
+    (b) session_cancel_time_basis: the session runtime honours the profile's cancel_time_basis; with `exchange` a cancel takes effect before the first venue event stamped at or after its
+        effective time (the old engine's rule), so a print the exchange stamped before the cancel can still fill the order; today the order leaves at the cancel's host arrival.
+    (c) session_equal_time_policy: the session runtime honours timing.equal_time_policy; with market_first an event at time t reaches the venue before the timers due at t; today the timers
+        run first (cancel-first)."""
+
+    def test_the_switches_are_off_by_default_and_refused_on_the_old_engine_and_in_paper(self):
+        from new_backtest.backtester import ArbBacktestConfig
+        cfg = ArbBacktestConfig.__dataclass_fields__
+        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy"):
+            self.assertIs(cfg[name].default, False, name)
+        from new_backtest.profiles import SWITCHES
+        self.assertTrue({"recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy"} <= {s.key for s in SWITCHES})
+
+    def test_b_with_exchange_basis_a_print_stamped_before_the_cancel_still_fills(self):
+        from test_queue_adapter import adapter, core_book, request
+        from crypto_stat_arb.execution import ExecutionEventType, OrderAction
+        from crypto_stat_arb.models import Side
+        S = 1_000_000_000
+        for basis, print_ets, expect in (("exchange", 2.9, "FILLED"), ("exchange", 3.1, "CANCELLED"), ("receive", 2.9, "CANCELLED_AT_ARRIVAL")):
+            with self.subTest(basis=basis, print_ets=print_ets):
+                a = adapter()
+                a.cancel_time_basis = basis
+                a.handle(request("m1", Side.BUY, "100.00", "10"), core_book([["100.00", "5"]], [["100.02", "50"]]))
+                out = a.handle(request("c1", Side.BUY, "100.00", "10", action=OrderAction.CANCEL, target="m1", ts=3 * S), None)
+                if expect == "CANCELLED_AT_ARRIVAL":
+                    self.assertEqual([c.event_type for c in out], [ExecutionEventType.CANCELLED])            # today: the order leaves at the cancel's arrival
+                    self.assertEqual(a.feed_trade(100.00, 20.0, -1, 3.5, print_ets), ())
+                    continue
+                self.assertEqual(out, ())                                                                  # held: the venue has not reached the cancel's time yet
+                produced = a.feed_trade(100.00, 20.0, -1, 3.5, print_ets)                                  # a sell print received at 3.5 s, exchange-stamped at print_ets
+                kinds = [cb.event_type.value for _req, cb in produced]
+                self.assertEqual(kinds[0], expect)
+                if expect == "FILLED":                                                                     # the print came first at the exchange: we fill (5 ahead, our 10 filled)
+                    self.assertEqual(a.executor.live_orders("BYBIT"), [])
+                    self.assertEqual(a.feed_trade(100.00, 1.0, -1, 4.0, 3.2), ())                          # the held cancel finds nothing open: dropped, no second answer
+                else:
+                    self.assertEqual(len(kinds), 1)                                                        # cancelled first: the print fills nothing
+
+    def test_c_market_first_feeds_the_venue_before_the_timers_due_at_the_same_time(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.models import MarketEvent
+        from crypto_stat_arb.simulation.queue_adapter import SimulatedVenueFeeder
+        S = 1_000_000_000
+
+        def run(market_first):
+            calls = []
+            session = SimpleNamespace(resync_if_due=lambda n: None, oms=SimpleNamespace(advance_time=lambda t, books: calls.append(("timers", t))),
+                                      books={("BYBIT", "X"): SimpleNamespace(apply=lambda e: calls.append(("core_book",)))},
+                                      router=SimpleNamespace(_deliver_resting_fills=lambda *a, **k: None), on_event=lambda e, **k: calls.append(("session",)))
+            view = SimpleNamespace(apply_snapshot=lambda b, a, t: None, ready=True)
+            state = SimpleNamespace(on_book=lambda v, t: None)
+            adapter = SimpleNamespace(feed_snapshot=lambda v, t, e: calls.append(("venue",)) or [], feed_cross=lambda v, t, e: [], own_take_refresh="on_read")
+            f = SimulatedVenueFeeder(session, {"bybit": "BYBIT"}, {"bybit": view}, {"bybit": state}, {"BYBIT": adapter}, ets_of=lambda x: None)
+            if market_first:
+                f.market_first_ties = True
+            f.on_book(MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": "BYBIT", "instrument_id": "X", "exchange_ts_ns": 5 * S, "receive_ts_ns": 5 * S, "sequence": 1,
+                                             "bids": [["100", "1"]], "asks": [["101", "1"]]}))
+            return calls
+        self.assertEqual(run(False), [("timers", 5 * S), ("core_book",), ("venue",), ("session",)])                      # today: cancel-first
+        self.assertEqual(run(True), [("timers", 5 * S - 1), ("core_book",), ("venue",), ("timers", 5 * S), ("session",)])   # market_first
+
+    def test_a_recorded_events_feed_the_truth_books_at_their_exchange_times(self):
+        from collections import Counter
+        from crypto_stat_arb.models import MarketEvent
+        from crypto_stat_arb.simulation.order_book import OrderBook as SimBook
+        from crypto_stat_arb.simulation.timing import TruthBooks
+        from new_backtest.session_replay import recorded_truth_stream, truth_apply_recorded
+        S = 1_000_000_000
+        tb = SimBook("bybit", "SOLUSDT")
+        truth = TruthBooks({"bybit": tb}, truth_apply_recorded, message_atomic=False, aligner_of=lambda: None, stats=Counter())
+        ev = [MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": "BYBIT", "instrument_id": "X", "exchange_ts_ns": 1 * S, "receive_ts_ns": 1 * S + 5_000_000, "sequence": 1,
+                                     "bids": [["100.00", "3"]], "asks": [["100.02", "4"]]}),
+              MarketEvent.from_dict({"event_type": "BOOK_DELTA", "venue": "BYBIT", "instrument_id": "X", "exchange_ts_ns": 2 * S, "receive_ts_ns": 2 * S + 5_000_000, "sequence": 2,
+                                     "bids": [["100.01", "2"]], "asks": []})]
+        out = list(recorded_truth_stream(truth, ev, {"BYBIT": "bybit"}.get, window_s=0.5))
+        self.assertEqual([e.sequence for e in out], [1, 2])                                                   # the core events come out unchanged, in order
+        self.assertEqual((tb.best_bid, tb.best_ask), (100.01, 100.02))                                          # the truth book followed both events
+        self.assertAlmostEqual(tb.last_update_ts, 2.0)                                                         # stamped at the EXCHANGE time, not the receive time
+
+
+
+class W12Item2InertKeysAreLabelled(unittest.TestCase):
+    """W12 item 2: the seven profile keys the session runtime does not read are listed (SESSION_RUNTIME_IGNORES) and the session path's code names none of them as a config attribute."""
+
+    def test_the_session_path_reads_none_of_the_listed_keys(self):
+        import re
+        from new_backtest.profiles import SESSION_RUNTIME_IGNORES
+        root = Path(__file__).resolve().parents[1] / "src"
+        files = [root / "new_backtest/session_replay.py", root / "new_backtest/batch_backtest.py", root / "crypto_stat_arb/session.py", root / "crypto_stat_arb/simulation/queue_adapter.py"]
+        text = "\n".join(f.read_text() for f in files)
+        self.assertEqual(sorted(SESSION_RUNTIME_IGNORES), sorted(["valuation", "equity_bridge", "entry_guard", "placement_book", "data_manifest", "calibration", "postonly_reject_model"]))
+        for key in SESSION_RUNTIME_IGNORES:
+            self.assertIsNone(re.search(r"\b(?:config|cfg)\." + key + r"\b", text), key)
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class W12Item4FaultsFromTheCommand(unittest.TestCase):
+    """W12 item 4 (owner 2 Dec, "Yes, send them"): the session command exposes the hedge-fault injection and the thinned hedge book, opt-in and only with a --case label; a static outage of kind
+    'full' (feed darkness) is refused, not run as a gateway outage; the manifest names the thinned book, not 'partial hedge' (partial_prob is refused)."""
+
+    def test_the_command_flags_need_a_case_and_build_the_replay_options(self):
+        from new_backtest.batch_backtest import build_session_arg_parser, session_fault_options
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30", "--dataset", "mar2024"]
+        plain = build_session_arg_parser().parse_args(base)
+        self.assertEqual(session_fault_options(plain), {})                                                    # off: the replay is called as today
+        on = build_session_arg_parser().parse_args(base + ["--hedge-faults", "--hedge-thin-book", "1:0.5,0:0", "--case", "stressed"])
+        self.assertEqual(session_fault_options(on), {"hedge_fault_injection": True, "hedge_thin_book": ((1, 0.5), (0, 0.0))})
+        with self.assertRaisesRegex(ValueError, "--case"):
+            session_fault_options(build_session_arg_parser().parse_args(base + ["--hedge-faults"]))
+        with self.assertRaisesRegex(ValueError, "levels:quantity"):
+            session_fault_options(build_session_arg_parser().parse_args(base + ["--hedge-thin-book", "x", "--case", "c"]))
+
+    def test_a_static_full_outage_is_refused(self):
+        from crypto_stat_arb.simulation.hedge_faults import HedgeFaultConfig, Outage
+        with self.assertRaisesRegex(ValueError, "full"):
+            GhostHedgeInTheReplay._replay(self, HedgeFaultConfig(outages=(Outage("binance", 1.0, 2.0, "full"),), outage_policy="ghost"), hedge_fault_injection=True)
+
+    def test_the_docstring_names_the_thinned_book_not_a_partial_hedge(self):
+        import new_backtest.session_replay as sr
+        self.assertNotIn("partial hedge", (sr.__doc__ or "").lower())                                       # the manifest's own wording is written into every run: a re-pin, left for the owner
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class W12Item5MarkoutOptions(unittest.TestCase):
+    """W12 item 5 (owner 2 Dec, "Yes, send them"), all OFF or default-equal: markout_resolve "exact" resolves the plain tracker at each horizon on the mids as they stood before the next event
+    (default "touch_change": at the next touch change of the fill's venue, today); markout_mid_max_age_s turns on the decomposed tracker's age rule (default None, today); the horizons are a
+    profile key (markout_horizons_s, already read)."""
+
+    def test_defaults_and_the_horizons_key(self):
+        from new_backtest.backtester import ArbBacktestConfig
+        f = ArbBacktestConfig.__dataclass_fields__
+        self.assertEqual((f["markout_resolve"].default, f["markout_mid_max_age_s"].default), ("touch_change", None))
+        p = load_profile("perp_perp_maker_taker_v1_18")
+        p["markout_horizons_s"] = [0.05, 0.1, 0.25]
+        self.assertEqual(list(apply_profile(p, pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", data_root="", output_dir="").markout_horizons_s), [0.05, 0.1, 0.25])
+
+    def test_exact_stops_the_touch_trigger_and_the_replay_resolves_before_each_event(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_session_breaker import A, session, snapshot
+        for mode, expect in (("touch_change", 1), ("exact", 0)):
+            s = session(markout_horizons_s=(1.0,), markout_resolve=mode)
+            calls = []
+            s.resolve_markouts = lambda now, finalize=False: calls.append(now)
+            s.on_event(snapshot(A, 1_000_000_000), gate_allowed=True)                  # a touch change on A
+            self.assertEqual(len(calls), expect, mode)
+        with self.assertRaisesRegex(ValueError, "markout_resolve"):
+            session(markout_horizons_s=(1.0,), markout_resolve="sometimes")
+        from types import SimpleNamespace
+        from new_backtest.session_replay import SessionReplay
+        seen = []
+        fake = SimpleNamespace(markout_exact=True, session=SimpleNamespace(resolve_markouts=lambda now: seen.append(now)))
+        SessionReplay._markout_pre_event(fake, SimpleNamespace(receive_ts_ns=7))
+        fake.markout_exact = False
+        SessionReplay._markout_pre_event(fake, SimpleNamespace(receive_ts_ns=8))
+        self.assertEqual(seen, [7])
+
+    def test_the_age_rule_reaches_the_decomposed_tracker(self):
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        off = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_ghost")
+        self.assertIsNone(SessionReplay(off, profile, stream=stream(), decompose_markouts=True).decomp.mid_max_age_s)     # off: today
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_ghost")
+        cfg.arb.max_position_base, cfg.arb.participation_max, cfg.markout_mid_max_age_s = 1.0, 0.0, 2.0
+        r = SessionReplay(cfg, profile, stream=stream(), decompose_markouts=True)
+        self.assertEqual(r.decomp.mid_max_age_s, 2.0)
+        result = r.run()
+        self.assertIn("mid_max_age_s 2.0", json.dumps(result.get("markout_decomposed") or result.get("manifest", {}).get("markout_decomposed")))
+
+
+class W12Item6RecordingQualityReport(unittest.TestCase):
+    """W12 item 6 (owner 2 Dec, "Yes, send them"), REPORT ONLY (a run option, --recording-quality; off: nothing is written): the recording's REAL sequence gaps (Bybit: each delta's update id
+    follows the last by one; Binance: each delta's pu equals the last u; a snapshot restarts the chain) and the preflight's book checks run over the recorded books. Nothing is blocked."""
+
+    def ev(self, venue, kind, seq, start=None, native=None, ts=1, bids=(("100.00", "1"),), asks=(("100.02", "1"),)):
+        from crypto_stat_arb.models import MarketEvent
+        return MarketEvent.from_dict({"event_type": kind, "venue": venue, "instrument_id": "X", "exchange_ts_ns": ts, "receive_ts_ns": ts, "sequence": seq, "sequence_start": start if start is not None else seq,
+                                      "native": native or {}, "bids": [list(b) for b in bids], "asks": [list(a) for a in asks]})
+
+    def test_real_gaps_are_counted_per_venue_and_a_snapshot_restarts_the_chain(self):
+        from new_backtest.session_replay import RecordingQuality
+        q = RecordingQuality()
+        for e in (self.ev("BYBIT", "BOOK_SNAPSHOT", 10), self.ev("BYBIT", "BOOK_DELTA", 11), self.ev("BYBIT", "BOOK_DELTA", 13),        # 12 is missing: one gap
+                  self.ev("BYBIT", "BOOK_SNAPSHOT", 50), self.ev("BYBIT", "BOOK_DELTA", 51),                                                    # a snapshot restarts the chain: no gap
+                  self.ev("BINANCE", "BOOK_SNAPSHOT", 100), self.ev("BINANCE", "BOOK_DELTA", 120, 101, {"U": 101, "u": 120, "pu": 99}),
+                  self.ev("BINANCE", "BOOK_DELTA", 140, 121, {"U": 121, "u": 140, "pu": 120}), self.ev("BINANCE", "BOOK_DELTA", 170, 150, {"U": 150, "u": 170, "pu": 145})):   # pu 145 != 140: a gap
+            q.observe(e)
+        r = q.report()
+        self.assertEqual((r["sequence"]["BYBIT"]["gaps"], r["sequence"]["BINANCE"]["gaps"]), (1, 1))
+        self.assertEqual((r["sequence"]["BYBIT"]["deltas_checked"], r["sequence"]["BINANCE"]["deltas_checked"]), (1, 2))   # the first delta after each snapshot starts the chain (not checked)
+        self.assertIn("REPORT ONLY", r["label"])
+        self.assertIn("crossed_books", r["book_checks"]["BYBIT"])
+
+    def test_the_command_option_is_off_by_default(self):
+        from new_backtest.batch_backtest import build_session_arg_parser
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30", "--dataset", "mar2024"]
+        self.assertFalse(build_session_arg_parser().parse_args(base).recording_quality)
+        self.assertTrue(build_session_arg_parser().parse_args(base + ["--recording-quality"]).recording_quality)
+
+
+class W12Item7SmallFixes(unittest.TestCase):
+    """W12 item 7 (owner 2 Dec), switches OFF: rpi_flag_any_case reads the recordings' native "RPI" (upper case) as well as "rpi" (today: "rpi" only, so a recorded RPI print is treated as an
+    ordinary print); --keepalive-notes feeds the book connections' control frames (load_keepalive_notes) to the session as the live service does (today: not called)."""
+
+    def test_rpi_upper_case_is_read_only_with_the_switch(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.simulation.queue_adapter import trade_is_rpi
+        t = SimpleNamespace(quality_flags=(), native={"RPI": True})
+        self.assertFalse(trade_is_rpi(t))                                                   # today
+        self.assertTrue(trade_is_rpi(t, any_case=True))
+        self.assertFalse(trade_is_rpi(SimpleNamespace(quality_flags=(), native={"RPI": False}), any_case=True))
+        from new_backtest.backtester import ArbBacktestConfig
+        self.assertIs(ArbBacktestConfig.__dataclass_fields__["rpi_flag_any_case"].default, False)
+
+    def test_keepalive_notes_reach_the_session_before_the_next_event(self):
+        from types import SimpleNamespace
+        from new_backtest.session_replay import SessionReplay
+        seen = []
+        fake = SimpleNamespace(keepalive_notes=[(5, "BYBIT"), (9, "BINANCE"), (20, "BYBIT")], _keepalive_pos=0, session=SimpleNamespace(note_venue_message=lambda v, t: seen.append((v, t))))
+        SessionReplay._keepalive_until(fake, 10)
+        self.assertEqual(seen, [("BYBIT", 5), ("BINANCE", 9)])
+        SessionReplay._keepalive_until(fake, 30)
+        self.assertEqual(seen[-1], ("BYBIT", 20))
+        fake2 = SimpleNamespace(keepalive_notes=None, _keepalive_pos=0, session=None)
+        SessionReplay._keepalive_until(fake2, 10)                                           # off: nothing happens
+        from new_backtest.batch_backtest import build_session_arg_parser
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30", "--dataset", "mar2024"]
+        self.assertFalse(build_session_arg_parser().parse_args(base).keepalive_notes)

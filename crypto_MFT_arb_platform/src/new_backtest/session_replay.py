@@ -14,7 +14,7 @@ A trade print reaches the venue state first and then the session's trade hook (q
 Differences from the backtester's loop, recorded in the manifest (nothing here pretends to be the same loop). Timing IS shared since 9 Nov: the profile's timing block (latency preset, floors, jitter) drives
 the feed delay, the clock and every order delay through `Timelines` / `TimelinesLatencyModel`, and the venue-truth books are built here (`TruthBooks`) for taker arrivals and PostOnly checks. What the session runtime still LACKS
 (owner audit 10 Nov; each item has a Phase E step in the plan): E0 the ems/ layer (S0 repricing `decide_reprice`, the tactic switch, PASSIVE placements, risk gate, pairing, venue selector never reach this path); E1 the maker order
-lifetime as a TIMER (`oms.order_lifetime_ns` exists and fires only when a market event or `tick` advances the OMS clock); E2 hedge-fault injection is built and opt-in (hedge_fault_injection=True: outage_on_fill on the hedge venue with ghost hedge, partial hedge; the other fault kinds are refused; the fault presets and the other conditional scenarios do not run here); E3 the participation cap and the size sweep; the circuit breaker (`circuit_breaker.py` is not wired into the session); the
+lifetime as a TIMER (`oms.order_lifetime_ns` exists and fires only when a market event or `tick` advances the OMS clock); E2 hedge-fault injection is built and opt-in (hedge_fault_injection=True: outage_on_fill on the hedge venue with ghost hedge, the thinned hedge book (hedge_thin_book; partial_prob is refused); the other fault kinds are refused; the fault presets and the other conditional scenarios do not run here); E3 the participation cap and the size sweep; the circuit breaker (`circuit_breaker.py` is not wired into the session); the
 backtester's own margin step (the core margin engine replaces it). A book that ends a message crossed is invalidated by the core (the backtester repairs it), and the sequence numbers are SYNTHETIC. Parity is explained, not forced (prompt, PHASE D).
 """
 from __future__ import annotations
@@ -89,6 +89,108 @@ class TracedRejects(dict):
         super().__setitem__(key, value)
 
 
+class RecordingQuality:
+    """W12 item 6 (owner 2 Dec), REPORT ONLY (session command --recording-quality; off: nothing is built or written): the recording's REAL sequence gaps and the preflight's book checks over the
+    recorded books. Sequence rule per venue: Bybit, a delta's update id (sequence_start) is the last one plus one; Binance, a delta's `pu` (native) equals the last `u`; a snapshot restarts the
+    chain, and the first delta after it starts it. Book checks: quality_preflight's own accumulator (price jumps, wide spreads, invalid levels, crossed and stale books at snapshots) plus a book
+    crossed at the end of a delta message. Recorded quality_flags are counted as written. It changes no decision and blocks nothing."""
+
+    def __init__(self) -> None:
+        from .quality_preflight import _BookAccumulator
+        self._acc_cls = _BookAccumulator
+        self.books: dict = {}
+        self.last: dict = {}
+        self.seq: dict = {}
+        self.flags: Counter = Counter()
+
+    def observe(self, event) -> None:
+        kind = getattr(getattr(event, "event_type", None), "value", None)
+        if kind not in ("BOOK_SNAPSHOT", "BOOK_DELTA"):
+            return
+        venue = event.venue
+        row = self.seq.setdefault(venue, {"snapshots": 0, "deltas_checked": 0, "gaps": 0, "first_gaps_ns": []})
+        acc = self.books.setdefault(venue, self._acc_cls())
+        ts = event.receive_ts_ns / 1e9
+        for flag in getattr(event, "quality_flags", ()) or ():
+            self.flags[f"{venue}:{flag}"] += 1
+        if kind == "BOOK_SNAPSHOT":
+            row["snapshots"] += 1
+            self.last[venue] = ("snapshot", event.sequence)
+            acc.apply_snapshot([[float(l.price), float(l.quantity)] for l in event.bids], [[float(l.price), float(l.quantity)] for l in event.asks], ts)
+            return
+        prev = self.last.get(venue)
+        native = getattr(event, "native", None) or {}
+        if prev is not None and prev[0] == "delta":
+            row["deltas_checked"] += 1
+            if "pu" in native:
+                gap = int(native["pu"]) != int(prev[1])
+            else:
+                start = getattr(event, "sequence_start", None)
+                gap = start is not None and int(start) != int(prev[1]) + 1
+            if gap:
+                row["gaps"] += 1
+                if len(row["first_gaps_ns"]) < 20:
+                    row["first_gaps_ns"].append(event.receive_ts_ns)
+        self.last[venue] = ("delta", int(native["u"]) if "u" in native else event.sequence)
+        for side, levels in (("bid", event.bids), ("ask", event.asks)):
+            for l in levels:
+                acc.apply_delta(side, float(l.price), float(l.quantity), "modify", ts)
+        if acc.bids and acc.asks and max(acc.bids) >= min(acc.asks):
+            row["crossed_after_delta_message"] = row.get("crossed_after_delta_message", 0) + 1
+
+    def report(self) -> dict:
+        checks = ("price_jumps", "wide_spreads", "invalid_levels", "crossed_books", "stale_intervals", "events")
+        return {"label": "REPORT ONLY (W12 item 6): the recording's real sequence gaps and the preflight book checks; nothing is blocked",
+                "sequence_rule": "BYBIT: sequence_start = last update id + 1; BINANCE: native pu = last u; a snapshot restarts the chain",
+                "sequence": {v: dict(r) for v, r in sorted(self.seq.items())},
+                "book_checks": {v: {c: getattr(a, c) for c in checks} for v, a in sorted(self.books.items())},
+                "recorded_quality_flags": dict(sorted(self.flags.items()))}
+
+
+class _RecordedTruthEvent:
+    """W12 item 2a: a recorded core event as the truth books read one (venue by its feed name, exchange and receive times in seconds); `core` is the event itself."""
+    __slots__ = ("core", "venue", "exchange_ts", "receive_ts")
+
+    def __init__(self, core, venue):
+        self.core, self.venue = core, venue
+        ets = getattr(core, "exchange_ts_ns", None)
+        self.exchange_ts = ets / 1e9 if ets else None
+        self.receive_ts = getattr(core, "receive_ts_ns", 0) / 1e9
+
+
+def truth_apply_recorded(w, tb) -> None:
+    """W12 item 2a: one recorded book event into a venue-truth book, stamped at its exchange time (the receive time when none); prints and derivatives change no book."""
+    core = w.core
+    kind = getattr(getattr(core, "event_type", None), "value", None)
+    ts = w.exchange_ts if w.exchange_ts is not None else w.receive_ts
+    if kind == "BOOK_SNAPSHOT":
+        bids, asks = [[float(l.price), float(l.quantity)] for l in core.bids], [[float(l.price), float(l.quantity)] for l in core.asks]
+        if bids and asks:
+            tb.apply_snapshot(bids, asks, ts)
+    elif kind == "BOOK_DELTA":
+        for side, levels in (("bid", core.bids), ("ask", core.asks)):
+            for l in levels:
+                tb.apply_delta(side, float(l.price), float(l.quantity), "modify", ts)
+
+
+def recorded_truth_stream(truth, events, feed_venue_of, window_s: float):
+    """W12 item 2a: the recorded core events, in receive order, with the truth books held a look-ahead window ahead (the research path's `_with_truth`); yields the core events unchanged."""
+    from collections import deque
+    other = "__not_a_truth_venue__"
+    truth.ahead.setdefault(other, deque())
+
+    def wrapped():
+        for ev in events:
+            venue = feed_venue_of(getattr(ev, "venue", "")) if getattr(ev, "venue", None) else None
+            yield _RecordedTruthEvent(ev, venue if venue in truth.books else other)
+    for w in truth.with_lookahead(wrapped(), window_s):
+        if w.venue in truth.books:
+            truth.sync_event(w)
+        else:
+            truth.ahead[other].clear()
+        yield w.core
+
+
 def profile_safety_values(profile: dict, profile_safety: bool, layer_risk_mode: str | None = None, breaker_config=None):
     """The layer risk mode and the circuit breaker a session runs with (owner 13 Nov). With `profile_safety` they are the PROFILE's own: `execution.risk_reservation` (mandatory: enforce) and the `breaker`
     block. Without it: count and no breaker (every replay before 13 Nov). An explicit value always wins. Returns (layer_risk_mode, breaker_config)."""
@@ -124,6 +226,7 @@ def profile_session_rules(config, profile: dict, names: dict, *, hedge_policy, l
         "layer_risk_mode": layer_risk_mode,   # E0 step (c): count = the layer's base-ceiling gate only counts; enforce = it refuses before the OMS reserves anything
         "intent_journal": True,               # E0 step (a) (owner 10 Nov): the orders are journaled as layer intents next to the OMS plan; observation only
         "markout_horizons_s": tuple(config.markout_horizons_s),          # owner 9 Nov: forward markouts per fill, by venue and role (the core's MarkoutTracker)
+        **({"markout_resolve": "exact"} if getattr(config, "markout_resolve", "touch_change") == "exact" else {}),      # W12 item 5 (OFF): only when set (identity)
         "feed_health": feed_health_from_profile(profile),             # W1 (owner 17 Nov): None (nothing built) for every profile without the block
         "dislocation": dislocation_from_profile(profile, float(config.arb.max_position_base)),      # W6 (owner decision 5): notify-only episodes; None for every profile without the block
         "session_limits": session_limits_from_profile(profile, float(config.arb.max_position_base)),      # owner 16 Nov (Order 3): None for every profile without the block
@@ -172,8 +275,14 @@ class SessionReplay:
         self.decomp = None
         if decompose_markouts:
             from crypto_stat_arb.simulation.latency_model import MarkoutTracker
-            self.decomp = MarkoutTracker(tuple(config.markout_horizons_s), decompose=True)
+            self.decomp = MarkoutTracker(tuple(config.markout_horizons_s), decompose=True, **({"mid_max_age_s": float(config.markout_mid_max_age_s)}
+                                                                                                if getattr(config, "markout_mid_max_age_s", None) is not None else {}))   # W12 item 5 (OFF)
         self._mid_pre: dict[str, float] = {}
+        self._mid_pre_ts: dict[str, float] = {}                                 # W12 item 5: each venue's last book message (any kind), the age the rule reads
+        self.markout_exact = getattr(config, "markout_resolve", "touch_change") == "exact"
+        self.keepalive_notes: list | None = None                                # W12 item 7: set by the session command's --keepalive-notes (None: off, today)
+        self._keepalive_pos = 0
+        self.recording_quality: RecordingQuality | None = None                  # W12 item 6: set by the session command's --recording-quality (report only)
         self._decomp_pos = 0
         self.decomp_skipped_no_mid = 0
         # Marks for the margin check (owner 11 Nov): the venue's own mark price from the recorded derivatives stream wins when it is present (`_derivative`). With `mark_from_mid` and no exchange mark for a venue, the
@@ -229,10 +338,12 @@ class SessionReplay:
         self.venue_span: dict[str, list[int]] = {}
         self.book_only_ns_by_day: dict[str, int] = {}
         self.truth = None
-        if config.timing is not None and config.timing.truth_books and not recorded:       # WP3 truth books, the shared rule (timing.TruthBooks): taker arrivals and PostOnly checks use the venue-truth book at the arrival's exchange time
+        self.recorded_truth = bool(recorded and getattr(config, "recorded_truth_books", False) and config.timing is not None and config.timing.truth_books)     # W12 item 2a (OFF)
+        if config.timing is not None and config.timing.truth_books and (not recorded or self.recorded_truth):       # WP3 truth books, the shared rule (timing.TruthBooks): taker arrivals and PostOnly checks use the venue-truth book at the arrival's exchange time
             truth_books = {v: OrderBook(v, config.pair, self.venue_specs[v].delta_semantics, tape_repair=config.book_tape_repair, own_overlay=config.own_impact in ("overlay", "refill"),
                                         message_atomic=config.message_atomic_book) for v in venues}
-            self.truth = TruthBooks(truth_books, self._truth_apply, message_atomic=config.message_atomic_book, aligner_of=lambda: self.latency.aligner, stats=self.timing_stats)
+            self.truth = TruthBooks(truth_books, truth_apply_recorded if recorded else self._truth_apply, message_atomic=config.message_atomic_book, aligner_of=lambda: self.latency.aligner,
+                                    stats=self.timing_stats)
         # The float VIEW books the strategy reads and the maker executor is judged against: persistent, message-atomic, touch ages kept, a cross repaired at message end: the backtester's own books,
         # fed here from the converted events. The core books (below, in the session) serve the core's gates, OMS and risk.
         self.views = {v: OrderBook(v, config.pair, self.venue_specs[v].delta_semantics, tape_repair=config.book_tape_repair, own_overlay=config.own_impact in ("overlay", "refill"),
@@ -252,6 +363,13 @@ class SessionReplay:
         self.own_take_release = getattr(config, "own_take_release", "reflected")
         if self.own_take_release not in ("reflected", "provably_gone"):
             raise ValueError(f"own_take_release must be 'reflected' (today) or 'provably_gone' (A2 option 2), not {self.own_take_release!r}")
+        if getattr(config, "session_cancel_time_basis", False):           # W12 item 2b (OFF): the profile's cancel_time_basis on the session runtime
+            for a in self.adapters.values():
+                a.cancel_time_basis = config.cancel_time_basis
+                a.market_first_ties = config.timing is None or config.timing.equal_time_policy == "market_first"
+            self.config_notes["session_cancel_time_basis"] = f"ON: cancel_time_basis {config.cancel_time_basis} on the session runtime (exchange: a cancel takes effect before the first venue event stamped at or after it)"
+        if self.recorded_truth:
+            self.config_notes["recorded_truth_books"] = "ON: the venue-truth books are built from the recorded events at their exchange times (taker arrivals and PostOnly checks read them)"
         self.own_take_refresh = getattr(config, "own_take_refresh", "on_read")
         if self.own_take_refresh not in ("on_read", "on_book_event"):
             raise ValueError(f"own_take_refresh must be 'on_read' (today) or 'on_book_event' (the A2 refresh gap fix), not {self.own_take_refresh!r}")
@@ -282,6 +400,8 @@ class SessionReplay:
             unsupported = [n for n in ("delay_prob", "partial_prob", "ack_unknown_prob", "fast_move_reject_prob", "restart_s") if getattr(hf_cfg, n)] + (["disconnects"] if hf_cfg.disconnects else []) + (["reject_prob_by_venue"] if any(p for _, p in hf_cfg.reject_prob_by_venue) else [])
             if unsupported:
                 raise ValueError(f"hedge_fault_injection does not simulate: {', '.join(unsupported)}")
+            if any(o.kind == "full" for o in hf_cfg.outages):              # W12 item 4 (owner 2 Dec): feed darkness is not simulated; until now a static 'full' outage ran as a gateway outage
+                raise ValueError("hedge_fault_injection does not simulate a static outage of kind 'full' (feed darkness): refused, not run as a gateway outage")
             hedge_names = {self.names[v] for v in venues if v not in config.arb.maker_venues}
             maker_outage = [o for o in hf_cfg.outages if o.venue.lower() in {n.lower() for n in self.adapters if n not in hedge_names}]
             if maker_outage and hf_cfg.outage_policy != "blackhole":
@@ -345,6 +465,13 @@ class SessionReplay:
         # outputs are unchanged), MARK_FROM_MID when asked, and the Level 3 shift hook (set below with the overlay; Level 3 runs only through an explicit --impact, labelled EXPLORATORY: Part D, 1 Dec).
         self.feeder = SimulatedVenueFeeder(self.session, self.names, self.views, self.states, self.adapters, ets_of=self._ets, delta_uses_book_size=config.delta_uses_book_size,
                                            seed_view_from_core=False, mark_from_mid=self.mark_from_mid, exchange_mark_venues=self._exchange_mark_venues, mark_ticks=self.mark_ticks)
+        if getattr(config, "rpi_flag_any_case", False):                  # W12 item 7 (OFF)
+            self.feeder.rpi_any_case = True
+            self.config_notes["rpi_flag_any_case"] = "ON: a print's native RPI (upper case, as recorded) marks it RPI as well as rpi"
+        if getattr(config, "session_equal_time_policy", False):          # W12 item 2c (OFF): the profile's timing.equal_time_policy on the session runtime
+            self.feeder.market_first_ties = config.timing is None or config.timing.equal_time_policy == "market_first"
+            self.config_notes["session_equal_time_policy"] = ("ON: " + ("market_first" if self.feeder.market_first_ties else "cancel_first") + " on the session runtime (market_first: an event at t reaches the "
+                                                              "venue before the timers due at t)")
         self.reject_trace: list | None = [] if getattr(config, "trace_rejects", False) else None
         if self.reject_trace is not None:
             self.strategy.rejects = TracedRejects(self.strategy.rejects, self.strategy, self.reject_trace)
@@ -472,6 +599,9 @@ class SessionReplay:
         """The same loop on a recorded LIVE session's core events (`iter_recorded_events`): nothing is converted, the receive time of each event is the clock."""
         if not self.recorded:
             raise ValueError("run_recorded needs SessionReplay(..., recorded=True)")
+        if self.truth is not None:                                                  # W12 item 2a (OFF): the truth books ride along with the recorded events
+            window = max(t.feed.max_ms for t in self.config.timing.venues.values()) / 1000.0
+            events = recorded_truth_stream(self.truth, events, lambda core: next((v for v, n in self.names.items() if n == core), None), window)
         return self._run_events(events)
 
     def _run_events(self, events: Iterable) -> dict[str, Any]:
@@ -496,8 +626,13 @@ class SessionReplay:
             self.last_ns = event.receive_ts_ns
             if self.first_ns is None:
                 self.first_ns = self.last_ns
+            self._markout_pre_event(event)
             if self.decomp is not None and self.decomp.due(self.last_ns / _NS):
-                self.decomp.resolve_asof(self.last_ns / _NS, self._mid_pre)        # the mids as they stood BEFORE this event: the mid at each target
+                self.decomp.resolve_asof(self.last_ns / _NS, self._mid_pre, **self._age_kw())        # the mids as they stood BEFORE this event: the mid at each target
+            if self.keepalive_notes is not None:
+                self._keepalive_until(event.receive_ts_ns)
+            if self.recording_quality is not None:
+                self.recording_quality.observe(event)
             if isinstance(event, TradeEvent):
                 self._trade(event)
             else:
@@ -511,8 +646,8 @@ class SessionReplay:
         if self.decomp is not None:
             self._decomp_after(None)
             end = self.last_ns / _NS + 1e-9
-            self.decomp.resolve_asof(end, self._mid_pre)
-            self.decomp.resolve_asof(end, self._mid_pre, finalize=True)
+            self.decomp.resolve_asof(end, self._mid_pre, **self._age_kw())
+            self.decomp.resolve_asof(end, self._mid_pre, finalize=True, **self._age_kw())
         return self.result()
 
     def _regime_tick(self) -> None:
@@ -596,6 +731,27 @@ class SessionReplay:
             self._exchange_mark_venues.add(ticker.venue)
             self.mark_ticks["exchange_mark"] += 1
 
+    def _keepalive_until(self, ts_ns: int) -> None:
+        """W12 item 7 (--keepalive-notes, OFF): every recorded control frame of a book connection up to this event proves that venue's feed alive, as the live service applies it."""
+        notes = self.keepalive_notes
+        if notes is None:
+            return
+        while self._keepalive_pos < len(notes) and notes[self._keepalive_pos][0] <= ts_ns:
+            ts, venue = notes[self._keepalive_pos]
+            self.session.note_venue_message(venue, ts)
+            self._keepalive_pos += 1
+
+    def _markout_pre_event(self, event) -> None:
+        """W12 item 5 (markout_resolve "exact", OFF): the plain tracker's horizons that have passed are resolved on the mids as they stand BEFORE this event (the mid as of each horizon)."""
+        if self.markout_exact:
+            self.session.resolve_markouts(event.receive_ts_ns)
+
+    def _age_kw(self) -> dict:
+        """W12 item 5: the age rule's inputs, only when markout_mid_max_age_s is set (off: the calls are exactly as before)."""
+        if self.decomp is None or self.decomp.mid_max_age_s is None:
+            return {}
+        return {"mid_ts": dict(self._mid_pre_ts), "mid_ts_basis": "last_book_message"}
+
     def _decomp_after(self, event) -> None:
         """Record the fills this event caused with the mid before it, then move that mid on to the state after it."""
         events = self.session.ledger.events
@@ -610,8 +766,10 @@ class SessionReplay:
                 self.decomp_skipped_no_mid += 1
                 continue
             role = "maker" if (e.get("order") or {}).get("post_only") else "taker"
-            self.decomp.record_fill(e["ts_ns"] / _NS, venue, str(e["side"]).lower(), float(e["fill_price"]), float(e["fill_quantity"]), role, mid_at_fill=m0, fee=float(e.get("fee_delta") or 0.0))
+            age = {} if self.decomp.mid_max_age_s is None else {"mid_at_fill_ts": self._mid_pre_ts.get(venue), "mid_ts_basis": "last_book_message"}
+            self.decomp.record_fill(e["ts_ns"] / _NS, venue, str(e["side"]).lower(), float(e["fill_price"]), float(e["fill_quantity"]), role, mid_at_fill=m0, fee=float(e.get("fee_delta") or 0.0), **age)
         if event is not None and not isinstance(event, TradeEvent):
+            self._mid_pre_ts[event.venue] = event.receive_ts_ns / _NS
             book = self.session.books[(event.venue, event.instrument_id)]
             if book.bids and book.asks:
                 self._mid_pre[event.venue] = float((book.best_bid + book.best_ask) / 2)
@@ -897,7 +1055,7 @@ class SessionReplay:
             **({} if self.decomp is None else {"markout_decomposed": {
                 "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
                 "by_venue_role": self.decomp.decomposed_summary(by=("venue", "role")), "excluded_counts": self.decomp.excluded_counts(), "fills_skipped_no_mid_before": self.decomp_skipped_no_mid,
-                "rows": len(self.decomp.rows), "age_rule": "off (no mid_max_age_s)"}, "_markout_rows": list(self.decomp.rows)}),
+                "rows": len(self.decomp.rows), "age_rule": "off (no mid_max_age_s)" if self.decomp.mid_max_age_s is None else f"on: mid_max_age_s {self.decomp.mid_max_age_s} (last book message of any kind; W12 item 5)"}, "_markout_rows": list(self.decomp.rows)}),
             "markout_summary": s.markouts.summary() if s.markouts is not None else None, "markout_by_venue_role": s.markouts.summary_by_venue_role() if s.markouts is not None else None,
             "gate_events": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items() if k in ("event_type", "ts_ns", "reason", "chain_id", "parent_id")}
                             for e in s.ledger.events if e["event_type"] in ("HEDGE_DISPATCH_HELD", "TIME_INTEGRITY_BLOCK", "ORDER_LIFETIME_EXPIRED", "ORDER_REJECT_CLASSIFIED", "HEDGE_TOUCH_PAST_PLANNED_LIMIT", "HEDGE_ALARM")][:500],
@@ -1577,6 +1735,11 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_decisions is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "own_take_refresh", "on_read") != "on_read":       # the A2 refresh gap (owner 2 Dec): set on the replay's adapters only in this build
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
+    if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
+        raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy"):   # W12 item 2 (owner 2 Dec): replay only in this build
+        if getattr(cfg, name, False):
+            raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
         raise ValueError("oms.book_gate_rule valid_pair is not wired for paper sessions in this build (replay only)")
     venues = tuple(cfg.venues)
