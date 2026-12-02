@@ -52,7 +52,7 @@ Checked against the code on 29 Nov 2026.
 | Maker fill simulation (replay and paper) | `simulation/queue_adapter.py` (`QueueAwareVenueAdapter`, `SimulatedVenueFeeder`), `simulation/fill_engine.py` (`MakerExecutor`), `simulation/queue_v2/` (including `cancel_models.py`), `simulation/postonly.py` | re-exports |
 | Older maker simulator (not on the arb path) | `maker_sim.py`, `maker_engine.py`, `sim_engine/` (C++). Used only by `cli.py simulate-maker`, `session_audit.py` and two scripts. To be retired in Phase F (D7e). | none |
 | Fill prediction | none | `fill_model.py` (`EmpiricalFillModel`, used by the replay), `fill_model_v1.py` (V1 and V2), `fill_model_queue.py`, `fill_model_deep.py`, `fill_label.py` |
-| Price impact, own consumed liquidity | `simulation/impact.py` (levels 1–3, `OwnTakeLedger`). Own takes are also tracked in `execution.py` (`consume_liquidity`) and in the view book's `own_overlay`: three mechanisms for one job (see `out/integration/impact_audit_29nov/IMPACT_AUDIT.md`). | The fit scripts are in `out/integration/cost/`: logic in `out/`, not yet moved. |
+| Price impact, own consumed liquidity | `simulation/impact.py` (levels 1–3, `OwnTakeLedger`). Own takes are also tracked in `execution.py` (`consume_liquidity`) and in the view book's `own_overlay`: three mechanisms for one job (see `out/integration/impact_audit_29nov/IMPACT_AUDIT.md`). | `impact_fit.py`, `impact_prep.py`: the impact fit (Part C, 1 Dec). The `out/integration/cost/` scripts are thin callers; the originals are in `discarded/v1.18/out_integration_cost/`. |
 | Strategy and edge | `strategies/arb_strategy.py`, `strategies/edge.py` (the one place an edge is computed) | re-exports |
 | Risk | `risk.py`, `rate_limits.py`, `circuit_breaker.py`, `ems/risk.py` | re-exports |
 | Ledger / economics | `ledger.py`, `economics.py`, `economics_gate.py`, `valuation.py` | `core_accounting.py` (the old engine's adapter onto the core ledger) |
@@ -67,8 +67,7 @@ Checked against the code on 29 Nov 2026.
 
 Backtester only:
 - **Run driver:** `session_replay.py`, the working path (`batch_backtest session`).
-  - Its `_book` re-implements `SimulatedVenueFeeder.on_book` inline instead of calling it. The differences: the level-3 shift, `mark_from_mid`, and view seeding.
-  - Merging the two needs the owner's yes.
+  - Its `_book` hands book events to the shared `SimulatedVenueFeeder.on_book` (A4, 30 Nov), the same path paper uses. `mark_from_mid` and the level-3 shift hook live in the feeder.
 - **`backtester.py` is the OLD replay engine,** kept for the reference profiles. Don't add features to it.
 - **Runner:** `batch_backtest.py`.
 - **Data:** `event_loader.py`, `canonical_feed.py`, `cross_venue_feed.py`.
