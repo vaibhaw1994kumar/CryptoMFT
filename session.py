@@ -169,6 +169,8 @@ def borrow_engine(cfg: AppConfig, ledger: Ledger, on_forced_close=None) -> Borro
 # and risk sections; the account check, fee check, tier read and clock probe at paper/testnet start (paper_live); the restart reconciliation; the breaker and flatten (two venues); the session's
 # private-stream router and the paper/testnet adapter factory; and owner decision 7, who closes the OKX position (split pieces build inventory there that no closing plan reduces).
 # K3B (owner 28 Nov): OKX becomes a full venue in `strategy.venues` and the strategy closes positions; this refusal stays until phase 2 makes every per-venue path cover N venues.
+PHASE2_NOT_COMPLETE = ("more than two strategy venues refused at start: K3B phase 2 not complete (owner 2 Dec, okx_phase2_plan/PHASE2_PLAN_CHECK.md step 0): the session's start checks, routing, "
+                       "breaker, residual unwind and strategy still assume two venues in places a third would be skipped silently; lifted in step 8 with the owner's yes")
 HEDGE_VENUES_NOT_WIRED = ("strategy.hedge_venues refused at start: a hedge-only third venue is not wired into the session yet (books and book gate, latency, margin and risk, the start-up account, fee, "
                           "tier and clock checks, restart reconciliation, breaker and flatten, private streams, the adapter factory) and owner decision 7 (who closes the OKX position) is open")
 
@@ -211,6 +213,8 @@ class TradingSession:
         execution_mode = ExecutionMode(execution_mode)
         if getattr(cfg, "hedge_venues", ()):
             raise ValueError(HEDGE_VENUES_NOT_WIRED + f" (strategy.hedge_venues: {list(cfg.hedge_venues)})")
+        if len(tuple(getattr(cfg, "venues", ()))) > 2:                         # K3B phase 2 step 0 (owner 2 Dec): never fires with two venues
+            raise ValueError(PHASE2_NOT_COMPLETE + f" (strategy.venues: {list(cfg.venues)})")
         assert_execution_mode(
             execution_mode, live_data=live_data, adapters=adapters, venues=cfg.venues
         )

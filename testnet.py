@@ -1707,6 +1707,9 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
     from pathlib import Path
     from .credentials import CredentialEnvironment, CredentialPermission
     venues = tuple(cfg.venues)
+    if len(venues) > 2:                                                        # K3B phase 2 step 0 (owner 2 Dec): the same refusal as the session's, before any request
+        from .session import PHASE2_NOT_COMPLETE
+        raise ValueError(PHASE2_NOT_COMPLETE + f" (venues: {list(venues)})")
     if "OKX" in venues:
         raise ValueError("OKX is not wired as a session venue yet (K3B phase 2: the start checks, books, breaker and flatten cover two venues): the testnet command refuses it")
     manager = EnvironmentTestnetSecretManager(environ=environ)
