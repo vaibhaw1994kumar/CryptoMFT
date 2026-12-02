@@ -20,6 +20,13 @@ FORMS = ("depth", "volume")
 OUT_OF_RANGE = ("warn", "refuse")
 CROSS_DIRECTIONS = ("bybit->binance", "binance->bybit")
 CROSS_LABEL = "OBSERVATIONAL"          # B5: a cross coefficient is co-movement of the other venue's mid, not our trade's causal effect
+CROSS_VENUE_NOTE = "cross-venue response OBSERVATIONAL (same-moment co-movement), not our causal effect"     # owner 2 Dec, step 1b: stated in every Level 3 output
+
+
+def cross_venue_values(cfg: "ImpactConfig") -> dict:
+    """Owner 2 Dec, step 1b: the cross-venue values a Level 3 run uses, per direction: the horizon row as given (B5) or the scalar coefficient."""
+    table = cfg.cross_by_horizon or {}
+    return {"bybit->binance": table.get("bybit->binance", cfg.cross_bybit_to_binance), "binance->bybit": table.get("binance->bybit", cfg.cross_binance_to_bybit)}
 
 
 def _finite(v) -> bool:
