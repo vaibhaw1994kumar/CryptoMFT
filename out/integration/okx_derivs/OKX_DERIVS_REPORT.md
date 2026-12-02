@@ -91,3 +91,49 @@ OKX's v5 docs could not be read from here: the fetch failed, and the in-app brow
 
 - Replaying a recording that carries OKX derivatives. The replay passes each ticker to `session.on_derivative`, which stores the mark per venue. Whether every strategy hook copes with an `OKX` ticker when OKX isn't a configured venue was not tested.
 - The VM recorder script `out/integration/okx_recording_2dec/run_three_venue_record.py` was not changed. To use the stream it would set `derivative_streams_enabled=True, okx_derivatives=True` with OKX listed. That is a VM action, which needs the owner's yes.
+
+
+## Live check, 3 Dec (owner's yes in the Part C chat: "yes, run the 5-minute live check")
+
+**How it was run.** From the owner's Mac, public data only, with no keys, no orders and no VM.
+- 5 minutes of the OKX public WebSocket (`ws.okx.com`, books plus the three derivatives channels).
+- Then one funding-history page and 3 mark-candle calls covering the last 24 h, plus the instruments call for the contract value (ctVal 1, tick 0.01).
+- Scripts: `live_check/run_live_check.py`, `live_check/run_history_check.py`, `live_check/analyse.py`.
+- Summaries: `live_check/live_check_summary.json`, `live_check/history_check_summary.json`.
+- The raw stream (20 MB) stays local in `live_check/stream/` and is not committed.
+
+**Two problems found and fixed:**
+1. **`www.okx.com` does not answer from this Mac.** It resolves to a Jio address (49.44.79.236) and times out, which looks like an ISP block. `ws.okx.com` works through Cloudflare, and so does `my.okx.com`, OKX's other public host, which is already allowed for the clock probe.
+   - Fix: `funding_history` now allows `my.okx.com` (`fetch_okx(api=...)`, `cli funding-history --okx-host my.okx.com`).
+   - The default stays `www.okx.com`, which is right for the Tokyo VM.
+2. **The REST call got HTTP 403, "error code: 1010".** OKX's Cloudflare front refuses Python's default User-Agent, which the 29 Nov demo drill also saw.
+   - Fix: `funding_history.urllib_get` now sends `crypto-stat-arb-platform/0.1`, as the live feed's REST calls already do.
+   - This also applies to the Binance and Bybit history calls, which is harmless.
+
+**Each unverified item, checked against what OKX actually sent:**
+
+| Item | Assumed (from ccxt) | Seen live | Verdict |
+|---|---|---|---|
+| Channel names and URL | `mark-price`, `funding-rate`, `index-tickers` on `/ws/v5/public` | all three accepted on `wss://ws.okx.com/ws/v5/public`: 4 acks (3 derivatives + books), **0 rejections, 0 errors** | **confirmed** |
+| Index instId | the index, `SOL-USDT` | the ack and data carry `instId: "SOL-USDT"` | **confirmed** |
+| Message shapes | `{"arg": {channel, instId}, "data": [ {...} ]}` | as assumed. mark: `instId, instType, markPx, ts`; index: `high24h, idxPx, instId, low24h, open24h, sodUtc0, sodUtc8, ts`; funding: the 17 fields in the row below | **confirmed**; the parser needed no change |
+| Cadence | unknown | mark-price every **0.20 s** (max gap 0.21 s, 1,489 rows in 5 min); index every **0.5 s** median (max 2.0 s, 508 rows); funding-rate about every **60 s** (median 58.9 s, max 70 s, 6 rows) | **measured** |
+| `fundingTime` / `nextFundingTime` | the upcoming settlement / the one after | `fundingTime` 1796256000000 lies after the row's `ts`, so it is the upcoming settlement. `nextFundingTime` is 8 h later. There is also `prevFundingTime`, the last settlement. | **confirmed**: `next_funding_ts_ns = fundingTime`, interval **8 h** |
+| `nextFundingRate` | maybe empty | empty string (`""`) | **confirmed**: not used |
+| Settled rate on the stream | not used | `settFundingRate` with `settState: "settled"` is the last settlement's rate. 0.0000974363151017 at 1796227200000 **equals** the REST `realizedRate` for that settlement. | consistent. Not used by the ticker: it is the PAST rate, and the ticker's `funding_rate` is the upcoming one, as on Binance and Bybit |
+| Sign and units of `funding_rate` | a decimal fraction per settlement, positive = longs pay | 0.0000806 (about 0.81 bps per 8 h), with `premium` −0.00035, `interestRate` 0.0001 and `min`/`maxFundingRate` ±0.0075 | **decimal fraction per settlement**, same units as Binance `r` and Bybit `fundingRate`. The sign convention (positive = longs pay shorts) is OKX's standard and not separately checked here. |
+| Mark vs index | `markPx` and `idxPx` separate | mark 71.99 against index 72.03 at the same moment: different values from different channels | **confirmed** |
+| REST funding-rate-history | `code` `"0"` as a string; `fundingRate`, `realizedRate`, `fundingTime`; newest first | as assumed. Two rows 8 h apart, newest first, with `formulaType`, `method: "current_period"` | **confirmed**. `realizedRate` equalled `fundingRate` on all 3 settlements seen. |
+| Paging (`after`), limit | rows earlier than the cursor; limit 100 | one page covered the 24 h window: 3 settlements, the pager stopped after 1 call | the `after` direction is consistent with the results; the limit maximum is still unknown (100 is used) |
+| Settlement mark | the 1m `history-mark-price-candles` open at the settlement, with `after = ts + 1` | found for all 3 settlements: 72.44, 72.76, 72.20 | **works**, for recent settlements. How far back it reaches is not checked. |
+| How far back the history goes; the rate limit | unknown | not checked: only the last 24 h was asked for | open, needs the bounded download (below) |
+| Liveness | pongs could hide a silent channel | mark rows arrive every 0.2 s, so a 30 s `derivative_stale_seconds` with no data would show quickly. The pongs (every 20 s) still count as frames, though. | unchanged: reported, not fixed |
+
+**Gates after the fixes** (frozen copy, outer HEAD + core HEAD + this batch's files; the build session's uncommitted files excluded):
+- targeted tests **117 passed** (`tests_after_live_fix.log`);
+- v1_18 3-hour identity **equal, 26/26**;
+- G0 **PASS 31/31**.
+
+The first gate run's records are in `gates/runs_3dec_first/`.
+
+**Not done.** The full funding-history download, whose window is bounded by what the endpoint serves. The coordinator relayed that the owner approved it in the coordinator chat; it waits for the owner's yes in the Part C chat.

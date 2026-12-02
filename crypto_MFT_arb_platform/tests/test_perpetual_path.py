@@ -632,6 +632,24 @@ class OkxFundingHistoryTests(unittest.TestCase):
         self.assertEqual(len(records), 2)
         self.assertLessEqual(len(calls), 2)
 
+    def test_the_eea_host_can_be_named_and_nothing_else(self):
+        """3 Dec live check: www.okx.com does not answer from the owner's Mac (the ISP); my.okx.com, OKX's other public host (already allowed for the clock probe), does."""
+        from crypto_stat_arb.funding_history import fetch_okx
+        stamps = [8 * HOUR_MS]
+        http, calls = self.fake({"/api/v5/public/funding-rate-history": self.history(stamps)})
+        fetch_okx(SWAP, PERP, 0, 10**13, http=http, with_marks=False, api="https://my.okx.com")
+        self.assertEqual({urlparse(u).hostname for u in calls}, {"my.okx.com"})
+        with self.assertRaisesRegex(ValueError, "non-public"):
+            fetch_okx(SWAP, PERP, 0, 10**13, http=http, with_marks=False, api="https://evil.example")
+
+    def test_the_real_get_sends_a_user_agent(self):
+        """3 Dec live check: without one, OKX answered HTTP 403 "error code: 1010" (Cloudflare refuses Python's default User-Agent)."""
+        from unittest import mock
+        from crypto_stat_arb import funding_history
+        with mock.patch("crypto_stat_arb.testnet.urllib_http", return_value=(200, "{}")) as http:
+            funding_history.urllib_get("https://my.okx.com/api/v5/public/funding-rate-history?instId=X")
+        self.assertEqual(http.call_args.args[2], {"User-Agent": funding_history.USER_AGENT})
+
     def test_an_error_code_is_not_an_empty_history(self):
         from crypto_stat_arb.funding_history import fetch_okx
         http, _ = self.fake({"/api/v5/public/funding-rate-history": lambda q: {"code": "51001", "msg": "Instrument ID does not exist", "data": []}})

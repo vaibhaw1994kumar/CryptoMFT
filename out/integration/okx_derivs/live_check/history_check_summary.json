@@ -1,0 +1,55 @@
+{
+ "window_ms": [
+  1796151224648,
+  1796237624648
+ ],
+ "calls": [
+  "https://my.okx.com/api/v5/public/funding-rate-history",
+  "https://my.okx.com/api/v5/market/history-mark-price-candles",
+  "https://my.okx.com/api/v5/market/history-mark-price-candles",
+  "https://my.okx.com/api/v5/market/history-mark-price-candles"
+ ],
+ "records": 3,
+ "skipped_no_realized_rate": 0,
+ "rows": [
+  {
+   "venue": "OKX",
+   "instrument_id": "SOL-USDT-PERP",
+   "funding_ts_ms": 1796169600000,
+   "rate": "0.0000450387923835",
+   "mark_price": "72.44",
+   "source": "OBSERVED",
+   "settlement_history": true,
+   "origin": "okx /api/v5/public/funding-rate-history",
+   "mark_source": "okx history-mark-price-candles open (1m) at settlement",
+   "requested_rate": "0.0000450387923835",
+   "method": "current_period"
+  },
+  {
+   "venue": "OKX",
+   "instrument_id": "SOL-USDT-PERP",
+   "funding_ts_ms": 1796198400000,
+   "rate": "0.0000452490379298",
+   "mark_price": "72.76",
+   "source": "OBSERVED",
+   "settlement_history": true,
+   "origin": "okx /api/v5/public/funding-rate-history",
+   "mark_source": "okx history-mark-price-candles open (1m) at settlement",
+   "requested_rate": "0.0000452490379298",
+   "method": "current_period"
+  },
+  {
+   "venue": "OKX",
+   "instrument_id": "SOL-USDT-PERP",
+   "funding_ts_ms": 1796227200000,
+   "rate": "0.0000974363151017",
+   "mark_price": "72.2",
+   "source": "OBSERVED",
+   "settlement_history": true,
+   "origin": "okx /api/v5/public/funding-rate-history",
+   "mark_source": "okx history-mark-price-candles open (1m) at settlement",
+   "requested_rate": "0.0000974363151017",
+   "method": "current_period"
+  }
+ ]
+}

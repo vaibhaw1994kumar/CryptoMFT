@@ -1,0 +1,23 @@
+{
+ "seconds": 300.0,
+ "okx_units": {
+  "tick_size": "0.01",
+  "quantity_step": "0.01",
+  "min_quantity": "0.01",
+  "contract_value": "1"
+ },
+ "stats": {
+  "derivative_connections": 1,
+  "derivative_ticks": 2003,
+  "derivative_errors": 0,
+  "subscription_acks": 4,
+  "subscription_rejections": 0,
+  "control_frames": 32,
+  "parse_errors": 0,
+  "last_error": ""
+ },
+ "derivatives_recorded": null,
+ "funding_history": {
+  "error": "ConnectionError: /api/v5/public/funding-rate-history HTTP 403: error code: 1010\n"
+ }
+}
