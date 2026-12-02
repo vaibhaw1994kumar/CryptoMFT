@@ -291,6 +291,7 @@ class ExecutionLayer:
         self.violations: list[dict] = []
         self.refusals: list[dict] = []
         self._routing: tuple[str, str] | None = None
+        self._routing_map: dict[str, str] = {}                 # K3B phase 2 step 5 (three or more venues, execution.routing.hedge_venue_of): maker venue -> its hedge venue
         self.reservations = ReservationBook()
         self._limits_fn: Callable[[], RiskLimits] | None = None
         self._base_fn: Callable[[], dict[str, float]] | None = None
@@ -337,6 +338,13 @@ class ExecutionLayer:
         decision = assign_rest_hedge([RestHedgeVenue(rest_venue, True, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), RestHedgeVenue(hedge_venue, True, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)], mode="fixed", fixed=(rest_venue, hedge_venue))
         self._routing = (decision.chosen.rest, decision.chosen.hedge)
 
+    def set_routing_map(self, mapping: dict[str, str]) -> None:
+        """K3B phase 2 step 5 (owner 2 Dec): with three or more venues, each maker venue rests its own passive leg and is hedged on its mapped venue. A hedge child on another venue is refused
+        (route_venue: REFUSED:ROUTE_HEDGE_MISMATCH, owner), never re-routed."""
+        if any(rest == hedge for rest, hedge in mapping.items()):
+            raise ValueError("the resting venue and the hedge venue must differ")
+        self._routing_map = dict(mapping)
+
     def set_route_inputs_provider(self, fn: Callable[..., dict] | None) -> None:
         """Phase 3 B4: `fn(role="rest"|"hedge", side, qty, now_ns) -> {"states": [VenueRoleState], "costs": [RouteCost], "not_evaluable_passes": (...), "context": {...}}`, read only when
         execution.routing.mode is shadow."""
@@ -376,7 +384,9 @@ class ExecutionLayer:
     def decide_route(self, *, role: str, passive: bool, order_venue: str) -> "RouteDecision":
         """The ONE place a child's venue is decided; the router (StrategyDirectedRouter) only executes it. Fixed mode: a passive primary leg goes to the resting venue, a hedge to the hedge venue; a taker primary leg
         and an unwind or flatten keep the venue they were built for (a reduce-only order belongs to the venue that holds the position). With no assignment configured the decision is the order's own venue."""
-        if self._routing is None:
+        if self._routing_map:                                               # step 5: the map (three or more venues); a mismatched hedge was already refused in route_venue
+            decision = RouteDecision(order_venue, "MAPPED_REST" if role == Role.PRIMARY and passive else "MAPPED_HEDGE" if role == Role.HEDGE else "OWN_VENUE")
+        elif self._routing is None:
             decision = RouteDecision(order_venue, "NO_ROUTING_RULE")
         elif self.cfg.routing_mode == "dynamic_role" and ((role == Role.PRIMARY and passive) or role == Role.HEDGE):
             # Phase 3 D3 (owner 25 Nov): the session chose the resting venue (TradingSession._dynamic_route) and the OMS built the hedge on the other venue of the package: each keeps its own venue
@@ -837,6 +847,14 @@ class IntentObserver:
         it = self._by_order.get(order.order_id)
         role = it.role if it is not None else (order.order_role or Role.PRIMARY)
         role = {"PRIMARY": Role.PRIMARY, "HEDGE": Role.HEDGE, "UNWIND": Role.UNWIND, "FLATTEN": Role.FLATTEN}.get(str(role).upper(), role)
+        if self.layer._routing_map and role == Role.HEDGE:                 # K3B phase 2 step 5 (owner 2 Dec): a hedge on another venue than its maker venue's mapped one is refused, with an alarm
+            rest = next((c for c in plan.children if c.order_role == "PRIMARY"), None)
+            want = self.layer._routing_map.get(rest.venue if rest is not None else "")
+            if order.venue != want:
+                self.layer.counts["route_hedge_mismatch"] += 1
+                if self.layer.journal.room():
+                    self.layer.journal.append({"seq": len(self.layer.journal), "event": "route_hedge_mismatch", "order_id": order.order_id, "order_venue": order.venue, "mapped": want, "ts": now})
+                return f"REFUSED:ROUTE_HEDGE_MISMATCH:{want or ''}"
         decision = self.layer.decide_route(role=role, passive=passive, order_venue=order.venue)
         if self.layer.cfg.routing_mode in ("dynamic_role", "split") and role == Role.HEDGE:      # Phase 3 D2 (and D4 split): the per-order checks of every hedge child; a failure is a refusal (enforce: the OMS rejects it)
             from .venue_selector import hedge_order_problems

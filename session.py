@@ -230,6 +230,8 @@ class TradingSession:
                 raise ValueError(f"{execution_mode.value} refused: {problem}")
         self.cfg = cfg
         self.execution_mode = execution_mode
+        self._route_map: dict[str, str] = {}          # K3B phase 2 step 5 (three or more venues, execution.routing.hedge_venue_of): maker venue -> hedge venue; empty = today
+        self.route_not_mapped = 0
         self.maker_venues = tuple(maker_venues)      # Phase D: under FILL_TRIGGERED the maker leg rests on the first of these venues that the opportunity trades on (the profile's arb.maker_venues)
         # Replay book policy (Phase D, owner 8 Nov): see `_schedule_resync`. None = off (live and every existing caller: the book stays invalid until the venue's own next snapshot).
         if (resync_delay_ns is None) != (resync_source is None):
@@ -382,6 +384,17 @@ class TradingSession:
                 **({"oms_runs_split": True} if self.oms.split_on else {})))                                                # D4: this OMS runs the split hedge
             self.oms.observer = self.intent_observer
             self.oms.route_mode = layer_route_mode
+            hv = (layer_cfg.routing or {}).get("hedge_venue_of")
+            if hv:                                                          # K3B phase 2 step 5 (owner 2 Dec, OFF when absent)
+                mapping = {str(k).upper(): str(v).upper() for k, v in hv.items()}
+                if not (set(mapping) | set(mapping.values())) <= set(cfg.venues) or not set(mapping) <= set(self.maker_venues):
+                    raise ValueError(f"execution.routing.hedge_venue_of must map maker venues {list(self.maker_venues)} to venues of the session {list(cfg.venues)}, got {mapping}")
+                if len(cfg.venues) == 2:
+                    if not self.maker_venues or mapping != {self.maker_venues[0]: next(v for v in cfg.venues if v != self.maker_venues[0])}:
+                        raise ValueError("execution.routing.hedge_venue_of must agree with the fixed pair with two venues (the first maker venue rests, the other venue hedges)")
+                else:
+                    self._route_map = mapping
+                    self.intent_observer.layer.set_routing_map(mapping)
             if len(self.maker_venues) >= 1 and len(cfg.venues) == 2 and self.maker_venues[0] in cfg.venues:          # E0 step (d): fixed assignment, the first maker venue rests and the other venue hedges
                 self.intent_observer.layer.set_routing(self.maker_venues[0], next(v for v in cfg.venues if v != self.maker_venues[0]))
                 if layer_cfg.routing_mode == "shadow":
@@ -807,6 +820,13 @@ class TradingSession:
             maker_venue = next((v for v in self.maker_venues if v in (opportunity.buy_venue, opportunity.sell_venue)), None)
             if maker_venue is None:
                 raise ValueError(f"FILL_TRIGGERED needs a maker venue: none of maker_venues {self.maker_venues} is a venue of the opportunity ({opportunity.buy_venue}, {opportunity.sell_venue})")
+            route_map = getattr(self, "_route_map", None)
+            if route_map:                                                   # K3B phase 2 step 5 (owner 2 Dec: refuse at dispatch): the opportunity's venues must be a mapped maker-to-hedge pair
+                hedge = opportunity.sell_venue if maker_venue == opportunity.buy_venue else opportunity.buy_venue
+                if route_map.get(maker_venue) != hedge:
+                    self.route_not_mapped += 1
+                    self.ledger.record("ROUTE_NOT_MAPPED", now, opportunity_id=opportunity.opportunity_id, maker_venue=maker_venue, hedge_venue=hedge, mapped_hedge_venue=route_map.get(maker_venue))
+                    return None
         if self.risk_gate_mode != "off" and not self._risk_gate_allows(opportunity, maker_venue, now):
             return None
         if maker_venue is not None and not self.oms.router.quote_has_room(maker_venue, opportunity.instrument_id, now):

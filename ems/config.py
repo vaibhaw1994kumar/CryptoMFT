@@ -131,9 +131,15 @@ class ExecutionConfig:
             raise ExecutionConfigError(f"execution.one_hedge_child must be one of {ONE_HEDGE_CHILD}")
         if self.risk_reservation not in RISK_RESERVATION:
             raise ExecutionConfigError(f"execution.risk_reservation must be one of {RISK_RESERVATION}")
-        if set(self.routing) - {"mode", "maker_model_label", "split"}:
-            raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label', 'split'})}")
+        if set(self.routing) - {"mode", "maker_model_label", "split", "hedge_venue_of"}:
+            raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label', 'split', 'hedge_venue_of'})}")
         mode = self.routing.get("mode", "fixed")
+        if "hedge_venue_of" in self.routing:      # K3B phase 2 step 5 (owner 2 Dec, OFF when absent): each maker venue's hedge venue, fixed mode only
+            hv = self.routing["hedge_venue_of"]
+            if mode != "fixed":
+                raise ExecutionConfigError("execution.routing.hedge_venue_of is read only with mode fixed")
+            if not isinstance(hv, dict) or not hv or any(not isinstance(k, str) or not isinstance(v, str) or k.upper() == v.upper() for k, v in hv.items()):
+                raise ExecutionConfigError("execution.routing.hedge_venue_of must map each maker venue to a different hedge venue (names, non-empty)")
         if "maker_model_label" in self.routing and mode != "dynamic_role":
             raise ExecutionConfigError("execution.routing.maker_model_label is read only with mode dynamic_role")
         if mode == "dynamic_role":
@@ -216,8 +222,8 @@ class ExecutionConfig:
             out["quote"] = dict(self.quote)                    # only when set, so every arb profile's identity is unchanged
         if self.tactic_choice != "off":
             out["tactic_choice"] = self.tactic_choice          # only when on, so every existing profile's identity is unchanged
-        if self.routing_mode != "fixed":
-            out["routing"] = dict(self.routing)                # only when not fixed, so every existing profile's identity is unchanged
+        if self.routing_mode != "fixed" or "hedge_venue_of" in self.routing:
+            out["routing"] = dict(self.routing)                # only when not fixed or the step 5 map is set, so every existing profile's identity is unchanged
         return out
 
     @property

@@ -3909,6 +3909,15 @@ class OMS:
         venue = order.venue
         if self.observer is not None:
             venue = self.observer.route_venue(plan, order, maker_leg, dispatch_started_ts / 1e9)        # E0 step (d): the layer decides the venue; the router below only executes it
+            if venue.startswith("REFUSED:ROUTE_HEDGE_MISMATCH"):           # K3B phase 2 step 5 (owner 2 Dec: refuse and alarm): whatever the route mode; never re-routed, never sent
+                mapped = venue.split(":", 2)[2] if venue.count(":") >= 2 else ""
+                self.ledger.record("ROUTE_HEDGE_MISMATCH", dispatch_started_ts, parent_id=parent_id, order_id=order.order_id, order_venue=order.venue, mapped_hedge_venue=mapped,
+                                   **self.alert_context(dispatch_started_ts))
+                self.ingest_order_update(CanonicalOrderUpdate(
+                    update_id=stable_id("route-hedge-mismatch", order.order_id), source=OrderUpdateSource.INTERNAL, parent_order_id=parent_id, order_id=order.order_id,
+                    venue=order.venue, instrument_id=order.instrument_id, state=ExecutionEventType.REJECTED, event_ts_ns=dispatch_started_ts,
+                    observed_ts_ns=dispatch_started_ts, reason=f"route_hedge_mismatch:{mapped}"))
+                return False
             if venue != order.venue and self.route_mode == "enforce":
                 self.ledger.record("ROUTE_DECISION_MISMATCH", dispatch_started_ts, parent_id=parent_id, order_id=order.order_id, order_venue=order.venue, decided_venue=venue)
                 self.ingest_order_update(CanonicalOrderUpdate(
