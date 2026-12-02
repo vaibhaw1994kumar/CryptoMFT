@@ -43,7 +43,8 @@ HttpGet = Callable[[str], tuple[int, str]]
 BINANCE_FAPI = "https://fapi.binance.com"
 BYBIT_API = "https://api.bybit.com"
 OKX_API = "https://www.okx.com"
-PUBLIC_HOSTS = frozenset({"fapi.binance.com", "api.bybit.com", "www.okx.com"})
+OKX_HOSTS = ("https://www.okx.com", "https://my.okx.com")     # my.okx.com: OKX's other public host (3 Dec: www.okx.com does not answer from the owner's Mac; the clock probe allows both)
+PUBLIC_HOSTS = frozenset({"fapi.binance.com", "api.bybit.com", "www.okx.com", "my.okx.com"})
 
 
 def _get_json(http: HttpGet, base: str, path: str, params: dict[str, Any]) -> Any:
@@ -137,22 +138,22 @@ def _bybit_mark_at(symbol: str, ts_ms: int, http: HttpGet) -> str | None:
     return None
 
 
-def _okx_data(http: HttpGet, path: str, params: dict[str, Any]) -> list[Any]:
-    payload = _get_json(http, OKX_API, path, params)
+def _okx_data(http: HttpGet, path: str, params: dict[str, Any], api: str = OKX_API) -> list[Any]:
+    payload = _get_json(http, api, path, params)
     if str(payload.get("code")) != "0":
         raise ConnectionError(f"okx {path}: code {payload.get('code')} {payload.get('msg', '')}")
     return list(payload.get("data") or [])
 
 
 def fetch_okx(inst_id: str, instrument_id: str, start_ms: int, end_ms: int, *, http: HttpGet, limit: int = 100,
-              with_marks: bool = True, max_pages: int = 10_000, stats: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-    """OKX settled funding of one SWAP (e.g. SOL-USDT-SWAP) in [start_ms, end_ms], oldest first. The booked rate is realizedRate."""
+              with_marks: bool = True, max_pages: int = 10_000, stats: dict[str, Any] | None = None, api: str = OKX_API) -> list[dict[str, Any]]:
+    """OKX settled funding of one SWAP (e.g. SOL-USDT-SWAP) in [start_ms, end_ms], oldest first. The booked rate is realizedRate. `api`: one of OKX_HOSTS."""
     stats = stats if stats is not None else {}
     stats.setdefault("skipped_no_realized_rate", 0)
     rows_at: dict[int, dict[str, Any]] = {}
     cursor = end_ms + 1                                          # after = rows earlier than this fundingTime
     for _ in range(max_pages):
-        rows = _okx_data(http, "/api/v5/public/funding-rate-history", {"instId": inst_id, "after": cursor, "limit": limit})
+        rows = _okx_data(http, "/api/v5/public/funding-rate-history", {"instId": inst_id, "after": cursor, "limit": limit}, api)
         if not rows:
             break
         stamps = sorted(int(row["fundingTime"]) for row in rows)
@@ -171,7 +172,7 @@ def fetch_okx(inst_id: str, instrument_id: str, start_ms: int, end_ms: int, *, h
         if realized in (None, ""):
             stats["skipped_no_realized_rate"] += 1
             continue
-        mark = _okx_mark_at(inst_id, ts, http) if with_marks else None
+        mark = _okx_mark_at(inst_id, ts, http, api) if with_marks else None
         record = _record("OKX", instrument_id, ts, realized, mark, "okx /api/v5/public/funding-rate-history",
                          "okx history-mark-price-candles open (1m) at settlement")
         record["requested_rate"] = None if row.get("fundingRate") in (None, "") else str(Decimal(str(row["fundingRate"])))
@@ -180,9 +181,9 @@ def fetch_okx(inst_id: str, instrument_id: str, start_ms: int, end_ms: int, *, h
     return records
 
 
-def _okx_mark_at(inst_id: str, ts_ms: int, http: HttpGet) -> str | None:
+def _okx_mark_at(inst_id: str, ts_ms: int, http: HttpGet, api: str = OKX_API) -> str | None:
     try:
-        rows = _okx_data(http, "/api/v5/market/history-mark-price-candles", {"instId": inst_id, "bar": "1m", "after": ts_ms + 1, "limit": 1})
+        rows = _okx_data(http, "/api/v5/market/history-mark-price-candles", {"instId": inst_id, "bar": "1m", "after": ts_ms + 1, "limit": 1}, api)
     except ConnectionError:
         return None
     for candle in rows:
@@ -199,8 +200,11 @@ def write_jsonl(records: list[dict[str, Any]], path: Path) -> Path:
     return path
 
 
+USER_AGENT = "crypto-stat-arb-platform/0.1"     # 3 Dec live check: OKX's Cloudflare front refuses Python's default User-Agent (HTTP 403, "error code: 1010"), as the 29 Nov demo drill found
+
+
 def urllib_get(url: str, timeout: float = 15.0) -> tuple[int, str]:
-    """Plain public HTTPS GET (default trust store)."""
+    """Plain public HTTPS GET (default trust store), with the platform's User-Agent (the live feed's REST calls send the same)."""
     from .testnet import urllib_http
 
-    return urllib_http("GET", url, {}, None, timeout)
+    return urllib_http("GET", url, {"User-Agent": USER_AGENT}, None, timeout)

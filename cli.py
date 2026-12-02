@@ -526,6 +526,7 @@ def main() -> None:
     history.add_argument("--end", required=True, help="ISO time or epoch ms")
     history.add_argument("--output", type=Path, required=True)
     history.add_argument("--no-marks", action="store_true", help="Bybit / OKX: skip the mark-price candle lookups")
+    history.add_argument("--okx-host", choices=("www.okx.com", "my.okx.com"), default="www.okx.com", help="OKX: the public REST host")
     gate = sub.add_parser(
         "economics-gate",
         help="fail unless a run's economics reconcile (exit 1 on FAIL)",
@@ -758,7 +759,7 @@ def main() -> None:
         if args.venue == "BINANCE":
             records = fetch_binance(args.symbol, args.instrument_id, start, end, http=urllib_get)
         elif args.venue == "OKX":
-            records = fetch_okx(args.symbol, args.instrument_id, start, end, http=urllib_get, with_marks=not args.no_marks, stats=okx_stats)
+            records = fetch_okx(args.symbol, args.instrument_id, start, end, http=urllib_get, with_marks=not args.no_marks, stats=okx_stats, api=f"https://{args.okx_host}")
         else:
             records = fetch_bybit(args.symbol, args.instrument_id, start, end, http=urllib_get,
                                   with_marks=not args.no_marks)
