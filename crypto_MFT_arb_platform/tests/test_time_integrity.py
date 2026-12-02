@@ -247,5 +247,76 @@ class OkxServerTimeProbeTests(unittest.TestCase):
         self.assertEqual(block["venues"]["OKX"]["last"]["offset_ns_local_minus_server"], -2_500_000)
 
 
+
+class CrossVenueExchangeTimeTests(unittest.TestCase):
+    """15 Oct gap order B7 (DAT07, 3 Dec): cross-venue eligibility on CORRECTED EXCHANGE time behind a switch, OFF (receive time, as before)."""
+
+    def strategy(self, clock="receive"):
+        from crypto_stat_arb.strategies.arb_strategy import MAKER_TAKER, ArbConfig, CrossVenueArbStrategy
+        from new_backtest.config import BINANCE, BYBIT, make_venues
+        specs = make_venues("neutral")
+        cfg = ArbConfig(mode=MAKER_TAKER, max_spread_bps=1000.0, max_cross_venue_skew_s=0.2, cross_venue_skew_clock=clock)
+        return CrossVenueArbStrategy("SOLUSDT", {BYBIT: specs[BYBIT], BINANCE: specs[BINANCE]}, cfg), BYBIT, BINANCE
+
+    def books(self, a, b, recv_a, recv_b):
+        from crypto_stat_arb.simulation.order_book import OrderBook
+        out = []
+        for venue, ts in ((a, recv_a), (b, recv_b)):
+            book = OrderBook(venue, "SOLUSDT")
+            book.apply_snapshot([[100.0, 1.0]], [[100.1, 1.0]], ts)
+            out.append(book)
+        return out
+
+    def test_off_receive_time_decides_as_before(self):
+        st, a, b = self.strategy()
+        ba, bb = self.books(a, b, 10.0, 10.5)                    # received 0.5 s apart: over the 0.2 s limit
+        st.note_exchange_time(a, 10.40); st.note_exchange_time(b, 10.45)
+        self.assertTrue(st._cross_venue_skew_exceeded(ba, bb))
+
+    def test_on_the_corrected_exchange_times_decide(self):
+        st, a, b = self.strategy("exchange_corrected")
+        ba, bb = self.books(a, b, 10.0, 10.5)
+        st.note_exchange_time(a, 10.40); st.note_exchange_time(b, 10.45)            # the venues stamped them 50 ms apart
+        self.assertFalse(st._cross_venue_skew_exceeded(ba, bb))
+        st.set_venue_clock_offset(b, 0.30)                                           # local minus venue-b clock = +0.30 s: b's stamp on the host clock is 10.75
+        self.assertTrue(st._cross_venue_skew_exceeded(ba, bb))
+        self.assertEqual(st.skew_clock_counts["exchange_corrected"], 2)
+
+    def test_on_without_exchange_time_it_falls_back_to_receive_and_counts(self):
+        st, a, b = self.strategy("exchange_corrected")
+        ba, bb = self.books(a, b, 10.0, 10.5)
+        st.note_exchange_time(a, 10.40)                                              # b has none
+        self.assertTrue(st._cross_venue_skew_exceeded(ba, bb))
+        self.assertEqual(st.skew_clock_counts["fallback_receive"], 1)
+
+    def test_an_unknown_clock_is_refused(self):
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig
+        with self.assertRaises(ValueError):
+            ArbConfig(cross_venue_skew_clock="local")                                # refused in __post_init__
+
+    def test_the_decision_path_feeds_the_stamps_even_with_persistent_view_books(self):
+        """The review's case: a runtime that passes view_books (the replay's feeder views) never builds the per-decision mirror, so the stamps must come from the core books."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        st, a, b = self.strategy("exchange_corrected")
+        ba, bb = self.books(a, b, 10.0, 10.5)
+        views = {a: ba, b: bb}
+        core = {(a.upper(), "SOL-PERP"): SimpleNamespace(last_exchange_ts_ns=10_400_000_000), (b.upper(), "SOL-PERP"): SimpleNamespace(last_exchange_ts_ns=10_450_000_000)}
+        session = ArbSessionStrategy(st, ledger=None, oms=None, states={}, instruments=SimpleNamespace(get=lambda *a, **k: (_ for _ in ()).throw(ValueError())),
+                                     instrument_id="SOL-PERP", view_books=lambda: views)
+        floats = session._floats(core, 10.6)
+        self.assertIs(floats, views)                                                   # the view books are what the decision reads
+        self.assertFalse(st._cross_venue_skew_exceeded(floats[a], floats[b]))          # stamps 50 ms apart: not a skew, though received 0.5 s apart
+        self.assertEqual(st.skew_clock_counts["exchange_corrected"], 1)
+        core[(b.upper(), "SOL-PERP")].last_exchange_ts_ns = None                      # b's current book has no stamp: the older one is not reused
+        session._floats(core, 10.7)
+        self.assertTrue(st._cross_venue_skew_exceeded(floats[a], floats[b]))
+        self.assertEqual(st.skew_clock_counts["fallback_receive"], 1)
+
+    def test_the_core_book_keeps_the_exchange_time(self):
+        from crypto_stat_arb.orderbook import OrderBook as CoreBook
+        self.assertIn("last_exchange_ts_ns", CoreBook.__dataclass_fields__)
+
+
 if __name__ == "__main__":
     unittest.main()
