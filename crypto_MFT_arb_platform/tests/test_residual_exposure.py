@@ -193,5 +193,49 @@ class Phase2Step2UnwindOnThePlansOwnVenues(unittest.TestCase):
         self.assertEqual(dict(policy.max_residual_base_by_venue), {"BYBIT": Decimal("0.1"), "BINANCE": Decimal("0.01"), "OKX": Decimal("0.1")})
 
 
+class W12Item3UnwindFindingsCharacterisation(unittest.TestCase):
+    """W12 item 3 (owner 2 Dec, "Yes, send them"; tests only, any change is an OWNER DECISION). Characterisation of TODAY's shared-OMS behaviour (live too), measured on fakes:
+    (a) after the residual clock (max_residual_age) a plan-level unwind is sent as an UNBANDED MARKET IOC (urgency AGGRESSIVE), while v1_18's text says MARKET_BANDED at unwind_band_bps. On the
+        FILL_TRIGGERED hedge-chain path (v1_18's arb) the plan's residual clock is not set, so its unwinds stay banded LIMIT IOC (see test_core_hedge_scenarios W12 test);
+    (b) an unwind-exhausted plan stays OPEN (HEDGE_UNWIND) and is still counted in open_plan_position_by_venue, which the breaker's net flatten subtracts, so that flatten leaves it to the plan;
+        the plan sends nothing more, and the kill switch at kill_after sends nothing either: the exposure stays open."""
+    S = 10 ** 9
+
+    def oms(self, attempts=5, kill=None):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_fill_triggered import Venue
+        self.bn = Venue("BINANCE", [("fill", None)] + ["ioc_nofill"] * 20, price="60000.00")
+        return OMS(instrument_master(), RiskEngine(limits(max_residual_base=Decimal("0.002"))), Ledger(),
+                   router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": RejectingAdapter(), "BINANCE": self.bn}),
+                   residual_policy=ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * self.S, hedge_venue_priority=("BINANCE",), max_unwind_attempts=attempts,
+                                                  kill_after_ns=kill))
+
+    def test_a_after_the_residual_clock_the_unwind_is_an_unbanded_market_ioc(self):
+        oms = self.oms()
+        plan = oms.execute(nth(1), books())                                             # BINANCE buys, BYBIT rejects: a 0.01 residual, unwound on BINANCE; every unwind misses (IOC, no fill)
+        for t in (1, 3, 6, 8):
+            oms.advance_time(t * self.S)
+        intents = [(e["ts_ns"] // self.S, e["urgency"], e["order_type"]) for e in oms.ledger.events if e["event_type"] == "UNWIND_INTENT"]
+        self.assertEqual(intents, [(0, "NORMAL", "LIMIT"), (1, "NORMAL", "LIMIT"), (3, "NORMAL", "LIMIT"), (6, "AGGRESSIVE", "MARKET"), (8, "AGGRESSIVE", "MARKET")])
+        unwinds = [o for o in plan.children if o.order_role == "UNWIND"]
+        self.assertEqual([(o.order_type, o.time_in_force) for o in unwinds][-2:], [("MARKET", "IOC"), ("MARKET", "IOC")])     # no band: a MARKET order takes any price
+        self.assertTrue(all(o.order_type == "LIMIT" for o in unwinds[:3]))                # inside the clock: a LIMIT IOC at the touch minus the band (59900.10)
+
+    def test_b_an_unwind_exhausted_plan_stays_open_outside_the_breaker_flatten_and_the_kill_sends_nothing(self):
+        oms = self.oms(attempts=3, kill=30 * self.S)
+        plan = oms.execute(nth(1), books())
+        for t in (1, 2, 3, 6, 10, 20, 34, 36, 60, 120):
+            oms.advance_time(t * self.S)
+        self.assertEqual((plan.state, plan.residual_base, plan.unwind_attempts), (PlanState.HEDGE_UNWIND, Decimal("0.01"), 3))
+        self.assertIn(plan.parent_id, oms.unwind_exhausted_alarms)                       # the persistent alarm is raised
+        self.assertEqual(oms.open_plan_position_by_venue(), {"BINANCE": Decimal("0.01")})  # counted as plan-managed: the breaker's net flatten subtracts it and leaves it to the plan
+        self.assertTrue(oms.risk.kill_switch)                                            # the kill at kill_after
+        sent = len(plan.children)
+        oms.advance_time(400 * self.S)
+        self.assertEqual(len(plan.children), sent)                                       # nothing more is sent: the 0.01 stays open
+
+
 if __name__ == "__main__":
     unittest.main()

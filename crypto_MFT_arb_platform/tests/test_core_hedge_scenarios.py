@@ -1647,3 +1647,20 @@ class UnwindNoVenueAlarmConfig(unittest.TestCase):
         raw, _ = raw_config_from_profile(on, **kw)
         self.assertIs(raw["oms"]["residual"]["unwind_no_venue_alarm"], True)
         self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_no_venue_alarm)
+
+class W12Item3ChainPathUnwindStaysBanded(Scenario):
+    """W12 item 3a, the other half (characterisation, no change): on the FILL_TRIGGERED hedge-chain path (v1_18's arb) the plan's residual clock (residual_since_ts_ns) is not set, so the
+    AGGRESSIVE (unbanded MARKET) branch is not reached: every unwind is a banded LIMIT IOC, even when it starts after the 5 s age and retries."""
+
+    def test_the_chain_unwind_is_a_banded_limit_ioc_after_the_clock(self):
+        self.build(hedge=[("fill", None)], residual=_v118_residual())
+        self.bybit.script = ["ioc_nofill", "ioc_nofill", ("fill", None)]
+        self.books[("BINANCE", INSTR)].start_resync("stale")                   # the hedge is held; the chain escalates on its age; BINANCE (stale) is skipped, BYBIT unwinds
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        for t in [6, 8, 9.9, 10.1] + list(range(11, 30)):
+            self.oms.advance_time(int(t * S))
+        self.assertIsNone(self.plan.residual_since_ts_ns)
+        intents = [(e["urgency"], e["order_type"]) for e in self.ledger.events if e["event_type"] == "UNWIND_INTENT"]
+        self.assertEqual(intents, [("NORMAL", "LIMIT")] * 3)
+        self.assertEqual({(o.order_type, o.time_in_force, str(o.limit_price)) for o in self.unwinds()}, {("LIMIT", "IOC", "98.90")})
+
