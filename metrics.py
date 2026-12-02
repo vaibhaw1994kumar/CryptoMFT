@@ -131,6 +131,10 @@ DICTIONARY: dict[str, Metric] = {m.name: m for m in (
            "pair_gross_bps plus the fees of both legs (a rebate is positive); only for a fully hedged maker fill",
            "pair_gross_bps - 1e4 * (maker_fee + hedge_fee) / (maker_price * qty)", "maker fill price", "positive = gain",
            ("session_pair_economics.json",), "no funding, no unwind cost: a maker fill whose hedge did not complete is counted apart"),
+    Metric("pair_usdt", "USDT (quote currency)",
+           "the totals of the linked pairs, each beside its notional (owner 2 Dec): gross over the hedged quantity of every hedged maker fill, net over fully hedged fills after both legs' fees",
+           "gross: sum(pair_gross_bps * hedged_qty * maker_price) / 1e4; net: sum(pair_net_bps * qty * maker_price) / 1e4 over fully hedged rows", "the row's own notional", "positive = gain",
+           ("session_pair_economics.json",), "no funding, no unwind cost; a total, not a per-unit figure: read it with gross_notional_usdt / net_notional_usdt"),
     Metric("unhedged_interval_s", "seconds",
            "from the maker fill to the last fill of its hedge", "t(last hedge fill) - t(maker fill)", "none", "seconds of open exposure for that fill",
            ("session_pair_economics.json",), "only fully hedged maker fills; the rest are counted as unhedged or partly hedged"),
@@ -533,6 +537,14 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
     for name, full in (("pair_gross_bps", False), ("pair_net_bps", True), ("unhedged_interval_s", True), ("hedge_send_delay_s", False), ("first_hedge_fill_delay_s", False)):
         v, b = col(name, full)
         stats[name] = distribution_stats(v, b, reps=reps, seed=seed)
+    # Owner 2 Dec ("add the USDT total to the pair economics summary"): a bps figure never stands without its notional. gross: each row's gross bps x its HEDGED notional (hedged qty x maker price);
+    # net: fully hedged rows only (qty x maker price), gross minus both legs' fees. Totals over the rows; funding and unwinds are not in the pair.
+    g = [(r["pair_gross_bps"], r["hedged_qty"] * r["maker_price"]) for r in rows if r["pair_gross_bps"] is not None]
+    n = [(r["pair_net_bps"], r["qty"] * r["maker_price"]) for r in rows if r["pair_net_bps"] is not None and r["fully_hedged"]]
+    stats["pair_usdt"] = {"gross_usdt_total": sum(b * x / BPS_F for b, x in g), "gross_notional_usdt": sum(x for _, x in g), "rows_gross": len(g),
+                          "net_usdt_total": sum(b * x / BPS_F for b, x in n), "net_notional_usdt": sum(x for _, x in n), "rows_net": len(n),
+                          "label": "USDT = each row's bps x its notional / 10,000 (gross: hedged qty x maker price; net: fully hedged rows, qty x maker price, after both legs' fees); "
+                                   "the bps statistics above are per unit, these are totals; funding and unwinds are not in the pair"}
     n_hedge_intent = sum(1 for r in rows if r["hedge_intent_id"] is not None)
     excluded = {"no_hedge_intent": len(rows) - n_hedge_intent, "hedge_intent_but_no_fill": sum(1 for r in rows if r["hedge_intent_id"] and not r["hedged_qty"]),
                 "partly_hedged": sum(1 for r in rows if r["hedged_qty"] and not r["fully_hedged"])}
