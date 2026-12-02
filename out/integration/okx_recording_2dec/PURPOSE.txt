@@ -1,0 +1,6 @@
+2 Dec 2026 (owner: "start it on the VM", after "wait for the recording first"): Phase 3 recording. One mainnet PUBLIC market-data session, SOL perps on BINANCE (USD-M linear), BYBIT (linear) and OKX (SOL-USDT-SWAP),
+books + trades only (the feed refuses derivative streams with OKX in the venue list: no OKX mark/funding stream exists yet), on the Tokyo VM, written by the core LiveOrderBookService in the same format as the Oct recordings. No keys, no orders, no account endpoints.
+Run wrapper only (no logic): the CLI's --venue choices exclude OKX, so settings are built here. ctVal comes from OKX's public instruments endpoint, never typed in.
+Output on the VM (own folder, nothing under ~/data): ~/cmft_okx_rec_<stamp>/. Not synced to the Mac; aggregates only come back.
+3 Dec (owner: "enable OKX derivatives on the VM recorder"): mode "three" now also records mark/index/funding on all three venues (derivatives.jsonl), OKX through core f8ae54d's
+okx_derivatives switch (mark-price, funding-rate, index-tickers; live-checked 3 Dec). Takes effect at the NEXT start on the VM; the 2 Dec 24 h recording is not touched.
