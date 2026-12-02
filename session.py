@@ -319,8 +319,6 @@ class TradingSession:
                 {venue: cfg.instruments.get(venue, cfg.instrument_id).product_type for venue in cfg.venues},
                 quote_share=float(rate_settings.get("quote_share", 0.8)),
                 quote_min_free=int(rate_settings.get("quote_min_free", 2)),
-                poll_share=float(rate_settings.get("poll_share", min(0.5, float(rate_settings.get("quote_share", 0.8))))),
-                poll_min_free=int(rate_settings.get("poll_min_free", max(4, int(rate_settings.get("quote_min_free", 2))))),
             )
         # Financing engines and their journal come before the OMS: on a restart
         # the OMS re-reserves risk for open plans, and a sell leg financed by a
