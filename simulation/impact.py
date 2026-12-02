@@ -583,5 +583,8 @@ class ImpactOverlay:
         return total
 
     def shift_ticks(self, venue: str, t: float, ref_price: float) -> int:
-        """The shift as a whole number of the venue's OWN ticks at `ref_price` (nearest; half a tick or less rounds to zero)."""
-        return int(round(self.shift_bps(venue, t) * ref_price / 1e4 / self.ticks[venue]))
+        """The shift as a whole number of the venue's OWN ticks at `ref_price`: the nearest tick, an exact half rounds TOWARD ZERO (owner 2 Dec), the same for buys and sells: 0.5, 1.5, 2.5 ticks
+        -> 0, 1, 2 (Python's round() sent a tie to the even tick: 1.5 -> 2). A 1e-9 tick tolerance keeps a float-exact half a half."""
+        x = self.shift_bps(venue, t) * ref_price / 1e4 / self.ticks[venue]
+        n = math.ceil(abs(x) - 0.5 - 1e-9)
+        return int(n if x >= 0 else -n)
