@@ -97,8 +97,16 @@ class TimingConfig:
     # Owner 12 Nov (EMS note section 6): the decision and risk processing time of the router's two stages "strategy" and "risk", in ms. Empty (default) = both zero, ASSUMED_ZERO as before, nothing changes. A
     # constant per stage (a sensitivity setting, not a distribution); it applies to every order the router sends, the quote decision path and the hedge path (fill notification -> hedge request) alike.
     processing_ms: dict = field(default_factory=dict)
+    # W12 batch 2 item B (owner 2 Dec): the report delay of an ACCEPTED order's ack and of an IOC filled at arrival. "zero" (default, today: ASSUMED_ZERO, owner question Q-T1) or the venue timeline
+    # to draw it from ("ack_report", "fill_report"). Session runtime only (the old engine has no such delay and refuses a non-zero setting). Reported only when set.
+    accepted_ack_delay: str = "zero"
+    ioc_fill_report_delay: str = "zero"
 
     def __post_init__(self) -> None:
+        if self.accepted_ack_delay not in ("zero", "ack_report"):
+            raise ValueError(f"accepted_ack_delay must be zero or ack_report, got {self.accepted_ack_delay!r}")
+        if self.ioc_fill_report_delay not in ("zero", "fill_report"):
+            raise ValueError(f"ioc_fill_report_delay must be zero or fill_report, got {self.ioc_fill_report_delay!r}")
         bad = sorted(set(self.processing_ms) - {"strategy", "risk"})
         if bad or any(isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 for v in self.processing_ms.values()):
             raise ValueError(f"processing_ms takes strategy and/or risk, each a number of ms >= 0 (got {self.processing_ms!r})")
@@ -110,16 +118,17 @@ class TimingConfig:
             raise ValueError("TimingConfig needs at least one venue")
 
     @classmethod
-    def from_latency_preset(cls, specs: dict[str, Any], floors_ms: dict[str, dict[str, float]] | None = None, **kw) -> "TimingConfig":
+    def from_latency_preset(cls, specs: dict[str, Any], floors_ms: dict[str, dict[str, float]] | None = None, sources: dict[str, str] | None = None, **kw) -> "TimingConfig":
         """Start from the legacy per-venue preset (feed_ms / entry_ms / cancel_ms / jitter_ms): entry and cancel keep their
         numbers, feed keeps its number, and the three report timelines start at the feed delay (the legacy engine used the feed
         delay as the report delay). Every timeline is its own stream from here on; the numbers are ASSUMED until calibrated.
         floors_ms {venue: {timeline: ms}}: a floor (min_ms) on that timeline, labelled ASSUMED; draws below it are raised to it."""
         venues = {}
+        src = {"feed": "ASSUMED:latency_preset", "entry": "ASSUMED:latency_preset", "cancel": "ASSUMED:latency_preset", **(sources or {})}     # W12 item A: a preset may label its timelines
         for v, s in specs.items():
-            feed = TimelineSpec(s.feed_ms, s.jitter_ms, source="ASSUMED:latency_preset")
-            venues[v] = VenueTimelines(entry=TimelineSpec(s.entry_ms, s.jitter_ms, source="ASSUMED:latency_preset"), ack_report=feed,
-                                       fill_report=feed, cancel=TimelineSpec(s.cancel_ms, s.jitter_ms, source="ASSUMED:latency_preset"),
+            feed = TimelineSpec(s.feed_ms, s.jitter_ms, source=src["feed"])
+            venues[v] = VenueTimelines(entry=TimelineSpec(s.entry_ms, s.jitter_ms, source=src["entry"]), ack_report=feed,
+                                       fill_report=feed, cancel=TimelineSpec(s.cancel_ms, s.jitter_ms, source=src["cancel"]),
                                        cancel_report=feed, feed=feed)
         for v, tl in (floors_ms or {}).items():
             vt = venues[v]
@@ -132,6 +141,8 @@ class TimingConfig:
                 "equal_time_policy": self.equal_time_policy, "dead_feed_s": self.dead_feed_s, "timer_wheel": self.timer_wheel,
                 "truth_books": self.truth_books, "seed": self.seed,
                 **({"processing_ms": dict(self.processing_ms)} if self.processing_ms else {}),
+                **({"accepted_ack_delay": self.accepted_ack_delay} if self.accepted_ack_delay != "zero" else {}),
+                **({"ioc_fill_report_delay": self.ioc_fill_report_delay} if self.ioc_fill_report_delay != "zero" else {}),
                 "venues": {v: {n: {"mean_ms": t.get(n).mean_ms, "jitter_ms": t.get(n).jitter_ms, "source": t.get(n).source,
                                    **({"min_ms": t.get(n).min_ms} if t.get(n).min_ms else {})} for n in TIMELINES}
                            for v, t in self.venues.items()}}
@@ -205,6 +216,9 @@ class TimelinesLatencyModel:
         self.timelines = timelines
         self.zero_stages: dict[str, int] = {}
         self.processing_stages: dict[str, int] = {}     # stages that carried the configured processing time (processing_ms), counted per draw
+        cfg = timelines.cfg
+        self._report_delay = {k: v for k, v in (("submit_ack", getattr(cfg, "accepted_ack_delay", "zero")), ("fill", getattr(cfg, "ioc_fill_report_delay", "zero"))) if v != "zero"}   # W12 item B
+        self.report_delay_draws: dict[str, int] = {}
 
     @property
     def seed(self) -> int:
@@ -212,10 +226,12 @@ class TimelinesLatencyModel:
         return self.timelines.cfg.seed
 
     def draw(self, venue: str, stage: str) -> int:
-        name = self._MAP.get(stage)
+        name = self._MAP.get(stage) or self._report_delay.get(stage)
         if name is None:
             self.zero_stages[stage] = self.zero_stages.get(stage, 0) + 1
             return 0
+        if stage in self._report_delay:
+            self.report_delay_draws[stage] = self.report_delay_draws.get(stage, 0) + 1
         return self.timelines.sample_ns(venue.lower(), name)         # timelines are keyed by the feed's lower-case venue name
 
     def processing_ns(self) -> int:
@@ -237,7 +253,9 @@ class TimelinesLatencyModel:
 
     def to_dict(self) -> dict:
         return {"source": self.source, "stage_map": dict(self._MAP), "zero_stages": dict(self.zero_stages), "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)",
-                **({"processing_ms": dict(self.timelines.cfg.processing_ms), "processing_draws": dict(self.processing_stages), "processing_label": "ASSUMED sensitivity value (owner 12 Nov), a constant per stage"} if self.timelines.cfg.processing_ms else {})}
+                **({"processing_ms": dict(self.timelines.cfg.processing_ms), "processing_draws": dict(self.processing_stages), "processing_label": "ASSUMED sensitivity value (owner 12 Nov), a constant per stage"} if self.timelines.cfg.processing_ms else {}),
+                **({"report_delays": {"accepted_ack_delay": self.timelines.cfg.accepted_ack_delay, "ioc_fill_report_delay": self.timelines.cfg.ioc_fill_report_delay, "draws": dict(self.report_delay_draws),
+                                      "label": "W12 item B: drawn from the venue's timeline (no longer ASSUMED_ZERO)"}} if self._report_delay else {})}
 
     def report(self) -> dict:
         return {**self.to_dict(), "timelines": self.timelines.report()}

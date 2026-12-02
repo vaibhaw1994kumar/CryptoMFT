@@ -75,6 +75,19 @@ LATENCY_PRESETS: dict[str, dict[str, VenueLatencySpec]] = {
         BYBIT:   VenueLatencySpec(feed_ms=1.0, entry_ms=3.0, cancel_ms=3.0, jitter_ms=1.0),
         BINANCE: VenueLatencySpec(feed_ms=1.0, entry_ms=3.0, cancel_ms=3.0, jitter_ms=1.0),
     },
+    # W12 batch 2 item A (owner 2 Dec): the Tokyo host as MEASURED (A1, 22 Nov: 1 h of live feed after Bybit's matching engine moved to Tokyo on 12 Nov; out/integration/tokyo_vm/VM_RESULTS_22NOV.md).
+    # Feed = exchange time to our receive, a lognormal fitted to p50 and p99 (Binance 2.2 / 18.0 ms -> mean 3.31, std 3.72; Bybit 4.2 / 16.6 ms -> mean 5.00, std 3.23; the figures include each
+    # venue's clock offset, about 1-3 ms by A5). Entry and cancel are ASSUMED (5 ms one way, both engines in Tokyo; not measured on mainnet; the testnet REST round trips of 80-280 ms open a new
+    # TLS connection per request and are not used). The jitter is the feed's, applied to every timeline (the preset has one jitter per venue). No profile uses this preset.
+    "tokyo_host_measured": {
+        BYBIT:   VenueLatencySpec(feed_ms=5.00, entry_ms=5.0, cancel_ms=5.0, jitter_ms=3.23),
+        BINANCE: VenueLatencySpec(feed_ms=3.31, entry_ms=5.0, cancel_ms=5.0, jitter_ms=3.72),
+    },
+}
+
+# W12 item A: the source label of each timeline, for the presets that are not ASSUMED throughout (every other preset keeps "ASSUMED:latency_preset").
+PRESET_SOURCES: dict[str, dict[str, str]] = {
+    "tokyo_host_measured": {"feed": "MEASURED_TOKYO_HOST_22NOV", "entry": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet", "cancel": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"},
 }
 
 DEFAULT_LATENCY_PRESET = "singapore"
