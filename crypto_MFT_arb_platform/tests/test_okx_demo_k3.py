@@ -874,5 +874,49 @@ class OkxDrillLeverageAndLatency(unittest.TestCase):
         self.assertEqual(sink.first_seen_ns, {OID: 5_000_000})                                             # the first message only
 
 
+class Phase2Step6OkxStartUpWiring(unittest.TestCase):
+    """K3B phase 2 step 6 (owner 2 Dec; PHASE2_PLAN_CHECK.md C13, C16, C10): the private-stream router gets OKX's contract values from the OKX adapter's own instrument rules (never guessed; an OKX
+    stream without them is refused at start), and the testnet factory's options name OKX's margin mode and its instrument rules (read from the demo public instruments). Two venues without OKX:
+    unchanged. OKX is still refused by the testnet factory and at session start (steps 0 and 8)."""
+
+    def okx_adapter(self):
+        from types import SimpleNamespace
+        t = OkxV5SwapDemoTransport(symbols={INSTR: SYMBOL}, instruments=RULES, http=FakeOkx({}), clock_ms=lambda: NOW_MS, sleep=lambda s: None)
+        return SimpleNamespace(venue="OKX", transport=SimpleNamespace(transport=t))
+
+    def test_the_router_reads_okx_contract_values_from_the_adapter(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.testnet import okx_contract_values_of, private_stream_router_options
+        self.assertEqual(okx_contract_values_of({"OKX": self.okx_adapter()}), {SYMBOL: Decimal("0.01")})
+        bybit = SimpleNamespace(venue="BYBIT", transport=SimpleNamespace(transport=object()))
+        self.assertEqual(okx_contract_values_of({"BYBIT": bybit}), {})
+        self.assertEqual(private_stream_router_options({"BYBIT": bybit}, ("BYBIT",)), {})                      # no OKX stream: the router is built as today
+        self.assertEqual(private_stream_router_options({"OKX": self.okx_adapter()}, ("OKX",)), {"okx_contract_values": {SYMBOL: Decimal("0.01")}})
+        with self.assertRaisesRegex(ValueError, "contract value"):
+            private_stream_router_options({"BYBIT": bybit}, ("BYBIT", "OKX"))                                  # an OKX stream with no OKX adapter rules: refused at start
+
+    def test_the_factory_options_name_okx_margin_mode_and_rules_and_leave_two_venues_unchanged(self):
+        from crypto_stat_arb.testnet import testnet_adapter_options
+        fake = FakeOkx({("GET", "/api/v5/public/instruments"): [ok({"instId": SYMBOL, "ctVal": "0.01", "lotSz": "1", "minSz": "1", "tickSz": "0.01", "state": "live"})]})
+        two = testnet_adapter_options(("BYBIT", "BINANCE"), {"BYBIT": {INSTR: "SOLUSDT"}, "BINANCE": {INSTR: "SOLUSDT"}}, "cross", http=fake)
+        self.assertEqual(two, {"margin_modes": {"BYBIT": "CROSS"}})                                           # today's call, byte for byte
+        self.assertEqual(fake.calls, [])                                                                       # nothing read without OKX
+        self.assertEqual(testnet_adapter_options(("BYBIT", "BINANCE"), {}, None, http=fake), {"margin_modes": None})
+        three = testnet_adapter_options(("BYBIT", "BINANCE", "OKX"), {"OKX": {INSTR: SYMBOL}}, "cross", http=fake)
+        self.assertEqual(three["margin_modes"], {"BYBIT": "CROSS", "OKX": "CROSS"})
+        self.assertEqual(three["instrument_rules"], {"OKX": {INSTR: {"ct_val": "0.01", "lot_size": "1", "min_size": "1", "tick_size": "0.01"}}})
+        (call,) = fake.calls
+        self.assertEqual((call["host"], call["headers"].get(OKX_DEMO_HEADER[0]), call["query"]), ("www.okx.com", "1", {"instType": "SWAP", "instId": SYMBOL}))
+        empty = FakeOkx({("GET", "/api/v5/public/instruments"): [ok()]})
+        with self.assertRaisesRegex(ValueError, "instrument rules"):
+            testnet_adapter_options(("BYBIT", "OKX"), {"OKX": {INSTR: SYMBOL}}, "cross", http=empty)            # not listed: refused, never guessed
+
+    def test_okx_has_a_fee_reader_and_no_account_tier_reader_yet(self):
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport, VenueTestnetTransport
+        self.assertIsNot(OkxV5SwapDemoTransport.account_fee_rate, VenueTestnetTransport.account_fee_rate)       # C10: the fee reader exists
+        self.assertIs(OkxV5SwapDemoTransport.account_risk_tiers, VenueTestnetTransport.account_risk_tiers)     # C10: no tier reader: the start-up tier check fails closed with OKX (reported, not built)
+        self.assertIsNot(BybitV5LinearTestnetTransport.account_risk_tiers, VenueTestnetTransport.account_risk_tiers)
+
+
 if __name__ == "__main__":
     unittest.main()

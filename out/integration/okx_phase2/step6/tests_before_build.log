@@ -1,0 +1,25 @@
+.FF                                                                      [100%]
+=================================== FAILURES ===================================
+_ Phase2Step6OkxStartUpWiring.test_the_factory_options_name_okx_margin_mode_and_rules_and_leave_two_venues_unchanged _
+
+self = <test_okx_demo_k3.Phase2Step6OkxStartUpWiring testMethod=test_the_factory_options_name_okx_margin_mode_and_rules_and_leave_two_venues_unchanged>
+
+    def test_the_factory_options_name_okx_margin_mode_and_rules_and_leave_two_venues_unchanged(self):
+>       from crypto_stat_arb.testnet import testnet_adapter_options
+E       ImportError: cannot import name 'testnet_adapter_options' from 'crypto_stat_arb.testnet' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/testnet.py)
+
+tests/test_okx_demo_k3.py:899: ImportError
+_ Phase2Step6OkxStartUpWiring.test_the_router_reads_okx_contract_values_from_the_adapter _
+
+self = <test_okx_demo_k3.Phase2Step6OkxStartUpWiring testMethod=test_the_router_reads_okx_contract_values_from_the_adapter>
+
+    def test_the_router_reads_okx_contract_values_from_the_adapter(self):
+        from types import SimpleNamespace
+>       from crypto_stat_arb.testnet import okx_contract_values_of, private_stream_router_options
+E       ImportError: cannot import name 'okx_contract_values_of' from 'crypto_stat_arb.testnet' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/testnet.py)
+
+tests/test_okx_demo_k3.py:889: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_okx_demo_k3.py::Phase2Step6OkxStartUpWiring::test_the_factory_options_name_okx_margin_mode_and_rules_and_leave_two_venues_unchanged
+FAILED tests/test_okx_demo_k3.py::Phase2Step6OkxStartUpWiring::test_the_router_reads_okx_contract_values_from_the_adapter
+2 failed, 1 passed, 39 deselected in 0.67s
