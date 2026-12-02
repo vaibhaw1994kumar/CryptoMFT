@@ -52,6 +52,44 @@ class AdapterPipelineTests(unittest.TestCase):
             self.assertTrue(output.with_suffix(".jsonl.manifest.json").exists())
 
 
+class OkxMaintenanceResetOnFakes(unittest.TestCase):
+    """BOOK SANITY item 3 (owner 3 Dec), on fakes: OKX frames through the real adapter (normalize_okx_books) into the core order book. A frame whose seqId is BELOW its prevSeqId (OKX's
+    documented reset after maintenance) and a frame whose prevSeqId is not the last seqId (a gap) both invalidate the book (GAP_DETECTED, reason named), later updates are ignored while it waits,
+    and the next snapshot (prevSeqId -1) makes it VALID again. A no-change keepalive (prevSeqId == seqId, no levels) changes nothing."""
+
+    def resolve(self, venue, symbol):
+        return "SOL-USDT-PERP"
+
+    def frame(self, action, prev, seq, bids=(("8476.97", "1"),), asks=(("8476.98", "1"),)):
+        import copy
+        f = copy.deepcopy(OKX_SNAPSHOT)
+        f["action"] = action
+        f["data"][0].update({"prevSeqId": prev, "seqId": seq, "bids": [[p, q, "0", "1"] for p, q in bids], "asks": [[p, q, "0", "1"] for p, q in asks]})
+        return f
+
+    def book_after(self, frames):
+        from decimal import Decimal
+        from crypto_stat_arb.adapters import normalize_okx_books
+        from crypto_stat_arb.orderbook import OrderBook
+        book = OrderBook("OKX", "SOL-USDT-PERP")
+        states = []
+        for i, f in enumerate(frames):
+            ev = normalize_okx_books(f, 1_800_000_000_000_000_000 + i * 1_000_000, self.resolve, contract_value=Decimal("1"), raw_ref=f"r{i}")
+            states.append(book.apply(ev).value)
+        return book, states
+
+    def test_a_maintenance_reset_forces_a_resync_and_the_next_snapshot_restores_the_book(self):
+        book, states = self.book_after([self.frame("snapshot", -1, 100), self.frame("update", 100, 105), self.frame("update", 105, 3),      # seqId 3 < prevSeqId 105: the reset
+                                        self.frame("update", 3, 7), self.frame("snapshot", -1, 8)])
+        self.assertEqual(states, ["VALID", "VALID", "GAP_DETECTED", "GAP_DETECTED", "VALID"])
+        self.assertEqual(book.stats.gaps, 1)
+
+    def test_a_gap_and_a_keepalive(self):
+        book, states = self.book_after([self.frame("snapshot", -1, 100), self.frame("update", 100, 100, bids=(), asks=()), self.frame("update", 999, 1005)])
+        self.assertEqual(states, ["VALID", "VALID", "GAP_DETECTED"])                                   # the keepalive changes nothing; prevSeqId 999 != 100 is a gap
+        self.assertIn("sequence_gap", book.invalid_reason)
+
+
 if __name__ == "__main__":
     unittest.main()
 
