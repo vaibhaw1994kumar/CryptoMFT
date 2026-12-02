@@ -66,6 +66,9 @@ class VenueCapabilities:
     # disconnect or restart (open orders, one order by client id, fills, position). "DOCUMENTED" / "ASSUMED" status is in the text; see `assumed` too.
     authentication: str = ""
     recovery_api: tuple[str, ...] = ()
+    # B2 (15 Oct gap order, REF02, 3 Dec): how the venue defines its mark and index prices (perpetuals; "" for spot), with the source read. Reference data only: nothing computes from it.
+    mark_price_definition: str = ""
+    index_price_definition: str = ""
 
 
 @dataclass(frozen=True)
@@ -125,6 +128,11 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
                        "the maximum is not stated there). The transport signs HMAC SHA256 with recvWindow 5000",
         recovery_api=("GET /fapi/v1/openOrders", "GET /fapi/v1/order (by origClientOrderId)", "GET /fapi/v1/allOrders", "GET /fapi/v1/userTrades",
                       "GET /fapi/v2/positionRisk"),
+        mark_price_definition="Mark Price = Median(Price 1, Price 2, Contract Price); Price 1 = the Price Index adjusted by the last funding rate and the time to the next funding; "
+                              "Price 2 = Price Index + Moving Average (30 seconds basis), the basis sampled every second as the bid/ask average minus the Price Index. Source: "
+                              "https://www.binance.com/en/support/faq/how-to-calculate-mark-price-in-binance-futures-360033525071 (read 3 Dec 2026)",
+        index_price_definition="Weighted average spot price across several exchanges (e.g. Binance, KuCoin, OKX, Bybit, Coinbase, Kraken): sum of weight x the symbol's spot price "
+                               "on each; an exchange with no data for 5 minutes gets weight zero. Source: the same FAQ, Price Index section (read 3 Dec 2026)",
         notes="amend = PUT /fapi/v1/order (price/quantity), keeps selfTradePreventionMode; "
               "STP only applies with IOC, GTC or GTD",
     ),
@@ -166,6 +174,11 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         authentication="ASSUMED (from the transport, not re-read 3 Dec): HMAC SHA256 of timestamp + key + recv_window + payload; headers X-BAPI-API-KEY, X-BAPI-TIMESTAMP, "
                        "X-BAPI-RECV-WINDOW (5000), X-BAPI-SIGN, X-BAPI-SIGN-TYPE 2",
         recovery_api=("GET /v5/order/realtime (open orders; one order by orderLinkId)", "GET /v5/order/history", "GET /v5/execution/list", "GET /v5/position/list"),
+        mark_price_definition="Mark Price = Median(Price 1, Price 2, Last Traded Price); Price 1 = Index Price x [1 + Last Funding Rate x (Time Until Funding / 8)]; "
+                              "Price 2 = Index Price + Moving Average (2.5-minute Basis). Source: https://www.bybit.com/en/help-center/article/Mark-Price-Calculation-Perpetual-Contracts "
+                              "(read 3 Dec 2026)",
+        index_price_definition="The top six spot pairs on major spot exchanges by trading volume, weighted by 24-hour volume (weights updated hourly); a component more than 5% "
+                               "from the median is excluded. Source: https://www.bybit.com/en/help-center/article/Index-Price-Calculation (read 3 Dec 2026)",
     ),
     # K3 (owner 27 Nov) / K3B phase 1 (owner 28 Nov): OKX v5 SWAP, demo trading (OKX's testnet), a full venue: post-only maker, amend, IOC hedge. Limits from OKX's v5 docs (EEA copy, read
     # 27 Nov): place, amend, cancel and order details each 60 per 2 s per (user, instrument), shared by REST and websocket. Present only for a session that lists OKX as a trading venue (scoped_rate_limiter builds buckets for the session's venues only).
@@ -188,6 +201,8 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
                        "headers OK-ACCESS-KEY, OK-ACCESS-SIGN, OK-ACCESS-TIMESTAMP (ISO), OK-ACCESS-PASSPHRASE; demo adds x-simulated-trading: 1",
         recovery_api=("GET /api/v5/trade/orders-pending", "GET /api/v5/trade/order (by clOrdId)", "GET /api/v5/trade/orders-history", "GET /api/v5/trade/fills (3 days)",
                       "GET /api/v5/account/positions"),
+        mark_price_definition="NOT RECORDED: OKX's mark-price article could not be read from this host (3 Dec); the v5 API docs only name the field (markPx). Owner: read it on the VM",
+        index_price_definition="NOT RECORDED: the v5 API docs name idxPx (index-tickers) but not its composition; the help article could not be read (3 Dec)",
     ),
 }
 
