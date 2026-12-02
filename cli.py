@@ -537,6 +537,9 @@ def main() -> None:
         help="accept an INCOMPLETE reason (MISSING_PRICE, FEE_ASSET_UNPRICED, FEE_RULE_FALLBACK, FUNDING_DATA, "
              "BORROW_DATA, TRANSFER_DATA, DATA_QUALITY) with a written justification; listed in the result",
     )
+    version_cmd = sub.add_parser("version", help="what is running: code and profile hashes, package version, Python ABI, OS and architecture, dependency versions (SDK03)")
+    version_cmd.add_argument("--profile", help="also hash this profile (name or file name under profiles/)")
+    sub.add_parser("health", help="local self-checks, no network: Python target, imports, dependencies, config, writable directory (SDK03); exit 1 on FAIL")
     caps = sub.add_parser("capabilities", help="venue/product/adapter capability matrix (REF05)")
     caps.add_argument("--venue", action="append", choices=("BINANCE", "BYBIT"))
     tardis = sub.add_parser(
@@ -773,6 +776,17 @@ def main() -> None:
         print(json.dumps({"venue": args.venue, "records": len(records),
                           "without_mark": sum(1 for r in records if not r["mark_price"]),
                           **okx_stats, "output": str(args.output)}, indent=2))
+    elif args.command == "version":
+        from .release import version_info
+
+        print(json.dumps(version_info(args.profile), indent=2))
+    elif args.command == "health":
+        from .release import health_check
+
+        result = health_check()
+        print(json.dumps(result, indent=2))
+        if result["status"] != "PASS":
+            raise SystemExit(1)
     elif args.command == "capabilities":
         from .capabilities import report as capability_report
 

@@ -393,3 +393,141 @@ class PaperReleaseRegistry:
         }
         _atomic_json(output_dir / "reproduction_manifest.json", report)
         return report
+
+
+
+# -- 15 Oct gap order C1 (SDK03, 3 Dec): `version` and `health` --------------------------------------------------------------------------------------
+_CORE_DIR = Path(__file__).resolve().parent
+_PLATFORM_DIR = _CORE_DIR.parents[1]          # crypto_MFT_arb_platform/ (profiles/, config/)
+
+
+def _git(path: Path, *args: str) -> str | None:
+    import subprocess
+
+    try:
+        out = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def _tree_sha256(root: Path, suffixes: tuple[str, ...] = (".py",)) -> tuple[str, int]:
+    """One sha256 over every source file under `root` (sorted relative paths and their bytes): the code identity even without git."""
+    digest, n = sha256(), 0
+    for path in sorted(p for p in root.rglob("*") if p.is_file() and p.suffix in suffixes and "__pycache__" not in p.parts
+                       and "crypto_MFT_arb_platform" not in p.relative_to(root).parts and "advanced_backtest" not in p.relative_to(root).parts):
+        digest.update(str(path.relative_to(root)).encode() + b"\0" + path.read_bytes() + b"\0")
+        n += 1
+    return digest.hexdigest(), n
+
+
+def package_version() -> dict[str, str]:
+    """The version from the BUILD: the installed distribution's metadata when installed, else the source tree's pyproject.toml (said so)."""
+    import importlib.metadata
+    import tomllib
+
+    pyproject = tomllib.loads((_CORE_DIR / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    try:
+        return {"name": pyproject["name"], "version": importlib.metadata.version(pyproject["name"]), "source": "installed distribution"}
+    except importlib.metadata.PackageNotFoundError:
+        return {"name": pyproject["name"], "version": pyproject["version"], "source": "source tree pyproject.toml (not installed)"}
+
+
+def _dependencies() -> dict[str, str]:
+    import importlib.metadata
+    import re
+    import tomllib
+
+    out = {}
+    for req in tomllib.loads((_CORE_DIR / "pyproject.toml").read_text(encoding="utf-8"))["project"].get("dependencies", []):
+        name = re.split(r"[\[<>=!~; ]", req, maxsplit=1)[0]
+        try:
+            out[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            out[name] = "not installed"
+    return dict(sorted(out.items()))
+
+
+def version_info(profile: str | None = None) -> dict[str, Any]:
+    """C1 (SDK03): what is running. Code: both repos' commits and dirty-file counts, and a sha256 over the core's source tree; profiles: each file's sha256
+    (the named one, and a digest of the whole folder); package: name and version from the build; Python: version, implementation and ABI; OS and architecture;
+    the declared runtime dependencies' installed versions. Read-only, no network."""
+    import platform
+    import sys
+    import sysconfig
+    from . import __version__ as module_version
+
+    core_sha, core_files = _tree_sha256(_CORE_DIR)
+    profiles_dir = _PLATFORM_DIR / "profiles"
+    prof_files = sorted(profiles_dir.glob("*.yaml")) if profiles_dir.is_dir() else []
+    folder = sha256()
+    for path in prof_files:
+        folder.update(path.name.encode() + b"\0" + _file_sha256(path).encode() + b"\0")
+    selected = None
+    if profile:
+        path = profiles_dir / (profile if profile.endswith(".yaml") else f"{profile}.yaml")
+        selected = {"name": path.stem, "sha256": _file_sha256(path) if path.exists() else None, "exists": path.exists()}
+
+    def repo(path: Path) -> dict[str, Any]:
+        status = _git(path, "status", "--porcelain")
+        return {"commit": _git(path, "rev-parse", "HEAD"), "dirty_files": None if status is None else len([l for l in status.splitlines() if l.strip()])}
+
+    return {
+        "package": {**package_version(), "module_version": module_version},
+        "code": {"core": repo(_CORE_DIR), "outer": repo(_PLATFORM_DIR), "core_tree_sha256": core_sha, "core_tree_files": core_files},
+        "profiles": {"folder_sha256": folder.hexdigest(), "files": len(prof_files), "selected": selected},
+        "python": {"version": platform.python_version(), "implementation": sys.implementation.name, "abi": sysconfig.get_config_var("SOABI") or sys.implementation.cache_tag,
+                   "cache_tag": sys.implementation.cache_tag, "executable": sys.executable},
+        "os": {"system": platform.system(), "release": platform.release(), "machine": platform.machine(), "platform": platform.platform()},
+        "dependencies": _dependencies(),
+    }
+
+
+def health_check() -> dict[str, Any]:
+    """C1 (SDK03): local self-checks only (no network, no keys): the Python target, the core modules import, the declared dependencies import, the research
+    config loads, the working directory is writable. status PASS only when every check passes."""
+    import importlib
+    import sys
+    import tempfile
+
+    checks: list[dict[str, Any]] = []
+
+    def check(name: str, fn) -> None:
+        try:
+            detail = fn()
+            checks.append({"name": name, "ok": True, "detail": detail})
+        except Exception as exc:                                      # a failed check is reported, never raised
+            checks.append({"name": name, "ok": False, "detail": f"{type(exc).__name__}: {exc}"[:300]})
+
+    def python_target():
+        if sys.version_info[:2] != (3, 12):
+            raise RuntimeError(f"Python {sys.version_info.major}.{sys.version_info.minor}; the target is CPython 3.12 (GAP03)")
+        return sys.version.split()[0]
+
+    def core_imports():
+        for module in ("session", "oms", "live_feed", "ledger", "funding", "risk", "capabilities"):
+            importlib.import_module(f"{__package__}.{module}")
+        return "session, oms, live_feed, ledger, funding, risk, capabilities"
+
+    def dependencies_importable():
+        missing = [name for name, version in _dependencies().items() if version == "not installed" and name not in ("winloop",)]
+        if missing:
+            raise RuntimeError(f"not installed: {', '.join(missing)}")
+        return "all declared runtime dependencies installed"
+
+    def config_loads():
+        from .config import load_config
+
+        path = _PLATFORM_DIR / "config" / "research.json"
+        load_config(path)
+        return str(path.name)
+
+    def output_writable():
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as d:
+            (Path(d) / "probe").write_text("ok")
+        return str(Path.cwd())
+
+    for name, fn in (("python_target", python_target), ("core_imports", core_imports), ("dependencies_importable", dependencies_importable),
+                     ("config_loads", config_loads), ("output_writable", output_writable)):
+        check(name, fn)
+    return {"status": "PASS" if all(c["ok"] for c in checks) else "FAIL", "checks": checks}
