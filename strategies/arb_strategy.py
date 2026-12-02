@@ -535,12 +535,18 @@ class CrossVenueArbStrategy:
                 if v in self.config.maker_venues or not self.config.maker_venues:
                     self._quote_features.on_touch(now, b.best_bid, b.best_ask)
 
-    def _dnq_skip(self, side: str, quote_px: float, maker_venue: str, books: dict, states: dict, maker_bps: float, taker_bps: float, now: float) -> bool:
+    @staticmethod
+    def _hedge_of(maker_venue: str, books: dict, hedge_venue: str | None) -> str:
+        """K3B phase 2 step 1 (owner 2 Dec): the hedge venue of a maker quote: the one given (the plan's other leg), else the other venue of a two-venue book set (today's rule; with a third venue it
+        would be whichever comes first, so every N-venue caller passes it)."""
+        return hedge_venue if hedge_venue is not None else next(v for v in books if v != maker_venue)
+
+    def _dnq_skip(self, side: str, quote_px: float, maker_venue: str, books: dict, states: dict, maker_bps: float, taker_bps: float, now: float, hedge_venue: str | None = None) -> bool:
         """S3: True when the do-not-quote filter says to skip this quote: naive edge after fees + the model's predicted hedge move < the filter's threshold. Counts a `dnq` reject (the key exists only once used)."""
         flt = self.config.do_not_quote
         if flt is None:
             return False
-        taker_venue = next(v for v in books if v != maker_venue)
+        taker_venue = self._hedge_of(maker_venue, books, hedge_venue)
         st = self._quote_features.observe(now, books[maker_venue], books[taker_venue], states[maker_venue])
         if flt.skip(side, edge_mod.QuoteFeatures.vector(side, st, quote_px, maker_bps, taker_bps)):
             self.rejects["dnq"] = self.rejects.get("dnq", 0) + 1
@@ -590,14 +596,14 @@ class CrossVenueArbStrategy:
             px = expected_hedge / (1.0 - (required_bps + extra_bps) / 10_000.0)
         return px
 
-    def requote_target(self, maker_venue: str, side: str, qty: float, books: dict, now: float) -> tuple[float | None, str]:
+    def requote_target(self, maker_venue: str, side: str, qty: float, books: dict, now: float, hedge_venue: str | None = None) -> tuple[float | None, str]:
         """S0: where a RESTING passive quote should sit now, by the same edge rule as its first placement, evaluated at the CURRENT hedge-venue price (not the
         maker venue's mid). Returns (price, "ok"), or (None, why): "stale_hedge_touch" (do not act on an old touch), "no_hedge_price", "no_edge" (the edge at the
         current hedge price no longer clears the minimum, or the grid price would not rest). Pure apart from reading the books; it counts no rejects."""
         cfg = self.config
         if cfg.profile == "legacy_v0":
             raise ValueError("requote_target needs a non-legacy profile (conditional edge)")
-        taker_venue = next(v for v in books if v != maker_venue)
+        taker_venue = self._hedge_of(maker_venue, books, hedge_venue)
         maker_book, taker_book = books[maker_venue], books[taker_venue]
         maker_fees, taker_fees = self.venues[maker_venue].fees, self.venues[taker_venue].fees
         bid = side == "buy"
@@ -634,7 +640,7 @@ class CrossVenueArbStrategy:
             return None, "no_edge"
         return px, "ok"
 
-    def quote_validity(self, maker_venue: str, side: str, price: float, qty: float, books: dict, now: float, states: dict | None = None) -> tuple[bool, float | None, str]:
+    def quote_validity(self, maker_venue: str, side: str, price: float, qty: float, books: dict, now: float, states: dict | None = None, hedge_venue: str | None = None) -> tuple[bool, float | None, str]:
         """Quote validity: is a RESTING maker quote (`side` "buy" or "sell", `price`, remaining `qty`) still worth resting? Its net edge is recomputed by the entry rule's own formula (edge.maker_taker_expected_edge_bps,
         the one place an edge is computed) with the hedge priced at the VWAP the hedge venue's book gives for `qty` NOW, and compared with the entry threshold minus `quote_withdraw_hysteresis_bps`.
         Returns (valid, net_bps, why). Valid with a reason when it cannot be measured (stale hedge touch, no price, not enough depth to price the size): with stale_quote_rule off an unmeasurable edge never withdraws a quote.
@@ -643,7 +649,7 @@ class CrossVenueArbStrategy:
         cfg = self.config
         if cfg.profile == "legacy_v0":
             raise ValueError("quote_validity needs a non-legacy profile (conditional edge)")
-        taker_venue = next(v for v in books if v != maker_venue)
+        taker_venue = self._hedge_of(maker_venue, books, hedge_venue)
         taker_book = books[taker_venue]
         maker_fees, taker_fees = self.venues[maker_venue].fees, self.venues[taker_venue].fees
         key = "bid" if side == "buy" else "ask"
@@ -1324,7 +1330,7 @@ class CrossVenueArbStrategy:
             return None
         if self._entry_hedge_depth_refused(taker_book, "bid", qty):                   # C3: off in every profile
             return None
-        if self._dnq_skip("bid", max_bid, maker_venue, books, states, maker_fees.maker_bps, taker_fees.taker_bps, now):
+        if self._dnq_skip("bid", max_bid, maker_venue, books, states, maker_fees.maker_bps, taker_fees.taker_bps, now, hedge_venue=taker_venue):
             return None
 
         # Fill-probability gate (Phase 1) + adverse-selection gate (Stage 4) ──
@@ -1504,7 +1510,7 @@ class CrossVenueArbStrategy:
             return None
         if self._entry_hedge_depth_refused(taker_book, "ask", qty):                   # C3: off in every profile (a passive sell is hedged by buying the hedge venue's asks)
             return None
-        if self._dnq_skip("ask", min_ask, maker_venue, books, states, maker_fees.maker_bps, taker_fees.taker_bps, now):
+        if self._dnq_skip("ask", min_ask, maker_venue, books, states, maker_fees.maker_bps, taker_fees.taker_bps, now, hedge_venue=taker_venue):
             return None
 
         if (cfg.min_fill_prob > 0.0
@@ -1774,8 +1780,8 @@ class ArbSessionStrategy:
                 if remaining <= 0:
                     continue
                 feed, side = self._feed_name[child.venue], child.side.value.lower()
-                target, why = self.strategy.requote_target(feed, side, remaining, floats, now_s)
-                taker = next(v for v in floats if v != feed)
+                taker = self._hedge_feed_of(plan, child)                      # K3B phase 2 step 1: the plan's own other leg, not next(v != maker)
+                target, why = self.strategy.requote_target(feed, side, remaining, floats, now_s, hedge_venue=taker)
                 hedge_book = floats[taker]
                 out.append({"order_id": child.order_id, "parent_id": plan.parent_id, "venue": child.venue, "instrument_id": child.instrument_id, "side": side, "price": float(child.limit_price), "remaining": remaining, "target": target, "why": why,
                             "hedge_px": hedge_book.best_bid if side == "buy" else hedge_book.best_ask, "queue_ahead": 0.0,
@@ -1808,19 +1814,25 @@ class ArbSessionStrategy:
                 if self._withdraw_exempt(plan, child):
                     continue
                 valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s,
-                                                                **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}))
+                                                                **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}), hedge_venue=self._hedge_feed_of(plan, child))
                 if not valid:
                     q = {"order_id": child.order_id, "net_bps": net, "reason": why, "venue_feed": self._feed_name[child.venue], "side": child.side.value.lower()}
                     if why.startswith("stale_rule:"):                          # C4 remainder (owner 23 Nov batch): the two book ages on a stale-rule withdrawal record; no other reason carries them
-                        q["book_ages_ms"] = self._stale_rule_book_ages_ms(self._feed_name[child.venue], floats, now_s)
+                        q["book_ages_ms"] = self._stale_rule_book_ages_ms(self._feed_name[child.venue], floats, now_s, hedge_feed=self._hedge_feed_of(plan, child))
                     out.append(q)
         return out
 
+    def _hedge_feed_of(self, plan, child) -> str:
+        """K3B phase 2 step 1 (owner 2 Dec): the feed name of the hedge venue of a resting maker quote: the plan's OTHER leg (its opportunity's buy and sell venues), not 'the other venue of the books'."""
+        opp = plan.opportunity
+        other = opp.sell_venue if child.venue == opp.buy_venue else opp.buy_venue
+        return self._feed_name[other]
+
     @staticmethod
-    def _stale_rule_book_ages_ms(maker_feed: str, books: dict, now_s: float) -> dict:
+    def _stale_rule_book_ages_ms(maker_feed: str, books: dict, now_s: float, hedge_feed: str | None = None) -> dict:
         """C4 remainder: the age of the maker book and of the hedge book (seconds since each book's last update, in ms, 3 decimals) when the stale-quote rule withdrew a quote. None for a book that
         has never updated (OrderBook.age_s is infinite). Observe-only: read from the same view books quote_validity was given."""
-        hedge_feed = next(v for v in books if v != maker_feed)
+        hedge_feed = hedge_feed if hedge_feed is not None else next(v for v in books if v != maker_feed)
         def age(feed: str) -> float | None:
             a = books[feed].age_s(now_s)
             return None if math.isinf(a) else round(a * 1000.0, 3)
