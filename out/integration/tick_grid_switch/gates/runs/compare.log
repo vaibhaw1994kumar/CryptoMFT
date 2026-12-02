@@ -1,0 +1,2 @@
+v118_off_3h True 26 []
+on_vs_off False 27 ['session_limits_and_stops.json', 'session_manifest.json', 'session_s0_audit.json', 'session_manifest.json#effective_settings_sha256']

@@ -458,7 +458,12 @@ class SessionReplay:
                                                    "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking", "verify_account": "a start-up step for paper and live; not run in a replay"}
         if config.arb.maker_max_age_s > 0:
             self.session.oms.order_lifetime_ns = int(config.arb.maker_max_age_s * _NS)     # the profile's MANDATORY maker order lifetime (a rule, the same on both runtimes)
-        self.strategy = CrossVenueArbStrategy(config.pair, self.venue_specs, config.arb)
+        arb_cfg = config.arb
+        if getattr(config, "arb_ticks_from_dataset", False):              # owner 3 Dec (OFF): the strategy's grid is the run's dated grid (the instruments'), not the profile's venue_ticks
+            arb_cfg = dataclasses.replace(config.arb, venue_ticks={v: float(self.ticks[v]) for v in venues})
+            self.config_notes["arb_ticks_from_dataset"] = (f"ON: the strategy rounds with the dated grid {arb_cfg.venue_ticks} (the instruments' tick), not the profile's arb.venue_ticks "
+                                                           f"{dict(config.arb.venue_ticks or {})}; the S1 table's depth buckets are counted in these ticks")
+        self.strategy = CrossVenueArbStrategy(config.pair, self.venue_specs, arb_cfg)
         self.shim = ArbSessionStrategy(self.strategy, ledger=self.session.ledger, oms=self.session.oms, states=self.states, instruments=self.app_config.instruments,
                                        instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=self.session.alignment_policy, view_books=self._decision_views)
         # Order 30 Nov, A4: book events go through the shared feeder (paper's path), as trades already did. The replay's own settings: no not-ready seeding (the replay has never done it; kept so the
@@ -1737,7 +1742,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy"):   # W12 item 2 (owner 2 Dec): replay only in this build
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "arb_ticks_from_dataset"):   # W12 item 2 (owner 2 Dec), tick grid (3 Dec): replay only in this build
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change

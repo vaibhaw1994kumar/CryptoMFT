@@ -1,0 +1,16 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ TickGridFromTheDataset.test_off_keeps_the_profile_grid_and_on_takes_the_dated_grid _
+
+self = <test_session_replay.TickGridFromTheDataset testMethod=test_off_keeps_the_profile_grid_and_on_takes_the_dated_grid>
+
+    def test_off_keeps_the_profile_grid_and_on_takes_the_dated_grid(self):
+        from new_backtest.backtester import ArbBacktestConfig
+>       self.assertIs(ArbBacktestConfig.__dataclass_fields__["arb_ticks_from_dataset"].default, False)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'arb_ticks_from_dataset'
+
+tests/test_session_replay.py:2418: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::TickGridFromTheDataset::test_off_keeps_the_profile_grid_and_on_takes_the_dated_grid
+1 failed, 138 deselected in 0.85s

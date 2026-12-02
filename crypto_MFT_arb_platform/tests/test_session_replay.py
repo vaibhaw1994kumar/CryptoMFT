@@ -2396,3 +2396,30 @@ class W12B_F_FitInputsFromARecording(unittest.TestCase):
             self.assertLess(row["move_1s"], 0)                                                       # adverse: the hedge mid fell after the print
             self.assertEqual(out["source"]["kind"], "recording")
             self.assertEqual(out["source"]["exchange_span_ns"], [1_000_000_000, 4_000_000_000])
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class TickGridFromTheDataset(unittest.TestCase):
+    """Owner 3 Dec ("Yes, build the switch"; the design session's tick-grid finding): arb_ticks_from_dataset (OFF). On, the strategy rounds its quote with the run's DATED grid, the one the
+    core's instruments use (2026: 0.01), instead of the profile's arb.venue_ticks (v1_18: 0.001, the March-2024 grid), so the edge gate, the join/improve test and the S1 depth bucket are judged
+    at the price that is sent. Off: the profile's ticks, as today."""
+
+    def build(self, on):
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_tick")
+        cfg.arb.max_position_base, cfg.arb.participation_max = 1.0, 0.0
+        cfg.arb.venue_ticks = {"bybit": 0.001, "binance": 0.001}
+        if on:
+            cfg.arb_ticks_from_dataset = True
+        return SessionReplay(cfg, profile, stream=stream(), ticks={"bybit": 0.01, "binance": 0.01}), cfg
+
+    def test_off_keeps_the_profile_grid_and_on_takes_the_dated_grid(self):
+        from new_backtest.backtester import ArbBacktestConfig
+        self.assertIs(ArbBacktestConfig.__dataclass_fields__["arb_ticks_from_dataset"].default, False)
+        off, _ = self.build(False)
+        self.assertEqual(dict(off.strategy.config.venue_ticks), {"bybit": 0.001, "binance": 0.001})
+        self.assertNotIn("arb_ticks_from_dataset", off.config_notes)
+        on, cfg = self.build(True)
+        self.assertEqual(dict(on.strategy.config.venue_ticks), {"bybit": 0.01, "binance": 0.01})
+        self.assertEqual(dict(cfg.arb.venue_ticks), {"bybit": 0.001, "binance": 0.001})           # the run config itself is not changed
+        self.assertIn("0.01", on.config_notes["arb_ticks_from_dataset"])
