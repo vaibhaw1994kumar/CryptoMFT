@@ -67,6 +67,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         self.observer = None          # E0 step (g): an optional observation sink (place / fill / hedge_arrival); it only RECORDS, nothing here reads it back
         self.executor = executor
         self.tick_size = float(tick_size)
+        self.lot_size: float | None = None          # the venue's quantity step (owner 2 Dec, audit row 8): with it the refill walk floors each level's size left to the lot; None = today (no floor)
         self.maker_fee_bps = float(maker_fee_bps)
         self.pair = pair
         # A replay driver that owns the float view books (`view_book()` returns this venue's persistent view) and feeds the executor itself, exactly as the backtester's event loop does (`feed_*`): the
@@ -328,11 +329,14 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         miss = {side: self.own_ledger.missing_by_price(side, now_s) for side in ("ask", "bid")}
         if not miss["ask"] and not miss["bid"]:
             return book
+        lot = Decimal(repr(self.lot_size)) if self.lot_size else None
         def reduced(levels, side):
             m = miss[side]
             out = []
             for price, qty in levels.items():
                 rem = qty - Decimal(repr(round(m.get(float(price), 0.0), 12))) if m else qty
+                if lot is not None and m and float(price) in m:                 # audit row 8 (owner 2 Dec): a level our refilling take reduced keeps whole lots only; the walk carries the rest to the next level
+                    rem = (rem / lot).to_integral_value(rounding="ROUND_FLOOR") * lot
                 if rem > 0:
                     out.append(Level(price, rem))
             return tuple(out)
@@ -385,23 +389,25 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         return shifted
 
     def _impact_levels(self, request: CanonicalOrderRequest, book: CoreBook | None):
-        """B2 (audit T-2, owner 2 Dec): before a taker walk, the levels of the side it takes as (price, size we may take), touch first, and the other side's best price. None when our takes are not
-        withheld (consume_liquidity off and no own-take ledger): the next order then sees no depletion, so Level 1 charges nothing that Level 3 could charge again."""
-        if book is None or (not self.consume_liquidity and self.own_ledger is None):
+        """B2 (audit T-2, owner 2 Dec): before a taker walk, the levels of the side it takes as (price, size we may take), touch first, the other side's best price, and whether our takes are
+        withheld (consume_liquidity on or an own-take ledger). Not withheld: the next order sees no depletion, so Level 1 charges nothing that Level 3 could charge again (depletion 0); the levels
+        still give Tier 1 (owner 2 Dec, the tiers)."""
+        if book is None:
             return None
+        withheld = self.consume_liquidity or self.own_ledger is not None
         buy = request.side == CoreSide.BUY
         levels = sorted(book.asks) if buy else sorted(book.bids, reverse=True)
         mine = [(p, self.available(book, request.side, p) if self.consume_liquidity else (book.asks if buy else book.bids)[p]) for p in levels]
         other = (max(book.bids) if book.bids else None) if buy else (min(book.asks) if book.asks else None)
-        return [(p, q) for p, q in mine if q > 0], other
+        return [(p, q) for p, q in mine if q > 0], other, withheld
 
     @staticmethod
     def _depletion_mid_move_bps(pre_walk, filled: Decimal) -> float:
         """B2: the mid move (bps, >= 0) our walk's depletion leaves: the touch of the side taken before and after removing `filled` from the sizes we could take, the other side unchanged. A walk that
         empties every level shown keeps the last level as the touch (nothing beyond the capture is known)."""
-        if pre_walk is None or filled <= 0:
+        if pre_walk is None or filled <= 0 or not pre_walk[2]:
             return 0.0
-        levels, other = pre_walk
+        levels, other, _ = pre_walk
         if not levels:
             return 0.0
         before, after, left = levels[0][0], levels[-1][0], filled
@@ -414,15 +420,38 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         m0 = mid(before)
         return float(abs(mid(after) - m0) / m0 * 10000)
 
+    def _tier1_record(self, pre_walk, filled: Decimal, now_s: float, side: str) -> None:
+        """Tier 1 (owner 2 Dec): the walk of this order on the sizes it could take, against the touch at arrival: average bps, extra USDT, the touch notional, and the half-spread at arrival as its
+        own line. Prices in the walk's (raw) frame: a shift moves every level alike, so the differences are the same."""
+        if pre_walk is None or filled <= 0 or not pre_walk[0]:
+            return
+        levels, other, _ = pre_walk
+        touch, left, notional = levels[0][0], filled, Decimal(0)
+        for price, size in levels:
+            take = min(size, left)
+            notional += take * price
+            left -= take
+            if left <= 0:
+                break
+        done = filled - max(left, Decimal(0))
+        if done <= 0:
+            return
+        extra = abs(notional - done * touch)
+        half = float(abs(touch - other) / 2 / ((touch + other) / 2) * 10000) if other is not None else None
+        self.impact.record_tier1(self.feed_venue, now_s, side, float(done), avg_bps=float(extra / (done * touch) * 10000), total_usdt=float(extra), reference_notional=float(done * touch),
+                                 half_spread_bps=half)
+
     def _impact_record(self, request: CanonicalOrderRequest, callbacks, pre_walk=None) -> None:
         """Level 3: an aggressive order of ours that filled moves the later prices: record it with the depth within k bps of the touch it consumed (the decision-time state of the level-2 form), less
         the mid move our own withheld depletion already leaves on the book (B2)."""
         qty = max((float(cb.cumulative_filled_quantity) for cb in callbacks if cb.event_type in (ExecutionEventType.FILLED, ExecutionEventType.PARTIAL)), default=0.0)
         if qty <= 0:
             return
-        depletion = self._depletion_mid_move_bps(pre_walk, max(cb.cumulative_filled_quantity for cb in callbacks if cb.event_type in (ExecutionEventType.FILLED, ExecutionEventType.PARTIAL)))
+        filled = max(cb.cumulative_filled_quantity for cb in callbacks if cb.event_type in (ExecutionEventType.FILLED, ExecutionEventType.PARTIAL))
+        depletion = self._depletion_mid_move_bps(pre_walk, filled)
         now_s = self._at(request)
         side = "buy" if request.side == CoreSide.BUY else "sell"
+        self._tier1_record(pre_walk, filled, now_s, side)
         depth_k = None
         view = self.view_book() if self.view_book is not None else None
         if view is not None and view.ready:

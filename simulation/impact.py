@@ -269,7 +269,7 @@ class WalkCost:
     extra_usdt: float
     extra_per_unit: float
     avg_bps: float
-
+    tier: int = 1                           # owner 2 Dec (TIER_DEFINITIONS.md): Tier 1 = Level 1, the walk, against the touch
 
 LEVEL3_PROFILE_REFUSED = ("impact level 3 in a profile is refused (order 30 Nov Part D, owner 1 Dec): Level 3 stays OFF in every profile and is used only through an explicit --impact, "
                           "its output labelled EXPLORATORY")
@@ -469,6 +469,10 @@ class ImpactOverlay:
         self.orders: list[_Order] = []
         self.applied_ticks: dict[str, int] = {v: 0 for v in ticks}          # the whole-tick shift the replay's feed of each venue carries NOW (set by the driver at each event; the taker walk reads it, so both see one world)
         self.counts = {"orders": 0, "orders_without_peak": 0, "orders_peak_within_depletion": 0, "depletion_bps_total": 0.0}
+        # Tiers (owner 2 Dec, impact_audit_29nov/TIER_DEFINITIONS.md): Tier 1 = the walk of each aggressive order of ours, against the touch at arrival (recorded by the venue adapter; the half-spread
+        # at arrival is its own line); Tier 2 = the response beyond the walk (Levels 2 and 3): per order the fitted peak, the depletion subtracted (B2) and the part used, split persistent / temporary.
+        self.tier1: list[dict] = []
+        self.tier2: list[dict] = []
         self._sorted = True                 # orders were added in time order (the replay): the B5 horizon sum may stop at the first order older than the last horizon
 
     def g(self, age_s: float) -> float:
@@ -487,6 +491,10 @@ class ImpactOverlay:
         if peak is None or peak <= 0:
             self.counts["orders_without_peak"] += 1
             return None
+        used = max(0.0, float(peak) - max(0.0, float(depletion_bps or 0.0)))            # Tier 2 handoff: max(0, peak - depletion_bps), continuous in both
+        phi = self.cfg.permanent_fraction
+        self.tier2.append({"tier": 2, "venue": venue, "ts": float(ts), "side": "buy" if str(side).lower().startswith("b") else "sell", "qty": float(qty), "peak_fitted_bps": float(peak),
+                           "depletion_bps": max(0.0, float(depletion_bps or 0.0)), "peak_used_bps": used, "persistent_bps": used * phi, "temporary_bps": used * (1.0 - phi)})
         if depletion_bps and depletion_bps > 0:
             self.counts["depletion_bps_total"] += float(depletion_bps)
             peak -= float(depletion_bps)
@@ -503,6 +511,30 @@ class ImpactOverlay:
         if phi < 1.0:
             self._live[venue].append(o)
         return o.peak_bps
+
+    def record_tier1(self, venue: str, ts: float, side: str, qty: float, *, avg_bps: float, total_usdt: float, reference_notional: float, half_spread_bps: float | None) -> None:
+        """Tier 1 of one aggressive order of ours (the venue adapter's walk): the average cost in bps against the touch at arrival, the extra in USDT and its touch notional, and the half-spread at
+        arrival as its own figure (never added into Tier 1: the reference is the touch)."""
+        self.tier1.append({"tier": 1, "venue": venue, "ts": float(ts), "side": side, "qty": float(qty), "avg_bps": float(avg_bps), "total_usdt": float(total_usdt),
+                           "reference_notional": float(reference_notional), "half_spread_bps": None if half_spread_bps is None else float(half_spread_bps)})
+
+    def tier_summary(self) -> dict:
+        """The run's tiers, each line separate (owner 2 Dec): Tier 1 average bps (its total over the touch notional) and total USDT; the half-spread at arrival; Tier 2's persistent and temporary
+        parts at the order (bps). No P&L with-versus-without Tier 2 is claimed from one run: fills change with Level 3, so that needs a paired run."""
+        t1, t2 = self.tier1, self.tier2
+        notional = sum(r["reference_notional"] for r in t1)
+        usdt = sum(r["total_usdt"] for r in t1)
+        hs = [r["half_spread_bps"] for r in t1 if r["half_spread_bps"] is not None]
+        mean = lambda xs: (sum(xs) / len(xs)) if xs else None
+        return {"mapping": "Tier 1 = Level 1 (the walk, against the touch at arrival); Tier 2 = Levels 2 and 3 (the response beyond the walk: max(0, peak - depletion_bps))",
+                "tier_1": {"orders": len(t1), "reference_notional_usdt": notional, "total_usdt": usdt, "avg_bps": (usdt / notional * 1e4) if notional > 0 else None,
+                           "label": "exact on the displayed book (the adapter's walk, our withheld takes removed); fees, funding and the hedge venue are not in it"},
+                "half_spread": {"orders": len(hs), "mean_bps": mean(hs), "label": "at arrival, its own line: Tier 1's reference is the touch, so the half-spread is not inside it"},
+                "tier_2": {"orders": len(t2), "peak_fitted_bps_mean": mean([r["peak_fitted_bps"] for r in t2]), "depletion_subtracted_bps_mean": mean([r["depletion_bps"] for r in t2]),
+                           "persistent_bps_mean": mean([r["persistent_bps"] for r in t2]), "temporary_bps_mean": mean([r["temporary_bps"] for r in t2]),
+                           "persistent_bps_sum": sum(r["persistent_bps"] for r in t2), "temporary_bps_sum": sum(r["temporary_bps"] for r in t2),
+                           "permanent_fraction": self.cfg.permanent_fraction, "label": "OBSERVATIONAL proxy (a fitted curve), not our order's proven causal effect; temporary = the decaying part at the order"},
+                "handoff_limit": "accepted as flagged (owner 2 Dec), not fixed: the depletion is subtracted once, for the shift's whole life; after a withheld take is released the response is under-charged"}
 
     def own_shift_bps(self, venue: str, t: float) -> float:
         if venue not in self._perm:
