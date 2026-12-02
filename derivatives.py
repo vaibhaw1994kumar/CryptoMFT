@@ -9,6 +9,13 @@ economics need from the venue, alongside books and trades:
 * **Bybit v5 linear** ``tickers.<symbol>``: a snapshot followed by deltas in
   which **an omitted field is unchanged, not zero**. ``BybitTickerMerger``
   keeps the merged state per symbol.
+* **OKX v5 public** (2 Dec): three channels on one connection, ``mark-price``
+  (``markPx``) and ``funding-rate`` (``fundingRate`` for the settlement at
+  ``fundingTime``; ``nextFundingTime`` the one after) on the SWAP instId, and
+  ``index-tickers`` (``idxPx``) on the index instId (the SWAP id without
+  ``-SWAP``). ``OkxDerivativeMerger`` keeps the last value of each and emits
+  one ticker per pushed row with the merged state. Shapes as in ccxt's OKX
+  code; NOT verified against OKX's own docs (out/integration/okx_derivs/).
 
 The funding rate here is the venue's *current/predicted* rate for the next
 settlement: it feeds ``FundingEngine.predict`` only, never realised
@@ -172,3 +179,65 @@ class BybitTickerMerger:
 
 def with_arrival(ticker: DerivativeTicker, ordinal: int) -> DerivativeTicker:
     return replace(ticker, arrival_ordinal=ordinal)
+
+
+
+# -- OKX (2 Dec work order: mark / index / funding for the three-venue recording) ------------------------------------------------------------------
+OKX_DERIVATIVE_CHANNELS = ("mark-price", "funding-rate", "index-tickers")
+
+
+def okx_index_inst_id(swap_inst_id: str) -> str:
+    """The OKX index instId of a USDT/USDC-margined swap: "SOL-USDT-SWAP" -> "SOL-USDT" (index-tickers takes the index, not the swap)."""
+    if not swap_inst_id.endswith("-SWAP"):
+        raise ValueError(f"{swap_inst_id!r} is not an OKX SWAP instId")
+    return swap_inst_id[: -len("-SWAP")]
+
+
+@dataclass(slots=True)
+class OkxDerivativeMerger:
+    """OKX pushes mark, funding and index on separate channels. Each pushed row updates its own fields and yields one ``DerivativeTicker`` carrying the merged state (flag
+    ``MERGED_CHANNELS`` when a value comes from another channel's earlier row). Nothing is emitted until a mark or a funding rate is known (an index-only state is not a valid ticker).
+    A reconnect calls ``reset``: the state is rebuilt from the new connection's rows."""
+
+    swap_inst_id: str
+    state: dict[str, Any] = field(default_factory=dict)
+    FIELDS = {"mark-price": ("markPx",), "funding-rate": ("fundingRate", "fundingTime", "nextFundingTime"), "index-tickers": ("idxPx",)}
+
+    def normalize(self, payload: dict[str, Any], receive_ts_ns: int, instrument_id: str, raw_ref: str) -> list[DerivativeTicker]:
+        arg = payload.get("arg") or {}
+        channel = str(arg.get("channel", ""))
+        if channel not in self.FIELDS:
+            raise ValueError(f"{channel!r} is not an OKX derivatives channel")
+        expected = okx_index_inst_id(self.swap_inst_id) if channel == "index-tickers" else self.swap_inst_id
+        rows = payload.get("data") or []
+        out: list[DerivativeTicker] = []
+        for i, row in enumerate(rows):
+            inst = str(row.get("instId") or arg.get("instId") or "")
+            if inst != expected:
+                raise ValueError(f"unexpected OKX instrument {inst!r} on {channel}; expected {expected!r}")
+            for key in self.FIELDS[channel]:
+                if row.get(key) not in (None, ""):
+                    self.state[key] = row[key]
+            if self.state.get("markPx") in (None, "") and self.state.get("fundingRate") in (None, ""):
+                continue
+            exchange_ts_ns = int(row["ts"]) * 1_000_000
+            funding_ms = int(self.state.get("fundingTime") or 0)
+            next_ms = int(self.state.get("nextFundingTime") or 0)
+            interval = Decimal(next_ms - funding_ms) / Decimal(3_600_000) if funding_ms and next_ms > funding_ms else None
+            others = any(self.state.get(k) not in (None, "") for ch, keys in self.FIELDS.items() if ch != channel for k in keys)
+            ref = raw_ref if len(rows) == 1 else f"{raw_ref}#{i}"
+            out.append(DerivativeTicker(
+                event_id=stable_id("derivative", "OKX", self.swap_inst_id, exchange_ts_ns, ref),
+                venue="OKX", instrument_id=instrument_id, symbol=self.swap_inst_id,
+                exchange_ts_ns=exchange_ts_ns, source_ts_ns=exchange_ts_ns, receive_ts_ns=receive_ts_ns,
+                mark_price=_decimal(self.state.get("markPx")), index_price=_decimal(self.state.get("idxPx")),
+                funding_rate=_decimal(self.state.get("fundingRate")),
+                next_funding_ts_ns=funding_ms * 1_000_000 if funding_ms else None,
+                funding_interval_hours=interval, raw_ref=raw_ref, adapter_version="okx-swap-derivatives-v1",
+                quality_flags=(f"CHANNEL_{channel.upper().replace('-', '_')}",) + (("MERGED_CHANNELS",) if others else ()),
+                native=payload,
+            ))
+        return out
+
+    def reset(self) -> None:
+        self.state.clear()

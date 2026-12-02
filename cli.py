@@ -519,13 +519,13 @@ def main() -> None:
         "funding-history",
         help="download realised funding (public endpoints) into a rate-records JSONL",
     )
-    history.add_argument("--venue", choices=("BINANCE", "BYBIT"), required=True)
-    history.add_argument("--symbol", required=True, help="venue symbol, e.g. BTCUSDT")
+    history.add_argument("--venue", choices=("BINANCE", "BYBIT", "OKX"), required=True)
+    history.add_argument("--symbol", required=True, help="venue symbol, e.g. BTCUSDT (OKX: the SWAP instId, e.g. SOL-USDT-SWAP)")
     history.add_argument("--instrument-id", required=True, help="platform instrument id, e.g. BTC-USDT-PERP")
     history.add_argument("--start", required=True, help="ISO time or epoch ms")
     history.add_argument("--end", required=True, help="ISO time or epoch ms")
     history.add_argument("--output", type=Path, required=True)
-    history.add_argument("--no-marks", action="store_true", help="Bybit: skip the mark-price kline lookups")
+    history.add_argument("--no-marks", action="store_true", help="Bybit / OKX: skip the mark-price candle lookups")
     gate = sub.add_parser(
         "economics-gate",
         help="fail unless a run's economics reconcile (exit 1 on FAIL)",
@@ -751,18 +751,21 @@ def main() -> None:
             min_opportunities=args.min_opportunities,
         ), indent=2))
     elif args.command == "funding-history":
-        from .funding_history import fetch_binance, fetch_bybit, to_ms, urllib_get, write_jsonl
+        from .funding_history import fetch_binance, fetch_bybit, fetch_okx, to_ms, urllib_get, write_jsonl
 
         start, end = to_ms(args.start), to_ms(args.end)
+        okx_stats: dict = {}
         if args.venue == "BINANCE":
             records = fetch_binance(args.symbol, args.instrument_id, start, end, http=urllib_get)
+        elif args.venue == "OKX":
+            records = fetch_okx(args.symbol, args.instrument_id, start, end, http=urllib_get, with_marks=not args.no_marks, stats=okx_stats)
         else:
             records = fetch_bybit(args.symbol, args.instrument_id, start, end, http=urllib_get,
                                   with_marks=not args.no_marks)
         write_jsonl(records, args.output)
         print(json.dumps({"venue": args.venue, "records": len(records),
                           "without_mark": sum(1 for r in records if not r["mark_price"]),
-                          "output": str(args.output)}, indent=2))
+                          **okx_stats, "output": str(args.output)}, indent=2))
     elif args.command == "capabilities":
         from .capabilities import report as capability_report
 

@@ -42,7 +42,7 @@ from .market_data_output import (
     normalize_okx_trades,
 )
 from .derivatives import (
-    BybitTickerMerger, normalize_binance_mark_price, validate_derivative_ticker, with_arrival,
+    OKX_DERIVATIVE_CHANNELS, BybitTickerMerger, OkxDerivativeMerger, normalize_binance_mark_price, okx_index_inst_id, validate_derivative_ticker, with_arrival,
 )
 from .orderbook import OrderBook
 from .raw_capture import GENESIS_HASH, RawCaptureWriter, RawFrame
@@ -220,6 +220,11 @@ class LiveFeedSettings:
     okx_time_host: str = "www.okx.com"
     # K3 (owner 27 Nov): True = OKX book and trades from the DEMO public host (a demo-trading session); False (the default) = mainnet public, as K1. Nothing else changes.
     okx_demo: bool = False
+    # 2 Dec work order: OKX mark / index / funding. False (the default): OFF, nothing changes, and derivative streams with OKX listed stay refused. True: with derivative_streams_enabled,
+    # one more OKX public connection subscribes okx_derivative_channels (mark-price and funding-rate on the SWAP instId, index-tickers on the index instId) and records the merged
+    # DerivativeTicker rows in derivatives.jsonl beside Binance's and Bybit's. Mainnet public host only. The channel set is a setting so a channel OKX refuses can be dropped without code.
+    okx_derivatives: bool = False
+    okx_derivative_channels: tuple[str, ...] = OKX_DERIVATIVE_CHANNELS
     http_timeout_seconds: float = 10.0
     initial_sync_timeout_seconds: float = 15.0
     # Book-stream liveness (Phase D, D7, owner 8 Nov, Q-P2): a book is trusted only while its own stream is known to be alive, whatever the trade stream does. Every frame on the book
@@ -315,8 +320,20 @@ class LiveFeedSettings:
             check_okx_public_url(self.okx_ws_url or (OKX_DEMO_PUBLIC_WS if self.okx_demo else OKX_DEFAULT_PUBLIC_WS), demo=self.okx_demo)
             if self.rest_reconcile_seconds is not None:
                 raise ValueError("rest_reconcile_seconds: there is no OKX REST book cross-check yet")
-            if self.derivative_streams_enabled:
-                raise ValueError("derivative streams: there is no OKX mark/funding stream yet")
+            if self.derivative_streams_enabled and not self.okx_derivatives:
+                raise ValueError("derivative streams with OKX listed need okx_derivatives=True (OKX mark-price / funding-rate / index-tickers; off by default)")
+        if self.okx_derivatives:
+            if "OKX" not in self.venues or not self.derivative_streams_enabled:
+                raise ValueError("okx_derivatives needs OKX in venues and derivative_streams_enabled")
+            if self.okx_market != "linear":
+                raise ValueError("okx_derivatives needs okx_market linear (a perpetual swap)")
+            if self.okx_demo:
+                raise ValueError("okx_derivatives: the demo host is not known to carry the mark / funding / index channels; mainnet public only")
+            channels = tuple(self.okx_derivative_channels)
+            if not channels or len(set(channels)) != len(channels) or any(c not in OKX_DERIVATIVE_CHANNELS for c in channels):
+                raise ValueError(f"okx_derivative_channels must be distinct names from {OKX_DERIVATIVE_CHANNELS}")
+            if "mark-price" not in channels and "funding-rate" not in channels:
+                raise ValueError("okx_derivative_channels needs mark-price or funding-rate (a ticker carries a mark or a funding rate)")
         if self.binance_market not in ("spot", "linear"):
             raise ValueError("binance_market must be spot or linear")
         if self.bybit_market not in ("spot", "linear"):
@@ -2075,7 +2092,27 @@ class LiveOrderBookService:
                             frame = await asyncio.wait_for(
                                 websocket.recv(), timeout=self.settings.derivative_stale_seconds)
                             self._process_derivative_frame(venue, url, frame, channel="markPrice")
-                else:
+                elif venue == "OKX":
+                    url = self._okx_url()
+                    merger = self._okx_derivative_merger()
+                    async with self.websocket_connector(venue, url) as websocket:
+                        stats.derivative_connections += 1
+                        merger.reset()                                  # rebuilt from this connection's rows
+                        self._connector_log("DERIVATIVE_CONNECTED", StructuredLogLevel.INFO,
+                                            "derivatives connector established", venue=venue, host=self._host(url))
+                        await websocket.send(self._okx_derivative_subscribe())
+                        ping = asyncio.create_task(self._okx_ping(websocket))
+                        backoff = self.settings.reconnect_min_seconds
+                        try:
+                            while not self.stop_event.is_set():
+                                frame = await asyncio.wait_for(
+                                    websocket.recv(), timeout=self.settings.derivative_stale_seconds)
+                                self._process_derivative_frame(venue, url, frame, channel="okx-derivatives")
+                        finally:
+                            ping.cancel()
+                            with suppress(asyncio.CancelledError):
+                                await ping
+                elif venue == "BYBIT":
                     url = self._bybit_url()
                     topic = f"tickers.{self.symbols[venue]}"
                     async with self.websocket_connector(venue, url) as websocket:
@@ -2089,6 +2126,8 @@ class LiveOrderBookService:
                             frame = await asyncio.wait_for(
                                 websocket.recv(), timeout=self.settings.derivative_stale_seconds)
                             self._process_derivative_frame(venue, url, frame, channel=topic)
+                else:
+                    raise ValueError(f"no derivatives connector for {venue}")
                 if not self.stop_event.is_set():
                     raise ConnectionError("derivatives feed connection closed")
             except asyncio.CancelledError:
@@ -2113,11 +2152,24 @@ class LiveOrderBookService:
                 pass
             backoff = min(self.settings.reconnect_max_seconds, backoff * 2)
 
+    def _okx_derivative_merger(self) -> OkxDerivativeMerger:
+        if getattr(self, "okx_derivative_merger", None) is None:
+            self.okx_derivative_merger = OkxDerivativeMerger(self.symbols["OKX"])
+        return self.okx_derivative_merger
+
+    def _okx_derivative_subscribe(self) -> str:
+        swap = self.symbols["OKX"]
+        return json.dumps({"op": "subscribe", "args": [
+            {"channel": ch, "instId": okx_index_inst_id(swap) if ch == "index-tickers" else swap} for ch in self.settings.okx_derivative_channels]})
+
     def _process_derivative_frame(
         self, venue: str, url: str, original_frame: str | bytes, *, channel: str,
     ) -> int:
         receive_ts_ns = self.clock_ns()
-        adapter_version = "binance-mark-price-v1" if venue == "BINANCE" else "bybit-linear-ticker-v1"
+        if self._is_okx_pong(venue, original_frame):
+            self.stats[venue].control_frames += 1               # OKX's text pong: liveness only (not JSON, not recorded), as on the book and trade connections
+            return 0
+        adapter_version = {"BINANCE": "binance-mark-price-v1", "BYBIT": "bybit-linear-ticker-v1", "OKX": "okx-swap-derivatives-v1"}[venue]
         captured = self._capture_and_parse(
             venue, url, channel, "WEBSOCKET", original_frame, receive_ts_ns, adapter_version,
             trade_stream=True,
@@ -2125,10 +2177,13 @@ class LiveOrderBookService:
         if captured is None:
             return 0
         wire, raw, payload = captured
-        is_ticker = (
-            payload.get("e") == "markPriceUpdate" if venue == "BINANCE"
-            else str(payload.get("topic", "")).startswith("tickers.")
-        )
+        if venue == "BINANCE":
+            is_ticker = payload.get("e") == "markPriceUpdate"
+        elif venue == "BYBIT":
+            is_ticker = str(payload.get("topic", "")).startswith("tickers.")
+        else:
+            is_ticker = ("event" not in payload and (payload.get("arg") or {}).get("channel") in OKX_DERIVATIVE_CHANNELS
+                         and isinstance(payload.get("data"), list))
         if not is_ticker:
             self.stats[venue].control_frames += 1
             self.recorder.record_control(wire, raw)
@@ -2136,23 +2191,31 @@ class LiveOrderBookService:
             return 0
         try:
             if venue == "BINANCE":
-                ticker = normalize_binance_mark_price(payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref)
+                tickers = [normalize_binance_mark_price(payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref)]
+            elif venue == "BYBIT":
+                tickers = [self.bybit_ticker_merger.normalize(
+                    payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref)]
             else:
-                ticker = self.bybit_ticker_merger.normalize(
-                    payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref)
-            self._resolve(venue, ticker.symbol)
-            validate_derivative_ticker(ticker)
+                tickers = self._okx_derivative_merger().normalize(payload, receive_ts_ns, self.config.instrument_id, raw.raw_ref)
+            for ticker in tickers:
+                self._resolve(venue, ticker.symbol)
+                validate_derivative_ticker(ticker)
         except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
             self.stats[venue].derivative_errors += 1
             self.recorder.record_rejection(wire, exc, raw_ref=raw.raw_ref, stage="DERIVATIVE_NORMALIZE")
             return 0
-        self.arrival_ordinal += 1
-        ticker = with_arrival(ticker, self.arrival_ordinal)
-        if self.derivative_listener is not None:
-            self.derivative_listener(ticker)
-        self.recorder.record_derivative(wire, raw, ticker)
-        self.stats[venue].derivative_ticks += 1
-        return 1
+        if not tickers:                                          # OKX: an index row before any mark or funding is known (nothing to emit yet); the frame is kept as control
+            self.stats[venue].control_frames += 1
+            self.recorder.record_control(wire, raw)
+            return 0
+        for ticker in tickers:
+            self.arrival_ordinal += 1
+            ticker = with_arrival(ticker, self.arrival_ordinal)
+            if self.derivative_listener is not None:
+                self.derivative_listener(ticker)
+            self.recorder.record_derivative(wire, raw, ticker)
+            self.stats[venue].derivative_ticks += 1
+        return len(tickers)
 
     async def _run_binance_trade_connection(self) -> None:
         venue = "BINANCE"

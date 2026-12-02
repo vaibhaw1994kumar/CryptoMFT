@@ -11,6 +11,17 @@
   settlement; labelled in ``mark_source``). Without it a settlement would be
   ``FUNDING_MARK_MISSING``.
 
+* **OKX v5** ``GET /api/v5/public/funding-rate-history`` (2 Dec): ``fundingRate``
+  (the requested rate) and ``realizedRate`` (the rate actually settled) at
+  ``fundingTime``. The booked ``rate`` is ``realizedRate``; ``fundingRate`` is
+  kept as ``requested_rate``; a row without a realised rate is skipped and
+  counted, never booked. Paged backwards with ``after`` (rows sorted here, so
+  either row order works; a cursor that does not move stops the pager). The
+  mark at each settlement is the open of the 1-minute mark-price candle that
+  opens at it (``/api/v5/market/history-mark-price-candles``). Endpoint names,
+  row order, paging direction and limits follow ccxt's OKX code and are NOT
+  verified against OKX's docs (out/integration/okx_derivs/).
+
 Every record is a final settled rate: ``settlement_history: true``,
 ``source: OBSERVED``. Records still pass the funding engine's validation
 (configured instrument, rate bounds). Only public, read-only market-data hosts
@@ -31,7 +42,8 @@ HttpGet = Callable[[str], tuple[int, str]]
 
 BINANCE_FAPI = "https://fapi.binance.com"
 BYBIT_API = "https://api.bybit.com"
-PUBLIC_HOSTS = frozenset({"fapi.binance.com", "api.bybit.com"})
+OKX_API = "https://www.okx.com"
+PUBLIC_HOSTS = frozenset({"fapi.binance.com", "api.bybit.com", "www.okx.com"})
 
 
 def _get_json(http: HttpGet, base: str, path: str, params: dict[str, Any]) -> Any:
@@ -120,6 +132,60 @@ def _bybit_mark_at(symbol: str, ts_ms: int, http: HttpGet) -> str | None:
     if payload.get("retCode") != 0:
         return None
     for candle in payload.get("result", {}).get("list", []):
+        if int(candle[0]) == ts_ms:                 # the candle that opens at the settlement
+            return str(candle[1])
+    return None
+
+
+def _okx_data(http: HttpGet, path: str, params: dict[str, Any]) -> list[Any]:
+    payload = _get_json(http, OKX_API, path, params)
+    if str(payload.get("code")) != "0":
+        raise ConnectionError(f"okx {path}: code {payload.get('code')} {payload.get('msg', '')}")
+    return list(payload.get("data") or [])
+
+
+def fetch_okx(inst_id: str, instrument_id: str, start_ms: int, end_ms: int, *, http: HttpGet, limit: int = 100,
+              with_marks: bool = True, max_pages: int = 10_000, stats: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """OKX settled funding of one SWAP (e.g. SOL-USDT-SWAP) in [start_ms, end_ms], oldest first. The booked rate is realizedRate."""
+    stats = stats if stats is not None else {}
+    stats.setdefault("skipped_no_realized_rate", 0)
+    rows_at: dict[int, dict[str, Any]] = {}
+    cursor = end_ms + 1                                          # after = rows earlier than this fundingTime
+    for _ in range(max_pages):
+        rows = _okx_data(http, "/api/v5/public/funding-rate-history", {"instId": inst_id, "after": cursor, "limit": limit})
+        if not rows:
+            break
+        stamps = sorted(int(row["fundingTime"]) for row in rows)
+        for row in rows:
+            ts = int(row["fundingTime"])
+            if start_ms <= ts <= end_ms:
+                rows_at[ts] = row
+        oldest = stamps[0]
+        if len(rows) < limit or oldest <= start_ms or oldest >= cursor:     # the last: the cursor did not move
+            break
+        cursor = oldest
+    records = []
+    for ts in sorted(rows_at):
+        row = rows_at[ts]
+        realized = row.get("realizedRate")
+        if realized in (None, ""):
+            stats["skipped_no_realized_rate"] += 1
+            continue
+        mark = _okx_mark_at(inst_id, ts, http) if with_marks else None
+        record = _record("OKX", instrument_id, ts, realized, mark, "okx /api/v5/public/funding-rate-history",
+                         "okx history-mark-price-candles open (1m) at settlement")
+        record["requested_rate"] = None if row.get("fundingRate") in (None, "") else str(Decimal(str(row["fundingRate"])))
+        record["method"] = row.get("method", "")
+        records.append(record)
+    return records
+
+
+def _okx_mark_at(inst_id: str, ts_ms: int, http: HttpGet) -> str | None:
+    try:
+        rows = _okx_data(http, "/api/v5/market/history-mark-price-candles", {"instId": inst_id, "bar": "1m", "after": ts_ms + 1, "limit": 1})
+    except ConnectionError:
+        return None
+    for candle in rows:
         if int(candle[0]) == ts_ms:                 # the candle that opens at the settlement
             return str(candle[1])
     return None
