@@ -531,9 +531,15 @@ class MarkoutTracker:
     before `now` is read on the mid that was valid at its target.
     """
 
-    def __init__(self, horizons_s: tuple[float, ...] = (1.0, 5.0, 30.0), decompose: bool = False, mid_max_age_s: float | None = None) -> None:
+    def __init__(self, horizons_s: tuple[float, ...] = (1.0, 5.0, 30.0), decompose: bool = False, mid_max_age_s: float | None = None,
+                 fill_price_denominator: bool = False) -> None:
         if mid_max_age_s is not None and not decompose:
             raise ValueError("mid_max_age_s is for MarkoutTracker(decompose=True) only")
+        if fill_price_denominator and not decompose:
+            raise ValueError("fill_price_denominator is for MarkoutTracker(decompose=True) only")
+        # B6 (15 Oct gap order, GAP02, 3 Dec): True = each row and the summary ALSO carry captured / adverse / M / net divided by the FILL PRICE (the requirements' and the
+        # 09 Nov note's definition: *_fp_bps), beside the m0-denominator figures kept for one release; both labelled. False (default) = rows exactly as before.
+        self.fill_price_denominator = fill_price_denominator
         if mid_max_age_s is not None and mid_max_age_s < 0:
             raise ValueError("mid_max_age_s must not be negative")
         self.horizons_s = horizons_s
@@ -639,7 +645,15 @@ class MarkoutTracker:
             self.rows.append({"ts": pm.fill_ts, "horizon_s": pm.horizon_s, "venue": pm.venue, "side": pm.side, "price": pm.price,
                               "qty": pm.qty, "role": pm.role, "mid_at_fill": pm.mid0, "mid_at_h": m, "captured_bps": captured,
                               "adverse_bps": adverse, "fee_bps": fee, "net_bps": captured + adverse + fee,
-                              "m_bps": captured + adverse, "at_end": at_end, **pm.tags})
+                              "m_bps": captured + adverse, "at_end": at_end, **pm.tags,
+                              **(self._fill_price_figures(s, pm, m, fee) if self.fill_price_denominator else {})})
+
+    @staticmethod
+    def _fill_price_figures(s: float, pm, m: float, fee: float) -> dict:
+        """B6: the requirements' denominator (the fill price p): C = s(m0 - p)/p, D = s(m_h - m0)/p, M = C + D = s(m_h - p)/p, net = M + fee (fee is already on the fill notional)."""
+        cap = s * (pm.mid0 - pm.price) / pm.price * 10_000.0
+        adv = s * (m - pm.mid0) / pm.price * 10_000.0
+        return {"captured_fp_bps": cap, "adverse_fp_bps": adv, "m_fp_bps": cap + adv, "net_fp_bps": cap + adv + fee}
 
     def _group_key(self, r: dict, by: tuple[str, ...]) -> str:
         return "|".join(str(r.get(k)) for k in by) if by else "all"
@@ -707,6 +721,12 @@ class MarkoutTracker:
                                "notional_weighted_net_bps": (g["cq"] + g["aq"] + g["fq"]) / q if q > 0 else 0.0, "m_bps": cap + adv,
                                "stats": {col: distribution_stats(c[col], c["blocks"], reps=reps, seed=seed) for col in ("captured_bps", "adverse_bps", "fee_bps", "net_bps", "m_bps")},
                                "support": support[key][h]}
+                if self.fill_price_denominator:                                           # B6: the fill-price figures beside, both labelled
+                    rows_kh = [r for r in self.rows if not r["at_end"] and self._group_key(r, by) == key and f"{r['horizon_s']:g}s" == h]      # the same rows as the m0 figures
+                    for col in ("captured_fp_bps", "adverse_fp_bps", "m_fp_bps", "net_fp_bps"):
+                        out[key][h][col] = sum(r[col] for r in rows_kh) / len(rows_kh) if rows_kh else 0.0
+                    out[key][h]["denominators"] = {**{col: "the mid at the fill (m0); kept for one release" for col in ("captured_bps", "adverse_bps", "m_bps", "net_bps")},
+                                                   **{col: "the fill price (the requirements' definition, GAP02)" for col in ("captured_fp_bps", "adverse_fp_bps", "m_fp_bps", "net_fp_bps")}}
         return out
 
     def summary(self) -> dict[str, dict[str, float]]:
