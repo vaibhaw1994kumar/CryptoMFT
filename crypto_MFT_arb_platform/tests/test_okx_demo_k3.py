@@ -745,6 +745,8 @@ class _FakeOkxDemo(_FakeOkxVenue):
             return reply(ok({"posMode": "net_mode", "acctLv": "2"}))
         if path == "/api/v5/account/trade-fee":
             return reply(ok({"makerU": "-0.0002", "takerU": "-0.0005"}))
+        if path == "/api/v5/account/leverage-info":
+            return reply(ok({"instId": "SOL-USDT-SWAP", "mgnMode": query.get("mgnMode", ""), "lever": "10", "posSide": "net"}))
         if path == "/api/v5/account/positions":
             return reply(ok({"instId": "SOL-USDT-SWAP", "pos": str(self.pos)}))
         if path == "/api/v5/trade/orders-pending":
@@ -813,6 +815,63 @@ class OkxDemoDrillOnAFake(unittest.TestCase):
         for row in fake.orders.values():
             self.assertNotIn(row["ordId"], text)                                                    # no venue order id in the report
             self.assertNotIn(row["clOrdId"], text)
+
+
+class OkxDrillLeverageAndLatency(unittest.TestCase):
+    """Owner 2 Dec ("Yes, add and rerun"): the drill READS the leverage (instrument and margin mode; never sets it) and times each REST call (place, amend, cancel, query) from send to the HTTP
+    response, plus the private stream's first message after a place. Aggregates only (count, min, median, max in ms), labelled a small sample."""
+
+    def drive(self, clock=None):
+        import importlib.util, tempfile
+        spec = importlib.util.spec_from_file_location("testnet_amend_drill", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+        drill = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drill)
+        fake = _FakeOkxDemo()
+        seen = []
+        def recording(method, url, headers, body, timeout):
+            seen.append((method, urlparse(url).path))
+            return fake(method, url, headers, body, timeout)
+        env = {"OKX_DEMO_API_KEY": KEY, "OKX_DEMO_API_SECRET": SECRET, "OKX_DEMO_PASSPHRASE": PASS}
+        with tempfile.TemporaryDirectory() as tmp:
+            report = drill.step_okx(Path(tmp), environ=env, http=recording, sleep=lambda s: None, stream=False, **({"clock_ns": clock} if clock else {}))
+        return drill, report, seen
+
+    def test_the_leverage_is_read_by_instrument_and_margin_mode_and_never_set(self):
+        drill, report, seen = self.drive()
+        lev = report["steps"]["S1_account"]["leverage"]
+        self.assertEqual(lev, [{"mgn_mode": "cross", "lever": "10", "pos_side": "net"}])
+        self.assertIn(("GET", "/api/v5/account/leverage-info"), seen)
+        self.assertFalse([p for m, p in seen if "set-leverage" in p or (m == "POST" and p.startswith("/api/v5/account/"))])     # no write to the account, ever
+        src = (Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py").read_text()
+        self.assertNotIn("set-leverage", src)
+
+    def test_each_rest_call_type_is_timed_send_to_response_aggregates_only(self):
+        ticks = iter(range(0, 10 ** 12, 1_000_000))                     # every clock read advances 1 ms: a timed call spans exactly one tick
+        drill, report, _ = self.drive(clock=lambda: next(ticks))
+        lat = report["latency"]
+        self.assertIn("SMALL SAMPLE", lat["label"])
+        rest = lat["rest_ms"]
+        for kind in ("place", "amend", "cancel", "query"):
+            self.assertGreater(rest[kind]["count"], 0, kind)
+            self.assertEqual((rest[kind]["min_ms"], rest[kind]["median_ms"], rest[kind]["max_ms"]), (1.0, 1.0, 1.0), kind)
+        self.assertEqual(rest["place"]["count"], report["budget"]["places"])
+        self.assertEqual(lat["stream_first_message_after_place_ms"], {"count": 0})                       # no stream in this run
+        self.assertEqual(set(rest["place"]), {"count", "min_ms", "median_ms", "max_ms"})                  # aggregates only
+
+    def test_the_summary_and_the_stream_first_message(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("testnet_amend_drill", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+        drill = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drill)
+        self.assertEqual(drill._ms_summary([]), {"count": 0})
+        self.assertEqual(drill._ms_summary([3_000_000, 1_000_000, 2_000_000, 10_000_000]), {"count": 4, "min_ms": 1.0, "median_ms": 2.5, "max_ms": 10.0})
+        ticks = iter([5_000_000, 9_000_000])
+        sink = drill._OkxDrillSink({"SOL-USDT-SWAP": Decimal("1")}, clock_ns=lambda: next(ticks))
+        msg = {"arg": {"channel": "orders"}, "data": [{"instId": "SOL-USDT-SWAP", "clOrdId": CL, "ordId": "x", "state": "live", "ordType": "post_only", "accFillSz": "0", "fillSz": "0", "side": "buy",
+                                                    "sz": "1", "px": "1", "avgPx": "", "fillPx": "", "execType": "", "fee": "0", "feeCcy": "USDT", "uTime": "1", "cTime": "1", "tradeId": "", "cancelSource": ""}]}
+        sink.on_private_stream_message("OKX", msg, 0)
+        sink.on_private_stream_message("OKX", msg, 0)
+        self.assertEqual(sink.first_seen_ns, {OID: 5_000_000})                                             # the first message only
 
 
 if __name__ == "__main__":

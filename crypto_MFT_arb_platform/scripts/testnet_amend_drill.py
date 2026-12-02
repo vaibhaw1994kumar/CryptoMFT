@@ -1207,11 +1207,26 @@ OKX_INST, OKX_CORE = "SOL-USDT-SWAP", "SOL-USDT-PERP"
 OKX_PLACE_BUDGET = 8
 
 
-class _OkxDrillSink:
-    """The private stream's messages, parsed (parse_okx), kept per core order id in memory; the report keeps only the states per step."""
+OKX_REST_KINDS = {("POST", "/api/v5/trade/order"): "place", ("POST", "/api/v5/trade/amend-order"): "amend", ("POST", "/api/v5/trade/cancel-order"): "cancel", ("GET", "/api/v5/trade/order"): "query"}
 
-    def __init__(self, contract_values):
+
+def _ms_summary(values_ns) -> dict:
+    """Owner 2 Dec: aggregates only. count, min, median and max in milliseconds (3 decimals); {"count": 0} for no sample."""
+    v = sorted(x / 1e6 for x in values_ns)
+    if not v:
+        return {"count": 0}
+    n = len(v)
+    med = v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+    return {"count": n, "min_ms": round(v[0], 3), "median_ms": round(med, 3), "max_ms": round(v[-1], 3)}
+
+
+class _OkxDrillSink:
+    """The private stream's messages, parsed (parse_okx), kept per core order id in memory; the report keeps only the states per step. `first_seen_ns`: the host clock at each order's first stream
+    message (owner 2 Dec: the stream ack latency after a place)."""
+
+    def __init__(self, contract_values, clock_ns=time.perf_counter_ns):
         self.ct, self.rows, self.ups, self.downs = contract_values, [], 0, []
+        self.clock_ns, self.first_seen_ns = clock_ns, {}
 
     def on_private_stream_message(self, venue, raw, now_ns):
         from crypto_stat_arb.private_stream import parse_okx
@@ -1219,6 +1234,8 @@ class _OkxDrillSink:
         for i, row in enumerate(parse_okx(raw, self.ct)):
             if row[0] == "order":
                 m = row[1]
+                if m.client_id not in self.first_seen_ns:
+                    self.first_seen_ns[m.client_id] = self.clock_ns()
                 self.rows.append({"order_id": m.client_id, "state": m.status, "ord_type": m.tif, "cum_base": str(m.cum_qty), "liquidity": m.liquidity,
                                   "cancel_source": sources[i] if i < len(sources) else ""})
         return 0
@@ -1235,7 +1252,7 @@ def _okx_events(events) -> list[dict]:
     return [{k: e[k] for k in keep if k in e} for e in events]
 
 
-def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream: bool = True, connector=None, stream_wait_s: float = 3.0) -> dict:
+def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream: bool = True, connector=None, stream_wait_s: float = 3.0, clock_ns=time.perf_counter_ns) -> dict:
     import asyncio
     import threading
     import uuid
@@ -1248,6 +1265,8 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
         raise SystemExit("refusing: the OKX REST URL is not the demo host")
     inner = http or urllib_http
     budget = {"places": 0, "refused": 0}
+    rest_ns: dict[str, list[int]] = {}                 # owner 2 Dec: per call type, request send to the HTTP response (host clock), aggregated in the report
+    sent_ns: dict[str, int] = {}                       # each placed order: the host clock just before its place request (the stream ack latency)
 
     def guarded(method, url, headers, body, timeout):
         if headers.get(OKX_DEMO_HEADER[0]) != OKX_DEMO_HEADER[1] or urlparse(url).hostname not in OKX_DEMO_REST_HOSTS:
@@ -1257,7 +1276,13 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
                 budget["refused"] += 1
                 raise RuntimeError("the drill's place budget is spent: refused, nothing sent")
             budget["places"] += 1
-        return inner(method, url, headers, body, timeout)
+        kind = OKX_REST_KINDS.get((method, urlparse(url).path))
+        start = clock_ns()
+        try:
+            return inner(method, url, headers, body, timeout)
+        finally:
+            if kind is not None:
+                rest_ns.setdefault(kind, []).append(clock_ns() - start)
 
     def public(path):
         status, text = guarded("GET", OKX_DEMO_REST_URL + path, {OKX_DEMO_HEADER[0]: OKX_DEMO_HEADER[1], OKX_USER_AGENT[0]: OKX_USER_AGENT[1]}, None, 10.0)
@@ -1304,11 +1329,12 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
 
     def order(side, price, *, tif="GTC", post_only=False, reduce_only=False, order_type="LIMIT", qty_=None):
         oid = str(uuid.uuid4())
+        sent_ns[oid] = clock_ns()
         req = {"action": "SUBMIT", "instrument_id": OKX_CORE, "order_id": oid, "side": side, "quantity": str(qty_ or qty), "price": None if price is None else str(price),
                "order_type": order_type, "time_in_force": tif, "post_only": post_only, "reduce_only": reduce_only}
         return oid, req, call(req)
 
-    sink = _OkxDrillSink({OKX_INST: ct})
+    sink = _OkxDrillSink({OKX_INST: ct}, clock_ns=clock_ns)
     labels: dict[str, str] = {}
     loop_box: dict = {}
     thread = None
@@ -1337,6 +1363,11 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
             before = position()
             steps["S1_account"] = {"result": "PASS", "facts": {k: v for k, v in facts.items() if k != "event_type"}, "fee": {k: v for k, v in fee.items() if k != "event_type"},
                                    "position_before_base": str(before)}
+            try:                                      # owner 2 Dec: READ the leverage for the instrument and the transport's margin mode; the drill never sets it (names and values only)
+                rows = signed_get("/api/v5/account/leverage-info", {"instId": OKX_INST, "mgnMode": t.td_mode})
+                steps["S1_account"]["leverage"] = [{"mgn_mode": r.get("mgnMode"), "lever": r.get("lever"), "pos_side": r.get("posSide")} for r in rows if str(r.get("instId", OKX_INST)) == OKX_INST]
+            except Exception as exc:
+                steps["S1_account"]["leverage"] = {"error": f"{type(exc).__name__}: {str(exc)[:120]}"}
             if before != 0:                       # the drill closes only what it opened: an account that already holds the instrument is not touched
                 steps["S1_account"]["result"] = "REFUSED"
                 report["stopped"] = f"the demo account already holds {before} base of {OKX_INST}: no order was sent (close it by hand, then rerun)"
@@ -1465,6 +1496,13 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
             by_step.setdefault(labels.get(r["order_id"], "not_ours"), []).append({k: v for k, v in r.items() if k != "order_id"})
         report["stream"] = {"enabled": stream, "logins": sink.ups, "downs": sink.downs, "states_by_step": by_step}
         report["budget"] = dict(budget)
+        report["latency"] = {
+            "label": "SMALL SAMPLE: at most 8 demo orders from this host, OKX demo (not production); aggregates only",
+            "host_clock": "time.perf_counter_ns on the host that ran the drill",
+            "rest_ms": {kind: _ms_summary(values) for kind, values in sorted(rest_ns.items())},
+            "rest_definition": "request send to the HTTP response, timed around the HTTP call (signing excluded, connection setup included); query = the transport's order queries",
+            "stream_first_message_after_place_ms": _ms_summary([sink.first_seen_ns[o] - sent_ns[o] for o in sent_ns if o in sink.first_seen_ns]),
+            "stream_definition": "host clock just before the place request to the order's first private-stream message (live, filled or canceled); may precede the REST response"}
     return report
 
 

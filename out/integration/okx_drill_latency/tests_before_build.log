@@ -1,0 +1,64 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_ OkxDrillLeverageAndLatency.test_each_rest_call_type_is_timed_send_to_response_aggregates_only _
+
+self = <test_okx_demo_k3.OkxDrillLeverageAndLatency testMethod=test_each_rest_call_type_is_timed_send_to_response_aggregates_only>
+
+    def test_each_rest_call_type_is_timed_send_to_response_aggregates_only(self):
+        ticks = iter(range(0, 10 ** 12, 1_000_000))                     # every clock read advances 1 ms: a timed call spans exactly one tick
+>       drill, report, _ = self.drive(clock=lambda: next(ticks))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_okx_demo_k3.py:850: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_okx_demo_k3.OkxDrillLeverageAndLatency testMethod=test_each_rest_call_type_is_timed_send_to_response_aggregates_only>
+clock = <function OkxDrillLeverageAndLatency.test_each_rest_call_type_is_timed_send_to_response_aggregates_only.<locals>.<lambda> at 0x10680a660>
+
+    def drive(self, clock=None):
+        import importlib.util, tempfile
+        spec = importlib.util.spec_from_file_location("testnet_amend_drill", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+        drill = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drill)
+        fake = _FakeOkxDemo()
+        seen = []
+        def recording(method, url, headers, body, timeout):
+            seen.append((method, urlparse(url).path))
+            return fake(method, url, headers, body, timeout)
+        env = {"OKX_DEMO_API_KEY": KEY, "OKX_DEMO_API_SECRET": SECRET, "OKX_DEMO_PASSPHRASE": PASS}
+        with tempfile.TemporaryDirectory() as tmp:
+>           report = drill.step_okx(Path(tmp), environ=env, http=recording, sleep=lambda s: None, stream=False, **({"clock_ns": clock} if clock else {}))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           TypeError: step_okx() got an unexpected keyword argument 'clock_ns'
+
+tests/test_okx_demo_k3.py:836: TypeError
+_ OkxDrillLeverageAndLatency.test_the_leverage_is_read_by_instrument_and_margin_mode_and_never_set _
+
+self = <test_okx_demo_k3.OkxDrillLeverageAndLatency testMethod=test_the_leverage_is_read_by_instrument_and_margin_mode_and_never_set>
+
+    def test_the_leverage_is_read_by_instrument_and_margin_mode_and_never_set(self):
+        drill, report, seen = self.drive()
+>       lev = report["steps"]["S1_account"]["leverage"]
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'leverage'
+
+tests/test_okx_demo_k3.py:841: KeyError
+___ OkxDrillLeverageAndLatency.test_the_summary_and_the_stream_first_message ___
+
+self = <test_okx_demo_k3.OkxDrillLeverageAndLatency testMethod=test_the_summary_and_the_stream_first_message>
+
+    def test_the_summary_and_the_stream_first_message(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("testnet_amend_drill", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+        drill = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drill)
+>       self.assertEqual(drill._ms_summary([]), {"count": 0})
+                         ^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'testnet_amend_drill' has no attribute '_ms_summary'. Did you mean: 'plan_summary'?
+
+tests/test_okx_demo_k3.py:866: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_okx_demo_k3.py::OkxDrillLeverageAndLatency::test_each_rest_call_type_is_timed_send_to_response_aggregates_only
+FAILED tests/test_okx_demo_k3.py::OkxDrillLeverageAndLatency::test_the_leverage_is_read_by_instrument_and_margin_mode_and_never_set
+FAILED tests/test_okx_demo_k3.py::OkxDrillLeverageAndLatency::test_the_summary_and_the_stream_first_message
+3 failed, 36 deselected in 0.75s
