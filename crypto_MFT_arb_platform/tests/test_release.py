@@ -118,5 +118,46 @@ class PaperReleaseTests(unittest.TestCase):
                 PaperReleaseRegistry(root / "registry").create(self.spec(incomplete))
 
 
+
+class HealthAndVersionTests(unittest.TestCase):
+    """15 Oct gap order C1 (SDK03, 3 Dec): `version` (code and profile hashes, package version from the build, Python ABI, OS and architecture, dependency versions)
+    and `health` (local self-checks, no network)."""
+
+    def test_version_reports_every_required_part(self):
+        from crypto_stat_arb.release import version_info
+        info = version_info(profile="perp_perp_maker_taker_v1_18")
+        for key in ("package", "code", "profiles", "python", "os", "dependencies"):
+            self.assertIn(key, info)
+        self.assertIn(info["package"]["source"], ("installed distribution", "source tree pyproject.toml (not installed)"))
+        self.assertTrue(info["package"]["version"])
+        self.assertEqual(len(info["code"]["core_tree_sha256"]), 64)
+        self.assertEqual(len(info["profiles"]["selected"]["sha256"]), 64)
+        self.assertTrue(info["python"]["abi"])
+        self.assertTrue(info["os"]["machine"])
+        self.assertIn("numpy", info["dependencies"])
+
+    def test_the_core_tree_hash_is_stable(self):
+        from crypto_stat_arb.release import version_info
+        self.assertEqual(version_info()["code"]["core_tree_sha256"], version_info()["code"]["core_tree_sha256"])
+
+    def test_health_runs_its_checks_without_network(self):
+        from unittest import mock
+        from crypto_stat_arb.release import health_check
+        with mock.patch("socket.socket", side_effect=AssertionError("health must not open a network connection")):
+            out = health_check()
+        self.assertIn(out["status"], ("PASS", "FAIL"))
+        names = {c["name"] for c in out["checks"]}
+        self.assertTrue({"python_target", "core_imports", "dependencies_importable", "config_loads", "output_writable"} <= names)
+
+    def test_the_cli_has_both_commands(self):
+        import contextlib, io, json
+        from crypto_stat_arb import cli
+        buf = io.StringIO()
+        from unittest import mock
+        with contextlib.redirect_stdout(buf), mock.patch("sys.argv", ["crypto-stat-arb", "version"]):
+            cli.main()
+        self.assertIn("core_tree_sha256", json.loads(buf.getvalue())["code"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,8 +11,12 @@ Each SBOM describes what that wheel ships:
 - the build tools from pyproject's [build-system] requires. They are version ranges
   resolved at build time, not locked; the SBOM says so.
 
+Licences (15 Oct gap order C1, SDK03, 3 Dec): uv.lock records none, so each runtime component's licence is read from the
+INSTALLED distribution's own metadata in the build environment (License-Expression, else a short License field, else the
+"License ::" classifiers). A component with none of these is listed by name in the metadata property gap:licenses.
+
 Known gaps, stated in the SBOM's properties rather than invented:
-- uv.lock records no licences;
+- licences come from the build environment's installed metadata, not from uv.lock; components without any are named;
 - dependency hashes are the sdist's, not the platform wheel pip installs.
 
 Output is deterministic: the serial number is derived from the wheel and lock hashes,
@@ -75,6 +79,24 @@ def native_extensions(wheel: Path) -> list[dict]:
                 if info.filename.endswith(NATIVE_SUFFIXES)]
 
 
+def _licence(name: str) -> list[dict] | None:
+    """C1 (SDK03): the component's licence from its installed distribution metadata; None when it is not installed or states none."""
+    import importlib.metadata
+
+    try:
+        md = importlib.metadata.metadata(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    expression = md.get("License-Expression")
+    if expression:
+        return [{"expression": expression.strip()}]
+    text = (md.get("License") or "").strip()
+    if text and "\n" not in text and len(text) <= 64 and not text.lower().startswith("copyright"):
+        return [{"license": {"name": text}}]
+    classifiers = sorted({c.split("::")[-1].strip() for c in (md.get_all("Classifier") or []) if c.startswith("License ::")})
+    return [{"license": {"name": c}} for c in classifiers] or None
+
+
 def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: Path = ROOT / "pyproject.toml") -> dict:
     lock_bytes = lock_path.read_bytes()
     lock = tomllib.loads(lock_bytes.decode("utf-8"))
@@ -85,6 +107,7 @@ def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: 
     packages, edges, markers = runtime_closure(lock, root_name)
 
     components = []
+    unlicensed: list[str] = []
     for package in packages:
         component = {"type": "library", "bom-ref": _purl(package["name"], package["version"]),
                      "name": package["name"], "version": package["version"],
@@ -93,6 +116,11 @@ def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: 
         if sdist.get("hash", "").startswith("sha256:"):
             component["hashes"] = [{"alg": "SHA-256", "content": sdist["hash"].split(":", 1)[1]}]
             component["externalReferences"] = [{"type": "distribution", "url": sdist["url"]}]
+        licences = _licence(package["name"])
+        if licences:
+            component["licenses"] = licences
+        else:
+            unlicensed.append(package["name"])
         properties = [{"name": "uv.lock:wheels", "value": str(len(package.get("wheels", [])))}]
         if package["name"] in markers:
             properties.append({"name": "environment-marker", "value": markers[package["name"]]})
@@ -123,7 +151,8 @@ def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: 
             "properties": [
                 {"name": "source", "value": "uv.lock (runtime dependency closure; dev group excluded)"},
                 {"name": "uv.lock:sha256", "value": _sha256(lock_bytes)},
-                {"name": "gap:licenses", "value": "uv.lock records no licences; none are listed"},
+                {"name": "licenses:source", "value": "installed distribution metadata in the build environment (License-Expression, License, classifiers); uv.lock records none"},
+                {"name": "gap:licenses", "value": f"{len(unlicensed)} runtime component(s) without licence metadata: {', '.join(sorted(unlicensed)) or 'none'}"},
                 {"name": "gap:dependency-hashes", "value": "sdist sha256 from uv.lock, not the installed platform wheel"},
             ],
         },

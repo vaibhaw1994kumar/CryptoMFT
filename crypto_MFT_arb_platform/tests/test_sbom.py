@@ -69,8 +69,17 @@ class SbomTests(unittest.TestCase):
 
     def test_gaps_are_stated_not_invented(self):
         props = {p["name"]: p["value"] for p in self.doc["metadata"]["properties"]}
-        self.assertIn("gap:licenses", props)
-        self.assertFalse(any("licenses" in c for c in self.doc["components"]))
+        self.assertIn("gap:licenses", props)                                   # C1 (3 Dec): names the components WITHOUT licence metadata
+        self.assertIn("licenses:source", props)
+
+    def test_licences_come_from_the_installed_metadata(self):
+        """C1 (SDK03, 3 Dec): a component carries a licence only from its installed distribution's metadata; one without any is named in gap:licenses."""
+        with mock.patch.object(sbom, "_licence", side_effect=lambda name: None if name == self.doc["components"][0]["name"] else [{"license": {"name": "MIT"}}]):
+            doc = sbom.build_sbom(self.wheel)
+        first = doc["components"][0]
+        self.assertNotIn("licenses", first)
+        self.assertIn(first["name"], {p["name"]: p["value"] for p in doc["metadata"]["properties"]}["gap:licenses"])
+        self.assertTrue(any(c.get("licenses") == [{"license": {"name": "MIT"}}] for c in doc["components"][1:] if c.get("type") == "library" and "scope" not in c))
 
     def test_output_is_deterministic(self):
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1700000000"}):
