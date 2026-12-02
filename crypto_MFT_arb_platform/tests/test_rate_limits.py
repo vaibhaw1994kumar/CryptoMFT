@@ -220,5 +220,86 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(TradingSession(off, execution_mode=ExecutionMode.INTERNAL_SIMULATION).router.scoped_limits)
 
 
+
+class PollingTierTests(unittest.TestCase):
+    """15 Oct gap order A2 (EMS02, 3 Dec): polling (instrument status, server clock) is the LOWEST tier and never uses capacity kept for quotes, hedges or cancels."""
+
+    def test_polling_gets_less_than_new_quotes_and_leaves_more_free(self):
+        from crypto_stat_arb.rate_limits import POLL, POLLING
+        lim = limiter(10, 1.0)                                               # quotes: 8 and 2 free; polls: 5 and 4 free (defaults)
+        self.assertTrue(lim.admit_batch("BYBIT", "SPOT", POLL, POLLING, 0, 5))
+        self.assertFalse(lim.admit_batch("BYBIT", "SPOT", POLL, POLLING, 0, 1))        # the sixth poll: refused
+        self.assertTrue(lim.check("BYBIT", "SPOT", "SUBMIT", NEW_RISK, 0).admitted)    # a new quote still fits (up to 8)
+        fill(lim, "SUBMIT", 3)                                               # 8 used: quotes at their share
+        self.assertTrue(lim.check("BYBIT", "SPOT", "SUBMIT", RISK_REDUCING, 0).admitted)
+        self.assertTrue(lim.check("BYBIT", "SPOT", "CANCEL", CANCEL, 0).admitted)
+        self.assertEqual(lim.polls_throttled, 1)
+
+    def test_a_batch_is_all_or_nothing(self):
+        from crypto_stat_arb.rate_limits import POLL, POLLING
+        lim = limiter(10, 1.0)
+        fill(lim, "SUBMIT", 2)                                               # 2 used: a poll batch fits only 3 more
+        bucket = next(iter(lim.buckets.values()))
+        self.assertFalse(lim.admit_batch("BYBIT", "SPOT", POLL, POLLING, 0, 5))        # a clock probe needs five
+        self.assertEqual(bucket.used, 2)                                     # nothing charged by the refusal
+        self.assertTrue(lim.admit_batch("BYBIT", "SPOT", POLL, POLLING, 0, 3))
+        self.assertEqual(bucket.used, 5)
+
+    def test_polling_cannot_be_configured_above_new_quotes(self):
+        rows = {("BYBIT", "SPOT"): [RateLimit("IP", "HTTP", 10, 1.0, "requests", "DOCUMENTED")]}
+        for kw in ({"poll_share": 0.9}, {"poll_min_free": 1}, {"poll_share": 0.0}):
+            with self.subTest(kw=kw), self.assertRaises(ValueError):
+                ScopedRateLimiter(rows, **kw)
+
+    def test_the_router_admits_every_poll_without_scoped_limits_and_charges_with_them(self):
+        router = StrategyDirectedRouter(instruments())
+        self.assertTrue(router.admit_poll("BYBIT", "BTC-USDT-SPOT", 0, 5))
+        router.scoped_limits = limiter(10, 1.0)
+        self.assertTrue(router.admit_poll("BYBIT", "BTC-USDT-SPOT", 0, 5))
+        self.assertFalse(router.admit_poll("BYBIT", "BTC-USDT-SPOT", 0, 1))
+        self.assertEqual(router.scoped_limits.polls_throttled, 1)
+
+    def test_the_paper_session_polls_as_before_unless_the_switch_is_on(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.paper_live import LivePaperSession
+        rows = []
+        router = StrategyDirectedRouter(instruments())
+        router.scoped_limits = limiter(10, 1.0)
+        fake = SimpleNamespace(session=SimpleNamespace(router=router), cfg=SimpleNamespace(rate_limits={}), _write_row=rows.append)
+        wanted = {"BYBIT": ("BTC-USDT-SPOT", 5)}
+        self.assertIsNone(LivePaperSession._admit_polls(fake, 0, wanted, "X"))                  # OFF: None = every poll is made, as before
+        self.assertEqual(next(iter(router.scoped_limits.buckets.values())).used, 0)
+        fake.cfg.rate_limits = {"poll_limited": True}
+        self.assertEqual(LivePaperSession._admit_polls(fake, 0, wanted, "X"), {"BYBIT"})
+        self.assertEqual(LivePaperSession._admit_polls(fake, 0, wanted, "X"), set())           # the window's polling share is spent
+        self.assertEqual(rows, [{"record_type": "X", "ts_ns": 0, "venues": ["BYBIT"]}])
+
+    def test_a_clock_probe_is_all_or_nothing_across_venues(self):
+        """The review's case: one venue without room must not leave the other venue's probes charged for a probe that is not made."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.paper_live import LivePaperSession
+        rows = []
+        router = StrategyDirectedRouter(instruments())
+        router.scoped_limits = ScopedRateLimiter({("BYBIT", "SPOT"): [RateLimit("IP", "HTTP", 10, 1.0, "requests", "DOCUMENTED")],
+                                                  ("BINANCE", "SPOT"): [RateLimit("IP", "REQUEST_WEIGHT", 10, 1.0, "weight", "DOCUMENTED")]})
+        fill(router.scoped_limits, "SUBMIT", 2)                                        # Bybit: 2 used, so 5 more polls do not fit (0.5 share, 4 free)
+        fake = SimpleNamespace(session=SimpleNamespace(router=router), cfg=SimpleNamespace(rate_limits={"poll_limited": True}), _write_row=rows.append)
+        wanted = {"BYBIT": ("BTC-USDT-SPOT", 5), "BINANCE": ("BTC-USDT-SPOT", 5)}
+        self.assertEqual(LivePaperSession._admit_polls(fake, 0, wanted, "CLOCK_PROBE_THROTTLED", all_or_nothing=True), set())
+        used = {k[1]: b.used for k, b in router.scoped_limits.buckets.items()}
+        self.assertEqual(used, {"BYBIT": 2, "BINANCE": 0})                             # nothing charged on Binance
+        self.assertEqual(rows[0]["venues"], ["BINANCE", "BYBIT"])
+
+    def test_a_throttled_clock_probe_retries_soon(self):
+        from crypto_stat_arb.paper_live import LivePaperSession
+        self.assertLess(LivePaperSession.CLOCK_PROBE_RETRY_SECONDS, LivePaperSession.CLOCK_PROBE_SECONDS)
+
+    def test_the_config_accepts_the_poll_keys(self):
+        from crypto_stat_arb.config_schema import validate_config_keys
+        raw = json.loads((ROOT / "config" / "research.json").read_text())
+        raw.setdefault("oms", {})["rate_limits"] = {"enabled": True, "poll_limited": True, "poll_share": 0.4, "poll_min_free": 5}
+        validate_config_keys(raw)
+
+
 if __name__ == "__main__":
     unittest.main()
