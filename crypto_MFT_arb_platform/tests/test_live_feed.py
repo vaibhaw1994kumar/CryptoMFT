@@ -394,6 +394,32 @@ class OkxLiveFeedTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({e["venue"] for e in events}, {"OKX"})
             self.assertTrue(verify_wire_file(part / "wire.jsonl"))
 
+    async def test_a_recorded_part_keeps_the_epoch_and_reference_version_through_the_replay_reader(self):
+        """15 Oct gap order B5 (DAT03), end to end: the live recorder writes 1.3.0 book rows and 1.2.0 trade rows with both fields, and the replay's own reader reads them back."""
+        from crypto_stat_arb.models import MarketEvent, TradeEvent
+        from new_backtest.session_replay import iter_recorded_events
+        books = FakeWebSocket([self.book("snapshot", -1, 10, [["100.0", "1", "0", "1"]], [["101.0", "1", "0", "1"]]), self.book("update", 10, 15, [["100.0", "2", "0", "2"]], []),
+                               self.book("update", 15, 15, [], [])])                     # three book events: max_events counts books
+        trades = FakeWebSocket([json.dumps({"arg": {"channel": "trades", "instId": "BTC-USDT"}, "data": [
+            {"instId": "BTC-USDT", "tradeId": "7", "px": "100.5", "sz": "0.5", "side": "sell", "ts": "1000", "count": "1", "source": "0", "seqId": 16}]})])
+        connector = FakeConnector({"OKX": [books, trades]})
+        with tempfile.TemporaryDirectory() as directory:
+            service = LiveOrderBookService(
+                self.config_with_okx(directory), Path(directory), "okx-b5",
+                LiveFeedSettings(venues=("OKX",), okx_market="spot", okx_contract_value="1", trade_streams_enabled=True, max_events=3,
+                                 reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False, udp_enabled=False),
+                websocket_connector=connector, clock_ns=StepClock(),
+            )
+            await asyncio.wait_for(service.run(), timeout=30)
+            part = Path(directory) / "okx-b5" / "part-000001"
+            rows = [json.loads(x) for x in (part / "canonical.jsonl").read_text().splitlines()]
+            read = list(iter_recorded_events(Path(directory) / "okx-b5"))
+        self.assertTrue(rows and all(r["schema_version"] == "1.3.0" and r["connection_epoch"] == 1 and r["reference_data_version"].startswith("instruments@") for r in rows))
+        book_events = [e for e in read if isinstance(e, MarketEvent)]
+        self.assertTrue(book_events and all(e.connection_epoch == 1 and e.reference_data_version.startswith("instruments@") for e in book_events))
+        trade_events = [e for e in read if isinstance(e, TradeEvent)]
+        self.assertTrue(all(e.connection_epoch == 1 and e.schema_version == "1.2.0" for e in trade_events))
+
     async def test_subscription_error_is_not_silence(self):
         error = json.dumps({"event": "error", "code": "60012", "msg": "Invalid request", "connId": "c1"})
         books = FakeWebSocket([error])
