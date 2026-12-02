@@ -10,6 +10,7 @@ from .models import MarketEvent, Side, TradeEvent, json_default
 
 
 CANONICAL_SCHEMA_VERSION = "1.2.0"
+CANONICAL_SCHEMA_VERSIONS = ("1.2.0", "1.3.0")     # B5 (3 Dec): 1.3.0 adds connection_epoch and reference_data_version (additive); both are valid book envelopes
 
 CanonicalEvent = Union[MarketEvent, TradeEvent]
 TRADE_AGGRESSOR_SIDES = frozenset(side.value for side in Side)
@@ -35,6 +36,8 @@ def validate_canonical_event(event: CanonicalEvent, *, require_raw_ref: bool = T
         raise ValueError("canonical timestamps must be non-negative")
     if event.sequence < 0:
         raise ValueError("canonical sequence must be non-negative")
+    if getattr(event, "connection_epoch", 0) < 0:
+        raise ValueError("canonical connection_epoch must be non-negative")                 # B5 (DAT03)
     if isinstance(event, TradeEvent):
         if event.arrival_ordinal < 0:
             raise ValueError("canonical arrival_ordinal must be non-negative")

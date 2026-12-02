@@ -460,7 +460,7 @@ def write_session_artifacts(
             "canonical_schema_expected": "1.2.0",
             "canonical_schema_observed": sorted({event.schema_version for event in events}),
             "adapter_versions": sorted({event.adapter_version for event in events}),
-            "schema_mismatches": sum(event.schema_version != "1.2.0" for event in events),
+            "schema_mismatches": sum(event.schema_version not in ("1.2.0", "1.3.0") for event in events),      # B5: 1.3.0 is the additive envelope (old data: unchanged count)
             "instrument_master": cfg.instruments.version_snapshot(),
         },
         performance={

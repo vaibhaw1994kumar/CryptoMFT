@@ -1887,8 +1887,8 @@ class LiveOrderBookService:
                 for venue, book in self.books.items()
             },
             versions={
-                "canonical_schema_expected": "1.2.0",
-                "canonical_schema_observed": ["1.2.0"],
+                "canonical_schema_expected": "1.3.0",          # B5 (3 Dec): the live recorder stamps the epoch and reference-data version (book 1.3.0, trade 1.2.0)
+                "canonical_schema_observed": ["1.3.0"],
                 "wire_schema_version": WIRE_SCHEMA_VERSION,
                 "schema_mismatches": 0,
                 "instrument_master": self.config.instruments.version_snapshot(),
@@ -3016,6 +3016,7 @@ class LiveOrderBookService:
                 raise ValueError(f"no trade adapter for {venue}")
             for tick in ticks:
                 self._resolve(venue, tick.symbol)
+            ticks = tuple(self._stamp_envelope(venue, tick, self.stats[venue].trade_connections) for tick in ticks)      # B5 (DAT03)
         except (KeyError, TypeError, ValueError) as exc:
             self.stats[venue].trade_normalization_errors += 1
             self.recorder.record_rejection(
@@ -3238,6 +3239,20 @@ class LiveOrderBookService:
             and isinstance(payload.get("data"), dict)
         )
 
+    def _stamp_envelope(self, venue: str, event: Any, epoch: int) -> Any:
+        """B5 (15 Oct gap order, DAT03, 3 Dec): the event as normalized, plus the connection epoch it arrived on and the reference-data version in force at its receive
+        time ("instruments@<effective_from_ns of the instrument revision>"), with the envelope schema bumped (book 1.3.0, trade 1.2.0). Additive: the id, prices and
+        times are untouched; a row without the fields (an older recording) loads with 0 and ""."""
+        from dataclasses import replace as _replace
+        from .models import ENVELOPE_SCHEMA_VERSION, TradeEvent
+
+        try:
+            revision = self.config.instruments.get(venue, self.config.instrument_id, event.receive_ts_ns).effective_from_ns
+        except ValueError:
+            revision = None
+        return _replace(event, connection_epoch=int(epoch), reference_data_version="" if revision is None else f"instruments@{revision}",
+                        schema_version=ENVELOPE_SCHEMA_VERSION["trade" if isinstance(event, TradeEvent) else "book"])
+
     def _resolve(self, venue: str, symbol: str) -> str:
         expected = self.symbols[venue]
         if symbol != expected:
@@ -3265,6 +3280,7 @@ class LiveOrderBookService:
     def _apply_and_record(
         self, wire: WireFrame, raw: RawFrame, event: MarketEvent
     ) -> BookState:
+        event = self._stamp_envelope(event.venue, event, self.stats[event.venue].connections)      # B5 (DAT03): every book event, websocket and REST snapshot alike, at its one recording point
         self.arrival_ordinal += 1
         started = time.perf_counter_ns()
         self.recorder.record_event(wire, raw, event, self.arrival_ordinal)

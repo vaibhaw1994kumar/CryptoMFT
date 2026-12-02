@@ -105,6 +105,10 @@ class MarketEvent:
     asks: tuple[Level, ...] = ()
     quality_flags: tuple[str, ...] = ()
     native: dict[str, Any] = field(default_factory=dict)
+    # B5 (15 Oct gap order, DAT03, 3 Dec), ADDITIVE, schema 1.3.0: the venue connection the event came on (1, 2, ... per venue; 0 = not recorded, every row before 1.3.0)
+    # and the reference data in force when it was received ("instruments@<effective_from_ns of the instrument revision>"; "" = not recorded).
+    connection_epoch: int = 0
+    reference_data_version: str = ""
 
     @classmethod
     def from_dict(cls, row: dict[str, Any]) -> "MarketEvent":
@@ -128,10 +132,13 @@ class MarketEvent:
             asks=tuple(Level.from_pair(x) for x in row.get("asks", [])),
             quality_flags=tuple(row.get("quality_flags", [])),
             native=row.get("native", {}),
+            connection_epoch=int(row.get("connection_epoch", 0)),
+            reference_data_version=str(row.get("reference_data_version", "")),
         )
 
 
 TRADE_SCHEMA_VERSION = "1.1.0"
+ENVELOPE_SCHEMA_VERSION = {"book": "1.3.0", "trade": "1.2.0"}      # B5 (3 Dec): what the live recorder writes once it stamps the epoch and reference-data version
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +172,8 @@ class TradeEvent:
     event_type: EventType = EventType.TRADE
     quality_flags: tuple[str, ...] = ()
     native: dict[str, Any] = field(default_factory=dict)
+    connection_epoch: int = 0                 # B5 (DAT03), ADDITIVE, trade schema 1.2.0: as MarketEvent
+    reference_data_version: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         row = asdict(self)
@@ -200,6 +209,8 @@ class TradeEvent:
             adapter_version=str(row.get("adapter_version") or "legacy-trade-jsonl-v1"),
             quality_flags=tuple(row.get("quality_flags", ())),
             native=dict(row.get("native") or {}),
+            connection_epoch=int(row.get("connection_epoch", 0)),
+            reference_data_version=str(row.get("reference_data_version", "")),
         )
 
 
