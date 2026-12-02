@@ -1504,12 +1504,13 @@ class TradingSession:
     def _init_dislocation(self, cfg: dict | None) -> None:
         self.dislocation = None
         self._dislocation_flags: tuple = ()
-        if cfg is None or len(self.cfg.venues) != 2:
+        every_pair = cfg is not None and cfg.get("pairs") == "every_pair" and len(self.cfg.venues) > 2      # K3B phase 2 step 4 (owner 2 Dec, OFF): one monitor per venue pair
+        if cfg is None or (len(self.cfg.venues) != 2 and not every_pair):
             return
-        from .cross_venue import DislocationMonitor
+        from .cross_venue import DislocationMonitor, DislocationPairs
         from .fees import Liquidity
         taker = {v: float(self.cfg.instruments.fee_bps(v, self.cfg.instrument_id, Liquidity.TAKER)) for v in self.cfg.venues}
-        self.dislocation = DislocationMonitor(tuple(self.cfg.venues), cfg, taker_bps=taker)
+        self.dislocation = (DislocationPairs if every_pair else DislocationMonitor)(tuple(self.cfg.venues), cfg, taker_bps=taker)
 
     def _dislocation_health(self) -> dict:
         fh = self.feed_health

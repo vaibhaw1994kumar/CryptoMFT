@@ -131,7 +131,7 @@ def dislocation_policy(block: dict | None, *, size_base: float | None = None) ->
     """The `dislocation` profile block, validated; None when absent or `enabled` is false (nothing is built). `fail_closed.enabled: true` is refused: the rule is defined, not built."""
     if not block or not block.get("enabled", False):
         return None
-    allowed = set(DISLOCATION_DEFAULTS) | {"enabled", "fail_closed", "reference", "stall_age_basis", "size_from"}
+    allowed = set(DISLOCATION_DEFAULTS) | {"enabled", "fail_closed", "reference", "stall_age_basis", "size_from", "pairs"}
     unknown = sorted(set(block) - allowed)
     if unknown:
         raise ValueError(f"dislocation: unknown key(s) {unknown}")
@@ -144,6 +144,10 @@ def dislocation_policy(block: dict | None, *, size_base: float | None = None) ->
         out["size_base"] = float(size_base)
     if not (out["open_bps"] > out["close_bps"] >= 0) or out["baseline_window_s"] <= 0 or out["max_episode_s"] <= 0:
         raise ValueError("dislocation: open_bps must exceed close_bps (not negative); baseline_window_s and max_episode_s positive")
+    if "pairs" in block:                       # K3B phase 2 step 4 (owner 2 Dec, OFF when absent): every_pair = one monitor per venue pair with three or more venues; only when set (identity)
+        if block["pairs"] != "every_pair":
+            raise ValueError(f"dislocation.pairs must be every_pair, got {block['pairs']!r}")
+        out["pairs"] = "every_pair"
     return out
 
 
@@ -391,6 +395,54 @@ def false_alarm_report(episodes: list[dict], signal_ts_s: list[float]) -> dict:
     blocking = [(e["start_ns"] / 1e9, e["end_ns"] / 1e9) for e in episodes if e.get("class") != "TRADEABLE" and e.get("end_ns") is not None]
     return {"episodes": len(episodes), "would_block_episodes": len(blocking), "would_block_seconds": sum(b - a for a, b in blocking),
             "signals_inside_would_block_windows": sum(1 for s in signal_ts_s if any(a <= s <= b for a, b in blocking))}
+
+
+def _venue_pairs(venues) -> list[tuple[str, str]]:
+    """Every venue pair, in the order the venues are listed: (a, b) for a before b."""
+    venues = tuple(venues)
+    return [(venues[i], venues[j]) for i in range(len(venues)) for j in range(i + 1, len(venues))]
+
+
+class DislocationPairs:
+    """K3B phase 2 step 4 (owner 2 Dec; `dislocation.pairs: every_pair`, OFF when absent): with three or more venues, one DislocationMonitor per venue pair, behind the one monitor's interface
+    (observe, finish, on_derivative, open, report). NOTIFY-ONLY, as the one monitor: nothing reads an episode. Each pair sees only its own two books and marks."""
+
+    def __init__(self, venues, policy: dict, *, taker_bps: dict[str, float] | None = None) -> None:
+        taker = dict(taker_bps or {})
+        self.policy = policy
+        self.monitors = {pair: DislocationMonitor(pair, policy, taker_bps={v: taker[v] for v in pair if v in taker}) for pair in _venue_pairs(venues)}
+
+    @property
+    def open(self):
+        return next((m.open for m in self.monitors.values() if m.open is not None), None)
+
+    def observe(self, books, venue: str, now_ns: int, health) -> None:
+        for pair, monitor in self.monitors.items():
+            if venue in pair:
+                monitor.observe({v: books[v] for v in pair if v in books}, venue, now_ns, health)
+
+    def finish(self, now_ns: int, books, health) -> None:
+        for pair, monitor in self.monitors.items():
+            monitor.finish(now_ns, {v: books[v] for v in pair if v in books}, health)
+
+    def on_derivative(self, ticker) -> None:
+        for pair, monitor in self.monitors.items():
+            if getattr(ticker, "venue", None) in pair:
+                monitor.on_derivative(ticker)
+
+    def report(self) -> dict:
+        return {"label": "NOTIFY-ONLY: dislocation episodes per venue pair (K3B phase 2 step 4); nothing reads them", "pairs": {f"{a}-{b}": m.report() for (a, b), m in self.monitors.items()}}
+
+
+def cross_venue_monitors(venues, divergence_bps: float, stall_seconds: float, *, every_pair: bool) -> tuple:
+    """The live feed's cross-venue divergence and stall monitors. Two venues: the one monitor, as today. Three or more: none (today) unless `every_pair` (K3B phase 2 step 4, OFF), then one per pair."""
+    venues = tuple(venues)
+    make = lambda pair: CrossVenueMonitor(pair, Decimal(str(divergence_bps)), int(stall_seconds * 1_000_000_000))
+    if len(venues) == 2:
+        return (make(venues),)
+    if every_pair and len(venues) > 2:
+        return tuple(make(pair) for pair in _venue_pairs(venues))
+    return ()
 
 
 def dislocation_scan(events, policy: dict, *, feed_policy=None, taker_bps: dict[str, float] | None = None, venues: tuple[str, str] | None = None) -> dict:

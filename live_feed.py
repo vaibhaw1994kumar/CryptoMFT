@@ -25,7 +25,7 @@ from .canonical import validate_canonical_event
 from .models import BookState, EventType, MarketEvent, json_default
 from .time_integrity import OKX_SERVER_TIME_HOSTS, PersistentServerTimeProbe, TimeIntegrityMonitor
 from . import rest_reconcile
-from .cross_venue import CrossVenueMonitor
+from .cross_venue import CrossVenueMonitor, cross_venue_monitors
 from .market_data_output import (
     LtpOhlcBar,
     LtpOhlcCsvWriter,
@@ -276,6 +276,8 @@ class LiveFeedSettings:
     # (p50 0.39, p99 1.3-7, max 13 bps).
     cross_venue_divergence_bps: float = 25.0
     cross_venue_stall_seconds: float = 5.0
+    # K3B phase 2 step 4 (owner 2 Dec, OFF): with three or more venues, one cross-venue monitor per venue pair (False: none with three venues, as before). Observe-only.
+    cross_venue_every_pair: bool = False
     max_trade_deviation_bps: float = 500.0
     # Reconnect-storm alarm: this many book reconnects of one venue within the
     # window raise RECONNECT_STORM (once per episode, cleared by a VALID book).
@@ -1460,11 +1462,9 @@ class LiveOrderBookService:
         self._history: dict[str, rest_reconcile.BookHistory] = {}
         self._book_cross_seq: dict[str, int | None] = {}
         venues = tuple(self.settings.venues)
-        self.cross_venue = (
-            CrossVenueMonitor(venues, Decimal(str(self.settings.cross_venue_divergence_bps)),
-                              int(self.settings.cross_venue_stall_seconds * 1_000_000_000))
-            if len(venues) == 2 else None
-        )
+        monitors = cross_venue_monitors(venues, self.settings.cross_venue_divergence_bps, self.settings.cross_venue_stall_seconds, every_pair=self.settings.cross_venue_every_pair)
+        self.cross_venue = monitors[0] if len(venues) == 2 else None                   # two venues: the one monitor, as before
+        self.cross_venue_pairs = monitors if len(venues) > 2 else ()                    # step 4: three or more venues with the setting on
         self.stop_event = asyncio.Event()
         self.started_ts_ns: int | None = None
         self.stopped_ts_ns: int | None = None
@@ -2577,9 +2577,12 @@ class LiveOrderBookService:
         return book.state
 
     def _observe_cross_venue(self, event: MarketEvent) -> None:
-        monitor = self.cross_venue
-        if monitor is None:
-            return
+        for pair_monitor in getattr(self, "cross_venue_pairs", ()):           # step 4: each pair's monitor, logged the same way
+            self._observe_one_cross_venue(pair_monitor, event)
+        if self.cross_venue is not None:
+            self._observe_one_cross_venue(self.cross_venue, event)
+
+    def _observe_one_cross_venue(self, monitor, event: MarketEvent) -> None:
         delayed = [venue for venue, flag in self._feed_delayed.items() if flag]
         divergence = monitor.observe(self.books, self.monotonic_ns(), delayed)
         if divergence is None or divergence.classification == monitor.state:
@@ -3325,6 +3328,7 @@ class LiveOrderBookService:
             "persistence_failure": self.persistence_failure or None,
             "stage_counts": self.stage_counts(),
             "cross_venue": None if self.cross_venue is None else self.cross_venue.report(),
+            **({"cross_venue_pairs": [m.report() for m in self.cross_venue_pairs]} if getattr(self, "cross_venue_pairs", ()) else {}),
             "time_integrity": {
                 "clock_offset_estimate_ns": self.time_monitor.clock_offset_estimate_ns,
                 "host_clock_state": self.time_monitor.host_clock.state,
