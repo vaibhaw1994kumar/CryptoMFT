@@ -1,0 +1,216 @@
+{
+ "label": "C4 (order 30 Nov): the exact impact settings each 14 Nov sweep run used, read from its own session_impact.json; no run was repeated (owner: no sweep re-run)",
+ "script": "out/integration/cost/run_impact_sweep.sh (now names impact_overlay_settings_first_fit.json; the 14 Nov text is in discarded/v1.18/out_integration_cost/)",
+ "code": "out/integration/cost/snapC (frozen snapshot passed as --src)",
+ "settings_file": {
+  "path": "out/integration/cost/impact_overlay_settings_first_fit.json",
+  "sha256": "72f6eb69382d3847b00f6011cf0cf59431c46d9c0167c5ee3f545aeb1861755d",
+  "mtime": 1794655768.6337354
+ },
+ "overwritten_file_the_14_nov_script_named": {
+  "path": "out/integration/cost/impact_overlay_settings.json",
+  "sha256_now": "51e1752a39b14e87f4ce0c77b6ec18356115fba03b45c0e704654afe05b1b339",
+  "note": "rewritten 16:59 14 Nov by impact_fit_follow.py, after the on-runs (16:17-16:37)"
+ },
+ "runs": {
+  "identityC_1sol": {
+   "log": [
+    "{",
+    " \"profile\": \"perp_perp_maker_taker_v1_9\","
+   ],
+   "done_mtime": 1794651686.483955,
+   "impact_settings_recorded": null,
+   "note": "impact off (no --impact): no session_impact.json",
+   "seed_in_manifest": 7
+  },
+  "impact_100_off": {
+   "log": [
+    "{",
+    " \"profile\": \"perp_perp_maker_taker_v1_9\","
+   ],
+   "done_mtime": 1794651695.0152924,
+   "impact_settings_recorded": null,
+   "note": "impact off (no --impact): no session_impact.json",
+   "seed_in_manifest": 7
+  },
+  "impact_100_on": {
+   "log": [
+    "{",
+    " \"profile\": \"perp_perp_maker_taker_v1_9\","
+   ],
+   "done_mtime": 1794653233.517161,
+   "impact_settings_recorded": {
+    "level": 3,
+    "form": "volume",
+    "a_bps": 0.0,
+    "b_bps": 0.0,
+    "delta": 0.5,
+    "depth_k_bps": 5.0,
+    "y": 0.1132,
+    "sigma_daily_bps": 546.8,
+    "daily_volume": 37353992.0,
+    "delta_volume": 0.44,
+    "permanent_fraction": 0.25,
+    "kernel": "exp",
+    "tau_s": 30.0,
+    "beta": 0.5,
+    "cross_bybit_to_binance": 0.247,
+    "cross_binance_to_bybit": 0.16,
+    "label": "PROXY: Y, delta, cross from March 2024 TRAIN+SELECT runs; sigma and V from the 2026-10-29 capture (Binance); permanent_fraction 0.25 and tau 30 s ASSUMED (the fits did not identify them)"
+   },
+   "session_impact_sha256": "77929ebc0eaff548d3bd3496302ef1cd0893ab183e116ffd0a8455817fad3ce7",
+   "fields_equal_to_first_fit_file": [
+    "cross_binance_to_bybit",
+    "cross_bybit_to_binance",
+    "daily_volume",
+    "delta_volume",
+    "form",
+    "kernel",
+    "label",
+    "level",
+    "permanent_fraction",
+    "sigma_daily_bps",
+    "tau_s",
+    "y"
+   ],
+   "fields_differing_from_first_fit_file": [],
+   "fields_absent_from_file_so_ImpactConfig_defaults": {
+    "a_bps": 0.0,
+    "b_bps": 0.0,
+    "delta": 0.5,
+    "depth_k_bps": 5.0,
+    "beta": 0.5
+   },
+   "seed_in_manifest": 7
+  },
+  "impact_1000_off": {
+   "log": [
+    "{",
+    " \"profile\": \"perp_perp_maker_taker_v1_9\","
+   ],
+   "done_mtime": 1794653156.67307,
+   "impact_settings_recorded": null,
+   "note": "impact off (no --impact): no session_impact.json",
+   "seed_in_manifest": 7
+  },
+  "impact_1000_on": {
+   "log": [
+    "{",
+    " \"profile\": \"perp_perp_maker_taker_v1_9\","
+   ],
+   "done_mtime": 1794654411.7950928,
+   "impact_settings_recorded": {
+    "level": 3,
+    "form": "volume",
+    "a_bps": 0.0,
+    "b_bps": 0.0,
+    "delta": 0.5,
+    "depth_k_bps": 5.0,
+    "y": 0.1132,
+    "sigma_daily_bps": 546.8,
+    "daily_volume": 37353992.0,
+    "delta_volume": 0.44,
+    "permanent_fraction": 0.25,
+    "kernel": "exp",
+    "tau_s": 30.0,
+    "beta": 0.5,
+    "cross_bybit_to_binance": 0.247,
+    "cross_binance_to_bybit": 0.16,
+    "label": "PROXY: Y, delta, cross from March 2024 TRAIN+SELECT runs; sigma and V from the 2026-10-29 capture (Binance); permanent_fraction 0.25 and tau 30 s ASSUMED (the fits did not identify them)"
+   },
+   "session_impact_sha256": "ecf0f8aa155294418d1b30c343be45677c8286be88318cce81ef9ae1412870df",
+   "fields_equal_to_first_fit_file": [
+    "cross_binance_to_bybit",
+    "cross_bybit_to_binance",
+    "daily_volume",
+    "delta_volume",
+    "form",
+    "kernel",
+    "label",
+    "level",
+    "permanent_fraction",
+    "sigma_daily_bps",
+    "tau_s",
+    "y"
+   ],
+   "fields_differing_from_first_fit_file": [],
+   "fields_absent_from_file_so_ImpactConfig_defaults": {
+    "a_bps": 0.0,
+    "b_bps": 0.0,
+    "delta": 0.5,
+    "depth_k_bps": 5.0,
+    "beta": 0.5
+   },
+   "seed_in_manifest": 7
+  },
+  "impact_5000_off": {
+   "log": [
+    "{",
+    " \"profile\": \"perp_perp_maker_taker_v1_9\","
+   ],
+   "done_mtime": 1794655618.5202208,
+   "impact_settings_recorded": null,
+   "note": "impact off (no --impact): no session_impact.json",
+   "seed_in_manifest": 7
+  },
+  "impact_5000_on": {
+   "log": [
+    "{",
+    " \"profile\": \"perp_perp_maker_taker_v1_9\","
+   ],
+   "done_mtime": 1794654479.903138,
+   "impact_settings_recorded": {
+    "level": 3,
+    "form": "volume",
+    "a_bps": 0.0,
+    "b_bps": 0.0,
+    "delta": 0.5,
+    "depth_k_bps": 5.0,
+    "y": 0.1132,
+    "sigma_daily_bps": 546.8,
+    "daily_volume": 37353992.0,
+    "delta_volume": 0.44,
+    "permanent_fraction": 0.25,
+    "kernel": "exp",
+    "tau_s": 30.0,
+    "beta": 0.5,
+    "cross_bybit_to_binance": 0.247,
+    "cross_binance_to_bybit": 0.16,
+    "label": "PROXY: Y, delta, cross from March 2024 TRAIN+SELECT runs; sigma and V from the 2026-10-29 capture (Binance); permanent_fraction 0.25 and tau 30 s ASSUMED (the fits did not identify them)"
+   },
+   "session_impact_sha256": "ecf0f8aa155294418d1b30c343be45677c8286be88318cce81ef9ae1412870df",
+   "fields_equal_to_first_fit_file": [
+    "cross_binance_to_bybit",
+    "cross_bybit_to_binance",
+    "daily_volume",
+    "delta_volume",
+    "form",
+    "kernel",
+    "label",
+    "level",
+    "permanent_fraction",
+    "sigma_daily_bps",
+    "tau_s",
+    "y"
+   ],
+   "fields_differing_from_first_fit_file": [],
+   "fields_absent_from_file_so_ImpactConfig_defaults": {
+    "a_bps": 0.0,
+    "b_bps": 0.0,
+    "delta": 0.5,
+    "depth_k_bps": 5.0,
+    "beta": 0.5
+   },
+   "seed_in_manifest": 7
+  }
+ },
+ "three_on_runs_identical_settings": true,
+ "sources_of_difference_between_scenarios": {
+  "reused_book": "the taker walk never writes into the core book (our takes are held by the adapter), so reusing a BOOK alone does not change a fill (test_impact_fit: reused book, fresh adapter -> identical). Each sweep run built its own books from the recording.",
+  "inherited_consumption": "a reused ADAPTER keeps its withheld takes until the book reflects them: the same buy 2 on the same adapter fills 0.2 at 100,020 instead of 2 at 100,011.50 (test_impact_fit). Each sweep run was its own process, so nothing was inherited between runs.",
+  "seed": "every run's session_manifest.json records seed 7 (the config default; run_day.py has no seed option). The replay passes config.seed to the latency book and the maker fill model (snapC session_replay.py:155, 217). Same seed in all seven runs; not re-checked by a repeat run (no re-run).",
+  "event_order": "the recorded session is merged by the replay's deterministic order (exchange time, receive time, position); the same recording and code give the same order. The 29 Oct recording's files changed on 27 Nov (memory: K3), so a re-run today would NOT see the 14 Nov inputs.",
+  "carried_queue_state": "queue positions live in the adapter and the view books of one run; separate processes carry none across runs. Within a run, impact on/off changes the shifted views and so the queue (the 100 SOL pair differs: 414 vs 464 SOL filled).",
+  "configuration": "size, gross and --participation-max differ by design; the three on-runs share one settings record (above); the off-runs have none. The 1,000 and 5,000 SOL runs fill the same 263.19 SOL (audit P-2): the print limit, not the settings."
+ }
+}

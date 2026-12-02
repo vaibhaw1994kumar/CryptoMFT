@@ -1,0 +1,4 @@
+impact/impact_fit.json vs impact_fit.json | differing leaves: 0 | max abs diff 0 | byte-identical: True
+impact/impact_fit_follow.json vs impact_fit_follow.json | differing leaves: 0 | max abs diff 0 | byte-identical: True
+impact_overlay_settings.json vs follow_settings_default_isolated.json | differing leaves: 0 | max abs diff 0 | byte-identical: True
+impact_overlay_settings_upper.json vs follow_settings_upper_all_runs.json | differing leaves: 0 | max abs diff 0 | byte-identical: True

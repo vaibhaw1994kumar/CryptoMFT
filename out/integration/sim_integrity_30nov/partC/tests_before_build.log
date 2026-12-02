@@ -1,0 +1,170 @@
+....FFFFFFFFFFFFFFFF                                                     [100%]
+=================================== FAILURES ===================================
+_ C4SweepScriptReference.test_every_impact_argument_names_the_first_fit_settings _
+
+self = <test_impact_fit.C4SweepScriptReference testMethod=test_every_impact_argument_names_the_first_fit_settings>
+
+    def test_every_impact_argument_names_the_first_fit_settings(self):
+        if not self.SCRIPT.exists():
+            self.skipTest("the sweep script is not in this tree")
+        text = self.SCRIPT.read_text()
+        refs = [part.split()[0] for part in text.split("--impact ")[1:]]
+        self.assertEqual(len(refs), 3)
+        for ref in refs:
+>           self.assertTrue(ref.endswith("impact_overlay_settings_first_fit.json"), ref)
+E           AssertionError: False is not true : $D/impact_overlay_settings.json;
+
+tests/test_impact_fit.py:94: AssertionError
+___________________ C2BookValidity.test_a_good_book_is_valid ___________________
+
+self = <test_impact_fit.C2BookValidity testMethod=test_a_good_book_is_valid>
+
+    def setUp(self):
+>       from new_backtest import impact_prep
+E       ImportError: cannot import name 'impact_prep' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:101: ImportError
+_ C2BookValidity.test_one_sided_crossed_stale_and_incomplete_books_are_each_flagged _
+
+self = <test_impact_fit.C2BookValidity testMethod=test_one_sided_crossed_stale_and_incomplete_books_are_each_flagged>
+
+    def setUp(self):
+>       from new_backtest import impact_prep
+E       ImportError: cannot import name 'impact_prep' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:101: ImportError
+__________ C2BookValidity.test_require_valid_without_flags_is_refused __________
+
+self = <test_impact_fit.C2BookValidity testMethod=test_require_valid_without_flags_is_refused>
+
+    def setUp(self):
+>       from new_backtest import impact_prep
+E       ImportError: cannot import name 'impact_prep' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:101: ImportError
+_ C2BookValidity.test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted _
+
+self = <test_impact_fit.C2BookValidity testMethod=test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted>
+
+    def setUp(self):
+>       from new_backtest import impact_prep
+E       ImportError: cannot import name 'impact_prep' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:101: ImportError
+_ C2DefinitionOfD.test_the_record_names_every_required_field_and_q_and_d_share_units _
+
+self = <test_impact_fit.C2DefinitionOfD testMethod=test_the_record_names_every_required_field_and_q_and_d_share_units>
+
+    def test_the_record_names_every_required_field_and_q_and_d_share_units(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:144: ImportError
+_____ C1DateRegister.test_an_unexamined_recording_may_carry_a_final_score ______
+
+self = <test_impact_fit.C1DateRegister testMethod=test_an_unexamined_recording_may_carry_a_final_score>
+
+    def test_an_unexamined_recording_may_carry_a_final_score(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:160: ImportError
+___ C1DateRegister.test_march_2024_and_the_29_oct_capture_are_debugging_only ___
+
+self = <test_impact_fit.C1DateRegister testMethod=test_march_2024_and_the_29_oct_capture_are_debugging_only>
+
+    def test_march_2024_and_the_29_oct_capture_are_debugging_only(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:154: ImportError
+_ C1DateRegister.test_sigma_and_v_must_come_from_the_windows_the_curve_was_fitted_on _
+
+self = <test_impact_fit.C1DateRegister testMethod=test_sigma_and_v_must_come_from_the_windows_the_curve_was_fitted_on>
+
+    def test_sigma_and_v_must_come_from_the_windows_the_curve_was_fitted_on(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:164: ImportError
+__ C3FitAndBootstrap.test_a_negative_intercept_is_rejected_and_never_clipped ___
+
+self = <test_impact_fit.C3FitAndBootstrap testMethod=test_a_negative_intercept_is_rejected_and_never_clipped>
+
+    def setUp(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:172: ImportError
+_____ C3FitAndBootstrap.test_the_b_fallback_and_the_grid_edge_are_flagged ______
+
+self = <test_impact_fit.C3FitAndBootstrap testMethod=test_the_b_fallback_and_the_grid_edge_are_flagged>
+
+    def setUp(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:172: ImportError
+_ C3FitAndBootstrap.test_the_bootstrap_reports_an_interval_with_its_blocks_and_edge_shares _
+
+self = <test_impact_fit.C3FitAndBootstrap testMethod=test_the_bootstrap_reports_an_interval_with_its_blocks_and_edge_shares>
+
+    def setUp(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:172: ImportError
+_ C3FitAndBootstrap.test_the_fast_sums_fit_equals_the_grid_fit_of_the_whole_sample _
+
+self = <test_impact_fit.C3FitAndBootstrap testMethod=test_the_fast_sums_fit_equals_the_grid_fit_of_the_whole_sample>
+
+    def setUp(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:172: ImportError
+________ B3B4SettingsContract.test_a_settings_file_is_never_overwritten ________
+
+self = <test_impact_fit.B3B4SettingsContract testMethod=test_a_settings_file_is_never_overwritten>
+
+    def test_a_settings_file_is_never_overwritten(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:232: ImportError
+__________ B3B4SettingsContract.test_every_input_is_pinned_by_sha256 ___________
+
+self = <test_impact_fit.B3B4SettingsContract testMethod=test_every_input_is_pinned_by_sha256>
+
+    def test_every_input_is_pinned_by_sha256(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:241: ImportError
+_ B3B4SettingsContract.test_settings_carry_the_range_keys_and_warn_by_default __
+
+self = <test_impact_fit.B3B4SettingsContract testMethod=test_settings_carry_the_range_keys_and_warn_by_default>
+
+    def test_settings_carry_the_range_keys_and_warn_by_default(self):
+>       from new_backtest import impact_fit as F
+E       ImportError: cannot import name 'impact_fit' from 'new_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/__init__.py)
+
+tests/test_impact_fit.py:223: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_impact_fit.py::C4SweepScriptReference::test_every_impact_argument_names_the_first_fit_settings
+FAILED tests/test_impact_fit.py::C2BookValidity::test_a_good_book_is_valid - ...
+FAILED tests/test_impact_fit.py::C2BookValidity::test_one_sided_crossed_stale_and_incomplete_books_are_each_flagged
+FAILED tests/test_impact_fit.py::C2BookValidity::test_require_valid_without_flags_is_refused
+FAILED tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+FAILED tests/test_impact_fit.py::C2DefinitionOfD::test_the_record_names_every_required_field_and_q_and_d_share_units
+FAILED tests/test_impact_fit.py::C1DateRegister::test_an_unexamined_recording_may_carry_a_final_score
+FAILED tests/test_impact_fit.py::C1DateRegister::test_march_2024_and_the_29_oct_capture_are_debugging_only
+FAILED tests/test_impact_fit.py::C1DateRegister::test_sigma_and_v_must_come_from_the_windows_the_curve_was_fitted_on
+FAILED tests/test_impact_fit.py::C3FitAndBootstrap::test_a_negative_intercept_is_rejected_and_never_clipped
+FAILED tests/test_impact_fit.py::C3FitAndBootstrap::test_the_b_fallback_and_the_grid_edge_are_flagged
+FAILED tests/test_impact_fit.py::C3FitAndBootstrap::test_the_bootstrap_reports_an_interval_with_its_blocks_and_edge_shares
+FAILED tests/test_impact_fit.py::C3FitAndBootstrap::test_the_fast_sums_fit_equals_the_grid_fit_of_the_whole_sample
+FAILED tests/test_impact_fit.py::B3B4SettingsContract::test_a_settings_file_is_never_overwritten
+FAILED tests/test_impact_fit.py::B3B4SettingsContract::test_every_input_is_pinned_by_sha256
+FAILED tests/test_impact_fit.py::B3B4SettingsContract::test_settings_carry_the_range_keys_and_warn_by_default
+16 failed, 4 passed in 0.71s
