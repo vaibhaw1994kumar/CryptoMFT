@@ -8,3 +8,26 @@ Nothing here is imported or run by the working copy. Files are moved, never dele
 | `crypto_MFT_arb_platform/` (126 tracked: 99 tests, 25 `src/new_backtest`, 1 docs, 1 scripts) | `discarded/v1.18/crypto_stat_arb/crypto_MFT_arb_platform/` | A stale nested copy (CLAUDE.md: "do not edit"); its `src/new_backtest` is byte-identical to the inner snapshot's. |
 | `tests/` (107 tracked: 60 files and `platform_kit/`) | `discarded/v1.18/crypto_stat_arb/tests/` | The core repo's own test copy: 63 identical copies and 44 older versions of `crypto_MFT_arb_platform/tests/` (authoritative, run by G1); none exists only here (out/integration/single_candidate/c1_file_lists.md). No gate ran them. The two core evidence scripts that put this folder on their path (`scripts/collect_maker_evidence.py`, `scripts/collect_inventory_residual_evidence.py`) no longer find it: reported, not changed. |
 | 13 root documents (BACKTESTING_DEMO_PLAN, BUILD_STATUS, CHANGELOG, CHANGES_FROM_UNIFIED, CHANGES_SUMMARY, CLIENT_DELIVERY, CLIENT_DEMO_30MIN, CLIENT_DEMO_RUNBOOK, CLIENT_POC_OVERVIEW, CLIENT_TESTNET_TEST_PLAN, DEMO_GUIDE, DEMO_PLAN, HFT_VERIFICATION_MATRIX .md) | `discarded/v1.18/crypto_stat_arb/docs/` | Added in the same root commit and never changed; deleted in the working tree by an unknown hand, restored on 21 Nov (owner), now retired. Byte-identical copies remain in `crypto_MFT_arb_platform/` (all 13) and at the `Newproject/` root (12). The core `pyproject.toml` `sdist.include` still names 5 of them: packaging stays in the outer repo (owner 21 Nov). |
+
+## Impact-fit code out of `out/` (order 30 Nov, Part C; owner approved the move 1 Dec)
+
+Copied with `cp -p` (times kept) on 1 Dec 2026. The logic now lives in `crypto_MFT_arb_platform/src/new_backtest/impact_fit.py` and `impact_prep.py`. On the pinned 14 Nov grids the moved code reproduces `impact/impact_fit.json`, `impact/impact_fit_follow.json`, `impact_overlay_settings.json` and `impact_overlay_settings_upper.json` byte for byte (`out/integration/sim_integrity_30nov/partC/repro/compare.txt`).
+
+| From (outer repo) | To | Why |
+|---|---|---|
+| `out/integration/cost/impact_prep.py` | `discarded/v1.18/out_integration_cost/impact_prep.py` | Fit logic in `out/` (audit B-7). Now `new_backtest.impact_prep` (adds the C2 validity code and a window cut for `data/`). The `out/` file is a thin caller. |
+| `out/integration/cost/impact_lib.py` | `discarded/v1.18/out_integration_cost/impact_lib.py` | Shared fit functions; its only importer was `impact_fit_follow.py`. Now in `new_backtest.impact_fit` (the random generator is an argument). Removed from `out/`. |
+| `out/integration/cost/impact_fit.py` | `discarded/v1.18/out_integration_cost/impact_fit.py` | The 14 Nov step-C fit. Now `impact_fit.first_fit`. Thin caller kept. |
+| `out/integration/cost/impact_fit_follow.py` | `discarded/v1.18/out_integration_cost/impact_fit_follow.py` | The 14 Nov follow-up. It overwrote `impact_overlay_settings.json` after the sweep's runs (audit P-1). Now `impact_fit.follow`, which writes new files only. Thin caller kept. |
+| `out/integration/cost/cross_venue.py` | `discarded/v1.18/out_integration_cost/cross_venue.py` | Step D cross-venue regressions. Now `impact_fit.cross_venue`. Thin caller kept. Not re-run on 1 Dec. |
+| `out/integration/cost/run_impact_sweep.sh` (as of 14 Nov) | `discarded/v1.18/out_integration_cost/run_impact_sweep.sh` | Pointed at the overwritten settings file. The `out/` copy now names `impact_overlay_settings_first_fit.json` (C4). |
+
+## Part C cross-zero change of 2 Dec, rolled back (owner, 2 Dec)
+
+On 2 Dec the Part C session applied item 2 of a 2 Dec order (relayed by another session): the Part C settings files carried cross 0 with a not-causal label, in a new folder `fit_2dec/`. The owner then had it rolled back to the 1 Dec state ("roll back to 1 dec state", typed in the Part C chat). The four changed files were restored from `crypto_MFT_arb_platform/_backups/partC_cross0_20261202_105156/` (the exact 1 Dec versions). Nothing was committed.
+
+| From (outer repo) | To | Why |
+|---|---|---|
+| `crypto_MFT_arb_platform/src/new_backtest/impact_fit.py`, `tests/test_impact_fit.py`, `out/integration/cost/run_partc_fit.sh` (2 Dec versions) | `discarded/v1.18/partC_cross0_2dec/src/` | The cross-zero change (`settings_cross`, `cross_label`, `CROSS_RULE`, one test, output folder `fit_2dec/`). Rolled back. |
+| `out/integration/sim_integrity_30nov/partC/fit_2dec/` | `discarded/v1.18/partC_cross0_2dec/results/fit_2dec/` | The 2 Dec re-run: identical to `fit/` except for cross 0 and the label in each settings file. Rolled back. |
+| `out/integration/sim_integrity_30nov/partC/PARTC_RESULTS.md` (2 Dec version), `PARTC_FILES.md`, `fit/SUPERSEDED.md` | `discarded/v1.18/partC_cross0_2dec/results/` (as `PARTC_RESULTS_2dec.md`, `PARTC_FILES.md`, `fit_SUPERSEDED.md`) | The report, the file list for the cancelled item 6, and the note that marked `fit/` superseded. Rolled back. |

@@ -1,0 +1,1426 @@
+{
+ "label": "EXPLORATORY; PROXY (observational: public prints, no trader ids); DEBUGGING DATA ONLY (C1): every window here is in the date register, so no number here is a final score",
+ "order": "30 Nov, Part C (C1-C3); B3/B4 contract",
+ "windows": {
+  "2024-03-01": 2.0,
+  "2024-03-08": 2.0,
+  "2024-03-11": 2.0
+ },
+ "train": [
+  "2024-03-01"
+ ],
+ "select": [
+  "2024-03-08",
+  "2024-03-11"
+ ],
+ "choices_kept_from_14_nov": {
+  "dt_s": 0.1,
+  "k_bps": 10.0,
+  "min_run_SOL": 1.0,
+  "isolation": {
+   "window_s": 60.0,
+   "share": 0.75
+  },
+  "delta_grid": [
+   0.2,
+   1.5,
+   0.01
+  ]
+ },
+ "inputs": {
+  "data_2024-03-01.npz": {
+   "sha256": "d9a3c6d4fd0872396d2d80e5ebf2179936f8dc8bdd2985fab3025ac052ac7fae",
+   "bytes": 8305804
+  },
+  "data_2024-03-08.npz": {
+   "sha256": "408d94e7eeef35ab98aae636ffc541a2cabf08e3bbb89750443232c62b371ce8",
+   "bytes": 5766866
+  },
+  "data_2024-03-11.npz": {
+   "sha256": "ad9bd4b94da454da14790e8efd1680de0beaa581713718713c93214f25cd565b",
+   "bytes": 7884300
+  },
+  "../data/bybit/book_events/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "b662b8685cdc9228176cb6d1730018c0ef5f1aae6c5a029f7a8e7ce330c96027",
+   "bytes": 444242625
+  },
+  "../data/bybit/book_snapshots/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "88748cb43df1c676e5dd2482f7996c3f6b38f60f5fc7156224fe576187bc5b87",
+   "bytes": 8699
+  },
+  "../data/bybit/trades/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "e10b1b18d2b0cecf2e788aa96efd1ab4226e09a65cf13b40f43a7dd4a930003e",
+   "bytes": 12452654
+  },
+  "../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "3df482ccc9a3c0403a0c927016690da406ae0f5fcc89b5d07b00719d2cb8daf9",
+   "bytes": 103511080
+  },
+  "../data/binance/trades/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "9ecc31ec0e48405d7e91799e2db4084046a7477299b83704692db2cf53702a4e",
+   "bytes": 16270799
+  },
+  "../data/bybit/book_events/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "051ee1eb56f36979b741fd1416cc8fefa08bfeedcd1638b9df9bf82c4b246f8f",
+   "bytes": 444210247
+  },
+  "../data/bybit/book_snapshots/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "45a7c90cfc706528e1a601905341bc965977d36566ef4b14cf9295d5d7a0c597",
+   "bytes": 8707
+  },
+  "../data/bybit/trades/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "6ffef67982943eb2babc0da056d3fb1e51229892f2ae96fb51740c08699c6629",
+   "bytes": 12943734
+  },
+  "../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "483a3f72f567ebf2dfa5cd58d3acb1ded3d8160bbafae820e5aceef9556eeefb",
+   "bytes": 66106323
+  },
+  "../data/binance/trades/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "ad9c1935639942a92f58cc0b0e229700002ba34ea176744b2ad2962751c338a0",
+   "bytes": 15502148
+  },
+  "../data/bybit/book_events/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "0b1a21d9227a50e2b6ad01caeac1b453928a2828df81cad8883970b1a3b3d8cf",
+   "bytes": 362955268
+  },
+  "../data/bybit/book_snapshots/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "778e5a586b9b3a9dda3708ba2518e8d8c2f334f63927ca76925843eea31ab5d5",
+   "bytes": 8754
+  },
+  "../data/bybit/trades/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "0133793558d52588b3b92d307ca71193635c1fdc868a39c15b170b0fd6b1a183",
+   "bytes": 9724647
+  },
+  "../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "d59de492a47b03342b69edf3d6cd27088aee3e7e7c7cfaf0a136e9f9675349cc",
+   "bytes": 75577668
+  },
+  "../data/binance/trades/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "755d14f02ffce7f814e2b73adcb72a1669f4d168f3516be3e0516f2accd2315d",
+   "bytes": 13231360
+  }
+ },
+ "date_register": [
+  {
+   "windows": "SOLUSDT 2024-03-01..07 (TRAIN), 00:00-02:00 UTC and other hours",
+   "read_by": "impact fit 14 Nov (03-01 only), T1/T5 14 Nov (all 7 days), probe and hedge-move pin (03-01..07, v1_2 to v1_18), replays",
+   "use": "DEBUGGING ONLY"
+  },
+  {
+   "windows": "SOLUSDT 2024-03-08..12 (SELECT)",
+   "read_by": "impact fit 14 Nov (03-08, 03-11), T1/T5 14 Nov (all 5 days), probe 03-08..11, large-size gaps 15 Nov, replays",
+   "use": "DEBUGGING ONLY"
+  },
+  {
+   "windows": "SOLUSDT 2024-03-13..15 (the declared March HOLDOUT)",
+   "read_by": "T1 and T5 once, 14 Nov (G_RESULTS.md line 3)",
+   "use": "DEBUGGING ONLY (spent)"
+  },
+  {
+   "windows": "SOLUSDT 2026-10-29 capture (recording e9b81728...)",
+   "read_by": "impact fit 14 Nov (holdout, first look), follow-up 14 Nov (second look; its sigma and V went into the settings: audit K-1), cross_venue, T1, large-size gaps, impact sweep, identity baselines",
+   "use": "DEBUGGING ONLY (spent)"
+  },
+  {
+   "windows": "SOLUSDT 2026-10-30 recording (VM)",
+   "read_by": "C4 economics runs 27-29 Nov (memory: project_c4_30oct_run), Part A B-2 checks",
+   "use": "DEBUGGING ONLY (examined; proposed as a fresh holdout in the audit, no longer fresh)"
+  },
+  {
+   "windows": "ADAUSDT and MNTUSDT 2026-04-01..13 (odd days), h00 and h13 (owner's Bybit ob200 archive)",
+   "read_by": "T1 14-15 Nov; spot simulator validation step 0 (Apr-May 2026)",
+   "use": "DEBUGGING ONLY (other coins)"
+  },
+  {
+   "windows": "2022-01-05, 2022-01-13 (reference days)",
+   "read_by": "the Jan 2022 audit",
+   "use": "DEBUGGING ONLY"
+  },
+  {
+   "windows": "October 2024",
+   "read_by": "earlier work",
+   "use": "NOT USABLE AS A BOOK (Binance 'book' is a copy of the trades)"
+  }
+ ],
+ "definition_of_D": {
+  "bybit": {
+   "exchange": "Bybit linear perpetual",
+   "instrument": "SOLUSDT",
+   "symbol_D": "D_10",
+   "side_consumed": "the side the run's aggressor consumes: the asks for a buy-aggressor run, the bids for a sell-aggressor run",
+   "band": "inclusive, within 10 bps of that side's touch (ask <= touch_ask x (1 + 10/1e4); bid >= touch_bid x (1 - 10/1e4)), summed over every level the book holds in March 2024 (its 200-level cap; the 14 Nov March grids, proven 1 Dec) and over the best 80 levels on the 29 Oct capture (0.01 tick: 10 bps is about 10 levels)",
+   "reference_price": "the touch of the consumed side (not the mid); the impact itself is measured against the mid before the run's first print",
+   "time_of_measurement": "the 100 ms grid point at or before the run's first print: the last book state before the event that crossed that grid time. Clock: exchange time in March 2024, local receive time on the 29 Oct capture (audit K-9). The simulator reads its depth AFTER the fill (audit R-5): not the same moment.",
+   "book_validity": "the grid point at the run's start and the one after its last print must both have validity code 0 (impact_prep: not one-sided, not crossed, updated within 1 s, band complete on both sides, not recovering); otherwise the run is dropped and counted (C2 filter; the 14 Nov fit had no filter)",
+   "units_D": "SOL (base units)",
+   "units_Q": "SOL (base units)",
+   "one_sided_books": "never sampled (the 14 Nov rule, kept)",
+   "stale_books": "STALE: no book update for more than 1 s at the grid time; dropped by the filter (sensitivity at 5 s reported)",
+   "crossed_books": "CROSSED: best bid >= best ask at the grid time; dropped. The March Bybit book repairs a transient cross after each delta (counted as crossed repairs), so a grid point normally never sees one",
+   "incomplete_books": "DEPTH_INCOMPLETE: the levels read end inside the 10 bps band on either side, so D is only a lower bound; form (a) drops such runs (none in the three March windows: the held book reaches 38 bps or more at its 1st percentile)",
+   "sequence_gaps": "not checkable: the March 2024 files carry no update ids, and the sampler does not read the capture's",
+   "top_of_book_only": "Binance March 2024 is best bid/ask only: no D, so form (a) is fitted on Bybit only",
+   "k_bps": 10.0
+  },
+  "binance": {
+   "exchange": "Binance USD-M perpetual",
+   "instrument": "SOLUSDT",
+   "symbol_D": "D_10",
+   "side_consumed": "the side the run's aggressor consumes: the asks for a buy-aggressor run, the bids for a sell-aggressor run",
+   "band": "inclusive, within 10 bps of that side's touch (ask <= touch_ask x (1 + 10/1e4); bid >= touch_bid x (1 - 10/1e4)), summed over every level the book holds in March 2024 (its 200-level cap; the 14 Nov March grids, proven 1 Dec) and over the best 80 levels on the 29 Oct capture (0.01 tick: 10 bps is about 10 levels)",
+   "reference_price": "the touch of the consumed side (not the mid); the impact itself is measured against the mid before the run's first print",
+   "time_of_measurement": "the 100 ms grid point at or before the run's first print: the last book state before the event that crossed that grid time. Clock: exchange time in March 2024, local receive time on the 29 Oct capture (audit K-9). The simulator reads its depth AFTER the fill (audit R-5): not the same moment.",
+   "book_validity": "the grid point at the run's start and the one after its last print must both have validity code 0 (impact_prep: not one-sided, not crossed, updated within 1 s, band complete on both sides, not recovering); otherwise the run is dropped and counted (C2 filter; the 14 Nov fit had no filter)",
+   "units_D": "SOL (base units)",
+   "units_Q": "SOL (base units)",
+   "one_sided_books": "never sampled (the 14 Nov rule, kept)",
+   "stale_books": "STALE: no book update for more than 1 s at the grid time; dropped by the filter (sensitivity at 5 s reported)",
+   "crossed_books": "CROSSED: best bid >= best ask at the grid time; dropped. The March Bybit book repairs a transient cross after each delta (counted as crossed repairs), so a grid point normally never sees one",
+   "incomplete_books": "DEPTH_INCOMPLETE: the levels read end inside the 10 bps band on either side, so D is only a lower bound; form (a) drops such runs (none in the three March windows: the held book reaches 38 bps or more at its 1st percentile)",
+   "sequence_gaps": "not checkable: the March 2024 files carry no update ids, and the sampler does not read the capture's",
+   "top_of_book_only": "Binance March 2024 is best bid/ask only: no D, so form (a) is fitted on Bybit only",
+   "k_bps": 10.0
+  }
+ },
+ "reprepared_equals_14_nov": {
+  "2024-03-01": true,
+  "2024-03-08": true,
+  "2024-03-11": true
+ },
+ "reprepared_equals_14_nov_by_array": {
+  "2024-03-01": {
+   "bybit_t": true,
+   "bybit_mid": true,
+   "bybit_dbid": true,
+   "bybit_dask": true,
+   "bybit_tr_t": true,
+   "bybit_tr_p": true,
+   "bybit_tr_v": true,
+   "bybit_tr_s": true,
+   "binance_t": true,
+   "binance_mid": true,
+   "binance_dbid": true,
+   "binance_dask": true,
+   "binance_tr_t": true,
+   "binance_tr_p": true,
+   "binance_tr_v": true,
+   "binance_tr_s": true
+  },
+  "2024-03-08": {
+   "bybit_t": true,
+   "bybit_mid": true,
+   "bybit_dbid": true,
+   "bybit_dask": true,
+   "bybit_tr_t": true,
+   "bybit_tr_p": true,
+   "bybit_tr_v": true,
+   "bybit_tr_s": true,
+   "binance_t": true,
+   "binance_mid": true,
+   "binance_dbid": true,
+   "binance_dask": true,
+   "binance_tr_t": true,
+   "binance_tr_p": true,
+   "binance_tr_v": true,
+   "binance_tr_s": true
+  },
+  "2024-03-11": {
+   "bybit_t": true,
+   "bybit_mid": true,
+   "bybit_dbid": true,
+   "bybit_dask": true,
+   "bybit_tr_t": true,
+   "bybit_tr_p": true,
+   "bybit_tr_v": true,
+   "bybit_tr_s": true,
+   "binance_t": true,
+   "binance_mid": true,
+   "binance_dbid": true,
+   "binance_dask": true,
+   "binance_tr_t": true,
+   "binance_tr_p": true,
+   "binance_tr_v": true,
+   "binance_tr_s": true
+  }
+ },
+ "validity_grid_counts": {
+  "2024-03-01/bybit": {
+   "grid_points": 71985,
+   "valid_all_bits": 71985,
+   "valid_core_bits": 71985,
+   "by_reason": {
+    "one_sided": 0,
+    "crossed": 0,
+    "stale_over_1s": 0,
+    "recovering": 0,
+    "depth_incomplete_10bps_levels_read": 0
+   },
+   "stale_over_5s": 0,
+   "age_s_percentiles": {
+    "50": 0.003718137741088867,
+    "90": 0.09947681427001953,
+    "99": 0.10186294555664063,
+    "99.9": 0.10468336677551274
+   },
+   "reach_bps_of_levels_read_percentiles": {
+    "bid": {
+     "1": 42.785032384839916,
+     "10": 45.25386313465851,
+     "50": 47.56206315693158,
+     "90": 50.41053396228206
+    },
+    "ask": {
+     "1": 43.40253295445288,
+     "10": 46.1922554515772,
+     "50": 49.33138903540036,
+     "90": 52.61194785887294
+    }
+   },
+   "reach_bps_of_all_levels_held_percentiles": {
+    "bid": {
+     "1": 42.785032384839916,
+     "10": 45.25386313465851,
+     "50": 47.56206315693158,
+     "90": 50.41053396228206
+    },
+    "ask": {
+     "1": 43.40253295445288,
+     "10": 46.1922554515772,
+     "50": 49.33138903540036,
+     "90": 52.61194785887294
+    }
+   },
+   "share_both_sides_complete_levels_read": {
+    "k2": 1.0,
+    "k5": 1.0,
+    "k10": 1.0
+   },
+   "share_both_sides_complete_all_levels_held": {
+    "k2": 1.0,
+    "k5": 1.0,
+    "k10": 1.0
+   }
+  },
+  "2024-03-01/binance": {
+   "grid_points": 71999,
+   "valid_all_bits": 71999,
+   "valid_core_bits": 71999,
+   "by_reason": {
+    "one_sided": 0,
+    "crossed": 0,
+    "stale_over_1s": 0,
+    "recovering": 0,
+    "depth_incomplete_10bps_levels_read": 0
+   },
+   "stale_over_5s": 0,
+   "age_s_percentiles": {
+    "50": 0.014798641204833984,
+    "90": 0.08606042861938477,
+    "99": 0.2532861328125001,
+    "99.9": 0.4513605508804535
+   }
+  },
+  "2024-03-08/bybit": {
+   "grid_points": 71988,
+   "valid_all_bits": 71988,
+   "valid_core_bits": 71988,
+   "by_reason": {
+    "one_sided": 0,
+    "crossed": 0,
+    "stale_over_1s": 0,
+    "recovering": 0,
+    "depth_incomplete_10bps_levels_read": 0
+   },
+   "stale_over_5s": 0,
+   "age_s_percentiles": {
+    "50": 0.08397817611694336,
+    "90": 0.08695173263549805,
+    "99": 0.08816838264465332,
+    "99.9": 0.18242177772522
+   },
+   "reach_bps_of_levels_read_percentiles": {
+    "bid": {
+     "1": 38.40099909466185,
+     "10": 40.877065270037825,
+     "50": 43.49996927544099,
+     "90": 48.396812318685896
+    },
+    "ask": {
+     "1": 38.76632671931416,
+     "10": 40.269464143113815,
+     "50": 43.11808953216904,
+     "90": 46.119633501265405
+    }
+   },
+   "reach_bps_of_all_levels_held_percentiles": {
+    "bid": {
+     "1": 38.40099909466185,
+     "10": 40.877065270037825,
+     "50": 43.49996927544099,
+     "90": 48.396812318685896
+    },
+    "ask": {
+     "1": 38.76632671931416,
+     "10": 40.269464143113815,
+     "50": 43.11808953216904,
+     "90": 46.119633501265405
+    }
+   },
+   "share_both_sides_complete_levels_read": {
+    "k2": 1.0,
+    "k5": 1.0,
+    "k10": 1.0
+   },
+   "share_both_sides_complete_all_levels_held": {
+    "k2": 1.0,
+    "k5": 1.0,
+    "k10": 1.0
+   }
+  },
+  "2024-03-08/binance": {
+   "grid_points": 71999,
+   "valid_all_bits": 71991,
+   "valid_core_bits": 71991,
+   "by_reason": {
+    "one_sided": 0,
+    "crossed": 0,
+    "stale_over_1s": 8,
+    "recovering": 0,
+    "depth_incomplete_10bps_levels_read": 0
+   },
+   "stale_over_5s": 0,
+   "age_s_percentiles": {
+    "50": 0.028343915939331055,
+    "90": 0.1362059593200684,
+    "99": 0.3525227689743043,
+    "99.9": 0.6032022786140449
+   }
+  },
+  "2024-03-11/bybit": {
+   "grid_points": 71989,
+   "valid_all_bits": 71989,
+   "valid_core_bits": 71989,
+   "by_reason": {
+    "one_sided": 0,
+    "crossed": 0,
+    "stale_over_1s": 0,
+    "recovering": 0,
+    "depth_incomplete_10bps_levels_read": 0
+   },
+   "stale_over_5s": 0,
+   "age_s_percentiles": {
+    "50": 0.004055500030517578,
+    "90": 0.09964418411254883,
+    "99": 0.10151040077209472,
+    "99.9": 0.10432580852508545
+   },
+   "reach_bps_of_levels_read_percentiles": {
+    "bid": {
+     "1": 39.52986192683342,
+     "10": 41.658377103255596,
+     "50": 45.85866014839343,
+     "90": 53.886771108524464
+    },
+    "ask": {
+     "1": 39.74233145795725,
+     "10": 41.51019359854401,
+     "50": 46.82526148249348,
+     "90": 54.43607516613345
+    }
+   },
+   "reach_bps_of_all_levels_held_percentiles": {
+    "bid": {
+     "1": 39.52986192683342,
+     "10": 41.658377103255596,
+     "50": 45.85866014839343,
+     "90": 53.886771108524464
+    },
+    "ask": {
+     "1": 39.74233145795725,
+     "10": 41.51019359854401,
+     "50": 46.82526148249348,
+     "90": 54.43607516613345
+    }
+   },
+   "share_both_sides_complete_levels_read": {
+    "k2": 1.0,
+    "k5": 1.0,
+    "k10": 1.0
+   },
+   "share_both_sides_complete_all_levels_held": {
+    "k2": 1.0,
+    "k5": 1.0,
+    "k10": 1.0
+   }
+  },
+  "2024-03-11/binance": {
+   "grid_points": 71999,
+   "valid_all_bits": 71993,
+   "valid_core_bits": 71993,
+   "by_reason": {
+    "one_sided": 0,
+    "crossed": 0,
+    "stale_over_1s": 6,
+    "recovering": 0,
+    "depth_incomplete_10bps_levels_read": 0
+   },
+   "stale_over_5s": 0,
+   "age_s_percentiles": {
+    "50": 0.015186786651611328,
+    "90": 0.09026017189025881,
+    "99": 0.2636543989181521,
+    "99.9": 0.47632806015014983
+   }
+  }
+ },
+ "validity_runs_dropped_core_bits": {
+  "2024-03-01/bybit": {
+   "runs_unfiltered": 30377,
+   "runs_kept": 30377,
+   "runs_dropped": 0,
+   "isolated_unfiltered": 124,
+   "isolated_kept": 124
+  },
+  "2024-03-01/binance": {
+   "runs_unfiltered": 56346,
+   "runs_kept": 56346,
+   "runs_dropped": 0,
+   "isolated_unfiltered": 149,
+   "isolated_kept": 149
+  },
+  "2024-03-08/bybit": {
+   "runs_unfiltered": 11968,
+   "runs_kept": 11968,
+   "runs_dropped": 0,
+   "isolated_unfiltered": 93,
+   "isolated_kept": 93
+  },
+  "2024-03-08/binance": {
+   "runs_unfiltered": 23171,
+   "runs_kept": 23171,
+   "runs_dropped": 0,
+   "isolated_unfiltered": 105,
+   "isolated_kept": 105
+  },
+  "2024-03-11/bybit": {
+   "runs_unfiltered": 25464,
+   "runs_kept": 25464,
+   "runs_dropped": 0,
+   "isolated_unfiltered": 80,
+   "isolated_kept": 80
+  },
+  "2024-03-11/binance": {
+   "runs_unfiltered": 47018,
+   "runs_kept": 47017,
+   "runs_dropped": 1,
+   "isolated_unfiltered": 172,
+   "isolated_kept": 172
+  }
+ },
+ "depth_completeness_bybit_runs": {
+  "label": "Bybit runs of 2024-03-01, 2024-03-08, 2024-03-11 after the core validity bits, at the run's start on the side it consumes",
+  "by_k": {
+   "k2": {
+    "share_runs_D_complete_in_levels_read": 1.0,
+    "share_runs_D_complete_all_levels_held": 1.0,
+    "D_all_held_over_D_levels_read_percentiles": {
+     "10": 1.0,
+     "50": 1.0,
+     "90": 1.0
+    }
+   },
+   "k5": {
+    "share_runs_D_complete_in_levels_read": 1.0,
+    "share_runs_D_complete_all_levels_held": 1.0,
+    "D_all_held_over_D_levels_read_percentiles": {
+     "10": 1.0,
+     "50": 1.0,
+     "90": 1.0
+    }
+   },
+   "k10": {
+    "share_runs_D_complete_in_levels_read": 1.0,
+    "share_runs_D_complete_all_levels_held": 1.0,
+    "D_all_held_over_D_levels_read_percentiles": {
+     "10": 1.0,
+     "50": 1.0,
+     "90": 1.0
+    }
+   }
+  },
+  "note": "March D is read over every level the book holds (its 200-level cap), as the 14 Nov March grids were (proven equal, 1 Dec). The 80-level cap of the surviving 14 Nov prep code (edited 16:54, after the March grids) would truncate D_10 on March (0.001 tick: 10 bps is ~130 ticks): see partC/attempt_80_levels/"
+ },
+ "sigma_v_source": {
+  "venue": "bybit (the venue Y was fitted on; 14 Nov took Binance's from the 29 Oct capture: audit K-1 and K-3)",
+  "windows": [
+   "2024-03-01",
+   "2024-03-08",
+   "2024-03-11"
+  ],
+  "pooled": {
+   "sigma_daily_bps": 940.089957346955,
+   "daily_volume": 19103956.75219014
+  },
+  "per_window": {
+   "2024-03-01": {
+    "sigma_daily_bps": 1172.5033387839835,
+    "daily_volume": 27582704.049013983
+   },
+   "2024-03-08": {
+    "sigma_daily_bps": 485.01419718626585,
+    "daily_volume": 7411657.648038955
+   },
+   "2024-03-11": {
+    "sigma_daily_bps": 984.8766824168846,
+    "daily_volume": 22317470.639118057
+   }
+  },
+  "rule": "1-minute mid log returns on the 100 ms grid x sqrt(1440); volume x 24 / hours (a 2 h window scaled to a day: ASSUMED)"
+ },
+ "settings_written": {
+  "impact_overlay_settings_partC_unfiltered.json": {
+   "level": 3,
+   "form": "volume",
+   "y": 0.028733746613277267,
+   "sigma_daily_bps": 940.089957346955,
+   "daily_volume": 19103956.75219014,
+   "delta_volume": 0.3,
+   "permanent_fraction": 1.0,
+   "kernel": "exp",
+   "tau_s": 3.5,
+   "cross_bybit_to_binance": 0.0,
+   "cross_binance_to_bybit": 0.0,
+   "calibrated_q_over_d_range": [
+    4.863174583104359e-05,
+    5.095044679122664
+   ],
+   "calibrated_q_over_v_range": [
+    7.613466744479935e-08,
+    0.0011331212398090712
+   ],
+   "calibrated_q_max_base": 25288.399999999998,
+   "out_of_range": "warn",
+   "label": "EXPLORATORY PROXY (observational), DEBUGGING DATA ONLY. Part C, the 14 Nov rule (no validity filter). Y, delta: ISOLATED Bybit runs of 2024-03-01, 2024-03-08, 2024-03-11 (TRAIN + SELECT pooled, against the written rules: audit K-2). sigma and V: Bybit, the same windows (C1: not the capture). phi capped to [0, 1], tau floored at 0.5 s. cross = 0 in both directions (owner 2 Dec, item 2: until a causal estimate exists, a Level 3 run uses 0 for both cross terms unless the run is a labelled sensitivity case). The measured values (bybit->binance 0.78, binance->bybit 0.22) are same-moment co-movement, NOT a causal effect; they are in partc_fit.json cross_isolated, for a labelled sensitivity case only. The settings use form 'volume', so calibrated_q_over_v_range is the guard that matters. calibrated_q_over_d_range: the 14 Nov TRAIN form (a) sample (D_10 over every level held, complete at every run), form (a) REJECTED (a < 0, owner B3): no form (a) curve may use it; recorded to keep the key."
+  },
+  "impact_overlay_settings_partC.json": {
+   "level": 3,
+   "form": "volume",
+   "y": 0.028733746613277267,
+   "sigma_daily_bps": 940.089957346955,
+   "daily_volume": 19103956.75219014,
+   "delta_volume": 0.3,
+   "permanent_fraction": 1.0,
+   "kernel": "exp",
+   "tau_s": 3.5,
+   "cross_bybit_to_binance": 0.0,
+   "cross_binance_to_bybit": 0.0,
+   "calibrated_q_over_d_range": [
+    4.863174583104359e-05,
+    5.095044679122664
+   ],
+   "calibrated_q_over_v_range": [
+    7.613466744479935e-08,
+    0.0011331212398090712
+   ],
+   "calibrated_q_max_base": 25288.399999999998,
+   "out_of_range": "warn",
+   "label": "EXPLORATORY PROXY (observational), DEBUGGING DATA ONLY. Part C, C2 validity filter ON (it drops 0 Bybit runs and 1 Binance run of these windows, so this file equals the unfiltered one but for that run). Y, delta: ISOLATED Bybit runs of 2024-03-01, 2024-03-08, 2024-03-11 (TRAIN + SELECT pooled, against the written rules: audit K-2). sigma and V: Bybit, the same windows (C1: not the capture). phi capped to [0, 1], tau floored at 0.5 s. cross = 0 in both directions (owner 2 Dec, item 2: until a causal estimate exists, a Level 3 run uses 0 for both cross terms unless the run is a labelled sensitivity case). The measured values (bybit->binance 0.78, binance->bybit 0.22) are same-moment co-movement, NOT a causal effect; they are in partc_fit.json cross_isolated, for a labelled sensitivity case only. The settings use form 'volume', so calibrated_q_over_v_range is the guard that matters. calibrated_q_over_d_range: the 14 Nov TRAIN form (a) sample (D_10 over every level held, complete at every run), form (a) REJECTED (a < 0, owner B3): no form (a) curve may use it; recorded to keep the key."
+  }
+ },
+ "fits": {
+  "unfiltered_14_nov_rule": {
+   "form_a_train_bybit_all_runs": {
+    "D": "depth[10]",
+    "fit": {
+     "a": -0.20420158554133713,
+     "b": 2.5853787639945387,
+     "delta": 0.34,
+     "n": 30377,
+     "b_fallback": false,
+     "delta_at_grid_edge": false
+    },
+    "admissibility": {
+     "status": "REJECTED",
+     "reasons": [
+      "negative intercept a = -0.2042 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+     ],
+     "warnings": []
+    },
+    "bootstrap": {
+     "value": {
+      "a": -0.20420158554133647,
+      "b": 2.585378763994536,
+      "delta": 0.34
+     },
+     "ci95": {
+      "a": [
+       -0.4152875465595346,
+       -0.06897497381235848
+      ],
+      "b": [
+       2.117287541253408,
+       3.267431355874347
+      ],
+      "delta": [
+       0.26,
+       0.43
+      ]
+     },
+     "n": 30377,
+     "n_blocks": 12,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0005,
+     "share_b_fallback": 0.0,
+     "share_a_negative": 0.999,
+     "value_b_fallback": false
+    },
+    "sums_fit_equals_grid_fit": true,
+    "coverage": {
+     "n": 30377,
+     "buys": 14976,
+     "sells": 15401,
+     "Q_SOL": {
+      "min": 1.0,
+      "median": 14.7,
+      "p99": 1063.8319999999962,
+      "max": 13784.5
+     },
+     "ratio_percentiles": {
+      "0": 4.863174583104359e-05,
+      "1": 0.0002192273838976483,
+      "25": 0.0013636689872963468,
+      "50": 0.004344457357905805,
+      "75": 0.015195062193742932,
+      "99": 0.3219524609708497,
+      "100": 5.095044679122664
+     }
+    }
+   },
+   "form_a_train_select_bybit_isolated": {
+    "D": "depth[10]",
+    "fit": {
+     "a": -0.9877224026695183,
+     "b": 3.214959523002827,
+     "delta": 0.2,
+     "n": 297,
+     "b_fallback": false,
+     "delta_at_grid_edge": true
+    },
+    "admissibility": {
+     "status": "REJECTED",
+     "reasons": [
+      "negative intercept a = -0.9877 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+     ],
+     "warnings": [
+      "delta = 0.2 sits on the grid edge [0.2, 1.5]: not identified inside the grid"
+     ]
+    },
+    "bootstrap": {
+     "value": {
+      "a": -0.9877224026695248,
+      "b": 3.2149595230028374,
+      "delta": 0.2
+     },
+     "ci95": {
+      "a": [
+       -1.75093935647927,
+       -0.16516984492530254
+      ],
+      "b": [
+       2.064079465648046,
+       4.571624597922343
+      ],
+      "delta": [
+       0.2,
+       0.22
+      ]
+     },
+     "n": 297,
+     "n_blocks": 36,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.967,
+     "share_b_fallback": 0.0,
+     "share_a_negative": 0.988,
+     "value_b_fallback": false
+    },
+    "sums_fit_equals_grid_fit": true,
+    "coverage": {
+     "n": 297,
+     "buys": 135,
+     "sells": 162,
+     "Q_SOL": {
+      "min": 2.1,
+      "median": 310.5,
+      "p99": 10790.548000000063,
+      "max": 25288.399999999998
+     },
+     "ratio_percentiles": {
+      "0": 0.00038641912423374844,
+      "1": 0.0009202215313831287,
+      "25": 0.01961680990301979,
+      "50": 0.07783837382250869,
+      "75": 0.286527421521925,
+      "99": 2.88270683310564,
+      "100": 20.016146905176505
+     }
+    }
+   },
+   "form_b_train_bybit_all_runs": {
+    "fit": {
+     "Y": 0.11324909653761911,
+     "delta": 0.44
+    },
+    "bootstrap": {
+     "value": {
+      "Y": 0.11324909653761875,
+      "delta": 0.44
+     },
+     "ci95": {
+      "Y": [
+       0.09170138372555119,
+       0.1551460979981842
+      ],
+      "delta": [
+       0.41,
+       0.48
+      ]
+     },
+     "n": 30377,
+     "n_blocks": 12,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0,
+     "share_Y_negative": 0.0
+    },
+    "coverage": {
+     "n": 30377,
+     "buys": 14976,
+     "sells": 15401,
+     "Q_SOL": {
+      "min": 1.0,
+      "median": 14.7,
+      "p99": 1063.8319999999962,
+      "max": 13784.5
+     },
+     "ratio_percentiles": {
+      "0": 3.625460354514254e-08,
+      "1": 3.625460354514254e-08,
+      "25": 1.776475573711985e-07,
+      "50": 5.329426721135954e-07,
+      "75": 1.812730177257127e-06,
+      "99": 3.8568807398635946e-05,
+      "100": 0.0004997515825680174
+     }
+    },
+    "Y_per_window_at_this_delta": {
+     "2024-03-01": 0.11324909653761911
+    }
+   },
+   "form_b_train_select_bybit_isolated": {
+    "fit": {
+     "Y": 0.028733746613277267,
+     "delta": 0.3
+    },
+    "bootstrap": {
+     "value": {
+      "Y": 0.028733746613277253,
+      "delta": 0.3
+     },
+     "ci95": {
+      "Y": [
+       0.01152510344279688,
+       0.11310794623803326
+      ],
+      "delta": [
+       0.2,
+       0.45
+      ]
+     },
+     "n": 297,
+     "n_blocks": 36,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0755,
+     "share_Y_negative": 0.0
+    },
+    "coverage": {
+     "n": 297,
+     "buys": 135,
+     "sells": 162,
+     "Q_SOL": {
+      "min": 2.1,
+      "median": 310.5,
+      "p99": 10790.548000000063,
+      "max": 25288.399999999998
+     },
+     "ratio_percentiles": {
+      "0": 7.613466744479935e-08,
+      "1": 2.1983469314341436e-07,
+      "25": 5.314222293278969e-06,
+      "50": 1.7728827509290993e-05,
+      "75": 5.368439906895051e-05,
+      "99": 0.0004199783170484138,
+      "100": 0.0011331212398090712
+     }
+    },
+    "Y_per_window_at_this_delta": {
+     "2024-03-01": 0.025137328911695126,
+     "2024-03-08": 0.04217441714260407,
+     "2024-03-11": 0.030080828628786405
+    }
+   },
+   "form_b_train_select_bybit_all_runs": {
+    "fit": {
+     "Y": 0.4219150780336754,
+     "delta": 0.54
+    },
+    "bootstrap": {
+     "value": {
+      "Y": 0.42191507803367573,
+      "delta": 0.54
+     },
+     "ci95": {
+      "Y": [
+       0.09131719409098281,
+       0.9974338796668429
+      ],
+      "delta": [
+       0.41975,
+       0.6
+      ]
+     },
+     "n": 67809,
+     "n_blocks": 36,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0,
+     "share_Y_negative": 0.0
+    },
+    "coverage": {
+     "n": 67809,
+     "buys": 34506,
+     "sells": 33303,
+     "Q_SOL": {
+      "min": 1.0,
+      "median": 13.0,
+      "p99": 1006.592,
+      "max": 25288.399999999998
+     },
+     "ratio_percentiles": {
+      "0": 3.625460354514254e-08,
+      "1": 3.625460354514254e-08,
+      "25": 2.1027670056182676e-07,
+      "50": 6.70710165585137e-07,
+      "75": 2.1861525937720953e-06,
+      "99": 5.282794521935465e-05,
+      "100": 0.0011331212398090712
+     }
+    },
+    "Y_per_window_at_this_delta": {
+     "2024-03-01": 0.3448829816141539,
+     "2024-03-08": 0.3472344863158458,
+     "2024-03-11": 0.5465453373334281
+    }
+   },
+   "decay_isolated": {
+    "bybit": {
+     "n_runs": 297,
+     "permanent_fraction": 0.6574730864538048,
+     "permanent_fraction_ci95": [
+      -1.8723479985671714,
+      4.030400818954274
+     ],
+     "residual_over_peak": {
+      "1.0": 2.8553091827938317,
+      "10.0": 2.736671218977485,
+      "60.0": 0.6574730864538048
+     },
+     "tau_s_exp": 200.0,
+     "beta_power": 0.05,
+     "warnings": [
+      "tau = 200.0 s on the grid edge [0.5, 200]: not identified (fitted to 2 horizons only)"
+     ]
+    },
+    "binance": {
+     "n_runs": 426,
+     "permanent_fraction": 1.1183465546981648,
+     "permanent_fraction_ci95": [
+      -0.25084334257533253,
+      2.4899078665190832
+     ],
+     "residual_over_peak": {
+      "1.0": 0.9562091147806666,
+      "10.0": 1.2144281724842367,
+      "60.0": 1.1183465546981648
+     },
+     "tau_s_exp": 3.5,
+     "beta_power": 0.8500000000000001,
+     "warnings": [
+      "phi = 1.12 outside [0, 1]: the settings cap it (clipping)"
+     ]
+    }
+   },
+   "cross_isolated": {
+    "bybit->binance": {
+     "h0_coefficient": 0.7802984948455265,
+     "h0_ci95": [
+      0.6241213852050623,
+      0.9400565627654619
+     ],
+     "note": "contemporaneous co-movement, not a causal transfer (audit T-4)",
+     "warnings": []
+    },
+    "binance->bybit": {
+     "h0_coefficient": 0.22169592306966163,
+     "h0_ci95": [
+      0.1562786322250168,
+      0.32171815113900853
+     ],
+     "note": "contemporaneous co-movement, not a causal transfer (audit T-4)",
+     "warnings": []
+    }
+   }
+  },
+  "validity_filter_on": {
+   "form_a_train_bybit_all_runs": {
+    "D": "depth[10]",
+    "fit": {
+     "a": -0.20420158554133713,
+     "b": 2.5853787639945387,
+     "delta": 0.34,
+     "n": 30377,
+     "b_fallback": false,
+     "delta_at_grid_edge": false
+    },
+    "admissibility": {
+     "status": "REJECTED",
+     "reasons": [
+      "negative intercept a = -0.2042 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+     ],
+     "warnings": []
+    },
+    "bootstrap": {
+     "value": {
+      "a": -0.20420158554133647,
+      "b": 2.585378763994536,
+      "delta": 0.34
+     },
+     "ci95": {
+      "a": [
+       -0.4152875465595346,
+       -0.06897497381235848
+      ],
+      "b": [
+       2.117287541253408,
+       3.267431355874347
+      ],
+      "delta": [
+       0.26,
+       0.43
+      ]
+     },
+     "n": 30377,
+     "n_blocks": 12,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0005,
+     "share_b_fallback": 0.0,
+     "share_a_negative": 0.999,
+     "value_b_fallback": false
+    },
+    "sums_fit_equals_grid_fit": true,
+    "coverage": {
+     "n": 30377,
+     "buys": 14976,
+     "sells": 15401,
+     "Q_SOL": {
+      "min": 1.0,
+      "median": 14.7,
+      "p99": 1063.8319999999962,
+      "max": 13784.5
+     },
+     "ratio_percentiles": {
+      "0": 4.863174583104359e-05,
+      "1": 0.0002192273838976483,
+      "25": 0.0013636689872963468,
+      "50": 0.004344457357905805,
+      "75": 0.015195062193742932,
+      "99": 0.3219524609708497,
+      "100": 5.095044679122664
+     }
+    }
+   },
+   "form_a_train_select_bybit_isolated": {
+    "D": "depth[10]",
+    "fit": {
+     "a": -0.9877224026695183,
+     "b": 3.214959523002827,
+     "delta": 0.2,
+     "n": 297,
+     "b_fallback": false,
+     "delta_at_grid_edge": true
+    },
+    "admissibility": {
+     "status": "REJECTED",
+     "reasons": [
+      "negative intercept a = -0.9877 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+     ],
+     "warnings": [
+      "delta = 0.2 sits on the grid edge [0.2, 1.5]: not identified inside the grid"
+     ]
+    },
+    "bootstrap": {
+     "value": {
+      "a": -0.9877224026695248,
+      "b": 3.2149595230028374,
+      "delta": 0.2
+     },
+     "ci95": {
+      "a": [
+       -1.75093935647927,
+       -0.16516984492530254
+      ],
+      "b": [
+       2.064079465648046,
+       4.571624597922343
+      ],
+      "delta": [
+       0.2,
+       0.22
+      ]
+     },
+     "n": 297,
+     "n_blocks": 36,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.967,
+     "share_b_fallback": 0.0,
+     "share_a_negative": 0.988,
+     "value_b_fallback": false
+    },
+    "sums_fit_equals_grid_fit": true,
+    "coverage": {
+     "n": 297,
+     "buys": 135,
+     "sells": 162,
+     "Q_SOL": {
+      "min": 2.1,
+      "median": 310.5,
+      "p99": 10790.548000000063,
+      "max": 25288.399999999998
+     },
+     "ratio_percentiles": {
+      "0": 0.00038641912423374844,
+      "1": 0.0009202215313831287,
+      "25": 0.01961680990301979,
+      "50": 0.07783837382250869,
+      "75": 0.286527421521925,
+      "99": 2.88270683310564,
+      "100": 20.016146905176505
+     }
+    }
+   },
+   "form_b_train_bybit_all_runs": {
+    "fit": {
+     "Y": 0.11324909653761911,
+     "delta": 0.44
+    },
+    "bootstrap": {
+     "value": {
+      "Y": 0.11324909653761875,
+      "delta": 0.44
+     },
+     "ci95": {
+      "Y": [
+       0.09170138372555119,
+       0.1551460979981842
+      ],
+      "delta": [
+       0.41,
+       0.48
+      ]
+     },
+     "n": 30377,
+     "n_blocks": 12,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0,
+     "share_Y_negative": 0.0
+    },
+    "coverage": {
+     "n": 30377,
+     "buys": 14976,
+     "sells": 15401,
+     "Q_SOL": {
+      "min": 1.0,
+      "median": 14.7,
+      "p99": 1063.8319999999962,
+      "max": 13784.5
+     },
+     "ratio_percentiles": {
+      "0": 3.625460354514254e-08,
+      "1": 3.625460354514254e-08,
+      "25": 1.776475573711985e-07,
+      "50": 5.329426721135954e-07,
+      "75": 1.812730177257127e-06,
+      "99": 3.8568807398635946e-05,
+      "100": 0.0004997515825680174
+     }
+    },
+    "Y_per_window_at_this_delta": {
+     "2024-03-01": 0.11324909653761911
+    }
+   },
+   "form_b_train_select_bybit_isolated": {
+    "fit": {
+     "Y": 0.028733746613277267,
+     "delta": 0.3
+    },
+    "bootstrap": {
+     "value": {
+      "Y": 0.028733746613277253,
+      "delta": 0.3
+     },
+     "ci95": {
+      "Y": [
+       0.01152510344279688,
+       0.11310794623803326
+      ],
+      "delta": [
+       0.2,
+       0.45
+      ]
+     },
+     "n": 297,
+     "n_blocks": 36,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0755,
+     "share_Y_negative": 0.0
+    },
+    "coverage": {
+     "n": 297,
+     "buys": 135,
+     "sells": 162,
+     "Q_SOL": {
+      "min": 2.1,
+      "median": 310.5,
+      "p99": 10790.548000000063,
+      "max": 25288.399999999998
+     },
+     "ratio_percentiles": {
+      "0": 7.613466744479935e-08,
+      "1": 2.1983469314341436e-07,
+      "25": 5.314222293278969e-06,
+      "50": 1.7728827509290993e-05,
+      "75": 5.368439906895051e-05,
+      "99": 0.0004199783170484138,
+      "100": 0.0011331212398090712
+     }
+    },
+    "Y_per_window_at_this_delta": {
+     "2024-03-01": 0.025137328911695126,
+     "2024-03-08": 0.04217441714260407,
+     "2024-03-11": 0.030080828628786405
+    }
+   },
+   "form_b_train_select_bybit_all_runs": {
+    "fit": {
+     "Y": 0.4219150780336754,
+     "delta": 0.54
+    },
+    "bootstrap": {
+     "value": {
+      "Y": 0.42191507803367573,
+      "delta": 0.54
+     },
+     "ci95": {
+      "Y": [
+       0.09131719409098281,
+       0.9974338796668429
+      ],
+      "delta": [
+       0.41975,
+       0.6
+      ]
+     },
+     "n": 67809,
+     "n_blocks": 36,
+     "block_s": 600.0,
+     "reps": 2000,
+     "seed": 1,
+     "share_delta_at_grid_edge": 0.0,
+     "share_Y_negative": 0.0
+    },
+    "coverage": {
+     "n": 67809,
+     "buys": 34506,
+     "sells": 33303,
+     "Q_SOL": {
+      "min": 1.0,
+      "median": 13.0,
+      "p99": 1006.592,
+      "max": 25288.399999999998
+     },
+     "ratio_percentiles": {
+      "0": 3.625460354514254e-08,
+      "1": 3.625460354514254e-08,
+      "25": 2.1027670056182676e-07,
+      "50": 6.70710165585137e-07,
+      "75": 2.1861525937720953e-06,
+      "99": 5.282794521935465e-05,
+      "100": 0.0011331212398090712
+     }
+    },
+    "Y_per_window_at_this_delta": {
+     "2024-03-01": 0.3448829816141539,
+     "2024-03-08": 0.3472344863158458,
+     "2024-03-11": 0.5465453373334281
+    }
+   },
+   "decay_isolated": {
+    "bybit": {
+     "n_runs": 297,
+     "permanent_fraction": 0.6574730864538048,
+     "permanent_fraction_ci95": [
+      -1.8723479985671714,
+      4.030400818954274
+     ],
+     "residual_over_peak": {
+      "1.0": 2.8553091827938317,
+      "10.0": 2.736671218977485,
+      "60.0": 0.6574730864538048
+     },
+     "tau_s_exp": 200.0,
+     "beta_power": 0.05,
+     "warnings": [
+      "tau = 200.0 s on the grid edge [0.5, 200]: not identified (fitted to 2 horizons only)"
+     ]
+    },
+    "binance": {
+     "n_runs": 426,
+     "permanent_fraction": 1.1183465546981648,
+     "permanent_fraction_ci95": [
+      -0.25084334257533253,
+      2.4899078665190832
+     ],
+     "residual_over_peak": {
+      "1.0": 0.9562091147806666,
+      "10.0": 1.2144281724842367,
+      "60.0": 1.1183465546981648
+     },
+     "tau_s_exp": 3.5,
+     "beta_power": 0.8500000000000001,
+     "warnings": [
+      "phi = 1.12 outside [0, 1]: the settings cap it (clipping)"
+     ]
+    }
+   },
+   "cross_isolated": {
+    "bybit->binance": {
+     "h0_coefficient": 0.7802984948455265,
+     "h0_ci95": [
+      0.6241213852050623,
+      0.9400565627654619
+     ],
+     "note": "contemporaneous co-movement, not a causal transfer (audit T-4)",
+     "warnings": []
+    },
+    "binance->bybit": {
+     "h0_coefficient": 0.22169592306966163,
+     "h0_ci95": [
+      0.1562786322250168,
+      0.32171815113900853
+     ],
+     "note": "contemporaneous co-movement, not a causal transfer (audit T-4)",
+     "warnings": []
+    }
+   }
+  }
+ },
+ "weak_identification": {
+  "unfiltered_14_nov_rule/form_a_train_bybit_all_runs": {
+   "weakly_identified": true,
+   "why": [
+    "a: interval width 0.346 exceeds |value| 0.204",
+    "only 12 blocks of 600 s"
+   ]
+  },
+  "unfiltered_14_nov_rule/form_a_train_select_bybit_isolated": {
+   "weakly_identified": true,
+   "why": [
+    "a: interval width 1.59 exceeds |value| 0.988",
+    "delta on the grid edge in 97% of resamples"
+   ]
+  },
+  "unfiltered_14_nov_rule/form_b_train_bybit_all_runs": {
+   "weakly_identified": true,
+   "why": [
+    "only 12 blocks of 600 s"
+   ]
+  },
+  "unfiltered_14_nov_rule/form_b_train_select_bybit_isolated": {
+   "weakly_identified": true,
+   "why": [
+    "Y: interval width 0.102 exceeds |value| 0.0287",
+    "delta on the grid edge in 8% of resamples"
+   ]
+  },
+  "unfiltered_14_nov_rule/form_b_train_select_bybit_all_runs": {
+   "weakly_identified": true,
+   "why": [
+    "Y: interval width 0.906 exceeds |value| 0.422"
+   ]
+  },
+  "validity_filter_on/form_a_train_bybit_all_runs": {
+   "weakly_identified": true,
+   "why": [
+    "a: interval width 0.346 exceeds |value| 0.204",
+    "only 12 blocks of 600 s"
+   ]
+  },
+  "validity_filter_on/form_a_train_select_bybit_isolated": {
+   "weakly_identified": true,
+   "why": [
+    "a: interval width 1.59 exceeds |value| 0.988",
+    "delta on the grid edge in 97% of resamples"
+   ]
+  },
+  "validity_filter_on/form_b_train_bybit_all_runs": {
+   "weakly_identified": true,
+   "why": [
+    "only 12 blocks of 600 s"
+   ]
+  },
+  "validity_filter_on/form_b_train_select_bybit_isolated": {
+   "weakly_identified": true,
+   "why": [
+    "Y: interval width 0.102 exceeds |value| 0.0287",
+    "delta on the grid edge in 8% of resamples"
+   ]
+  },
+  "validity_filter_on/form_b_train_select_bybit_all_runs": {
+   "weakly_identified": true,
+   "why": [
+    "Y: interval width 0.906 exceeds |value| 0.422"
+   ]
+  }
+ },
+ "notes": [
+  "A change in delta between fits is not, on its own, evidence of a regime change: delta is weakly identified (see the intervals and the grid-edge shares).",
+  "Y is reported per window at the fitted delta with no interval across windows: 3 windows only (no interval invented).",
+  "No HOLDOUT is read: every candidate is spent (DATE_REGISTER); a clean test waits for a new recording (C1)."
+ ]
+}
