@@ -1,0 +1,26 @@
+# Part C2 diagnostic, 2 Dec: the side-symmetric mid move after Bybit runs in wide-spread states. EXPLORATORY, PROXY, second look, debugging data.
+# Code (run from crypto_MFT_arb_platform/ with PYTHONPATH=src):
+#   import numpy as np
+#   from new_backtest import impact_fit as F
+#   P = "../out/integration/sim_integrity_30nov/partC2/prep"
+#   print("Unsigned mid change (bps) from the run's start to the grid point after its last print, by window and venue; 'wide' = spread of 3 ticks or more (tick 0.001) at the run's start.")
+#   for n in ("2024-03-01", "2024-03-08", "2024-03-11"):
+#       W, h = F.load(P, n)
+#       for v, o in (("bybit", "binance"), ("binance", "bybit")):
+#           d = W[v]
+#           r = F.runs_of(W, h, v, o, 0.1, n, require_valid=F.CORE_BITS)
+#           fz = F.pre_run_features(W, r, v, o)
+#           wide = fz["spread_bps"] > 2.5 * 0.001 / np.nanmedian(d["mid"]) * 1e4
+#           dmid = r["peak"] * r["sign"]
+#           mid = d["mid"]
+#           print(n, v, "window move %", round((mid[-1] / mid[0] - 1) * 100, 2), "| grid share >= 3 ticks", round(float((np.round((d["ask"] - d["bid"]) / 0.001) >= 3).mean()), 3),
+#                 "| runs wide", int(wide.sum()), "of", r["n"], "| mean unsigned change: wide", round(float(dmid[wide].mean()), 3) if wide.any() else None, "narrow", round(float(dmid[~wide].mean()), 4),
+#                 "| buy share among wide", round(float((r["sign"][wide] > 0).mean()), 3) if wide.any() else None)
+# Output:
+Unsigned mid change (bps) from the run's start to the grid point after its last print, by window and venue; 'wide' = spread of 3 ticks or more (tick 0.001) at the run's start.
+2024-03-01 bybit window move % 8.05 | grid share >= 3 ticks 0.118 | runs wide 5056 of 30377 | mean unsigned change: wide 0.531 narrow 0.1651 | buy share among wide 0.498
+2024-03-01 binance window move % 8.0 | grid share >= 3 ticks 0.03 | runs wide 3753 of 56346 | mean unsigned change: wide 0.127 narrow 0.1079 | buy share among wide 0.497
+2024-03-08 bybit window move % 0.63 | grid share >= 3 ticks 0.033 | runs wide 449 of 11968 | mean unsigned change: wide 0.063 narrow -0.0253 | buy share among wide 0.563
+2024-03-08 binance window move % 0.59 | grid share >= 3 ticks 0.009 | runs wide 398 of 23171 | mean unsigned change: wide -0.025 narrow -0.0009 | buy share among wide 0.513
+2024-03-11 bybit window move % -4.06 | grid share >= 3 ticks 0.158 | runs wide 8771 of 25464 | mean unsigned change: wide -3.527 narrow -0.1486 | buy share among wide 0.513
+2024-03-11 binance window move % -4.01 | grid share >= 3 ticks 0.075 | runs wide 10522 of 47017 | mean unsigned change: wide -0.766 narrow -0.0195 | buy share among wide 0.498

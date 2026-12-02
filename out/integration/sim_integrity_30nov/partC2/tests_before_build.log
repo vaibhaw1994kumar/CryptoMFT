@@ -1,0 +1,197 @@
+......................FFFFFFFFFFFFF                                      [100%]
+=================================== FAILURES ===================================
+_ C2PrepTouch.test_the_touch_is_recorded_only_when_asked_so_the_default_arrays_are_unchanged _
+
+self = <test_impact_fit.C2PrepTouch testMethod=test_the_touch_is_recorded_only_when_asked_so_the_default_arrays_are_unchanged>
+
+    def test_the_touch_is_recorded_only_when_asked_so_the_default_arrays_are_unchanged(self):
+        from new_backtest import impact_prep as P
+>       plain, touch = P.Sampler(validity=False), P.Sampler(validity=False, touch=True)
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Sampler.__init__() got an unexpected keyword argument 'touch'
+
+tests/test_impact_fit.py:288: TypeError
+_ C2Instruction3Stratification.test_a_cell_below_the_minimum_is_insufficient_and_not_fitted _
+
+self = <test_impact_fit.C2Instruction3Stratification testMethod=test_a_cell_below_the_minimum_is_insufficient_and_not_fitted>
+
+    def test_a_cell_below_the_minimum_is_insufficient_and_not_fitted(self):
+        rng = np.random.default_rng(1)
+>       n = self.F.MIN_CELL - 1
+            ^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'MIN_CELL'
+
+tests/test_impact_fit.py:345: AttributeError
+_ C2Instruction3Stratification.test_duration_has_a_single_print_bucket_then_terciles_of_the_rest _
+
+self = <test_impact_fit.C2Instruction3Stratification testMethod=test_duration_has_a_single_print_bucket_then_terciles_of_the_rest>
+
+    def test_duration_has_a_single_print_bucket_then_terciles_of_the_rest(self):
+        d = np.r_[np.zeros(50), np.arange(1.0, 31.0)]
+>       e = self.F.duration_edges(d)
+            ^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'duration_edges'
+
+tests/test_impact_fit.py:340: AttributeError
+_________ C2Instruction3Stratification.test_edges_come_from_train_only _________
+
+self = <test_impact_fit.C2Instruction3Stratification testMethod=test_edges_come_from_train_only>
+
+    def test_edges_come_from_train_only(self):
+        train = {"w1": {"x": np.arange(1.0, 101.0)}}
+        select = {"w2": {"x": np.arange(1000.0, 1100.0)}}
+>       e = self.F.edges_from_train(train, "x")
+            ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'edges_from_train'
+
+tests/test_impact_fit.py:334: AttributeError
+_ C2Instruction3Stratification.test_participation_with_no_prior_volume_is_missing_not_infinite _
+
+self = <test_impact_fit.C2Instruction3Stratification testMethod=test_participation_with_no_prior_volume_is_missing_not_infinite>
+
+    def test_participation_with_no_prior_volume_is_missing_not_infinite(self):
+        win, hours = window_with_touch()
+        r = self.F.runs_of(win, hours, "bybit", "binance", 0.1, "w")
+>       f = self.F.pre_run_features(win, r, "bybit", "binance")
+            ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'pre_run_features'
+
+tests/test_impact_fit.py:321: AttributeError
+_ C2Instruction3Stratification.test_pre_run_features_do_not_change_when_data_after_the_run_start_changes _
+
+self = <test_impact_fit.C2Instruction3Stratification testMethod=test_pre_run_features_do_not_change_when_data_after_the_run_start_changes>
+
+    def test_pre_run_features_do_not_change_when_data_after_the_run_start_changes(self):
+        win, hours = window_with_touch()
+        r = self.F.runs_of(win, hours, "bybit", "binance", 0.1, "w")
+>       f1 = self.F.pre_run_features(win, r, "bybit", "binance")
+             ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'pre_run_features'
+
+tests/test_impact_fit.py:308: AttributeError
+_ C2Instruction3Stratification.test_shrinkage_uses_the_adverse_table_helper_n_over_n_plus_k _
+
+self = <test_impact_fit.C2Instruction3Stratification testMethod=test_shrinkage_uses_the_adverse_table_helper_n_over_n_plus_k>
+
+    def test_shrinkage_uses_the_adverse_table_helper_n_over_n_plus_k(self):
+        side = np.array(["ask"] * 9 + ["ask"])
+        x = np.r_[np.zeros(9), np.ones(1) * 10.0]
+        y = {0.0: np.r_[np.zeros(9), np.full(1, -10.0)]}
+>       cells = self.F.shrunk_cells(side, "vol", x, (5.0,), y, shrink_k=3.0)
+                ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'shrunk_cells'
+
+tests/test_impact_fit.py:361: AttributeError
+___ C2Instruction3Stratification.test_without_a_touch_the_spread_is_missing ____
+
+self = <test_impact_fit.C2Instruction3Stratification testMethod=test_without_a_touch_the_spread_is_missing>
+
+    def test_without_a_touch_the_spread_is_missing(self):
+        win, hours = synthetic_window()
+        r = self.F.runs_of(win, hours, "bybit", "binance", 0.1, "w")
+>       self.assertTrue(np.isnan(self.F.pre_run_features(win, r, "bybit", "binance")["spread_bps"]).all())
+                                 ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'pre_run_features'
+
+tests/test_impact_fit.py:329: AttributeError
+_ C2Instruction8ModelComparison.test_a_nonnegative_intercept_binds_at_zero_and_then_equals_the_power_form _
+
+self = <test_impact_fit.C2Instruction8ModelComparison testMethod=test_a_nonnegative_intercept_binds_at_zero_and_then_equals_the_power_form>
+
+    def test_a_nonnegative_intercept_binds_at_zero_and_then_equals_the_power_form(self):
+        y = -0.5 + 2.0 * (self.Q / self.D) ** 0.5 + self.noise
+>       f = self.F.fit_a_nonneg(self.Q, self.D, y)
+            ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'fit_a_nonneg'
+
+tests/test_impact_fit.py:380: AttributeError
+_____ C2Instruction8ModelComparison.test_a_positive_intercept_is_kept_free _____
+
+self = <test_impact_fit.C2Instruction8ModelComparison testMethod=test_a_positive_intercept_is_kept_free>
+
+    def test_a_positive_intercept_is_kept_free(self):
+        y = 0.4 + 2.0 * (self.Q / self.D) ** 0.5 + self.noise
+>       f = self.F.fit_a_nonneg(self.Q, self.D, y)
+            ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'fit_a_nonneg'
+
+tests/test_impact_fit.py:391: AttributeError
+_ C2Instruction8ModelComparison.test_the_comparison_reports_each_form_against_the_null_with_an_interval _
+
+self = <test_impact_fit.C2Instruction8ModelComparison testMethod=test_the_comparison_reports_each_form_against_the_null_with_an_interval>
+
+    def test_the_comparison_reports_each_form_against_the_null_with_an_interval(self):
+        y = 2.0 * (self.Q / self.D) ** 0.5 + self.noise
+        half = self.n // 2
+        blocks = np.arange(self.n) // 100
+        sig, V = np.full(self.n, 800.0), np.full(self.n, 1e6)
+        tr = dict(Q=self.Q[:half], D=self.D[:half], y=y[:half], sig=sig[:half], V=V[:half], blocks=blocks[:half])
+        se = dict(Q=self.Q[half:], D=self.D[half:], y=y[half:], sig=sig[half:], V=V[half:], blocks=blocks[half:])
+>       out = self.F.compare_forms(tr, se, np.random.default_rng(1), reps=200)
+              ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'compare_forms'
+
+tests/test_impact_fit.py:410: AttributeError
+_ C2Instruction8ModelComparison.test_the_fixed_delta_forms_recover_their_coefficient _
+
+self = <test_impact_fit.C2Instruction8ModelComparison testMethod=test_the_fixed_delta_forms_recover_their_coefficient>
+
+    def test_the_fixed_delta_forms_recover_their_coefficient(self):
+        x = self.Q / self.D
+>       self.assertAlmostEqual(self.F.fit_power(self.Q, self.D, 3.0 * x, delta=1.0)["b"], 3.0)
+                               ^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'fit_power'
+
+tests/test_impact_fit.py:398: AttributeError
+______ C2Instruction2Band.test_the_one_tick_size_and_its_degenerate_cases ______
+
+self = <test_impact_fit.C2Instruction2Band testMethod=test_the_one_tick_size_and_its_degenerate_cases>
+
+    def test_the_one_tick_size_and_its_degenerate_cases(self):
+        f = {"a": 0.0, "b": 2.0, "delta": 0.5}
+>       out = self.F.one_tick_size(f, tick_bps=0.5, D=100.0)
+              ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'new_backtest.impact_fit' has no attribute 'one_tick_size'
+
+tests/test_impact_fit.py:428: AttributeError
+=============================== warnings summary ===============================
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:223: RuntimeWarning: Degrees of freedom <= 0 for slice
+    ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:181: RuntimeWarning: invalid value encountered in divide
+    arrmean = um.true_divide(arrmean, div, out=arrmean,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:215: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_impact_fit.py::C2PrepTouch::test_the_touch_is_recorded_only_when_asked_so_the_default_arrays_are_unchanged
+FAILED tests/test_impact_fit.py::C2Instruction3Stratification::test_a_cell_below_the_minimum_is_insufficient_and_not_fitted
+FAILED tests/test_impact_fit.py::C2Instruction3Stratification::test_duration_has_a_single_print_bucket_then_terciles_of_the_rest
+FAILED tests/test_impact_fit.py::C2Instruction3Stratification::test_edges_come_from_train_only
+FAILED tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+FAILED tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+FAILED tests/test_impact_fit.py::C2Instruction3Stratification::test_shrinkage_uses_the_adverse_table_helper_n_over_n_plus_k
+FAILED tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+FAILED tests/test_impact_fit.py::C2Instruction8ModelComparison::test_a_nonnegative_intercept_binds_at_zero_and_then_equals_the_power_form
+FAILED tests/test_impact_fit.py::C2Instruction8ModelComparison::test_a_positive_intercept_is_kept_free
+FAILED tests/test_impact_fit.py::C2Instruction8ModelComparison::test_the_comparison_reports_each_form_against_the_null_with_an_interval
+FAILED tests/test_impact_fit.py::C2Instruction8ModelComparison::test_the_fixed_delta_forms_recover_their_coefficient
+FAILED tests/test_impact_fit.py::C2Instruction2Band::test_the_one_tick_size_and_its_degenerate_cases
+13 failed, 22 passed, 15 warnings in 0.91s

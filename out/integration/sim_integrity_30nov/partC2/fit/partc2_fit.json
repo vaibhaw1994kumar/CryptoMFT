@@ -1,0 +1,5780 @@
+{
+ "label": "EXPLORATORY; PROXY (observational: public prints, no trader ids); second look, debugging data: every window is in the date register (DEBUGGING ONLY), so no number here is a final score",
+ "order": "2 Dec, Part C2: Instructions 3, 8, 2 of the 29 Nov brief",
+ "train": [
+  "2024-03-01"
+ ],
+ "select": [
+  "2024-03-08",
+  "2024-03-11"
+ ],
+ "dt_s": 0.1,
+ "k_bps": 10.0,
+ "min_run_SOL": 1.0,
+ "reps": 2000,
+ "seed": 1,
+ "block_s": 600.0,
+ "assumed": {
+  "MIN_CELL": 200,
+  "SHRINK_K": 200.0,
+  "LOOKBACK_S": 60.0,
+  "MIN_BLOCKS_CI": 10
+ },
+ "btc": "BTC / market move: NOT AVAILABLE. data/ holds BTCUSDT only as Binance book files for 2026-09-28..2026-10-28 (no trades), none for March 2024 and none for the 29 Oct capture; nothing was fetched (coordinator, 2 Dec)",
+ "inputs": {
+  "data_2024-03-01.npz": {
+   "sha256": "9a4538cf1225616e4aadbd2ca91ab5425b2b94655d03e7b6f41defe14f02500d",
+   "bytes": 8623303,
+   "same_as_partC_prep": {
+    "shared_arrays": 34,
+    "identical": true,
+    "added": [
+     "binance_ask",
+     "binance_bid",
+     "bybit_ask",
+     "bybit_bid"
+    ]
+   }
+  },
+  "data_2024-03-08.npz": {
+   "sha256": "da49035b8ba40d7da7bb6a4507f885bfec71b6577cb35da8014863758be34825",
+   "bytes": 5952884,
+   "same_as_partC_prep": {
+    "shared_arrays": 34,
+    "identical": true,
+    "added": [
+     "binance_ask",
+     "binance_bid",
+     "bybit_ask",
+     "bybit_bid"
+    ]
+   }
+  },
+  "data_2024-03-11.npz": {
+   "sha256": "1387eddb67373c29f69e1302c660e0c5d3dbe448d61a68208a567bb150558b4b",
+   "bytes": 8191076,
+   "same_as_partC_prep": {
+    "shared_arrays": 34,
+    "identical": true,
+    "added": [
+     "binance_ask",
+     "binance_bid",
+     "bybit_ask",
+     "bybit_bid"
+    ]
+   }
+  },
+  "../data/bybit/book_events/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "b662b8685cdc9228176cb6d1730018c0ef5f1aae6c5a029f7a8e7ce330c96027",
+   "bytes": 444242625
+  },
+  "../data/bybit/book_snapshots/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "88748cb43df1c676e5dd2482f7996c3f6b38f60f5fc7156224fe576187bc5b87",
+   "bytes": 8699
+  },
+  "../data/bybit/trades/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "e10b1b18d2b0cecf2e788aa96efd1ab4226e09a65cf13b40f43a7dd4a930003e",
+   "bytes": 12452654
+  },
+  "../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "3df482ccc9a3c0403a0c927016690da406ae0f5fcc89b5d07b00719d2cb8daf9",
+   "bytes": 103511080
+  },
+  "../data/binance/trades/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz": {
+   "sha256": "9ecc31ec0e48405d7e91799e2db4084046a7477299b83704692db2cf53702a4e",
+   "bytes": 16270799
+  },
+  "../data/bybit/book_events/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "051ee1eb56f36979b741fd1416cc8fefa08bfeedcd1638b9df9bf82c4b246f8f",
+   "bytes": 444210247
+  },
+  "../data/bybit/book_snapshots/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "45a7c90cfc706528e1a601905341bc965977d36566ef4b14cf9295d5d7a0c597",
+   "bytes": 8707
+  },
+  "../data/bybit/trades/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "6ffef67982943eb2babc0da056d3fb1e51229892f2ae96fb51740c08699c6629",
+   "bytes": 12943734
+  },
+  "../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "483a3f72f567ebf2dfa5cd58d3acb1ded3d8160bbafae820e5aceef9556eeefb",
+   "bytes": 66106323
+  },
+  "../data/binance/trades/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz": {
+   "sha256": "ad9c1935639942a92f58cc0b0e229700002ba34ea176744b2ad2962751c338a0",
+   "bytes": 15502148
+  },
+  "../data/bybit/book_events/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "0b1a21d9227a50e2b6ad01caeac1b453928a2828df81cad8883970b1a3b3d8cf",
+   "bytes": 362955268
+  },
+  "../data/bybit/book_snapshots/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "778e5a586b9b3a9dda3708ba2518e8d8c2f334f63927ca76925843eea31ab5d5",
+   "bytes": 8754
+  },
+  "../data/bybit/trades/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "0133793558d52588b3b92d307ca71193635c1fdc868a39c15b170b0fd6b1a183",
+   "bytes": 9724647
+  },
+  "../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "d59de492a47b03342b69edf3d6cd27088aee3e7e7c7cfaf0a136e9f9675349cc",
+   "bytes": 75577668
+  },
+  "../data/binance/trades/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz": {
+   "sha256": "755d14f02ffce7f814e2b73adcb72a1669f4d168f3516be3e0516f2accd2315d",
+   "bytes": 13231360
+  }
+ },
+ "settings": "NONE WRITTEN: report only (coordinator, 2 Dec). impact_overlay_settings_partC.json and every file a Level 3 run reads are unchanged",
+ "definition_of_D": {
+  "bybit": {
+   "exchange": "Bybit linear perpetual",
+   "instrument": "SOLUSDT",
+   "symbol_D": "D_10",
+   "side_consumed": "the side the run's aggressor consumes: the asks for a buy-aggressor run, the bids for a sell-aggressor run",
+   "band": "inclusive, within 10 bps of that side's touch (ask <= touch_ask x (1 + 10/1e4); bid >= touch_bid x (1 - 10/1e4)), summed over every level the book holds in March 2024 (its 200-level cap; the 14 Nov March grids, proven 1 Dec) and over the best 80 levels on the 29 Oct capture (0.01 tick: 10 bps is about 10 levels)",
+   "reference_price": "the touch of the consumed side (not the mid); the impact itself is measured against the mid before the run's first print",
+   "time_of_measurement": "the 100 ms grid point at or before the run's first print: the last book state before the event that crossed that grid time. Clock: exchange time in March 2024, local receive time on the 29 Oct capture (audit K-9). The simulator reads its depth AFTER the fill (audit R-5): not the same moment.",
+   "book_validity": "the grid point at the run's start and the one after its last print must both have validity code 0 (impact_prep: not one-sided, not crossed, updated within 1 s, band complete on both sides, not recovering); otherwise the run is dropped and counted (C2 filter; the 14 Nov fit had no filter)",
+   "units_D": "SOL (base units)",
+   "units_Q": "SOL (base units)",
+   "one_sided_books": "never sampled (the 14 Nov rule, kept)",
+   "stale_books": "STALE: no book update for more than 1 s at the grid time; dropped by the filter (sensitivity at 5 s reported)",
+   "crossed_books": "CROSSED: best bid >= best ask at the grid time; dropped. The March Bybit book repairs a transient cross after each delta (counted as crossed repairs), so a grid point normally never sees one",
+   "incomplete_books": "DEPTH_INCOMPLETE: the levels read end inside the 10 bps band on either side, so D is only a lower bound; form (a) drops such runs (none in the three March windows: the held book reaches 38 bps or more at its 1st percentile)",
+   "sequence_gaps": "not checkable: the March 2024 files carry no update ids, and the sampler does not read the capture's",
+   "top_of_book_only": "Binance March 2024 is best bid/ask only: no D, so form (a) is fitted on Bybit only",
+   "k_bps": 10.0
+  }
+ },
+ "instruction_3_stratification": {
+  "bybit": {
+   "venue": "bybit",
+   "n_runs": 67809,
+   "pooled_fit_in_sample": {
+    "Y": 0.4219150780336754,
+    "delta": 0.54
+   },
+   "edges_from_TRAIN": {
+    "vol_pre_bps": [
+     2.6743519860241243,
+     3.8422182937807103
+    ],
+    "spread_bps": [
+     0.11373933219846757,
+     0.18956555366411262
+    ],
+    "participation": [
+     0.00033863476316664873,
+     0.0015673687855010984
+    ],
+    "duration_s": [
+     1e-09,
+     0.012399911880493164,
+     0.05669999122619629
+    ],
+    "flow_prior": [
+     -2883.7000000008766,
+     2965.666666666502
+    ],
+    "opp_vol_prior": [
+     7018.600000001171,
+     15876.30000000164
+    ],
+    "other_flow_during": [
+     -1e-09,
+     1e-09
+    ]
+   },
+   "spread_buckets": {
+    "tick": 0.001,
+    "median_mid_train": 131.88049999999998,
+    "edges_bps": [
+     0.11373933219846757,
+     0.18956555366411262
+    ],
+    "buckets": [
+     "1 tick",
+     "2 ticks",
+     "3 ticks or more"
+    ]
+   },
+   "cells": {
+    "side": {
+     "buy_aggressor": {
+      "n": 34506,
+      "status": "FITTED",
+      "n_blocks": 36,
+      "mean_peak_bps": -0.1567961048357916,
+      "mean_peak_ci95": [
+       -1.017356099347121,
+       0.4534803713833596
+      ],
+      "mean_residual_bps": {
+       "1.0": 0.23158907754869326,
+       "10.0": 2.4887572681895684,
+       "60.0": 3.895081783153402
+      },
+      "Y_at_pooled_delta": 0.2003924028104224,
+      "Y_ci95": [
+       -0.0927319797255834,
+       0.4476554202309509
+      ]
+     },
+     "sell_aggressor": {
+      "n": 33303,
+      "status": "FITTED",
+      "n_blocks": 36,
+      "mean_peak_bps": 0.6427019742940132,
+      "mean_peak_ci95": [
+       0.10572814200343641,
+       1.409090997979859
+      ],
+      "mean_residual_bps": {
+       "1.0": 1.0076264483107045,
+       "10.0": -1.203822112208889,
+       "60.0": -2.779788261775411
+      },
+      "Y_at_pooled_delta": 0.6500460799746243,
+      "Y_ci95": [
+       0.24831641454525444,
+       1.1336739393353281
+      ]
+     }
+    },
+    "all": {
+     "n": 67809,
+     "status": "FITTED",
+     "n_blocks": 36,
+     "mean_peak_bps": 0.23586098388782753,
+     "mean_peak_ci95": [
+      0.16583928438219872,
+      0.3170138527672641
+     ],
+     "mean_residual_bps": {
+      "1.0": 0.6127239203938502,
+      "10.0": 0.6752226178421245,
+      "60.0": 0.6168562215573854
+     },
+     "Y_at_pooled_delta": 0.4219150780336754,
+     "Y_ci95": [
+      0.3081433441911725,
+      0.540975281411185
+     ]
+    },
+    "side_by_window": {
+     "2024-03-01": {
+      "buy_aggressor": {
+       "n": 14976,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.5323356162418137,
+       "mean_peak_ci95": [
+        0.3334735555567976,
+        0.7660805919847169
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.2809309601835406,
+        "10.0": 2.7287425298376844,
+        "60.0": 8.274526154789708
+       },
+       "Y_at_pooled_delta": 0.4342889158155598,
+       "Y_ci95": [
+        0.30391775738406707,
+        0.5591506274723413
+       ]
+      },
+      "sell_aggressor": {
+       "n": 15401,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.07168665114958146,
+       "mean_peak_ci95": [
+        -0.14490639629185273,
+        0.2543694631798212
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.2409575552341282,
+        "10.0": -1.4055775770147985,
+        "60.0": -6.99668526254638
+       },
+       "Y_at_pooled_delta": 0.2409283933573677,
+       "Y_ci95": [
+        0.10828346170959297,
+        0.3796869207324271
+       ]
+      }
+     },
+     "2024-03-08": {
+      "buy_aggressor": {
+       "n": 6573,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.11969226011976762,
+       "mean_peak_ci95": [
+        0.0244997662960731,
+        0.19347749004762088
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.5787339208172176,
+        "10.0": 0.6943501447259179,
+        "60.0": 1.0470723071147583
+       },
+       "Y_at_pooled_delta": 0.2895115794875687,
+       "Y_ci95": [
+        0.18970851211992174,
+        0.382895542155924
+       ]
+      },
+      "sell_aggressor": {
+       "n": 5395,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.19463354454511864,
+       "mean_peak_ci95": [
+        0.0774423249265872,
+        0.34334404412367975
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6869104407498873,
+        "10.0": 0.5094815967548728,
+        "60.0": 0.32909003925844943
+       },
+       "Y_at_pooled_delta": 0.4119687536801724,
+       "Y_ci95": [
+        0.2139070590531485,
+        0.6165086192171072
+       ]
+      }
+     },
+     "2024-03-11": {
+      "buy_aggressor": {
+       "n": 12957,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": -1.0935711822233898,
+       "mean_peak_ci95": [
+        -2.190569049219433,
+        0.33472415231153785
+       ],
+       "mean_residual_bps": {
+        "1.0": -1.1573687899471379,
+        "10.0": 3.1216675671850465,
+        "60.0": 0.27799506372580723
+       },
+       "Y_at_pooled_delta": -0.2003373504480281,
+       "Y_ci95": [
+        -0.5896428894798618,
+        0.37822432060974376
+       ]
+      },
+      "sell_aggressor": {
+       "n": 12507,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 1.539122872210594,
+       "mean_peak_ci95": [
+        0.3110980839277953,
+        2.468547643663499
+       ],
+       "mean_residual_bps": {
+        "1.0": 2.6834643870157953,
+        "10.0": -1.6944303792900188,
+        "60.0": 1.0718174210259028
+       },
+       "Y_at_pooled_delta": 1.1838408361131965,
+       "Y_ci95": [
+        0.33989565688061235,
+        1.6949186626487176
+       ]
+      }
+     }
+    },
+    "vol_pre_bps": {
+     "missing": {
+      "both_sides": {
+       "n": 483,
+       "status": "FITTED",
+       "n_blocks": 3,
+       "mean_peak_bps": 0.5124337874447129,
+       "mean_peak_ci95": null,
+       "mean_residual_bps": {
+        "1.0": 0.6575496219380653,
+        "10.0": 1.1806446505867099,
+        "60.0": 2.5554820713846453
+       },
+       "Y_at_pooled_delta": 0.7846116024187482,
+       "Y_ci95": null,
+       "no_interval": "3 blocks < 10: no interval (none invented)"
+      },
+      "buy_aggressor": {
+       "n": 262,
+       "status": "FITTED",
+       "n_blocks": 3,
+       "mean_peak_bps": 0.5524354037526938,
+       "mean_peak_ci95": null,
+       "mean_residual_bps": {
+        "1.0": 0.880315567423627,
+        "10.0": 3.332721051639433,
+        "60.0": 10.34923515320414
+       },
+       "Y_at_pooled_delta": 0.7815700207102612,
+       "Y_ci95": null,
+       "no_interval": "3 blocks < 10: no interval (none invented)"
+      },
+      "sell_aggressor": {
+       "n": 221,
+       "status": "FITTED",
+       "n_blocks": 3,
+       "mean_peak_bps": 0.4650110567990525,
+       "mean_peak_ci95": null,
+       "mean_residual_bps": {
+        "1.0": 0.39345605760676555,
+        "10.0": -1.3706857434214965,
+        "60.0": -6.684170903442081
+       },
+       "Y_at_pooled_delta": 0.7886732590262254,
+       "Y_ci95": null,
+       "no_interval": "3 blocks < 10: no interval (none invented)"
+      }
+     },
+     "b0": {
+      "both_sides": {
+       "n": 29797,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.29683058184159655,
+       "mean_peak_ci95": [
+        0.23803563405028613,
+        0.36166568034460755
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6562566709910739,
+        "10.0": 0.6745737873435506,
+        "60.0": 0.6015465144183674
+       },
+       "Y_at_pooled_delta": 0.4114116614580195,
+       "Y_ci95": [
+        0.34920472963251237,
+        0.46868598187555993
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.14051555549135433,
+         "delta": 0.44
+        },
+        "ci95": {
+         "Y": [
+          0.07807640275577697,
+          0.2865840048845169
+         ],
+         "delta": [
+          0.39,
+          0.51
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 15429,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.22264408498180616,
+       "mean_peak_ci95": [
+        0.06721997746541752,
+        0.3566826329797735
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6343358620219262,
+        "10.0": 0.9021579173199784,
+        "60.0": 1.4058933396584141
+       },
+       "Y_at_pooled_delta": 0.34436887505569774,
+       "Y_ci95": [
+        0.22347112150291482,
+        0.440560944026015
+       ]
+      },
+      "sell_aggressor": {
+       "n": 14368,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.37649535495196024,
+       "mean_peak_ci95": [
+        0.22894860320922458,
+        0.5857401871513461
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6797962145312313,
+        "10.0": 0.43018378585369055,
+        "60.0": -0.262197024461692
+       },
+       "Y_at_pooled_delta": 0.4804422324760754,
+       "Y_ci95": [
+        0.3520373101532385,
+        0.6007646159789503
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 17285,
+       "status": "FITTED",
+       "n_blocks": 24,
+       "mean_peak_bps": 0.2752974639552791,
+       "mean_peak_ci95": [
+        0.22140440743079734,
+        0.33300572659808814
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.616426445199065,
+        "10.0": 0.793521948105847,
+        "60.0": 0.668767542713922
+       },
+       "Y_at_pooled_delta": 0.3320396440768634,
+       "Y_ci95": [
+        0.27107529878877396,
+        0.3988148055473626
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.08787636201341849,
+         "delta": 0.42
+        },
+        "ci95": {
+         "Y": [
+          0.03676295710632373,
+          0.2018756163957396
+         ],
+         "delta": [
+          0.35,
+          0.49
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 8695,
+       "status": "FITTED",
+       "n_blocks": 23,
+       "mean_peak_bps": 0.4183131537247676,
+       "mean_peak_ci95": [
+        0.22565545339904755,
+        0.6306856206010062
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.079442079962094,
+        "10.0": 1.6600430242347755,
+        "60.0": 3.6782869188055862
+       },
+       "Y_at_pooled_delta": 0.3803150387036765,
+       "Y_ci95": [
+        0.2592455293134904,
+        0.5103391396783739
+       ]
+      },
+      "sell_aggressor": {
+       "n": 8590,
+       "status": "FITTED",
+       "n_blocks": 24,
+       "mean_peak_bps": 0.13053361965426602,
+       "mean_peak_ci95": [
+        -0.028689998653401275,
+        0.28504481320925606
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.14775113154778005,
+        "10.0": -0.08359106201534443,
+        "60.0": -2.37753874076885
+       },
+       "Y_at_pooled_delta": 0.2711645211809339,
+       "Y_ci95": [
+        0.14716906249824357,
+        0.3979972851379796
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 20244,
+       "status": "FITTED",
+       "n_blocks": 15,
+       "mean_peak_bps": 0.10584935909468718,
+       "mean_peak_ci95": [
+        0.0005757215453875696,
+        0.3068696128993458
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.5444175419780499,
+        "10.0": 0.563110902614992,
+        "60.0": 0.5488133383309496
+       },
+       "Y_at_pooled_delta": 0.4973246204853341,
+       "Y_ci95": [
+        0.17814697956485068,
+        0.7526621880139364
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 1.8041932851314637,
+         "delta": 0.66
+        },
+        "ci95": {
+         "Y": [
+          0.04059458688737761,
+          2.87254360887369
+         ],
+         "delta": [
+          0.38,
+          0.7
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0015,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 10120,
+       "status": "FITTED",
+       "n_blocks": 15,
+       "mean_peak_bps": -1.2477819098881593,
+       "mean_peak_ci95": [
+        -2.7770622716660296,
+        0.8349348492901617
+       ],
+       "mean_residual_bps": {
+        "1.0": -1.1277022598000477,
+        "10.0": 5.597867270609526,
+        "60.0": 7.709284516081772
+       },
+       "Y_at_pooled_delta": -0.15592611783580126,
+       "Y_ci95": [
+        -0.830436535897523,
+        0.5311516907313621
+       ]
+      },
+      "sell_aggressor": {
+       "n": 10124,
+       "status": "FITTED",
+       "n_blocks": 14,
+       "mean_peak_bps": 1.4589458073469994,
+       "mean_peak_ci95": [
+        -0.38584333816135563,
+        2.823608912212374
+       ],
+       "mean_residual_bps": {
+        "1.0": 2.2158766879672194,
+        "10.0": -4.469656229358998,
+        "60.0": -6.60882873188224
+       },
+       "Y_at_pooled_delta": 1.0706153904573723,
+       "Y_ci95": [
+        -0.11101909040268583,
+        1.8351607089573276
+       ]
+      }
+     }
+    },
+    "spread_bps": {
+     "b0": {
+      "both_sides": {
+       "n": 51933,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.30155728443171037,
+       "mean_peak_ci95": [
+        0.24355055307507395,
+        0.35865003973950293
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6187046969653439,
+        "10.0": 0.6786290065763502,
+        "60.0": 0.6453844198487144
+       },
+       "Y_at_pooled_delta": 0.3670791412075322,
+       "Y_ci95": [
+        0.3127735915633651,
+        0.4259074858775882
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.08840748791655752,
+         "delta": 0.41
+        },
+        "ci95": {
+         "Y": [
+          0.06298203453005305,
+          0.14386419913954904
+         ],
+         "delta": [
+          0.38,
+          0.46
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 26437,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.31678380913812343,
+       "mean_peak_ci95": [
+        0.19069638115349102,
+        0.43639210680513996
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.902602056397856,
+        "10.0": 1.64592934839919,
+        "60.0": 2.7289014568902643
+       },
+       "Y_at_pooled_delta": 0.3648661025189885,
+       "Y_ci95": [
+        0.2793931945043943,
+        0.4493608817824882
+       ]
+      },
+      "sell_aggressor": {
+       "n": 25496,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.2857687829544809,
+       "mean_peak_ci95": [
+        0.16965877547105102,
+        0.4295471129035225
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.32432932469842657,
+        "10.0": -0.3243722146650369,
+        "60.0": -1.5150305436070213
+       },
+       "Y_at_pooled_delta": 0.36951946299187255,
+       "Y_ci95": [
+        0.28389604410528313,
+        0.4698385747556375
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 1600,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.2140395875835199,
+       "mean_peak_ci95": [
+        0.13655243102168124,
+        0.2861175621541471
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.48390055245104263,
+        "10.0": 0.6787152034881538,
+        "60.0": 0.025894571445890833
+       },
+       "Y_at_pooled_delta": 0.34158762814909105,
+       "Y_ci95": [
+        0.21898100835262174,
+        0.4663167326678311
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.27573629198528,
+         "delta": 0.52
+        },
+        "ci95": {
+         "Y": [
+          0.05069263996293621,
+          1.0045026353534765
+         ],
+         "delta": [
+          0.39,
+          0.63
+         ]
+        },
+        "share_delta_at_grid_edge": 0.001,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 799,
+       "status": "FITTED",
+       "n_blocks": 35,
+       "mean_peak_bps": 0.41539612289999067,
+       "mean_peak_ci95": [
+        0.0777704182839908,
+        0.8310979479720657
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.2002823519165797,
+        "10.0": 1.1251875242773803,
+        "60.0": 3.935479271703273
+       },
+       "Y_at_pooled_delta": 0.38520993338717824,
+       "Y_ci95": [
+        0.12591932111353918,
+        0.6115768737291516
+       ]
+      },
+      "sell_aggressor": {
+       "n": 801,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.013185815151734472,
+       "mean_peak_ci95": [
+        -0.38085159046300854,
+        0.34505963788566857
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.23069252841408125,
+        "10.0": 0.23335767001675306,
+        "60.0": -3.873928369260286
+       },
+       "Y_at_pooled_delta": 0.2939563542677214,
+       "Y_ci95": [
+        0.043687404110094204,
+        0.4947706396828583
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 14276,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.0006822874808033457,
+       "mean_peak_ci95": [
+        -0.12608634740726676,
+        0.211730686368938
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.60540518398457,
+        "10.0": 0.6624394766843633,
+        "60.0": 0.5793095501028327
+       },
+       "Y_at_pooled_delta": 0.6224198283585155,
+       "Y_ci95": [
+        0.21344373960705906,
+        0.8387018332000056
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 4.679932531256798,
+         "delta": 0.73
+        },
+        "ci95": {
+         "Y": [
+          0.36766812311162855,
+          30.617420325893764
+         ],
+         "delta": [
+          0.55,
+          0.99
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 7270,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -1.9418323875991041,
+       "mean_peak_ci95": [
+        -3.661646725608693,
+        0.7027870912551707
+       ],
+       "mean_residual_bps": {
+        "1.0": -2.314979842403887,
+        "10.0": 5.703521221543637,
+        "60.0": 8.131399760053982
+       },
+       "Y_at_pooled_delta": -0.4984004917297629,
+       "Y_ci95": [
+        -1.262032612865413,
+        0.5648602253187947
+       ]
+      },
+      "sell_aggressor": {
+       "n": 7006,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 2.013614205219746,
+       "mean_peak_ci95": [
+        -0.48687170966768367,
+        3.6198460345058496
+       ],
+       "mean_residual_bps": {
+        "1.0": 3.6358361205880643,
+        "10.0": -4.568600244287221,
+        "60.0": -7.2573584239686575
+       },
+       "Y_at_pooled_delta": 1.5253722372418355,
+       "Y_ci95": [
+        -0.14055389349163547,
+        2.232201300352221
+       ]
+      }
+     }
+    },
+    "participation": {
+     "missing": {
+      "both_sides": {
+       "n": 2,
+       "status": "INSUFFICIENT",
+       "min_cell_ASSUMED": 200
+      },
+      "buy_aggressor": {
+       "n": 2,
+       "status": "INSUFFICIENT",
+       "min_cell_ASSUMED": 200
+      },
+      "sell_aggressor": {
+       "n": 0,
+       "status": "INSUFFICIENT",
+       "min_cell_ASSUMED": 200
+      }
+     },
+     "b0": {
+      "both_sides": {
+       "n": 21668,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.2025890505019463,
+       "mean_peak_ci95": [
+        -0.4745730622522779,
+        0.0790636331931147
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.38425406408218193,
+        "10.0": -0.31005889997827574,
+        "60.0": -0.22725405556737183
+       },
+       "Y_at_pooled_delta": -0.7002342946323196,
+       "Y_ci95": [
+        -1.203723201581971,
+        0.5356169113271054
+       ],
+       "free_fit": {
+        "value": {
+         "Y": -0.3910765905677432,
+         "delta": 0.5
+        },
+        "ci95": {
+         "Y": [
+          -3.346070045787142,
+          1747642.1010524377
+         ],
+         "delta": [
+          0.2,
+          1.5
+         ]
+        },
+        "share_delta_at_grid_edge": 0.4415,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 10916,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -1.2446484687503747,
+       "mean_peak_ci95": [
+        -2.85633106801196,
+        0.3416518342305224
+       ],
+       "mean_residual_bps": {
+        "1.0": -1.4252346041572432,
+        "10.0": 3.4388808049127504,
+        "60.0": 4.033061220806643
+       },
+       "Y_at_pooled_delta": -4.637910225290814,
+       "Y_ci95": [
+        -7.657540972919597,
+        1.8077626291324407
+       ]
+      },
+      "sell_aggressor": {
+       "n": 10752,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.8553648752420868,
+       "mean_peak_ci95": [
+        -0.22452227236202796,
+        1.9096815949967612
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6726045273853929,
+        "10.0": -4.116181092927535,
+        "60.0": -4.552551819415841
+       },
+       "Y_at_pooled_delta": 3.0636370240235045,
+       "Y_ci95": [
+        -1.1985072041980027,
+        5.033713647741053
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 20980,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.23675282702408654,
+       "mean_peak_ci95": [
+        0.12137109874631717,
+        0.4088678139330369
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6163711460018978,
+        "10.0": 0.5599919477880473,
+        "60.0": 0.15748902421152736
+       },
+       "Y_at_pooled_delta": 0.5813668890234395,
+       "Y_ci95": [
+        0.20739962337176354,
+        0.8889315397111158
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 87.08509803887843,
+         "delta": 0.92
+        },
+        "ci95": {
+         "Y": [
+          0.0019744835499279126,
+          376.81564875064254
+         ],
+         "delta": [
+          0.2,
+          1.05
+         ]
+        },
+        "share_delta_at_grid_edge": 0.235,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 10623,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.13176644159149126,
+       "mean_peak_ci95": [
+        -0.06767234934237273,
+        0.3275225636340486
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.5700515059830686,
+        "10.0": 1.8029969262435699,
+        "60.0": 3.406733983367289
+       },
+       "Y_at_pooled_delta": 0.10008496026607316,
+       "Y_ci95": [
+        -0.3891146764565163,
+        0.84562340415229
+       ]
+      },
+      "sell_aggressor": {
+       "n": 10357,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.3444355896436154,
+       "mean_peak_ci95": [
+        0.0013336210555239278,
+        0.8190547842826176
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6638804185634525,
+        "10.0": -0.7149372678277693,
+        "60.0": -3.1752066599742066
+       },
+       "Y_at_pooled_delta": 1.071617777436234,
+       "Y_ci95": [
+        -0.10883569383960279,
+        2.1373263180190083
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 25159,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.6127478314623209,
+       "mean_peak_ci95": [
+        0.4520809996924743,
+        0.8310232316954465
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.468371029667296,
+        "10.0": 1.6198348868964645,
+        "60.0": 1.726554133973061
+       },
+       "Y_at_pooled_delta": 0.43519938128173424,
+       "Y_ci95": [
+        0.3122507476106368,
+        0.5793009000383313
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.16792883169828385,
+         "delta": 0.45
+        },
+        "ci95": {
+         "Y": [
+          0.03718275927130117,
+          0.3866523199182186
+         ],
+         "delta": [
+          0.33,
+          0.51
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 12965,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.5226703727257116,
+       "mean_peak_ci95": [
+        0.3891239486376264,
+        0.6705644974780965
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.349280100333015,
+        "10.0": 2.250869982897934,
+        "60.0": 4.178867057371598
+       },
+       "Y_at_pooled_delta": 0.3173162199682709,
+       "Y_ci95": [
+        0.22463350846275737,
+        0.4199927877730776
+       ]
+      },
+      "sell_aggressor": {
+       "n": 12194,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.7085206912720747,
+       "mean_peak_ci95": [
+        0.3893573462669427,
+        1.1627281063685697
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.5949918184830207,
+        "10.0": 0.9489008193502076,
+        "60.0": -0.8808131820727019
+       },
+       "Y_at_pooled_delta": 0.5569157910701416,
+       "Y_ci95": [
+        0.2853685211878628,
+        0.9028022833107863
+       ]
+      }
+     }
+    },
+    "duration_s": {
+     "b0": {
+      "both_sides": {
+       "n": 34905,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.18827749166667943,
+       "mean_peak_ci95": [
+        0.03348549751271677,
+        0.41485913807698255
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.22095287530681165,
+        "10.0": -0.3120540270744991,
+        "60.0": 0.19489960355465677
+       },
+       "Y_at_pooled_delta": 0.45852992973801615,
+       "Y_ci95": [
+        0.07339146970920497,
+        0.948236473332527
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.8853315609952783,
+         "delta": 0.6
+        },
+        "ci95": {
+         "Y": [
+          0.01417512857678674,
+          2.065898415141696
+         ],
+         "delta": [
+          0.36,
+          0.67
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0005,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 17810,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.25668053270831614,
+       "mean_peak_ci95": [
+        -0.928810709561867,
+        0.20996397409097017
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.406062534082723,
+        "10.0": 1.103330617716616,
+        "60.0": 2.7570473853688777
+       },
+       "Y_at_pooled_delta": -0.11976194282846941,
+       "Y_ci95": [
+        -0.628962365805409,
+        0.2632934702442381
+       ]
+      },
+      "sell_aggressor": {
+       "n": 17095,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.6518459277075493,
+       "mean_peak_ci95": [
+        -0.10506786029354033,
+        1.7198712070447004
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.8741932637962891,
+        "10.0": -1.7866372691762686,
+        "60.0": -2.474410252784114
+       },
+       "Y_at_pooled_delta": 1.0791277120902165,
+       "Y_ci95": [
+        -0.028812594446603976,
+        2.068568018023233
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 12252,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.4395955655674364,
+       "mean_peak_ci95": [
+        -1.2947102827751693,
+        0.3030585074851589
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.3837626793011347,
+        "10.0": 1.3052609755905826,
+        "60.0": 0.8148743140347152
+       },
+       "Y_at_pooled_delta": 0.1346159187355578,
+       "Y_ci95": [
+        0.010991792961612411,
+        0.3028372334443236
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 13.838341495706315,
+         "delta": 0.95
+        },
+        "ci95": {
+         "Y": [
+          -0.012067010932986918,
+          24.19498303450601
+         ],
+         "delta": [
+          0.2,
+          1.03
+         ]
+        },
+        "share_delta_at_grid_edge": 0.332,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 5957,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -1.4633280366877344,
+       "mean_peak_ci95": [
+        -3.8463520218048317,
+        0.6196764171227029
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.1495033118592138,
+        "10.0": 5.4342678977393275,
+        "60.0": 5.480748659185257
+       },
+       "Y_at_pooled_delta": -0.2917604791658361,
+       "Y_ci95": [
+        -1.3623952093000342,
+        0.35387830993392067
+       ]
+      },
+      "sell_aggressor": {
+       "n": 6295,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.5291692208445756,
+       "mean_peak_ci95": [
+        -0.20670919815690889,
+        1.3024682880392837
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.8883958023102205,
+        "10.0": -2.602045495456291,
+        "60.0": -3.6004733387153687
+       },
+       "Y_at_pooled_delta": 0.5493053662845648,
+       "Y_ci95": [
+        -0.13961344963341493,
+        1.1385189269157665
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 10558,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.41694522677783563,
+       "mean_peak_ci95": [
+        0.28679087743843423,
+        0.5320802250193271
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.2618641495296488,
+        "10.0": 1.8032819648426806,
+        "60.0": 0.9904431513507536
+       },
+       "Y_at_pooled_delta": 0.2981219842055552,
+       "Y_ci95": [
+        0.23763134859546023,
+        0.35415480552169515
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.025047768524499123,
+         "delta": 0.31
+        },
+        "ci95": {
+         "Y": [
+          0.014678092009653934,
+          0.08101147327281305
+         ],
+         "delta": [
+          0.26,
+          0.43
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 5485,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.4631628058667432,
+       "mean_peak_ci95": [
+        0.28948427204608024,
+        0.6267462204390816
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.3636978032678588,
+        "10.0": 3.593053693060504,
+        "60.0": 5.795910874051641
+       },
+       "Y_at_pooled_delta": 0.32825797407384555,
+       "Y_ci95": [
+        0.23725521340477937,
+        0.41756128828335426
+       ]
+      },
+      "sell_aggressor": {
+       "n": 5073,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.366974120666529,
+       "mean_peak_ci95": [
+        0.20160482498982799,
+        0.5224748878286911
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.151760149775246,
+        "10.0": -0.13184477067373201,
+        "60.0": -4.205297132310662
+       },
+       "Y_at_pooled_delta": 0.2690099245245616,
+       "Y_ci95": [
+        0.1838494327747456,
+        0.3540609515093362
+       ]
+      }
+     },
+     "b3": {
+      "both_sides": {
+       "n": 10094,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.030858804719248,
+       "mean_peak_ci95": [
+        0.9086356332624428,
+        1.1490683683544591
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.5663972823331487,
+        "10.0": 2.144571810040337,
+        "60.0": 1.4448676419650164
+       },
+       "Y_at_pooled_delta": 0.7387210310830487,
+       "Y_ci95": [
+        0.6433165618913309,
+        0.840909248262879
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.09338299143073232,
+         "delta": 0.35
+        },
+        "ci95": {
+         "Y": [
+          0.06215379286176861,
+          0.12339105594816162
+         ],
+         "delta": [
+          0.32,
+          0.37024999999999864
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 5254,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.0159252033576376,
+       "mean_peak_ci95": [
+        0.897834403658863,
+        1.1231242890684914
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.6432994327616366,
+        "10.0": 2.692597377492631,
+        "60.0": 3.9705533249203917
+       },
+       "Y_at_pooled_delta": 0.731590503625093,
+       "Y_ci95": [
+        0.6367473721403608,
+        0.8159024746287039
+       ]
+      },
+      "sell_aggressor": {
+       "n": 4840,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.047069784379145,
+       "mean_peak_ci95": [
+        0.8832873219696049,
+        1.2379225788795774
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.482917138045695,
+        "10.0": 1.5496696754547268,
+        "60.0": -1.2968580973423278
+       },
+       "Y_at_pooled_delta": 0.7466049606459844,
+       "Y_ci95": [
+        0.6252824293876219,
+        0.9000840105849678
+       ]
+      }
+     }
+    },
+    "flow_prior": {
+     "b0": {
+      "both_sides": {
+       "n": 19690,
+       "status": "FITTED",
+       "n_blocks": 34,
+       "mean_peak_bps": -0.8956910824412786,
+       "mean_peak_ci95": [
+        -2.0146104125825395,
+        0.028569504338239064
+       ],
+       "mean_residual_bps": {
+        "1.0": -1.416058795933936,
+        "10.0": 1.1998775556623684,
+        "60.0": -1.4969904684396156
+       },
+       "Y_at_pooled_delta": -0.16368721112598902,
+       "Y_ci95": [
+        -0.5634031609791137,
+        0.21096453556881212
+       ],
+       "free_fit": {
+        "value": {
+         "Y": -0.008981096345326563,
+         "delta": 0.2
+        },
+        "ci95": {
+         "Y": [
+          -0.022730092059146216,
+          23.9076324003684
+         ],
+         "delta": [
+          0.2,
+          1.04
+         ]
+        },
+        "share_delta_at_grid_edge": 0.717,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 9202,
+       "status": "FITTED",
+       "n_blocks": 31,
+       "mean_peak_bps": -1.759179668890385,
+       "mean_peak_ci95": [
+        -3.2844632820753183,
+        0.18024505389153245
+       ],
+       "mean_residual_bps": {
+        "1.0": -2.147450191806881,
+        "10.0": 4.572397643775905,
+        "60.0": 1.0976677459141806
+       },
+       "Y_at_pooled_delta": -0.45624573648546635,
+       "Y_ci95": [
+        -1.133936785799476,
+        0.34862613012438604
+       ]
+      },
+      "sell_aggressor": {
+       "n": 10488,
+       "status": "FITTED",
+       "n_blocks": 30,
+       "mean_peak_bps": -0.13808029177531014,
+       "mean_peak_ci95": [
+        -0.3997513783780707,
+        0.09597699275859957
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.7743479240019338,
+        "10.0": -1.7591165185959057,
+        "60.0": -3.773501232025011
+       },
+       "Y_at_pooled_delta": 0.07741916401158687,
+       "Y_ci95": [
+        -0.11800464469172649,
+        0.2726727170851148
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 28758,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.29230341776481594,
+       "mean_peak_ci95": [
+        0.24003260813378383,
+        0.3495751025928496
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.7215875470790832,
+        "10.0": 0.8864275586558201,
+        "60.0": 1.0184220899160292
+       },
+       "Y_at_pooled_delta": 0.4190737938806664,
+       "Y_ci95": [
+        0.36965946508725306,
+        0.47064561955236933
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.17406209717743235,
+         "delta": 0.46
+        },
+        "ci95": {
+         "Y": [
+          0.11470259929045162,
+          0.26689347579270856
+         ],
+         "delta": [
+          0.42,
+          0.5
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 14820,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.2843910930552327,
+       "mean_peak_ci95": [
+        0.2167304630171831,
+        0.361836618300622
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.7786583669012106,
+        "10.0": 1.1356475800417127,
+        "60.0": 4.625522725440687
+       },
+       "Y_at_pooled_delta": 0.40360492123762426,
+       "Y_ci95": [
+        0.3378922895492922,
+        0.47861239541324613
+       ]
+      },
+      "sell_aggressor": {
+       "n": 13938,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.3007164362894267,
+       "mean_peak_ci95": [
+        0.24465575409060747,
+        0.3599732603973197
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6609052720206869,
+        "10.0": 0.6214368342377601,
+        "60.0": -2.816936743379667
+       },
+       "Y_at_pooled_delta": 0.4355771743091968,
+       "Y_ci95": [
+        0.37835513327246756,
+        0.49369485247887046
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 19361,
+       "status": "FITTED",
+       "n_blocks": 34,
+       "mean_peak_bps": 1.3028042550301067,
+       "mean_peak_ci95": [
+        0.4638569409300864,
+        2.19388519360226
+       ],
+       "mean_residual_bps": {
+        "1.0": 2.514280219566423,
+        "10.0": -0.17206251276067863,
+        "60.0": 2.1701546092327666
+       },
+       "Y_at_pooled_delta": 0.8122895400135558,
+       "Y_ci95": [
+        0.37657345809220477,
+        1.2655570982859858
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.018550386736130103,
+         "delta": 0.2
+        },
+        "ci95": {
+         "Y": [
+          0.012453423392874311,
+          0.037687206675163065
+         ],
+         "delta": [
+          0.2,
+          0.31024999999999864
+         ]
+        },
+        "share_delta_at_grid_edge": 0.5215,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 10484,
+       "status": "FITTED",
+       "n_blocks": 30,
+       "mean_peak_bps": 0.6259909309983733,
+       "mean_peak_ci95": [
+        0.3793260120697444,
+        0.8925986346822586
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.5463880558399643,
+        "10.0": 2.572640026889087,
+        "60.0": 5.317885026760587
+       },
+       "Y_at_pooled_delta": 0.39965313828438104,
+       "Y_ci95": [
+        0.2701753401690302,
+        0.5387409723032693
+       ]
+      },
+      "sell_aggressor": {
+       "n": 8877,
+       "status": "FITTED",
+       "n_blocks": 30,
+       "mean_peak_bps": 2.102140842745403,
+       "mean_peak_ci95": [
+        0.4148818898998491,
+        3.342853801404088
+       ],
+       "mean_residual_bps": {
+        "1.0": 3.657389540790733,
+        "10.0": -3.413637529735797,
+        "60.0": -1.5474082720741698
+       },
+       "Y_at_pooled_delta": 1.290123748091815,
+       "Y_ci95": [
+        0.39303654719882475,
+        1.8995305817703318
+       ]
+      }
+     }
+    },
+    "opp_vol_prior": {
+     "b0": {
+      "both_sides": {
+       "n": 32120,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.3420669601903212,
+       "mean_peak_ci95": [
+        0.27872240809133775,
+        0.4156808654712833
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.8380568096903748,
+        "10.0": 0.8992725104587264,
+        "60.0": 0.3650260998523107
+       },
+       "Y_at_pooled_delta": 0.4214076839585801,
+       "Y_ci95": [
+        0.37096545238916995,
+        0.47454017137322174
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.08296969974063095,
+         "delta": 0.39
+        },
+        "ci95": {
+         "Y": [
+          0.04747465847987712,
+          0.1525016625120318
+         ],
+         "delta": [
+          0.34,
+          0.45
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 17137,
+       "status": "FITTED",
+       "n_blocks": 34,
+       "mean_peak_bps": 0.3272832522320804,
+       "mean_peak_ci95": [
+        0.24708924405223665,
+        0.42239242648302644
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.8428161854349421,
+        "10.0": 1.0593922181459219,
+        "60.0": 1.255361603303527
+       },
+       "Y_at_pooled_delta": 0.3921265789667911,
+       "Y_ci95": [
+        0.3275164466275163,
+        0.45451160920667333
+       ]
+      },
+      "sell_aggressor": {
+       "n": 14983,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.35897601734044965,
+       "mean_peak_ci95": [
+        0.278938147847914,
+        0.4404310686786909
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.8326132121375048,
+        "10.0": 0.7161335242319711,
+        "60.0": -0.653306645435248
+       },
+       "Y_at_pooled_delta": 0.45548495212662726,
+       "Y_ci95": [
+        0.38961138052442457,
+        0.5315102174638742
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 15476,
+       "status": "FITTED",
+       "n_blocks": 31,
+       "mean_peak_bps": 0.43508118046218003,
+       "mean_peak_ci95": [
+        0.27052551690511917,
+        0.5906061022084389
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.8154470351603392,
+        "10.0": 1.2521121887792037,
+        "60.0": 4.160119436431774
+       },
+       "Y_at_pooled_delta": 0.4521830024952148,
+       "Y_ci95": [
+        0.3419020327866767,
+        0.560776661921024
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.06852652478194338,
+         "delta": 0.37
+        },
+        "ci95": {
+         "Y": [
+          0.04137636661171814,
+          0.18399560971589712
+         ],
+         "delta": [
+          0.32,
+          0.46
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 8296,
+       "status": "FITTED",
+       "n_blocks": 25,
+       "mean_peak_bps": 0.49091996414747824,
+       "mean_peak_ci95": [
+        0.2168213052514189,
+        0.706984668428396
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.1732082384815816,
+        "10.0": 2.535214046275577,
+        "60.0": 9.388509058230639
+       },
+       "Y_at_pooled_delta": 0.46294705625353627,
+       "Y_ci95": [
+        0.30870869564055725,
+        0.5657923642834357
+       ]
+      },
+      "sell_aggressor": {
+       "n": 7180,
+       "status": "FITTED",
+       "n_blocks": 28,
+       "mean_peak_bps": 0.37056327663860983,
+       "mean_peak_ci95": [
+        0.14787693009012484,
+        0.7089410686898368
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.4020783801808092,
+        "10.0": -0.23042444211075594,
+        "60.0": -1.8809279594517065
+       },
+       "Y_at_pooled_delta": 0.43815268250452466,
+       "Y_ci95": [
+        0.2851753135347271,
+        0.6764865050712248
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 20213,
+       "status": "FITTED",
+       "n_blocks": 18,
+       "mean_peak_bps": -0.08544054092396577,
+       "mean_peak_ci95": [
+        -0.4100798465976227,
+        0.04929577112204172
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.09943864219019172,
+        "10.0": -0.12250288310615125,
+        "60.0": -1.6958513430905657
+       },
+       "Y_at_pooled_delta": 0.3990039433702426,
+       "Y_ci95": [
+        -0.1953490979835907,
+        0.7077653238725963
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 4.7587765948244485,
+         "delta": 0.77
+        },
+        "ci95": {
+         "Y": [
+          -0.00583850487630767,
+          10.345569574977283
+         ],
+         "delta": [
+          0.2,
+          0.93
+         ]
+        },
+        "share_delta_at_grid_edge": 0.146,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 9073,
+       "status": "FITTED",
+       "n_blocks": 11,
+       "mean_peak_bps": -1.66336729962884,
+       "mean_peak_ci95": [
+        -3.157518744882372,
+        0.49947127993489354
+       ],
+       "mean_residual_bps": {
+        "1.0": -1.7838712450508758,
+        "10.0": 5.146050713752937,
+        "60.0": 3.8579840258566445
+       },
+       "Y_at_pooled_delta": -0.385277424312124,
+       "Y_ci95": [
+        -1.1342831624427478,
+        0.3095688593426049
+       ]
+      },
+      "sell_aggressor": {
+       "n": 11140,
+       "status": "FITTED",
+       "n_blocks": 15,
+       "mean_peak_bps": 1.1997057321217548,
+       "mean_peak_ci95": [
+        -0.5811456427940657,
+        2.5642928798484212
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.6333049444288095,
+        "10.0": -4.413489129452875,
+        "60.0": -6.219186020151432
+       },
+       "Y_at_pooled_delta": 0.9734175043131115,
+       "Y_ci95": [
+        -0.29523607543630287,
+        1.7564051717940041
+       ]
+      }
+     }
+    },
+    "other_flow_during": {
+     "b0": {
+      "both_sides": {
+       "n": 5603,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.7014699600549202,
+       "mean_peak_ci95": [
+        -1.4972818046936074,
+        0.07403245481025937
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.4930473150900393,
+        "10.0": 0.504062560516669,
+        "60.0": -0.2703977043683309
+       },
+       "Y_at_pooled_delta": -0.06836304856709523,
+       "Y_ci95": [
+        -0.3111966392685174,
+        0.1780481184790214
+       ],
+       "free_fit": {
+        "value": {
+         "Y": -0.005896091070576845,
+         "delta": 0.2
+        },
+        "ci95": {
+         "Y": [
+          -0.017250008217902745,
+          11.13869918642132
+         ],
+         "delta": [
+          0.2,
+          1.07
+         ]
+        },
+        "share_delta_at_grid_edge": 0.659,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 3058,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -1.2465839635261764,
+       "mean_peak_ci95": [
+        -2.737555415267002,
+        0.42452781744977297
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.6968446880758027,
+        "10.0": 3.94540536703534,
+        "60.0": 4.707008209811354
+       },
+       "Y_at_pooled_delta": -0.18180188641223918,
+       "Y_ci95": [
+        -0.6220802250494146,
+        0.28499589295008404
+       ]
+      },
+      "sell_aggressor": {
+       "n": 2545,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.04647639517668799,
+       "mean_peak_ci95": [
+        -0.451969914681294,
+        0.2967550119909732
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.24817015729417846,
+        "10.0": -3.630957597571385,
+        "60.0": -6.2511078362196
+       },
+       "Y_at_pooled_delta": 0.07502401859105899,
+       "Y_ci95": [
+        -0.2151138014530441,
+        0.3188843623004964
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 51447,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.12046097880878982,
+       "mean_peak_ci95": [
+        0.06994119795442774,
+        0.17701553661679956
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.31248978668160715,
+        "10.0": 0.15912532179601546,
+        "60.0": 0.43996330427565494
+       },
+       "Y_at_pooled_delta": 0.32143624306407137,
+       "Y_ci95": [
+        0.1536454950470405,
+        0.5120530329338366
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.5549671457085253,
+         "delta": 0.59
+        },
+        "ci95": {
+         "Y": [
+          0.0292721490984671,
+          1.2134715679806918
+         ],
+         "delta": [
+          0.37,
+          0.65
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 26103,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.2833803856827845,
+       "mean_peak_ci95": [
+        -1.1758251564419964,
+        0.2939800052203233
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.14465455322791718,
+        "10.0": 1.748072145969162,
+        "60.0": 3.5491541842279797
+       },
+       "Y_at_pooled_delta": -0.005600987798984295,
+       "Y_ci95": [
+        -0.4820412325323888,
+        0.32702442122378483
+       ]
+      },
+      "sell_aggressor": {
+       "n": 25344,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.5363965508307107,
+       "mean_peak_ci95": [
+        -0.029443867126039542,
+        1.3498657379112806
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.7833246471873806,
+        "10.0": -1.4774071494552332,
+        "60.0": -2.7623413650502417
+       },
+       "Y_at_pooled_delta": 0.6597437852965317,
+       "Y_ci95": [
+        0.05151405224670449,
+        1.3158884357192284
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 10759,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.275813520388661,
+       "mean_peak_ci95": [
+        1.0346059609751723,
+        1.532215087984512
+       ],
+       "mean_residual_bps": {
+        "1.0": 2.624228865975224,
+        "10.0": 3.2322137314101784,
+        "60.0": 1.9247745840775998
+       },
+       "Y_at_pooled_delta": 0.7312763887284373,
+       "Y_ci95": [
+        0.5761135032544221,
+        0.9203192609350092
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.04452715366976274,
+         "delta": 0.28
+        },
+        "ci95": {
+         "Y": [
+          0.029159323659280367,
+          0.0690784188307985
+         ],
+         "delta": [
+          0.25,
+          0.31
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 5345,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.0848878530359105,
+       "mean_peak_ci95": [
+        0.8860880070531831,
+        1.3527827620590438
+       ],
+       "mean_residual_bps": {
+        "1.0": 2.600202351532148,
+        "10.0": 5.272606446683282,
+        "60.0": 5.119941858369539
+       },
+       "Y_at_pooled_delta": 0.6469081706172827,
+       "Y_ci95": [
+        0.5570409094128145,
+        0.752702067845981
+       ]
+      },
+      "sell_aggressor": {
+       "n": 5414,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.4643058905402035,
+       "mean_peak_ci95": [
+        0.9083985883841728,
+        2.1094463656646885
+       ],
+       "mean_residual_bps": {
+        "1.0": 2.647949168837848,
+        "10.0": 1.2178252823642342,
+        "60.0": -1.2296711272431267
+       },
+       "Y_at_pooled_delta": 0.8116609440363073,
+       "Y_ci95": [
+        0.5499229843159977,
+        1.1599432755417192
+       ]
+      }
+     }
+    }
+   },
+   "shrunk": {
+    "vol_pre_bps": {
+     "dim_of_helper": "vol",
+     "shrink_k_ASSUMED": 200.0,
+     "parent": "venue x side ('ask' = buy aggressor, 'bid' = sell aggressor)",
+     "cells": {
+      "ask|na": {
+       "n": {
+        "0": 262,
+        "1": 262,
+        "10": 262,
+        "60": 262
+       },
+       "est": {
+        "0": 0.24540877665811367,
+        "1": 0.5994815891227916,
+        "10": 2.9673687644317095,
+        "60": 7.555229365303415
+       }
+      },
+      "bid|na": {
+       "n": {
+        "0": 221,
+        "1": 221,
+        "10": 221,
+        "60": 221
+       },
+       "est": {
+        "0": 0.5494247943263577,
+        "1": 0.6852234641169488,
+        "10": -1.2914156098288132,
+        "60": -4.829357296949599
+       }
+      },
+      "ask|1": {
+       "n": {
+        "0": 8695,
+        "1": 8695,
+        "10": 8695,
+        "60": 8695
+       },
+       "est": {
+        "0": 0.40538208551654625,
+        "1": 1.0603784936234009,
+        "10": 1.6786762843574237,
+        "60": 3.6831614520118507
+       }
+      },
+      "bid|1": {
+       "n": {
+        "0": 8590,
+        "1": 8590,
+        "10": 8590,
+        "60": 8590
+       },
+       "est": {
+        "0": 0.14218705206927784,
+        "1": 0.1673159851715102,
+        "10": -0.10907982311189965,
+        "60": -2.386691175831571
+       }
+      },
+      "ask|0": {
+       "n": {
+        "0": 15429,
+        "1": 15429,
+        "10": 15429,
+        "60": 15429
+       },
+       "est": {
+        "0": 0.2177884935835383,
+        "1": 0.6291820225635689,
+        "10": 0.9224611913729601,
+        "60": 1.4377467972499984
+       }
+      },
+      "bid|0": {
+       "n": {
+        "0": 14368,
+        "1": 14368,
+        "10": 14368,
+        "60": 14368
+       },
+       "est": {
+        "0": 0.3801500312196986,
+        "1": 0.684296904176748,
+        "10": 0.4077509756112061,
+        "60": -0.2967603308498507
+       }
+      },
+      "ask|2": {
+       "n": {
+        "0": 10120,
+        "1": 10120,
+        "10": 10120,
+        "60": 10120
+       },
+       "est": {
+        "0": -1.22663877413132,
+        "1": -1.101359404425064,
+        "10": 5.5376132007951995,
+        "60": 7.635365858466848
+       }
+      },
+      "bid|2": {
+       "n": {
+        "0": 10124,
+        "1": 10124,
+        "10": 10124,
+        "60": 10124
+       },
+       "est": {
+        "0": 1.4431332573072277,
+        "1": 2.1924700579854957,
+        "10": -4.4063893925292845,
+        "60": -6.534651272174568
+       }
+      }
+     }
+    },
+    "flow_prior": {
+     "dim_of_helper": "flow",
+     "shrink_k_ASSUMED": 200.0,
+     "parent": "venue x side ('ask' = buy aggressor, 'bid' = sell aggressor)",
+     "cells": {
+      "ask|1": {
+       "n": {
+        "0": 14820,
+        "1": 14820,
+        "10": 14820,
+        "60": 14820
+       },
+       "est": {
+        "0": 0.27851642996746867,
+        "1": 0.7713738224358039,
+        "10": 1.1536650192980098,
+        "60": 4.615796481202513
+       }
+      },
+      "bid|1": {
+       "n": {
+        "0": 13938,
+        "1": 13938,
+        "10": 13938,
+        "60": 13938
+       },
+       "est": {
+        "0": 0.30555425688646487,
+        "1": 0.6658100842471689,
+        "10": 0.5956162238763741,
+        "60": -2.816411230837529
+       }
+      },
+      "bid|0": {
+       "n": {
+        "0": 10488,
+        "1": 10488,
+        "10": 10488,
+        "60": 10488
+       },
+       "est": {
+        "0": -0.12346984517970065,
+        "1": -0.7410025951787205,
+        "10": -1.7487255304524465,
+        "60": -3.754906303689444
+       }
+      },
+      "ask|2": {
+       "n": {
+        "0": 10484,
+        "1": 10484,
+        "10": 10484,
+        "60": 10484
+       },
+       "est": {
+        "0": 0.6113374859247341,
+        "1": 1.5217755702860234,
+        "10": 2.5710697768198543,
+        "60": 5.291250746648132
+       }
+      },
+      "ask|0": {
+       "n": {
+        "0": 9202,
+        "1": 9202,
+        "10": 9202,
+        "60": 9202
+       },
+       "est": {
+        "0": -1.7250936539136925,
+        "1": -2.09684310247791,
+        "10": 4.528074300325859,
+        "60": 1.1571745324966878
+       }
+      },
+      "bid|2": {
+       "n": {
+        "0": 8877,
+        "1": 8877,
+        "10": 8877,
+        "60": 8877
+       },
+       "est": {
+        "0": 2.0699839876512365,
+        "1": 3.5990054250590906,
+        "10": -3.3649470941838056,
+        "60": -1.5745621773226919
+       }
+      }
+     }
+    },
+    "spread_bps": {
+     "dim_of_helper": "spread",
+     "shrink_k_ASSUMED": 200.0,
+     "parent": "venue x side ('ask' = buy aggressor, 'bid' = sell aggressor)",
+     "cells": {
+      "ask|0": {
+       "n": {
+        "0": 26437,
+        "1": 26437,
+        "10": 26437,
+        "60": 26437
+       },
+       "est": {
+        "0": 0.3132280039500472,
+        "1": 0.8975638540563735,
+        "10": 1.6522575979752558,
+        "60": 2.7376575504913476
+       }
+      },
+      "bid|0": {
+       "n": {
+        "0": 25496,
+        "1": 25496,
+        "10": 25496,
+        "60": 25496
+       },
+       "est": {
+        "0": 0.2885469055520801,
+        "1": 0.3296476397950343,
+        "10": -0.3312172481141797,
+        "60": -1.5248745482627541
+       }
+      },
+      "ask|1": {
+       "n": {
+        "0": 799,
+        "1": 799,
+        "10": 799,
+        "60": 799
+       },
+       "est": {
+        "0": 0.30084312435428906,
+        "1": 1.0063497644555444,
+        "10": 1.3981744599955372,
+        "60": 3.927391686408019
+       }
+      },
+      "ask|2": {
+       "n": {
+        "0": 7270,
+        "1": 7270,
+        "10": 7270,
+        "60": 7270
+       },
+       "est": {
+        "0": -1.8940402515143995,
+        "1": -2.2467986129540525,
+        "10": 5.61744989749134,
+        "60": 8.017977591997738
+       }
+      },
+      "bid|2": {
+       "n": {
+        "0": 7006,
+        "1": 7006,
+        "10": 7006,
+        "60": 7006
+       },
+       "est": {
+        "0": 1.9755650175726296,
+        "1": 3.562891083888717,
+        "10": -4.475212008592559,
+        "60": -7.133085036175327
+       }
+      },
+      "bid|1": {
+       "n": {
+        "0": 801,
+        "1": 801,
+        "10": 801,
+        "60": 801
+       },
+       "est": {
+        "0": 0.13896326952581942,
+        "1": 0.01672385055190934,
+        "10": -0.053791137620739345,
+        "60": -3.6553189571753992
+       }
+      }
+     }
+    }
+   },
+   "bucket_names": "b0 .. bN from the edges (right-closed); 'missing' = participation: no print in the prior window; vol_pre_bps: the window's first LOOKBACK_S seconds; spread: no touch",
+   "duration_buckets": "b0 = a single print (duration 0), b1..b3 = terciles of the positive durations",
+   "not_shrunk": {
+    "participation, duration_s, other_flow_during, opp_vol_prior": "not dimensions of the adverse-table helper (vol, flow, spread, depth); reported raw. Curve parameters per cell (Y) are not shrunk: the helper shrinks means only, and a second shrinkage code is not written (CLAUDE.md: two modules, same job)"
+   }
+  },
+  "binance": {
+   "venue": "binance",
+   "n_runs": 126534,
+   "pooled_fit_in_sample": {
+    "Y": 4.12184921039484,
+    "delta": 0.66
+   },
+   "edges_from_TRAIN": {
+    "vol_pre_bps": [
+     2.6602734684410296,
+     3.810238394909464
+    ],
+    "spread_bps": [
+     0.11376348571320224,
+     0.18960580952200373
+    ],
+    "participation": [
+     0.00013044896196700586,
+     0.0008000088271053873
+    ],
+    "duration_s": [
+     1e-09,
+     0.017999887466430664,
+     0.06200003623962402
+    ],
+    "flow_prior": [
+     -5145.333333333332,
+     5137.6666666666715
+    ],
+    "opp_vol_prior": [
+     15266.0,
+     33081.333333333336
+    ],
+    "other_flow_during": [
+     -1e-09,
+     1e-09
+    ]
+   },
+   "spread_buckets": {
+    "tick": 0.001,
+    "median_mid_train": 131.85250000000002,
+    "edges_bps": [
+     0.11376348571320224,
+     0.18960580952200373
+    ],
+    "buckets": [
+     "1 tick",
+     "2 ticks",
+     "3 ticks or more"
+    ]
+   },
+   "cells": {
+    "side": {
+     "buy_aggressor": {
+      "n": 63944,
+      "status": "FITTED",
+      "n_blocks": 36,
+      "mean_peak_bps": 0.2666753630531538,
+      "mean_peak_ci95": [
+       0.15458741485121957,
+       0.351864966731756
+      ],
+      "mean_residual_bps": {
+       "1.0": 0.2570694798129313,
+       "10.0": 1.327975002998125,
+       "60.0": 2.3978467259044502
+      },
+      "Y_at_pooled_delta": 4.072963640888565,
+      "Y_ci95": [
+       3.766724176415458,
+       4.429426249095666
+      ]
+     },
+     "sell_aggressor": {
+      "n": 62590,
+      "status": "FITTED",
+      "n_blocks": 36,
+      "mean_peak_bps": 0.31480287547799124,
+      "mean_peak_ci95": [
+       0.20025636203597583,
+       0.42896832040895255
+      ],
+      "mean_residual_bps": {
+       "1.0": 0.27327943258946974,
+       "10.0": -0.7104460747308561,
+       "60.0": -1.7464203889995114
+      },
+      "Y_at_pooled_delta": 4.16785359087718,
+      "Y_ci95": [
+       3.335742181806491,
+       5.200323805931366
+      ]
+     }
+    },
+    "all": {
+     "n": 126534,
+     "status": "FITTED",
+     "n_blocks": 36,
+     "mean_peak_bps": 0.2904816206809106,
+     "mean_peak_ci95": [
+      0.2550163924294386,
+      0.33408621120076293
+     ],
+     "mean_residual_bps": {
+      "1.0": 0.2650877274324134,
+      "10.0": 0.31967071122629326,
+      "60.0": 0.3478864091371075
+     },
+     "Y_at_pooled_delta": 4.12184921039484,
+     "Y_ci95": [
+      3.695791298486122,
+      4.620404774937919
+     ]
+    },
+    "side_by_window": {
+     "2024-03-01": {
+      "buy_aggressor": {
+       "n": 27824,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.3539871977209326,
+       "mean_peak_ci95": [
+        0.3140265109872128,
+        0.4152391571271473
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.4405934349608202,
+        "10.0": 1.7145790165631791,
+        "60.0": 6.974074480876293
+       },
+       "Y_at_pooled_delta": 4.1452810237088125,
+       "Y_ci95": [
+        3.6733343299511754,
+        4.723467516830061
+       ]
+      },
+      "sell_aggressor": {
+       "n": 28522,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.12958153505313857,
+       "mean_peak_ci95": [
+        0.03634069875087079,
+        0.25041030059780095
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.040658258419767994,
+        "10.0": -1.12773385992018,
+        "60.0": -6.403447139507409
+       },
+       "Y_at_pooled_delta": 3.0315545760678293,
+       "Y_ci95": [
+        2.6846874216974905,
+        3.4547352905962976
+       ]
+      }
+     },
+     "2024-03-08": {
+      "buy_aggressor": {
+       "n": 12271,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.28605287465317797,
+       "mean_peak_ci95": [
+        0.18887735512445084,
+        0.3752912620170839
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.3621396846842123,
+        "10.0": 0.5665918431770388,
+        "60.0": 0.8158403695536848
+       },
+       "Y_at_pooled_delta": 3.9636254176061487,
+       "Y_ci95": [
+        3.6009087317987776,
+        4.321472417291668
+       ]
+      },
+      "sell_aggressor": {
+       "n": 10900,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.32477271101854693,
+       "mean_peak_ci95": [
+        0.2360838612156408,
+        0.41904824710521954
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.4132998889307241,
+        "10.0": 0.3181419754416363,
+        "60.0": 0.2470491260057026
+       },
+       "Y_at_pooled_delta": 4.135609702760749,
+       "Y_ci95": [
+        3.655337618870482,
+        4.552050437330603
+       ]
+      }
+     },
+     "2024-03-11": {
+      "buy_aggressor": {
+       "n": 23849,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.15484065582684758,
+       "mean_peak_ci95": [
+        -0.018293273097111044,
+        0.34455518221810666
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.01110474183201596,
+        "10.0": 1.2686879335499497,
+        "60.0": -2.1271296276347478
+       },
+       "Y_at_pooled_delta": 3.988987608293102,
+       "Y_ci95": [
+        3.5895348947366412,
+        4.587877039739517
+       ]
+      },
+      "sell_aggressor": {
+       "n": 23168,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.5381372964122796,
+       "mean_peak_ci95": [
+        0.43895777336089653,
+        0.6155365694455376
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.5938900959547065,
+        "10.0": -0.680651855882025,
+        "60.0": 3.048939558532836
+       },
+       "Y_at_pooled_delta": 5.80515814371575,
+       "Y_ci95": [
+        4.503965212793825,
+        6.7494619811255685
+       ]
+      }
+     }
+    },
+    "vol_pre_bps": {
+     "missing": {
+      "both_sides": {
+       "n": 1014,
+       "status": "FITTED",
+       "n_blocks": 3,
+       "mean_peak_bps": 0.2867384466496716,
+       "mean_peak_ci95": null,
+       "mean_residual_bps": {
+        "1.0": 0.2359665505712203,
+        "10.0": 0.32443658989867974,
+        "60.0": 0.8839639309956728
+       },
+       "Y_at_pooled_delta": 3.6091086173299356,
+       "Y_ci95": null,
+       "no_interval": "3 blocks < 10: no interval (none invented)"
+      },
+      "buy_aggressor": {
+       "n": 527,
+       "status": "FITTED",
+       "n_blocks": 3,
+       "mean_peak_bps": 0.31032272492364404,
+       "mean_peak_ci95": null,
+       "mean_residual_bps": {
+        "1.0": 0.5323167686867424,
+        "10.0": 2.3500096839641635,
+        "60.0": 10.266173737236345
+       },
+       "Y_at_pooled_delta": 3.7904644206461233,
+       "Y_ci95": null,
+       "no_interval": "3 blocks < 10: no interval (none invented)"
+      },
+      "sell_aggressor": {
+       "n": 487,
+       "status": "FITTED",
+       "n_blocks": 3,
+       "mean_peak_bps": 0.26121706133060907,
+       "mean_peak_ci95": null,
+       "mean_residual_bps": {
+        "1.0": -0.0847245478823323,
+        "10.0": -1.8675080108662283,
+        "60.0": -9.268858590336633
+       },
+       "Y_at_pooled_delta": 3.3581053010608204,
+       "Y_ci95": null,
+       "no_interval": "3 blocks < 10: no interval (none invented)"
+      }
+     },
+     "b0": {
+      "both_sides": {
+       "n": 60925,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.31669182304501825,
+       "mean_peak_ci95": [
+        0.2961138136516653,
+        0.33754028063875624
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.3440364231016418,
+        "10.0": 0.40644079846759446,
+        "60.0": 0.40813674827898794
+       },
+       "Y_at_pooled_delta": 3.8299489130750337,
+       "Y_ci95": [
+        3.577619729457848,
+        4.077365208057943
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 3.092581497736784,
+         "delta": 0.64
+        },
+        "ci95": {
+         "Y": [
+          2.2027404942721027,
+          4.095858797576664
+         ],
+         "delta": [
+          0.61,
+          0.66
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 31190,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.28951229808658074,
+       "mean_peak_ci95": [
+        0.23569165673061573,
+        0.34031402331811783
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.3088122986283909,
+        "10.0": 0.5169913001085849,
+        "60.0": 1.1726112042961263
+       },
+       "Y_at_pooled_delta": 3.823919384346321,
+       "Y_ci95": [
+        3.5949140488237084,
+        4.086320588496907
+       ]
+      },
+      "sell_aggressor": {
+       "n": 29735,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.34520130289884937,
+       "mean_peak_ci95": [
+        0.28687810092248667,
+        0.4080338787644626
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.3809841427021361,
+        "10.0": 0.29048081372965967,
+        "60.0": -0.3937451512728713
+       },
+       "Y_at_pooled_delta": 3.835498104257998,
+       "Y_ci95": [
+        3.4038678544648926,
+        4.292187120072644
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 32193,
+       "status": "FITTED",
+       "n_blocks": 24,
+       "mean_peak_bps": 0.32546724773456237,
+       "mean_peak_ci95": [
+        0.26052570050827023,
+        0.3918797272012228
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.2640396900227363,
+        "10.0": 0.39926979025945897,
+        "60.0": 0.5060129261941728
+       },
+       "Y_at_pooled_delta": 3.980340108785033,
+       "Y_ci95": [
+        3.5450635981156773,
+        4.533430055745624
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 3.9803401087850325,
+         "delta": 0.66
+        },
+        "ci95": {
+         "Y": [
+          2.165067339497325,
+          6.770931520443218
+         ],
+         "delta": [
+          0.60975,
+          0.71
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 16114,
+       "status": "FITTED",
+       "n_blocks": 24,
+       "mean_peak_bps": 0.39978629095302115,
+       "mean_peak_ci95": [
+        0.3163602639664449,
+        0.49949107308366264
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.4303179844054327,
+        "10.0": 1.2564368632841454,
+        "60.0": 4.435748591243781
+       },
+       "Y_at_pooled_delta": 4.494733724654961,
+       "Y_ci95": [
+        3.9179698373954155,
+        5.12847456353384
+       ]
+      },
+      "sell_aggressor": {
+       "n": 16079,
+       "status": "FITTED",
+       "n_blocks": 24,
+       "mean_peak_bps": 0.250986430368915,
+       "mean_peak_ci95": [
+        0.10077873111390985,
+        0.39349549713748627
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.0973994489826984,
+        "10.0": -0.45976312315056644,
+        "60.0": -3.4322767999460972
+       },
+       "Y_at_pooled_delta": 3.5085917807926097,
+       "Y_ci95": [
+        2.9119004234067027,
+        4.298831777681521
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 32402,
+       "status": "FITTED",
+       "n_blocks": 13,
+       "mean_peak_bps": 0.20655614409601453,
+       "mean_peak_ci95": [
+        0.16866426461015738,
+        0.2639957143453637
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.11859427202901975,
+        "10.0": 0.07728341052063359,
+        "60.0": 0.06071581834018874
+       },
+       "Y_at_pooled_delta": 4.690344497588524,
+       "Y_ci95": [
+        3.551772516037152,
+        5.589148413953782
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 7.253454245038164,
+         "delta": 0.7
+        },
+        "ci95": {
+         "Y": [
+          5.125108296301728,
+          10.54782837303244
+         ],
+         "delta": [
+          0.66,
+          0.75
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 16113,
+       "status": "FITTED",
+       "n_blocks": 13,
+       "mean_peak_bps": 0.08792307263071235,
+       "mean_peak_ci95": [
+        -0.18721209298460895,
+        0.3632142991674606
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.025350941157356578,
+        "10.0": 2.9359148651967653,
+        "60.0": 2.474166276944834
+       },
+       "Y_at_pooled_delta": 4.0478942191155145,
+       "Y_ci95": [
+        3.394651983110252,
+        5.1784002557529965
+       ]
+      },
+      "sell_aggressor": {
+       "n": 16289,
+       "status": "FITTED",
+       "n_blocks": 13,
+       "mean_peak_bps": 0.3239074044877154,
+       "mean_peak_ci95": [
+        -0.017034934808302826,
+        0.6544411083844509
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.2609841805606717,
+        "10.0": -2.750460995470926,
+        "60.0": -2.3266576999541653
+       },
+       "Y_at_pooled_delta": 5.3234588023567,
+       "Y_ci95": [
+        2.94868792842052,
+        7.154236268525574
+       ]
+      }
+     }
+    },
+    "spread_bps": {
+     "b0": {
+      "both_sides": {
+       "n": 109544,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.3125999578305634,
+       "mean_peak_ci95": [
+        0.27527623362739256,
+        0.35313486058020394
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.2939191153363744,
+        "10.0": 0.35378339090610983,
+        "60.0": 0.38108934154398305
+       },
+       "Y_at_pooled_delta": 3.973578614231971,
+       "Y_ci95": [
+        3.701864568704021,
+        4.317986458327115
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 3.9735786142319927,
+         "delta": 0.66
+        },
+        "ci95": {
+         "Y": [
+          2.6795957173557094,
+          5.423705154735743
+         ],
+         "delta": [
+          0.63,
+          0.69
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 55488,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.34175674793124583,
+       "mean_peak_ci95": [
+        0.3015303223060181,
+        0.38247852600154353
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.3517495609896757,
+        "10.0": 0.8669438725617408,
+        "60.0": 2.2620470055462
+       },
+       "Y_at_pooled_delta": 4.208169202498567,
+       "Y_ci95": [
+        3.872127717685399,
+        4.588150173412169
+       ]
+      },
+      "sell_aggressor": {
+       "n": 54056,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.2826707738527131,
+       "mean_peak_ci95": [
+        0.19849471141692782,
+        0.3721272877707382
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.23455668066843027,
+        "10.0": -0.17297124883985085,
+        "60.0": -1.5496968590656617
+       },
+       "Y_at_pooled_delta": 3.743032937699089,
+       "Y_ci95": [
+        3.319373479013262,
+        4.266939690664079
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 2317,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.1511053221300536,
+       "mean_peak_ci95": [
+        0.0961680856121832,
+        0.19949579335443396
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.07451527020678492,
+        "10.0": 0.154079779265054,
+        "60.0": 1.012202655013189
+       },
+       "Y_at_pooled_delta": 3.2131960514354443,
+       "Y_ci95": [
+        2.6316438051043676,
+        3.839946458030132
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 2.601934339314764,
+         "delta": 0.64
+        },
+        "ci95": {
+         "Y": [
+          1.5219220052357787,
+          5.836563127627703
+         ],
+         "delta": [
+          0.59,
+          0.72
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 1145,
+       "status": "FITTED",
+       "n_blocks": 35,
+       "mean_peak_bps": 0.7036087582367337,
+       "mean_peak_ci95": [
+        -0.05222180378844704,
+        1.4875866708365588
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.9283139346946263,
+        "10.0": 1.4181359534377305,
+        "60.0": 0.5820567369512905
+       },
+       "Y_at_pooled_delta": 4.265363311211008,
+       "Y_ci95": [
+        2.46084970483295,
+        6.6053748339881615
+       ]
+      },
+      "sell_aggressor": {
+       "n": 1172,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.3886697924963532,
+       "mean_peak_ci95": [
+        -1.1403726587127934,
+        0.33831338710769693
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.7596139711230602,
+        "10.0": -1.0808556468678086,
+        "60.0": 1.4324390681368007
+       },
+       "Y_at_pooled_delta": 2.607138095118075,
+       "Y_ci95": [
+        1.9211215708732707,
+        3.416658712255899
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 14673,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.1473618605105823,
+       "mean_peak_ci95": [
+        0.08876481086075269,
+        0.1704827888902569
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.07993478167082924,
+        "10.0": 0.09114449344590528,
+        "60.0": -0.004897804675586015
+       },
+       "Y_at_pooled_delta": 5.283932565093968,
+       "Y_ci95": [
+        3.134757837879442,
+        6.009317762483698
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 8.175906304610152,
+         "delta": 0.7
+        },
+        "ci95": {
+         "Y": [
+          3.9120185808307513,
+          46.871667862470936
+         ],
+         "delta": [
+          0.66,
+          0.88
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 7311,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.37159636743525726,
+       "mean_peak_ci95": [
+        -0.6140882659972886,
+        0.16535843627394567
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.5666459141379278,
+        "10.0": 4.81292385779237,
+        "60.0": 3.712897255324501
+       },
+       "Y_at_pooled_delta": 2.9887630901594306,
+       "Y_ci95": [
+        2.6992971715447083,
+        3.373418820701241
+       ]
+      },
+      "sell_aggressor": {
+       "n": 7362,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.6627250233076527,
+       "mean_peak_ci95": [
+        0.027312986304106317,
+        0.9288614199079042
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.7220363121051983,
+        "10.0": -4.597924907903863,
+        "60.0": -3.696937968172002
+       },
+       "Y_at_pooled_delta": 7.024798193651066,
+       "Y_ci95": [
+        3.158284154869694,
+        8.286676022689102
+       ]
+      }
+     }
+    },
+    "participation": {
+     "missing": {
+      "both_sides": {
+       "n": 3,
+       "status": "INSUFFICIENT",
+       "min_cell_ASSUMED": 200
+      },
+      "buy_aggressor": {
+       "n": 2,
+       "status": "INSUFFICIENT",
+       "min_cell_ASSUMED": 200
+      },
+      "sell_aggressor": {
+       "n": 1,
+       "status": "INSUFFICIENT",
+       "min_cell_ASSUMED": 200
+      }
+     },
+     "b0": {
+      "both_sides": {
+       "n": 37214,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.3517082025042596,
+       "mean_peak_ci95": [
+        -0.5063859216891774,
+        -0.19971724830025275
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.5060780958863695,
+        "10.0": -0.649635354116586,
+        "60.0": -0.5186333685519886
+       },
+       "Y_at_pooled_delta": -13.766067777235365,
+       "Y_ci95": [
+        -16.073015951425102,
+        -10.358466699802843
+       ],
+       "free_fit": {
+        "value": {
+         "Y": -0.009702003765841766,
+         "delta": 0.2
+        },
+        "ci95": {
+         "Y": [
+          -0.06808768503930338,
+          -0.006184828286709599
+         ],
+         "delta": [
+          0.2,
+          0.33
+         ]
+        },
+        "share_delta_at_grid_edge": 0.8605,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 18730,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.3805853270758689,
+       "mean_peak_ci95": [
+        -0.6734060970865141,
+        -0.1510325032529049
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.5672312794138555,
+        "10.0": 0.921006256409913,
+        "60.0": 1.2697831982135737
+       },
+       "Y_at_pooled_delta": -16.09254378168323,
+       "Y_ci95": [
+        -22.71782017948071,
+        -5.244622075229641
+       ]
+      },
+      "sell_aggressor": {
+       "n": 18484,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.322446757837183,
+       "mean_peak_ci95": [
+        -0.39285617035763165,
+        -0.20693957284775208
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.4441110364041251,
+        "10.0": -2.2411803316734638,
+        "60.0": -2.3308516273444013
+       },
+       "Y_at_pooled_delta": -11.468164764004781,
+       "Y_ci95": [
+        -19.067004660219105,
+        -8.018612206733605
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 40399,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.06623926639652215,
+       "mean_peak_ci95": [
+        -0.01668827185734144,
+        0.18732885578323044
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.07241571301474906,
+        "10.0": 0.16843309376171567,
+        "60.0": 0.043693285612651865
+       },
+       "Y_at_pooled_delta": 2.7045830620876314,
+       "Y_ci95": [
+        0.18064332167300565,
+        4.821699871425794
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 163230.45195558478,
+         "delta": 1.46
+        },
+        "ci95": {
+         "Y": [
+          1848.2055659102596,
+          266892.86212802463
+         ],
+         "delta": [
+          1.11,
+          1.5
+         ]
+        },
+        "share_delta_at_grid_edge": 0.4475,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 20362,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.04875171963210055,
+       "mean_peak_ci95": [
+        -0.027037135358076385,
+        0.11218286296721526
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.12162762396988533,
+        "10.0": 1.2539640641443834,
+        "60.0": 2.6525996891910735
+       },
+       "Y_at_pooled_delta": 2.2819059801590766,
+       "Y_ci95": [
+        0.4427596842184826,
+        3.102462830356526
+       ]
+      },
+      "sell_aggressor": {
+       "n": 20037,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.08401046104727593,
+       "mean_peak_ci95": [
+        -0.0565593309523245,
+        0.27147925467431955
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.022405585207767753,
+        "10.0": -0.9347051813758736,
+        "60.0": -2.60752956160319
+       },
+       "Y_at_pooled_delta": 3.1321038177069953,
+       "Y_ci95": [
+        -0.8250216907879493,
+        6.5629326490789195
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 48918,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.9642199980830942,
+       "mean_peak_ci95": [
+        0.8089318001643411,
+        1.166565927845455
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.0108680328402597,
+        "10.0": 1.1821114045477705,
+        "60.0": 1.2582039468366983
+       },
+       "Y_at_pooled_delta": 4.2290338354495125,
+       "Y_ci95": [
+        3.788590350624856,
+        4.740525465580953
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 2.217292885539327,
+         "delta": 0.6
+        },
+        "ci95": {
+         "Y": [
+          1.656308361712841,
+          2.970612114153228
+         ],
+         "delta": [
+          0.58,
+          0.63
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 24850,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.9330951157425794,
+       "mean_peak_ci95": [
+        0.7876477788355576,
+        1.0789233781873047
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.9893390365641499,
+        "10.0": 1.6953275184919852,
+        "60.0": 3.039009270683675
+       },
+       "Y_at_pooled_delta": 4.204344639439392,
+       "Y_ci95": [
+        3.894336898519844,
+        4.581328608080868
+       ]
+      },
+      "sell_aggressor": {
+       "n": 24068,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.9963561675264124,
+       "mean_peak_ci95": [
+        0.788698639486148,
+        1.263462905973706
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.033096533648858,
+        "10.0": 0.6522202448538311,
+        "60.0": -0.580462012013118
+       },
+       "Y_at_pooled_delta": 4.252207877806971,
+       "Y_ci95": [
+        3.4623253525343824,
+        5.180519685925793
+       ]
+      }
+     }
+    },
+    "duration_s": {
+     "b0": {
+      "both_sides": {
+       "n": 72046,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.12099385238474294,
+       "mean_peak_ci95": [
+        -0.2036006284383608,
+        -0.045941259642920944
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.20524023766404617,
+        "10.0": -0.33367588167433554,
+        "60.0": -0.1617244943076977
+       },
+       "Y_at_pooled_delta": 2.3392446972992937,
+       "Y_ci95": [
+        1.7170915488134175,
+        3.21591000051792
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 30.98814940794297,
+         "delta": 0.88
+        },
+        "ci95": {
+         "Y": [
+          20.329343784718997,
+          74.05853869288268
+         ],
+         "delta": [
+          0.82,
+          0.98
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 37130,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.1703991373259884,
+       "mean_peak_ci95": [
+        -0.38796269514891396,
+        -0.026641691044514526
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.25078002575577996,
+        "10.0": 0.5971634981423407,
+        "60.0": 1.6988835847197161
+       },
+       "Y_at_pooled_delta": 1.5505226694047527,
+       "Y_ci95": [
+        0.5911289861682627,
+        2.2338070381044592
+       ]
+      },
+      "sell_aggressor": {
+       "n": 34916,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.06845581166219612,
+       "mean_peak_ci95": [
+        -0.1664880029827559,
+        0.037927312542061824
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.1568128023379471,
+        "10.0": -1.3235391584698788,
+        "60.0": -2.140312476158079
+       },
+       "Y_at_pooled_delta": 3.244762412639957,
+       "Y_ci95": [
+        1.3808044295655368,
+        6.052173410151334
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 19921,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.5848207415983119,
+       "mean_peak_ci95": [
+        0.5124929569582725,
+        0.6514491435479494
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.5987593717122246,
+        "10.0": 0.8866722978816047,
+        "60.0": 0.8003135130273585
+       },
+       "Y_at_pooled_delta": 4.104868688961223,
+       "Y_ci95": [
+        3.568886408632884,
+        4.618099722390772
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 3.6921272988696514,
+         "delta": 0.65
+        },
+        "ci95": {
+         "Y": [
+          2.0292538977939585,
+          5.025144583988234
+         ],
+         "delta": [
+          0.6,
+          0.67
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 10073,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.6411857805696493,
+       "mean_peak_ci95": [
+        0.5282556612455784,
+        0.8044126848698318
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6363173163713111,
+        "10.0": 2.6373370610266615,
+        "60.0": 2.2672220701819263
+       },
+       "Y_at_pooled_delta": 4.050606136857375,
+       "Y_ci95": [
+        3.3328554736734293,
+        4.861164633941726
+       ]
+      },
+      "sell_aggressor": {
+       "n": 9848,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.5271679148763093,
+       "mean_peak_ci95": [
+        0.34647571084411116,
+        0.6925362998259168
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.5603433302265445,
+        "10.0": -0.9039903909039517,
+        "60.0": -0.7001099126649616
+       },
+       "Y_at_pooled_delta": 4.157204553233769,
+       "Y_ci95": [
+        2.9029217319538,
+        5.394738653065538
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 16874,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.6991293029016787,
+       "mean_peak_ci95": [
+        0.6049000103558474,
+        0.8039395947343404
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.7805003681237106,
+        "10.0": 0.8770661649536734,
+        "60.0": 0.6107574471250228
+       },
+       "Y_at_pooled_delta": 4.298916253323883,
+       "Y_ci95": [
+        3.844538774513846,
+        4.794716098801248
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 3.1214973260691017,
+         "delta": 0.63
+        },
+        "ci95": {
+         "Y": [
+          2.033755466424513,
+          5.077361919902373
+         ],
+         "delta": [
+          0.59,
+          0.67
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 8124,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.7340400296642678,
+       "mean_peak_ci95": [
+        0.6402048893025725,
+        0.8298477430130038
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.8851568393461389,
+        "10.0": 2.1552356468001235,
+        "60.0": 4.006522530954491
+       },
+       "Y_at_pooled_delta": 4.554154188027029,
+       "Y_ci95": [
+        4.131088787685349,
+        4.95388211663537
+       ]
+      },
+      "sell_aggressor": {
+       "n": 8750,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.666716189276619,
+       "mean_peak_ci95": [
+        0.5357390915502707,
+        0.8118571649441744
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.6833313198710242,
+        "10.0": -0.3096594202486766,
+        "60.0": -2.5420649004213316
+       },
+       "Y_at_pooled_delta": 4.058369351980719,
+       "Y_ci95": [
+        3.434579058847356,
+        4.794604514427908
+       ]
+      }
+     },
+     "b3": {
+      "both_sides": {
+       "n": 17693,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.2448766534565439,
+       "mean_peak_ci95": [
+        1.1016050759686302,
+        1.3981250686123157
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.3130220997048632,
+        "10.0": 1.8101064280726409,
+        "60.0": 1.6629229161160626
+       },
+       "Y_at_pooled_delta": 4.801596081878684,
+       "Y_ci95": [
+        4.369305561108965,
+        5.255766742139881
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.8430997613903709,
+         "delta": 0.5
+        },
+        "ci95": {
+         "Y": [
+          0.492766542501812,
+          1.2752091605242315
+         ],
+         "delta": [
+          0.45,
+          0.54
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 8617,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.2715798787645614,
+       "mean_peak_ci95": [
+        1.1342378098171557,
+        1.4164224749032213
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.409872888802825,
+        "10.0": 2.166452627986679,
+        "60.0": 4.045682556130236
+       },
+       "Y_at_pooled_delta": 5.040910287657727,
+       "Y_ci95": [
+        4.59895732619098,
+        5.511586195512368
+       ]
+      },
+      "sell_aggressor": {
+       "n": 9076,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.2195238887497137,
+       "mean_peak_ci95": [
+        1.0652331593616768,
+        1.3930397012679332
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.2210693397161965,
+        "10.0": 1.47178170301102,
+        "60.0": -0.5993335644923702
+       },
+       "Y_at_pooled_delta": 4.599539515861744,
+       "Y_ci95": [
+        4.121662690485076,
+        5.130562722158222
+       ]
+      }
+     }
+    },
+    "flow_prior": {
+     "b0": {
+      "both_sides": {
+       "n": 34481,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": -0.014250961186160442,
+       "mean_peak_ci95": [
+        -0.13393906986450133,
+        0.1341866816052379
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.11387686637242088,
+        "10.0": 0.7798146991971205,
+        "60.0": 0.3268727741404145
+       },
+       "Y_at_pooled_delta": 3.12339840803253,
+       "Y_ci95": [
+        2.8454699232156155,
+        3.5206991017500715
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 6.731173942247382,
+         "delta": 0.73
+        },
+        "ci95": {
+         "Y": [
+          4.519492818979331,
+          13.408917236825884
+         ],
+         "delta": [
+          0.69,
+          0.79
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 17623,
+       "status": "FITTED",
+       "n_blocks": 33,
+       "mean_peak_bps": -0.07023124681910847,
+       "mean_peak_ci95": [
+        -0.2748674564013946,
+        0.15713067836239772
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.1788460506167452,
+        "10.0": 2.1243009554073136,
+        "60.0": 1.7441308710815797
+       },
+       "Y_at_pooled_delta": 3.2545690338499633,
+       "Y_ci95": [
+        2.948771270883352,
+        3.810342433677314
+       ]
+      },
+      "sell_aggressor": {
+       "n": 16858,
+       "status": "FITTED",
+       "n_blocks": 29,
+       "mean_peak_bps": 0.04426965654485413,
+       "mean_peak_ci95": [
+        -0.07307285578732203,
+        0.21721511748643116
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.045959442363776505,
+        "10.0": -0.6256830640720827,
+        "60.0": -1.1546991467513978
+       },
+       "Y_at_pooled_delta": 2.9858202557533273,
+       "Y_ci95": [
+        2.5243712853031592,
+        3.665509821238304
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 57311,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.34958868083085237,
+       "mean_peak_ci95": [
+        0.3204461869332178,
+        0.376972433364535
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.36234902236420086,
+        "10.0": 0.4294732012026674,
+        "60.0": 0.41590436286149896
+       },
+       "Y_at_pooled_delta": 4.141052204416915,
+       "Y_ci95": [
+        3.8843047000887565,
+        4.416728861491288
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 2.9860754830931837,
+         "delta": 0.63
+        },
+        "ci95": {
+         "Y": [
+          2.193557475924718,
+          4.107749856227149
+         ],
+         "delta": [
+          0.6,
+          0.66
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 29100,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.37445586228665856,
+       "mean_peak_ci95": [
+        0.3417298031813968,
+        0.40753305485743235
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.424897430675403,
+        "10.0": 0.9291953668448443,
+        "60.0": 3.115067163297561
+       },
+       "Y_at_pooled_delta": 4.340524095815802,
+       "Y_ci95": [
+        4.065660742836591,
+        4.661806891750333
+       ]
+      },
+      "sell_aggressor": {
+       "n": 28211,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.3239378715591513,
+       "mean_peak_ci95": [
+        0.26108556672629646,
+        0.38123660501057915
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.29782955542378814,
+        "10.0": -0.08599647446240476,
+        "60.0": -2.3683158878452963
+       },
+       "Y_at_pooled_delta": 3.9360733183197762,
+       "Y_ci95": [
+        3.5455576002667777,
+        4.323269969882246
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 34742,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.49542087089981457,
+       "mean_peak_ci95": [
+        0.39086744740627793,
+        0.6159055724927799
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.4807614389386255,
+        "10.0": -0.31814850909084685,
+        "60.0": 0.25653859388244055
+       },
+       "Y_at_pooled_delta": 4.818493632282188,
+       "Y_ci95": [
+        3.777556364064863,
+        5.912607668842576
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 3.140270517158136,
+         "delta": 0.62
+        },
+        "ci95": {
+         "Y": [
+          1.9732835041206467,
+          4.481601585008189
+         ],
+         "delta": [
+          0.59,
+          0.65
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 17221,
+       "status": "FITTED",
+       "n_blocks": 29,
+       "mean_peak_bps": 0.4293193824529498,
+       "mean_peak_ci95": [
+        0.36820772000683194,
+        0.49191753763957224
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.4195656195646452,
+        "10.0": 1.1869167109566248,
+        "60.0": 1.8548654693806639
+       },
+       "Y_at_pooled_delta": 4.452540786912171,
+       "Y_ci95": [
+        3.817295984825577,
+        5.032866362320709
+       ]
+      },
+      "sell_aggressor": {
+       "n": 17521,
+       "status": "FITTED",
+       "n_blocks": 33,
+       "mean_peak_bps": 0.5603905491455456,
+       "mean_peak_ci95": [
+        0.35600853142074457,
+        0.7400888933674635
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.5409094444999125,
+        "10.0": -1.7974435353129516,
+        "60.0": -1.3144212327801306
+       },
+       "Y_at_pooled_delta": 5.110806697996897,
+       "Y_ci95": [
+        3.533642784418737,
+        6.689310138727573
+       ]
+      }
+     }
+    },
+    "opp_vol_prior": {
+     "b0": {
+      "both_sides": {
+       "n": 60533,
+       "status": "FITTED",
+       "n_blocks": 35,
+       "mean_peak_bps": 0.36608589038506,
+       "mean_peak_ci95": [
+        0.3407345296108085,
+        0.3935507149107667
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.38676778206936996,
+        "10.0": 0.41758617342607507,
+        "60.0": 0.14372710220679982
+       },
+       "Y_at_pooled_delta": 4.01143227964554,
+       "Y_ci95": [
+        3.7966383750524946,
+        4.2445646153083505
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 2.3413013704529813,
+         "delta": 0.61
+        },
+        "ci95": {
+         "Y": [
+          1.860023112875463,
+          2.98424494798237
+         ],
+         "delta": [
+          0.59,
+          0.63
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 31198,
+       "status": "FITTED",
+       "n_blocks": 34,
+       "mean_peak_bps": 0.3508898499927537,
+       "mean_peak_ci95": [
+        0.31871850783910793,
+        0.38366515479146684
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.37011243625517865,
+        "10.0": 0.5952511577612468,
+        "60.0": 0.5123935917585213
+       },
+       "Y_at_pooled_delta": 4.014438708526517,
+       "Y_ci95": [
+        3.8194153950682566,
+        4.238194729995208
+       ]
+      },
+      "sell_aggressor": {
+       "n": 29335,
+       "status": "FITTED",
+       "n_blocks": 35,
+       "mean_peak_bps": 0.3822469971912359,
+       "mean_peak_ci95": [
+        0.33694432298189164,
+        0.42865378005975924
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.4044808715089861,
+        "10.0": 0.228638084750817,
+        "60.0": -0.24835256852899648
+       },
+       "Y_at_pooled_delta": 4.008522174680889,
+       "Y_ci95": [
+        3.7322071798522067,
+        4.294363786289261
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 33693,
+       "status": "FITTED",
+       "n_blocks": 30,
+       "mean_peak_bps": 0.3149219163366089,
+       "mean_peak_ci95": [
+        0.2725727087580451,
+        0.3486687084503788
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.2730031587375487,
+        "10.0": 0.5188057693902103,
+        "60.0": 1.7481573516861415
+       },
+       "Y_at_pooled_delta": 4.230951451697287,
+       "Y_ci95": [
+        3.722564626717552,
+        4.743765256016592
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 4.23095145169729,
+         "delta": 0.66
+        },
+        "ci95": {
+         "Y": [
+          2.4731512024228217,
+          8.665710848357266
+         ],
+         "delta": [
+          0.62,
+          0.72
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 16765,
+       "status": "FITTED",
+       "n_blocks": 27,
+       "mean_peak_bps": 0.354977276130613,
+       "mean_peak_ci95": [
+        0.251356405107827,
+        0.44035970819945647
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.34711777864969773,
+        "10.0": 1.2811915922058739,
+        "60.0": 7.021698174304157
+       },
+       "Y_at_pooled_delta": 4.728183850604624,
+       "Y_ci95": [
+        3.922856549782485,
+        5.395394341392039
+       ]
+      },
+      "sell_aggressor": {
+       "n": 16928,
+       "status": "FITTED",
+       "n_blocks": 26,
+       "mean_peak_bps": 0.2752522502835324,
+       "mean_peak_ci95": [
+        0.17514596181715128,
+        0.3714962401669382
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.199602189761463,
+        "10.0": -0.2362390273669136,
+        "60.0": -3.4746044566309084
+       },
+       "Y_at_pooled_delta": 3.751199557163892,
+       "Y_ci95": [
+        3.1466367325242017,
+        4.4637003271088
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 32308,
+       "status": "FITTED",
+       "n_blocks": 14,
+       "mean_peak_bps": 0.1233397319991996,
+       "mean_peak_ci95": [
+        -0.016955550440178536,
+        0.18194874740897746
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.028850468106462624,
+        "10.0": -0.07145762194370332,
+        "60.0": -0.729894745403325
+       },
+       "Y_at_pooled_delta": 4.168735596782835,
+       "Y_ci95": [
+        2.8143320345476,
+        5.36835126541819
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 8.007789450958546,
+         "delta": 0.72
+        },
+        "ci95": {
+         "Y": [
+          4.8140363340973495,
+          15.41016712319192
+         ],
+         "delta": [
+          0.67,
+          0.81
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 15981,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.009638560832689352,
+       "mean_peak_ci95": [
+        -0.3255840946470111,
+        0.2671500209371437
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.058078125786444106,
+        "10.0": 2.8074720561006967,
+        "60.0": 1.227926029243638
+       },
+       "Y_at_pooled_delta": 3.4980217437426284,
+       "Y_ci95": [
+        2.966505579952268,
+        4.233980910299131
+       ]
+      },
+      "sell_aggressor": {
+       "n": 16327,
+       "status": "FITTED",
+       "n_blocks": 12,
+       "mean_peak_bps": 0.23463136037011892,
+       "mean_peak_ci95": [
+        -0.12387103729436226,
+        0.6155864329322273
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.1139368807360053,
+        "10.0": -2.8893773368225886,
+        "60.0": -2.6462255961188967
+       },
+       "Y_at_pooled_delta": 4.761482590691037,
+       "Y_ci95": [
+        2.3724924318401728,
+        7.013606829962044
+       ]
+      }
+     }
+    },
+    "other_flow_during": {
+     "b0": {
+      "both_sides": {
+       "n": 7426,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.2053604700699566,
+       "mean_peak_ci95": [
+        0.07009992905060343,
+        0.33231935086994846
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.021150319115269555,
+        "10.0": -0.009398137112145138,
+        "60.0": 0.5434975374613716
+       },
+       "Y_at_pooled_delta": 3.0746597490014627,
+       "Y_ci95": [
+        2.5831879866990635,
+        3.4428359332880882
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 5.926897878371934,
+         "delta": 0.72
+        },
+        "ci95": {
+         "Y": [
+          2.1397880530767046,
+          20.835177492592933
+         ],
+         "delta": [
+          0.62,
+          0.85
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 3352,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.2002856498017808,
+       "mean_peak_ci95": [
+        0.07769392075019069,
+        0.36971621131514537
+       ],
+       "mean_residual_bps": {
+        "1.0": -0.11861113116088688,
+        "10.0": 2.6113678861178826,
+        "60.0": 3.658575165700713
+       },
+       "Y_at_pooled_delta": 3.113230543483319,
+       "Y_ci95": [
+        2.6656025664482956,
+        3.4950014310455177
+       ]
+      },
+      "sell_aggressor": {
+       "n": 4074,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.20953592356502912,
+       "mean_peak_ci95": [
+        -0.1034347724962278,
+        0.46954388236934486
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.1361430489448416,
+        "10.0": -2.165708326082948,
+        "60.0": -2.019521659852886
+       },
+       "Y_at_pooled_delta": 3.038449448496811,
+       "Y_ci95": [
+        1.7853261485589706,
+        3.849633806389926
+       ]
+      }
+     },
+     "b1": {
+      "both_sides": {
+       "n": 104941,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.09676940669646444,
+       "mean_peak_ci95": [
+        0.03093399392807549,
+        0.16082252793737514
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.056130961410089816,
+        "10.0": 0.029183436214124166,
+        "60.0": 0.11581852044290245
+       },
+       "Y_at_pooled_delta": 3.2679161097494767,
+       "Y_ci95": [
+        3.0183559746676214,
+        3.556103252064708
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 7.057359002284825,
+         "delta": 0.73
+        },
+        "ci95": {
+         "Y": [
+          5.053546951721684,
+          9.430264284233045
+         ],
+         "delta": [
+          0.7,
+          0.76
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 53637,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.07215587518935045,
+       "mean_peak_ci95": [
+        -0.09092239833741177,
+        0.17010938359780473
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.06079816749319125,
+        "10.0": 0.8729775557643452,
+        "60.0": 2.0549707638892487
+       },
+       "Y_at_pooled_delta": 3.1020450294532487,
+       "Y_ci95": [
+        2.6671127511926627,
+        3.4719733170345264
+       ]
+      },
+      "sell_aggressor": {
+       "n": 51304,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 0.12250221484879321,
+       "mean_peak_ci95": [
+        0.04346381854407925,
+        0.20290361515781874
+       ],
+       "mean_residual_bps": {
+        "1.0": 0.05125151862435555,
+        "10.0": -0.8529814084435088,
+        "60.0": -1.9115148040879657
+       },
+       "Y_at_pooled_delta": 3.444633568802754,
+       "Y_ci95": [
+        2.7324398901944487,
+        4.404860799821798
+       ]
+      }
+     },
+     "b2": {
+      "both_sides": {
+       "n": 14167,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.7700089103102394,
+       "mean_peak_ci95": [
+        1.6028030772118285,
+        1.9043659703355904
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.9407855588230933,
+        "10.0": 2.643923580204431,
+        "60.0": 1.9643774141856416
+       },
+       "Y_at_pooled_delta": 5.472286527657599,
+       "Y_ci95": [
+        4.676574994582728,
+        6.420267347360576
+       ],
+       "free_fit": {
+        "value": {
+         "Y": 0.8059149136558362,
+         "delta": 0.48
+        },
+        "ci95": {
+         "Y": [
+          0.3835683360854719,
+          1.4608336103830315
+         ],
+         "delta": [
+          0.42,
+          0.53
+         ]
+        },
+        "share_delta_at_grid_edge": 0.0,
+        "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"
+       }
+      },
+      "buy_aggressor": {
+       "n": 6955,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.7988076548388363,
+       "mean_peak_ci95": [
+        1.6375551511573767,
+        2.0265914159615526
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.9517762787889397,
+        "10.0": 4.2183797669177245,
+        "60.0": 4.434493202455459
+       },
+       "Y_at_pooled_delta": 5.773115680414441,
+       "Y_ci95": [
+        5.06106864444737,
+        6.39832742201636
+       ]
+      },
+      "sell_aggressor": {
+       "n": 7212,
+       "status": "FITTED",
+       "n_blocks": 36,
+       "mean_peak_bps": 1.7422364105603243,
+       "mean_peak_ci95": [
+        1.4407364099943014,
+        2.0491804926872557
+       ],
+       "mean_residual_bps": {
+        "1.0": 1.9301864937423308,
+        "10.0": 1.1255732226627015,
+        "60.0": -0.41771566781887676
+       },
+       "Y_at_pooled_delta": 5.231121294902977,
+       "Y_ci95": [
+        4.176788006026837,
+        6.572163648920613
+       ]
+      }
+     }
+    }
+   },
+   "shrunk": {
+    "vol_pre_bps": {
+     "dim_of_helper": "vol",
+     "shrink_k_ASSUMED": 200.0,
+     "parent": "venue x side ('ask' = buy aggressor, 'bid' = sell aggressor)",
+     "cells": {
+      "ask|na": {
+       "n": {
+        "0": 527,
+        "1": 527,
+        "10": 527,
+        "60": 527
+       },
+       "est": {
+        "0": 0.298315197586507,
+        "1": 0.4565953687214564,
+        "10": 2.0688447098332055,
+        "60": 8.101572083499928
+       }
+      },
+      "bid|na": {
+       "n": {
+        "0": 487,
+        "1": 487,
+        "10": 487,
+        "60": 487
+       },
+       "est": {
+        "0": 0.27681700722504415,
+        "1": 0.01949786273536802,
+        "10": -1.5306631968530224,
+        "60": -7.0789202493360115
+       }
+      },
+      "bid|1": {
+       "n": {
+        "0": 16079,
+        "1": 16079,
+        "10": 16079,
+        "60": 16079
+       },
+       "est": {
+        "0": 0.25177046434040123,
+        "1": 0.0995602694705268,
+        "10": -0.4628429554692602,
+        "60": -3.411564760988587
+       }
+      },
+      "bid|0": {
+       "n": {
+        "0": 29735,
+        "1": 29735,
+        "10": 29735,
+        "60": 29735
+       },
+       "est": {
+        "0": 0.3449982066742235,
+        "1": 0.38026455218860516,
+        "10": 0.28379347858043447,
+        "60": -0.40278256725902245
+       }
+      },
+      "ask|0": {
+       "n": {
+        "0": 31190,
+        "1": 31190,
+        "10": 31190,
+        "60": 31190
+       },
+       "est": {
+        "0": 0.2893667935626356,
+        "1": 0.3084826215413214,
+        "10": 0.5221584469890609,
+        "60": 1.1804177383617922
+       }
+      },
+      "ask|1": {
+       "n": {
+        "0": 16114,
+        "1": 16114,
+        "10": 16114,
+        "60": 16114
+       },
+       "est": {
+        "0": 0.39815442963268644,
+        "1": 0.4281940601122812,
+        "10": 1.2573138786049007,
+        "60": 4.4107651185780865
+       }
+      },
+      "ask|2": {
+       "n": {
+        "0": 16113,
+        "1": 16113,
+        "10": 16113,
+        "60": 16113
+       },
+       "est": {
+        "0": 0.0901146044203579,
+        "1": -0.02188842143725251,
+        "10": 2.9162012642380395,
+        "60": 2.4732305869915754
+       }
+      },
+      "bid|2": {
+       "n": {
+        "0": 16289,
+        "1": 16289,
+        "10": 16289,
+        "60": 16289
+       },
+       "est": {
+        "0": 0.3237969729392911,
+        "1": 0.2611333133404524,
+        "10": -2.7257170459198288,
+        "60": -2.319619828513183
+       }
+      }
+     }
+    },
+    "flow_prior": {
+     "dim_of_helper": "flow",
+     "shrink_k_ASSUMED": 200.0,
+     "parent": "venue x side ('ask' = buy aggressor, 'bid' = sell aggressor)",
+     "cells": {
+      "ask|1": {
+       "n": {
+        "0": 29100,
+        "1": 29100,
+        "10": 29100,
+        "60": 29100
+       },
+       "est": {
+        "0": 0.3737201592202172,
+        "1": 0.4237518473930642,
+        "10": 0.931917412142819,
+        "60": 3.1101714606532402
+       }
+      },
+      "bid|1": {
+       "n": {
+        "0": 28211,
+        "1": 28211,
+        "10": 28211,
+        "60": 28211
+       },
+       "est": {
+        "0": 0.3238735655081058,
+        "1": 0.2976567341726211,
+        "10": -0.09039230424852929,
+        "60": -2.363938037724956
+       }
+      },
+      "bid|0": {
+       "n": {
+        "0": 16858,
+        "1": 16858,
+        "10": 16858,
+        "60": 16858
+       },
+       "est": {
+        "0": 0.047441578445816354,
+        "1": -0.042216461065228,
+        "10": -0.626676885278075,
+        "60": -1.1616369031383926
+       }
+      },
+      "ask|2": {
+       "n": {
+        "0": 17221,
+        "1": 17221,
+        "10": 17221,
+        "60": 17221
+       },
+       "est": {
+        "0": 0.42745216450449963,
+        "1": 0.41770009933329677,
+        "10": 1.1885361161806844,
+        "60": 1.8610991098894956
+       }
+      },
+      "bid|2": {
+       "n": {
+        "0": 17521,
+        "1": 17521,
+        "10": 17521,
+        "60": 17521
+       },
+       "est": {
+        "0": 0.5576188356568359,
+        "1": 0.5378889601941703,
+        "10": -1.7851756332692346,
+        "60": -1.3192967946132206
+       }
+      },
+      "ask|0": {
+       "n": {
+        "0": 17623,
+        "1": 17623,
+        "10": 17623,
+        "60": 17623
+       },
+       "est": {
+        "0": -0.06645066431479067,
+        "1": -0.17395444392393983,
+        "10": 2.115365019230366,
+        "60": 1.7514665144056467
+       }
+      }
+     }
+    },
+    "spread_bps": {
+     "dim_of_helper": "spread",
+     "shrink_k_ASSUMED": 200.0,
+     "parent": "venue x side ('ask' = buy aggressor, 'bid' = sell aggressor)",
+     "cells": {
+      "ask|0": {
+       "n": {
+        "0": 55488,
+        "1": 55488,
+        "10": 55488,
+        "60": 55488
+       },
+       "est": {
+        "0": 0.34148709779161623,
+        "1": 0.35140952334717884,
+        "10": 0.8685996372882135,
+        "60": 2.262534721823894
+       }
+      },
+      "bid|0": {
+       "n": {
+        "0": 54056,
+        "1": 54056,
+        "10": 54056,
+        "60": 54056
+       },
+       "est": {
+        "0": 0.28278922011349766,
+        "1": 0.23469942157052778,
+        "10": -0.17495250372739055,
+        "60": -1.5504220268993907
+       }
+      },
+      "ask|2": {
+       "n": {
+        "0": 7311,
+        "1": 7311,
+        "10": 7311,
+        "60": 7311
+       },
+       "est": {
+        "0": -0.35460071491259926,
+        "1": -0.5447123395419796,
+        "10": 4.720127988938861,
+        "60": 3.6778805989692827
+       }
+      },
+      "bid|2": {
+       "n": {
+        "0": 7362,
+        "1": 7362,
+        "10": 7362,
+        "60": 7362
+       },
+       "est": {
+        "0": 0.6535231680357727,
+        "1": 0.7101675768627843,
+        "10": -4.495108752570026,
+        "60": -3.6453506214602385
+       }
+      },
+      "ask|1": {
+       "n": {
+        "0": 1145,
+        "1": 1145,
+        "10": 1145,
+        "60": 1145
+       },
+       "est": {
+        "0": 0.6386372496592487,
+        "1": 0.8285006328534827,
+        "10": 1.4047291206586041,
+        "60": 0.852062683264022
+       }
+      },
+      "bid|1": {
+       "n": {
+        "0": 1172,
+        "1": 1172,
+        "10": 1172,
+        "60": 1172
+       },
+       "est": {
+        "0": -0.286122756348488,
+        "1": -0.6090464195614678,
+        "10": -1.0268600824163583,
+        "60": 0.9690484767175164
+       }
+      }
+     }
+    }
+   },
+   "bucket_names": "b0 .. bN from the edges (right-closed); 'missing' = participation: no print in the prior window; vol_pre_bps: the window's first LOOKBACK_S seconds; spread: no touch",
+   "duration_buckets": "b0 = a single print (duration 0), b1..b3 = terciles of the positive durations",
+   "not_shrunk": {
+    "participation, duration_s, other_flow_during, opp_vol_prior": "not dimensions of the adverse-table helper (vol, flow, spread, depth); reported raw. Curve parameters per cell (Y) are not shrunk: the helper shrinks means only, and a second shrinkage code is not written (CLAUDE.md: two modules, same job)"
+   }
+  },
+  "note": "Cells are descriptive (in-sample over TRAIN + SELECT; edges from TRAIN). duration_s and other_flow_during are known only at the run's end: descriptive, not predictors. A difference between cells is observational, not causal."
+ },
+ "instruction_8_model_comparison": {
+  "bybit_all_runs": {
+   "label": "MAE on SELECT, parameters from TRAIN: second look, debugging data. SELECT chose dt and k for the form (a) family on 14 Nov, so it is not a clean held-out set for the depth forms",
+   "n_train": 30377,
+   "n_select": 37432,
+   "forms": {
+    "a_free_REJECTED_reference": {
+     "mae": 2.0669738275292,
+     "bias_pred_minus_obs": 0.17599647166477114,
+     "minus_null": -0.032238291000071584,
+     "minus_null_ci95": [
+      -0.06315322502285828,
+      -0.00849364292778331
+     ],
+     "beats_null": true,
+     "fit": {
+      "a": -0.20420158554133713,
+      "b": 2.5853787639945387,
+      "delta": 0.34,
+      "n": 30377,
+      "b_fallback": false,
+      "delta_at_grid_edge": false
+     },
+     "admissibility": {
+      "status": "REJECTED",
+      "reasons": [
+       "negative intercept a = -0.2042 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+      ],
+      "warnings": []
+     },
+     "candidate": false
+    },
+    "power_depth": {
+     "mae": 2.0768169718580816,
+     "bias_pred_minus_obs": 0.2065691336655191,
+     "minus_null": -0.022395146671189803,
+     "minus_null_ci95": [
+      -0.05286893008524206,
+      -3.9487317762226e-05
+     ],
+     "beats_null": true,
+     "fit": {
+      "a": 0.0,
+      "b": 2.6730526477695182,
+      "delta": 0.46,
+      "n": 30377
+     }
+    },
+    "a_nonneg": {
+     "mae": 2.0768169718580816,
+     "bias_pred_minus_obs": 0.2065691336655191,
+     "minus_null": -0.022395146671189803,
+     "minus_null_ci95": [
+      -0.05286893008524206,
+      -3.9487317762226e-05
+     ],
+     "beats_null": true,
+     "fit": {
+      "a": 0.0,
+      "b": 2.6730526477695182,
+      "delta": 0.46,
+      "n": 30377,
+      "a_bound": true
+     },
+     "identical_to": "power_depth (the a >= 0 bound binds: one result, not two; the same row, not a second draw)"
+    },
+    "linear_depth": {
+     "mae": 2.1465138388200935,
+     "bias_pred_minus_obs": 0.11228903828952541,
+     "minus_null": 0.047301720290822136,
+     "minus_null_ci95": [
+      -0.1166058513933368,
+      0.21928482561421553
+     ],
+     "beats_null": false,
+     "fit": {
+      "a": 0.0,
+      "b": 3.4281212579198224,
+      "delta": 1.0,
+      "n": 30377
+     }
+    },
+    "sqrt_depth": {
+     "mae": 2.0729061781853027,
+     "bias_pred_minus_obs": 0.19737427847667252,
+     "minus_null": -0.026305940343968715,
+     "minus_null_ci95": [
+      -0.06086972897205954,
+      0.0013086047987882759
+     ],
+     "beats_null": false,
+     "fit": {
+      "a": 0.0,
+      "b": 2.9274631189054943,
+      "delta": 0.5,
+      "n": 30377
+     }
+    },
+    "volume": {
+     "mae": 2.0540763793469297,
+     "bias_pred_minus_obs": 0.07185450995066071,
+     "minus_null": -0.045135739182341705,
+     "minus_null_ci95": [
+      -0.06174372607534651,
+      -0.0346282483153476
+     ],
+     "beats_null": true,
+     "fit": {
+      "Y": 0.11324909653761911,
+      "delta": 0.44
+     },
+     "note": "SELECT predicted with each SELECT window's own sigma and V over the whole 2 h window: contemporaneous, not causal"
+    },
+    "volume_sigma_v_from_train": {
+     "mae": 2.0680742885796777,
+     "bias_pred_minus_obs": 0.11086729343414965,
+     "minus_null": -0.031137829949593687,
+     "minus_null_ci95": [
+      -0.03953800084224494,
+      -0.025678906770056187
+     ],
+     "beats_null": true,
+     "fit": {
+      "Y": 0.11324909653761911,
+      "delta": 0.44
+     },
+     "note": "the same fit, SELECT predicted with TRAIN's sigma and V: causal, a pure size curve"
+    },
+    "sqrt_volume": {
+     "mae": 2.048877252902627,
+     "bias_pred_minus_obs": 0.053239126284122716,
+     "minus_null": -0.050334865626644465,
+     "minus_null_ci95": [
+      -0.06863069470024727,
+      -0.03857950943147165
+     ],
+     "beats_null": true,
+     "fit": {
+      "Y": 0.2233882838039312,
+      "delta": 0.5
+     },
+     "note": "delta fixed at 0.5; SELECT's own sigma and V (contemporaneous)"
+    }
+   },
+   "null": {
+    "value_bps": 0.2987886987915893,
+    "mae": 2.0992121185292714
+   },
+   "ranking_by_mae": [
+    "sqrt_volume",
+    "volume",
+    "volume_sigma_v_from_train",
+    "sqrt_depth",
+    "power_depth",
+    "linear_depth"
+   ],
+   "beats_null": [
+    "sqrt_volume",
+    "volume",
+    "volume_sigma_v_from_train",
+    "power_depth"
+   ],
+   "best_minus_second_ci95": {
+    "best": "sqrt_volume",
+    "second": "volume",
+    "ci95": [
+     -0.007439918297425007,
+     -0.003652001108555985
+    ]
+   }
+  },
+  "bybit_isolated_runs": {
+   "status": "INSUFFICIENT",
+   "n_train": 124,
+   "n_select": 173,
+   "min_cell_ASSUMED": 200
+  },
+  "binance_all_runs_volume_forms_only": {
+   "label": "MAE on SELECT, parameters from TRAIN: second look, debugging data. SELECT chose dt and k for the form (a) family on 14 Nov, so it is not a clean held-out set for the depth forms",
+   "n_train": 56346,
+   "n_select": 70188,
+   "forms": {
+    "volume": {
+     "mae": 1.1367975650886901,
+     "bias_pred_minus_obs": 0.011171859002267179,
+     "minus_null": -0.1392773785378374,
+     "minus_null_ci95": [
+      -0.14896829005255105,
+      -0.13074848260127597
+     ],
+     "beats_null": true,
+     "fit": {
+      "Y": 4.459770299550617,
+      "delta": 0.68
+     },
+     "note": "SELECT predicted with each SELECT window's own sigma and V over the whole 2 h window: contemporaneous, not causal"
+    },
+    "volume_sigma_v_from_train": {
+     "mae": 1.1356700465431613,
+     "bias_pred_minus_obs": 0.050789994965768484,
+     "minus_null": -0.14040489708336623,
+     "minus_null_ci95": [
+      -0.15030031731877366,
+      -0.13190456258699806
+     ],
+     "beats_null": true,
+     "fit": {
+      "Y": 4.459770299550617,
+      "delta": 0.68
+     },
+     "note": "the same fit, SELECT predicted with TRAIN's sigma and V: causal, a pure size curve"
+    },
+    "sqrt_volume": {
+     "mae": 1.1552412093471687,
+     "bias_pred_minus_obs": 0.09076079663972943,
+     "minus_null": -0.12083373427935884,
+     "minus_null_ci95": [
+      -0.13119690444037727,
+      -0.11255360520596033
+     ],
+     "beats_null": true,
+     "fit": {
+      "Y": 0.5560792413767913,
+      "delta": 0.5
+     },
+     "note": "delta fixed at 0.5; SELECT's own sigma and V (contemporaneous)"
+    }
+   },
+   "null": {
+    "value_bps": 0.24039442608477704,
+    "mae": 1.2760749436265275
+   },
+   "ranking_by_mae": [
+    "volume_sigma_v_from_train",
+    "volume",
+    "sqrt_volume"
+   ],
+   "beats_null": [
+    "volume_sigma_v_from_train",
+    "volume",
+    "sqrt_volume"
+   ],
+   "best_minus_second_ci95": {
+    "best": "volume_sigma_v_from_train",
+    "second": "volume",
+    "ci95": [
+     -0.003017930210593915,
+     0.0013110778471767442
+    ]
+   }
+  },
+  "note": "TRAIN 2024-03-01 fit, SELECT 2024-03-08 and 2024-03-11 scored (chronological). Binance March has best bid/ask only: no depth forms. A change in delta between forms or samples is not evidence of a regime change."
+ },
+ "instruction_2_band_sensitivity": {
+  "label": "SELECT figures: second look, debugging data",
+  "n_train": 30377,
+  "n_select": 37432,
+  "mid_train": 131.88049999999998,
+  "by_k": {
+   "2": {
+    "depth_complete_share_train": 1.0,
+    "depth_complete_share_select": 1.0,
+    "median_D_k_train_SOL": 172.7,
+    "a_free_REJECTED_reference": {
+     "fit": {
+      "a": -0.6150694071903354,
+      "b": 1.340130866157371,
+      "delta": 0.2,
+      "n": 30377,
+      "b_fallback": false,
+      "delta_at_grid_edge": true
+     },
+     "admissibility": {
+      "status": "REJECTED",
+      "reasons": [
+       "negative intercept a = -0.6151 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+      ],
+      "warnings": [
+       "delta = 0.2 sits on the grid edge [0.2, 1.5]: not identified inside the grid"
+      ]
+     }
+    },
+    "power_depth": {
+     "mae": 2.0815040130944173,
+     "bias_pred_minus_obs": 0.2059507688163977,
+     "minus_null": -0.017708105434854016,
+     "minus_null_ci95": [
+      -0.038616650126277685,
+      -0.0028233846360335344
+     ],
+     "beats_null": true,
+     "fit": {
+      "a": 0.0,
+      "b": 0.6117491163840671,
+      "delta": 0.32,
+      "n": 30377
+     },
+     "calibration_select": {
+      "slope": 1.0358407448812135,
+      "intercept_bps": -0.2199553372084665,
+      "deciles": [
+       {
+        "n": 3744,
+        "mean_pred_bps": 0.10786698889551015,
+        "mean_obs_bps": -0.10800593762218032
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.1513537234201261,
+        "mean_obs_bps": 0.039333349032606976
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.1875948395973452,
+        "mean_obs_bps": -0.147752209799753
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.2269435321594503,
+        "mean_obs_bps": -0.21298103399951407
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.27202283247633097,
+        "mean_obs_bps": -0.20101039488159309
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.3225385363867748,
+        "mean_obs_bps": -0.1320004837890353
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.386425037429091,
+        "mean_obs_bps": 0.249942663141882
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.46819718837650465,
+        "mean_obs_bps": 0.21932448241592759
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.5872447305586468,
+        "mean_obs_bps": 0.7254309638183074
+       },
+       {
+        "n": 3744,
+        "mean_pred_bps": 1.1971161836525148,
+        "mean_obs_bps": 1.4154038155170932
+       }
+      ]
+     },
+     "one_tick": {
+      "march_bybit_tick_0.001": {
+       "status": "OK",
+       "size_SOL": 0.2533298047307712,
+       "tick_bps": 0.07582622146564505
+      },
+      "current_tick_0.01": {
+       "status": "OK",
+       "size_SOL": 337.82072401423324,
+       "tick_bps": 0.7582622146564505
+      }
+     },
+     "minus_k10_ci95": [
+      -0.00524783522736502,
+      0.017976943279626897
+     ]
+    },
+    "a_nonneg": {
+     "mae": 2.0815040130944173,
+     "bias_pred_minus_obs": 0.2059507688163977,
+     "minus_null": -0.017708105434854016,
+     "minus_null_ci95": [
+      -0.038616650126277685,
+      -0.0028233846360335344
+     ],
+     "beats_null": true,
+     "fit": {
+      "a": 0.0,
+      "b": 0.6117491163840671,
+      "delta": 0.32,
+      "n": 30377,
+      "a_bound": true
+     },
+     "calibration_select": {
+      "slope": 1.0358407448812135,
+      "intercept_bps": -0.2199553372084665,
+      "deciles": [
+       {
+        "n": 3744,
+        "mean_pred_bps": 0.10786698889551015,
+        "mean_obs_bps": -0.10800593762218032
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.1513537234201261,
+        "mean_obs_bps": 0.039333349032606976
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.1875948395973452,
+        "mean_obs_bps": -0.147752209799753
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.2269435321594503,
+        "mean_obs_bps": -0.21298103399951407
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.27202283247633097,
+        "mean_obs_bps": -0.20101039488159309
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.3225385363867748,
+        "mean_obs_bps": -0.1320004837890353
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.386425037429091,
+        "mean_obs_bps": 0.249942663141882
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.46819718837650465,
+        "mean_obs_bps": 0.21932448241592759
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.5872447305586468,
+        "mean_obs_bps": 0.7254309638183074
+       },
+       {
+        "n": 3744,
+        "mean_pred_bps": 1.1971161836525148,
+        "mean_obs_bps": 1.4154038155170932
+       }
+      ]
+     },
+     "one_tick": {
+      "march_bybit_tick_0.001": {
+       "status": "OK",
+       "size_SOL": 0.2533298047307712,
+       "tick_bps": 0.07582622146564505
+      },
+      "current_tick_0.01": {
+       "status": "OK",
+       "size_SOL": 337.82072401423324,
+       "tick_bps": 0.7582622146564505
+      }
+     },
+     "identical_to": "power_depth (the a >= 0 bound binds)"
+    }
+   },
+   "5": {
+    "depth_complete_share_train": 1.0,
+    "depth_complete_share_select": 1.0,
+    "median_D_k_train_SOL": 986.9,
+    "a_free_REJECTED_reference": {
+     "fit": {
+      "a": -0.33371290234748846,
+      "b": 1.7314556018990659,
+      "delta": 0.28,
+      "n": 30377,
+      "b_fallback": false,
+      "delta_at_grid_edge": false
+     },
+     "admissibility": {
+      "status": "REJECTED",
+      "reasons": [
+       "negative intercept a = -0.3337 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+      ],
+      "warnings": []
+     }
+    },
+    "power_depth": {
+     "mae": 2.0832797993970282,
+     "bias_pred_minus_obs": 0.21014930373612478,
+     "minus_null": -0.015932319132243133,
+     "minus_null_ci95": [
+      -0.0478179317453223,
+      0.009805619021552213
+     ],
+     "beats_null": false,
+     "fit": {
+      "a": 0.0,
+      "b": 1.365617968434143,
+      "delta": 0.42,
+      "n": 30377
+     },
+     "calibration_select": {
+      "slope": 0.8682013992689543,
+      "intercept_bps": -0.15809638476037913,
+      "deciles": [
+       {
+        "n": 3744,
+        "mean_pred_bps": 0.07568172954335269,
+        "mean_obs_bps": -0.26941884357407886
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.1101061098403603,
+        "mean_obs_bps": -0.4148075164548583
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.14164978109024098,
+        "mean_obs_bps": -0.29022690942466783
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.17803465555863132,
+        "mean_obs_bps": -0.1423421105927781
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.22135325104253095,
+        "mean_obs_bps": -0.011518060248283847
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.27793255169948466,
+        "mean_obs_bps": -0.16576697587541317
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.35179649632301224,
+        "mean_obs_bps": 0.1386333406974987
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.4584580223008459,
+        "mean_obs_bps": 0.4280734901198239
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.6424979291992308,
+        "mean_obs_bps": 0.6920268582733372
+       },
+       {
+        "n": 3744,
+        "mean_pred_bps": 1.4917105523299985,
+        "mean_obs_bps": 1.8829501526601051
+       }
+      ]
+     },
+     "one_tick": {
+      "march_bybit_tick_0.001": {
+       "status": "OK",
+       "size_SOL": 1.0114957993175437,
+       "tick_bps": 0.07582622146564505
+      },
+      "current_tick_0.01": {
+       "status": "OK",
+       "size_SOL": 243.17362252630735,
+       "tick_bps": 0.7582622146564505
+      }
+     },
+     "minus_k10_ci95": [
+      0.00241653648524433,
+      0.00979317577217434
+     ]
+    },
+    "a_nonneg": {
+     "mae": 2.0832797993970282,
+     "bias_pred_minus_obs": 0.21014930373612478,
+     "minus_null": -0.015932319132243133,
+     "minus_null_ci95": [
+      -0.0478179317453223,
+      0.009805619021552213
+     ],
+     "beats_null": false,
+     "fit": {
+      "a": 0.0,
+      "b": 1.365617968434143,
+      "delta": 0.42,
+      "n": 30377,
+      "a_bound": true
+     },
+     "calibration_select": {
+      "slope": 0.8682013992689543,
+      "intercept_bps": -0.15809638476037913,
+      "deciles": [
+       {
+        "n": 3744,
+        "mean_pred_bps": 0.07568172954335269,
+        "mean_obs_bps": -0.26941884357407886
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.1101061098403603,
+        "mean_obs_bps": -0.4148075164548583
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.14164978109024098,
+        "mean_obs_bps": -0.29022690942466783
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.17803465555863132,
+        "mean_obs_bps": -0.1423421105927781
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.22135325104253095,
+        "mean_obs_bps": -0.011518060248283847
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.27793255169948466,
+        "mean_obs_bps": -0.16576697587541317
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.35179649632301224,
+        "mean_obs_bps": 0.1386333406974987
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.4584580223008459,
+        "mean_obs_bps": 0.4280734901198239
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.6424979291992308,
+        "mean_obs_bps": 0.6920268582733372
+       },
+       {
+        "n": 3744,
+        "mean_pred_bps": 1.4917105523299985,
+        "mean_obs_bps": 1.8829501526601051
+       }
+      ]
+     },
+     "one_tick": {
+      "march_bybit_tick_0.001": {
+       "status": "OK",
+       "size_SOL": 1.0114957993175437,
+       "tick_bps": 0.07582622146564505
+      },
+      "current_tick_0.01": {
+       "status": "OK",
+       "size_SOL": 243.17362252630735,
+       "tick_bps": 0.7582622146564505
+      }
+     },
+     "identical_to": "power_depth (the a >= 0 bound binds)"
+    }
+   },
+   "10": {
+    "depth_complete_share_train": 1.0,
+    "depth_complete_share_select": 1.0,
+    "median_D_k_train_SOL": 3485.2,
+    "a_free_REJECTED_reference": {
+     "fit": {
+      "a": -0.20420158554133713,
+      "b": 2.5853787639945387,
+      "delta": 0.34,
+      "n": 30377,
+      "b_fallback": false,
+      "delta_at_grid_edge": false
+     },
+     "admissibility": {
+      "status": "REJECTED",
+      "reasons": [
+       "negative intercept a = -0.2042 bps (owner B3: not admissible; reported as fitted, never clipped or set to zero)"
+      ],
+      "warnings": []
+     }
+    },
+    "power_depth": {
+     "mae": 2.0768169718580816,
+     "bias_pred_minus_obs": 0.2065691336655191,
+     "minus_null": -0.022395146671189803,
+     "minus_null_ci95": [
+      -0.052270426901220045,
+      0.0017282806273641524
+     ],
+     "beats_null": false,
+     "fit": {
+      "a": 0.0,
+      "b": 2.6730526477695182,
+      "delta": 0.46,
+      "n": 30377
+     },
+     "calibration_select": {
+      "slope": 1.3680995073476079,
+      "intercept_bps": -0.3506295544491479,
+      "deciles": [
+       {
+        "n": 3744,
+        "mean_pred_bps": 0.0651178674720342,
+        "mean_obs_bps": 0.11586575873950072
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.09669395117914875,
+        "mean_obs_bps": -0.09298331308276522
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.12572242149533208,
+        "mean_obs_bps": -0.2500799462921379
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.15941556066442145,
+        "mean_obs_bps": -0.3009036608314205
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.20219614249768333,
+        "mean_obs_bps": -0.18290278183141834
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.25728054347088963,
+        "mean_obs_bps": -0.06523575165427446
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.33133236790180925,
+        "mean_obs_bps": 0.05523669744941642
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.4397775616584312,
+        "mean_obs_bps": 0.05074806232581742
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.6383955330396759,
+        "mean_obs_bps": 0.5185209405535685
+       },
+       {
+        "n": 3744,
+        "mean_pred_bps": 1.5974600855316872,
+        "mean_obs_bps": 1.9992034266494143
+       }
+      ]
+     },
+     "one_tick": {
+      "march_bybit_tick_0.001": {
+       "status": "OK",
+       "size_SOL": 1.5092991214373142,
+       "tick_bps": 0.07582622146564505
+      },
+      "current_tick_0.01": {
+       "status": "OK",
+       "size_SOL": 225.2622214895831,
+       "tick_bps": 0.7582622146564505
+      }
+     }
+    },
+    "a_nonneg": {
+     "mae": 2.0768169718580816,
+     "bias_pred_minus_obs": 0.2065691336655191,
+     "minus_null": -0.022395146671189803,
+     "minus_null_ci95": [
+      -0.052270426901220045,
+      0.0017282806273641524
+     ],
+     "beats_null": false,
+     "fit": {
+      "a": 0.0,
+      "b": 2.6730526477695182,
+      "delta": 0.46,
+      "n": 30377,
+      "a_bound": true
+     },
+     "calibration_select": {
+      "slope": 1.3680995073476079,
+      "intercept_bps": -0.3506295544491479,
+      "deciles": [
+       {
+        "n": 3744,
+        "mean_pred_bps": 0.0651178674720342,
+        "mean_obs_bps": 0.11586575873950072
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.09669395117914875,
+        "mean_obs_bps": -0.09298331308276522
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.12572242149533208,
+        "mean_obs_bps": -0.2500799462921379
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.15941556066442145,
+        "mean_obs_bps": -0.3009036608314205
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.20219614249768333,
+        "mean_obs_bps": -0.18290278183141834
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.25728054347088963,
+        "mean_obs_bps": -0.06523575165427446
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.33133236790180925,
+        "mean_obs_bps": 0.05523669744941642
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.4397775616584312,
+        "mean_obs_bps": 0.05074806232581742
+       },
+       {
+        "n": 3743,
+        "mean_pred_bps": 0.6383955330396759,
+        "mean_obs_bps": 0.5185209405535685
+       },
+       {
+        "n": 3744,
+        "mean_pred_bps": 1.5974600855316872,
+        "mean_obs_bps": 1.9992034266494143
+       }
+      ]
+     },
+     "one_tick": {
+      "march_bybit_tick_0.001": {
+       "status": "OK",
+       "size_SOL": 1.5092991214373142,
+       "tick_bps": 0.07582622146564505
+      },
+      "current_tick_0.01": {
+       "status": "OK",
+       "size_SOL": 225.2622214895831,
+       "tick_bps": 0.7582622146564505
+      }
+     },
+     "identical_to": "power_depth (the a >= 0 bound binds)"
+    }
+   }
+  }
+ }
+}

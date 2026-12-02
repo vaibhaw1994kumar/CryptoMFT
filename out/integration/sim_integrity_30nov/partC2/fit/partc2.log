@@ -1,0 +1,19 @@
+written partc2
+       16.91 real        14.12 user         1.44 sys
+           418103296  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              239585  page reclaims
+                 339  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 343  voluntary context switches
+               59585  involuntary context switches
+        185006605361  instructions retired
+         46677772780  cycles elapsed
+           528289024  peak memory footprint

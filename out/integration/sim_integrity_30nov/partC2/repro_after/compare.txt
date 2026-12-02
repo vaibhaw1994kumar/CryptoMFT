@@ -1,0 +1,17 @@
+cost/impact/impact_fit.json vs impact_fit.json | differing leaves: 0 | byte-identical: True
+cost/impact/impact_fit_follow.json vs impact_fit_follow.json | differing leaves: 0 | byte-identical: True
+cost/impact_overlay_settings.json vs follow_settings_default_isolated.json | differing leaves: 0 | byte-identical: True
+cost/impact_overlay_settings_upper.json vs follow_settings_upper_all_runs.json | differing leaves: 0 | byte-identical: True
+sim_integrity_30nov/partC/fit/impact_overlay_settings_partC.json vs impact_overlay_settings_partC.json | differing leaves: 0 | byte-identical: True
+sim_integrity_30nov/partC/fit/impact_overlay_settings_partC_unfiltered.json vs impact_overlay_settings_partC_unfiltered.json | differing leaves: 0 | byte-identical: True
+sim_integrity_30nov/partC/fit/partc_fit.json vs partc/partc_fit.json | differing leaves: 15 | byte-identical: False
+    ('/inputs/../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz', {'sha256': '3df482ccc9a3c0403a0c927016690da406ae0f5fcc89b5d07b00719d2cb8daf9', 'bytes': 103511080}, '<absent>', None)
+    ('/inputs/../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz', {'sha256': '483a3f72f567ebf2dfa5cd58d3acb1ded3d8160bbafae820e5aceef9556eeefb', 'bytes': 66106323}, '<absent>', None)
+    ('/inputs/../data/binance/book_snapshots/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz', {'sha256': 'd59de492a47b03342b69edf3d6cd27088aee3e7e7c7cfaf0a136e9f9675349cc', 'bytes': 75577668}, '<absent>', None)
+    ('/inputs/../data/binance/trades/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz', {'sha256': '9ecc31ec0e48405d7e91799e2db4084046a7477299b83704692db2cf53702a4e', 'bytes': 16270799}, '<absent>', None)
+    ('/inputs/../data/binance/trades/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz', {'sha256': 'ad9c1935639942a92f58cc0b0e229700002ba34ea176744b2ad2962751c338a0', 'bytes': 15502148}, '<absent>', None)
+    ('/inputs/../data/binance/trades/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz', {'sha256': '755d14f02ffce7f814e2b73adcb72a1669f4d168f3516be3e0516f2accd2315d', 'bytes': 13231360}, '<absent>', None)
+    ('/inputs/../data/bybit/book_events/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz', {'sha256': 'b662b8685cdc9228176cb6d1730018c0ef5f1aae6c5a029f7a8e7ce330c96027', 'bytes': 444242625}, '<absent>', None)
+    ('/inputs/../data/bybit/book_events/pair=SOLUSDT/date=2024-03-08/20240308000000000.jsonl.gz', {'sha256': '051ee1eb56f36979b741fd1416cc8fefa08bfeedcd1638b9df9bf82c4b246f8f', 'bytes': 444210247}, '<absent>', None)
+    ('/inputs/../data/bybit/book_events/pair=SOLUSDT/date=2024-03-11/20240311000000000.jsonl.gz', {'sha256': '0b1a21d9227a50e2b6ad01caeac1b453928a2828df81cad8883970b1a3b3d8cf', 'bytes': 362955268}, '<absent>', None)
+    ('/inputs/../data/bybit/book_snapshots/pair=SOLUSDT/date=2024-03-01/20240301000000000.jsonl.gz', {'sha256': '88748cb43df1c676e5dd2482f7996c3f6b38f60f5fc7156224fe576187bc5b87', 'bytes': 8699}, '<absent>', None)

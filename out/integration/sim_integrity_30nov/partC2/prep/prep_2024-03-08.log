@@ -1,0 +1,3 @@
+bybit 71988 grid points 86794 prints 60 s
+binance 71999 grid points 157111 prints 64 s
+saved ../out/integration/sim_integrity_30nov/partC2/prep/data_2024-03-08.npz {'bybit': {'events_read': 5382740, 'grid_points': 71988, 'prints': 86794, 'crossed_repairs_in_book': 7115}, 'binance': {'events_read': 584222, 'grid_points': 71999, 'prints': 157111, 'crossed_repairs_in_book': None}}

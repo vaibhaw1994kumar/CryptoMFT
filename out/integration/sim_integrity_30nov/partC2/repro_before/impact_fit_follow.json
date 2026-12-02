@@ -1,0 +1,332 @@
+{
+ "label": "PROXY (public prints), EXPLORATORY; the capture is a SECOND look (out-of-period)",
+ "windows": {
+  "2024-03-01": 2.0,
+  "2024-03-08": 2.0,
+  "2024-03-11": 2.0,
+  "capture_2026-10-29": 14.05
+ },
+ "single_orders_binned_TRAIN_SELECT": {
+  "bybit": [
+   {
+    "size_SOL": "0.1-0.3",
+    "n": 37882,
+    "mean_peak_bps": -0.9481877858402481,
+    "se_bps": 0.03958471165523762
+   },
+   {
+    "size_SOL": "0.3-1",
+    "n": 31241,
+    "mean_peak_bps": -0.5498022401491285,
+    "se_bps": 0.04057115369993863
+   },
+   {
+    "size_SOL": "1-3",
+    "n": 34044,
+    "mean_peak_bps": 0.03820838546358176,
+    "se_bps": 0.030290403316943403
+   },
+   {
+    "size_SOL": "3-10",
+    "n": 51668,
+    "mean_peak_bps": 0.2927361190221782,
+    "se_bps": 0.018896788065906826
+   },
+   {
+    "size_SOL": "10-30",
+    "n": 36236,
+    "mean_peak_bps": 0.3287454141742397,
+    "se_bps": 0.021916639361512294
+   },
+   {
+    "size_SOL": "30-100",
+    "n": 18602,
+    "mean_peak_bps": 0.38945860886779615,
+    "se_bps": 0.029903092113019097
+   },
+   {
+    "size_SOL": ">=100",
+    "n": 8238,
+    "mean_peak_bps": 0.821762451669156,
+    "se_bps": 0.059848597433671796
+   }
+  ],
+  "binance": [
+   {
+    "size_SOL": "1-3",
+    "n": 77479,
+    "mean_peak_bps": 0.3330304843658393,
+    "se_bps": 0.008464368748951057
+   },
+   {
+    "size_SOL": "3-10",
+    "n": 78019,
+    "mean_peak_bps": 0.5191542792906548,
+    "se_bps": 0.009455917507806125
+   },
+   {
+    "size_SOL": "10-30",
+    "n": 74412,
+    "mean_peak_bps": 0.814835176968242,
+    "se_bps": 0.010001081757072454
+   },
+   {
+    "size_SOL": "30-100",
+    "n": 41264,
+    "mean_peak_bps": 0.9995432575049149,
+    "se_bps": 0.013853099293030528
+   },
+   {
+    "size_SOL": ">=100",
+    "n": 18443,
+    "mean_peak_bps": 2.166588649827722,
+    "se_bps": 0.0343988647037446
+   }
+  ]
+ },
+ "single_orders_fit_TRAIN_bybit": {
+  "n": 101959,
+  "mean_peak_bps": 0.20249209462301063,
+  "form_a": {
+   "a": -0.2819212729664703,
+   "b": 1.8712999788896674,
+   "delta": 0.2,
+   "n": 101959
+  },
+  "form_b": {
+   "Y": 0.013246209549971334,
+   "delta": 0.27
+  },
+  "size_band_median_Q_over_D": 0.0008352358149117435,
+  "form_a_by_size_band": {
+   "small": {
+    "a": -0.7985278665850041,
+    "b": 4.616551329283071,
+    "delta": 0.2,
+    "n": 50980
+   },
+   "large": {
+    "a": 0.41144661622070516,
+    "b": 0.5846856858686235,
+    "delta": 0.64,
+    "n": 50979
+   }
+  },
+  "form_b_by_size_SOL": {
+   "small_Q<3": {
+    "Y": 395563.0513809441,
+    "delta": 1.29
+   },
+   "large_Q>=3": {
+    "Y": 0.005624504301876654,
+    "delta": 0.2
+   }
+  }
+ },
+ "single_orders_eval": {
+  "SELECT": {
+   "n": 115952,
+   "mae_null": 2.3415549377756726,
+   "mae_form_b": 2.328458784925219,
+   "b_minus_null_ci95": [
+    -0.02458736837195234,
+    -0.006611488260425967
+   ],
+   "mae_form_a": 2.346481917964125,
+   "a_minus_null_ci95": [
+    -0.007599305369709526,
+    0.012840534287231
+   ]
+  },
+  "HOLDOUT_capture_second_look": {
+   "n": 139691,
+   "mae_null": 0.8334918846842074,
+   "mae_form_b": 0.8135997123888598,
+   "b_minus_null_ci95": [
+    -0.02420947134287412,
+    -0.015943789611314624
+   ],
+   "mae_form_a": 0.8328041366086281,
+   "a_minus_null_ci95": [
+    -0.008273963623624394,
+    0.005044425729206124
+   ]
+  }
+ },
+ "all_vs_isolated": {
+  "all_runs": {
+   "fit_TRAIN_SELECT_bybit": {
+    "n": 67809,
+    "mean_peak_bps": 0.23586098388782753,
+    "form_a": {
+     "a": -0.18977291668968388,
+     "b": 3.38742896784364,
+     "delta": 0.48,
+     "n": 67809
+    },
+    "form_b": {
+     "Y": 0.4219150780336754,
+     "delta": 0.54
+    }
+   },
+   "decay": {
+    "bybit": {
+     "n_runs": 67809,
+     "permanent_fraction": 2.6153381173494736,
+     "permanent_fraction_ci95": [
+      1.1995609361825483,
+      4.219115345057725
+     ],
+     "tau_s_exp": 0.5,
+     "beta_power": 2.0,
+     "mean_peak_bps": 0.23586098388782753
+    },
+    "binance": {
+     "n_runs": 126535,
+     "permanent_fraction": 1.1972107332541762,
+     "permanent_fraction_ci95": [
+      0.6845273377626694,
+      1.7734843823427628
+     ],
+     "tau_s_exp": 18.0,
+     "beta_power": 0.15000000000000002,
+     "mean_peak_bps": 0.29050721344707964
+    }
+   },
+   "cross": {
+    "bybit->binance": {
+     "h0_coefficient": 0.2474225757564385,
+     "h0_ci95": [
+      0.20759661878322438,
+      0.5729384619270222
+     ]
+    },
+    "binance->bybit": {
+     "h0_coefficient": 0.16003353605669593,
+     "h0_ci95": [
+      0.10478408744969196,
+      0.3781665270415833
+     ]
+    }
+   },
+   "holdout_capture_second_look": {
+    "n": 63082,
+    "mae_null": 0.7901319528225114,
+    "mae_form_b": 0.7656976687650213,
+    "b_minus_null_ci95": [
+     -0.0377994959215667,
+     -0.011539216121032467
+    ],
+    "mae_form_a": 0.7951225127500554,
+    "a_minus_null_ci95": [
+     -0.001258530994050935,
+     0.010102676497056992
+    ]
+   }
+  },
+  "isolated_runs": {
+   "fit_TRAIN_SELECT_bybit": {
+    "n": 297,
+    "mean_peak_bps": 1.0211855603869289,
+    "form_a": {
+     "a": -0.9877224026695183,
+     "b": 3.214959523002827,
+     "delta": 0.2,
+     "n": 297
+    },
+    "form_b": {
+     "Y": 0.028733746613277267,
+     "delta": 0.3
+    }
+   },
+   "decay": {
+    "bybit": {
+     "n_runs": 297,
+     "permanent_fraction": 0.6574730864538048,
+     "permanent_fraction_ci95": [
+      -1.891884346029854,
+      4.279392991380227
+     ],
+     "tau_s_exp": 200.0,
+     "beta_power": 0.05,
+     "mean_peak_bps": 1.0211855603869289
+    },
+    "binance": {
+     "n_runs": 426,
+     "permanent_fraction": 1.1183465546981648,
+     "permanent_fraction_ci95": [
+      -0.33393927949994395,
+      2.411275933291411
+     ],
+     "tau_s_exp": 3.5,
+     "beta_power": 0.8500000000000001,
+     "mean_peak_bps": 2.379787243924648
+    }
+   },
+   "cross": {
+    "bybit->binance": {
+     "h0_coefficient": 0.7802984948455265,
+     "h0_ci95": [
+      0.6382104284505892,
+      0.929968985378908
+     ]
+    },
+    "binance->bybit": {
+     "h0_coefficient": 0.22169592306966163,
+     "h0_ci95": [
+      0.1514431163795431,
+      0.3178489494530614
+     ]
+    }
+   },
+   "holdout_capture_second_look": {
+    "n": 512,
+    "mae_null": 0.9769871619805492,
+    "mae_form_b": 0.9237753825301045,
+    "b_minus_null_ci95": [
+     -0.10050026712059418,
+     -0.004316964040575591
+    ],
+    "mae_form_a": 0.9622062241728627,
+    "a_minus_null_ci95": [
+     -0.0784538695533943,
+     0.043661823250524534
+    ]
+   }
+  }
+ },
+ "overlay_settings": {
+  "default_isolated": {
+   "level": 3,
+   "form": "volume",
+   "y": 0.028733746613277267,
+   "sigma_daily_bps": 546.755813623101,
+   "daily_volume": 37353992.31875382,
+   "delta_volume": 0.3,
+   "permanent_fraction": 1.0,
+   "kernel": "exp",
+   "tau_s": 3.5,
+   "cross_bybit_to_binance": 0.7802984948455265,
+   "cross_binance_to_bybit": 0.22169592306966163,
+   "label": "PROXY, ISOLATED runs of 03-01, 03-08, 03-11 (Y, delta, phi capped at 1, tau, cross at the end of the run); sigma and V from the 2026-10-29 capture (Binance). DEFAULT"
+  },
+  "upper_all_runs": {
+   "level": 3,
+   "form": "volume",
+   "y": 0.4219150780336754,
+   "sigma_daily_bps": 546.755813623101,
+   "daily_volume": 37353992.31875382,
+   "delta_volume": 0.54,
+   "permanent_fraction": 1.0,
+   "kernel": "exp",
+   "tau_s": 18.0,
+   "cross_bybit_to_binance": 0.2474225757564385,
+   "cross_binance_to_bybit": 0.16003353605669593,
+   "label": "PROXY, ALL runs of 03-01, 03-08, 03-11 (phi capped at 1): the UPPER BOUND; sigma and V from the 2026-10-29 capture (Binance)"
+  }
+ },
+ "own_fills": {
+  "status": "NOT POSSIBLE NOW",
+  "why": "no real aggressive fill of ours exists with a book to fit against: the arb never ran live, the testnet runs have no usable depth, the real MM orders were PostOnly spot orders whose books are lost, and the simulated hedges (replays, probe) are priced by a walk on displayed depth, so their 'impact' is the model's own and fitting it would only return the model (circular). The probe fills are PASSIVE fills and move nothing. The bias of the proxy (Y, delta, permanent fraction) therefore stays UNMEASURED; the procedure is the same run definition applied to our own aggressive fills once they exist."
+ }
+}
