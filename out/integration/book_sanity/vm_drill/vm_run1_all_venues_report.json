@@ -1,0 +1,56 @@
+{
+ "label": "BOOK SANITY item 3: forced disconnect drill on the Tokyo VM, public data only, books only; aggregates",
+ "schedule_s": {
+  "BYBIT": 40.0,
+  "BINANCE": 120.0,
+  "OKX": 200.0
+ },
+ "run_s": 300.0,
+ "venues": {
+  "BYBIT": {
+   "closed_at_s": 40.004086724016815,
+   "states_after_close": [
+    "VALID"
+   ],
+   "to_reset_ms": null,
+   "to_reconnect_attempt_ms": 1038.0,
+   "to_connected_ms": 1058.5,
+   "to_valid_again_ms": null,
+   "reconnects": 1,
+   "resyncs": 0,
+   "gaps": null,
+   "connections_opened": 2
+  },
+  "BINANCE": {
+   "closed_at_s": 120.00263591797557,
+   "states_after_close": [
+    "STALE",
+    "SYNCING",
+    "VALID"
+   ],
+   "to_reset_ms": 0.4,
+   "to_reconnect_attempt_ms": 3036.8,
+   "to_connected_ms": 3049.9,
+   "to_valid_again_ms": 3113.4,
+   "reconnects": 1,
+   "resyncs": 1,
+   "gaps": null,
+   "connections_opened": 2
+  },
+  "OKX": {
+   "closed_at_s": 200.0064929650398,
+   "states_after_close": [
+    "SYNCING",
+    "VALID"
+   ],
+   "to_reset_ms": 26.5,
+   "to_reconnect_attempt_ms": 1040.6,
+   "to_connected_ms": 1076.5,
+   "to_valid_again_ms": 1388.5,
+   "reconnects": 1,
+   "resyncs": 0,
+   "gaps": null,
+   "connections_opened": 2
+  }
+ }
+}

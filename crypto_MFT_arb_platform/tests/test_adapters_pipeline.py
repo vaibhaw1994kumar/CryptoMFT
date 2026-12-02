@@ -52,6 +52,75 @@ class AdapterPipelineTests(unittest.TestCase):
             self.assertTrue(output.with_suffix(".jsonl.manifest.json").exists())
 
 
+
+class AggressorSideFlagTests(unittest.TestCase):
+    """15 Oct gap order B4 (DAT04, 3 Dec): how each venue's raw public-trade flag maps to the aggressor (taker) side, one test per venue, with the venue's own words."""
+
+    def test_binance_m_is_buyer_is_maker_so_true_means_a_sell_aggressor(self):
+        """Binance trade / aggTrade streams, field "m": "Is the buyer the market maker?" (developers.binance.com spot web-socket-streams, read 3 Dec 2026; the USD-M REST aggTrades
+        says "Was the buyer the maker?"). Buyer is the maker -> the seller took liquidity: aggressor SELL. The docs do not use the word taker: this reading is the inference from them."""
+        from crypto_stat_arb.market_data_output import normalize_binance_trade
+        frame = {"e": "trade", "E": 1, "T": 1, "s": "BTCUSDT", "t": 7, "p": "100", "q": "1"}
+        self.assertEqual(normalize_binance_trade({**frame, "m": True}, 1, "BTC-USDT-PERP", "raw").aggressor_side, "SELL")
+        self.assertEqual(normalize_binance_trade({**frame, "m": False}, 1, "BTC-USDT-PERP", "raw").aggressor_side, "BUY")
+
+    def test_bybit_s_is_the_side_of_the_taker(self):
+        """Bybit v5 publicTrade, field "S": "Side of taker. Buy,Sell" (https://bybit-exchange.github.io/docs/v5/websocket/public/trade, read 3 Dec 2026)."""
+        from crypto_stat_arb.market_data_output import normalize_bybit_trades
+        def frame(side):
+            return {"topic": "publicTrade.BTCUSDT", "data": [{"T": 1, "s": "BTCUSDT", "S": side, "v": "1", "p": "100", "i": "t1", "seq": 1}]}
+        self.assertEqual(normalize_bybit_trades(frame("Buy"), 1, "BTC-USDT-PERP", "raw")[0].aggressor_side, "BUY")
+        self.assertEqual(normalize_bybit_trades(frame("Sell"), 1, "BTC-USDT-PERP", "raw")[0].aggressor_side, "SELL")
+
+    def test_okx_side_is_the_trade_side_of_the_taker(self):
+        """OKX v5 trades channel, field "side": "Trade side of taker buy sell" (v5 docs, EEA copy https://my.okx.com/docs-v5/en/, read 3 Dec 2026)."""
+        from decimal import Decimal
+        from crypto_stat_arb.market_data_output import normalize_okx_trades
+        def frame(side):
+            return {"arg": {"channel": "trades", "instId": "BTC-USDT-SWAP"},
+                    "data": [{"instId": "BTC-USDT-SWAP", "tradeId": "7", "px": "100", "sz": "2", "side": side, "ts": "1", "seqId": 1}]}
+        self.assertEqual(normalize_okx_trades(frame("buy"), 1, "BTC-USDT-PERP", "raw", contract_value=Decimal("0.01"))[0].aggressor_side, "BUY")
+        self.assertEqual(normalize_okx_trades(frame("sell"), 1, "BTC-USDT-PERP", "raw", contract_value=Decimal("0.01"))[0].aggressor_side, "SELL")
+
+
+class OkxMaintenanceResetOnFakes(unittest.TestCase):
+    """BOOK SANITY item 3 (owner 3 Dec), on fakes: OKX frames through the real adapter (normalize_okx_books) into the core order book. A frame whose seqId is BELOW its prevSeqId (OKX's
+    documented reset after maintenance) and a frame whose prevSeqId is not the last seqId (a gap) both invalidate the book (GAP_DETECTED, reason named), later updates are ignored while it waits,
+    and the next snapshot (prevSeqId -1) makes it VALID again. A no-change keepalive (prevSeqId == seqId, no levels) changes nothing."""
+
+    def resolve(self, venue, symbol):
+        return "SOL-USDT-PERP"
+
+    def frame(self, action, prev, seq, bids=(("8476.97", "1"),), asks=(("8476.98", "1"),)):
+        import copy
+        f = copy.deepcopy(OKX_SNAPSHOT)
+        f["action"] = action
+        f["data"][0].update({"prevSeqId": prev, "seqId": seq, "bids": [[p, q, "0", "1"] for p, q in bids], "asks": [[p, q, "0", "1"] for p, q in asks]})
+        return f
+
+    def book_after(self, frames):
+        from decimal import Decimal
+        from crypto_stat_arb.adapters import normalize_okx_books
+        from crypto_stat_arb.orderbook import OrderBook
+        book = OrderBook("OKX", "SOL-USDT-PERP")
+        states = []
+        for i, f in enumerate(frames):
+            ev = normalize_okx_books(f, 1_800_000_000_000_000_000 + i * 1_000_000, self.resolve, contract_value=Decimal("1"), raw_ref=f"r{i}")
+            states.append(book.apply(ev).value)
+        return book, states
+
+    def test_a_maintenance_reset_forces_a_resync_and_the_next_snapshot_restores_the_book(self):
+        book, states = self.book_after([self.frame("snapshot", -1, 100), self.frame("update", 100, 105), self.frame("update", 105, 3),      # seqId 3 < prevSeqId 105: the reset
+                                        self.frame("update", 3, 7), self.frame("snapshot", -1, 8)])
+        self.assertEqual(states, ["VALID", "VALID", "GAP_DETECTED", "GAP_DETECTED", "VALID"])
+        self.assertEqual(book.stats.gaps, 1)
+
+    def test_a_gap_and_a_keepalive(self):
+        book, states = self.book_after([self.frame("snapshot", -1, 100), self.frame("update", 100, 100, bids=(), asks=()), self.frame("update", 999, 1005)])
+        self.assertEqual(states, ["VALID", "VALID", "GAP_DETECTED"])                                   # the keepalive changes nothing; prevSeqId 999 != 100 is a gap
+        self.assertIn("sequence_gap", book.invalid_reason)
+
+
 if __name__ == "__main__":
     unittest.main()
 

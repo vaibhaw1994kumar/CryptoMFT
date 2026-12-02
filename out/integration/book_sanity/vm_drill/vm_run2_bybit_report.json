@@ -1,0 +1,24 @@
+{
+ "label": "BOOK SANITY item 3: forced disconnect drill on the Tokyo VM, public data only, books only; aggregates",
+ "schedule_s": {
+  "BYBIT": 40.0
+ },
+ "run_s": 90.0,
+ "venues": {
+  "BYBIT": {
+   "closed_at_s": 40.00436353101395,
+   "states_after_close": [
+    "SYNCING",
+    "VALID"
+   ],
+   "to_reset_ms": 21.6,
+   "to_reconnect_attempt_ms": 1039.4,
+   "to_connected_ms": 1055.1,
+   "to_valid_again_ms": 1083.6,
+   "reconnects": 1,
+   "resyncs": 0,
+   "gaps": null,
+   "connections_opened": 2
+  }
+ }
+}
