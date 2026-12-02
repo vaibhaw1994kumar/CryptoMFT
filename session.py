@@ -480,9 +480,9 @@ class TradingSession:
         # risk_gate_mode "off" nothing below runs and every result is as before. The rules are the pure modules circuit_breaker.py, ems/risk.py (plan_flatten_on_trip) and ems/risk_gate.py.
         if risk_gate_mode not in ("off", "count", "enforce"):
             raise ValueError("risk_gate_mode must be off, count or enforce")
-        if breaker_config is not None and len(cfg.venues) != 2:
-            raise ValueError("the circuit breaker watches one venue pair")
-        self.breaker: CircuitBreaker | None = CircuitBreaker(breaker_config, cfg.venues[0], cfg.venues[1]) if breaker_config is not None else None
+        if breaker_config is not None and len(cfg.venues) < 2:                 # K3B phase 2 step 3 (owner 2 Dec): one monitor per venue; fewer than two venues refused
+            raise ValueError("the circuit breaker needs at least two venues")
+        self.breaker: CircuitBreaker | None = CircuitBreaker(breaker_config, tuple(cfg.venues)) if breaker_config is not None else None
         self.risk_gate_mode = risk_gate_mode
         self.hedge_gate_would_refuse: dict[str, int] = {}
         if risk_gate_mode != "off":

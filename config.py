@@ -23,7 +23,7 @@ from .credentials import reject_plaintext_credentials
 class AppConfig:
     strategy_id: str
     instrument_id: str
-    venues: tuple[str, str]
+    venues: tuple[str, ...]                     # K3B phase 2 step 3 (owner 2 Dec): N venues by type; more than two are refused at session start until step 8
     quantity: Decimal
     entry_bps: Decimal
     min_net_edge_bps: Decimal

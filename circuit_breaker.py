@@ -181,10 +181,20 @@ class CircuitBreaker:
     is_tripped / allow_signal at each step.
     """
 
-    def __init__(self, config: CircuitBreakerConfig, venue_a: str, venue_b: str) -> None:
+    def __init__(self, config: CircuitBreakerConfig, *venues) -> None:
+        """K3B phase 2 step 3 (owner 2 Dec): the venues as a tuple (`CircuitBreaker(cfg, ("BYBIT", "BINANCE", "OKX"))`) or, as before, two arguments; one connectivity monitor per venue, in order.
+        At least two venues; none twice."""
+        if len(venues) == 1 and isinstance(venues[0], (tuple, list)):
+            venues = tuple(venues[0])
+        venues = tuple(venues)
+        if len(venues) < 2:
+            raise ValueError(f"the circuit breaker needs at least two venues, got {list(venues)}")
+        if len(set(venues)) != len(venues):
+            raise ValueError(f"the circuit breaker was given a venue twice: {list(venues)}")
         self.config = config
-        self.venue_a = venue_a
-        self.venue_b = venue_b
+        self.venues = venues
+        self.venue_a = venues[0]
+        self.venue_b = venues[1]
 
         self._tripped = False
         self._paused = False
@@ -203,14 +213,8 @@ class CircuitBreaker:
         self._unwind_attempts_while_tripped = 0
 
         self.connectivity: dict[str, ConnectivityMonitor] = {
-            venue_a: ConnectivityMonitor(
-                venue_a, config.ack_latency_k_factor, config.ack_latency_window,
-                config.heartbeat_timeout_s,
-            ),
-            venue_b: ConnectivityMonitor(
-                venue_b, config.ack_latency_k_factor, config.ack_latency_window,
-                config.heartbeat_timeout_s,
-            ),
+            venue: ConnectivityMonitor(venue, config.ack_latency_k_factor, config.ack_latency_window, config.heartbeat_timeout_s)
+            for venue in venues
         }
 
     # ── External feed ─────────────────────────────────────────────────────────
