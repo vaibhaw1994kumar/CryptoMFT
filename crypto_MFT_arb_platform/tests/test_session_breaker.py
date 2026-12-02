@@ -460,6 +460,39 @@ class MissingMarginPrice(unittest.TestCase):
         self.assertTrue(s.risk.kill_switch)
 
 
+class Phase2Step3BreakerOverEveryVenue(unittest.TestCase):
+    """K3B phase 2 step 3 (owner 2 Dec; PHASE2_PLAN_CHECK.md R1, C1): the breaker takes a venue tuple, one connectivity monitor per venue, and a session refuses fewer than two venues. Two venues:
+    the same monitors in the same order as the old two-argument call (a pure refactor)."""
+
+    def test_one_monitor_per_venue_in_order_and_the_old_call_unchanged(self):
+        from crypto_stat_arb.circuit_breaker import CircuitBreaker
+        cfg = CircuitBreakerConfig(heartbeat_timeout_s=5.0)
+        old, new = CircuitBreaker(cfg, "BYBIT", "BINANCE"), CircuitBreaker(cfg, ("BYBIT", "BINANCE"))
+        self.assertEqual(list(old.connectivity), ["BYBIT", "BINANCE"])
+        self.assertEqual(list(new.connectivity), list(old.connectivity))
+        self.assertEqual((new.venue_a, new.venue_b, new.venues), ("BYBIT", "BINANCE", ("BYBIT", "BINANCE")))
+        three = CircuitBreaker(cfg, ("BYBIT", "BINANCE", "OKX"))
+        self.assertEqual(list(three.connectivity), ["BYBIT", "BINANCE", "OKX"])
+
+    def test_a_third_venue_down_is_seen_by_the_breaker(self):
+        from crypto_stat_arb.circuit_breaker import CircuitBreaker
+        cfg = CircuitBreakerConfig(heartbeat_timeout_s=5.0, pause_on_gateway_down_when_flat=True)
+        b = CircuitBreaker(cfg, ("BYBIT", "BINANCE", "OKX"))
+        for v in ("BYBIT", "BINANCE"):
+            b.connectivity[v].record_heartbeat(100.0)
+        b.connectivity["OKX"].record_heartbeat(90.0)                          # 10 s silent at 100: past the 5 s timeout
+        b.on_gateway_status(100.0, 0.0, 0)
+        self.assertTrue(b.pauses and "OKX" in b.pauses[-1].cause)
+
+    def test_fewer_than_two_venues_or_a_repeat_is_refused(self):
+        from crypto_stat_arb.circuit_breaker import CircuitBreaker
+        cfg = CircuitBreakerConfig()
+        with self.assertRaisesRegex(ValueError, "at least two"):
+            CircuitBreaker(cfg, ("BYBIT",))
+        with self.assertRaisesRegex(ValueError, "twice"):
+            CircuitBreaker(cfg, ("BYBIT", "BYBIT"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

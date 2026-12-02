@@ -1,0 +1,96 @@
+bringing up nodes...
+bringing up nodes...
+
+.......................................................uu............... [  5%]
+........................................................................ [ 11%]
+........................................................................ [ 16%]
+uuu.......uu...................uuuuuuuuu....uuu.uuu.uuuuu..uu.......uuu. [ 20%]
+......uu................................................................ [ 25%]
+........................................................................ [ 31%]
+.uuuu............................u.u..u..uu.uuuu........................ [ 36%]
+..uuu...................uu.............................................. [ 41%]
+.......................uu..................................uu........... [ 47%]
+.....................................................................uu. [ 52%]
+uu.uuuu.uu.uu.uu........................................................ [ 57%]
+........................................................................ [ 63%]
+.................uuu....................uuu...uu........................ [ 68%]
+..........x......s..s...x.........x..................................... [ 73%]
+........................................................................ [ 79%]
+.....................................................x.................. [ 85%]
+........................................................................ [ 91%]
+........................................................................ [ 96%]
+...........uuuu.....................F........                            [100%]
+=================================== FAILURES ===================================
+_____________ CloseWithdrawExemption.test_the_validity_withdrawal ______________
+[gw4] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_funding_term.CloseWithdrawExemption testMethod=test_the_validity_withdrawal>
+
+    def test_the_validity_withdrawal(self):
+        for mode, expect in (("all", ["close_edge", "close_ts", "open"]), ("edge_closes_only", ["close_edge", "open"])):
+            strat, shim = self.shim(mode, quote_withdraw=True)
+            strat.quote_validity = lambda *a: (False, -1.0, "edge_below_threshold")                 # every quote's edge is gone
+>           out = shim.quotes_to_withdraw({}, int(NOW * 1e9))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_funding_term.py:225: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/strategies/arb_strategy.py:1817: in quotes_to_withdraw
+    **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}), hedge_venue=self._hedge_feed_of(plan, child))
+                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.strategies.arb_strategy.ArbSessionStrategy object at 0x1120be5a0>
+plan = namespace(children=[ChildOrder(order_id='close_ts', parent_id='close_ts', opportunity_id='o_close_ts', venue='BYBIT', ...urce='', intent_id='', replaces_order_id='', amend_to_price=None)], opportunity=namespace(opportunity_id='o_close_ts'))
+child = ChildOrder(order_id='close_ts', parent_id='close_ts', opportunity_id='o_close_ts', venue='BYBIT', instrument_id='SOL-U...=Decimal('0'), fee_rate_bps=None, liquidity='', fee_source='', intent_id='', replaces_order_id='', amend_to_price=None)
+
+    def _hedge_feed_of(self, plan, child) -> str:
+        """K3B phase 2 step 1 (owner 2 Dec): the feed name of the hedge venue of a resting maker quote: the plan's OTHER leg (its opportunity's buy and sell venues), not 'the other venue of the books'."""
+        opp = plan.opportunity
+>       other = opp.sell_venue if child.venue == opp.buy_venue else opp.buy_venue
+                                                 ^^^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'buy_venue'
+
+src/crypto_stat_arb/strategies/arb_strategy.py:1828: AttributeError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_credentials.py)
+    class TestnetVenueAdapter:
+
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_batch_api_uses_same_engine
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_context_exposes_backtest_api_and_non_backtest_modes_fail_closed
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_sdk_runs_attached_latency_depth_and_fill_backtester
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/backtester.py:3020: RuntimeWarning: common-timestamp valuation unavailable (history_too_shallow); ending_equity falls back to each venue's last mark and is flagged
+    res = self._build_result(feed, coverage, virtual_clock.real_time() - wall_start)
+
+tests/test_r12_breaker.py: 4 warnings
+tests/test_integration_scenarios.py: 4 warnings
+tests/test_wp6_risk_recovery.py: 2 warnings
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_integration_scenarios.py::S07PostOnlyRejectedAtArrival::test_scenario
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_depth_only_with_trade_confirm_does_not_fill
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_target_depth_only_never_fills_in_the_legacy_setting_either
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_today_the_legacy_setting_fills_from_depth_alone
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_funding_term.py::CloseWithdrawExemption::test_the_validity_withdrawal
+1 failed, 1252 passed, 2 skipped, 4 xfailed, 29 warnings, 82 subtests passed in 332.68s (0:05:32)

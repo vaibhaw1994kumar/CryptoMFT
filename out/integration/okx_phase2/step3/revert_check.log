@@ -1,0 +1,43 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_ Phase2Step3BreakerOverEveryVenue.test_a_third_venue_down_is_seen_by_the_breaker _
+
+self = <test_session_breaker.Phase2Step3BreakerOverEveryVenue testMethod=test_a_third_venue_down_is_seen_by_the_breaker>
+
+    def test_a_third_venue_down_is_seen_by_the_breaker(self):
+        from crypto_stat_arb.circuit_breaker import CircuitBreaker
+        cfg = CircuitBreakerConfig(heartbeat_timeout_s=5.0, pause_on_gateway_down_when_flat=True)
+>       b = CircuitBreaker(cfg, ("BYBIT", "BINANCE", "OKX"))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: CircuitBreaker.__init__() missing 1 required positional argument: 'venue_b'
+
+tests/test_session_breaker.py:480: TypeError
+_ Phase2Step3BreakerOverEveryVenue.test_fewer_than_two_venues_or_a_repeat_is_refused _
+
+self = <test_session_breaker.Phase2Step3BreakerOverEveryVenue testMethod=test_fewer_than_two_venues_or_a_repeat_is_refused>
+
+    def test_fewer_than_two_venues_or_a_repeat_is_refused(self):
+        from crypto_stat_arb.circuit_breaker import CircuitBreaker
+        cfg = CircuitBreakerConfig()
+        with self.assertRaisesRegex(ValueError, "at least two"):
+>           CircuitBreaker(cfg, ("BYBIT",))
+E           TypeError: CircuitBreaker.__init__() missing 1 required positional argument: 'venue_b'
+
+tests/test_session_breaker.py:491: TypeError
+_ Phase2Step3BreakerOverEveryVenue.test_one_monitor_per_venue_in_order_and_the_old_call_unchanged _
+
+self = <test_session_breaker.Phase2Step3BreakerOverEveryVenue testMethod=test_one_monitor_per_venue_in_order_and_the_old_call_unchanged>
+
+    def test_one_monitor_per_venue_in_order_and_the_old_call_unchanged(self):
+        from crypto_stat_arb.circuit_breaker import CircuitBreaker
+        cfg = CircuitBreakerConfig(heartbeat_timeout_s=5.0)
+>       old, new = CircuitBreaker(cfg, "BYBIT", "BINANCE"), CircuitBreaker(cfg, ("BYBIT", "BINANCE"))
+                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: CircuitBreaker.__init__() missing 1 required positional argument: 'venue_b'
+
+tests/test_session_breaker.py:470: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_session_breaker.py::Phase2Step3BreakerOverEveryVenue::test_a_third_venue_down_is_seen_by_the_breaker
+FAILED tests/test_session_breaker.py::Phase2Step3BreakerOverEveryVenue::test_fewer_than_two_venues_or_a_repeat_is_refused
+FAILED tests/test_session_breaker.py::Phase2Step3BreakerOverEveryVenue::test_one_monitor_per_venue_in_order_and_the_old_call_unchanged
+3 failed, 64 deselected in 0.64s
