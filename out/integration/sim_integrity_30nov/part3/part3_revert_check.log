@@ -1,0 +1,235 @@
+FFFFFFFFF                                                                [100%]
+=================================== FAILURES ===================================
+_ Part3HolePolicy.test_a_truncated_50_level_snapshot_ending_inside_the_needed_size_gives_no_cut _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_a_truncated_50_level_snapshot_ending_inside_the_needed_size_gives_no_cut>
+
+    def test_a_truncated_50_level_snapshot_ending_inside_the_needed_size_gives_no_cut(self):
+        """Owner 2 Dec: beyond the last captured level the status is NO_GAP_WITHIN_CAPTURE, never a hole. 50 dense levels of 0.2 (10 SOL captured) and a needed size above it."""
+        levels = [(round(100.33 - 0.001 * k, 3), 0.2) for k in range(50)]
+        b = self.books(levels)
+        st = VenueState("binance", VenueStateConfig(depth_quality=True))
+        st._dq_track("bid", st._dq_scan(b["binance"], "bid"), self.NOW - 5.0)
+        self.assertEqual(st.gap_depth(b["binance"], "bid", self.NOW)["status"], "NO_GAP_WITHIN_CAPTURE")
+>       on, off = self.strategy(hole_policy="size_to_gap", depth_utilisation=1.0), self.strategy(depth_utilisation=1.0)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:715: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_a_truncated_50_level_snapshot_ending_inside_the_needed_size_gives_no_cut>
+kw = {'hole_policy': 'size_to_gap', 'depth_utilisation': 1.0}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=600.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'hole_policy'
+
+tests/test_depth_quality.py:661: TypeError
+_ Part3HolePolicy.test_h01_a_hole_beyond_the_needed_size_does_not_veto_and_is_counted _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h01_a_hole_beyond_the_needed_size_does_not_veto_and_is_counted>
+
+    def test_h01_a_hole_beyond_the_needed_size_does_not_veto_and_is_counted(self):
+>       on = self.strategy(hole_policy="size_to_gap", max_clip_base=1.5)                                  # needs 1.5: the hole starts after 2.0
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:704: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h01_a_hole_beyond_the_needed_size_does_not_veto_and_is_counted>
+kw = {'hole_policy': 'size_to_gap', 'max_clip_base': 1.5}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=600.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'hole_policy'
+
+tests/test_depth_quality.py:661: TypeError
+_ Part3HolePolicy.test_h02_a_persistent_hole_inside_the_size_cuts_it_to_the_depth_before_it _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h02_a_persistent_hole_inside_the_size_cuts_it_to_the_depth_before_it>
+
+    def test_h02_a_persistent_hole_inside_the_size_cuts_it_to_the_depth_before_it(self):
+        off = self.strategy()
+        self.assertEqual(self.signal(off, self.books(), self.hedge_state(self.NOW - 2.0)).qty, 3.0)     # off: 0.5 x (2 + 4) inside the band
+>       on = self.strategy(hole_policy="size_to_gap")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:689: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h02_a_persistent_hole_inside_the_size_cuts_it_to_the_depth_before_it>
+kw = {'hole_policy': 'size_to_gap'}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=600.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'hole_policy'
+
+tests/test_depth_quality.py:661: TypeError
+__________ Part3HolePolicy.test_h02_a_transient_hole_is_only_counted ___________
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h02_a_transient_hole_is_only_counted>
+
+    def test_h02_a_transient_hole_is_only_counted(self):
+>       on = self.strategy(hole_policy="size_to_gap")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:694: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h02_a_transient_hole_is_only_counted>
+kw = {'hole_policy': 'size_to_gap'}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=600.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'hole_policy'
+
+tests/test_depth_quality.py:661: TypeError
+_______ Part3HolePolicy.test_h02_below_the_minimum_the_quote_is_withheld _______
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h02_below_the_minimum_the_quote_is_withheld>
+
+    def test_h02_below_the_minimum_the_quote_is_withheld(self):
+>       on = self.strategy(hole_policy="size_to_gap", min_clip_notional=150.0)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:699: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_h02_below_the_minimum_the_quote_is_withheld>
+kw = {'hole_policy': 'size_to_gap', 'min_clip_notional': 150.0}
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=600.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'hole_policy'
+
+tests/test_depth_quality.py:661: TypeError
+_ Part3HolePolicy.test_item1_the_gap_record_carries_width_side_ticks_notional_and_data_quality _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_item1_the_gap_record_carries_width_side_ticks_notional_and_data_quality>
+
+    def test_item1_the_gap_record_carries_width_side_ticks_notional_and_data_quality(self):
+        st = state()
+        st.set_tick(0.01)
+        g = st.gap_depth(book([(100.0, 5.0)], LADDER), "ask", 1.0)                   # 101.00, 101.01, 101.02, then 103.00
+>       self.assertEqual((g["status"], g["side"]), ("GAP", "ask"))
+                                       ^^^^^^^^^
+E       KeyError: 'side'
+
+tests/test_depth_quality.py:592: KeyError
+____ Part3HolePolicy.test_item2_core_config_live_views_and_the_session_hook ____
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_item2_core_config_live_views_and_the_session_hook>
+
+    def test_item2_core_config_live_views_and_the_session_hook(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw, load_config
+        from crypto_stat_arb.session import ExecutionMode, TradingSession
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        path = Path(__file__).resolve().parents[1] / "config/perp_research.json"
+        raw = json.loads(path.read_text())
+>       self.assertFalse(config_from_raw(raw)[0].depth_quality)                           # absent: off
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'AppConfig' object has no attribute 'depth_quality'
+
+tests/test_depth_quality.py:615: AttributeError
+_ Part3HolePolicy.test_item5_a_sequence_gap_is_a_feed_fault_the_gate_blocks_and_no_hole_is_cut _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_item5_a_sequence_gap_is_a_feed_fault_the_gate_blocks_and_no_hole_is_cut>
+
+    def test_item5_a_sequence_gap_is_a_feed_fault_the_gate_blocks_and_no_hole_is_cut(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.session import ExecutionMode, TradingSession
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        raw = json.loads((Path(__file__).resolve().parents[1] / "config/perp_research.json").read_text())
+>       cfg = config_from_raw({**raw, "venue_state": {"depth_quality": True}})[0]
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:636: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/config.py:151: in config_from_raw
+    validate_config_keys(raw)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+document = {'strategy': {'strategy_id': 'cross_venue_btc_perp_v1', 'instrument_id': 'BTC-USDT-PERP', 'venues': ['BINANCE', 'BYBIT...cy': {'enabled': True, 'seed': 7, 'preset': 'singapore', 'profiles': {}}, 'backtest': {'drain_horizon_ms': 10000}, ...}
+
+    def validate_config_keys(document: dict) -> None:
+        problems = unknown_keys(document)
+        if problems:
+>           raise ValueError(
+                "unknown config key(s): " + "; ".join(problems)
+                + " (a key the platform does not read would silently fall back to a default; "
+                  "fix the name, or add it to crypto_stat_arb.config_schema.SCHEMA if it is new)"
+            )
+E           ValueError: unknown config key(s): venue_state (a key the platform does not read would silently fall back to a default; fix the name, or add it to crypto_stat_arb.config_schema.SCHEMA if it is new)
+
+src/crypto_stat_arb/config_schema.py:191: ValueError
+_____________ Part3HolePolicy.test_the_switch_values_and_v1_18_off _____________
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_the_switch_values_and_v1_18_off>
+
+    def test_the_switch_values_and_v1_18_off(self):
+        with self.assertRaises(ValueError):
+>           self.strategy(hole_policy="veto")
+
+tests/test_depth_quality.py:722: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=600.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+>       return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+                                                        ^^^^^^^^^^^^^^^^
+E       TypeError: ArbConfig.__init__() got an unexpected keyword argument 'hole_policy'
+
+tests/test_depth_quality.py:661: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_a_truncated_50_level_snapshot_ending_inside_the_needed_size_gives_no_cut
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_h01_a_hole_beyond_the_needed_size_does_not_veto_and_is_counted
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_h02_a_persistent_hole_inside_the_size_cuts_it_to_the_depth_before_it
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_h02_a_transient_hole_is_only_counted
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_h02_below_the_minimum_the_quote_is_withheld
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item1_the_gap_record_carries_width_side_ticks_notional_and_data_quality
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item2_core_config_live_views_and_the_session_hook
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item5_a_sequence_gap_is_a_feed_fault_the_gate_blocks_and_no_hole_is_cut
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_the_switch_values_and_v1_18_off
+9 failed, 52 deselected in 0.91s

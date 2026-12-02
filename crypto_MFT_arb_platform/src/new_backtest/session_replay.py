@@ -382,7 +382,7 @@ class SessionReplay:
             if not self._outflow_ratios:
                 raise ValueError("split.outflow_ratio_file holds no samples")
         if getattr(config.venue_state, "depth_quality", False):         # owner 14 Nov: gap depth and flicker per venue (off by default; nothing below exists with it off)
-            self.session.feed_gap_hook = lambda venue, now_s: self.states[self._feed_venue(venue)].note_feed_gap(now_s)
+            self.session.attach_depth_quality(self.states, self._feed_venue)        # Part 3 item 2: the core session's one wiring (unchanged behaviour)
             for v, st in self.states.items():
                 st.set_tick(self.ticks[v])                              # the venue's own price grid, for the thin-tick run rule (step B)
         if (getattr(config.venue_state, "depth_quality", False) or self._impact_model is not None) and self.session.intent_observer is not None:

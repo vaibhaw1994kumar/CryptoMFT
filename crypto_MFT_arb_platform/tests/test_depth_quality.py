@@ -579,5 +579,156 @@ class FeedGapHook(unittest.TestCase):
         self.assertEqual(session._seen_gaps, {})
 
 
+class Part3HolePolicy(unittest.TestCase):
+    """Owner 2 Dec (option2_tier1_holes_30nov PART3_PLAN items 1-3 and 5; owner decisions: H02 persistence 1 s ASSUMED, a gap seen in a feed fault is never a hole, a truncated snapshot never
+    blocks: beyond the last captured level the status is NO_GAP_WITHIN_CAPTURE, never a hole). arb.hole_policy off | size_to_gap, OFF in v1_18. SYNTHETIC books, tests only."""
+    NOW = 100.0
+
+    # item 1: the gap record
+    def test_item1_the_gap_record_carries_width_side_ticks_notional_and_data_quality(self):
+        st = state()
+        st.set_tick(0.01)
+        g = st.gap_depth(book([(100.0, 5.0)], LADDER), "ask", 1.0)                   # 101.00, 101.01, 101.02, then 103.00
+        self.assertEqual((g["status"], g["side"]), ("GAP", "ask"))
+        self.assertEqual(g["distance_ticks"], 2)
+        self.assertEqual(g["width_ticks"], 197)                                          # the ticks strictly between 101.02 and 103.00
+        self.assertAlmostEqual(g["width_bps"], 1.98 / 101.00 * 1e4, places=6)
+        self.assertIsNone(g["missing_notional"])                                        # no median level size yet: never invented
+        self.assertEqual(g["data_quality"], {"book_state": "valid", "feed_fault": False, "captured_depth_reached": False})
+        n = state(dq_median_min_samples=1)
+        n.set_tick(0.01)
+        n._dq_update_medians(book(ladder("bid", 20), ladder("ask", 20, top=101.00, size=4.0)))
+        g = n.gap_depth(book([(100.0, 5.0)], LADDER), "ask", 1.0)
+        self.assertGreater(g["missing_notional"], 0)
+        self.assertEqual(g["missing_notional_label"], "APPROXIMATE")
+        e = state().gap_depth(book([(100.0, 5.0)], DENSE), "ask", 1.0)
+        self.assertEqual((e["status"], e["side"], e["data_quality"]["captured_depth_reached"]), ("NO_GAP_WITHIN_CAPTURE", "ask", True))
+
+    # item 2: the live decision path builds and wires the tracker as the replay does
+    def test_item2_core_config_live_views_and_the_session_hook(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw, load_config
+        from crypto_stat_arb.session import ExecutionMode, TradingSession
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        path = Path(__file__).resolve().parents[1] / "config/perp_research.json"
+        raw = json.loads(path.read_text())
+        self.assertFalse(config_from_raw(raw)[0].depth_quality)                           # absent: off
+        on = config_from_raw({**raw, "venue_state": {"depth_quality": True}})[0]
+        self.assertTrue(on.depth_quality)
+        _, states = build_live_views(on)
+        self.assertTrue(all(s._dq_on for s in states.values()))
+        _, off_states = build_live_views(config_from_raw(raw)[0])
+        self.assertFalse(any(s._dq_on for s in off_states.values()))
+        session = TradingSession(on, execution_mode=ExecutionMode.INTERNAL_SIMULATION, strategies=[])
+        session.attach_depth_quality(states)
+        venue = on.venues[0]
+        session.on_event(FeedGapHook.ev(on, venue, 10, "BOOK_SNAPSHOT"))
+        session.on_event(FeedGapHook.ev(on, venue, 15, "BOOK_DELTA"))
+        self.assertEqual(states[venue]._dq_last_feed_gap_ts, 15.0)
+
+    # item 5: end to end, a sequence gap -> FEED_FAULT -> the gate refuses, and the hole policy never reads it as a hole
+    def test_item5_a_sequence_gap_is_a_feed_fault_the_gate_blocks_and_no_hole_is_cut(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.session import ExecutionMode, TradingSession
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        raw = json.loads((Path(__file__).resolve().parents[1] / "config/perp_research.json").read_text())
+        cfg = config_from_raw({**raw, "venue_state": {"depth_quality": True}})[0]
+        _, states = build_live_views(cfg)
+        session = TradingSession(cfg, execution_mode=ExecutionMode.INTERNAL_SIMULATION, strategies=[])
+        session.attach_depth_quality(states)
+        venue = cfg.venues[0]
+        session.on_event(FeedGapHook.ev(cfg, venue, 10, "BOOK_SNAPSHOT"))
+        session.on_event(FeedGapHook.ev(cfg, venue, 11, "BOOK_DELTA"))
+        session.on_event(FeedGapHook.ev(cfg, venue, 15, "BOOK_DELTA"))                 # 12..14 never arrived: the core book counts a gap
+        required = tuple(session.books[(v, cfg.instrument_id)] for v in cfg.venues)
+        self.assertFalse(session.book_gate.allow(required, 15 * 10**9))               # no decision while a required core book is not VALID
+        st = states[venue]
+        holed = book([(100.0, 5.0)], LADDER)
+        self.assertEqual(st.gap_depth(holed, "ask", 16.0)["status"], "FEED_FAULT")       # within 2 s of the sequence gap
+        strat = self.strategy(hole_policy="size_to_gap")
+        self.assertEqual(strat._hole_size(holed, "ask", 8.0, st, 16.0), 8.0)              # a feed fault is never a hole: no cut
+        self.assertEqual(strat.rejects.get("hole_feed_fault_ignored"), 1)
+
+    # item 3: the size rule
+    def strategy(self, **kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_clip_base=100.0, max_position_base=100.0, depth_utilisation=0.5,
+                   max_walk_bps=5.0, safety_buffer_bps=0.5, min_net_edge_bps=1.0, max_touch_age_s=600.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+        return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+
+    HEDGE_BIDS = [(100.33, 2.0), (100.29, 4.0), (100.10, 50.0)]           # a 3.99 bps jump after the touch: a gap with 2.0 before it, inside the 5 bps band (bound 100.2798)
+
+    def books(self, hedge_bids=None):
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        hb = dict(hedge_bids or self.HEDGE_BIDS)
+        return {"bybit": float_mirror("bybit", "SOLUSDT", {100.20: 10.0, 100.19: 10.0}, {100.30: 10.0, 100.31: 10.0}, self.NOW),
+                "binance": float_mirror("binance", "SOLUSDT", hb, {100.40: 10.0, 100.41: 10.0}, self.NOW)}
+
+    def signal(self, strat, books, hedge_state):
+        from crypto_stat_arb.strategies.arb_strategy import InventoryBook
+        states = {"bybit": VenueState("bybit"), "binance": hedge_state}
+        return strat._evaluate_maker_taker("bybit", "binance", books, states, InventoryBook(), self.NOW)
+
+    def hedge_state(self, first_seen):
+        """The hedge venue's tracker with the gap first seen at `first_seen` (persistence tracking as the book updates would leave it)."""
+        st = VenueState("binance", VenueStateConfig(depth_quality=True))
+        b = self.books()["binance"]
+        st._dq_track("bid", st._dq_scan(b, "bid"), first_seen)
+        return st
+
+    def counted(self, s):
+        return {k: v for k, v in s.rejects.items() if k.startswith("hole") and v}
+
+    def test_h02_a_persistent_hole_inside_the_size_cuts_it_to_the_depth_before_it(self):
+        off = self.strategy()
+        self.assertEqual(self.signal(off, self.books(), self.hedge_state(self.NOW - 2.0)).qty, 3.0)     # off: 0.5 x (2 + 4) inside the band
+        on = self.strategy(hole_policy="size_to_gap")
+        self.assertEqual(self.signal(on, self.books(), self.hedge_state(self.NOW - 2.0)).qty, 1.0)      # 2 s old (>= 1 s): 0.5 x the 2.0 before the hole
+        self.assertEqual(self.counted(on), {"hole_inside_size_cut": 1})
+
+    def test_h02_a_transient_hole_is_only_counted(self):
+        on = self.strategy(hole_policy="size_to_gap")
+        self.assertEqual(self.signal(on, self.books(), self.hedge_state(self.NOW - 0.5)).qty, 3.0)      # 0.5 s old: below the 1 s threshold
+        self.assertEqual(self.counted(on), {"hole_transient_counted": 1})
+
+    def test_h02_below_the_minimum_the_quote_is_withheld(self):
+        on = self.strategy(hole_policy="size_to_gap", min_clip_notional=150.0)
+        self.assertIsNone(self.signal(on, self.books(), self.hedge_state(self.NOW - 2.0)))
+        self.assertEqual(on.rejects.get("hole_inside_size"), 1)
+
+    def test_h01_a_hole_beyond_the_needed_size_does_not_veto_and_is_counted(self):
+        on = self.strategy(hole_policy="size_to_gap", max_clip_base=1.5)                                  # needs 1.5: the hole starts after 2.0
+        self.assertEqual(self.signal(on, self.books(), self.hedge_state(self.NOW - 2.0)).qty, 1.5)
+        self.assertEqual(self.counted(on), {"hole_beyond_size": 1})
+
+    def test_a_truncated_50_level_snapshot_ending_inside_the_needed_size_gives_no_cut(self):
+        """Owner 2 Dec: beyond the last captured level the status is NO_GAP_WITHIN_CAPTURE, never a hole. 50 dense levels of 0.2 (10 SOL captured) and a needed size above it."""
+        levels = [(round(100.33 - 0.001 * k, 3), 0.2) for k in range(50)]
+        b = self.books(levels)
+        st = VenueState("binance", VenueStateConfig(depth_quality=True))
+        st._dq_track("bid", st._dq_scan(b["binance"], "bid"), self.NOW - 5.0)
+        self.assertEqual(st.gap_depth(b["binance"], "bid", self.NOW)["status"], "NO_GAP_WITHIN_CAPTURE")
+        on, off = self.strategy(hole_policy="size_to_gap", depth_utilisation=1.0), self.strategy(depth_utilisation=1.0)
+        a, z = self.signal(on, b, st), self.signal(off, b, VenueState("binance"))
+        self.assertEqual(a.qty, z.qty)                                                                    # no H02 cut
+        self.assertNotIn("hole_inside_size_cut", self.counted(on))
+
+    def test_the_switch_values_and_v1_18_off(self):
+        with self.assertRaises(ValueError):
+            self.strategy(hole_policy="veto")
+        with self.assertRaises(ValueError):
+            self.strategy(hole_policy="size_to_gap", hole_persistence_s=0.0)
+        from new_backtest.profiles import ProfileError, apply_overrides, apply_profile, load_profile
+        cfg = apply_profile(load_profile("perp_perp_maker_taker_v1_18"), dataset="mar2024", data_root="unused", pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/unused")
+        self.assertEqual((cfg.arb.hole_policy, cfg.arb.hole_persistence_s), ("off", 1.0))
+        doc = apply_overrides(load_profile("perp_perp_maker_taker_v1_18"), ["arb.hole_policy=size_to_gap"], "part3-test")
+        with self.assertRaisesRegex(ProfileError, "depth_quality"):
+            apply_profile(doc, dataset="mar2024", data_root="unused", pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/unused")
+
+
 if __name__ == "__main__":
     unittest.main()

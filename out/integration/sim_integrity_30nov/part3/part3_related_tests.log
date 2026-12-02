@@ -1,0 +1,52 @@
+bringing up nodes...
+bringing up nodes...
+
+....uuuu.uuuu............uuuu........................................... [ 11%]
+........................................................................ [ 25%]
+........................................................................ [ 39%]
+.....uu................................................................. [ 52%]
+........................................................................ [ 66%]
+........................................................................ [ 80%]
+.........................F.............................................. [ 94%]
+...........................                                              [100%]
+=================================== FAILURES ===================================
+_________ ArrivalStamp.test_a_processor_that_keeps_up_changes_nothing __________
+[gw7] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_processor_that_keeps_up_changes_nothing>
+
+    async def test_a_processor_that_keeps_up_changes_nothing(self):
+        on = await self.run_service(True, 0.0)
+        self.assertEqual(on["arrival"].get("backlog_resyncs"), 0, on)
+        self.assertEqual(on["connections"], 1, on)
+>       self.assertLess(on["max_age_ms"], 200.0, on)
+E       AssertionError: 597.99 not less than 200.0 : {'max_age_ms': 597.99, 'arrival': {'frames': 1700, 'max_backlog_frames': 595, 'max_arrival_to_processing_ns': 597909959, 'backlog_resyncs': 0, 'backlog_frames_discarded': 0}, 'stale': 0, 'stale_disconnects': 0, 'frames': 1700, 'connections': 1}
+
+tests/test_live_feed_a9.py:209: AssertionError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_strategy_sdk.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing
+1 failed, 516 passed, 16 warnings, 14 subtests passed in 40.38s

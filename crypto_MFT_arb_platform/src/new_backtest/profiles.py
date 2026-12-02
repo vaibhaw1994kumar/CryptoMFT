@@ -229,7 +229,9 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("maker.exclude_rpi_trades", "LEGACY_COMPAT", note="false (item 4, owner 20 Nov: built, off by default, its resolved value is in every run record); UNDECIDED"),
     Switch("maker.captured_depth_action", "LEGACY_COMPAT", note="flag (item 5, owner 20 Nov: counted only) | refuse (OFF BY DECISION: flag first, refuse later)"),
     Switch("maker.postonly_amend_cross", "LEGACY_COMPAT", note="cancel_order from v1_15 (owner 18 Nov): an amend that would cross is answered as the venue does, by cancelling the order"),
-    Switch("venue_state.depth_quality", "LEGACY_COMPAT", note="false: a REPLAY setting (run_day --depth-quality, observation only); not read by the core session; UNDECIDED as a candidate key"),
+    Switch("venue_state.depth_quality", "LEGACY_COMPAT", note="false: a REPLAY setting (run_day --depth-quality, observation only); Part 3 item 2 (owner 2 Dec): when a profile sets it, the core config carries it and a paper or live session builds the tracker and its feed gap hook as the replay does; UNDECIDED as a candidate key"),
+    Switch("arb.hole_policy", "LEGACY_COMPAT", note="Part 3 (owner 2 Dec): off (default, every profile) | size_to_gap = a hole at least hole_persistence_s old inside the size the quote needs cuts it to depth_utilisation x the depth before the hole (below min_clip_notional: withheld, hole_inside_size); younger holes and holes beyond the size or the band are counted only; a gap in a feed fault and the edge of a truncated capture are never holes; needs venue_state.depth_quality; CHANGES SIZES, OFF in v1_18"),
+    Switch("arb.hole_persistence_s", "LEGACY_COMPAT", note="Part 3 H02: 1.0 s (ASSUMED, owner 2 Dec); read only with hole_policy size_to_gap"),
     Switch("agent_flow.seed", "LEGACY_COMPAT", note="null; read only with agent_flow.enabled"),
     Switch("agent_flow.enabled", "LEGACY_COMPAT", note="false in every profile: the background agent model is off; UNDECIDED"),
     Switch("ack_latency.source", "CALIBRATED", note="empirical (default): PostOnly ack latency drawn from the lifecycle calibration file (MEASURED_TESTNET_FROM_MAC)"),
@@ -521,6 +523,8 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         cfg_kw["arb"] = {**arb_kw, "entry_hedge_depth_cap_bps": float(slip)}
     if arb_kw.get("entry_size_rule", "walk_band") == "hedge_cap" and arb_kw.get("entry_hedge_depth_check", "off") == "off":       # Step 4 (owner 2 Dec): refused before any data is read
         raise ProfileError(f"profile {doc.get('name')}: arb.entry_size_rule hedge_cap needs arb.entry_hedge_depth_check refuse_short or refuse_short_and_unknown (C3)")
+    if arb_kw.get("hole_policy", "off") != "off" and not (doc.get("venue_state") or {}).get("depth_quality"):        # Part 3 (owner 2 Dec): refused before any data is read
+        raise ProfileError(f"profile {doc.get('name')}: arb.hole_policy {arb_kw.get('hole_policy')} needs venue_state.depth_quality true (the hole evidence is the depth-quality tracker's)")
     cfg_kw.update(overrides)
     sensitivity = cfg_kw.pop("latency_sensitivity", None)
     check_latency_preset(doc, cfg_kw.get("latency_preset"), timing_preset, sensitivity)
