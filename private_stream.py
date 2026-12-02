@@ -83,6 +83,7 @@ class StreamOrderMsg:
     venue_order_id: str = ""
     liquidity: str = ""         # MAKER / TAKER when the message says (Binance m on a trade), else ""
     fee: Decimal = Decimal("0")  # the venue's CUMULATIVE fee for the order when the message carries one (Bybit order topic cumExecFee: cost positive, rebate negative, in USDT); 0 = not given
+    cancel_source: str = ""     # B3 (3 Dec): OKX cancelSource as sent ("" for the other venues); read only with the router's okx_postonly_cancel_source switch
 
 
 def _dec(value: Any) -> Decimal:
@@ -166,7 +167,8 @@ def parse_okx(msg: dict, contract_values: dict[str, Decimal]) -> list[tuple]:
         if _dec(d.get("fillSz")) > 0 and str(d.get("execType") or "") in ("M", "T"):
             liquidity = "MAKER" if d["execType"] == "M" else "TAKER"
         rows.append(("order", StreamOrderMsg(OKX, okx_order_id_of(str(d.get("clOrdId") or "")), str(d.get("state") or ""), "", str(d.get("ordType") or ""),
-                                             _dec(okx_contracts_to_base(str(_dec(d.get("accFillSz"))), value)), _dec(d.get("avgPx")), _ms_ns(d.get("uTime")), str(d.get("ordId") or ""), liquidity)))
+                                             _dec(okx_contracts_to_base(str(_dec(d.get("accFillSz"))), value)), _dec(d.get("avgPx")), _ms_ns(d.get("uTime")), str(d.get("ordId") or ""), liquidity,
+                                             cancel_source=str(d.get("cancelSource") or ""))))
     return rows
 
 
@@ -185,8 +187,9 @@ def _event_type(kind: Kind, terminal: bool) -> ExecutionEventType:
 class PrivateStreamRouter:
     """The OMS side of the private streams: one per session, venues by the OMS's venue names (BYBIT, BINANCE). Not thread-safe by design: the stream tasks run on the session's event loop."""
 
-    def __init__(self, oms, venues: tuple[str, ...], *, okx_contract_values: dict[str, Decimal] | None = None) -> None:
+    def __init__(self, oms, venues: tuple[str, ...], *, okx_contract_values: dict[str, Decimal] | None = None, okx_postonly_cancel_source: bool = False) -> None:
         self.oms = oms
+        self.okx_postonly_cancel_source = okx_postonly_cancel_source     # B3 (15 Oct gap order, OMS04): OFF = an OKX post-only cancelled by the venue stays unmapped (fail closed), as before
         self.venues = tuple(venues)
         self.okx_contract_values = {k: Decimal(str(v)) for k, v in (okx_contract_values or {}).items()}     # K3: instId -> ctVal (OKX sizes are contracts); empty = no OKX instrument is read
         self.state = {v: "DOWN" for v in self.venues}             # DOWN | GAP | UP; DOWN until the first accepted login
@@ -283,7 +286,8 @@ class PrivateStreamRouter:
             # K3B (28 Nov): for OKX, an order the OMS already holds as ended (our REST cancel confirmed, or the submit's settle saw the venue end it) is not "a cancel we did not ask for": its late
             # `canceled` push is the venue confirming what REST said (else every normal OKX withdrawal would alarm). Bybit and Binance keep the old rule (CANCEL_PENDING only).
             known_end = order.state == OrderState.CANCEL_PENDING or (msg.market == OKX and order.state in _TERMINAL)
-            mapped = map_stream_update(msg.market, msg.status, msg.reason, tif=msg.tif, cancel_requested=known_end, cum_filled=float(msg.cum_qty))
+            mapped = map_stream_update(msg.market, msg.status, msg.reason, tif=msg.tif, cancel_requested=known_end, cum_filled=float(msg.cum_qty),
+                                       cancel_source=msg.cancel_source, okx_postonly_cancel_source=self.okx_postonly_cancel_source)
             state = _event_type(mapped.kind, mapped.terminal)
         except UnmappedVenueStatus:
             return self._doorbell(plan, order, venue, "unmapped_status", now_ns, msg.status)

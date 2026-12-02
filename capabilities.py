@@ -66,6 +66,9 @@ class VenueCapabilities:
     # disconnect or restart (open orders, one order by client id, fills, position). "DOCUMENTED" / "ASSUMED" status is in the text; see `assumed` too.
     authentication: str = ""
     recovery_api: tuple[str, ...] = ()
+    # B3 (15 Oct gap order, OMS04, 3 Dec): does replacing (amending) a resting order lose its queue priority, per the venue's docs? KEEPS / LOSES / NOT_STATED, with the source.
+    # The platform's rule where the docs are silent: assume LOSES (the conservative reading for a maker quote: a repriced quote joins the back of its level).
+    replace_queue_priority: str = "NOT_STATED: assumed LOSES"
     # B2 (15 Oct gap order, REF02, 3 Dec): how the venue defines its mark and index prices (perpetuals; "" for spot), with the source read. Reference data only: nothing computes from it.
     mark_price_definition: str = ""
     index_price_definition: str = ""
@@ -106,6 +109,7 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         authentication="DOCUMENTED (spot General API Information, 3 Dec): HMAC, RSA (PKCS#8) or Ed25519 signature; key in header X-MBX-APIKEY; `timestamp` (ms or us) "
                        "and `recvWindow` (default 5000 ms, max 60000 ms). The spot transport signs HMAC SHA256 with recvWindow 5000",
         recovery_api=("GET /api/v3/order (one order, by origClientOrderId)",),
+        replace_queue_priority="KEEPS for a quantity decrease through 'order amend keep-priority' (named in the notes; the docs page did not render 3 Dec: ASSUMED); LOSES for cancel-replace",
     ),
     ("BINANCE", "PERP"): VenueCapabilities(
         "BINANCE", "PERP",
@@ -128,6 +132,7 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
                        "the maximum is not stated there). The transport signs HMAC SHA256 with recvWindow 5000",
         recovery_api=("GET /fapi/v1/openOrders", "GET /fapi/v1/order (by origClientOrderId)", "GET /fapi/v1/allOrders", "GET /fapi/v1/userTrades",
                       "GET /fapi/v2/positionRisk"),
+        replace_queue_priority="NOT_STATED: the USD-M modify-order page did not render (3 Dec); assumed LOSES",
         mark_price_definition="Mark Price = Median(Price 1, Price 2, Contract Price); Price 1 = the Price Index adjusted by the last funding rate and the time to the next funding; "
                               "Price 2 = Price Index + Moving Average (30 seconds basis), the basis sampled every second as the bid/ask average minus the Price Index. Source: "
                               "https://www.binance.com/en/support/faq/how-to-calculate-mark-price-in-binance-futures-360033525071 (read 3 Dec 2026)",
@@ -155,6 +160,7 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         authentication="ASSUMED (from the transport, not re-read 3 Dec): HMAC SHA256 of timestamp + key + recv_window + payload; headers X-BAPI-API-KEY, X-BAPI-TIMESTAMP, "
                        "X-BAPI-RECV-WINDOW (5000), X-BAPI-SIGN, X-BAPI-SIGN-TYPE 2",
         recovery_api=("GET /v5/order/realtime (by orderLinkId)",),
+        replace_queue_priority="NOT_STATED in https://bybit-exchange.github.io/docs/v5/order/amend-order (read 3 Dec); assumed LOSES",
     ),
     ("BYBIT", "PERP"): VenueCapabilities(
         "BYBIT", "PERP",
@@ -174,6 +180,7 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         authentication="ASSUMED (from the transport, not re-read 3 Dec): HMAC SHA256 of timestamp + key + recv_window + payload; headers X-BAPI-API-KEY, X-BAPI-TIMESTAMP, "
                        "X-BAPI-RECV-WINDOW (5000), X-BAPI-SIGN, X-BAPI-SIGN-TYPE 2",
         recovery_api=("GET /v5/order/realtime (open orders; one order by orderLinkId)", "GET /v5/order/history", "GET /v5/execution/list", "GET /v5/position/list"),
+        replace_queue_priority="NOT_STATED in https://bybit-exchange.github.io/docs/v5/order/amend-order (read 3 Dec); assumed LOSES",
         mark_price_definition="Mark Price = Median(Price 1, Price 2, Last Traded Price); Price 1 = Index Price x [1 + Last Funding Rate x (Time Until Funding / 8)]; "
                               "Price 2 = Index Price + Moving Average (2.5-minute Basis). Source: https://www.bybit.com/en/help-center/article/Mark-Price-Calculation-Perpetual-Contracts "
                               "(read 3 Dec 2026)",
@@ -186,7 +193,7 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         "OKX", "PERP",
         order_types=("limit", "market", "ioc", "fok", "post_only"),
         time_in_force=("GTC", "IOC", "FOK"),
-        post_only="order type post_only (a crossing one is cancelled by the venue; cancelSource UNVERIFIED)",
+        post_only="order type post_only (a crossing one is cancelled by the venue with cancelSource 31: v5 docs read 3 Dec, demo drill 2 Dec S4)",
         reduce_only="VENUE",
         amend="SUPPORTED",
         self_trade_prevention=("cancel_maker", "cancel_taker", "cancel_both"),
@@ -201,6 +208,8 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
                        "headers OK-ACCESS-KEY, OK-ACCESS-SIGN, OK-ACCESS-TIMESTAMP (ISO), OK-ACCESS-PASSPHRASE; demo adds x-simulated-trading: 1",
         recovery_api=("GET /api/v5/trade/orders-pending", "GET /api/v5/trade/order (by clOrdId)", "GET /api/v5/trade/orders-history", "GET /api/v5/trade/fills (3 days)",
                       "GET /api/v5/account/positions"),
+        replace_queue_priority="NOT_STATED in POST /api/v5/trade/amend-order (v5 docs, EEA copy, read 3 Dec); assumed LOSES. Demo drill 2 Dec S5: amending a resting post-only to a "
+                               "crossing price was ACCEPTED and the order stayed live, unfilled, until our own cancel (cancelSource 1); its price after the amend was not recorded",
         mark_price_definition="NOT RECORDED: OKX's mark-price article could not be read from this host (3 Dec); the v5 API docs only name the field (markPx). Owner: read it on the VM",
         index_price_definition="NOT RECORDED: the v5 API docs name idxPx (index-tickers) but not its composition; the help article could not be read (3 Dec)",
     ),

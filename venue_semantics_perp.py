@@ -113,6 +113,8 @@ _row(OKX, "live", "*", Kind.ACK, "ack", "spec", False)
 _row(OKX, "partially_filled", "*", Kind.FILL, "partial_fill", "spec", False)
 _row(OKX, "filled", "*", Kind.FILL, "fill", "spec", True)
 _row(OKX, "canceled", "*", Kind.CANCEL_CONFIRM, "cancel_confirmed", "spec", True, "an IOC that ended unfilled at the submit is the engine row ioc_expired_unfilled (testnet.map_order_state), not this row")
+_row(OKX, "canceled", "post_only_31", Kind.REJECT, "postonly_reject", "observed", True,
+     "B3 (3 Dec): post-only cancelled by OKX with cancelSource 31 'The post-only order will take liquidity in taker orders' (v5 docs; demo drill 2 Dec S4). Used only with okx_postonly_cancel_source")
 _row(OKX, "mmp_canceled", "*", Kind.CANCEL_CONFIRM, "mmp_cancel", "spec", True, "market-maker protection cancel: venue cancel, not ours")
 _row(OKX, "REST", "50011", Kind.REJECT, "rate_limit", "spec", True, "too many requests; no order created, retryable; code from the docs, unverified by an order")
 _row(OKX, "REST", "50102", Kind.REJECT, "timestamp_reject", "spec", True, "request timestamp expired (more than 30 s off): the clock check, not retried")
@@ -135,13 +137,18 @@ def mapping_table() -> list[dict]:
              "terminal": v.terminal, "note": v.note} for (m, s, r), v in sorted(_T.items())]
 
 
-def map_stream_update(market: str, status: str, reason: str = "", *, tif: str = "", cancel_requested: bool = False, cum_filled: float = 0.0) -> Mapped:
-    """Private-stream order message -> Mapped. Raises UnmappedVenueStatus for anything not in the table."""
+def map_stream_update(market: str, status: str, reason: str = "", *, tif: str = "", cancel_requested: bool = False, cum_filled: float = 0.0,
+                      cancel_source: str = "", okx_postonly_cancel_source: bool = False) -> Mapped:
+    """Private-stream order message -> Mapped. Raises UnmappedVenueStatus for anything not in the table.
+    B3 (15 Oct gap order, OMS04, 3 Dec): with `okx_postonly_cancel_source` (OFF by default) an OKX post-only cancelled with no fill, no cancel from us and cancelSource 31
+    ("The post-only order will take liquidity in taker orders", OKX v5 docs, EEA copy read 3 Dec; seen in the 2 Dec demo drill, step S4) is a post-only REJECT."""
     status, reason = str(status), str(reason or "")
     if market == BINANCE and status == "EXPIRED":
         gtx_refusal = tif.upper() == "GTX" and not cancel_requested and cum_filled <= 0.0
         return _T[(BINANCE, "EXPIRED", "gtx_not_ours" if gtx_refusal else "*")]
     if market == OKX and status == "canceled" and tif.lower() == "post_only" and not cancel_requested and cum_filled <= 0.0:
+        if okx_postonly_cancel_source and str(cancel_source) == "31":
+            return _T[(OKX, "canceled", "post_only_31")]
         # K3B (28 Nov): a post-only OKX cancelled with no fill and no cancel from us is most likely the venue refusing a crossing order, but which cancelSource says so is UNVERIFIED: not mapped (fail
         # closed), so the stream router owes a REST query instead of booking it as a normal cancel. A row is added once a demo order shows the real field.
         raise UnmappedVenueStatus(market, status, "post_only_cancel_not_ours")
