@@ -1,0 +1,74 @@
+files 80
+bringing up nodes...
+bringing up nodes...
+
+..............................................................s......... [  3%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+.........uuuu.......................................................uuu. [ 18%]
+..................uuu....u.u.uuuu....................................... [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+..........uu.....................................x...................... [ 30%]
+........................................................................ [ 34%]
+....x.x.............................uuu..uu.uuuu........................ [ 36%]
+..............uuu....................................................... [ 39%]
+.......uuuuuuuuuuu...............................uuuuuuuuu....uuu.uuu.uu [ 41%]
+uuu..uu.......uuu.......uu...uuu.......uu..............uu.uu.uuuu.uu.uu. [ 43%]
+uu...................................................................... [ 46%]
+........x..............x..x..x..x...........x........................... [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+..........u..........................................................uuu [ 65%]
+u....................................................................... [ 69%]
+.........uu............................................................. [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+.........................................u.............................. [ 84%]
+....................................................uu.................. [ 87%]
+........uu.............................................................. [ 90%]
+.....................................................uu................. [ 94%]
+..........................x...x......s..s...x.........x................. [ 97%]
+................................................................         [100%]
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_forward_testnet_calibration.py)
+    class TestnetVenueAdapter:
+
+tests/test_inflight_order_tracking.py: 12 warnings
+tests/test_order_state_parity.py: 1 warning
+tests/test_integration_scenarios.py: 4 warnings
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_inflight_order_tracking.py::PendingExposureTests::test_with_the_flag_off_pending_exposure_is_ignored_exactly
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: maker_max_live_orders=2 with count_pending_exposure=False: position limits look at filled inventory only, so several resting or in-flight orders that all fill can exceed max_position_base / the venue imbalance cap. Set ArbConfig.count_pending_exposure=True.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_order_state_parity.py::test_a_reject_notice_is_counted_once_and_does_not_double_book
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_depth_only_with_trade_confirm_does_not_fill
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_target_depth_only_never_fills_in_the_legacy_setting_either
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_today_the_legacy_setting_fills_from_depth_alone
+tests/test_integration_scenarios.py::S07PostOnlyRejectedAtArrival::test_scenario
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_inflight_order_tracking.py::PendingExposureTests::test_legacy_check_lets_in_flight_orders_stack_past_the_position_limit
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: maker_max_live_orders=3 with count_pending_exposure=False: position limits look at filled inventory only, so several resting or in-flight orders that all fill can exceed max_position_base / the venue imbalance cap. Set ArbConfig.count_pending_exposure=True.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_queue_v2_cohort_executor.py::Executor::test_the_guides_worked_example_through_the_executor
+  <string>:48: RuntimeWarning: cohort_age='hazard' uses cohort_hazard_theta=1.0, SPOT_CALIBRATED (spot data 04-19..04-22); no perp fit exists yet: not a perp fit, keep it out of the perp sensitivity range
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2251 passed, 3 skipped, 13 xfailed, 31 warnings, 101 subtests passed in 162.95s (0:02:42)

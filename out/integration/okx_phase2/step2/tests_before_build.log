@@ -1,0 +1,136 @@
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+_ Phase2Step2UnwindOnThePlansOwnVenues.test_a_three_venue_priority_unwinds_only_on_the_plans_own_venues _
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_a_three_venue_priority_unwinds_only_on_the_plans_own_venues>
+
+    def test_a_three_venue_priority_unwinds_only_on_the_plans_own_venues(self):
+>       oms = self.oms(("BINANCE", "OKX", "BYBIT"))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_residual_exposure.py:137: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_a_three_venue_priority_unwinds_only_on_the_plans_own_venues>
+priority = ('BINANCE', 'OKX', 'BYBIT'), cap = '0.02', by_venue = ()
+
+    def oms(self, priority, cap="0.02", by_venue=()):
+        return OMS(
+            instrument_master(), RiskEngine(limits(max_residual_base=Decimal(cap))), Ledger(),
+            router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": RejectingAdapter()}),
+>           residual_policy=ResidualPolicy(max_residual_base=Decimal(cap), max_residual_age_ns=0, hedge_venue_priority=tuple(priority), max_residual_base_by_venue=tuple(by_venue)),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'max_residual_base_by_venue'
+
+tests/test_residual_exposure.py:127: TypeError
+_ Phase2Step2UnwindOnThePlansOwnVenues.test_the_breaker_dust_bound_with_three_venues_is_the_smallest_hedge_venue_lot _
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_the_breaker_dust_bound_with_three_venues_is_the_smallest_hedge_venue_lot>
+
+    def test_the_breaker_dust_bound_with_three_venues_is_the_smallest_hedge_venue_lot(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.session import TradingSession
+        lots = {"BYBIT": Decimal("0.1"), "BINANCE": Decimal("0.01"), "OKX": Decimal("0.1")}
+        instruments = SimpleNamespace(get=lambda venue, instrument_id, ts: SimpleNamespace(quantity_step=lots[venue]))
+        fake = lambda venues, makers: SimpleNamespace(cfg=SimpleNamespace(venues=venues, instrument_id="X"), maker_venues=makers, oms=SimpleNamespace(instruments=instruments))
+>       self.assertEqual(TradingSession._hedge_venue_lot(fake(("BYBIT", "OKX", "BINANCE"), ("BYBIT",)), 0), 0.01)        # the smallest of OKX and BINANCE, not the first listed
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 0.1 != 0.01
+
+tests/test_residual_exposure.py:166: AssertionError
+_ Phase2Step2UnwindOnThePlansOwnVenues.test_the_profile_builder_lists_every_venue_and_maps_each_lot _
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_the_profile_builder_lists_every_venue_and_maps_each_lot>
+
+    def test_the_profile_builder_lists_every_venue_and_maps_each_lot(self):
+        from unittest import mock
+        from crypto_stat_arb import fees
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from new_backtest.profiles import load_profile
+        prof = load_profile("perp_perp_maker_taker_v1_18")
+        kw2 = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        raw2, _ = raw_config_from_profile(prof, **kw2)
+        self.assertEqual(raw2["oms"]["residual"]["hedge_venue_priority"], ["BINANCE", "BYBIT"])          # [names[-1], names[0]], unchanged
+        self.assertEqual(raw2["oms"]["residual"]["max_residual_base"], "0.01")
+        self.assertNotIn("max_residual_base_by_venue", raw2["oms"]["residual"])
+        okx_tier = dict(fees.FEE_TIERS["binance_perp_vip9"], venue="OKX")
+        three = dict(prof, fee_presets={**prof["fee_presets"], "okx": "okx_test_tier"}, arb={**(prof.get("arb") or {}), "maker_venues": ["bybit"]})
+        kw3 = dict(kw2, venues=("bybit", "binance", "okx"), ticks={**kw2["ticks"], "okx": 0.01}, quantity_steps={**kw2["quantity_steps"], "okx": 0.1})
+        with mock.patch.dict(fees.FEE_TIERS, {"okx_test_tier": okx_tier}):
+            raw3, notes3 = raw_config_from_profile(three, **kw3)
+        residual = raw3["oms"]["residual"]
+>       self.assertEqual(residual["hedge_venue_priority"], ["BINANCE", "OKX", "BYBIT"])                    # every venue: the non-maker venues, then the maker venue
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Lists differ: ['OKX', 'BYBIT'] != ['BINANCE', 'OKX', 'BYBIT']
+E       
+E       First differing element 0:
+E       'OKX'
+E       'BINANCE'
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 2:
+E       'BYBIT'
+E       
+E       - ['OKX', 'BYBIT']
+E       + ['BINANCE', 'OKX', 'BYBIT']
+
+tests/test_residual_exposure.py:187: AssertionError
+_ Phase2Step2UnwindOnThePlansOwnVenues.test_the_residual_cap_reads_the_plans_hedge_venue_by_name _
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_the_residual_cap_reads_the_plans_hedge_venue_by_name>
+
+    def test_the_residual_cap_reads_the_plans_hedge_venue_by_name(self):
+        by_venue = (("BINANCE", Decimal("0.01")), ("OKX", Decimal("0.1")), ("BYBIT", Decimal("0.1")))
+>       oms = self.oms(("BINANCE", "OKX", "BYBIT"), cap="0.01", by_venue=by_venue)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_residual_exposure.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_the_residual_cap_reads_the_plans_hedge_venue_by_name>
+priority = ('BINANCE', 'OKX', 'BYBIT'), cap = '0.01'
+by_venue = (('BINANCE', Decimal('0.01')), ('OKX', Decimal('0.1')), ('BYBIT', Decimal('0.1')))
+
+    def oms(self, priority, cap="0.02", by_venue=()):
+        return OMS(
+            instrument_master(), RiskEngine(limits(max_residual_base=Decimal(cap))), Ledger(),
+            router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": RejectingAdapter()}),
+>           residual_policy=ResidualPolicy(max_residual_base=Decimal(cap), max_residual_age_ns=0, hedge_venue_priority=tuple(priority), max_residual_base_by_venue=tuple(by_venue)),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'max_residual_base_by_venue'
+
+tests/test_residual_exposure.py:127: TypeError
+_ Phase2Step2UnwindOnThePlansOwnVenues.test_two_venue_priorities_are_unchanged _
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_two_venue_priorities_are_unchanged>
+
+    def test_two_venue_priorities_are_unchanged(self):
+        for priority in (("BINANCE", "BYBIT"), ("BYBIT", "BINANCE"), ("BYBIT",), ("BINANCE",)):
+>           self.assertEqual(self.oms(priority)._unwind_venues(self.plan("BINANCE", "BYBIT")), priority)
+                             ^^^^^^^^^^^^^^^^^^
+
+tests/test_residual_exposure.py:144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_residual_exposure.Phase2Step2UnwindOnThePlansOwnVenues testMethod=test_two_venue_priorities_are_unchanged>
+priority = ('BINANCE', 'BYBIT'), cap = '0.02', by_venue = ()
+
+    def oms(self, priority, cap="0.02", by_venue=()):
+        return OMS(
+            instrument_master(), RiskEngine(limits(max_residual_base=Decimal(cap))), Ledger(),
+            router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": RejectingAdapter()}),
+>           residual_policy=ResidualPolicy(max_residual_base=Decimal(cap), max_residual_age_ns=0, hedge_venue_priority=tuple(priority), max_residual_base_by_venue=tuple(by_venue)),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'max_residual_base_by_venue'
+
+tests/test_residual_exposure.py:127: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_residual_exposure.py::Phase2Step2UnwindOnThePlansOwnVenues::test_a_three_venue_priority_unwinds_only_on_the_plans_own_venues
+FAILED tests/test_residual_exposure.py::Phase2Step2UnwindOnThePlansOwnVenues::test_the_breaker_dust_bound_with_three_venues_is_the_smallest_hedge_venue_lot
+FAILED tests/test_residual_exposure.py::Phase2Step2UnwindOnThePlansOwnVenues::test_the_profile_builder_lists_every_venue_and_maps_each_lot
+FAILED tests/test_residual_exposure.py::Phase2Step2UnwindOnThePlansOwnVenues::test_the_residual_cap_reads_the_plans_hedge_venue_by_name
+FAILED tests/test_residual_exposure.py::Phase2Step2UnwindOnThePlansOwnVenues::test_two_venue_priorities_are_unchanged
+5 failed, 7 deselected in 1.37s
