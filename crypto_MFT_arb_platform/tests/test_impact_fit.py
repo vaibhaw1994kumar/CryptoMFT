@@ -269,6 +269,195 @@ class B3B4SettingsContract(unittest.TestCase):
             self.assertEqual(F.sha256_file(p), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+# Part C2 (2 Dec, the open items of the 29 Nov brief): Instruction 3 (stratification), Instruction 8 (model comparison), Instruction 2 (band sensitivity).
+# Written BEFORE the code (the failing first run is kept in out/integration/sim_integrity_30nov/partC2/tests_before_build.log). SYNTHETIC numbers only.
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+def window_with_touch():
+    win, hours = synthetic_window()
+    for v in ("bybit", "binance"):
+        win[v]["bid"] = win[v]["mid"] - 0.005
+        win[v]["ask"] = win[v]["mid"] + 0.005
+    return win, hours
+
+
+class C2PrepTouch(unittest.TestCase):
+    def test_the_touch_is_recorded_only_when_asked_so_the_default_arrays_are_unchanged(self):
+        from new_backtest import impact_prep as P
+        plain, touch = P.Sampler(validity=False), P.Sampler(validity=False, touch=True)
+        for smp in (plain, touch):
+            smp.tick(0.0, True, lambda: 100.0, lambda: [1.0, 2.0, 3.0], lambda: [1.0, 2.0, 3.0], touch=lambda: (99.99, 100.01))
+            smp.tick(0.25, True, lambda: 100.0, lambda: [1.0, 2.0, 3.0], lambda: [1.0, 2.0, 3.0], touch=lambda: (99.98, 100.02))
+        a, b = plain.arrays(), touch.arrays()
+        self.assertNotIn("bid", a)
+        self.assertEqual(sorted(set(b) - set(a)), ["ask", "bid"])
+        self.assertEqual(list(b["bid"]), [99.99, 99.98, 99.98])                    # each call passes the state held before its event: 0.0 from the first, 0.1 and 0.2 from the second
+        for k in a:
+            np.testing.assert_array_equal(a[k], b[k])
+
+
+class C2Instruction3Stratification(unittest.TestCase):
+    def setUp(self):
+        from new_backtest import impact_fit as F
+        self.F = F
+
+    def test_pre_run_features_do_not_change_when_data_after_the_run_start_changes(self):
+        win, hours = window_with_touch()
+        r = self.F.runs_of(win, hours, "bybit", "binance", 0.1, "w")
+        f1 = self.F.pre_run_features(win, r, "bybit", "binance", lookback=10.0)              # the synthetic window is 60 s long: a 10 s look-back keeps the features defined
+        j = r["n"] // 2
+        cut = r["ts"][j]
+        late = win["bybit"]["tr_t"] >= cut                                                  # every print at or after this run's start, and every mid after it
+        win["bybit"]["tr_v"] = np.where(late, win["bybit"]["tr_v"] * 7.0, win["bybit"]["tr_v"])
+        win["bybit"]["mid"] = np.where(win["bybit"]["t"] > cut, win["bybit"]["mid"] * 1.01, win["bybit"]["mid"])
+        f2 = self.F.pre_run_features(win, r, "bybit", "binance", lookback=10.0)
+        for k in ("vol_pre_bps", "prior_volume", "flow_prior", "opp_vol_prior", "spread_bps"):
+            self.assertTrue(np.isfinite(f1[k][j]), k)
+            self.assertEqual(f1[k][j], f2[k][j], k)
+
+    def test_participation_with_no_prior_volume_is_missing_not_infinite(self):
+        win, hours = window_with_touch()
+        r = self.F.runs_of(win, hours, "bybit", "binance", 0.1, "w")
+        f = self.F.pre_run_features(win, r, "bybit", "binance")
+        self.assertEqual(f["prior_volume"][0], 0.0)                                         # the first run has no print before it
+        self.assertTrue(np.isnan(f["participation"][0]))
+        self.assertTrue(np.isfinite(f["participation"][-1]))
+
+    def test_without_a_touch_the_spread_is_missing(self):
+        win, hours = synthetic_window()
+        r = self.F.runs_of(win, hours, "bybit", "binance", 0.1, "w")
+        self.assertTrue(np.isnan(self.F.pre_run_features(win, r, "bybit", "binance")["spread_bps"]).all())
+
+    def test_edges_come_from_train_only(self):
+        train = {"w1": {"x": np.arange(1.0, 101.0)}}
+        select = {"w2": {"x": np.arange(1000.0, 1100.0)}}
+        e = self.F.edges_from_train(train, "x")
+        np.testing.assert_allclose(e, np.percentile(np.arange(1.0, 101.0), [100 / 3, 200 / 3]))
+        self.assertEqual(list(self.F.bucket(select["w2"]["x"][:2], e)), [2, 2])
+
+    def test_duration_has_a_single_print_bucket_then_terciles_of_the_rest(self):
+        d = np.r_[np.zeros(50), np.arange(1.0, 31.0)]
+        e = self.F.duration_edges(d)
+        self.assertEqual(list(self.F.bucket(np.array([0.0, 1.0, 15.0, 30.0]), e)), [0, 1, 2, 3])
+
+    def test_spread_buckets_are_one_two_and_three_or_more_ticks(self):
+        g = {"bid": np.array([99.999, 99.998, 99.997]), "ask": np.array([100.0, 100.0, 100.0]), "mid": np.array([100.0, 100.0, 100.0])}
+        e = self.F.spread_edges([g])
+        self.assertAlmostEqual(e["tick"], 0.001)
+        tick_bps = 0.001 / 100.0 * 1e4
+        self.assertEqual(list(self.F.bucket(np.array([1, 2, 3, 5]) * tick_bps * 1.1, e["edges_bps"])), [0, 1, 2, 2])     # 10% above the TRAIN mid: still 1, 2, 3+
+
+    def test_a_cell_below_the_minimum_is_insufficient_and_not_fitted(self):
+        rng = np.random.default_rng(1)
+        n = self.F.MIN_CELL - 1
+        out = self.F.cell_summary(np.ones(n, bool), np.ones(n), {h: np.ones(n) for h in self.F.HORIZONS}, np.ones(n), np.arange(n) // 10, rng, reps=50)
+        self.assertEqual(out["status"], "INSUFFICIENT")
+        self.assertEqual(out["n"], n)
+        self.assertNotIn("Y_at_pooled_delta", out)
+        big = self.F.MIN_CELL + 50
+        z = np.linspace(0.1, 1.0, big)
+        out = self.F.cell_summary(np.ones(big, bool), 0.5 * z, {h: 0.3 * z for h in self.F.HORIZONS}, z, np.arange(big) // 10, rng, reps=50)
+        self.assertEqual(out["status"], "FITTED")
+        self.assertAlmostEqual(out["Y_at_pooled_delta"], 0.5)
+        self.assertEqual(len(out["Y_ci95"]), 2)
+
+    def test_shrinkage_uses_the_adverse_table_helper_n_over_n_plus_k(self):
+        side = np.array(["ask"] * 9 + ["ask"])
+        x = np.r_[np.zeros(9), np.ones(1) * 10.0]
+        y = {0.0: np.r_[np.zeros(9), np.full(1, -10.0)]}
+        cells = self.F.shrunk_cells(side, "vol", x, (5.0,), y, shrink_k=3.0)
+        self.assertAlmostEqual(cells["ask|1"]["est"]["0"], (1 * -10.0 + 3.0 * -1.0) / (1 + 3.0))
+        self.assertAlmostEqual(cells["ask|0"]["est"]["0"], (9 * 0.0 + 3.0 * -1.0) / (9 + 3.0))
+        with self.assertRaises(ValueError):
+            self.F.shrunk_cells(side, "participation", x, (5.0,), y, shrink_k=3.0)       # not a dimension of the helper: no shrinkage, never a renamed field
+
+
+class C2Instruction8ModelComparison(unittest.TestCase):
+    def setUp(self):
+        from new_backtest import impact_fit as F
+        self.F = F
+        rng = np.random.default_rng(3)
+        self.n = 4000
+        self.Q = rng.lognormal(0.0, 1.0, self.n)
+        self.D = rng.lognormal(3.0, 0.5, self.n)
+        self.noise = rng.normal(0, 0.3, self.n)
+
+    def test_a_nonnegative_intercept_binds_at_zero_and_then_equals_the_power_form(self):
+        y = -0.5 + 2.0 * (self.Q / self.D) ** 0.5 + self.noise
+        f = self.F.fit_a_nonneg(self.Q, self.D, y)
+        self.assertEqual(f["a"], 0.0)
+        self.assertTrue(f["a_bound"])
+        g = self.F.fit_power(self.Q, self.D, y)
+        self.assertEqual(f["delta"], g["delta"])
+        self.assertAlmostEqual(f["b"], g["b"], places=10)
+        free = self.F.fit_a(self.Q, self.D, y)
+        self.assertLess(free["a"], 0)                                                       # the unconstrained fit is the rejected one
+
+    def test_when_the_bound_binds_the_two_forms_share_one_row_not_two_draws(self):
+        y = -0.5 + 2.0 * (self.Q / self.D) ** 0.5 + self.noise
+        half = self.n // 2
+        blocks, sig, V = np.arange(self.n) // 100, np.full(self.n, 800.0), np.full(self.n, 1e6)
+        cut = lambda sl: dict(Q=self.Q[sl], D=self.D[sl], y=y[sl], sig=sig[sl], V=V[sl], blocks=blocks[sl])
+        out = self.F.compare_forms(cut(slice(0, half)), cut(slice(half, None)), np.random.default_rng(1), reps=100)
+        a, p = out["forms"]["a_nonneg"], out["forms"]["power_depth"]
+        self.assertTrue(a["identical_to"].startswith("power_depth"))
+        self.assertEqual(a["minus_null_ci95"], p["minus_null_ci95"])
+        self.assertNotIn("a_nonneg", out["ranking_by_mae"])
+
+    def test_the_other_venues_flow_is_bucketed_negative_zero_positive(self):
+        self.assertEqual(list(self.F.bucket(np.array([-3.0, 0.0, 2.0]), self.F.sign_edges())), [0, 1, 2])
+
+    def test_a_positive_intercept_is_kept_free(self):
+        y = 0.4 + 2.0 * (self.Q / self.D) ** 0.5 + self.noise
+        f = self.F.fit_a_nonneg(self.Q, self.D, y)
+        self.assertFalse(f["a_bound"])
+        free = self.F.fit_a(self.Q, self.D, y)
+        self.assertEqual((f["a"], f["b"], f["delta"]), (free["a"], free["b"], free["delta"]))
+
+    def test_the_fixed_delta_forms_recover_their_coefficient(self):
+        x = self.Q / self.D
+        self.assertAlmostEqual(self.F.fit_power(self.Q, self.D, 3.0 * x, delta=1.0)["b"], 3.0)
+        self.assertAlmostEqual(self.F.fit_power(self.Q, self.D, 3.0 * x ** 0.5, delta=0.5)["b"], 3.0)
+        sig, V = np.full(self.n, 800.0), np.full(self.n, 1e6)
+        self.assertAlmostEqual(self.F.fit_b_fixed(self.Q, sig, V, 0.2 * sig * (self.Q / V) ** 0.5, 0.5)["Y"], 0.2)
+
+    def test_the_comparison_reports_each_form_against_the_null_with_an_interval(self):
+        y = 2.0 * (self.Q / self.D) ** 0.5 + self.noise
+        half = self.n // 2
+        blocks = np.arange(self.n) // 100
+        sig, V = np.full(self.n, 800.0), np.full(self.n, 1e6)
+        tr = dict(Q=self.Q[:half], D=self.D[:half], y=y[:half], sig=sig[:half], V=V[:half], blocks=blocks[:half])
+        se = dict(Q=self.Q[half:], D=self.D[half:], y=y[half:], sig=sig[half:], V=V[half:], blocks=blocks[half:])
+        out = self.F.compare_forms(tr, se, np.random.default_rng(1), reps=200)
+        for form in ("a_free_REJECTED_reference", "a_nonneg", "power_depth", "linear_depth", "sqrt_depth", "volume", "sqrt_volume"):
+            self.assertIn(form, out["forms"])
+        sq = out["forms"]["sqrt_depth"]
+        self.assertLess(sq["mae"], out["null"]["mae"])
+        self.assertLess(sq["minus_null_ci95"][1], 0)
+        self.assertTrue(sq["beats_null"])
+        self.assertIn("identical_to", out["forms"]["a_nonneg"])                             # here a >= 0 does not bind (true a = 0), or it binds and is the power form
+        self.assertIn("second look, debugging data", out["label"])
+
+
+class C2Instruction2Band(unittest.TestCase):
+    def setUp(self):
+        from new_backtest import impact_fit as F
+        self.F = F
+
+    def test_the_one_tick_size_and_its_degenerate_cases(self):
+        f = {"a": 0.0, "b": 2.0, "delta": 0.5}
+        out = self.F.one_tick_size(f, tick_bps=0.5, D=100.0)
+        self.assertEqual(out["status"], "OK")
+        self.assertAlmostEqual(out["size_SOL"], 100.0 * (0.5 / 2.0) ** 2)
+        deg = self.F.one_tick_size({"a": 0.6, "b": 2.0, "delta": 0.5}, tick_bps=0.5, D=100.0)
+        self.assertEqual(deg["status"], "DEGENERATE_A_AT_OR_ABOVE_TICK")
+        self.assertIsNone(deg["size_SOL"])
+        never = self.F.one_tick_size({"a": 0.1, "b": 0.0, "delta": 0.5}, tick_bps=0.5, D=100.0)
+        self.assertEqual(never["status"], "NEVER_REACHES")
+        self.assertIsNone(never["size_SOL"])
+
+
 def synthetic_window():
     """Two venues, a 60 s grid at 0.1 s with a slow drift, and buy and sell prints in bursts (runs) every 2 s; depth columns for k = 2, 5, 10 bps."""
     t = np.round(np.arange(0.0, 60.0, 0.1), 3)

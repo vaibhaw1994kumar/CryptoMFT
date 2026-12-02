@@ -99,17 +99,19 @@ def bbo_validity_code(bid, ask, last_ts, now, max_age_s=MAX_AGE_S):
 
 class Sampler:
     """The 100 ms grid: at each grid time the last book state before the event that crossed it. A grid point is kept only when both sides are non-empty (14 Nov); with `validity` the
-    point also carries its validity code and the book's age."""
+    point also carries its validity code and the book's age. With `touch` (Part C2, 2 Dec; opt-in, so the default arrays are unchanged) each kept point also carries the best bid and ask,
+    for the spread at a run's start."""
 
-    def __init__(self, validity=False):
+    def __init__(self, validity=False, touch=False):
         self.t, self.mid, self.dbid, self.dask = [], [], [], []
         self.tr_t, self.tr_p, self.tr_v, self.tr_s, self.tr_xt = [], [], [], [], []
         self.nxt = None
         self.validity = validity
         self.vcode, self.age = [], []
         self.extra = {k: [] for k in ("reach_bid", "reach_ask", "reach_held_bid", "reach_held_ask", "dbid_held", "dask_held")}
+        self.touch, self.bid, self.ask = touch, [], []
 
-    def tick(self, ts, book_ready, mid, bid_d, ask_d, vcode=None, age=None, extra=None):
+    def tick(self, ts, book_ready, mid, bid_d, ask_d, vcode=None, age=None, extra=None, touch=None):
         if self.nxt is None:
             self.nxt = ts
         while ts >= self.nxt:
@@ -120,6 +122,9 @@ class Sampler:
                     ex = extra() if extra is not None else {}
                     for k in self.extra:
                         self.extra[k].append(ex.get(k, [float("nan")] * len(KS) if k.startswith("d") else float("nan")))
+                if self.touch:
+                    bb, ba = touch() if touch is not None else (float("nan"), float("nan"))
+                    self.bid.append(bb); self.ask.append(ba)
             self.nxt += GRID
 
     def arrays(self):
@@ -130,6 +135,9 @@ class Sampler:
             out["age"] = np.array(self.age, dtype=float)
             for k, vals in self.extra.items():
                 out[k] = np.array(vals, dtype=float).reshape(-1, len(KS)) if k.startswith("d") else np.array(vals, dtype=float)
+        if self.touch:
+            out["bid"] = np.array(self.bid, dtype=float)
+            out["ask"] = np.array(self.ask, dtype=float)
         return out
 
 
@@ -140,8 +148,9 @@ def book_extra(book, n_levels=DEPTH_LEVELS):
             "dbid_held": depth_held(book, "bid"), "dask_held": depth_held(book, "ask")}
 
 
-def prep_march(root, day, out_npz=None, start_s=None, end_s=None, validity=False, log=print, depth_levels=MARCH_DEPTH_LEVELS):
-    """One March 2024 window of both venues. start_s / end_s: seconds after the day's 00:00 UTC (None = the whole day). Returns {venue: arrays}; written to out_npz (a NEW file) when given."""
+def prep_march(root, day, out_npz=None, start_s=None, end_s=None, validity=False, log=print, depth_levels=MARCH_DEPTH_LEVELS, touch=False):
+    """One March 2024 window of both venues. start_s / end_s: seconds after the day's 00:00 UTC (None = the whole day). Returns {venue: arrays}; written to out_npz (a NEW file) when given.
+    touch (Part C2): also the best bid and ask at each grid point (Bybit: the L2 book's touch; Binance: its best bid/ask feed); every other array is the same as without it."""
     from new_backtest.event_loader import BOOK, DELTA, TRADE, delta_fields, iter_venue_events, snapshot_levels, trade_fields
     from new_backtest.order_book import OrderBook
     t0 = time.time()
@@ -150,7 +159,7 @@ def prep_march(root, day, out_npz=None, start_s=None, end_s=None, validity=False
     hi = None if end_s is None else midnight + end_s
     res, stats = {}, {}
     for venue in ("bybit", "binance"):
-        S = Sampler(validity)
+        S = Sampler(validity, touch)
         book = OrderBook(venue, "SOLUSDT", "hybrid" if venue == "bybit" else "absolute")
         bbo = {"bid": 0.0, "ask": 0.0, "ts": None}
         n = 0
@@ -161,10 +170,11 @@ def prep_march(root, day, out_npz=None, start_s=None, end_s=None, validity=False
             if lo is None or ts >= lo:                       # the grid starts at the first event of the window, as the 14 Nov slices did
                 if venue == "bybit":
                     S.tick(ts, book.ready, lambda: book.mid, lambda: depth_all(book, "bid", depth_levels), lambda: depth_all(book, "ask", depth_levels),
-                           lambda now: validity_code(book, now, n_levels=depth_levels), lambda now: book.age_s(now), lambda: book_extra(book, depth_levels))
+                           lambda now: validity_code(book, now, n_levels=depth_levels), lambda now: book.age_s(now), lambda: book_extra(book, depth_levels), lambda: (book.best_bid, book.best_ask))
                 else:
                     S.tick(ts, bbo["bid"] > 0 and bbo["ask"] > 0, lambda: 0.5 * (bbo["bid"] + bbo["ask"]), lambda: [float("nan")] * len(KS), lambda: [float("nan")] * len(KS),
-                           lambda now: bbo_validity_code(bbo["bid"], bbo["ask"], bbo["ts"], now), lambda now: (now - bbo["ts"]) if bbo["ts"] is not None else float("inf"))
+                           lambda now: bbo_validity_code(bbo["bid"], bbo["ask"], bbo["ts"], now), lambda now: (now - bbo["ts"]) if bbo["ts"] is not None else float("inf"),
+                           None, lambda: (bbo["bid"], bbo["ask"]))
             if ev.kind == BOOK:
                 if venue == "bybit":
                     b, a = snapshot_levels(ev.payload)
@@ -249,10 +259,11 @@ def main(argv=None):
     sp = ap.add_subparsers(dest="mode", required=True)
     m = sp.add_parser("march"); m.add_argument("root"); m.add_argument("day"); m.add_argument("out_npz")
     m.add_argument("--start-s", type=float); m.add_argument("--end-s", type=float); m.add_argument("--validity", action="store_true")
+    m.add_argument("--touch", action="store_true", help="Part C2: also store the best bid and ask at each grid point (opt-in; the other arrays do not change)")
     c = sp.add_parser("capture"); c.add_argument("session_dir"); c.add_argument("out_npz"); c.add_argument("--validity", action="store_true")
     args = ap.parse_args(argv)
     if args.mode == "march":
-        _, stats = prep_march(args.root, args.day, args.out_npz, args.start_s, args.end_s, args.validity)
+        _, stats = prep_march(args.root, args.day, args.out_npz, args.start_s, args.end_s, args.validity, touch=args.touch)
         print("saved", args.out_npz, stats)
     else:
         prep_capture(args.session_dir, args.out_npz, args.validity)

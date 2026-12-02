@@ -10,6 +10,7 @@ Entry points (paths are arguments; nothing is written into data/ or over an exis
   follow(npz_dir, out_dir)          the 14 Nov follow-up (was impact_fit_follow.py); its settings go to out_dir under new names, never over the sweep's settings
   cross_venue(npz_dir, out_path, shortfall_rows, e3_dir)   step D (was cross_venue.py)
   partc(npz_dir, out_dir, ...)      Part C: inputs pinned by sha256, D recorded, the validity filter, block-bootstrap intervals for a, b, delta, a < 0 rejected, leak-free settings
+  partc2(npz_dir, out_dir, ...)     Part C2 (2 Dec, open items of the 29 Nov brief): stratification (Instruction 3), model comparison (8), depth-band sensitivity (2). Report only: writes no settings
 Each entry point starts its own random generator at SEED, as the separate 14 Nov processes did, so its intervals do not depend on what ran before it."""
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ def load(npz_dir, name):
         if f"{v}_vcode" in z.files:                                                                 # Part C (C2): the grid's book-validity code (0 = valid); absent in the 14 Nov files
             out[v]["vcode"] = z[f"{v}_vcode"]
             out[v]["valid"] = z[f"{v}_vcode"] == 0
-            for k in ("age", "reach_bid", "reach_ask", "reach_held_bid", "reach_held_ask", "dbid_held", "dask_held"):
+            for k in ("age", "reach_bid", "reach_ask", "reach_held_bid", "reach_held_ask", "dbid_held", "dask_held", "bid", "ask"):     # bid / ask: Part C2 grids (impact_prep --touch)
                 if f"{v}_{k}" in z.files:
                     out[v][k] = z[f"{v}_{k}"]
     hours = (max(out["bybit"]["t"][-1], out["binance"]["t"][-1]) - min(out["bybit"]["t"][0], out["binance"]["t"][0])) / 3600
@@ -977,6 +978,425 @@ def partc(npz_dir, out_dir, windows_train=("2024-03-01",), windows_select=("2024
     return report
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+# Part C2 (2 Dec 2026): the open items of the 29 Nov brief on the fit side. Report only: nothing here writes a settings file or anything a Level 3 run reads.
+#   Instruction 3  stratification: venue, side, horizon, pre-run volatility, spread at the start, participation, duration, prior flow, the other venue's flow during the run
+#   Instruction 8  model comparison: the candidate forms of the peak mid move, TRAIN fit, chronological SELECT error against the null, with block-bootstrap intervals
+#   Instruction 2  depth-band sensitivity: the fit, its SELECT calibration and the one-tick size at k = 2, 5, 10 bps
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+MIN_CELL = 200            # ASSUMED (coordinator, 2 Dec: "choose it conservatively"): a cell with fewer runs is INSUFFICIENT, never fitted
+SHRINK_K = 200.0          # ASSUMED: the parent's pseudo-count in the adverse-table shrinkage, estimate = (n x cell mean + k x parent) / (n + k)
+LOOKBACK_S = 60.0         # ASSUMED: the window before the run's first print for volatility, participation and flow
+MIN_BLOCKS_CI = 10        # ASSUMED: fewer 600 s blocks than this and no interval is given (never invented)
+C2_LABEL = "second look, debugging data"
+SHRINK_DIMS = {"vol": "vol_bps", "flow": "flow", "spread": "spread_bps"}       # the adverse-table helper's own dimensions that mean the same thing here
+BTC_NOTE = ("BTC / market move: NOT AVAILABLE. data/ holds BTCUSDT only as Binance book files for 2026-09-28..2026-10-28 (no trades), none for March 2024 and none for "
+            "the 29 Oct capture; nothing was fetched (coordinator, 2 Dec)")
+
+
+def pre_run_features(win, r, venue, other, lookback=LOOKBACK_S):
+    """Per run of `runs_of`, features that use only data BEFORE the run's first print (Instruction 4: no look-ahead), plus two descriptive ones that are not predictors:
+      vol_pre_bps    sd of the 1 s mid log changes at ts - lookback .. ts - 1 (grid states before those times), bps; NaN when the window starts before the grid
+      spread_bps     (ask - bid) / mid at the grid point at or before ts; NaN on a grid without the touch (impact_prep --touch)
+      prior_volume   the venue's printed volume in [ts - lookback, ts); participation = Q / prior_volume (NaN when it is 0, never infinite)
+      flow_prior     the venue's net signed printed volume in [ts - lookback, ts), times the run's sign (+ = the same direction as the run)
+      opp_vol_prior  the venue's printed volume of the OPPOSITE side in [ts - lookback, ts). Within [ts, te] the venue has no opposite print (a sign change ends a run)
+      duration_s     te - ts (0 for a single print) - known only at the run's end: descriptive
+      other_flow_during  the OTHER venue's net signed volume in [ts, te], times the run's sign - concurrent, descriptive, not a predictor"""
+    d, o = win[venue], win[other]
+    ts, te, sign, Q = r["ts"], r["te"], r["sign"], r["Q"]
+    g, gm = d["t"], d["mid"]
+    vol = np.full(len(ts), np.nan)
+    lags = np.arange(lookback, 0.0, -1.0)
+    for c0 in range(0, len(ts), 20000):
+        tt = ts[c0:c0 + 20000]
+        m = gm[gi(g, tt[:, None] - lags[None, :])]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lr = np.diff(np.log(m), axis=1)
+        v = np.std(lr, axis=1, ddof=1) * 1e4
+        v[(tt - lookback) < g[0]] = np.nan
+        vol[c0:c0 + 20000] = v
+    t, vv, ss = d["tr_t"], d["tr_v"], d["tr_s"]
+    cv, csv, cbuy = np.r_[0.0, np.cumsum(vv)], np.r_[0.0, np.cumsum(vv * ss)], np.r_[0.0, np.cumsum(vv * (ss > 0))]
+    lo, hi = np.searchsorted(t, ts - lookback, "left"), np.searchsorted(t, ts, "left")
+    prior = cv[hi] - cv[lo]
+    buy = cbuy[hi] - cbuy[lo]
+    opp = np.where(sign > 0, prior - buy, buy)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        part = np.where(prior > 0, Q / np.where(prior > 0, prior, 1.0), np.nan)
+    i0 = gi(g, ts)
+    if "bid" in d and "ask" in d:
+        bb, ba = d["bid"][i0], d["ask"][i0]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            spread = np.where((bb > 0) & (ba > 0), (ba - bb) / gm[i0] * 1e4, np.nan)
+    else:
+        spread = np.full(len(ts), np.nan)
+    ot, osv = o["tr_t"], np.r_[0.0, np.cumsum(o["tr_v"] * o["tr_s"])]
+    olo, ohi = np.searchsorted(ot, ts, "left"), np.searchsorted(ot, te, "right")
+    return {"vol_pre_bps": vol, "spread_bps": spread, "prior_volume": prior, "participation": part, "flow_prior": sign * (csv[hi] - csv[lo]), "opp_vol_prior": opp,
+            "duration_s": te - ts, "other_flow_during": sign * (osv[ohi] - osv[olo])}
+
+
+def bucket(x, edges):
+    """The bucket of each value: 0 .. len(edges) (right-closed edges, as AdverseTable); -1 for a missing value."""
+    x = np.asarray(x, float)
+    return np.where(np.isfinite(x), np.searchsorted(np.asarray(edges, float), np.where(np.isfinite(x), x, 0.0), side="right"), -1)
+
+
+def edges_from_train(feats_by_window, key):
+    """Tercile edges of one feature over the TRAIN windows only (applied unchanged to SELECT); ties collapse to fewer edges."""
+    x = np.concatenate([np.asarray(f[key], float) for f in feats_by_window.values()])
+    x = x[np.isfinite(x)]
+    return [float(e) for e in np.unique(np.percentile(x, [100 / 3, 200 / 3]))] if len(x) else []
+
+
+def duration_edges(duration):
+    """Duration buckets: 0 = a single print (duration 0), then terciles of the positive durations (most runs are one print, so plain terciles would collapse)."""
+    pos = np.asarray(duration, float)
+    pos = pos[np.isfinite(pos) & (pos > 0)]
+    return [1e-9] + ([float(e) for e in np.unique(np.percentile(pos, [100 / 3, 200 / 3]))] if len(pos) else [])
+
+
+def sign_edges():
+    """Negative / zero / positive buckets (b0, b1, b2) for a mostly-zero feature (the other venue's flow during a run: most runs are one print, so terciles collapse)."""
+    return [-1e-9, 1e-9]
+
+
+def spread_edges(train_grids):
+    """Spread buckets 1 tick / 2 ticks / 3 or more, in bps: the quoted spread is one tick almost always (March 2024: median 0.077 bps on both venues), so terciles would collapse.
+    `train_grids`: the TRAIN windows' grids of one venue (with bid, ask, mid). The tick is the smallest positive quoted spread there (rounded to 1e-6); the edges are 1.5 and 2.5 ticks
+    in bps at TRAIN's median mid, which classify 1, 2 and 3 ticks correctly for any mid within about -15% / +20% of it."""
+    sp = np.concatenate([g["ask"] - g["bid"] for g in train_grids])
+    sp = sp[np.isfinite(sp) & (sp > 0)]
+    if not len(sp):
+        return {"tick": None, "edges_bps": []}
+    tick = float(np.round(sp.min(), 6))
+    mid = float(np.nanmedian(np.concatenate([g["mid"] for g in train_grids])))
+    return {"tick": tick, "median_mid_train": mid, "edges_bps": [1.5 * tick / mid * 1e4, 2.5 * tick / mid * 1e4], "buckets": ["1 tick", "2 ticks", "3 ticks or more"]}
+
+
+def cell_summary(mask, peak, res, z, blocks, rng, reps=REPS):
+    """One cell: its count; below MIN_CELL it is INSUFFICIENT and nothing is fitted. Otherwise the mean peak and residual moves (bps) with block-bootstrap intervals, and Y at the venue's pooled
+    delta (the cell's scale: sum z y / sum z^2 with z = sigma (Q/V)^delta) with its interval. No interval with fewer than MIN_BLOCKS_CI blocks."""
+    m = np.asarray(mask, bool)
+    n = int(m.sum())
+    if n < MIN_CELL:
+        return {"n": n, "status": "INSUFFICIENT", "min_cell_ASSUMED": MIN_CELL}
+    bl = np.asarray(blocks)[m]
+    nb = int(len(np.unique(bl)))
+    ok_ci = nb >= MIN_BLOCKS_CI
+    zero = np.zeros(n)
+    pk, zz = np.asarray(peak)[m], np.asarray(z)[m]
+    out = {"n": n, "status": "FITTED", "n_blocks": nb, "mean_peak_bps": float(pk.mean()), "mean_peak_ci95": boot_mean_diff(bl, pk, zero, rng, reps) if ok_ci else None,
+           "mean_residual_bps": {str(h): float(np.asarray(res[h])[m].mean()) for h in res}}
+    out["Y_at_pooled_delta"] = float((zz * pk).sum() / (zz * zz).sum())
+    out["Y_ci95"] = boot_ratio(bl, zz * pk, zz * zz, rng, reps) if ok_ci else None
+    if not ok_ci:
+        out["no_interval"] = f"{nb} blocks < {MIN_BLOCKS_CI}: no interval (none invented)"
+    return out
+
+
+def shrunk_cells(side, dim, x, edges, ydict, shrink_k=SHRINK_K):
+    """Cell means shrunk toward the parent (venue x side) with THE existing helper, crypto_stat_arb.strategies.edge.fit_adverse_table (no second shrinkage code). Only the helper's own
+    dimensions that mean the same thing here: vol (volatility, bps), flow (signed same-direction volume before the event), spread (bps). Anything else is refused: participation,
+    duration and the other venue's flow are reported raw, never passed in under another field's name. `side`: "ask" for a buy-aggressor run (it consumes the asks), "bid" for a sell."""
+    from crypto_stat_arb.strategies.edge import fit_adverse_table
+    if dim not in SHRINK_DIMS:
+        raise ValueError(f"{dim!r} is not a dimension of the adverse-table helper ({sorted(SHRINK_DIMS)}): report it raw, do not rename it")
+    field = SHRINK_DIMS[dim]
+    hs = list(ydict)
+    xs = np.asarray(x, float)
+    rows = []
+    for i in range(len(xs)):
+        row = {"side": str(side[i]), field: (float(xs[i]) if np.isfinite(xs[i]) else None)}
+        if dim == "flow" and row[field] is None:
+            continue                                                       # the helper reads a missing flow as 0: such rows are left out instead
+        for h in hs:
+            row[f"move_{float(h):g}s"] = float(ydict[h][i])
+        rows.append(row)
+    t = fit_adverse_table(rows, dims=(dim,), **{f"{dim}_edges": tuple(edges)}, shrink_k=shrink_k, horizons_s=tuple(float(h) for h in hs))
+    return t.cells
+
+
+def fit_a_nonneg(Q, D, y):
+    """a + b (Q/D)^delta with a >= 0 and b >= 0 (Instruction 8). Per delta the unconstrained least squares of fit_a (the same arithmetic), then, if it breaks a bound, the best feasible of
+    a = 0 (b = sum xy / sum x^2), b = 0 (a = mean), a = b = 0. a_bound: the chosen delta's solution sits on a = 0 because the free a was negative; it is then the power form b (Q/D)^delta."""
+    ok = np.isfinite(D) & (D > 0)
+    Q, D, y = Q[ok], D[ok], y[ok]
+    best = None
+    for dl in DELTAS:
+        x = (Q / D) ** dl
+        A = np.c_[np.ones_like(x), x]
+        coef, *_ = np.linalg.lstsq(A, y, rcond=None)
+        bound = False
+        if coef[0] < 0 or coef[1] < 0:
+            cands = []
+            b0 = (x * y).sum() / (x * x).sum()
+            if b0 >= 0:
+                cands.append((np.array([0.0, b0]), coef[0] < 0))
+            if y.mean() >= 0:
+                cands.append((np.array([y.mean(), 0.0]), False))
+            cands.append((np.array([0.0, 0.0]), coef[0] < 0))
+            coef, bound = min(cands, key=lambda c: float(((A @ c[0] - y) ** 2).sum()))
+        sse = float(((A @ coef - y) ** 2).sum())
+        if best is None or sse < best[0]:
+            best = (sse, float(coef[0]), float(coef[1]), float(dl), bool(bound))
+    return {"a": best[1], "b": best[2], "delta": best[3], "n": int(ok.sum()), "a_bound": best[4]}
+
+
+def fit_power(Q, D, y, delta=None):
+    """b (Q/D)^delta, no intercept: delta on the grid, or fixed (1.0: linear, 0.5: square root). b >= 0."""
+    ok = np.isfinite(D) & (D > 0)
+    Q, D, y = Q[ok], D[ok], y[ok]
+    best = None
+    for dl in (DELTAS if delta is None else [delta]):
+        x = (Q / D) ** dl
+        b = max(float((x * y).sum() / (x * x).sum()), 0.0)
+        sse = float(((b * x - y) ** 2).sum())
+        if best is None or sse < best[0]:
+            best = (sse, b, float(dl))
+    return {"a": 0.0, "b": best[1], "delta": best[2], "n": int(ok.sum())}
+
+
+def fit_b_fixed(Q, sig, V, y, delta):
+    """Y sigma (Q/V)^delta at a fixed delta (0.5: the square-root law in volume units)."""
+    z = sig * (Q / V) ** delta
+    return {"Y": float((z * y).sum() / (z * z).sum()), "delta": float(delta)}
+
+
+def one_tick_size(f, tick_bps, D):
+    """The size (SOL) at which a + b (Q/D)^delta reaches one tick, at depth D. DEGENERATE when a >= the tick (every size is already at or above it); NEVER_REACHES when b = 0."""
+    a, b, dl = f.get("a", 0.0), f["b"], f["delta"]
+    if a >= tick_bps:
+        return {"status": "DEGENERATE_A_AT_OR_ABOVE_TICK", "size_SOL": None, "tick_bps": tick_bps}
+    if b <= 0:
+        return {"status": "NEVER_REACHES", "size_SOL": None, "tick_bps": tick_bps}
+    return {"status": "OK", "size_SOL": float(D * ((tick_bps - a) / b) ** (1.0 / dl)), "tick_bps": tick_bps}
+
+
+def _mae_row(pred, y, e_null, blocks, rng, reps):
+    e = np.abs(pred - y)
+    ci = boot_mean_diff(blocks, e, e_null, rng, reps)
+    return {"mae": float(e.mean()), "bias_pred_minus_obs": float((pred - y).mean()), "minus_null": float(e.mean() - e_null.mean()), "minus_null_ci95": ci, "beats_null": bool(ci[1] < 0)}, e
+
+
+def compare_forms(tr, se, rng, reps=REPS):
+    """Instruction 8. `tr`, `se`: dicts of arrays Q, y (peak, bps), sig, V, blocks, and D (None: no depth forms, e.g. Binance March, best bid/ask only). Every form is fitted on TRAIN and
+    scored on SELECT by MAE against the null (TRAIN's mean peak), with a block-bootstrap interval of (form MAE - null MAE): a form beats the null only when that interval lies below 0."""
+    out = {"label": f"MAE on SELECT, parameters from TRAIN: {C2_LABEL}. SELECT chose dt and k for the form (a) family on 14 Nov, so it is not a clean held-out set for the depth forms",
+           "n_train": int(len(tr["y"])), "n_select": int(len(se["y"])), "forms": {}}
+    null = float(tr["y"].mean())
+    e_null = np.abs(se["y"] - null)
+    out["null"] = {"value_bps": null, "mae": float(e_null.mean())}
+    errs = {}
+    F = out["forms"]
+    if tr.get("D") is not None:
+        fa = fit_a_detail(tr["Q"], tr["D"], tr["y"])
+        F["a_free_REJECTED_reference"], _ = _mae_row(pred_a(fa, se["Q"], se["D"]), se["y"], e_null, se["blocks"], rng, reps)
+        F["a_free_REJECTED_reference"].update(fit=fa, admissibility=admissibility_a(fa), candidate=False)
+        fits = {"power_depth": fit_power(tr["Q"], tr["D"], tr["y"]), "a_nonneg": fit_a_nonneg(tr["Q"], tr["D"], tr["y"]),
+                "linear_depth": fit_power(tr["Q"], tr["D"], tr["y"], 1.0), "sqrt_depth": fit_power(tr["Q"], tr["D"], tr["y"], 0.5)}
+        same = _same_curve(fits["a_nonneg"], fits["power_depth"])
+        for nm, f in fits.items():
+            if nm == "a_nonneg" and same:
+                F[nm] = dict(F["power_depth"], fit=f, identical_to="power_depth (the a >= 0 bound binds: one result, not two; the same row, not a second draw)")
+                continue
+            F[nm], errs[nm] = _mae_row(pred_a(f, se["Q"], se["D"]), se["y"], e_null, se["blocks"], rng, reps)
+            F[nm]["fit"] = f
+        if not same:
+            F["a_nonneg"]["identical_to"] = "none"
+    fb = fit_b(tr["Q"], tr["sig"], tr["V"], tr["y"])
+    F["volume"], errs["volume"] = _mae_row(pred_b(fb, se["Q"], se["sig"], se["V"]), se["y"], e_null, se["blocks"], rng, reps)
+    F["volume"].update(fit=fb, note="SELECT predicted with each SELECT window's own sigma and V over the whole 2 h window: contemporaneous, not causal")
+    sig0, V0 = float(np.mean(tr["sig"])), float(np.mean(tr["V"]))
+    F["volume_sigma_v_from_train"], errs["volume_sigma_v_from_train"] = _mae_row(pred_b(fb, se["Q"], np.full(len(se["Q"]), sig0), np.full(len(se["Q"]), V0)), se["y"], e_null, se["blocks"], rng, reps)
+    F["volume_sigma_v_from_train"].update(fit=fb, note="the same fit, SELECT predicted with TRAIN's sigma and V: causal, a pure size curve")
+    fs = fit_b_fixed(tr["Q"], tr["sig"], tr["V"], tr["y"], 0.5)
+    F["sqrt_volume"], errs["sqrt_volume"] = _mae_row(pred_b(fs, se["Q"], se["sig"], se["V"]), se["y"], e_null, se["blocks"], rng, reps)
+    F["sqrt_volume"].update(fit=fs, note="delta fixed at 0.5; SELECT's own sigma and V (contemporaneous)")
+    ranked = sorted(errs, key=lambda k: float(errs[k].mean()))
+    out["ranking_by_mae"] = ranked
+    out["beats_null"] = [k for k in ranked if F[k]["beats_null"]]
+    if len(ranked) >= 2:
+        out["best_minus_second_ci95"] = {"best": ranked[0], "second": ranked[1], "ci95": boot_mean_diff(se["blocks"], errs[ranked[0]], errs[ranked[1]], rng, reps)}
+    return out
+
+
+def _same_curve(f, g):
+    return f["a"] == 0.0 and g.get("a", 0.0) == 0.0 and f["delta"] == g["delta"] and bool(np.isclose(f["b"], g["b"], rtol=1e-12, atol=0.0))
+
+
+def calibration(pred, y, n_bins=10):
+    """SELECT calibration of a prediction: the least-squares line y = c + s pred (s = 1, c = 0 is calibrated) and the mean observed per prediction decile."""
+    A = np.c_[np.ones_like(pred), pred]
+    (c, sl), *_ = np.linalg.lstsq(A, y, rcond=None)
+    q = np.unique(np.percentile(pred, np.linspace(0, 100, n_bins + 1)))
+    b = np.clip(np.searchsorted(q, pred, side="right") - 1, 0, max(len(q) - 2, 0))
+    rows = [{"n": int((b == i).sum()), "mean_pred_bps": float(pred[b == i].mean()), "mean_obs_bps": float(y[b == i].mean())} for i in range(int(b.max()) + 1) if (b == i).any()]
+    return {"slope": float(sl), "intercept_bps": float(c), "deciles": rows}
+
+
+def _blocks_of(rs):
+    return np.concatenate([np.floor((r["ts"] - r["ts"].min()) / BLOCK_S).astype(int) + 1000 * i for i, r in enumerate(rs)]) if rs else np.array([], int)
+
+
+def _rows8(rs, k):
+    return dict(Q=cat(rs, "Q"), D=cat(rs, "depth", k), y=cat(rs, "peak"), sig=per_run(rs, "sigma"), V=per_run(rs, "vday"), blocks=_blocks_of(rs))
+
+
+def _mask_rows(d, m):
+    return {kk: (v[m] if isinstance(v, np.ndarray) else v) for kk, v in d.items()}
+
+
+def band_sensitivity(tr_rs, se_rs, mid_train, rng, reps=REPS, ticks=(("march_bybit_tick_0.001", 0.001), ("current_tick_0.01", 0.01))):
+    """Instruction 2: at k = 2, 5, 10 bps, on the SAME runs (D_k finite and > 0 at every k, and the depth band complete where the grid says), the TRAIN fits, the SELECT error and calibration,
+    and the size at which the predicted peak reaches one tick at TRAIN's median D_k. Ticks: 0.001 (Bybit SOLUSDT, March 2024) and 0.01 (the 29 Oct capture), in bps at TRAIN's median mid."""
+    tr_all, se_all = {k: _rows8(tr_rs, k) for k in KS}, {k: _rows8(se_rs, k) for k in KS}
+    def common(rs, rows):
+        m = np.ones(len(rows[KS[0]]["y"]), bool)
+        for k in KS:
+            m &= np.isfinite(rows[k]["D"]) & (rows[k]["D"] > 0)
+        comp = {k: (cat(rs, "depth_complete", k) if all("depth_complete" in r for r in rs) else None) for k in KS}
+        return m, comp
+    mtr, ctr = common(tr_rs, tr_all)
+    mse, cse = common(se_rs, se_all)
+    out = {"label": f"SELECT figures: {C2_LABEL}", "n_train": int(mtr.sum()), "n_select": int(mse.sum()), "mid_train": mid_train, "by_k": {}}
+    e10 = None
+    errs = {}
+    for k in KS:
+        tr, se = _mask_rows(tr_all[k], mtr), _mask_rows(se_all[k], mse)
+        null = float(tr["y"].mean())
+        e_null = np.abs(se["y"] - null)
+        fa, fn, fp = fit_a_detail(tr["Q"], tr["D"], tr["y"]), fit_a_nonneg(tr["Q"], tr["D"], tr["y"]), fit_power(tr["Q"], tr["D"], tr["y"])
+        same = _same_curve(fn, fp)
+        Dmed = float(np.median(tr["D"]))
+        row = {"depth_complete_share_train": float(ctr[k][mtr].mean()) if ctr[k] is not None else None, "depth_complete_share_select": float(cse[k][mse].mean()) if cse[k] is not None else None,
+               "median_D_k_train_SOL": Dmed, "a_free_REJECTED_reference": {"fit": fa, "admissibility": admissibility_a(fa)}}
+        for nm, f in (("power_depth", fp), ("a_nonneg", fn)):
+            if nm == "a_nonneg" and same:
+                row[nm] = dict(row["power_depth"], fit=f, identical_to="power_depth (the a >= 0 bound binds)")
+                continue
+            pr = pred_a(f, se["Q"], se["D"])
+            r, e = _mae_row(pr, se["y"], e_null, se["blocks"], rng, reps)
+            r["fit"] = f
+            r["calibration_select"] = calibration(pr, se["y"])
+            r["one_tick"] = {nm_t: one_tick_size(f, tk / mid_train * 1e4, Dmed) for nm_t, tk in ticks}
+            row[nm] = r
+            errs[(k, nm)] = e
+        out["by_k"][f"{k:g}"] = row
+    for k in (2.0, 5.0):
+        out["by_k"][f"{k:g}"]["power_depth"]["minus_k10_ci95"] = boot_mean_diff(se_all[10.0]["blocks"][mse], errs[(k, "power_depth")], errs[(10.0, "power_depth")], rng, reps)
+    return out
+
+
+def stratify(R, Fz, names_train, names_all, venue, rng, reps=REPS, spread_e=None):
+    """Instruction 3 for one venue: one stratification variable at a time, cells = bucket (both sides) and side x bucket. Tercile edges from TRAIN only. Each cell: count, mean peak and
+    residual moves (bps), Y at the venue's pooled delta (in-sample, TRAIN + SELECT) with block-bootstrap intervals; INSUFFICIENT below MIN_CELL. Volatility, flow and spread cells are also
+    shrunk toward venue x side with the adverse-table helper; participation, duration and the other venue's flow are reported raw (not dimensions of that helper)."""
+    rs = [R[(n, venue)] for n in names_all]
+    fz = [Fz[(n, venue)] for n in names_all]
+    Q, sign, peak = cat(rs, "Q"), cat(rs, "sign"), cat(rs, "peak")
+    res = {h: np.concatenate([r["res"][h] for r in rs]) for h in HORIZONS}
+    sig, V = per_run(rs, "sigma"), per_run(rs, "vday")
+    blocks = _blocks_of(rs)
+    fb = fit_b(Q, sig, V, peak)
+    z = sig * (Q / V) ** fb["delta"]
+    feat = {kk: np.concatenate([f[kk] for f in fz]) for kk in fz[0]}
+    tr_feat = {n: Fz[(n, venue)] for n in names_train}
+    edges = {"vol_pre_bps": edges_from_train(tr_feat, "vol_pre_bps"), "spread_bps": (spread_e or {}).get("edges_bps", []), "participation": edges_from_train(tr_feat, "participation"),
+             "duration_s": duration_edges(np.concatenate([tr_feat[n]["duration_s"] for n in names_train])), "flow_prior": edges_from_train(tr_feat, "flow_prior"),
+             "opp_vol_prior": edges_from_train(tr_feat, "opp_vol_prior"), "other_flow_during": sign_edges()}
+    out = {"venue": venue, "n_runs": int(len(Q)), "pooled_fit_in_sample": fb, "edges_from_TRAIN": edges, "spread_buckets": spread_e, "cells": {}, "shrunk": {},
+           "bucket_names": "b0 .. bN from the edges (right-closed); 'missing' = participation: no print in the prior window; vol_pre_bps: the window's first LOOKBACK_S seconds; spread: no touch",
+           "duration_buckets": "b0 = a single print (duration 0), b1..b3 = terciles of the positive durations"}
+    side_lbl = np.where(sign > 0, "ask", "bid")
+    out["cells"]["side"] = {nm: cell_summary(sign == s, peak, res, z, blocks, rng, reps) for nm, s in (("buy_aggressor", 1.0), ("sell_aggressor", -1.0))}
+    out["cells"]["all"] = cell_summary(np.ones(len(Q), bool), peak, res, z, blocks, rng, reps)
+    win_of = np.concatenate([np.full(r["n"], i) for i, r in enumerate(rs)])
+    out["cells"]["side_by_window"] = {names_all[i]: {nm: cell_summary((win_of == i) & (sign == sv), peak, res, z, blocks, rng, reps) for nm, sv in (("buy_aggressor", 1.0), ("sell_aggressor", -1.0))}
+                                      for i in range(len(rs))}
+    for key, e in edges.items():
+        b = bucket(feat[key], e)
+        cells = {}
+        for bi in sorted(set(int(x) for x in np.unique(b))):
+            nm = "missing" if bi < 0 else f"b{bi}"
+            m = b == bi
+            both = cell_summary(m, peak, res, z, blocks, rng, reps)
+            if both["status"] == "FITTED" and both["n_blocks"] >= MIN_BLOCKS_CI:
+                bt = bootstrap_b(Q[m], sig[m], V[m], peak[m], blocks[m], reps=reps, seed=SEED)
+                both["free_fit"] = {"value": bt["value"], "ci95": bt["ci95"], "share_delta_at_grid_edge": bt["share_delta_at_grid_edge"],
+                                    "note": "Y and delta both free in this cell; a delta that differs between cells is not, on its own, evidence of a regime change"}
+            cells[nm] = {"both_sides": both,
+                         "buy_aggressor": cell_summary(m & (sign > 0), peak, res, z, blocks, rng, reps),
+                         "sell_aggressor": cell_summary(m & (sign < 0), peak, res, z, blocks, rng, reps)}
+        out["cells"][key] = cells
+    ys = {0.0: peak, **{h: res[h] for h in HORIZONS}}
+    for key, dim in (("vol_pre_bps", "vol"), ("flow_prior", "flow"), ("spread_bps", "spread")):
+        if len(edges[key]) and np.isfinite(feat[key]).any():
+            out["shrunk"][key] = {"dim_of_helper": dim, "shrink_k_ASSUMED": SHRINK_K, "parent": "venue x side ('ask' = buy aggressor, 'bid' = sell aggressor)",
+                                  "cells": shrunk_cells(side_lbl, dim, feat[key], edges[key], ys)}
+    out["not_shrunk"] = {"participation, duration_s, other_flow_during, opp_vol_prior": "not dimensions of the adverse-table helper (vol, flow, spread, depth); reported raw. Curve parameters per cell "
+                         "(Y) are not shrunk: the helper shrinks means only, and a second shrinkage code is not written (CLAUDE.md: two modules, same job)"}
+    return out
+
+
+def partc2(npz_dir, out_dir, windows_train=tuple(TRAIN), windows_select=tuple(SELECT), dt=0.1, k=10.0, reps=REPS, seed=SEED, sources=None, ref_npz_dir=None):
+    """Part C2 (2 Dec). `npz_dir`: data_<window>.npz prepared with --validity --touch. `ref_npz_dir`: Part C's prep, to show every shared array is the same. Writes partc2_fit.json only (a NEW
+    file); no settings file, nothing a Level 3 run reads. Every SELECT figure is a "second look, debugging data"; no holdout and no capture is read."""
+    rng = np.random.default_rng(seed)
+    out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
+    names = list(windows_train) + list(windows_select)
+    for n in names:
+        try:
+            assert_final_score_allowed(n)
+        except ValueError:
+            continue                                                   # registered: DEBUGGING ONLY, the only use Part C2 makes of it
+        raise ValueError(f"{n} is not in the register; register it before fitting on it")
+    W = {n: load(npz_dir, n) for n in names}
+    report = {"label": LABEL + f"; {C2_LABEL}: every window is in the date register (DEBUGGING ONLY), so no number here is a final score", "order": "2 Dec, Part C2: Instructions 3, 8, 2 of the 29 Nov brief",
+              "train": list(windows_train), "select": list(windows_select), "dt_s": dt, "k_bps": k, "min_run_SOL": MIN_SIZE, "reps": reps, "seed": seed, "block_s": BLOCK_S,
+              "assumed": {"MIN_CELL": MIN_CELL, "SHRINK_K": SHRINK_K, "LOOKBACK_S": LOOKBACK_S, "MIN_BLOCKS_CI": MIN_BLOCKS_CI}, "btc": BTC_NOTE, "inputs": {},
+              "settings": "NONE WRITTEN: report only (coordinator, 2 Dec). impact_overlay_settings_partC.json and every file a Level 3 run reads are unchanged",
+              "definition_of_D": {v: depth_definition(k, v) for v in ("bybit",)}}
+    for n in names:
+        p = Path(npz_dir) / f"data_{n}.npz"
+        report["inputs"][f"data_{n}.npz"] = {"sha256": sha256_file(p), "bytes": p.stat().st_size}
+        if ref_npz_dir is not None:
+            a, b = np.load(p), np.load(Path(ref_npz_dir) / f"data_{n}.npz")
+            shared = sorted(set(a.files) & set(b.files))
+            report["inputs"][f"data_{n}.npz"]["same_as_partC_prep"] = {"shared_arrays": len(shared), "identical": all(np.array_equal(a[x], b[x], equal_nan=True) for x in shared),
+                                                                     "added": sorted(set(a.files) - set(b.files))}
+    for s in sources or []:
+        report["inputs"][str(s)] = {"sha256": sha256_file(s), "bytes": Path(s).stat().st_size}
+    # ---- runs: the book-state bits (Instruction 3 and the volume forms), every bit (the depth forms) ----
+    R = {(n, v): runs_of(W[n][0], W[n][1], v, "binance" if v == "bybit" else "bybit", dt, n, require_valid=CORE_BITS) for n in names for v in ("bybit", "binance")}
+    Fz = {key: pre_run_features(W[key[0]][0], r, key[1], "binance" if key[1] == "bybit" else "bybit") for key, r in R.items()}
+    report["instruction_3_stratification"] = {v: stratify(R, Fz, list(windows_train), names, v, rng, reps, spread_edges([W[n][0][v] for n in windows_train]) if all("bid" in W[n][0][v] for n in windows_train) else None)
+                                              for v in ("bybit", "binance")}
+    report["instruction_3_stratification"]["note"] = ("Cells are descriptive (in-sample over TRAIN + SELECT; edges from TRAIN). duration_s and other_flow_during are known only at the run's end: "
+                                                     "descriptive, not predictors. A difference between cells is observational, not causal.")
+    R8 = {n: runs_of(W[n][0], W[n][1], "bybit", "binance", dt, n, require_valid=True) for n in names}
+    tr_rs, se_rs = [R8[n] for n in windows_train], [R8[n] for n in windows_select]
+    tr8, se8 = _rows8(tr_rs, k), _rows8(se_rs, k)
+    m_tr, m_se = np.isfinite(tr8["D"]) & (tr8["D"] > 0), np.isfinite(se8["D"]) & (se8["D"] > 0)
+    iso_tr, iso_se = cat(tr_rs, "iso"), cat(se_rs, "iso")
+    report["instruction_8_model_comparison"] = {
+        "bybit_all_runs": compare_forms(_mask_rows(tr8, m_tr), _mask_rows(se8, m_se), rng, reps),
+        "bybit_isolated_runs": compare_forms(_mask_rows(tr8, m_tr & iso_tr), _mask_rows(se8, m_se & iso_se), rng, reps) if (m_tr & iso_tr).sum() >= MIN_CELL and (m_se & iso_se).sum() >= MIN_CELL
+        else {"status": "INSUFFICIENT", "n_train": int((m_tr & iso_tr).sum()), "n_select": int((m_se & iso_se).sum()), "min_cell_ASSUMED": MIN_CELL}}
+    btr, bse = [R[(n, "binance")] for n in windows_train], [R[(n, "binance")] for n in windows_select]
+    b_tr, b_se = _rows8(btr, k), _rows8(bse, k)
+    b_tr["D"] = b_se["D"] = None
+    report["instruction_8_model_comparison"]["binance_all_runs_volume_forms_only"] = compare_forms(b_tr, b_se, rng, reps)
+    report["instruction_8_model_comparison"]["note"] = ("TRAIN 2024-03-01 fit, SELECT 2024-03-08 and 2024-03-11 scored (chronological). Binance March has best bid/ask only: no depth forms. "
+                                                       "A change in delta between forms or samples is not evidence of a regime change.")
+    mid_train = float(np.nanmedian(np.concatenate([W[n][0]["bybit"]["mid"] for n in windows_train])))
+    report["instruction_2_band_sensitivity"] = band_sensitivity(tr_rs, se_rs, mid_train, rng, reps)
+    write_new_json(out_dir / "partc2_fit.json", report)
+    return report
+
+
 def _same_a(f, g):
     return bool(f["delta"] == g["delta"] and abs(f["a"] - g["a"]) < 1e-9 * max(1.0, abs(f["a"])) and abs(f["b"] - g["b"]) < 1e-9 * max(1.0, abs(f["b"])))
 
@@ -1063,7 +1483,11 @@ def main(argv=None):
     c = sp.add_parser("cross-venue"); c.add_argument("npz_dir"); c.add_argument("out_json"); c.add_argument("--shortfall-rows"); c.add_argument("--e3-dir")
     d = sp.add_parser("partc"); d.add_argument("npz_dir"); d.add_argument("out_dir"); d.add_argument("--orig-npz-dir"); d.add_argument("--source", action="append", default=[])
     d.add_argument("--reps", type=int, default=REPS)
+    e = sp.add_parser("partc2"); e.add_argument("npz_dir"); e.add_argument("out_dir"); e.add_argument("--ref-npz-dir"); e.add_argument("--source", action="append", default=[])
+    e.add_argument("--reps", type=int, default=REPS)
     args = ap.parse_args(argv)
+    if args.cmd == "partc2":
+        partc2(args.npz_dir, args.out_dir, sources=args.source, ref_npz_dir=args.ref_npz_dir, reps=args.reps)
     if args.cmd == "partc":
         partc(args.npz_dir, args.out_dir, sources=args.source, orig_npz_dir=args.orig_npz_dir, reps=args.reps)
     if args.cmd == "first-fit":
