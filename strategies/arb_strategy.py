@@ -1670,6 +1670,7 @@ class ArbSessionStrategy:
         self.instruments, self.instrument_id = instruments, instrument_id
         self.venue_names = venue_names or {v: v.upper() for v in strategy.venue_names}        # feed name -> core venue name
         self._feed_name = {core: feed for feed, core in self.venue_names.items()}
+        self.hidden_venues: Any = None        # K3B phase 2 step 7 (book_gate_rule valid_pair): set by the session; None = nothing hidden (today)
         self.signals: dict[str, ArbSignal] = {}
         self.last_signal: ArbSignal | None = None
         self._no_requote_until_ns: dict[tuple[str, str], int] = {}                            # owner 16 Nov: (maker feed venue, side) -> no new quote before this time (arb.requote_delay_after_withdraw_s)
@@ -1772,6 +1773,7 @@ class ArbSessionStrategy:
             return []
         now_s = now_ns / 1_000_000_000
         out = []
+        hidden = self._hidden_feeds()
         for plan in self.oms.plans.values():
             for child in plan.children:
                 if not child.post_only or child.order_role != "PRIMARY" or child.state not in _WITHDRAWABLE_STATES or child.venue not in self._feed_name:
@@ -1779,6 +1781,8 @@ class ArbSessionStrategy:
                 remaining = float(child.quantity - child.filled_quantity)
                 if remaining <= 0:
                     continue
+                if hidden and (self._feed_name[child.venue] in hidden or self._hedge_feed_of(plan, child) in hidden):
+                    continue                                                 # step 7: a quote on, or hedged on, a hidden venue is withdrawn, not repriced
                 feed, side = self._feed_name[child.venue], child.side.value.lower()
                 named = self._hedge_feed_of(plan, child)                      # K3B phase 2 step 1: the plan's own other leg, not next(v != maker)
                 taker = named if named is not None else next(v for v in floats if v != feed)
@@ -1798,11 +1802,19 @@ class ArbSessionStrategy:
                     for plan in self.oms.plans.values() for child in plan.children
                     if child.post_only and child.order_role == "PRIMARY" and child.state in _WITHDRAWABLE_STATES and child.venue in self._feed_name and child.quantity - child.filled_quantity > 0
                     and not self._withdraw_exempt(plan, child)]
+        hidden = self._hidden_feeds()
+        gone: list[dict] = []
+        if hidden:                                                           # step 7 (owner 2 Dec: withdraw it): a resting quote whose plan's hedge venue is hidden, whether or not quote_withdraw is on
+            for plan in self.oms.plans.values():
+                for child in plan.children:
+                    if (child.post_only and child.order_role == "PRIMARY" and child.state in _WITHDRAWABLE_STATES and child.venue in self._feed_name and child.quantity - child.filled_quantity > 0
+                            and self._feed_name[child.venue] not in hidden and self._hedge_feed_of(plan, child) in hidden):
+                        gone.append({"order_id": child.order_id, "net_bps": None, "reason": "hedge_venue_hidden"})
         if not self.strategy.config.quote_withdraw:
-            return []
+            return gone
         floats = self.view_books() if self.view_books is not None else self.float_books(books, now_ns / 1_000_000_000)
         if floats is None:
-            return []
+            return gone
         now_s = now_ns / 1_000_000_000
         out = []
         for plan in self.oms.plans.values():
@@ -1812,6 +1824,8 @@ class ArbSessionStrategy:
                 remaining = float(child.quantity - child.filled_quantity)
                 if remaining <= 0:
                     continue
+                if hidden and (self._feed_name[child.venue] in hidden or self._hedge_feed_of(plan, child) in hidden):
+                    continue                                                 # step 7: already in `gone`, or on a hidden venue (its own orders are cancelled by the feed control)
                 if self._withdraw_exempt(plan, child):
                     continue
                 valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s,
@@ -1822,7 +1836,21 @@ class ArbSessionStrategy:
                     if why.startswith("stale_rule:"):                          # C4 remainder (owner 23 Nov batch): the two book ages on a stale-rule withdrawal record; no other reason carries them
                         q["book_ages_ms"] = self._stale_rule_book_ages_ms(self._feed_name[child.venue], floats, now_s, hedge_feed=self._hedge_feed_of(plan, child))
                     out.append(q)
-        return out
+        return gone + out
+
+    def _hidden_feeds(self) -> frozenset:
+        """Step 7: the feed names of the venues the session hides (book_gate_rule valid_pair). Empty when the hook is not set (the switch off)."""
+        hook = getattr(self, "hidden_venues", None)              # (a wrapper built without __init__, as some tests do: nothing hidden)
+        if hook is None:
+            return frozenset()
+        return frozenset(self._feed_name[v] for v in hook() if v in self._feed_name)
+
+    def _visible(self, floats: dict) -> dict:
+        """Step 7: the float books without the hidden venues. Nothing hidden: the same mapping, unchanged."""
+        hidden = self._hidden_feeds()
+        if not hidden:
+            return floats
+        return {feed: book for feed, book in floats.items() if feed not in hidden}
 
     def _hedge_feed_of(self, plan, child) -> str | None:
         """K3B phase 2 step 1 (owner 2 Dec): the feed name of the hedge venue of a resting maker quote: the plan's OTHER leg (its opportunity's buy and sell venues), not 'the other venue of the books'.
@@ -1884,8 +1912,10 @@ class ArbSessionStrategy:
     def evaluate(self, books: dict, now_ns: int) -> Opportunity | None:
         now_s = now_ns / 1_000_000_000          # int / int is correctly rounded; / 1e9 is not at today's epoch
         fingerprint = ""
+        hook = getattr(self, "hidden_venues", None)
+        hidden_names = hook() if hook is not None else ()
         if self.eligibility_policy is not None:
-            decision = self.eligibility_policy.evaluate(books, now_ns)
+            decision = self.eligibility_policy.evaluate(books, now_ns, **({"exclude": tuple(hidden_names)} if hidden_names else {}))
             if not decision.eligible:
                 self.eligibility_blocked += 1
                 return None
@@ -1896,6 +1926,10 @@ class ArbSessionStrategy:
         floats = self.view_books() if self.view_books is not None else self.float_books(books, now_s)
         if floats is None:
             return None
+        if hidden_names:                                                     # step 7: the strategy reads only the visible books
+            floats = self._visible(floats)
+            if len(floats) < 2:
+                return None
         if getattr(self.strategy.config, "close_unfilled_after_s", 0) > 0:        # (a test may give a config stand-in without the F05 keys)
             self.report_unfilled_closes(now_ns)
         pending, live_makers = self.pending_and_live_makers()

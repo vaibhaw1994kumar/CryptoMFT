@@ -518,7 +518,18 @@ REAL_ORDER_REQUIRED: tuple[RealOrderRequirement, ...] = (
 )
 
 
-SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp")
+SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp", "loss_stop_last_mid_s")
+
+
+def book_gate_rule_from_profile(profile: dict) -> str | None:
+    """K3B phase 2 step 7 (owner 2 Dec): `oms.book_gate_rule`. None when absent (every profile: the session's default, every venue must be valid). "every_venue" = today; "valid_pair" = an invalid
+    book is hidden from the strategy while at least two books are valid (owner: hide invalid books; a quote hedged on a hidden venue is withdrawn)."""
+    rule = (profile.get("oms") or {}).get("book_gate_rule")
+    if rule is None:
+        return None
+    if rule not in ("every_venue", "valid_pair"):
+        raise ValueError(f"oms.book_gate_rule must be every_venue or valid_pair, got {rule!r}")
+    return str(rule)
 
 
 def session_limits_from_profile(profile: dict, clip_base: float | None = None) -> dict | None:
@@ -542,6 +553,10 @@ def session_limits_from_profile(profile: dict, clip_base: float | None = None) -
         if float(loss) >= 0:
             raise ValueError("oms.session_limits.daily_loss_stop_usdt_per_sol_of_clip must be negative (a loss)")
         out["daily_loss_stop"] = {"usdt_per_sol_of_clip": float(loss), "limit_usdt": float(loss) * out["clip_base"]}
+    if block.get("loss_stop_last_mid_s") is not None:              # K3B phase 2 step 7 (owner 2 Dec, OFF when absent): the loss stop's last-valid-mid hold, 5 s ASSUMED
+        if float(block["loss_stop_last_mid_s"]) <= 0:
+            raise ValueError("oms.session_limits.loss_stop_last_mid_s must be positive")
+        out["loss_stop_last_mid_s"] = float(block["loss_stop_last_mid_s"])
     clock = block.get("clock_offset")
     if clock is not None:
         if float(clock["max_uncertainty_ms"]) <= 0:

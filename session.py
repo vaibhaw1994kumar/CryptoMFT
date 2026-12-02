@@ -196,6 +196,7 @@ class TradingSession:
         resync_delay_ns: int | None = None,
         resync_source: Callable[[str, str, int], MarketEvent | None] | None = None,
         gate_on_every_event: bool = False,
+        book_gate_rule: str = "every_venue",
         markout_horizons_s: tuple[float, ...] | None = None,
         intent_journal: bool = False,
         breaker_config: CircuitBreakerConfig | None = None,
@@ -237,6 +238,9 @@ class TradingSession:
         # Owner 9 Nov (D7d): the live service evaluates the book gate on EVERY book event, before the session sees it. With this on, a replay does the same: `on_event` applies the book and evaluates the gate first, so the gate is not skipped when the event is
         # time-integrity-blocked and its feed-control, kill-switch and margin events are stamped as live stamps them. Off = every existing caller, byte for byte.
         self.gate_on_every_event = gate_on_every_event
+        if book_gate_rule not in ("every_venue", "valid_pair"):
+            raise ValueError(f"book_gate_rule must be every_venue or valid_pair, got {book_gate_rule!r}")
+        self.book_gate_rule = book_gate_rule                 # K3B phase 2 step 7 (owner 2 Dec, OFF): valid_pair hides an invalid book while two are valid
         # Forward price markouts per fill (owner 9 Nov, ported from the backtester's `markout_by_venue_role`): the core's own `MarkoutTracker`, fed by the ledger's trade fills and resolved on market-data time. Off (None) for every caller
         # that does not pass horizons: the session replay passes the profile's `markout_horizons_s`. It reads the books and the ledger; it changes no decision.
         self.markouts = None
@@ -457,6 +461,7 @@ class TradingSession:
         self.book_gate = BookIntegrityGate(
             cfg.max_book_age_ns, self.oms.cancel_open_orders,
             venue_control_callback=self.oms.apply_feed_control,
+            **({"min_valid_books": 2} if self.book_gate_rule == "valid_pair" else {}),
         )
         self.time_monitor = TimeIntegrityMonitor(cfg.time_policy, cfg.venues)
         self._init_feed_health(feed_health)
@@ -633,6 +638,10 @@ class TradingSession:
             gate_allowed = self.book_gate.allow(required, now)
         if not gate_allowed:
             return None
+        if getattr(self, "book_gate_rule", "every_venue") == "valid_pair":
+            for strategy in self.strategies:              # step 7: the strategy reads only the visible books and withdraws a quote whose hedge venue is hidden
+                if hasattr(strategy, "hidden_venues"):
+                    strategy.hidden_venues = self._hidden_venues
         wall_strategy = self.wall_ns()
         self.stage_timer.add("feed_to_strategy_ns", wall_strategy - wall_start)
         self._withdraw_invalid_quotes(now)          # quote validity (default off: a strategy without `quotes_to_withdraw`, or with it switched off, returns nothing)
@@ -730,6 +739,12 @@ class TradingSession:
             book.apply(snapshot)
             self.resync_log.append({"venue": venue, "invalid_since_ns": since, "resync_at_ns": now, "wait_ns": now - since, "reason": reason, "by": "RESYNC_SOURCE_ASSUMED_DELAY", "state_after": book.state.value})
 
+    def _hidden_venues(self) -> tuple[str, ...]:
+        """Step 7 (book_gate_rule valid_pair): the venues whose book is not valid now, hidden from the strategy. Always empty under every_venue (today: an invalid book suspends instead)."""
+        if getattr(self, "book_gate_rule", "every_venue") != "valid_pair":
+            return ()
+        return tuple(v for v in self.cfg.venues if not (lambda b: b is not None and b.state == BookState.VALID and bool(b.bids) and bool(b.asks))(self.books.get((v, self.cfg.instrument_id))))
+
     def book_policy_report(self, now_ns: int) -> dict[str, Any]:
         """For the run manifest: the book policy, every resync, and the suspended seconds per UTC day and cause (any reason the book gate blocked, start-up included)."""
         by_day = self.book_gate.suspended_seconds_by_day(now_ns)
@@ -743,6 +758,7 @@ class TradingSession:
             "suspension_intervals_ns": [list(w) for w in self.book_gate.open_intervals(now_ns)],
             "suspended_seconds_by_day": by_day,
             "suspended_seconds_total_by_day": {day: round(sum(causes.values()), 9) for day, causes in by_day.items()},     # a cause that changes mid-suspension splits it across keys: the total is the number to quote
+            **({"book_gate_rule": "valid_pair", "hidden_seconds_by_day": self.book_gate.hidden_seconds_by_day(now_ns)} if getattr(self, "book_gate_rule", "every_venue") == "valid_pair" else {}),     # step 7: only when the switch is on
         }
 
     def on_trade(self, trade: TradeEvent, *, now_ns: int | None = None) -> int:
@@ -1258,6 +1274,8 @@ class TradingSession:
         self._loss_min_pnl: Decimal | None = None
         self._loss_min_at: dict[str, Any] | None = None       # when the low point was, the two mids and the positions then (aggregates)
         self._equity_mids: dict[str, Decimal] = {}
+        self._loss_last_mid: dict[str, tuple[int, Decimal]] = {}      # step 7 (loss_stop_last_mid_s): each venue's last valid mid and its receive time
+        self._loss_mid_block: dict[str, Any] | None = None             # step 7: a held venue with no mid beyond the hold: new entries blocked
         self._price_pause_since: int | None = None
         self._margin_warn_active = False
         self._margin_warn_ok_since: int | None = None
@@ -1316,6 +1334,8 @@ class TradingSession:
             self._limit_edge("clock_offset", reason is not None, now, detail=detail, **numbers)
         if reason is None and self._margin_warn_active:
             reason = "margin_warning"
+        if reason is None and getattr(self, "_loss_mid_block", None) is not None:
+            reason = "loss_stop_mid_missing"                           # step 7: a venue holding a position has had no valid mid beyond the hold
         if reason is not None:
             self.limit_blocks[reason] = self.limit_blocks.get(reason, 0) + 1
         return reason
@@ -1331,6 +1351,45 @@ class TradingSession:
         self._equity_mids = mids                              # the mids this figure was taken at (the loss stop's low point reports them)
         return (sum((self.ledger.cash_deltas.get(v, Decimal("0")) for v in mids), Decimal("0"))
                 + sum((q * mids[v] for (v, _i), q in self.ledger.positions.items() if v in mids), Decimal("0")))
+
+    def _loss_equity(self, now: int, hold_s: float) -> Decimal | None:
+        """K3B phase 2 step 7 (owner 2 Dec; oms.session_limits.loss_stop_last_mid_s, OFF when absent): the daily loss stop's equity with a venue's book invalid. Cash of EVERY venue plus each held position at
+        its venue's valid mid; a venue holding a position with no valid mid uses its last valid mid (aged from that book's last receive time, event time) for up to `hold_s` (5 s, ASSUMED). A venue
+        with zero position needs no mid (owner). Beyond the hold the mid is missing: None (no evaluation), the skip is counted, and new entries are blocked (LIMIT_STATE loss_stop_mid) until it is back.
+        The missing-marks kill is its own rule, unchanged. `_equity_at_mids` (the reset baseline, the report) is not changed."""
+        hold_ns = int(hold_s * 1e9)
+        mids: dict[str, Decimal] = {}
+        for (venue, _instrument), book in self.books.items():
+            if book.state.value == "VALID" and book.bids and book.asks:
+                mids[venue] = (book.best_bid + book.best_ask) / Decimal("2")
+                self._loss_last_mid[venue] = (book.last_receive_ts_ns if book.last_receive_ts_ns is not None else now, mids[venue])
+        held: dict[str, Decimal] = {}
+        for (venue, _instrument), qty in self.ledger.positions.items():
+            held[venue] = held.get(venue, Decimal("0")) + qty
+        used, missing = [], []
+        for venue in self.cfg.venues:
+            if venue in mids or held.get(venue, Decimal("0")) == 0:
+                continue
+            last = self._loss_last_mid.get(venue)
+            if last is not None and now - last[0] <= hold_ns:
+                mids[venue] = last[1]
+                used.append(venue)
+            else:
+                missing.append(venue)
+        if used:
+            self._limit_count("loss_stop_last_mid_used")
+        if missing:
+            if self._loss_mid_block is None:
+                self._loss_mid_block = {"since_ns": now, "venues": list(missing)}
+            self._limit_edge("loss_stop_mid", True, now, reason="no valid mid beyond the hold for a venue holding a position", venues=",".join(missing), hold_s=hold_s, **self.alert_context(now))
+            self._limit_count("loss_stop_skipped_evaluations")
+            return None
+        if self._loss_mid_block is not None:
+            self._loss_mid_block = None
+            self._limit_edge("loss_stop_mid", False, now, reason="valid mid back")
+        self._equity_mids = mids
+        return (sum((self.ledger.cash_deltas.get(v, Decimal("0")) for v in self.cfg.venues), Decimal("0"))
+                + sum((q * mids[v] for (v, _i), q in self.ledger.positions.items() if q != 0), Decimal("0")))
 
     def _limit_trip(self, name: str, now: int, reason: str, **ctx: Any) -> None:
         """A2 / A5: the latched kill switch. Quotes are cancelled, hedges and unwinds in flight finish, new risk stops; it stays until a logged manual reset."""
@@ -1353,7 +1412,7 @@ class TradingSession:
         loss = L.get("daily_loss_stop")
         if loss is not None and now >= self._loss_due_ns:
             self._loss_due_ns = now + 1_000_000_000
-            equity = self._equity_at_mids()
+            equity = self._loss_equity(now, L["loss_stop_last_mid_s"]) if "loss_stop_last_mid_s" in L else self._equity_at_mids()
             if equity is not None:
                 day = now // 86_400_000_000_000
                 if self._loss_baseline is None or self._loss_day != day:

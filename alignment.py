@@ -55,10 +55,14 @@ class CrossVenueEligibilityPolicy:
         self,
         books: dict[tuple[str, str], OrderBook],
         now_ns: int,
+        exclude: tuple[str, ...] = (),
     ) -> EligibilityDecision:
+        """`exclude` (K3B phase 2 step 7, book_gate_rule valid_pair only): venues whose books are hidden from the strategy; they are not required. Empty = every required venue, as before."""
         inputs: list[VenueEligibility] = []
         reasons: list[str] = []
         for venue in self.required_venues:
+            if venue in exclude:
+                continue
             book = books.get((venue, self.instrument_id))
             if book is None:
                 item = VenueEligibility(

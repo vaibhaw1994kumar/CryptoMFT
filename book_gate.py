@@ -34,6 +34,12 @@ class BookIntegrityGate:
     suspension_intervals: list[tuple[int, int, str]] = field(default_factory=list)      # (start ns, end ns, cause): the windows a parity comparison masks
     _since_ns: int | None = None
     _since_cause: str = ""
+    # K3B phase 2 step 7 (owner 2 Dec, the session's book_gate_rule valid_pair; OFF = None = every venue must be valid, today): with at least `min_valid_books` valid books an invalid book is HIDDEN
+    # (named in hidden_venues; its own orders are cancelled by the per-venue control as today), not a suspension. Hidden time per UTC day and venue, observation only.
+    min_valid_books: int | None = None
+    hidden_venues: tuple[str, ...] = ()
+    hidden_ns_by_day: dict[str, dict[str, int]] = field(default_factory=dict)
+    _hidden_since: dict[str, int] = field(default_factory=dict)
 
     def allow(
         self, books: tuple[OrderBook, ...], now_ns: int,
@@ -62,6 +68,11 @@ class BookIntegrityGate:
                         self.cancel_requests += 1
                         self.cancelled_orders += cancelled
         blocked = [book for book in books if book.state != BookState.VALID]
+        if self.min_valid_books is not None:
+            hidden = tuple(sorted(book.venue for book in blocked)) if blocked and len(books) - len(blocked) >= self.min_valid_books else ()
+            self._account_hidden(now_ns, hidden)
+            if hidden:
+                blocked = []
         self._account(now_ns, "+".join(sorted(f"{book.venue}:{book.state.value}" for book in blocked)) or None)
         if blocked:
             reason = ";".join(
@@ -80,6 +91,23 @@ class BookIntegrityGate:
             self.reason = ""
             self.resume_count += 1
         return True
+
+    def _account_hidden(self, now_ns: int, hidden: tuple[str, ...]) -> None:
+        for venue in [v for v in self._hidden_since if v not in hidden]:
+            for day, ns in self._segments(self._hidden_since.pop(venue), now_ns):
+                bucket = self.hidden_ns_by_day.setdefault(day, {})
+                bucket[venue] = bucket.get(venue, 0) + ns
+        for venue in hidden:
+            self._hidden_since.setdefault(venue, now_ns)
+        self.hidden_venues = hidden
+
+    def hidden_seconds_by_day(self, now_ns: int) -> dict[str, dict[str, float]]:
+        """Step 7 (valid_pair only): seconds per UTC day and venue that an invalid book was hidden while the gate stayed open, including a hidden interval still open at ``now_ns``."""
+        out = {day: dict(venues) for day, venues in self.hidden_ns_by_day.items()}
+        for venue, since in self._hidden_since.items():
+            for day, ns in self._segments(since, now_ns):
+                out.setdefault(day, {})[venue] = out.get(day, {}).get(venue, 0) + ns
+        return {day: {v: ns / 1e9 for v, ns in venues.items()} for day, venues in out.items()}
 
     def _account(self, now_ns: int, cause: str | None) -> None:
         if self._since_ns is not None and cause != self._since_cause:
