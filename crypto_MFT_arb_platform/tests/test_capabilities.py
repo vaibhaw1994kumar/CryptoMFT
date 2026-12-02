@@ -114,5 +114,36 @@ class CliTests(unittest.TestCase):
                          {("BINANCE", "SPOT"), ("BINANCE", "PERP"), ("BYBIT", "SPOT"), ("BYBIT", "PERP"), ("OKX", "PERP")})     # K3 (27 Nov): OKX demo SWAP, hedge-only
 
 
+
+class RequirementGapsA3Tests(unittest.TestCase):
+    """15 Oct gap order A3 (REF05, 3 Dec): authentication and recovery-API fields per venue; Binance budgets cited from the venue's own exchangeInfo rateLimits."""
+
+    def test_every_venue_states_how_it_authenticates_and_which_endpoints_recover(self):
+        from crypto_stat_arb.capabilities import VENUES
+        for key, caps in VENUES.items():
+            with self.subTest(venue=key):
+                self.assertTrue(caps.authentication)
+                self.assertTrue(caps.recovery_api)
+                if key[0] == "BYBIT":                                   # not re-read from Bybit's docs on 3 Dec: marked ASSUMED
+                    self.assertIn("authentication", caps.assumed)
+
+    def test_binance_budgets_are_documented_from_exchange_info(self):
+        from crypto_stat_arb.capabilities import VENUES
+        expected = {("BINANCE", "PERP"): {("REQUEST_WEIGHT", 2400, 60), ("ORDERS", 300, 10), ("ORDERS", 1200, 60)},
+                    ("BINANCE", "SPOT"): {("REQUEST_WEIGHT", 6000, 60), ("ORDERS", 100, 10), ("ORDERS", 200000, 86400), ("RAW_REQUESTS", 300000, 300)}}
+        for key, rows in expected.items():
+            caps = VENUES[key]
+            self.assertEqual({(r.name, r.limit, int(r.interval_seconds)) for r in caps.rate_limits}, rows)
+            self.assertTrue(all(r.status == "DOCUMENTED" for r in caps.rate_limits))
+            self.assertNotIn("rate_limits", caps.assumed)
+            self.assertTrue(any("exchangeInfo" in src for src in caps.sources))
+
+    def test_a_limit_without_action_costs_charges_nothing(self):
+        """RAW_REQUESTS is recorded, but no action cost is defined for it: the limiter builds no bucket from it (nothing changes in routing)."""
+        from crypto_stat_arb.capabilities import scoped_rate_limiter
+        lim = scoped_rate_limiter({"BINANCE": "SPOT"})
+        self.assertFalse(any("RAW_REQUESTS" in "|".join(k) for k in lim.buckets))
+
+
 if __name__ == "__main__":
     unittest.main()
