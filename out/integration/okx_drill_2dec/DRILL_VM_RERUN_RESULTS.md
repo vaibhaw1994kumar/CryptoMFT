@@ -27,6 +27,6 @@
 | query (the transport's order queries) | 18 | 30.3 | 37.6 | 62.3 |
 | private stream, first message after a place | 5 | 35.9 | 39.0 | 52.2 |
 
-- **What the REST numbers include:** request send to the HTTP response, timed around the HTTP call. Signing is excluded; **connection setup is included**. The transport's HTTP helper may open a new TLS connection per request, which would add round trips. The 25 Nov K1 probe (public requests) measured about 9 ms p50 from Tokyo. So these ~35-40 ms are an upper bound for a kept-alive connection, not the venue's own latency. Not checked here.
+- **What the REST numbers include:** request send to the HTTP response, timed around the HTTP call. Signing is excluded; **connection setup is included**. **Checked in the code:** the transport's HTTP helper (`testnet.urllib_http`) calls `urlopen` once per request, with no kept-alive connection, so every timed call includes a new TCP connection and TLS handshake. The 25 Nov K1 probe (public requests) measured about 9 ms p50 from Tokyo. So these ~35-40 ms overstate what a kept-alive production connection would see; they are not the venue's own latency.
 - **Stream definition:** from just before the place request to the order's first private-stream message. It can arrive before the REST response.
 - **The leverage (3x)** is the demo account's own setting, read with `GET /api/v5/account/leverage-info`; the drill never sets it.
