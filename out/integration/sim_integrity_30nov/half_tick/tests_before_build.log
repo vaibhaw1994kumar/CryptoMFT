@@ -1,0 +1,30 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________ UnitsAndNames.test_level_three_exactly_half_a_tick_is_no_shift ________
+
+self = <test_impact_model.UnitsAndNames testMethod=test_level_three_exactly_half_a_tick_is_no_shift>
+
+    def test_level_three_exactly_half_a_tick_is_no_shift(self):
+        def ticks(shift_in_ticks):                                                                        # 1 bps of 100 = 0.01 = one tick; phi = 1, so the shift is the peak
+            o = ImpactOverlay(ImpactConfig(level=3, permanent_fraction=1.0, kernel="exp", tau_s=10.0), {"bybit": 0.01})
+            o.add_order("bybit", 0.0, "buy" if shift_in_ticks > 0 else "sell", 1.0, peak_bps=abs(shift_in_ticks))
+            return o.shift_ticks("bybit", 5.0, 100.0)
+        self.assertEqual([ticks(x) for x in (0.4999, 0.5, 0.5001, -0.5, -0.5001)], [0, 0, 1, 0, -1])
+        # Owner 2 Dec ("accepted as proposed"): one rule, round half TOWARD ZERO, symmetric for buys and sells. Until then Python's round() sent a tie to the EVEN tick (1.5 -> 2, 2.5 -> 2).
+>       self.assertEqual([ticks(x) for x in (0.5, 1.5, 2.5)], [0, 1, 2])
+E       AssertionError: Lists differ: [0, 2, 2] != [0, 1, 2]
+E       
+E       First differing element 1:
+E       2
+E       1
+E       
+E       - [0, 2, 2]
+E       ?     ^
+E       
+E       + [0, 1, 2]
+E       ?     ^
+
+tests/test_impact_model.py:147: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::UnitsAndNames::test_level_three_exactly_half_a_tick_is_no_shift
+1 failed, 115 deselected in 1.44s

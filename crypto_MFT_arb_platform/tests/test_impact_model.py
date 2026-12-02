@@ -143,8 +143,10 @@ class UnitsAndNames(unittest.TestCase):
             o.add_order("bybit", 0.0, "buy" if shift_in_ticks > 0 else "sell", 1.0, peak_bps=abs(shift_in_ticks))
             return o.shift_ticks("bybit", 5.0, 100.0)
         self.assertEqual([ticks(x) for x in (0.4999, 0.5, 0.5001, -0.5, -0.5001)], [0, 0, 1, 0, -1])
-        # Observed, not decided: Python's round() sends a tie to the EVEN tick, so 1.5 ticks -> 2 but 2.5 ticks -> 2 (the docstring says "nearest; half a tick or less rounds to zero").
-        self.assertEqual([ticks(1.5), ticks(2.5)], [2, 2])
+        # Owner 2 Dec ("accepted as proposed"): one rule, round half TOWARD ZERO, symmetric for buys and sells. Until then Python's round() sent a tie to the EVEN tick (1.5 -> 2, 2.5 -> 2).
+        self.assertEqual([ticks(x) for x in (0.5, 1.5, 2.5)], [0, 1, 2])
+        self.assertEqual([ticks(x) for x in (-0.5, -1.5, -2.5)], [0, -1, -2])
+        self.assertEqual([ticks(x) for x in (0.49, 0.51, -0.49, -0.51)], [0, 1, 0, -1])
 
 
 class UnsafeLevelsRefusedAtStartup(unittest.TestCase):
