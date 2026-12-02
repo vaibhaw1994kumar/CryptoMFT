@@ -1780,8 +1780,9 @@ class ArbSessionStrategy:
                 if remaining <= 0:
                     continue
                 feed, side = self._feed_name[child.venue], child.side.value.lower()
-                taker = self._hedge_feed_of(plan, child)                      # K3B phase 2 step 1: the plan's own other leg, not next(v != maker)
-                target, why = self.strategy.requote_target(feed, side, remaining, floats, now_s, hedge_venue=taker)
+                named = self._hedge_feed_of(plan, child)                      # K3B phase 2 step 1: the plan's own other leg, not next(v != maker)
+                taker = named if named is not None else next(v for v in floats if v != feed)
+                target, why = self.strategy.requote_target(feed, side, remaining, floats, now_s, **({"hedge_venue": named} if named is not None else {}))
                 hedge_book = floats[taker]
                 out.append({"order_id": child.order_id, "parent_id": plan.parent_id, "venue": child.venue, "instrument_id": child.instrument_id, "side": side, "price": float(child.limit_price), "remaining": remaining, "target": target, "why": why,
                             "hedge_px": hedge_book.best_bid if side == "buy" else hedge_book.best_ask, "queue_ahead": 0.0,
@@ -1814,7 +1815,8 @@ class ArbSessionStrategy:
                 if self._withdraw_exempt(plan, child):
                     continue
                 valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s,
-                                                                **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}), hedge_venue=self._hedge_feed_of(plan, child))
+                                                                **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}),
+                                                                **({"hedge_venue": h} if (h := self._hedge_feed_of(plan, child)) is not None else {}))
                 if not valid:
                     q = {"order_id": child.order_id, "net_bps": net, "reason": why, "venue_feed": self._feed_name[child.venue], "side": child.side.value.lower()}
                     if why.startswith("stale_rule:"):                          # C4 remainder (owner 23 Nov batch): the two book ages on a stale-rule withdrawal record; no other reason carries them
@@ -1822,11 +1824,15 @@ class ArbSessionStrategy:
                     out.append(q)
         return out
 
-    def _hedge_feed_of(self, plan, child) -> str:
-        """K3B phase 2 step 1 (owner 2 Dec): the feed name of the hedge venue of a resting maker quote: the plan's OTHER leg (its opportunity's buy and sell venues), not 'the other venue of the books'."""
-        opp = plan.opportunity
-        other = opp.sell_venue if child.venue == opp.buy_venue else opp.buy_venue
-        return self._feed_name[other]
+    def _hedge_feed_of(self, plan, child) -> str | None:
+        """K3B phase 2 step 1 (owner 2 Dec): the feed name of the hedge venue of a resting maker quote: the plan's OTHER leg (its opportunity's buy and sell venues), not 'the other venue of the books'.
+        None when the plan does not name both venues or the other venue has no feed; the callers then make the call they made before step 1 (no hedge_venue argument, the old two-venue lookup), so a
+        strategy whose quote_validity / requote_target does not take hedge_venue is called as before."""
+        opp = getattr(plan, "opportunity", None)
+        buy, sell = getattr(opp, "buy_venue", None), getattr(opp, "sell_venue", None)
+        if buy is None or sell is None:
+            return None
+        return self._feed_name.get(sell if child.venue == buy else buy)
 
     @staticmethod
     def _stale_rule_book_ages_ms(maker_feed: str, books: dict, now_s: float, hedge_feed: str | None = None) -> dict:
