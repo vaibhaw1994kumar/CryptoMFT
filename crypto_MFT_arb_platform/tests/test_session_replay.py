@@ -2261,3 +2261,135 @@ class W12Item7SmallFixes(unittest.TestCase):
         from new_backtest.batch_backtest import build_session_arg_parser
         base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30", "--dataset", "mar2024"]
         self.assertFalse(build_session_arg_parser().parse_args(base).keepalive_notes)
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class W12B_C_ProcessingTimeFromTheProfile(unittest.TestCase):
+    """W12 batch 2, item C (owner 2 Dec): a profile's timing.processing_ms reaches the session path without the command's --processing-*-ms flags (check; nothing built)."""
+
+    def test_the_profile_value_reaches_the_replays_latency_model(self):
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        profile = dict(profile, timing={**(profile.get("timing") or {}), "processing_ms": {"strategy": 2.0, "risk": 0.5}})
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_proc")
+        self.assertEqual(cfg.timing.processing_ms, {"strategy": 2.0, "risk": 0.5})
+        r = SessionReplay(cfg, profile, stream=stream())
+        rep = r.latency_model.report()
+        self.assertEqual(rep.get("processing_ms"), {"strategy": 2.0, "risk": 0.5})
+
+
+class W12B_B_AckAndIocReportDelay(unittest.TestCase):
+    """W12 batch 2, item B (owner 2 Dec): timing.accepted_ack_delay ("zero" | "ack_report") and timing.ioc_fill_report_delay ("zero" | "fill_report"). Default zero: the router draws 0 for an
+    accepted order's ack and an IOC filled at arrival (ASSUMED_ZERO, today); set, it draws from that venue's timeline, and the latency report says so. Refused on the old engine."""
+
+    def timing(self, **kw):
+        from crypto_stat_arb.simulation.timing import TimingConfig
+        from new_backtest.backtester import LATENCY_PRESETS
+        return TimingConfig.from_latency_preset(LATENCY_PRESETS["singapore"], **kw)
+
+    def test_default_zero_and_the_setting_draws_from_the_timeline(self):
+        from crypto_stat_arb.simulation.timing import Timelines, TimelinesLatencyModel
+        off = TimelinesLatencyModel(Timelines(self.timing()))
+        self.assertEqual((off.draw("BYBIT", "submit_ack"), off.draw("BYBIT", "fill")), (0, 0))
+        self.assertNotIn("report_delays", off.to_dict())
+        self.assertNotIn("accepted_ack_delay", self.timing().describe())
+        on = TimelinesLatencyModel(Timelines(self.timing(accepted_ack_delay="ack_report", ioc_fill_report_delay="fill_report")))
+        self.assertGreater(on.draw("BYBIT", "submit_ack"), 0)
+        self.assertGreater(on.draw("BYBIT", "fill"), 0)
+        self.assertEqual(on.to_dict()["report_delays"]["accepted_ack_delay"], "ack_report")
+        self.assertEqual(on.to_dict()["report_delays"]["draws"], {"submit_ack": 1, "fill": 1})
+        with self.assertRaisesRegex(ValueError, "accepted_ack_delay"):
+            self.timing(accepted_ack_delay="fill_report")
+
+
+class W12B_A_MeasuredTokyoPreset(unittest.TestCase):
+    """W12 batch 2, item A (owner 2 Dec): a NEW latency preset tokyo_host_measured. Feed: lognormal fitted to the Tokyo host A1 measurement (22 Nov; exchange to receive p50 / p99: Binance 2.2 / 18.0 ms,
+    Bybit 4.2 / 16.6 ms), labelled MEASURED_TOKYO_HOST_22NOV. Entry and cancel: ASSUMED (not measured on mainnet). singapore and tokyo are unchanged; no profile uses the new preset."""
+
+    def test_the_new_preset_and_the_old_ones_unchanged(self):
+        from crypto_stat_arb.simulation.latency_model import LATENCY_PRESETS, PRESET_SOURCES, VenueLatencySpec, BYBIT, BINANCE
+        self.assertEqual(LATENCY_PRESETS["singapore"], {BYBIT: VenueLatencySpec(2.0, 6.0, 6.0, 2.5), BINANCE: VenueLatencySpec(36.0, 40.0, 40.0, 8.0)})
+        self.assertEqual(LATENCY_PRESETS["tokyo"], {BYBIT: VenueLatencySpec(36.0, 40.0, 40.0, 8.0), BINANCE: VenueLatencySpec(2.0, 6.0, 6.0, 2.5)})
+        new = LATENCY_PRESETS["tokyo_host_measured"]
+        self.assertEqual(PRESET_SOURCES["tokyo_host_measured"]["feed"], "MEASURED_TOKYO_HOST_22NOV")
+        self.assertTrue(PRESET_SOURCES["tokyo_host_measured"]["entry"].startswith("ASSUMED"))
+        import math, statistics
+        from crypto_stat_arb.simulation.latency_model import LatencySampler
+        import random
+        for venue, p50, p99 in ((BINANCE, 2.2, 18.0), (BYBIT, 4.2, 16.6)):
+            spec = new[venue]
+            s = LatencySampler(spec.feed_ms, spec.jitter_ms, seed=5)
+            draws = sorted(s.sample() * 1000 for _ in range(40000))
+            self.assertAlmostEqual(draws[len(draws) // 2], p50, delta=0.25 * p50, msg=venue)            # the fitted median
+            self.assertAlmostEqual(draws[int(len(draws) * 0.99)], p99, delta=0.25 * p99, msg=venue)     # the fitted p99
+
+    def test_the_timing_block_labels_each_timeline(self):
+        from crypto_stat_arb.simulation.latency_model import LATENCY_PRESETS, PRESET_SOURCES
+        from crypto_stat_arb.simulation.timing import TimingConfig
+        t = TimingConfig.from_latency_preset(LATENCY_PRESETS["tokyo_host_measured"], sources=PRESET_SOURCES["tokyo_host_measured"])
+        d = t.describe()["venues"]
+        v = next(iter(d))
+        self.assertEqual((d[v]["feed"]["source"], d[v]["entry"]["source"][:7]), ("MEASURED_TOKYO_HOST_22NOV", "ASSUMED"))
+        self.assertEqual(TimingConfig.from_latency_preset(LATENCY_PRESETS["singapore"]).describe()["venues"][v]["feed"]["source"], "ASSUMED:latency_preset")   # unchanged
+        import glob, yaml
+        for f in glob.glob(str(Path(__file__).resolve().parents[1] / "profiles" / "*.yaml")):
+            doc = yaml.safe_load(open(f)) or {}
+            self.assertNotEqual(doc.get("latency_preset"), "tokyo_host_measured", f)                    # no profile uses it
+
+
+class W12B_E_KeyedParityAlignment(unittest.TestCase):
+    """W12 batch 2, item E (owner 2 Dec): the A2 parity report pairs rows by their decision content (the compared fields) within a time window, instead of by position, so one extra row no longer
+    makes every later row differ; it reports the paper-only and replay-only rows and the first real difference."""
+
+    def test_one_extra_row_is_one_difference_not_all_later_rows(self):
+        from new_backtest.batch_backtest import parity_align
+        paper = [{"k": "a", "ts": 1.0}, {"k": "x", "ts": 1.5}, {"k": "b", "ts": 2.0}, {"k": "c", "ts": 3.0}]
+        replay = [{"k": "a", "ts": 1.02}, {"k": "b", "ts": 2.01}, {"k": "c", "ts": 3.0}, {"k": "d", "ts": 9.0}]
+        r = parity_align(paper, replay, ("k",), lambda row: row["ts"], window_s=0.5)
+        self.assertEqual(r["matched"], 3)
+        self.assertEqual([row["k"] for row in r["paper_only"]], ["x"])
+        self.assertEqual([row["k"] for row in r["replay_only"]], ["d"])
+        self.assertEqual((r["first_real_difference"]["side"], r["first_real_difference"]["row"]["k"]), ("paper_only", "x"))
+        far = parity_align([{"k": "a", "ts": 1.0}], [{"k": "a", "ts": 5.0}], ("k",), lambda row: row["ts"], window_s=0.5)
+        self.assertEqual((far["matched"], len(far["paper_only"]), len(far["replay_only"])), (0, 1, 1))          # same content, too far apart in time: not a pair
+
+
+class W12B_F_FitInputsFromARecording(unittest.TestCase):
+    """W12 batch 2, item F (owner 2 Dec): the S1 (and S0) label rows can be built from a RECORDED session directory, not only March research files. Market-data labels only (no fill of ours);
+    nothing is fitted here. The output names its source and its exchange-time span, so the TRAIN-before-run rule can be checked against the run."""
+
+    def recording(self, root):
+        S = 1_000_000_000
+        part = Path(root) / "part-000001"
+        part.mkdir(parents=True)
+        can, trades, trace = [], [], []
+        def book(eid, venue, kind, ts, bids, asks):
+            can.append({"event_id": eid, "event_type": kind, "venue": venue, "instrument_id": "SOL-USDT-PERP", "exchange_ts_ns": ts, "receive_ts_ns": ts + 1000, "sequence": len(can) + 1,
+                        "bids": [list(b) for b in bids], "asks": [list(a) for a in asks]})
+            trace.append({"disposition": "CANONICAL", "canonical_event_id": eid})
+        def trade(eid, venue, ts, price, qty, aggressor):
+            trades.append({"event_id": eid, "venue": venue, "instrument_id": "SOL-USDT-PERP", "trade_id": eid, "exchange_ts_ns": ts, "source_ts_ns": ts, "receive_ts_ns": ts + 1000,
+                           "price": price, "quantity": qty, "aggressor_side": aggressor})
+            trace.append({"disposition": "TRADE", "canonical_event_id": eid})
+        book("b1", "BYBIT", "BOOK_SNAPSHOT", 1 * S, [["100.00", "5"]], [["100.02", "5"]])
+        book("n1", "BINANCE", "BOOK_SNAPSHOT", 1 * S, [["100.00", "5"]], [["100.02", "5"]])
+        trade("t1", "BYBIT", 2 * S, "100.00", "1", "SELL")                                           # a sell aggressor on the maker venue: it would hit our passive bid
+        book("n2", "BINANCE", "BOOK_DELTA", 2 * S + 500_000_000, [["99.98", "5"], ["100.00", "0"]], [])  # the hedge mid falls after the print: adverse for a filled bid
+        book("n3", "BINANCE", "BOOK_SNAPSHOT", 4 * S, [["99.98", "5"]], [["100.02", "5"]])
+        book("b2", "BYBIT", "BOOK_SNAPSHOT", 4 * S, [["100.00", "5"]], [["100.02", "5"]])
+        for name, rows in (("canonical.jsonl", can), ("trades.jsonl", trades), ("trace.jsonl", trace)):
+            (part / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return root
+
+    def test_labels_come_from_the_recording(self):
+        import tempfile
+        from new_backtest.market_hedge_move import day_labels, recorded_venue_events
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = self.recording(tmp)
+            kinds = [e.kind for e in recorded_venue_events(rec, "binance", "SOLUSDT")]
+            self.assertEqual(kinds, ["book", "book_event", "book_event", "book"])                    # one raw delta per level, as the research files have
+            out = day_labels(None, "SOLUSDT", "2026-10-29", horizons=(1.0,), tick=0.01, recording=rec)
+            (row,) = out["rows"]
+            self.assertEqual(row["side"], "bid")
+            self.assertLess(row["move_1s"], 0)                                                       # adverse: the hedge mid fell after the print
+            self.assertEqual(out["source"]["kind"], "recording")
+            self.assertEqual(out["source"]["exchange_span_ns"], [1_000_000_000, 4_000_000_000])

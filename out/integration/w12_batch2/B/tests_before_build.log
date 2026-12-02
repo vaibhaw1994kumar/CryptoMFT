@@ -1,0 +1,51 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ W12B_B_AckAndIocReportDelay.test_default_zero_and_the_setting_draws_from_the_timeline _
+
+self = <test_session_replay.W12B_B_AckAndIocReportDelay testMethod=test_default_zero_and_the_setting_draws_from_the_timeline>
+
+    def test_default_zero_and_the_setting_draws_from_the_timeline(self):
+        from crypto_stat_arb.simulation.timing import Timelines, TimelinesLatencyModel
+        off = TimelinesLatencyModel(Timelines(self.timing()))
+        self.assertEqual((off.draw("BYBIT", "submit_ack"), off.draw("BYBIT", "fill")), (0, 0))
+        self.assertNotIn("report_delays", off.to_dict())
+        self.assertNotIn("accepted_ack_delay", self.timing().describe())
+>       on = TimelinesLatencyModel(Timelines(self.timing(accepted_ack_delay="ack_report", ioc_fill_report_delay="fill_report")))
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_session_replay.py:2295: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_session_replay.py:2287: in timing
+    return TimingConfig.from_latency_preset(LATENCY_PRESETS["singapore"], **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'crypto_stat_arb.simulation.timing.TimingConfig'>
+specs = {'bybit': VenueLatencySpec(feed_ms=2.0, entry_ms=6.0, cancel_ms=6.0, jitter_ms=2.5), 'binance': VenueLatencySpec(feed_ms=36.0, entry_ms=40.0, cancel_ms=40.0, jitter_ms=8.0)}
+floors_ms = None
+kw = {'accepted_ack_delay': 'ack_report', 'ioc_fill_report_delay': 'fill_report'}
+
+    @classmethod
+    def from_latency_preset(cls, specs: dict[str, Any], floors_ms: dict[str, dict[str, float]] | None = None, **kw) -> "TimingConfig":
+        """Start from the legacy per-venue preset (feed_ms / entry_ms / cancel_ms / jitter_ms): entry and cancel keep their
+        numbers, feed keeps its number, and the three report timelines start at the feed delay (the legacy engine used the feed
+        delay as the report delay). Every timeline is its own stream from here on; the numbers are ASSUMED until calibrated.
+        floors_ms {venue: {timeline: ms}}: a floor (min_ms) on that timeline, labelled ASSUMED; draws below it are raised to it."""
+        venues = {}
+        for v, s in specs.items():
+            feed = TimelineSpec(s.feed_ms, s.jitter_ms, source="ASSUMED:latency_preset")
+            venues[v] = VenueTimelines(entry=TimelineSpec(s.entry_ms, s.jitter_ms, source="ASSUMED:latency_preset"), ack_report=feed,
+                                       fill_report=feed, cancel=TimelineSpec(s.cancel_ms, s.jitter_ms, source="ASSUMED:latency_preset"),
+                                       cancel_report=feed, feed=feed)
+        for v, tl in (floors_ms or {}).items():
+            vt = venues[v]
+            for name, ms in tl.items():
+                venues[v] = vt = replace(vt, **{name: replace(vt.get(name), min_ms=float(ms), source="ASSUMED:floor_ms")})
+>       return cls(venues=venues, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: TimingConfig.__init__() got an unexpected keyword argument 'accepted_ack_delay'
+
+src/crypto_stat_arb/simulation/timing.py:128: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12B_B_AckAndIocReportDelay::test_default_zero_and_the_setting_draws_from_the_timeline
+1 failed, 133 deselected in 0.90s

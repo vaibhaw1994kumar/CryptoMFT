@@ -787,6 +787,35 @@ PARITY_KEYS = {"session_orders.jsonl": ("venue", "side", "quantity", "limit_pric
                "session_decision_events.jsonl": ("event_type", "reason")}
 
 
+PARITY_TS = {"session_orders.jsonl": lambda r: (r.get("terminal_ts_ns") or 0) / 1e9, "session_fills.jsonl": lambda r: (r.get("ts_ns") or 0) / 1e9,
+             "session_signals.jsonl": lambda r: float(r.get("ts") or 0.0), "session_decision_events.jsonl": lambda r: (r.get("ts_ns") or 0) / 1e9}
+
+
+def parity_align(paper: list[dict], replay: list[dict], keys: tuple, ts_of, *, window_s: float = 1.0, max_rows: int = 50) -> dict:
+    """W12 batch 2 item E (owner 2 Dec): pair paper and replay rows by their decision content (`keys`) within `window_s` of each other (greedy, in time order, each row used once), instead of by
+    position. Returns the matched count, the paper-only and replay-only rows (time ordered, at most `max_rows` each) and the first real difference: the earliest unpaired row on either side."""
+    used = [False] * len(replay)
+    by_key: dict = {}
+    for j, r in enumerate(replay):
+        by_key.setdefault(tuple(str(r.get(k)) for k in keys), []).append(j)
+    paper_only, matched = [], 0
+    for row in sorted(paper, key=ts_of):
+        t = ts_of(row)
+        cand = [j for j in by_key.get(tuple(str(row.get(k)) for k in keys), ()) if not used[j] and abs(ts_of(replay[j]) - t) <= window_s]
+        if cand:
+            j = min(cand, key=lambda j: abs(ts_of(replay[j]) - t))
+            used[j] = True
+            matched += 1
+        else:
+            paper_only.append(row)
+    replay_only = sorted((replay[j] for j in range(len(replay)) if not used[j]), key=ts_of)
+    firsts = [("paper_only", paper_only[0]) if paper_only else None, ("replay_only", replay_only[0]) if replay_only else None]
+    first = min((f for f in firsts if f is not None), key=lambda f: ts_of(f[1]), default=None)
+    return {"matched": matched, "window_s": window_s, "paper_only_count": len(paper_only), "replay_only_count": len(replay_only),
+            "paper_only": paper_only[:max_rows], "replay_only": replay_only[:max_rows],
+            "first_real_difference": None if first is None else {"side": first[0], "ts": ts_of(first[1]), "row": first[1]}}
+
+
 def parity_report(paper_dir: Path, replay_dir: Path, *, max_rows: int = 50) -> dict:
     """A2 (owner 21 Nov): paper against replay of the SAME recording, file by file over the common rows (orders, fills, signals, decision events): the row counts, the first rows that differ on
     the compared fields (ids and times are not compared: they are minted at run time), and the paper session's and the replay's manifest counters side by side. Every difference is listed; the
@@ -801,7 +830,8 @@ def parity_report(paper_dir: Path, replay_dir: Path, *, max_rows: int = 50) -> d
         ka, kb = [tuple(str(r.get(k)) for k in keys) for r in a], [tuple(str(r.get(k)) for k in keys) for r in b]
         diffs = [{"row": i, "paper": dict(zip(keys, x)) if x else None, "replay": dict(zip(keys, y)) if y else None}
                  for i, (x, y) in enumerate(itertools.zip_longest(ka, kb)) if x != y][:max_rows]
-        out["files"][name] = {"paper_rows": len(a), "replay_rows": len(b), "equal_on_compared_fields": ka == kb, "compared_fields": list(keys), "first_differences": diffs}
+        out["files"][name] = {"paper_rows": len(a), "replay_rows": len(b), "equal_on_compared_fields": ka == kb, "compared_fields": list(keys), "first_differences": diffs,
+                              "aligned": parity_align(a, b, keys, PARITY_TS[name], max_rows=max_rows)}       # W12 item E: keyed pairs; the positional list above is kept as before
     pm = json.loads((paper_dir / "session_manifest.json").read_text()) if (paper_dir / "session_manifest.json").exists() else {}
     rm = json.loads((replay_dir / "session_manifest.json").read_text()) if (replay_dir / "session_manifest.json").exists() else {}
     out["counters"] = {"ledger_event_counts": {"paper": pm.get("ledger_event_counts"), "replay": rm.get("ledger_event_counts")},

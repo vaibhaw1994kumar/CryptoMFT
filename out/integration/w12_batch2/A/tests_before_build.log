@@ -1,0 +1,24 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+__ W12B_A_MeasuredTokyoPreset.test_the_new_preset_and_the_old_ones_unchanged ___
+
+self = <test_session_replay.W12B_A_MeasuredTokyoPreset testMethod=test_the_new_preset_and_the_old_ones_unchanged>
+
+    def test_the_new_preset_and_the_old_ones_unchanged(self):
+>       from crypto_stat_arb.simulation.latency_model import LATENCY_PRESETS, PRESET_SOURCES, VenueLatencySpec, BYBIT, BINANCE
+E       ImportError: cannot import name 'PRESET_SOURCES' from 'crypto_stat_arb.simulation.latency_model' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/latency_model.py)
+
+tests/test_session_replay.py:2309: ImportError
+____ W12B_A_MeasuredTokyoPreset.test_the_timing_block_labels_each_timeline _____
+
+self = <test_session_replay.W12B_A_MeasuredTokyoPreset testMethod=test_the_timing_block_labels_each_timeline>
+
+    def test_the_timing_block_labels_each_timeline(self):
+>       from crypto_stat_arb.simulation.latency_model import LATENCY_PRESETS, PRESET_SOURCES
+E       ImportError: cannot import name 'PRESET_SOURCES' from 'crypto_stat_arb.simulation.latency_model' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/latency_model.py)
+
+tests/test_session_replay.py:2326: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12B_A_MeasuredTokyoPreset::test_the_new_preset_and_the_old_ones_unchanged
+FAILED tests/test_session_replay.py::W12B_A_MeasuredTokyoPreset::test_the_timing_block_labels_each_timeline
+2 failed, 134 deselected in 1.00s

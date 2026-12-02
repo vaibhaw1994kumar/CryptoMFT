@@ -1,0 +1,15 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______ W12B_F_FitInputsFromARecording.test_labels_come_from_the_recording ______
+
+self = <test_session_replay.W12B_F_FitInputsFromARecording testMethod=test_labels_come_from_the_recording>
+
+    def test_labels_come_from_the_recording(self):
+        import tempfile
+>       from new_backtest.market_hedge_move import day_labels, recorded_venue_events
+E       ImportError: cannot import name 'recorded_venue_events' from 'new_backtest.market_hedge_move' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/market_hedge_move.py)
+
+tests/test_session_replay.py:2385: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12B_F_FitInputsFromARecording::test_labels_come_from_the_recording
+1 failed, 137 deselected in 0.77s

@@ -1,0 +1,14 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ W12B_E_KeyedParityAlignment.test_one_extra_row_is_one_difference_not_all_later_rows _
+
+self = <test_session_replay.W12B_E_KeyedParityAlignment testMethod=test_one_extra_row_is_one_difference_not_all_later_rows>
+
+    def test_one_extra_row_is_one_difference_not_all_later_rows(self):
+>       from new_backtest.batch_backtest import parity_align
+E       ImportError: cannot import name 'parity_align' from 'new_backtest.batch_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py)
+
+tests/test_session_replay.py:2344: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12B_E_KeyedParityAlignment::test_one_extra_row_is_one_difference_not_all_later_rows
+1 failed, 136 deselected in 0.99s

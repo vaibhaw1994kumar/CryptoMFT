@@ -608,6 +608,8 @@ class CrossVenueArbBacktester:
             raise ValueError("own_take_refresh: this engine has no withheld-take rule to refresh (session runtime only)")
         if getattr(config, "markout_resolve", "touch_change") != "touch_change" or getattr(config, "markout_mid_max_age_s", None) is not None:
             raise ValueError("markout_resolve / markout_mid_max_age_s: session-runtime markout options (W12 item 5)")
+        if config.timing is not None and (getattr(config.timing, "accepted_ack_delay", "zero") != "zero" or getattr(config.timing, "ioc_fill_report_delay", "zero") != "zero"):
+            raise ValueError("timing.accepted_ack_delay / ioc_fill_report_delay: the session runtime's report delays (W12 item B); this engine has none")
         for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case"):
             if getattr(config, name, False):
                 raise ValueError(f"{name}: a session-runtime switch (W12 items 2 and 7); this engine applies its own rule")

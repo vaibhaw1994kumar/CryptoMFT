@@ -486,7 +486,8 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         if clock:
             t["clock"] = ClockConfig(**clock)
         floors = (t.pop("floors_ms", None) or {}).get(preset)        # ASSUMED floors per preset: they name the cross-region venue of THAT preset, so another preset gets none
-        cfg_kw["timing"] = TimingConfig.from_latency_preset(LATENCY_PRESETS[preset], floors_ms=floors, **t)
+        from crypto_stat_arb.simulation.latency_model import PRESET_SOURCES
+        cfg_kw["timing"] = TimingConfig.from_latency_preset(LATENCY_PRESETS[preset], floors_ms=floors, **({"sources": PRESET_SOURCES[preset]} if preset in PRESET_SOURCES else {}), **t)
     b = doc.get("breaker")
     if b:
         cfg_kw["circuit_breaker"] = CircuitBreakerConfig(**b)
