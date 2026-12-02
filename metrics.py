@@ -23,6 +23,7 @@ writes it to ``metrics_report.json``, a separate file, so ``summary.json`` and i
 
 from __future__ import annotations
 
+import math
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -478,7 +479,7 @@ def _fill_fee(fill: Mapping[str, Any]) -> Any:
 
 
 def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, Any]], *, block_s: float = 86_400.0, reps: int = 1000, seed: int = 0,
-                   hedge_price_basis: str = "simulated fill price at hedge arrival") -> dict[str, Any]:
+                   hedge_price_basis: str = "simulated fill price at hedge arrival", links: dict | None = None) -> dict[str, Any]:
     """Linked pair economics, one row per maker fill: the Bybit-style maker fill against the hedge fills of the intent opened for it, from the
     ledger FILL rows (`ts_ns`, `order_id`, `venue`, `side`, `fill_quantity`, `fill_price`, `fee_delta`, else `fee`) and the intent journal (`intent` rows with role, parent_id,
     qty, created_ts, reason; `child` rows with order_id, ts). Nothing here changes a run: it reads what the run wrote.
@@ -506,6 +507,9 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
             qty, price, fee = float(mf["fill_quantity"]), float(mf["fill_price"]), float(_fill_fee(mf))
             hedge = next((h for h in sorted(hedges_of.get(iid, ()), key=lambda h: h["created_ts"])
                           if h["intent_id"] not in used and abs(float(h["created_ts"]) - ts) < 1e-4), None)
+            if links is not None and hedge is None and any(h["intent_id"] not in used and float(h["created_ts"]) - ts >= 1e-4 for h in hedges_of.get(iid, ())):
+                links["late_hedge_intents"] = links.get("late_hedge_intents", 0) + 1     # equity curve task (3 Dec): a hedge intent created after the 1e-4 s link window: this fill drops out of the pair net
+            link_hf: list = []
             row: dict[str, Any] = {"signal_id": it.get("signal_id"), "maker_intent_id": iid, "maker_venue": mf["venue"], "maker_side": str(mf["side"]).lower(), "maker_fill_ts": ts,
                                    "qty": qty, "maker_price": price, "maker_fee": fee, "hedge_intent_id": None, "hedge_venue": None, "hedged_qty": 0.0,
                                    "fully_hedged": False, "hedge_avg_price": None, "hedge_cap": None, "hedge_children": 0, "hedge_send_delay_s": None,
@@ -515,6 +519,7 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
                 hid = hedge["intent_id"]
                 kids = children.get(hid, [])
                 hf = sorted((f for oid, _ in kids for f in fills_by_order.get(oid, ())), key=lambda f: int(f["ts_ns"]))
+                link_hf = hf
                 hq = sum(float(f["fill_quantity"]) for f in hf)
                 row.update({"hedge_intent_id": hid, "hedge_venue": hedge["venues"][0] if hedge.get("venues") else None, "hedge_cap": hedge.get("worst_price"),
                             "hedge_children": len(kids), "hedged_qty": hq, "hedge_send_delay_s": (min(t for _, t in kids) - ts) if kids else None})
@@ -529,6 +534,11 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
                         row["unhedged_interval_s"] = int(hf[-1]["ts_ns"]) / 1e9 - ts
                         row["pair_net_bps"] = row["pair_gross_bps"] - (fee + hfee) / (price * qty) * BPS_F
             rows.append(row)
+            if links is not None:                                                  # the fills of each row, for the pair-to-equity bridge (the rows themselves are unchanged)
+                links.setdefault("rows", []).append(([mf.get("fill_id")], [f.get("fill_id") for f in link_hf]))
+    if links is not None:
+        links.setdefault("rows", [])
+        links.setdefault("late_hedge_intents", 0)
     blocks = [int(r["maker_fill_ts"] // block_s) for r in rows]
     def col(name, only_full=False):
         idx = [i for i, r in enumerate(rows) if r[name] is not None and (r["fully_hedged"] or not only_full)]
@@ -708,7 +718,8 @@ def exposure_steps(fills: Iterable[Mapping[str, Any]]) -> tuple[list[tuple[int, 
 
 
 def time_weighted_return(daily_pnl: Mapping[str, Decimal], initial_capital: Decimal) -> Decimal | None:
-    """Chain-linked daily returns; None without positive starting equity."""
+    """Chain-linked daily returns; None without positive starting equity. LABEL (3 Dec, equity curve task): the callers pass PLAN net P&L by the plan's start day, so this is a PLAN-P&L return,
+    not an equity return (funding and the marks of open positions are not in it). The name and its output key are kept (renaming would change outputs: the owner's call)."""
     if initial_capital <= 0:
         return None
     equity, growth = initial_capital, Decimal("1")
@@ -718,6 +729,177 @@ def time_weighted_return(daily_pnl: Mapping[str, Decimal], initial_capital: Deci
         growth *= 1 + pnl / equity
         equity += pnl
     return growth - 1
+
+
+# ---- Equity curve, drawdown and risk (owner 3 Dec, "Yes, send it": the design session's task; observe-only, the session replay's switch equity_curve, OFF) ------------------------------------
+# A curve is a list of (ts seconds, equity USDT) in time order. Nothing here is read by a decision.
+
+def drawdown(curve: list[tuple[float, float]], opening_capital: float | None) -> dict[str, Any]:
+    """Peak-to-trough drawdown from a running peak: the largest drop, its start (the peak's time), trough and recovery (the first later sample back at that peak; None = never),
+    its duration (to the recovery, else to the last sample), and the total time under water (between samples while below the running peak)."""
+    if not curve:
+        return {"max_drawdown_usdt": None, "samples": 0}
+    peak, peak_ts = curve[0][1], curve[0][0]
+    best = {"dd": 0.0, "start": None, "trough": None, "peak_value": None, "recovery": None}
+    under = 0.0
+    prev_ts, prev_below = curve[0][0], False
+    for ts, eq in curve[1:]:
+        if prev_below:
+            under += ts - prev_ts
+        if eq >= peak:
+            if best["start"] is not None and best["recovery"] is None and eq >= best["peak_value"] and ts > best["trough"]:
+                best["recovery"] = ts
+            peak, peak_ts = eq, ts
+            prev_below = False
+        else:
+            if peak - eq > best["dd"]:
+                best.update(dd=peak - eq, start=peak_ts, trough=ts, peak_value=peak, recovery=None)
+            prev_below = True
+        prev_ts = ts
+    last = curve[-1][0]
+    start = best["start"]
+    return {"max_drawdown_usdt": best["dd"], "max_drawdown_pct_of_opening_capital": (best["dd"] / opening_capital * 100.0) if opening_capital else None,
+            "start_ts": start, "trough_ts": best["trough"], "recovery_ts": best["recovery"],
+            "duration_s": None if start is None else ((best["recovery"] if best["recovery"] is not None else last) - start), "time_under_water_s": under, "samples": len(curve)}
+
+
+def _day_of(ts: float) -> str:
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+
+
+def daily_pnl(curve: list[tuple[float, float]]) -> dict[str, float]:
+    """Each UTC day's P&L from the curve: its last equity minus the previous day's last (the first day: minus the first sample)."""
+    out: dict[str, float] = {}
+    last_of: dict[str, float] = {}
+    for ts, eq in curve:
+        last_of[_day_of(ts)] = eq
+    prev = curve[0][1] if curve else 0.0
+    for day in sorted(last_of):
+        out[day] = last_of[day] - prev
+        prev = last_of[day]
+    return out
+
+
+def daily_max_drawdown(curve: list[tuple[float, float]]) -> dict[str, float]:
+    """The largest drawdown inside each UTC day (running peak restarted each day)."""
+    by_day: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for ts, eq in curve:
+        by_day[_day_of(ts)].append((ts, eq))
+    return {d: drawdown(rows, None)["max_drawdown_usdt"] for d, rows in sorted(by_day.items())}
+
+
+def sharpe_sortino(daily: Mapping[str, float], *, min_days: int = 20, periods_per_year: int = 365) -> dict[str, Any]:
+    """Sharpe and Sortino from DAILY P&L only (never intraday returns annualised), and only with at least `min_days` days (ASSUMED 20); below that, "insufficient_support".
+    In USDT P&L units: mean / standard deviation x sqrt(periods_per_year) (crypto trades every day: 365)."""
+    values = [float(v) for _, v in sorted(daily.items())]
+    base = {"days": len(values), "min_days": min_days, "min_days_label": "ASSUMED", "basis": "daily P&L only", "annualisation": f"sqrt({periods_per_year})"}
+    if len(values) < min_days:
+        return {**base, "sharpe": "insufficient_support", "sortino": "insufficient_support"}
+    mean = sum(values) / len(values)
+    sd = math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1))
+    down = [min(v, 0.0) for v in values]
+    dd = math.sqrt(sum(v * v for v in down) / len(values))
+    k = math.sqrt(periods_per_year)
+    return {**base, "sharpe": (mean / sd * k) if sd > 0 else None, "sortino": (mean / dd * k) if dd > 0 else None}
+
+
+def minute_var_cvar(curve: list[tuple[float, float]], *, level: float = 0.95, step_s: float = 60.0) -> dict[str, Any]:
+    """Historical VaR and CVaR of the equity's changes over `step_s` (the equity at each step is the last sample at or before it). EXPLORATORY: one run's minutes are neither independent nor
+    many; positive = a loss."""
+    if len(curve) < 2:
+        return {"label": "EXPLORATORY", "samples": 0, "var_usdt": None, "cvar_usdt": None}
+    t0, t1 = curve[0][0], curve[-1][0]
+    grid, i, last = [], 0, curve[0][1]
+    t = t0
+    while t <= t1 + 1e-9:
+        while i < len(curve) and curve[i][0] <= t + 1e-9:
+            last = curve[i][1]
+            i += 1
+        grid.append(last)
+        t += step_s
+    changes = sorted(b - a for a, b in zip(grid, grid[1:]))
+    if not changes:
+        return {"label": "EXPLORATORY", "samples": 0, "var_usdt": None, "cvar_usdt": None}
+    cut = quantile(changes, 1.0 - level)
+    tail = [c for c in changes if c <= cut]
+    return {"label": f"EXPLORATORY: historical VaR / CVaR of {step_s:g} s equity changes at {level:g}; one run's intervals are neither independent nor many", "samples": len(changes),
+            "level": level, "var_usdt": -cut, "cvar_usdt": -(sum(tail) / len(tail))}
+
+
+def exposure_summary(fills: list[Mapping[str, Any]], start_ns: int, end_ns: int) -> dict[str, Any]:
+    """Time-weighted gross and net exposure (base units) over the run from the fills (exposure_steps, time_weighted_average), the peaks, and the longest interval with a net position."""
+    gross, net = exposure_steps(fills)
+    longest, since = 0, None
+    for ts, value in net:
+        if value != 0 and since is None:
+            since = ts
+        elif value == 0 and since is not None:
+            longest, since = max(longest, ts - since), None
+    if since is not None:
+        longest = max(longest, end_ns - since)
+    tw = lambda steps: time_weighted_average(steps, start_ns, end_ns)                     # noqa: E731
+    return {"time_weighted_gross_base": None if tw(gross) is None else float(tw(gross)), "time_weighted_net_base": None if tw(net) is None else float(tw(net)),
+            "peak_gross_base": float(max((v for _, v in gross), default=0)), "peak_net_base": float(max((v for _, v in net), default=0)), "longest_net_nonzero_s": longest / 1e9,
+            "steps": len(gross)}
+
+
+def _fill_cash(f: Mapping[str, Any]) -> float:
+    q, px = float(f["fill_quantity"]), float(f["fill_price"])
+    return (q * px if str(f["side"]).upper() == "SELL" else -q * px) - float(_fill_fee(f))
+
+
+def pair_equity_bridge(fills: list[Mapping[str, Any]], pair_rows: list[Mapping[str, Any]], links: Mapping[str, Any], *, ledger_cash: float,
+                       positions_end: Mapping[str, float], mids_end: Mapping[str, float]) -> dict[str, Any]:
+    """The pair net (session_pair_economics' USDT total) against the equity P&L (all cash plus the open positions at the end mids), in parts that sum EXACTLY: every fill is counted once.
+      hedge_beyond_the_maker_fill        a pair's hedge quantity above its maker fill (carried dust taken in): its cash
+      maker_fills_without_a_full_hedge   maker fills with no hedge, or one not fully hedged, with their partial hedges
+      hedge_fills_not_in_a_pair          hedge fills not linked to any pair (a hedge created after the 1e-4 s link window, a held or carried hedge)
+      unwinds                            UNWIND / FLATTEN fills
+      funding_and_other_cash             ledger cash that is not a fill (funding)
+      open_position_mark                 the positions at the end, at the end mids
+      pair_net_float_rounding            the pair's exact cash against its bps total
+      unexplained                        what is left (0 when every fill is classified)"""
+    cash_of = {f.get("fill_id"): _fill_cash(f) for f in fills}
+    assigned: set = set()
+    pair_net = beyond = unhedged = rounding = 0.0
+    for row, (maker_ids, hedge_ids) in zip(pair_rows, links.get("rows", [])):
+        mcash = sum(cash_of.get(i, 0.0) for i in maker_ids)
+        hcash = sum(cash_of.get(i, 0.0) for i in hedge_ids)
+        assigned.update(maker_ids)
+        assigned.update(hedge_ids)
+        if row.get("fully_hedged") and row.get("pair_net_bps") is not None:
+            reported = row["pair_net_bps"] * row["qty"] * row["maker_price"] / 1e4
+            s = 1.0 if row["maker_side"] == "buy" else -1.0
+            hedge_fees = -hcash + s * row["hedge_avg_price"] * row["hedged_qty"]                    # what the hedge fills paid in fees
+            exact = s * (row["hedge_avg_price"] - row["maker_price"]) * row["qty"] - row["maker_fee"] - hedge_fees
+            pair_net += reported
+            rounding += exact - reported
+            beyond += (mcash + hcash) - exact
+        else:
+            unhedged += mcash + hcash
+    unwind_ids = {f.get("fill_id") for f in fills if f.get("fill_id") not in assigned and str((f.get("order") or {}).get("order_role", "")).upper() in ("UNWIND", "FLATTEN")}
+    unwinds = sum(cash_of[i] for i in unwind_ids)
+    other = sum(c for i, c in cash_of.items() if i not in assigned and i not in unwind_ids)
+    funding = ledger_cash - sum(cash_of.values())
+    mark = sum(float(q) * float(mids_end[v]) for v, q in positions_end.items() if float(q) != 0)
+    equity_pnl = ledger_cash + mark
+    parts = {"hedge_beyond_the_maker_fill": beyond, "maker_fills_without_a_full_hedge": unhedged, "hedge_fills_not_in_a_pair": other, "unwinds": unwinds,
+             "funding_and_other_cash": funding, "open_position_mark": mark, "pair_net_float_rounding": rounding}
+    parts["unexplained"] = equity_pnl - pair_net - sum(parts.values())
+    return {"label": "the pair net against the equity P&L, in parts that sum exactly (each fill counted once); positive parts add to the equity", "pair_net_usdt": pair_net,
+            "equity_pnl_usdt": equity_pnl, "parts": parts, "hedge_intents_created_after_the_link_window": links.get("late_hedge_intents", 0),
+            "late_hedge_note": "a maker fill whose hedge intent was created more than 1e-4 s after it is not linked: it leaves the pair net, and its hedge is in hedge_fills_not_in_a_pair"}
+
+
+def equity_risk_report(curve_rows: list[Mapping[str, Any]], *, opening_capital: float, fills: list[Mapping[str, Any]], start_ns: int, end_ns: int, missing_samples: int,
+                       min_days: int = 20) -> dict[str, Any]:
+    """The run's equity curve summary: drawdown, daily P&L and daily drawdown, Sharpe/Sortino (daily, min days), 1-minute VaR/CVaR, exposure. Observe-only."""
+    curve = [(float(r["ts"]), float(r["equity"])) for r in curve_rows]
+    daily = daily_pnl(curve)
+    return {"label": "EXPLORATORY: equity at book mids (cash + positions x mid), sampled every 1 s (ASSUMED) and at each fill, only when every venue's book is VALID (a missing sample is counted, "
+                     "never filled in); observe-only", "samples": len(curve), "missing_samples": missing_samples, "opening_capital_usdt": opening_capital,
+            "drawdown": drawdown(curve, opening_capital), "daily_pnl": daily, "daily_max_drawdown": daily_max_drawdown(curve), "ratios": sharpe_sortino(daily, min_days=min_days),
+            "var_1min": minute_var_cvar(curve), "exposure": exposure_summary(fills, start_ns, end_ns)}
 
 
 def _utc_date(ts_ns: int) -> str:

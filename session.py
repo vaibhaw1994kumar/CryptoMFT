@@ -319,6 +319,8 @@ class TradingSession:
                 {venue: cfg.instruments.get(venue, cfg.instrument_id).product_type for venue in cfg.venues},
                 quote_share=float(rate_settings.get("quote_share", 0.8)),
                 quote_min_free=int(rate_settings.get("quote_min_free", 2)),
+                poll_share=float(rate_settings.get("poll_share", min(0.5, float(rate_settings.get("quote_share", 0.8))))),
+                poll_min_free=int(rate_settings.get("poll_min_free", max(4, int(rate_settings.get("quote_min_free", 2))))),
             )
         # Financing engines and their journal come before the OMS: on a restart
         # the OMS re-reserves risk for open plans, and a sell leg financed by a
@@ -1363,6 +1365,29 @@ class TradingSession:
         if reason is not None:
             self.limit_blocks[reason] = self.limit_blocks.get(reason, 0) + 1
         return reason
+
+    def equity_sample(self, now_ns: int) -> dict[str, Any] | None:
+        """Equity curve task (owner 3 Dec; the replay's equity_curve switch, OFF): one curve row, only when EVERY venue's book is VALID (None otherwise: the caller counts it, never fills
+        it in). Equity = the cash of every venue + each position at its venue's mid. The basis term (two venues): the hedged inventory (the smaller of the two opposite positions) times the
+        maker venue's mid minus the hedge venue's, signed by the maker position: the part of the equity that is the cross-venue basis, not captured spread. Observe-only."""
+        mids: dict[str, float] = {}
+        for venue in self.cfg.venues:
+            book = self.books.get((venue, self.cfg.instrument_id))
+            if book is None or book.state.value != "VALID" or not book.bids or not book.asks:
+                return None
+            mids[venue] = float((book.best_bid + book.best_ask) / 2)
+        pos = {v: float(sum((q for (pv, _i), q in self.ledger.positions.items() if pv == v), Decimal("0"))) for v in self.cfg.venues}
+        cash = float(sum((self.ledger.cash_deltas.get(v, Decimal("0")) for v in self.cfg.venues), Decimal("0")))
+        net_notional = sum(pos[v] * mids[v] for v in self.cfg.venues)
+        basis = None
+        if len(self.cfg.venues) == 2:
+            maker = next((v for v in self.maker_venues if v in self.cfg.venues), self.cfg.venues[0])
+            hedge = next(v for v in self.cfg.venues if v != maker)
+            pm, ph = pos[maker], pos[hedge]
+            hedged = min(abs(pm), abs(ph)) if pm * ph < 0 else 0.0
+            basis = hedged * (mids[maker] - mids[hedge]) * (1.0 if pm > 0 else -1.0) if hedged else 0.0
+        return {"ts": now_ns / 1e9, "equity": cash + net_notional, "cash": cash, "positions": pos, "mids": mids, "gross_base": round(sum(abs(q) for q in pos.values()), 12),
+                "net_base": round(sum(pos.values()), 12), "net_notional_usdt": net_notional, "basis_usdt": basis}
 
     def _equity_at_mids(self) -> Decimal | None:
         """Cash plus positions at the book mids of every venue: the figure the replay reports as equity_at_book_mids. None when a venue has no valid book."""
