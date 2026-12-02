@@ -769,6 +769,12 @@ def session_main(argv: Iterable[str]) -> int:
     if args.funding_rates:                       # owner 29 Nov: only when given, so a run without the option writes the same run record
         result["run"]["funding_rate_files"] = [str(Path(f).resolve()) for f in args.funding_rates]
     write_result(result, out)
+    if replay.equity_curve is not None:                                          # owner 3 Dec (OFF): the equity curve and its risk summary
+        rows, report = replay.equity_outputs()
+        with (out / "session_equity_curve.jsonl").open("w") as fh:
+            for r in rows:
+                fh.write(json.dumps(r, default=str) + "\n")
+        (out / "session_equity_risk.json").write_text(json.dumps(report, indent=1, default=str))
     if replay.recording_quality is not None:
         (out / "session_recording_quality.json").write_text(json.dumps(replay.recording_quality.report(), indent=1, default=str))
     write_evidence(replay, result, out, traded)

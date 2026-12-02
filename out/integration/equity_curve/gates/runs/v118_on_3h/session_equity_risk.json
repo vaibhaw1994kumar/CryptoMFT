@@ -1,0 +1,68 @@
+{
+ "label": "EXPLORATORY: equity at book mids (cash + positions x mid), sampled every 1 s (ASSUMED) and at each fill, only when every venue's book is VALID (a missing sample is counted, never filled in); observe-only",
+ "samples": 10785,
+ "missing_samples": 16,
+ "opening_capital_usdt": 2000.0,
+ "drawdown": {
+  "max_drawdown_usdt": 0.0,
+  "max_drawdown_pct_of_opening_capital": 0.0,
+  "start_ts": null,
+  "trough_ts": null,
+  "recovery_ts": null,
+  "duration_s": null,
+  "time_under_water_s": 0.0,
+  "samples": 10785
+ },
+ "daily_pnl": {
+  "2026-10-29": 0.0
+ },
+ "daily_max_drawdown": {
+  "2026-10-29": 0.0
+ },
+ "ratios": {
+  "days": 1,
+  "min_days": 20,
+  "min_days_label": "ASSUMED",
+  "basis": "daily P&L only",
+  "annualisation": "sqrt(365)",
+  "sharpe": "insufficient_support",
+  "sortino": "insufficient_support"
+ },
+ "var_1min": {
+  "label": "EXPLORATORY: historical VaR / CVaR of 60 s equity changes at 0.95; one run's intervals are neither independent nor many",
+  "samples": 179,
+  "level": 0.95,
+  "var_usdt": -0.0,
+  "cvar_usdt": -0.0
+ },
+ "exposure": {
+  "time_weighted_gross_base": 0.0,
+  "time_weighted_net_base": 0.0,
+  "peak_gross_base": 0.0,
+  "peak_net_base": 0.0,
+  "longest_net_nonzero_s": 0.0,
+  "steps": 0
+ },
+ "pair_equity_bridge": {
+  "label": "the pair net against the equity P&L, in parts that sum exactly (each fill counted once); positive parts add to the equity",
+  "pair_net_usdt": 0.0,
+  "equity_pnl_usdt": 0.0,
+  "parts": {
+   "hedge_beyond_the_maker_fill": 0.0,
+   "maker_fills_without_a_full_hedge": 0.0,
+   "hedge_fills_not_in_a_pair": 0,
+   "unwinds": 0,
+   "funding_and_other_cash": 0.0,
+   "open_position_mark": 0,
+   "pair_net_float_rounding": 0.0,
+   "unexplained": 0.0
+  },
+  "hedge_intents_created_after_the_link_window": 0,
+  "late_hedge_note": "a maker fill whose hedge intent was created more than 1e-4 s after it is not linked: it leaves the pair net, and its hedge is in hedge_fills_not_in_a_pair",
+  "at": "the last curve sample (cash at the end of the run; positions and mids of that sample)"
+ },
+ "labels": {
+  "exposure_tracker_of_the_old_engine": "net-position equity at the average mid (basis excluded): not this curve",
+  "metrics.time_weighted_return": "a PLAN-P&L return (plan net by the plan's start day), not an equity return"
+ }
+}

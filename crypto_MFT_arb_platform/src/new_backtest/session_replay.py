@@ -280,6 +280,10 @@ class SessionReplay:
         self._mid_pre: dict[str, float] = {}
         self._mid_pre_ts: dict[str, float] = {}                                 # W12 item 5: each venue's last book message (any kind), the age the rule reads
         self.markout_exact = getattr(config, "markout_resolve", "touch_change") == "exact"
+        self.equity_curve: list | None = [] if getattr(config, "equity_curve", False) else None   # owner 3 Dec (OFF): curve rows
+        self._equity_next_ns: int | None = None
+        self._equity_fills_seen = 0
+        self.equity_missing = 0
         self.keepalive_notes: list | None = None                                # W12 item 7: set by the session command's --keepalive-notes (None: off, today)
         self._keepalive_pos = 0
         self.recording_quality: RecordingQuality | None = None                  # W12 item 6: set by the session command's --recording-quality (report only)
@@ -644,6 +648,8 @@ class SessionReplay:
                 self._book(event)
             if self.decomp is not None:
                 self._decomp_after(event)
+            if self.equity_curve is not None:
+                self._equity_tick(event.receive_ts_ns)
             if self.lifecycle_report:
                 self._regime_tick()
         self.session.drain()
@@ -735,6 +741,45 @@ class SessionReplay:
         if ticker.mark_price is not None:
             self._exchange_mark_venues.add(ticker.venue)
             self.mark_ticks["exchange_mark"] += 1
+
+    def _equity_tick(self, now_ns: int) -> None:
+        """Equity curve (OFF): a sample every 1 s of event time (ASSUMED step) and at each new fill; a sample that cannot be taken (a book not VALID) is counted, never filled in."""
+        fills = self.session.ledger.events
+        new_fill = False
+        while self._equity_fills_seen < len(fills):
+            new_fill = new_fill or fills[self._equity_fills_seen].get("event_type") == "FILL"
+            self._equity_fills_seen += 1
+        due = self._equity_next_ns is None or now_ns >= self._equity_next_ns
+        if not (due or new_fill):
+            return
+        if due:
+            self._equity_next_ns = (now_ns // 1_000_000_000 + 1) * 1_000_000_000
+        row = self.session.equity_sample(now_ns)
+        if row is None:
+            self.equity_missing += 1
+            return
+        row["at_fill"] = new_fill
+        self.equity_curve.append(row)
+
+    def equity_outputs(self) -> tuple[list, dict]:
+        """The curve rows and session_equity_risk.json (drawdown, daily P&L, ratios, VaR, exposure, the pair-to-equity bridge)."""
+        from crypto_stat_arb.metrics import equity_risk_report, pair_equity_bridge, pair_economics
+        s = self.session
+        fills = [e for e in s.ledger.events if e.get("event_type") == "FILL"]
+        cap = float(sum(Decimal(str(v)) for v in (self.raw_config.get("risk", {}).get("initial_capital_by_venue") or {}).values()))
+        start_ns, end_ns = (self.first_ns or 0), (self.last_ns or 0)
+        report = equity_risk_report(self.equity_curve, opening_capital=cap, fills=fills, start_ns=start_ns, end_ns=end_ns, missing_samples=self.equity_missing)
+        journal = list(s.intent_observer.layer.journal) if s.intent_observer is not None else []
+        links: dict = {}
+        pe = pair_economics(fills, journal, links=links)
+        last = self.equity_curve[-1] if self.equity_curve else None
+        if last is not None:
+            report["pair_equity_bridge"] = pair_equity_bridge(fills, pe["rows"], links, ledger_cash=float(sum(s.ledger.cash_deltas.values(), Decimal("0"))),
+                                                              positions_end=last["positions"], mids_end=last["mids"])
+            report["pair_equity_bridge"]["at"] = "the last curve sample (cash at the end of the run; positions and mids of that sample)"
+        report["labels"] = {"exposure_tracker_of_the_old_engine": "net-position equity at the average mid (basis excluded): not this curve",
+                            "metrics.time_weighted_return": "a PLAN-P&L return (plan net by the plan's start day), not an equity return"}
+        return list(self.equity_curve), report
 
     def _keepalive_until(self, ts_ns: int) -> None:
         """W12 item 7 (--keepalive-notes, OFF): every recorded control frame of a book connection up to this event proves that venue's feed alive, as the live service applies it."""
@@ -1742,7 +1787,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "arb_ticks_from_dataset"):   # W12 item 2 (owner 2 Dec), tick grid (3 Dec): replay only in this build
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "arb_ticks_from_dataset", "equity_curve"):   # W12 item 2 (owner 2 Dec), tick grid (3 Dec): replay only in this build
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change

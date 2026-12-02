@@ -1,0 +1,64 @@
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+_______ EquityCurveDrawdownRisk.test_daily_drawdown_and_the_sharpe_rule ________
+
+self = <test_session_replay.EquityCurveDrawdownRisk testMethod=test_daily_drawdown_and_the_sharpe_rule>
+
+    def test_daily_drawdown_and_the_sharpe_rule(self):
+>       from crypto_stat_arb.metrics import daily_pnl, sharpe_sortino, daily_max_drawdown
+E       ImportError: cannot import name 'daily_pnl' from 'crypto_stat_arb.metrics' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/metrics.py)
+
+tests/test_session_replay.py:2442: ImportError
+_ EquityCurveDrawdownRisk.test_drawdown_peak_trough_recovery_and_time_under_water _
+
+self = <test_session_replay.EquityCurveDrawdownRisk testMethod=test_drawdown_peak_trough_recovery_and_time_under_water>
+
+    def test_drawdown_peak_trough_recovery_and_time_under_water(self):
+>       from crypto_stat_arb.metrics import drawdown
+E       ImportError: cannot import name 'drawdown' from 'crypto_stat_arb.metrics' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/metrics.py)
+
+tests/test_session_replay.py:2432: ImportError
+_ EquityCurveDrawdownRisk.test_no_sample_while_a_book_is_invalid_and_the_basis_term _
+
+self = <test_session_replay.EquityCurveDrawdownRisk testMethod=test_no_sample_while_a_book_is_invalid_and_the_basis_term>
+
+    def test_no_sample_while_a_book_is_invalid_and_the_basis_term(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from decimal import Decimal as D
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        from test_session_breaker import A, B, INSTR, session, with_books
+        s = session(maker_venues=(B,))
+        with_books(s)                                                                                 # both books 99 / 101: mid 100
+        for oid, venue, side, qty in (("m", B, Side.BUY, "2.0"), ("h", A, Side.SELL, "1.99")):
+            s.ledger.apply_fill(ChildOrder(order_id=oid, parent_id="p", opportunity_id="o", venue=venue, instrument_id=INSTR, side=side, quantity=D(qty), limit_price=D("100"),
+                                           state=OrderState.FILLED, filled_quantity=D(qty), average_price=D("100")), 1)
+>       row = s.equity_sample(2_000_000_000)
+              ^^^^^^^^^^^^^^^
+E       AttributeError: 'TradingSession' object has no attribute 'equity_sample'
+
+tests/test_session_replay.py:2471: AttributeError
+____ EquityCurveDrawdownRisk.test_the_bridge_sums_to_the_equity_pnl_exactly ____
+
+self = <test_session_replay.EquityCurveDrawdownRisk testMethod=test_the_bridge_sums_to_the_equity_pnl_exactly>
+
+    def test_the_bridge_sums_to_the_equity_pnl_exactly(self):
+>       from crypto_stat_arb.metrics import pair_equity_bridge
+E       ImportError: cannot import name 'pair_equity_bridge' from 'crypto_stat_arb.metrics' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/metrics.py)
+
+tests/test_session_replay.py:2479: ImportError
+____________ EquityCurveDrawdownRisk.test_var_on_one_minute_changes ____________
+
+self = <test_session_replay.EquityCurveDrawdownRisk testMethod=test_var_on_one_minute_changes>
+
+    def test_var_on_one_minute_changes(self):
+>       from crypto_stat_arb.metrics import minute_var_cvar
+E       ImportError: cannot import name 'minute_var_cvar' from 'crypto_stat_arb.metrics' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/metrics.py)
+
+tests/test_session_replay.py:2453: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::EquityCurveDrawdownRisk::test_daily_drawdown_and_the_sharpe_rule
+FAILED tests/test_session_replay.py::EquityCurveDrawdownRisk::test_drawdown_peak_trough_recovery_and_time_under_water
+FAILED tests/test_session_replay.py::EquityCurveDrawdownRisk::test_no_sample_while_a_book_is_invalid_and_the_basis_term
+FAILED tests/test_session_replay.py::EquityCurveDrawdownRisk::test_the_bridge_sums_to_the_equity_pnl_exactly
+FAILED tests/test_session_replay.py::EquityCurveDrawdownRisk::test_var_on_one_minute_changes
+5 failed, 139 deselected in 1.18s

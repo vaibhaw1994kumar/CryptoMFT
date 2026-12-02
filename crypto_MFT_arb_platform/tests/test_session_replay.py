@@ -2423,3 +2423,83 @@ class TickGridFromTheDataset(unittest.TestCase):
         self.assertEqual(dict(on.strategy.config.venue_ticks), {"bybit": 0.01, "binance": 0.01})
         self.assertEqual(dict(cfg.arb.venue_ticks), {"bybit": 0.001, "binance": 0.001})           # the run config itself is not changed
         self.assertIn("0.01", on.config_notes["arb_ticks_from_dataset"])
+
+
+class EquityCurveDrawdownRisk(unittest.TestCase):
+    """Owner 3 Dec ("Yes, send it"; design session task): an equity curve, drawdown and risk summary in the session outputs, observe-only, switch equity_curve OFF. Hand-built checks."""
+
+    def test_drawdown_peak_trough_recovery_and_time_under_water(self):
+        from crypto_stat_arb.metrics import drawdown
+        d = drawdown([(0.0, 0.0), (1.0, 5.0), (2.0, 2.0), (3.0, 6.0), (4.0, 1.0), (5.0, 7.0)], opening_capital=100.0)
+        self.assertEqual((d["max_drawdown_usdt"], d["start_ts"], d["trough_ts"], d["recovery_ts"], d["duration_s"]), (5.0, 3.0, 4.0, 5.0, 2.0))
+        self.assertAlmostEqual(d["max_drawdown_pct_of_opening_capital"], 5.0)
+        self.assertEqual(d["time_under_water_s"], 2.0)                                                # 2 -> 3 and 4 -> 5
+        never = drawdown([(0.0, 0.0), (1.0, 5.0), (2.0, 1.0)], opening_capital=100.0)
+        self.assertEqual((never["max_drawdown_usdt"], never["recovery_ts"], never["duration_s"]), (4.0, None, 1.0))
+        self.assertEqual(drawdown([], opening_capital=100.0)["max_drawdown_usdt"], None)
+
+    def test_daily_drawdown_and_the_sharpe_rule(self):
+        from crypto_stat_arb.metrics import daily_pnl, sharpe_sortino, daily_max_drawdown
+        day = 86_400.0
+        rows = [(0.0, 0.0), (100.0, 2.0), (day + 10, 1.0), (day + 20, 3.0)]
+        self.assertEqual(daily_pnl(rows), {"1970-01-01": 2.0, "1970-01-02": 1.0})                      # each day: its last equity minus the previous day's last
+        self.assertEqual(daily_max_drawdown(rows)["1970-01-02"], 0.0)
+        self.assertEqual(sharpe_sortino({f"d{i}": 1.0 for i in range(19)}, min_days=20)["sharpe"], "insufficient_support")
+        ok = sharpe_sortino({f"d{i}": (1.0 if i % 2 else -0.5) for i in range(20)}, min_days=20)
+        self.assertIsInstance(ok["sharpe"], float)
+        self.assertEqual(ok["basis"], "daily P&L only")
+
+    def test_var_on_one_minute_changes(self):
+        from crypto_stat_arb.metrics import minute_var_cvar
+        rows = [(60.0 * i, float(v)) for i, v in enumerate([0, 1, 0, 2, -3, -1, 0, 1, 1, 2, 0])]
+        r = minute_var_cvar(rows, level=0.9)
+        self.assertEqual(r["samples"], 10)
+        self.assertIn("EXPLORATORY", r["label"])
+        self.assertGreater(r["var_usdt"], 0)
+        self.assertGreaterEqual(r["cvar_usdt"], r["var_usdt"])
+
+    def test_no_sample_while_a_book_is_invalid_and_the_basis_term(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from decimal import Decimal as D
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        from test_session_breaker import A, B, INSTR, session, with_books
+        s = session(maker_venues=(B,))
+        with_books(s)                                                                                 # both books 99 / 101: mid 100
+        for oid, venue, side, qty in (("m", B, Side.BUY, "2.0"), ("h", A, Side.SELL, "1.99")):
+            s.ledger.apply_fill(ChildOrder(order_id=oid, parent_id="p", opportunity_id="o", venue=venue, instrument_id=INSTR, side=side, quantity=D(qty), limit_price=D("100"),
+                                           state=OrderState.FILLED, filled_quantity=D(qty), average_price=D("100")), 1)
+        row = s.equity_sample(2_000_000_000)
+        self.assertEqual((row["gross_base"], row["net_base"]), (3.99, 0.01))
+        self.assertAlmostEqual(row["basis_usdt"], 0.0)                                                # equal mids: no basis
+        self.assertAlmostEqual(row["equity"], row["cash"] + 0.01 * 100.0)
+        s.books[(A, INSTR)].start_resync("stale")
+        self.assertIsNone(s.equity_sample(3_000_000_000))                                             # a book not VALID: no sample (the caller counts it)
+
+    def test_the_bridge_sums_to_the_equity_pnl_exactly(self):
+        from crypto_stat_arb.metrics import pair_equity_bridge
+        def fill(oid, venue, side, qty, px, fee, role="PRIMARY", ts=1):
+            return {"fill_id": "f" + oid, "order_id": oid, "venue": venue, "side": side, "fill_quantity": str(qty), "fill_price": str(px), "fee_delta": str(fee), "ts_ns": ts, "instrument_id": "X",
+                    "order": {"order_role": role}}
+        fills = [fill("m1", "BYBIT", "BUY", 1.0, 100.0, 0.01, ts=1_000_000_000), fill("h1", "BINANCE", "SELL", 1.05, 100.2, 0.02, role="HEDGE", ts=1_000_000_000),   # a pair, hedge 0.05 larger (dust taken in)
+                 fill("m2", "BYBIT", "BUY", 0.5, 100.1, 0.005, ts=2_000_000_000),                                                                                   # a maker fill with no hedge
+                 fill("u1", "BYBIT", "SELL", 0.5, 99.9, 0.01, role="UNWIND", ts=3_000_000_000),                                                                       # its unwind
+                 fill("h9", "BINANCE", "SELL", 0.1, 100.0, 0.001, role="HEDGE", ts=4_000_000_000)]                                                                   # a hedge not linked to any pair
+        pair_rows = [{"maker_intent_id": "i1", "maker_side": "buy", "qty": 1.0, "maker_price": 100.0, "maker_fee": 0.01, "hedged_qty": 1.05, "hedge_avg_price": 100.2, "fully_hedged": True,
+                      "pair_net_bps": ((100.2 - 100.0) / 100.0 * 1e4) - (0.01 + 0.02) / 100.0 * 1e4},
+                     {"maker_intent_id": "i2", "maker_side": "buy", "qty": 0.5, "maker_price": 100.1, "maker_fee": 0.005, "hedged_qty": 0.0, "hedge_avg_price": None, "fully_hedged": False,
+                      "pair_net_bps": None}]
+        links = {"rows": [(["fm1"], ["fh1"]), (["fm2"], [])], "late_hedge_intents": 0}
+        ledger_cash, mids, positions = None, {"BYBIT": 100.0, "BINANCE": 100.05}, {"BYBIT": 1.0, "BINANCE": -1.15}
+        cash_fills = sum((-1 if f["side"] == "BUY" else 1) * float(f["fill_quantity"]) * float(f["fill_price"]) - float(f["fee_delta"]) for f in fills)
+        ledger_cash = cash_fills + 0.3                                                                 # 0.3 of funding received
+        equity_pnl = ledger_cash + sum(q * mids[v] for v, q in positions.items())
+        b = pair_equity_bridge(fills, pair_rows, links, ledger_cash=ledger_cash, positions_end=positions, mids_end=mids)
+        self.assertAlmostEqual(b["equity_pnl_usdt"], equity_pnl, places=9)
+        self.assertAlmostEqual(sum(b["parts"].values()) + b["pair_net_usdt"], equity_pnl, places=9)  # the parts sum to the equity P&L exactly
+        self.assertAlmostEqual(b["parts"]["funding_and_other_cash"], 0.3, places=9)
+        self.assertAlmostEqual(b["parts"]["unexplained"], 0.0, places=9)
+        self.assertAlmostEqual(b["parts"]["hedge_beyond_the_maker_fill"], 0.05 * 100.2, places=9)
+        self.assertAlmostEqual(b["parts"]["maker_fills_without_a_full_hedge"], -0.5 * 100.1 - 0.005, places=9)
+        self.assertAlmostEqual(b["parts"]["unwinds"], 0.5 * 99.9 - 0.01, places=9)
+        self.assertAlmostEqual(b["parts"]["hedge_fills_not_in_a_pair"], 0.1 * 100.0 - 0.001, places=9)
+        self.assertAlmostEqual(b["parts"]["open_position_mark"], 1.0 * 100.0 - 1.15 * 100.05, places=9)

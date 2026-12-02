@@ -1,0 +1,2 @@
+v118_off_3h True 26 []
+on_vs_off False 29 ['session_equity_curve.jsonl', 'session_equity_risk.json', 'session_manifest.json#effective_settings_sha256']

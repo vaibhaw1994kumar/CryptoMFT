@@ -127,6 +127,7 @@ class ArbBacktestConfig:
     core_shadow: bool = False
     event_order: str = "legacy"
     own_impact: str = "legacy"
+    equity_curve: bool = False                   # owner 3 Dec (OFF): the session replay writes session_equity_curve.jsonl and session_equity_risk.json (observe-only; session runtime)
     arb_ticks_from_dataset: bool = False         # owner 3 Dec (OFF): the strategy rounds its quotes with the run's dated grid (the instruments' tick), not arb.venue_ticks (session runtime)
     markout_resolve: str = "touch_change"        # W12 item 5 (owner 2 Dec): "touch_change" (today: the plain tracker resolves at the next touch change of the venue) | "exact" (at each horizon, on the mids before the next event; session runtime only)
     markout_mid_max_age_s: float | None = None   # W12 item 5: the decomposed tracker's age rule (None = off, today); a mid older than this at the fill or the horizon leaves the row out, counted
@@ -611,7 +612,7 @@ class CrossVenueArbBacktester:
             raise ValueError("markout_resolve / markout_mid_max_age_s: session-runtime markout options (W12 item 5)")
         if config.timing is not None and (getattr(config.timing, "accepted_ack_delay", "zero") != "zero" or getattr(config.timing, "ioc_fill_report_delay", "zero") != "zero"):
             raise ValueError("timing.accepted_ack_delay / ioc_fill_report_delay: the session runtime's report delays (W12 item B); this engine has none")
-        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case", "arb_ticks_from_dataset"):
+        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case", "arb_ticks_from_dataset", "equity_curve"):
             if getattr(config, name, False):
                 raise ValueError(f"{name}: a session-runtime switch (W12 items 2 and 7); this engine applies its own rule")
         if config.runtime == "backtester" and getattr(config, "own_take_release", "reflected") != "reflected":

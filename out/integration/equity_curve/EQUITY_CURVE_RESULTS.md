@@ -1,0 +1,43 @@
+# Equity curve, drawdown and risk summary (built 3 Dec; switch `equity_curve`, OFF; observe-only)
+
+- **Owner:** "Yes, send it" (the design session's task). Extends `metrics.py`, `session.py` and `session_replay.py`; the outputs are written by the session command.
+- **Built:**
+  - **Equity curve:** `TradingSession.equity_sample`. A row is taken every 1 s of event time (ASSUMED) and at each fill, only when every venue's book is VALID; a missing sample is counted, never filled in. Each row has: ts, equity (cash + positions x mid), cash, positions and mids per venue, gross and net base, net notional, and the basis term. The basis term is the hedged inventory x (maker mid - hedge mid), two venues. Written to `session_equity_curve.jsonl`.
+  - **`session_equity_risk.json`:**
+    - drawdown from a running peak: USDT, % of opening capital, start / trough / recovery, duration, time under water;
+    - daily P&L and daily max drawdown;
+    - Sharpe / Sortino from DAILY P&L only, refused as "insufficient_support" below 20 days (ASSUMED), annualised with sqrt(365), never from intraday returns;
+    - 1-minute historical VaR / CVaR (EXPLORATORY, with the sample count);
+    - exposure (time-weighted gross and net, peaks, the longest net-nonzero interval; reuses `exposure_steps` and `time_weighted_average`);
+    - the **pair-to-equity bridge** (below).
+  - **The bridge** (`metrics.pair_equity_bridge`): every fill is counted once. The parts sum EXACTLY to the equity P&L minus the pair net:
+    - hedge beyond the maker fill (carried dust taken in);
+    - maker fills without a full hedge;
+    - hedge fills not in a pair;
+    - unwinds;
+    - funding and other cash;
+    - the open-position mark;
+    - the pair net's float rounding;
+    - unexplained (0 when every fill is classified).
+    - It also counts the maker fills whose hedge intent came after the 1e-4 s link window, which drop out of the pair net silently.
+    - The fill links come from `pair_economics(..., links=)`, a side record. The pair rows and files are unchanged.
+- **Not changed, and why** (outputs of pinned runs):
+  - **The old engine's `ExposureTracker`:** net-position equity at the average mid, basis excluded, `min_equity` starting at 0. Relabelling its report would change the reference profiles' bytes: owner's call. The new report states the label.
+  - **`metrics.time_weighted_return`:** its docstring now calls it a PLAN-P&L return. The name and output key are kept (renaming changes outputs: owner's call).
+- **Switch:** `equity_curve`, a profile key with a switch-table row, refused on the old engine and in paper.
+
+## Tests and gates
+- **Tests written first** (`tests/test_session_replay.py::EquityCurveDrawdownRisk`, 5): all failed before the build (`tests_before_build.log`). They cover:
+  - drawdown on a hand-built curve (peak, trough, recovery, never-recovered, time under water);
+  - daily P&L and daily drawdown;
+  - Sharpe refused below 20 days;
+  - VaR on 1-minute changes;
+  - no sample while a book is invalid, and the basis term;
+  - the bridge summing exactly on fake fills.
+- **Touched test files** (32: metrics, pair economics, the session): **1,008 passed, 0 failed** (`touched_tests.log`).
+- **v1_18 3-hour identity, switch OFF: 26/26 equal; G0: PASS 31/31** (frozen copy `treeEq`, `gates/`).
+- **ON run, 3-hour window:** only the new outputs appear (`session_equity_curve.jsonl`, `session_equity_risk.json`, and the manifest's settings hash).
+  - The window has no fills, so the curve is flat: 10,785 samples, 16 missing (a book not VALID), drawdown 0, bridge 0 = 0. Sharpe: insufficient_support.
+  - A day with fills (for example the 29 Oct full day) would show the real curve and the pair-to-equity gap (+0.1768 pair net against +0.1064 equity on 29 Oct). Not run: trimmed (user 3 Dec).
+- G1 and G3: deferred (owner).
+- **Backup:** `crypto_MFT_arb_platform/_backups/equity_curve_20261203_010059/`.
