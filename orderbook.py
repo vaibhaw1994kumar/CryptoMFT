@@ -392,3 +392,48 @@ class OrderBook:
             "asks": sorted((str(k), str(v)) for k, v in self.asks.items()),
             "state": self.state,
         })
+
+
+class NetBook:
+    """OWN-1 (owner 2 Dec; switch own_take_decisions, OFF): a READ-ONLY view of a core book net of our own withheld takes, for the decisions that must not count liquidity we already took (the
+    hedge cap's touch and reach, the residual unwind's touch). `withheld(side)` gives {price in this book's frame: quantity} for a Side (a BUY takes asks). Each level reads max(0, shown - withheld);
+    a level that nets to zero is gone, so a fully taken touch moves the touch. Everything else (state, sequence, validity, snapshot hash) is the public book's: the execution walk, PostOnly, the gate
+    and valuation keep reading the public book itself, never this view."""
+
+    def __init__(self, book: "OrderBook", withheld: "Callable[[Side], dict[Decimal, Decimal]]") -> None:
+        self._book = book
+        self._withheld = withheld
+
+    def __getattr__(self, name):
+        return getattr(self._book, name)
+
+    def _net(self, side: Side) -> dict[Decimal, Decimal]:
+        levels = self._book.asks if side == Side.BUY else self._book.bids
+        w = self._withheld(side)
+        if not w:
+            return levels
+        out = {}
+        for price, qty in levels.items():
+            left = qty - w.get(price, Decimal("0"))
+            if left > 0:
+                out[price] = left
+        return out
+
+    @property
+    def bids(self) -> dict[Decimal, Decimal]:
+        return self._net(Side.SELL)
+
+    @property
+    def asks(self) -> dict[Decimal, Decimal]:
+        return self._net(Side.BUY)
+
+    @property
+    def best_bid(self) -> Decimal:
+        return max(self.bids)
+
+    @property
+    def best_ask(self) -> Decimal:
+        return min(self.asks)
+
+    def reach(self, side: Side, quantity: Decimal) -> tuple[Decimal | None, Decimal, int]:
+        return OrderBook.reach(self, side, quantity)

@@ -792,6 +792,14 @@ class NullOrderEventSink:
         return None
 
 
+def withheld_in_frame(adapter, book, side, dp: Decimal = Decimal(0)) -> dict:
+    """OWN-1 (owner 2 Dec): the adapter's withheld takes on `book` (adapter.withheld, pure) for `side` (a CoreSide, or "bid" / "ask": the side of the BOOK), moved by `dp` into the frame of the
+    book that reads them (the takes are kept in the raw frame, A1; a shifted view or core book adds the Level-3 shift)."""
+    if isinstance(side, str):
+        side = CoreSide.BUY if side.startswith("a") else CoreSide.SELL
+    return {price + dp: qty for price, qty in adapter.withheld(book, side).items()}
+
+
 def build_live_views(session_cfg) -> tuple[dict, dict]:
     """(c), owner 17 Nov: the strategy's view books and venue states, one per venue: a persistent float view book (`SimBook`, absolute deltas, no tape repair, message-atomic) and a `VenueState`.
     The ONE builder of these objects: the simulated venue (`build_queue_simulation`) and a real-order session (views fed from the live feed, no simulated venue) both use it, so they cannot drift."""

@@ -548,7 +548,7 @@ class DeterministicVenueAdapter:
         self.own_take_stats = {"released_emptied": 0, "released_traded_through": 0, "kept_through_marker_change": 0}
         self._consumed_today: dict[tuple[str, Side, Decimal], list[Decimal]] = {}
         self._book_marker_today: dict[str, tuple[int, int]] = {}
-
+        self._take_version = 0                  # OWN-1: changes whenever the withheld takes may have changed (a take, a refresh, a release); a reader may cache withheld() on it
     @staticmethod
     def _callback(
         request: CanonicalOrderRequest,
@@ -655,8 +655,25 @@ class DeterministicVenueAdapter:
             average_price=(notional / filled if filled else Decimal("0")),
         ),)
 
+    def withheld(self, book: OrderBook, side: Side) -> dict[Decimal, Decimal]:
+        """OWN-1 (owner 2 Dec): {price: quantity} of our own takes the NEXT walk on `book` would withhold on `side` (a buy takes asks, a sell takes bids), prices in the frame the takes are kept in
+        (the raw frame under Level 3, A1). PURE: the adapter's refresh rule (own_take_release) runs on a COPY of the takes and markers against `book`; the adapter's state, counters and timing are never
+        changed, so a decision that reads it sees what a walk would see now and the execution is unchanged. Empty with consume_liquidity off."""
+        if not self.consume_liquidity or not self._consumed:
+            return {}
+        consumed = {k: list(v) for k, v in self._consumed.items() if k[0] == book.instrument_id}
+        if not consumed:
+            return {}
+        markers = dict(self._book_marker)
+        if self.own_take_rule == "provably_gone":
+            self._refresh_provably_gone(book, consumed=consumed, markers=markers, count=False)
+        else:
+            self._refresh_reflected(book, consumed, markers, observe_only=True)
+        return {k[2]: v[0] for k, v in consumed.items() if k[1] == side and v[0] > 0}
+
     def _refresh(self, book: OrderBook) -> None:
         """Release withheld liquidity only as the venue's book reflects it (today's rule), or only when the original orders are provably gone (own_take_rule "provably_gone", A2 option 2)."""
+        self._take_version += 1
         if self.own_take_rule == "provably_gone":
             self._refresh_reflected(book, self._consumed_today, self._book_marker_today, observe_only=True)
             self._refresh_provably_gone(book)
@@ -696,23 +713,28 @@ class DeterministicVenueAdapter:
                     continue
             consumed[key] = [taken, current]
 
-    def _refresh_provably_gone(self, book: OrderBook) -> None:
+    def _refresh_provably_gone(self, book: OrderBook, consumed: dict | None = None, markers: dict | None = None, count: bool = True) -> None:
         """A2 option 2: a take leaves only when its level shows zero while a deeper level on the same side is still shown (the level emptied). A trade through the price is the other release
-        (release_traded_through). Nothing else releases: a snapshot or resync (counted only), a size drop, a level that left the captured window."""
+        (release_traded_through). Nothing else releases: a snapshot or resync (counted only), a size drop, a level that left the captured window. `consumed` / `markers` / `count`: OWN-1's copy
+        (withheld), with no counter."""
+        consumed = self._consumed if consumed is None else consumed
+        markers = self._book_marker if markers is None else markers
         marker = (book.stats.snapshots, book.stats.resyncs)
-        if self._book_marker.get(book.instrument_id) != marker:
-            self._book_marker[book.instrument_id] = marker
-            self.release_stats["marker_changes"] += 1
-            if any(key[0] == book.instrument_id for key in self._consumed):
-                self.own_take_stats["kept_through_marker_change"] += 1
-        for key in [k for k in self._consumed if k[0] == book.instrument_id]:
+        if markers.get(book.instrument_id) != marker:
+            markers[book.instrument_id] = marker
+            if count:
+                self.release_stats["marker_changes"] += 1
+                if any(key[0] == book.instrument_id for key in consumed):
+                    self.own_take_stats["kept_through_marker_change"] += 1
+        for key in [k for k in consumed if k[0] == book.instrument_id]:
             levels = book.asks if key[1] == Side.BUY else book.bids
             if levels.get(key[2], Decimal("0")) > 0:
                 continue
             deeper = any(p > key[2] for p in levels) if key[1] == Side.BUY else any(p < key[2] for p in levels)
             if deeper:
-                del self._consumed[key]
-                self.own_take_stats["released_emptied"] += 1
+                del consumed[key]
+                if count:
+                    self.own_take_stats["released_emptied"] += 1
 
     def release_traded_through(self, price: Decimal, aggressor: Side, instrument_id: str | None = None) -> int:
         """A2 option 2: a print at `price` whose aggressor is `aggressor` traded THROUGH every level of the side it hit that is better than `price`: a sell print below a bid we took from, a buy
@@ -727,6 +749,7 @@ class DeterministicVenueAdapter:
                 del self._consumed[key]
                 released += 1
         self.own_take_stats["released_traded_through"] += released
+        self._take_version += 1
         return released
 
     def available(self, book: OrderBook, side: Side, price: Decimal) -> Decimal:
@@ -796,6 +819,7 @@ class DeterministicVenueAdapter:
                 shadow = self._consumed_today.get(key)
                 self._consumed_today[key] = [(shadow[0] if shadow else Decimal("0")) + take, levels.get(price, Decimal("0"))]
         self.consumption_events += 1
+        self._take_version += 1
 
     def _submit(
         self, request: CanonicalOrderRequest, book: OrderBook | None

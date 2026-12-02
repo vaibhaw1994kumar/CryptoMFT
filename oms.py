@@ -310,6 +310,9 @@ class OMS:
         self._reject_after_fill_alarmed: set[str] = set()
         # UNWIND_EXHAUSTED_ALARM: parent_id -> alarm payload. Persistent: blocks new risk until reset_unwind_exhausted_alarm().
         self.unwind_exhausted_alarms: dict[str, dict[str, object]] = {}
+        # OWN-1 (owner 2 Dec; switch own_take_decisions, OFF): book -> a read-only view of it net of our own withheld takes (orderbook.NetBook), read by the hedge cap's touch and reach and by the
+        # residual unwind. None (every profile): the public book, as today. Set by whoever owns the simulated venue adapters (the session replay); a real venue has none.
+        self.net_book = None
         # Owner 30 Nov (H04 case B, R1/R2; residual_policy.unwind_no_venue_alarm, OFF): since when every unwind venue of a plan is untradable, the plans alarmed in the current episode, and the
         # "exposure open, not flattened" records written at the kill switch (parent_id -> record; the run report reads it).
         self._no_venue_since: dict[str, int] = {}
@@ -1531,6 +1534,10 @@ class OMS:
                     callback_type=callback.event_type.value,
                 )
 
+    def _decision_book(self, book):
+        """OWN-1: the book a decision reads: net of our withheld takes when net_book is set, else the public book itself."""
+        return self.net_book(book) if self.net_book is not None and book is not None else book
+
     def _unwind_attempts_allowed(self, plan: ParentPlan) -> int:
         # A flatten plan keeps trying (bounded) until flat: it is closing exposure
         # a venue liquidation left behind, not a strategy residual.
@@ -1697,6 +1704,7 @@ class OMS:
                     self._residual_event(plan, "UNWIND_VENUE_SKIPPED", ts_ns, venue=venue, reason=reason, retry_after_ns=delay)
                 self._unwind_skip[skip_key] = {"reason": reason, "delay_ns": delay, "next_ns": ts_ns + delay}
                 continue
+            book = self._decision_book(book)                                 # OWN-1: the unwind prices from the touch net of our own withheld takes (switch on)
             if skip_key in self._unwind_skip:                                # the venue is back: one record of the state change
                 del self._unwind_skip[skip_key]
                 self._residual_event(plan, "UNWIND_VENUE_AVAILABLE", ts_ns, venue=venue)
@@ -4705,6 +4713,7 @@ class OMS:
         usable = book is not None and book.state == BookState.VALID and bool(book.bids) and bool(book.asks)
         probe = {"venue": venue, "instrument_id": instrument_id, "side": side, "limit_price": planned_limit}
         if usable:
+            book = self._decision_book(book)                                                   # OWN-1
             touch = book.best_ask if side == Side.BUY else book.best_bid
             cap = self._hedge_cap_value(None, None, dict(probe, limit_price=planned_limit if planned_limit is not None else touch), book, touch, qty, ts_ns, 0, record=False)
         else:
@@ -5165,7 +5174,7 @@ class OMS:
                 self.ledger.record("HEDGE_DISPATCH_HELD", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, reason=reason)
             return False
         self._hedge_held.pop(chain.chain_id, None)
-        book = self._books[(spec["venue"], spec["instrument_id"])]
+        book = self._decision_book(self._books[(spec["venue"], spec["instrument_id"])])       # OWN-1: net of our own withheld takes when the switch is on
         touch = book.best_ask if spec["side"] == Side.BUY else book.best_bid
         touch_past_planned = (spec["side"] == Side.BUY and touch > spec["limit_price"]) or (spec["side"] == Side.SELL and touch < spec["limit_price"])
         done = sum((o.filled_quantity for o in plan.children if o.order_id in self._chain_children[chain.chain_id]), Decimal("0"))

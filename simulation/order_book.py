@@ -704,3 +704,72 @@ def core_book_from_float(venue: str, instrument_id: str, sim_book: OrderBook, ts
     book.apply(MarketEvent(event_id=stable_id("truth-book", venue, ts_ns), event_type=EventType.BOOK_SNAPSHOT, venue=venue, instrument_id=instrument_id, exchange_ts_ns=ts_ns, receive_ts_ns=ts_ns,
                            sequence=1, source_ts_ns=ts_ns, sequence_start=1, raw_ref="truth-book", adapter_version="truth-book-v1", bids=bids, asks=asks, quality_flags=("TRUTH_BOOK_COPY",)))
     return book
+
+
+class NetView:
+    """OWN-1 (owner 2 Dec; switch own_take_decisions, OFF): a READ-ONLY view of a float view book net of our own withheld takes, for the strategy's decisions (sizing, C3, the edge's VWAP walk, the
+    touch). `withheld(side)` gives {Decimal price in this view's frame: quantity} for "bid" / "ask"; float levels are matched to it in whole ticks of `tick` (a shifted view's price is float arithmetic).
+    Each level reads max(0, shown - withheld); a level that nets to zero is gone, so a fully taken touch moves the touch. The view book itself is never changed: the maker fill engine, the queue model
+    and every other reader keep reading it."""
+
+    def __init__(self, view: OrderBook, withheld, tick: float) -> None:
+        self._view = view
+        self._withheld = withheld
+        self._tick = float(tick)
+
+    def __getattr__(self, name):
+        return getattr(self._view, name)
+
+    def _net(self, side: str) -> dict[float, float]:
+        book = self._view._bids if side.startswith("b") else self._view._asks
+        w = self._withheld("bid" if side.startswith("b") else "ask")
+        if not w:
+            return book
+        by_tick = {int(round(float(p) / self._tick)): float(q) for p, q in w.items()}
+        out = {}
+        for price, size in book.items():
+            left = size - by_tick.get(int(round(price / self._tick)), 0.0)
+            if left > 1e-12:
+                out[price] = left
+        return out
+
+    @property
+    def _bids(self) -> dict[float, float]:
+        return self._net("bid")
+
+    @property
+    def _asks(self) -> dict[float, float]:
+        return self._net("ask")
+
+    def _sorted_bids(self) -> list[float]:
+        return sorted(self._bids, reverse=True)
+
+    def _sorted_asks(self) -> list[float]:
+        return sorted(self._asks)
+
+    @property
+    def ready(self) -> bool:
+        return bool(self._bids) and bool(self._asks)
+
+    @property
+    def best_bid(self) -> float:
+        b = self._bids
+        return max(b) if b else 0.0
+
+    @property
+    def best_ask(self) -> float:
+        a = self._asks
+        return min(a) if a else 0.0
+
+    best_bid_size = property(OrderBook.best_bid_size.fget)
+    best_ask_size = property(OrderBook.best_ask_size.fget)
+    mid = property(OrderBook.mid.fget)
+    microprice = property(OrderBook.microprice.fget)
+    spread_bps = property(OrderBook.spread_bps.fget)
+    is_crossed = OrderBook.is_crossed
+    level_size = OrderBook.level_size
+    levels = OrderBook.levels
+    depth_within = OrderBook.depth_within
+    total_depth = OrderBook.total_depth
+    imbalance = OrderBook.imbalance
+    walk = OrderBook.walk
