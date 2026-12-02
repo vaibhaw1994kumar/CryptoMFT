@@ -1,0 +1,287 @@
+{
+ "label": "OKX DEMO drill (OKX's testnet; owner 28 Nov), transport level, not a session drill; counts and states only, no order ids",
+ "instrument": "SOL-USDT-SWAP",
+ "steps": {
+  "S1_account": {
+   "result": "PASS",
+   "facts": {
+    "market": "linear",
+    "position_mode": "ONE_WAY",
+    "margin_mode": "CROSS",
+    "reduce_only_accepted": "DERIVED_FROM_ONE_WAY_MODE (Bybit and Binance accept a reduce-only order in one-way mode; Binance rejects it in hedge mode). UNVERIFIED by an order: the start-up check sends none. Minimum notional: a Binance reduce-only order below it was ACCEPTED in the 17 Nov testnet drill; Bybit's exemption is UNTESTED; OKX: reduceOnly in net mode per the docs, UNVERIFIED by an order"
+   },
+   "fee": {
+    "maker_rate": "0.0002",
+    "taker_rate": "0.0005",
+    "sign_basis": "OKX negative = charged, negated (UNVERIFIED on demo)"
+   },
+   "position_before_base": "0",
+   "leverage": [
+    {
+     "mgn_mode": "cross",
+     "lever": "3",
+     "pos_side": "net"
+    }
+   ]
+  },
+  "S2_ioc": {
+   "result": "PASS",
+   "open": [
+    {
+     "event_type": "ACKNOWLEDGED"
+    },
+    {
+     "event_type": "FILLED",
+     "cumulative_filled_quantity": "0.01",
+     "native_status": "filled"
+    }
+   ],
+   "position_after_open_base": "0.01",
+   "close": [
+    {
+     "event_type": "ACKNOWLEDGED"
+    },
+    {
+     "event_type": "FILLED",
+     "cumulative_filled_quantity": "0.01",
+     "native_status": "filled"
+    }
+   ],
+   "position_after_close_base": "0"
+  },
+  "S3_rest_amend_cancel": {
+   "result": "PASS",
+   "place": [
+    {
+     "event_type": "ACKNOWLEDGED"
+    }
+   ],
+   "query_after_place": [
+    {
+     "event_type": "ACKNOWLEDGED",
+     "native_status": "live"
+    }
+   ],
+   "amend": [
+    {
+     "event_type": "REPLACED"
+    },
+    {
+     "event_type": "ACKNOWLEDGED",
+     "native_status": "live"
+    }
+   ],
+   "query_after_amend": [
+    {
+     "event_type": "ACKNOWLEDGED",
+     "native_status": "live"
+    }
+   ],
+   "cancel": [
+    {
+     "event_type": "CANCELLED",
+     "cumulative_filled_quantity": "0",
+     "native_status": "canceled"
+    }
+   ],
+   "query_after_cancel": [
+    {
+     "event_type": "CANCELLED",
+     "cumulative_filled_quantity": "0",
+     "native_status": "canceled"
+    }
+   ]
+  },
+  "S4_post_only_cross": {
+   "result": "PASS",
+   "place": [
+    {
+     "event_type": "ACKNOWLEDGED"
+    },
+    {
+     "event_type": "REJECTED",
+     "reason": "post-only order ended by venue at the submit, no fill: okx state=canceled, cancelSource=31, cancelSourceReason=This post-only order will take liquidity from maker orders.",
+     "native_status": "canceled"
+    }
+   ],
+   "query": [
+    {
+     "event_type": "CANCELLED",
+     "cumulative_filled_quantity": "0",
+     "native_status": "canceled"
+    }
+   ],
+   "outcome": "cancelled by the venue after it was accepted"
+  },
+  "S5_amend_cross": {
+   "result": "RECORDED",
+   "place": [
+    {
+     "event_type": "ACKNOWLEDGED"
+    }
+   ],
+   "amend": [
+    {
+     "event_type": "AMEND_ACCEPTED"
+    }
+   ],
+   "query": [
+    {
+     "event_type": "ACKNOWLEDGED",
+     "native_status": "live"
+    }
+   ]
+  }
+ },
+ "instrument_rules": {
+  "ct_val": "1",
+  "lot_size": "0.01",
+  "min_size": "0.01",
+  "tick_size": "0.01",
+  "ct_val_ccy": "SOL",
+  "state": "live",
+  "basis": "observed: demo public instruments"
+ },
+ "cleanup": {
+  "cancelled": 1,
+  "cancel_errors": 0,
+  "drill_orders_still_open": 0,
+  "position_after_base": "0"
+ },
+ "stream": {
+  "enabled": true,
+  "logins": 1,
+  "downs": [],
+  "states_by_step": {
+   "S2_ioc_open": [
+    {
+     "state": "live",
+     "ord_type": "ioc",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": ""
+    },
+    {
+     "state": "filled",
+     "ord_type": "ioc",
+     "cum_base": "0.01",
+     "liquidity": "TAKER",
+     "cancel_source": ""
+    }
+   ],
+   "S2_ioc_close": [
+    {
+     "state": "live",
+     "ord_type": "ioc",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": ""
+    },
+    {
+     "state": "filled",
+     "ord_type": "ioc",
+     "cum_base": "0.01",
+     "liquidity": "TAKER",
+     "cancel_source": ""
+    }
+   ],
+   "S3_rest": [
+    {
+     "state": "live",
+     "ord_type": "post_only",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": ""
+    },
+    {
+     "state": "live",
+     "ord_type": "post_only",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": ""
+    },
+    {
+     "state": "canceled",
+     "ord_type": "post_only",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": "1"
+    }
+   ],
+   "S4_post_only_cross": [
+    {
+     "state": "canceled",
+     "ord_type": "post_only",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": "31"
+    }
+   ],
+   "S5_amend_cross": [
+    {
+     "state": "live",
+     "ord_type": "post_only",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": ""
+    },
+    {
+     "state": "live",
+     "ord_type": "post_only",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": ""
+    },
+    {
+     "state": "canceled",
+     "ord_type": "post_only",
+     "cum_base": "0",
+     "liquidity": "",
+     "cancel_source": "1"
+    }
+   ]
+  }
+ },
+ "budget": {
+  "places": 5,
+  "refused": 0
+ },
+ "latency": {
+  "label": "SMALL SAMPLE: at most 8 demo orders from this host, OKX demo (not production); aggregates only",
+  "host_clock": "time.perf_counter_ns on the host that ran the drill",
+  "rest_ms": {
+   "amend": {
+    "count": 2,
+    "min_ms": 35.137,
+    "median_ms": 35.76,
+    "max_ms": 36.383
+   },
+   "cancel": {
+    "count": 2,
+    "min_ms": 33.359,
+    "median_ms": 37.248,
+    "max_ms": 41.136
+   },
+   "place": {
+    "count": 5,
+    "min_ms": 37.704,
+    "median_ms": 40.728,
+    "max_ms": 55.357
+   },
+   "query": {
+    "count": 18,
+    "min_ms": 30.313,
+    "median_ms": 37.626,
+    "max_ms": 62.254
+   }
+  },
+  "rest_definition": "request send to the HTTP response, timed around the HTTP call (signing excluded, connection setup included); query = the transport's order queries",
+  "stream_first_message_after_place_ms": {
+   "count": 5,
+   "min_ms": 35.855,
+   "median_ms": 39.044,
+   "max_ms": 52.242
+  },
+  "stream_definition": "host clock just before the place request to the order's first private-stream message (live, filled or canceled); may precede the REST response"
+ }
+}
