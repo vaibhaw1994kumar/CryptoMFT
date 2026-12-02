@@ -136,4 +136,33 @@ OKX's v5 docs could not be read from here: the fetch failed, and the in-app brow
 
 The first gate run's records are in `gates/runs_3dec_first/`.
 
-**Not done.** The full funding-history download, whose window is bounded by what the endpoint serves. The coordinator relayed that the owner approved it in the coordinator chat; it waits for the owner's yes in the Part C chat.
+## Funding-history download, 3 Dec (owner's yes in the Part C chat: "Yes, download it")
+
+**What was fetched.** SOL-USDT-SWAP only, public REST via `my.okx.com`, no keys.
+- The window asked was 2019-01-01 to now.
+- Paced at least 0.5 s between calls: 278 calls in 3 min, all HTTP 200.
+  - 4 history pages;
+  - 274 mark-candle calls;
+  - one page-size probe.
+- Script: `funding_history/run_download.py`.
+- Output: `funding_history/okx_SOL-USDT-SWAP_funding.jsonl`, the rate-records format that `funding.rates_path` reads. Nothing was written under `data/`.
+
+**Aggregates** (`funding_history/download_summary.json`):
+
+| | |
+|---|---|
+| Settlements | **274** |
+| First and last | **2026-09-02 16:00** to **2026-12-02 16:00 UTC** |
+| How far back OKX serves | **about 3 months** (nothing earlier was returned for a 2019 start) |
+| Schedule | **every gap exactly 8 h** (0 gaps); **0** off the 00/08/16 UTC boundaries |
+| Rate (realised, per 8 h) | min **−0.000254**, max **+0.000100**, mean +0.0000271; **84 of 274 negative** |
+| Realised against requested | **equal on all 274** |
+| Settlement mark | found for **all 274** (the 1-minute mark candle's open at the settlement) |
+| Loaded into `FundingRateBook` | **274 booked, 0 rejected** |
+
+What this settles from the open items:
+- **History depth:** about 3 months.
+- **Page size:** a probe with `limit=400` returned **274 rows**, the whole history. So the maximum is at least 274; the true maximum is still not known.
+- **Rate limit:** at 2 calls a second, no error or throttling was seen. OKX's stated limit is not verified.
+
+**Note for use.** The maximum rate is exactly +0.0001 (0.01% per 8 h), and `interestRate` on the stream is 0.0001. That fits OKX capping or anchoring the rate at the interest rate when the premium is small. Positive values are therefore clustered there, which is a property of OKX's formula, not of the download.
