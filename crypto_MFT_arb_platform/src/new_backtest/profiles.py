@@ -784,6 +784,12 @@ SESSION_RUNTIME_IGNORES: dict[str, str] = {
     "data_manifest": "the old engine's input manifest check",
     "calibration": "the old engine's fill-model calibration (the batch pair path)",
     "postonly_reject_model": "the old engine's PostOnly reject model; the session's adapter checks the book at arrival",
+    "hedge_arrival_book": "the old engine's choice of book for a hedge arrival; the session's adapter walks the venue-truth book whenever one exists (recorded runs: only with recorded_truth_books), else the core book as received",
+}
+
+# W12 (design session finding 3, 3 Dec): keys the session runtime READS but that have no effect there.
+SESSION_RUNTIME_NO_EFFECT: dict[str, str] = {
+    "own_impact": "overlay / refill set the view books' own_overlay flag, but on the session path nothing writes that overlay (only the old engine's TakerExecutor does); the session acts on our own takes through the adapters' withheld takes",
 }
 
 def switch_table(doc: dict) -> list[dict]:

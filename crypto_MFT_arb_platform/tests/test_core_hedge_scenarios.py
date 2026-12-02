@@ -1649,8 +1649,8 @@ class UnwindNoVenueAlarmConfig(unittest.TestCase):
         self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_no_venue_alarm)
 
 class W12Item3ChainPathUnwindStaysBanded(Scenario):
-    """W12 item 3a, the other half (characterisation, no change): on the FILL_TRIGGERED hedge-chain path (v1_18's arb) the plan's residual clock (residual_since_ts_ns) is not set, so the
-    AGGRESSIVE (unbanded MARKET) branch is not reached: every unwind is a banded LIMIT IOC, even when it starts after the 5 s age and retries."""
+    """W12 item 3a, the other half (characterisation, no change), WITH DUST CARRY OFF (the default, NOT v1_18): on the FILL_TRIGGERED hedge-chain path the plan's residual clock
+    (residual_since_ts_ns) is not set, so the AGGRESSIVE (unbanded MARKET) branch is not reached: every unwind is a banded LIMIT IOC. v1_18 has dust carry ON: see the next class."""
 
     def test_the_chain_unwind_is_a_banded_limit_ioc_after_the_clock(self):
         self.build(hedge=[("fill", None)], residual=_v118_residual())
@@ -1663,4 +1663,22 @@ class W12Item3ChainPathUnwindStaysBanded(Scenario):
         intents = [(e["urgency"], e["order_type"]) for e in self.ledger.events if e["event_type"] == "UNWIND_INTENT"]
         self.assertEqual(intents, [("NORMAL", "LIMIT")] * 3)
         self.assertEqual({(o.order_type, o.time_in_force, str(o.limit_price)) for o in self.unwinds()}, {("LIMIT", "IOC", "98.90")})
+
+
+class W12Item3ChainPathWithDustCarryIsUnbanded(Scenario):
+    """W12 item 3a with v1_18's hedge_faults.dust_carry next_hedge (design session finding, 3 Dec; characterisation, no change: any change is an OWNER DECISION): the dust bookkeeping
+    (_dust_apply -> _recompute_plan_economics) starts the plan's residual clock at the maker fill, so a chain that escalates on its own 5 s age sends EVEN ITS FIRST unwind through the
+    AGGRESSIVE branch: an unbanded MARKET IOC. The same scenario with dust carry off stays a banded LIMIT IOC (the class above)."""
+
+    def test_the_first_unwind_is_an_unbanded_market_ioc(self):
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        self.build(hedge=[("fill", None)], residual=_v118_residual(), policy=HedgePolicy(dust_carry="next_hedge"))
+        self.bybit.script = ["ioc_nofill", "ioc_nofill", ("fill", None)]
+        self.books[("BINANCE", INSTR)].start_resync("stale")                   # the hedge is held; the chain escalates on its age at 10 s
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        for t in [6, 8, 9.9, 10.1] + list(range(11, 30)):
+            self.oms.advance_time(int(t * S))
+        intents = [(e["urgency"], e["order_type"]) for e in self.ledger.events if e["event_type"] == "UNWIND_INTENT"]
+        self.assertEqual(intents, [("AGGRESSIVE", "MARKET")] * 3)                   # every unwind, the first included
+        self.assertEqual({(o.order_type, o.time_in_force) for o in self.unwinds()}, {("MARKET", "IOC")})
 

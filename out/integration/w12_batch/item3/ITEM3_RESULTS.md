@@ -4,7 +4,8 @@
 - **Code** (`oms.py`): when the residual is older than `max_residual_age` (5 s in v1_18), urgency becomes AGGRESSIVE and `_unwind_price` returns `(None, MARKET, IOC)`: **an unbanded MARKET order**. v1_18's comments say MARKET_BANDED at `unwind_band_bps`.
 - **Plan-level path** (a package whose leg fails, residual on the plan): measured on fakes, `tests/test_residual_exposure.py::W12Item3UnwindFindingsCharacterisation::test_a_...`. Unwinds at 0, 1 and 3 s are LIMIT IOC at the touch minus the band; the unwinds at 6 and 8 s are **MARKET IOC (AGGRESSIVE)**.
 - **The FILL_TRIGGERED hedge-chain path** (v1_18's arb): the plan's residual clock (`residual_since_ts_ns`) is **not set**, so the elapsed time reads 0 and the AGGRESSIVE branch is never reached. Every unwind is a banded LIMIT IOC (98.90 on the scenario book), even after the age deadline and three retries. Test: `tests/test_core_hedge_scenarios.py::W12Item3ChainPathUnwindStaysBanded`.
-- **So for v1_18's arb the text (banded) matches what is sent.** The unbanded MARKET applies to plan-level residuals: the shared OMS, live too.
+- **CORRECTED 3 Dec: this holds only with dust carry OFF. v1_18 has dust carry ON, and then even the first chain unwind is an unbanded MARKET IOC** (the design session's finding; `W12Item3ChainPathWithDustCarryIsUnbanded`, and `../../w12_findings_3dec/VERIFY_NOTES.md`). The sentence that followed, kept for the record:
+- So for v1_18's arb the text (banded) matches what is sent. The unbanded MARKET applies to plan-level residuals: the shared OMS, live too.
 - **Open:** a residual clock that is never set on the chain path is itself worth a look (the age rule does not apply there).
 
 ## 3(b) An unwind-exhausted plan: CONFIRMED

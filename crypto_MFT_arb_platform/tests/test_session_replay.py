@@ -2125,7 +2125,10 @@ class W12Item2InertKeysAreLabelled(unittest.TestCase):
         root = Path(__file__).resolve().parents[1] / "src"
         files = [root / "new_backtest/session_replay.py", root / "new_backtest/batch_backtest.py", root / "crypto_stat_arb/session.py", root / "crypto_stat_arb/simulation/queue_adapter.py"]
         text = "\n".join(f.read_text() for f in files)
-        self.assertEqual(sorted(SESSION_RUNTIME_IGNORES), sorted(["valuation", "equity_bridge", "entry_guard", "placement_book", "data_manifest", "calibration", "postonly_reject_model"]))
+        self.assertEqual(sorted(SESSION_RUNTIME_IGNORES), sorted(["valuation", "equity_bridge", "entry_guard", "placement_book", "data_manifest", "calibration", "postonly_reject_model", "hedge_arrival_book"]))
+        from new_backtest.profiles import SESSION_RUNTIME_NO_EFFECT
+        self.assertIn("own_impact", SESSION_RUNTIME_NO_EFFECT)
+        self.assertNotIn("consume_overlay", "\n".join(f.read_text() for f in files))                     # the session path never writes the overlay
         for key in SESSION_RUNTIME_IGNORES:
             self.assertIsNone(re.search(r"\b(?:config|cfg)\." + key + r"\b", text), key)
 
