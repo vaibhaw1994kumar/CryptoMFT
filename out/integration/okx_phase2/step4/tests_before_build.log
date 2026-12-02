@@ -1,0 +1,73 @@
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+______ Phase2Step4EveryVenuePair.test_a_venue_mark_reaches_only_its_pairs ______
+
+self = <test_cross_venue.Phase2Step4EveryVenuePair testMethod=test_a_venue_mark_reaches_only_its_pairs>
+
+    def test_a_venue_mark_reaches_only_its_pairs(self):
+        from types import SimpleNamespace
+>       from crypto_stat_arb.cross_venue import DislocationPairs
+E       ImportError: cannot import name 'DislocationPairs' from 'crypto_stat_arb.cross_venue' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/cross_venue.py)
+
+tests/test_cross_venue.py:305: ImportError
+_ Phase2Step4EveryVenuePair.test_one_dislocation_monitor_per_pair_and_a_third_venue_jump_is_seen_only_on_its_pairs _
+
+self = <test_cross_venue.Phase2Step4EveryVenuePair testMethod=test_one_dislocation_monitor_per_pair_and_a_third_venue_jump_is_seen_only_on_its_pairs>
+
+    def test_one_dislocation_monitor_per_pair_and_a_third_venue_jump_is_seen_only_on_its_pairs(self):
+>       from crypto_stat_arb.cross_venue import DislocationPairs
+E       ImportError: cannot import name 'DislocationPairs' from 'crypto_stat_arb.cross_venue' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/cross_venue.py)
+
+tests/test_cross_venue.py:283: ImportError
+_ Phase2Step4EveryVenuePair.test_the_feed_monitors_every_pair_only_with_the_setting _
+
+self = <test_cross_venue.Phase2Step4EveryVenuePair testMethod=test_the_feed_monitors_every_pair_only_with_the_setting>
+
+    def test_the_feed_monitors_every_pair_only_with_the_setting(self):
+>       from crypto_stat_arb.cross_venue import cross_venue_monitors
+E       ImportError: cannot import name 'cross_venue_monitors' from 'crypto_stat_arb.cross_venue' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/cross_venue.py)
+
+tests/test_cross_venue.py:324: ImportError
+_ Phase2Step4EveryVenuePair.test_the_policy_key_is_absent_by_default_and_validated _
+
+self = <test_cross_venue.Phase2Step4EveryVenuePair testMethod=test_the_policy_key_is_absent_by_default_and_validated>
+
+    def test_the_policy_key_is_absent_by_default_and_validated(self):
+        self.assertNotIn("pairs", dislocation_policy(POLICY, size_base=1.0))                           # absent: the policy (and its report) unchanged
+>       self.assertEqual(dislocation_policy({**POLICY, "pairs": "every_pair"}, size_base=1.0)["pairs"], "every_pair")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_cross_venue.py:278: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+block = {'enabled': True, 'open_bps': 10.0, 'close_bps': 8.0, 'close_hold_s': 1.0, ...}
+size_base = 1.0
+
+    def dislocation_policy(block: dict | None, *, size_base: float | None = None) -> dict | None:
+        """The `dislocation` profile block, validated; None when absent or `enabled` is false (nothing is built). `fail_closed.enabled: true` is refused: the rule is defined, not built."""
+        if not block or not block.get("enabled", False):
+            return None
+        allowed = set(DISLOCATION_DEFAULTS) | {"enabled", "fail_closed", "reference", "stall_age_basis", "size_from"}
+        unknown = sorted(set(block) - allowed)
+        if unknown:
+>           raise ValueError(f"dislocation: unknown key(s) {unknown}")
+E           ValueError: dislocation: unknown key(s) ['pairs']
+
+src/crypto_stat_arb/cross_venue.py:137: ValueError
+_ Phase2Step4EveryVenuePair.test_the_session_builds_the_pairs_only_with_the_switch_and_three_venues _
+
+self = <test_cross_venue.Phase2Step4EveryVenuePair testMethod=test_the_session_builds_the_pairs_only_with_the_switch_and_three_venues>
+
+    def test_the_session_builds_the_pairs_only_with_the_switch_and_three_venues(self):
+        from types import SimpleNamespace
+>       from crypto_stat_arb.cross_venue import DislocationPairs
+E       ImportError: cannot import name 'DislocationPairs' from 'crypto_stat_arb.cross_venue' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/cross_venue.py)
+
+tests/test_cross_venue.py:312: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_cross_venue.py::Phase2Step4EveryVenuePair::test_a_venue_mark_reaches_only_its_pairs
+FAILED tests/test_cross_venue.py::Phase2Step4EveryVenuePair::test_one_dislocation_monitor_per_pair_and_a_third_venue_jump_is_seen_only_on_its_pairs
+FAILED tests/test_cross_venue.py::Phase2Step4EveryVenuePair::test_the_feed_monitors_every_pair_only_with_the_setting
+FAILED tests/test_cross_venue.py::Phase2Step4EveryVenuePair::test_the_policy_key_is_absent_by_default_and_validated
+FAILED tests/test_cross_venue.py::Phase2Step4EveryVenuePair::test_the_session_builds_the_pairs_only_with_the_switch_and_three_venues
+5 failed, 18 deselected in 0.65s

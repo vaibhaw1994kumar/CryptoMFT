@@ -266,3 +266,66 @@ class DislocationEpisodes(unittest.TestCase):
         tree = ast.parse((ROOT / "src/crypto_stat_arb/cross_venue.py").read_text())
         names = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module} | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         self.assertFalse({m for m in names if any(part in ("oms", "risk", "ems", "circuit_breaker", "session") for part in m.split("."))}, names)
+
+
+class Phase2Step4EveryVenuePair(unittest.TestCase):
+    """K3B phase 2 step 4 (owner 2 Dec; PHASE2_PLAN_CHECK.md R4, M3), switch OFF: with three or more venues the dislocation monitor (`dislocation.pairs: every_pair`) and the feed's cross-venue
+    monitor (`LiveFeedSettings.cross_venue_every_pair`) watch every venue pair, one monitor per pair. Observe-only, as today. Two venues and the switch absent: unchanged."""
+    THREE = ("BYBIT", "BINANCE", "OKX")
+
+    def test_the_policy_key_is_absent_by_default_and_validated(self):
+        self.assertNotIn("pairs", dislocation_policy(POLICY, size_base=1.0))                           # absent: the policy (and its report) unchanged
+        self.assertEqual(dislocation_policy({**POLICY, "pairs": "every_pair"}, size_base=1.0)["pairs"], "every_pair")
+        with self.assertRaisesRegex(ValueError, "pairs"):
+            dislocation_policy({**POLICY, "pairs": "some"}, size_base=1.0)
+
+    def test_one_dislocation_monitor_per_pair_and_a_third_venue_jump_is_seen_only_on_its_pairs(self):
+        from crypto_stat_arb.cross_venue import DislocationPairs
+        policy = dislocation_policy({**POLICY, "pairs": "every_pair"}, size_base=1.0)
+        pairs = DislocationPairs(self.THREE, policy)
+        self.assertEqual(list(pairs.monitors), [("BYBIT", "BINANCE"), ("BYBIT", "OKX"), ("BINANCE", "OKX")])
+        books, seq = {}, 0
+        health = lambda: {"feed_health_monitor": False, "feed_not_healthy": False}
+        for k in range(600):                                                                            # 60 s at 100 ms; OKX 20 bp rich for 5 s from t = 30 s
+            t, ts = k / 10, T0 + k * SEC // 10
+            for i, v in enumerate(self.THREE):
+                seq += 1
+                mid = f"{100 * (1 + (20.0 if v == 'OKX' and 30 <= t < 35 else 0.0) / 10000):.4f}"
+                books.setdefault(v, OrderBook(v, "SOL-USDT-PERP")).apply(snap(v, seq, mid, ts + i * 1_000_000))
+                pairs.observe(books, v, ts + i * 1_000_000, health)
+        pairs.finish(T0 + 61 * SEC, books, health)
+        rep = pairs.report()
+        self.assertEqual(rep["pairs"]["BYBIT-BINANCE"]["episodes"], 0)
+        self.assertGreaterEqual(rep["pairs"]["BYBIT-OKX"]["episodes"], 1)
+        self.assertGreaterEqual(rep["pairs"]["BINANCE-OKX"]["episodes"], 1)
+        self.assertIn("NOTIFY-ONLY", rep["label"])
+
+    def test_a_venue_mark_reaches_only_its_pairs(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.cross_venue import DislocationPairs
+        pairs = DislocationPairs(self.THREE, dislocation_policy({**POLICY, "pairs": "every_pair"}, size_base=1.0))
+        pairs.on_derivative(SimpleNamespace(venue="OKX", mark_price=Decimal("100"), receive_ts_ns=T0))
+        self.assertEqual({p: bool(m._marks) for p, m in pairs.monitors.items()}, {("BYBIT", "BINANCE"): False, ("BYBIT", "OKX"): True, ("BINANCE", "OKX"): True})
+
+    def test_the_session_builds_the_pairs_only_with_the_switch_and_three_venues(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.cross_venue import DislocationPairs
+        from crypto_stat_arb.session import TradingSession
+        fake = lambda venues: SimpleNamespace(cfg=SimpleNamespace(venues=venues, instrument_id="X", instruments=SimpleNamespace(fee_bps=lambda v, i, liq: Decimal("4"))))
+        on, off = dislocation_policy({**POLICY, "pairs": "every_pair"}, size_base=1.0), dislocation_policy(POLICY, size_base=1.0)
+        s = fake(self.THREE); TradingSession._init_dislocation(s, on)
+        self.assertIsInstance(s.dislocation, DislocationPairs)
+        s = fake(self.THREE); TradingSession._init_dislocation(s, off)
+        self.assertIsNone(s.dislocation)                                                                # three venues, switch absent: not built, as today
+        s = fake(("BYBIT", "BINANCE")); TradingSession._init_dislocation(s, on)
+        self.assertIsInstance(s.dislocation, DislocationMonitor)                                         # two venues: the one monitor, as today
+
+    def test_the_feed_monitors_every_pair_only_with_the_setting(self):
+        from crypto_stat_arb.cross_venue import cross_venue_monitors
+        self.assertEqual(cross_venue_monitors(("BYBIT", "BINANCE"), 25.0, 5.0, every_pair=False)[0].venues, ("BYBIT", "BINANCE"))
+        self.assertEqual(cross_venue_monitors(self.THREE, 25.0, 5.0, every_pair=False), ())           # three venues, setting off: none, as today
+        self.assertEqual([m.venues for m in cross_venue_monitors(self.THREE, 25.0, 5.0, every_pair=True)], [("BYBIT", "BINANCE"), ("BYBIT", "OKX"), ("BINANCE", "OKX")])
+        self.assertEqual(len(cross_venue_monitors(("BYBIT", "BINANCE"), 25.0, 5.0, every_pair=True)), 1)
+        from crypto_stat_arb.live_feed import LiveFeedSettings
+        self.assertFalse(LiveFeedSettings().cross_venue_every_pair)
+
