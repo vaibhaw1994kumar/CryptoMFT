@@ -1,4 +1,53 @@
-# Requirements traceability
+# Requirements traceability: 15 October requirement IDs
+
+Rewritten 3 Dec 2026 (15 Oct gap order, item C5). One row per 15 Oct requirement ID. Source of the gaps: the 15 Oct gap-check doc (claude.ai, 2 Dec 2026).
+The earlier MR-01 to MR-17 table follows, unchanged, as a dated appendix.
+
+How to read a row:
+- **Status:** the state of the mechanism.
+- **Where:** the file and function.
+- **Evidence:** the test or drill.
+- **Not verified:** what is still open.
+
+"Ordered 2 Dec" means another order already covers the item: this table does not restate its work.
+
+| ID | Status | Where (file, function) | Evidence (test or drill) | Not verified |
+| --- | --- | --- | --- | --- |
+| REF01, REF04 | Partial: platform price band and max notional checked; the venue's own band and max size are not held | `risk.py` (PRICE_BAND pre-trade check); `contract_master.py` reads the venue max size | risk tests | Ordered 2 Dec (venue max size and price band) |
+| REF02 | Done 3 Dec: mark and index definitions stored as reference data, with the source | `capabilities.py` `VenueCapabilities.mark_price_definition` / `index_price_definition` | `tests/test_capabilities.py` (perpetuals record both, with a source) | OKX: not recorded (its help article could not be read from this host) |
+| REF03 | Done 3 Dec: each instrument revision records when it was learned; `instrument_revisions.use_learned_time` (OFF) uses only revisions learned by decision time | `instruments.py` `InstrumentMaster.apply_status(learned_ts_ns)`, `learned_at`, `get`; `config.py`; `runner.apply_recorded_instrument_status`; `instrument_status.py` | `tests/test_perp_status_poll.py` `LearnedTimeTests` | No replay has run with the switch on |
+| REF05 | Partial: authentication and recovery-API fields per venue; Binance budgets cited from `exchangeInfo` (3 Dec) | `capabilities.py` `authentication`, `recovery_api`, `rate_limits` | `tests/test_capabilities.py` `RequirementGapsA3Tests` | Bybit authentication and UID limits still ASSUMED. Cancel-on-disconnect ordered 2 Dec |
+| DAT01 | No gap found: orchestration with checkpoints, retries and quarantine | `orchestration.py`, `pipeline.py` | existing tests | Not re-run 3 Dec |
+| DAT02 | Partial: Binance and Bybit derivatives streams; OKX mark, index and funding built 3 Dec (`okx_derivatives`, OFF) and live-checked | `derivatives.py` `OkxDerivativeMerger`; `live_feed.py` | `tests/test_perpetual_path.py`, `tests/test_live_feed.py`; live check `out/integration/okx_derivs/` | The start refusal without the stream is ordered 2 Dec; 29 Oct has no stream |
+| DAT03 | Done 3 Dec: `connection_epoch` and `reference_data_version` on the envelope (additive; book 1.3.0, trade 1.2.0); old recordings load | `models.py` `MarketEvent`, `TradeEvent`; `live_feed.py` `_stamp_envelope`; `canonical.py` | `tests/test_canonical_envelope.py` `EnvelopeEpochAndReferenceVersionTests`; v1_18 identity unchanged by B5 | No recording made with it yet |
+| DAT04 | Done 3 Dec: the raw trade flag to aggressor side, one test per venue, citing the docs | `market_data_output.py` `normalize_binance_trade`, `normalize_bybit_trades`, `normalize_okx_trades` | `tests/test_adapters_pipeline.py` `AggressorSideFlagTests` | Binance "m" means buyer-is-maker, so the aggressor sells: that reading is inferred, not quoted |
+| DAT05 | No gap found: venue-specific book rebuild with explicit states | `orderbook.py`, `live_feed.py` | existing tests | Not re-run 3 Dec |
+| DAT06 | Open: no backup-and-restore proof | manifests, hashes and lineage exist (`dataset_manifest.py`) | none | C3, on the VM, after the push |
+| DAT07 | Done 3 Dec: `arb.cross_venue_skew_clock` "exchange_corrected" (OFF): the core book keeps the exchange stamp, and the venue offset comes from the server-time probe | `orderbook.py` `last_exchange_ts_ns`; `strategies/arb_strategy.py` `_cross_venue_skew_exceeded`, `ArbSessionStrategy.set_venue_clock_offsets`; `paper_live.py` | `tests/test_time_integrity.py` `CrossVenueExchangeTimeTests` | Replay has no offsets (0, counted); no run with it on |
+| ECO01 | Partial: the venue's reported fee is not yet the source of truth | `oms.py` (interim rule) | existing tests | Ordered 2 Dec (venue fees) |
+| ECO02 | Depends on DAT02: without the stream the predicted-funding term falls back to zero | `funding.py`; `strategies/edge.py` | existing tests | OKX settled history downloaded 3 Dec (274 settlements) |
+| ECO03 | Not applicable to perpetuals: labelled | `profiles.py` `REQUIREMENT_SCOPE`, in every session manifest (`manifest.requirement_scope`) | `tests/test_transfers.py` `RequirementGapsC4Tests` | none |
+| ECO04 | Not modelled (auto-deleveraging, insurance fund): labelled; tiers ASSUMED in replay | `margin.py`; `profiles.py` `REQUIREMENT_SCOPE` | as ECO03 | none |
+| ECO05 | Engine done; not exercised by the candidate profile: labelled, with one scenario test (a delayed transfer that fails) | `transfers.py` `TransferEngine` | `tests/test_transfers.py` (lifecycle, and `test_a_delayed_transfer_that_fails`) | No profile configures a route |
+| ECO06 | No gap found: ledger, equity bridge, funding reconciliation | `ledger.py`, `economics.py` | existing tests, G0 | Not re-run 3 Dec beyond the v1_18 identity |
+| SDK01, SDK02 | No gap found: one strategy and runtime in every mode; unknown config keys refused | `session.py`; `config_schema.py` | existing tests | none |
+| SDK03 | Done 3 Dec: `version` and `health` commands, and licences in the SBOM | `release.py` `version_info`, `health_check`; `cli.py`; `scripts/sbom.py` `_licence` | `tests/test_release.py` `HealthAndVersionTests`; `tests/test_sbom.py` | `crypto_stat_arb.__version__` is still "0.1.0" while the build is 0.3.0 (the `version` command reports both) |
+| SDK04 | Open: CI has not run on the current code; the VM is deployed by syncing, not from a built release | CI workflow; `scripts/sbom.py`; `release.py` | none on current code | C2, after the push (needs the owner's yes) |
+| SDK05 | Report only (A1): `resilience.py` is not wired; the owner decides wire or retire | `resilience.py` | `out/integration/req_gaps_15oct/A1_SDK05_resilience_report.md` | Two sessions on one account are not prevented |
+| OMS01 to OMS03 | No gap found | `oms.py`, `order_state_machine.py` | existing tests and drills | Mainnet not exercised |
+| OMS04 | Partial 3 Dec: a per-venue `replace_queue_priority` field (no venue's docs state it: assumed LOSES); OKX cancelSource 31 classified as a post-only reject (`okx_postonly_cancel_source`, OFF) | `capabilities.py`; `venue_semantics_perp.py` `map_stream_update`; `private_stream.py` | `tests/test_perp_venue_semantics.py` `OkxPostOnlyCancelSourceTests` | The switch is a router argument and is not yet in the session config. The crossing amend (drill 2 Dec, S5): accepted, stayed live, unfilled; its post-amend price was not recorded |
+| EMS01 | Partial: size-to-cap and dynamic routing built but off or unwired | `ems/` | existing tests | Ordered 2 Dec (routing, stress harness) |
+| EMS02 | Done 3 Dec: polling in the lowest scoped-limiter tier (`oms.rate_limits.poll_limited`, OFF) | `rate_limits.py` POLLING, `admit_batch`; `execution.py` `admit_poll`; `paper_live.py` `_admit_polls` | `tests/test_rate_limits.py` `PollingTierTests` | The feed service's REST snapshots and reconcile polls are not under it. Stress under burst is ordered 2 Dec |
+| EMS03 | No gap found | `ems/` | existing tests | none |
+| GAP01, GAP03 | Closed on the 29 Oct build; not re-run on current code | CI target job | 29 Oct | Re-run with C2 |
+| GAP02 | Done 3 Dec: decomposed markouts also on the fill-price denominator (`markout_fill_price_denominator`, OFF); the old mid figures kept beside them, both labelled | `simulation/latency_model.py` `MarkoutTracker`; `new_backtest/session_replay.py` | `tests/test_markout_by_venue_role.py` `MarkoutFillPriceDenominatorTests` | No run with it on |
+| GAP04 | **Open**: needs recordings across several market regimes and the first mainnet probes | none | none | Everything |
+
+---
+
+## Appendix (dated): the MR-01 to MR-17 table, as of 1 Nov 2026
+
+Kept unchanged for reference. Several statements in it are out of date: for example, testnet has since been exercised.
 
 | Requirement | Phase 1 status | Evidence |
 | --- | --- | --- |
