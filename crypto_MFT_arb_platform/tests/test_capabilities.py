@@ -138,6 +138,20 @@ class RequirementGapsA3Tests(unittest.TestCase):
             self.assertNotIn("rate_limits", caps.assumed)
             self.assertTrue(any("exchangeInfo" in src for src in caps.sources))
 
+    def test_perpetuals_record_their_mark_and_index_definitions_with_a_source(self):
+        """B2 (REF02, 3 Dec): reference data with the source; OKX is stated as NOT RECORDED, never guessed."""
+        from crypto_stat_arb.capabilities import VENUES
+        for key, caps in VENUES.items():
+            with self.subTest(venue=key):
+                if key[1] == "SPOT":
+                    self.assertEqual((caps.mark_price_definition, caps.index_price_definition), ("", ""))
+                elif key[0] == "OKX":
+                    self.assertTrue(caps.mark_price_definition.startswith("NOT RECORDED"))
+                else:
+                    self.assertIn("Median", caps.mark_price_definition)
+                    self.assertIn("Source: https://", caps.mark_price_definition)
+                    self.assertTrue(caps.index_price_definition)
+
     def test_a_limit_without_action_costs_charges_nothing(self):
         """RAW_REQUESTS is recorded, but no action cost is defined for it: the limiter builds no bucket from it (nothing changes in routing)."""
         from crypto_stat_arb.capabilities import scoped_rate_limiter
