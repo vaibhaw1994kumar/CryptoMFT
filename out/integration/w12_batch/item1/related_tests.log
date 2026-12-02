@@ -1,0 +1,170 @@
+files 9
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [ 13%]
+............................................................x........... [ 26%]
+...............................xx....................................... [ 40%]
+.............................F.......................................... [ 53%]
+............................................uuuu.............F.......... [ 66%]
+........................................................................ [ 79%]
+........................................................................ [ 93%]
+....................................                                     [100%]
+=================================== FAILURES ===================================
+__ PartDLevel3Gate.test_the_session_command_no_longer_refuses_impact_level_3 ___
+[gw1] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_impact_model.PartDLevel3Gate testMethod=test_the_session_command_no_longer_refuses_impact_level_3>
+
+    def test_the_session_command_no_longer_refuses_impact_level_3(self):
+        import json
+        import tempfile
+        from new_backtest.batch_backtest import session_main
+        with tempfile.TemporaryDirectory() as tmp:
+            imp = Path(tmp) / "level3.json"
+            imp.write_text(json.dumps({"level": 3, "form": "volume", "y": 0.1, "sigma_daily_bps": 500.0, "daily_volume": 1e7, "delta_volume": 0.5, "tau_s": 10.0}))
+            args = ["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)]
+            with self.assertRaisesRegex(ValueError, "--impact run needs a case label"):              # owner 2 Dec, step 1a: refused before anything runs
+>               session_main(args)
+
+tests/test_impact_model.py:1770: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/new_backtest/batch_backtest.py:682: in session_main
+    args = build_session_arg_parser().parse_args(list(argv))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:1891: in parse_args
+    args, argv = self.parse_known_args(args, namespace)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:1924: in parse_known_args
+    namespace, args = self._parse_known_args(args, namespace)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:2164: in _parse_known_args
+    self.error(_('the following arguments are required: %s') %
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:2655: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:2642: SystemExit
+----------------------------- Captured stderr call -----------------------------
+usage: batch_backtest session [-h] --recording RECORDING --date DATE --dataset
+                              DATASET [--set A.B=VALUE] [--case CASE_LABEL]
+                              [--label LABELS] [--size SIZE] [--gross GROSS]
+                              [--cap]
+                              [--processing-strategy-ms PROCESSING_STRATEGY_MS]
+                              [--processing-risk-ms PROCESSING_RISK_MS]
+                              [--regime-boundaries REGIME_BOUNDARIES]
+                              [--maker-venue MAKER_VENUE] [--split SPLIT]
+                              [--impact IMPACT]
+                              [--participation-max PARTICIPATION_MAX]
+                              [--depth-quality] [--samples]
+                              [--hedge-min-notional HEDGE_MIN_NOTIONAL]
+                              [--funding-rates JSONL] [--s0-audit]
+                              [--profile-safety {default,on,off}]
+                              profile output_dir [minutes]
+batch_backtest session: error: the following arguments are required: --dataset
+_ C5HarnessOnTheSessionCommand.test_the_harness_reads_a_session_run_and_evaluates_each_arm _
+[gw1] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_phase3.C5HarnessOnTheSessionCommand testMethod=test_the_harness_reads_a_session_run_and_evaluates_each_arm>
+
+    def test_the_harness_reads_a_session_run_and_evaluates_each_arm(self):
+        from new_backtest import hedge_schedule_study as H
+        from test_session_replay import RunRecordInterlockAndCompare as W
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run"
+            replay, result = _replay_run(run, causal_intervals=True)
+            cap = Path(tmp) / "capture"
+            decisions = H.hedge_decisions(run)
+            self.assertEqual(len(decisions), sum(1 for r in replay.session.intent_observer.layer.journal if r.get("event") == "intent" and r.get("role") == "hedge"))
+            self.assertGreater(len(decisions), 0)
+            before = {p.name: p.read_bytes() for p in run.iterdir()}
+            profile = json.loads((run / "session_manifest.json").read_text())["profile"]
+>           code = H.main([str(Path(tmp) / "study"), "--recording", str(cap), "--from-run", str(run), "--profile", profile, "--round-trip-s", "0.05", "--slices", "4", "--horizon-s", "1.0"])
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:576: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/new_backtest/hedge_schedule_study.py:165: in main
+    args = build_parser().parse_args(argv)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:1891: in parse_args
+    args, argv = self.parse_known_args(args, namespace)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:1924: in parse_known_args
+    namespace, args = self._parse_known_args(args, namespace)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:2164: in _parse_known_args
+    self.error(_('the following arguments are required: %s') %
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:2655: in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = ArgumentParser(prog='hedge_schedule_study', usage=None, description='C5 hedge schedule study: a HARNESS only (owner de...y or the venue lives here.', formatter_class=<class 'argparse.HelpFormatter'>, conflict_handler='error', add_help=True)
+status = 2
+message = 'hedge_schedule_study: error: the following arguments are required: --dataset\n'
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message, _sys.stderr)
+>       _sys.exit(status)
+E       SystemExit: 2
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/argparse.py:2642: SystemExit
+----------------------------- Captured stderr call -----------------------------
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_5 is ARCHIVED (not the candidate); its results are never candidate evidence
+usage: hedge_schedule_study [-h] --recording RECORDING [--from-run FROM_RUN]
+                            [--profile PROFILE] [--date DATE] --dataset
+                            DATASET [--session-arg SESSION_ARG]
+                            [--chunk-qty CHUNK_QTY]
+                            [--chunk-interval-s CHUNK_INTERVAL_S]
+                            [--slices SLICES] [--horizon-s HORIZON_S]
+                            [--kappa-h KAPPA_H] [--round-trip-s ROUND_TRIP_S]
+                            [--lot LOT] [--min-qty MIN_QTY]
+                            out_dir
+hedge_schedule_study: error: the following arguments are required: --dataset
+=============================== warnings summary ===============================
+tests/test_fill_label_and_calibration.py::TestFillGate::test_leakage_guard_raises_on_future_model
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_fill_label_and_calibration.py:707: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    CrossVenueArbBacktester(cfg)
+
+tests/test_fill_label_and_calibration.py::TestFillGate::test_leakage_guard_raises_on_future_model
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_fill_label_and_calibration.py:707: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    CrossVenueArbBacktester(cfg)
+
+tests/test_fill_label_and_calibration.py: 2 warnings
+tests/test_queue_sensitivity.py: 13 warnings
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py:87: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    return CrossVenueArbBacktester(cfg).run()
+
+tests/test_fill_label_and_calibration.py: 2 warnings
+tests/test_queue_sensitivity.py: 13 warnings
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py:87: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    return CrossVenueArbBacktester(cfg).run()
+
+tests/test_new_backtest_preflight.py::PreflightBlockingTests::test_a_justification_runs_it_and_is_recorded_with_the_decisions
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/backtester.py:3020: RuntimeWarning: common-timestamp valuation unavailable (history_too_shallow); ending_equity falls back to each venue's last mark and is flagged
+    res = self._build_result(feed, coverage, virtual_clock.real_time() - wall_start)
+
+tests/test_backtest_replay_integrity.py::ReplayOnSyntheticDaysTests::test_a_stale_maker_order_expires_instead_of_blocking_every_later_quote
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_backtest_replay_integrity.py:103: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    r = CrossVenueArbBacktester(make_cfg(root, "2026-10-01", "2026-10-02", Path(d) / f"t{ttl}", ttl=ttl, inflight=False)).run()
+
+tests/test_backtest_replay_integrity.py::ReplayOnSyntheticDaysTests::test_a_stale_maker_order_expires_instead_of_blocking_every_later_quote
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_backtest_replay_integrity.py:103: RuntimeWarning: ArbConfig.maker_count_inflight is False in maker_taker mode: orders still in flight are not counted toward maker_max_live_orders, so one signal can be repeated until the first order lands (21 identical orders in the original audit). Legacy behaviour, kept for comparison only.
+    r = CrossVenueArbBacktester(make_cfg(root, "2026-10-01", "2026-10-02", Path(d) / f"t{ttl}", ttl=ttl, inflight=False)).run()
+
+tests/test_backtest_replay_integrity.py::ReplayOnSyntheticDaysTests::test_in_flight_orders_count_toward_the_live_order_limit
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_backtest_replay_integrity.py:92: RuntimeWarning: ArbConfig.maker_count_inflight is False in maker_taker mode: orders still in flight are not counted toward maker_max_live_orders, so one signal can be repeated until the first order lands (21 identical orders in the original audit). Legacy behaviour, kept for comparison only.
+    r = CrossVenueArbBacktester(make_cfg(root, "2026-10-01", "2026-10-01", Path(d) / f"o{inflight}", inflight=inflight)).run()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::PartDLevel3Gate::test_the_session_command_no_longer_refuses_impact_level_3
+FAILED tests/test_phase3.py::C5HarnessOnTheSessionCommand::test_the_harness_reads_a_session_run_and_evaluates_each_arm
+2 failed, 531 passed, 3 xfailed, 36 warnings, 4 subtests passed in 351.54s (0:05:51)

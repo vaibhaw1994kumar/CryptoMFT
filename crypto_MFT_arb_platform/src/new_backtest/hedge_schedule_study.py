@@ -148,6 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--from-run", default=None, help="reuse a run the session command already wrote (no replay)")
     p.add_argument("--profile", default="perp_perp_maker_taker_v1_18")
     p.add_argument("--date", default=None, help="the recording's UTC date (needed when the harness runs the replay)")
+    p.add_argument("--dataset", default=None, help="the profile's dataset_settings entry for the replay, or none; needed when the harness runs the replay (W12 item 1: the session command no longer defaults to mar2024)")
     p.add_argument("--session-arg", action="append", default=[], help="an extra option passed to `batch_backtest session` (repeatable)")
     p.add_argument("--chunk-qty", type=float, default=0.5, help="capped_chunks: piece size (ASSUMED harness argument)")
     p.add_argument("--chunk-interval-s", type=float, default=0.5, help="capped_chunks: time between pieces (ASSUMED)")
@@ -167,11 +168,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.from_run:
         run_dir = Path(args.from_run)
     else:
-        if not args.date:
-            raise SystemExit("--date is needed when the harness runs the replay (or give --from-run)")
+        if not args.date or not args.dataset:
+            raise SystemExit("--date and --dataset are needed when the harness runs the replay (or give --from-run)")
         from .batch_backtest import main as batch_main
         run_dir = out / "fast_run"
-        code = batch_main(["session", args.profile, str(run_dir), "--recording", args.recording, "--date", args.date, *args.session_arg])
+        code = batch_main(["session", args.profile, str(run_dir), "--recording", args.recording, "--date", args.date, "--dataset", args.dataset, *args.session_arg])
         if code:
             raise SystemExit(f"the session command failed ({code})")
     manifest = json.loads((run_dir / "session_manifest.json").read_text())

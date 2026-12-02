@@ -1,0 +1,37 @@
+.FFF                                                                     [100%]
+=================================== FAILURES ===================================
+_ W12Item1DatasetIsNamed.test_none_is_no_entry_and_an_unknown_name_is_refused __
+
+self = <test_session_replay.W12Item1DatasetIsNamed testMethod=test_none_is_no_entry_and_an_unknown_name_is_refused>
+
+    def test_none_is_no_entry_and_an_unknown_name_is_refused(self):
+>       from new_backtest.batch_backtest import session_dataset
+E       ImportError: cannot import name 'session_dataset' from 'new_backtest.batch_backtest' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py)
+
+tests/test_session_replay.py:2016: ImportError
+_______________ W12Item1DatasetIsNamed.test_the_flag_is_required _______________
+
+self = <test_session_replay.W12Item1DatasetIsNamed testMethod=test_the_flag_is_required>
+
+    def test_the_flag_is_required(self):
+        from new_backtest.batch_backtest import build_session_arg_parser
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30"]
+>       with self.assertRaises(SystemExit):
+E       AssertionError: SystemExit not raised
+
+tests/test_session_replay.py:2011: AssertionError
+__ W12Item1DatasetIsNamed.test_the_schedule_study_forwards_a_required_dataset __
+
+self = <test_session_replay.W12Item1DatasetIsNamed testMethod=test_the_schedule_study_forwards_a_required_dataset>
+
+    def test_the_schedule_study_forwards_a_required_dataset(self):
+        from new_backtest.hedge_schedule_study import build_parser
+>       with self.assertRaises(SystemExit):
+E       AssertionError: SystemExit not raised
+
+tests/test_session_replay.py:2026: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::W12Item1DatasetIsNamed::test_none_is_no_entry_and_an_unknown_name_is_refused
+FAILED tests/test_session_replay.py::W12Item1DatasetIsNamed::test_the_flag_is_required
+FAILED tests/test_session_replay.py::W12Item1DatasetIsNamed::test_the_schedule_study_forwards_a_required_dataset
+3 failed, 1 passed, 113 deselected in 1.02s

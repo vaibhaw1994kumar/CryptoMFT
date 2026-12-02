@@ -1765,7 +1765,7 @@ class PartDLevel3Gate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             imp = Path(tmp) / "level3.json"
             imp.write_text(json.dumps({"level": 3, "form": "volume", "y": 0.1, "sigma_daily_bps": 500.0, "daily_volume": 1e7, "delta_volume": 0.5, "tau_s": 10.0}))
-            args = ["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--impact", str(imp)]
+            args = ["perp_perp_maker_taker_v1_18", str(Path(tmp) / "out"), "--recording", str(Path(tmp) / "no_such_recording"), "--date", "2026-10-30", "--dataset", "mar2024", "--impact", str(imp)]
             with self.assertRaisesRegex(ValueError, "--impact run needs a case label"):              # owner 2 Dec, step 1a: refused before anything runs
                 session_main(args)
             self.assertFalse((Path(tmp) / "out").exists())

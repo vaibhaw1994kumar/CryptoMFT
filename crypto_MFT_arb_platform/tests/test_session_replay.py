@@ -484,7 +484,7 @@ class FundingRateFilesInTheReplay(unittest.TestCase):
 
     def test_the_session_command_takes_the_option_repeated_and_defaults_to_none(self):
         from new_backtest.batch_backtest import build_session_arg_parser
-        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30"]
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30", "--dataset", "mar2024"]
         self.assertEqual(build_session_arg_parser().parse_args(base).funding_rates, [])
         self.assertEqual(build_session_arg_parser().parse_args(base + ["--funding-rates", "a.jsonl", "--funding-rates", "b.jsonl"]).funding_rates, ["a.jsonl", "b.jsonl"])
 
@@ -1998,3 +1998,34 @@ class DislocationNotifyOnlyInTheReplay(unittest.TestCase):
         self.assertIs(rep["fail_closed_enabled"], False)
         self.assertTrue(rep["label"].startswith("NOTIFY-ONLY"))
         self.assertEqual(rep["episodes"], len(on["_dislocation_episodes"]))
+
+
+class W12Item1DatasetIsNamed(unittest.TestCase):
+    """W12 item 1 (owner 2 Dec, "Yes, send them"): the session command no longer defaults --dataset to mar2024 (March-2024 matching windows were applied to 2026 recordings unasked). The flag is
+    required; "none" applies no dataset_settings entry (the profile's own values); a name the profile does not define is refused (apply_profile would ignore it silently). Every gated caller
+    (run_day.py and the VM wrappers) already passes --dataset mar2024, so no gated output changes."""
+
+    def test_the_flag_is_required(self):
+        from new_backtest.batch_backtest import build_session_arg_parser
+        base = ["perp_perp_maker_taker_v1_18", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30"]
+        with self.assertRaises(SystemExit):
+            build_session_arg_parser().parse_args(base)
+        self.assertEqual(build_session_arg_parser().parse_args(base + ["--dataset", "none"]).dataset, "none")
+
+    def test_none_is_no_entry_and_an_unknown_name_is_refused(self):
+        from new_backtest.batch_backtest import session_dataset
+        from new_backtest.profiles import load_profile
+        prof = load_profile("perp_perp_maker_taker_v1_18")
+        self.assertIsNone(session_dataset(prof, "none"))
+        self.assertEqual(session_dataset(prof, "mar2024"), "mar2024")
+        with self.assertRaisesRegex(ValueError, "dataset_settings"):
+            session_dataset(prof, "oct2026")
+
+    def test_the_schedule_study_needs_a_dataset_only_to_run_a_replay(self):
+        from new_backtest.hedge_schedule_study import build_parser, main
+        self.assertIsNone(build_parser().parse_args(["/tmp/o", "--recording", "/tmp/r"]).dataset)              # --from-run reads a finished run: no dataset needed
+        self.assertEqual(build_parser().parse_args(["/tmp/o", "--recording", "/tmp/r", "--dataset", "mar2024"]).dataset, "mar2024")
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(SystemExit, "--dataset"):
+            main([tmp, "--recording", "/tmp/r", "--date", "2026-10-29"])                                       # a replay without it: refused before anything runs
+

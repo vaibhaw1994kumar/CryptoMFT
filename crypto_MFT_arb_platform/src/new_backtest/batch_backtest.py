@@ -621,6 +621,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
+def session_dataset(profile: dict, name: str) -> str | None:
+    """W12 item 1: the dataset_settings entry the session command applies. "none" = no entry (the profile's own values); any other name must be an entry of the profile (apply_profile would
+    otherwise ignore an unknown name silently)."""
+    if name == "none":
+        return None
+    known = sorted((profile.get("dataset_settings") or {}))
+    if name not in known:
+        raise ValueError(f"--dataset {name!r} is not an entry of the profile's dataset_settings {known} (or none)")
+    return name
+
+
 def build_session_arg_parser() -> argparse.ArgumentParser:
     """`batch_backtest session`: the session-runtime replay of one recorded live session (owner 21 Nov, single-candidate PART 2 item 4). The options are run_day.py's, moved here as they were."""
     p = argparse.ArgumentParser(prog="batch_backtest session", description="Session-runtime replay of a recorded live session with one profile (runtime: session)")
@@ -629,7 +640,8 @@ def build_session_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("minutes", nargs="?", type=float, default=None, help="limit the run to the first MINUTES of the recording (a trial)")
     p.add_argument("--recording", required=True, help="the recorder's session directory (read only)")
     p.add_argument("--date", required=True, help="the recording's UTC date (YYYY-MM-DD): the dated tick grid and the run dates")
-    p.add_argument("--dataset", default="mar2024", help="the profile's dataset_settings entry to apply (run_day: mar2024)")
+    p.add_argument("--dataset", required=True, help="the profile's dataset_settings entry to apply (run_day: mar2024), or none for the profile's own values. W12 item 1 (owner 2 Dec): required; "
+                                                 "it defaulted to mar2024, which put March-2024 matching windows on 2026 recordings unasked")
     p.add_argument("--set", dest="overrides", action="append", default=[], metavar="A.B=VALUE", help="a profile override for this run (repeatable); needs --case")
     p.add_argument("--case", dest="case_label", default=None, help="the case label of a run with overrides (recorded in release_identity and the run record)")
     p.add_argument("--label", dest="labels", action="append", default=[], help="a result label of the data (repeatable), written into the manifest's run section")
@@ -671,7 +683,7 @@ def session_main(argv: Iterable[str]) -> int:
     out = Path(args.output_dir)
     profile = apply_overrides(load_profile(args.profile), args.overrides, args.case_label)
     name = profile["name"]
-    cfg = _apply_profile(profile, dataset=args.dataset, data_root="", pair="SOLUSDT", start_date=args.date, end_date=args.date, output_dir=str(out))
+    cfg = _apply_profile(profile, dataset=session_dataset(profile, args.dataset), data_root="", pair="SOLUSDT", start_date=args.date, end_date=args.date, output_dir=str(out))
     require_runtime(cfg, name, engine="session")
     if args.participation_max is not None:
         cfg.arb.participation_max = args.participation_max
