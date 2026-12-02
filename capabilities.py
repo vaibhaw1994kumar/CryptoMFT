@@ -62,6 +62,10 @@ class VenueCapabilities:
     sources: tuple[str, ...]
     assumed: tuple[str, ...] = ()                    # fields not confirmed from a primary source
     notes: str = ""
+    # 15 Oct gap order A3 (REF05, 3 Dec), additive: how a private request is authenticated, and the private endpoints the platform's transport uses to RECOVER after a
+    # disconnect or restart (open orders, one order by client id, fills, position). "DOCUMENTED" / "ASSUMED" status is in the text; see `assumed` too.
+    authentication: str = ""
+    recovery_api: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -85,12 +89,20 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         reduce_only="NONE",
         amend="SUPPORTED",
         self_trade_prevention=("NONE", "EXPIRE_TAKER", "EXPIRE_MAKER", "EXPIRE_BOTH"),
-        rate_limits=(RateLimit("IP", "REQUEST_WEIGHT", 6_000, 60, "weight", "ASSUMED"),
-                     RateLimit("ACCOUNT", "ORDERS", 100, 10, "orders", "ASSUMED"),
-                     RateLimit("ACCOUNT", "ORDERS", 200_000, 86_400, "orders", "ASSUMED")),
-        sources=BINANCE_DOCS[:1],
-        assumed=("order_types", "amend", "rate_limits"),
+        # A3 (3 Dec): the venue's own published limits, GET https://api.binance.com/api/v3/exchangeInfo `rateLimits` (read 3 Dec 2026): REQUEST_WEIGHT 6000 / 1 MINUTE,
+        # ORDERS 100 / 10 SECOND, ORDERS 200000 / 1 DAY, RAW_REQUESTS 300000 / 5 MINUTE. Weight is per IP and orders per account ("The limits on the API are based on the IPs,
+        # not the API keys"; unfilled orders are "tracked for each account": developers.binance.com spot General API Information, read 3 Dec).
+        rate_limits=(RateLimit("IP", "REQUEST_WEIGHT", 6_000, 60, "weight", "DOCUMENTED"),
+                     RateLimit("ACCOUNT", "ORDERS", 100, 10, "orders", "DOCUMENTED"),
+                     RateLimit("ACCOUNT", "ORDERS", 200_000, 86_400, "orders", "DOCUMENTED"),
+                     RateLimit("IP", "RAW_REQUESTS", 300_000, 300, "requests", "DOCUMENTED")),
+        sources=BINANCE_DOCS[:1] + ("GET https://api.binance.com/api/v3/exchangeInfo rateLimits (read 3 Dec 2026)",
+                                    "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/general-api-information (read 3 Dec 2026)"),
+        assumed=("order_types", "amend", "recovery_api"),
         notes="amend = order amend keep-priority (quantity decrease only) and cancel-replace",
+        authentication="DOCUMENTED (spot General API Information, 3 Dec): HMAC, RSA (PKCS#8) or Ed25519 signature; key in header X-MBX-APIKEY; `timestamp` (ms or us) "
+                       "and `recvWindow` (default 5000 ms, max 60000 ms). The spot transport signs HMAC SHA256 with recvWindow 5000",
+        recovery_api=("GET /api/v3/order (one order, by origClientOrderId)",),
     ),
     ("BINANCE", "PERP"): VenueCapabilities(
         "BINANCE", "PERP",
@@ -101,11 +113,18 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         reduce_only="VENUE",
         amend="SUPPORTED",
         self_trade_prevention=("EXPIRE_TAKER", "EXPIRE_MAKER", "EXPIRE_BOTH"),
-        rate_limits=(RateLimit("IP", "REQUEST_WEIGHT", 2_400, 60, "weight", "ASSUMED"),
-                     RateLimit("ACCOUNT", "ORDERS", 300, 10, "orders", "ASSUMED"),
-                     RateLimit("ACCOUNT", "ORDERS", 1_200, 60, "orders", "ASSUMED")),
-        sources=BINANCE_DOCS[1:],
-        assumed=("order_types", "rate_limits"),
+        # A3 (3 Dec): the venue's own published limits, GET https://fapi.binance.com/fapi/v1/exchangeInfo `rateLimits` (read 3 Dec 2026): REQUEST_WEIGHT 2400 / 1 MINUTE,
+        # ORDERS 1200 / 1 MINUTE, ORDERS 300 / 10 SECOND. Weight per IP, orders per account (USD-M General Info, read 3 Dec: "The order rate limit is counted against each account").
+        rate_limits=(RateLimit("IP", "REQUEST_WEIGHT", 2_400, 60, "weight", "DOCUMENTED"),
+                     RateLimit("ACCOUNT", "ORDERS", 300, 10, "orders", "DOCUMENTED"),
+                     RateLimit("ACCOUNT", "ORDERS", 1_200, 60, "orders", "DOCUMENTED")),
+        sources=BINANCE_DOCS[1:] + ("GET https://fapi.binance.com/fapi/v1/exchangeInfo rateLimits (read 3 Dec 2026)",
+                                    "https://developers.binance.com/docs/derivatives/usds-margined-futures/general-info (read 3 Dec 2026)"),
+        assumed=("order_types", "recovery_api"),
+        authentication="DOCUMENTED (USD-M General Info, 3 Dec): HMAC SHA256 or RSA (PKCS#8) signature; key in header X-MBX-APIKEY; `timestamp` and `recvWindow` (default 5000; "
+                       "the maximum is not stated there). The transport signs HMAC SHA256 with recvWindow 5000",
+        recovery_api=("GET /fapi/v1/openOrders", "GET /fapi/v1/order (by origClientOrderId)", "GET /fapi/v1/allOrders", "GET /fapi/v1/userTrades",
+                      "GET /fapi/v2/positionRisk"),
         notes="amend = PUT /fapi/v1/order (price/quantity), keeps selfTradePreventionMode; "
               "STP only applies with IOC, GTC or GTD",
     ),
@@ -122,9 +141,12 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
                      RateLimit("UID_ENDPOINT", "/v5/order/amend", 10, 1, "requests", "ASSUMED"),
                      RateLimit("UID_ENDPOINT", "/v5/order/cancel", 20, 1, "requests", "ASSUMED")),
         sources=BYBIT_DOCS,
-        assumed=("self_trade_prevention", "rate_limits:UID_ENDPOINT"),
+        assumed=("self_trade_prevention", "rate_limits:UID_ENDPOINT", "authentication", "recovery_api"),
         notes="reduceOnly is not valid for spot; per-UID limits are per endpoint (spot/linear mapping "
               "of the documented 10/s and 20/s values not confirmed)",
+        authentication="ASSUMED (from the transport, not re-read 3 Dec): HMAC SHA256 of timestamp + key + recv_window + payload; headers X-BAPI-API-KEY, X-BAPI-TIMESTAMP, "
+                       "X-BAPI-RECV-WINDOW (5000), X-BAPI-SIGN, X-BAPI-SIGN-TYPE 2",
+        recovery_api=("GET /v5/order/realtime (by orderLinkId)",),
     ),
     ("BYBIT", "PERP"): VenueCapabilities(
         "BYBIT", "PERP",
@@ -139,8 +161,11 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
                      RateLimit("UID_ENDPOINT", "/v5/order/amend", 10, 1, "requests", "ASSUMED"),
                      RateLimit("UID_ENDPOINT", "/v5/order/cancel", 10, 1, "requests", "ASSUMED")),
         sources=BYBIT_DOCS,
-        assumed=("self_trade_prevention", "rate_limits:UID_ENDPOINT"),
+        assumed=("self_trade_prevention", "rate_limits:UID_ENDPOINT", "authentication", "recovery_api"),
         notes="category=linear; positionIdx 0 = one-way mode (the adapter requires one-way)",
+        authentication="ASSUMED (from the transport, not re-read 3 Dec): HMAC SHA256 of timestamp + key + recv_window + payload; headers X-BAPI-API-KEY, X-BAPI-TIMESTAMP, "
+                       "X-BAPI-RECV-WINDOW (5000), X-BAPI-SIGN, X-BAPI-SIGN-TYPE 2",
+        recovery_api=("GET /v5/order/realtime (open orders; one order by orderLinkId)", "GET /v5/order/history", "GET /v5/execution/list", "GET /v5/position/list"),
     ),
     # K3 (owner 27 Nov) / K3B phase 1 (owner 28 Nov): OKX v5 SWAP, demo trading (OKX's testnet), a full venue: post-only maker, amend, IOC hedge. Limits from OKX's v5 docs (EEA copy, read
     # 27 Nov): place, amend, cancel and order details each 60 per 2 s per (user, instrument), shared by REST and websocket. Present only for a session that lists OKX as a trading venue (scoped_rate_limiter builds buckets for the session's venues only).
@@ -159,6 +184,10 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
         sources=("https://www.okx.com/docs-v5/en/ (EEA copy my.okx.com/docs-v5/en/ read 27 Nov; the global copy could not be read from this host)",),
         assumed=("self_trade_prevention", "rate_limits: per (user, instrument) kept as per user: the platform trades one instrument per venue"),
         notes="instType SWAP, net position mode (posSide omitted), tdMode cross; sz in contracts (ctVal); demo requests carry x-simulated-trading: 1",
+        authentication="From OKX's v5 docs as the transport implements them (K3, 27 Nov; not re-read 3 Dec): OK-ACCESS-SIGN = base64(HMAC SHA256(timestamp + method + path + body)); "
+                       "headers OK-ACCESS-KEY, OK-ACCESS-SIGN, OK-ACCESS-TIMESTAMP (ISO), OK-ACCESS-PASSPHRASE; demo adds x-simulated-trading: 1",
+        recovery_api=("GET /api/v5/trade/orders-pending", "GET /api/v5/trade/order (by clOrdId)", "GET /api/v5/trade/orders-history", "GET /api/v5/trade/fills (3 days)",
+                      "GET /api/v5/account/positions"),
     ),
 }
 
