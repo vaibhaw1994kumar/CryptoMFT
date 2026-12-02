@@ -379,5 +379,56 @@ class OwnerActions(SessionWiring):
                 feed_health_from_profile({"feed_health": {**good, "actions": bad}})
 
 
+class BookHealthSummary(unittest.TestCase):
+    """BOOK SANITY item 4 (owner 3 Dec): the daily per-venue book-health page from the recorder's session manifests (cycle_report.book_health)."""
+
+    @staticmethod
+    def manifest(started_ns, *, disconnects=0, gaps=0, ok=0, mismatch=0, state="VALID", name="live_manifest.json"):
+        venue = {"connection_attempts": 2, "connections": 2, "disconnects": disconnects, "reconnects": disconnects, "stale_disconnects": 0, "book_syncs": 5,
+                 "resyncs": 1, "reconciles_ok": ok, "reconcile_mismatches": mismatch, "reconcile_deep_diffs": 0, "reconcile_fetch_errors": 0, "reconcile_skipped": 0}
+        book = {"state": state, "stats": {"snapshots": 2, "resyncs": 1, "gaps": gaps, "checksum_failures": 0, "crossed_or_locked": 0, "stale_transitions": 4}}
+        return name, {"session_id": f"s{started_ns}", "service": {"started_ts_ns": started_ns, "stopped_ts_ns": started_ns + 3600 * S, "duration_ns": 3600 * S,
+                                                                   "venues": {"BYBIT": venue, "BINANCE": dict(venue)}, "books": {"BYBIT": book, "BINANCE": dict(book)}}}
+
+    def write(self, root, sid, doc):
+        import json
+        d = root / sid
+        d.mkdir(parents=True)
+        (d / doc[0]).write_text(json.dumps(doc[1]))
+
+    def test_sums_per_venue_for_one_date_and_flags(self):
+        import tempfile
+        from crypto_stat_arb.cycle_report import book_health, render_book_health_markdown
+        day = 1_796_169_600 * S                      # 2026-12-02 00:00 UTC
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, "a", self.manifest(day + 60 * S, disconnects=1, ok=10))
+            self.write(root, "b", self.manifest(day + 7200 * S, gaps=2, ok=5, mismatch=1, state="GAP_DETECTED", name="catalog.json"))
+            self.write(root, "c", self.manifest(day + 86_400 * S, disconnects=9))        # the next day: left out
+            r = book_health(root, "2026-12-02")
+            self.assertEqual(len(r["sessions"]), 2)
+            by = r["venues"]["BYBIT"]
+            self.assertEqual((by["sessions"], by["disconnects"], by["book_gaps"], by["reconciles_ok"], by["reconcile_mismatches"]), (2, 1, 2, 15, 1))
+            self.assertEqual(by["rest_checks_made"], 16)
+            self.assertEqual(by["rest_cross_check"], "ran")
+            self.assertEqual(by["status"], "CHECK")
+            self.assertTrue(any("sequence gaps" in f for f in by["flags"]))
+            self.assertTrue(any("not VALID" in f for f in by["flags"]))
+            md = render_book_health_markdown(r)
+            self.assertIn("| Sequence gaps | 2 | 2 |", md)
+            self.assertIn("NOT_RECORDED", md)
+
+    def test_a_quiet_day_is_ok_and_no_checks_says_so(self):
+        import tempfile
+        from crypto_stat_arb.cycle_report import book_health
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, "a", self.manifest(1_796_169_600 * S))
+            r = book_health(root, None)
+            self.assertEqual(r["venues"]["BINANCE"]["status"], "OK")
+            self.assertTrue(r["venues"]["BINANCE"]["rest_cross_check"].startswith("no checks recorded"))
+            self.assertEqual(book_health(root, "2026-11-30")["venues"], {})
+
+
 if __name__ == "__main__":
     unittest.main()

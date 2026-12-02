@@ -1,0 +1,117 @@
+{
+ "date": "2026-10-29",
+ "label": "report only: totals of the recorder's own counters per venue; counters a manifest lacks count as 0; a gap or REST figure needs the recorder's counters to be in the manifest",
+ "root": "/Users/vaibhav/Documents/Newproject/data/live_sessions/solusdt/2026-10-29",
+ "schema_version": "1.0.0",
+ "sessions": [
+  {
+   "duration_s": 50591.099482356,
+   "manifest": "/Users/vaibhav/Documents/Newproject/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42/catalog.json",
+   "quality_decision": "REJECTED",
+   "quality_flags": [
+    "STALE_INTERVALS",
+    "SCHEMA_EXCEPTIONS",
+    "INVALID_TRADES"
+   ],
+   "session_id": "e9b81728a3054812a48035a1b3e02d42",
+   "started_utc": "2026-10-29 09:56:51",
+   "stopped_utc": "2026-10-30 00:00:02"
+  }
+ ],
+ "venues": {
+  "BINANCE": {
+   "book_checksum_failures": 0,
+   "book_crossed_or_locked": 0,
+   "book_deltas_applied": 479733,
+   "book_duplicates": 0,
+   "book_gaps": 0,
+   "book_invalid_levels": 0,
+   "book_out_of_order": 0,
+   "book_price_jumps": 0,
+   "book_resyncs": 3,
+   "book_snapshots": 4,
+   "book_stale_transitions": 90,
+   "book_syncs": 91,
+   "book_wide_spreads": 0,
+   "connection_attempts": 4,
+   "connections": 4,
+   "disconnects": 3,
+   "end_states": [
+    "VALID"
+   ],
+   "feed_delayed_events": 6791,
+   "flags": [
+    "3 disconnects"
+   ],
+   "invalid_trades": 12564,
+   "last_errors": [
+    "market_data_stale"
+   ],
+   "max_book_gap_s": 9.309470751,
+   "normalization_errors": 0,
+   "parse_errors": 0,
+   "reconcile_deep_diffs": 0,
+   "reconcile_fetch_errors": 0,
+   "reconcile_mismatches": 0,
+   "reconcile_skipped": 0,
+   "reconciles_ok": 0,
+   "reconnects": 3,
+   "recorded_s": 50591.099482356,
+   "rest_checks_made": 0,
+   "rest_cross_check": "no checks recorded (off, or no interval reached)",
+   "rest_cross_check_interval_s": "NOT_RECORDED (the manifest does not carry rest_reconcile_seconds)",
+   "resyncs": 3,
+   "sessions": 1,
+   "stale_disconnects": 3,
+   "status": "CHECK",
+   "validation_errors": 0
+  },
+  "BYBIT": {
+   "book_checksum_failures": 0,
+   "book_crossed_or_locked": 0,
+   "book_deltas_applied": 1711851,
+   "book_duplicates": 0,
+   "book_gaps": 0,
+   "book_invalid_levels": 0,
+   "book_out_of_order": 0,
+   "book_price_jumps": 0,
+   "book_resyncs": 2,
+   "book_snapshots": 3,
+   "book_stale_transitions": 27,
+   "book_syncs": 29,
+   "book_wide_spreads": 0,
+   "connection_attempts": 3,
+   "connections": 3,
+   "disconnects": 2,
+   "end_states": [
+    "VALID"
+   ],
+   "feed_delayed_events": 8658,
+   "flags": [
+    "2 disconnects"
+   ],
+   "invalid_trades": 0,
+   "last_errors": [
+    "ConnectionClosedError: no close frame received or sent"
+   ],
+   "max_book_gap_s": 8.414682881,
+   "normalization_errors": 0,
+   "parse_errors": 0,
+   "reconcile_deep_diffs": 0,
+   "reconcile_fetch_errors": 0,
+   "reconcile_mismatches": 0,
+   "reconcile_skipped": 0,
+   "reconciles_ok": 0,
+   "reconnects": 2,
+   "recorded_s": 50591.099482356,
+   "rest_checks_made": 0,
+   "rest_cross_check": "no checks recorded (off, or no interval reached)",
+   "rest_cross_check_interval_s": "NOT_RECORDED (the manifest does not carry rest_reconcile_seconds)",
+   "resyncs": 1,
+   "sessions": 1,
+   "stale_disconnects": 1,
+   "status": "CHECK",
+   "validation_errors": 0
+  }
+ }
+}

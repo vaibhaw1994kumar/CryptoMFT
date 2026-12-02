@@ -1,0 +1,7 @@
+Gates for the book-health batch (3 Dec), run from the worktree code:
+- v1_18 3-hour switch-off identity vs out/integration/identity_baselines_28nov/v118_off_3h:
+  v118_off_3h True 26 []
+- G0: SUMMARY pass=31 fail=0 not_checked=101 info=4 | goldens 0/101 checked | G0 PASS
+  (the 7 untracked pinned inputs under out/queue_v2/ were linked read-only from the main tree; without them G0 reports them missing)
+- Targeted tests: tests/test_feed_health.py + tests/test_metrics.py 56 passed; CLI-importing test files 36 passed
+- G1 and G3: deferred (owner rule)
