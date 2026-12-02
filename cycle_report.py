@@ -300,3 +300,133 @@ def render_markdown(report: dict[str, Any]) -> str:
                 )
             lines.append("")
     return "\n".join(lines) + "\n"
+
+
+# -- daily book-health summary per venue (BOOK SANITY item 4, owner 3 Dec; built by the W12 review session) -----------------------------
+# Reads the recorder's sealed manifests (live_manifest.json; a copied recording may carry the same document as catalog.json) under a root,
+# keeps the sessions that started on one UTC date, and sums each venue's connection, book and REST cross-check counters into one page.
+# Report only: it reads files and writes the summary; it changes no recording.
+VENUE_COUNTERS = ("connection_attempts", "connections", "disconnects", "reconnects", "stale_disconnects", "book_syncs", "resyncs",
+                  "feed_delayed_events", "parse_errors", "normalization_errors", "validation_errors", "invalid_trades")
+REST_COUNTERS = ("reconciles_ok", "reconcile_mismatches", "reconcile_deep_diffs", "reconcile_fetch_errors", "reconcile_skipped")
+BOOK_COUNTERS = ("snapshots", "resyncs", "gaps", "checksum_failures", "crossed_or_locked", "out_of_order", "duplicates", "invalid_levels",
+                 "price_jumps", "wide_spreads", "stale_transitions", "deltas_applied")
+
+
+def _session_manifests(root: Path) -> list[tuple[Path, dict]]:
+    found: list[tuple[Path, dict]] = []
+    seen: set[Path] = set()
+    for name in ("live_manifest.json", "catalog.json"):
+        for path in sorted(root.rglob(name)):
+            if path.parent in seen:
+                continue
+            doc = _json(path)
+            if isinstance(doc, dict) and isinstance(doc.get("service"), dict):
+                seen.add(path.parent)
+                found.append((path, doc))
+    return found
+
+
+def book_health(root: Path, date: str | None = None) -> dict[str, Any]:
+    """Per-venue totals over the recorded sessions under `root` that started on UTC `date` (YYYY-MM-DD; None = every session)."""
+    venues: dict[str, dict[str, Any]] = {}
+    sessions: list[dict[str, Any]] = []
+    for path, doc in _session_manifests(root):
+        svc = doc["service"]
+        started = svc.get("started_ts_ns")
+        day = _utc(started)[:10] if started else "-"
+        if date is not None and day != date:
+            continue
+        coverage = ((doc.get("agreement") or {}).get("coverage") or {})
+        quality = doc.get("quality") or {}
+        sessions.append({"manifest": str(path), "session_id": doc.get("session_id"), "started_utc": _utc(started), "stopped_utc": _utc(svc.get("stopped_ts_ns")),
+                         "duration_s": (svc.get("duration_ns") or 0) / 1e9, "quality_decision": quality.get("decision"),
+                         "quality_flags": [f.get("code") for f in quality.get("active_flags", []) if isinstance(f, dict)]})
+        for venue, stats in (svc.get("venues") or {}).items():
+            v = venues.setdefault(venue, {"sessions": 0, "recorded_s": 0.0, **{k: 0 for k in VENUE_COUNTERS + REST_COUNTERS},
+                                          **{f"book_{k}": 0 for k in BOOK_COUNTERS}, "end_states": [], "last_errors": [], "max_book_gap_s": None})
+            v["sessions"] += 1
+            v["recorded_s"] += (svc.get("duration_ns") or 0) / 1e9
+            for k in VENUE_COUNTERS + REST_COUNTERS:
+                v[k] += int(stats.get(k) or 0)
+            if stats.get("last_error"):
+                v["last_errors"].append(stats["last_error"])
+            book = (svc.get("books") or {}).get(venue) or {}
+            for k in BOOK_COUNTERS:
+                v[f"book_{k}"] += int((book.get("stats") or {}).get(k) or 0)
+            if book:
+                v["end_states"].append(book.get("state"))
+            gap = (coverage.get(f"{venue}/book") or {}).get("max_gap_ns")
+            if gap is not None:
+                v["max_book_gap_s"] = max(v["max_book_gap_s"] or 0.0, gap / 1e9)
+    for venue, v in venues.items():
+        checks = sum(v[k] for k in REST_COUNTERS)
+        v["rest_cross_check"] = ("ran" if checks else "no checks recorded (off, or no interval reached)")
+        v["rest_cross_check_interval_s"] = "NOT_RECORDED (the manifest does not carry rest_reconcile_seconds)"
+        v["rest_checks_made"] = checks
+        flags = []
+        for key, label in (("book_gaps", "sequence gaps"), ("book_checksum_failures", "checksum failures"), ("book_crossed_or_locked", "crossed or locked books"),
+                           ("reconcile_mismatches", "REST best bid/ask mismatches"), ("reconcile_fetch_errors", "REST fetch errors"),
+                           ("disconnects", "disconnects"), ("parse_errors", "parse errors"), ("validation_errors", "validation errors")):
+            if v[key]:
+                flags.append(f"{v[key]} {label}")
+        if any(s not in ("VALID", None) for s in v["end_states"]):
+            flags.append("a book ended not VALID: " + ",".join(sorted({str(s) for s in v["end_states"]})))
+        v["flags"] = flags
+        v["status"] = "OK" if not flags else "CHECK"
+    return {"schema_version": "1.0.0", "root": str(root), "date": date, "sessions": sessions, "venues": dict(sorted(venues.items())),
+            "label": "report only: totals of the recorder's own counters per venue; counters a manifest lacks count as 0; a gap or REST figure needs the "
+                     "recorder's counters to be in the manifest"}
+
+
+def render_book_health_markdown(report: dict[str, Any]) -> str:
+    venues = list(report["venues"])
+    lines = [f"# Book health, {report['date'] or 'all dates'}", "",
+             f"Recorded sessions: {len(report['sessions'])} under `{report['root']}`. {report['label']}.", ""]
+    if not venues:
+        return "\n".join(lines + ["No session manifest found for this date.", ""])
+    rows = [("Status", "status"), ("Sessions", "sessions"), ("Recorded hours", "recorded_s"), ("Connections / attempts", None),
+            ("Disconnects", "disconnects"), ("Reconnects", "reconnects"), ("Stale disconnects", "stale_disconnects"),
+            ("Book snapshots", "book_snapshots"), ("Book resyncs", "book_resyncs"), ("Sequence gaps", "book_gaps"),
+            ("Checksum failures", "book_checksum_failures"), ("Crossed or locked", "book_crossed_or_locked"), ("Stale transitions", "book_stale_transitions"),
+            ("Out of order / duplicates", None), ("Longest book gap, s", "max_book_gap_s"), ("REST cross-check", "rest_cross_check"),
+            ("REST checks made", "rest_checks_made"), ("REST exact matches", "reconciles_ok"), ("REST mismatches", "reconcile_mismatches"),
+            ("REST deep-level differences", "reconcile_deep_diffs"), ("REST fetch errors", "reconcile_fetch_errors"), ("REST skipped", "reconcile_skipped"),
+            ("End states", None)]
+    lines += ["| | " + " | ".join(venues) + " |", "|---|" + "---|" * len(venues)]
+    for label, key in rows:
+        cells = []
+        for venue in venues:
+            v = report["venues"][venue]
+            if label == "Connections / attempts":
+                cells.append(f"{v['connections']} / {v['connection_attempts']}")
+            elif label == "Out of order / duplicates":
+                cells.append(f"{v['book_out_of_order']} / {v['book_duplicates']}")
+            elif label == "End states":
+                cells.append(", ".join(str(s) for s in v["end_states"]) or "-")
+            elif key == "recorded_s":
+                cells.append(f"{v[key] / 3600:.2f}")
+            elif key == "max_book_gap_s":
+                cells.append("-" if v[key] is None else f"{v[key]:.1f}")
+            else:
+                cells.append(str(v[key]))
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    lines += ["", "## Flags", ""]
+    for venue in venues:
+        flags = report["venues"][venue]["flags"]
+        lines.append(f"- **{venue}:** " + ("; ".join(flags) if flags else "none"))
+    lines += ["", f"REST cross-check interval: {report['venues'][venues[0]]['rest_cross_check_interval_s']}.", "", "## Sessions", "",
+              "| Session | Started (UTC) | Stopped (UTC) | Hours | Quality | Flags |", "|---|---|---|---|---|---|"]
+    for s in report["sessions"]:
+        lines.append(f"| {str(s['session_id'])[:12]} | {s['started_utc']} | {s['stopped_utc']} | {s['duration_s'] / 3600:.2f} | {s['quality_decision'] or '-'} | "
+                     f"{', '.join(s['quality_flags']) or '-'} |")
+    return "\n".join(lines) + "\n"
+
+
+def write_book_health(root: Path, date: str | None, output_dir: Path) -> dict[str, Any]:
+    report = book_health(root, date)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stem = f"book_health_{date or 'all'}"
+    (output_dir / f"{stem}.json").write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
+    (output_dir / f"{stem.upper()}.md").write_text(render_book_health_markdown(report), encoding="utf-8")
+    return report

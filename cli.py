@@ -569,6 +569,12 @@ def main() -> None:
         "cycle-report", help="consolidated audit report across every watcher cycle"
     )
     cycle_report.add_argument("--root", type=Path, default=Path("runs/paper_watch"))
+    book_health = sub.add_parser(
+        "book-health", help="daily one-page book-health summary per venue from the recorder's session manifests (report only)"
+    )
+    book_health.add_argument("--root", type=Path, required=True, help="a recording root; every live_manifest.json (or catalog.json) below it is read")
+    book_health.add_argument("--date", default=None, help="UTC date YYYY-MM-DD of the sessions' start (default: every session)")
+    book_health.add_argument("--output", type=Path, required=True, help="the folder for BOOK_HEALTH_<date>.md and book_health_<date>.json")
     cycle_reports = sub.add_parser(
         "cycle-reports",
         help="downloadable per-cycle HTML/PDF/CSV reports with the MR-01..MR-14 assessment",
@@ -818,6 +824,11 @@ def main() -> None:
         print(json.dumps({key: result[key] for key in (
             "cycles", "audited", "output", "bundle", "requirements_rollup",
         )}, indent=2))
+    elif args.command == "book-health":
+        from .cycle_report import write_book_health
+        report = write_book_health(args.root, args.date, args.output)
+        print(json.dumps({"date": args.date, "sessions": len(report["sessions"]),
+                          "venues": {v: r["status"] for v, r in report["venues"].items()}, "output": str(args.output)}, indent=2))
     elif args.command == "cycle-report":
         report = build_cycle_report(args.root)
         print(json.dumps({
