@@ -1482,3 +1482,89 @@ class Phase2Step7HiddenVenues(unittest.TestCase):
         self.assertEqual(book_gate_rule_from_profile({"oms": {"book_gate_rule": "every_venue"}}), "every_venue")
         with self.assertRaisesRegex(ValueError, "book_gate_rule"):
             book_gate_rule_from_profile({"oms": {"book_gate_rule": "any"}})
+
+
+class Phase2Step5MappedRouting(unittest.TestCase):
+    """K3B phase 2 step 5 (owner 2 Dec; PHASE2_PLAN_CHECK.md T1, T7), switch OFF: `execution.routing.hedge_venue_of` names each maker venue's hedge venue. Two venues: the key must agree with today's
+    fixed pair (the first maker venue rests, the other hedges), and nothing else changes. Three or more venues: the layer routes each maker venue's resting leg to itself and its hedge to the mapped venue;
+    an opportunity whose venues are not a mapped pair is REFUSED at dispatch (ROUTE_NOT_MAPPED, owner); a hedge child on another venue than the mapped one is REFUSED with an alarm
+    (ROUTE_HEDGE_MISMATCH, owner), whatever the layer's route mode. T7 (checked): a primary intent has one venue, the child's own, so the first fill is always on intent.venues[0]."""
+
+    def build(self, mapping, *, script_b=()):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        from crypto_stat_arb.execution import DispatchPolicy
+        from test_fill_triggered import Venue
+        from test_session_breaker import A, B, INSTR, S, session, snapshot
+        self.A, self.B, self.INSTR, self.S = A, B, INSTR, S
+        venues = {A: Venue(A, ["ack"], price="60000.0"), B: Venue(B, list(script_b), price="60060.1")}
+        cfg = ExecutionConfig(routing={"hedge_venue_of": mapping}) if mapping is not None else None
+        s = session(None, adapters=venues, dispatch_policy=DispatchPolicy.FILL_TRIGGERED, maker_venues=(B,), intent_journal=True, **({"execution_config": cfg} if cfg is not None else {}))
+        for v, (bid, ask) in {A: ("59999.9", "60000.0"), B: ("60060.0", "60060.1")}.items():
+            s.books[(v, INSTR)].apply(snapshot(v, 2 * S, bid, ask, seq=2))
+        s.oms._books.update(s.books)
+        return s
+
+    def opp(self, s):
+        from dataclasses import replace
+        from decimal import Decimal as D
+        from test_session_breaker import opp
+        o = replace(opp("0.01"), buy_price=D("60000.0"), sell_price=D("60060.1"), observed_ts_ns=2 * self.S,
+                    source_event_ids=tuple(s.books[(v, self.INSTR)].last_event_id or "" for v in (self.A, self.B)))
+        fp = s.oms.eligibility_policy.evaluate(s.books, 2 * self.S).fingerprint if s.oms.eligibility_policy is not None else ""
+        return replace(o, eligibility_fingerprint=fp)
+
+    def test_the_config_key_is_validated_and_in_the_hash_only_when_set(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        self.assertNotIn("routing", ExecutionConfig().as_dict())
+        self.assertEqual(ExecutionConfig(routing={"hedge_venue_of": {"BYBIT": "BINANCE"}}).as_dict()["routing"], {"hedge_venue_of": {"BYBIT": "BINANCE"}})
+        for bad in ({"BYBIT": "BYBIT"}, {"BYBIT": 3}, ["BYBIT"], {}):
+            with self.subTest(bad=bad), self.assertRaises(ExecutionConfigError):
+                ExecutionConfig(routing={"hedge_venue_of": bad})
+        with self.assertRaises(ExecutionConfigError):
+            ExecutionConfig(routing={"mode": "split", "hedge_venue_of": {"BYBIT": "BINANCE"}})               # fixed mode only
+
+    def test_two_venues_the_key_must_agree_with_todays_pair_and_changes_nothing(self):
+        plain, keyed = self.build(None), self.build({"BYBIT": "BINANCE"})
+        self.assertEqual(plain.intent_observer.layer._routing, (self.B, self.A))
+        self.assertEqual(keyed.intent_observer.layer._routing, plain.intent_observer.layer._routing)
+        self.assertEqual(keyed._route_map, {})                                                             # two venues: no map, today's single pair
+        with self.assertRaisesRegex(ValueError, "hedge_venue_of"):
+            self.build({"BYBIT": "OKX"})                                                                    # a venue the session does not trade
+
+    def test_an_unmapped_opportunity_is_refused_at_dispatch(self):
+        s = self.build(None)
+        s._route_map = {self.B: "OKX"}                                                                      # three-venue mode set after the start, test only (step 0 refuses three venues at start)
+        self.assertIsNone(s._dispatch(type("St", (), {"strategy_id": "s-1"})(), self.opp(s), 2 * self.S, 2 * self.S))
+        (ev,) = [e for e in s.ledger.events if e["event_type"] == "ROUTE_NOT_MAPPED"]
+        self.assertEqual((ev["maker_venue"], ev["hedge_venue"], ev["mapped_hedge_venue"]), (self.B, self.A, "OKX"))
+        self.assertEqual((s.route_not_mapped, len(s.oms.plans)), (1, 0))
+        s._route_map = {self.B: self.A}
+        self.assertIsNotNone(s._dispatch(type("St", (), {"strategy_id": "s-1"})(), self.opp(s), 2 * self.S, 2 * self.S))   # a mapped pair goes through
+
+    def test_the_layer_routes_by_the_map_and_refuses_a_hedge_on_another_venue(self):
+        s = self.build(None)
+        layer = s.intent_observer.layer
+        layer.set_routing_map({self.B: self.A})
+        from crypto_stat_arb.ems.intent import Role
+        self.assertEqual((layer.decide_route(role=Role.PRIMARY, passive=True, order_venue=self.B).reason, layer.decide_route(role=Role.HEDGE, passive=False, order_venue=self.A).reason),
+                         ("MAPPED_REST", "MAPPED_HEDGE"))
+        plan = s._dispatch(type("St", (), {"strategy_id": "s-1"})(), self.opp(s), 2 * self.S, 2 * self.S)
+        from dataclasses import replace as dreplace
+        maker = next(c for c in plan.children if c.venue == self.B)
+        bad = dreplace(maker, order_id="h-bad", venue="OKX", order_role="HEDGE", post_only=False, time_in_force="IOC")
+        self.assertTrue(s.intent_observer.route_venue(plan, bad, False, 3.0).startswith("REFUSED:ROUTE_HEDGE_MISMATCH"))
+        self.assertEqual(layer.counts["route_hedge_mismatch"], 1)
+
+    def test_the_oms_rejects_a_mismatched_hedge_in_count_mode_and_records_the_alarm(self):
+        s = self.build(None)                                                                                 # the layer's route mode is count (the default)
+        s.intent_observer.layer.set_routing_map({self.B: "OKX"})                                            # the layer says OKX hedges Bybit; the session's own refusal is not set (test only)
+        plan = s._dispatch(type("St", (), {"strategy_id": "s-1"})(), self.opp(s), 2 * self.S, 2 * self.S)
+        for k in range(3, 8):
+            s.oms.advance_time(k * self.S)                                                                 # Bybit's maker quote fills (the fake fills), the hedge on Binance is built and refused
+        alarms = [e for e in s.ledger.events if e["event_type"] == "ROUTE_HEDGE_MISMATCH"]
+        self.assertEqual(len(alarms), 1)
+        self.assertEqual((alarms[0]["order_venue"], alarms[0]["mapped_hedge_venue"]), (self.A, "OKX"))
+        hedge = next(c for c in s.oms.plans[plan.parent_id].children if c.order_role == "HEDGE")
+        self.assertEqual(hedge.state.value, "REJECTED")                                                     # refused, not re-routed, and not sent on its own venue either
+        self.assertTrue(all(c.venue in (self.A, self.B) for c in s.oms.plans[plan.parent_id].children))     # the residual is left to the normal unwind on the plan's own venues (step 2)

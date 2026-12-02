@@ -1,0 +1,104 @@
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+_ Phase2Step5MappedRouting.test_an_unmapped_opportunity_is_refused_at_dispatch _
+
+self = <test_phase3.Phase2Step5MappedRouting testMethod=test_an_unmapped_opportunity_is_refused_at_dispatch>
+
+    def test_an_unmapped_opportunity_is_refused_at_dispatch(self):
+        s = self.build(None)
+        s._route_map = {self.B: "OKX"}                                                                      # three-venue mode set after the start, test only (step 0 refuses three venues at start)
+>       self.assertIsNone(s._dispatch(type("St", (), {"strategy_id": "s-1"})(), self.opp(s), 2 * self.S, 2 * self.S))
+E       AssertionError: ParentPlan(parent_id='93834f92-23ce-55c3-9e60-75fa82bf96ec', opportunity=Opportunity(opportunity_id='op-1', strategy_id='s-1', instrument_id='BTC-USDT-PERP', observed_ts_ns=2000000000, buy_venue='BINANCE', sell_venue='BYBIT', buy_price=Decimal('60000.0'), sell_price=Decimal('60060.1'), quantity=Decimal('0.01'), gross_edge_bps=Decimal('10'), estimated_net_edge_bps=Decimal('2'), source_event_ids=('3e4572dc-f166-51f3-a2e5-7e0ee72db8f1', 'bc1614c2-b68d-5c44-9e34-c38bb482a532'), eligibility_fingerprint='efb127510870632814e0bf2126874e618b73b26a6008736ff0bc5b50983cc8ee'), children=[ChildOrder(order_id='d5f684e3-79e1-501b-bda6-6aac752d61e2', parent_id='93834f92-23ce-55c3-9e60-75fa82bf96ec', opportunity_id='op-1', venue='BYBIT', instrument_id='BTC-USDT-PERP', side=<Side.SELL: 'SELL'>, quantity=Decimal('0.01'), limit_price=Decimal('60060.1'), state=<OrderState.SENT: 'SENT'>, filled_quantity=Decimal('0'), average_price=Decimal('0'), fee=Decimal('0'), reject_reason=None, state_updates=[{'update_id': '106e6fdc-2692-58de-9af0-f08c94c7d515', 'source': 'INTERNAL', 'parent_order_id': '93834f92-23ce-55c3-9e60-75fa82bf96ec', 'order_id': 'd5f684e3-79e1-501b-bda6-6aac752d61e2', 'venue': 'BYBIT', 'instrument_id': 'BTC-USDT-PERP', 'state': 'SENT', 'event_ts_ns': 2000352332, 'observed_ts_ns': 2000352332, 'sequence': 0, 'cumulative_filled_quantity': '0', 'average_price': '0', 'fee': '0', 'reason': '', 'venue_order_id': '', 'liquidity': '', 'resolved_order_state': 'SENT'}], order_role='PRIMARY', reduce_only=False, unwind_attempt=0, order_type='LIMIT', time_in_force='GTC', post_only=True, fee_asset='', fee_quantity=Decimal('0'), fee_rate_bps=None, liquidity='', fee_source='', intent_id='sig1-P1', replaces_order_id='', amend_to_price=None)], state=<PlanState.DISPATCHED: 'DISPATCHED'>, residual_base=Decimal('0'), gross_pnl=Decimal('0'), fees=Decimal('0'), unwind_cost=Decimal('0'), residual_mark_price=Decimal('0'), residual_mark_value=Decimal('0'), net_pnl=Decimal('0'), terminal_outcome='', transitions=[{'ts_ns': 2000000000, 'state': 'CREATED', 'reason': ''}, {'ts_ns': 2000000000, 'state': 'RISK_RESERVED', 'reason': ''}, {'ts_ns': 2000000000, 'state': 'DISPATCHED', 'reason': ''}], residual_since_ts_ns=None, unwind_attempts=0, inherited_base=Decimal('0')) is not None
+
+tests/test_phase3.py:1538: AssertionError
+_ Phase2Step5MappedRouting.test_the_config_key_is_validated_and_in_the_hash_only_when_set _
+
+self = <test_phase3.Phase2Step5MappedRouting testMethod=test_the_config_key_is_validated_and_in_the_hash_only_when_set>
+
+    def test_the_config_key_is_validated_and_in_the_hash_only_when_set(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        self.assertNotIn("routing", ExecutionConfig().as_dict())
+>       self.assertEqual(ExecutionConfig(routing={"hedge_venue_of": {"BYBIT": "BINANCE"}}).as_dict()["routing"], {"hedge_venue_of": {"BYBIT": "BINANCE"}})
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1520: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<string>:14: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = ExecutionConfig(pairing='maker_taker', primary={'tactic': 'PASSIVE', 'placement': 'deep', 'price_rule': 'conditional_e...ild='count', risk_reservation='count', quote={}, routing={'hedge_venue_of': {'BYBIT': 'BINANCE'}}, tactic_choice='off')
+
+    def __post_init__(self) -> None:
+        if self.pairing not in PAIRINGS:
+            raise ExecutionConfigError(f"execution.pairing must be one of {PAIRINGS}, not {self.pairing!r}")
+        if self.one_hedge_child not in ONE_HEDGE_CHILD:
+            raise ExecutionConfigError(f"execution.one_hedge_child must be one of {ONE_HEDGE_CHILD}")
+        if self.risk_reservation not in RISK_RESERVATION:
+            raise ExecutionConfigError(f"execution.risk_reservation must be one of {RISK_RESERVATION}")
+        if set(self.routing) - {"mode", "maker_model_label", "split"}:
+>           raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label', 'split'})}")
+E           crypto_stat_arb.ems.config.ExecutionConfigError: execution.routing: unknown key(s) ['hedge_venue_of']
+
+src/crypto_stat_arb/ems/config.py:135: ExecutionConfigError
+_ Phase2Step5MappedRouting.test_the_layer_routes_by_the_map_and_refuses_a_hedge_on_another_venue _
+
+self = <test_phase3.Phase2Step5MappedRouting testMethod=test_the_layer_routes_by_the_map_and_refuses_a_hedge_on_another_venue>
+
+    def test_the_layer_routes_by_the_map_and_refuses_a_hedge_on_another_venue(self):
+        s = self.build(None)
+        layer = s.intent_observer.layer
+>       layer.set_routing_map({self.B: self.A})
+        ^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ExecutionLayer' object has no attribute 'set_routing_map'. Did you mean: 'set_routing'?
+
+tests/test_phase3.py:1548: AttributeError
+_ Phase2Step5MappedRouting.test_the_oms_rejects_a_mismatched_hedge_in_count_mode_and_records_the_alarm _
+
+self = <test_phase3.Phase2Step5MappedRouting testMethod=test_the_oms_rejects_a_mismatched_hedge_in_count_mode_and_records_the_alarm>
+
+    def test_the_oms_rejects_a_mismatched_hedge_in_count_mode_and_records_the_alarm(self):
+        s = self.build(None)                                                                                 # the layer's route mode is count (the default)
+>       s.intent_observer.layer.set_routing_map({self.B: "OKX"})                                            # the layer says OKX hedges Bybit; the session's own refusal is not set (test only)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ExecutionLayer' object has no attribute 'set_routing_map'. Did you mean: 'set_routing'?
+
+tests/test_phase3.py:1561: AttributeError
+_ Phase2Step5MappedRouting.test_two_venues_the_key_must_agree_with_todays_pair_and_changes_nothing _
+
+self = <test_phase3.Phase2Step5MappedRouting testMethod=test_two_venues_the_key_must_agree_with_todays_pair_and_changes_nothing>
+
+    def test_two_venues_the_key_must_agree_with_todays_pair_and_changes_nothing(self):
+>       plain, keyed = self.build(None), self.build({"BYBIT": "BINANCE"})
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_phase3.py:1528: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_phase3.py:1501: in build
+    cfg = ExecutionConfig(routing={"hedge_venue_of": mapping}) if mapping is not None else None
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<string>:14: in __init__
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = ExecutionConfig(pairing='maker_taker', primary={'tactic': 'PASSIVE', 'placement': 'deep', 'price_rule': 'conditional_e...ild='count', risk_reservation='count', quote={}, routing={'hedge_venue_of': {'BYBIT': 'BINANCE'}}, tactic_choice='off')
+
+    def __post_init__(self) -> None:
+        if self.pairing not in PAIRINGS:
+            raise ExecutionConfigError(f"execution.pairing must be one of {PAIRINGS}, not {self.pairing!r}")
+        if self.one_hedge_child not in ONE_HEDGE_CHILD:
+            raise ExecutionConfigError(f"execution.one_hedge_child must be one of {ONE_HEDGE_CHILD}")
+        if self.risk_reservation not in RISK_RESERVATION:
+            raise ExecutionConfigError(f"execution.risk_reservation must be one of {RISK_RESERVATION}")
+        if set(self.routing) - {"mode", "maker_model_label", "split"}:
+>           raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label', 'split'})}")
+E           crypto_stat_arb.ems.config.ExecutionConfigError: execution.routing: unknown key(s) ['hedge_venue_of']
+
+src/crypto_stat_arb/ems/config.py:135: ExecutionConfigError
+=========================== short test summary info ============================
+FAILED tests/test_phase3.py::Phase2Step5MappedRouting::test_an_unmapped_opportunity_is_refused_at_dispatch
+FAILED tests/test_phase3.py::Phase2Step5MappedRouting::test_the_config_key_is_validated_and_in_the_hash_only_when_set
+FAILED tests/test_phase3.py::Phase2Step5MappedRouting::test_the_layer_routes_by_the_map_and_refuses_a_hedge_on_another_venue
+FAILED tests/test_phase3.py::Phase2Step5MappedRouting::test_the_oms_rejects_a_mismatched_hedge_in_count_mode_and_records_the_alarm
+FAILED tests/test_phase3.py::Phase2Step5MappedRouting::test_two_venues_the_key_must_agree_with_todays_pair_and_changes_nothing
+5 failed, 85 deselected in 1.01s
