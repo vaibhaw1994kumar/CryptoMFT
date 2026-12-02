@@ -1,6 +1,7 @@
 """7b: perpetuals are polled on their own endpoints, so settling or delisting is seen."""
 
 from decimal import Decimal
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -127,6 +128,68 @@ class LivePaperCliTests(unittest.TestCase):
 
     def test_polling_can_still_be_disabled(self):
         self.assertIsNone(getattr(self.paper_session("--status-poll-seconds", "0"), "status_poller", None))
+
+
+
+class LearnedTimeTests(unittest.TestCase):
+    """15 Oct gap order B1 (REF03, 3 Dec): each instrument revision records WHEN it was learned beside its effective time; with the switch on, a lookup at a
+    decision time uses only revisions learned by then. Off (the default): exactly as before."""
+
+    def master(self):
+        from test_execution import instruments
+        return instruments()
+
+    def test_the_learned_time_is_recorded_beside_the_effective_time(self):
+        m = self.master()
+        m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=100, source="test", tick_size=Decimal("0.5"), learned_ts_ns=250)
+        self.assertEqual(m.learned_at("BYBIT", "BTC-USDT-SPOT", 100), 250)
+        self.assertEqual(m.status_events[-1]["learned_ts_ns"], 250)
+        m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=300, source="test", tick_size=Decimal("1"))
+        self.assertNotIn("learned_ts_ns", m.status_events[-1])                   # not given: the row is exactly as before
+        self.assertIsNone(m.learned_at("BYBIT", "BTC-USDT-SPOT", 300))
+
+    def test_off_a_revision_is_used_from_its_effective_time(self):
+        m = self.master()
+        m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=100, source="test", tick_size=Decimal("0.5"), learned_ts_ns=250)
+        self.assertEqual(m.get("BYBIT", "BTC-USDT-SPOT", 200).tick_size, Decimal("0.5"))
+
+    def test_on_a_revision_learned_after_the_decision_is_not_used(self):
+        m = self.master()
+        m.use_learned_time = True
+        m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=100, source="test", tick_size=Decimal("0.5"), learned_ts_ns=250)
+        self.assertEqual(m.get("BYBIT", "BTC-USDT-SPOT", 200).tick_size, Decimal("0.10"))       # effective at 100 but learned at 250: not known at 200
+        self.assertEqual(m.get("BYBIT", "BTC-USDT-SPOT", 260).tick_size, Decimal("0.5"))
+        self.assertEqual(m.get("BYBIT", "BTC-USDT-SPOT").tick_size, Decimal("0.5"))             # no decision time: the latest, as before
+
+    def test_revisions_learned_out_of_order_build_on_the_one_in_force(self):
+        """The review's case: with the switch on, a revision effective at 200 but learned FIRST must still be built on the one effective at 100, learned later."""
+        m = self.master()
+        m.use_learned_time = True
+        m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=100, source="test", tick_size=Decimal("0.5"), learned_ts_ns=500)
+        m.apply_status("BYBIT", "BTC-USDT-SPOT", effective_from_ns=200, source="test", min_quantity=Decimal("0.01"), learned_ts_ns=150)
+        latest = m.get("BYBIT", "BTC-USDT-SPOT")
+        self.assertEqual((latest.tick_size, latest.min_quantity), (Decimal("0.5"), Decimal("0.01")))          # the tick change is not lost
+
+    def test_the_poller_and_the_recorded_log_carry_the_learned_time(self):
+        import json, tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from crypto_stat_arb.runner import apply_recorded_instrument_status
+        m = self.master()
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "events.jsonl"
+            log.write_text(json.dumps({"record_type": "INSTRUMENT_STATUS", "venue": "BYBIT", "instrument_id": "BTC-USDT-SPOT", "effective_from_ns": 100,
+                                       "learned_ts_ns": 400, "source": "BYBIT_PUBLIC_REST", "changes": {"tick_size": "0.5"}}) + "\n")
+            self.assertEqual(apply_recorded_instrument_status(SimpleNamespace(instruments=m), log), 1)
+        self.assertEqual(m.learned_at("BYBIT", "BTC-USDT-SPOT", 100), 400)
+
+    def test_a_config_event_may_name_when_it_was_learned(self):
+        from crypto_stat_arb.config_schema import validate_config_keys
+        raw = json.loads((ROOT / "config" / "research.json").read_text())
+        raw["instrument_status_events"] = [{"venue": "BYBIT", "instrument_id": raw["instruments"][0]["instrument_id"], "effective_from": "2030-01-01T00:00:00Z",
+                                            "learned_at": "2030-01-02T00:00:00Z", "tick_size": "0.5"}]
+        raw["instrument_revisions"] = {"use_learned_time": True}
+        validate_config_keys(raw)
 
 
 if __name__ == "__main__":
