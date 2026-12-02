@@ -1777,3 +1777,222 @@ class PartDLevel3Gate(unittest.TestCase):
         self.assertEqual(cross_venue_values(ImpactConfig(level=3, cross_bybit_to_binance=0.78, cross_binance_to_bybit=0.22)), {"bybit->binance": 0.78, "binance->bybit": 0.22})
         table = {"bybit->binance": {"0": 0.25, "60": 0.95}}
         self.assertEqual(cross_venue_values(ImpactConfig(level=3, cross_by_horizon=table)), {"bybit->binance": {"0": 0.25, "60": 0.95}, "binance->bybit": 0.0})
+
+
+class OwnTakeDecisions(unittest.TestCase):
+    """OWN-1 (owner 2 Dec: "Approve, build later", then "start OWN-1 build now"; option2_tier1_holes_30nov OWN1_PROPOSAL.md): one own-take rule for the decisions and the execution walk. The rule
+    stays in the venue adapter (own_take_release); a PURE copy-based query, withheld(book, side), gives what the next walk would see; sizing, C3, the edge, the hedge cap and the residual unwind's
+    touch read books NET of it (a fully taken touch moves the touch); the execution walk, the maker fill engine, PostOnly and valuation keep reading the public books. Switch own_take_decisions, OFF.
+    Fake books: bids 100.00 x 50, 99.99 x 100; asks 100.02 x 50, 100.03 x 100; we sell 30 at 100.00."""
+    setUp, build, delta = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.delta
+    sell30 = OwnTakeClearingRule.sell30
+
+    def start(self, rule="provably_gone"):
+        a = self.build()
+        a.impact = None
+        a.own_take_rule = rule
+        book = self.tq.core_book([["100.00", "50"], ["99.99", "100"]], [["100.02", "50"], ["100.03", "100"]])
+        self.assertEqual(self.sell30(a, book), (Decimal("30"), Decimal("100.00")))
+        return a, book
+
+    def state(self, a):
+        import copy
+        return copy.deepcopy((a._consumed, a._book_marker, a._consumed_today, a._book_marker_today, a.release_stats, a.own_take_stats, a._released))
+
+    def view(self, bids=None, tick=0.01):
+        from crypto_stat_arb.simulation.order_book import float_mirror
+        return float_mirror("bybit", "SOLUSDT", bids or {100.00: 50.0, 99.99: 100.0}, {100.02: 50.0, 100.03: 100.0}, 1.0)
+
+    def nets(self, a, book, dp=Decimal("0"), tick=0.01, view=None):
+        from crypto_stat_arb.orderbook import NetBook
+        from crypto_stat_arb.simulation.order_book import NetView
+        from crypto_stat_arb.simulation.queue_adapter import withheld_in_frame
+        core = NetBook(book, lambda side: withheld_in_frame(a, book, side, Decimal("0")))
+        v = NetView(view if view is not None else self.view(), lambda side: withheld_in_frame(a, book, self.Side.BUY if side == "ask" else self.Side.SELL, dp), tick)
+        return core, v
+
+    # 1 and 7: the query is what a walk would see at that moment, and it is pure
+    def test_1_7_the_query_is_what_a_walk_would_see_and_never_changes_the_adapter(self):
+        for rule, steps in (("provably_gone", ("0", "50")), ("reflected", ("20", "50"))):
+            a, book = self.start(rule)
+            for seq, shown in enumerate(steps, start=2):
+                self.delta(book, seq, bids=[("100.00", shown)])
+                before = self.state(a)
+                for _ in range(1000):
+                    w = a.withheld(book, self.Side.SELL)
+                self.assertEqual(self.state(a), before, (rule, shown))                       # 1,000 reads: takes, markers and counters unchanged
+                left = a.available(book, self.Side.SELL, Decimal("100.00"))                    # a walk-equivalent read at the same moment (it refreshes the adapter)
+                self.assertEqual(left, max(Decimal("0"), book.bids.get(Decimal("100.00"), Decimal("0")) - w.get(Decimal("100.00"), Decimal("0"))), (rule, shown))
+        for rule, mid in (("provably_gone", "0"), ("reflected", "20")):                       # the drafts' "no read between" case: reads by withheld() are not reads
+            a, book = self.start(rule)
+            self.delta(book, 2, bids=[("100.00", mid)])
+            a.withheld(book, self.Side.SELL)
+            self.delta(book, 3, bids=[("100.00", "50")])
+            self.assertEqual(a.available(book, self.Side.SELL, Decimal("100.00")), Decimal("20"), rule)       # the same 20 as with no read: OWN-1 changes no execution timing
+
+    # 2: one rule, five readers
+    def test_2_one_take_and_every_reader_agrees_with_the_execution_walk(self):
+        a, book = self.start()
+        core, view = self.nets(a, book)
+        s = OwnTakeDecisions.strategy()
+        self.assertAlmostEqual(view.depth_within("bid", 99.99), 20.0 + 100.0)                  # net of our 30
+        self.assertAlmostEqual(s._tradeable_depth(view, "bid", view.best_bid), 0.5 * 120.0)    # sizing: 2 bps band from 100.00 reaches 99.99
+        self.assertIsNone(s._hedge_depth_at_cap(view, "bid", 120.0))                           # C3 on the net depth
+        self.assertEqual(s._hedge_depth_at_cap(view, "bid", 130.0), "unknown")                 # public depth 150 would fit 130; the net 120 does not
+        edge = view.walk("bid", 50.0)
+        deepest, covered, _n = core.reach(self.Side.SELL, Decimal("50"))
+        filled, avg, takes = a._walk(book, self.Side.SELL, Decimal("50"), Decimal("99.90"))
+        self.assertEqual(filled, Decimal("50"))
+        self.assertAlmostEqual(edge.vwap, float(avg), places=12)                               # the edge's VWAP is the execution walk's
+        self.assertEqual(deepest, takes[-1][0])                                                # the cap's deepest level is the walk's worst price
+        self.assertEqual(covered, Decimal("50"))
+
+    @staticmethod
+    def strategy(**kw):
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig, CrossVenueArbStrategy
+        venues = {"bybit": SimpleNamespace(fees=SimpleNamespace(maker_bps=-0.5, taker_bps=5.5)), "binance": SimpleNamespace(fees=SimpleNamespace(maker_bps=2.0, taker_bps=5.0))}
+        cfg = dict(mode="maker_taker", maker_venues=("bybit",), profile="perp_perp_maker_taker_v1", entry_hedge_price="vwap", max_walk_bps=2.0, depth_utilisation=0.5,
+                   entry_hedge_depth_check="refuse_short", entry_hedge_depth_cap_bps=15.0, venue_ticks={"bybit": 0.01, "binance": 0.01})
+        cfg.update(kw)
+        return CrossVenueArbStrategy("SOLUSDT", venues, ArbConfig(**cfg))
+
+    # 3: a fully taken touch moves the touch for every reader
+    def test_3_a_fully_taken_touch_moves_the_touch(self):
+        a, book = self.start()
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="t2", parent_opportunity_id="op", parent_order_id="pt2", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.SELL, price=Decimal("99.90"), quantity=Decimal("20"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=3 * 10**9)
+        self.assertEqual(a.handle(r, book)[-1].average_price, Decimal("100.00"))               # the last 20 of the 100.00 level
+        core, view = self.nets(a, book)
+        self.assertEqual((core.best_bid, view.best_bid), (Decimal("99.99"), 99.99))             # every reader sees the next level
+        self.assertEqual(view.levels("bid", 1), [(99.99, 100.0)])
+        self.assertEqual(book.best_bid, Decimal("100.00"))                                     # the public book is untouched
+        self.assertEqual(a._walk(book, self.Side.SELL, Decimal("1"), Decimal("99.90"))[1], Decimal("99.99"))     # and so does the execution walk
+
+    # 4: a release is seen by every reader on the same event
+    def test_4_after_a_release_every_reader_sees_the_full_level(self):
+        a, book = self.start()
+        core, view = self.nets(a, book)
+        self.assertAlmostEqual(view.best_bid_size, 20.0)
+        a.release_traded_through(Decimal("99.99"), self.Side.SELL)                            # a sell print below 100.00: our take's orders are provably gone
+        self.assertEqual((core.bids[Decimal("100.00")], view.best_bid_size), (Decimal("50"), 50.0))
+
+    # 5: Level 3 frames
+    def test_5_a_raw_take_is_withheld_in_the_shifted_frame(self):
+        from crypto_stat_arb.simulation.queue_adapter import withheld_in_frame
+        a, book = self.start()
+        self.assertEqual(withheld_in_frame(a, book, self.Side.SELL, Decimal("0.01")), {Decimal("100.01"): Decimal("30")})
+        _, view = self.nets(a, book, dp=Decimal("0.01"), view=self.view({100.01: 50.0, 100.00: 100.0}))
+        self.assertAlmostEqual(view.best_bid_size, 20.0)                                       # the shifted view's 100.01 is the raw 100.00
+
+    # 6: float against Decimal on the 0.01 and the 0.001 grid
+    def test_6_float_levels_match_decimal_takes_in_whole_ticks(self):
+        from crypto_stat_arb.simulation.order_book import NetView
+        for tick, price in ((0.01, "100.01"), (0.001, "100.001")):
+            view = self.view({100.0 + float(Decimal(price) - Decimal("100")): 5.0, 99.0: 1.0})          # a float built by arithmetic, as a shifted view's price is
+            net = NetView(view, lambda side, p=price: {Decimal(p): Decimal("2")} if side == "bid" else {}, tick)
+            self.assertAlmostEqual(net.best_bid_size, 3.0, msg=tick)
+
+    # 8: off and no takes
+    def test_8_no_takes_reads_exactly_as_the_public_books(self):
+        from crypto_stat_arb.orderbook import NetBook
+        from crypto_stat_arb.simulation.order_book import NetView
+        view = self.view()
+        net = NetView(view, lambda side: {}, 0.01)
+        for side in ("bid", "ask"):
+            self.assertEqual(net.levels(side, 5), view.levels(side, 5))
+            self.assertEqual(net.depth_within(side, 99.0 if side == "bid" else 101.0), view.depth_within(side, 99.0 if side == "bid" else 101.0))
+            self.assertEqual(net.walk(side, 60.0), view.walk(side, 60.0))
+        self.assertEqual((net.best_bid, net.best_ask, net.mid, net.spread_bps), (view.best_bid, view.best_ask, view.mid, view.spread_bps))
+        book = self.tq.core_book([["100.00", "50"], ["99.99", "100"]], [["100.02", "50"]])
+        nb = NetBook(book, lambda side: {})
+        self.assertEqual((nb.best_bid, nb.best_ask, nb.reach(self.Side.SELL, Decimal("60"))), (book.best_bid, book.best_ask, book.reach(self.Side.SELL, Decimal("60"))))
+
+    # 10: refusals
+    def test_10_refused_on_the_old_engine(self):
+        from new_backtest.backtester import ArbBacktestConfig, CrossVenueArbBacktester
+        from new_backtest.arb_strategy import MAKER_TAKER, ArbConfig
+        from new_backtest.fill_engine import MakerConfig
+        cfg = ArbBacktestConfig(data_root="unused", venues=("bybit", "binance"), pair="BTCUSDT", start_date="2026-10-01", end_date="2026-10-01", latency_preset="colocated_both",
+                                bybit_fee_preset="bybit_perp_mm", binance_fee_preset="binance_perp_vip0", maker=MakerConfig(min_queue_ahead=0.5, cancel_model="proportional"),
+                                arb=ArbConfig(mode=MAKER_TAKER, maker_max_age_s=10.0), own_take_decisions=True)
+        with self.assertRaisesRegex(ValueError, "own_take_decisions"):
+            CrossVenueArbBacktester(cfg)
+
+    # 11: the residual unwind prices from the net touch
+    def test_11_an_unwind_after_a_hedge_took_the_whole_touch_prices_from_the_next_level(self):
+        from crypto_stat_arb.orderbook import NetBook
+        from crypto_stat_arb.simulation.queue_adapter import withheld_in_frame
+        a, book = self.start()
+        a.withheld(book, self.Side.SELL)
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="t3", parent_opportunity_id="op", parent_order_id="pt3", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.SELL, price=Decimal("99.90"), quantity=Decimal("20"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=3 * 10**9)
+        a.handle(r, book)                                                                       # the whole 100.00 level is ours now
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_core_hedge_scenarios import INSTR as SC_INSTR, Scenario
+        sc = Scenario("run")
+        sc.build()
+        oms = sc.oms
+        oms.net_book = lambda b: NetBook(b, lambda side: withheld_in_frame(a, b, side, Decimal("0")))
+        self.assertEqual(oms._decision_book(book).best_bid, Decimal("99.99"))                    # the touch the unwind prices from (best bid less the band): the next level
+        self.assertEqual(book.best_bid, Decimal("100.00"))                                      # today: the level we already took
+        # and the residual unwind really reads its book through the hook: H04 case A (hedge book stale, the maker venue valid), the unwind on BYBIT at the residual deadline
+        from test_core_hedge_scenarios import S as SC_S
+        from crypto_stat_arb.execution import ExecutionEventType, ResidualPolicy
+        sc2 = Scenario("run")
+        sc2.build(hedge=[("fill", None)], residual=ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * SC_S, kill_after_ns=30 * SC_S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3))
+        sc2.bybit.script = [("fill", None)]
+        sc2.books[("BINANCE", SC_INSTR)].start_resync("stale")
+        seen = []
+        sc2.oms.net_book = lambda b: (seen.append(b.venue), b)[1]
+        sc2.maker_fill("2.0", 5 * SC_S, ExecutionEventType.FILLED)
+        sc2.oms.advance_time(11 * SC_S)
+        self.assertTrue(sc2.unwinds())
+        self.assertIn("BYBIT", seen)
+        self.assertIs(type(oms._decision_book(book)), NetBook)
+        oms.net_book = None
+        self.assertIs(oms._decision_book(book), book)                                           # off: the public book, unchanged
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class OwnTakeDecisionsReplay(unittest.TestCase):
+    """OWN-1 in the session replay (switch own_take_decisions): off = the replay as today; on = the strategy reads net views and the OMS a net core book; refused with own_impact refill."""
+    run_replay = ReplayOverlay.run_replay
+
+    def test_off_is_identical_on_runs_and_says_so(self):
+        _, a = self.run_replay(None)
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        from crypto_stat_arb.simulation.order_book import NetView
+        def run(on):
+            profile = load_profile("perp_perp_maker_taker_v1_9")
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_own1")
+            cfg.arb.max_position_base = 1.0
+            cfg.arb.participation_max = 0.0
+            cfg.own_take_decisions = on
+            r = SessionReplay(cfg, profile, stream=stream())
+            return r, r.run()
+        off_r, off = run(False)
+        for key in ("fills", "orders", "signals", "positions", "cash_by_venue", "ledger_event_counts"):
+            self.assertEqual(a[key], off[key], key)
+        self.assertIs(off_r._decision_views(), off_r.views)
+        self.assertIsNone(off_r.session.oms.net_book)
+        on_r, on = run(True)
+        self.assertIn("own_take_decisions", on_r.config_notes)
+        self.assertTrue(all(isinstance(v, NetView) for v in on_r._decision_views().values()))
+        self.assertIsNotNone(on_r.session.oms.net_book)
+
+    def test_refused_with_own_impact_refill(self):
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_own1")
+        cfg.own_impact = "refill"
+        cfg.impact = ImpactConfig(level=0)
+        cfg.own_take_decisions = True
+        with self.assertRaisesRegex(ValueError, "own_take_decisions"):
+            SessionReplay(cfg, profile, stream=stream())

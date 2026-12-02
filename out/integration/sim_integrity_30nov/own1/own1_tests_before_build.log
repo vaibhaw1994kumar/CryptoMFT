@@ -1,0 +1,150 @@
+FFFFFFFFF                                                                [100%]
+=================================== FAILURES ===================================
+______________ OwnTakeDecisions.test_10_refused_on_the_old_engine ______________
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_10_refused_on_the_old_engine>
+
+    def test_10_refused_on_the_old_engine(self):
+        from new_backtest.backtester import ArbBacktestConfig, CrossVenueArbBacktester
+        from new_backtest.arb_strategy import MAKER_TAKER, ArbConfig
+        from new_backtest.fill_engine import MakerConfig
+>       cfg = ArbBacktestConfig(data_root="unused", venues=("bybit", "binance"), pair="BTCUSDT", start_date="2026-10-01", end_date="2026-10-01", latency_preset="colocated_both",
+                                bybit_fee_preset="bybit_perp_mm", binance_fee_preset="binance_perp_vip0", maker=MakerConfig(min_queue_ahead=0.5, cancel_model="proportional"),
+                                arb=ArbConfig(mode=MAKER_TAKER, maker_max_age_s=10.0), own_take_decisions=True)
+E       TypeError: ArbBacktestConfig.__init__() got an unexpected keyword argument 'own_take_decisions'
+
+tests/test_impact_model.py:1919: TypeError
+_ OwnTakeDecisions.test_11_an_unwind_after_a_hedge_took_the_whole_touch_prices_from_the_next_level _
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_11_an_unwind_after_a_hedge_took_the_whole_touch_prices_from_the_next_level>
+
+    def test_11_an_unwind_after_a_hedge_took_the_whole_touch_prices_from_the_next_level(self):
+>       from crypto_stat_arb.orderbook import NetBook
+E       ImportError: cannot import name 'NetBook' from 'crypto_stat_arb.orderbook' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/orderbook.py)
+
+tests/test_impact_model.py:1927: ImportError
+_ OwnTakeDecisions.test_1_7_the_query_is_what_a_walk_would_see_and_never_changes_the_adapter _
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_1_7_the_query_is_what_a_walk_would_see_and_never_changes_the_adapter>
+
+    def test_1_7_the_query_is_what_a_walk_would_see_and_never_changes_the_adapter(self):
+        for rule, steps in (("provably_gone", ("0", "50")), ("reflected", ("20", "50"))):
+            a, book = self.start(rule)
+            for seq, shown in enumerate(steps, start=2):
+                self.delta(book, seq, bids=[("100.00", shown)])
+                before = self.state(a)
+                for _ in range(1000):
+>                   w = a.withheld(book, self.Side.SELL)
+                        ^^^^^^^^^^
+E                   AttributeError: 'QueueAwareVenueAdapter' object has no attribute 'withheld'
+
+tests/test_impact_model.py:1823: AttributeError
+_ OwnTakeDecisions.test_2_one_take_and_every_reader_agrees_with_the_execution_walk _
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_2_one_take_and_every_reader_agrees_with_the_execution_walk>
+
+    def test_2_one_take_and_every_reader_agrees_with_the_execution_walk(self):
+        a, book = self.start()
+>       core, view = self.nets(a, book)
+                     ^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:1837: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_2_one_take_and_every_reader_agrees_with_the_execution_walk>
+a = <crypto_stat_arb.simulation.queue_adapter.QueueAwareVenueAdapter object at 0x103c5f680>
+book = OrderBook(venue='BYBIT', instrument_id='SOL-USDT-PERP', bids={Decimal('100.00'): Decimal('50'), Decimal('99.99'): Deci...jump_confirmation_updates=3, reference_mid=Decimal('100.01'), jump_streak=0, chained_delta=False, dropped_through=None)
+dp = Decimal('0'), tick = 0.01, view = None
+
+    def nets(self, a, book, dp=Decimal("0"), tick=0.01, view=None):
+>       from crypto_stat_arb.orderbook import NetBook
+E       ImportError: cannot import name 'NetBook' from 'crypto_stat_arb.orderbook' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/orderbook.py)
+
+tests/test_impact_model.py:1808: ImportError
+_________ OwnTakeDecisions.test_3_a_fully_taken_touch_moves_the_touch __________
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_3_a_fully_taken_touch_moves_the_touch>
+
+    def test_3_a_fully_taken_touch_moves_the_touch(self):
+        a, book = self.start()
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce
+        r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="t2", parent_opportunity_id="op", parent_order_id="pt2", instrument_id=self.tq.INSTR, venue=self.tq.VENUE,
+                                         side=self.Side.SELL, price=Decimal("99.90"), quantity=Decimal("20"), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False,
+                                         created_ts_ns=3 * 10**9)
+        self.assertEqual(a.handle(r, book)[-1].average_price, Decimal("100.00"))               # the last 20 of the 100.00 level
+>       core, view = self.nets(a, book)
+                     ^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:1869: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_3_a_fully_taken_touch_moves_the_touch>
+a = <crypto_stat_arb.simulation.queue_adapter.QueueAwareVenueAdapter object at 0x103c5ffb0>
+book = OrderBook(venue='BYBIT', instrument_id='SOL-USDT-PERP', bids={Decimal('100.00'): Decimal('50'), Decimal('99.99'): Deci...jump_confirmation_updates=3, reference_mid=Decimal('100.01'), jump_streak=0, chained_delta=False, dropped_through=None)
+dp = Decimal('0'), tick = 0.01, view = None
+
+    def nets(self, a, book, dp=Decimal("0"), tick=0.01, view=None):
+>       from crypto_stat_arb.orderbook import NetBook
+E       ImportError: cannot import name 'NetBook' from 'crypto_stat_arb.orderbook' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/orderbook.py)
+
+tests/test_impact_model.py:1808: ImportError
+___ OwnTakeDecisions.test_4_after_a_release_every_reader_sees_the_full_level ___
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_4_after_a_release_every_reader_sees_the_full_level>
+
+    def test_4_after_a_release_every_reader_sees_the_full_level(self):
+        a, book = self.start()
+>       core, view = self.nets(a, book)
+                     ^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:1878: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_4_after_a_release_every_reader_sees_the_full_level>
+a = <crypto_stat_arb.simulation.queue_adapter.QueueAwareVenueAdapter object at 0x103c5f860>
+book = OrderBook(venue='BYBIT', instrument_id='SOL-USDT-PERP', bids={Decimal('100.00'): Decimal('50'), Decimal('99.99'): Deci...jump_confirmation_updates=3, reference_mid=Decimal('100.01'), jump_streak=0, chained_delta=False, dropped_through=None)
+dp = Decimal('0'), tick = 0.01, view = None
+
+    def nets(self, a, book, dp=Decimal("0"), tick=0.01, view=None):
+>       from crypto_stat_arb.orderbook import NetBook
+E       ImportError: cannot import name 'NetBook' from 'crypto_stat_arb.orderbook' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/orderbook.py)
+
+tests/test_impact_model.py:1808: ImportError
+_____ OwnTakeDecisions.test_5_a_raw_take_is_withheld_in_the_shifted_frame ______
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_5_a_raw_take_is_withheld_in_the_shifted_frame>
+
+    def test_5_a_raw_take_is_withheld_in_the_shifted_frame(self):
+>       from crypto_stat_arb.simulation.queue_adapter import withheld_in_frame
+E       ImportError: cannot import name 'withheld_in_frame' from 'crypto_stat_arb.simulation.queue_adapter' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/queue_adapter.py)
+
+tests/test_impact_model.py:1885: ImportError
+___ OwnTakeDecisions.test_6_float_levels_match_decimal_takes_in_whole_ticks ____
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_6_float_levels_match_decimal_takes_in_whole_ticks>
+
+    def test_6_float_levels_match_decimal_takes_in_whole_ticks(self):
+>       from crypto_stat_arb.simulation.order_book import NetView
+E       ImportError: cannot import name 'NetView' from 'crypto_stat_arb.simulation.order_book' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/order_book.py)
+
+tests/test_impact_model.py:1893: ImportError
+______ OwnTakeDecisions.test_8_no_takes_reads_exactly_as_the_public_books ______
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_8_no_takes_reads_exactly_as_the_public_books>
+
+    def test_8_no_takes_reads_exactly_as_the_public_books(self):
+>       from crypto_stat_arb.orderbook import NetBook
+E       ImportError: cannot import name 'NetBook' from 'crypto_stat_arb.orderbook' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/orderbook.py)
+
+tests/test_impact_model.py:1901: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_10_refused_on_the_old_engine
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_11_an_unwind_after_a_hedge_took_the_whole_touch_prices_from_the_next_level
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_1_7_the_query_is_what_a_walk_would_see_and_never_changes_the_adapter
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_2_one_take_and_every_reader_agrees_with_the_execution_walk
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_3_a_fully_taken_touch_moves_the_touch
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_4_after_a_release_every_reader_sees_the_full_level
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_5_a_raw_take_is_withheld_in_the_shifted_frame
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_6_float_levels_match_decimal_takes_in_whole_ticks
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_8_no_takes_reads_exactly_as_the_public_books
+9 failed, 116 deselected in 1.18s

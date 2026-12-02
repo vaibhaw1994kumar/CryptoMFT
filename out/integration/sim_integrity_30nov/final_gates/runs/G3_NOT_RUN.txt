@@ -1,0 +1,1 @@
+G3 stopped by owner before it started (2 Dec: 'skip G3, save it for before push'): not run, not a result. G3 is deferred to just before a push or freeze.

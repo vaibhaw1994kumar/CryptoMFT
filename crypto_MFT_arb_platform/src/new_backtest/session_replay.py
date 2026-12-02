@@ -331,7 +331,7 @@ class SessionReplay:
             self.session.oms.order_lifetime_ns = int(config.arb.maker_max_age_s * _NS)     # the profile's MANDATORY maker order lifetime (a rule, the same on both runtimes)
         self.strategy = CrossVenueArbStrategy(config.pair, self.venue_specs, config.arb)
         self.shim = ArbSessionStrategy(self.strategy, ledger=self.session.ledger, oms=self.session.oms, states=self.states, instruments=self.app_config.instruments,
-                                       instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=self.session.alignment_policy, view_books=lambda: self.views)
+                                       instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=self.session.alignment_policy, view_books=self._decision_views)
         # Order 30 Nov, A4: book events go through the shared feeder (paper's path), as trades already did. The replay's own settings: no not-ready seeding (the replay has never done it; kept so the
         # outputs are unchanged), MARK_FROM_MID when asked, and the Level 3 shift hook (set below with the overlay; Level 3 runs only through an explicit --impact, labelled EXPLORATORY: Part D, 1 Dec).
         self.feeder = SimulatedVenueFeeder(self.session, self.names, self.views, self.states, self.adapters, ets_of=self._ets, delta_uses_book_size=config.delta_uses_book_size,
@@ -347,6 +347,16 @@ class SessionReplay:
                 a.consume_liquidity = False                              # the base adapter's own mechanism (a take is withheld until the published level shrinks or a snapshot arrives; it never refills) is REPLACED by the ledger, not added to it
             self.config_notes["own_impact"] = ("REFILL ON (ASSUMED tau " + str(config.impact.own_refill_tau_s) + " s): after an aggressive fill of ours the size taken is missing from the book the next taker walk reads, "
                                                "coming back as 1 - exp(-t / tau); a public update does not reset it; the core book is never touched")
+        # OWN-1 (owner 2 Dec; switch own_take_decisions, OFF and absent in every profile): the strategy's decisions read the views, and the OMS's hedge cap and residual unwind read the core books,
+        # NET of our own withheld takes (adapter.withheld: the execution rule, read on a copy, pure). The execution walk, the maker fill engine, PostOnly, the gate and valuation keep the public books.
+        self.own_take_decisions = bool(getattr(config, "own_take_decisions", False))
+        self._own_cache: dict = {}
+        if self.own_take_decisions:
+            if config.own_impact == "refill" or not all(a.consume_liquidity for a in self.adapters.values()):
+                raise ValueError("own_take_decisions needs the adapters' own withheld takes (consume_liquidity on); own_impact 'refill' keeps them in a ledger instead and is refused in this build")
+            self.session.oms.net_book = self._net_core_book
+            self.config_notes["own_take_decisions"] = ("ON (OWN-1): sizing, C3, the edge, the hedge cap and the residual unwind read the books net of our own withheld takes, by the adapter's own rule ("
+                                                       + self.own_take_release + "), read without changing it; execution, the maker fill engine, PostOnly, the gate and valuation read the public books")
         self.impact = None
         self.raw_books = None                                              # A5 (impact.one_market_state): raw copies of the core books for the venue's fill walk; None = the core books are raw
         self.impact_timing = {"exchange_time": 0, "receive_time_fallback": 0}
@@ -777,6 +787,41 @@ class SessionReplay:
                 row = {**row, "queue_class": "unknown" if o.get("queue_unknown") else "new_level" if o.get("level_was_absent") else "queued", "queue_ahead_at_placement": o.get("queue_ahead")}
             out.append(row)
         return out
+
+    def _own_withheld(self, name: str, side, dp) -> dict:
+        """OWN-1: the adapter's withheld takes on the book it walks (the raw copy under A5, else the core book), moved by `dp`; cached on the adapter's take version and the book's state."""
+        from crypto_stat_arb.simulation.queue_adapter import withheld_in_frame
+        key = (name, self.instrument_id)
+        walk_book = (self.raw_books or {}).get(key) or self.session.books[key]
+        adapter = self.adapters[name]
+        side_key = side if isinstance(side, str) else ("ask" if side.value == "BUY" else "bid")
+        ck = (name, side_key, dp, adapter._take_version, walk_book.sequence, getattr(walk_book, "last_event_id", None), walk_book.stats.snapshots, walk_book.stats.resyncs, len(walk_book.bids), len(walk_book.asks))
+        hit = self._own_cache.get((name, side_key, dp))
+        if hit is not None and hit[0] == ck:
+            return hit[1]
+        out = withheld_in_frame(adapter, walk_book, side, dp)
+        self._own_cache[(name, side_key, dp)] = (ck, out)
+        return out
+
+    def _shift_dp(self, venue: str):
+        return Decimal(repr(round(self._impact_dp.get(venue, 0.0), 12))) if self.impact is not None else Decimal(0)
+
+    def _decision_views(self) -> dict:
+        """The books the strategy decides on: the views, or (OWN-1 on) read-only views of them net of our withheld takes (the shifted frame under Level 3)."""
+        if not self.own_take_decisions:
+            return self.views
+        from crypto_stat_arb.simulation.order_book import NetView
+        return {v: NetView(view, (lambda side, v=v: self._own_withheld(self.names[v], side, self._shift_dp(v))), self.ticks[v]) for v, view in self.views.items()}
+
+    def _net_core_book(self, book):
+        """OWN-1: the OMS's core book net of our withheld takes (the core books carry the shift only under A5's one market state)."""
+        from crypto_stat_arb.orderbook import NetBook
+        name = book.venue
+        if name not in self.adapters:
+            return book
+        fv = self._feed_venue(name)
+        dp = self._shift_dp(fv) if self.raw_books is not None else Decimal(0)
+        return NetBook(book, lambda side: self._own_withheld(name, side, dp))
 
     def _residual_at_end(self) -> dict[str, Any]:
         """Owner 11 Nov (D1): what is still open when the run ends. The residual rule does not flatten a residual inside its approved bound (and a part-lot residual cannot be sent: it is below every venue's minimum), so it is
@@ -1503,6 +1548,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     cfg = apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir="")
     if cfg.runtime != "session":
         raise ValueError(f"profile {profile_name} does not select the session runtime")
+    if getattr(cfg, "own_take_decisions", False):           # OWN-1 (owner 2 Dec): built for the replay only; a paper session would silently read public depth, so it is refused
+        raise ValueError("own_take_decisions is not wired for paper sessions in this build (replay only)")
     venues = tuple(cfg.venues)
     names = {v: v.upper() for v in venues}
     fee_specs, _ = core_fee_specs(cfg.pair, cfg.bybit_fee_preset, cfg.binance_fee_preset)
