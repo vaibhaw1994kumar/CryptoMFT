@@ -1,0 +1,144 @@
+{
+ "a": "out/integration/identity_baselines_28nov/g3_v19_1sol",
+ "b": "out/integration/w12_batch/item1/gates/runs/g3_v19_none",
+ "equal": false,
+ "files_compared": 14,
+ "different": [
+  "maker_observations.jsonl",
+  "session_fills.jsonl",
+  "session_intent_fills.jsonl",
+  "session_intent_journal.jsonl",
+  "session_limits_and_stops.json",
+  "session_manifest.json",
+  "session_markouts_decomposed.jsonl",
+  "session_pair_economics.json",
+  "session_pair_economics.jsonl",
+  "session_safety_events.jsonl"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "maker_observations.jsonl": {
+   "status": "DIFFERENT",
+   "row": 2,
+   "rows_a": 21,
+   "rows_b": 21,
+   "first_difference": {
+    "at": "fill.model_settings_sha256",
+    "a": "'d8a79567d7ff57bd2db3ecca9af575cec99b94a4a0cd5ce75f303f284d476c7f'",
+    "b": "'68d8792224198ee32ff8d155d83d1790f9663dadbbf3cbdd96cee41abcc221ac'"
+   }
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 3996
+  },
+  "session_fills.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 16,
+   "rows_b": 16,
+   "first_difference": {
+    "at": "cumulative_filled_quantity",
+    "a": "'0.087620191459'",
+    "b": "'0.088171630592'"
+   }
+  },
+  "session_intent_fills.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 16,
+   "rows_b": 16,
+   "first_difference": {
+    "at": "qty",
+    "a": "0.087620191459",
+    "b": "0.088171630592"
+   }
+  },
+  "session_intent_journal.jsonl": {
+   "status": "DIFFERENT",
+   "row": 5,
+   "rows_a": 54,
+   "rows_b": 54,
+   "first_difference": {
+    "at": "parent_filled_qty",
+    "a": "0.087620191459",
+    "b": "0.088171630592"
+   }
+  },
+  "session_limits_and_stops.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "stop_quoting.breaker.max_dust_residual_base",
+    "a": "0.007620191459",
+    "b": "0.008171630592"
+   }
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "execution_layer.observation.maker_fill_uncertainty_flags.ambiguous_trade_depth",
+    "a": "3",
+    "b": "2"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 48,
+   "rows_b": 48,
+   "first_difference": {
+    "at": "qty",
+    "a": "0.087620191459",
+    "b": "0.088171630592"
+   }
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 4669
+  },
+  "session_pair_economics.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "summary.pair_net_bps.mean",
+    "a": "-0.5698975501084351",
+    "b": "-0.57004564753967"
+   }
+  },
+  "session_pair_economics.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 8,
+   "rows_b": 8,
+   "first_difference": {
+    "at": "maker_fee",
+    "a": "0.000881196265503163",
+    "b": "0.000886742088863744"
+   }
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 958
+  },
+  "session_safety_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 3,
+   "rows_a": 57,
+   "rows_b": 57,
+   "first_difference": {
+    "at": "maker_filled",
+    "a": "'0.087620191459'",
+    "b": "'0.088171630592'"
+   }
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1117
+  }
+ }
+}

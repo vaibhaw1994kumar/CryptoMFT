@@ -12,5 +12,10 @@
 
 ## The identity effect (for the owner: should 2026 recordings run with mar2024 or none?)
 - **v1_18, 3-hour window, `--dataset none` against the mar2024 baseline: all 26 files equal.** The window has **no fills at all** (session_fills.jsonl is empty in both), so the matching windows cannot act. It shows nothing either way.
-- **v1_9 full day 29 Oct (the G3 day, which has fills), `--dataset none` against the G3 baseline:** see `gates/runs/compare_g3.log` (appended when the run ends).
+- **v1_9 full day 29 Oct (the G3 day, which has fills), `--dataset none` against the G3 baseline (mar2024): 10 of 14 files differ, but the money does not.**
+  - Fills: 16 in both runs. Pair rows: 8 gross and 7 net in both. Gross 0.11 USDT and net -0.0234 USDT in both.
+  - Only **2 of the 16 fill rows** differ: one Bybit maker order (1.0 SOL at 100.57) fills in two pieces at the same two times. The first piece is 0.08762 SOL with mar2024 and 0.08817 SOL with none; the second piece makes up the rest.
+  - The other differing files (maker observations, intent journal, markouts, pair rows, limits, safety events, manifest) carry the same split or the settings themselves.
+  - Reading: on this day the 0.15 s vs 0.05 s dedupe and the 50 vs 20 ms evidence window change how one fill is split, not whether or when it fills. One day, 16 fills: thin evidence.
+  - Files: `gates/runs/compare_g3.log`, `gates/runs/compare_g3_none_vs_mar2024.json`.
 - **Not changed:** the identity baselines and `run_day.py` still use mar2024. Switching them is a re-pin: the owner's call.

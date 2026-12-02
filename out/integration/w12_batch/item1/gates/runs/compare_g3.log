@@ -1,0 +1,1 @@
+g3_none_vs_mar2024 False 14 ['maker_observations.jsonl', 'session_fills.jsonl', 'session_intent_fills.jsonl', 'session_intent_journal.jsonl', 'session_limits_and_stops.json', 'session_manifest.json', 'session_markouts_decomposed.jsonl', 'session_pair_economics.json', 'session_pair_economics.jsonl', 'session_safety_events.jsonl']
