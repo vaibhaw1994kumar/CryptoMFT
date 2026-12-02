@@ -203,12 +203,14 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             effective_from_ns=parse_effective_ns(row["effective_from"]),
             source=str(row.get("source", "config")),
             status=row.get("status"),
+            learned_ts_ns=parse_effective_ns(row["learned_at"]) if row.get("learned_at") else None,      # B1 (REF03): when it became known (optional)
             **{
                 key: d(row[key])
                 for key in ("tick_size", "quantity_step", "min_quantity", "min_notional")
                 if row.get(key) is not None
             },
         )
+    instrument_master.use_learned_time = bool((raw.get("instrument_revisions") or {}).get("use_learned_time", False))     # B1 (REF03) switch, OFF by default
     timeout_config = raw.get("oms", {}).get("timeouts", {})
     sanity_config = raw.get("book_sanity", {})
     risk = raw["risk"]

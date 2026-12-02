@@ -66,7 +66,8 @@ SCHEMA: dict[str, Any] = {
                     "conservative_unverified": ANY}),
     "instrument_status_events": ListOf({"venue": ANY, "instrument_id": ANY, "effective_from": ANY,
                                         "source": ANY, "status": ANY, "tick_size": ANY,
-                                        "quantity_step": ANY, "min_quantity": ANY, "min_notional": ANY}),
+                                        "quantity_step": ANY, "min_quantity": ANY, "min_notional": ANY, "learned_at": ANY}),
+    "instrument_revisions": {"use_learned_time": ANY},    # B1 (15 Oct gap order, REF03): OFF unless set; a lookup at a decision time uses only revisions learned by then
     "risk": {
         "max_order_notional": ANY, "max_gross_notional": ANY, "max_position_base": ANY,
         "max_residual_base": ANY, "max_price_deviation_bps": ANY, "max_cash_reserved": ANY,

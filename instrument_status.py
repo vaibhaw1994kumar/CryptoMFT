@@ -165,7 +165,7 @@ class InstrumentStatusPoller:
             }
             updated = self.instruments.apply_status(
                 venue, row["instrument_id"], effective_from_ns=now_ns,
-                source=f"{venue}_PUBLIC_REST", status=row["status"], **rules,
+                source=f"{venue}_PUBLIC_REST", status=row["status"], learned_ts_ns=now_ns, **rules,
             )
             if updated is not None:
                 changes.append(self.instruments.status_events[-1])

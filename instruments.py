@@ -28,6 +28,8 @@ class InstrumentMaster:
         self._versions: dict[tuple[str, str], list[Instrument]] = {}
         self.status_events: list[dict[str, Any]] = []
         self.fee_schedule = fee_schedule or FeeSchedule()
+        self._learned: dict[tuple[str, str, int], int] = {}          # B1 (REF03): (venue, instrument, effective_from_ns) -> learned_ts_ns
+        self.use_learned_time = False                                # B1 switch (config instrument_revisions.use_learned_time): OFF = lookups exactly as before
         for item in instruments:
             self.add_version(item)
 
@@ -58,6 +60,8 @@ class InstrumentMaster:
         effective = None
         for item in versions:
             if item.effective_from_ns <= at_ns:
+                if self.use_learned_time and (self._learned.get((venue, instrument_id, item.effective_from_ns)) or 0) > at_ns:
+                    continue                          # B1 (REF03): effective by now, but only learned later: not known at this decision time
                 effective = item
             else:
                 break
@@ -70,12 +74,21 @@ class InstrumentMaster:
     def versions(self, venue: str, instrument_id: str) -> tuple[Instrument, ...]:
         return tuple(self._versions.get((venue, instrument_id), ()))
 
+    def learned_at(self, venue: str, instrument_id: str, effective_from_ns: int) -> int | None:
+        """B1 (15 Oct gap order, REF03, 3 Dec): when the revision effective at `effective_from_ns` was learned (None: not recorded, the config's own versions)."""
+        return self._learned.get((venue, instrument_id, effective_from_ns))
+
     def apply_status(
         self, venue: str, instrument_id: str, *, effective_from_ns: int,
-        source: str, status: str | None = None, **rule_changes: Any,
+        source: str, status: str | None = None, learned_ts_ns: int | None = None, **rule_changes: Any,
     ) -> Instrument | None:
-        """Append a new version when status or trading rules change."""
-        current = self.get(venue, instrument_id, effective_from_ns)
+        """Append a new version when status or trading rules change. `learned_ts_ns` (B1, REF03): when the platform learned of it (a poll's time, or a config
+        event's learned_at); recorded beside the effective time and, with `use_learned_time`, a lookup at an earlier decision time does not see it."""
+        saved, self.use_learned_time = self.use_learned_time, False      # B1: the new revision is built on the revision IN FORCE at its time, whenever that one was learned
+        try:
+            current = self.get(venue, instrument_id, effective_from_ns)
+        finally:
+            self.use_learned_time = saved
         changes = {
             key: value for key, value in rule_changes.items()
             if value is not None and getattr(current, key) != value
@@ -92,7 +105,10 @@ class InstrumentMaster:
             "venue": venue, "instrument_id": instrument_id,
             "effective_from_ns": effective_from_ns, "source": source,
             "changes": {key: str(value) for key, value in sorted(changes.items())},
+            **({"learned_ts_ns": int(learned_ts_ns)} if learned_ts_ns is not None else {}),     # B1: only when known (rows without it are exactly as before)
         })
+        if learned_ts_ns is not None:
+            self._learned[(venue, instrument_id, effective_from_ns)] = int(learned_ts_ns)
         return updated
 
     def fee_bps(

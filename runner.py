@@ -660,6 +660,7 @@ def apply_recorded_instrument_status(cfg, instrument_status_log: Path) -> int:
                 effective_from_ns=int(row["effective_from_ns"]),
                 source=str(row.get("source", "recorded")),
                 status=changes.get("status"),
+                learned_ts_ns=int(row["learned_ts_ns"]) if row.get("learned_ts_ns") is not None else None,      # B1 (REF03): the poll's time, when the row carries it
                 **{
                     key: Decimal(value) for key, value in changes.items()
                     if key in ("tick_size", "quantity_step", "min_quantity", "min_notional")
