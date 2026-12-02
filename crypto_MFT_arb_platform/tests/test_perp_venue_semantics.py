@@ -1,6 +1,7 @@
 """Task 3 (perp lifecycle): venue statuses / reason codes -> shared lifecycle events. Message shapes are anonymised: the fields the mapping reads,
 with no order, client or exec ids and no prices. Rows marked spec are not claimed to have been observed."""
 import sys
+import unittest
 from pathlib import Path
 
 import pytest
@@ -151,3 +152,36 @@ def test_the_live_transports_reject_texts_are_classified_by_their_code(market, r
 def test_a_text_without_a_known_code_of_the_orders_venue_stays_unclassified(market, reason):
     v = classify_reject(market, reason)
     assert (v.label, v.retry_permitted, v.classified) == ("unclassified", False, False)
+
+
+
+class OkxPostOnlyCancelSourceTests(unittest.TestCase):
+    """15 Oct gap order B3 (OMS04, 3 Dec): OKX's post-only cancel, cancelSource 31, is a post-only REJECT when the switch is on; OFF it stays unmapped (fail closed), as before."""
+
+    def test_off_it_stays_unmapped(self):
+        from crypto_stat_arb.venue_semantics_perp import OKX, UnmappedVenueStatus, map_stream_update
+        with self.assertRaises(UnmappedVenueStatus):
+            map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="31")
+
+    def test_on_cancel_source_31_is_a_post_only_reject_and_nothing_else_is(self):
+        from crypto_stat_arb.venue_semantics_perp import OKX, UnmappedVenueStatus, map_stream_update
+        row = map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="31", okx_postonly_cancel_source=True)
+        self.assertEqual((row.kind, row.label, row.terminal), (Kind.REJECT, "postonly_reject", True))
+        with self.assertRaises(UnmappedVenueStatus):
+            map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="32", okx_postonly_cancel_source=True)      # self-trade prevention: not a post-only reject
+        self.assertEqual(map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="31", cancel_requested=True,
+                                           okx_postonly_cancel_source=True).label, "cancel_confirmed")                          # ours: a normal cancel
+
+    def test_the_okx_parser_carries_cancel_source(self):
+        from decimal import Decimal
+        from crypto_stat_arb.private_stream import parse_okx
+        msg = {"arg": {"channel": "orders"}, "data": [{"instId": "SOL-USDT-SWAP", "clOrdId": "", "state": "canceled", "ordType": "post_only", "accFillSz": "0", "avgPx": "",
+                                                        "uTime": "1", "ordId": "9", "cancelSource": "31"}]}
+        rows = [r for r in parse_okx(msg, {"SOL-USDT-SWAP": Decimal("1")}) if r[0] == "order"]
+        self.assertEqual(rows[0][1].cancel_source, "31")
+
+    def test_every_venue_states_replace_queue_priority(self):
+        from crypto_stat_arb.capabilities import VENUES
+        for key, caps in VENUES.items():
+            with self.subTest(venue=key):
+                self.assertTrue(caps.replace_queue_priority.split(":")[0].split(" ")[0] in ("KEEPS", "LOSES", "NOT_STATED"))
