@@ -285,6 +285,13 @@ class SessionReplay:
         self._equity_next_ns: int | None = None
         self._equity_fills_seen = 0
         self.equity_missing = 0
+        self.equity_exclusion = None                                            # owner 3 Dec (OFF): the stale-mid exclusion of curve samples (equity_curve_exclude_unsafe)
+        if getattr(config, "equity_curve_exclude_unsafe", False):
+            if self.equity_curve is None:
+                raise ValueError("equity_curve_exclude_unsafe needs equity_curve true")
+            from crypto_stat_arb.metrics import UnsafeSampleExclusion
+            self._equity_all: list[tuple[float, float]] = []                     # every sample with VALID books, UNSAFE ones included: the all-samples drawdown beside the SAFE-only one
+            self.equity_exclusion = UnsafeSampleExclusion(int(getattr(config, "equity_curve_min_valid_samples", 60)), float(getattr(config, "equity_curve_min_valid_fraction", 0.5)))
         self.keepalive_notes: list | None = None                                # W12 item 7: set by the session command's --keepalive-notes (None: off, today)
         self._keepalive_pos = 0
         self.recording_quality: RecordingQuality | None = None                  # W12 item 6: set by the session command's --recording-quality (report only)
@@ -641,6 +648,8 @@ class SessionReplay:
 
     def _run_events(self, events: Iterable) -> dict[str, Any]:
         replay_interlock(session=self.session)
+        if self.equity_exclusion is not None and self.session.feed_health is None:      # refused before the first event, not at the first sample
+            raise ValueError("equity_curve_exclude_unsafe needs the profile's feed_health block (no feed-health monitor in this session)")
         import time as _time
         wall0 = _time.perf_counter()
         try:
@@ -795,6 +804,12 @@ class SessionReplay:
         if row is None:
             self.equity_missing += 1
             return
+        if self.equity_exclusion is not None:
+            self._equity_all.append((row["ts"], row["equity"]))
+        if self.equity_exclusion is not None and self.equity_exclusion.observe(row["ts"], self.session.equity_unsafe_books(row["positions"]), new_fill):
+            return                                                              # a relevant book UNSAFE: left out, counted, never filled in
+        if self.equity_exclusion is not None:
+            row["book_health"] = self.session.equity_book_health()               # the per-sample flag (switch ON only: OFF rows are unchanged)
         row["at_fill"] = new_fill
         self.equity_curve.append(row)
 
@@ -805,7 +820,21 @@ class SessionReplay:
         fills = [e for e in s.ledger.events if e.get("event_type") == "FILL"]
         cap = float(sum(Decimal(str(v)) for v in (self.raw_config.get("risk", {}).get("initial_capital_by_venue") or {}).values()))
         start_ns, end_ns = (self.first_ns or 0), (self.last_ns or 0)
+        exclusion = self.equity_exclusion.summary(len(self.equity_curve), self.equity_missing) if self.equity_exclusion is not None else None
+        if exclusion is not None and exclusion["status"] != "OK":                # too few valid samples: say so, with no curve and no curve metrics (exposure reads the fills only)
+            from crypto_stat_arb.metrics import exposure_summary
+            return [], {"label": "EXPLORATORY: equity curve NOT produced: too few valid samples after the UNSAFE-book exclusion (see unsafe_exclusion)", "status": exclusion["status"],
+                        "samples": len(self.equity_curve), "missing_samples": self.equity_missing, "opening_capital_usdt": cap,
+                        "drawdown": None, "drawdown_common_mid": None, "drawdown_all_samples": None, "daily_pnl": None, "daily_max_drawdown": None, "ratios": None, "var_1min": None, "pair_equity_bridge": None,
+                        "exposure": exposure_summary(fills, start_ns, end_ns), "unsafe_exclusion": exclusion}
         report = equity_risk_report(self.equity_curve, opening_capital=cap, fills=fills, start_ns=start_ns, end_ns=end_ns, missing_samples=self.equity_missing)
+        if exclusion is not None:
+            from crypto_stat_arb.metrics import common_mid_drawdown, drawdown
+            report["status"] = exclusion["status"]
+            report["drawdown"]["mark"] = "each position at its own venue's mid (includes the cross-venue basis)"
+            report["drawdown_common_mid"] = common_mid_drawdown(self.equity_curve, cap)
+            report["drawdown_all_samples"] = {**drawdown(self._equity_all, cap), "mark": "each position at its own venue's mid, UNSAFE samples INCLUDED (the curve without the exclusion)"}
+            report["unsafe_exclusion"] = exclusion
         journal = list(s.intent_observer.layer.journal) if s.intent_observer is not None else []
         links: dict = {}
         pe = pair_economics(fills, journal, links=links)
@@ -2099,7 +2128,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain"):   # W12 item 2 (owner 2 Dec), P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "equity_curve_exclude_unsafe", "quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain"):   # W12 item 2 (owner 2 Dec), P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change

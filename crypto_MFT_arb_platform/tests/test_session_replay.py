@@ -2508,6 +2508,110 @@ class EquityCurveDrawdownRisk(unittest.TestCase):
         self.assertAlmostEqual(b["parts"]["open_position_mark"], 1.0 * 100.0 - 1.15 * 100.05, places=9)
 
 
+class EquityCurveUnsafeExclusion(unittest.TestCase):
+    """Owner 3 Dec (the stale-mid finding): equity_curve_exclude_unsafe, OFF. A curve sample taken while a venue holding a position has its book feed UNSAFE is left out, counted, with
+    reasons and time windows; too few valid samples = INSUFFICIENT_VALID_DATA and no curve; the common-mid drawdown is reported beside the venue-mid one. Hand-built checks."""
+
+    def test_counts_reasons_windows_and_the_sufficiency_rule(self):
+        from crypto_stat_arb.metrics import UnsafeSampleExclusion
+        x = UnsafeSampleExclusion(min_valid_samples=3, min_valid_fraction=0.5)
+        bad = [("BYBIT", "delay")]
+        seq = [(1.0, [], False), (2.0, bad, False), (3.0, bad + [("BINANCE", "silence")], True), (4.0, [], False), (5.0, bad, False), (6.0, [], False)]
+        kept = [ts for ts, unsafe, fill in seq if not x.observe(ts, unsafe, fill)]
+        self.assertEqual(kept, [1.0, 4.0, 6.0])
+        s = x.summary(valid_samples=len(kept), missing_samples=1)
+        self.assertEqual((s["excluded_samples"], s["excluded_fill_samples"], s["window_count"], s["attempted_samples"]), (3, 1, 2, 7))
+        self.assertEqual(s["reasons"], {"BINANCE:book:UNSAFE:silence": 1, "BYBIT:book:UNSAFE:delay": 3})
+        self.assertEqual([(w["start_ts"], w["end_ts"], w["samples"], w["venues"]) for w in s["windows"]], [(2.0, 3.0, 2, ["BINANCE", "BYBIT"]), (5.0, 5.0, 1, ["BYBIT"])])
+        self.assertEqual(s["last_excluded_utc"], "1970-01-01T00:00:05.000+00:00")
+        self.assertEqual((s["longest_window"]["start_ts"], s["longest_window"]["samples"]), (2.0, 2))
+        self.assertEqual(s["status"], "INSUFFICIENT_VALID_DATA")                                      # 3 valid of 7 attempted: below one half
+        self.assertEqual(UnsafeSampleExclusion(3, 0.4).summary(3, 0)["status"], "OK")                # nothing excluded, 3 valid
+        self.assertEqual(UnsafeSampleExclusion(4, 0.1).summary(3, 0)["status"], "INSUFFICIENT_VALID_DATA")   # below the count
+        with self.assertRaises(ValueError):
+            UnsafeSampleExclusion(1, 0.5)
+        with self.assertRaises(ValueError):
+            UnsafeSampleExclusion(10, 0.0)
+
+    def test_the_common_mid_drawdown_drops_the_basis_of_a_hedged_inventory(self):
+        from crypto_stat_arb.metrics import common_mid_drawdown, drawdown
+        rows = [{"ts": float(i), "cash": 0.0, "positions": {"BYBIT": 2.0, "BINANCE": -2.0}, "mids": {"BYBIT": 100.0 + d, "BINANCE": 100.0 - d}} for i, d in enumerate([0.0, 0.5, -0.5, 0.0])]
+        venue = drawdown([(r["ts"], r["cash"] + sum(q * r["mids"][v] for v, q in r["positions"].items())) for r in rows], 2000.0)
+        self.assertAlmostEqual(venue["max_drawdown_usdt"], 4.0)                                      # +2 -> -2: the basis swing on 2 SOL hedged
+        common = common_mid_drawdown(rows, 2000.0)
+        self.assertEqual(common["max_drawdown_usdt"], 0.0)
+        self.assertIn("mean of the venues' mids", common["mark"])
+
+    def test_only_a_venue_holding_a_position_with_an_unsafe_book_counts(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_session_breaker import A, B, INSTR, session
+        from crypto_stat_arb.config import feed_health_from_profile
+        fh = feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_18"))
+        s = session(maker_venues=(B,), feed_health=fh)
+        s.feed_health.observe(A, INSTR, "book", receive_ts_ns=10_000_000_000, now_ns=10_000_000_000, corrected_delay_ns=3_000_000_000)   # 3 s delay > 2 s: UNSAFE
+        self.assertEqual(s.feed_health.stream_state(A, INSTR, "book")[0], "UNSAFE")
+        self.assertIsNone(s.feed_health.stream_state(B, INSTR, "book"))                               # never seen
+        self.assertEqual(s.equity_unsafe_books({A: 0.0, B: 1.0}), [])                                # the UNSAFE venue is flat: its mid does not move the equity
+        self.assertEqual(s.equity_unsafe_books({A: -1.0, B: 1.0}), [(A, "delay")])
+        with self.assertRaises(ValueError):
+            session(maker_venues=(B,)).equity_unsafe_books({A: 1.0})                                 # no feed-health monitor: refused, never guessed
+
+    def _replay(self, **sw):
+        profile = load_profile("perp_perp_maker_taker_v1_18")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_stalemid")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        for k, v in sw.items():
+            setattr(cfg, k, v)
+        return SessionReplay(cfg, profile, stream=stream())
+
+    def test_off_is_unchanged_and_on_only_drops_curve_samples(self):
+        off = self._replay(equity_curve=True)
+        r_off = off.run()
+        rows_off, rep_off = off.equity_outputs()
+        self.assertNotIn("unsafe_exclusion", rep_off)
+        self.assertNotIn("drawdown_common_mid", rep_off)
+        self.assertNotIn("status", rep_off)
+        on = self._replay(equity_curve=True, equity_curve_exclude_unsafe=True, equity_curve_min_valid_samples=2, equity_curve_min_valid_fraction=0.01)
+        r_on = on.run()
+        rows_on, rep_on = on.equity_outputs()
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue"):
+            self.assertEqual(r_off[key], r_on[key], key)                                             # observe-only: no decision changes
+        ex = rep_on["unsafe_exclusion"]
+        self.assertEqual(len(rows_on) + ex["excluded_samples"], len(rows_off))                       # every OFF sample is kept or excluded, none added or filled in
+        strip = lambda r: json.dumps({k: v for k, v in r.items() if k != "book_health"}, sort_keys=True)
+        self.assertTrue({strip(r) for r in rows_on} <= {strip(r) for r in rows_off})
+        self.assertTrue(all(set(r["book_health"]) == set(r["positions"]) for r in rows_on))
+        self.assertTrue(all("book_health" not in r for r in rows_off))
+        self.assertEqual(rep_on["status"], ex["status"])
+        self.assertIn("drawdown_common_mid", rep_on)
+        self.assertEqual(rep_on["drawdown_all_samples"]["max_drawdown_usdt"], rep_off["drawdown"]["max_drawdown_usdt"])   # all samples = the curve without the exclusion
+
+    def test_too_few_valid_samples_gives_no_curve(self):
+        on = self._replay(equity_curve=True, equity_curve_exclude_unsafe=True, equity_curve_min_valid_samples=10**9, equity_curve_min_valid_fraction=1.0)
+        on.run()
+        rows, rep = on.equity_outputs()
+        self.assertEqual(rows, [])
+        self.assertEqual(rep["status"], "INSUFFICIENT_VALID_DATA")
+        self.assertIsNone(rep["drawdown"])
+        self.assertIsNone(rep["var_1min"])
+        self.assertIn("NOT produced", rep["label"])
+
+    def test_refused_without_the_curve_without_feed_health_on_the_old_engine_and_in_paper(self):
+        with self.assertRaises(ValueError):
+            self._replay(equity_curve_exclude_unsafe=True)                                           # needs equity_curve
+        profile = load_profile("perp_perp_maker_taker_v1_5")                                         # no feed_health block
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_stalemid2")
+        cfg.equity_curve, cfg.equity_curve_exclude_unsafe = True, True
+        with self.assertRaises(ValueError):
+            SessionReplay(cfg, profile, stream=stream()).run()
+        from new_backtest.backtester import CrossVenueArbBacktester
+        cfg2 = apply_profile(load_profile("perp_perp_maker_taker_v1_4"), dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_stalemid3")
+        cfg2.equity_curve_exclude_unsafe = True
+        with self.assertRaises(ValueError):
+            CrossVenueArbBacktester(cfg2)
+
+
 class QuoteRecordP1(unittest.TestCase):
     """Owner 3 Dec (Phase 4 P1): one row per maker quote: end state, time resting, mid path after the end; an unfilled quote is a censored observation. Observe-only, switch quote_record OFF."""
 
