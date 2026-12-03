@@ -1,0 +1,6 @@
+SUBFAILED(life='OUT_OF_SCOPE', mode='dynamic_role') tests/test_phase3.py::RoutingModesForTestProfiles::test_every_other_profile_keeps_both_refusals
+SUBFAILED(life='OUT_OF_SCOPE', mode='split') tests/test_phase3.py::RoutingModesForTestProfiles::test_every_other_profile_keeps_both_refusals
+SUBFAILED(life=None, mode='dynamic_role') tests/test_phase3.py::RoutingModesForTestProfiles::test_every_other_profile_keeps_both_refusals
+SUBFAILED(life=None, mode='split') tests/test_phase3.py::RoutingModesForTestProfiles::test_every_other_profile_keeps_both_refusals
+FAILED tests/test_phase3.py::RoutingModesForTestProfiles::test_fixed_and_shadow_are_unchanged_for_every_lifecycle
+13 failed, 1 passed, 101 deselected in 2.79s

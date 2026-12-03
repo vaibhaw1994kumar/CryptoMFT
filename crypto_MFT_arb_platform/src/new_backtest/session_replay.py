@@ -236,6 +236,28 @@ def profile_session_rules(config, profile: dict, names: dict, *, hedge_policy, l
     }
 
 
+ROUTING_TEST_LIFECYCLE = "TEST"
+ROUTING_TEST_LABEL = "mechanics only, inputs ASSUMED"
+
+
+def replay_routing_mode_check(config, profile: dict | None) -> tuple[str | None, dict | None]:
+    """(refusal, test label) for the replay's execution.routing.mode. dynamic_role and split are refused in a replay (D3 owner 25 Nov: live sessions only, no replay evidence of a dynamic route; the
+    March data has no Binance depth, on-against-off economics on 29 Oct / 8 Nov are not allowed (run rule of 24 Nov), the maker model is ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED. D4 owner 26 Nov: the split
+    hedge runs in a live session only; the two-venue recordings cannot carry it). Owner 3 Dec (client proof step 5a, decision (a)): a profile whose lifecycle is TEST may replay either mode, and every output
+    of that run carries the label; every other profile keeps both refusals, and live sessions are not decided here. Pure."""
+    mode = getattr(getattr(config, "execution", None), "routing_mode", "fixed")
+    if mode not in ("dynamic_role", "split"):
+        return None, None
+    name = (profile or {}).get("name")
+    life = profile_lifecycle(name)
+    if life == ROUTING_TEST_LIFECYCLE:
+        return None, {"mode": mode, "profile": name, "lifecycle": life, "label": ROUTING_TEST_LABEL,
+                      "lifted_by": "owner 3 Dec (client proof 5a, decision (a)): TEST profiles only; every other profile and every live session keep the D3/D4 rule"}
+    if mode == "dynamic_role":
+        return "execution.routing.mode dynamic_role: refused in a replay (live sessions only; see session_replay.SessionReplay)", None
+    return "execution.routing.mode split: refused in a replay (live sessions only; the recordings have two venues)", None
+
+
 class SessionReplay:
     """One replay on the session. `stream` is any iterable of `TimedEvent` built with `decimal_numbers=True` (the real feed or a synthetic list); consumed lazily."""
 
@@ -245,13 +267,12 @@ class SessionReplay:
                  funding_rate_files: tuple = ()) -> None:
         if config.runtime != "session":
             raise ValueError("SessionReplay runs the session runtime only")
-        if getattr(getattr(config, "execution", None), "routing_mode", "fixed") == "dynamic_role":
-            # Phase 3 D3 (owner 25 Nov): dynamic_role runs in a live session (testnet, paper) only. No replay evidence of a dynamic route is produced: the March data has no Binance depth (a Binance resting
-            # quote's queue cannot be modelled), and on-against-off economics on 29 Oct / 8 Nov are not allowed (run rule of 24 Nov); the maker model is ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED.
-            raise ValueError("execution.routing.mode dynamic_role: refused in a replay (live sessions only; see session_replay.SessionReplay)")
-        if getattr(getattr(config, "execution", None), "routing_mode", "fixed") == "split":
-            # D4 (owner 26 Nov): the split hedge runs in a live session only. The recorded data has two venues (a split needs a third), and March has no Binance depth.
-            raise ValueError("execution.routing.mode split: refused in a replay (live sessions only; the recordings have two venues)")
+        refusal, self.routing_test_mode = replay_routing_mode_check(config, profile)
+        if refusal:
+            raise ValueError(refusal)
+        if self.routing_test_mode:
+            import sys
+            print(f"ROUTING_TEST_MODE: {self.routing_test_mode['mode']} on TEST profile {self.routing_test_mode['profile']}: mechanics only, inputs ASSUMED", file=sys.stderr)
         self.config, self.profile = config, profile
         if ((getattr(config, "release_identity", None) or {}).get("lifecycle_flag")) == "ARCHIVED_PROFILE":      # owner 21 Nov (single-candidate item 2): said on every ARCHIVED replay; recorded in release_identity
             import sys
@@ -1460,7 +1481,7 @@ class SessionReplay:
                 "sequence_gap_counter_of_the_core_book": "NOT REPORTED: synthetic sequence, gaps NOT_MEASURED",
                 "entry_gates": {"book_age_rule": "core, 500 ms, age from the last message of any kind (owner 8 Nov Q-G1)", "dead_feed_5s": "not a blocking gate; the resubscribe trigger only (Q-G2)", "price_sanity_500bps": "core, kept (Q-G3)",
                                 "time_integrity": "core, host-offset correction on (Q-G4)", "circuit_breaker": ("in the core (CircuitBreaker + pre-send risk gate in TradingSession, Track A item 1, off by default); " + ("ON: the profile's breaker block (profile_safety)" if self.safety_from_profile.get("breaker") else "NOT SWITCHED ON in this replay (no breaker_config is passed)") + "; old-path trips are in the parity report")}, "feed": self.feed.manifest(), "ticks": self.ticks, "quantity_step": {"values": quantity_steps(), "label": published_rules()["label"], "fetched": published_rules()["fetched"], "sources": {v: r["source"] for v, r in published_rules()["venues"].items()}},
-                "config_notes": self.config_notes, "safety_from_profile": self.safety_from_profile, "timing": {"latency_model": None if self.latency_model is None else self.latency_model.report(), "truth_books": dict(self.timing_stats)}, "release_identity": self.config.release_identity,
+                "config_notes": self.config_notes, "safety_from_profile": self.safety_from_profile, **({"routing_test_mode": self.routing_test_mode} if self.routing_test_mode else {}), "timing": {"latency_model": None if self.latency_model is None else self.latency_model.report(), "truth_books": dict(self.timing_stats)}, "release_identity": self.config.release_identity,
                 "differences_from_backtester_loop": ["timing is shared (profile timing block through Timelines; venue-truth books built by this driver): the old text 'no timing timelines or venue-truth books' is no longer true (corrected 10 Nov)",
                                                      "STILL MISSING in the session runtime (Phase E): E0 ems/ layer (repricing, tactics, PASSIVE placements, risk gate, pairing, venue selector); E1 maker order lifetime as a timer (the OMS deadline fires only on an event or tick); "
                                                      "E2 the fault presets and the conditional scenarios other than outage_on_fill (hedge-fault injection itself is built and opt-in: hedge_fault_injection=True, ghost and partial hedge included; the manifest key hedge_fault_injection lists what it refuses); E3 participation cap and size sweep; circuit breaker: in the core but not switched on in this replay; the backtester's margin step (the core margin engine replaces it)",

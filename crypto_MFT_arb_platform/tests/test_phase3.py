@@ -1718,3 +1718,56 @@ class Option2OwnUnrefilledTakes(unittest.TestCase):
         writers = [p for p in (src / "crypto_stat_arb").rglob("*.py") if "crypto_MFT_arb_platform" not in str(p.relative_to(src / "crypto_stat_arb")) and re.search(r"\.consume_overlay\(", p.read_text())]
         self.assertEqual(sorted(p.name for p in writers), ["fill_engine.py"])                  # TakerExecutor only; it is not on the session path
         self.assertNotIn("TakerExecutor", (src / "new_backtest" / "session_replay.py").read_text())
+
+
+class RoutingModesForTestProfiles(unittest.TestCase):
+    """Owner 3 Dec (client proof step 5a, decision (a): "use your recommendations for all three"): a replay of a profile whose lifecycle is TEST may run execution.routing.mode dynamic_role or
+    split, labelled "mechanics only, inputs ASSUMED". Every other profile keeps both replay refusals (D3 25 Nov, D4 26 Nov) exactly as before; live sessions are not touched here."""
+
+    NAME = "perp_perp_test_routing_example"
+
+    def cfg(self, mode):
+        from types import SimpleNamespace
+        return SimpleNamespace(runtime="session", execution=SimpleNamespace(routing_mode=mode))
+
+    def registered(self, life):
+        from unittest import mock
+        from crypto_stat_arb import config as core_config
+        return mock.patch.dict(core_config.PROFILE_LIFECYCLE, {self.NAME: life})
+
+    def test_a_test_profile_may_replay_dynamic_role_and_split_and_is_labelled(self):
+        with self.registered("TEST"):
+            for mode in ("dynamic_role", "split"):
+                refusal, label = sr.replay_routing_mode_check(self.cfg(mode), {"name": self.NAME})
+                self.assertIsNone(refusal)
+                self.assertEqual(label, {"mode": mode, "profile": self.NAME, "lifecycle": "TEST", "label": "mechanics only, inputs ASSUMED",
+                                         "lifted_by": "owner 3 Dec (client proof 5a, decision (a)): TEST profiles only; every other profile and every live session keep the D3/D4 rule"})
+
+    def test_every_other_profile_keeps_both_refusals(self):
+        for life in ("CANDIDATE", "ARCHIVED", "FROZEN_BASELINE", "OUT_OF_SCOPE", None):
+            for mode, text in (("dynamic_role", "dynamic_role: refused in a replay"), ("split", "split: refused in a replay")):
+                with self.subTest(life=life, mode=mode):
+                    if life is None:                                          # an unregistered name (a plain config) is not TEST either
+                        refusal, label = sr.replay_routing_mode_check(self.cfg(mode), {"name": "not_registered_anywhere"})
+                    else:
+                        with self.registered(life):
+                            refusal, label = sr.replay_routing_mode_check(self.cfg(mode), {"name": self.NAME})
+                    self.assertIn(text, refusal)
+                    self.assertIsNone(label)
+        with self.assertRaisesRegex(ValueError, "split: refused in a replay"):
+            sr.SessionReplay(self.cfg("split"), {"name": "perp_perp_maker_taker_v1_19"})
+        with self.assertRaisesRegex(ValueError, "dynamic_role: refused in a replay"):
+            sr.SessionReplay(self.cfg("dynamic_role"), {})
+
+    def test_fixed_and_shadow_are_unchanged_for_every_lifecycle(self):
+        for life in ("TEST", "CANDIDATE"):
+            with self.registered(life):
+                for mode in ("fixed", "shadow"):
+                    self.assertEqual(sr.replay_routing_mode_check(self.cfg(mode), {"name": self.NAME}), (None, None))
+
+    def test_a_test_profile_gets_past_the_refusal_in_the_replay_itself(self):
+        with self.registered("TEST"):
+            try:
+                sr.SessionReplay(self.cfg("split"), {"name": self.NAME})
+            except Exception as exc:                                          # the bare test config fails later (it has no venues); what matters is that it is not the refusal
+                self.assertNotIn("refused in a replay", str(exc))
