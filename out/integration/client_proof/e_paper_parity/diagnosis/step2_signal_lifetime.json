@@ -1,0 +1,378 @@
+{
+ "label": "parity diagnosis step 2: paper signal lifetimes, matched (one-to-one within 1 s of a replay signal) vs paper-only",
+ "matched": {
+  "n": 22,
+  "lifetime_s_median": 0.0632,
+  "lifetime_s_min": 0.0179,
+  "lifetime_s_max": 8.0412,
+  "under_0_1_s": 15,
+  "under_1_s": 21,
+  "edge_bps_median": 1.5742269595742076,
+  "ends": {
+   "edge_below_threshold": 20,
+   "feed_health:DEGRADED:BINANCE:book": 1,
+   "FILLED": 1
+  },
+  "filled": 1
+ },
+ "paper_only": {
+  "n": 19,
+  "lifetime_s_median": 0.0365,
+  "lifetime_s_min": 0.0129,
+  "lifetime_s_max": 0.1531,
+  "under_0_1_s": 17,
+  "under_1_s": 19,
+  "edge_bps_median": 1.3534798312912562,
+  "ends": {
+   "edge_below_threshold": 18,
+   "FILLED": 1
+  },
+  "filled": 1
+ },
+ "replay_unmatched": 2,
+ "replay_all": {
+  "n": 24,
+  "lifetime_s_median": 0.043899999999999995,
+  "lifetime_s_min": 0.0,
+  "lifetime_s_max": 8.0424,
+  "under_0_1_s": 19,
+  "under_1_s": 23,
+  "edge_bps_median": 1.5742269595742076,
+  "ends": {
+   "edge_below_threshold": 21,
+   "feed_health:DEGRADED:BINANCE:book": 1,
+   "FILLED": 2
+  },
+  "filled": 2
+ },
+ "paper_rows": [
+  {
+   "t_from_first_paper_signal_s": 0.0,
+   "matched": false,
+   "lifetime_s": 0.0129,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.3626753200537116
+  },
+  {
+   "t_from_first_paper_signal_s": 48.7,
+   "matched": true,
+   "lifetime_s": 8.0412,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.3652731838374181
+  },
+  {
+   "t_from_first_paper_signal_s": 100.5,
+   "matched": true,
+   "lifetime_s": 0.1366,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 2.261233174348982
+  },
+  {
+   "t_from_first_paper_signal_s": 1056.7,
+   "matched": true,
+   "lifetime_s": 0.0224,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.3300337087253882
+  },
+  {
+   "t_from_first_paper_signal_s": 1068.8,
+   "matched": true,
+   "lifetime_s": 0.0898,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.3326779671983655
+  },
+  {
+   "t_from_first_paper_signal_s": 1072.5,
+   "matched": false,
+   "lifetime_s": 0.0764,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.0719515201042988
+  },
+  {
+   "t_from_first_paper_signal_s": 1075.2,
+   "matched": false,
+   "lifetime_s": 0.03,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.0701868943966215
+  },
+  {
+   "t_from_first_paper_signal_s": 1365.6,
+   "matched": false,
+   "lifetime_s": 0.0266,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.714818863880299
+  },
+  {
+   "t_from_first_paper_signal_s": 1419.9,
+   "matched": false,
+   "lifetime_s": 0.0187,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.4137667371954359
+  },
+  {
+   "t_from_first_paper_signal_s": 1430.2,
+   "matched": false,
+   "lifetime_s": 0.0486,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.166403082906682
+  },
+  {
+   "t_from_first_paper_signal_s": 1434.2,
+   "matched": false,
+   "lifetime_s": 0.0395,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.173546209003988
+  },
+  {
+   "t_from_first_paper_signal_s": 1451.9,
+   "matched": true,
+   "lifetime_s": 0.0324,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.1717588261217784
+  },
+  {
+   "t_from_first_paper_signal_s": 1459.5,
+   "matched": false,
+   "lifetime_s": 0.0365,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.181602676805366
+  },
+  {
+   "t_from_first_paper_signal_s": 1470.3,
+   "matched": true,
+   "lifetime_s": 0.0224,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.7733433853201115
+  },
+  {
+   "t_from_first_paper_signal_s": 1483.7,
+   "matched": true,
+   "lifetime_s": 0.0179,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.1744403013244937
+  },
+  {
+   "t_from_first_paper_signal_s": 1487.4,
+   "matched": true,
+   "lifetime_s": 0.0463,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.4449769565719064
+  },
+  {
+   "t_from_first_paper_signal_s": 1519.0,
+   "matched": true,
+   "lifetime_s": 0.1596,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.1914790008305383
+  },
+  {
+   "t_from_first_paper_signal_s": 1550.9,
+   "matched": true,
+   "lifetime_s": 0.0189,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.2107903973634395
+  },
+  {
+   "t_from_first_paper_signal_s": 1555.8,
+   "matched": false,
+   "lifetime_s": 0.0176,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.2162107253930199
+  },
+  {
+   "t_from_first_paper_signal_s": 1571.7,
+   "matched": false,
+   "lifetime_s": 0.0175,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.8024951606843214
+  },
+  {
+   "t_from_first_paper_signal_s": 1575.8,
+   "matched": true,
+   "lifetime_s": 0.0282,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.4696556211317067
+  },
+  {
+   "t_from_first_paper_signal_s": 1687.0,
+   "matched": true,
+   "lifetime_s": 0.4356,
+   "withdraw_reason": "feed_health:DEGRADED:BINANCE:book",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.8300212148290358
+  },
+  {
+   "t_from_first_paper_signal_s": 1693.6,
+   "matched": false,
+   "lifetime_s": 0.0805,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.2292734352512034
+  },
+  {
+   "t_from_first_paper_signal_s": 1755.4,
+   "matched": false,
+   "lifetime_s": 0.0299,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.827297397675789
+  },
+  {
+   "t_from_first_paper_signal_s": 1874.7,
+   "matched": true,
+   "lifetime_s": 0.0944,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.8380049334479587
+  },
+  {
+   "t_from_first_paper_signal_s": 1976.3,
+   "matched": false,
+   "lifetime_s": 0.0413,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.2423981383595593
+  },
+  {
+   "t_from_first_paper_signal_s": 2004.7,
+   "matched": true,
+   "lifetime_s": 0.8717,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.8493086040581757
+  },
+  {
+   "t_from_first_paper_signal_s": 2046.6,
+   "matched": true,
+   "lifetime_s": 0.0667,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.5468769625765084
+  },
+  {
+   "t_from_first_paper_signal_s": 2068.0,
+   "matched": true,
+   "lifetime_s": 0.2259,
+   "withdraw_reason": null,
+   "order_state": "FILLED",
+   "edge_bps": 1.3118147765049308
+  },
+  {
+   "t_from_first_paper_signal_s": 2247.5,
+   "matched": true,
+   "lifetime_s": 0.0272,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.9398025650737925
+  },
+  {
+   "t_from_first_paper_signal_s": 2280.7,
+   "matched": true,
+   "lifetime_s": 0.1841,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.6015769565719067
+  },
+  {
+   "t_from_first_paper_signal_s": 2282.5,
+   "matched": false,
+   "lifetime_s": 0.1531,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.3426878797279531
+  },
+  {
+   "t_from_first_paper_signal_s": 2298.1,
+   "matched": false,
+   "lifetime_s": 0.0344,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.6078582879970327
+  },
+  {
+   "t_from_first_paper_signal_s": 2353.3,
+   "matched": false,
+   "lifetime_s": 0.1411,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.3534798312912562
+  },
+  {
+   "t_from_first_paper_signal_s": 2465.1,
+   "matched": false,
+   "lifetime_s": 0.0663,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.367999180158131
+  },
+  {
+   "t_from_first_paper_signal_s": 2525.6,
+   "matched": false,
+   "lifetime_s": 0.043,
+   "withdraw_reason": null,
+   "order_state": "FILLED",
+   "edge_bps": 1.622420276702166
+  },
+  {
+   "t_from_first_paper_signal_s": 2636.6,
+   "matched": true,
+   "lifetime_s": 0.0937,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.7452723979723608
+  },
+  {
+   "t_from_first_paper_signal_s": 2716.1,
+   "matched": true,
+   "lifetime_s": 0.0488,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.7152735705230464
+  },
+  {
+   "t_from_first_paper_signal_s": 2716.2,
+   "matched": false,
+   "lifetime_s": 0.0204,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.7152735705230464
+  },
+  {
+   "t_from_first_paper_signal_s": 2839.9,
+   "matched": true,
+   "lifetime_s": 0.0597,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.7381865567267525
+  },
+  {
+   "t_from_first_paper_signal_s": 2839.9,
+   "matched": true,
+   "lifetime_s": 0.0299,
+   "withdraw_reason": "edge_below_threshold",
+   "order_state": "CANCELLED",
+   "edge_bps": 1.7381865567267525
+  }
+ ]
+}

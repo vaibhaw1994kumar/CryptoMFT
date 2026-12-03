@@ -1,0 +1,21 @@
+[
+ "live-paper",
+ "--config",
+ "/home/ec2-user/client_proof/parity_diag/step9/paper_fresh/config.json",
+ "--output-dir",
+ "/home/ec2-user/client_proof/parity_diag/step9/paper_fresh/live",
+ "--session-id",
+ "a2",
+ "--binance-market",
+ "linear",
+ "--bybit-market",
+ "linear",
+ "--queue-sim",
+ "--strategy-setup",
+ "new_backtest.session_replay:live_paper_setup",
+ "--strategy-profile",
+ "perp_perp_maker_taker_v1_19",
+ "--max-runtime-seconds",
+ "3600",
+ "--no-udp"
+]

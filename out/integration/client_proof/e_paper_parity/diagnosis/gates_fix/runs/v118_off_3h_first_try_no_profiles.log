@@ -1,0 +1,20 @@
+Traceback (most recent call last):
+  File "/Users/vaibhav/Documents/Newproject/out/integration/day1/run_day.py", line 21, in <module>
+    raise SystemExit(main(["session", *argv, "--recording", SESSION, "--date", "2026-10-29", "--dataset", "mar2024", *[x for lab in LABELS for x in ("--label", lab)]]))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/cf487264-c6cb-4f5c-b08a-e107e0a110a2/scratchpad/mc_tree/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1282, in main
+    return session_main(argv[1:])
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/cf487264-c6cb-4f5c-b08a-e107e0a110a2/scratchpad/mc_tree/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 729, in session_main
+    base_profile = load_profile(args.profile)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/cf487264-c6cb-4f5c-b08a-e107e0a110a2/scratchpad/mc_tree/crypto_MFT_arb_platform/src/new_backtest/profiles.py", line 417, in load_profile
+    doc = yaml.safe_load(p.read_text(encoding="utf-8"))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/pathlib.py", line 1028, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/pathlib.py", line 1014, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'perp_perp_maker_taker_v1_18'

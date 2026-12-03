@@ -1,0 +1,44 @@
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_19 is ARCHIVED (not the candidate); its results are never candidate evidence
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_19",
+ "wall_s": 724.5,
+ "events": {
+  "book": 194912,
+  "trade": 350010
+ },
+ "signals": 37,
+ "orders": 50,
+ "fills": 4,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "2.0",
+  "BINANCE:SOL-USDT-PERP": "-2.0"
+ },
+ "ledger_events": 2255
+}
+{
+ "verdict": "DIFFERENT",
+ "files": {
+  "session_orders.jsonl": {
+   "paper_rows": 59,
+   "replay_rows": 50,
+   "equal_on_compared_fields": false
+  },
+  "session_fills.jsonl": {
+   "paper_rows": 4,
+   "replay_rows": 4,
+   "equal_on_compared_fields": false
+  },
+  "session_signals.jsonl": {
+   "paper_rows": 41,
+   "replay_rows": 37,
+   "equal_on_compared_fields": false
+  },
+  "session_decision_events.jsonl": {
+   "paper_rows": 41,
+   "replay_rows": 36,
+   "equal_on_compared_fields": false
+  }
+ }
+}
+exit 0

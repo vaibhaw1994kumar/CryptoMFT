@@ -1,0 +1,24 @@
+{
+ "label": "paper delivery order vs receive-time order of book events (the replay's merge order)",
+ "book_events": 194912,
+ "inversions": 4353,
+ "by_pair (newest-so-far venue, then this venue)": {
+  "BINANCE_then_BINANCE": 2,
+  "BINANCE_then_BYBIT": 4291,
+  "BYBIT_then_BINANCE": 60
+ },
+ "same_venue_inversions": 2,
+ "inversion_ms": {
+  "p50": 4.13111,
+  "p90": 139.870693,
+  "p99": 332.342143,
+  "max": 435.117761
+ },
+ "inversions_within_2s_of_a_paper_only_signal": 244,
+ "inversions_within_2s_of_a_matched_signal": 189,
+ "windows": {
+  "paper_only": 19,
+  "matched": 22
+ },
+ "replay_order": "the replay reads the recorder's arrival order (trace.jsonl, iter_recorded_events), NOT a receive-time sort; paper's delivery order equals that trace order at every one of 194,912 positions (checked 4 Dec), so these inversions are in BOTH runs and are not a parity difference"
+}

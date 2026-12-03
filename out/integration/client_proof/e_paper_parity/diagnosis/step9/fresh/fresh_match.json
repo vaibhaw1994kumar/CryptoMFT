@@ -1,0 +1,57 @@
+{
+ "label": "EXPLORATORY parity diagnosis step 9: stage E paper recording (3 Dec, 1 h, v1_19, 1 SOL, live public books, queue simulator); no P&L",
+ "paper": {
+  "signals": 3,
+  "fills": 0,
+  "evaluations": 163024,
+  "first_signal_ts": 1796340112.5126145,
+  "fill_qty": []
+ },
+ "replays": {
+  "clock_off": {
+   "signals": 2,
+   "fills": 0,
+   "evaluations": 160487,
+   "strategy_counter_signals": 2,
+   "clock_note": {},
+   "paper_signals_with_a_replay_signal": {
+    "1s": 2,
+    "5s": 2,
+    "30s": 3
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 2,
+    "5s": 2,
+    "30s": 2
+   },
+   "paper_first_signal_matched_1s": true,
+   "replay_first_signal_offset_s": -0.006345272064208984,
+   "paper_fills_matched_1s_venue_side_qty_price": 0,
+   "replay_fill_qty": []
+  },
+  "clock_on": {
+   "signals": 3,
+   "fills": 0,
+   "evaluations": 164294,
+   "strategy_counter_signals": 3,
+   "clock_note": {
+    "session_monotonic_clock": "ON: the session clock is the core SimulationClock advanced to each event's receive time, so an event received out of order is evaluated at the latest receive time seen (no future_book_timestamp refusal); regressions counted",
+    "session_monotonic_clock_regressions": 6291
+   },
+   "paper_signals_with_a_replay_signal": {
+    "1s": 3,
+    "5s": 3,
+    "30s": 3
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 3,
+    "5s": 3,
+    "30s": 3
+   },
+   "paper_first_signal_matched_1s": true,
+   "replay_first_signal_offset_s": -0.006004810333251953,
+   "paper_fills_matched_1s_venue_side_qty_price": 0,
+   "replay_fill_qty": []
+  }
+ }
+}

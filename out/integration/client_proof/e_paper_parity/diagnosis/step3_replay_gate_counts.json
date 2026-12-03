@@ -1,0 +1,33 @@
+{
+ "label": "parity diagnosis step 3: replay per-event gate counters, --dataset none",
+ "by_trigger": {
+  "BINANCE|BOOK_DELTA": {
+   "events": 33705,
+   "book_gate_refused": 132,
+   "evaluated": 32357,
+   "feed_health_blocked": 1191
+  },
+  "BINANCE|BOOK_SNAPSHOT": {
+   "events": 24,
+   "evaluated": 1,
+   "feed_health_blocked": 23
+  },
+  "BYBIT|BOOK_DELTA": {
+   "events": 161148,
+   "book_gate_refused": 862,
+   "evaluated": 153379,
+   "feed_health_blocked": 6763
+  },
+  "BYBIT|BOOK_SNAPSHOT": {
+   "events": 35,
+   "book_gate_refused": 2,
+   "feed_health_blocked": 32
+  }
+ },
+ "total": {
+  "events": 194912,
+  "book_gate_refused": 996,
+  "feed_health_blocked": 8009,
+  "evaluated": 185737
+ }
+}

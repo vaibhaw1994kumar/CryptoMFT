@@ -1,0 +1,41 @@
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_19 is ARCHIVED (not the candidate); its results are never candidate evidence
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_19",
+ "wall_s": 414.5,
+ "events": {
+  "book": 170113,
+  "trade": 151878
+ },
+ "signals": 3,
+ "orders": 4,
+ "fills": 0,
+ "positions": {},
+ "ledger_events": 423
+}
+{
+ "verdict": "DIFFERENT",
+ "files": {
+  "session_orders.jsonl": {
+   "paper_rows": 5,
+   "replay_rows": 4,
+   "equal_on_compared_fields": false
+  },
+  "session_fills.jsonl": {
+   "paper_rows": 0,
+   "replay_rows": 0,
+   "equal_on_compared_fields": true
+  },
+  "session_signals.jsonl": {
+   "paper_rows": 3,
+   "replay_rows": 3,
+   "equal_on_compared_fields": true
+  },
+  "session_decision_events.jsonl": {
+   "paper_rows": 3,
+   "replay_rows": 3,
+   "equal_on_compared_fields": true
+  }
+ }
+}
+exit 0
