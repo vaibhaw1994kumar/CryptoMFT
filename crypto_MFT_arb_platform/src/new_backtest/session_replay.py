@@ -2175,11 +2175,12 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     guard = amend_guard_from_profile(profile)
     if guard is not None:
         session_kwargs["amend_guard"] = guard             # owner 16 Nov: read by TradingSession only when it sends real orders
-    from crypto_stat_arb.config import cancel_on_disconnect_from_profile, incident_capture_from_profile
+    from crypto_stat_arb.config import cancel_on_disconnect_from_profile, incident_capture_from_profile, persistent_http_from_profile
     return {"session_kwargs": session_kwargs, "queue_simulation": asdict(cfg.maker), "strategy_builder": build,
             "real_order_problems": check_real_order_profile(profile),           # (c): empty when the profile meets every real-order requirement (v1_10 and later); a real-order session refuses otherwise
             "incident_capture": incident_capture_from_profile(profile),      # W2b: None for every profile without the block (nothing is built)
             "cancel_on_disconnect": cancel_on_disconnect_from_profile(profile),  # 15 Oct item 1: None for every profile without oms.cancel_on_disconnect (OFF)
+            "persistent_http": persistent_http_from_profile(profile),         # 15 Oct item 2: False for every profile without oms.persistent_http (OFF)
             "session_writer": paper_session_writer,                           # owner 21 Nov (item 6 b): the paper session writes guard B's common set through the shared writer
             # owner 21 Nov (single-candidate item 3): paper without sends may run any profile; its summary says which lifecycle, and only the CANDIDATE's paper output is candidate evidence.
             # Paper WITH sends is refused for a non-CANDIDATE profile by the core session itself (TradingSession, VENUE_TESTNET).

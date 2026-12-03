@@ -1191,3 +1191,73 @@ class CancelOnDisconnectTests(unittest.TestCase):
         self.assertEqual(rows[-1]["record_type"], "CANCEL_ON_DISCONNECT_NOT_APPLICABLE")
         LivePaperSession._heartbeat_cancel_on_disconnect(s, 10**15)
         self.assertEqual(kills, [])
+
+
+class PersistentHttpTests(unittest.TestCase):
+    """15 Oct item 2: one kept-alive connection per venue host (oms.persistent_http, OFF). A local plain-HTTP server counts connections. A GET that fails on a reused
+    connection is retried ONCE on a fresh one; a POST is never resent (the venue may have applied it): it raises ConnectionError and the order is settled by a query."""
+
+    def _server(self, close_after_each=False):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        stats = {"connections": 0, "requests": [], "close_after_each": close_after_each}
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def setup(self):
+                stats["connections"] += 1
+                super().setup()
+            def _answer(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(n) if n else b""
+                stats["requests"].append((self.command, self.path, body))
+                out = b'{"ok": true}'
+                self.send_response(200 if self.path != "/err" else 400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+                if stats["close_after_each"]:
+                    self.close_connection = True             # no "Connection: close" header: the client believes the connection is still open
+            do_GET = do_POST = _answer
+            def log_message(self, *a):
+                pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}", stats
+
+    def test_requests_reuse_one_connection_and_errors_come_back_as_status(self):
+        from crypto_stat_arb.testnet import PersistentHttp
+        base, stats = self._server()
+        http = PersistentHttp()
+        for path in ("/a", "/b", "/c"):
+            self.assertEqual(http("GET", base + path, {}, None, 5.0), (200, '{"ok": true}'))
+        self.assertEqual(http("POST", base + "/err", {"Content-Type": "application/json"}, b"{}", 5.0)[0], 400)
+        self.assertEqual(stats["connections"], 1)
+        self.assertEqual(http.stats()["connections_opened"], 1)
+        self.assertEqual(http.stats()["requests"], 4)
+
+    def test_a_get_on_a_dropped_connection_is_retried_once_and_a_post_is_never_resent(self):
+        import time as _t
+        from crypto_stat_arb.testnet import PersistentHttp
+        base, stats = self._server(close_after_each=True)
+        http = PersistentHttp()
+        self.assertEqual(http("GET", base + "/a", {}, None, 5.0)[0], 200)
+        _t.sleep(0.05)
+        self.assertEqual(http("GET", base + "/b", {}, None, 5.0)[0], 200)                 # the reused connection was dropped by the server: one retry on a fresh one
+        self.assertGreaterEqual(http.stats()["get_retries"], 1)
+        posts_before = sum(1 for m, *_ in stats["requests"] if m == "POST")
+        _t.sleep(0.05)
+        with self.assertRaises(ConnectionError):
+            http("POST", base + "/order", {"Content-Type": "application/json"}, b'{"x": 1}', 5.0)
+        self.assertEqual(sum(1 for m, *_ in stats["requests"] if m == "POST"), posts_before)   # not resent
+        self.assertEqual(http.stats()["post_not_resent"], 1)
+
+    def test_the_profile_key_is_off_by_default_and_selects_the_persistent_http(self):
+        from crypto_stat_arb.config import persistent_http_from_profile
+        self.assertFalse(persistent_http_from_profile({"oms": {}}))
+        self.assertTrue(persistent_http_from_profile({"oms": {"persistent_http": True}}))
+        with self.assertRaises(ValueError):
+            persistent_http_from_profile({"oms": {"persistent_http": "yes"}})
