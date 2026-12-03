@@ -347,6 +347,15 @@ class ReconciliationTests(unittest.TestCase):
         on = reconcile(oms.ledger.economics, opening=valuation, closing=valuation, plan_net_pnl=plan.net_pnl + Decimal("2"), open_basis=Decimal("-2"), **kw)
         self.assertTrue(chk(on)["passed"]); self.assertEqual(chk(on)["open_basis"], "-2")
 
+    def test_p8_tolerance_is_one_tick_per_open_unit_with_the_switch(self):
+        """Close-out order item 2 (owner 3 Dec; P8 proposal 2, replaces "no change"): operations.economics_plan_tolerance (OFF): the plan-vs-equity tolerance is
+        1e-6 + sum_v tick_v x |q_v| (the mid can move one tick between a plan's last update and the end). Off: the fixed 1 USDT, as before."""
+        from crypto_stat_arb.economics import plan_tolerance_ticks
+        self.assertEqual(plan_tolerance_ticks({"BYBIT": Decimal("2"), "BINANCE": Decimal("-2")}, {"BYBIT": Decimal("0.01"), "BINANCE": Decimal("0.01")}), Decimal("0.040001"))
+        self.assertEqual(plan_tolerance_ticks({}, {}), Decimal("0.000001"))
+        with self.assertRaises(ValueError):
+            plan_tolerance_ticks({"OKX": Decimal("1")}, {})                                            # a position without a tick is never guessed
+
     def test_restart_rebuilds_identical_balances(self):
         oms = oms_with(fee_master(maker_bps=Decimal("2"), taker_bps=Decimal("5"), source=FeeSource.VERIFIED))
         order = child(post_only=False)
