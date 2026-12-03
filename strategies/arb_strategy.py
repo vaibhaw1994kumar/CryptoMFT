@@ -242,6 +242,15 @@ class ArbConfig:
     funding_expected_holding_s: float = 0.0
     funding_credit: str = "floor_zero"
     funding_rate_max_age_s: float = 600.0        # ASSUMED: a predicted rate older than this is not used
+    # Phase 4 P6 (owner 3 Dec), OFF ("linear" = the term above, unchanged). "settlements": the expected funding cost counts each venue's OWN settlements that fall inside planned_holding_s (ASSUMED),
+    # from the instrument's own funding interval and next funding time on the derivative stream: cost = (settlements_long x rate_long - settlements_short x rate_short) x 1e4. funding_expected_holding_s
+    # (the fixed 8 h of v1_18) is then not read. A venue with no interval on its tick, no next funding time, or a next time more than one interval old is NOT_EVALUABLE: counted
+    # (funding_horizon_not_evaluable) and only the constant is charged, never an 8 h default.
+    funding_horizon: str = "linear"
+    planned_holding_s: float = 0.0
+    # Phase 4 P7 (owner 3 Dec), OFF: record (never act on) every evaluation the funding rules refused: the funding term in the edge (the edge without it, above the constant, would have passed
+    # min_net_edge_bps) and the funding window (it refuses before any edge exists: the edge is not computed); labelled COUNTERFACTUAL. Signals the term only shrank are read from their estimates.
+    funding_counterfactual: bool = False
     # Funding stop-quoting window (owner 14 Nov): no NEW quote within funding_window_s before a funding timestamp on EITHER venue (the next funding time from the derivative stream); resting quotes are withdrawn when the
     # window starts; quoting resumes once the settlement has passed and the stream shows the next one (funding booked), or funding_window_after_s after the timestamp (ASSUMED 30 s) if it does not. 0 = off (bit-identical).
     # With no next-funding time for a venue the window is NOT EVALUABLE: counted (reject funding_window_not_evaluable), never skipped silently, and nothing is blocked.
@@ -314,6 +323,10 @@ class ArbConfig:
             raise ValueError("arb.funding_window_s and funding_window_after_s must be >= 0")
         if self.funding_expected_holding_s < 0 or self.funding_rate_max_age_s <= 0:
             raise ValueError("arb.funding_expected_holding_s must be >= 0 and funding_rate_max_age_s > 0")
+        if self.funding_horizon not in ("linear", "settlements") or self.planned_holding_s < 0:
+            raise ValueError(f"arb.funding_horizon must be 'linear' or 'settlements' and planned_holding_s >= 0, got {self.funding_horizon!r}, {self.planned_holding_s!r}")
+        if self.funding_horizon == "settlements" and self.planned_holding_s <= 0:
+            raise ValueError("arb.funding_horizon settlements needs arb.planned_holding_s > 0 (ASSUMED holding time)")
         if self.entry_hedge_price == "vwap" and self.profile == "legacy_v0":
             raise ValueError("arb.entry_hedge_price 'vwap' needs a non-legacy profile (legacy_v0 stays byte-identical)")
 
@@ -506,6 +519,9 @@ class CrossVenueArbStrategy:
         self.participation_sample_cap = 0
         self.participation_ticks: dict[str, float] = {}                           # venue -> the instrument's own tick (set by the session shim); empty: the strategy's price is looked up as it is
         self._last_part_key = None
+        self._funding_interval_unknown: set[str] = set()                           # P6: venues whose last rate tick carried no funding interval
+        self.funding_counterfactuals: list[dict] = []                              # P7 (arb.funding_counterfactual, OFF): record only
+        self.funding_counterfactuals_dropped = 0
         self._next_funding: dict[str, float] = {}                                   # venue -> the next funding timestamp (seconds) the derivative stream last gave
         self._funding_rates: dict[str, tuple[float, float, float]] = {}       # venue -> (predicted rate per interval, interval seconds, as-of time); fed by observe_funding_rate
         self.rejects: dict[str, int] = {
@@ -692,11 +708,15 @@ class CrossVenueArbStrategy:
             return False, net, "edge_below_threshold"
         return True, net, "ok"
 
-    def observe_funding_rate(self, venue: str, rate: float | None, interval_s: float, ts: float, next_funding_ts: float | None = None) -> None:
+    def observe_funding_rate(self, venue: str, rate: float | None, interval_s: float, ts: float, next_funding_ts: float | None = None, interval_known: bool = True) -> None:
         """The latest PREDICTED funding rate of `venue` (a fraction per settlement interval of `interval_s` seconds) from the derivative stream, as of `ts`, and the next funding timestamp (seconds) when the tick has it.
         Never realised funding. A next-funding time later than the one held means the held one has settled: the window of that venue ends."""
         if rate is not None and interval_s > 0:
             self._funding_rates[venue] = (float(rate), float(interval_s), float(ts))
+            if not interval_known:
+                self._funding_interval_unknown.add(venue)                         # P6: the tick had no interval (the 8 h fallback was used for the rate's per-second form only)
+            else:
+                self._funding_interval_unknown.discard(venue)
         if next_funding_ts:
             self._next_funding[venue] = float(next_funding_ts)
 
@@ -721,6 +741,8 @@ class CrossVenueArbStrategy:
         (LONG) on the maker venue and hedge short on the taker venue; "ask": the reverse. Cost = holding_s x (rate per second of the long venue - that of the short venue) x 1e4; a positive value is a cost. A missing or
         stale rate adds 0 and is counted (funding_term_unavailable); funding_credit floor_zero never lets a credit raise the edge. Default settings return the constant exactly."""
         cfg = self.config
+        if cfg.funding_horizon == "settlements":
+            return self._funding_settlements_bps(maker_venue, taker_venue, side, now)
         if cfg.funding_expected_holding_s <= 0:
             return cfg.funding_holding_bps
         long_v, short_v = (maker_venue, taker_venue) if side == "bid" else (taker_venue, maker_venue)
@@ -732,6 +754,64 @@ class CrossVenueArbStrategy:
                 return cfg.funding_holding_bps
             rates.append(got[0] / got[1])
         cost = cfg.funding_expected_holding_s * (rates[0] - rates[1]) * 10_000.0
+        if cost < 0 and cfg.funding_credit == "floor_zero":
+            cost = 0.0
+        return cfg.funding_holding_bps + cost
+
+    FUNDING_COUNTERFACTUAL_MAX = 100_000
+
+    def _note_funding_counterfactual(self, now: float, side: str, maker_venue: str, net_bps: float, funding_bps: float) -> None:
+        """P7: an evaluation refused for its edge whose edge WITHOUT the funding term (only the configured constant) would have passed min_net_edge_bps. Record only."""
+        cfg = self.config
+        alt = net_bps + (funding_bps - cfg.funding_holding_bps)
+        if alt < cfg.min_net_edge_bps:
+            return                                                                  # the funding term was not what refused it
+        self._funding_cf_append({"ts": now, "kind": "refused_by_funding_term", "side": side, "maker_venue": maker_venue, "net_bps": net_bps, "funding_bps": funding_bps,
+                                 "funding_constant_bps": cfg.funding_holding_bps, "net_bps_without_funding_term": alt, "min_net_edge_bps": cfg.min_net_edge_bps,
+                                 "funding_horizon": cfg.funding_horizon, "label": "COUNTERFACTUAL"})
+
+    def _note_funding_price_counterfactual(self, now: float, side: str, maker_venue: str, limit: float, limit_without: float, touch_bid: float, touch_ask: float, funding_bps: float) -> None:
+        """P7: a quote refused because its limit did not improve the touch, where the limit WITHOUT the funding term (only the constant) would have (before any tick rounding). Record only."""
+        if not touch_bid < limit_without < touch_ask:
+            return
+        self._funding_cf_append({"ts": now, "kind": "refused_by_funding_term", "stage": "quote_limit_not_inside_the_touch", "side": side, "maker_venue": maker_venue, "quote_limit": limit,
+                                 "quote_limit_without_funding_term": limit_without, "touch_bid": touch_bid, "touch_ask": touch_ask, "funding_bps": funding_bps,
+                                 "funding_constant_bps": self.config.funding_holding_bps, "funding_horizon": self.config.funding_horizon, "label": "COUNTERFACTUAL",
+                                 "note": "before tick rounding; the edge at the alternative price is not computed here (the quote would rest inside the touch)"})
+
+    def _note_funding_window_counterfactual(self, now: float, venue: str) -> None:
+        self._funding_cf_append({"ts": now, "kind": "refused_by_funding_window", "window_venue": venue, "net_bps_without_funding_window": None,
+                                 "not_computed_because": "the window refuses before any edge is computed (computing it would mean a second evaluation)", "label": "COUNTERFACTUAL"})
+
+    def _funding_cf_append(self, row: dict) -> None:
+        if len(self.funding_counterfactuals) < self.FUNDING_COUNTERFACTUAL_MAX:
+            self.funding_counterfactuals.append(row)
+        else:
+            self.funding_counterfactuals_dropped += 1
+
+    def _funding_settlements_bps(self, maker_venue: str, taker_venue: str, side: str, now: float) -> float:
+        """Phase 4 P6 (funding_horizon settlements): the constant plus the funding of each venue's own settlements inside (now, now + planned_holding_s]. The next settlement is the stream's next funding
+        time, rolled on by the venue's own interval when it has just passed (at most one interval ago); further ones every interval after it. Missing rate (stale or none): funding_term_unavailable;
+        missing interval or next time, or a next time more than one interval old: funding_horizon_not_evaluable (NOT_EVALUABLE); both add 0, never an 8 h default."""
+        cfg = self.config
+        long_v, short_v = (maker_venue, taker_venue) if side == "bid" else (taker_venue, maker_venue)
+        end = now + cfg.planned_holding_s
+        costs = []
+        for venue in (long_v, short_v):
+            got = self._funding_rates.get(venue)
+            if got is None or now - got[2] > cfg.funding_rate_max_age_s:
+                self.rejects["funding_term_unavailable"] = self.rejects.get("funding_term_unavailable", 0) + 1
+                return cfg.funding_holding_bps
+            rate, interval = got[0], got[1]
+            nxt = self._next_funding.get(venue)
+            if venue in self._funding_interval_unknown or interval <= 0 or nxt is None or now - nxt > interval:
+                self.rejects["funding_horizon_not_evaluable"] = self.rejects.get("funding_horizon_not_evaluable", 0) + 1
+                return cfg.funding_holding_bps
+            if nxt <= now:
+                nxt += interval * (math.floor((now - nxt) / interval) + 1)
+            n = 0 if nxt > end else int(math.floor((end - nxt) / interval + 1e-9)) + 1
+            costs.append(n * rate)
+        cost = (costs[0] - costs[1]) * 10_000.0
         if cost < 0 and cfg.funding_credit == "floor_zero":
             cost = 0.0
         return cfg.funding_holding_bps + cost
@@ -1034,6 +1114,8 @@ class CrossVenueArbStrategy:
         window, _venue = self.funding_window_state(now)
         if window == "blocked":
             self.rejects["funding_window"] = self.rejects.get("funding_window", 0) + 1
+            if cfg.funding_counterfactual:
+                self._note_funding_window_counterfactual(now, _venue)               # P7: record only
             return None
         if window == "not_evaluable":
             self.rejects["funding_window_not_evaluable"] = self.rejects.get("funding_window_not_evaluable", 0) + 1      # labelled, nothing blocked
@@ -1279,7 +1361,8 @@ class CrossVenueArbStrategy:
                 return None
             price_px = est_view.best_bid
         funding_bps = self._funding_holding_bps(maker_venue, taker_venue, "bid", now)
-        max_bid = self._quote_limit("bid", price_px, fee_bps, self._hedge_move_bps("bid", maker_venue, taker_venue, books), funding_bps)
+        move_bid = self._hedge_move_bps("bid", maker_venue, taker_venue, books)
+        max_bid = self._quote_limit("bid", price_px, fee_bps, move_bid, funding_bps)
 
         # Must be a real improvement on the maker venue's book, and never cross it.
         touch_bid, touch_ask = maker_book.best_bid, maker_book.best_ask
@@ -1299,6 +1382,8 @@ class CrossVenueArbStrategy:
                     self.rejects["tick_rounding_no_improve"] = self.rejects.get("tick_rounding_no_improve", 0) + 1
                     return None
         if not joins_touch and (max_bid <= touch_bid or max_bid >= touch_ask):
+            if cfg.funding_counterfactual and force_close is None:                # P7: record only
+                self._note_funding_price_counterfactual(now, "bid", maker_venue, max_bid, self._quote_limit("bid", price_px, fee_bps, move_bid, cfg.funding_holding_bps), touch_bid, touch_ask, funding_bps)
             self.rejects["no_edge"] += 1
             return None
 
@@ -1329,6 +1414,8 @@ class CrossVenueArbStrategy:
             est_inputs = (er, edge_book, edge_qty)
         if force_close is None:
             self.best_edge_seen_bps = max(self.best_edge_seen_bps, net_bps)
+        if cfg.funding_counterfactual and force_close is None and net_bps < cfg.min_net_edge_bps:
+            self._note_funding_counterfactual(now, "bid", maker_venue, net_bps, funding_bps)      # P7: record only, the decision below is unchanged
         if net_bps < cfg.min_net_edge_bps and force_close is None:
             if joins_touch:
                 self.rejects["tick_rounding_join_no_edge"] = self.rejects.get("tick_rounding_join_no_edge", 0) + 1
@@ -1463,7 +1550,8 @@ class CrossVenueArbStrategy:
                 return None
             price_px = est_view.best_ask
         funding_bps = self._funding_holding_bps(maker_venue, taker_venue, "ask", now)
-        min_ask = self._quote_limit("ask", price_px, fee_bps, self._hedge_move_bps("ask", maker_venue, taker_venue, books), funding_bps)
+        move_ask = self._hedge_move_bps("ask", maker_venue, taker_venue, books)
+        min_ask = self._quote_limit("ask", price_px, fee_bps, move_ask, funding_bps)
 
         touch_bid, touch_ask = maker_book.best_bid, maker_book.best_ask
         joins_touch = False
@@ -1482,6 +1570,8 @@ class CrossVenueArbStrategy:
                     self.rejects["tick_rounding_no_improve"] = self.rejects.get("tick_rounding_no_improve", 0) + 1
                     return None
         if not joins_touch and (min_ask >= touch_ask or min_ask <= touch_bid):
+            if cfg.funding_counterfactual and force_close is None:                # P7: record only
+                self._note_funding_price_counterfactual(now, "ask", maker_venue, min_ask, self._quote_limit("ask", price_px, fee_bps, move_ask, cfg.funding_holding_bps), touch_bid, touch_ask, funding_bps)
             self.rejects["no_edge"] += 1
             return None
 
@@ -1511,6 +1601,8 @@ class CrossVenueArbStrategy:
             est_inputs = (er, edge_book, edge_qty)
         if force_close is None:
             self.best_edge_seen_bps = max(self.best_edge_seen_bps, net_bps)
+        if cfg.funding_counterfactual and force_close is None and net_bps < cfg.min_net_edge_bps:
+            self._note_funding_counterfactual(now, "ask", maker_venue, net_bps, funding_bps)      # P7: record only, the decision below is unchanged
         if net_bps < cfg.min_net_edge_bps and force_close is None:
             if joins_touch:
                 self.rejects["tick_rounding_join_no_edge"] = self.rejects.get("tick_rounding_join_no_edge", 0) + 1
@@ -1954,15 +2046,19 @@ class ArbSessionStrategy:
         """The session routes every derivative tick here (TradingSession.on_derivative): the predicted funding rate of a venue feeds the strategy's expected funding term (arb.funding_expected_holding_s; off by default,
         then nothing is read). The interval is the tick's own (hours), else 8 h; the venue maps from the core name to the feed name."""
         cfg = self.strategy.config
-        if cfg.funding_expected_holding_s <= 0 and cfg.funding_window_s <= 0:
+        settlements = getattr(cfg, "funding_horizon", "linear") == "settlements"
+        if cfg.funding_expected_holding_s <= 0 and cfg.funding_window_s <= 0 and not settlements:
             return
         feed = next((f for f, core in (self.venue_names or {}).items() if core == ticker.venue), None)
         if feed is None:
             return
         hours = float(ticker.funding_interval_hours) if ticker.funding_interval_hours else 8.0
-        rate = float(ticker.funding_rate) if (ticker.funding_rate is not None and cfg.funding_expected_holding_s > 0) else None
+        rate = float(ticker.funding_rate) if (ticker.funding_rate is not None and (cfg.funding_expected_holding_s > 0 or settlements)) else None
         nxt = ticker.next_funding_ts_ns / 1_000_000_000 if ticker.next_funding_ts_ns else None
-        self.strategy.observe_funding_rate(feed, rate, hours * 3600.0, ticker.receive_ts_ns / 1_000_000_000, nxt)
+        if settlements:                                                       # P6: say whether the interval came from the tick (no 8 h default is ever used for counting settlements)
+            self.strategy.observe_funding_rate(feed, rate, hours * 3600.0, ticker.receive_ts_ns / 1_000_000_000, nxt, interval_known=bool(ticker.funding_interval_hours))
+        else:
+            self.strategy.observe_funding_rate(feed, rate, hours * 3600.0, ticker.receive_ts_ns / 1_000_000_000, nxt)
 
     def evaluate(self, books: dict, now_ns: int) -> Opportunity | None:
         now_s = now_ns / 1_000_000_000          # int / int is correctly rounded; / 1e9 is not at today's epoch

@@ -623,9 +623,19 @@ def shortfall_split(rows: Iterable[Mapping[str, Any]], signal_of: Mapping[str, M
     return {"rows": out, "summary": summary, "excluded": dict(excluded), "max_abs_residual_bps": max((abs(r["residual_bps"]) for r in out), default=0.0)}
 
 
-def opportunity_cost(signals: Iterable[Mapping[str, Any]], filled_opportunity_ids: set[str]) -> dict[str, Any]:
+def opportunity_cost(signals: Iterable[Mapping[str, Any]], filled_opportunity_ids: set[str], *, quotes: Iterable[Mapping[str, Any]] | None = None,
+                     parent_of: Mapping[str, str] | None = None, no_quote_events: Mapping[str, list] | None = None, evaluation_rejects: Mapping[str, int] | None = None) -> dict[str, Any]:
     """The opportunity part of the shortfall: quotes (signals) that never produced a fill, with the edge they believed. Pure; `filled_opportunity_ids` are the opportunity ids that have at least one fill.
-    believed_edge_quote_ccy = sum of net_edge_bps x qty x quote price / 10,000 over the unfilled signals (what the quotes believed they would earn, not a loss that was incurred)."""
+    believed_edge_quote_ccy = sum of net_edge_bps x qty x quote price / 10,000 over the unfilled signals (what the quotes believed they would earn, not a loss that was incurred).
+    Phase 4 P5 (owner 3 Dec), only when `quotes` (quote_record rows) and `parent_of` (order id -> opportunity id) are given; the keys above are unchanged. `parents`: one row per signal with
+      outcome            filled | partly_filled | the last quote's end state when nothing filled (cancelled, expired, rejected, timed_out_unknown, open_at_run_end) | no_quote (refused before any quote)
+      quotes, cancels, expiries, rejects_by_reason, end_reasons   from its quotes (an amend's old order is a cancel with reason amend_replaced)
+      no_quote_reason    the first ledger event that refused it before a quote (`no_quote_events`: opportunity id -> event types), else no_order_recorded
+      fill_probability   filled / signal qty (OBSERVED in this run: descriptive, never a model, and from simulated fills in a replay)
+      capital_occupied_usdt_s   sum over its quotes of quantity x limit price x time resting
+    `parent_summary`: counts by outcome, the observed fill probability (share of parents filled; qty-weighted), rejects by reason, capital occupied, quotes with no parent, and the strategy's
+    evaluation rejects (`evaluation_rejects`: evaluations that ended before any parent existed), reported beside, never added to the parents."""
+    signals = list(signals)
     n = nf = 0
     bps, ccy = [], 0.0
     for s in signals:
@@ -635,7 +645,59 @@ def opportunity_cost(signals: Iterable[Mapping[str, Any]], filled_opportunity_id
         nf += 1
         bps.append(float(s["net_edge_bps"]))
         ccy += float(s["net_edge_bps"]) * float(s["qty"]) * float(s["buy_price"]) / BPS_F
-    return {"signals": n, "unfilled": nf, "unfilled_share": (nf / n) if n else None, "mean_believed_edge_bps_unfilled": (sum(bps) / len(bps)) if bps else None, "believed_edge_quote_ccy_unfilled": ccy}
+    out: dict[str, Any] = {"signals": n, "unfilled": nf, "unfilled_share": (nf / n) if n else None, "mean_believed_edge_bps_unfilled": (sum(bps) / len(bps)) if bps else None,
+                           "believed_edge_quote_ccy_unfilled": ccy}
+    if quotes is None or parent_of is None:
+        return out
+    by_parent: dict[str, list] = defaultdict(list)
+    orphans = 0
+    for q in quotes:
+        pid = parent_of.get(q["order_id"])
+        if pid is None:
+            orphans += 1
+        else:
+            by_parent[pid].append(q)
+    rows, outcomes, rejects = [], Counter(), Counter()
+    filled_qty_all = qty_all = capital_all = 0.0
+    for s in signals:
+        oid, qs = s["opportunity_id"], by_parent.get(s["opportunity_id"], [])
+        qty = float(s["qty"])
+        filled = sum(float(q.get("filled_qty") or 0.0) for q in qs)
+        rej = Counter(str(q.get("end_reason")) for q in qs if q["end_state"] == "rejected")
+        no_quote_reason = None
+        if filled >= qty - 1e-9 and qty > 0:
+            outcome = "filled"
+        elif filled > 0:
+            outcome = "partly_filled"
+        elif qs:
+            live = [q for q in qs if q["end_state"] == "open_at_run_end"]
+            outcome = (live or qs)[-1]["end_state"]
+        else:
+            outcome = "no_quote"
+            no_quote_reason = ((no_quote_events or {}).get(oid) or ["no_order_recorded"])[0]
+            rej[no_quote_reason] += 1
+        capital = sum(float(q.get("quantity") or 0.0) * float(q.get("limit_price") or 0.0) * float(q.get("time_resting_s") or 0.0) for q in qs)
+        row = {"opportunity_id": oid, "ts": s.get("ts"), "qty": qty, "net_edge_bps": s.get("net_edge_bps"), "outcome": outcome, "quotes": len(qs), "filled_qty": filled,
+               "fill_probability": min(1.0, filled / qty) if qty > 0 else None,
+               "cancels": sum(1 for q in qs if q["end_state"] == "cancelled" or (q["end_state"] == "partly_filled_then_ended" and q.get("end_reason") != "lifetime_expired")),
+               "expiries": sum(1 for q in qs if q["end_state"] == "expired" or q.get("end_reason") == "lifetime_expired"),
+               "rejects_by_reason": dict(sorted(rej.items())), "end_reasons": dict(sorted(Counter(str(q.get("end_reason")) for q in qs if q.get("end_reason")).items())),
+               "no_quote_reason": no_quote_reason, "capital_occupied_usdt_s": capital,
+               "believed_edge_quote_ccy_if_unfilled": None if oid in filled_opportunity_ids else float(s["net_edge_bps"]) * qty * float(s["buy_price"]) / BPS_F}
+        rows.append(row)
+        outcomes[outcome] += 1
+        rejects.update(rej)
+        filled_qty_all += min(filled, qty)
+        qty_all += qty
+        capital_all += capital
+    out["parents"] = rows
+    out["parent_summary"] = {"parents": len(rows), "by_outcome": dict(sorted(outcomes.items())), "fill_probability_parents": (outcomes["filled"] / len(rows)) if rows else None,
+                             "fill_probability_qty_weighted": (filled_qty_all / qty_all) if qty_all > 0 else None,
+                             "fill_probability_note": "observed share in this run (descriptive), never a model; in a replay the fills are the simulator's",
+                             "rejects_by_reason": dict(sorted(rejects.items())), "capital_occupied_usdt_s": capital_all,
+                             "capital_occupied_per_filled_base_usdt_s": (capital_all / filled_qty_all) if filled_qty_all > 0 else None, "quotes_without_a_parent": orphans,
+                             "evaluation_rejects_no_parent": dict(sorted((k, v) for k, v in (evaluation_rejects or {}).items() if v))}
+    return out
 
 
 QUOTE_END_STATES = ("filled", "partly_filled_then_ended", "cancelled", "expired", "rejected", "timed_out_unknown", "open_at_run_end")
