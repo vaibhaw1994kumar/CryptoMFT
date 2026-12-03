@@ -1260,3 +1260,46 @@ class SplitHedgeD4(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "immutable"):
             self.oms.ingest_order_update(upd("late-b2", b_order, "0.004", 3 * S))
         self.assertTrue(self.events("CLOSED_PLAN_UPDATE_REJECTED"))
+
+
+class B02HedgeCapDepthShortFlag(unittest.TestCase):
+    """Coordinator queue item 2 (owner 3 Dec, "yes go ahead with all my decisions"; Option 2 B02-1): the size-aware hedge cap on a book of 2+ levels that covers less than the hedge size was
+    not flagged (a 1-level book is: hedge_cap_depth_fallback). Switch execution.hedge.depth_short_flag (OFF): on, such a cap is counted (hedge_cap_depth_short) and its HEDGE_CAP_SIZE_AWARE
+    event says depth_short true. Record only: the cap price is the same either way. Off: the event and counters exactly as before."""
+
+    def run_cap(self, bids, qty, flag):
+        from decimal import Decimal as D
+        from types import SimpleNamespace
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        from crypto_stat_arb.models import Side
+        from crypto_stat_arb.oms import OMS
+        from crypto_stat_arb.simulation.order_book import core_book_from_float, float_mirror
+        view = float_mirror("binance", "SOLUSDT", bids, {100.31: 10.0}, 100.0)
+        book = core_book_from_float("BINANCE", "SOL-USDT-PERP", view, int(100 * 1e9))
+        events = []
+        fake = SimpleNamespace(hedge_policy=HedgePolicy(touch_slack_bps=5.0, size_aware=True, max_slip_bps=15.0, **({"depth_short_flag": True} if flag else {})),
+                               instruments=SimpleNamespace(get=lambda v, i, *a: SimpleNamespace(tick_size=D("0.01"))), hedge_short_vol_bps=None, realism_counters={},
+                               ledger=SimpleNamespace(record=lambda kind, ts, **kw: events.append((kind, kw))))
+        cap = OMS._size_aware_cap(fake, SimpleNamespace(parent_id="p"), SimpleNamespace(chain_id="c"), {"side": Side.SELL, "venue": "BINANCE", "instrument_id": "SOL-USDT-PERP"},
+                                  book, book.best_bid, D(str(qty)), 1, 1)
+        return cap, fake.realism_counters, events[0][1]
+
+    def test_a_short_multi_level_book_is_flagged_only_with_the_switch(self):
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        self.assertIs(HedgePolicy().depth_short_flag, False)
+        short = {100.30: 0.5, 100.29: 2.0}
+        cap_off, counters_off, ev_off = self.run_cap(short, 5, False)
+        self.assertNotIn("depth_short", ev_off)
+        self.assertNotIn("hedge_cap_depth_short", counters_off)
+        cap_on, counters_on, ev_on = self.run_cap(short, 5, True)
+        self.assertEqual(cap_on, cap_off)                                                   # record only
+        self.assertEqual((counters_on["hedge_cap_depth_short"], ev_on["depth_short"], ev_on["levels"]), (1, True, 2))
+        _, counters_cov, ev_cov = self.run_cap(short, 2, True)                              # covered: not short
+        self.assertEqual((counters_cov.get("hedge_cap_depth_short"), ev_cov["depth_short"]), (None, False))
+        _, counters_one, ev_one = self.run_cap({100.30: 0.5}, 5, True)                      # one level: the existing fallback, not double counted
+        self.assertEqual((counters_one.get("hedge_cap_depth_short"), counters_one["hedge_cap_depth_fallback"], ev_one["depth_short"]), (None, 1, False))
+
+    def test_the_profile_key_reaches_the_policy(self):
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        self.assertNotIn("depth_short_flag", hedge_policy_fields({"cap": "size_aware"}, 2.0))
+        self.assertIs(hedge_policy_fields({"cap": "size_aware", "depth_short_flag": True}, 2.0)["depth_short_flag"], True)

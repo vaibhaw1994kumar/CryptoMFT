@@ -473,3 +473,55 @@ class CapturedDepthCounter(unittest.TestCase):
         from new_backtest.session_replay import captured_depth_block
         blk = captured_depth_block({"captured_depth_quotes_outside": 2, "captured_depth_taker_walks_to_end": 1}, "flag")
         self.assertEqual((blk["action"], blk["quotes_outside"], blk["taker_walks_to_end"], blk["fills_outside"]), ("flag", 2, 1, 0))
+
+
+# ---- moved from out/integration/option2_tier1_holes_30nov/test_drafts/test_draft_mr02_mr04.py (coordinator queue item 8, owner 3 Dec: "yes go ahead with all my decisions"; drafts of 30 Nov / 2 Dec) ----
+from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, OrderType, TimeInForce   # noqa: E402
+import test_queue_adapter as tq   # noqa: E402  (this module, under the name the draft used)
+_MR_FULL = ([["100.00", "50"], ["99.99", "100"], ["99.80", "100"]], [["100.02", "50"], ["100.03", "100"]])
+_MR_BBO = ([["100.00", "50"]], [["100.02", "50"]])
+
+
+def _mr_sell(a, book, order_id, parent, qty, ts_ns):
+    r = CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id=order_id, parent_opportunity_id="op-" + parent, parent_order_id=parent, instrument_id=tq.INSTR, venue=tq.VENUE,
+                                     side=Side.SELL, price=Decimal("99.50"), quantity=Decimal(qty), order_type=OrderType.LIMIT, time_in_force=TimeInForce.IOC, post_only=False, created_ts_ns=ts_ns)
+    cb = a.handle(r, book)[-1]
+    return cb.cumulative_filled_quantity, cb.average_price
+
+
+class Option2OverlappingOwnOrdersOnBothBookClasses(unittest.TestCase):
+    def books(self, cls, levels):
+        """A callable giving the book each walk reads: the same object (R) or a fresh copy per arrival (T, T1)."""
+        if cls == "R":
+            one = tq.core_book(*levels)
+            return lambda: one
+        return lambda: tq.core_book(*levels)
+
+    def test_two_parents_in_the_same_nanosecond_never_share_a_level(self):
+        for cls, levels in (("R", _MR_FULL), ("T", _MR_FULL)):
+            a, get = tq.adapter(), self.books(cls, _MR_FULL)
+            q1, p1 = _mr_sell(a, get(), "h1", "parent-1", "30", 2 * tq.S)
+            q2, p2 = _mr_sell(a, get(), "h2", "parent-2", "40", 2 * tq.S)                    # same ns, another parent: 20 left at 100.00, then 99.99
+            self.assertEqual((q1, p1), (Decimal("30"), Decimal("100.00")), cls)
+            self.assertEqual(q2, Decimal("40"), cls)
+            self.assertEqual(p2, (Decimal("20") * Decimal("100.00") + Decimal("20") * Decimal("99.99")) / 40, cls)
+            q3, p3 = _mr_sell(a, get(), "h3", "parent-3", "100", 2 * tq.S + 1)
+            self.assertEqual((q3, p3), (Decimal("100"), (Decimal("80") * Decimal("99.99") + Decimal("20") * Decimal("99.80")) / 100), cls)   # 180 taken of 250, each unit once
+
+    def test_total_taken_never_exceeds_the_displayed_depth_inside_the_limit(self):
+        for cls, levels, shown in (("R", _MR_FULL, Decimal("250")), ("T", _MR_FULL, Decimal("250")), ("T1", _MR_BBO, Decimal("50"))):
+            a, get = tq.adapter(), self.books(cls, levels)
+            total = Decimal("0")
+            for k in range(8):
+                q, _ = _mr_sell(a, get(), f"o{k}", f"p{k}", "40", 2 * tq.S + k)
+                total += q
+            self.assertEqual(total, shown, cls)                                          # 8 x 40 asked; exactly the displayed size inside 99.50 is ever filled
+
+    def test_the_real_book_and_every_copy_are_never_mutated(self):
+        a = tq.adapter()
+        real = tq.core_book(*_MR_FULL)
+        before = dict(real.bids)
+        _mr_sell(a, real, "x1", "p1", "60", 2 * tq.S)
+        copy = tq.core_book(*_MR_FULL)
+        _mr_sell(a, copy, "x2", "p2", "60", 2 * tq.S)
+        self.assertEqual((dict(real.bids), dict(copy.bids)), (before, before))          # the shadow lives in the adapter, never in a book

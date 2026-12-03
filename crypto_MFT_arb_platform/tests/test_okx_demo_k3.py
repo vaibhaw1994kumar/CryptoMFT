@@ -895,6 +895,29 @@ class Phase2Step6OkxStartUpWiring(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "contract value"):
             private_stream_router_options({"BYBIT": bybit}, ("BYBIT", "OKX"))                                  # an OKX stream with no OKX adapter rules: refused at start
 
+    def test_b3_the_okx_postonly_cancel_source_switch_reaches_the_router_from_the_profile(self):
+        """Coordinator queue item 5 (owner 3 Dec; B3 wiring, core fb35066 left it a router argument only): profile oms.okx_postonly_cancel_source (OFF) -> the core config
+        (oms.private_stream, written only when the profile sets it) -> AppConfig.okx_postonly_cancel_source -> the router options, for an OKX stream only."""
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.testnet import private_stream_router_options
+        from new_backtest.profiles import apply_overrides, load_profile
+        from new_backtest.session_replay import SessionReplay
+        from new_backtest.profiles import apply_profile
+
+        def raw_of(overrides):
+            prof = apply_overrides(load_profile("perp_perp_maker_taker_v1_18"), overrides, "b3" if overrides else None)
+            return SessionReplay(apply_profile(prof, pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", data_root="", output_dir=""), prof).raw_config
+        off, on = raw_of([]), raw_of(["oms.okx_postonly_cancel_source=true"])
+        self.assertNotIn("private_stream", off["oms"])                                                         # identity: absent unless set
+        self.assertEqual(on["oms"]["private_stream"], {"okx_postonly_cancel_source": True})
+        self.assertIs(config_from_raw(off)[0].okx_postonly_cancel_source, False)
+        self.assertIs(config_from_raw(on)[0].okx_postonly_cancel_source, True)
+        okx = {"OKX": self.okx_adapter()}
+        self.assertEqual(private_stream_router_options(okx, ("OKX",), okx_postonly_cancel_source=True),
+                         {"okx_contract_values": {SYMBOL: Decimal("0.01")}, "okx_postonly_cancel_source": True})
+        self.assertEqual(private_stream_router_options(okx, ("OKX",), okx_postonly_cancel_source=False), {"okx_contract_values": {SYMBOL: Decimal("0.01")}})
+        self.assertEqual(private_stream_router_options({}, ("BYBIT",), okx_postonly_cancel_source=True), {})   # no OKX stream: nothing
+
     def test_the_factory_options_name_okx_margin_mode_and_rules_and_leave_two_venues_unchanged(self):
         from crypto_stat_arb.testnet import testnet_adapter_options
         fake = FakeOkx({("GET", "/api/v5/public/instruments"): [ok({"instId": SYMBOL, "ctVal": "0.01", "lotSz": "1", "minSz": "1", "tickSz": "0.01", "state": "live"})]})

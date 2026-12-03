@@ -1,0 +1,16 @@
+# Coordinator queue of 3 Dec (owner: "yes go ahead with all my decisions"), items 1-8
+
+All switches are OFF and v1_18 is unchanged: its 3 h identity is 26/26 against the RE-PINNED baseline `identity_baselines_3dec/v118_off_3h` (`gates_queue25/`), and G0 is 31 PASS. G1 and G3 were not run. Nothing pushed; no VM; no keys.
+
+| Item | What | Where | Switch (default OFF) |
+|---|---|---|---|
+| 1 | Unwind banding and the exhausted plan | Already built: core a012e94 / outer 13d0ff4 (owner items 2-3). The banded LIMIT IOC covers the plan path after the residual clock and the first chain unwind under dust carry. An exhausted plan joins the breaker flatten, or gets ONE flatten plan at the kill switch; its alarm stays. ON vs OFF on the 3 h window: no fill, so no unwind; inert. | `oms.aggressive_unwind_band_bps`, `oms.exhausted_flatten` (ON in v1_18 since the re-pin, owner) |
+| 2 | Hedge cap on a short multi-level book (B02-1) | `oms._size_aware_cap`: when a book with 2+ levels covers less than the size, counts `hedge_cap_depth_short` and the event gets `depth_short`. The cap is unchanged. | `execution.hedge.depth_short_flag` |
+| 3 | Clip counters | The maker-taker paths count `clip_binding` without `sizing_record`. It is a switch because counting always changes v1_18's `session_ems_path_coverage.json`: its 3 h window has a maker signal. | `arb.clip_binding_counters` |
+| 4 | Ledger volume (H04 case B) | A `RESIDUAL_*` row only when the plan state, residual, unwind attempts or open unwind orders change; repeats are counted (`residual_events_suppressed`). On the H04 case B scenario (every unwind venue down, 0.5 s steps for 30 s), more than 40 rows become fewer than 8, with the same kill switch and exposure. | `oms.residual_events_on_change` |
+| 5 | B3 wiring (OKX cancelSource 31) | Profile `oms.okx_postonly_cancel_source` goes to the core config's `oms.private_stream` (written only when set), then to `AppConfig.okx_postonly_cancel_source`, then to `testnet.private_stream_router_options`, then to `PrivateStreamRouter` (paper_live). | `oms.okx_postonly_cancel_source` |
+| 6 | OKX tier reader | NOT BUILT: question sent to the coordinator. The fee rates are already read; the risk-tier reader needs the contracts-vs-notional rule. | |
+| 7 | Step 8 (lift the three-venue refusal) | BUILT, NOT COMMITTED (waits for the coordinator to confirm the VM recordings). The session starts with more than two venues only with `book_gate_rule` valid_pair, explicit strategies and `execution.routing.hedge_venue_of` mapping every maker venue (`session.n_venue_start_problems`). The testnet factory's refusal stays: lifting it needs `cli.py`, which another session holds. No three-venue session was constructed end to end in a test. | the N-venue rules |
+| 8 | Option 2 test drafts | Moved: B06 (2, into test_core_hedge_scenarios), MR02/MR04 (3, into test_queue_adapter), Part 1 Tier 1 B01/B02/OWN (10, into test_phase3). Not moved: H04 case B and C (covered by `H04EveryUnwindVenueDown`) and OWN-1 lazy refresh (covered by `OwnTakeRefreshOnBookEvent`). | |
+
+Tests: written first for items 2-5 and 7; they failed before the build and pass after. The touched test files pass: 559, plus 15 moved, plus 44 in test_okx_demo_k3 with step 8.

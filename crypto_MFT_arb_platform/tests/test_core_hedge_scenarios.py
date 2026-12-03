@@ -1697,3 +1697,81 @@ class OwnerItem2ChainUnwindWithDustCarryIsBanded(Scenario):
             self.oms.advance_time(int(t * S))
         self.assertEqual([(e["urgency"], e["order_type"]) for e in self.ledger.events if e["event_type"] == "UNWIND_INTENT"], [("AGGRESSIVE", "LIMIT")] * 3)
         self.assertEqual({(o.order_type, o.time_in_force) for o in self.unwinds()}, {("LIMIT", "IOC")})
+
+
+class QueueItem4ResidualRowsOnStateChange(Scenario):
+    """Coordinator queue item 4 (owner 3 Dec, "yes go ahead with all my decisions"; Option 2 H04 case B side finding): with every unwind venue down, RESIDUAL_DETECTED and
+    RESIDUAL_LIMIT_BREACH were written on EVERY evaluation (hundreds of rows a minute: a ledger-volume risk). Switch oms.residual_events_on_change (OFF): on, a RESIDUAL_* row is written
+    only when the plan's state, residual, unwind attempts or open unwind orders change; each suppressed repeat is counted (residual_events_suppressed). Off: every row as before."""
+
+    def residual(self, on):
+        from crypto_stat_arb.execution import ResidualPolicy
+        return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3,
+                              **({"events_on_change": True} if on else {}))
+
+    def drive(self, on):
+        self.build(hedge=[("fill", None)], residual=self.residual(on))
+        self.bybit.script = [("fill", None)]
+        self.books[("BINANCE", INSTR)].start_resync("stale")
+        self.books[("BYBIT", INSTR)].start_resync("stale")
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        for i in range(0, 61):
+            self.oms.advance_time(int((10 + i * 0.5) * S))
+        rows = [e for e in self.ledger.events if str(e["event_type"]).startswith("RESIDUAL_") and e["event_type"] != "RESIDUAL_BREACH_KILL_ESCALATION"]
+        return rows, self.oms.risk.kill_switch, self.position("BYBIT")
+
+    def test_rows_on_change_only_with_the_switch_and_the_outcome_is_the_same(self):
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.assertIs(ResidualPolicy.__dataclass_fields__["events_on_change"].default, False)
+        off, kill_off, pos_off = self.drive(False)
+        on, kill_on, pos_on = self.drive(True)
+        self.assertGreater(len(off), 40)                                                     # today: rows on every evaluation
+        self.assertLess(len(on), 8)
+        self.assertEqual({e["event_type"] for e in on}, {e["event_type"] for e in off})       # every kind still written at least once
+        self.assertEqual((kill_on, pos_on), (kill_off, pos_off))                              # record only: the same kill switch and exposure
+        self.assertGreater(self.oms.realism_counters["residual_events_suppressed"], 0)
+
+
+# ---- moved from out/integration/option2_tier1_holes_30nov/test_drafts/test_draft_b06_h04.py (B06 only; H04 case B/C are covered by H04EveryUnwindVenueDown) (coordinator queue item 8, owner 3 Dec: "yes go ahead with all my decisions"; drafts of 30 Nov / 2 Dec) ----
+def _option2_v118_residual():
+    from crypto_stat_arb.execution import ResidualPolicy
+    return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3)
+
+
+class Option2B06PartialIocBookedOnceRemainderOnTheClock(Scenario):
+    def hedge_orders(self):
+        return [o for o in self.plan.children if o.order_role == "HEDGE"]
+
+    def hedge_fill_events(self):
+        ids = {o.order_id for o in self.hedge_orders()}
+        return [e for e in self.ledger.events if e["event_type"] == "FILL" and e.get("order_id") in ids]
+
+    def test_a_submission_alone_books_nothing(self):
+        self.build(hedge=["ack"], residual=_option2_v118_residual())                     # the venue acknowledges and never fills
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        self.assertEqual(len(self.hedge_orders()), 1)
+        self.assertEqual(self.chain.state, H.SUBMITTED)
+        self.assertEqual(self.chain.hedged_qty, 0.0)
+        self.assertEqual(self.position("BINANCE"), 0.0)                          # submitted is not filled
+        self.assertEqual(self.hedge_fill_events(), [])
+
+    def test_the_partial_is_booked_once_and_the_remainder_keeps_the_makers_clock(self):
+        self.build(hedge=[("ioc_partial", "1.2"), ("fill", None)], policy=HedgePolicy(retry_limit=1, retry_backoff_ns=50 * MS), residual=_option2_v118_residual())
+        self.bybit.script = [("fill", None)]                                    # an unwind on the maker venue fills
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        c = self.chain
+        opened = c.opened_ts
+        self.assertEqual(self.position("BINANCE"), -1.2)                         # the partial, once
+        self.assertEqual(len(self.hedge_fill_events()), 1)
+        self.assertAlmostEqual(c.exposure_qty - c.hedged_qty, 0.8)               # the remainder is open exposure
+        self.books[("BINANCE", INSTR)].start_resync("stale")                    # the retry is now held on a non-valid book
+        self.oms.advance_time(5 * S + 60 * MS)
+        self.assertEqual(len(self.hedge_orders()), 1)                            # held, not sent blind
+        self.assertEqual(c.opened_ts, opened)                                   # the partial did not restart the residual clock
+        self.oms.advance_time(5 * S + 4_900 * MS)
+        self.assertNotIn("ESCALATED", [e["to"] for e in c.events])              # still inside 5 s of the MAKER fill
+        self.oms.advance_time(10 * S + 100 * MS)
+        self.assertIn("ESCALATED", [e["to"] for e in c.events])                 # 5 s after the maker fill
+        self.assertEqual([(o.venue, o.quantity) for o in self.unwinds()], [("BYBIT", Decimal("0.8"))])     # only the remainder is unwound (BINANCE skipped: not valid)
+        self.assertEqual(len(self.hedge_fill_events()), 1)                       # the partial was never booked again
+        self.assertEqual((self.position("BYBIT"), self.position("BINANCE")), (1.2, -1.2))
