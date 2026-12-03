@@ -1481,6 +1481,30 @@ class TradingSession:
         return {"ts": now_ns / 1e9, "equity": cash + net_notional, "cash": cash, "positions": pos, "mids": mids, "gross_base": round(sum(abs(q) for q in pos.values()), 12),
                 "net_base": round(sum(pos.values()), 12), "net_notional_usdt": net_notional, "basis_usdt": basis}
 
+    def equity_book_health(self) -> dict[str, str]:
+        """Each venue's book-feed state now (HEALTHY / DEGRADED / UNSAFE, or UNSEEN before its first message): the per-sample flag of the equity curve under equity_curve_exclude_unsafe."""
+        if self.feed_health is None:
+            raise ValueError("equity_curve_exclude_unsafe needs the profile's feed_health block (no feed-health monitor in this session)")
+        out = {}
+        for venue in self.cfg.venues:
+            st = self.feed_health.stream_state(venue, self.cfg.instrument_id, "book")
+            out[venue] = "UNSEEN" if st is None else st[0]
+        return out
+
+    def equity_unsafe_books(self, positions: dict[str, float]) -> list[tuple[str, str]]:
+        """Stale-mid exclusion (owner 3 Dec; the replay's equity_curve_exclude_unsafe switch, OFF): the (venue, cause) of every RELEVANT book whose feed-health state is UNSAFE now.
+        Relevant = a venue holding a non-zero position, the only venues whose mid moves the equity (a flat venue adds 0 x mid). Empty list = the sample stands."""
+        if self.feed_health is None:
+            raise ValueError("equity_curve_exclude_unsafe needs the profile's feed_health block (no feed-health monitor in this session)")
+        out = []
+        for venue in self.cfg.venues:
+            if not positions.get(venue):
+                continue
+            st = self.feed_health.stream_state(venue, self.cfg.instrument_id, "book")
+            if st is not None and st[0] == "UNSAFE":
+                out.append((venue, st[1] or "unknown"))
+        return out
+
     def _equity_at_mids(self) -> Decimal | None:
         """Cash plus positions at the book mids of every venue: the figure the replay reports as equity_at_book_mids. None when a venue has no valid book."""
         mids: dict[str, Decimal] = {}

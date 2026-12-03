@@ -1434,6 +1434,79 @@ def equity_risk_report(curve_rows: list[Mapping[str, Any]], *, opening_capital: 
             "var_1min": minute_var_cvar(curve), "exposure": exposure_summary(fills, start_ns, end_ns)}
 
 
+def common_mid_drawdown(curve_rows: list[Mapping[str, Any]], opening_capital: float | None) -> dict[str, Any]:
+    """The drawdown with every position marked at ONE common mid per sample (the mean of the venues' mids), so the cross-venue basis drops out of a hedged inventory's mark.
+    Reported beside the venue-mid drawdown (each position at its own venue's mid) under equity_curve_exclude_unsafe (owner 3 Dec, OFF). Observe-only."""
+    curve = []
+    for r in curve_rows:
+        mids = [float(m) for m in r["mids"].values()]
+        common = sum(mids) / len(mids)
+        curve.append((float(r["ts"]), float(r["cash"]) + sum(float(q) for q in r["positions"].values()) * common))
+    out = drawdown(curve, opening_capital)
+    out["mark"] = "every position at the mean of the venues' mids (basis excluded)"
+    return out
+
+
+class UnsafeSampleExclusion:
+    """Stale-mid exclusion of equity-curve samples (owner 3 Dec; switch equity_curve_exclude_unsafe, OFF). A sample taken while a relevant book (a venue holding a position) is UNSAFE
+    in feed health is left out of the curve, never filled in. Records how many, why (venue, stream, state, cause), and each run of consecutive excluded samples as a time window.
+    The sufficiency rule: the curve stands only when the valid samples reach BOTH the minimum count and the minimum share of all attempted samples (valid + excluded + missing)."""
+
+    WINDOWS_KEPT = 500
+
+    def __init__(self, min_valid_samples: int, min_valid_fraction: float):
+        if min_valid_samples < 2 or not 0.0 < min_valid_fraction <= 1.0:
+            raise ValueError("equity_curve_min_valid_samples must be >= 2 and equity_curve_min_valid_fraction in (0, 1]")
+        self.min_valid_samples, self.min_valid_fraction = int(min_valid_samples), float(min_valid_fraction)
+        self.excluded = 0
+        self.excluded_fill_samples = 0
+        self.reasons: Counter = Counter()
+        self.windows: list[dict[str, Any]] = []
+        self.window_count = 0
+        self._open: dict[str, Any] | None = None
+        self._last_excluded_ts: float | None = None
+
+    def observe(self, ts: float, unsafe: list[tuple[str, str]], at_fill: bool) -> bool:
+        """One sample: True = exclude it (a relevant book is UNSAFE), False = it stands (and closes any open window)."""
+        if not unsafe:
+            self._open = None
+            return False
+        self.excluded += 1
+        self._last_excluded_ts = ts
+        self.excluded_fill_samples += 1 if at_fill else 0
+        for venue, cause in unsafe:
+            self.reasons[f"{venue}:book:UNSAFE:{cause}"] += 1
+        w = self._open
+        if w is None:
+            self.window_count += 1
+            w = {"start_ts": ts, "end_ts": ts, "samples": 0, "fill_samples": 0, "venues": set()}
+            self._open = w
+            if len(self.windows) < self.WINDOWS_KEPT:
+                self.windows.append(w)
+        w["end_ts"] = ts
+        w["samples"] += 1
+        w["fill_samples"] += 1 if at_fill else 0
+        w["venues"].update(v for v, _c in unsafe)
+        return True
+
+    def summary(self, valid_samples: int, missing_samples: int) -> dict[str, Any]:
+        attempted = valid_samples + self.excluded + missing_samples
+        fraction = valid_samples / attempted if attempted else 0.0
+        sufficient = valid_samples >= self.min_valid_samples and fraction >= self.min_valid_fraction
+        iso = lambda ts: datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="milliseconds")
+        windows = [{"start_ts": w["start_ts"], "end_ts": w["end_ts"], "start_utc": iso(w["start_ts"]), "end_utc": iso(w["end_ts"]), "samples": w["samples"],
+                    "fill_samples": w["fill_samples"], "venues": sorted(w["venues"])} for w in self.windows]
+        return {"switch": "equity_curve_exclude_unsafe",
+                "rule": "a sample is excluded when a venue holding a position has its book feed UNSAFE in feed health at that sample (flat venues do not move the equity); never filled in",
+                "status": "OK" if sufficient else "INSUFFICIENT_VALID_DATA",
+                "excluded_samples": self.excluded, "excluded_fill_samples": self.excluded_fill_samples, "reasons": dict(sorted(self.reasons.items())),
+                "valid_samples": valid_samples, "missing_samples_book_not_valid": missing_samples, "attempted_samples": attempted, "valid_fraction": fraction,
+                "min_valid_samples": self.min_valid_samples, "min_valid_fraction": self.min_valid_fraction, "minimums_label": "ASSUMED",
+                "window_count": self.window_count, "windows_kept": len(windows), "windows": windows,
+                "longest_window": max(windows, key=lambda w: (w["end_ts"] - w["start_ts"], w["samples"])) if windows else None,
+                "first_excluded_utc": windows[0]["start_utc"] if windows else None, "last_excluded_utc": iso(self._last_excluded_ts) if self._last_excluded_ts is not None else None}
+
+
 def _utc_date(ts_ns: int) -> str:
     return datetime.fromtimestamp(ts_ns / 1_000_000_000, timezone.utc).date().isoformat()
 

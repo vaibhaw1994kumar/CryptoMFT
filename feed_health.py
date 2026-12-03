@@ -173,6 +173,11 @@ class FeedHealthMonitor:
                 worst = r.state
         return worst
 
+    def stream_state(self, venue: str, instrument_id: str, stream: str) -> tuple[str, str] | None:
+        """One feed's (state, cause), or None when that feed has not been seen yet. Read by the equity curve's UNSAFE-book exclusion (owner 3 Dec, OFF)."""
+        r = self._feeds.get((venue, instrument_id, stream))
+        return None if r is None else (r.state, r.cause)
+
     def worst(self) -> tuple[str, str]:
         worst, where = "HEALTHY", ""
         for (v, _i, stream), r in sorted(self._feeds.items()):
