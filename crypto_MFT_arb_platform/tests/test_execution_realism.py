@@ -742,3 +742,33 @@ class VenueMaxSizeAndPriceBand(unittest.TestCase):
         self.assertEqual(_venue_limit_fields({}), {})
         self.assertEqual(_venue_limit_fields({"max_quantity": "1000", "max_market_quantity": "300", "price_band_up_ratio": "0.05", "price_band_down_ratio": "0.05"}),
                          {"max_quantity": D("1000"), "max_market_quantity": D("300"), "price_band_up_ratio": D("0.05"), "price_band_down_ratio": D("0.05")})
+
+
+class VenueMaxSizeFromTheContractMaster(unittest.TestCase):
+    """Close-out order item 3 (owner 3 Dec): operations.venue_max_size_from (OFF) names a contract-master dump folder (raw/<stamp>/ of dump_contract_master); the instrument rows of the core
+    config take each venue's max_quantity (the limit-order maximum: Binance LOT_SIZE.maxQty, Bybit maxOrderQty) and max_market_quantity (Binance MARKET_LOT_SIZE.maxQty, Bybit maxMktOrderQty)
+    for the pair, so validate_order (b013bfa) refuses a larger order. A venue not in the dump stays unchecked and the notes say so; price bands stay empty (source UNVERIFIED)."""
+    DUMP = "config/contract_master/raw/20261120T083931Z"
+
+    def raw(self, overrides):
+        from new_backtest.profiles import apply_overrides, apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        prof = apply_overrides(load_profile("perp_perp_maker_taker_v1_18"), overrides, "maxsize" if overrides else None)
+        rep = SessionReplay(apply_profile(prof, pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", data_root="", output_dir=""), prof)
+        return rep.raw_config, rep.config_notes
+
+    def test_off_then_on(self):
+        from pathlib import Path
+        if not (Path(__file__).resolve().parents[1] / self.DUMP).is_dir():
+            self.skipTest("no contract-master dump on this machine")
+        from crypto_stat_arb.config import config_from_raw
+        off, _ = self.raw([])
+        self.assertFalse(any("max_quantity" in r for r in off["instruments"]))
+        on, notes = self.raw([f"operations.venue_max_size_from={self.DUMP}"])
+        rows = {r["venue"]: r for r in on["instruments"]}
+        self.assertEqual((rows["BINANCE"]["max_quantity"], rows["BINANCE"]["max_market_quantity"]), ("1000000", "80000"))
+        self.assertEqual((rows["BYBIT"]["max_quantity"], rows["BYBIT"]["max_market_quantity"]), ("96000.0", "12000.0"))
+        self.assertNotIn("price_band_up_ratio", rows["BYBIT"])
+        cfg = config_from_raw(on)[0]
+        self.assertEqual(str(cfg.instruments.get("BYBIT", cfg.instrument_id).max_market_quantity), "12000.0")
+        self.assertIn("contract master", notes.get("venue_max_size", ""))
