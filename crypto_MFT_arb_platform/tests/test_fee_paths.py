@@ -126,3 +126,78 @@ class TestnetLiquidityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VenueFeeNormaliser(unittest.TestCase):
+    """15 Oct item 4 (owner 3 Dec: "build the fee normaliser as proposed"): one place for each venue's fee sign and the fee asset. The platform's convention: a positive amount is a
+    cost, a rebate negative, in the QUOTE asset. A fee in another asset (BNB, OKB, MNT...) is never summed as quote: flagged and kept in its own asset."""
+
+    def test_each_venue_sign_and_the_rebate(self):
+        from crypto_stat_arb.fees import normalise_venue_fee
+        D = Decimal
+        self.assertEqual(normalise_venue_fee("BINANCE", "0.0123", "USDT").cost_quote, D("0.0123"))
+        self.assertEqual(normalise_venue_fee("BINANCE", "-0.001", "USDT").cost_quote, D("-0.001"))      # a rebate stays negative
+        self.assertEqual(normalise_venue_fee("BYBIT", "0.03", "USDT").cost_quote, D("0.03"))
+        self.assertEqual(normalise_venue_fee("OKX", "-0.05", "USDT").cost_quote, D("0.05"))             # OKX: negative = charged
+        self.assertEqual(normalise_venue_fee("OKX", "0.01", "USDT").cost_quote, D("-0.01"))             # OKX: positive = a rebate
+        self.assertEqual(normalise_venue_fee("BYBIT", None, "").cost_quote, D("0"))                    # nothing given: zero, the asset taken as quote
+        with self.assertRaises(ValueError):
+            normalise_venue_fee("KRAKEN", "1", "USDT")
+
+    def test_a_fee_in_another_asset_is_flagged_and_never_summed_as_quote(self):
+        from crypto_stat_arb.fees import FEE_ASSET_NOT_QUOTE, normalise_venue_fee
+        f = normalise_venue_fee("BINANCE", "0.00002", "BNB")
+        self.assertEqual((f.cost_quote, f.amount_in_asset, f.asset, f.flags), (Decimal("0"), Decimal("0.00002"), "BNB", (FEE_ASSET_NOT_QUOTE,)))
+        g = normalise_venue_fee("OKX", "-0.3", "OKB")
+        self.assertEqual((g.cost_quote, g.amount_in_asset, g.asset), (Decimal("0"), Decimal("0.3"), "OKB"))
+        self.assertEqual(normalise_venue_fee("BYBIT", "0.1", "usdt").flags, ())                        # case does not matter
+
+    def test_the_account_rate_uses_the_same_sign_rule(self):
+        from crypto_stat_arb.fees import normalise_venue_fee_rate
+        self.assertEqual(normalise_venue_fee_rate("OKX", "-0.0002"), Decimal("0.0002"))
+        self.assertEqual(normalise_venue_fee_rate("BINANCE", "0.0002"), Decimal("0.0002"))
+        self.assertEqual(normalise_venue_fee_rate("BYBIT", "-0.0001"), Decimal("-0.0001"))
+
+    def test_the_bybit_snapshot_keeps_a_non_quote_fee_out_of_the_usdt_fee(self):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
+        from test_forward_testnet_calibration import FakeHttp, SECRET
+        order = {"orderLinkId": "c-1", "orderId": "v-1", "orderStatus": "Filled", "cumExecQty": "0.010", "avgPrice": "100", "cumExecFee": "0.002", "updatedTime": "500", "createdTime": "100"}
+        e1 = {"execId": "e1", "orderId": "v-1", "orderLinkId": "c-1", "execPrice": "100", "execQty": "0.004", "execFee": "0.0008", "feeCurrency": "USDT", "execTime": "400", "execType": "Trade"}
+        e2 = {"execId": "e2", "orderId": "v-1", "orderLinkId": "c-1", "execPrice": "100", "execQty": "0.006", "execFee": "0.5", "feeCurrency": "MNT", "execTime": "410", "execType": "Trade"}
+        empty = (200, {"retCode": 0, "result": {"list": [], "nextPageCursor": ""}})
+        http = FakeHttp([empty, (200, {"retCode": 0, "result": {"list": [order], "nextPageCursor": ""}}), empty,
+                         (200, {"retCode": 0, "result": {"list": [e1, e2], "nextPageCursor": ""}}),
+                         (200, {"retCode": 0, "result": {"list": [{"symbol": "SOLUSDT", "side": "Buy", "size": "0.010", "positionIdx": 0}], "nextPageCursor": ""}})])
+        t = BybitV5LinearTestnetTransport(symbols={"SOL-USDT-PERP": "SOLUSDT"}, http=http, clock_ms=lambda: 1000)
+        snap = t({"action": "ACCOUNT_SNAPSHOT", "since_ns": 1}, SECRET)[0]
+        rows = {e["execution_id"]: e for e in snap["executions"]}
+        self.assertEqual(rows["e1"]["fee"], "0.0008")
+        self.assertNotIn("fee_asset", rows["e1"])                                                      # a USDT row is exactly as before
+        self.assertEqual((rows["e2"]["fee"], rows["e2"]["fee_asset"], rows["e2"]["fee_in_asset"], rows["e2"]["fee_flags"]), ("0", "MNT", "0.5", ["FEE_ASSET_NOT_QUOTE"]))
+
+    def test_the_binance_snapshot_keeps_a_bnb_commission_out_of_the_order_and_trade_usdt_fee(self):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from crypto_stat_arb.testnet import BinanceFuturesTestnetTransport
+        from test_forward_testnet_calibration import FakeHttp, SECRET
+        order = {"symbol": "SOLUSDT", "orderId": 7, "clientOrderId": "c-1", "status": "FILLED", "executedQty": "0.010", "avgPrice": "100", "updateTime": 500, "time": 100}
+        t1 = {"id": 11, "orderId": 7, "symbol": "SOLUSDT", "qty": "0.004", "price": "100", "time": 400, "commission": "0.0008", "commissionAsset": "USDT"}
+        t2 = {"id": 12, "orderId": 7, "symbol": "SOLUSDT", "qty": "0.006", "price": "100", "time": 410, "commission": "0.00002", "commissionAsset": "BNB"}
+        http = FakeHttp([(200, []), (200, [order]), (200, [t1, t2]), (200, [{"symbol": "SOLUSDT", "positionAmt": "0.010", "positionSide": "BOTH"}])])
+        t = BinanceFuturesTestnetTransport(symbols={"SOL-USDT-PERP": "SOLUSDT"}, http=http, clock_ms=lambda: 1000)
+        snap = t({"action": "ACCOUNT_SNAPSHOT", "since_ns": 1}, SECRET)[0]
+        o = {r["order_id"]: r for r in snap["orders"]}["c-1"]
+        self.assertEqual((o["fee"], o["fee_other_assets"], o["fee_flags"]), ("0.0008", {"BNB": "0.00002"}, ["FEE_ASSET_NOT_QUOTE"]))
+        rows = {e["execution_id"]: e for e in snap["executions"]}
+        self.assertEqual(rows["11"]["fee"], "0.0008")
+        self.assertNotIn("fee_asset", rows["11"])
+        self.assertEqual((rows["12"]["fee"], rows["12"]["fee_asset"], rows["12"]["fee_in_asset"]), ("0", "BNB", "0.00002"))
+
+    def test_the_okx_fill_fee_in_okb_is_flagged_and_a_usdt_fee_is_negated_as_before(self):
+        from crypto_stat_arb.testnet import _fee_keys
+        self.assertEqual(_fee_keys("OKX", "-0.05", "USDT"), {"fee": "0.05"})
+        self.assertEqual(_fee_keys("OKX", "-0.3", "OKB"), {"fee": "0", "fee_asset": "OKB", "fee_in_asset": "0.3", "fee_flags": ["FEE_ASSET_NOT_QUOTE"]})

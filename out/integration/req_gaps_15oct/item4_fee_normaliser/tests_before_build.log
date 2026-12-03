@@ -1,0 +1,6 @@
+=========================== short test summary info ============================
+FAILED tests/test_fee_paths.py::VenueFeeNormaliser::test_a_fee_in_another_asset_is_flagged_and_never_summed_as_quote
+FAILED tests/test_fee_paths.py::VenueFeeNormaliser::test_each_venue_sign_and_the_rebate
+FAILED tests/test_fee_paths.py::VenueFeeNormaliser::test_the_account_rate_uses_the_same_sign_rule
+FAILED tests/test_fee_paths.py::VenueFeeNormaliser::test_the_bybit_snapshot_keeps_a_non_quote_fee_out_of_the_usdt_fee
+4 failed, 8 deselected in 0.82s
