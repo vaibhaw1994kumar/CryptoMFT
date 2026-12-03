@@ -546,6 +546,47 @@ def book_gate_rule_from_profile(profile: dict) -> str | None:
     return str(rule)
 
 
+# 15 Oct item 1 (owner 3 Dec, "Yes, build it that way"): cancel on disconnect, per venue. The venue facts (read from the venues' public API docs on 3 Dec, or UNVERIFIED):
+#   BINANCE  POST /fapi/v1/countdownCancelAll, per symbol, countdownTime in ms (0 stops it), re-armed as a heartbeat (docs: call every 30 s with 120 s)
+#   BYBIT    POST /v5/order/disconnected-cancel-all, account level, timeWindow 3-300 s, product DERIVATIVES; "only available for Ins clients", enabled through the client manager,
+#            and it triggers on a PRIVATE WEBSOCKET disconnect with the "dcp" topic subscribed (this build does not subscribe the topic: a drill on an eligible account must confirm)
+#   OKX      POST /api/v5/trade/cancel-all-after, timeOut in s (0 stops it); range 10-120 s ASSUMED; UNVERIFIED (the docs page could not be read; a demo drill confirms it)
+CANCEL_ON_DISCONNECT_KEYS = ("window_s", "refresh_s", "venues", "bybit_account_dcp")
+CANCEL_ON_DISCONNECT_WINDOW_S = {"BINANCE": (1.0, 86_400.0), "BYBIT": (3.0, 300.0), "OKX": (10.0, 120.0)}
+CANCEL_ON_DISCONNECT_LABELS = {
+    "BINANCE": "countdownCancelAll per symbol (docs read 3 Dec); re-armed every refresh_s",
+    "BYBIT": "DCP, account level, DERIVATIVES (docs read 3 Dec): institutional accounts only (declared by the profile); triggers on a private-websocket disconnect with the dcp topic, "
+             "which this build does NOT subscribe: UNVERIFIED until a drill on an eligible account",
+    "OKX": "cancel-all-after, timeOut in seconds: UNVERIFIED (docs page not read; range 10-120 s ASSUMED); a demo drill from the VM confirms it",
+}
+
+
+def cancel_on_disconnect_from_profile(profile: dict) -> dict | None:
+    """15 Oct item 1: the profile's `oms.cancel_on_disconnect` block, validated; None when absent (every profile today: OFF). Keys: window_s (the venue's cancel window), refresh_s (the
+    re-arm interval; at least three re-arms must fit in the window, ASSUMED margin), venues (core venue names), bybit_account_dcp (the owner's declaration that the Bybit account has DCP)."""
+    block = (profile.get("oms") or {}).get("cancel_on_disconnect")
+    if not block:
+        return None
+    unknown = sorted(set(block) - set(CANCEL_ON_DISCONNECT_KEYS))
+    if unknown:
+        raise ValueError(f"oms.cancel_on_disconnect: unknown key(s) {unknown}")
+    window, refresh = float(block["window_s"]), float(block["refresh_s"])
+    venues = tuple(str(v).upper() for v in block.get("venues") or ())
+    if not venues:
+        raise ValueError("oms.cancel_on_disconnect: venues must name at least one venue")
+    if not 0 < refresh <= window / 3.0:
+        raise ValueError(f"oms.cancel_on_disconnect: refresh_s {refresh} must be > 0 and at most window_s / 3 ({window / 3.0}): at least three re-arms inside the window")
+    for v in venues:
+        if v not in CANCEL_ON_DISCONNECT_WINDOW_S:
+            raise ValueError(f"oms.cancel_on_disconnect: no cancel-on-disconnect mechanism is built for venue {v}")
+        lo, hi = CANCEL_ON_DISCONNECT_WINDOW_S[v]
+        if not lo <= window <= hi:
+            raise ValueError(f"oms.cancel_on_disconnect: window_s {window} is outside {v}'s range [{lo}, {hi}]")
+    if "BYBIT" in venues and block.get("bybit_account_dcp") is not True:
+        raise ValueError("oms.cancel_on_disconnect: Bybit DCP is only available to institutional accounts (Bybit docs); set bybit_account_dcp: true only once the account has it")
+    return {"window_s": window, "refresh_s": refresh, "venues": venues, "labels": {v: CANCEL_ON_DISCONNECT_LABELS[v] for v in venues}}
+
+
 def session_limits_from_profile(profile: dict, clip_base: float | None = None) -> dict | None:
     """Owner 16 Nov (Order 3, limits A1-A6, A8): the profile's `oms.session_limits` block, validated and normalised for TradingSession; None when the profile has none (every earlier profile: the session then
     builds nothing, writes nothing and its outputs are byte-identical). `clip_base` is the run's clip in SOL (arb.max_position_base): the daily loss stop is stated per SOL of clip and scales with it."""

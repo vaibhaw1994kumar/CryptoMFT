@@ -254,6 +254,8 @@ class VenueTestnetTransport:
             return (self.account_rules(request, symbol, key, secret_bytes),)
         if action == "VERIFY_ACCOUNT":
             return self.verify_account(request, symbol, key, secret_bytes)
+        if action == "CANCEL_ALL_AFTER":              # 15 Oct item 1 (OFF unless the profile's oms.cancel_on_disconnect is set): arm / re-arm the venue's cancel on disconnect
+            return (self.cancel_all_after(request, symbol, key, secret_bytes),)
         if action == "REPLACE":                     # (e): an amend in place, NEVER a second order (until 17 Nov a REPLACE was sent as a SUBMIT)
             return self.amend(request, symbol, key, secret_bytes)
         if action == "SUBMIT":
@@ -297,6 +299,9 @@ class VenueTestnetTransport:
 
     def account_risk_tiers(self, request, symbol, key, secret) -> dict[str, Any]:  # pragma: no cover - perpetual transports only
         raise ValueError(f"account_risk_tiers is built for the perpetual transports only, not {type(self).__name__}")
+
+    def cancel_all_after(self, request, symbol, key, secret) -> dict[str, Any]:  # pragma: no cover - perpetual transports only
+        raise ValueError(f"cancel on disconnect is built for the perpetual transports only, not {type(self).__name__}")
 
     def _snapshot_windows(self, since_ms: int, now_ms: int) -> list[tuple[int, int]]:
         if since_ms > now_ms:
@@ -970,6 +975,15 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
             raise ConnectionError(f"binance futures leverageBracket failed: {payload.get('msg') if isinstance(payload, dict) else payload}")
         return {"event_type": "ACCOUNT_RISK_TIERS", "tiers": risk_tier_rows_binance(payload, symbol), "source": "BINANCE /fapi/v1/leverageBracket (account read)"}
 
+    def cancel_all_after(self, request, symbol, key, secret) -> dict[str, Any]:
+        """15 Oct item 1: POST /fapi/v1/countdownCancelAll (per symbol; countdownTime in ms; each call replaces the countdown, 0 stops it; docs read 3 Dec). Raises on any refusal."""
+        window = float(request["window_s"])
+        status, payload = self._signed("POST", "/fapi/v1/countdownCancelAll", {"symbol": symbol, "countdownTime": int(round(window * 1000))}, key, secret)
+        if status != 200 or not isinstance(payload, dict) or "code" in payload and int(payload.get("code") or 0) < 0:
+            raise ConnectionError(f"binance countdownCancelAll refused: HTTP {status} {str(payload)[:80]}")
+        return {"event_type": "CANCEL_ALL_AFTER_ARMED", "venue": self.venue, "window_s": window, "scope": "symbol", "venue_countdown_ms": payload.get("countdownTime"),
+                "label": "countdownCancelAll per symbol (docs read 3 Dec)"}
+
     def verify_account(self, request, symbol, key, secret):
         status, payload = self._signed("GET", "/fapi/v1/positionSide/dual", {}, key, secret)
         if status != 200:
@@ -1145,6 +1159,16 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
     def account_risk_tiers(self, request, symbol, key, secret) -> dict[str, Any]:
         payload = self._signed("GET", "/v5/market/risk-limit", key, secret, params={"category": self.category, "symbol": symbol})
         return {"event_type": "ACCOUNT_RISK_TIERS", "tiers": risk_tier_rows_bybit(payload, symbol), "source": "BYBIT /v5/market/risk-limit (symbol tier ladder)"}
+
+    def cancel_all_after(self, request, symbol, key, secret) -> dict[str, Any]:
+        """15 Oct item 1: POST /v5/order/disconnected-cancel-all {timeWindow 3-300 s, product DERIVATIVES} (account level; docs read 3 Dec). Institutional accounts only, and it
+        triggers on a private-websocket disconnect with the "dcp" topic subscribed, which this build does not subscribe: UNVERIFIED until a drill on an eligible account."""
+        window = float(request["window_s"])
+        payload = self._signed("POST", "/v5/order/disconnected-cancel-all", key, secret, body={"timeWindow": int(round(window)), "product": "DERIVATIVES"})
+        if not isinstance(payload, dict) or int(payload.get("retCode", -1)) != 0:
+            raise ConnectionError(f"bybit disconnected-cancel-all refused: {str(payload)[:80]}")
+        return {"event_type": "CANCEL_ALL_AFTER_ARMED", "venue": self.venue, "window_s": window, "scope": "account (DERIVATIVES)",
+                "label": "DCP (docs read 3 Dec): institutional accounts only; dcp websocket topic not subscribed by this build: UNVERIFIED"}
 
     def verify_account(self, request, symbol, key, secret):
         info = self._signed("GET", "/v5/account/info", key, secret, params={})
@@ -1519,6 +1543,15 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
         _status, payload = self._request("GET", "/api/v5/account/leverage-info", key, secret, params={"instId": symbol, "mgnMode": self.td_mode})
         rows = [r for r in self._data(payload, "leverage-info") if str(r.get("instId", symbol)) == symbol]
         return _known(rows[0].get("lever")) if rows else "UNKNOWN"
+
+    def cancel_all_after(self, request, symbol, key, secret) -> dict[str, Any]:
+        """15 Oct item 1: POST /api/v5/trade/cancel-all-after {timeOut: seconds as text; 0 stops it}. UNVERIFIED: the docs page could not be read on 3 Dec; a demo drill confirms the
+        path, the range (10-120 s ASSUMED) and the response (triggerTime)."""
+        window = float(request["window_s"])
+        _status, payload = self._request("POST", "/api/v5/trade/cancel-all-after", key, secret, body={"timeOut": str(int(round(window)))})
+        row = (self._data(payload, "cancel-all-after") or [{}])[0]
+        return {"event_type": "CANCEL_ALL_AFTER_ARMED", "venue": self.venue, "window_s": window, "scope": "account", "venue_trigger_time": row.get("triggerTime"),
+                "label": "cancel-all-after: UNVERIFIED (docs not read; demo drill to confirm)"}
 
     def verify_account(self, request, symbol, key, secret):
         """READ the account (never set it; the owner sets it once in OKX demo): net position mode, an account level that trades SWAP (not 1 = simple/spot), the profile's margin mode equal to the

@@ -203,6 +203,7 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
     queue_simulation = {} if args.queue_sim else None
     session_kwargs, strategy_builder, incident_capture, profile_lifecycle, session_writer = None, None, None, None, None
     adapters, real_order = None, {}
+    cancel_on_disconnect = None                                   # 15 Oct item 1: from the profile's oms.cancel_on_disconnect (OFF when absent or with no profile)
     if args.strategy_setup:
         if not args.queue_sim and not testnet:
             raise SystemExit("--strategy-setup needs --queue-sim (the strategy reads the queue simulator's views and states)")
@@ -211,6 +212,7 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
         setup = _load_strategy_setup(args)
         session_kwargs, strategy_builder = setup["session_kwargs"], setup["strategy_builder"]
         incident_capture = setup.get("incident_capture")          # W2b: the profile's incident_capture block (None for every profile without it)
+        cancel_on_disconnect = setup.get("cancel_on_disconnect")
         profile_lifecycle = setup.get("profile_lifecycle")        # owner 21 Nov (item 3): written into paper_summary.json
         session_writer = setup.get("session_writer")              # owner 21 Nov (item 6 b): guard B's common set through the shared writer
         if testnet:
@@ -239,6 +241,7 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
         incident_capture=incident_capture, profile_lifecycle=profile_lifecycle, session_writer=session_writer, **real_order,
         **({"plan_store_path": args.plan_store} if getattr(args, "plan_store", None) else {}),
         **({"owner_lease": {"path": args.owner_lease, "account": args.owner_lease_account}} if getattr(args, "owner_lease", None) else {}),
+        **({"cancel_on_disconnect": cancel_on_disconnect} if cancel_on_disconnect else {}),        # 15 Oct item 1: from the profile (OFF when absent)
     )
     if args.maker_dry_run:
         paper.cfg.strategies.setdefault("maker_simulation", {})["enabled"] = True

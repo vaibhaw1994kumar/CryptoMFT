@@ -312,6 +312,14 @@ class TestnetVenueAdapter:
             raise ConnectionError(f"{self.venue} returned no account risk tiers")
         return tuple(dict(t) for t in row["tiers"])
 
+    def arm_cancel_on_disconnect(self, instrument_id: str, window_s: float) -> dict[str, Any]:
+        """15 Oct item 1: arm (or re-arm) the venue's cancel on disconnect for `window_s` through the credentialed transport. Raises when the venue refuses or answers another shape."""
+        natives = tuple(self.transport({"action": "CANCEL_ALL_AFTER", "instrument_id": instrument_id, "window_s": float(window_s)}))
+        row = next((n for n in natives if n.get("event_type") == "CANCEL_ALL_AFTER_ARMED"), None)
+        if row is None:
+            raise ConnectionError(f"{self.venue} did not arm cancel on disconnect")
+        return dict(row)
+
     def account_rules(self, instrument_id: str, *, record_raw: bool = False) -> dict[str, Any]:
         """F07 (owner 20 Nov): the account's effective rules for the instrument (risk id, the tier limit, leverage, margin mode, auto-add-margin, maintenance and initial rates, mark price, source and time;
         missing fields UNKNOWN) through the credentialed transport. Read-only. `record_raw` also returns the raw responses (the drill's redacted fixtures only)."""

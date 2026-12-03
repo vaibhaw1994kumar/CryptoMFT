@@ -103,6 +103,7 @@ class LivePaperSession:
         plan_store_path: str | Path | None = None,
         private_streams: list | None = None,
         owner_lease: dict | None = None,
+        cancel_on_disconnect: dict | None = None,
     ) -> None:
         # A1 / SDK05 (owner 3 Dec: "Wire the lease"). None (the default): OFF, nothing changes. {"path", "account", "owner_id"?, "lease_seconds"?}: before the first order the
         # session takes resilience.RestartCoordinator's lease on that per-ACCOUNT file (refused -> the session does not start), renews it from the ticker, trips the kill switch
@@ -111,6 +112,14 @@ class LivePaperSession:
         self._lease = None
         self._lease_coordinator = None
         self._next_lease_heartbeat_ns = 0
+        # 15 Oct item 1 (owner 3 Dec): cancel on disconnect. None (the default, every profile): OFF, nothing is sent. The validated config.cancel_on_disconnect_from_profile block: before the
+        # first order every listed venue is armed (a refusal stops the start); the ticker re-arms every refresh_s; when no re-arm has succeeded for window_s the venue has cancelled our orders
+        # by itself, so the kill switch trips once (keep_risk_reducing). A session with no venue adapters (simulated) has nothing to arm: one NOT_APPLICABLE row.
+        self.cancel_on_disconnect = dict(cancel_on_disconnect) if cancel_on_disconnect else None
+        self._cod_adapters = adapters if (cancel_on_disconnect and execution_mode != ExecutionMode.INTERNAL_PAPER) else None
+        self._cod_last_ok: dict[str, int] = {}
+        self._cod_next_ns = 0
+        self._cod_tripped: set[str] = set()
         self.cfg, _ = load_config(Path(config_path))
         # Owner 21 Nov (single-candidate order, item 3): the profile's lifecycle, from the strategy setup ({"profile", "lifecycle", "candidate_evidence"}); written into paper_summary.json so a paper run of a
         # non-CANDIDATE profile says so and is never cited as candidate evidence. None (every caller without a profile setup): nothing is written, the summary is unchanged.
@@ -558,6 +567,8 @@ class LivePaperSession:
             now = self.clock_ns()
             self.session.tick(now)
             self._heartbeat_owner_lease(now)                     # A1 (OFF by default)
+            if self.cancel_on_disconnect is not None and now >= self._cod_next_ns:
+                await asyncio.to_thread(self._heartbeat_cancel_on_disconnect, now)       # 15 Oct item 1 (OFF by default): the venue calls run off the event loop
             self._stop_steps(now)
             if self.session_clock is not None:
                 self._check_wall_step()
@@ -713,6 +724,43 @@ class LivePaperSession:
                                                       source="OWNER_LEASE", keep_risk_reducing=True)
             self._lease = None                                    # latched: no more renewals, no second kill
 
+    def _arm_cancel_on_disconnect(self, now: int) -> None:
+        """15 Oct item 1: arm every listed venue before the first order. A refusal raises: the session does not start without the protection the profile asked for."""
+        cod = self.cancel_on_disconnect
+        if not cod:
+            return
+        if not self._cod_adapters:
+            self._write_row({"record_type": "CANCEL_ON_DISCONNECT_NOT_APPLICABLE", "ts_ns": now, "reason": "no venue adapters: the session sends no real orders"})
+            return
+        for venue in cod["venues"]:
+            row = self._cod_adapters[venue].arm_cancel_on_disconnect(self.cfg.instrument_id, cod["window_s"])
+            self._cod_last_ok[venue] = now
+            self._write_row({"record_type": "CANCEL_ON_DISCONNECT_ARMED", "ts_ns": now, "venue": venue, "window_s": cod["window_s"], "scope": row.get("scope"),
+                             "label": (cod.get("labels") or {}).get(venue) or row.get("label")})
+        self._cod_next_ns = now + int(cod["refresh_s"] * 1_000_000_000)
+
+    def _heartbeat_cancel_on_disconnect(self, now: int) -> None:
+        """15 Oct item 1: re-arm every refresh_s. A failed re-arm is recorded; when a venue's last good arm is window_s old the venue has cancelled our orders on its own, so the kill switch
+        trips once for it (keep_risk_reducing: our order state there is no longer known)."""
+        cod = self.cancel_on_disconnect
+        if not cod or not self._cod_adapters or now < self._cod_next_ns:
+            return
+        window_ns = int(cod["window_s"] * 1_000_000_000)
+        for venue in cod["venues"]:
+            try:
+                self._cod_adapters[venue].arm_cancel_on_disconnect(self.cfg.instrument_id, cod["window_s"])
+                self._cod_last_ok[venue] = now
+            except Exception as exc:                              # a venue answer we cannot read is a failed re-arm too
+                self._write_row({"record_type": "CANCEL_ON_DISCONNECT_REARM_FAILED", "ts_ns": now, "venue": venue, "detail": str(exc)[:200]})
+                last = self._cod_last_ok.get(venue)
+                if last is not None and now - last >= window_ns and venue not in self._cod_tripped:
+                    self._cod_tripped.add(venue)
+                    self._write_row({"record_type": "CANCEL_ON_DISCONNECT_WINDOW_PASSED", "ts_ns": now, "venue": venue, "last_armed_ts_ns": last})
+                    if not self.session.risk.kill_switch:
+                        self.session.oms.activate_kill_switch(reason=f"cancel on disconnect: no re-arm on {venue} for {cod['window_s']} s, the venue has cancelled our orders (15 Oct item 1)",
+                                                              now_ns=now, operator_id="cancel-on-disconnect", source="CANCEL_ON_DISCONNECT", keep_risk_reducing=True)
+        self._cod_next_ns = now + int(cod["refresh_s"] * 1_000_000_000)
+
     def _release_owner_lease(self) -> None:
         if self._lease_coordinator is None:
             return
@@ -728,6 +776,11 @@ class LivePaperSession:
     async def run(self) -> dict[str, Any]:
         self.started_ts_ns = self.clock_ns()
         self._acquire_owner_lease()                               # A1 (OFF by default): before any task, before any order
+        try:
+            self._arm_cancel_on_disconnect(self.started_ts_ns)    # 15 Oct item 1 (OFF by default): before any order; a refusal stops the start
+        except Exception:
+            self._release_owner_lease()                           # the session does not start: the lease it took is given back
+            raise
         if self.clock_source == "chrony":
             await self._read_chrony(self.started_ts_ns)          # quoting starts only after a measurement exists (chrony absent: "unknown", no quote)
         if self.clock_source in ("server_time", "chrony"):
