@@ -1,0 +1,75 @@
+{
+ "before": {
+  "signals": 81,
+  "orders": 102,
+  "fills": 35,
+  "fills_by_role": {
+   "?": 35
+  },
+  "maker_orders": 84,
+  "pair rows (gross / net)": [
+   17,
+   16
+  ],
+  "pair gross USDT": 0.3252,
+  "pair net USDT (after fees)": 0.1627,
+  "pair net bps mean": 3.339,
+  "taker orders (limit/market, state)": {
+   "taker / limit / CANCELLED": 1,
+   "taker / limit / FILLED": 17
+  },
+  "positions at end": {
+   "BYBIT:SOL-USDT-PERP": "2.000000000000",
+   "BINANCE:SOL-USDT-PERP": "-1.99"
+  },
+  "markout 1s / 5s / 30s (qty-weighted bps)": [
+   1.471,
+   0.822,
+   2.005
+  ],
+  "unwind / flatten / kill events": {},
+  "EXHAUSTED_RESIDUAL_FLATTEN": 0,
+  "UNWIND_EXHAUSTED events": 0,
+  "breaker trips": 0,
+  "decision events": {
+   "QUOTE_WITHDRAWN": 68,
+   "HEDGE_CAP_SIZE_AWARE": 18
+  }
+ },
+ "after": {
+  "signals": 51,
+  "orders": 79,
+  "fills": 20,
+  "fills_by_role": {
+   "?": 20
+  },
+  "maker_orders": 69,
+  "pair rows (gross / net)": [
+   10,
+   10
+  ],
+  "pair gross USDT": 0.292,
+  "pair net USDT (after fees)": 0.1338,
+  "pair net bps mean": 2.338,
+  "taker orders (limit/market, state)": {
+   "taker / limit / FILLED": 10
+  },
+  "positions at end": {
+   "BYBIT:SOL-USDT-PERP": "2.0",
+   "BINANCE:SOL-USDT-PERP": "-2.0"
+  },
+  "markout 1s / 5s / 30s (qty-weighted bps)": [
+   1.163,
+   1.232,
+   1.638
+  ],
+  "unwind / flatten / kill events": {},
+  "EXHAUSTED_RESIDUAL_FLATTEN": 0,
+  "UNWIND_EXHAUSTED events": 0,
+  "breaker trips": 0,
+  "decision events": {
+   "QUOTE_WITHDRAWN": 40,
+   "HEDGE_CAP_SIZE_AWARE": 10
+  }
+ }
+}
