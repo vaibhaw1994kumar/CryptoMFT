@@ -1113,7 +1113,7 @@ def raw_config_from_profile(
                    if "okx_postonly_cancel_source" in (profile.get("oms") or {}) else {})},          # queue item 5 (owner 3 Dec, B3): only when the profile sets it (identity)
         **({"operations": dict(profile["operations"])} if profile.get("operations") else {}),     # P10 / P8 (owner 3 Dec): only when the profile sets it (identity)
         **({"venue_state": {"depth_quality": True}} if (profile.get("venue_state") or {}).get("depth_quality") else {}),       # Part 3 item 2: only when the profile sets it (identity)      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
-        "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),
+        "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": f"{base}-{quote}-SWAP" if n == "OKX" else pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),      # EMS 4 Dec step 12: OKX's symbol is its own instId (the testnet factory verifies it against OKX's listing)
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",
                          "settlement_asset": quote, "funding_interval_hours": 8, "funding_anchor": "1970-01-01T00:00:00Z"} for v, n in zip(venues, names)],
         "funding": {"rates": [], "settle_lag_ms": 5000, "mark_fallback": "exchange_mark", "max_mark_age_ms": 60000, "max_abs_rate": "0.03"},
