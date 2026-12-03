@@ -1,0 +1,140 @@
+{
+ "session": "view_before",
+ "parts_read": 74,
+ "every_part": 1,
+ "tick": 0.01,
+ "trade_price_range": {
+  "BINANCE": {
+   "min": 66.22,
+   "max": 66.98
+  },
+  "OKX": {
+   "min": 66.21,
+   "max": 66.96
+  },
+  "BYBIT": {
+   "min": 66.21,
+   "max": 67.01
+  }
+ },
+ "late_by_hour_utc": {
+  "BYBIT": {
+   "498979": {
+    "events": 34123,
+    "over_500ms": 14,
+    "over_2000ms": 0
+   },
+   "498980": {
+    "events": 19166,
+    "over_500ms": 5,
+    "over_2000ms": 0
+   }
+  },
+  "BINANCE": {
+   "498979": {
+    "events": 7465,
+    "over_500ms": 4,
+    "over_2000ms": 0
+   },
+   "498980": {
+    "events": 4099,
+    "over_500ms": 16,
+    "over_2000ms": 0
+   }
+  },
+  "OKX": {
+   "498979": {
+    "events": 7754,
+    "over_500ms": 4,
+    "over_2000ms": 0
+   },
+   "498980": {
+    "events": 4252,
+    "over_500ms": 1,
+    "over_2000ms": 0
+   }
+  }
+ },
+ "trade_late_by_hour_utc": {
+  "BINANCE": {
+   "498979": {
+    "trades": 39814,
+    "over_500ms": 1949,
+    "over_2000ms": 0
+   },
+   "498980": {
+    "trades": 21695,
+    "over_500ms": 799,
+    "over_2000ms": 0
+   }
+  },
+  "OKX": {
+   "498979": {
+    "trades": 3578,
+    "over_500ms": 36,
+    "over_2000ms": 0
+   },
+   "498980": {
+    "trades": 2179,
+    "over_500ms": 3,
+    "over_2000ms": 0
+   }
+  },
+  "BYBIT": {
+   "498979": {
+    "trades": 8914,
+    "over_500ms": 104,
+    "over_2000ms": 0
+   },
+   "498980": {
+    "trades": 4430,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   }
+  }
+ },
+ "late_episodes_over_500ms": {
+  "BYBIT": {
+   "n": 7,
+   "longest_s": 4.8681e-05,
+   "longest_at_utc_s": 1796327348,
+   "longest_events": 5
+  },
+  "BINANCE": {
+   "n": 6,
+   "longest_s": 1.403593807,
+   "longest_at_utc_s": 1796328026,
+   "longest_events": 15
+  },
+  "OKX": {
+   "n": 5,
+   "longest_s": 0.0,
+   "longest_at_utc_s": 1796327348,
+   "longest_events": 1
+  }
+ },
+ "late_position_in_part": {
+  "BYBIT": {
+   "late_in_first_1s_of_part": 0,
+   "late_later_in_part": 19,
+   "events_in_first_1s_of_part": 3723
+  },
+  "BINANCE": {
+   "late_in_first_1s_of_part": 0,
+   "late_later_in_part": 20,
+   "events_in_first_1s_of_part": 769
+  },
+  "OKX": {
+   "late_in_first_1s_of_part": 0,
+   "late_later_in_part": 5,
+   "events_in_first_1s_of_part": 808
+  }
+ },
+ "recorder_host_clock": {
+  "state_source_parts": {
+   "SYNCED|EXCHANGE_TIMESTAMP_LOW_QUANTILE": 74
+  },
+  "max_abs_offset_ns_max": 0
+ },
+ "method": "Client proof STEP 6 follow-up (3 Dec): two questions the first pass (calib_stats.py) left open, on a RECORDED live session (read-only; one small JSON)."
+}

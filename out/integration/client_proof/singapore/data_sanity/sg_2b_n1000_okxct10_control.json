@@ -1,0 +1,332 @@
+{
+ "label": "client proof 2b: raw vs canonical, field by field, aggregates only",
+ "recording": "/home/vaibhav/cmft_sg_checks/data_sanity/view_rec3v_sg",
+ "parts": 543,
+ "parts_sampled": 61,
+ "seed": 20261203,
+ "okx_ct_val_assumed": "10",
+ "raw_frames_sampled": {
+  "BINANCE": 1000,
+  "BYBIT": 1000,
+  "OKX": 1000
+ },
+ "by_kind": {
+  "BINANCE:trade": 872,
+  "BINANCE:book": 128,
+  "BYBIT:book": 905,
+  "BYBIT:trade": 95,
+  "OKX:trade": 448,
+  "OKX:book": 552
+ },
+ "per_venue": {
+  "BINANCE": {
+   "comparisons": 14128,
+   "mismatches": 0,
+   "fields": {
+    "adapter_version": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "aggressor_side": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "asks": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "bids": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "canonical_rows_per_raw_frame": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "event_type": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "exchange_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "instrument_id": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "native_is_payload": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "price": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "quantity": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "raw.frame_data_parses_to_payload": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "raw.frame_sha256": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "receive_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "sequence": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "sequence_start": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "source_ts_ns": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "trade_id": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "venue": {
+     "checked": 1000,
+     "mismatches": 0
+    }
+   }
+  },
+  "BYBIT": {
+   "comparisons": 16728,
+   "mismatches": 0,
+   "fields": {
+    "adapter_version": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "aggressor_side": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "asks": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "bids": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "canonical_rows_per_raw_frame": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "event_type": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "exchange_ts_ns": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "instrument_id": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "native_is_payload": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "price": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "quantity": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "raw.frame_data_parses_to_payload": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "raw.frame_sha256": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "receive_ts_ns": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "sequence": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "source_ts_ns": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "trade_id": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "venue": {
+     "checked": 1248,
+     "mismatches": 0
+    }
+   }
+  },
+  "OKX": {
+   "comparisons": 12896,
+   "mismatches": 1549,
+   "fields": {
+    "adapter_version": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "aggressor_side": {
+     "checked": 448,
+     "mismatches": 0
+    },
+    "asks": {
+     "checked": 552,
+     "mismatches": 550
+    },
+    "bids": {
+     "checked": 552,
+     "mismatches": 551
+    },
+    "canonical_rows_per_raw_frame": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "event_type": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "exchange_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "instrument_id": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "price": {
+     "checked": 448,
+     "mismatches": 0
+    },
+    "quantity": {
+     "checked": 448,
+     "mismatches": 448
+    },
+    "raw.frame_data_parses_to_payload": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "raw.frame_sha256": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "receive_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "sequence": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "trade_id": {
+     "checked": 448,
+     "mismatches": 0
+    },
+    "venue": {
+     "checked": 1000,
+     "mismatches": 0
+    }
+   }
+  }
+ },
+ "first_mismatch_examples": {
+  "OKX": [
+   {
+    "field": "quantity",
+    "canonical": "3",
+    "raw": "30"
+   },
+   {
+    "field": "quantity",
+    "canonical": "114.1",
+    "raw": "1141.0"
+   },
+   {
+    "field": "quantity",
+    "canonical": "4.42",
+    "raw": "44.20"
+   },
+   {
+    "field": "bids",
+    "canonical": "[(Decimal('67.8'), Decimal('607.71')), (Decimal('67.79'), Decimal('1910.05')), (Decimal('67.78'), Decimal('3117.68')), (",
+    "raw": "[(Decimal('67.8'), Decimal('6077.10')), (Decimal('67.79'), Decimal('19100.50')), (Decimal('67.78'), Decimal('31176.80'))"
+   },
+   {
+    "field": "asks",
+    "canonical": "[(Decimal('67.81'), Decimal('1365.98')), (Decimal('67.82'), Decimal('3232.95')), (Decimal('67.83'), Decimal('2633.75')),",
+    "raw": "[(Decimal('67.81'), Decimal('13659.80')), (Decimal('67.82'), Decimal('32329.50')), (Decimal('67.83'), Decimal('26337.50'"
+   },
+   {
+    "field": "bids",
+    "canonical": "[(Decimal('67.79'), Decimal('4626.49')), (Decimal('67.78'), Decimal('3168.4')), (Decimal('67.77'), Decimal('5650.48')), ",
+    "raw": "[(Decimal('67.79'), Decimal('46264.90')), (Decimal('67.78'), Decimal('31684.0')), (Decimal('67.77'), Decimal('56504.80')"
+   },
+   {
+    "field": "asks",
+    "canonical": "[(Decimal('67.79'), Decimal('0')), (Decimal('67.8'), Decimal('673.65')), (Decimal('67.81'), Decimal('1851.62')), (Decima",
+    "raw": "[(Decimal('67.79'), Decimal('0')), (Decimal('67.8'), Decimal('6736.50')), (Decimal('67.81'), Decimal('18516.20')), (Deci"
+   },
+   {
+    "field": "bids",
+    "canonical": "[(Decimal('67.72'), Decimal('1776.64')), (Decimal('67.13'), Decimal('199.73')), (Decimal('67.09'), Decimal('18.46'))]",
+    "raw": "[(Decimal('67.72'), Decimal('17766.40')), (Decimal('67.13'), Decimal('1997.30')), (Decimal('67.09'), Decimal('184.60'))]"
+   },
+   {
+    "field": "asks",
+    "canonical": "[(Decimal('67.84'), Decimal('751.79')), (Decimal('67.86'), Decimal('3086.46')), (Decimal('68.29'), Decimal('576.17')), (",
+    "raw": "[(Decimal('67.84'), Decimal('7517.90')), (Decimal('67.86'), Decimal('30864.60')), (Decimal('68.29'), Decimal('5761.70'))"
+   },
+   {
+    "field": "quantity",
+    "canonical": "3",
+    "raw": "30"
+   },
+   {
+    "field": "quantity",
+    "canonical": "3",
+    "raw": "30"
+   },
+   {
+    "field": "bids",
+    "canonical": "[(Decimal('67.8'), Decimal('2185.34')), (Decimal('67.77'), Decimal('5946.1')), (Decimal('66.58'), Decimal('148.7')), (De",
+    "raw": "[(Decimal('67.8'), Decimal('21853.40')), (Decimal('67.77'), Decimal('59461.0')), (Decimal('66.58'), Decimal('1487.0')), "
+   },
+   {
+    "field": "asks",
+    "canonical": "[(Decimal('67.83'), Decimal('2380.65')), (Decimal('67.95'), Decimal('1012.63')), (Decimal('68.16'), Decimal('535.95')), ",
+    "raw": "[(Decimal('67.83'), Decimal('23806.50')), (Decimal('67.95'), Decimal('10126.30')), (Decimal('68.16'), Decimal('5359.50')"
+   },
+   {
+    "field": "bids",
+    "canonical": "[(Decimal('67.8'), Decimal('580.55')), (Decimal('67.79'), Decimal('4225.29'))]",
+    "raw": "[(Decimal('67.8'), Decimal('5805.50')), (Decimal('67.79'), Decimal('42252.90'))]"
+   },
+   {
+    "field": "asks",
+    "canonical": "[(Decimal('67.95'), Decimal('1239.13')), (Decimal('68.17'), Decimal('484.33')), (Decimal('68.18'), Decimal('503.81')), (",
+    "raw": "[(Decimal('67.95'), Decimal('12391.30')), (Decimal('68.17'), Decimal('4843.30')), (Decimal('68.18'), Decimal('5038.10'))"
+   }
+  ]
+ }
+}

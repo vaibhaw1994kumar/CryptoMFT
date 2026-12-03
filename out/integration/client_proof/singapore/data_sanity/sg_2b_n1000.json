@@ -1,0 +1,254 @@
+{
+ "label": "client proof 2b: raw vs canonical, field by field, aggregates only",
+ "recording": "/home/vaibhav/cmft_sg_checks/data_sanity/view_rec3v_sg",
+ "parts": 543,
+ "parts_sampled": 61,
+ "seed": 20261203,
+ "okx_ct_val_assumed": "1",
+ "raw_frames_sampled": {
+  "BINANCE": 1000,
+  "BYBIT": 1000,
+  "OKX": 1000
+ },
+ "by_kind": {
+  "BINANCE:trade": 872,
+  "BINANCE:book": 128,
+  "BYBIT:book": 905,
+  "BYBIT:trade": 95,
+  "OKX:trade": 448,
+  "OKX:book": 552
+ },
+ "per_venue": {
+  "BINANCE": {
+   "comparisons": 14128,
+   "mismatches": 0,
+   "fields": {
+    "adapter_version": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "aggressor_side": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "asks": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "bids": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "canonical_rows_per_raw_frame": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "event_type": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "exchange_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "instrument_id": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "native_is_payload": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "price": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "quantity": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "raw.frame_data_parses_to_payload": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "raw.frame_sha256": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "receive_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "sequence": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "sequence_start": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "source_ts_ns": {
+     "checked": 128,
+     "mismatches": 0
+    },
+    "trade_id": {
+     "checked": 872,
+     "mismatches": 0
+    },
+    "venue": {
+     "checked": 1000,
+     "mismatches": 0
+    }
+   }
+  },
+  "BYBIT": {
+   "comparisons": 16728,
+   "mismatches": 0,
+   "fields": {
+    "adapter_version": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "aggressor_side": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "asks": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "bids": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "canonical_rows_per_raw_frame": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "event_type": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "exchange_ts_ns": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "instrument_id": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "native_is_payload": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "price": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "quantity": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "raw.frame_data_parses_to_payload": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "raw.frame_sha256": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "receive_ts_ns": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "sequence": {
+     "checked": 1248,
+     "mismatches": 0
+    },
+    "source_ts_ns": {
+     "checked": 905,
+     "mismatches": 0
+    },
+    "trade_id": {
+     "checked": 343,
+     "mismatches": 0
+    },
+    "venue": {
+     "checked": 1248,
+     "mismatches": 0
+    }
+   }
+  },
+  "OKX": {
+   "comparisons": 12896,
+   "mismatches": 0,
+   "fields": {
+    "adapter_version": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "aggressor_side": {
+     "checked": 448,
+     "mismatches": 0
+    },
+    "asks": {
+     "checked": 552,
+     "mismatches": 0
+    },
+    "bids": {
+     "checked": 552,
+     "mismatches": 0
+    },
+    "canonical_rows_per_raw_frame": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "event_type": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "exchange_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "instrument_id": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "price": {
+     "checked": 448,
+     "mismatches": 0
+    },
+    "quantity": {
+     "checked": 448,
+     "mismatches": 0
+    },
+    "raw.frame_data_parses_to_payload": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "raw.frame_sha256": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "receive_ts_ns": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "sequence": {
+     "checked": 1000,
+     "mismatches": 0
+    },
+    "trade_id": {
+     "checked": 448,
+     "mismatches": 0
+    },
+    "venue": {
+     "checked": 1000,
+     "mismatches": 0
+    }
+   }
+  }
+ },
+ "first_mismatch_examples": {}
+}

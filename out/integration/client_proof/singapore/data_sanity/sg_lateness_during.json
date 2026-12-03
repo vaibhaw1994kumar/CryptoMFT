@@ -1,0 +1,110 @@
+{
+ "session": "view_during",
+ "parts_read": 8,
+ "every_part": 1,
+ "tick": 0.01,
+ "trade_price_range": {
+  "BINANCE": {
+   "min": 66.22,
+   "max": 66.76
+  },
+  "BYBIT": {
+   "min": 66.21,
+   "max": 66.74
+  },
+  "OKX": {
+   "min": 66.21,
+   "max": 66.74
+  }
+ },
+ "late_by_hour_utc": {
+  "BYBIT": {
+   "498980": {
+    "events": 4895,
+    "over_500ms": 3,
+    "over_2000ms": 0
+   }
+  },
+  "OKX": {
+   "498980": {
+    "events": 1028,
+    "over_500ms": 1,
+    "over_2000ms": 0
+   }
+  },
+  "BINANCE": {
+   "498980": {
+    "events": 998,
+    "over_500ms": 1,
+    "over_2000ms": 0
+   }
+  }
+ },
+ "trade_late_by_hour_utc": {
+  "BINANCE": {
+   "498980": {
+    "trades": 6923,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   }
+  },
+  "BYBIT": {
+   "498980": {
+    "trades": 1593,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   }
+  },
+  "OKX": {
+   "498980": {
+    "trades": 610,
+    "over_500ms": 5,
+    "over_2000ms": 0
+   }
+  }
+ },
+ "late_episodes_over_500ms": {
+  "BYBIT": {
+   "n": 1,
+   "longest_s": 4.7799e-05,
+   "longest_at_utc_s": 1796328488,
+   "longest_events": 3
+  },
+  "OKX": {
+   "n": 1,
+   "longest_s": 0.0,
+   "longest_at_utc_s": 1796328488,
+   "longest_events": 1
+  },
+  "BINANCE": {
+   "n": 1,
+   "longest_s": 0.0,
+   "longest_at_utc_s": 1796328488,
+   "longest_events": 1
+  }
+ },
+ "late_position_in_part": {
+  "BYBIT": {
+   "late_in_first_1s_of_part": 0,
+   "late_later_in_part": 3,
+   "events_in_first_1s_of_part": 458
+  },
+  "OKX": {
+   "late_in_first_1s_of_part": 0,
+   "late_later_in_part": 1,
+   "events_in_first_1s_of_part": 96
+  },
+  "BINANCE": {
+   "late_in_first_1s_of_part": 0,
+   "late_later_in_part": 1,
+   "events_in_first_1s_of_part": 93
+  }
+ },
+ "recorder_host_clock": {
+  "state_source_parts": {
+   "SYNCED|EXCHANGE_TIMESTAMP_LOW_QUANTILE": 8
+  },
+  "max_abs_offset_ns_max": 0
+ },
+ "method": "Client proof STEP 6 follow-up (3 Dec): two questions the first pass (calib_stats.py) left open, on a RECORDED live session (read-only; one small JSON)."
+}

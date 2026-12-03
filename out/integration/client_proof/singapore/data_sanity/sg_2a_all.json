@@ -1,0 +1,225 @@
+{
+ "label": "client proof 2a / sprint item 1: recorded-data sanity, aggregates only (public market data)",
+ "recording": "/home/vaibhav/cmft_sg_checks/data_sanity/view_rec3v_sg",
+ "venue_filter": null,
+ "parts": 543,
+ "first_part": "part-000001",
+ "last_part": "part-000543",
+ "missing_part_numbers": [],
+ "parts_without_manifest": [],
+ "session_manifest_present": false,
+ "recorder_feed_health_last_part": {
+  "BINANCE": {
+   "book_gaps": 0,
+   "book_stale_transitions": 0,
+   "book_state": "VALID",
+   "book_stream_frames": 70662,
+   "book_stream_silences": 0,
+   "canonical_events": 70663,
+   "exchange_ts_substituted": 0,
+   "feed_delayed_events": 0,
+   "normalization_errors": 0,
+   "parse_errors": 0,
+   "reconnects": 0,
+   "resyncs": 0
+  },
+  "BYBIT": {
+   "book_gaps": 0,
+   "book_stale_transitions": 0,
+   "book_state": "VALID",
+   "book_stream_frames": 337438,
+   "book_stream_silences": 0,
+   "canonical_events": 337437,
+   "exchange_ts_substituted": 0,
+   "feed_delayed_events": 0,
+   "normalization_errors": 0,
+   "parse_errors": 0,
+   "reconnects": 0,
+   "resyncs": 0
+  },
+  "OKX": {
+   "book_gaps": 0,
+   "book_stale_transitions": 0,
+   "book_state": "VALID",
+   "book_stream_frames": 73512,
+   "book_stream_silences": 0,
+   "canonical_events": 73145,
+   "exchange_ts_substituted": 0,
+   "feed_delayed_events": 0,
+   "normalization_errors": 0,
+   "parse_errors": 0,
+   "reconnects": 0,
+   "resyncs": 0
+  },
+  "_part": "part-000543",
+  "_host_clock": {
+   "last_observed_ts_ns": 1796328226139494752,
+   "latest_drift_ppm": 0.0,
+   "latest_offset_ns": 0,
+   "max_abs_drift_ppm": 0.0,
+   "max_abs_offset_ns": 0,
+   "max_drift_ppm": 500.0,
+   "max_offset_ns": 100000000,
+   "samples": 4791,
+   "source": "EXCHANGE_TIMESTAMP_LOW_QUANTILE",
+   "state": "SYNCED"
+  }
+ },
+ "book_events": 481245,
+ "real_sequence_gaps": {
+  "BINANCE": {
+   "snapshots": 1,
+   "deltas_checked": 70660,
+   "gaps": 0,
+   "first_gaps_utc": []
+  },
+  "BYBIT": {
+   "snapshots": 1,
+   "deltas_checked": 337435,
+   "gaps": 0,
+   "first_gaps_utc": []
+  },
+  "OKX": {
+   "snapshots": 1,
+   "deltas_checked": 73143,
+   "gaps": 0,
+   "first_gaps_utc": []
+  }
+ },
+ "replay_preflight_book_checks_binance_bybit": {
+  "BINANCE": {
+   "price_jumps": 0,
+   "wide_spreads": 0,
+   "invalid_levels": 0,
+   "crossed_books": 0,
+   "stale_intervals": 0,
+   "events": 3478483
+  },
+  "BYBIT": {
+   "price_jumps": 0,
+   "wide_spreads": 0,
+   "invalid_levels": 0,
+   "crossed_books": 0,
+   "stale_intervals": 0,
+   "events": 3361184
+  }
+ },
+ "core_book": {
+  "BINANCE:SOL-USDT-SWAP": {
+   "end_state": "VALID",
+   "stats": {
+    "snapshots": 1,
+    "deltas_applied": 70660,
+    "buffered_deltas": 3,
+    "duplicates": 0,
+    "out_of_order": 0,
+    "gaps": 0,
+    "checksum_failures": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 0,
+    "resyncs": 1,
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "invalid_levels": 0
+   }
+  },
+  "BYBIT:SOL-USDT-SWAP": {
+   "end_state": "VALID",
+   "stats": {
+    "snapshots": 1,
+    "deltas_applied": 337436,
+    "buffered_deltas": 0,
+    "duplicates": 0,
+    "out_of_order": 0,
+    "gaps": 0,
+    "checksum_failures": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 0,
+    "resyncs": 0,
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "invalid_levels": 0
+   }
+  },
+  "OKX:SOL-USDT-SWAP": {
+   "end_state": "VALID",
+   "stats": {
+    "snapshots": 1,
+    "deltas_applied": 73144,
+    "buffered_deltas": 0,
+    "duplicates": 0,
+    "out_of_order": 0,
+    "gaps": 0,
+    "checksum_failures": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 0,
+    "resyncs": 0,
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "invalid_levels": 0
+   }
+  }
+ },
+ "state_transitions": {
+  "BINANCE": {
+   "SYNCING->VALID": 1
+  },
+  "BYBIT": {
+   "SYNCING->VALID": 1
+  },
+  "OKX": {
+   "SYNCING->VALID": 1
+  }
+ },
+ "timestamp_order": {
+  "BINANCE": {
+   "exchange_ts_backwards": 1
+  }
+ },
+ "checksum": {
+  "OKX": {
+   "native_checksum_field": 73145
+  }
+ },
+ "per_utc_day": {
+  "2026-12-03": {
+   "BINANCE": {
+    "events": 70663,
+    "real_gaps": 0,
+    "crossed_or_locked": 0,
+    "not_valid_s": 0.077,
+    "silence_over_1s_s": 0.0,
+    "silences_over_1s": 0,
+    "first_utc": "18:01:42",
+    "last_utc": "20:03:46",
+    "span_h": 2.034
+   },
+   "BYBIT": {
+    "events": 337437,
+    "real_gaps": 0,
+    "crossed_or_locked": 0,
+    "not_valid_s": 0.0,
+    "silence_over_1s_s": 0.0,
+    "silences_over_1s": 0,
+    "first_utc": "18:01:42",
+    "last_utc": "20:03:46",
+    "span_h": 2.034
+   },
+   "OKX": {
+    "events": 73145,
+    "real_gaps": 0,
+    "crossed_or_locked": 0,
+    "not_valid_s": 0.0,
+    "silence_over_1s_s": 0.0,
+    "silences_over_1s": 0,
+    "first_utc": "18:01:42",
+    "last_utc": "20:03:46",
+    "span_h": 2.034
+   }
+  }
+ },
+ "seconds_to_scan": 132.6
+}
