@@ -1,0 +1,1702 @@
+{
+ "label": "A2 PARITY: paper session (live public books, queue simulator) against the session replay of its own recording; EXPLORATORY",
+ "files": {
+  "session_orders.jsonl": {
+   "paper_rows": 46,
+   "replay_rows": 27,
+   "equal_on_compared_fields": false,
+   "compared_fields": [
+    "venue",
+    "side",
+    "quantity",
+    "limit_price",
+    "post_only",
+    "state",
+    "filled_quantity"
+   ],
+   "first_differences": [
+    {
+     "row": 26,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "SELL",
+      "quantity": "1.0",
+      "limit_price": "73.21",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.3"
+     },
+     "replay": {
+      "venue": "BYBIT",
+      "side": "SELL",
+      "quantity": "1.0",
+      "limit_price": "73.22",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     }
+    },
+    {
+     "row": 27,
+     "paper": {
+      "venue": "BINANCE",
+      "side": "BUY",
+      "quantity": "0.3",
+      "limit_price": "73.22",
+      "post_only": "False",
+      "state": "FILLED",
+      "filled_quantity": "0.3"
+     },
+     "replay": null
+    },
+    {
+     "row": 28,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "73.20",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 29,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "73.04",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 30,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "73.02",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 31,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "73.02",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 32,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "73.00",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 33,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "72.99",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 34,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "72.98",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 35,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "72.87",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 36,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "72.96",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 37,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "0.8",
+      "limit_price": "72.93",
+      "post_only": "True",
+      "state": "FILLED",
+      "filled_quantity": "0.8"
+     },
+     "replay": null
+    },
+    {
+     "row": 38,
+     "paper": {
+      "venue": "BINANCE",
+      "side": "SELL",
+      "quantity": "0.8",
+      "limit_price": "72.89",
+      "post_only": "False",
+      "state": "FILLED",
+      "filled_quantity": "0.8"
+     },
+     "replay": null
+    },
+    {
+     "row": 39,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "SELL",
+      "quantity": "1.0",
+      "limit_price": "73.22",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 40,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "SELL",
+      "quantity": "0.9",
+      "limit_price": "73.22",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 41,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "SELL",
+      "quantity": "1.0",
+      "limit_price": "73.22",
+      "post_only": "True",
+      "state": "FILLED",
+      "filled_quantity": "1.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 42,
+     "paper": {
+      "venue": "BINANCE",
+      "side": "BUY",
+      "quantity": "1.0",
+      "limit_price": "73.23",
+      "post_only": "False",
+      "state": "FILLED",
+      "filled_quantity": "1.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 43,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "1.0",
+      "limit_price": "73.27",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 44,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "1.0",
+      "limit_price": "73.20",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 45,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "quantity": "1.0",
+      "limit_price": "73.15",
+      "post_only": "True",
+      "state": "CANCELLED",
+      "filled_quantity": "0.0"
+     },
+     "replay": null
+    }
+   ]
+  },
+  "session_fills.jsonl": {
+   "paper_rows": 16,
+   "replay_rows": 10,
+   "equal_on_compared_fields": false,
+   "compared_fields": [
+    "venue",
+    "side",
+    "fill_quantity",
+    "fill_price"
+   ],
+   "first_differences": [
+    {
+     "row": 7,
+     "paper": {
+      "venue": "BINANCE",
+      "side": "BUY",
+      "fill_quantity": "1.0",
+      "fill_price": "72.5300"
+     },
+     "replay": {
+      "venue": "BINANCE",
+      "side": "BUY",
+      "fill_quantity": "1.0",
+      "fill_price": "72.5600"
+     }
+    },
+    {
+     "row": 10,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "SELL",
+      "fill_quantity": "0.3",
+      "fill_price": "73.21"
+     },
+     "replay": null
+    },
+    {
+     "row": 11,
+     "paper": {
+      "venue": "BINANCE",
+      "side": "BUY",
+      "fill_quantity": "0.3",
+      "fill_price": "73.2200"
+     },
+     "replay": null
+    },
+    {
+     "row": 12,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "BUY",
+      "fill_quantity": "0.8",
+      "fill_price": "72.93"
+     },
+     "replay": null
+    },
+    {
+     "row": 13,
+     "paper": {
+      "venue": "BINANCE",
+      "side": "SELL",
+      "fill_quantity": "0.8",
+      "fill_price": "72.9200"
+     },
+     "replay": null
+    },
+    {
+     "row": 14,
+     "paper": {
+      "venue": "BYBIT",
+      "side": "SELL",
+      "fill_quantity": "1.0",
+      "fill_price": "73.22"
+     },
+     "replay": null
+    },
+    {
+     "row": 15,
+     "paper": {
+      "venue": "BINANCE",
+      "side": "BUY",
+      "fill_quantity": "1.0",
+      "fill_price": "73.2000"
+     },
+     "replay": null
+    }
+   ]
+  },
+  "session_signals.jsonl": {
+   "paper_rows": 38,
+   "replay_rows": 22,
+   "equal_on_compared_fields": false,
+   "compared_fields": [
+    "buy_venue",
+    "sell_venue",
+    "qty",
+    "buy_price",
+    "sell_price"
+   ],
+   "first_differences": [
+    {
+     "row": 21,
+     "paper": {
+      "buy_venue": "binance",
+      "sell_venue": "bybit",
+      "qty": "1.0",
+      "buy_price": "73.19",
+      "sell_price": "73.209"
+     },
+     "replay": {
+      "buy_venue": "binance",
+      "sell_venue": "bybit",
+      "qty": "1.0",
+      "buy_price": "73.19",
+      "sell_price": "73.211"
+     }
+    },
+    {
+     "row": 22,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "73.208",
+      "sell_price": "73.22"
+     },
+     "replay": null
+    },
+    {
+     "row": 23,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "73.043",
+      "sell_price": "73.06"
+     },
+     "replay": null
+    },
+    {
+     "row": 24,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "73.028",
+      "sell_price": "73.04"
+     },
+     "replay": null
+    },
+    {
+     "row": 25,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "73.023",
+      "sell_price": "73.04"
+     },
+     "replay": null
+    },
+    {
+     "row": 26,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "73.005",
+      "sell_price": "73.02"
+     },
+     "replay": null
+    },
+    {
+     "row": 27,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "72.998",
+      "sell_price": "73.01"
+     },
+     "replay": null
+    },
+    {
+     "row": 28,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "72.983",
+      "sell_price": "73.0"
+     },
+     "replay": null
+    },
+    {
+     "row": 29,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "72.873",
+      "sell_price": "72.89"
+     },
+     "replay": null
+    },
+    {
+     "row": 30,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "72.963",
+      "sell_price": "72.98"
+     },
+     "replay": null
+    },
+    {
+     "row": 31,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "0.8999999999999999",
+      "buy_price": "72.933",
+      "sell_price": "72.95"
+     },
+     "replay": null
+    },
+    {
+     "row": 32,
+     "paper": {
+      "buy_venue": "binance",
+      "sell_venue": "bybit",
+      "qty": "1.0",
+      "buy_price": "73.19",
+      "sell_price": "73.211"
+     },
+     "replay": null
+    },
+    {
+     "row": 33,
+     "paper": {
+      "buy_venue": "binance",
+      "sell_venue": "bybit",
+      "qty": "0.9",
+      "buy_price": "73.19",
+      "sell_price": "73.211"
+     },
+     "replay": null
+    },
+    {
+     "row": 34,
+     "paper": {
+      "buy_venue": "binance",
+      "sell_venue": "bybit",
+      "qty": "1.0",
+      "buy_price": "73.2",
+      "sell_price": "73.219"
+     },
+     "replay": null
+    },
+    {
+     "row": 35,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "1.0",
+      "buy_price": "73.275",
+      "sell_price": "73.29"
+     },
+     "replay": null
+    },
+    {
+     "row": 36,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "1.0",
+      "buy_price": "73.205",
+      "sell_price": "73.22"
+     },
+     "replay": null
+    },
+    {
+     "row": 37,
+     "paper": {
+      "buy_venue": "bybit",
+      "sell_venue": "binance",
+      "qty": "1.0",
+      "buy_price": "73.155",
+      "sell_price": "73.17"
+     },
+     "replay": null
+    }
+   ]
+  },
+  "session_decision_events.jsonl": {
+   "paper_rows": 37,
+   "replay_rows": 21,
+   "equal_on_compared_fields": false,
+   "compared_fields": [
+    "event_type",
+    "reason"
+   ],
+   "first_differences": [
+    {
+     "row": 20,
+     "paper": {
+      "event_type": "HEDGE_CAP_SIZE_AWARE",
+      "reason": "None"
+     },
+     "replay": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     }
+    },
+    {
+     "row": 21,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 22,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 23,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 24,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 25,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 26,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 27,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 28,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 29,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 30,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 31,
+     "paper": {
+      "event_type": "HEDGE_CAP_SIZE_AWARE",
+      "reason": "None"
+     },
+     "replay": null
+    },
+    {
+     "row": 32,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 33,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 34,
+     "paper": {
+      "event_type": "HEDGE_CAP_SIZE_AWARE",
+      "reason": "None"
+     },
+     "replay": null
+    },
+    {
+     "row": 35,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    },
+    {
+     "row": 36,
+     "paper": {
+      "event_type": "QUOTE_WITHDRAWN",
+      "reason": "edge_below_threshold"
+     },
+     "replay": null
+    }
+   ]
+  }
+ },
+ "counters": {
+  "ledger_event_counts": {
+   "paper": {
+    "FEED_CONTROL_STATE_TRANSITION": 64,
+    "FEED_CONTROL_VENUE_CANCEL": 32,
+    "MARGIN_STATE_TRANSITION": 74,
+    "OPPORTUNITY": 38,
+    "PLAN_STATE_TRANSITION": 307,
+    "ROUTE_ELIGIBILITY": 38,
+    "PRE_TRADE_VALIDATION": 38,
+    "PACKAGE_RISK_RESERVED": 38,
+    "PACKAGE_DISPATCH_STARTED": 38,
+    "CHILD_DISPATCH_STARTED": 46,
+    "ORDER_LIFECYCLE": 289,
+    "ORDER_STATE_UPDATE_APPLIED": 209,
+    "ORDER_REPORT_DEADLINE_SET": 58,
+    "CHILD_DISPATCH_IN_FLIGHT": 46,
+    "CHILD_DISPATCH_COMPLETED": 46,
+    "PACKAGE_DISPATCH_COMPLETED": 38,
+    "PACKAGE_DISPATCH_THROTTLED": 38,
+    "CHILD_REPORT_OBSERVED": 96,
+    "QUOTE_WITHDRAWN": 29,
+    "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 34,
+    "RMS_INTERNAL_RECONCILIATION": 38,
+    "PACKAGE_RISK_RELEASED": 38,
+    "PLAN_CLOSED": 38,
+    "FILL": 16,
+    "HEDGE_CHAIN_OPENED": 8,
+    "HEDGE_STATE": 32,
+    "HEDGE_CAP_SIZE_AWARE": 8,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 4,
+    "HEDGE_SUBMIT": 8,
+    "LEGGING_LIMIT_BOUND": 8,
+    "LEGGING_LIMIT_CLEARED": 8,
+    "ORDER_LIFETIME_EXPIRED": 5,
+    "FEED_HEALTH_STATE": 86,
+    "CLOSE_RESERVED": 10,
+    "CLOSE_PAIR_QUOTE": 10,
+    "CLOSE_RESERVATION_RELEASED": 10,
+    "TIME_INTEGRITY_BLOCK": 19,
+    "CANCEL_REJECTED_ORDER_REQUERIED": 1,
+    "RMS_RECONCILIATION": 1
+   },
+   "replay": {
+    "FEED_CONTROL_STATE_TRANSITION": 27,
+    "FEED_CONTROL_VENUE_CANCEL": 13,
+    "MARGIN_STATE_TRANSITION": 44,
+    "OPPORTUNITY": 22,
+    "PLAN_STATE_TRANSITION": 178,
+    "ROUTE_ELIGIBILITY": 22,
+    "PRE_TRADE_VALIDATION": 22,
+    "PACKAGE_RISK_RESERVED": 22,
+    "PACKAGE_DISPATCH_STARTED": 22,
+    "CHILD_DISPATCH_STARTED": 27,
+    "ORDER_LIFECYCLE": 167,
+    "ORDER_STATE_UPDATE_APPLIED": 121,
+    "ORDER_REPORT_DEADLINE_SET": 37,
+    "CHILD_DISPATCH_IN_FLIGHT": 27,
+    "CHILD_DISPATCH_COMPLETED": 27,
+    "PACKAGE_DISPATCH_COMPLETED": 22,
+    "PACKAGE_DISPATCH_THROTTLED": 22,
+    "CHILD_REPORT_OBSERVED": 56,
+    "QUOTE_WITHDRAWN": 16,
+    "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 19,
+    "RMS_INTERNAL_RECONCILIATION": 22,
+    "PACKAGE_RISK_RELEASED": 22,
+    "PLAN_CLOSED": 22,
+    "FILL": 10,
+    "HEDGE_CHAIN_OPENED": 5,
+    "HEDGE_STATE": 20,
+    "HEDGE_CAP_SIZE_AWARE": 5,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 3,
+    "HEDGE_SUBMIT": 5,
+    "LEGGING_LIMIT_BOUND": 5,
+    "LEGGING_LIMIT_CLEARED": 5,
+    "ORDER_LIFETIME_EXPIRED": 3,
+    "FEED_HEALTH_STATE": 86,
+    "CLOSE_RESERVED": 7,
+    "CLOSE_PAIR_QUOTE": 7,
+    "CLOSE_RESERVATION_RELEASED": 7,
+    "TIME_INTEGRITY_BLOCK": 19
+   }
+  },
+  "strategy_counters": {
+   "paper": {
+    "evaluations": 168156,
+    "signals": 38,
+    "best_edge_seen_bps": -1.8615100118942864,
+    "rejects": {
+     "no_edge": 316144,
+     "stale_touch": 123,
+     "clip_too_small": 12491,
+     "maker_limit": 4956,
+     "cross_venue_skew": 108,
+     "funding_window_not_evaluable": 23,
+     "funding_term_unavailable": 23,
+     "participation_size_capped": 1026,
+     "participation": 1026,
+     "tick_rounding_joined_touch": 2
+    }
+   },
+   "replay": {
+    "evaluations": 168074,
+    "signals": 22,
+    "best_edge_seen_bps": -1.8615100118942864,
+    "rejects": {
+     "no_edge": 317880,
+     "stale_touch": 118,
+     "clip_too_small": 12447,
+     "maker_limit": 3177,
+     "cross_venue_skew": 84,
+     "funding_window_not_evaluable": 18,
+     "funding_term_unavailable": 18,
+     "participation_size_capped": 1004,
+     "participation": 1004,
+     "tick_rounding_joined_touch": 2
+    }
+   }
+  },
+  "positions": {
+   "paper": {
+    "BYBIT:SOL-USDT-PERP": "0.9",
+    "BINANCE:SOL-USDT-PERP": "-0.9"
+   },
+   "replay": {
+    "BYBIT:SOL-USDT-PERP": "1.4",
+    "BINANCE:SOL-USDT-PERP": "-1.4"
+   }
+  }
+ },
+ "strategy_counters": {
+  "equal": false,
+  "counters": {
+   "best_edge_seen_bps": {
+    "paper": -1.8615100118942864,
+    "replay": -1.8615100118942864,
+    "replay_minus_paper": 0.0
+   },
+   "evaluations": {
+    "paper": 168156,
+    "replay": 168074,
+    "replay_minus_paper": -82
+   },
+   "rejects.clip_too_small": {
+    "paper": 12491,
+    "replay": 12447,
+    "replay_minus_paper": -44
+   },
+   "rejects.cross_venue_skew": {
+    "paper": 108,
+    "replay": 84,
+    "replay_minus_paper": -24
+   },
+   "rejects.funding_term_unavailable": {
+    "paper": 23,
+    "replay": 18,
+    "replay_minus_paper": -5
+   },
+   "rejects.funding_window_not_evaluable": {
+    "paper": 23,
+    "replay": 18,
+    "replay_minus_paper": -5
+   },
+   "rejects.maker_limit": {
+    "paper": 4956,
+    "replay": 3177,
+    "replay_minus_paper": -1779
+   },
+   "rejects.no_edge": {
+    "paper": 316144,
+    "replay": 317880,
+    "replay_minus_paper": 1736
+   },
+   "rejects.participation": {
+    "paper": 1026,
+    "replay": 1004,
+    "replay_minus_paper": -22
+   },
+   "rejects.participation_size_capped": {
+    "paper": 1026,
+    "replay": 1004,
+    "replay_minus_paper": -22
+   },
+   "rejects.stale_touch": {
+    "paper": 123,
+    "replay": 118,
+    "replay_minus_paper": -5
+   },
+   "rejects.tick_rounding_joined_touch": {
+    "paper": 2,
+    "replay": 2,
+    "replay_minus_paper": 0
+   },
+   "signals": {
+    "paper": 38,
+    "replay": 22,
+    "replay_minus_paper": -16
+   }
+  },
+  "differing": [
+   "evaluations",
+   "rejects.clip_too_small",
+   "rejects.cross_venue_skew",
+   "rejects.funding_term_unavailable",
+   "rejects.funding_window_not_evaluable",
+   "rejects.maker_limit",
+   "rejects.no_edge",
+   "rejects.participation",
+   "rejects.participation_size_capped",
+   "rejects.stale_touch",
+   "signals"
+  ]
+ },
+ "gate_windows": {
+  "equal": false,
+  "gates": {
+   "FEED_CONTROL_STATE_TRANSITION|BINANCE": {
+    "paper_windows": 19,
+    "replay_windows": 0,
+    "paper_closed_s": 56.596,
+    "replay_closed_s": 0.0,
+    "equal": false,
+    "live_only": true,
+    "first_paper": [
+     [
+      1795461388626624594,
+      1795461388740643273
+     ],
+     [
+      1795462085751091458,
+      1795462086641086992
+     ],
+     [
+      1795462408396001823,
+      1795462411994788522
+     ],
+     [
+      1795462413710885577,
+      1795462416831313233
+     ],
+     [
+      1795462632773579670,
+      1795462635894905234
+     ],
+     [
+      1795462657715748567,
+      1795462657716139122
+     ],
+     [
+      1795462781484450574,
+      1795462785330694982
+     ],
+     [
+      1795462999501595900,
+      1795463002606612741
+     ],
+     [
+      1795463002709937461,
+      1795463005802669200
+     ],
+     [
+      1795463005928296495,
+      1795463009022365392
+     ],
+     [
+      1795463009162283955,
+      1795463012268021129
+     ],
+     [
+      1795463078730720934,
+      1795463081824688119
+     ],
+     [
+      1795463346407934684,
+      1795463349516566087
+     ],
+     [
+      1795463840193728677,
+      1795463844633684946
+     ],
+     [
+      1795463844739357073,
+      1795463847849622968
+     ],
+     [
+      1795464006853001569,
+      1795464010081183450
+     ],
+     [
+      1795464379404361992,
+      1795464384227154718
+     ],
+     [
+      1795464384334817965,
+      1795464387434361881
+     ],
+     [
+      1795464933176520322,
+      1795464937780644762
+     ]
+    ],
+    "first_replay": []
+   },
+   "FEED_CONTROL_STATE_TRANSITION|BYBIT": {
+    "paper_windows": 13,
+    "replay_windows": 0,
+    "paper_closed_s": 20.356,
+    "replay_closed_s": 0.0,
+    "equal": false,
+    "live_only": true,
+    "first_paper": [
+     [
+      1795461388626624594,
+      1795461388716151503
+     ],
+     [
+      1795462085751091458,
+      1795462087788709482
+     ],
+     [
+      1795462408396001823,
+      1795462409984474392
+     ],
+     [
+      1795462413710885577,
+      1795462414858646258
+     ],
+     [
+      1795462632773579670,
+      1795462634234088908
+     ],
+     [
+      1795462781484450574,
+      1795462783319854456
+     ],
+     [
+      1795462999501595900,
+      1795463000598557725
+     ],
+     [
+      1795463078730720934,
+      1795463079808413627
+     ],
+     [
+      1795463346407934684,
+      1795463347502483993
+     ],
+     [
+      1795463840193728677,
+      1795463842625924851
+     ],
+     [
+      1795464006853001569,
+      1795464007969924775
+     ],
+     [
+      1795464379404361992,
+      1795464382202362599
+     ],
+     [
+      1795464933176520322,
+      1795464935757159838
+     ]
+    ],
+    "first_replay": []
+   },
+   "FEED_HEALTH_STATE|BINANCE|SOL-USDT-PERP|book": {
+    "paper_windows": 12,
+    "replay_windows": 12,
+    "paper_closed_s": 82.994,
+    "replay_closed_s": 82.412,
+    "equal": false,
+    "live_only": false,
+    "first_paper": [
+     [
+      1795462086154454393,
+      1795462088729305879
+     ],
+     [
+      1795462408892829659,
+      1795462418876423280
+     ],
+     [
+      1795462632756037322,
+      1795462637934963949
+     ],
+     [
+      1795462653222434320,
+      1795462660914405119
+     ],
+     [
+      1795462782221884555,
+      1795462787369852122
+     ],
+     [
+      1795462999522602911,
+      1795463014303736915
+     ],
+     [
+      1795463078667014015,
+      1795463083872627493
+     ],
+     [
+      1795463346416108597,
+      1795463351573819971
+     ],
+     [
+      1795463841519139836,
+      1795463849891593822
+     ],
+     [
+      1795464006836747203,
+      1795464012131625949
+     ],
+     [
+      1795464381045552760,
+      1795464389474129692
+     ],
+     [
+      1795464934646517708,
+      1795464939823072710
+     ]
+    ],
+    "first_replay": [
+     [
+      1795462086154454393,
+      1795462088652757520
+     ],
+     [
+      1795462408909094749,
+      1795462418833700759
+     ],
+     [
+      1795462632797209668,
+      1795462637908020009
+     ],
+     [
+      1795462653217242093,
+      1795462660922063735
+     ],
+     [
+      1795462782246902803,
+      1795462787333657837
+     ],
+     [
+      1795462999522602911,
+      1795463014291097956
+     ],
+     [
+      1795463078667014015,
+      1795463083833934894
+     ],
+     [
+      1795463346416108597,
+      1795463351516841271
+     ],
+     [
+      1795463841548027535,
+      1795463849853246988
+     ],
+     [
+      1795464006853673455,
+      1795464012088787419
+     ],
+     [
+      1795464381078086527,
+      1795464389473591186
+     ],
+     [
+      1795464934678199927,
+      1795464939793412562
+     ]
+    ],
+    "offsets_ms_paper_minus_replay": [
+     [
+      0.0,
+      76.548359
+     ],
+     [
+      -16.26509,
+      42.722521
+     ],
+     [
+      -41.172346,
+      26.94394
+     ],
+     [
+      5.192227,
+      -7.658616
+     ],
+     [
+      -25.018248,
+      36.194285
+     ],
+     [
+      0.0,
+      12.638959
+     ],
+     [
+      0.0,
+      38.692599
+     ],
+     [
+      0.0,
+      56.9787
+     ],
+     [
+      -28.887699,
+      38.346834
+     ],
+     [
+      -16.926252,
+      42.83853
+     ],
+     [
+      -32.533767,
+      0.538506
+     ],
+     [
+      -31.682219,
+      29.660148
+     ]
+    ],
+    "max_abs_offset_ms": 76.548359
+   },
+   "FEED_HEALTH_STATE|BINANCE|SOL-USDT-PERP|trade": {
+    "paper_windows": 10,
+    "replay_windows": 10,
+    "paper_closed_s": 21.28,
+    "replay_closed_s": 21.299,
+    "equal": false,
+    "live_only": false,
+    "first_paper": [
+     [
+      1795462086204819366,
+      1795462088639557143
+     ],
+     [
+      1795462413726734245,
+      1795462415753821705
+     ],
+     [
+      1795462657049247380,
+      1795462659693580489
+     ],
+     [
+      1795462782246902803,
+      1795462784252035884
+     ],
+     [
+      1795463078667014015,
+      1795463080705753897
+     ],
+     [
+      1795463346416108597,
+      1795463348452272638
+     ],
+     [
+      1795463841550530257,
+      1795463843553871618
+     ],
+     [
+      1795464006853673455,
+      1795464008872190259
+     ],
+     [
+      1795464381086107028,
+      1795464383128980477
+     ],
+     [
+      1795464934678199927,
+      1795464936707540112
+     ]
+    ],
+    "first_replay": [
+     [
+      1795462086204819366,
+      1795462088652757520
+     ],
+     [
+      1795462413726734245,
+      1795462415753157305
+     ],
+     [
+      1795462657049247380,
+      1795462659692992474
+     ],
+     [
+      1795462782246902803,
+      1795462784252701085
+     ],
+     [
+      1795463078667014015,
+      1795463080712137442
+     ],
+     [
+      1795463346416108597,
+      1795463348452768550
+     ],
+     [
+      1795463841550530257,
+      1795463843553203392
+     ],
+     [
+      1795464006853673455,
+      1795464008871674366
+     ],
+     [
+      1795464381086107028,
+      1795464383132698411
+     ],
+     [
+      1795464934678199927,
+      1795464936704548941
+     ]
+    ],
+    "offsets_ms_paper_minus_replay": [
+     [
+      0.0,
+      -13.200377
+     ],
+     [
+      0.0,
+      0.6644
+     ],
+     [
+      0.0,
+      0.588015
+     ],
+     [
+      0.0,
+      -0.665201
+     ],
+     [
+      0.0,
+      -6.383545
+     ],
+     [
+      0.0,
+      -0.495912
+     ],
+     [
+      0.0,
+      0.668226
+     ],
+     [
+      0.0,
+      0.515893
+     ],
+     [
+      0.0,
+      -3.717934
+     ],
+     [
+      0.0,
+      2.991171
+     ]
+    ],
+    "max_abs_offset_ms": 13.200377
+   },
+   "FEED_HEALTH_STATE|BYBIT|SOL-USDT-PERP|book": {
+    "paper_windows": 13,
+    "replay_windows": 13,
+    "paper_closed_s": 41.537,
+    "replay_closed_s": 40.829,
+    "equal": false,
+    "live_only": false,
+    "first_paper": [
+     [
+      1795462086173914954,
+      1795462089814423107
+     ],
+     [
+      1795462408892829659,
+      1795462412028446616
+     ],
+     [
+      1795462413724558044,
+      1795462416871310957
+     ],
+     [
+      1795462632756037322,
+      1795462636253232035
+     ],
+     [
+      1795462657054493093,
+      1795462660014258701
+     ],
+     [
+      1795462782221884555,
+      1795462785352653674
+     ],
+     [
+      1795462999522602911,
+      1795463002628715770
+     ],
+     [
+      1795463078667014015,
+      1795463081845591210
+     ],
+     [
+      1795463346416108597,
+      1795463349540236350
+     ],
+     [
+      1795463841519139836,
+      1795463844657314161
+     ],
+     [
+      1795464006836747203,
+      1795464009983065628
+     ],
+     [
+      1795464381045552760,
+      1795464384250548376
+     ],
+     [
+      1795464934646517708,
+      1795464937774296140
+     ]
+    ],
+    "first_replay": [
+     [
+      1795462086173914954,
+      1795462089792984507
+     ],
+     [
+      1795462408909094749,
+      1795462411994788522
+     ],
+     [
+      1795462413724558044,
+      1795462416871273085
+     ],
+     [
+      1795462632797209668,
+      1795462636252666070
+     ],
+     [
+      1795462657054493093,
+      1795462659733252481
+     ],
+     [
+      1795462782246902803,
+      1795462785330694982
+     ],
+     [
+      1795462999522602911,
+      1795463002606612741
+     ],
+     [
+      1795463078667014015,
+      1795463081811558803
+     ],
+     [
+      1795463346416108597,
+      1795463349510952670
+     ],
+     [
+      1795463841548027535,
+      1795463844633684946
+     ],
+     [
+      1795464006853673455,
+      1795464009983065628
+     ],
+     [
+      1795464381078086527,
+      1795464384203698942
+     ],
+     [
+      1795464934678199927,
+      1795464937773688099
+     ]
+    ],
+    "offsets_ms_paper_minus_replay": [
+     [
+      0.0,
+      21.4386
+     ],
+     [
+      -16.26509,
+      33.658094
+     ],
+     [
+      0.0,
+      0.037872
+     ],
+     [
+      -41.172346,
+      0.565965
+     ],
+     [
+      0.0,
+      281.00622
+     ],
+     [
+      -25.018248,
+      21.958692
+     ],
+     [
+      0.0,
+      22.103029
+     ],
+     [
+      0.0,
+      34.032407
+     ],
+     [
+      0.0,
+      29.28368
+     ],
+     [
+      -28.887699,
+      23.629215
+     ],
+     [
+      -16.926252,
+      0.0
+     ],
+     [
+      -32.533767,
+      46.849434
+     ],
+     [
+      -31.682219,
+      0.608041
+     ]
+    ],
+    "max_abs_offset_ms": 281.00622
+   },
+   "FEED_HEALTH_STATE|BYBIT|SOL-USDT-PERP|trade": {
+    "paper_windows": 8,
+    "replay_windows": 8,
+    "paper_closed_s": 16.227,
+    "replay_closed_s": 16.226,
+    "equal": false,
+    "live_only": false,
+    "first_paper": [
+     [
+      1795462086643357406,
+      1795462088673507911
+     ],
+     [
+      1795462413724558044,
+      1795462415733221900
+     ],
+     [
+      1795462657683817603,
+      1795462659733904631
+     ],
+     [
+      1795462999522602911,
+      1795463001560589008
+     ],
+     [
+      1795463078707623603,
+      1795463080743483090
+     ],
+     [
+      1795463841548027535,
+      1795463843553871618
+     ],
+     [
+      1795464006871542232,
+      1795464008914414852
+     ],
+     [
+      1795464381078086527,
+      1795464383093232153
+     ]
+    ],
+    "first_replay": [
+     [
+      1795462086643357406,
+      1795462088672900021
+     ],
+     [
+      1795462413724558044,
+      1795462415732630460
+     ],
+     [
+      1795462657683817603,
+      1795462659733252481
+     ],
+     [
+      1795462999522602911,
+      1795463001545071289
+     ],
+     [
+      1795463078707623603,
+      1795463080761840676
+     ],
+     [
+      1795463841548027535,
+      1795463843553203392
+     ],
+     [
+      1795464006871542232,
+      1795464008913876400
+     ],
+     [
+      1795464381078086527,
+      1795464383092675647
+     ]
+    ],
+    "offsets_ms_paper_minus_replay": [
+     [
+      0.0,
+      0.60789
+     ],
+     [
+      0.0,
+      0.59144
+     ],
+     [
+      0.0,
+      0.65215
+     ],
+     [
+      0.0,
+      15.517719
+     ],
+     [
+      0.0,
+      -18.357586
+     ],
+     [
+      0.0,
+      0.668226
+     ],
+     [
+      0.0,
+      0.538452
+     ],
+     [
+      0.0,
+      0.556506
+     ]
+    ],
+    "max_abs_offset_ms": 18.357586
+   }
+  },
+  "point_blocks": {
+   "TIME_INTEGRITY_BLOCK": {
+    "paper": 19,
+    "replay": 19,
+    "equal": true
+   }
+  },
+  "rule": "a window opens when the gate's key goes closed and ends when it opens again (end null = still closed at the end); live-only gates are listed and left out of the verdict"
+ },
+ "verdict": "DIFFERENT",
+ "equal": false,
+ "equal_by_part": {
+  "row_files": false,
+  "strategy_counters": false,
+  "gate_windows": false
+ },
+ "profile": "perp_perp_maker_taker_v1_18",
+ "overrides": [
+  "arb.min_net_edge_bps=-2.0",
+  "timing.processing_ms.strategy=1.95",
+  "trace_rejects=true"
+ ],
+ "case_label": "a2_trace_r2_proc195_rejects",
+ "date": "2026-11-23",
+ "paper_session": "../out/integration/a2_parity/vm_case_edge_m2/live/a2"
+}
