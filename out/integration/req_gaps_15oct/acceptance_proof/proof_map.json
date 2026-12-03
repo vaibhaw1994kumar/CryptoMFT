@@ -1,0 +1,173 @@
+{
+ "_note": "15 Oct acceptance, PART 5 (owner 3 Dec, close-out). One entry per requirement ID: evidence file (from out/integration/acceptance_15oct/<stage>/ of THIS acceptance run, written by the build session), stage, proof. PROVEN only with such a file. Regenerate the docs with build_table.py.",
+ "REF01": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "REF02": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "REF03": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "REF04": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "REF05": [
+  "none for the Bybit part; the Binance part may be shown by the acceptance run",
+  "-",
+  "BLOCKED: Bybit cancel-on-disconnect (DCP) is only for institutional accounts (Bybit docs, ITEM1_RESULTS.md); the Bybit institutional account is not available. Bybit authentication and UID limits are still ASSUMED"
+ ],
+ "DAT01": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "DAT02": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "DAT03": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "DAT04": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "DAT05": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "DAT06": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "DAT07": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "ECO01": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "ECO02": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "ECO03": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "ECO04": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "ECO05": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "ECO06": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "SDK01": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "SDK02": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "SDK03": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "SDK04": [
+  "none: CI must run on pushed code",
+  "-",
+  "BLOCKED: needs a push to run CI on the current code (owner: never push to GitHub); the VM is not deployed from a built release"
+ ],
+ "SDK05": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "OMS01": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "OMS02": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "OMS03": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "OMS04": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "EMS01": [
+  "none",
+  "-",
+  "BLOCKED: dynamic routing is across three venues; the three-venue replay is not built and the testnet factory refuses three venues"
+ ],
+ "EMS02": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "EMS03": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "GAP01": [
+  "none: the target-runtime job runs in CI",
+  "-",
+  "BLOCKED: re-run with C2, by the CI job on pushed code (owner: never push)"
+ ],
+ "GAP02": [
+  "awaiting the acceptance run",
+  "-",
+  "NOT PROVEN"
+ ],
+ "GAP03": [
+  "none: the target-runtime job runs in CI",
+  "-",
+  "BLOCKED: the target platform (Linux x86-64, CPython 3.12) is validated by the CI job, which needs a push (owner: never push)"
+ ],
+ "GAP04": [
+  "none",
+  "-",
+  "BLOCKED: needs recordings across several market regimes and real order outcomes, including the first mainnet probes (no mainnet key or order allowed)"
+ ]
+}
