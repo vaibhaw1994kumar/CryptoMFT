@@ -2745,6 +2745,42 @@ class QuoteRecordInTheReplay(unittest.TestCase):
             self.assertFalse((Path(d_off) / "session_funding_counterfactual.jsonl").exists())
             self.assertTrue((Path(d_on) / "session_funding_counterfactual.jsonl").exists())
 
+    def test_pair_ledger_adds_only_its_outputs_and_reconciles_to_the_bridge(self):
+        import tempfile
+        off = self._replay(False).run()
+        r = self._replay(False)
+        r.config.pair_ledger = True
+        on = SessionReplay(r.config, r.profile, stream=stream()).run()
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue"):
+            self.assertEqual(off[key], on[key], key)
+        rec = on["pair_ledger"]["reconciliation"]
+        self.assertAlmostEqual(rec["difference_to_bridge_usdt"], 0.0, places=9)
+        self.assertAlmostEqual(rec["equity_pnl_usdt"], rec["bridge_equity_pnl_usdt"], places=9)
+        self.assertEqual(len(on["_pair_ledger"]), 1)                                          # the stream's one maker fill and its hedge
+        self.assertEqual(on["_pair_ledger"][0]["status"], "OPEN")                              # close_pairs off: nothing closes
+        with tempfile.TemporaryDirectory() as d:
+            sr.write_result(on, Path(d))
+            self.assertTrue((Path(d) / "session_pair_ledger.jsonl").exists())
+
+    def test_cost_chain_adds_only_its_outputs_and_each_chain_sums_exactly(self):
+        import tempfile
+        off = self._replay(False).run()
+        r = self._replay(False)
+        r.config.cost_chain = True
+        on = SessionReplay(r.config, r.profile, stream=stream()).run()
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue"):
+            self.assertEqual(off[key], on[key], key)
+        chains = on["_cost_chain"]
+        self.assertTrue(chains)                                                                  # the stream's maker fill and its hedge child(ren)
+        for c in chains:
+            self.assertLess(abs(c["residual_bps"]), 1e-9)
+            self.assertIsNotNone(c["h1_vwap"])
+            self.assertTrue(c["basis"]["h1"].startswith("OBSERVED"))
+        self.assertLess(on["cost_chain"]["max_abs_residual_bps"], 1e-9)
+        with tempfile.TemporaryDirectory() as d:
+            sr.write_result(on, Path(d))
+            self.assertEqual(len((Path(d) / "session_cost_chain.jsonl").read_text().splitlines()), len(chains))
+
     def test_the_switch_is_refused_on_the_old_engine(self):
         from new_backtest.backtester import CrossVenueArbBacktester
         profile = load_profile("perp_perp_maker_taker_v1_4")
@@ -2898,3 +2934,86 @@ class SessionWalkForward(unittest.TestCase):
             self.assertIn("unknown_queue", fold["not_fitted"])
             pooled = json.loads((Path(tmp) / "walk_forward.json").read_text())
             self.assertEqual((pooled["pooled"]["fills"]["sum"], pooled["pooled"]["net_usdt"]["days"]), (2, 2))
+
+
+class PairLedgerP4(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P4): pair-level rows. Entry pairs (maker fill + its hedge); with close_pairs on, closing plans and reverse entries close the oldest open pairs first by quantity;
+    with close_pairs off nothing closes and every pair is valued at executable closeout (UNKNOWN when the book is stale or thin). Unwinds: own rows, own plan. Carried dust: its own line. Funding
+    allocated per settlement to the pairs open then, by quantity. Everything reconciles EXACTLY to pair_equity_bridge's equity total."""
+
+    @staticmethod
+    def _fill(fid, venue, side, qty, px, fee, role="PRIMARY", ts=1, parent="p"):
+        return {"fill_id": fid, "order_id": "o" + fid, "venue": venue, "side": side, "fill_quantity": str(qty), "fill_price": str(px), "fee_delta": str(fee), "ts_ns": ts * 1_000_000_000,
+                "instrument_id": "X", "parent_id": parent, "order": {"order_role": role}}
+
+    @staticmethod
+    def _row(side, qty, mpx, mfee, hqty, hpx, ts, full=True):
+        net = (1 if side == "buy" else -1) * (hpx - mpx) / mpx * 1e4 - 0.0
+        return {"maker_intent_id": f"i{ts}", "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "maker_side": side, "qty": qty, "maker_price": mpx, "maker_fee": mfee, "hedged_qty": hqty,
+                "hedge_avg_price": hpx, "fully_hedged": full, "pair_net_bps": net, "maker_fill_ts": float(ts)}
+
+    def _case(self):
+        fills = [self._fill("m1", "BYBIT", "BUY", 1.0, 100.0, 0.01, ts=1), self._fill("h1", "BINANCE", "SELL", 1.05, 100.2, 0.02, role="HEDGE", ts=1),
+                 self._fill("m2", "BYBIT", "SELL", 0.5, 100.4, 0.005, ts=5), self._fill("h2", "BINANCE", "BUY", 0.5, 100.3, 0.01, role="HEDGE", ts=5),
+                 self._fill("u1", "BYBIT", "SELL", 0.2, 99.9, 0.004, role="UNWIND", ts=7, parent="pu"), self._fill("x1", "BINANCE", "SELL", 0.1, 100.0, 0.001, role="HEDGE", ts=8)]
+        rows = [self._row("buy", 1.0, 100.0, 0.01, 1.05, 100.2, 1), self._row("sell", 0.5, 100.4, 0.005, 0.5, 100.3, 5)]
+        for r, h in zip(rows, (0.02, 0.01)):
+            r["pair_net_bps"] = r["pair_net_bps"] - (r["maker_fee"] + h) / (r["maker_price"] * r["qty"]) * 1e4
+        links = {"rows": [(["m1"], ["h1"]), (["m2"], ["h2"])]}
+        cash = 0.0
+        for f in fills:
+            q, px = float(f["fill_quantity"]), float(f["fill_price"])
+            cash += (q * px if f["side"] == "SELL" else -q * px) - float(f["fee_delta"])
+        funding = [{"ts": 3.0, "venue": "BYBIT", "amount": -0.03}, {"ts": 6.0, "venue": "BINANCE", "amount": 0.02}]
+        ledger_cash = cash + sum(e["amount"] for e in funding)
+        pos = {"BYBIT": 1.0 - 0.5 - 0.2, "BINANCE": -1.05 + 0.5 - 0.1}
+        mids = {"BYBIT": 100.1, "BINANCE": 100.15}
+        return fills, rows, links, funding, ledger_cash, pos, mids
+
+    def _closeout(self, stale=()):
+        def px(venue, side, qty):
+            if venue in stale:
+                return None
+            return {"BYBIT": (100.05, 100.15), "BINANCE": (100.1, 100.2)}[venue][0 if side == "sell" else 1]
+        return px
+
+    def test_close_pairs_off_nothing_closes_and_the_total_is_the_bridges_exactly(self):
+        from crypto_stat_arb.metrics import pair_equity_bridge, pair_ledger
+        fills, rows, links, funding, cash, pos, mids = self._case()
+        bridge = pair_equity_bridge(fills, rows, links, ledger_cash=cash, positions_end=pos, mids_end=mids)
+        out = pair_ledger(fills, rows, links, close_pairs="off", funding_events=funding, closeout_price=self._closeout(), taker_fee_bps={"BYBIT": 5.5, "BINANCE": 4.5},
+                          ledger_cash=cash, positions_end=pos, mids_end=mids)
+        self.assertEqual([p["status"] for p in out["pairs"]], ["OPEN", "OPEN"])
+        self.assertAlmostEqual(out["reconciliation"]["total_usdt"], bridge["equity_pnl_usdt"], places=9)
+        self.assertAlmostEqual(out["reconciliation"]["difference_to_bridge_usdt"], 0.0, places=9)
+        kinds = {r["row_type"] for r in out["lines"]}
+        self.assertTrue({"unwind", "carried_dust", "not_in_a_pair", "positions_not_in_pairs_at_end_mid"} <= kinds)
+        unwind = [r for r in out["lines"] if r["row_type"] == "unwind"][0]
+        self.assertEqual(unwind["plan"], "pu")
+        p1 = out["pairs"][0]
+        self.assertEqual(set(p1["fees"]), {"maker_entry", "hedge_entry", "maker_close", "hedge_close"})
+        self.assertEqual(p1["fees"]["maker_close"]["basis"], "ESTIMATED (taker fee at closeout)")
+        self.assertAlmostEqual(p1["funding_by_venue"]["BYBIT"], -0.03)                   # the only pair open at t = 3 holds the whole Bybit settlement
+        net_binance = -1.05 + 0.5                                                          # the Binance position when it settled at t = 6 (dust included; the unpaired x1 comes later)
+        self.assertAlmostEqual(p1["funding_by_venue"]["BINANCE"], 0.02 * -1.0 / net_binance)     # signed, by each pair's own Binance quantity
+        self.assertAlmostEqual(out["pairs"][1]["funding_by_venue"]["BINANCE"], 0.02 * 0.5 / net_binance)
+        self.assertAlmostEqual(out["funding"]["unallocated_usdt"], 0.02 * -0.05 / net_binance)  # the carried dust's share
+        self.assertIsNotNone(p1["closeout_value_usdt"])
+        stale = pair_ledger(fills, rows, links, close_pairs="off", funding_events=funding, closeout_price=self._closeout(stale=("BINANCE",)), taker_fee_bps={"BYBIT": 5.5, "BINANCE": 4.5},
+                            ledger_cash=cash, positions_end=pos, mids_end=mids)
+        self.assertEqual(stale["pairs"][0]["closeout"], "UNKNOWN")
+        self.assertAlmostEqual(stale["reconciliation"]["difference_to_bridge_usdt"], 0.0, places=9)
+
+    def test_close_pairs_on_a_reverse_entry_closes_the_oldest_pair_first_by_quantity(self):
+        from crypto_stat_arb.metrics import pair_equity_bridge, pair_ledger
+        fills, rows, links, funding, cash, pos, mids = self._case()
+        bridge = pair_equity_bridge(fills, rows, links, ledger_cash=cash, positions_end=pos, mids_end=mids)
+        out = pair_ledger(fills, rows, links, close_pairs="reduce_only_quote", funding_events=funding, closeout_price=self._closeout(), taker_fee_bps={"BYBIT": 5.5, "BINANCE": 4.5},
+                          ledger_cash=cash, positions_end=pos, mids_end=mids)
+        p1, p2 = out["pairs"]
+        self.assertEqual((p1["status"], p1["closed_qty"], p1["open_qty"]), ("PARTLY_CLOSED", 0.5, 0.5))
+        self.assertEqual((p2["status"], p2["open_qty"], p2["closes"]), ("CLOSING", 0.0, [p1["pair_id"]]))
+        self.assertAlmostEqual(p1["fees"]["maker_close"]["usdt"], 0.005)                 # the closing pair's maker fee, by quantity
+        self.assertEqual(p1["fees"]["maker_close"]["basis"], "OBSERVED")
+        self.assertAlmostEqual(out["reconciliation"]["difference_to_bridge_usdt"], 0.0, places=9)
+        self.assertAlmostEqual(out["reconciliation"]["total_usdt"], bridge["equity_pnl_usdt"], places=9)

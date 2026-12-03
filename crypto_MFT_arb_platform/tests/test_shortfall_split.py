@@ -33,7 +33,7 @@ class Split(unittest.TestCase):
         k = 1e4 / 100.0
         self.assertAlmostEqual(x["delay_drift_bps"], (100.05 - 100.03) * k)                 # 2.0 bps
         self.assertAlmostEqual(x["hedge_latency_drift_bps"], (100.03 - 100.01) * k)         # 2.0 bps
-        self.assertAlmostEqual(x["hedge_impact_bps"], (100.01 - 99.99) * k)                 # 2.0 bps
+        self.assertAlmostEqual(x["execution_walk_bps"], (100.01 - 99.99) * k)                 # 2.0 bps
         self.assertAlmostEqual(x["fee_diff_bps"], 0.0)                                      # actual fees = gross - net = 2.7 = assumed
         gross_sig = (100.05 - 99.99) / 99.99 * 1e4
         self.assertAlmostEqual(x["quote_price_term_bps"], gross_sig - (100.05 - 100.0) * k)
@@ -53,7 +53,7 @@ class Split(unittest.TestCase):
             res = shortfall_split([r], {"sig1-P1": sig}, touches({(1000.0, hedge_side): 100.04 if side == "buy" else 99.96, (1000.04, hedge_side): 100.0 if side == "buy" else 100.0}), ASSUMED_FEES)
             (x,) = res["rows"]
             self.assertAlmostEqual(x["fee_diff_bps"], 0.7)
-            parts = x["delay_drift_bps"] + x["hedge_latency_drift_bps"] + x["hedge_impact_bps"] + x["fee_diff_bps"] + x["quote_price_term_bps"] - x["believed_allowances_bps"]
+            parts = x["delay_drift_bps"] + x["hedge_latency_drift_bps"] + x["execution_walk_bps"] + x["fee_diff_bps"] + x["quote_price_term_bps"] - x["believed_allowances_bps"]
             self.assertAlmostEqual(parts, x["shortfall_bps"], places=9)
             self.assertLess(res["max_abs_residual_bps"], 1e-9)
 
@@ -79,3 +79,101 @@ class Opportunity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CostChainP3(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P3): shortfall_split extended (no second function). One chain per hedge child, quantity weighted: delay (size basis + market), notification and processing drift
+    (H1 -> H2), routing drift (H2 -> H3), execution walk (H3 -> He; was hedge_impact), fee_diff, the quote-price term in two parts (amend-driven, the rest), believed allowances without the expected
+    funding, funding (actual minus expected); H1..H3 are the VWAP for the child's size with the touch beside; anything not observed is ESTIMATED; the sum is exact."""
+
+    @staticmethod
+    def _levels(*pairs):
+        return list(pairs)
+
+    def _case(self, funding_actual=-0.0004, funding_expected=0.02):
+        sig = {"buy_price": 99.99, "sell_price": 100.05, "net_edge_bps": 1.5, "opportunity_id": "o1", "qty": 1.0, "estimate": {"funding_holding_bps": funding_expected}}
+        r = row(side="buy", price=100.0, avg=99.986, hedged_qty=1.0)                       # maker buy 1.0 at 100.00, hedged by two children
+        r["hedge_children"] = 2
+        chains = {"sig1-P1": {
+            "placed_limit": 99.99, "filled_limit": 100.0,                                    # placed at the quote, amended up to 100.00, filled at its limit
+            "fill_venue_ts": 999.995, "fill_message_ts": 1000.0,
+            "h0_levels": [(100.05, 0.6), (100.04, 1.0)],                                     # the hedge venue's bids when the signal was made
+            "h1_levels": [(100.03, 0.6), (100.02, 1.0)], "h1_ts": 1000.0,
+            "h2_levels": [(100.02, 0.6), (100.01, 1.0)], "h2_ts": 1000.002,
+            "children": [{"order_id": "c1", "qty": 0.6, "avg": 99.99, "fee": 0.6 * 99.99 * 1.7e-4, "h3_levels": [(100.0, 0.6), (99.99, 1.0)], "h3_ts": 1000.04},
+                         {"order_id": "c2", "qty": 0.4, "avg": 99.98, "fee": 0.4 * 99.98 * 1.7e-4, "h3_levels": [(99.99, 0.2), (99.98, 1.0)], "h3_ts": 1000.2}],
+            "maker_fee": 1.0 * 100.0 * 1.0e-4,
+            "funding_actual_usdt": funding_actual}}
+        return sig, r, chains
+
+    def test_each_child_chain_sums_exactly_and_the_pair_is_quantity_weighted(self):
+        sig, r, chains = self._case()
+        res = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        ch = res["chains"]
+        self.assertEqual([c["order_id"] for c in ch], ["c1", "c2"])
+        parts = ("delay_size_basis_bps", "delay_market_bps", "notification_processing_drift_bps", "routing_drift_bps", "execution_walk_bps", "fee_diff_bps",
+                 "quote_price_amend_bps", "quote_price_rest_bps", "funding_bps")
+        for c in ch:
+            total = sum(c[p] for p in parts) - c["believed_allowances_ex_funding_bps"]
+            self.assertAlmostEqual(c["shortfall_bps"], total, places=9)
+            self.assertLess(abs(c["residual_bps"]), 1e-9)
+            self.assertAlmostEqual(c["delay_size_basis_bps"] + c["delay_market_bps"], c["delay_drift_bps"], places=12)
+            self.assertAlmostEqual(c["quote_price_amend_bps"] + c["quote_price_rest_bps"], c["quote_price_term_bps"], places=12)
+            self.assertNotIn("hedge_impact_bps", c)
+        c1 = ch[0]
+        k = 1e4 / 100.0
+        self.assertAlmostEqual(c1["h1_vwap"], 100.03)                                        # 0.6 fits the first level
+        self.assertAlmostEqual(c1["h1_touch"], 100.03)
+        self.assertAlmostEqual(ch[1]["h3_vwap"], (0.2 * 99.99 + 0.2 * 99.98) / 0.4)            # 0.4 walks two levels
+        self.assertAlmostEqual(c1["quote_price_amend_bps"], (100.0 - 99.99) * k)              # a buy limit amended up costs the edge it gave away
+        self.assertAlmostEqual(c1["fill_message_delay_s"], 0.005)
+        self.assertEqual(c1["basis"]["funding_actual"], "OBSERVED")
+        pair = res["chain_pairs"][0]
+        self.assertAlmostEqual(pair["execution_walk_bps"], (0.6 * ch[0]["execution_walk_bps"] + 0.4 * ch[1]["execution_walk_bps"]) / 1.0)
+        self.assertLess(abs(pair["residual_bps"]), 1e-9)
+
+    def test_unobserved_parts_are_estimated_and_the_rename_holds_in_the_plain_split(self):
+        sig, r, chains = self._case(funding_actual=None)
+        sig.pop("estimate")
+        chains["sig1-P1"]["h0_levels"] = [(100.05, 0.1)]                                     # the signal-time book cannot fill the child: size basis estimated at the touch
+        res = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        c = res["chains"][0]
+        self.assertEqual(c["basis"]["funding_actual"], "ESTIMATED (0: not observed)")
+        self.assertEqual(c["basis"]["funding_expected"], "ESTIMATED (0: no estimate on the signal)")
+        self.assertEqual(c["basis"]["h0_at_filled_size"], "ESTIMATED (the book could not fill the size: the touch)")
+        self.assertLess(abs(c["residual_bps"]), 1e-9)
+        plain = shortfall_split([r], {"sig1-P1": sig}, lambda v, t, s: 100.0, ASSUMED_FEES)
+        self.assertIn("execution_walk_bps", plain["rows"][0])
+        self.assertNotIn("hedge_impact_bps", plain["rows"][0])
+
+
+class CostDictionaryP9(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P9): every shortfall_split term (plain and chain), every estimate_at_decision field and the review's five terms are in COST_DICTIONARY with definition, unit, sign and
+    timestamp; the framework heading is PENDING; docs/metric_dictionary.md carries exactly the generated table; fitted curves are labelled OBSERVATIONAL_PUBLIC_FLOW."""
+
+    def test_every_emitted_field_is_defined(self):
+        import re
+        from crypto_stat_arb.metrics import COST_DICTIONARY, CHAIN_TERMS
+        names = {n for n, *_ in COST_DICTIONARY}
+        self.assertTrue({"M0-Ma", "H1-H0", "H2-H1", "H3-H2", "He-H3"} <= names)
+        plain = {"delay_drift_bps", "hedge_latency_drift_bps", "execution_walk_bps", "fee_diff_bps", "quote_price_term_bps", "believed_allowances_bps"}
+        self.assertTrue(plain <= names)
+        self.assertTrue(set(CHAIN_TERMS) | {"believed_allowances_ex_funding_bps", "residual_bps"} <= names)
+        src = (Path(__file__).resolve().parents[1] / "src" / "crypto_stat_arb" / "strategies" / "arb_strategy.py").read_text()
+        body = src[src.index("def _decision_estimate"):src.index("def hedge_leg")]
+        est_keys = set(re.findall(r'"([a-z_]+)":', body)) - {"missing"}
+        self.assertEqual(est_keys - names, set())
+        for row in COST_DICTIONARY:
+            self.assertEqual(len(row), 6)
+            self.assertTrue(all(isinstance(x, str) and x for x in row), row)
+
+    def test_the_docs_carry_the_generated_table_and_the_heading_is_pending(self):
+        from crypto_stat_arb.metrics import cost_dictionary_markdown, FRAMEWORK_HEADING_PENDING
+        doc = (Path(__file__).resolve().parents[1] / "docs" / "metric_dictionary.md").read_text()
+        self.assertIn(cost_dictionary_markdown(), doc)
+        self.assertIn("PENDING", FRAMEWORK_HEADING_PENDING)
+
+    def test_fitted_curves_are_labelled_observational_public_flow(self):
+        from crypto_stat_arb.simulation.impact import CURVE_LABEL, TOTAL_COST_SCALING
+        self.assertEqual(CURVE_LABEL, "OBSERVATIONAL_PUBLIC_FLOW")
+        self.assertIn("1 + delta", TOTAL_COST_SCALING)

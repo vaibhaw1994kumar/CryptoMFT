@@ -1,0 +1,5 @@
+v118_on_3h equal False different ['session_cost_chain.jsonl', 'session_manifest.json', 'session_pair_ledger.jsonl', 'session_manifest.json#effective_settings_sha256']
+session_cost_chain.jsonl {"status": "ONLY_B"}
+session_manifest.json {"status": "DIFFERENT", "first_difference": {"at": "cost_chain", "a": "(absent)", "b": "{'label': \"EXPLORATORY: one chain per hedge child (Phase 4 P3), bps of the maker fill price, positive = cost; H1-H3 = VWAP for the child's size on the hedge venue's view book\", 'assumed_fee_bps': 2.7,"}, "excluded": ["run", "manifest.release_identity"]}
+session_pair_ledger.jsonl {"status": "ONLY_B"}
+session_manifest.json#effective_settings_sha256 {"status": "DIFFERENT", "a": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f", "b": "220572fb8056096635332d643b35a627b51cedd744f995b424462e6c78e8558f"}

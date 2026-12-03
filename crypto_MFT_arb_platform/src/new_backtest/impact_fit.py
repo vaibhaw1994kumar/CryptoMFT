@@ -242,7 +242,7 @@ def first_fit(npz_dir, out_path=None, no_holdout=False):
     W = {n: load(npz_dir, n) for n in TRAIN + SELECT}
     if not no_holdout and (Path(npz_dir) / f"data_{HOLD}.npz").exists():
         W[HOLD] = load(npz_dir, HOLD)
-    report = {"label": "PROXY (public prints, no trader ids), EXPLORATORY, 3 March windows of 2 h + one out-of-period day", "rules": "IMPACT_FIT_RULES.md", "windows": {n: round(h, 2) for n, (_, h) in W.items()}}
+    report = {"curve_label": "OBSERVATIONAL_PUBLIC_FLOW", "total_cost_scaling": "total cost ~ size ^ (1 + delta)", "label": "PROXY (public prints, no trader ids), EXPLORATORY, 3 March windows of 2 h + one out-of-period day", "rules": "IMPACT_FIT_RULES.md", "windows": {n: round(h, 2) for n, (_, h) in W.items()}}
     # ---- selection of dt and k on SELECT (form a, Bybit) ----
     sel = []
     for dt in DTS:
@@ -375,7 +375,7 @@ def follow(npz_dir, out_dir=None):
     rng = np.random.default_rng(SEED)
     DT, K = 0.1, 10.0
     W = {n: load(npz_dir, n) for n in TRAIN + SELECT + [HOLD]}
-    report = {"label": "PROXY (public prints), EXPLORATORY; the capture is a SECOND look (out-of-period)", "windows": {n: round(h, 2) for n, (_, h) in W.items()}}
+    report = {"curve_label": "OBSERVATIONAL_PUBLIC_FLOW", "total_cost_scaling": "total cost ~ size ^ (1 + delta)", "label": "PROXY (public prints), EXPLORATORY; the capture is a SECOND look (out-of-period)", "windows": {n: round(h, 2) for n, (_, h) in W.items()}}
 
     def R(name, venue, mode, min_size=None):
         return runs_of(W[name][0], W[name][1], venue, "binance" if venue == "bybit" else "bybit", DT, name, mode=mode, min_size=min_size)
@@ -536,7 +536,7 @@ def ols_block(X, y, blocks, rng, reps=CV_REPS):
 def cross_venue(npz_dir, out_path=None, shortfall_rows=None, e3_dir=None):
     """Co-movement and flow regressions (contemporaneous OLS: co-movement, not a causal transfer, audit T-4). The arb delay-drift join needs shortfall_rows (jsonl) and e3_dir (the sweep runs)."""
     rng = np.random.default_rng(SEED)
-    report = {"label": "PROXY (public prints), EXPLORATORY, SOL only; capture 14 h + three 2 h March windows as a check", "windows": {}}
+    report = {"curve_label": "OBSERVATIONAL_PUBLIC_FLOW", "total_cost_scaling": "total cost ~ size ^ (1 + delta)", "label": "PROXY (public prints), EXPLORATORY, SOL only; capture 14 h + three 2 h March windows as a check", "windows": {}}
     for name in CV_WINDOWS:
         win = _cv_load(npz_dir, name)
         w = {}
