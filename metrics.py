@@ -905,6 +905,9 @@ def quote_record(quotes: Iterable[Mapping[str, Any]], orders: Iterable[Mapping[s
         state = str(o.get("state") or "")
         qty, filled = float(o.get("quantity") or 0.0), float(o.get("filled_quantity") or 0.0)
         reason = o.get("cancel_reason")
+        detail = reason
+        if isinstance(reason, str) and reason.startswith("replaced by"):
+            reason = "amend_replaced"                                         # the old order of a confirmed amend: one class; the replacement's id stays in end_reason_detail
         if state == "FILLED":
             end_state, reason = "filled", None
         elif state in ("CANCELLED", "REJECTED", "TIMED_OUT") and filled > 0:
@@ -926,7 +929,7 @@ def quote_record(quotes: Iterable[Mapping[str, Any]], orders: Iterable[Mapping[s
         first_fill = min((f[0] for f in q.get("fills") or ()), default=None)
         row = {"order_id": oid, "intent_id": q.get("intent_id"), "venue": o.get("venue"), "side": str(o.get("side") or "").lower(), "limit_price": o.get("limit_price"), "quantity": qty,
                "filled_qty": filled, "fill_ratio": (filled / qty) if qty > 0 else None, "entry_spread_bps": q.get("entry_spread_bps"), "sent_ts": q.get("sent_ts"), "ack_ts": q.get("ack_ts"),
-               "end_ts": end_ts, "end_state": end_state, "end_reason": reason, "time_resting_s": (end_ts - start) if start is not None else None,
+               "end_ts": end_ts, "end_state": end_state, "end_reason": reason, "end_reason_detail": detail if detail != reason else None, "time_resting_s": (end_ts - start) if start is not None else None,
                "time_to_first_fill_s": (first_fill - start) if (first_fill is not None and start is not None) else None, "censored": filled <= 0,
                "amends": len(q.get("amend_ts") or ()), "withdrawn": bool(q.get("withdrawn")),
                "mid_after_end": {h: path.get(oid, {}).get(h, {"missing": "not_resolved"}) for h in hs}}
