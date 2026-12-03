@@ -689,3 +689,56 @@ class TradeHookTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VenueMaxSizeAndPriceBand(unittest.TestCase):
+    """15 Oct item 3: the venue's maximum order size (limit and market) and its price band, on Instrument and checked in validate_order. Absent (every config today) = no check:
+    byte-identical. The band is checked against a reference price (the venue's own mark when the session has one, else the book mid) only when the caller supplies one."""
+
+    @staticmethod
+    def _master(**kw):
+        from decimal import Decimal as D
+        from crypto_stat_arb.instruments import InstrumentMaster
+        from crypto_stat_arb.models import Instrument
+        base = dict(instrument_id="SOL-USDT-PERP", venue="BINANCE", symbol="SOLUSDT", base="SOL", quote="USDT", tick_size=D("0.01"), quantity_step=D("0.01"),
+                    min_quantity=D("0.01"), min_notional=D("5"), taker_fee_bps=D("4"), product_type="PERPETUAL")
+        base.update(kw)
+        return InstrumentMaster([Instrument(**base)])
+
+    @staticmethod
+    def _order(qty, px, order_type=None):
+        from decimal import Decimal as D
+        from types import SimpleNamespace
+        return SimpleNamespace(venue="BINANCE", instrument_id="SOL-USDT-PERP", quantity=D(qty), limit_price=None if px is None else D(px), order_type=order_type)
+
+    def test_absent_limits_check_nothing_new(self):
+        m = self._master()
+        m.validate_order(self._order("100000", "100.00"))                                       # no maximum and no band: as before
+        m.validate_order(self._order("1", "500.00"), reference_price=None)
+
+    def test_maximum_limit_and_market_size(self):
+        from decimal import Decimal as D
+        m = self._master(max_quantity=D("1000"), max_market_quantity=D("300"))
+        m.validate_order(self._order("1000", "100.00"))
+        with self.assertRaisesRegex(ValueError, "above the venue maximum"):
+            m.validate_order(self._order("1000.01", "100.00"))
+        with self.assertRaisesRegex(ValueError, "above the venue market-order maximum"):
+            m.validate_order(self._order("300.01", "100.00", order_type="MARKET"))
+
+    def test_price_band_against_the_reference(self):
+        from decimal import Decimal as D
+        m = self._master(price_band_up_ratio=D("0.05"), price_band_down_ratio=D("0.05"))
+        m.validate_order(self._order("1", "104.99"), reference_price=D("100"))
+        with self.assertRaisesRegex(ValueError, "outside the venue price band"):
+            m.validate_order(self._order("1", "105.01"), reference_price=D("100"))
+        with self.assertRaisesRegex(ValueError, "outside the venue price band"):
+            m.validate_order(self._order("1", "94.99"), reference_price=D("100"))
+        m.validate_order(self._order("1", "200.00"))                                            # no reference: not evaluable, counted, never guessed
+        self.assertEqual(m.band_not_evaluable, 1)
+
+    def test_config_rows_carry_the_keys_and_absent_means_none(self):
+        from decimal import Decimal as D
+        from crypto_stat_arb.config import _venue_limit_fields
+        self.assertEqual(_venue_limit_fields({}), {})
+        self.assertEqual(_venue_limit_fields({"max_quantity": "1000", "max_market_quantity": "300", "price_band_up_ratio": "0.05", "price_band_down_ratio": "0.05"}),
+                         {"max_quantity": D("1000"), "max_market_quantity": D("300"), "price_band_up_ratio": D("0.05"), "price_band_down_ratio": D("0.05")})

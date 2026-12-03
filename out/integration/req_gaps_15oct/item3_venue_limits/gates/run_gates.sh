@@ -1,7 +1,7 @@
 #!/bin/zsh
-# 15 Oct item 2 (persistent http, OFF): frozen copy = outer HEAD d2a77e1 + core HEAD ed8ea0b + this item's files
+# 15 Oct item 3 (venue max size and price band, absent = off): frozen copy = outer HEAD 103ff9d + core HEAD 1ab3b97 + this item's files
 cd /Users/vaibhav/Documents/Newproject
-G=out/integration/req_gaps_15oct/item2_persistent_http/gates; T=/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/51a2f2a3-1451-4f63-bd49-98f10aa5d708/scratchpad/item2_frozen_163331
+G=out/integration/req_gaps_15oct/item3_venue_limits/gates; T=/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/51a2f2a3-1451-4f63-bd49-98f10aa5d708/scratchpad/item3_frozen_163739
 RB=/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json
 python3.12 -I out/integration/day1/run_day.py perp_perp_maker_taker_v1_18 $G/runs/v118_off_3h 180 --size 1 --hedge-min-notional 5 --regime-boundaries $RB --s0-audit --src $T/crypto_MFT_arb_platform/src > $G/runs/v118_off_3h.log 2>&1
 python3.12 -I -c "

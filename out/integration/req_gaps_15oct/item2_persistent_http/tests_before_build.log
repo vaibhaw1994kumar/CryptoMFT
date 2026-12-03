@@ -1,5 +1,0 @@
-=========================== short test summary info ============================
-FAILED tests/test_restart_resilience.py::PersistentHttpTests::test_a_get_on_a_dropped_connection_is_retried_once_and_a_post_is_never_resent
-FAILED tests/test_restart_resilience.py::PersistentHttpTests::test_requests_reuse_one_connection_and_errors_come_back_as_status
-FAILED tests/test_restart_resilience.py::PersistentHttpTests::test_the_profile_key_is_off_by_default_and_selects_the_persistent_http
-3 failed, 39 deselected in 0.62s

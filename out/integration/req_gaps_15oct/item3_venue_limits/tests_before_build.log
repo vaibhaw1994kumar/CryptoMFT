@@ -1,0 +1,6 @@
+=========================== short test summary info ============================
+FAILED tests/test_execution_realism.py::VenueMaxSizeAndPriceBand::test_absent_limits_check_nothing_new
+FAILED tests/test_execution_realism.py::VenueMaxSizeAndPriceBand::test_config_rows_carry_the_keys_and_absent_means_none
+FAILED tests/test_execution_realism.py::VenueMaxSizeAndPriceBand::test_maximum_limit_and_market_size
+FAILED tests/test_execution_realism.py::VenueMaxSizeAndPriceBand::test_price_band_against_the_reference
+4 failed, 23 deselected in 0.63s
