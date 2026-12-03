@@ -33,6 +33,19 @@ Not in v1_19: Bybit / OKX cancel on disconnect, arb.funding_horizon settlements,
 ## Funding horizon (owner 3 Dec through the coordinator: "use your recommendations")
 `arb.funding_horizon` stays `linear` in v1_19 (settlements mode OFF, no planned_holding_s): it changes the edge, and the 29 Oct capture has no funding data to measure it. To measure first on the three-venue recording (it has mark, index and funding) before any profile turns it on.
 
+## Added 3 Dec: breaker.count_per_maker_order true
+Owner 3 Dec (coordinator chat): "yes, turn it on in v1_19". The switch was built by the build session (core 8f8518c, outer 518ecf5): one maker order (parent) adds at most ONE consecutive hedge failure. Three failures on three different maker orders still trip.
+- v1_19 sha256 is now 5bac641f... (it was 22e6456c...). GATES.md is updated; v1_19 stays NOT FROZEN and the CANDIDATE.
+- This switch CAN change decisions: a trip that no longer happens. On 29 Oct with recorded_truth_books it removes the false trip at 20:54:13, after which there are 45 signals and 18 fills against 17 and 9 (`out/integration/owner_items_3dec/breaker_per_maker/RESULTS.md`, EXPLORATORY). In the 3-hour gate window the breaker never trips, so nothing differs.
+- Gates (`breaker_per_maker/gates/`; frozen copy = outer 1bd60cf + core f659628 + the YAML):
+  - v1_18 3-hour identity: **26/26 equal**.
+  - G4 (v1_19 with every new switch off, now including `--set breaker.count_per_maker_order=false`): equal to the v1_18 baseline except the profile name and the settings hash.
+  - v1_19 ON against v1_18: signals, orders, fills and every decision file equal; only the Phase 4 outputs, `session_limits_and_stops.json` (the recorded setting) and the manifest differ.
+  - v1_19 ON before vs after this switch (`runs/compare_before_after.log`): only the recorded `count_per_maker_order: True` and the settings hash differ.
+  - G0: **PASS 31/31**.
+- Tests (forward testnet, safe config, core accounting, single candidate, paper queue sim, session breaker, profile config, wp7 profiles): **249 passed** (`breaker_per_maker/touched_tests.log`).
+- Not run: full G1, G3 (owner rule of 1 Dec); a full-day run on the VM (held until 19:32 UTC).
+
 ## Open (owner)
 - Freeze or pin v1_19 when you want it fixed (GATES.md procedure).
 - CLAUDE.md "Current state" now names v1_19 as the CANDIDATE (owner 3 Dec: "update CLAUDE.md to say v1_19 is the candidate"); the 3-hour identity gate stays v1_18's baseline.

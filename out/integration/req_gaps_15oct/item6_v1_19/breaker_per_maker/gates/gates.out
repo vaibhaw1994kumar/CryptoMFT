@@ -1,0 +1,14 @@
+v118_off_3h equal True 26 different []
+v119_switches_off_3h equal False 27 different ['session_manifest.json', 'session_manifest.json#effective_settings_sha256']
+    session_manifest.json {"status": "DIFFERENT", "first_difference": {"at": "profile", "a": "'perp_perp_maker_taker_v1_18'", "b": "'perp_perp_maker_taker_v1_19'"}, "excluded": ["run", "manifest.release_identity"]}
+    session_manifest.json#effective_settings_sha256 {"status": "DIFFERENT", "a": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f", "b": "a99d1727afcddcb793dc9180d5a9846370c27e2773f3d1ff0f2bc745e369924f"}
+v119_on_3h equal False 32 different ['session_cost_chain.jsonl', 'session_funding_counterfactual.jsonl', 'session_limits_and_stops.json', 'session_manifest.json', 'session_opportunity_report.jsonl', 'session_pair_ledger.jsonl', 'session_quote_record.jsonl', 'session_manifest.json#effective_settings_sha256']
+    session_cost_chain.jsonl {"status": "ONLY_B"}
+    session_funding_counterfactual.jsonl {"status": "ONLY_B"}
+    session_limits_and_stops.json {"status": "DIFFERENT", "first_difference": {"at": "safety_from_profile.breaker.count_per_maker_order", "a": "(absent)", "b": "True"}}
+    session_manifest.json {"status": "DIFFERENT", "first_difference": {"at": "cost_chain", "a": "(absent)", "b": "{'label': \"EXPLORATORY: one chain per hedge child (Phase 4 P3), bps of the maker fill price, positive = cost; H1-H3 = VWAP for the child's size on the hedge venue's view book\", 'assumed_fee_bps': 2.7,"}, "exclu
+    session_opportunity_report.jsonl {"status": "ONLY_B"}
+    session_pair_ledger.jsonl {"status": "ONLY_B"}
+    session_quote_record.jsonl {"status": "ONLY_B"}
+    session_manifest.json#effective_settings_sha256 {"status": "DIFFERENT", "a": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f", "b": "9a66d575e09a046e6aa98217863f390ba50f922fd2476440e74b6d5280be4376"}
+SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS

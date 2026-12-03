@@ -1,0 +1,4 @@
+v119_on before vs after the switch: equal False 32 different ['session_limits_and_stops.json', 'session_manifest.json', 'session_manifest.json#effective_settings_sha256']
+    session_limits_and_stops.json {"status": "DIFFERENT", "first_difference": {"at": "safety_from_profile.breaker.count_per_maker_order", "a": "(absent)", "b": "True"}}
+    session_manifest.json {"status": "DIFFERENT", "first_difference": {"at": "manifest.safety_from_profile.breaker.count_per_maker_order", "a": "(absent)", "b": "True"}, "excluded": ["run", "manifest.release_identity"]}
+    session_manifest.json#effective_settings_sha256 {"status": "DIFFERENT", "a": "b39ac347f8ed07a0c1ff8942b593ae5c0e0c8027110edb786b4cdc5e3a325c55", "b": "9a66d575e09a046e6aa98217863f390ba50f922fd2476440e74b6d5280be4376"}
