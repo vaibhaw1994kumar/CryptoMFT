@@ -743,7 +743,9 @@ class ExecutionLayer:
         self.counts["reservations_open_at_end"] = len(self.reservations.held)
 
     def leaked_reservations(self) -> list[str]:
-        return [iid for iid in self.reservations.held if self.intents[iid].terminal]
+        # D4: a split-hedge hold is keyed "<intent id>:split_hedge@<venue>", not by an intent id; it ends with its PLAN (IntentObserver.plan_closed), not with the intent, so a plan still open at
+        # the end of data keeps it held: counted in reservations_open and split_hedge_holds_open, never a leak (and never a KeyError; client proof 5a iii found it on the first split replay)
+        return [iid for iid in self.reservations.held if iid in self.intents and self.intents[iid].terminal]
 
     def note_fill(self, rec: dict) -> None:
         """Journal one booked fill (record-only: nothing the engine does depends on it)."""
@@ -769,7 +771,7 @@ class ExecutionLayer:
                 "fills_journaled": len(self.fills),
                 "one_hedge_child_mode": self.cfg.one_hedge_child, "risk_reservation_mode": self.cfg.risk_reservation,
                 "violations": list(self.violations), "risk_refusals": list(self.refusals),
-                "reservations_open": len(self.reservations.held), "reservations_released": self.reservations.released,
+                "reservations_open": len(self.reservations.held), "reservations_released": self.reservations.released, **({"split_hedge_holds_open": len(self.split_holds)} if self.split_holds else {}),
                 "reservations_leaked": self.leaked_reservations(),
                 **({"routing": {"mode": "shadow", "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL", "route_records": len(self.route_records),
                                 "route_chain_head": self._route_prev, "best_differs_from_fixed": self.route_best_differs, "route_record_errors": self.route_record_errors,
