@@ -306,11 +306,6 @@ class SessionReplay:
             raise ValueError("markout_views needs quote_record (the all-quotes view reads the quote record)")
         self._book_gaps: dict = {}
         self._fill_mids: dict[str, dict] = {}
-        # Phase 4 P3 (owner 3 Dec, OFF): the cost chain. The view books (top levels, both sides, every venue) are snapshotted at the signal (OPPORTUNITY), each FILL and each HEDGE_CHAIN_OPENED (the
-        # hedge intent is created in the same call), so the chain can price H0..H3 at each hedge child's own size. Observe-only; a few rows per fill.
-        self.cost_chain = bool(getattr(config, "cost_chain", False))
-        self._cc_pos = 0
-        self._cc_snaps: dict = {}
         # Phase 4 P5 (owner 3 Dec, OFF; needs quote_record): the opportunity report per parent (metrics.opportunity_cost with the quote record).
         self.opportunity_report = bool(getattr(config, "opportunity_report", False))
         if self.opportunity_report and self.quote_ends is None:
@@ -674,8 +669,6 @@ class SessionReplay:
                 self._trade(event)
             else:
                 self._book(event)
-            if self.cost_chain:
-                self._cost_chain_after()
             if self.quote_ends is not None:
                 self._quote_after(event, move_mid=self.decomp is None)                                  # P1: before _decomp_after, which moves the shared pre-event mid on
             if self.decomp is not None:
@@ -856,107 +849,6 @@ class SessionReplay:
             age = {} if self.decomp.mid_max_age_s is None else {"mid_at_fill_ts": self._mid_pre_ts.get(venue), "mid_ts_basis": "last_book_message"}
             self.decomp.record_fill(e["ts_ns"] / _NS, venue, str(e["side"]).lower(), float(e["fill_price"]), float(e["fill_quantity"]), role, mid_at_fill=m0, fee=float(e.get("fee_delta") or 0.0), **age)
         self._move_mid_pre(event)
-
-    CC_LEVELS = 50
-
-    def _cost_chain_after(self) -> None:
-        """Phase 4 P3: snapshot the view books at each OPPORTUNITY, FILL and HEDGE_CHAIN_OPENED ledger event booked in this event (the books as they stood when it was booked)."""
-        events = self.session.ledger.events
-        snap = None
-        while self._cc_pos < len(events):
-            e = events[self._cc_pos]
-            self._cc_pos += 1
-            kind = e.get("event_type")
-            if kind not in ("OPPORTUNITY", "FILL", "HEDGE_CHAIN_OPENED"):
-                continue
-            if snap is None:
-                snap = {self.names[f]: {"bid": v.levels("bid", self.CC_LEVELS), "ask": v.levels("ask", self.CC_LEVELS)} for f, v in self.views.items() if v.ready}
-            if kind == "OPPORTUNITY":
-                oid = (e.get("opportunity") or {}).get("opportunity_id") or e.get("opportunity_id")
-                self._cc_snaps[("opp", oid)] = snap
-            elif kind == "FILL":
-                self._cc_snaps[("fill", e.get("fill_id"))] = snap
-            else:
-                self._cc_snaps[("chain", e.get("maker_order_id"), int(e["ts_ns"]))] = snap
-
-    def _cost_chain(self, fills: list[dict], signals: list[dict], orders: list[dict]) -> dict[str, Any]:
-        """Phase 4 P3: build each fully hedged pair's chain from the run's records and call metrics.shortfall_split(..., chains=)."""
-        from crypto_stat_arb.metrics import pair_economics, pair_ledger, shortfall_split
-        s = self.session
-        journal = list(s.intent_observer.layer.journal) if s.intent_observer is not None else []
-        links: dict = {}
-        rows = pair_economics(fills, journal, links=links)["rows"] if journal else []
-        fill_by = {f["fill_id"]: f for f in fills}
-        sig_by = {g["opportunity_id"]: g for g in signals}
-        intents = {r["intent_id"]: r for r in journal if r.get("event") == "intent"}
-        first_child: dict[str, str] = {}
-        for r in journal:
-            if r.get("event") == "child":
-                first_child.setdefault(r["intent_id"], r["order_id"])
-        limit_of = {o["order_id"]: o.get("limit_price") for o in orders}
-        funding_events = [{"ts": e.effective / _NS, "venue": e.venue, "amount": sum(float(p.quantity) for p in e.postings if str(p.asset).upper().startswith("USD"))}
-                          for e in s.ledger.economics.events if str(e.event_type) == "FUNDING"]
-        fund_by_intent: dict[str, float] = {}
-        if funding_events:
-            books = {v: b for (v, _i), b in s.books.items()}
-            mids = {v: float((b.best_bid + b.best_ask) / 2) for v, b in books.items() if b.bids and b.asks}
-            pl = pair_ledger(fills, rows, links, close_pairs=getattr(self.strategy.config, "close_pairs", "off"), funding_events=funding_events, closeout_price=lambda *a: None,
-                             taker_fee_bps={}, ledger_cash=float(sum(s.ledger.cash_deltas.values(), Decimal(0))), positions_end={v: float(q) for (v, _i), q in s.ledger.positions.items()}, mids_end=mids)
-            for p in pl["pairs"]:
-                fund_by_intent[p["pair_id"].split(":", 1)[1]] = sum(p["funding_by_venue"].values())
-        chains, signal_of, touch = {}, {}, {}
-        for row, (maker_ids, hedge_ids) in zip(rows, links.get("rows", [])):
-            if not (row.get("fully_hedged") and maker_ids and hedge_ids and maker_ids[0] in fill_by):
-                continue
-            mf = fill_by[maker_ids[0]]
-            hv, side = row["hedge_venue"], ("bid" if row["maker_side"] == "buy" else "ask")
-            levels = lambda snap: (snap or {}).get(hv, {}).get(side)
-            sig = sig_by.get(mf.get("opportunity_id"))
-            if sig is None:
-                continue
-            signal_of[row["maker_intent_id"]] = sig
-            upd = ((mf.get("order") or {}).get("state_updates") or [{}])[-1]
-            hint = intents.get(row.get("hedge_intent_id") or "", {})
-            h2_ts = hint.get("created_ts")
-            h2_snap = None
-            for key, v in self._cc_snaps.items():
-                if key[0] == "chain" and key[1] == mf["order_id"] and h2_ts is not None and abs(key[2] / _NS - h2_ts) < 1e-6:
-                    h2_snap = v
-                    break
-            kids: dict[str, dict] = {}
-            for hid in hedge_ids:
-                f = fill_by.get(hid)
-                if f is None:
-                    continue
-                k = kids.setdefault(f["order_id"], {"order_id": f["order_id"], "qty": 0.0, "notional": 0.0, "fee": 0.0, "first": f})
-                q = float(f["fill_quantity"])
-                k["qty"] += q
-                k["notional"] += q * float(f["fill_price"])
-                k["fee"] += float(f.get("fee_delta") or f.get("fee") or 0.0)
-                if int(f["ts_ns"]) < int(k["first"]["ts_ns"]):
-                    k["first"] = f
-            children = [{"order_id": k["order_id"], "qty": k["qty"], "avg": k["notional"] / k["qty"], "fee": k["fee"], "h3_levels": levels(self._cc_snaps.get(("fill", k["first"]["fill_id"]))),
-                         "h3_ts": int(k["first"]["ts_ns"]) / _NS} for k in sorted(kids.values(), key=lambda x: int(x["first"]["ts_ns"])) if k["qty"] > 0]
-            pl_lim = limit_of.get(first_child.get(row["maker_intent_id"], ""))
-            chains[row["maker_intent_id"]] = {
-                "placed_limit": None if pl_lim is None else float(pl_lim), "filled_limit": None if (mf.get("order") or {}).get("limit_price") is None else float(mf["order"]["limit_price"]),
-                "fill_venue_ts": (upd.get("event_ts_ns") or 0) / _NS or None, "fill_message_ts": (upd.get("observed_ts_ns") or 0) / _NS or None,
-                "h0_levels": levels(self._cc_snaps.get(("opp", mf.get("opportunity_id")))), "h1_levels": levels(self._cc_snaps.get(("fill", mf["fill_id"]))), "h1_ts": int(mf["ts_ns"]) / _NS,
-                "h2_levels": levels(h2_snap), "h2_ts": h2_ts, "children": children, "maker_fee": float(mf.get("fee_delta") or mf.get("fee") or 0.0),
-                "funding_actual_usdt": fund_by_intent.get(row["maker_intent_id"]) if funding_events else None}
-            for snap_key, ts in ((("fill", mf["fill_id"]), int(mf["ts_ns"]) / _NS),) + tuple((("fill", c["first"]["fill_id"]), int(c["first"]["ts_ns"]) / _NS) for c in kids.values()):
-                lv = levels(self._cc_snaps.get(snap_key))
-                if lv:
-                    touch[(hv, round(ts, 6), side)] = float(lv[0][0])
-        mv = next(iter(self.strategy.config.maker_venues), None)
-        fees = {self.names[f]: (float(sp.fees.maker_bps), float(sp.fees.taker_bps)) for f, sp in self.venue_specs.items()}
-        mk = self.names.get(mv) if mv else None
-        assumed = (fees[mk][0] + next(t for v, (_m, t) in fees.items() if v != mk)) if mk in fees else 0.0
-        res = shortfall_split(rows, signal_of, lambda v, t, side: touch.get((v, round(t, 6), side)), assumed, chains=chains, reps=200)
-        return {"cost_chain": {"label": res["chain_label"], "assumed_fee_bps": assumed, "chain_pairs": res["chain_pairs"], "excluded": res["chain_excluded"],
-                               "max_abs_residual_bps": res["chain_max_abs_residual_bps"], "plain_split_excluded": res["excluded"], "funding_observed": bool(funding_events),
-                               "book_basis": "the view book (the strategy's own, with the feed delay) when the ledger event was booked"},
-                "_cost_chain": res["chains"]}
 
     def _move_mid_pre(self, event) -> None:
         """The pre-event mid moves on to the state after `event` (a book event only)."""
@@ -1260,39 +1152,6 @@ class SessionReplay:
             out.update(self._opportunity_report(qr, fills))
         return out
 
-    def _pair_ledger(self, fills: list[dict]) -> dict[str, Any]:
-        """Phase 4 P4 (pair_ledger, OFF): pair-level rows reconciled to the pair-to-equity bridge. Open pairs at executable closeout on the END core books (a walk at the pair's size; UNKNOWN when the
-        book is not VALID or cannot fill it); funding from the economic ledger's FUNDING events (USDT postings)."""
-        from crypto_stat_arb.metrics import pair_economics, pair_equity_bridge, pair_ledger
-        from crypto_stat_arb.orderbook import BookState
-        s = self.session
-        journal = list(s.intent_observer.layer.journal) if s.intent_observer is not None else []
-        links: dict = {}
-        rows = pair_economics(fills, journal, links=links)["rows"] if journal else []
-        books = {v: b for (v, _i), b in s.books.items()}
-        def closeout(venue, side, qty):
-            b = books.get(venue)
-            if b is None or b.state != BookState.VALID:
-                return None
-            from crypto_stat_arb.models import Side as CoreSide
-            filled, avg = b.walk(CoreSide.SELL if side == "sell" else CoreSide.BUY, Decimal(repr(float(qty))), Decimal("0") if side == "sell" else Decimal("1e12"))
-            return float(avg) if filled >= Decimal(repr(float(qty))) else None
-        funding = []
-        for e in s.ledger.economics.events:
-            if str(e.event_type) == "FUNDING":
-                amt = sum(float(p.quantity) for p in e.postings if str(p.asset).upper().startswith("USD"))
-                funding.append({"ts": e.effective / _NS, "venue": e.venue, "amount": amt})
-        mids = {v: float((b.best_bid + b.best_ask) / 2) for v, b in books.items() if b.bids and b.asks}
-        positions = {v: float(q) for (v, _i), q in s.ledger.positions.items()}
-        cash = float(sum(s.ledger.cash_deltas.values(), Decimal(0)))
-        taker = {self.names[f]: float(sp.fees.taker_bps) for f, sp in self.venue_specs.items()}
-        mode = getattr(self.strategy.config, "close_pairs", "off")
-        pl = pair_ledger(fills, rows, links, close_pairs=mode, funding_events=funding, closeout_price=closeout, taker_fee_bps=taker, ledger_cash=cash, positions_end=positions, mids_end=mids)
-        bridge = pair_equity_bridge(fills, rows, links, ledger_cash=cash, positions_end=positions, mids_end=mids)
-        pl["reconciliation"]["bridge_equity_pnl_usdt"] = bridge["equity_pnl_usdt"]
-        return {"pair_ledger": {"label": pl["label"], "lines": pl["lines"], "funding": pl["funding"], "reconciliation": pl["reconciliation"], "pairs": len(pl["pairs"])},
-                "_pair_ledger": pl["pairs"]}
-
     def _funding_counterfactual(self, signals: list[dict]) -> dict[str, Any]:
         """Phase 4 P7 (arb.funding_counterfactual, OFF): the strategy's records of evaluations the funding rules refused, plus every signal the funding term SHRANK (its estimate's funding term above
         the configured constant: the net edge without it). COUNTERFACTUAL: nothing here was traded or decided."""
@@ -1388,8 +1247,6 @@ class SessionReplay:
                 "rows": len(self.decomp.rows), "age_rule": "off (no mid_max_age_s)" if self.decomp.mid_max_age_s is None else f"on: mid_max_age_s {self.decomp.mid_max_age_s} (last book message of any kind; W12 item 5)"}, "_markout_rows": list(self.decomp.rows)}),
             **({} if self.quote_ends is None else self._quote_record(orders, fills)),
             **(self._funding_counterfactual(signals) if getattr(self.strategy.config, "funding_counterfactual", False) else {}),
-            **(self._pair_ledger(fills) if getattr(self.config, "pair_ledger", False) else {}),
-            **(self._cost_chain(fills, signals, orders) if self.cost_chain else {}),
             "markout_summary": s.markouts.summary() if s.markouts is not None else None, "markout_by_venue_role": s.markouts.summary_by_venue_role() if s.markouts is not None else None,
             "gate_events": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items() if k in ("event_type", "ts_ns", "reason", "chain_id", "parent_id")}
                             for e in s.ledger.events if e["event_type"] in ("HEDGE_DISPATCH_HELD", "TIME_INTEGRITY_BLOCK", "ORDER_LIFETIME_EXPIRED", "ORDER_REJECT_CLASSIFIED", "HEDGE_TOUCH_PAST_PLANNED_LIMIT", "HEDGE_ALARM")][:500],
@@ -1921,14 +1778,6 @@ def write_result(result: dict, out_dir: Path) -> None:
         with (out_dir / "session_dislocation_episodes.jsonl").open("w") as fh:
             for row in result["_dislocation_episodes"]:
                 fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
-    if result.get("_cost_chain") is not None:            # Phase 4 P3 (owner 3 Dec, OFF): one chain per hedge child
-        with (out_dir / "session_cost_chain.jsonl").open("w") as fh:
-            for row in result["_cost_chain"]:
-                fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
-    if result.get("_pair_ledger") is not None:           # Phase 4 P4 (owner 3 Dec, OFF): pair-level rows
-        with (out_dir / "session_pair_ledger.jsonl").open("w") as fh:
-            for row in result["_pair_ledger"]:
-                fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
     if result.get("_funding_counterfactual") is not None:   # Phase 4 P7 (owner 3 Dec, OFF): COUNTERFACTUAL records
         with (out_dir / "session_funding_counterfactual.jsonl").open("w") as fh:
             for row in result["_funding_counterfactual"]:
@@ -1945,7 +1794,7 @@ def write_result(result: dict, out_dir: Path) -> None:
         with (out_dir / "session_markouts_decomposed.jsonl").open("w") as fh:
             for row in result["_markout_rows"]:
                 fh.write(json.dumps(row, default=str) + "\n")
-    (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes", "_quote_record", "_opportunity_report", "_funding_counterfactual", "_pair_ledger", "_cost_chain")}, indent=1, default=str))
+    (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes", "_quote_record", "_opportunity_report", "_funding_counterfactual")}, indent=1, default=str))
 
 
 # ---- parity (D5): v1_5 on the session against v1_4 on the backtester's loop ----------------------------------------------------------------------------------------------------
@@ -2099,7 +1948,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain"):   # W12 item 2 (owner 2 Dec), P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record", "markout_views", "opportunity_report"):   # W12 item 2 (owner 2 Dec), P1-P2, P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
@@ -2325,6 +2174,8 @@ def size_rung_metrics(run_dir, *, tiers=((50_000.0, 0.02), (500_000.0, 0.05)), b
         "exits": {"closing_signals": len(closing), "close_reservation": sq.get("close_reservation"), "close_unfilled_events": counts.get("CLOSE_UNFILLED", 0)},
         "stops": {k: sq.get(k) for k in ("signals_blocked_by_breaker", "signals_blocked_by_margin_price") if k in sq} | {"session_limits_blocks": (sq.get("session_limits") or {}).get("stop_quoting_reasons"),
                   "dust_bound": ((sq.get("hedge_dust_carry") or {}).get("bound"))},
-        "risk_events": {k: counts.get(k, 0) for k in ("KILL_SWITCH_ACTIVATED", "RESIDUAL_BREACH", "HEDGE_UNWIND_SENT", "UNWIND_SUBMIT", "DUST_BOUND_REACHED", "LIMIT_STATE", "LEGGING_LIMIT_BOUND", "PARTICIPATION_LIMIT_BOUND")},
+        # P10 fix 7 (owner 3 Dec): the event names the core emits (the old KILL_SWITCH_ACTIVATED, RESIDUAL_BREACH, HEDGE_UNWIND_SENT, UNWIND_SUBMIT and PARTICIPATION_LIMIT_BOUND were never
+        # emitted, so they always read 0); a participation cut is a strategy reject counter, not a ledger event, so it has no entry here
+        "risk_events": {k: counts.get(k, 0) for k in ("KILL_SWITCH_STATE_TRANSITION", "RESIDUAL_LIMIT_BREACH", "UNWIND_INTENT", "DUST_BOUND_REACHED", "LIMIT_STATE", "LEGGING_LIMIT_BOUND")},
         "ledger_event_type_counts": counts,
     }

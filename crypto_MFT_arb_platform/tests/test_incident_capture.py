@@ -110,7 +110,8 @@ class Policy(unittest.TestCase):
         self.assertIsNone(incident_policy({"enabled": False, "pre_seconds": 90}))
         policy = incident_policy({"enabled": True})
         self.assertEqual((policy["pre_seconds"], policy["post_seconds"], policy["mark_seconds"]), (90.0, 5.0, 5.0))              # the audit's minimums are the defaults
-        self.assertTrue(all(policy["rules"][r] for r in INCIDENT_RULES if "source" not in INCIDENT_RULES[r]))
+        from crypto_stat_arb.live_feed import INCIDENT_RULES_DEFAULT_OFF
+        self.assertTrue(all(policy["rules"][r] for r in INCIDENT_RULES if "source" not in INCIDENT_RULES[r] and r not in INCIDENT_RULES_DEFAULT_OFF))   # P10 fix 8: unwind_no_venue OFF by default
         self.assertFalse(policy["rules"]["markout_worse_than"])                       # named in the table, not built: nothing can raise it
         self.assertFalse(policy["rules"]["venue_dislocation"])
         self.assertFalse(incident_policy({"rules": {"manual": False}})["rules"]["manual"])
@@ -409,3 +410,14 @@ class OfflineCut(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class P10UnwindNoVenueIncidentRule(unittest.TestCase):
+    """P10 fix 8 (owner 3 Dec): UNWIND_NO_VENUE_ALARM raises an incident window under the new rule unwind_no_venue, OFF unless incident_capture.rules sets it (every other rule keeps its default)."""
+
+    def test_off_unless_named(self):
+        from crypto_stat_arb.live_feed import INCIDENT_RULES, incident_policy
+        self.assertEqual(INCIDENT_RULES["unwind_no_venue"], {"ledger": [{"event_type": "UNWIND_NO_VENUE_ALARM"}]})
+        self.assertFalse(incident_policy({"enabled": True})["rules"]["unwind_no_venue"])
+        self.assertTrue(incident_policy({"enabled": True})["rules"]["hedge_unfilled"])
+        self.assertTrue(incident_policy({"enabled": True, "rules": {"unwind_no_venue": True}})["rules"]["unwind_no_venue"])

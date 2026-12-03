@@ -392,3 +392,23 @@ class ParentPlanPersistenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class P10SessionStops(unittest.TestCase):
+    """P10 fix 3 (owner 3 Dec): session-level stops (kill switch, breaker) in their own table; the latest row per name wins; an older store without the table reads as no stops."""
+
+    def test_save_and_load_latest_per_name(self):
+        import tempfile
+        from pathlib import Path
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        with tempfile.TemporaryDirectory() as tmp:
+            s = ParentPlanStore(Path(tmp) / "p.sqlite")
+            self.assertEqual(s.load_stops(), {})
+            s.save_stop("kill_switch", True, 5, {"reason": "r", "source": "TEST"})
+            s.save_stop("breaker", True, 6, {"cause": "c"})
+            s.save_stop("breaker", False, 7, {})
+            s.close()
+            s = ParentPlanStore(Path(tmp) / "p.sqlite")
+            stops = s.load_stops()
+            self.assertEqual((stops["kill_switch"]["active"], stops["kill_switch"]["payload"]["reason"], stops["breaker"]["active"], stops["breaker"]["ts_ns"]), (True, "r", False, 7))
+            s.close()

@@ -1163,3 +1163,117 @@ class Phase2Step7BookGateAndLossStop(unittest.TestCase):
         prof["oms"]["session_limits"]["loss_stop_last_mid_s"] = 0
         with self.assertRaisesRegex(ValueError, "loss_stop_last_mid_s"):
             session_limits_from_profile(prof, 1.0)
+
+
+class P10StopsPersistAndOperatorResets(unittest.TestCase):
+    """P10 fixes 2, 3, 5 plus the coordinator's reset rules (owner 3 Dec). operations.persist_stops (ResidualPolicy.persist_stops, OFF): a latched kill switch and a TRIPPED breaker are saved
+    in the plan store and come back latched after a restart (source RESTART_RESTORE), so the session stays stopped until an operator reset. TradingSession.operator_action: the three resets
+    with who / why recorded (OPERATOR_ACTION), refused while the trigger still holds (an open net position for the breaker, the plan's residual for an unwind alarm, the kill switch's own
+    reconciliation checks)."""
+    cfg = CircuitBreakerConfig(trip_on_gateway_down=True, pause_on_gateway_down_when_flat=True, heartbeat_timeout_s=2.0)
+
+    def persistent(self, tmp, name="plans.sqlite"):
+        from dataclasses import replace
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        cfg = replace(CFG, residual_policy=replace(CFG.residual_policy, persist_stops=True))
+        return TradingSession(cfg, execution_mode=ExecutionMode.INTERNAL_SIMULATION, breaker_config=self.cfg, plan_store=ParentPlanStore(Path(tmp) / name))
+
+    def trip(self, s):
+        with_books(s, "99.0", "101.0")
+        s._breaker_step(1 * S)
+        s.ledger.positions[(A, INSTR)] = Decimal("5")
+        s._breaker_step(20 * S)
+        self.assertEqual(s.breaker.state(), "TRIPPED")
+
+    def test_off_by_default(self):
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.assertIs(ResidualPolicy.__dataclass_fields__["persist_stops"].default, False)
+
+    def test_a_tripped_breaker_and_a_kill_switch_survive_a_restart(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            s1 = self.persistent(tmp)
+            self.trip(s1)
+            s1.oms.risk.activate_kill_switch(now_ns=21 * S, reason="test stop", source="TEST", ledger=s1.ledger)
+            s1.oms.plan_store.close()
+            s2 = self.persistent(tmp)
+            self.assertEqual(s2.breaker.state(), "TRIPPED")
+            self.assertTrue(s2.oms.risk.kill_switch)
+            restored = [e for e in s2.ledger.events if e["event_type"] == "KILL_SWITCH_STATE_TRANSITION"]
+            self.assertEqual(restored[-1]["source"], "RESTART_RESTORE")
+            self.assertTrue(events(s2, "STOP_RESTORED_AFTER_RESTART"))
+            s2.oms.plan_store.close()
+
+    def test_without_the_switch_a_restart_starts_clear_as_before(self):
+        import tempfile
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        with tempfile.TemporaryDirectory() as tmp:
+            s1 = TradingSession(CFG, execution_mode=ExecutionMode.INTERNAL_SIMULATION, breaker_config=self.cfg, plan_store=ParentPlanStore(Path(tmp) / "p.sqlite"))
+            self.trip(s1)
+            s1.oms.plan_store.close()
+            s2 = TradingSession(CFG, execution_mode=ExecutionMode.INTERNAL_SIMULATION, breaker_config=self.cfg, plan_store=ParentPlanStore(Path(tmp) / "p.sqlite"))
+            self.assertEqual(s2.breaker.state(), "OK")
+            s2.oms.plan_store.close()
+
+    def test_operator_resets_are_ledgered_and_refused_while_the_trigger_holds(self):
+        s = session(self.cfg)
+        self.trip(s)
+        r = s.operator_action("reset_breaker", operator_id="ops-1", reason="checked the venues", now_ns=30 * S)
+        self.assertEqual((r["result"], s.breaker.state()), ("refused", "TRIPPED"))
+        self.assertIn("net", r["why"])
+        s.ledger.positions[(A, INSTR)] = Decimal("0")
+        r = s.operator_action("reset_breaker", operator_id="ops-1", reason="flat again", now_ns=31 * S)
+        self.assertEqual((r["result"], s.breaker.state()), ("done", "OK"))
+        rows = events(s, "OPERATOR_ACTION")
+        self.assertEqual([(e["action"], e["result"], e["operator_id"], e["reason"]) for e in rows],
+                         [("reset_breaker", "refused", "ops-1", "checked the venues"), ("reset_breaker", "done", "ops-1", "flat again")])
+        self.assertEqual(s.operator_action("reset_breaker", operator_id="ops-1", reason="again", now_ns=32 * S)["result"], "refused")   # not tripped
+        with self.assertRaisesRegex(ValueError, "operator"):
+            s.operator_action("reset_breaker", operator_id="", reason="x", now_ns=33 * S)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            s.operator_action("flatten_everything", operator_id="ops-1", reason="x", now_ns=33 * S)
+        self.assertEqual(s.operator_action("reset_kill_switch", operator_id="ops-1", reason="x", now_ns=34 * S)["result"], "refused")      # not active
+        self.assertEqual(s.operator_action("reset_unwind_exhausted_alarm", operator_id="ops-1", reason="x", now_ns=35 * S)["result"], "refused")   # none held
+
+    def test_an_unwind_alarm_reset_is_refused_while_its_residual_is_open(self):
+        from types import SimpleNamespace
+        s = session(self.cfg)
+        s.oms.plans["p-1"] = SimpleNamespace(residual_base=Decimal("0.3"))
+        s.oms.unwind_exhausted_alarms["p-1"] = {"alarm": "UNWIND_EXHAUSTED_ALARM"}
+        r = s.operator_action("reset_unwind_exhausted_alarm", operator_id="ops-1", reason="x", now_ns=1 * S, parent_id="p-1")
+        self.assertEqual(r["result"], "refused"); self.assertIn("residual", r["why"])
+        s.oms.plans["p-1"] = SimpleNamespace(residual_base=Decimal("0"))
+        self.assertEqual(s.operator_action("reset_unwind_exhausted_alarm", operator_id="ops-1", reason="x", now_ns=2 * S, parent_id="p-1")["result"], "done")
+        self.assertNotIn("p-1", s.oms.unwind_exhausted_alarms)
+
+
+class P10MonitorStateAndControlFiles(unittest.TestCase):
+    """P10 fixes 4 and 2 (owner 3 Dec). session.monitor_state(): kill switch, breaker and open residual for the live 1 s monitor (the feed service takes it through
+    monitor_state_provider, set by paper only with operations.monitor_session_state; None = the monitor as before). The control path: an operator file <run_dir>/control/<name>.json
+    (written by write_operator_request, the cli command), read by poll_operator_requests, applied through operator_action and renamed .done or .refused with the result."""
+
+    def test_monitor_state(self):
+        s = session(PauseVersusTrip.cfg)
+        st = s.monitor_state()
+        self.assertEqual((st["kill_switch"]["state"], st["breaker"]["state"]), ("INACTIVE", "OK"))
+        self.assertIn("open_residual_base", st["residual"])
+
+    def test_the_live_monitor_uses_the_provider_only_when_set(self):
+        from crypto_stat_arb.live_feed import LiveOrderBookService
+        self.assertIsNone(getattr(LiveOrderBookService, "monitor_state_provider", "absent"))
+
+    def test_control_files_round_trip(self):
+        import json, tempfile
+        from crypto_stat_arb.paper_live import poll_operator_requests, write_operator_request
+        s = session(PauseVersusTrip.cfg)
+        with tempfile.TemporaryDirectory() as tmp:
+            f = write_operator_request(Path(tmp), "reset_breaker", operator_id="ops-1", reason="flat", now_s=1.0)
+            self.assertEqual(f.parent.name, "control")
+            with self.assertRaisesRegex(ValueError, "action"):
+                write_operator_request(Path(tmp), "launch", operator_id="ops-1", reason="x")
+            out = poll_operator_requests(Path(tmp), s, now_ns=5 * S)
+            self.assertEqual([r["result"] for r in out], ["refused"])                       # the breaker is not tripped
+            self.assertFalse(list((Path(tmp) / "control").glob("*.json")))
+            done = list((Path(tmp) / "control").glob("*.refused"))
+            self.assertEqual(json.loads(done[0].read_text())["result"]["why"], out[0]["why"])
+            self.assertEqual(poll_operator_requests(Path(tmp), s, now_ns=6 * S), [])          # nothing pending

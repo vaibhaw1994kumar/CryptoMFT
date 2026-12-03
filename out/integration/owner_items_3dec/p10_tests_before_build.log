@@ -1,0 +1,2 @@
+FAILED tests/test_economic_ledger.py::ReconciliationTests::test_p8_open_basis_term_is_a_named_part_of_the_plan_check
+16 failed, 1 passed, 149 deselected in 1.97s

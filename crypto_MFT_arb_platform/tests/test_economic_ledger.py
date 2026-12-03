@@ -323,6 +323,30 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(report["status"], "RECONCILED", report["checks"])
         self.assertLess(abs(Decimal(report["consolidated"]["strategy_equity_pnl"])), Decimal("1"))
 
+    def test_p8_open_basis_term_is_a_named_part_of_the_plan_check(self):
+        """P8 (coordinator batch, owner 3 Dec; operations.economics_open_basis OFF): open_basis = sum_v q_v x (mid_v - mean mid) at the end; with it given, the plan check compares
+        difference + open_basis with the tolerance and reports the term, its mids and positions. Not given: the check exactly as before."""
+        from crypto_stat_arb.economics import open_basis_term
+        t = open_basis_term({"BYBIT": Decimal("2"), "BINANCE": Decimal("-2")}, {"BYBIT": Decimal("96.53"), "BINANCE": Decimal("96.50")})
+        self.assertEqual(t, Decimal("2") * Decimal("0.015") + Decimal("-2") * Decimal("-0.015"))          # 0.06: the closing basis x the open size
+        oms = oms_with(
+            fee_master(maker_bps=Decimal("4"), taker_bps=Decimal("4")), adapters={"BYBIT": RejectingAdapter()},
+            opening=[(v, a, Decimal("10000") if a == "USDT" else Decimal("0")) for v in ("BINANCE", "BYBIT") for a in ("USDT", "BTC")],
+            residual=ResidualPolicy(max_residual_base=Decimal("0.02"), max_residual_age_ns=0, hedge_venue_priority=("BINANCE",)),
+        )
+        current = books()
+        plan = oms.execute(opportunity(), current)
+        marks = {(v, i): (b.best_bid + b.best_ask) / 2 for (v, i), b in current.items()}
+        valuation = Valuation("USDT", {(v, "BTC"): m for (v, _), m in marks.items()})
+        state = oms.recalculate_account_state(mark_prices=marks)
+        kw = dict(trade_pnl_by_venue={v: Decimal(r["realized_pnl"]) + Decimal(r["unrealized_pnl"]) for v, r in state["venues"].items()},
+                  legacy_fees_by_venue={v: Decimal(r["fees"]) for v, r in state["venues"].items()})
+        off = reconcile(oms.ledger.economics, opening=valuation, closing=valuation, plan_net_pnl=plan.net_pnl + Decimal("2"), **kw)
+        chk = lambda r: next(c for c in r["checks"] if c["check"] == "plan_net_pnl_matches_equity_pnl")
+        self.assertFalse(chk(off)["passed"]); self.assertNotIn("open_basis", chk(off))
+        on = reconcile(oms.ledger.economics, opening=valuation, closing=valuation, plan_net_pnl=plan.net_pnl + Decimal("2"), open_basis=Decimal("-2"), **kw)
+        self.assertTrue(chk(on)["passed"]); self.assertEqual(chk(on)["open_basis"], "-2")
+
     def test_restart_rebuilds_identical_balances(self):
         oms = oms_with(fee_master(maker_bps=Decimal("2"), taker_bps=Decimal("5"), source=FeeSource.VERIFIED))
         order = child(post_only=False)

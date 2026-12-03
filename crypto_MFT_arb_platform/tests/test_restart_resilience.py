@@ -999,3 +999,67 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
             self.assertFalse(report["gate_open"])
             self.assertTrue(any(p.startswith("plan_unreconciled") for p in report["problems"]["BYBIT"]), report)
             store.close()
+
+
+class P10AlarmHoldsSurviveARestart(unittest.TestCase):
+    """P10 fix 5 (owner 3 Dec): with ResidualPolicy.persist_stops (OFF) UNWIND_NO_VENUE_ALARM and the HEDGE_ALARM hold are restored after a restart, as UNWIND_EXHAUSTED_ALARM always was;
+    a reset in the store clears them. Off: only UNWIND_EXHAUSTED_ALARM comes back (today)."""
+
+    def run_restart(self, persist):
+        from crypto_stat_arb.execution import ResidualPolicy
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plans.sqlite"
+            inst = _ft_instruments()
+            pol = ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * 10**9, persist_stops=persist)
+            store1 = ParentPlanStore(path)
+            oms1 = OMS(inst, risk(), Ledger(), plan_store=store1, residual_policy=pol,
+                       router=StrategyDirectedRouter(inst, adapters={"BYBIT": ScriptedVenue("BYBIT", ["ack"], price="60060"), "BINANCE": ScriptedVenue("BINANCE", ["ack"], price="60000")}),
+                       dispatch_policy=DispatchPolicy.FILL_TRIGGERED)
+            plan = oms1.execute(_ft_opportunity(), _ft_books(), maker_venue="BYBIT")
+            store1.save(plan, 10, "UNWIND_NO_VENUE_ALARM", alarm="UNWIND_NO_VENUE_ALARM")
+            other = oms1.execute(_ft_opportunity("opp-2"), _ft_books(), maker_venue="BYBIT")
+            store1.save(other, 11, "HEDGE_ALARM", alarm="HEDGE_ALARM")
+            store1.close()
+            oms2 = OMS(inst, risk(), Ledger(), plan_store=ParentPlanStore(path), residual_policy=pol,
+                       router=StrategyDirectedRouter(inst, adapters={"BYBIT": ScriptedVenue("BYBIT", [], price="60060"), "BINANCE": ScriptedVenue("BINANCE", [], price="60000")}),
+                       dispatch_policy=DispatchPolicy.FILL_TRIGGERED)
+            held = sorted(v.get("alarm") for v in oms2.unwind_exhausted_alarms.values())
+            oms2.plan_store.close()
+            return held
+
+    def test_restored_only_with_the_switch(self):
+        self.assertEqual(self.run_restart(True), ["HEDGE_ALARM", "UNWIND_NO_VENUE_ALARM"])
+        self.assertEqual(self.run_restart(False), [])
+
+
+class P10LotResidualAlarmBlocksAndClears(unittest.TestCase):
+    """P10 fix 6 (owner 3 Dec): HEDGE_LOT_RESIDUAL_ALARM was labelled blocking but nothing held, and it never cleared. ResidualPolicy.lot_residual_alarm_blocks (OFF): new risk is held while the
+    alarm stands (NEW_RISK_HELD_LOT_RESIDUAL), and the alarm clears, ledgered, once the carried residual is below one lot again. Off: no hold, no clear (today)."""
+
+    def oms(self, on):
+        from crypto_stat_arb.execution import ResidualPolicy
+        inst = _ft_instruments()
+        pol = ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * 10**9, lot_residual_alarm_blocks=on)
+        o = OMS(inst, risk(), Ledger(), residual_policy=pol, router=StrategyDirectedRouter(inst, adapters={"BYBIT": ScriptedVenue("BYBIT", ["ack"], price="60060"),
+                "BINANCE": ScriptedVenue("BINANCE", ["ack"], price="60000")}), dispatch_policy=DispatchPolicy.FILL_TRIGGERED)
+        o.lot_residual_alarm = {"ts_ns": 1, "venue": "BINANCE", "total_residual_base": "0.001", "lot": "0.001", "parent_id": "p0"}
+        return o
+
+    def test_holds_new_risk_then_clears_with_the_residual(self):
+        o = self.oms(True)
+        o.carried_residual_base = lambda exclude=None: Decimal("0.001")
+        plan = o.execute(_ft_opportunity("opp-a"), _ft_books(), maker_venue="BYBIT")
+        self.assertEqual(plan.terminal_outcome, "REJECTED")
+        self.assertTrue([e for e in o.ledger.events if e["event_type"] == "NEW_RISK_HELD_LOT_RESIDUAL"])
+        o.carried_residual_base = lambda exclude=None: Decimal("0")
+        plan = o.execute(_ft_opportunity("opp-b"), _ft_books(), maker_venue="BYBIT")
+        self.assertNotEqual(plan.terminal_outcome, "REJECTED")
+        self.assertIsNone(o.lot_residual_alarm)
+        self.assertEqual([e["event_type"] for e in o.ledger.events if e["event_type"] == "HEDGE_LOT_RESIDUAL_ALARM_CLEARED"], ["HEDGE_LOT_RESIDUAL_ALARM_CLEARED"])
+
+    def test_off_nothing_holds_and_nothing_clears(self):
+        o = self.oms(False)
+        o.carried_residual_base = lambda exclude=None: Decimal("0")
+        plan = o.execute(_ft_opportunity("opp-c"), _ft_books(), maker_venue="BYBIT")
+        self.assertNotEqual(plan.terminal_outcome, "REJECTED")
+        self.assertIsNotNone(o.lot_residual_alarm)
