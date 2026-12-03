@@ -148,6 +148,78 @@ DICTIONARY: dict[str, Metric] = {m.name: m for m in (
 )}
 
 
+# -- cost dictionary (Phase 4 P9, owner 3 Dec) ---------------------------------------------------------------------------------------------------------------------------------------------
+# Columns (owner): the review's five terms, the six shortfall_split terms (with the P3 parts), the estimate_at_decision fields; definition, unit, sign, timestamp; "framework heading" PENDING
+# (the owner will supply the Execution Cost & Liquidity Framework's five headings). Kept apart from DICTIONARY so metrics_report.json's definitions() is unchanged. Generated into
+# docs/metric_dictionary.md by cost_dictionary_markdown(); a test checks every emitted field is here.
+FRAMEWORK_HEADING_PENDING = "PENDING (the owner will supply the Execution Cost & Liquidity Framework's five headings)"
+_BPS_P = "bps of the maker fill price P"
+_COST = "positive = cost to us (a larger shortfall)"
+COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
+    # (name, group, definition, unit, sign, timestamp)
+    ("M0-Ma", "review's five terms", "the signal's maker price against the maker fill: shortfall_split quote_price_term (amend + rest)", _BPS_P, _COST, "signal (decision) to maker fill"),
+    ("H1-H0", "review's five terms", "the hedge price moved while the quote rested: delay_drift (size basis + market)", _BPS_P, _COST, "signal to maker fill (venue time; the message time beside)"),
+    ("H2-H1", "review's five terms", "notification and processing: notification_processing_drift", _BPS_P, _COST, "maker fill to hedge intent created"),
+    ("H3-H2", "review's five terms", "routing: routing_drift", _BPS_P, _COST, "hedge intent created to the hedge child's arrival (its first fill booked)"),
+    ("He-H3", "review's five terms", "the hedge walked the book: execution_walk", _BPS_P, _COST, "hedge arrival to the hedge's average fill"),
+    ("delay_drift_bps", "shortfall_split terms", "sgn x (H0 - H1) / P; H0 the signal's hedge price, H1 the hedge venue at the maker fill (VWAP at the child's size in the chain)", _BPS_P, _COST, "signal to maker fill"),
+    ("hedge_latency_drift_bps", "shortfall_split terms", "sgn x (H1 - H3) / P (the plain split); the chain splits it at H2 into notification_processing_drift + routing_drift", _BPS_P, _COST, "maker fill to hedge arrival"),
+    ("execution_walk_bps", "shortfall_split terms", "sgn x (H3 - He) / P, He the hedge's average fill (named hedge_impact until 3 Dec)", _BPS_P, _COST, "hedge arrival to hedge fills"),
+    ("fee_diff_bps", "shortfall_split terms", "actual fees (maker share + hedge) - the fees the signal assumed", _BPS_P, _COST, "fills"),
+    ("quote_price_term_bps", "shortfall_split terms", "the gross edge at the signal's quote price minus the gross edge at the fill price", _BPS_P, _COST, "signal to maker fill"),
+    ("believed_allowances_bps", "shortfall_split terms", "what the believed net edge deducted beyond fees (safety buffer, expected adverse move, expected funding); enters with a minus sign", _BPS_P, "positive = a smaller shortfall", "signal"),
+    ("delay_size_basis_bps", "shortfall_split chain parts (P3)", "sgn x (H0 - H0 at the child's size) / P: H0 recomputed on the signal-time book for the size actually filled", _BPS_P, _COST, "signal"),
+    ("delay_market_bps", "shortfall_split chain parts (P3)", "sgn x (H0 at the child's size - H1) / P", _BPS_P, _COST, "signal to maker fill"),
+    ("notification_processing_drift_bps", "shortfall_split chain parts (P3)", "sgn x (H1 - H2) / P", _BPS_P, _COST, "maker fill to hedge intent created"),
+    ("routing_drift_bps", "shortfall_split chain parts (P3)", "sgn x (H2 - H3) / P", _BPS_P, _COST, "hedge intent created to hedge arrival"),
+    ("quote_price_amend_bps", "shortfall_split chain parts (P3)", "sgn x (filled limit - placed limit) / P: the part of the quote-price term the amends made", _BPS_P, _COST, "placement to the last amend"),
+    ("quote_price_rest_bps", "shortfall_split chain parts (P3)", "quote_price_term - quote_price_amend: tick rounding, price improvement and the M0 / P basis", _BPS_P, _COST, "signal to maker fill"),
+    ("funding_bps", "shortfall_split chain parts (P3)", "actual funding of the pair (its share of each settlement, by quantity) minus the funding the signal expected", _BPS_P, _COST, "maker fill to end of run"),
+    ("believed_allowances_ex_funding_bps", "shortfall_split chain parts (P3)", "believed_allowances less the expected funding (which moves to funding_bps)", _BPS_P, "positive = a smaller shortfall", "signal"),
+    ("residual_bps", "shortfall_split chain parts (P3)", "shortfall - the sum of the parts: checks the arithmetic only (about 1e-9)", _BPS_P, "none", "n/a"),
+    ("side", "estimate_at_decision fields", "bid or ask: the maker side quoted", "text", "none", "signal"),
+    ("quote_price", "estimate_at_decision fields", "the maker quote price the signal priced", "quote currency", "none", "signal"),
+    ("hedge_touch", "estimate_at_decision fields", "the hedge venue's touch the hedge would hit", "quote currency", "none", "signal"),
+    ("half_spread_bps", "estimate_at_decision fields", "half the maker venue's spread over its mid", "bps of the maker mid", "positive = wider", "signal"),
+    ("safety_buffer_bps", "estimate_at_decision fields", "the profile's safety buffer deducted from the edge", "bps of the edge reference", _COST, "signal"),
+    ("net_edge_bps", "estimate_at_decision fields", "the net edge the gate passed", "bps of the edge reference", "positive = gain", "signal"),
+    ("gross_edge_bps", "estimate_at_decision fields", "the expected gross edge before fees and deductions", "bps of the edge reference", "positive = gain", "signal"),
+    ("naive_edge_bps", "estimate_at_decision fields", "the edge if the current hedge touch were locked", "bps of the edge reference", "positive = gain", "signal"),
+    ("conditional_edge_bps", "estimate_at_decision fields", "the expected edge conditional on the fill, less the safety buffer", "bps of the edge reference", "positive = gain", "signal"),
+    ("edge_ref", "estimate_at_decision fields", "which price the edge is measured against", "text", "none", "signal"),
+    ("ref_price", "estimate_at_decision fields", "that reference price", "quote currency", "none", "signal"),
+    ("fee_bps", "estimate_at_decision fields", "maker fee + hedge taker fee assumed", "bps of the edge reference", _COST, "signal"),
+    ("maker_fee_bps", "estimate_at_decision fields", "the maker fee assumed (in terms)", "bps of the edge reference", _COST, "signal"),
+    ("taker_fee_bps", "estimate_at_decision fields", "the hedge taker fee assumed (in terms)", "bps of the edge reference", _COST, "signal"),
+    ("expected_hedge_move_bps", "estimate_at_decision fields", "the expected hedge-venue move after the fill (S1 table or run value)", "bps", "negative = adverse", "signal"),
+    ("expected_hedge_slippage_bps", "estimate_at_decision fields", "the expected hedge slippage (0 under vwap entry)", "bps of the edge reference", _COST, "signal"),
+    ("funding_holding_bps", "estimate_at_decision fields", "the expected funding / holding cost deducted (in terms)", "bps of the edge reference", _COST, "signal"),
+    ("failure_cost_bps", "estimate_at_decision fields", "p_fail x loss_fail (in terms)", "bps of the edge reference", _COST, "signal"),
+    ("hedge_walk_bps", "estimate_at_decision fields", "the hedge VWAP for the size against the touch", "bps of the hedge touch", _COST, "signal"),
+    ("hedge_price_basis", "estimate_at_decision fields", "vwap_for_size or touch", "text", "none", "signal"),
+    ("edge_size_base", "estimate_at_decision fields", "the size the edge was computed for", "base units", "none", "signal"),
+    ("p_fail", "estimate_at_decision fields", "the profile's hedge-failure probability (ASSUMED placeholder)", "ratio", "none", "signal"),
+    ("loss_fail_bps", "estimate_at_decision fields", "the profile's loss on a failed hedge (ASSUMED placeholder)", "bps", _COST, "signal"),
+    ("impact_bps", "estimate_at_decision fields", "MISSING by design: the arb strategy reads no impact curve", "bps", _COST, "signal"),
+    ("delay_estimate_s", "estimate_at_decision fields", "MISSING by design: the arb strategy reads no latency estimate", "seconds", "none", "signal"),
+    ("p_fill", "estimate_at_decision fields", "MISSING by design: no fill-probability model is used", "ratio", "none", "signal"),
+    ("opportunity_cost_bps", "estimate_at_decision fields", "MISSING by design: no fill-probability model is used", "bps", _COST, "signal"),
+    ("total_cost_bps", "estimate_at_decision fields", "the sum of the terms", "bps of the edge reference", _COST, "signal"),
+    ("terms", "estimate_at_decision fields", "the deductions, one by one (maker_fee_bps, taker_fee_bps, expected_hedge_slippage_bps, funding_holding_bps, failure_cost_bps, safety_buffer_bps)", "mapping", "none", "signal"),
+    ("inputs_label", "estimate_at_decision fields", "where each assumed input comes from", "mapping", "none", "signal"),
+)
+
+
+def cost_dictionary_markdown() -> str:
+    """The cost dictionary as a markdown table (docs/metric_dictionary.md, section "Cost dictionary")."""
+    lines = ["## Cost dictionary (Phase 4 P9, generated from crypto_stat_arb.metrics.COST_DICTIONARY)", "",
+             "Framework heading: " + FRAMEWORK_HEADING_PENDING + ". Fitted impact curves are labelled OBSERVATIONAL_PUBLIC_FLOW; total cost grows with size ^ (1 + delta).", "",
+             "| Name | Group | Definition | Unit | Sign | Timestamp | Framework heading |", "|---|---|---|---|---|---|---|"]
+    for name, group, definition, unit, sign, ts in COST_DICTIONARY:
+        lines.append(f"| `{name}` | {group} | {definition} | {unit} | {sign} | {ts} | PENDING |")
+    return "\n".join(lines) + "\n"
+
+
 def definitions() -> dict[str, dict[str, Any]]:
     return {name: asdict(metric) for name, metric in sorted(DICTIONARY.items())}
 
@@ -571,19 +643,25 @@ BPS_F = 10_000.0
 
 
 def shortfall_split(rows: Iterable[Mapping[str, Any]], signal_of: Mapping[str, Mapping[str, Any]], touch_at: Callable[[str, float, str], float | None],
-                    assumed_fee_bps: float, *, block_s: float = 3_600.0, reps: int = 1000, seed: int = 0) -> dict[str, Any]:
+                    assumed_fee_bps: float, *, block_s: float = 3_600.0, reps: int = 1000, seed: int = 0, chains: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Implementation-shortfall split (Perold) of each fully hedged arb fill: believed net edge minus realised net, in basis points of the maker fill price. Pure: it reads pair_economics rows, the signal each
     maker intent was quoted from (`signal_of`: maker_intent_id -> {buy_price, sell_price, net_edge_bps, ...}) and a touch lookup, and changes nothing. Never called by a run (off by default).
     For a maker BUY hedged by a SELL (sgn +1; the mirror for a maker SELL, sgn -1), with H the hedge venue's touch on the side the hedge hits, P the maker fill price, avg the hedge's average fill:
       delay_drift          sgn * (H(quote)  - H(maker fill))     / P   the hedge venue's price moved while the quote rested (H(quote) is the signal's own hedge price)
       hedge_latency_drift  sgn * (H(maker fill) - H(hedge arrival)) / P   it moved while the hedge was in flight
-      hedge_impact         sgn * (H(hedge arrival) - avg)        / P   the hedge walked the book
+      execution_walk       sgn * (H(hedge arrival) - avg)        / P   the hedge walked the book (named hedge_impact until 3 Dec, owner: renamed)
       fee_diff             actual fees - assumed fees (actual = gross - net of the pair row)
     These telescope: delay + latency + impact = sgn * (H(quote) - avg) / P. The rest of believed - realised is named, not hidden:
       quote_price_term     the signal priced the gross edge at the QUOTE price, the fill is at P (a tick-rounded or improved fill)
       believed_allowances  what the believed net edge already deducted beyond fees (safety buffer, expected adverse move); it makes the shortfall SMALLER, so it enters with a minus sign
     shortfall = delay + latency + impact + fee_diff + quote_price_term - believed_allowances; `residual` is what is left (about 1e-9: it only checks the arithmetic). The opportunity part (unfilled quotes) is not per fill:
-    see `opportunity_cost`. Rows that are not fully hedged, have no signal, or whose touch is unknown are counted in `excluded` and left out."""
+    see `opportunity_cost`. Rows that are not fully hedged, have no signal, or whose touch is unknown are counted in `excluded` and left out.
+    Phase 4 P3 (owner 3 Dec), only with `chains` (maker_intent_id -> the run's own records, see _cost_chain): ONE CHAIN PER HEDGE CHILD, then the pair QUANTITY WEIGHTED (`chains`, `chain_pairs`).
+    M0, H0 = the signal's maker and hedge prices; H1 (maker fill), H2 (hedge intent created), H3 (the child's arrival) = the VWAP of the hedge venue's book for the child's size, the touch beside;
+    He = the child's average fill. Terms (bps of P): delay = H0 -> H1 (= size basis H0 -> H0 recomputed at the child's size, + market), notification_processing_drift H1 -> H2,
+    routing_drift H2 -> H3, execution_walk H3 -> He, fee_diff (the child's own and its share of the maker fee), quote_price_term = amend (placed limit -> filled limit) + rest (tick rounding,
+    price improvement, the M0 / P basis), believed_allowances_ex_funding (the allowances less the expected funding), funding = actual (the pair's settlements, its share by quantity) minus expected
+    (the signal's estimate). Anything not observed is ESTIMATED and said so in `basis`; the sum is exact (residual about 1e-9). Also the maker fill's venue time and message time."""
     out, excluded = [], Counter()
     for r in rows:
         if not r.get("fully_hedged") or r.get("pair_net_bps") is None or r.get("hedge_avg_price") is None:
@@ -615,12 +693,112 @@ def shortfall_split(rows: Iterable[Mapping[str, Any]], signal_of: Mapping[str, M
         shortfall = believed - realised
         residual = shortfall - (delay + latency + impact + fee_diff + quote_price_term - allowances)
         out.append({"maker_intent_id": r["maker_intent_id"], "maker_fill_ts": t_fill, "qty": r["qty"], "maker_side": r["maker_side"], "believed_net_bps": believed, "realised_net_bps": realised,
-                    "shortfall_bps": shortfall, "delay_drift_bps": delay, "hedge_latency_drift_bps": latency, "hedge_impact_bps": impact, "fee_diff_bps": fee_diff,
+                    "shortfall_bps": shortfall, "delay_drift_bps": delay, "hedge_latency_drift_bps": latency, "execution_walk_bps": impact, "fee_diff_bps": fee_diff,
                     "quote_price_term_bps": quote_price_term, "believed_allowances_bps": allowances, "residual_bps": residual})
-    parts = ("believed_net_bps", "realised_net_bps", "shortfall_bps", "delay_drift_bps", "hedge_latency_drift_bps", "hedge_impact_bps", "fee_diff_bps", "quote_price_term_bps", "believed_allowances_bps", "residual_bps")
+    parts = ("believed_net_bps", "realised_net_bps", "shortfall_bps", "delay_drift_bps", "hedge_latency_drift_bps", "execution_walk_bps", "fee_diff_bps", "quote_price_term_bps", "believed_allowances_bps", "residual_bps")
     blocks = [int(r["maker_fill_ts"] // block_s) for r in out]
     summary = {p: distribution_stats([r[p] for r in out], blocks, reps=reps, seed=seed) for p in parts}
-    return {"rows": out, "summary": summary, "excluded": dict(excluded), "max_abs_residual_bps": max((abs(r["residual_bps"]) for r in out), default=0.0)}
+    result = {"rows": out, "summary": summary, "excluded": dict(excluded), "max_abs_residual_bps": max((abs(r["residual_bps"]) for r in out), default=0.0)}
+    if chains is not None:
+        result.update(_cost_chains(rows, signal_of, touch_at, assumed_fee_bps, chains))
+    return result
+
+
+def _vwap_levels(levels, qty: float) -> tuple[float | None, float | None]:
+    """(VWAP for `qty` walking `levels` best first, the touch); VWAP None when the levels cannot fill qty, both None with no levels."""
+    if not levels:
+        return None, None
+    left, notional = qty, 0.0
+    for px, q in levels:
+        take = min(left, float(q))
+        notional += take * float(px)
+        left -= take
+        if left <= 1e-12:
+            return notional / qty, float(levels[0][0])
+    return None, float(levels[0][0])
+
+
+CHAIN_TERMS = ("delay_size_basis_bps", "delay_market_bps", "notification_processing_drift_bps", "routing_drift_bps", "execution_walk_bps", "fee_diff_bps", "quote_price_amend_bps",
+               "quote_price_rest_bps", "funding_bps")
+
+
+def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """Phase 4 P3: the per-hedge-child chain of shortfall_split (see its docstring). Pure."""
+    out, pairs, excluded = [], [], Counter()
+    for r in rows:
+        ch = chains.get(r.get("maker_intent_id"))
+        sig = signal_of.get(r.get("maker_intent_id"))
+        if not r.get("fully_hedged") or r.get("pair_net_bps") is None or ch is None or sig is None or not ch.get("children"):
+            excluded["no_chain"] += 1
+            continue
+        buy = r["maker_side"] == "buy"
+        sgn, hedge_side = (1.0, "bid") if buy else (-1.0, "ask")
+        P, qty = float(r["maker_price"]), float(r["qty"])
+        k = BPS_F / P
+        m0, h0 = (float(sig["buy_price"]), float(sig["sell_price"])) if buy else (float(sig["sell_price"]), float(sig["buy_price"]))
+        believed = float(sig["net_edge_bps"])
+        gross_sig = sgn * (h0 - m0) / m0 * BPS_F
+        allowances = gross_sig - believed - assumed_fee_bps
+        est = sig.get("estimate") or {}
+        exp_f = (est.get("terms") or {}).get("funding_holding_bps", est.get("funding_holding_bps"))       # the estimate keeps it under "terms" (W7 7.D)
+        exp_basis = "OBSERVED (the signal's estimate)" if exp_f is not None else "ESTIMATED (0: no estimate on the signal)"
+        exp_f = float(exp_f) if exp_f is not None else 0.0
+        act_cash = ch.get("funding_actual_usdt")
+        act_basis = "OBSERVED" if act_cash is not None else "ESTIMATED (0: not observed)"
+        placed, filled_lim = ch.get("placed_limit"), ch.get("filled_limit")
+        amend_basis = "OBSERVED" if (placed is not None and filled_lim is not None) else "ESTIMATED (0: limits not recorded)"
+        amend = sgn * (float(filled_lim) - float(placed)) * k if amend_basis == "OBSERVED" else 0.0
+        gross_p = sgn * (h0 - P) * k
+        qp = gross_sig - gross_p
+        kids = ch["children"]
+        tq = sum(float(c["qty"]) for c in kids)
+        rows_here = []
+        for c in kids:
+            q = float(c["qty"])
+            basis = {"funding_actual": act_basis, "funding_expected": exp_basis, "quote_price_amend": amend_basis}
+            def at(name, levels, ts):
+                v, t = _vwap_levels(levels, q)
+                if v is not None:
+                    basis[name] = "OBSERVED (VWAP for the child's size)"
+                    return v, t
+                if t is not None:
+                    basis[name] = "ESTIMATED (the book could not fill the size: the touch)"
+                    return t, t
+                lk = touch_at(r["hedge_venue"], ts, hedge_side) if ts is not None else None
+                basis[name] = "ESTIMATED (no book recorded: the touch lookup)" if lk else "ESTIMATED (nothing recorded: the previous price)"
+                return lk, lk
+            h0f, h0t = at("h0_at_filled_size", ch.get("h0_levels"), None)
+            h0f = h0 if h0f is None else h0f
+            h1, h1t = at("h1", ch.get("h1_levels"), ch.get("h1_ts"))
+            h1 = h0f if h1 is None else h1
+            h2, h2t = at("h2", ch.get("h2_levels"), ch.get("h2_ts"))
+            h2 = h1 if h2 is None else h2
+            h3, h3t = at("h3", c.get("h3_levels"), c.get("h3_ts"))
+            h3 = h2 if h3 is None else h3
+            he = float(c["avg"])
+            fee_cash = float(ch.get("maker_fee") or 0.0) * q / qty + float(c.get("fee") or 0.0)
+            fee_bps = fee_cash / (P * q) * BPS_F
+            act_f = (-float(act_cash) * q / tq) / (P * q) * BPS_F if act_cash is not None else 0.0
+            realised = sgn * (he - P) * k - fee_bps - act_f
+            row = {"maker_intent_id": r["maker_intent_id"], "order_id": c.get("order_id"), "qty": q, "maker_side": r["maker_side"], "maker_price": P, "m0": m0,
+                   "placed_limit": placed, "filled_limit": filled_lim, "h0": h0, "h0_at_filled_size": h0f, "h0_touch": h0t, "h1_vwap": h1, "h1_touch": h1t, "h1_ts": ch.get("h1_ts"),
+                   "h2_vwap": h2, "h2_touch": h2t, "h2_ts": ch.get("h2_ts"), "h3_vwap": h3, "h3_touch": h3t, "h3_ts": c.get("h3_ts"), "he": he,
+                   "fill_venue_ts": ch.get("fill_venue_ts"), "fill_message_ts": ch.get("fill_message_ts"),
+                   "fill_message_delay_s": (ch["fill_message_ts"] - ch["fill_venue_ts"]) if (ch.get("fill_message_ts") is not None and ch.get("fill_venue_ts") is not None) else None,
+                   "believed_net_bps": believed, "realised_net_bps": realised, "shortfall_bps": believed - realised,
+                   "delay_drift_bps": sgn * (h0 - h1) * k, "delay_size_basis_bps": sgn * (h0 - h0f) * k, "delay_market_bps": sgn * (h0f - h1) * k,
+                   "notification_processing_drift_bps": sgn * (h1 - h2) * k, "routing_drift_bps": sgn * (h2 - h3) * k, "execution_walk_bps": sgn * (h3 - he) * k,
+                   "fee_diff_bps": fee_bps - assumed_fee_bps, "quote_price_term_bps": qp, "quote_price_amend_bps": amend, "quote_price_rest_bps": qp - amend,
+                   "believed_allowances_ex_funding_bps": allowances - exp_f, "funding_actual_bps": act_f, "funding_expected_bps": exp_f, "funding_bps": act_f - exp_f, "basis": basis}
+            row["residual_bps"] = row["shortfall_bps"] - (sum(row[t] for t in CHAIN_TERMS) - row["believed_allowances_ex_funding_bps"])
+            rows_here.append(row)
+        out.extend(rows_here)
+        pair = {"maker_intent_id": r["maker_intent_id"], "qty": tq, "children": len(rows_here)}
+        for t in (*CHAIN_TERMS, "believed_allowances_ex_funding_bps", "shortfall_bps", "realised_net_bps", "believed_net_bps", "residual_bps", "delay_drift_bps", "quote_price_term_bps"):
+            pair[t] = sum(x[t] * x["qty"] for x in rows_here) / tq
+        pairs.append(pair)
+    return {"chains": out, "chain_pairs": pairs, "chain_excluded": dict(excluded), "chain_max_abs_residual_bps": max((abs(x["residual_bps"]) for x in out), default=0.0),
+            "chain_label": "EXPLORATORY: one chain per hedge child (Phase 4 P3), bps of the maker fill price, positive = cost; H1-H3 = VWAP for the child's size on the hedge venue's view book"}
 
 
 def opportunity_cost(signals: Iterable[Mapping[str, Any]], filled_opportunity_ids: set[str], *, quotes: Iterable[Mapping[str, Any]] | None = None,
@@ -1091,6 +1269,158 @@ def pair_equity_bridge(fills: list[Mapping[str, Any]], pair_rows: list[Mapping[s
     return {"label": "the pair net against the equity P&L, in parts that sum exactly (each fill counted once); positive parts add to the equity", "pair_net_usdt": pair_net,
             "equity_pnl_usdt": equity_pnl, "parts": parts, "hedge_intents_created_after_the_link_window": links.get("late_hedge_intents", 0),
             "late_hedge_note": "a maker fill whose hedge intent was created more than 1e-4 s after it is not linked: it leaves the pair net, and its hedge is in hedge_fills_not_in_a_pair"}
+
+
+def pair_ledger(fills: list[Mapping[str, Any]], pair_rows: list[Mapping[str, Any]], links: Mapping[str, Any], *, close_pairs: str, funding_events: Iterable[Mapping[str, Any]],
+                closeout_price: Callable[[str, str, float], float | None], taker_fee_bps: Mapping[str, float], ledger_cash: float, positions_end: Mapping[str, float],
+                mids_end: Mapping[str, float]) -> dict[str, Any]:
+    """Phase 4 P4 (owner 3 Dec): pair-level rows that reconcile EXACTLY to pair_equity_bridge's equity total. Pure; reads what the run wrote.
+      entry pairs      a fully hedged pair row (its maker fill and hedge fills, `links`); cash = the pair's exact cash (the hedge beyond the maker fill is the carried-dust line)
+      matching         close_pairs reduce_only_quote: a later pair in the opposite maker direction on the same venues closes the OLDEST open pairs first, by quantity (closing plans and reverse
+                       entries alike); close_pairs off: NOTHING closes, no synthetic close
+      fees             maker_entry, hedge_entry (OBSERVED); maker_close, hedge_close: the closing pair's fees by quantity (OBSERVED), else the taker fee at closeout (ESTIMATED)
+      funding          each settlement (funding_events: ts, venue, amount) split over the positions held at that moment by quantity, signed: a pair's share = amount x its leg / the venue's net
+                       position; the rest (dust, unpaired, unwinds) is `funding.unallocated_usdt`
+      open pairs       valued at executable closeout: closeout_price(venue, side, qty) (the walk of the end book; None when the book is stale or cannot fill it: UNKNOWN, valued at the end mid instead)
+                       less ESTIMATED taker fees; `value_at_end_mid_usdt` beside it
+      lines            unwind (one per plan, its own row type), carried_dust, not_in_a_pair (maker fills without a full hedge, hedge fills linked to no pair), positions_not_in_pairs_at_end_mid
+      reconciliation   total = sum of pair cash + pair funding + pair legs at the end mid + every line + unallocated funding = ledger cash + positions at the end mids (the bridge's equity P&L);
+                       closeout_vs_end_mid_usdt = what valuing open pairs at closeout instead of the end mid changes (reported, not in the total)"""
+    cash_of = {f.get("fill_id"): _fill_cash(f) for f in fills}
+    fill_by = {f.get("fill_id"): f for f in fills}
+    def sgn(f):
+        return 1.0 if str(f["side"]).upper() == "BUY" else -1.0
+    pairs, assigned, dust_cash = [], set(), 0.0
+    dust_pos: dict[str, list] = defaultdict(list)                       # venue -> [(ts, signed qty)] of the hedge quantity beyond a maker fill
+    for idx, (row, (maker_ids, hedge_ids)) in enumerate(zip(pair_rows, links.get("rows", []))):
+        if not (row.get("fully_hedged") and row.get("pair_net_bps") is not None and maker_ids and hedge_ids):
+            continue
+        assigned.update(maker_ids)
+        assigned.update(hedge_ids)
+        s = 1.0 if row["maker_side"] == "buy" else -1.0
+        mcash = sum(cash_of.get(i, 0.0) for i in maker_ids)
+        hcash = sum(cash_of.get(i, 0.0) for i in hedge_ids)
+        hedge_fee = sum(float(_fill_fee(fill_by[i])) for i in hedge_ids if i in fill_by)
+        qty, hq = float(row["qty"]), float(row["hedged_qty"])
+        exact = s * (float(row["hedge_avg_price"]) - float(row["maker_price"])) * qty - float(row["maker_fee"]) - hedge_fee * (qty / hq if hq > 0 else 1.0)
+        dust_cash += (mcash + hcash) - exact
+        if hq > qty + 1e-12:
+            ts = float(row["maker_fill_ts"])
+            dust_pos[row["hedge_venue"]].append((ts, -s * (hq - qty)))
+        pairs.append({"pair_id": f"pair{idx + 1}:{row['maker_intent_id']}", "entry_ts": float(row["maker_fill_ts"]), "maker_venue": row["maker_venue"], "hedge_venue": row["hedge_venue"],
+                      "maker_side": row["maker_side"], "qty": qty, "maker_price": float(row["maker_price"]), "hedge_avg_price": float(row["hedge_avg_price"]), "entry_cash_usdt": exact,
+                      "fees": {"maker_entry": {"usdt": float(row["maker_fee"]), "basis": "OBSERVED"}, "hedge_entry": {"usdt": hedge_fee * (qty / hq if hq > 0 else 1.0), "basis": "OBSERVED"}},
+                      "open_qty": qty, "closed_qty": 0.0, "closes": [], "closed_by": [], "_s": s, "_close_cash": 0.0, "_close_mfee": 0.0, "_close_hfee": 0.0})
+    pairs.sort(key=lambda p: p["entry_ts"])
+    if close_pairs != "off":                                               # oldest first, by quantity; a pair that closes others keeps only its remainder open
+        for p in pairs:
+            for q in pairs:
+                if q is p or q["entry_ts"] > p["entry_ts"] or q["open_qty"] <= 1e-12 or p["open_qty"] <= 1e-12:
+                    continue
+                if q["_s"] == p["_s"] or q["maker_venue"] != p["maker_venue"] or q["hedge_venue"] != p["hedge_venue"]:
+                    continue
+                take = min(q["open_qty"], p["open_qty"])
+                share = take / p["qty"]
+                q["open_qty"] -= take
+                q["closed_qty"] += take
+                q["closed_by"].append(p["pair_id"])
+                q.setdefault("_close_events", []).append((p["entry_ts"], take))
+                p["open_qty"] -= take
+                p["closes"].append(q["pair_id"])
+                q["_close_cash"] += p["entry_cash_usdt"] * share
+                q["_close_mfee"] += p["fees"]["maker_entry"]["usdt"] * share
+                q["_close_hfee"] += p["fees"]["hedge_entry"]["usdt"] * share
+                p["_given"] = p.get("_given", 0.0) + p["entry_cash_usdt"] * share
+    # funding: each settlement over the positions held then (fills strictly before it), signed by quantity
+    def leg_at(p, venue, ts):
+        """The pair's signed position on `venue` at `ts`: its quantity from its entry, less what later pairs closed by then (a closing pair holds only its remainder from its own entry)."""
+        if ts < p["entry_ts"] or venue not in (p["maker_venue"], p["hedge_venue"]):
+            return 0.0
+        held = (p["open_qty"] + p["closed_qty"]) if p["closes"] else p["qty"]
+        held -= sum(take for t, take in p.get("_close_events", ()) if t <= ts)
+        return (p["_s"] if venue == p["maker_venue"] else -p["_s"]) * max(0.0, held)
+    unalloc = 0.0
+    for p in pairs:
+        p["funding_by_venue"] = {}
+    for e in funding_events:
+        ts, venue, amt = float(e["ts"]), e["venue"], float(e["amount"])
+        net = sum(sgn(f) * float(f["fill_quantity"]) for f in fills if f["venue"] == venue and int(f["ts_ns"]) / 1e9 < ts)
+        if abs(net) < 1e-12:
+            unalloc += amt
+            continue
+        given = 0.0
+        for p in pairs:
+            leg = leg_at(p, venue, ts)
+            if leg:
+                part = amt * leg / net
+                p["funding_by_venue"][venue] = p["funding_by_venue"].get(venue, 0.0) + part
+                given += part
+        unalloc += amt - given
+    # values
+    total_pairs = closeout_shift = 0.0
+    pair_pos: dict[str, float] = defaultdict(float)
+    for p in pairs:
+        s, oq = p["_s"], p["open_qty"]
+        fee_m = taker_fee_bps.get(p["maker_venue"], 0.0) / 1e4
+        fee_h = taker_fee_bps.get(p["hedge_venue"], 0.0) / 1e4
+        if p["closed_qty"] > 0:
+            p["fees"]["maker_close"] = {"usdt": p["_close_mfee"], "basis": "OBSERVED"}
+            p["fees"]["hedge_close"] = {"usdt": p["_close_hfee"], "basis": "OBSERVED"}
+        else:
+            p["fees"]["maker_close"] = {"usdt": None, "basis": "ESTIMATED (taker fee at closeout)"}
+            p["fees"]["hedge_close"] = {"usdt": None, "basis": "ESTIMATED (taker fee at closeout)"}
+        at_mid = (s * oq * float(mids_end.get(p["maker_venue"], 0.0)) - s * oq * float(mids_end.get(p["hedge_venue"], 0.0))) if oq > 1e-12 else 0.0
+        pair_pos[p["maker_venue"]] += s * oq
+        pair_pos[p["hedge_venue"]] -= s * oq
+        p["value_at_end_mid_usdt"] = at_mid
+        if oq > 1e-12:
+            pm = closeout_price(p["maker_venue"], "sell" if s > 0 else "buy", oq)
+            ph = closeout_price(p["hedge_venue"], "buy" if s > 0 else "sell", oq)
+            if pm is None or ph is None:
+                p["closeout"], p["closeout_value_usdt"] = "UNKNOWN", None
+            else:
+                fm, fh = pm * oq * fee_m, ph * oq * fee_h
+                p["closeout"] = "EXECUTABLE"
+                p["closeout_value_usdt"] = s * oq * pm - s * oq * ph - fm - fh
+                closeout_shift += p["closeout_value_usdt"] - at_mid
+                if p["closed_qty"] <= 0:
+                    p["fees"]["maker_close"]["usdt"], p["fees"]["hedge_close"]["usdt"] = fm, fh
+        else:
+            p["closeout"], p["closeout_value_usdt"] = "CLOSED", 0.0
+        own_cash = p["entry_cash_usdt"] - p.get("_given", 0.0)              # a closing pair hands the closed share of its cash to the pairs it closed
+        p["realised_usdt"] = (p["_close_cash"] + p["entry_cash_usdt"] * (p["closed_qty"] / p["qty"])) if p["closed_qty"] > 0 else 0.0
+        p["cash_attributed_usdt"] = own_cash + p["_close_cash"]
+        p["status"] = ("CLOSING" if p["closes"] and oq <= 1e-12 else "CLOSED" if p["closed_qty"] >= p["qty"] - 1e-12 else "PARTLY_CLOSED" if p["closed_qty"] > 0 else "OPEN")
+        total_pairs += p["cash_attributed_usdt"] + sum(p["funding_by_venue"].values()) + at_mid
+        for k in ("_s", "_close_cash", "_close_mfee", "_close_hfee", "_given", "_close_events"):
+            p.pop(k, None)
+    lines = []
+    unwind_plans: dict[str, float] = defaultdict(float)
+    other = 0.0
+    for fid, c in cash_of.items():
+        if fid in assigned:
+            continue
+        f = fill_by[fid]
+        if str((f.get("order") or {}).get("order_role", "")).upper() in ("UNWIND", "FLATTEN"):
+            unwind_plans[str(f.get("parent_id"))] += c
+        else:
+            other += c
+    for plan, c in sorted(unwind_plans.items()):
+        lines.append({"row_type": "unwind", "plan": plan, "cash_usdt": c})
+    lines.append({"row_type": "carried_dust", "cash_usdt": dust_cash, "note": "the hedge quantity beyond each maker fill (carried dust taken in)"})
+    lines.append({"row_type": "not_in_a_pair", "cash_usdt": other, "note": "maker fills without a full hedge and hedge fills linked to no pair"})
+    mark_all = sum(float(q) * float(mids_end[v]) for v, q in positions_end.items() if float(q) != 0)
+    mark_pairs = sum(q * float(mids_end.get(v, 0.0)) for v, q in pair_pos.items())
+    lines.append({"row_type": "positions_not_in_pairs_at_end_mid", "value_usdt": mark_all - mark_pairs})
+    funding_total = ledger_cash - sum(cash_of.values())
+    funding_listed = sum(float(e["amount"]) for e in funding_events)
+    lines.append({"row_type": "funding_and_other_cash_not_listed", "cash_usdt": funding_total - funding_listed, "note": "ledger cash that is not a fill and not a listed settlement"})
+    total = total_pairs + sum(r.get("cash_usdt", r.get("value_usdt", 0.0)) for r in lines) + unalloc
+    equity_pnl = ledger_cash + mark_all
+    return {"label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs " + close_pairs + (": NOTHING closes, open pairs at executable closeout" if close_pairs == "off" else ": oldest first, by quantity"),
+            "pairs": pairs, "lines": lines, "funding": {"listed_usdt": funding_listed, "unallocated_usdt": unalloc},
+            "reconciliation": {"total_usdt": total, "equity_pnl_usdt": equity_pnl, "difference_to_bridge_usdt": total - equity_pnl, "closeout_vs_end_mid_usdt": closeout_shift,
+                               "open_pairs_unknown_closeout": sum(1 for p in pairs if p.get("closeout") == "UNKNOWN")}}
 
 
 def equity_risk_report(curve_rows: list[Mapping[str, Any]], *, opening_capital: float, fills: list[Mapping[str, Any]], start_ns: int, end_ns: int, missing_samples: int,

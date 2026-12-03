@@ -8,13 +8,17 @@
            refill (Obizhaeva-Wang), g(u) = exp(-u / tau); option B, a propagator kernel, g(u) = (1 + u / tau) ^ -beta. The OTHER venue moves by the cross-impact coefficient x our venue's shift. Overlapping orders add.
            The overlay only COMPUTES the shift (exactly); the replay applies it (new_backtest.session_replay) and the queue adapter's taker walk reads the shifted book.
   level 1 also holds the FILL RANGE (owner 15 Nov, CR-LQ, optional): the size a market-style order can expect to get inside its cap at survival x 0.8 / 1.0 / min(1, x 1.2), less our own recent take that has not refilled (take x exp(-age / tau)); `fill_range_totals` is the one implementation, `choose_tactic` calls it.
-Every number is a setting (ImpactConfig), fitted on public archives and labelled PROXY, or ASSUMED. With ImpactConfig.level 0 (the default) nothing here is built or called."""
+Every number is a setting (ImpactConfig), fitted on public archives and labelled PROXY, or ASSUMED. With ImpactConfig.level 0 (the default) nothing here is built or called.
+Phase 4 P9 (owner 3 Dec): a FITTED curve is labelled OBSERVATIONAL_PUBLIC_FLOW (CURVE_LABEL): it is fitted on public prints with no trader ids, an observational relation, not the proven causal
+effect of our own order. With cost_bps ~ size ^ delta per unit, the TOTAL cost of an order grows with size ^ (1 + delta) (TOTAL_COST_SCALING)."""
 from __future__ import annotations
 
 import bisect
 import math
 from dataclasses import dataclass, field
 
+CURVE_LABEL = "OBSERVATIONAL_PUBLIC_FLOW"
+TOTAL_COST_SCALING = "total cost ~ size ^ (1 + delta): the curve gives cost in bps ~ size ^ delta per unit, times the size"
 KERNELS = ("exp", "power")
 FORMS = ("depth", "volume")
 OUT_OF_RANGE = ("warn", "refuse")
@@ -115,7 +119,7 @@ class ImpactConfig:
     calibrated_q_over_v_range: list | tuple | None = None    # [min, max] of Q / V_daily (form b), dimensionless
     calibrated_q_max_base: float | None = None               # the largest order size of the fit, base units (SOL)
     out_of_range: str = "warn"                               # "warn" | "refuse"
-    label: str = "ASSUMED"                  # where the numbers come from: ASSUMED | PROXY (fitted on public archives; say which in the profile)
+    label: str = "ASSUMED"                  # where the numbers come from: ASSUMED | PROXY (fitted on public archives; say which in the profile); a fitted curve's report says CURVE_LABEL (P9)
 
     def __post_init__(self) -> None:
         if self.level not in (0, 1, 2, 3):
@@ -533,7 +537,8 @@ class ImpactOverlay:
                 "tier_2": {"orders": len(t2), "peak_fitted_bps_mean": mean([r["peak_fitted_bps"] for r in t2]), "depletion_subtracted_bps_mean": mean([r["depletion_bps"] for r in t2]),
                            "persistent_bps_mean": mean([r["persistent_bps"] for r in t2]), "temporary_bps_mean": mean([r["temporary_bps"] for r in t2]),
                            "persistent_bps_sum": sum(r["persistent_bps"] for r in t2), "temporary_bps_sum": sum(r["temporary_bps"] for r in t2),
-                           "permanent_fraction": self.cfg.permanent_fraction, "label": "OBSERVATIONAL proxy (a fitted curve), not our order's proven causal effect; temporary = the decaying part at the order"},
+                           "permanent_fraction": self.cfg.permanent_fraction, "label": CURVE_LABEL + ": a curve fitted on public prints (no trader ids), not our order's proven causal effect; temporary = the decaying part at the order",
+                           "total_cost_scaling": TOTAL_COST_SCALING},
                 "handoff_limit": "accepted as flagged (owner 2 Dec), not fixed: the depletion is subtracted once, for the shift's whole life; after a withheld take is released the response is under-charged"}
 
     def own_shift_bps(self, venue: str, t: float) -> float:
