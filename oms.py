@@ -5590,6 +5590,7 @@ class OMS:
                         self._restart_account_problems.setdefault(name, []).append(f"unknown_venue_order:{oid}")
         for name, oids in sorted(reported_unknown.items()):
             self.ledger.record("RESTART_UNKNOWN_ORDER_REPORTED", now_ns, venue=name, order_ids=sorted(oids), rule="closed_with_no_fill_reported_only", count=len(oids))
+        for name, snap in snapshots.items():                               # fix 4 Dec: every venue's executions, under that venue's name (since fd056d2 this sat inside the loop above: only a venue with a closed unfilled stray was checked, and with the last snapshot of the loop before)
             for oid in {e.order_id for e in snap.executions} - known_orders:
                 self._restart_account_problems.setdefault(name, []).append(f"execution_for_unknown_order:{oid}")
         booked_executions = 0
