@@ -2508,6 +2508,104 @@ class EquityCurveDrawdownRisk(unittest.TestCase):
         self.assertAlmostEqual(b["parts"]["open_position_mark"], 1.0 * 100.0 - 1.15 * 100.05, places=9)
 
 
+class QuoteRecordP1(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P1): one row per maker quote: end state, time resting, mid path after the end; an unfilled quote is a censored observation. Observe-only, switch quote_record OFF."""
+
+    @staticmethod
+    def _q(oid, sent=1.0, ack=1.1, fills=(), amend=(), withdrawn=False):
+        return {"order_id": oid, "intent_id": "i" + oid, "entry_spread_bps": 3.0, "sent_ts": sent, "ack_ts": ack, "cancel_req_ts": None, "cancel_conf_ts": None,
+                "fills": [list(f) for f in fills], "withdrawn": withdrawn, "cancel_while_sent": False, "amend_ts": list(amend)}
+
+    @staticmethod
+    def _o(oid, state, qty="1", filled="0", reason=None, expired=False, venue="BYBIT", side="BUY", px="100", term=None):
+        return {"order_id": oid, "state": state, "quantity": qty, "filled_quantity": filled, "cancel_reason": reason, "lifetime_expired": expired, "venue": venue, "side": side,
+                "limit_price": px, "post_only": True, "terminal_ts_ns": term, "intent_id": "i" + oid}
+
+    def test_every_end_state_resting_time_and_censoring(self):
+        from crypto_stat_arb.metrics import quote_record
+        quotes = [self._q("f", fills=[(2.0, 1.0)]), self._q("p", fills=[(2.0, 0.4)]), self._q("c"), self._q("x"), self._q("r", ack=None), self._q("a", amend=[1.5]),
+                  self._q("t"), self._q("o")]
+        orders = [self._o("f", "FILLED", filled="1"), self._o("p", "CANCELLED", filled="0.4", reason="quote_withdrawn:edge"), self._o("c", "CANCELLED", reason="quote_withdrawn:stale"),
+                  self._o("x", "CANCELLED", expired=True), self._o("r", "REJECTED", reason="post_only_would_cross"), self._o("a", "CANCELLED"), self._o("t", "TIMED_OUT"), self._o("o", "ACKNOWLEDGED")]
+        ends = {"f": 2.0, "p": 3.0, "c": 4.0, "x": 16.1, "r": 1.2, "a": 1.6, "t": 5.0}
+        out = quote_record(quotes, orders, [], ends=ends, run_end_ts=20.0, horizons_s=(1.0,))
+        rows = {r["order_id"]: r for r in out["rows"]}
+        got = {k: (r["end_state"], r["end_reason"], r["censored"]) for k, r in rows.items()}
+        self.assertEqual(got, {"f": ("filled", None, False), "p": ("partly_filled_then_ended", "quote_withdrawn:edge", False), "c": ("cancelled", "quote_withdrawn:stale", True),
+                               "x": ("expired", "lifetime_expired", True), "r": ("rejected", "post_only_would_cross", True), "a": ("cancelled", "amend_replaced", True),
+                               "t": ("timed_out_unknown", None, True), "o": ("open_at_run_end", None, True)})
+        self.assertAlmostEqual(rows["c"]["time_resting_s"], 4.0 - 1.1)              # from the acknowledgement
+        self.assertAlmostEqual(rows["r"]["time_resting_s"], 1.2 - 1.0)              # never acknowledged: from the send
+        self.assertAlmostEqual(rows["o"]["time_resting_s"], 20.0 - 1.1)             # still live: censored at the end of the run
+        self.assertEqual(rows["o"]["end_ts"], 20.0)
+        self.assertAlmostEqual(rows["f"]["time_to_first_fill_s"], 2.0 - 1.1)
+        self.assertIsNone(rows["c"]["time_to_first_fill_s"])
+        self.assertAlmostEqual(rows["p"]["fill_ratio"], 0.4)
+        self.assertEqual(out["counts"]["end_state"]["cancelled"], 2)
+        self.assertEqual(out["counts"]["censored"], 6)
+        self.assertEqual(sum(out["counts"]["end_state"].values()), len(quotes))   # every quote in exactly one end state
+
+    def test_the_mid_path_after_the_end_is_joined_per_horizon_with_its_sign(self):
+        from crypto_stat_arb.metrics import quote_record
+        quotes = [self._q("c"), self._q("s")]
+        orders = [self._o("c", "CANCELLED", reason="quote_withdrawn:edge"), self._o("s", "CANCELLED", side="SELL", reason="quote_withdrawn:edge")]
+        after = [{"order_id": "c", "horizon_s": 1.0, "mid_at_fill": 100.0, "mid_at_h": 100.02, "adverse_bps": 2.0, "at_end": False},
+                 {"order_id": "s", "horizon_s": 1.0, "mid_at_fill": 100.0, "mid_at_h": 100.02, "adverse_bps": -2.0, "at_end": False}]
+        excluded = [{"order_id": "c", "horizon_s": 5.0, "reason": "no_mid"}]
+        out = quote_record(quotes, orders, after, ends={"c": 3.0, "s": 3.0}, run_end_ts=9.0, horizons_s=(1.0, 5.0), after_excluded=excluded)
+        rows = {r["order_id"]: r for r in out["rows"]}
+        self.assertEqual(rows["c"]["mid_after_end"]["1s"], {"mid_at_end": 100.0, "mid_at_h": 100.02, "move_bps": 2.0, "at_end": False})
+        self.assertEqual(rows["c"]["mid_after_end"]["5s"], {"missing": "no_mid"})
+        self.assertEqual(rows["s"]["mid_after_end"]["1s"]["move_bps"], -2.0)        # mid up after a cancelled ask: the quote would have lost: negative
+        self.assertEqual(rows["s"]["mid_after_end"]["5s"], {"missing": "not_resolved"})
+        self.assertIn("positive = the mid moved in the quote's favour", out["label"])
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class QuoteRecordInTheReplay(unittest.TestCase):
+    """Phase 4 P1 in a replay: OFF changes nothing; ON adds only the quote record (one row per maker quote, the maker fill's quote is 'filled')."""
+
+    def _replay(self, on):
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_p1")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        cfg.quote_record = on
+        return SessionReplay(cfg, profile, stream=stream())
+
+    def test_off_changes_nothing_and_on_adds_one_row_per_maker_quote(self):
+        import tempfile
+        off, on = self._replay(False).run(), self._replay(True).run()
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue"):
+            self.assertEqual(off[key], on[key], key)
+        self.assertNotIn("_quote_record", off)
+        self.assertNotIn("quote_record", off)
+        makers = [o for o in on["orders"] if o["post_only"]]
+        rows = on["_quote_record"]
+        self.assertEqual(sorted(r["order_id"] for r in rows), sorted(o["order_id"] for o in makers))
+        filled = [r for r in rows if r["filled_qty"] > 0]
+        self.assertTrue(filled)
+        self.assertTrue(all(r["end_state"] in ("filled", "partly_filled_then_ended") and not r["censored"] for r in filled))
+        self.assertEqual(sum(on["quote_record"]["counts"]["end_state"].values()), len(rows))
+        with tempfile.TemporaryDirectory() as d_off, tempfile.TemporaryDirectory() as d_on:
+            sr.write_result(off, Path(d_off))
+            sr.write_result(on, Path(d_on))
+            self.assertFalse((Path(d_off) / "session_quote_record.jsonl").exists())
+            lines = (Path(d_on) / "session_quote_record.jsonl").read_text().splitlines()
+            self.assertEqual(len(lines), len(rows))
+            man = json.loads((Path(d_on) / "session_manifest.json").read_text())
+            self.assertNotIn("_quote_record", man)
+            self.assertIn("quote_record", man)
+
+    def test_the_switch_is_refused_on_the_old_engine(self):
+        from new_backtest.backtester import CrossVenueArbBacktester
+        profile = load_profile("perp_perp_maker_taker_v1_4")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_p1b")
+        cfg.quote_record = True
+        with self.assertRaises(ValueError):
+            CrossVenueArbBacktester(cfg)
+
+
 class SessionWalkForward(unittest.TestCase):
     """Owner 3 Dec (item 4; plan out/integration/w12_batch2/D_WALK_FORWARD_PLAN.md): `batch_backtest session-wf`, a walk-forward on the session path. Chronological folds on the recordings'
     exchange-time spans (overlap refused, a TEST recording on a TRAIN date refused: the profile's fitted-before rule is by date); per fold ONLY the S1 adverse table is refitted, from the TRAIN

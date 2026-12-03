@@ -128,6 +128,7 @@ class ArbBacktestConfig:
     event_order: str = "legacy"
     own_impact: str = "legacy"
     equity_curve: bool = False                   # owner 3 Dec (OFF): the session replay writes session_equity_curve.jsonl and session_equity_risk.json (observe-only; session runtime)
+    quote_record: bool = False                   # Phase 4 P1 (owner 3 Dec, OFF): the session replay writes session_quote_record.jsonl, one row per maker quote (end state, time resting, mid path after the end; observe-only)
     arb_ticks_from_dataset: bool = False         # owner 3 Dec (OFF): the strategy rounds its quotes with the run's dated grid (the instruments' tick), not arb.venue_ticks (session runtime)
     markout_resolve: str = "touch_change"        # W12 item 5 (owner 2 Dec): "touch_change" (today: the plain tracker resolves at the next touch change of the venue) | "exact" (at each horizon, on the mids before the next event; session runtime only)
     markout_fill_price_denominator: bool = False   # B6 (15 Oct gap order, GAP02, 3 Dec): the decomposed markouts ALSO on the fill-price denominator (*_fp_bps), beside the m0 ones; OFF = unchanged
@@ -613,7 +614,7 @@ class CrossVenueArbBacktester:
             raise ValueError("markout_resolve / markout_mid_max_age_s: session-runtime markout options (W12 item 5)")
         if config.timing is not None and (getattr(config.timing, "accepted_ack_delay", "zero") != "zero" or getattr(config.timing, "ioc_fill_report_delay", "zero") != "zero"):
             raise ValueError("timing.accepted_ack_delay / ioc_fill_report_delay: the session runtime's report delays (W12 item B); this engine has none")
-        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case", "arb_ticks_from_dataset", "equity_curve"):
+        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case", "arb_ticks_from_dataset", "equity_curve", "quote_record"):
             if getattr(config, name, False):
                 raise ValueError(f"{name}: a session-runtime switch (W12 items 2 and 7); this engine applies its own rule")
         if config.runtime == "backtester" and getattr(config, "own_take_release", "reflected") != "reflected":

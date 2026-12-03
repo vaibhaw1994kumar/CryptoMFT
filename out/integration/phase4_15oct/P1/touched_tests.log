@@ -1,0 +1,6 @@
+
+src/new_backtest/session_replay.py:75: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::SessionWalkForward::test_a_sha256_override_stays_a_string
+FAILED tests/test_session_replay.py::SessionWalkForward::test_the_command_runs_each_fold_through_the_session_command_with_its_own_table
+2 failed, 220 passed, 3 subtests passed in 63.83s (0:01:03)

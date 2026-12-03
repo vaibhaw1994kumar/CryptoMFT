@@ -290,6 +290,15 @@ class SessionReplay:
         self.recording_quality: RecordingQuality | None = None                  # W12 item 6: set by the session command's --recording-quality (report only)
         self._decomp_pos = 0
         self.decomp_skipped_no_mid = 0
+        # Phase 4 P1 (owner 3 Dec, OFF): the quote record. A second MarkoutTracker (the same class the fill markouts use) is fed at each maker quote's END (its first terminal state), with the venue mid
+        # before the event that ended it, and resolved as of each horizon after: the mid path after the end. Observe-only; nothing reads it back.
+        self.quote_ends = None
+        if getattr(config, "quote_record", False):
+            from crypto_stat_arb.simulation.latency_model import MarkoutTracker
+            self.quote_ends = MarkoutTracker(tuple(config.markout_horizons_s), decompose=True)
+        self._quote_pos = 0
+        self._quote_end_ts: dict[str, float] = {}
+        self.quote_ends_skipped_no_mid = 0
         # Marks for the margin check (owner 11 Nov): the venue's own mark price from the recorded derivatives stream wins when it is present (`_derivative`). With `mark_from_mid` and no exchange mark for a venue, the
         # replay supplies the last VALID book mid as that venue's mark, at most every 100 ms, labelled MARK_FROM_MID in the manifest: a book that goes quiet for 500 ms then no longer drops its mark and trips the margin
         # check and the kill switch (every margin breach of the 2026-10-29 run sat inside a BINANCE:STALE interval). Replay only: the core's rule (fail closed on a missing mark) is unchanged.
@@ -639,6 +648,8 @@ class SessionReplay:
             self._markout_pre_event(event)
             if self.decomp is not None and self.decomp.due(self.last_ns / _NS):
                 self.decomp.resolve_asof(self.last_ns / _NS, self._mid_pre, **self._age_kw())        # the mids as they stood BEFORE this event: the mid at each target
+            if self.quote_ends is not None and self.quote_ends.due(self.last_ns / _NS):
+                self.quote_ends.resolve_asof(self.last_ns / _NS, self._mid_pre)                     # P1: the same as-of rule for the mid path after a quote's end
             if self.keepalive_notes is not None:
                 self._keepalive_until(event.receive_ts_ns)
             if self.recording_quality is not None:
@@ -647,6 +658,8 @@ class SessionReplay:
                 self._trade(event)
             else:
                 self._book(event)
+            if self.quote_ends is not None:
+                self._quote_after(event, move_mid=self.decomp is None)                                  # P1: before _decomp_after, which moves the shared pre-event mid on
             if self.decomp is not None:
                 self._decomp_after(event)
             if self.equity_curve is not None:
@@ -660,6 +673,11 @@ class SessionReplay:
             end = self.last_ns / _NS + 1e-9
             self.decomp.resolve_asof(end, self._mid_pre, **self._age_kw())
             self.decomp.resolve_asof(end, self._mid_pre, finalize=True, **self._age_kw())
+        if self.quote_ends is not None:
+            self._quote_after(None, move_mid=False)
+            end = self.last_ns / _NS + 1e-9
+            self.quote_ends.resolve_asof(end, self._mid_pre)
+            self.quote_ends.resolve_asof(end, self._mid_pre, finalize=True)
         return self.result()
 
     def _regime_tick(self) -> None:
@@ -819,11 +837,42 @@ class SessionReplay:
             role = "maker" if (e.get("order") or {}).get("post_only") else "taker"
             age = {} if self.decomp.mid_max_age_s is None else {"mid_at_fill_ts": self._mid_pre_ts.get(venue), "mid_ts_basis": "last_book_message"}
             self.decomp.record_fill(e["ts_ns"] / _NS, venue, str(e["side"]).lower(), float(e["fill_price"]), float(e["fill_quantity"]), role, mid_at_fill=m0, fee=float(e.get("fee_delta") or 0.0), **age)
+        self._move_mid_pre(event)
+
+    def _move_mid_pre(self, event) -> None:
+        """The pre-event mid moves on to the state after `event` (a book event only)."""
         if event is not None and not isinstance(event, TradeEvent):
             self._mid_pre_ts[event.venue] = event.receive_ts_ns / _NS
             book = self.session.books[(event.venue, event.instrument_id)]
             if book.bids and book.asks:
                 self._mid_pre[event.venue] = float((book.best_bid + book.best_ask) / 2)
+
+    def _quote_after(self, event, move_mid: bool) -> None:
+        """Phase 4 P1: each maker quote (post-only primary) that reached its first terminal state in this event is recorded at its end with the mid before the event, tag order_id; then (only when the
+        decomposed markouts are off: they move the same mid) the pre-event mid moves on. Observe-only."""
+        events = self.session.ledger.events
+        plans = self.session.oms.plans
+        while self._quote_pos < len(events):
+            e = events[self._quote_pos]
+            self._quote_pos += 1
+            if e.get("event_type") != "ORDER_STATE_UPDATE_APPLIED" or e.get("resolved_order_state") not in ("FILLED", "CANCELLED", "REJECTED", "TIMED_OUT"):
+                continue
+            oid = e.get("order_id")
+            if oid in self._quote_end_ts:
+                continue
+            plan = plans.get(e.get("parent_id"))
+            child = next((c for c in plan.children if c.order_id == oid), None) if plan is not None else None
+            if child is None or not child.post_only or child.order_role != "PRIMARY":
+                continue
+            ts = e["ts_ns"] / _NS
+            self._quote_end_ts[oid] = ts
+            m0 = self._mid_pre.get(child.venue)
+            if m0 is None or m0 <= 0 or child.limit_price is None:
+                self.quote_ends_skipped_no_mid += 1
+                continue
+            self.quote_ends.record_fill(ts, child.venue, child.side.value.lower(), float(child.limit_price), float(child.quantity), "quote_end", mid_at_fill=m0, tags={"order_id": oid})
+        if move_mid:
+            self._move_mid_pre(event)
 
     def _feed_venue(self, core_name: str) -> str:
         return next(v for v, n in self.names.items() if n == core_name)
@@ -1072,6 +1121,15 @@ class SessionReplay:
             doc["breaker_dust"] = {"max_dust_residual_base": dust_seen, "flatten_dust_now": (bf.get("breaker_flatten") or {}).get("dust_now"), "counters": (bf.get("breaker_flatten") or {}).get("counters")}
         return doc
 
+    def _quote_record(self, orders: list[dict]) -> dict[str, Any]:
+        """Phase 4 P1: the quote record rows (written to session_quote_record.jsonl) and their counts (in the manifest)."""
+        from crypto_stat_arb.metrics import quote_record
+        qr = quote_record(self._lifecycle_orders(), orders, self.quote_ends.rows, ends=self._quote_end_ts, run_end_ts=(self.last_ns or 0) / _NS, horizons_s=self.quote_ends.horizons_s,
+                          after_excluded=self.quote_ends.excluded)
+        return {"quote_record": {"label": qr["label"], "counts": qr["counts"], "horizons_s": qr["horizons_s"], "ends_skipped_no_mid": self.quote_ends_skipped_no_mid,
+                                 "mid_basis": "the quote venue's mid before the event that ended the quote, and as of each horizon after (the decomposed markouts' rule)"},
+                "_quote_record": qr["rows"]}
+
     def result(self) -> dict[str, Any]:
         s = self.session
         if getattr(s, "dislocation", None) is not None:
@@ -1107,6 +1165,7 @@ class SessionReplay:
                 "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
                 "by_venue_role": self.decomp.decomposed_summary(by=("venue", "role")), "excluded_counts": self.decomp.excluded_counts(), "fills_skipped_no_mid_before": self.decomp_skipped_no_mid,
                 "rows": len(self.decomp.rows), "age_rule": "off (no mid_max_age_s)" if self.decomp.mid_max_age_s is None else f"on: mid_max_age_s {self.decomp.mid_max_age_s} (last book message of any kind; W12 item 5)"}, "_markout_rows": list(self.decomp.rows)}),
+            **({} if self.quote_ends is None else self._quote_record(orders)),
             "markout_summary": s.markouts.summary() if s.markouts is not None else None, "markout_by_venue_role": s.markouts.summary_by_venue_role() if s.markouts is not None else None,
             "gate_events": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items() if k in ("event_type", "ts_ns", "reason", "chain_id", "parent_id")}
                             for e in s.ledger.events if e["event_type"] in ("HEDGE_DISPATCH_HELD", "TIME_INTEGRITY_BLOCK", "ORDER_LIFETIME_EXPIRED", "ORDER_REJECT_CLASSIFIED", "HEDGE_TOUCH_PAST_PLANNED_LIMIT", "HEDGE_ALARM")][:500],
@@ -1638,11 +1697,15 @@ def write_result(result: dict, out_dir: Path) -> None:
         with (out_dir / "session_dislocation_episodes.jsonl").open("w") as fh:
             for row in result["_dislocation_episodes"]:
                 fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
+    if result.get("_quote_record") is not None:          # Phase 4 P1 (owner 3 Dec, OFF): one row per maker quote
+        with (out_dir / "session_quote_record.jsonl").open("w") as fh:
+            for row in result["_quote_record"]:
+                fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
     if result.get("_markout_rows"):
         with (out_dir / "session_markouts_decomposed.jsonl").open("w") as fh:
             for row in result["_markout_rows"]:
                 fh.write(json.dumps(row, default=str) + "\n")
-    (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes")}, indent=1, default=str))
+    (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes", "_quote_record")}, indent=1, default=str))
 
 
 # ---- parity (D5): v1_5 on the session against v1_4 on the backtester's loop ----------------------------------------------------------------------------------------------------
@@ -1796,7 +1859,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve"):   # W12 item 2 (owner 2 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record"):   # W12 item 2 (owner 2 Dec), P1 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change

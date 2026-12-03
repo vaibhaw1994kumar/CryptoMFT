@@ -1,0 +1,8 @@
+
+tests/test_session_replay.py:2605: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::QuoteRecordP1::test_every_end_state_resting_time_and_censoring
+FAILED tests/test_session_replay.py::QuoteRecordP1::test_the_mid_path_after_the_end_is_joined_per_horizon_with_its_sign
+FAILED tests/test_session_replay.py::QuoteRecordInTheReplay::test_off_changes_nothing_and_on_adds_one_row_per_maker_quote
+FAILED tests/test_session_replay.py::QuoteRecordInTheReplay::test_the_switch_is_refused_on_the_old_engine
+4 failed, 144 deselected in 3.03s
