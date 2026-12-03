@@ -1,0 +1,7 @@
+v118_on_3h equal False different ['session_funding_counterfactual.jsonl', 'session_limits_and_stops.json', 'session_manifest.json', 'session_opportunity_report.jsonl', 'session_quote_record.jsonl', 'session_manifest.json#effective_settings_sha256']
+session_funding_counterfactual.jsonl {"status": "ONLY_B"}
+session_limits_and_stops.json {"status": "DIFFERENT", "first_difference": {"at": "stop_quoting.strategy_reject_counts.funding_horizon_not_evaluable", "a": "(absent)", "b": "388335"}}
+session_manifest.json {"status": "DIFFERENT", "first_difference": {"at": "funding_counterfactual", "a": "(absent)", "b": "{'label': 'COUNTERFACTUAL: what the funding rules refused or shrank, with the edge (or quote limit) without them; nothing here was traded', 'by_kind': {}, 'funding_horizon': 'settlements', 'records_dr"}, "excluded": ["run", "manifest.release_identity"]}
+session_opportunity_report.jsonl {"status": "ONLY_B"}
+session_quote_record.jsonl {"status": "ONLY_B"}
+session_manifest.json#effective_settings_sha256 {"status": "DIFFERENT", "a": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f", "b": "dbd5cf4ff5635265f197eeb2835c22fe02487d48afc61abcf34c9a744c13c120"}

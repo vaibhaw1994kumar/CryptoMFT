@@ -306,6 +306,10 @@ class SessionReplay:
             raise ValueError("markout_views needs quote_record (the all-quotes view reads the quote record)")
         self._book_gaps: dict = {}
         self._fill_mids: dict[str, dict] = {}
+        # Phase 4 P5 (owner 3 Dec, OFF; needs quote_record): the opportunity report per parent (metrics.opportunity_cost with the quote record).
+        self.opportunity_report = bool(getattr(config, "opportunity_report", False))
+        if self.opportunity_report and self.quote_ends is None:
+            raise ValueError("opportunity_report needs quote_record (the report reads the quote record)")
         # Marks for the margin check (owner 11 Nov): the venue's own mark price from the recorded derivatives stream wins when it is present (`_derivative`). With `mark_from_mid` and no exchange mark for a venue, the
         # replay supplies the last VALID book mid as that venue's mark, at most every 100 ms, labelled MARK_FROM_MID in the manifest: a book that goes quiet for 500 ms then no longer drops its mark and trips the margin
         # check and the kill switch (every margin breach of the 2026-10-29 run sat inside a BINANCE:STALE interval). Replay only: the core's rule (fail closed on a missing mark) is unchanged.
@@ -1144,7 +1148,51 @@ class SessionReplay:
                "_quote_record": qr["rows"]}
         if self.markout_views:
             out["markout_views"] = self._markout_views(qr, fills)
+        if self.opportunity_report:
+            out.update(self._opportunity_report(qr, fills))
         return out
+
+    def _funding_counterfactual(self, signals: list[dict]) -> dict[str, Any]:
+        """Phase 4 P7 (arb.funding_counterfactual, OFF): the strategy's records of evaluations the funding rules refused, plus every signal the funding term SHRANK (its estimate's funding term above
+        the configured constant: the net edge without it). COUNTERFACTUAL: nothing here was traded or decided."""
+        cfg = self.strategy.config
+        rows = list(self.strategy.funding_counterfactuals)
+        no_estimate = 0
+        for sg in signals:
+            est = sg.get("estimate") or {}
+            f = (est.get("terms") or {}).get("funding_holding_bps", est.get("funding_holding_bps"))      # the estimate keeps it under "terms" (W7 7.D)
+            if f is None:
+                no_estimate += 1
+                continue
+            if float(f) > cfg.funding_holding_bps:
+                rows.append({"ts": sg["ts"], "kind": "shrunk_by_funding_term", "opportunity_id": sg["opportunity_id"], "net_bps": sg["net_edge_bps"], "funding_bps": float(f),
+                             "funding_constant_bps": cfg.funding_holding_bps, "net_bps_without_funding_term": float(sg["net_edge_bps"]) + float(f) - cfg.funding_holding_bps,
+                             "label": "COUNTERFACTUAL"})
+        kinds: dict[str, int] = {}
+        for r in rows:
+            kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+        return {"funding_counterfactual": {"label": "COUNTERFACTUAL: what the funding rules refused or shrank, with the edge (or quote limit) without them; nothing here was traded",
+                                           "by_kind": kinds, "funding_horizon": cfg.funding_horizon, "records_dropped": self.strategy.funding_counterfactuals_dropped,
+                                           "signals_without_an_estimate": no_estimate},
+                "_funding_counterfactual": rows}
+
+    # ledger events that refuse a parent before any quote is sent (each carries the opportunity id)
+    NO_QUOTE_EVENTS = ("QUOTE_SKIPPED_RATE_LIMIT", "RISK_GATE_REFUSED", "NEW_RISK_HELD_HEDGE_UNKNOWN", "NEW_RISK_HELD_PRIVATE_STREAM", "ROUTE_NOT_MAPPED")
+
+    def _opportunity_report(self, qr: dict, fills: list[dict]) -> dict[str, Any]:
+        """Phase 4 P5: one row per parent (signal) from the quote record, the parents' refusals before any quote, and the strategy's evaluation rejects beside it."""
+        from crypto_stat_arb.metrics import opportunity_cost
+        s = self.session
+        signals = session_records(s, self.shim)["signals"]
+        parent_of = {c.order_id: c.opportunity_id for p in s.oms.plans.values() for c in p.children}
+        no_quote: dict[str, list] = {}
+        for e in s.ledger.events:
+            if e["event_type"] in self.NO_QUOTE_EVENTS and e.get("opportunity_id") is not None:
+                no_quote.setdefault(e["opportunity_id"], []).append(e["event_type"])
+        filled = {f.get("opportunity_id") for f in fills if f.get("opportunity_id") is not None}
+        oc = opportunity_cost(signals, filled, quotes=qr["rows"], parent_of=parent_of, no_quote_events=no_quote, evaluation_rejects=dict(self.strategy.rejects))
+        rows = oc.pop("parents")
+        return {"opportunity_report": {"label": "EXPLORATORY: one row per parent (signal), Phase 4 P5; capital occupied = quantity x limit price x time resting (USDT x s)", **oc}, "_opportunity_report": rows}
 
     def _markout_views(self, qr: dict, fills: list[dict]) -> dict[str, Any]:
         """Phase 4 P2: horizons supported per venue (from the book-message spacing), the hedge-completion markout, and the all-quotes view beside the fills-only decomposed markouts."""
@@ -1198,6 +1246,7 @@ class SessionReplay:
                 "by_venue_role": self.decomp.decomposed_summary(by=("venue", "role")), "excluded_counts": self.decomp.excluded_counts(), "fills_skipped_no_mid_before": self.decomp_skipped_no_mid,
                 "rows": len(self.decomp.rows), "age_rule": "off (no mid_max_age_s)" if self.decomp.mid_max_age_s is None else f"on: mid_max_age_s {self.decomp.mid_max_age_s} (last book message of any kind; W12 item 5)"}, "_markout_rows": list(self.decomp.rows)}),
             **({} if self.quote_ends is None else self._quote_record(orders, fills)),
+            **(self._funding_counterfactual(signals) if getattr(self.strategy.config, "funding_counterfactual", False) else {}),
             "markout_summary": s.markouts.summary() if s.markouts is not None else None, "markout_by_venue_role": s.markouts.summary_by_venue_role() if s.markouts is not None else None,
             "gate_events": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items() if k in ("event_type", "ts_ns", "reason", "chain_id", "parent_id")}
                             for e in s.ledger.events if e["event_type"] in ("HEDGE_DISPATCH_HELD", "TIME_INTEGRITY_BLOCK", "ORDER_LIFETIME_EXPIRED", "ORDER_REJECT_CLASSIFIED", "HEDGE_TOUCH_PAST_PLANNED_LIMIT", "HEDGE_ALARM")][:500],
@@ -1729,6 +1778,14 @@ def write_result(result: dict, out_dir: Path) -> None:
         with (out_dir / "session_dislocation_episodes.jsonl").open("w") as fh:
             for row in result["_dislocation_episodes"]:
                 fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
+    if result.get("_funding_counterfactual") is not None:   # Phase 4 P7 (owner 3 Dec, OFF): COUNTERFACTUAL records
+        with (out_dir / "session_funding_counterfactual.jsonl").open("w") as fh:
+            for row in result["_funding_counterfactual"]:
+                fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
+    if result.get("_opportunity_report") is not None:    # Phase 4 P5 (owner 3 Dec, OFF): one row per parent
+        with (out_dir / "session_opportunity_report.jsonl").open("w") as fh:
+            for row in result["_opportunity_report"]:
+                fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
     if result.get("_quote_record") is not None:          # Phase 4 P1 (owner 3 Dec, OFF): one row per maker quote
         with (out_dir / "session_quote_record.jsonl").open("w") as fh:
             for row in result["_quote_record"]:
@@ -1737,7 +1794,7 @@ def write_result(result: dict, out_dir: Path) -> None:
         with (out_dir / "session_markouts_decomposed.jsonl").open("w") as fh:
             for row in result["_markout_rows"]:
                 fh.write(json.dumps(row, default=str) + "\n")
-    (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes", "_quote_record")}, indent=1, default=str))
+    (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes", "_quote_record", "_opportunity_report", "_funding_counterfactual")}, indent=1, default=str))
 
 
 # ---- parity (D5): v1_5 on the session against v1_4 on the backtester's loop ----------------------------------------------------------------------------------------------------
@@ -1891,7 +1948,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record", "markout_views"):   # W12 item 2 (owner 2 Dec), P1-P2 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record", "markout_views", "opportunity_report"):   # W12 item 2 (owner 2 Dec), P1-P2, P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change

@@ -2610,6 +2610,52 @@ class MarkoutViewsP2(unittest.TestCase):
         self.assertIn("all quotes", out["label"])
 
 
+
+class OpportunityReportP5(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P5): the opportunity report per parent (signal): outcome, quote cancels / expiries / rejects by reason, refusals before any quote, fill probability (observed),
+    capital occupied; the strategy's evaluation rejects (no parent yet) beside it. Extends metrics.opportunity_cost; the old keys are unchanged."""
+
+    @staticmethod
+    def _sig(oid, qty=1.0, edge=2.0):
+        return {"opportunity_id": oid, "ts": 1.0, "buy_venue": "bybit", "sell_venue": "binance", "qty": qty, "buy_price": 100.0, "sell_price": 100.05, "net_edge_bps": edge}
+
+    @staticmethod
+    def _qr(oid, state, filled=0.0, reason=None, rest=2.0, qty=1.0, px="100"):
+        return {"order_id": oid, "end_state": state, "end_reason": reason, "filled_qty": filled, "quantity": qty, "limit_price": px, "time_resting_s": rest}
+
+    def test_old_keys_unchanged_and_one_row_per_parent(self):
+        from crypto_stat_arb.metrics import opportunity_cost
+        sigs = [self._sig("A"), self._sig("B"), self._sig("C"), self._sig("D")]
+        base = opportunity_cost(sigs, {"A"})
+        full = opportunity_cost(sigs, {"A"}, quotes=[self._qr("a1", "cancelled", reason="amend_replaced", rest=1.0), self._qr("a2", "filled", filled=1.0, rest=0.5),
+                                                      self._qr("b1", "expired", reason="lifetime_expired", rest=15.0), self._qr("c1", "rejected", reason="post_only_would_cross", rest=0.0)],
+                                parent_of={"a1": "A", "a2": "A", "b1": "B", "c1": "C"}, no_quote_events={"D": ["QUOTE_SKIPPED_RATE_LIMIT"]},
+                                evaluation_rejects={"edge_below_threshold": 40, "funding_window": 3})
+        for k, v in base.items():
+            self.assertEqual(full[k], v, k)                                              # the existing keys are the same values
+        rows = {r["opportunity_id"]: r for r in full["parents"]}
+        self.assertEqual([rows[k]["outcome"] for k in "ABCD"], ["filled", "expired", "rejected", "no_quote"])
+        self.assertEqual((rows["A"]["quotes"], rows["A"]["cancels"], rows["A"]["fill_probability"]), (2, 1, 1.0))
+        self.assertAlmostEqual(rows["A"]["capital_occupied_usdt_s"], 100.0 * 1.0 + 100.0 * 0.5)
+        self.assertEqual(rows["B"]["expiries"], 1)
+        self.assertEqual(rows["C"]["rejects_by_reason"], {"post_only_would_cross": 1})
+        self.assertEqual(rows["D"]["no_quote_reason"], "QUOTE_SKIPPED_RATE_LIMIT")
+        sm = full["parent_summary"]
+        self.assertEqual(sm["by_outcome"], {"expired": 1, "filled": 1, "no_quote": 1, "rejected": 1})
+        self.assertAlmostEqual(sm["fill_probability_parents"], 0.25)
+        self.assertEqual(sm["rejects_by_reason"], {"QUOTE_SKIPPED_RATE_LIMIT": 1, "post_only_would_cross": 1})
+        self.assertEqual(sm["evaluation_rejects_no_parent"], {"edge_below_threshold": 40, "funding_window": 3})
+        self.assertIn("observed", sm["fill_probability_note"])
+
+    def test_partial_fill_and_an_order_with_no_parent_counted(self):
+        from crypto_stat_arb.metrics import opportunity_cost
+        out = opportunity_cost([self._sig("A", qty=2.0)], set(), quotes=[self._qr("a1", "partly_filled_then_ended", filled=0.5, reason="quote_withdrawn:edge", qty=2.0),
+                                                                        self._qr("z9", "cancelled", reason="x")], parent_of={"a1": "A"})
+        row = out["parents"][0]
+        self.assertEqual((row["outcome"], row["fill_probability"], row["cancels"]), ("partly_filled", 0.25, 1))
+        self.assertEqual(out["parent_summary"]["quotes_without_a_parent"], 1)
+
+
 @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
 class QuoteRecordInTheReplay(unittest.TestCase):
     """Phase 4 P1 in a replay: OFF changes nothing; ON adds only the quote record (one row per maker quote, the maker fill's quote is 'filled')."""
@@ -2663,6 +2709,41 @@ class QuoteRecordInTheReplay(unittest.TestCase):
         bad.config.markout_views = True
         with self.assertRaises(ValueError):
             SessionReplay(bad.config, bad.profile, stream=stream())
+
+    def test_opportunity_report_adds_only_its_outputs_and_needs_the_quote_record(self):
+        import tempfile
+        base = self._replay(True).run()
+        r = self._replay(True)
+        r.config.opportunity_report = True
+        on = SessionReplay(r.config, r.profile, stream=stream()).run()
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue", "_quote_record", "quote_record"):
+            self.assertEqual(base[key], on[key], key)
+        self.assertEqual(len(on["_opportunity_report"]), len(on["signals"]))
+        self.assertEqual(sum(on["opportunity_report"]["parent_summary"]["by_outcome"].values()), len(on["signals"]))
+        with tempfile.TemporaryDirectory() as d:
+            sr.write_result(on, Path(d))
+            self.assertEqual(len((Path(d) / "session_opportunity_report.jsonl").read_text().splitlines()), len(on["signals"]))
+            self.assertNotIn("_opportunity_report", json.loads((Path(d) / "session_manifest.json").read_text()))
+        bad = self._replay(False)
+        bad.config.opportunity_report = True
+        with self.assertRaises(ValueError):
+            SessionReplay(bad.config, bad.profile, stream=stream())
+
+    def test_funding_counterfactual_records_only_and_writes_its_file_only_when_on(self):
+        import tempfile
+        off = self._replay(False).run()
+        r = self._replay(False)
+        r.config.arb.funding_counterfactual = True
+        on = SessionReplay(r.config, r.profile, stream=stream()).run()
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue"):
+            self.assertEqual(off[key], on[key], key)
+        self.assertNotIn("funding_counterfactual", off)
+        self.assertIn("COUNTERFACTUAL", on["funding_counterfactual"]["label"])
+        with tempfile.TemporaryDirectory() as d_off, tempfile.TemporaryDirectory() as d_on:
+            sr.write_result(off, Path(d_off))
+            sr.write_result(on, Path(d_on))
+            self.assertFalse((Path(d_off) / "session_funding_counterfactual.jsonl").exists())
+            self.assertTrue((Path(d_on) / "session_funding_counterfactual.jsonl").exists())
 
     def test_the_switch_is_refused_on_the_old_engine(self):
         from new_backtest.backtester import CrossVenueArbBacktester

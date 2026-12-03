@@ -1,0 +1,5 @@
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::OpportunityReportP5::test_old_keys_unchanged_and_one_row_per_parent
+FAILED tests/test_session_replay.py::OpportunityReportP5::test_partial_fill_and_an_order_with_no_parent_counted
+FAILED tests/test_session_replay.py::QuoteRecordInTheReplay::test_opportunity_report_adds_only_its_outputs_and_needs_the_quote_record
+3 failed, 160 deselected in 1.85s

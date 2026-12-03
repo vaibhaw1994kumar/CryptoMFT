@@ -239,3 +239,115 @@ class CloseWithdrawExemption(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FundingHorizonP6(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P6): arb.funding_horizon settlements = the expected funding cost counts each venue's OWN settlements inside arb.planned_holding_s (ASSUMED), from its own interval and
+    next funding time, instead of holding_s x rate per second with an 8 h default interval. Missing interval or next time: NOT_EVALUABLE, counted, the constant only. OFF (linear) = today."""
+
+    def _s(self, **kw):
+        return strategy("touch", funding_horizon="settlements", planned_holding_s=3 * 3600.0, **kw)
+
+    def test_each_venue_counts_its_own_settlements_inside_the_planned_holding(self):
+        s = self._s()
+        s.observe_funding_rate("bybit", 0.0001, 8 * 3600.0, NOW, NOW + 3600.0)          # one settlement inside 3 h (the next is 9 h away)
+        s.observe_funding_rate("binance", 0.00005, 3600.0, NOW, NOW + 600.0)          # hourly: NOW + 600, + 4200, + 7800 -> three
+        self.assertEqual(s._funding_holding_bps("bybit", "binance", "bid", NOW), 0.0)  # long bybit pays 1 x 1 bp, short binance receives 3 x 0.5 bp: a credit, floored
+        self.assertAlmostEqual(s._funding_holding_bps("bybit", "binance", "ask", NOW), (3 * 0.00005 - 0.0001) * 1e4, places=12)
+        self.assertEqual(s.rejects.get("funding_horizon_not_evaluable", 0), 0)
+
+    def test_no_settlement_inside_the_holding_costs_nothing(self):
+        s = self._s()
+        s.observe_funding_rate("bybit", 0.001, 8 * 3600.0, NOW, NOW + 5 * 3600.0)
+        s.observe_funding_rate("binance", 0.0, 8 * 3600.0, NOW, NOW + 5 * 3600.0)
+        self.assertEqual(s._funding_holding_bps("bybit", "binance", "bid", NOW), 0.0)  # the linear rule would charge 3/8 of 10 bps
+
+    def test_a_next_time_just_passed_rolls_by_its_interval_and_a_stale_one_is_not_evaluable(self):
+        s = self._s()
+        s.observe_funding_rate("bybit", 0.0001, 3600.0, NOW, NOW - 50.0)                # passed 50 s ago, stream not refreshed: next ones at NOW + 3550, + 7150, + 10750
+        s.observe_funding_rate("binance", 0.0, 3600.0, NOW, NOW + 100.0)
+        self.assertAlmostEqual(s._funding_holding_bps("bybit", "binance", "bid", NOW), 3 * 0.0001 * 1e4, places=12)
+        s.observe_funding_rate("bybit", 0.0001, 3600.0, NOW, NOW - 4000.0)              # more than one interval old: not evaluable
+        self.assertEqual(s._funding_holding_bps("bybit", "binance", "bid", NOW, ), 0.0)
+        self.assertEqual(s.rejects["funding_horizon_not_evaluable"], 1)
+
+    def test_missing_interval_or_next_time_is_not_evaluable_never_8_hours(self):
+        strat = self._s(funding_holding_bps=0.2)
+        shim = ArbSessionStrategy(strat, ledger=None, oms=None, states={}, instruments=None, instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"})
+        tick = lambda v, hours, nxt: SimpleNamespace(venue=v, funding_rate=Decimal("0.0001"), funding_interval_hours=hours, receive_ts_ns=int(NOW * 1e9),
+                                                     next_funding_ts_ns=None if nxt is None else int(nxt * 1e9))
+        shim.on_derivative(tick("BYBIT", None, NOW + 600.0))                             # no interval on the tick
+        shim.on_derivative(tick("BINANCE", Decimal("8"), NOW + 600.0))
+        self.assertEqual(strat._funding_holding_bps("bybit", "binance", "bid", NOW), 0.2)
+        self.assertEqual(strat.rejects["funding_horizon_not_evaluable"], 1)
+        shim.on_derivative(tick("BYBIT", Decimal("8"), None))                            # an interval, but never a next time
+        strat._next_funding.pop("bybit", None)
+        self.assertEqual(strat._funding_holding_bps("bybit", "binance", "bid", NOW), 0.2)
+        self.assertEqual(strat.rejects["funding_horizon_not_evaluable"], 2)
+
+    def test_linear_default_is_unchanged_and_the_keys_are_validated(self):
+        from crypto_stat_arb.strategies.arb_strategy import ArbConfig
+        self.assertEqual(ArbConfig().funding_horizon, "linear")
+        for bad in (dict(funding_horizon="x"), dict(funding_horizon="settlements"), dict(planned_holding_s=-1.0)):
+            with self.assertRaises(ValueError):
+                ArbConfig(**bad)
+        s = with_rates(strategy("touch", funding_expected_holding_s=3600.0, planned_holding_s=99.0), 0.0001, 0.00005)
+        self.assertAlmostEqual(s._funding_holding_bps("bybit", "binance", "bid", NOW), 0.0625, places=12)   # linear ignores planned_holding_s
+
+
+class FundingCounterfactualP7(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P7): every evaluation the funding rules refused, with the edge under the alternative, labelled COUNTERFACTUAL. Record only: the decision is the same with it on."""
+
+    def _pair(self, **kw):
+        off = with_rates(strategy("vwap", funding_expected_holding_s=86_400.0, **kw), 0.0006, 0.0)       # 1 day at 6 bps per 8 h on the long venue: 18 bps cost
+        on = with_rates(strategy("vwap", funding_expected_holding_s=86_400.0, funding_counterfactual=True, **kw), 0.0006, 0.0)
+        return off, on
+
+    def test_a_refusal_by_the_funding_term_is_recorded_and_the_decision_is_unchanged(self):
+        off, on = self._pair()
+        a, b = signal_for(off, books(DEEP_TOUCH)), signal_for(on, books(DEEP_TOUCH))
+        self.assertEqual(a is None, b is None)
+        self.assertEqual(off.rejects, on.rejects)
+        self.assertEqual(off.funding_counterfactuals, [])
+        rows = [r for r in on.funding_counterfactuals if r["kind"] == "refused_by_funding_term"]
+        self.assertTrue(on.rejects.get("no_edge"))                                         # 18 bps of funding refuses this quote
+        self.assertTrue(rows)
+        for r in rows:
+            self.assertEqual(r["label"], "COUNTERFACTUAL")
+            if r.get("stage") == "quote_limit_not_inside_the_touch":                     # the funding cost pushed the quote limit to or below the touch: without it, the limit is inside
+                self.assertLess(r["quote_limit"], r["quote_limit_without_funding_term"])
+                self.assertTrue(r["touch_bid"] < r["quote_limit_without_funding_term"] < r["touch_ask"])
+            else:
+                self.assertLess(r["net_bps"], r["min_net_edge_bps"])
+                self.assertGreaterEqual(r["net_bps_without_funding_term"], r["min_net_edge_bps"])
+
+    def test_not_recorded_when_the_funding_term_was_not_what_refused_it(self):
+        s = strategy("vwap", funding_counterfactual=True)
+        s._note_funding_counterfactual(NOW, "bid", "bybit", net_bps=-5.0, funding_bps=0.1)
+        self.assertEqual(s.funding_counterfactuals, [])
+        s._note_funding_counterfactual(NOW, "bid", "bybit", net_bps=0.5, funding_bps=2.0)
+        self.assertEqual(len(s.funding_counterfactuals), 1)
+
+    def test_a_window_refusal_is_recorded_with_the_edge_not_computed(self):
+        s = strategy("touch", funding_window_s=60.0, funding_counterfactual=True)
+        s.observe_funding_rate("bybit", None, H8, NOW, NOW + 30.0)
+        s.observe_funding_rate("binance", None, H8, NOW, NOW + 3600.0)
+        bks = books(DEEP_TOUCH)
+        self.assertIsNone(s.evaluate(bks, {v: VenueState(v) for v in bks}, InventoryBook(), NOW))
+        r = s.funding_counterfactuals[-1]
+        self.assertEqual((r["kind"], r["window_venue"], r["net_bps_without_funding_window"], r["label"]), ("refused_by_funding_window", "bybit", None, "COUNTERFACTUAL"))
+        self.assertIn("not_computed_because", r)
+
+
+class FundingCounterfactualShrunkP7(unittest.TestCase):
+    def test_a_shrunk_signal_is_read_from_the_estimates_terms(self):
+        from types import SimpleNamespace as NS
+        from new_backtest.session_replay import SessionReplay
+        fake = NS(strategy=NS(config=NS(funding_holding_bps=0.0, funding_horizon="linear"), funding_counterfactuals=[], funding_counterfactuals_dropped=0))
+        sigs = [{"opportunity_id": "a", "ts": 1.0, "net_edge_bps": 1.2, "estimate": {"terms": {"funding_holding_bps": 0.4}}},
+                {"opportunity_id": "b", "ts": 2.0, "net_edge_bps": 1.5, "estimate": {"terms": {"funding_holding_bps": 0.0}}}, {"opportunity_id": "c", "ts": 3.0, "net_edge_bps": 2.0}]
+        out = SessionReplay._funding_counterfactual(fake, sigs)
+        rows = out["_funding_counterfactual"]
+        self.assertEqual([r["opportunity_id"] for r in rows], ["a"])
+        self.assertAlmostEqual(rows[0]["net_bps_without_funding_term"], 1.6)
+        self.assertEqual(out["funding_counterfactual"]["signals_without_an_estimate"], 1)
