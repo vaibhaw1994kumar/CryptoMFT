@@ -1,0 +1,57 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+__ SplitTestProfileReplay.test_close_reservation_is_still_refused_with_split ___
+ValueError: execution.routing.mode split: only the session runtime's OMS runs a split hedge (D4); this runtime refuses it
+
+During handling of the above exception, another exception occurred:
+
+self = <test_session_replay.SplitTestProfileReplay testMethod=test_close_reservation_is_still_refused_with_split>
+
+    def test_close_reservation_is_still_refused_with_split(self):
+>       with self.assertRaisesRegex(ValueError, "split with arb.close_reservation is refused"):
+E       AssertionError: "split with arb.close_reservation is refused" does not match "execution.routing.mode split: only the session runtime's OMS runs a split hedge (D4); this runtime refuses it"
+
+tests/test_session_replay.py:3432: AssertionError
+----------------------------- Captured stderr call -----------------------------
+ROUTING_TEST_MODE: split on TEST profile perp_perp_test_routing_split: mechanics only, inputs ASSUMED
+_ SplitTestProfileReplay.test_the_split_test_profile_starts_and_its_hedge_is_cut_over_the_split_venues _
+
+self = <test_session_replay.SplitTestProfileReplay testMethod=test_the_split_test_profile_starts_and_its_hedge_is_cut_over_the_split_venues>
+
+    def test_the_split_test_profile_starts_and_its_hedge_is_cut_over_the_split_venues(self):
+>       rep = self._replay()
+              ^^^^^^^^^^^^^^
+
+tests/test_session_replay.py:3420: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_session_replay.py:3417: in _replay
+    return SessionReplay(cfg, profile, stream=_three_stream(BOOKS, print_venue="bybit", pre=5))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/new_backtest/session_replay.py:563: in __init__
+    self.session = TradingSession(
+src/crypto_stat_arb/session.py:403: in __init__
+    self.intent_observer = IntentObserver(ExecutionLayer(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.ems.layer.ExecutionLayer object at 0x1058e1970>
+cfg = ExecutionConfig(pairing='maker_taker', primary={'tactic': 'PASSIVE', 'placement': 'deep', 'price_rule': 'conditional_e...e': 'BINANCE', 'instrument': 'SOL-USDT-PERP'}, {'venue': 'OKX', 'instrument': 'SOL-USDT-PERP'}]}}, tactic_choice='off')
+instrument = 'SOL-USDT-PERP', dispatch_mode = 'fill_triggered'
+oms_prices_dynamic_cap = False, oms_runs_schedule = False
+oms_runs_split = False
+
+    def __init__(self, cfg: ExecutionConfig | None, *, instrument: str, dispatch_mode: str = "fill_triggered", oms_prices_dynamic_cap: bool = False, oms_runs_schedule: bool = False,
+                 oms_runs_split: bool = False) -> None:
+        self.cfg = cfg or ExecutionConfig()
+        from .config import RUNTIME_REFUSED_CAP, RUNTIME_REFUSED_CAP_NOT_PRICED, RUNTIME_REFUSED_SCHEDULE, RUNTIME_REFUSED_SPLIT
+        if self.cfg.routing_mode == "split" and not oms_runs_split:
+>           raise ValueError(RUNTIME_REFUSED_SPLIT)                 # D4: only the session runtime's OMS runs a split hedge; any other caller (the old loop) refuses
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           ValueError: execution.routing.mode split: only the session runtime's OMS runs a split hedge (D4); this runtime refuses it
+
+src/crypto_stat_arb/ems/layer.py:270: ValueError
+----------------------------- Captured stderr call -----------------------------
+ROUTING_TEST_MODE: split on TEST profile perp_perp_test_routing_split: mechanics only, inputs ASSUMED
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::SplitTestProfileReplay::test_close_reservation_is_still_refused_with_split
+FAILED tests/test_session_replay.py::SplitTestProfileReplay::test_the_split_test_profile_starts_and_its_hedge_is_cut_over_the_split_venues
+2 failed in 1.48s

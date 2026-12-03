@@ -2336,7 +2336,7 @@ class W12B_A_MeasuredTokyoPreset(unittest.TestCase):
         import glob, yaml
         for f in glob.glob(str(Path(__file__).resolve().parents[1] / "profiles" / "*.yaml")):
             doc = yaml.safe_load(open(f)) or {}
-            if Path(f).stem not in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers", "perp_perp_maker_taker_v1_19", "perp_perp_test_routing_dynamic_role"):
+            if Path(f).stem not in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers", "perp_perp_maker_taker_v1_19", "perp_perp_test_routing_dynamic_role", "perp_perp_test_routing_split"):
                 self.assertNotEqual(doc.get("latency_preset"), "tokyo_host_measured", f)                # only v1_18, its case, v1_19 (v1_18 + item 6) and the TEST profile built on v1_19 (client proof 5a iii) use it (owner 3 Dec re-pins, item 7)
             else:
                 self.assertEqual((doc["latency_preset"], doc["timing"]["from_latency_preset"]), ("tokyo_host_measured", "tokyo_host_measured"))
@@ -3397,6 +3397,43 @@ class ThreeVenueDynamicAndSplitStart(unittest.TestCase):
         self.assertEqual(r["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "OKX:SOL-USDT-PERP": "-1.0"})
         self.assertEqual(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED_WAIVED", 0), 0)                   # mapped: nothing to waive
         self.assertEqual({tuple(e["fixed"]) for e in rep.session.ledger.events if e["event_type"] == "DYNAMIC_ROUTE_DECISION"}, {("BYBIT", "OKX")})
+
+
+class SplitTestProfileReplay(unittest.TestCase):
+    """Client proof 5a (iii) (owner 3 Dec, decision (a) and the three-venue start rule (A)): the TEST profile perp_perp_test_routing_split replays the split hedge. The replay hands the profile's
+    execution.routing block to the OMS hedge policy (as the paper path does), so the split venues come from split.hedge_venues; arb.close_reservation stays refused with split (D4).
+    Every profile that is not TEST keeps the replay refusal (RoutingModesForTestProfiles)."""
+
+    def _replay(self, *, close_reservation=False):
+        import copy
+        profile = copy.deepcopy(load_profile("perp_perp_test_routing_split"))
+        profile["arb"]["close_reservation"] = close_reservation
+        cfg = apply_profile(profile, data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="/tmp/x_three_split")
+        cfg.venues = ("bybit", "binance", "okx")
+        cfg.arb.maker_venues = ("bybit",)
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        return SessionReplay(cfg, profile, stream=_three_stream(BOOKS, print_venue="bybit", pre=5))
+
+    def test_the_split_test_profile_starts_and_its_hedge_is_cut_over_the_split_venues(self):
+        rep = self._replay()
+        self.assertEqual(rep.session.oms.hedge_policy.split_venues, (("BINANCE", "SOL-USDT-PERP"), ("OKX", "SOL-USDT-PERP")))
+        r = rep.run()
+        self.assertEqual(rep.routing_test_mode["mode"], "split")
+        self.assertEqual(rep.routing_test_mode["label"], "mechanics only, inputs ASSUMED")
+        self.assertGreater(r["ledger_event_counts"].get("HEDGE_SPLIT", 0), 0)
+        self.assertGreater(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED_WAIVED", 0), 0)                    # the strategy's own pair (Bybit -> OKX) is off the map: dispatched and counted (TEST only)
+        split = [e for e in rep.session.ledger.events if e["event_type"] == "HEDGE_SPLIT"][0]
+        self.assertEqual((split["pieces"], split["reason"], split["venues"]), ({"BINANCE": "1.0"}, "ONE_VENUE", ["BINANCE", "OKX"]))   # Binance's touch after its fee beats OKX's (100.30 x (1 - 1.7 bp) > 100.20 x (1 - 5 bp)) and holds the size: the split rule, not the strategy's pick
+        self.assertEqual(rep.session.intent_observer.layer.leaked_reservations(), [])                       # the split hold of the still-open plan is held, not leaked (and no KeyError)
+        pos = {k: Decimal(v) for k, v in r["positions"].items()}
+        self.assertEqual(pos.get("BYBIT:SOL-USDT-PERP"), Decimal("1.0"))
+        self.assertEqual(sum(q for k, q in pos.items() if not k.startswith("BYBIT:")), Decimal("-1.0"))      # the hedge is the whole maker fill, on the split venues only
+        self.assertTrue(set(pos) <= {"BYBIT:SOL-USDT-PERP", "BINANCE:SOL-USDT-PERP", "OKX:SOL-USDT-PERP"})
+
+    def test_close_reservation_is_still_refused_with_split(self):
+        with self.assertRaisesRegex(ValueError, "split with arb.close_reservation is refused"):
+            self._replay(close_reservation=True)
 
 
 @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")

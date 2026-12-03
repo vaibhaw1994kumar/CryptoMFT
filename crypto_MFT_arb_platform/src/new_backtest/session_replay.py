@@ -544,9 +544,15 @@ class SessionReplay:
         if hedge_fault_injection and self.latency_model is not None and config.hedge_faults.latency_scale != 1.0:
             self.latency_model.latency_scale = float(config.hedge_faults.latency_scale)       # coordinator 4 Dec (STRESSED): the entry and cancel draws, x latency_scale; injection off = never read
         hf, hedge_cfg = config.hedge_faults, (config.execution.hedge if getattr(config, "execution", None) is not None else {})
+        # client proof 5a (iii): split reaches here only for a TEST-lifecycle profile (replay_routing_mode_check above); the routing block goes to the hedge policy as on the paper path (split venues,
+        # correlation groups), with the same D4 refusal of the per-pair close reservation. Every other routing mode: no routing argument, the policy exactly as before.
+        split_routing = config.execution.routing if (self.routing_test_mode or {}).get("mode") == "split" else None
+        if split_routing is not None and getattr(config.arb, "close_reservation", False):
+            raise ValueError("execution.routing.mode split with arb.close_reservation is refused (D4): the per-pair close reservation reads fills only on the opportunity's two venues")
         hedge_policy = HedgePolicy(retry_limit=int(getattr(hf, "max_retries", 0) or 0), retry_backoff_ns=int(float(getattr(hf, "retry_backoff_s", 0.0) or 0.0) * _NS),
                                    query_attempt_limit=int(getattr(hf, "unknown_query_max_attempts", 3) or 3),
-                                   **hedge_policy_fields(hedge_cfg, config.arb.max_walk_bps, breaker_net_exposure_s=None if breaker_config is None else breaker_config.net_exposure_s),
+                                   **hedge_policy_fields(hedge_cfg, config.arb.max_walk_bps, breaker_net_exposure_s=None if breaker_config is None else breaker_config.net_exposure_s,
+                                                         **({"routing": split_routing} if split_routing is not None else {})),
                                    **hedge_dust_fields(profile))
         # E0 step (g): the maker observation records (place / fill / hedge arrival), observation only, ported from the backtester; maker_observations.jsonl is written with the run's output
         self.obs = None
