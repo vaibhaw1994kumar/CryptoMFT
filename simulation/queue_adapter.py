@@ -143,9 +143,13 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
                           if spec.venue.lower() == self.venue.lower()] if fc is not None else []
         return self._disc
 
-    def disconnect_windows(self) -> list[list[float]]:
-        """The disconnect windows generated so far on this venue ([start, end] host seconds), for the manifest."""
-        return [[w.start_ts, w.end_ts] for g in (self._disc or []) for w in g.windows]
+    def disconnect_windows(self, upto_s: float | None = None) -> list[list[float]]:
+        """This venue's disconnect windows ([start, end] host seconds) that start before `upto_s` (the run's last event; generated up to it, the same windows a send would meet), for the
+        manifest. None = only those generated so far."""
+        gens = self._disconnect_gens() if upto_s is not None else (self._disc or [])
+        for g in gens:
+            g.extend(upto_s) if upto_s is not None else None
+        return [[w.start_ts, w.end_ts] for g in gens for w in g.windows if upto_s is None or w.start_ts < upto_s]
 
     def observe_mid(self, now_s: float, mid: float) -> None:
         """The venue's mid as each book event leaves it (the feeder calls this); kept only when the fast-move rule is configured, for 2 x its window (the backtester's horizon)."""
