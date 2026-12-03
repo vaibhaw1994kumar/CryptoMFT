@@ -1114,6 +1114,21 @@ def raw_config_from_profile(
         "funding": {"rates": [], "settle_lag_ms": 5000, "mark_fallback": "exchange_mark", "max_mark_age_ms": 60000, "max_abs_rate": "0.03"},
     }
     notes["tick_and_step"] = "the dated grid passed by the caller (not read from the profile's venue_ticks)"
+    dump = (profile.get("operations") or {}).get("venue_max_size_from")
+    if dump:                                                                   # close-out order item 3 (owner 3 Dec, OFF): venue maximum sizes from a contract-master dump
+        from .contract_master import perp_envelope_filters
+        root = Path(dump) if Path(dump).is_absolute() else Path(__file__).resolve().parents[2] / dump
+        limits = perp_envelope_filters(root, [pair]).get(pair) or {}
+        filled, unchecked = [], []
+        for row in raw["instruments"]:
+            lim = limits.get(row["venue"])
+            if not lim:
+                unchecked.append(row["venue"])
+                continue
+            row.update({k: str(lim[src]) for k, src in (("max_quantity", "max_limit_qty"), ("max_market_quantity", "max_market_qty")) if lim.get(src) not in (None, "")})
+            filled.append(row["venue"])
+        notes["venue_max_size"] = (f"from the contract master dump {root.name} (the venues' own rules at the dump time, not historical): max_quantity / max_market_quantity for {filled}; "
+                                   f"NOT checked (not in the dump): {unchecked}; price bands not set (source UNVERIFIED)")
     if budget_report is not None:
         notes["budget_blocks"] = budget_report                                       # Phase 3 Part 2: the manifest states the source of every budget value (only when a block is set)
     notes["resync_delay_s"] = f"{profile.get('resync_delay_s', 5.0)} ASSUMED (profile setting; read by the replay driver, not part of AppConfig)"
