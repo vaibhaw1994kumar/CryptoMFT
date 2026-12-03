@@ -73,6 +73,9 @@
   - None lasts longer than 0.08 s as a run, and none passes 1 s.
   - **Why** the rotation delays receive stamps, and why it grows through the recording, is **NOT PROVEN**. The late counts per hour rise from 0 in the first four hours (19:00–22:59 UTC on 2 Dec) to 2,500–5,000 an hour on Bybit from 05:00 UTC on 3 Dec.
   - Candidates: the growing part folder, or load from other jobs on the VM (other sessions' replays ran there during the day). Neither is checked.
+  - **Known before:** the recording wrapper (`okx_recording_2dec/run_three_venue_record.py`, `rotate_bytes`) notes that 256 MB parts "stall the feeds for seconds at each rotation (seen 2 Dec)", and that small parts are "the fix under test".
+    - rec3v ran with 8 MB parts.
+    - So the smaller parts cut the stall from seconds to under 1 s, but did not remove it.
 - **Binance has a second, separate tail: PROVEN that it is concentrated in a few hours.**
   - Events above 2 s: 7,319 at 09 UTC, 2,992 at 10 UTC, 6,571 at 12 UTC, 1,529 at 14 UTC, 397 at 15 UTC. At most 109 in any other hour, and 0 in most.
   - In the same hours, trade prints were late on Binance (above 2 s: 124,424 at 09 UTC, 81,052 at 12 UTC) and also on OKX (6,554 / 4,636) and Bybit (3,042 at 12 UTC).
