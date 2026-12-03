@@ -812,9 +812,12 @@ def check_real_order_profile(doc: dict) -> list[str]:
 #   FROZEN_BASELINE  the two profiles with a freeze file (profiles/*.freeze.json)
 #   ARCHIVED         every other arb profile: replays still run and say ARCHIVED_PROFILE; never cited as candidate evidence
 #   OUT_OF_SCOPE     legacy_v0 and the two spot profiles
+#   TEST             owner 3 Dec (client proof 5a, decision (a)): a profile that exists only to exercise mechanics (the routing modes dynamic_role and split on a replay:
+#                    the replay runner's routing-mode check); every output is labelled "mechanics only, inputs ASSUMED"; never the candidate, never sends orders
 # No new numbered or case profile files (owner 21 Nov, item 3): a file that is not listed here fails the registry test.
-CANDIDATE, FROZEN_BASELINE, ARCHIVED, OUT_OF_SCOPE = "CANDIDATE", "FROZEN_BASELINE", "ARCHIVED", "OUT_OF_SCOPE"
+CANDIDATE, FROZEN_BASELINE, ARCHIVED, OUT_OF_SCOPE, TEST = "CANDIDATE", "FROZEN_BASELINE", "ARCHIVED", "OUT_OF_SCOPE", "TEST"
 PROFILE_LIFECYCLE: dict[str, str] = {
+    "perp_perp_test_routing_dynamic_role": TEST,                  # owner 3 Dec (client proof 5a iii): v1_19 + routing mode dynamic_role; mechanics only, inputs ASSUMED; two venues (three-venue start refused, owner decision pending)
     "perp_perp_maker_taker_v1_19": CANDIDATE,                     # owner 3 Dec (15 Oct item 6): "v1_19 becomes CANDIDATE"; v1_18 ARCHIVED (still pinned in GATES.md)
     "perp_perp_maker_taker_v1_2": FROZEN_BASELINE, "perp_perp_maker_taker_v1_9": FROZEN_BASELINE,
     **{f"perp_perp_maker_taker_v1{s}": ARCHIVED for s in ("", "_1", "_3", "_4", "_5", "_6", "_7", "_8", "_9s", "_10", "_11", "_12", "_13", "_14", "_15", "_16", "_17", "_18", "_18_case_exit_triggers")},
@@ -823,7 +826,7 @@ PROFILE_LIFECYCLE: dict[str, str] = {
 
 
 def profile_lifecycle(name: str | None) -> str:
-    """The lifecycle of a profile name: CANDIDATE | FROZEN_BASELINE | ARCHIVED | OUT_OF_SCOPE, or UNREGISTERED for a name not in PROFILE_LIFECYCLE (a test config, a plain config file)."""
+    """The lifecycle of a profile name: CANDIDATE | FROZEN_BASELINE | ARCHIVED | OUT_OF_SCOPE | TEST, or UNREGISTERED for a name not in PROFILE_LIFECYCLE (a test config, a plain config file)."""
     return PROFILE_LIFECYCLE.get(str(name), "UNREGISTERED") if name is not None else "UNREGISTERED"
 
 
