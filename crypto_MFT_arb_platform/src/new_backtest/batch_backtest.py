@@ -991,6 +991,11 @@ def build_parity_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
+# Owner 3 Dec ("go ahead with your recommendations"): the dataset the parity command builds its paper config with, and therefore the --dataset of its replay of that paper session
+# (W12 item 1 made the session command's --dataset required; the replay call lacked it, so every parity run stopped after its paper hour).
+PARITY_DATASET = "mar2024"
+
+
 def parity_main(argv: Iterable[str]) -> int:
     """A2 (owner 21 Nov): the one command. (1) The core config of the profile (with the overrides) as the paper command reads it; (2) `crypto-stat-arb live-paper --queue-sim` for --minutes on the
     live PUBLIC feeds (no key, no order to any venue); (3) `batch_backtest session` on the recording that run wrote, with the same profile and overrides; (4) parity_report.json."""
@@ -1008,7 +1013,7 @@ def parity_main(argv: Iterable[str]) -> int:
     if args.from_recording:
         session_dir = Path(args.from_recording)
     else:
-        cfg = _apply_profile(profile, dataset="mar2024", data_root="", pair="SOLUSDT", start_date=date, end_date=date, output_dir=str(out))
+        cfg = _apply_profile(profile, dataset=PARITY_DATASET, data_root="", pair="SOLUSDT", start_date=date, end_date=date, output_dir=str(out))
         cfg.arb.max_position_base = 1.0
         (out / "config.json").write_text(json.dumps(SessionReplay(cfg, profile, ticks=dated_ticks(date), recorded=True).raw_config, indent=1))
         src = str(Path(__file__).resolve().parents[1])
@@ -1022,7 +1027,7 @@ def parity_main(argv: Iterable[str]) -> int:
         if code:
             raise SystemExit(f"the paper session failed ({code}); see {out / 'paper.log'}")
         session_dir = out / "live" / "a2"
-    replay_args = [name, str(out / "replay"), "--recording", str(session_dir), "--date", date, *[x for o in args.overrides for x in ("--set", o)],
+    replay_args = [name, str(out / "replay"), "--recording", str(session_dir), "--date", date, "--dataset", PARITY_DATASET, *[x for o in args.overrides for x in ("--set", o)],
                    *(["--case", args.case_label] if args.case_label else []), "--label", "A2 parity: the replay of the paper session's own recording"]
     session_main(replay_args)
     report = parity_report(session_dir / "paper", out / "replay")
