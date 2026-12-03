@@ -102,7 +102,15 @@ class LivePaperSession:
         session_writer: Callable[["LivePaperSession"], dict] | None = None,
         plan_store_path: str | Path | None = None,
         private_streams: list | None = None,
+        owner_lease: dict | None = None,
     ) -> None:
+        # A1 / SDK05 (owner 3 Dec: "Wire the lease"). None (the default): OFF, nothing changes. {"path", "account", "owner_id"?, "lease_seconds"?}: before the first order the
+        # session takes resilience.RestartCoordinator's lease on that per-ACCOUNT file (refused -> the session does not start), renews it from the ticker, trips the kill switch
+        # (keep_risk_reducing: quotes cancelled, hedges in flight finish) when it is lost or fenced, and releases it at the end. The file fences processes on ONE host only.
+        self.owner_lease = dict(owner_lease) if owner_lease else None
+        self._lease = None
+        self._lease_coordinator = None
+        self._next_lease_heartbeat_ns = 0
         self.cfg, _ = load_config(Path(config_path))
         # Owner 21 Nov (single-candidate order, item 3): the profile's lifecycle, from the strategy setup ({"profile", "lifecycle", "candidate_evidence"}); written into paper_summary.json so a paper run of a
         # non-CANDIDATE profile says so and is never cited as candidate evidence. None (every caller without a profile setup): nothing is written, the summary is unchanged.
@@ -534,6 +542,7 @@ class LivePaperSession:
             await asyncio.sleep(self.tick_seconds)
             now = self.clock_ns()
             self.session.tick(now)
+            self._heartbeat_owner_lease(now)                     # A1 (OFF by default)
             self._stop_steps(now)
             if self.session_clock is not None:
                 self._check_wall_step()
@@ -651,8 +660,59 @@ class LivePaperSession:
             self.clock_cross_check_alarm = False
             self.session.ledger.record("CLOCK_CROSS_CHECK_AGREE", now)
 
+    def _acquire_owner_lease(self) -> None:
+        """A1: take the per-account lease (OFF when owner_lease is None). OwnershipError propagates: another live owner holds it, so the session must not start."""
+        if not self.owner_lease:
+            return
+        import os
+        import socket
+        from .resilience import RestartCoordinator
+
+        cfg = self.owner_lease
+        owner = str(cfg.get("owner_id") or f"{socket.gethostname()}:{os.getpid()}")
+        lease_ns = int(float(cfg.get("lease_seconds", 15.0)) * 1_000_000_000)
+        coordinator = RestartCoordinator(Path(cfg["path"]), str(cfg["account"]), required_venues=tuple(self.cfg.venues), lease_duration_ns=lease_ns, clock_ns=self.clock_ns)
+        try:
+            self._lease = coordinator.acquire(owner)
+        except Exception:
+            coordinator.close()
+            raise
+        self._lease_coordinator = coordinator
+        self._next_lease_heartbeat_ns = self.clock_ns() + lease_ns // 3
+        self._write_row({"record_type": "OWNER_LEASE_ACQUIRED", "ts_ns": self._lease.heartbeat_ts_ns, "account": str(cfg["account"]), "owner_id": owner,
+                         "fencing_token": self._lease.fencing_token, "lease_expires_ts_ns": self._lease.lease_expires_ts_ns})
+
+    def _heartbeat_owner_lease(self, now: int) -> None:
+        """A1: renew the lease every third of its length; a lost or fenced lease trips the kill switch once (keeping risk-reducing orders) and stops renewing."""
+        if self._lease is None or self._lease_coordinator is None or now < self._next_lease_heartbeat_ns:
+            return
+        from .resilience import OwnershipError
+
+        try:
+            self._lease = self._lease_coordinator.heartbeat(self._lease.owner_id, self._lease.fencing_token, now_ns=now)
+            self._next_lease_heartbeat_ns = now + (self._lease.lease_expires_ts_ns - now) // 3
+        except OwnershipError as exc:
+            self._write_row({"record_type": "OWNER_LEASE_LOST", "ts_ns": now, "owner_id": self._lease.owner_id, "fencing_token": self._lease.fencing_token, "detail": str(exc)})
+            if not self.session.risk.kill_switch:
+                self.session.oms.activate_kill_switch(reason="owner lease lost or fenced by another process (A1)", now_ns=now, operator_id="owner-lease",
+                                                      source="OWNER_LEASE", keep_risk_reducing=True)
+            self._lease = None                                    # latched: no more renewals, no second kill
+
+    def _release_owner_lease(self) -> None:
+        if self._lease_coordinator is None:
+            return
+        try:
+            if self._lease is not None:
+                self._lease_coordinator.release(self._lease.owner_id, self._lease.fencing_token)
+        except Exception:
+            pass                                                  # already fenced or expired: nothing of ours to release
+        finally:
+            self._lease_coordinator.close()
+            self._lease_coordinator = None
+
     async def run(self) -> dict[str, Any]:
         self.started_ts_ns = self.clock_ns()
+        self._acquire_owner_lease()                               # A1 (OFF by default): before any task, before any order
         if self.clock_source == "chrony":
             await self._read_chrony(self.started_ts_ns)          # quoting starts only after a measurement exists (chrony absent: "unknown", no quote)
         if self.clock_source in ("server_time", "chrony"):
@@ -667,6 +727,7 @@ class LivePaperSession:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
+            self._release_owner_lease()
         return self.finalize(service_summary)
 
     def finalize(self, service_summary: dict[str, Any]) -> dict[str, Any]:

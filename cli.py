@@ -226,6 +226,8 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
             real_order = {"real_order_strategy": True, "real_order_problems": list(setup["real_order_problems"])}
         else:
             queue_simulation = dict(setup["queue_simulation"])
+    if getattr(args, "owner_lease", None) and not getattr(args, "owner_lease_account", None):
+        raise SystemExit("--owner-lease needs --owner-lease-account (the lease is per exchange account)")
     paper = LivePaperSession(
         args.config, args.output_dir,
         args.session_id or default_live_session_id(), settings,
@@ -236,6 +238,7 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
         queue_simulation=queue_simulation, session_kwargs=session_kwargs, strategy_builder=strategy_builder,
         incident_capture=incident_capture, profile_lifecycle=profile_lifecycle, session_writer=session_writer, **real_order,
         **({"plan_store_path": args.plan_store} if getattr(args, "plan_store", None) else {}),
+        **({"owner_lease": {"path": args.owner_lease, "account": args.owner_lease_account}} if getattr(args, "owner_lease", None) else {}),
     )
     if args.maker_dry_run:
         paper.cfg.strategies.setdefault("maker_simulation", {})["enabled"] = True
@@ -485,6 +488,8 @@ def main() -> None:
     paper.add_argument("--strategy-set", action="append", default=[], metavar="A.B=VALUE",
                        help="a profile override for a labelled paper case (repeatable; needs --strategy-case; refused with venue_testnet)")
     paper.add_argument("--strategy-case", default=None, help="the case label of a paper run with overrides (recorded in the profile identity)")
+    paper.add_argument("--owner-lease", default=None, help="A1 / SDK05 (OFF unless given): a per-ACCOUNT lease file; the session takes the lease before its first order, refuses to start while another live owner holds it, and trips the kill switch if it is lost (one host only)")
+    paper.add_argument("--owner-lease-account", default=None, help="with --owner-lease: the account the lease is for (one name per exchange account)")
     paper.add_argument("--plan-store", default=None, help="venue_testnet only (owner 23 Nov, fix a): the plan store a restarted session reloads; default <output-dir>/plan_store.sqlite (outside the session folder, so a restart with a new --session-id finds it)")
     paper.add_argument(
         "--real-orders-testnet", action="store_true",

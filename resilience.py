@@ -241,6 +241,23 @@ class RestartCoordinator:
             SessionState(row["state"]),
         )
 
+    def release(self, owner_id: str, fencing_token: int, *, now_ns: int | None = None) -> None:
+        """A1 / SDK05 (owner 3 Dec, the lease wired into the live session): end the lease at a clean stop so the next owner need not wait for it to expire.
+        Only the current owner with the current token may release (OwnershipError otherwise); the fencing token is unchanged, the next acquire increments it."""
+        now = self.clock_ns() if now_ns is None else now_ns
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            self._assert_owner(owner_id, fencing_token, now)
+            self.connection.execute(
+                "UPDATE restart_sessions SET lease_expires_ts_ns=?, updated_ts_ns=? WHERE session_id=?",
+                (now - 1, now, self.session_id),
+            )
+            self._event("OWNER_RELEASED", now, owner_id, fencing_token)
+            self.connection.commit()
+        except Exception:
+            self.connection.rollback()
+            raise
+
     def record_disconnect(
         self, owner_id: str, fencing_token: int, venue: str, error: str,
         *, now_ns: int | None = None,
