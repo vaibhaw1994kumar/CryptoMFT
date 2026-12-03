@@ -1063,3 +1063,131 @@ class P10LotResidualAlarmBlocksAndClears(unittest.TestCase):
         plan = o.execute(_ft_opportunity("opp-c"), _ft_books(), maker_venue="BYBIT")
         self.assertNotEqual(plan.terminal_outcome, "REJECTED")
         self.assertIsNotNone(o.lot_residual_alarm)
+
+
+class CancelOnDisconnectTests(unittest.TestCase):
+    """15 Oct item 1 (owner 3 Dec: "Yes, build it that way"): cancel on disconnect, three venues, OFF by default (profile oms.cancel_on_disconnect absent everywhere).
+    Binance USD-M countdownCancelAll (per symbol, re-armed as a heartbeat), Bybit DCP (account level, institutional accounts only per Bybit's docs: refused unless the
+    profile declares bybit_account_dcp), OKX cancel-all-after (UNVERIFIED: its docs page could not be read; a demo drill confirms it). SYNTHETIC venue answers."""
+
+    PERP = "SOL-USDT-PERP"
+
+    def test_profile_block_is_validated_and_absent_means_off(self):
+        from crypto_stat_arb.config import cancel_on_disconnect_from_profile
+        self.assertIsNone(cancel_on_disconnect_from_profile({"oms": {}}))
+        ok = cancel_on_disconnect_from_profile({"oms": {"cancel_on_disconnect": {"window_s": 60, "refresh_s": 15, "venues": ["BINANCE", "OKX"]}}})
+        self.assertEqual((ok["window_s"], ok["refresh_s"], ok["venues"]), (60.0, 15.0, ("BINANCE", "OKX")))
+        self.assertIn("UNVERIFIED", ok["labels"]["OKX"])
+        for bad in ({"window_s": 60, "refresh_s": 15, "venues": ["BYBIT"]},                       # Bybit DCP: institutional only, must be declared
+                    {"window_s": 60, "refresh_s": 30, "venues": ["BINANCE"]},                     # fewer than three re-arms inside the window
+                    {"window_s": 60, "refresh_s": 15, "venues": ["BINANCE"], "x": 1},
+                    {"window_s": 2, "refresh_s": 0.5, "venues": ["BYBIT"], "bybit_account_dcp": True},   # below Bybit's 3 s
+                    {"window_s": 600, "refresh_s": 60, "venues": ["OKX"]},
+                    {"window_s": 60, "refresh_s": 15, "venues": ["KRAKEN"]}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                cancel_on_disconnect_from_profile({"oms": {"cancel_on_disconnect": bad}})
+        by = cancel_on_disconnect_from_profile({"oms": {"cancel_on_disconnect": {"window_s": 30, "refresh_s": 10, "venues": ["BYBIT"], "bybit_account_dcp": True}}})
+        self.assertIn("dcp", by["labels"]["BYBIT"])
+
+    def _adapter(self, transport, secret):
+        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        return TestnetVenueAdapter(transport.venue, lambda req: transport(req, secret))
+
+    def test_binance_arms_its_countdown_per_symbol_in_milliseconds(self):
+        from urllib.parse import parse_qs, urlparse
+        from crypto_stat_arb.testnet import BinanceFuturesTestnetTransport
+        from test_forward_testnet_calibration import FakeHttp, SECRET
+        http = FakeHttp([(200, {"symbol": "SOLUSDT", "countdownTime": "60000"}), (400, {"code": -1102, "msg": "bad"})])
+        a = self._adapter(BinanceFuturesTestnetTransport(symbols={self.PERP: "SOLUSDT"}, http=http, clock_ms=lambda: 1_700_000_000_000), SECRET)
+        row = a.arm_cancel_on_disconnect(self.PERP, 60.0)
+        method, url, _h, _b = http.calls[0]
+        q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+        self.assertEqual((method, urlparse(url).path, q["symbol"], q["countdownTime"]), ("POST", "/fapi/v1/countdownCancelAll", "SOLUSDT", "60000"))
+        self.assertEqual((row["event_type"], row["window_s"], row["scope"]), ("CANCEL_ALL_AFTER_ARMED", 60.0, "symbol"))
+        with self.assertRaises(ConnectionError):
+            a.arm_cancel_on_disconnect(self.PERP, 60.0)
+
+    def test_bybit_sets_dcp_for_derivatives_in_seconds(self):
+        import json as _json
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
+        from test_forward_testnet_calibration import FakeHttp, SECRET
+        http = FakeHttp([(200, {"retCode": 0, "retMsg": "success"}), (200, {"retCode": 10001, "retMsg": "not permitted"})])
+        a = self._adapter(BybitV5LinearTestnetTransport(symbols={self.PERP: "SOLUSDT"}, http=http, clock_ms=lambda: 1_700_000_000_000), SECRET)
+        row = a.arm_cancel_on_disconnect(self.PERP, 30.0)
+        method, url, _h, body = http.calls[0]
+        self.assertEqual((method, url.split("?")[0].endswith("/v5/order/disconnected-cancel-all")), ("POST", True))
+        self.assertEqual(_json.loads(body), {"timeWindow": 30, "product": "DERIVATIVES"})
+        self.assertEqual(row["scope"], "account (DERIVATIVES)")
+        with self.assertRaises(ConnectionError):
+            a.arm_cancel_on_disconnect(self.PERP, 30.0)
+
+    def test_okx_sets_cancel_all_after_in_seconds(self):
+        from crypto_stat_arb.testnet import OkxV5SwapDemoTransport
+        from test_okx_demo_k3 import FakeOkx, INSTR, NOW_MS, RULES, SECRET_MV, SYMBOL
+        fake = FakeOkx({("POST", "/api/v5/trade/cancel-all-after"): [{"code": "0", "msg": "", "data": [{"triggerTime": "1800000060000", "ts": "1800000000000"}]}]})
+        t = OkxV5SwapDemoTransport(symbols={INSTR: SYMBOL}, instruments=RULES, http=fake, clock_ms=lambda: NOW_MS, sleep=lambda s: None)
+        row = self._adapter(t, SECRET_MV).arm_cancel_on_disconnect(INSTR, 60.0)
+        self.assertEqual(fake.calls[0]["body"], {"timeOut": "60"})
+        self.assertEqual((row["event_type"], row["venue_trigger_time"]), ("CANCEL_ALL_AFTER_ARMED", "1800000060000"))
+        self.assertIn("UNVERIFIED", row["label"])
+
+    def _session(self, adapters, clock, cod=None):
+        from types import SimpleNamespace
+        kills, rows = [], []
+        oms = SimpleNamespace(activate_kill_switch=lambda **kw: kills.append(kw))
+        cod = cod or {"window_s": 60.0, "refresh_s": 15.0, "venues": ("BINANCE", "OKX"), "labels": {}}
+        return SimpleNamespace(cfg=SimpleNamespace(venues=("BINANCE", "OKX"), instrument_id=self.PERP), session=SimpleNamespace(oms=oms, risk=SimpleNamespace(kill_switch=False)),
+                               cancel_on_disconnect=cod, _cod_adapters=adapters, clock_ns=clock, _write_row=rows.append, _cod_last_ok={}, _cod_next_ns=0,
+                               _cod_tripped=set()), kills, rows
+
+    def test_the_session_arms_at_start_re_arms_and_trips_the_kill_switch_when_the_window_passes(self):
+        from crypto_stat_arb.paper_live import LivePaperSession
+        calls = []
+        fail = {"OKX": False}
+        def adapter(venue):
+            def arm(iid, window):
+                calls.append((venue, window))
+                if fail[venue] if venue in fail else False:
+                    raise ConnectionError("venue down")
+                return {"event_type": "CANCEL_ALL_AFTER_ARMED", "venue": venue, "window_s": window}
+            from types import SimpleNamespace
+            return SimpleNamespace(arm_cancel_on_disconnect=arm)
+        s, kills, rows = self._session({"BINANCE": adapter("BINANCE"), "OKX": adapter("OKX")}, lambda: 0)
+        LivePaperSession._arm_cancel_on_disconnect(s, 1_000_000_000_000)
+        self.assertEqual(calls, [("BINANCE", 60.0), ("OKX", 60.0)])
+        self.assertEqual([r["record_type"] for r in rows], ["CANCEL_ON_DISCONNECT_ARMED", "CANCEL_ON_DISCONNECT_ARMED"])
+        LivePaperSession._heartbeat_cancel_on_disconnect(s, 1_000_000_000_000 + 10_000_000_000)        # before the refresh: nothing sent
+        self.assertEqual(len(calls), 2)
+        LivePaperSession._heartbeat_cancel_on_disconnect(s, 1_000_000_000_000 + 15_000_000_000)        # re-armed on both
+        self.assertEqual(len(calls), 4)
+        fail["OKX"] = True
+        t = 1_000_000_000_000 + 15_000_000_000
+        for k in range(1, 5):                                                                      # OKX re-arms fail for 60 s
+            LivePaperSession._heartbeat_cancel_on_disconnect(s, t + k * 15_000_000_000)
+        self.assertEqual(len(kills), 1)                                                            # the window passed: OKX has cancelled our orders; state unknown
+        self.assertTrue(kills[0]["keep_risk_reducing"])
+        self.assertEqual(kills[0]["source"], "CANCEL_ON_DISCONNECT")
+        self.assertIn("CANCEL_ON_DISCONNECT_REARM_FAILED", [r["record_type"] for r in rows])
+        LivePaperSession._heartbeat_cancel_on_disconnect(s, t + 6 * 15_000_000_000)
+        self.assertEqual(len(kills), 1)                                                            # latched per venue: no second kill
+
+    def test_a_failed_arm_at_start_refuses_the_start(self):
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from types import SimpleNamespace
+        def arm(iid, window):
+            raise ConnectionError("no")
+        s, kills, rows = self._session({"BINANCE": SimpleNamespace(arm_cancel_on_disconnect=arm), "OKX": SimpleNamespace(arm_cancel_on_disconnect=arm)}, lambda: 0)
+        with self.assertRaises(ConnectionError):
+            LivePaperSession._arm_cancel_on_disconnect(s, 1)
+
+    def test_off_by_default_and_not_applicable_without_venue_adapters(self):
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from types import SimpleNamespace
+        off = SimpleNamespace(cancel_on_disconnect=None)
+        LivePaperSession._arm_cancel_on_disconnect(off, 1)
+        LivePaperSession._heartbeat_cancel_on_disconnect(off, 2)
+        s, kills, rows = self._session(None, lambda: 0)
+        LivePaperSession._arm_cancel_on_disconnect(s, 1)
+        self.assertEqual(rows[-1]["record_type"], "CANCEL_ON_DISCONNECT_NOT_APPLICABLE")
+        LivePaperSession._heartbeat_cancel_on_disconnect(s, 10**15)
+        self.assertEqual(kills, [])

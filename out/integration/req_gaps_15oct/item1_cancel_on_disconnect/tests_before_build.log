@@ -1,0 +1,9 @@
+=========================== short test summary info ============================
+FAILED tests/test_restart_resilience.py::CancelOnDisconnectTests::test_a_failed_arm_at_start_refuses_the_start
+FAILED tests/test_restart_resilience.py::CancelOnDisconnectTests::test_binance_arms_its_countdown_per_symbol_in_milliseconds
+FAILED tests/test_restart_resilience.py::CancelOnDisconnectTests::test_bybit_sets_dcp_for_derivatives_in_seconds
+FAILED tests/test_restart_resilience.py::CancelOnDisconnectTests::test_off_by_default_and_not_applicable_without_venue_adapters
+FAILED tests/test_restart_resilience.py::CancelOnDisconnectTests::test_okx_sets_cancel_all_after_in_seconds
+FAILED tests/test_restart_resilience.py::CancelOnDisconnectTests::test_profile_block_is_validated_and_absent_means_off
+FAILED tests/test_restart_resilience.py::CancelOnDisconnectTests::test_the_session_arms_at_start_re_arms_and_trips_the_kill_switch_when_the_window_passes
+7 failed, 32 deselected in 0.81s
