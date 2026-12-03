@@ -637,6 +637,67 @@ def opportunity_cost(signals: Iterable[Mapping[str, Any]], filled_opportunity_id
     return {"signals": n, "unfilled": nf, "unfilled_share": (nf / n) if n else None, "mean_believed_edge_bps_unfilled": (sum(bps) / len(bps)) if bps else None, "believed_edge_quote_ccy_unfilled": ccy}
 
 
+QUOTE_END_STATES = ("filled", "partly_filled_then_ended", "cancelled", "expired", "rejected", "timed_out_unknown", "open_at_run_end")
+
+
+def quote_record(quotes: Iterable[Mapping[str, Any]], orders: Iterable[Mapping[str, Any]], after_rows: Iterable[Mapping[str, Any]], *, ends: Mapping[str, float], run_end_ts: float,
+                 horizons_s: Iterable[float], after_excluded: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """Phase 4 P1 (owner 3 Dec): one row per maker quote. Pure: reads the quote lifecycle rows (`SessionReplay._lifecycle_orders`: sent / ack / fills / amend times), the order rows (`session_records`: state,
+    quantities, cancel reason, lifetime flag), the quote-end markout rows (a MarkoutTracker fed at each quote's end, tag `order_id`) and `ends` (order id -> the time its first terminal state was applied).
+      end_state       filled | partly_filled_then_ended | cancelled | expired | rejected | timed_out_unknown (no venue answer in time; a later answer may revise it) | open_at_run_end
+      end_reason      the cancel / reject reason when the run recorded one: quote_withdrawn:*, lifetime_expired, amend_replaced (the venue replaced it with the amend), a reject reason; "unattributed" for a cancel with none
+      time_resting_s  end - acknowledgement (end - send when never acknowledged); a quote live at the end of the run ends at run_end_ts
+      censored        True when the quote never filled: its time to fill is censored at its end (an unfilled quote is an observation, not a zero)
+      mid_after_end   per horizon: the quote venue's mid at the end and at end + h (as of, before the event at the target), move_bps = s x (mid_h - mid_end) / mid_end x 1e4 with s = +1 for a bid, -1 for an ask:
+                      positive = the mid moved in the quote's favour after it ended. {"missing": reason} when not resolved."""
+    by_id = {o["order_id"]: o for o in orders}
+    path: dict[str, dict[str, dict]] = defaultdict(dict)
+    for r in after_rows:
+        path[r["order_id"]][f"{float(r['horizon_s']):g}s"] = {"mid_at_end": r["mid_at_fill"], "mid_at_h": r["mid_at_h"], "move_bps": r["adverse_bps"], "at_end": r["at_end"]}
+    for x in after_excluded:
+        path[x["order_id"]].setdefault(f"{float(x['horizon_s']):g}s", {"missing": x["reason"]})
+    hs = [f"{float(h):g}s" for h in horizons_s]
+    rows, states, reasons = [], Counter(), Counter()
+    for q in quotes:
+        oid = q["order_id"]
+        o = by_id.get(oid, {})
+        state = str(o.get("state") or "")
+        qty, filled = float(o.get("quantity") or 0.0), float(o.get("filled_quantity") or 0.0)
+        reason = o.get("cancel_reason")
+        if state == "FILLED":
+            end_state, reason = "filled", None
+        elif state in ("CANCELLED", "REJECTED", "TIMED_OUT") and filled > 0:
+            end_state = "partly_filled_then_ended"
+            reason = reason or ("lifetime_expired" if o.get("lifetime_expired") else "amend_replaced" if q.get("amend_ts") else state.lower())
+        elif state == "CANCELLED":
+            if o.get("lifetime_expired"):
+                end_state, reason = "expired", "lifetime_expired"
+            else:
+                end_state, reason = "cancelled", reason or ("amend_replaced" if q.get("amend_ts") else "unattributed")
+        elif state == "REJECTED":
+            end_state = "rejected"
+        elif state == "TIMED_OUT":
+            end_state, reason = "timed_out_unknown", None
+        else:
+            end_state, reason = "open_at_run_end", None
+        end_ts = run_end_ts if end_state == "open_at_run_end" else ends.get(oid, (o.get("terminal_ts_ns") or 0) / 1e9 or run_end_ts)
+        start = q.get("ack_ts") if q.get("ack_ts") is not None else q.get("sent_ts")
+        first_fill = min((f[0] for f in q.get("fills") or ()), default=None)
+        row = {"order_id": oid, "intent_id": q.get("intent_id"), "venue": o.get("venue"), "side": str(o.get("side") or "").lower(), "limit_price": o.get("limit_price"), "quantity": qty,
+               "filled_qty": filled, "fill_ratio": (filled / qty) if qty > 0 else None, "entry_spread_bps": q.get("entry_spread_bps"), "sent_ts": q.get("sent_ts"), "ack_ts": q.get("ack_ts"),
+               "end_ts": end_ts, "end_state": end_state, "end_reason": reason, "time_resting_s": (end_ts - start) if start is not None else None,
+               "time_to_first_fill_s": (first_fill - start) if (first_fill is not None and start is not None) else None, "censored": filled <= 0,
+               "amends": len(q.get("amend_ts") or ()), "withdrawn": bool(q.get("withdrawn")),
+               "mid_after_end": {h: path.get(oid, {}).get(h, {"missing": "not_resolved"}) for h in hs}}
+        rows.append(row)
+        states[end_state] += 1
+        if reason:
+            reasons[reason] += 1
+    return {"label": "EXPLORATORY: one row per maker quote (Phase 4 P1); an unfilled quote is censored at its end; mid_after_end move_bps: positive = the mid moved in the quote's favour after it ended",
+            "rows": rows, "counts": {"quotes": len(rows), "end_state": {s: states[s] for s in QUOTE_END_STATES if states[s]}, "end_reason": dict(sorted(reasons.items())),
+                                     "censored": sum(1 for r in rows if r["censored"])}, "horizons_s": hs}
+
+
 
 
 def time_day(ts: float) -> str:
