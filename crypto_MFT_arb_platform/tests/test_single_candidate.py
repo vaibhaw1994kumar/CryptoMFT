@@ -169,6 +169,35 @@ class SessionEconomicsSwitch(unittest.TestCase):
             self.assertTrue(cmp["equal"], cmp["different"])                                     # the switch changes no other output
 
 
+class PaperTakesTheDatedTickGrid(unittest.TestCase):
+    """Owner 3 Dec (v1_18 re-pin with arb_ticks_from_dataset on): a paper session no longer refuses the switch. On, its strategy rounds with the instruments' tick (the venue's dated grid, the one
+    the replay takes from the run's dataset), not the profile's arb.venue_ticks. Off: the profile's ticks, as before."""
+
+    def _strategy(self, tmp: Path, overrides):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_paper_queue_sim import LivePaperRunsTheProfileStrategy as L
+        from crypto_stat_arb.live_feed import LiveFeedSettings
+        from crypto_stat_arb.paper_live import LivePaperSession
+        (tmp / "cfg").mkdir(parents=True)
+        cfg_file = L().build_config(tmp / "cfg", "perp_perp_maker_taker_v1_17")
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_17", overrides=overrides, case_label="tick_grid" if overrides else None)
+        paper = LivePaperSession(cfg_file, tmp / "paper", "tick-grid", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
+                                 queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600)
+        return paper, paper.session.strategy.strategy
+
+    def test_on_the_paper_strategy_rounds_with_the_instruments_tick(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, off = self._strategy(Path(tmp) / "off", None)
+            self.assertEqual(dict(off.config.venue_ticks), {"bybit": 0.001, "binance": 0.001})           # v1_17's profile grid (the March-2024 one)
+            grid = ["arb.venue_ticks.bybit=0.05", "arb.venue_ticks.binance=0.05"]                         # a profile grid unlike the instruments' (this config's dated grid is March 2024's)
+            paper, kept = self._strategy(Path(tmp) / "kept", grid)
+            self.assertEqual(dict(kept.config.venue_ticks), {"bybit": 0.05, "binance": 0.05})
+            paper, on = self._strategy(Path(tmp) / "on", grid + ["arb_ticks_from_dataset=true"])
+            want = {v: float(paper.cfg.instruments.get(v.upper(), paper.cfg.instrument_id).tick_size) for v in ("bybit", "binance")}
+            self.assertEqual(dict(on.config.venue_ticks), want)
+            self.assertNotEqual(want, {"bybit": 0.05, "binance": 0.05})
+
+
 class GuardB(unittest.TestCase):
     """Owner 21 Nov (items 4 and 6 b): guard B, the common set of files every session runtime writes. The replay (economics and latency_report on, as in v1_18) and a paper session (the paper writer
     handed in by live_paper_setup) both write it; session_decision_events.jsonl absent means none."""

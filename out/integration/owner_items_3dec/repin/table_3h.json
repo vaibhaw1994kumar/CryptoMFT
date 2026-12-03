@@ -1,0 +1,36 @@
+{
+ "before": {
+  "signals": 1,
+  "orders": 1,
+  "fills": 0,
+  "fills_by_role": {},
+  "maker_orders": 1,
+  "pairs": null,
+  "gross_usdt": null,
+  "net_usdt": null,
+  "unwind_orders": {},
+  "EXHAUSTED_RESIDUAL_FLATTEN": 0,
+  "UNWIND_EXHAUSTED events": 0,
+  "breaker trips": 0,
+  "decision events": {
+   "QUOTE_WITHDRAWN": 1
+  }
+ },
+ "after": {
+  "signals": 1,
+  "orders": 1,
+  "fills": 0,
+  "fills_by_role": {},
+  "maker_orders": 1,
+  "pairs": null,
+  "gross_usdt": null,
+  "net_usdt": null,
+  "unwind_orders": {},
+  "EXHAUSTED_RESIDUAL_FLATTEN": 0,
+  "UNWIND_EXHAUSTED events": 0,
+  "breaker trips": 0,
+  "decision events": {
+   "QUOTE_WITHDRAWN": 1
+  }
+ }
+}

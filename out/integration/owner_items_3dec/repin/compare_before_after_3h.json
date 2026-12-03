@@ -1,0 +1,171 @@
+{
+ "a": "out/integration/owner_items_3dec/repin/runs_ok/before_3h",
+ "b": "out/integration/owner_items_3dec/repin/runs_ok/after_3h",
+ "equal": false,
+ "files_compared": 27,
+ "different": [
+  "latency_report.json",
+  "maker_observations.jsonl",
+  "session_intent_journal.jsonl",
+  "session_limits_and_stops.json",
+  "session_manifest.json",
+  "session_orders.jsonl",
+  "session_s0_audit.json",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "EQUAL",
+   "bytes": 1202
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1048
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 7646
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1042
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 1777
+  },
+  "latency_report.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "model.timelines.binance.ack_report.jitter_ms",
+    "a": "8.0",
+    "b": "3.72"
+   }
+  },
+  "maker_observations.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 1,
+   "rows_b": 1,
+   "first_difference": {
+    "at": "ts",
+    "a": "1793276998.1455102",
+    "b": "1793276998.1446903"
+   }
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 315
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1174
+  },
+  "session_ems_path_coverage.json": {
+   "status": "EQUAL",
+   "bytes": 2452
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_journal.jsonl": {
+   "status": "DIFFERENT",
+   "row": 4,
+   "rows_a": 4,
+   "rows_b": 4,
+   "first_difference": {
+    "at": "ts",
+    "a": "1793276998.1967444",
+    "b": "1793276998.1995237"
+   }
+  },
+  "session_lifecycle_report.json": {
+   "status": "EQUAL",
+   "bytes": 7625
+  },
+  "session_limits_and_stops.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "stop_quoting.reprice_counters.hold_inside_band",
+    "a": "(absent)",
+    "b": "3"
+   }
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "manifest.config_notes.arb_ticks_from_dataset",
+    "a": "(absent)",
+    "b": "\"ON: the strategy rounds with the dated grid {'bybit': 0.01, 'binance': 0.01} (the instruments' tick), not the profile's arb.venue_ticks {'bybit': 0.001, 'binance': 0.001}; the S1 table's depth bucket"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_orders.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 1,
+   "rows_b": 1,
+   "first_difference": {
+    "at": "terminal_ts_ns",
+    "a": "1793276998194087148",
+    "b": "1793276998192874362"
+   }
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 1820
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 171
+  },
+  "session_route_decisions.jsonl": {
+   "status": "EQUAL",
+   "bytes": 6291
+  },
+  "session_s0_audit.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "controller_counters.hold_inside_band",
+    "a": "(absent)",
+    "b": "3"
+   }
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 119080
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1514
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "280e29d95e8db074f363a25d896abd1926b0783765d6e00249fd969faabf295b",
+   "b": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f"
+  }
+ }
+}

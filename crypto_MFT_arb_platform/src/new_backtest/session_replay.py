@@ -1796,7 +1796,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "arb_ticks_from_dataset", "equity_curve"):   # W12 item 2 (owner 2 Dec), tick grid (3 Dec): replay only in this build
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve"):   # W12 item 2 (owner 2 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
@@ -1829,7 +1829,10 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         session = paper.session
         if cfg.arb.maker_max_age_s > 0:
             session.oms.order_lifetime_ns = int(cfg.arb.maker_max_age_s * _NS)       # the profile's MANDATORY maker order lifetime, the same rule as the replay
-        strategy = CrossVenueArbStrategy(cfg.pair, venue_specs, cfg.arb)
+        arb_cfg = cfg.arb
+        if getattr(cfg, "arb_ticks_from_dataset", False):             # owner 3 Dec (v1_18 re-pin): the paper strategy rounds with the instruments' tick (the venue's dated grid), as the replay does
+            arb_cfg = replace(cfg.arb, venue_ticks={v: float(paper.cfg.instruments.get(names[v], paper.cfg.instrument_id).tick_size) for v in venues})
+        strategy = CrossVenueArbStrategy(cfg.pair, venue_specs, arb_cfg)
         return [ArbSessionStrategy(strategy, ledger=session.ledger, oms=session.oms, states={v: paper._states[names[v]] for v in venues}, instruments=paper.cfg.instruments,
                                    instrument_id=paper.cfg.instrument_id, venue_names=names, eligibility_policy=session.alignment_policy,
                                    view_books=lambda: {v: paper._views[names[v]] for v in venues})]
