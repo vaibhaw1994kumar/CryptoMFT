@@ -545,6 +545,22 @@ class Phase2Step0MoreThanTwoVenuesRefused(unittest.TestCase):
         except Exception as exc:                                                             # noqa: BLE001
             self.assertNotIn("K3B phase 2 not complete", str(exc))
 
+    def test_step8_three_venues_start_only_with_the_n_venue_rules(self):
+        """Coordinator queue item 7 (owner 3 Dec; PHASE2_PLAN_CHECK step 8): the step 0 refusal is lifted for a session that sets the N-venue rules: execution.routing.hedge_venue_of
+        (step 5, every maker venue's hedge venue), book_gate_rule valid_pair (step 7) and explicit strategies (the built-in CrossVenueSpreadStrategy is two-venue). Anything missing:
+        refused at start, naming what is missing. Two venues: never refused by this rule. The testnet factory's refusal stays (its caller would need the profile's rules)."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.session import TradingSession, n_venue_start_problems
+        three = ("BYBIT", "BINANCE", "OKX")
+        self.assertEqual(n_venue_start_problems(("BYBIT", "BINANCE"), route_map={}, book_gate_rule="every_venue", strategies_given=False), [])
+        self.assertEqual(n_venue_start_problems(three, route_map={"BYBIT": "BINANCE"}, book_gate_rule="valid_pair", strategies_given=True), [])
+        got = n_venue_start_problems(three, route_map=None, book_gate_rule="every_venue", strategies_given=False)
+        self.assertEqual(len(got), 2)                                                                  # the route map is checked later (None = not known yet)
+        self.assertTrue(any("valid_pair" in g for g in got) and any("strategies" in g for g in got))
+        self.assertTrue(any("hedge_venue_of" in g for g in n_venue_start_problems(three, route_map={}, book_gate_rule="valid_pair", strategies_given=True)))
+        with self.assertRaisesRegex(ValueError, "K3B phase 2 not complete.*valid_pair"):
+            TradingSession(SimpleNamespace(hedge_venues=(), venues=three))                             # defaults: every_venue, no strategies
+
     def test_the_testnet_factory_refuses_three_venues(self):
         from types import SimpleNamespace
         from crypto_stat_arb.testnet import environment_testnet_adapters
