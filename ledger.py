@@ -108,6 +108,7 @@ class Ledger:
         # Called with each booked TRADE_FILL (the funding engine rebooks a
         # settlement when a fill effective before it is reported late).
         self.trade_fill_listeners: list = []
+        self.extra_event_listeners: list = []     # P10 (owner 3 Dec): further per-event listeners (outbound alerts, persisted stops); empty = nothing called
         # FinancingJournal when a plan store is attached: funding and borrow
         # events (and venue buy-ins) are written durably as they are booked.
         self.journal = None
@@ -123,6 +124,8 @@ class Ledger:
             "ts_ns": ts_ns,
             **payload,
         })
+        for listener in self.extra_event_listeners:
+            listener(self.events[-1])
         if self.event_sink is not None:          # W2a (owner 17 Nov): a paper session streams every ledger event to disk as it is recorded (append and flush per record); None (the default) = nothing
             self.event_sink(self.events[-1])
 
