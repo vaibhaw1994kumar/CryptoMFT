@@ -1,0 +1,95 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+_______ OkxReconcileTests.test_best_bid_ask_disagreement_forces_a_resync _______
+
+self = <test_rest_reconcile.OkxReconcileTests testMethod=test_best_bid_ask_disagreement_forces_a_resync>
+
+    def test_best_bid_ask_disagreement_forces_a_resync(self):
+        self.okx(okx_book("snapshot", -1, 10, [("100.0", "10")], [("101.0", "10")]))
+        self.service._start_history("OKX")
+        self.okx(okx_book("update", 10, 15, [("100.0", "30")], []))
+        self.service.on_reconcile_snapshot("OKX", "https://www.okx.com/api/v5/market/books", okx_rest(15, [("100.5", "10")], [("101.0", "10")]), 1)
+        state = self.okx(okx_book("update", 15, 20, [], [("101.5", "40")]))
+>       self.assertEqual(self.stats.reconcile_mismatches, 1)
+E       AssertionError: 0 != 1
+
+tests/test_rest_reconcile.py:235: AssertionError
+____ OkxReconcileTests.test_match_on_the_seqid_counter_with_contract_sizes _____
+
+self = <test_rest_reconcile.OkxReconcileTests testMethod=test_match_on_the_seqid_counter_with_contract_sizes>
+
+    def test_match_on_the_seqid_counter_with_contract_sizes(self):
+        self.okx(okx_book("snapshot", -1, 10, [("100.0", "10"), ("99.0", "20")], [("101.0", "10"), ("102.0", "20")]))
+        self.service._start_history("OKX")
+        self.okx(okx_book("update", 10, 15, [("100.0", "30")], []))
+        self.okx(okx_book("update", 15, 20, [], [("101.5", "40")]))
+        self.service.on_reconcile_snapshot("OKX", "https://www.okx.com/api/v5/market/books", okx_rest(15, [("100.0", "30"), ("99.0", "20")], [("101.0", "10"), ("102.0", "20")]), 1)
+>       self.assertEqual(self.stats.reconciles_ok, 1)
+E       AssertionError: 0 != 1
+
+tests/test_rest_reconcile.py:226: AssertionError
+______ OkxReconcileTests.test_parse_converts_contracts_and_refuses_errors ______
+
+self = <test_rest_reconcile.OkxReconcileTests testMethod=test_parse_converts_contracts_and_refuses_errors>
+
+    def test_parse_converts_contracts_and_refuses_errors(self):
+        from decimal import Decimal
+        from crypto_stat_arb.rest_reconcile import cross_sequence, parse_rest_book
+>       rest = parse_rest_book("OKX", json.loads(okx_rest(42, [("100.0", "2")], [("101.0", "3")])), 1, contract_value="0.1")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: parse_rest_book() got an unexpected keyword argument 'contract_value'
+
+tests/test_rest_reconcile.py:241: TypeError
+___ OkxReconcileTests.test_settings_the_interval_floor_and_the_demo_refusal ____
+
+self = <test_rest_reconcile.OkxReconcileTests testMethod=test_settings_the_interval_floor_and_the_demo_refusal>
+
+    def test_settings_the_interval_floor_and_the_demo_refusal(self):
+        good = dict(venues=("OKX",), okx_market="linear", okx_contract_value="0.1")
+>       LiveFeedSettings(**good, rest_reconcile_seconds=5.0).validate()                       # allowed now
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_rest_reconcile.py:253: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = LiveFeedSettings(venues=('OKX',), binance_market='spot', bybit_market='spot', binance_ws_base=None, binance_rest_base=...s_venue_every_pair=False, max_trade_deviation_bps=500.0, reconnect_alarm_count=5, reconnect_alarm_window_seconds=300.0)
+
+    def validate(self) -> None:
+        if self.reconnect_alarm_count < 2:
+            raise ValueError("reconnect_alarm_count must be at least 2")
+        if self.reconnect_alarm_window_seconds <= 0:
+            raise ValueError("reconnect_alarm_window_seconds must be positive")
+        if self.rest_reconcile_seconds is not None and self.rest_reconcile_seconds <= 0:
+            raise ValueError("rest_reconcile_seconds must be positive")
+        if not self.venues:
+            raise ValueError("at least one venue is required")
+        if any(x not in ("BINANCE", "BYBIT", "OKX") for x in self.venues):
+            raise ValueError("venues must be BINANCE and/or BYBIT (or OKX, market data only)")
+        if self.okx_clock_probe_seconds is not None:
+            if "OKX" not in self.venues:
+                raise ValueError("okx_clock_probe_seconds needs OKX in venues")
+            if self.okx_clock_probe_seconds < 10:
+                raise ValueError("okx_clock_probe_seconds must be at least 10")
+            if self.okx_time_host not in OKX_SERVER_TIME_HOSTS:
+                raise ValueError(f"okx_time_host must be one of {sorted(OKX_SERVER_TIME_HOSTS)}")
+        if "OKX" in self.venues:
+            if self.okx_market not in ("spot", "linear"):
+                raise ValueError("okx_market must be spot or linear")
+            if not self.okx_contract_value or Decimal(self.okx_contract_value) <= 0:
+                raise ValueError("OKX needs okx_contract_value (ctVal from the public instruments endpoint; 1 for spot)")
+            if self.okx_market == "spot" and Decimal(self.okx_contract_value) != 1:
+                raise ValueError("OKX spot sizes are base-asset quantities: okx_contract_value must be 1")
+            if not 0 < self.okx_ping_seconds < 30:
+                raise ValueError("okx_ping_seconds must be above 0 and below 30 (OKX closes a connection after 30 s without data)")
+            check_okx_public_url(self.okx_ws_url or (OKX_DEMO_PUBLIC_WS if self.okx_demo else OKX_DEFAULT_PUBLIC_WS), demo=self.okx_demo)
+            if self.rest_reconcile_seconds is not None:
+>               raise ValueError("rest_reconcile_seconds: there is no OKX REST book cross-check yet")
+E               ValueError: rest_reconcile_seconds: there is no OKX REST book cross-check yet
+
+src/crypto_stat_arb/live_feed.py:322: ValueError
+=========================== short test summary info ============================
+FAILED tests/test_rest_reconcile.py::OkxReconcileTests::test_best_bid_ask_disagreement_forces_a_resync
+FAILED tests/test_rest_reconcile.py::OkxReconcileTests::test_match_on_the_seqid_counter_with_contract_sizes
+FAILED tests/test_rest_reconcile.py::OkxReconcileTests::test_parse_converts_contracts_and_refuses_errors
+FAILED tests/test_rest_reconcile.py::OkxReconcileTests::test_settings_the_interval_floor_and_the_demo_refusal
+4 failed, 10 deselected in 0.70s

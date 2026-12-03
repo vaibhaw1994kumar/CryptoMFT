@@ -442,7 +442,7 @@ class OkxSettingsTests(unittest.TestCase):
         good = dict(venues=("OKX",), okx_market="linear", okx_contract_value="0.1")
         LiveFeedSettings(**good).validate()
         for change in ({"okx_contract_value": None}, {"okx_ws_url": "wss://ws.okx.com/ws/v5/private"}, {"okx_ws_url": "wss://evil.example/ws/v5/public"},
-                       {"okx_ws_url": "ws://ws.okx.com/ws/v5/public"}, {"okx_ping_seconds": 30}, {"rest_reconcile_seconds": 5.0},
+                       {"okx_ws_url": "ws://ws.okx.com/ws/v5/public"}, {"okx_ping_seconds": 30}, {"rest_reconcile_seconds": 0.5},      # BOOK SANITY item 1 (3 Dec): the OKX cross-check exists; below its 1 s floor it is refused
                        {"okx_market": "spot"}, {"okx_market": "inverse"}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 LiveFeedSettings(**{**good, **change}).validate()

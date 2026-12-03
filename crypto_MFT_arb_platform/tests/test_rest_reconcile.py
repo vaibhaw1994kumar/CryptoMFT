@@ -182,5 +182,81 @@ class ReconcileLoopTests(unittest.IsolatedAsyncioTestCase):
             LiveFeedSettings(rest_reconcile_seconds=0).validate()
 
 
+# BOOK SANITY item 1 (owner 3 Dec): the OKX REST cross-check, on fakes. The REST order book (GET /api/v5/market/books) carries seqId on the stream's counter (checked live on the Tokyo VM,
+# 3 Dec: fields asks, bids, seqId, ts) and sizes in CONTRACTS, like the stream; both are converted with ctVal. Instrument row and ctVal are TEST VALUES.
+OKX_URL = "wss://ws.okx.com/ws/v5/public"
+
+
+def okx_book(action, previous, sequence, bids, asks):
+    return json.dumps({"arg": {"channel": "books", "instId": "BTC-USDT-SWAP"}, "action": action, "data": [
+        {"asks": [[p, q, "0", "1"] for p, q in asks], "bids": [[p, q, "0", "1"] for p, q in bids], "ts": "1000", "checksum": 0, "prevSeqId": previous, "seqId": sequence}]})
+
+
+def okx_rest(seq, bids, asks, code="0"):
+    return json.dumps({"code": code, "msg": "" if code == "0" else "bad", "data": [
+        {"asks": [[p, q, "0", "1"] for p, q in asks], "bids": [[p, q, "0", "1"] for p, q in bids], "ts": "1000", "seqId": seq}]})
+
+
+class OkxReconcileTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        config = json.loads(CONFIG.read_text())
+        config["instruments"].append(dict(next(x for x in config["instruments"] if x["venue"] == "BYBIT"), venue="OKX", symbol="BTC-USDT-SWAP"))
+        path = Path(self.tmp.name) / "with_okx.json"
+        path.write_text(json.dumps(config))
+        self.service = LiveOrderBookService(path, Path(self.tmp.name), "rc-okx", LiveFeedSettings(venues=("OKX",), okx_market="linear", okx_contract_value="0.1", durable=False),
+                                            clock_ns=StepClock())
+        self.stats = self.service.stats["OKX"]
+
+    def tearDown(self):
+        self.service.recorder.close({})
+        self.service.ohlc_writer.close()
+        self.service.ltp_writer.close()
+        self.tmp.cleanup()
+
+    def okx(self, frame):
+        return self.service._process_websocket_frame("OKX", OKX_URL, frame, channel="books")
+
+    def test_match_on_the_seqid_counter_with_contract_sizes(self):
+        self.okx(okx_book("snapshot", -1, 10, [("100.0", "10"), ("99.0", "20")], [("101.0", "10"), ("102.0", "20")]))
+        self.service._start_history("OKX")
+        self.okx(okx_book("update", 10, 15, [("100.0", "30")], []))
+        self.okx(okx_book("update", 15, 20, [], [("101.5", "40")]))
+        self.service.on_reconcile_snapshot("OKX", "https://www.okx.com/api/v5/market/books", okx_rest(15, [("100.0", "30"), ("99.0", "20")], [("101.0", "10"), ("102.0", "20")]), 1)
+        self.assertEqual(self.stats.reconciles_ok, 1)
+        self.assertEqual(self.service.books["OKX"].state, BookState.VALID)
+
+    def test_best_bid_ask_disagreement_forces_a_resync(self):
+        self.okx(okx_book("snapshot", -1, 10, [("100.0", "10")], [("101.0", "10")]))
+        self.service._start_history("OKX")
+        self.okx(okx_book("update", 10, 15, [("100.0", "30")], []))
+        self.service.on_reconcile_snapshot("OKX", "https://www.okx.com/api/v5/market/books", okx_rest(15, [("100.5", "10")], [("101.0", "10")]), 1)
+        state = self.okx(okx_book("update", 15, 20, [], [("101.5", "40")]))
+        self.assertEqual(self.stats.reconcile_mismatches, 1)
+        self.assertEqual((state, self.service.books["OKX"].invalid_reason), (BookState.GAP_DETECTED, "rest_reconcile_touch_mismatch"))
+
+    def test_parse_converts_contracts_and_refuses_errors(self):
+        from decimal import Decimal
+        from crypto_stat_arb.rest_reconcile import cross_sequence, parse_rest_book
+        rest = parse_rest_book("OKX", json.loads(okx_rest(42, [("100.0", "2")], [("101.0", "3")])), 1, contract_value="0.1")
+        self.assertEqual((rest.cross_sequence, rest.bids, rest.asks), (42, {Decimal("100.0"): Decimal("0.2")}, {Decimal("101.0"): Decimal("0.3")}))
+        with self.assertRaisesRegex(ValueError, "code"):
+            parse_rest_book("OKX", json.loads(okx_rest(42, [], [], code="51001")), 1, contract_value="0.1")
+        with self.assertRaisesRegex(ValueError, "ctVal"):
+            parse_rest_book("OKX", json.loads(okx_rest(42, [("100.0", "2")], [("101.0", "3")])), 1)
+        from crypto_stat_arb.models import MarketEvent
+        ev = MarketEvent.from_dict({"event_type": "BOOK_DELTA", "venue": "OKX", "instrument_id": "X", "exchange_ts_ns": 1, "receive_ts_ns": 1, "sequence": 77, "bids": [], "asks": []})
+        self.assertEqual(cross_sequence(ev), 77)
+
+    def test_settings_the_interval_floor_and_the_demo_refusal(self):
+        good = dict(venues=("OKX",), okx_market="linear", okx_contract_value="0.1")
+        LiveFeedSettings(**good, rest_reconcile_seconds=5.0).validate()                       # allowed now
+        with self.assertRaisesRegex(ValueError, "40 requests per 2 seconds"):
+            LiveFeedSettings(**good, rest_reconcile_seconds=0.5).validate()                   # below the 1 s floor
+        with self.assertRaisesRegex(ValueError, "demo"):
+            LiveFeedSettings(**good, okx_demo=True, rest_reconcile_seconds=5.0).validate()
+        self.assertEqual(self.service._reconcile_url("OKX"), "https://www.okx.com/api/v5/market/books?instId=BTC-USDT-SWAP&sz=50")
+
+
 if __name__ == "__main__":
     unittest.main()
