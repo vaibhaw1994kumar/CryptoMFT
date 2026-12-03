@@ -1682,3 +1682,18 @@ class W12Item3ChainPathWithDustCarryIsUnbanded(Scenario):
         self.assertEqual(intents, [("AGGRESSIVE", "MARKET")] * 3)                   # every unwind, the first included
         self.assertEqual({(o.order_type, o.time_in_force) for o in self.unwinds()}, {("MARKET", "IOC")})
 
+
+
+class OwnerItem2ChainUnwindWithDustCarryIsBanded(Scenario):
+    """Owner 3 Dec (item 2): with dust carry on (v1_18) and the aggressive band set, the chain's first unwind is a banded LIMIT IOC, not the unbanded MARKET of W12Item3ChainPathWithDustCarryIsUnbanded."""
+
+    def test_banded(self):
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        self.build(hedge=[("fill", None)], residual=_v118_residual(aggressive_unwind_band_bps=Decimal("30")), policy=HedgePolicy(dust_carry="next_hedge"))
+        self.bybit.script = ["ioc_nofill", "ioc_nofill", ("fill", None)]
+        self.books[("BINANCE", INSTR)].start_resync("stale")
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        for t in [6, 8, 9.9, 10.1] + list(range(11, 30)):
+            self.oms.advance_time(int(t * S))
+        self.assertEqual([(e["urgency"], e["order_type"]) for e in self.ledger.events if e["event_type"] == "UNWIND_INTENT"], [("AGGRESSIVE", "LIMIT")] * 3)
+        self.assertEqual({(o.order_type, o.time_in_force) for o in self.unwinds()}, {("LIMIT", "IOC")})

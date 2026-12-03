@@ -239,3 +239,67 @@ class W12Item3UnwindFindingsCharacterisation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnerItem2BandedAggressiveUnwind(W12Item3UnwindFindingsCharacterisation):
+    """Owner 3 Dec (item 2, "yes go ahead", confirmed in the build chat): after the residual clock the AGGRESSIVE unwind stays price-banded: a LIMIT IOC at the touch -/+ its own band
+    (oms.residual.aggressive_unwind_band_bps; 30 bps = 2 x unwind_band_bps for v1_18, ASSUMED). Absent: today's unbanded MARKET IOC (the characterisation above)."""
+
+    def test_the_aggressive_unwind_is_a_banded_limit_ioc(self):
+        from dataclasses import replace as dreplace
+        oms = self.oms()
+        oms.residual_policy = dreplace(oms.residual_policy, aggressive_unwind_band_bps=Decimal("30"))
+        plan = oms.execute(nth(1), books())
+        for t in (1, 3, 6, 8):
+            oms.advance_time(t * self.S)
+        intents = [(e["urgency"], e["order_type"]) for e in oms.ledger.events if e["event_type"] == "UNWIND_INTENT"]
+        self.assertEqual(intents[-2:], [("AGGRESSIVE", "LIMIT"), ("AGGRESSIVE", "LIMIT")])
+        late = [o for o in plan.children if o.order_role == "UNWIND"][-1]
+        self.assertEqual((late.order_type, late.time_in_force), ("LIMIT", "IOC"))
+        early = [o for o in plan.children if o.order_role == "UNWIND"][0]
+        self.assertLess(late.limit_price, early.limit_price)                      # a sell unwind: the wider band reaches deeper (30 bps against 15)
+        from crypto_stat_arb.ems.layer import limit_on_grid
+        bid = oms._books[("BINANCE", late.instrument_id)].best_bid
+        self.assertEqual(late.limit_price, limit_on_grid("SELL", bid * (Decimal("1") - Decimal("0.0030")), oms.instruments.get("BINANCE", late.instrument_id, 10 * self.S).tick_size))   # 30 bps under the bid, a sell limit rounded UP onto the instrument's grid
+
+
+class OwnerItem3ExhaustedPlansAreFlattened(W12Item3UnwindFindingsCharacterisation):
+    """Owner 3 Dec (item 3): with oms.residual.exhausted_flatten an unwind-exhausted plan is no longer counted as plan-managed (so the breaker's net flatten includes it), and at the kill
+    switch the OMS hands its residual to ONE flatten plan unless the breaker already took it (one owner per residual). The persistent alarm stays. Off: today (characterisation test_b)."""
+
+    def test_off_keeps_todays_exclusion_and_on_flattens_once(self):
+        from dataclasses import replace as dreplace
+        for on in (False, True):
+            oms = self.oms(attempts=3, kill=30 * self.S)
+            if on:
+                oms.residual_policy = dreplace(oms.residual_policy, exhausted_flatten=True)
+            plan = oms.execute(nth(1), books())
+            for t in (1, 2, 3, 6, 10, 20):
+                oms.advance_time(t * self.S)
+            self.assertIn(plan.parent_id, oms.unwind_exhausted_alarms)           # the alarm in both cases
+            self.assertEqual(oms.open_plan_position_by_venue(), {} if on else {"BINANCE": Decimal("0.01")}, on)   # on: no longer "managed by the plan"
+            for t in (34, 36, 60):
+                oms.advance_time(t * self.S)
+            flattens = [p for p in oms.plans.values() if p.inherited_base and p.parent_id != plan.parent_id]
+            if not on:
+                self.assertEqual(flattens, [])                                    # today: the kill sends nothing
+                continue
+            self.assertEqual(len(flattens), 1)                                    # one flatten owner
+            self.assertEqual(flattens[0].inherited_base, Decimal("0.01"))
+            self.assertEqual(oms.exhausted_flatten_owner[plan.parent_id]["by"], "kill")
+            self.assertTrue(any(e["event_type"] == "EXHAUSTED_RESIDUAL_FLATTEN" for e in oms.ledger.events))
+            oms.advance_time(120 * self.S)
+            self.assertEqual(len([p for p in oms.plans.values() if p.inherited_base and p.parent_id != plan.parent_id]), 1)    # never a second one
+
+    def test_a_breaker_owned_residual_gets_no_second_flatten(self):
+        from dataclasses import replace as dreplace
+        oms = self.oms(attempts=3, kill=30 * self.S)
+        oms.residual_policy = dreplace(oms.residual_policy, exhausted_flatten=True)
+        plan = oms.execute(nth(1), books())
+        for t in (1, 2, 3, 6, 10):
+            oms.advance_time(t * self.S)
+        oms.mark_exhausted_flatten_owner("breaker", 10 * self.S)                  # the session's breaker trip flattened the net, this residual included
+        for t in (34, 60):
+            oms.advance_time(t * self.S)
+        self.assertEqual([p for p in oms.plans.values() if p.inherited_base and p.parent_id != plan.parent_id], [])
+        self.assertEqual(oms.exhausted_flatten_owner[plan.parent_id]["by"], "breaker")

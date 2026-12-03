@@ -1,0 +1,240 @@
+..F.F.FF                                                                 [100%]
+=================================== FAILURES ===================================
+_ OwnerItem2BandedAggressiveUnwind.test_the_aggressive_unwind_is_a_banded_limit_ioc _
+
+self = <test_residual_exposure.OwnerItem2BandedAggressiveUnwind testMethod=test_the_aggressive_unwind_is_a_banded_limit_ioc>
+
+    def test_the_aggressive_unwind_is_a_banded_limit_ioc(self):
+        from dataclasses import replace as dreplace
+        oms = self.oms()
+>       oms.residual_policy = dreplace(oms.residual_policy, aggressive_unwind_band_bps=Decimal("30"))
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_residual_exposure.py:251: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = ResidualPolicy(max_residual_base=Decimal('0.002'), max_residual_age_ns=5000000000, hedge_venue_priority=('BINANCE',), ... kill_after_ns=None, unwind_no_venue_alarm=False, max_residual_base_by_venue=(), decision_status={}, decision_notes={})
+changes = {'aggressive_unwind_band_bps': Decimal('30'), 'max_residual_base': Decimal('0.002'), 'max_residual_age_ns': 5000000000, 'hedge_venue_priority': ('BINANCE',), ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'aggressive_unwind_band_bps'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1579: TypeError
+_ OwnerItem3ExhaustedPlansAreFlattened.test_a_breaker_owned_residual_gets_no_second_flatten _
+
+self = <test_residual_exposure.OwnerItem3ExhaustedPlansAreFlattened testMethod=test_a_breaker_owned_residual_gets_no_second_flatten>
+
+    def test_a_breaker_owned_residual_gets_no_second_flatten(self):
+        from dataclasses import replace as dreplace
+        oms = self.oms(attempts=3, kill=30 * self.S)
+>       oms.residual_policy = dreplace(oms.residual_policy, exhausted_flatten=True)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_residual_exposure.py:295: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = ResidualPolicy(max_residual_base=Decimal('0.002'), max_residual_age_ns=5000000000, hedge_venue_priority=('BINANCE',), ...fter_ns=30000000000, unwind_no_venue_alarm=False, max_residual_base_by_venue=(), decision_status={}, decision_notes={})
+changes = {'exhausted_flatten': True, 'max_residual_base': Decimal('0.002'), 'max_residual_age_ns': 5000000000, 'hedge_venue_priority': ('BINANCE',), ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'exhausted_flatten'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1579: TypeError
+_ OwnerItem3ExhaustedPlansAreFlattened.test_off_keeps_todays_exclusion_and_on_flattens_once _
+
+self = <test_residual_exposure.OwnerItem3ExhaustedPlansAreFlattened testMethod=test_off_keeps_todays_exclusion_and_on_flattens_once>
+
+    def test_off_keeps_todays_exclusion_and_on_flattens_once(self):
+        from dataclasses import replace as dreplace
+        for on in (False, True):
+            oms = self.oms(attempts=3, kill=30 * self.S)
+            if on:
+>               oms.residual_policy = dreplace(oms.residual_policy, exhausted_flatten=True)
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_residual_exposure.py:273: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = ResidualPolicy(max_residual_base=Decimal('0.002'), max_residual_age_ns=5000000000, hedge_venue_priority=('BINANCE',), ...fter_ns=30000000000, unwind_no_venue_alarm=False, max_residual_base_by_venue=(), decision_status={}, decision_notes={})
+changes = {'exhausted_flatten': True, 'max_residual_base': Decimal('0.002'), 'max_residual_age_ns': 5000000000, 'hedge_venue_priority': ('BINANCE',), ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'exhausted_flatten'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1579: TypeError
+____________ OwnerItem2ChainUnwindWithDustCarryIsBanded.test_banded ____________
+
+self = <test_core_hedge_scenarios.OwnerItem2ChainUnwindWithDustCarryIsBanded testMethod=test_banded>
+
+    def test_banded(self):
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+>       self.build(hedge=[("fill", None)], residual=_v118_residual(aggressive_unwind_band_bps=Decimal("30")), policy=HedgePolicy(dust_carry="next_hedge"))
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core_hedge_scenarios.py:1692: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'aggressive_unwind_band_bps': Decimal('30')}
+
+    def _v118_residual(**kw):
+        """v1_18's residual values read through the profile loader on 30 Nov (max_residual_age 5 s, kill_after 30 s, BINANCE then BYBIT, 3 unwind attempts); the bound 0.002 because the scenario
+        instrument's lot is 0.001 (v1_18: 0.01 SOL). From the option2_tier1_holes_30nov draft test_draft_b06_h04.py."""
+        from crypto_stat_arb.execution import ResidualPolicy
+>       return ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, kill_after_ns=30 * S, hedge_venue_priority=("BINANCE", "BYBIT"), max_unwind_attempts=3, **kw)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: ResidualPolicy.__init__() got an unexpected keyword argument 'aggressive_unwind_band_bps'
+
+tests/test_core_hedge_scenarios.py:1519: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_residual_exposure.py::OwnerItem2BandedAggressiveUnwind::test_the_aggressive_unwind_is_a_banded_limit_ioc
+FAILED tests/test_residual_exposure.py::OwnerItem3ExhaustedPlansAreFlattened::test_a_breaker_owned_residual_gets_no_second_flatten
+FAILED tests/test_residual_exposure.py::OwnerItem3ExhaustedPlansAreFlattened::test_off_keeps_todays_exclusion_and_on_flattens_once
+FAILED tests/test_core_hedge_scenarios.py::OwnerItem2ChainUnwindWithDustCarryIsBanded::test_banded
+4 failed, 4 passed, 122 deselected in 1.78s
