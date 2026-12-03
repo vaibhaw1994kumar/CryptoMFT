@@ -295,3 +295,31 @@ class TestLifecycleState(unittest.TestCase):
             self.assertEqual(core.profile_lifecycle("perp_perp_test_routing_example"), core.TEST)
             self.assertIn("is TEST", core.order_sending_lifecycle_problem("perp_perp_test_routing_example"))
             self.assertEqual([k for k, v in core.PROFILE_LIFECYCLE.items() if v == core.CANDIDATE], ["perp_perp_maker_taker_v1_19"])
+
+
+class PaperAcceptsReplayFidelitySwitches(unittest.TestCase):
+    """Sprint 2b (owner 4 Dec, "go ahead with your recommendations": option A): the replay-fidelity switches recorded_truth_books, session_cancel_time_basis, session_equal_time_policy and
+    markout_resolve exact are replay rules. A paper session ACCEPTS a profile that sets them and says in its setup summary that it does not apply them (as for the Phase 4 outputs, 3 Dec), so the
+    candidate can carry them and still start paper or testnet. equity_curve and equity_curve_exclude_unsafe stay refused in paper (not asked)."""
+
+    SWITCHES = ["recorded_truth_books=true", "session_cancel_time_basis=true", "session_equal_time_policy=true", "markout_resolve=exact"]
+    NAMES = ["markout_resolve", "recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy"]
+
+    def test_paper_accepts_the_four_and_lists_them_as_not_applied(self):
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=self.SWITCHES, case_label="paper_accepts_2b")
+        self.assertEqual(setup["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], self.NAMES)
+
+    def test_one_switch_is_listed_alone_and_none_lists_nothing(self):
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["session_equal_time_policy=true"], case_label="paper_accepts_2b_one")
+        self.assertEqual(setup["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], ["session_equal_time_policy"])
+        self.assertNotIn("replay_only_settings_not_applied_in_paper", sr.live_paper_setup("perp_perp_maker_taker_v1_18")["profile_lifecycle"])
+
+    def test_the_candidate_carries_the_2b_set_and_paper_still_starts_it(self):
+        cfg = P.apply_profile(P.load_profile(CANDIDATE), **RUN)
+        self.assertEqual([getattr(cfg, n) for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case", "markout_resolve", "markout_mid_max_age_s")],
+                         [True, True, True, True, "exact", 2.0])
+        self.assertEqual(sr.live_paper_setup(CANDIDATE)["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], self.NAMES)
+
+    def test_equity_curve_stays_refused_in_paper(self):
+        with self.assertRaisesRegex(ValueError, "equity_curve is not wired for paper sessions"):
+            sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["equity_curve=true"], case_label="paper_equity_curve")

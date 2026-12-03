@@ -1,0 +1,178 @@
+{
+ "a": "out/integration/identity_baselines_3dec/v118_off_3h",
+ "b": "out/integration/client_proof/sprint2b/gates/runs/v119_on_3h",
+ "equal": false,
+ "files_compared": 32,
+ "different": [
+  "latency_report.json",
+  "session_cost_chain.jsonl",
+  "session_funding_counterfactual.jsonl",
+  "session_intent_journal.jsonl",
+  "session_limits_and_stops.json",
+  "session_manifest.json",
+  "session_opportunity_report.jsonl",
+  "session_orders.jsonl",
+  "session_pair_ledger.jsonl",
+  "session_quote_record.jsonl",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "EQUAL",
+   "bytes": 1202
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1048
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 7646
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1042
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 1777
+  },
+  "latency_report.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "model.timelines.bybit.cancel_report.draws",
+    "a": "1",
+    "b": "0"
+   }
+  },
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 732
+  },
+  "session_cost_chain.jsonl": {
+   "status": "ONLY_B"
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 315
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1174
+  },
+  "session_ems_path_coverage.json": {
+   "status": "EQUAL",
+   "bytes": 2452
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_funding_counterfactual.jsonl": {
+   "status": "ONLY_B"
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_journal.jsonl": {
+   "status": "DIFFERENT",
+   "row": 4,
+   "rows_a": 4,
+   "rows_b": 4,
+   "first_difference": {
+    "at": "ts",
+    "a": "1793276998.1995237",
+    "b": "1793276998.203293"
+   }
+  },
+  "session_lifecycle_report.json": {
+   "status": "EQUAL",
+   "bytes": 7625
+  },
+  "session_limits_and_stops.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "safety_from_profile.breaker.count_per_maker_order",
+    "a": "(absent)",
+    "b": "True"
+   }
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "cost_chain",
+    "a": "(absent)",
+    "b": "{'label': \"EXPLORATORY: one chain per hedge child (Phase 4 P3), bps of the maker fill price, positive = cost; H1-H3 = VWAP for the child's size on the hedge venue's view book\", 'assumed_fee_bps': 2.7,"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_opportunity_report.jsonl": {
+   "status": "ONLY_B"
+  },
+  "session_orders.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 1,
+   "rows_b": 1,
+   "first_difference": {
+    "at": "terminal_ts_ns",
+    "a": "1793276998192874362",
+    "b": "1793276998199419846"
+   }
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 1820
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_pair_ledger.jsonl": {
+   "status": "ONLY_B"
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 171
+  },
+  "session_quote_record.jsonl": {
+   "status": "ONLY_B"
+  },
+  "session_route_decisions.jsonl": {
+   "status": "EQUAL",
+   "bytes": 6291
+  },
+  "session_s0_audit.json": {
+   "status": "EQUAL",
+   "bytes": 798
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 119080
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1514
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f",
+   "b": "15c650c2e73085a31c24de563eba4ae4c90407ca6cc909e67736420fb64132da"
+  }
+ }
+}

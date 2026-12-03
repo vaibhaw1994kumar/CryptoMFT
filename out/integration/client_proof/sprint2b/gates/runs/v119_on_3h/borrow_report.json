@@ -1,0 +1,18 @@
+{
+  "flags": [],
+  "forced_closes": [],
+  "interest_accrued_by_venue_asset": {},
+  "lines": {},
+  "notes": [],
+  "rebooked_interest_settlements": 0,
+  "recalls": [],
+  "repay_policy": "auto_on_buy",
+  "rules": {
+    "horizon_ns": 0,
+    "position_boundary": "changes effective strictly before an interest boundary count",
+    "repayment_order": "interest first, then principal",
+    "settle_lag_ns": 5000000000,
+    "unfinanced_short": "note (unconstrained inventory model: shorts are not financed)"
+  },
+  "status": "NOT_CONFIGURED"
+}
