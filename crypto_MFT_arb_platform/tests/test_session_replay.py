@@ -3399,6 +3399,7 @@ class ThreeVenueDynamicAndSplitStart(unittest.TestCase):
         self.assertEqual({tuple(e["fixed"]) for e in rep.session.ledger.events if e["event_type"] == "DYNAMIC_ROUTE_DECISION"}, {("BYBIT", "OKX")})
 
 
+
 class SplitTestProfileReplay(unittest.TestCase):
     """Client proof 5a (iii) (owner 3 Dec, decision (a) and the three-venue start rule (A)): the TEST profile perp_perp_test_routing_split replays the split hedge. The replay hands the profile's
     execution.routing block to the OMS hedge policy (as the paper path does), so the split venues come from split.hedge_venues; arb.close_reservation stays refused with split (D4).
@@ -3504,6 +3505,11 @@ class StressedFaultsOnTheSessionPath(unittest.TestCase):
         self.assertIsNotNone(gen.active(3.05))
         self.assertGreater(r["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BINANCE"].get("outage:gateway:blackhole", 0), 0)
         self.assertEqual(r["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BYBIT"], {})        # only Binance disconnects
+        listed = r["manifest"]["hedge_fault_injection"]["disconnect_windows"]
+        self.assertEqual(list(listed), ["BINANCE"])
+        self.assertIn([gen.active(3.05).start_ts, gen.active(3.05).end_ts], listed["BINANCE"])
+        quiet = self._replay(self._hf(disconnects=(DisconnectSpec("binance", guaranteed_per_day=1, median_s=60.0),)), hedge_fault_injection=True).run()
+        self.assertTrue(all(w[0] < 9.0 for w in quiet["manifest"]["hedge_fault_injection"].get("disconnect_windows", {}).get("BINANCE", [])))   # listed up to the last event even when no order met one
         with self.assertRaisesRegex(ValueError, "not a venue"):
             self._replay(self._hf(disconnects=(DisconnectSpec("okx", rate_per_day=1.0),)), hedge_fault_injection=True)
 

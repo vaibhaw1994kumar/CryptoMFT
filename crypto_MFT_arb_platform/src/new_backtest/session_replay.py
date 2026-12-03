@@ -1525,7 +1525,8 @@ class SessionReplay:
                 **({"hedge_fault_injection": {"faults": self.config.hedge_faults.as_dict(), "injected_by_venue": {n: dict(a.hedge_faults_injected) for n, a in self.adapters.items()},
                                               "ghost_hedges_held_at_end": {n: len(a._held) for n, a in self.adapters.items()}, "ghost_hedges_delivered": {n: len(a.ghost_delivered) for n, a in self.adapters.items()},
                                               **({"latency_scale": self.config.hedge_faults.latency_scale, "latency_scale_stages": ["entry", "cancel"]} if self.config.hedge_faults.latency_scale != 1.0 else {}),
-                                              **({"disconnect_windows": {n: a.disconnect_windows() for n, a in self.adapters.items() if a.disconnect_windows()}} if self.config.hedge_faults.disconnects else {}),
+                                              **({"disconnect_windows": {n: a.disconnect_windows(self.session.last_event_ts_ns / _NS) for n, a in self.adapters.items() if a.disconnect_windows(self.session.last_event_ts_ns / _NS)},
+                                                  "disconnect_windows_rule": "every window starting before the run's last event (generated per UTC day from the seed, as the backtester's)"} if self.config.hedge_faults.disconnects else {}),
                                               **({"fault_preset": self.fault_preset} if getattr(self, "fault_preset", None) else {}),
                                               "rules": "draws are per-order hashes (seed, order id, fault); disconnect windows are the backtester's (same generator and seeds); fast move: |last mid - first mid in the window| on the venue, judged at the hedge's arrival (the backtester judges at the send); the venue reject and fast move hit hedges and retries, not reduce-only unwinds; a lost ack is resolved by the OMS's own ack timeout and status query (not unknown_resolve_s); the strategy's entry_guard is not modelled",
                                               "not_simulated": "feed darkness (outage kind 'full'), delay_prob, partial_prob, restart: refused, not ignored. A static outage or disconnect of the MAKER venue is simulated (blackhole policy: order entry lost, fill reports held until the reconnect)"}}
@@ -2217,9 +2218,12 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_decisions is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "own_take_refresh", "on_read") != "on_read":       # the A2 refresh gap (owner 2 Dec): set on the replay's adapters only in this build
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
-    if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
-        raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "equity_curve_exclude_unsafe"):   # W12 item 2 (owner 2 Dec), P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
+    # Sprint 2b (owner 4 Dec, option A): the replay-fidelity rules (W12 items 2 and 5: truth books from the recording, the cancel time basis, the equal-time policy, the exact markout resolution)
+    # describe how a REPLAY reproduces the venue; a paper session has the live venue's books and clock and applies none of them. It ACCEPTS a profile that sets them (so the candidate can carry them)
+    # and lists them in its setup summary as not applied (as for the Phase 4 outputs, 3 Dec). Until 4 Dec each was refused here.
+    replay_only_settings = sorted([n for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy") if getattr(cfg, n, False)]
+                                  + (["markout_resolve"] if getattr(cfg, "markout_resolve", "touch_change") != "touch_change" else []))
+    for name in ("equity_curve", "equity_curve_exclude_unsafe"):         # P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     # Phase 4 observation outputs (owner 3 Dec, v1_19 the CANDIDATE): they add replay output files and never change a decision, so a paper session ACCEPTS a profile that sets them and says,
@@ -2277,7 +2281,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
             # owner 21 Nov (single-candidate item 3): paper without sends may run any profile; its summary says which lifecycle, and only the CANDIDATE's paper output is candidate evidence.
             # Paper WITH sends is refused for a non-CANDIDATE profile by the core session itself (TradingSession, VENUE_TESTNET).
             "profile_lifecycle": {"profile": profile.get("name"), "lifecycle": profile_lifecycle(profile.get("name")),
-                                  **({"replay_only_outputs_not_produced_in_paper": replay_only_outputs} if replay_only_outputs else {}), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",
+                                  **({"replay_only_outputs_not_produced_in_paper": replay_only_outputs} if replay_only_outputs else {}),
+                                  **({"replay_only_settings_not_applied_in_paper": replay_only_settings} if replay_only_settings else {}), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",
                                   "effective_settings_sha256": cfg.release_identity.get("effective_settings_sha256")}}
 
 

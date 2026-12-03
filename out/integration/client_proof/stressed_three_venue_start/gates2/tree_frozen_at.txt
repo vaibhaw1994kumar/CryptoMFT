@@ -1,0 +1,4 @@
+00:15:45
+603de55
+b38b8ef
++ disconnect_windows listed up to the last event (queue_adapter, session_replay)

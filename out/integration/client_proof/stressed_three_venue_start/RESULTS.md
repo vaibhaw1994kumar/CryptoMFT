@@ -67,12 +67,23 @@ My step 3 test that pinned "refused with dynamic_role" was replaced by one that 
 
 ## Smoke runs (v1_19, the 29 Oct recording, first 60 min, frozen tree; mechanics only)
 
-(filled below when they finish)
+`out/integration/day1/run_day.py perp_perp_maker_taker_v1_19 ... --hedge-faults stressed --case ...`, on the frozen tree; outputs in the scratchpad, not kept.
+
+| Run | Result |
+|---|---|
+| stressed, no `fast_move_bps` | **Refused at start:** "fast_move_reject_prob needs hedge_faults.fast_move_bps (... none is filed for this day)". As intended. |
+| stressed, `--set hedge_faults.fast_move_bps=5.0` (ASSUMED, case `stressed_smoke_fastmove5bps_ASSUMED`), first 3 h | Completes; economics RECONCILED, 0 gate failures. The manifest carries the preset's faults and sources: reject_prob 0.0233 on hedges, Bybit passive 0.0303, latency_scale 5, ack_unknown 0.002, fast move p 0.5 at 5 bps, and disconnects 2/day on both venues. Disconnect windows listed: Bybit 2, Binance 4 (up to the run's last event). |
+| base (no faults), first 3 h | 1 signal, 1 order (a Bybit quote, CANCELLED), 0 fills. |
+| stressed vs base | **The same 1 signal, 1 order, 0 fills.** The one quote passed the 3% Bybit draw and no hedge was ever sent, so **no fault met an order in these 3 hours**. Only a walk-forward over full days (W8) can show the preset's effect. |
+
+**First 60 min:** 0 signals in both runs. That run showed `disconnect_windows` empty, because windows were generated only when an order reached a gateway. **Fixed:** the manifest now lists every window up to the run's last event (gates re-run, `gates2/`).
 
 ## Gates
 
 On a frozen copy of the working tree (`gates/tree_frozen_at.txt`):
-- **v1_18 3-hour identity** vs `identity_baselines_3dec`: **26/26 identical** (`gates/runs/compare.log`).
-- **G0: PASS**, 31/0 (`gates/g0_hashes.txt`).
+- **v1_18 3-hour identity** vs `identity_baselines_3dec`: **26/26 identical**, twice:
+  - the batch: `gates/`;
+  - with the disconnect-window listing: `gates2/`.
+- **G0: PASS**, 31/0, both times.
 - **Touched tests** (37 files) on the frozen tree: **1,447 passed**. 10 failed or errored only because `scripts/` was not in the copy; those two files (`test_okx_demo_k3`, `test_audit_decision_a`) pass in place, 73 passed.
 - **Not run:** G1, G3 (owner rule).
