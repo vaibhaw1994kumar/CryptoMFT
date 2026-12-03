@@ -181,6 +181,8 @@ class TradeEvent:
         row["quantity"] = str(self.quantity)
         row["event_type"] = self.event_type.value
         row["quality_flags"] = list(self.quality_flags)
+        if row.get("connection_epoch") == 0 and row.get("reference_data_version") == "":
+            del row["connection_epoch"], row["reference_data_version"]      # B5 follow-up (3 Dec): an unstamped trade is written byte-identical to before B5
         return row
 
     @classmethod

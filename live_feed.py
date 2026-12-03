@@ -389,7 +389,10 @@ class LiveFeedSettings:
 
 def _event_fields(event: Any) -> dict[str, Any]:
     """The event's fields as one flat dict, NOT deep-copied: nested dataclasses (the book levels) are turned into dicts by `_event_default` while json.dumps writes them, so the text equals json.dumps(asdict(event))."""
-    return {f.name: getattr(event, f.name) for f in fields(event)}
+    row = {f.name: getattr(event, f.name) for f in fields(event)}
+    if row.get("connection_epoch", None) == 0 and row.get("reference_data_version", None) == "":
+        del row["connection_epoch"], row["reference_data_version"]      # B5 follow-up (3 Dec): an unstamped event is written byte-identical to before B5; only stamped rows carry the two fields
+    return row
 
 
 def _event_default(value: Any) -> Any:
