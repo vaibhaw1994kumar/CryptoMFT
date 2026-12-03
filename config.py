@@ -819,7 +819,8 @@ CANDIDATE, FROZEN_BASELINE, ARCHIVED, OUT_OF_SCOPE, TEST = "CANDIDATE", "FROZEN_
 PROFILE_LIFECYCLE: dict[str, str] = {
     "perp_perp_test_routing_dynamic_role": TEST,                  # owner 3 Dec (client proof 5a iii): v1_19 + routing mode dynamic_role; mechanics only, inputs ASSUMED; two venues as written (three venues by run-time overrides, start rule option A, owner 3 Dec)
     "perp_perp_test_routing_split": TEST,                         # owner 3 Dec (client proof 5a iii, option A): v1_19 + three venues + split hedge over BINANCE and OKX, close_reservation off; mechanics only, inputs ASSUMED
-    "perp_perp_maker_taker_v1_19": CANDIDATE,                     # owner 3 Dec (15 Oct item 6): "v1_19 becomes CANDIDATE"; v1_18 ARCHIVED (still pinned in GATES.md)
+    "perp_perp_maker_taker_v1_20": CANDIDATE,                     # owner 4 Dec (EMS and routing order, decision 2: "yes"): v1_20 becomes the CANDIDATE; v1_19 ARCHIVED; not frozen or pinned until the owner says
+    "perp_perp_maker_taker_v1_19": ARCHIVED,                      # owner 3 Dec CANDIDATE, ARCHIVED 4 Dec by v1_20
     "perp_perp_maker_taker_v1_2": FROZEN_BASELINE, "perp_perp_maker_taker_v1_9": FROZEN_BASELINE,
     **{f"perp_perp_maker_taker_v1{s}": ARCHIVED for s in ("", "_1", "_3", "_4", "_5", "_6", "_7", "_8", "_9s", "_10", "_11", "_12", "_13", "_14", "_15", "_16", "_17", "_18", "_18_case_exit_triggers")},
     "legacy_v0": OUT_OF_SCOPE, "spot_perp_basis_v1": OUT_OF_SCOPE, "spot_spot_maker_taker_v1": OUT_OF_SCOPE,

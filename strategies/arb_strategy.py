@@ -306,6 +306,12 @@ class ArbConfig:
     join_touch_on_tick_rounding: bool = False
     # maker_venues: the venues a passive quote may rest on (empty = either, as before). The hedge goes to the other venue.
     maker_venues: tuple = ()
+    # EMS and routing order 4 Dec, decision 1 (owner: yes). respect_route_map False (default, every profile up to v1_19: the strategy evaluates every venue pair) | True = with route_map set, a
+    # maker venue in the map is evaluated only against its mapped hedge venue and a maker venue not in the map is not quoted (opening and closing quotes); every pair left out is counted
+    # (pairs_skipped_off_map, "maker->hedge"). No other change: same edge rule, sizing and placement. route_map: maker venue -> hedge venue in the strategy's venue names, filled by the
+    # profile glue from execution.routing.hedge_venue_of (never a profile key of its own); empty = the switch does nothing.
+    respect_route_map: bool = False
+    route_map: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.cross_venue_skew_clock not in ("receive", "exchange_corrected"):
@@ -491,6 +497,9 @@ class CrossVenueArbStrategy:
         unknown = [v for v in self.config.maker_venues if v not in venues]
         if unknown:
             raise ValueError(f"ArbConfig.maker_venues {unknown} are not among the venues {sorted(venues)}")
+        off = sorted({v for pair in self.config.route_map.items() for v in pair} - set(venues))
+        if off:
+            raise ValueError(f"ArbConfig.route_map names venues {off} that are not among the venues {sorted(venues)}")
         if self.config.profile not in PROFILES:
             raise ValueError(f"ArbConfig.profile must be one of {PROFILES}, got {self.config.profile!r}")
         if self.config.dispatch_mode not in DISPATCH_MODES:
@@ -514,6 +523,7 @@ class CrossVenueArbStrategy:
         self.fill_model_v1 = fill_model_v1
 
         self.clip_binding: dict[str, int] = {"depth": 0, "inventory": 0, "clip": 0}
+        self.pairs_skipped_off_map: dict[str, int] = {}    # respect_route_map (4 Dec): "maker->hedge" -> evaluations left out; empty while the switch is off
         self._hole_ctx = None                # Part 3: (states, now) of the maker-taker decision being evaluated, for the edge's size (hole_policy only)
         self.participation_samples: list[tuple] = []                              # observation only: (time, price, size, public volume at the level over the window); filled only when participation_sample_cap > 0
         self.participation_sample_cap = 0
@@ -883,6 +893,16 @@ class CrossVenueArbStrategy:
     def _maker_allowed(self, venue: str) -> bool:
         return not self.config.maker_venues or venue in self.config.maker_venues
 
+    def _off_route_map(self, maker: str, hedge: str) -> bool:
+        """respect_route_map (4 Dec): True = this maker-to-hedge pair is left out (the maker venue is not in the map, or the map names another hedge venue); counted per pair. False when the
+        switch is off or the map is empty, and for a maker venue that may not quote anyway (maker_venues), which is left to its own rule and not counted."""
+        cfg = self.config
+        if not (cfg.respect_route_map and cfg.route_map) or not self._maker_allowed(maker) or cfg.route_map.get(maker) == hedge:
+            return False
+        key = f"{maker}->{hedge}"
+        self.pairs_skipped_off_map[key] = self.pairs_skipped_off_map.get(key, 0) + 1
+        return True
+
     # ── Gates ────────────────────────────────────────────────────────────────
 
     def _book_problem(self, book: OrderBook, state: VenueState | None, now: float) -> str | None:
@@ -1144,6 +1164,8 @@ class CrossVenueArbStrategy:
             for sell_venue in tradeable:
                 if buy_venue == sell_venue:
                     continue
+                if cfg.mode == MAKER_TAKER and self._off_route_map(buy_venue, sell_venue):      # maker-taker: the passive quote (bid or ask) rests on buy_venue, the hedge goes to sell_venue
+                    continue
                 sig = self._evaluate_direction(
                     buy_venue, sell_venue, books, states, inventory, now, pending,
                 )
@@ -1174,7 +1196,15 @@ class CrossVenueArbStrategy:
                 open_size = pending.closable.get(maker, 0.0)                     # F05: the OMS's per-pair closable quantity (outstanding reservations already deducted)
             if open_size <= 1e-9:
                 continue
-            taker = next(v for v in tradeable if v != maker)
+            if cfg.respect_route_map and cfg.route_map:                       # 4 Dec: the closing quote's hedge is the mapped venue; a maker venue off the map is not quoted
+                taker = cfg.route_map.get(maker)
+                if taker is None:
+                    self._off_route_map(maker, "*")
+                    continue
+                if taker not in tradeable:
+                    continue
+            else:
+                taker = next(v for v in tradeable if v != maker)
             evaluate = self._evaluate_maker_taker_ask if position > 0 else self._evaluate_maker_taker
             sig = evaluate(maker, taker, books, states, inventory, now, pending, close_cap=open_size) if "edge" in cfg.close_triggers else None
             if sig is None and tuple(cfg.close_triggers) != ("edge",):
