@@ -171,6 +171,22 @@ def borrow_engine(cfg: AppConfig, ledger: Ledger, on_forced_close=None) -> Borro
 # K3B (owner 28 Nov): OKX becomes a full venue in `strategy.venues` and the strategy closes positions; this refusal stays until phase 2 makes every per-venue path cover N venues.
 PHASE2_NOT_COMPLETE = ("more than two strategy venues refused at start: K3B phase 2 not complete (owner 2 Dec, okx_phase2_plan/PHASE2_PLAN_CHECK.md step 0): the session's start checks, routing, "
                        "breaker, residual unwind and strategy still assume two venues in places a third would be skipped silently; lifted in step 8 with the owner's yes")
+def n_venue_start_problems(venues, *, route_map, book_gate_rule: str, strategies_given: bool, maker_venues=()) -> list[str]:
+    """Coordinator queue item 7 (owner 3 Dec; PHASE2_PLAN_CHECK step 8): what a session with MORE than two strategy venues still lacks. Empty for two venues (the step 0 refusal never fired there)
+    and for three or more with every N-venue rule set: book_gate_rule valid_pair (step 7), explicit strategies (the built-in CrossVenueSpreadStrategy is two-venue) and
+    execution.routing.hedge_venue_of mapping every maker venue (step 5; `route_map` None = not known yet, checked once the execution layer is built)."""
+    if len(tuple(venues)) <= 2:
+        return []
+    out = []
+    if book_gate_rule != "valid_pair":
+        out.append("oms.book_gate_rule valid_pair (step 7) is not set")
+    if not strategies_given:
+        out.append("explicit strategies are not given (the built-in CrossVenueSpreadStrategy is two-venue)")
+    if route_map is not None and (not route_map or set(maker_venues) - set(route_map)):
+        out.append(f"execution.routing.hedge_venue_of (step 5) does not map every maker venue {list(maker_venues)} (got {dict(route_map or {})})")
+    return out
+
+
 HEDGE_VENUES_NOT_WIRED = ("strategy.hedge_venues refused at start: a hedge-only third venue is not wired into the session yet (books and book gate, latency, margin and risk, the start-up account, fee, "
                           "tier and clock checks, restart reconciliation, breaker and flatten, private streams, the adapter factory) and owner decision 7 (who closes the OKX position) is open")
 
@@ -215,8 +231,9 @@ class TradingSession:
         execution_mode = ExecutionMode(execution_mode)
         if getattr(cfg, "hedge_venues", ()):
             raise ValueError(HEDGE_VENUES_NOT_WIRED + f" (strategy.hedge_venues: {list(cfg.hedge_venues)})")
-        if len(tuple(getattr(cfg, "venues", ()))) > 2:                         # K3B phase 2 step 0 (owner 2 Dec): never fires with two venues
-            raise ValueError(PHASE2_NOT_COMPLETE + f" (strategy.venues: {list(cfg.venues)})")
+        n_venue = n_venue_start_problems(tuple(getattr(cfg, "venues", ())), route_map=None, book_gate_rule=book_gate_rule, strategies_given=strategies is not None)
+        if n_venue:                                                            # step 0 (owner 2 Dec), lifted in step 8 (queue item 7, owner 3 Dec) for a session with the N-venue rules; never fires with two venues
+            raise ValueError(PHASE2_NOT_COMPLETE + f" (strategy.venues: {list(cfg.venues)}; missing: {'; '.join(n_venue)})")
         assert_execution_mode(
             execution_mode, live_data=live_data, adapters=adapters, venues=cfg.venues
         )
@@ -406,6 +423,9 @@ class TradingSession:
                 if layer_cfg.routing_mode == "shadow":
                     self.intent_observer.layer.set_route_inputs_provider(self.route_inputs)      # Phase 3 B4: shadow route records read this session's own state (one rule for replay, paper and live)
             self.intent_observer.layer.set_risk(self._layer_limits, self._base_by_venue)       # E0 step (c): the layer's reservation gate reads the session's own limits and positions (one rule, not a second mapping)
+        n_venue = n_venue_start_problems(tuple(cfg.venues), route_map=self._route_map, book_gate_rule=book_gate_rule, strategies_given=strategies is not None, maker_venues=self.maker_venues)
+        if n_venue:                                                            # step 8: the route map is known only once the execution layer is built
+            raise ValueError(PHASE2_NOT_COMPLETE + f" (strategy.venues: {list(cfg.venues)}; missing: {'; '.join(n_venue)})")
         # S0 quote repricing in the session runtime (owner 14 Nov): ONE controller per resting quote, on every book update after the quote-validity withdrawals. The RULE is the layer's pure decide_reprice
         # (ems/tactics/passive.py), the TARGET is the strategy's requote_target, the TRANSPORT is oms.request_amend. Off (execution.primary.reprice "none", the default): nothing is built or called.
         from .ems.tactics.passive import RepriceConfig
