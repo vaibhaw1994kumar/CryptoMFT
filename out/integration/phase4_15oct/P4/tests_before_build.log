@@ -1,3 +1,0 @@
-FAILED tests/test_session_replay.py::PairLedgerP4::test_close_pairs_off_nothing_closes_and_the_total_is_the_bridges_exactly
-FAILED tests/test_session_replay.py::PairLedgerP4::test_close_pairs_on_a_reverse_entry_closes_the_oldest_pair_first_by_quantity
-2 failed, 164 deselected in 1.83s

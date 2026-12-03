@@ -2656,6 +2656,14 @@ class QuoteRecordP1(unittest.TestCase):
         self.assertEqual(out["counts"]["censored"], 6)
         self.assertEqual(sum(out["counts"]["end_state"].values()), len(quotes))   # every quote in exactly one end state
 
+    def test_a_replaced_by_reason_is_one_amend_replaced_class_with_its_detail(self):
+        from crypto_stat_arb.metrics import quote_record
+        quotes = [self._q("a"), self._q("b")]
+        orders = [self._o("a", "CANCELLED", reason="replaced by 1234-uuid"), self._o("b", "CANCELLED", reason="replaced by 5678-uuid")]
+        out = quote_record(quotes, orders, [], ends={"a": 2.0, "b": 2.0}, run_end_ts=9.0, horizons_s=(1.0,))
+        self.assertEqual(out["counts"]["end_reason"], {"amend_replaced": 2})                # one class, not one line per replacement order (found on the 29 Oct full day, VM)
+        self.assertEqual({r["end_reason_detail"] for r in out["rows"]}, {"replaced by 1234-uuid", "replaced by 5678-uuid"})
+
     def test_the_mid_path_after_the_end_is_joined_per_horizon_with_its_sign(self):
         from crypto_stat_arb.metrics import quote_record
         quotes = [self._q("c"), self._q("s")]
