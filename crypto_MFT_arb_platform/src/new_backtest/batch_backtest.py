@@ -679,12 +679,26 @@ def build_session_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--recording-quality", action="store_true", help="W12 item 6: write session_recording_quality.json (the recording's real sequence gaps and the preflight book checks; report only)")
     p.add_argument("--hedge-faults", action="store_true", help="W12 item 4: inject the profile's hedge_faults block (outages, reject_prob, the ghost policy); needs --case; unsupported fault kinds are refused")
     p.add_argument("--hedge-thin-book", default=None, metavar="LEVELS:QTY,...", help="W12 item 4: attempt i of each hedge plan sees the hedge book thinned to (levels, quantity per level); needs --case")
+    p.add_argument("--recording-instrument", default=None, metavar="FROM:TO",
+                   help="close-out stage C (owner 3 Dec): rename the recorded instrument id (the VM recordings since 2 Dec carry SOL-USDT-SWAP on every venue); absent = as recorded")
+    p.add_argument("--recording-venues", default=None, metavar="A,B", help="close-out stage C: keep only these venues' recorded events (e.g. BINANCE,BYBIT); absent = every venue")
     p.add_argument("--funding-rates", dest="funding_rates", action="append", default=[], metavar="JSONL",
                    help="a settled funding-rate file (funding-history JSONL) for the session's funding engine (repeatable, e.g. one per venue); none = no rates, as before")
     p.add_argument("--s0-audit", action="store_true")
     p.add_argument("--profile-safety", choices=("default", "on", "off"), default="default",
                    help="run with the profile's own safety values: default = session_replay.profile_safety_default (v1_9 and later)")
     return p
+
+
+def recorded_event_filter(events, *, rename: tuple[str, str] | None = None, venues: tuple[str, ...] | None = None):
+    """Close-out stage C (owner 3 Dec): a recorded event stream with the instrument id renamed (FROM, TO) and only the named venues kept. Both None: the stream unchanged."""
+    import dataclasses
+    for e in events:
+        if venues is not None and getattr(e, "venue", None) not in venues:
+            continue
+        if rename is not None and getattr(e, "instrument_id", None) == rename[0]:
+            e = dataclasses.replace(e, instrument_id=rename[1])
+        yield e
 
 
 def session_main(argv: Iterable[str]) -> int:
@@ -747,6 +761,11 @@ def session_main(argv: Iterable[str]) -> int:
         replay.recording_quality = RecordingQuality()
     recording = Path(args.recording)
     events = iter_recorded_events(recording)
+    rename = tuple(args.recording_instrument.split(":", 1)) if getattr(args, "recording_instrument", None) else None
+    keep = tuple(v.strip().upper() for v in args.recording_venues.split(",")) if getattr(args, "recording_venues", None) else None
+    if rename is not None or keep is not None:                                 # close-out stage C (owner 3 Dec): absent = the events as recorded
+        events = recorded_event_filter(events, rename=rename, venues=keep)
+        replay.config_notes["recording_filter"] = f"instrument renamed {rename} ; venues kept {keep} (the recording as written has more)"
     if args.minutes is not None:
         first = next(events)
         t0 = first.receive_ts_ns
@@ -761,7 +780,8 @@ def session_main(argv: Iterable[str]) -> int:
             yield e
     result = replay.run_recorded(_tally(events))
     ps, pr = args.processing_strategy_ms, args.processing_risk_ms
-    result["run"] = {"profile_overrides": list(args.overrides), "case_label": profile.get("_case_label"), "hedge_min_notional": args.hedge_min_notional, "profile": name, "minutes_limit": args.minutes,
+    result["run"] = {**({"recording_filter": {"instrument": args.recording_instrument, "venues": args.recording_venues}} if (args.recording_instrument or args.recording_venues) else {}),
+                     "profile_overrides": list(args.overrides), "case_label": profile.get("_case_label"), "hedge_min_notional": args.hedge_min_notional, "profile": name, "minutes_limit": args.minutes,
                      "wall_s": round(time.time() - started, 1), "session": recording.name, "profile_safety": safety,
                      "labels": [*args.labels, f"size {args.size} SOL clip, net ceiling {args.size} SOL + headroom, {gross} SOL gross per venue (owner 11 Nov; sweep settings), participation cap {'ON' if args.cap else 'off'}",
                                 f"processing time strategy {ps} ms + risk {pr} ms" + (" (ASSUMED sensitivity)" if ps or pr else " (ASSUMED_ZERO)"),
