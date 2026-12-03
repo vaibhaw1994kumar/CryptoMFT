@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "python_target",
+      "ok": true,
+      "detail": "3.12.0"
+    },
+    {
+      "name": "core_imports",
+      "ok": true,
+      "detail": "session, oms, live_feed, ledger, funding, risk, capabilities"
+    },
+    {
+      "name": "dependencies_importable",
+      "ok": true,
+      "detail": "all declared runtime dependencies installed"
+    },
+    {
+      "name": "config_loads",
+      "ok": true,
+      "detail": "research.json"
+    },
+    {
+      "name": "output_writable",
+      "ok": true,
+      "detail": "/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform"
+    }
+  ]
+}

@@ -51,7 +51,9 @@ kinds = ["PROVEN", "NOT PROVEN", "BLOCKED"]
 lines = ["# 15 Oct acceptance: proof per requirement (PART 5)", "",
          "Owner's close-out and acceptance order, 3 Dec 2026, PART 5. Docs only, no code. Source of the values: "
          "`out/integration/req_gaps_15oct/acceptance_proof/proof_map.json`; the table is in `docs/requirements_traceability.md` (core and outer copies identical).",
-         "PROVEN only with an evidence file from THIS acceptance run (`out/integration/acceptance_15oct/<stage>/`).", "",
+         "PROVEN only with an evidence file from THIS acceptance run (`out/integration/acceptance_15oct/<stage>/`).",
+         "Evidence so far: `part5_tests/` (each row's own tests, run 3 Dec on committed heads outer 41f2783 / core dd2c6b3, all passing; `run_tests.sh`, `summary.txt`, `heads.txt`) and `part2/gates/` (v1_18 3-hour identity 26/26, G0 31 PASS). "
+         "PROVEN by a test means the mechanism works under test; where its switch is OFF in v1_19, that is unchanged, and the table's Not verified column still applies.", "",
          "## Counts per group", "", "| Group | " + " | ".join(kinds) + " | Rows |", "| --- | --- | --- | --- | --- |"]
 tot = {k: 0 for k in kinds}
 for g in groups:

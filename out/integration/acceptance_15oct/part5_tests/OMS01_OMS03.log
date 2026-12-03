@@ -1,0 +1,15 @@
+.......................................................... [ 27%]
+........................................................x..............x [ 61%]
+..x..x..x...........x................................................... [ 94%]
+...........                                                              [100%]
+=============================== warnings summary ===============================
+tests/test_order_state_parity.py::test_a_reject_notice_is_counted_once_and_does_not_double_book
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_order_state_parity.py::test_a_reject_notice_is_counted_once_and_does_not_double_book
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+207 passed, 6 xfailed, 2 warnings, 14 subtests passed in 1.41s

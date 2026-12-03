@@ -1,24 +1,24 @@
 {
  "_note": "15 Oct acceptance, PART 5 (owner 3 Dec, close-out). One entry per requirement ID: evidence file (from out/integration/acceptance_15oct/<stage>/ of THIS acceptance run, written by the build session), stage, proof. PROVEN only with such a file. Regenerate the docs with build_table.py.",
  "REF01": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/REF01_REF04.xml` (venue max size, test_execution_realism.py)",
+  "test: test_execution_realism.py (close-out Part 2 item 3)",
+  "NOT PROVEN: venue max size is held for Binance and Bybit (operations.venue_max_size_from, OFF), but the venue price bands are not held (source UNVERIFIED) and OKX is not in the contract-master dump"
  ],
  "REF02": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/REF02.xml` (+ .log)",
+  "test: test_capabilities.py (mark/index definitions with source)",
+  "PROVEN"
  ],
  "REF03": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/REF03.xml` (+ .log)",
+  "test: test_perp_status_poll.py LearnedTimeTests",
+  "PROVEN"
  ],
  "REF04": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/REF01_REF04.xml`",
+  "test: as REF01",
+  "NOT PROVEN: as REF01 (venue price band not held; OKX max size unchecked)"
  ],
  "REF05": [
   "none for the Bybit part; the Binance part may be shown by the acceptance run",
@@ -26,84 +26,84 @@
   "BLOCKED: Bybit cancel-on-disconnect (DCP) is only for institutional accounts (Bybit docs, ITEM1_RESULTS.md); the Bybit institutional account is not available. Bybit authentication and UID limits are still ASSUMED"
  ],
  "DAT01": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/DAT01.xml` (+ .log)",
+  "test: test_orchestration.py, test_watch_pipeline.py, test_dataset_manifest.py",
+  "PROVEN"
  ],
  "DAT02": [
-  "awaiting the acceptance run",
+  "none",
   "-",
-  "NOT PROVEN"
+  "NOT PROVEN: partial; the start refusal without the derivatives stream (ordered 2 Dec) has no evidence in this run; OKX derivatives OFF; 29 Oct has no stream"
  ],
  "DAT03": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/DAT03.xml` (+ .log)",
+  "test: test_canonical_envelope.py EnvelopeEpochAndReferenceVersionTests, test_live_feed_a9.py",
+  "PROVEN"
  ],
  "DAT04": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/DAT04.xml` (+ .log)",
+  "test: test_adapters_pipeline.py AggressorSideFlagTests",
+  "PROVEN"
  ],
  "DAT05": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/DAT05.xml` (+ .log)",
+  "test: test_orderbook.py, test_live_feed.py",
+  "PROVEN"
  ],
  "DAT06": [
-  "awaiting the acceptance run",
+  "none",
   "-",
-  "NOT PROVEN"
+  "NOT PROVEN: backup-and-restore needs a run on the VM (C3), which needs the owner's yes"
  ],
  "DAT07": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/DAT07.xml` (+ .log)",
+  "test: test_time_integrity.py CrossVenueExchangeTimeTests",
+  "PROVEN"
  ],
  "ECO01": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/ECO01.xml` (+ .log)",
+  "test: test_fee_paths.py (fee normaliser with the switch on; close-out Part 2 item 1, switch OFF in profiles)",
+  "PROVEN"
  ],
  "ECO02": [
-  "awaiting the acceptance run",
+  "none",
   "-",
-  "NOT PROVEN"
+  "NOT PROVEN: depends on DAT02 (without the stream the predicted-funding term falls back to zero)"
  ],
  "ECO03": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/ECO03_ECO05.xml` (+ .log)",
+  "test: test_transfers.py RequirementGapsC4Tests (scope label in the manifest)",
+  "PROVEN"
  ],
  "ECO04": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/ECO03_ECO05.xml` (the label only)",
+  "test: test_transfers.py RequirementGapsC4Tests",
+  "NOT PROVEN: auto-deleveraging and the insurance fund are labelled NOT MODELLED; margin tiers ASSUMED in replay"
  ],
  "ECO05": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/ECO03_ECO05.xml` (+ .log)",
+  "test: test_transfers.py (lifecycle, test_a_delayed_transfer_that_fails)",
+  "PROVEN"
  ],
  "ECO06": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/ECO06.xml` (+ .log); `acceptance_15oct/part2/gates/g0_hashes.txt` (G0 PASS 31)",
+  "test: test_economic_ledger.py, test_economics_gate.py; gate: G0 (Part 2)",
+  "PROVEN"
  ],
  "SDK01": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/SDK01_SDK02.xml` (+ .log)",
+  "test: test_config_schema.py, test_strategy_sdk.py, test_session_parity_synthetic.py",
+  "PROVEN"
  ],
  "SDK02": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/SDK01_SDK02.xml` (+ .log)",
+  "test: test_config_schema.py, test_strategy_sdk.py, test_session_parity_synthetic.py",
+  "PROVEN"
  ],
  "SDK03": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/SDK03.xml` (+ .log), `acceptance_15oct/part5_tests/SDK03_cli_version.txt`, `acceptance_15oct/part5_tests/SDK03_cli_health.txt`",
+  "test: test_release.py HealthAndVersionTests, test_sbom.py; cli version, cli health",
+  "PROVEN"
  ],
  "SDK04": [
   "none: CI must run on pushed code",
@@ -111,29 +111,29 @@
   "BLOCKED: needs a push to run CI on the current code (owner: never push to GitHub); the VM is not deployed from a built release"
  ],
  "SDK05": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/SDK05.xml` (resilience.py tests only)",
+  "test: test_restart_resilience.py",
+  "NOT PROVEN: the owner lease is wired but OFF and fences one host only; two hosts on one account are not prevented; no restart drill"
  ],
  "OMS01": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/OMS01_OMS03.xml` (+ .log)",
+  "test: test_oms.py, test_oms_amend.py, test_oms_order_tracking.py, test_order_states.py, test_order_state_parity.py (mainnet not exercised)",
+  "PROVEN"
  ],
  "OMS02": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/OMS01_OMS03.xml` (+ .log)",
+  "test: as OMS01",
+  "PROVEN"
  ],
  "OMS03": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/OMS01_OMS03.xml` (+ .log)",
+  "test: as OMS01",
+  "PROVEN"
  ],
  "OMS04": [
-  "awaiting the acceptance run",
+  "none",
   "-",
-  "NOT PROVEN"
+  "NOT PROVEN: partial; replace_queue_priority is assumed (no venue docs), and okx_postonly_cancel_source is not in the session config"
  ],
  "EMS01": [
   "none",
@@ -141,14 +141,14 @@
   "BLOCKED: dynamic routing is across three venues; the three-venue replay is not built and the testnet factory refuses three venues"
  ],
  "EMS02": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/EMS02.xml` (+ .log)",
+  "test: test_rate_limits.py PollingTierTests",
+  "PROVEN"
  ],
  "EMS03": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/EMS03.xml` (+ .log)",
+  "test: test_execution_layer.py, test_venue_selector.py",
+  "PROVEN"
  ],
  "GAP01": [
   "none: the target-runtime job runs in CI",
@@ -156,9 +156,9 @@
   "BLOCKED: re-run with C2, by the CI job on pushed code (owner: never push)"
  ],
  "GAP02": [
-  "awaiting the acceptance run",
-  "-",
-  "NOT PROVEN"
+  "`acceptance_15oct/part5_tests/GAP02.xml` (+ .log)",
+  "test: test_markout_by_venue_role.py MarkoutFillPriceDenominatorTests",
+  "PROVEN"
  ],
  "GAP03": [
   "none: the target-runtime job runs in CI",
