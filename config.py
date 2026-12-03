@@ -62,6 +62,9 @@ class AppConfig:
     hedge_venues: tuple[str, ...] = ()
     # Coordinator queue item 5 (owner 3 Dec; B3, core fb35066): oms.private_stream.okx_postonly_cancel_source, handed to the PrivateStreamRouter (OKX cancelSource 31 = post-only reject). OFF.
     okx_postonly_cancel_source: bool = False
+    # P10 / P8 (owner 3 Dec): the profile's `operations` block (alerts_outbound, operator_control, monitor_session_state, economics_open_basis; persist_stops and
+    # lot_residual_alarm_blocks go to the residual policy). Empty (every profile today) = nothing changes.
+    operations: dict[str, Any] = field(default_factory=dict)
     # Part 3 item 2 (owner 2 Dec): `venue_state.depth_quality` in the core config, so a paper or live session builds the depth-quality tracker (VenueState) and wires the feed gap hook exactly as the
     # replay does (build_live_views; TradingSession.attach_depth_quality). False (absent, every profile): nothing is built.
     depth_quality: bool = False
@@ -226,6 +229,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
         venues=tuple(raw["strategy"]["venues"]),  # type: ignore[arg-type]
         hedge_venues=_hedge_venues(raw),
         okx_postonly_cancel_source=bool(((raw.get("oms") or {}).get("private_stream") or {}).get("okx_postonly_cancel_source", False)),
+        operations=dict(raw.get("operations") or {}),
         depth_quality=bool((raw.get("venue_state") or {}).get("depth_quality", False)),
         quantity=d(raw["strategy"]["quantity"]),
         entry_bps=d(raw["strategy"]["entry_bps"]),
@@ -360,6 +364,8 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             aggressive_unwind_band_bps=d(residual_config["aggressive_unwind_band_bps"]) if residual_config.get("aggressive_unwind_band_bps") is not None else None,   # owner 3 Dec item 2
             exhausted_flatten=bool(residual_config.get("exhausted_flatten", False)),                                       # owner 3 Dec item 3
             events_on_change=bool(residual_config.get("events_on_change", False)),                                         # coordinator queue item 4 (owner 3 Dec)
+            persist_stops=bool((raw.get("operations") or {}).get("persist_stops", False)),                                 # P10 fixes 3/5 (owner 3 Dec)
+            lot_residual_alarm_blocks=bool((raw.get("operations") or {}).get("lot_residual_alarm_blocks", False)),         # P10 fix 6 (owner 3 Dec)
             decision_status=dict(residual_config.get("decision_status", {})),
             decision_notes=dict(residual_config.get("decision_notes", {})),
         ),
@@ -1045,6 +1051,7 @@ def raw_config_from_profile(
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {}),
                 **({"private_stream": {"okx_postonly_cancel_source": bool((profile.get("oms") or {})["okx_postonly_cancel_source"])}}
                    if "okx_postonly_cancel_source" in (profile.get("oms") or {}) else {})},          # queue item 5 (owner 3 Dec, B3): only when the profile sets it (identity)
+        **({"operations": dict(profile["operations"])} if profile.get("operations") else {}),     # P10 / P8 (owner 3 Dec): only when the profile sets it (identity)
         **({"venue_state": {"depth_quality": True}} if (profile.get("venue_state") or {}).get("depth_quality") else {}),       # Part 3 item 2: only when the profile sets it (identity)      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",
