@@ -541,6 +541,7 @@ class TradingSession:
         self._breaker_seeded = False
         self._breaker_state_logged = "OK"
         self._breaker_chains: set[str] = set()
+        self._breaker_parents: dict[str, str] = {}      # owner 3 Dec (count_per_maker_order): parent -> the outcome already counted for it
         self._breaker_unknown: dict[str, int] = {}
         self._breaker_trip_handled = False
         self._breaker_attempt = 0
@@ -1142,7 +1143,15 @@ class TradingSession:
                 chain, to, frm = e["chain_id"], e["to_state"], e["from_state"]
                 if chain not in self._breaker_chains and to in ("HEDGED", "RECONCILED", "REJECTED", "UNKNOWN", "ESCALATED", "FAILED"):
                     self._breaker_chains.add(chain)           # the first outcome of a chain: a retry that later succeeds is still the failure it was
-                    b.on_hedge_result(ts, to not in ("HEDGED", "RECONCILED"), net, pending)
+                    failed, count = to not in ("HEDGED", "RECONCILED"), True
+                    if getattr(b.config, "count_per_maker_order", False) and e.get("parent_id"):
+                        # owner 3 Dec (coordinator decision 1, OFF): the partial-fill chains of ONE maker order count once: its first failure, or its success while nothing is counted yet
+                        seen = self._breaker_parents.get(e["parent_id"])
+                        count = not (seen == "failed" or (seen == "ok" and not failed))
+                        if count:
+                            self._breaker_parents[e["parent_id"]] = "failed" if failed else "ok"
+                    if count:
+                        b.on_hedge_result(ts, failed, net, pending)
                 if to == "UNKNOWN":
                     key = self._breaker_unknown.setdefault(chain, len(self._breaker_unknown) + 1)
                     b.on_unknown_order(key, ts, "")

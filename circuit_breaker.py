@@ -44,6 +44,8 @@ class CircuitBreakerConfig:
 
     # Trigger 1: N consecutive hedge failures
     consecutive_failures: int | None = None
+    # Owner 3 Dec (coordinator decision 1, OFF): count hedge outcomes per MAKER ORDER (parent), not per partial-fill hedge chain: at most one failure per maker order
+    count_per_maker_order: bool = False
 
     # Trigger 2: hedge failure rate over a rolling window
     failure_rate_window_s: float | None = None     # length of the rolling window
