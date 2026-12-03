@@ -1,0 +1,1175 @@
+{
+ "label": "mechanics only, inputs ASSUMED",
+ "claims": [
+  {
+   "claim": "1 slippage BYBIT (bps)",
+   "hand": 0.6,
+   "code": 0.6,
+   "result": "PASS"
+  },
+  {
+   "claim": "1 slippage BINANCE (bps)",
+   "hand": 1.4,
+   "code": 1.4,
+   "result": "PASS"
+  },
+  {
+   "claim": "1 slippage OKX (bps)",
+   "hand": 0.0,
+   "code": 0.0,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a total BINANCE->BYBIT (bps)",
+   "hand": 3.8,
+   "code": 3.8000000000000003,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a total BYBIT->BINANCE (bps)",
+   "hand": 4.1,
+   "code": 4.1,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a total BINANCE->OKX (bps)",
+   "hand": 5.0,
+   "code": 5.0,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a total OKX->BINANCE (bps)",
+   "hand": 5.1,
+   "code": 5.1,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a total OKX->BYBIT (bps)",
+   "hand": 5.8,
+   "code": 5.8,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a total BYBIT->OKX (bps)",
+   "hand": 6.0,
+   "code": 6.0,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a six routes, none self-paired",
+   "hand": [
+    [
+     "BINANCE",
+     "BYBIT"
+    ],
+    [
+     "BINANCE",
+     "OKX"
+    ],
+    [
+     "BYBIT",
+     "BINANCE"
+    ],
+    [
+     "BYBIT",
+     "OKX"
+    ],
+    [
+     "OKX",
+     "BINANCE"
+    ],
+    [
+     "OKX",
+     "BYBIT"
+    ]
+   ],
+   "code": [
+    [
+     "BINANCE",
+     "BYBIT"
+    ],
+    [
+     "BINANCE",
+     "OKX"
+    ],
+    [
+     "BYBIT",
+     "BINANCE"
+    ],
+    [
+     "BYBIT",
+     "OKX"
+    ],
+    [
+     "OKX",
+     "BINANCE"
+    ],
+    [
+     "OKX",
+     "BYBIT"
+    ]
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1a best",
+   "hand": {
+    "rest": "BINANCE",
+    "hedge": "BYBIT"
+   },
+   "code": {
+    "rest": "BINANCE",
+    "hedge": "BYBIT"
+   },
+   "result": "PASS"
+  },
+  {
+   "claim": "1a best_differs_from_fixed",
+   "hand": true,
+   "code": true,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a fixed minus best (bps)",
+   "hand": 0.3,
+   "code": 0.2999999999999994,
+   "result": "PASS"
+  },
+  {
+   "claim": "1a terms not evaluated",
+   "hand": [
+    "adverse_bps",
+    "miss_cost_bps",
+    "latency_drift_bps",
+    "funding_bps",
+    "capital_bps",
+    "tail_risk_bps",
+    "residual_risk_bps"
+   ],
+   "code": [
+    "adverse_bps",
+    "miss_cost_bps",
+    "latency_drift_bps",
+    "funding_bps",
+    "capital_bps",
+    "tail_risk_bps",
+    "residual_risk_bps"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1b BINANCE->BYBIT reasons",
+   "hand": [
+    "rest:BINANCE:MESSAGE_BUDGET_EXHAUSTED"
+   ],
+   "code": [
+    "rest:BINANCE:MESSAGE_BUDGET_EXHAUSTED"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1b best",
+   "hand": {
+    "rest": "BYBIT",
+    "hedge": "BINANCE"
+   },
+   "code": {
+    "rest": "BYBIT",
+    "hedge": "BINANCE"
+   },
+   "result": "PASS"
+  },
+  {
+   "claim": "1b best_differs_from_fixed",
+   "hand": false,
+   "code": false,
+   "result": "PASS"
+  },
+  {
+   "claim": "1c eligible routes",
+   "hand": [
+    [
+     "BYBIT",
+     "OKX"
+    ],
+    [
+     "OKX",
+     "BYBIT"
+    ]
+   ],
+   "code": [
+    [
+     "BYBIT",
+     "OKX"
+    ],
+    [
+     "OKX",
+     "BYBIT"
+    ]
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1c fixed route reasons",
+   "hand": [
+    "hedge:BINANCE:FEED_NOT_HEALTHY"
+   ],
+   "code": [
+    "hedge:BINANCE:FEED_NOT_HEALTHY"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1c best",
+   "hand": {
+    "rest": "OKX",
+    "hedge": "BYBIT"
+   },
+   "code": {
+    "rest": "OKX",
+    "hedge": "BYBIT"
+   },
+   "result": "PASS"
+  },
+  {
+   "claim": "1c fallback, revalidation passed",
+   "hand": [
+    "ROUTE",
+    "OKX",
+    "BYBIT",
+    "DYNAMIC_CHOICE"
+   ],
+   "code": [
+    "ROUTE",
+    "OKX",
+    "BYBIT",
+    "DYNAMIC_CHOICE"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1c fallback, revalidation failed and fixed not eligible",
+   "hand": [
+    "NO_ROUTE",
+    true,
+    [
+     "hedge:BINANCE:FEED_NOT_HEALTHY"
+    ]
+   ],
+   "code": [
+    "NO_ROUTE",
+    true,
+    [
+     "hedge:BINANCE:FEED_NOT_HEALTHY"
+    ]
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1d no route eligible without the passes",
+   "hand": [
+    null,
+    0
+   ],
+   "code": [
+    null,
+    0
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "1d reasons of BYBIT->BINANCE",
+   "hand": [
+    "rest:BYBIT:ACCOUNT_NOT_CONFIRMED:NOT_EVALUABLE",
+    "rest:BYBIT:MARGIN_NOT_RESERVABLE:NOT_EVALUABLE",
+    "rest:BYBIT:POSITION_MODE_MISMATCH:NOT_EVALUABLE",
+    "hedge:BINANCE:ACCOUNT_NOT_CONFIRMED:NOT_EVALUABLE",
+    "hedge:BINANCE:MARGIN_NOT_RESERVABLE:NOT_EVALUABLE",
+    "hedge:BINANCE:POSITION_MODE_MISMATCH:NOT_EVALUABLE"
+   ],
+   "code": [
+    "rest:BYBIT:ACCOUNT_NOT_CONFIRMED:NOT_EVALUABLE",
+    "rest:BYBIT:MARGIN_NOT_RESERVABLE:NOT_EVALUABLE",
+    "rest:BYBIT:POSITION_MODE_MISMATCH:NOT_EVALUABLE",
+    "hedge:BINANCE:ACCOUNT_NOT_CONFIRMED:NOT_EVALUABLE",
+    "hedge:BINANCE:MARGIN_NOT_RESERVABLE:NOT_EVALUABLE",
+    "hedge:BINANCE:POSITION_MODE_MISMATCH:NOT_EVALUABLE"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "2 pieces",
+   "hand": {
+    "BINANCE": 0.5,
+    "OKX": 0.5
+   },
+   "code": {
+    "BINANCE": 0.5,
+    "OKX": 0.5
+   },
+   "result": "PASS"
+  },
+  {
+   "claim": "2 excluded",
+   "hand": [
+    "BYBIT"
+   ],
+   "code": [
+    "BYBIT"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "2 reason",
+   "hand": "SPLIT",
+   "code": "SPLIT",
+   "result": "PASS"
+  },
+  {
+   "claim": "2 unplaced",
+   "hand": 0.0,
+   "code": 0.0,
+   "result": "PASS"
+  },
+  {
+   "claim": "2 average effective price",
+   "hand": 99.97249568,
+   "code": 99.97249568000001,
+   "result": "PASS"
+  },
+  {
+   "claim": "2 with venue rules",
+   "hand": [
+    {
+     "BINANCE": 0.5,
+     "OKX": 0.5
+    },
+    "SPLIT"
+   ],
+   "code": [
+    {
+     "BINANCE": 0.5,
+     "OKX": 0.5
+    },
+    "SPLIT"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "2 OKX minimum 1.0 moves its piece",
+   "hand": [
+    {
+     "BINANCE": 1.0
+    },
+    "ONE_VENUE",
+    0.0
+   ],
+   "code": [
+    {
+     "BINANCE": 1.0
+    },
+    "ONE_VENUE",
+    0.0
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "2 settle, one failure",
+   "hand": [
+    0.5,
+    0.5,
+    "RETRY",
+    [
+     "OKX"
+    ]
+   ],
+   "code": [
+    0.5,
+    0.5,
+    "RETRY",
+    [
+     "OKX"
+    ]
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "2 settle, correlated group",
+   "hand": [
+    "UNWIND",
+    "CORRELATED:tokyo",
+    true
+   ],
+   "code": [
+    "UNWIND",
+    "CORRELATED:tokyo",
+    true
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "2 settle, same non-retryable cause twice",
+   "hand": [
+    "UNWIND",
+    true,
+    1.0
+   ],
+   "code": [
+    "UNWIND",
+    true,
+    1.0
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "3 chain verifies",
+   "hand": true,
+   "code": true,
+   "result": "PASS"
+  },
+  {
+   "claim": "3 a changed term is caught",
+   "hand": [
+    false,
+    0,
+    "hash does not recompute (the record was changed)"
+   ],
+   "code": [
+    false,
+    0,
+    "hash does not recompute (the record was changed)"
+   ],
+   "result": "PASS"
+  },
+  {
+   "claim": "3 record 1a reproduces its decision",
+   "hand": {
+    "fixed": [
+     "BYBIT",
+     "BINANCE"
+    ],
+    "fixed_route": {
+     "rest": "BYBIT",
+     "hedge": "BINANCE",
+     "eligible": true,
+     "reasons": [],
+     "score": {
+      "total_bps": 4.1,
+      "parts": {
+       "maker_bps": 1.0,
+       "hedge_taker_bps": 1.7,
+       "hedge_slippage_bps": 1.4
+      },
+      "not_evaluable": [
+       "adverse_bps",
+       "miss_cost_bps",
+       "latency_drift_bps",
+       "funding_bps",
+       "capital_bps",
+       "tail_risk_bps",
+       "residual_risk_bps"
+      ]
+     }
+    },
+    "best": {
+     "rest": "BINANCE",
+     "hedge": "BYBIT"
+    },
+    "best_differs_from_fixed": true,
+    "routes": [
+     {
+      "rest": "BINANCE",
+      "hedge": "BYBIT",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 3.8000000000000003,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BINANCE",
+      "hedge": "OKX",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.0,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "BINANCE",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 4.1,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "OKX",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 6.0,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BINANCE",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.1,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BYBIT",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.8,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     }
+    ],
+    "label": "COUNTERFACTUAL: the fixed route trades"
+   },
+   "code": {
+    "fixed": [
+     "BYBIT",
+     "BINANCE"
+    ],
+    "fixed_route": {
+     "rest": "BYBIT",
+     "hedge": "BINANCE",
+     "eligible": true,
+     "reasons": [],
+     "score": {
+      "total_bps": 4.1,
+      "parts": {
+       "maker_bps": 1.0,
+       "hedge_taker_bps": 1.7,
+       "hedge_slippage_bps": 1.4
+      },
+      "not_evaluable": [
+       "adverse_bps",
+       "miss_cost_bps",
+       "latency_drift_bps",
+       "funding_bps",
+       "capital_bps",
+       "tail_risk_bps",
+       "residual_risk_bps"
+      ]
+     }
+    },
+    "best": {
+     "rest": "BINANCE",
+     "hedge": "BYBIT"
+    },
+    "best_differs_from_fixed": true,
+    "routes": [
+     {
+      "rest": "BINANCE",
+      "hedge": "BYBIT",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 3.8000000000000003,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BINANCE",
+      "hedge": "OKX",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.0,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "BINANCE",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 4.1,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "OKX",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 6.0,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BINANCE",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.1,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BYBIT",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.8,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     }
+    ],
+    "label": "COUNTERFACTUAL: the fixed route trades"
+   },
+   "result": "PASS"
+  },
+  {
+   "claim": "3 record 1c reproduces its decision",
+   "hand": {
+    "fixed": [
+     "BYBIT",
+     "BINANCE"
+    ],
+    "fixed_route": {
+     "rest": "BYBIT",
+     "hedge": "BINANCE",
+     "eligible": false,
+     "reasons": [
+      "hedge:BINANCE:FEED_NOT_HEALTHY"
+     ],
+     "score": {
+      "total_bps": 4.1,
+      "parts": {
+       "maker_bps": 1.0,
+       "hedge_taker_bps": 1.7,
+       "hedge_slippage_bps": 1.4
+      },
+      "not_evaluable": [
+       "adverse_bps",
+       "miss_cost_bps",
+       "latency_drift_bps",
+       "funding_bps",
+       "capital_bps",
+       "tail_risk_bps",
+       "residual_risk_bps"
+      ]
+     }
+    },
+    "best": {
+     "rest": "OKX",
+     "hedge": "BYBIT"
+    },
+    "best_differs_from_fixed": true,
+    "routes": [
+     {
+      "rest": "BINANCE",
+      "hedge": "BYBIT",
+      "eligible": false,
+      "reasons": [
+       "rest:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 3.8000000000000003,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BINANCE",
+      "hedge": "OKX",
+      "eligible": false,
+      "reasons": [
+       "rest:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 5.0,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "BINANCE",
+      "eligible": false,
+      "reasons": [
+       "hedge:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 4.1,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "OKX",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 6.0,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BINANCE",
+      "eligible": false,
+      "reasons": [
+       "hedge:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 5.1,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BYBIT",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.8,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     }
+    ],
+    "label": "COUNTERFACTUAL: the fixed route trades"
+   },
+   "code": {
+    "fixed": [
+     "BYBIT",
+     "BINANCE"
+    ],
+    "fixed_route": {
+     "rest": "BYBIT",
+     "hedge": "BINANCE",
+     "eligible": false,
+     "reasons": [
+      "hedge:BINANCE:FEED_NOT_HEALTHY"
+     ],
+     "score": {
+      "total_bps": 4.1,
+      "parts": {
+       "maker_bps": 1.0,
+       "hedge_taker_bps": 1.7,
+       "hedge_slippage_bps": 1.4
+      },
+      "not_evaluable": [
+       "adverse_bps",
+       "miss_cost_bps",
+       "latency_drift_bps",
+       "funding_bps",
+       "capital_bps",
+       "tail_risk_bps",
+       "residual_risk_bps"
+      ]
+     }
+    },
+    "best": {
+     "rest": "OKX",
+     "hedge": "BYBIT"
+    },
+    "best_differs_from_fixed": true,
+    "routes": [
+     {
+      "rest": "BINANCE",
+      "hedge": "BYBIT",
+      "eligible": false,
+      "reasons": [
+       "rest:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 3.8000000000000003,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BINANCE",
+      "hedge": "OKX",
+      "eligible": false,
+      "reasons": [
+       "rest:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 5.0,
+       "parts": {
+        "maker_bps": 0.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "BINANCE",
+      "eligible": false,
+      "reasons": [
+       "hedge:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 4.1,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "BYBIT",
+      "hedge": "OKX",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 6.0,
+       "parts": {
+        "maker_bps": 1.0,
+        "hedge_taker_bps": 5.0,
+        "hedge_slippage_bps": 0.0
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BINANCE",
+      "eligible": false,
+      "reasons": [
+       "hedge:BINANCE:FEED_NOT_HEALTHY"
+      ],
+      "score": {
+       "total_bps": 5.1,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 1.7,
+        "hedge_slippage_bps": 1.4
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     },
+     {
+      "rest": "OKX",
+      "hedge": "BYBIT",
+      "eligible": true,
+      "reasons": [],
+      "score": {
+       "total_bps": 5.8,
+       "parts": {
+        "maker_bps": 2.0,
+        "hedge_taker_bps": 3.2,
+        "hedge_slippage_bps": 0.6
+       },
+       "not_evaluable": [
+        "adverse_bps",
+        "miss_cost_bps",
+        "latency_drift_bps",
+        "funding_bps",
+        "capital_bps",
+        "tail_risk_bps",
+        "residual_risk_bps"
+       ]
+      }
+     }
+    ],
+    "label": "COUNTERFACTUAL: the fixed route trades"
+   },
+   "result": "PASS"
+  }
+ ],
+ "pass": 38,
+ "fail": 0
+}

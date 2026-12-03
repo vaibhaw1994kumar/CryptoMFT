@@ -1,0 +1,39 @@
+PASS 1 slippage BYBIT (bps) 
+PASS 1 slippage BINANCE (bps) 
+PASS 1 slippage OKX (bps) 
+PASS 1a total BINANCE->BYBIT (bps) 
+PASS 1a total BYBIT->BINANCE (bps) 
+PASS 1a total BINANCE->OKX (bps) 
+PASS 1a total OKX->BINANCE (bps) 
+PASS 1a total OKX->BYBIT (bps) 
+PASS 1a total BYBIT->OKX (bps) 
+PASS 1a six routes, none self-paired 
+PASS 1a best 
+PASS 1a best_differs_from_fixed 
+PASS 1a fixed minus best (bps) 
+PASS 1a terms not evaluated 
+PASS 1b BINANCE->BYBIT reasons 
+PASS 1b best 
+PASS 1b best_differs_from_fixed 
+PASS 1c eligible routes 
+PASS 1c fixed route reasons 
+PASS 1c best 
+PASS 1c fallback, revalidation passed 
+PASS 1c fallback, revalidation failed and fixed not eligible 
+PASS 1d no route eligible without the passes 
+PASS 1d reasons of BYBIT->BINANCE 
+PASS 2 pieces 
+PASS 2 excluded 
+PASS 2 reason 
+PASS 2 unplaced 
+PASS 2 average effective price 
+PASS 2 with venue rules 
+PASS 2 OKX minimum 1.0 moves its piece 
+PASS 2 settle, one failure 
+PASS 2 settle, correlated group 
+PASS 2 settle, same non-retryable cause twice 
+PASS 3 chain verifies 
+PASS 3 a changed term is caught 
+PASS 3 record 1a reproduces its decision 
+PASS 3 record 1c reproduces its decision 
+SUMMARY pass=38 fail=0
