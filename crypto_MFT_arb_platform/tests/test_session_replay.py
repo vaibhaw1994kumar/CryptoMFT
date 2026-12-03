@@ -2336,7 +2336,7 @@ class W12B_A_MeasuredTokyoPreset(unittest.TestCase):
         import glob, yaml
         for f in glob.glob(str(Path(__file__).resolve().parents[1] / "profiles" / "*.yaml")):
             doc = yaml.safe_load(open(f)) or {}
-            if Path(f).stem not in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers", "perp_perp_maker_taker_v1_19", "perp_perp_test_routing_dynamic_role", "perp_perp_test_routing_split"):
+            if Path(f).stem not in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers", "perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_20", "perp_perp_test_routing_dynamic_role", "perp_perp_test_routing_split"):
                 self.assertNotEqual(doc.get("latency_preset"), "tokyo_host_measured", f)                # only v1_18, its case, v1_19 (v1_18 + item 6) and the TEST profile built on v1_19 (client proof 5a iii) use it (owner 3 Dec re-pins, item 7)
             else:
                 self.assertEqual((doc["latency_preset"], doc["timing"]["from_latency_preset"]), ("tokyo_host_measured", "tokyo_host_measured"))
@@ -3226,16 +3226,18 @@ class ThreeVenueReplay(unittest.TestCase):
         self.assertIn("okx.com/api/v5/public/instruments", row["source"])
         self.assertEqual((row["tick_size"], row["quantity_step"], row["min_quantity"], row["contract_value"]), ("0.01", "0.01", "0.01", "1"))
 
-    def _replay(self, route, books, maker="bybit", print_venue="maker", okx_fee="okx_perp_regular", pre=20, mode="fixed"):
+    def _replay(self, route, books, maker="bybit", print_venue="maker", okx_fee="okx_perp_regular", pre=20, mode="fixed", respect=None):
         import copy
         profile = copy.deepcopy(load_profile("perp_perp_maker_taker_v1_19"))
+        if respect is not None:
+            profile.setdefault("arb", {})["respect_route_map"] = respect
         if okx_fee:
             profile.setdefault("fee_presets", {})["okx"] = okx_fee
         profile.setdefault("oms", {})["book_gate_rule"] = "valid_pair"
         profile["execution"]["routing"] = {"mode": mode, "hedge_venue_of": route}
         cfg = apply_profile(profile, data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="/tmp/x_three_venue")
         cfg.venues = ("bybit", "binance", "okx")
-        cfg.arb.maker_venues = (maker,)
+        cfg.arb.maker_venues = tuple(maker) if isinstance(maker, tuple) else (maker,)
         cfg.arb.max_position_base = 1.0
         cfg.arb.participation_max = 0.0
         return SessionReplay(cfg, profile, stream=_three_stream(books, print_venue=maker if print_venue == "maker" else print_venue, pre=pre))
@@ -3293,6 +3295,44 @@ class ThreeVenueReplay(unittest.TestCase):
         self.assertEqual(r["orders"], [])
         self.assertGreater(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED", 0), 0)
         self.assertEqual({(s["buy_venue"], s["sell_venue"]) for s in r["signals"]}, {("bybit", "okx")})
+
+    def test_respect_route_map_quotes_only_the_mapped_pair_and_counts_what_it_left_out(self):
+        # EMS and routing order 4 Dec, decision 1 (owner: yes): arb.respect_route_map (OFF by default). The same stream as the 238-opportunity case: ON, the strategy evaluates only Bybit -> Binance.
+        on = self._replay({"BYBIT": "BINANCE"}, BOOKS, pre=40, print_venue=None, respect=True).run()
+        self.assertGreater(len(on["signals"]), 0)
+        self.assertEqual({(s["buy_venue"], s["sell_venue"]) for s in on["signals"]}, {("bybit", "binance")})
+        self.assertEqual(on["ledger_event_counts"].get("ROUTE_NOT_MAPPED", 0), 0)
+        skipped = on["strategy_counters"]["pairs_skipped_off_map"]
+        self.assertEqual(set(skipped), {"bybit->okx"}); self.assertGreater(skipped["bybit->okx"], 0)
+        # OFF (explicitly or by default): the old result, and nothing counted
+        for respect in (False, None):
+            off = self._replay({"BYBIT": "BINANCE"}, BOOKS, pre=40, print_venue=None, respect=respect).run()
+            self.assertEqual(off["orders"], [])
+            self.assertGreater(off["ledger_event_counts"].get("ROUTE_NOT_MAPPED", 0), 0)
+            self.assertEqual({(s["buy_venue"], s["sell_venue"]) for s in off["signals"]}, {("bybit", "okx")})
+            self.assertNotIn("pairs_skipped_off_map", off["strategy_counters"])
+
+    def test_respect_route_map_never_quotes_a_maker_venue_the_map_does_not_name(self):
+        # The session's start refuses a map that leaves a maker venue out (step 8: every maker venue mapped), so this pins the STRATEGY's own rule: its map is set to one without Bybit after the start
+        rep = self._replay({"BYBIT": "BINANCE"}, BOOKS, pre=40, print_venue=None, respect=True)
+        rep.strategy.config.route_map = {"binance": "okx"}
+        r = rep.run()
+        self.assertEqual((r["signals"], r["orders"]), ([], []))
+        self.assertEqual(set(r["strategy_counters"]["pairs_skipped_off_map"]), {"bybit->binance", "bybit->okx"})
+
+    def test_two_venues_are_unchanged_with_respect_route_map_on_or_off(self):
+        import copy
+        def run(respect):
+            profile = copy.deepcopy(load_profile("perp_perp_maker_taker_v1_19"))
+            profile.setdefault("arb", {})["respect_route_map"] = respect
+            cfg = apply_profile(profile, data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="/tmp/x_two_venue_map")
+            cfg.arb.max_position_base = 1.0
+            cfg.arb.participation_max = 0.0
+            r = SessionReplay(cfg, profile, stream=stream()).run()
+            return r["signals"], r["orders"], r["fills"], r["positions"], r["strategy_counters"]
+        on, off = run(True), run(False)
+        self.assertGreater(len(off[0]), 0)
+        self.assertEqual(on, off)
 
     def test_the_recorded_path_takes_okx_rows_and_trades_as_the_synthetic_run(self):
         import copy

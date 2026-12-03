@@ -507,7 +507,7 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
     """Phase D, D7d (owner 9 Nov): `live-paper` builds the profile's own strategy (ArbSessionStrategy over the v1_5 signal) with the profile's simulator and session rules, not the default spread strategy."""
 
     PROFILE = "perp_perp_maker_taker_v1_5"
-    CANDIDATE = "perp_perp_maker_taker_v1_19"
+    CANDIDATE = "perp_perp_maker_taker_v1_20"
 
     def build(self, tmp: Path):
         from new_backtest.profiles import apply_profile, load_profile
@@ -778,7 +778,7 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
 class TestnetCommand(unittest.TestCase):
     """Owner 21 Nov (item 6 a): `live-paper --execution-mode venue_testnet --real-orders-testnet` with FAKE venue adapters only (no network, no key). The command refuses before any secret is read unless
     every check that needs no account passes; the account start-up checks (A3, A6, A8, fees) then run on the venues' own answers; nothing is sent without the arming flag."""
-    CANDIDATE = "perp_perp_maker_taker_v1_19"
+    CANDIDATE = "perp_perp_maker_taker_v1_20"
 
     def args(self, tmp: Path, cfg_file: Path, **kw):
         import argparse

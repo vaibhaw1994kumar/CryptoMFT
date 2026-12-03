@@ -227,6 +227,7 @@ SWITCHES: tuple[Switch, ...] = (
     Switch("arb.close_withdraw", "LEGACY_COMPAT", note="item 6 c (owner 21 Nov): all (default, every profile; today's rule) | edge_closes_only = a closing quote sent by a non-edge trigger is not withdrawn by quote validity or the funding-window blanket withdrawal (needs close_reservation); CHANGES BEHAVIOUR, OFF in v1_18 (time_stop stays off)"),
     Switch("arb.entry_hedge_depth_check", "LEGACY_COMPAT", note="Phase 3 C3 (owner 23 Nov batch): off (default, every profile) | refuse_short = an entry whose hedge does not fit inside the hedge cap bound (execution.hedge.max_slip_bps past the touch, copied into arb.entry_hedge_depth_cap_bps) on the recorded hedge book is refused (hedge_depth_short_at_cap); a book that ends inside the cap is depth UNKNOWN, counted and admitted | refuse_short_and_unknown = unknown refused too; CHANGES ENTRIES, OFF in v1_18"),
     Switch("arb.entry_size_rule", "LEGACY_COMPAT", note="Step 4 (owner 2 Dec, Option 2): walk_band (default, every profile: 0.5 x the depth within max_walk_bps of the touch) | hedge_cap = min(visible depth, depth_utilisation x the depth within the hedge cap bound entry_hedge_depth_cap_bps (max_slip_bps, 15 ASSUMED) placed on the price grid); own unrefilled takes NOT netted (own_unrefilled_netted false); needs entry_hedge_depth_check refuse_short or refuse_short_and_unknown; CHANGES SIZES, OFF in v1_18"),
+    Switch("arb.respect_route_map", "LEGACY_COMPAT", note="EMS and routing order 4 Dec, decision 1 (owner: yes): false (default) | true = with execution.routing.hedge_venue_of set, a maker venue in the map is evaluated only against its mapped hedge venue and a maker venue not in the map is not quoted (opening and closing quotes); left-out pairs counted (strategy_counters.pairs_skipped_off_map); same edge rule, sizing and placement; two venues (no map) unchanged; CHANGES WHICH PAIRS ARE QUOTED with three venues, OFF up to v1_19"),
     Switch("arb.edge_size", "LEGACY_COMPAT", note="Step 4 2b (owner 2 Dec): pre_participation (default, every profile: the edge walked at the size before the participation cut) | final = at the size the quote will have; CHANGES QUOTE PRICES, OFF in v1_18"),
     Switch("arb.sizing_record", "LEGACY_COMPAT", note="Step 4 P3 (owner 2 Dec: a switch, so v1_18 output stays byte-identical): false (default) | true = each maker-taker signal carries `sizing` (every cap, the binding one with ties, rule, bound, own_unrefilled_netted) and clip_binding counts maker-taker sizes (the coverage table's maker_* sizing fields; maker_sized_by_participation); observation only"),
     Switch("arb.entry_hedge_depth_cap_bps", "LEGACY_COMPAT", note="Phase 3 C3: absent (copied from execution.hedge.max_slip_bps when entry_hedge_depth_check is on) | an explicit bound in bps; read only with the check on"),
@@ -303,6 +304,7 @@ SWITCH_DECISIONS: dict[str, tuple[str, str]] = {
 #   ASSUMED (a starting or default value, no measurement), MEASURED (fitted or read from data or venue rules), APPROVED (the owner approved the value in an order).
 # Guard test A fails on a field that is neither a registered switch nor labelled here. Labels only: no value is read from here and no output changes.
 PARAMETER_LABELS: dict[str, tuple[str, str]] = {
+    'arb.route_map': ('APPROVED', 'owner 4 Dec decision 1; not a profile key: execution.routing.hedge_venue_of in the strategy venue names, filled only under arb.respect_route_map (4 Dec)'),
     'arb.min_net_edge_bps': ('ASSUMED', '1.0 bp entry threshold: ASSUMED (no fitted value)'),
     'arb.safety_buffer_bps': ('ASSUMED', "the engine default or the profile's starting value; no measurement or approval recorded"),
     'arb.quote_withdraw_hysteresis_bps': ('ASSUMED', "1.5: ASSUMED (wider than v1_8's 0.5 so the S0 stickiness band sits inside it)"),
@@ -575,6 +577,8 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         cfg_kw["arb"] = {**arb_kw, "entry_hedge_depth_cap_bps": float(slip)}
     if arb_kw.get("entry_size_rule", "walk_band") == "hedge_cap" and arb_kw.get("entry_hedge_depth_check", "off") == "off":       # Step 4 (owner 2 Dec): refused before any data is read
         raise ProfileError(f"profile {doc.get('name')}: arb.entry_size_rule hedge_cap needs arb.entry_hedge_depth_check refuse_short or refuse_short_and_unknown (C3)")
+    if "route_map" in arb_kw:                                                   # 4 Dec: the strategy's map is execution.routing.hedge_venue_of, one source; never typed twice
+        raise ProfileError(f"profile {doc.get('name')}: arb.route_map is not a profile key; set execution.routing.hedge_venue_of and arb.respect_route_map")
     if arb_kw.get("hole_policy", "off") != "off" and not (doc.get("venue_state") or {}).get("depth_quality"):        # Part 3 (owner 2 Dec): refused before any data is read
         raise ProfileError(f"profile {doc.get('name')}: arb.hole_policy {arb_kw.get('hole_policy')} needs venue_state.depth_quality true (the hole evidence is the depth-quality tracker's)")
     cfg_kw.update(overrides)
@@ -583,6 +587,9 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
     cfg = _build(ArbBacktestConfig, cfg_kw, where=f"profile {doc.get('name')}",
                  nested={"arb": ArbConfig, "maker": MakerConfig, "venue_state": VenueStateConfig, "agent_flow": AgentFlowConfig,
                          "ack_latency": AckLatencyConfig, "impact": ImpactConfig, "split": SplitConfig})
+    if cfg.arb.respect_route_map:                                               # EMS and routing order 4 Dec, decision 1: the strategy reads the route map (venue names as the strategy's)
+        route = ((doc.get("execution") or {}).get("routing") or {}).get("hedge_venue_of") or {}
+        cfg.arb.route_map = {str(m).lower(): str(h).lower() for m, h in route.items()}
     hm = doc.get("hedge_move_calibration")
     if hm:
         cfg.arb.expected_hedge_move_bps_bid, cfg.arb.expected_hedge_move_bps_ask, hm_info = load_hedge_move_calibration(doc, hm, cfg.start_date)

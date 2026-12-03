@@ -1,0 +1,15 @@
+
+    def _build(cls, data: dict, *, where: str, nested: dict[str, type] | None = None):
+        """Instantiate a dataclass from a mapping; nested mappings become the dataclasses named in `nested`; unknown keys are errors."""
+        names = {f.name for f in fields(cls)}
+        unknown = sorted(set(data) - names)
+        if unknown:
+>           raise ProfileError(f"{where}: unknown field(s) {unknown}")
+E           new_backtest.profiles.ProfileError: profile perp_perp_maker_taker_v1_19.arb: unknown field(s) ['respect_route_map']
+
+src/new_backtest/profiles.py:470: ProfileError
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::ThreeVenueReplay::test_respect_route_map_never_quotes_a_maker_venue_the_map_does_not_name
+FAILED tests/test_session_replay.py::ThreeVenueReplay::test_respect_route_map_quotes_only_the_mapped_pair_and_counts_what_it_left_out
+FAILED tests/test_session_replay.py::ThreeVenueReplay::test_two_venues_are_unchanged_with_respect_route_map_on_or_off
+3 failed, 203 deselected in 1.50s

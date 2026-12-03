@@ -1,0 +1,3 @@
+v118_off_3h True 26 []
+v120_five_off_3h False 32 ['session_intent_journal.jsonl', 'session_manifest.json', 'session_manifest.json#effective_settings_sha256']
+v120_all_off_3h False 32 ['session_manifest.json', 'session_manifest.json#effective_settings_sha256']

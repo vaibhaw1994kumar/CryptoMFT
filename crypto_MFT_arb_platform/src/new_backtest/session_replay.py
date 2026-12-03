@@ -1495,7 +1495,8 @@ class SessionReplay:
                if getattr(self.config.maker, "captured_depth_action", "flag") != "flag" or any(self.executor.diag.get(k) for k in CAPTURED_DEPTH_KEYS) else {}),       # item 5: written when the switch is set or anything was counted
             "ledger_event_counts": dict(Counter(e["event_type"] for e in s.ledger.events)),
             "strategy_counters": {"evaluations": self.strategy.evaluations, "signals": self.strategy.signals, "best_edge_seen_bps": None if self.strategy.best_edge_seen_bps == float("-inf") else self.strategy.best_edge_seen_bps,
-                                  "rejects": {k: v for k, v in self.strategy.rejects.items() if v}},
+                                  "rejects": {k: v for k, v in self.strategy.rejects.items() if v},
+                                  **({"pairs_skipped_off_map": dict(self.strategy.pairs_skipped_off_map)} if getattr(self.strategy, "pairs_skipped_off_map", None) else {})},     # 4 Dec respect_route_map: written only when something was left out
             "reject_trace": self.reject_trace,
             "execution_layer": self._layer_report(), "intent_journal": list(s.intent_observer.layer.journal) if s.intent_observer is not None else None, "_maker_observations": self._observation_rows() if self.obs is not None else None, "_decision_events": rec["_decision_events"], "intent_fills": list(s.intent_observer.layer.fills) if s.intent_observer is not None else None,
             **({} if self.decomp is None else {"markout_decomposed": {
@@ -2011,7 +2012,8 @@ def paper_session_writer(paper) -> dict[str, Any]:
                 "positions": {f"{v}:{i}": str(q) for (v, i), q in s.ledger.positions.items()}, "cash_by_venue": {v: str(c) for v, c in s.ledger.cash_deltas.items()},
                 "ledger_event_counts": dict(Counter(e["event_type"] for e in s.ledger.events)),
                 "strategy_counters": {"evaluations": strategy.evaluations, "signals": strategy.signals, "best_edge_seen_bps": None if strategy.best_edge_seen_bps == float("-inf") else strategy.best_edge_seen_bps,
-                                      "rejects": {k: v for k, v in strategy.rejects.items() if v}},
+                                      "rejects": {k: v for k, v in strategy.rejects.items() if v},
+                                      **({"pairs_skipped_off_map": dict(strategy.pairs_skipped_off_map)} if getattr(strategy, "pairs_skipped_off_map", None) else {})},     # 4 Dec respect_route_map: written only when something was left out
                 "counts": {"orders": len(rec["orders"]), "fills": len(rec["fills"]), "signals": len(rec["signals"]), "decision_events": len(rec["_decision_events"] or [])},
                 "intent_journal": "streamed per record (W2a)" if streamed else ("written at the end" if journal is not None else None),
                 "not_in_a_paper_manifest": "the replay-only sections (feed coverage, queue executor diagnostics, markout decomposition, ticks, hedge-fault injection)"}

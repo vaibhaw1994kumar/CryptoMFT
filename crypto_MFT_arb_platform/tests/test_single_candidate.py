@@ -15,7 +15,7 @@ from crypto_stat_arb import config as core  # noqa: E402
 from new_backtest import profiles as P  # noqa: E402
 from new_backtest import session_replay as sr  # noqa: E402
 
-CANDIDATE = "perp_perp_maker_taker_v1_19"
+CANDIDATE = "perp_perp_maker_taker_v1_20"
 RUN = dict(dataset="mar2024", data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="")
 NESTED_BLOCKS = ("arb", "maker", "venue_state", "agent_flow", "ack_latency")
 
@@ -294,7 +294,7 @@ class TestLifecycleState(unittest.TestCase):
         with mock.patch.dict(core.PROFILE_LIFECYCLE, {"perp_perp_test_routing_example": core.TEST}):
             self.assertEqual(core.profile_lifecycle("perp_perp_test_routing_example"), core.TEST)
             self.assertIn("is TEST", core.order_sending_lifecycle_problem("perp_perp_test_routing_example"))
-            self.assertEqual([k for k, v in core.PROFILE_LIFECYCLE.items() if v == core.CANDIDATE], ["perp_perp_maker_taker_v1_19"])
+            self.assertEqual([k for k, v in core.PROFILE_LIFECYCLE.items() if v == core.CANDIDATE], ["perp_perp_maker_taker_v1_20"])
 
 
 class PaperAcceptsReplayFidelitySwitches(unittest.TestCase):
