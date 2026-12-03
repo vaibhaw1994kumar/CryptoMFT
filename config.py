@@ -815,9 +815,9 @@ def check_real_order_profile(doc: dict) -> list[str]:
 # No new numbered or case profile files (owner 21 Nov, item 3): a file that is not listed here fails the registry test.
 CANDIDATE, FROZEN_BASELINE, ARCHIVED, OUT_OF_SCOPE = "CANDIDATE", "FROZEN_BASELINE", "ARCHIVED", "OUT_OF_SCOPE"
 PROFILE_LIFECYCLE: dict[str, str] = {
-    "perp_perp_maker_taker_v1_18": CANDIDATE,
+    "perp_perp_maker_taker_v1_19": CANDIDATE,                     # owner 3 Dec (15 Oct item 6): "v1_19 becomes CANDIDATE"; v1_18 ARCHIVED (still pinned in GATES.md)
     "perp_perp_maker_taker_v1_2": FROZEN_BASELINE, "perp_perp_maker_taker_v1_9": FROZEN_BASELINE,
-    **{f"perp_perp_maker_taker_v1{s}": ARCHIVED for s in ("", "_1", "_3", "_4", "_5", "_6", "_7", "_8", "_9s", "_10", "_11", "_12", "_13", "_14", "_15", "_16", "_17", "_18_case_exit_triggers")},
+    **{f"perp_perp_maker_taker_v1{s}": ARCHIVED for s in ("", "_1", "_3", "_4", "_5", "_6", "_7", "_8", "_9s", "_10", "_11", "_12", "_13", "_14", "_15", "_16", "_17", "_18", "_18_case_exit_triggers")},
     "legacy_v0": OUT_OF_SCOPE, "spot_perp_basis_v1": OUT_OF_SCOPE, "spot_spot_maker_taker_v1": OUT_OF_SCOPE,
 }
 
