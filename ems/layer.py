@@ -352,9 +352,11 @@ class ExecutionLayer:
         execution.routing.mode is shadow."""
         self._route_inputs_fn = fn
 
-    def _shadow_route(self, *, role, passive: bool, side: str | None, qty: float | None, now_ns: int | None, order_id, decision: "RouteDecision") -> None:
-        """Phase 3 B4: one route record for this decision (observe-only). A provider error is counted, never raised into the dispatch."""
-        if self.cfg.routing_mode != "shadow" or self._route_inputs_fn is None or self._routing is None:
+    def _shadow_route(self, *, role, passive: bool, side: str | None, qty: float | None, now_ns: int | None, order_id, decision: "RouteDecision", fixed: tuple[str, str] | None = None) -> None:
+        """Phase 3 B4: one route record for this decision (observe-only). A provider error is counted, never raised into the dispatch. `fixed` (three or more venues, the step 5 map): this
+        decision's own fixed pair (rest = the maker venue, hedge = map[maker]); with two venues the one fixed pair (`_routing`)."""
+        fixed = fixed if fixed is not None else self._routing
+        if self.cfg.routing_mode != "shadow" or self._route_inputs_fn is None or fixed is None:
             return
         if not ((role == Role.PRIMARY and passive) or role == Role.HEDGE):
             self.counts["route_shadow_skipped_own_venue"] += 1             # a taker primary, an unwind or a flatten keeps its venue (a reduce-only order belongs to the venue holding the position)
@@ -367,8 +369,8 @@ class ExecutionLayer:
             leg = "rest" if role == Role.PRIMARY else "hedge"
             got = self._route_inputs_fn(role=leg, side=side, qty=qty, now_ns=now_ns)
             passes = tuple(got.get("not_evaluable_passes", ()))
-            ranked = rank_routes(got["states"], got["costs"], fixed=self._routing, not_evaluable_passes=passes)
-            inputs = {"states": [dataclasses.asdict(s) for s in got["states"]], "costs": [dataclasses.asdict(c) for c in got["costs"]], "fixed": list(self._routing),
+            ranked = rank_routes(got["states"], got["costs"], fixed=fixed, not_evaluable_passes=passes)
+            inputs = {"states": [dataclasses.asdict(s) for s in got["states"]], "costs": [dataclasses.asdict(c) for c in got["costs"]], "fixed": list(fixed),
                       "not_evaluable_passes": list(passes), "context": got.get("context", {}),
                       "order": {"order_id": order_id, "leg": leg, "side": side, "qty": qty, "decided_venue": decision.venue, "reason": decision.reason}}
             versions = {"execution_config_sha256": self.cfg.sha256(), "model": "crypto_stat_arb.ems.venue_selector rank_routes (B1 eligibility, B2 cost terms)",
@@ -376,7 +378,7 @@ class ExecutionLayer:
             rec = route_record(len(self.route_records), int(now_ns or 0), ranked, inputs, versions, self._route_prev)
             self.route_records.append(rec)
             self._route_prev = rec["hash"]
-            if ranked.get("best") is not None and (ranked["best"]["rest"], ranked["best"]["hedge"]) != tuple(self._routing):
+            if ranked.get("best") is not None and (ranked["best"]["rest"], ranked["best"]["hedge"]) != tuple(fixed):
                 self.route_best_differs += 1
         except Exception as exc:
             self.route_record_errors += 1
@@ -869,7 +871,13 @@ class IntentObserver:
                     self.layer.journal.append({"seq": len(self.layer.journal), "event": "hedge_order_refused", "order_id": order.order_id, "problems": problems, "ts": now})
                 return "REFUSED:" + ",".join(problems)
         # Phase 3 B4: the shadow route record of this decision (observe-only; nothing when routing.mode is fixed). Its time is the dispatch time the OMS passes, in seconds, as ns (rounded).
-        self.layer._shadow_route(role=role, passive=passive, side=order.side.value.lower(), qty=float(order.quantity), now_ns=int(round(now * 1e9)), order_id=order.order_id, decision=decision)
+        shadow_fixed = None
+        if self.layer._routing_map and self.layer.cfg.routing_mode == "shadow":        # three or more venues (client proof step 3, 3 Dec): this decision's pair from the map
+            rest_venue = order.venue if role == Role.PRIMARY else next((c.venue for c in plan.children if c.order_role == "PRIMARY"), None)
+            if rest_venue in self.layer._routing_map:
+                shadow_fixed = (rest_venue, self.layer._routing_map[rest_venue])
+        self.layer._shadow_route(role=role, passive=passive, side=order.side.value.lower(), qty=float(order.quantity), now_ns=int(round(now * 1e9)), order_id=order.order_id, decision=decision,
+                                 **({"fixed": shadow_fixed} if shadow_fixed is not None else {}))
         if decision.venue != order.venue:
             self.layer.counts["route_decision_differs_from_order_venue"] += 1
         if decision.venue != order.venue and self.layer.journal.room():

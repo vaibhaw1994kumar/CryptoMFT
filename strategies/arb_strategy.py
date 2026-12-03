@@ -1134,7 +1134,7 @@ class CrossVenueArbStrategy:
 
         tradeable = [
             v for v in self.venue_names
-            if self._venue_tradeable(v, books[v], states[v], now)
+            if v in books and self._venue_tradeable(v, books[v], states[v], now)      # three-venue replay (owner 3 Dec): a book hidden by book_gate_rule valid_pair is absent, not tradeable (two venues: always present)
         ]
         if len(tradeable) < 2:
             return None
@@ -1160,7 +1160,7 @@ class CrossVenueArbStrategy:
         by the same edge formula and gates as an opening quote (the signal is the ordinary maker-taker one with the size capped at the open size). None when nothing is open or nothing clears. It counts
         its rejects like any evaluation."""
         cfg = self.config
-        tradeable = [v for v in self.venue_names if self._venue_tradeable(v, books[v], states[v], now)]
+        tradeable = [v for v in self.venue_names if v in books and self._venue_tradeable(v, books[v], states[v], now)]     # a hidden book (valid_pair) is absent: not tradeable
         if len(tradeable) < 2:
             return None
         best: ArbSignal | None = None

@@ -90,6 +90,35 @@ PRESET_SOURCES: dict[str, dict[str, str]] = {
     "tokyo_host_measured": {"feed": "MEASURED_TOKYO_HOST_22NOV", "entry": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet", "cancel": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"},
 }
 
+# Three-venue replay (client proof order, owner 3 Dec, step 3): OKX's latency, KEPT APART from LATENCY_PRESETS so a two-venue run's timing (built from the whole preset dict) is unchanged; merged into a
+# run's venues only when OKX is one of them (new_backtest.config.make_venues, session_replay). K1 (out/integration/k1_okx_live_check/RESULTS_25NOV.md) measured OKX from the Tokyo VM: book delay about 9 ms
+# p50 (raw + clock offset), persistent REST round trip 9.3 ms, so OKX is treated as a Tokyo-side venue. Every other figure is ASSUMED: Singapore and neutral copy Binance's (Tokyo-side) numbers.
+OKX = "okx"
+OKX_LATENCY: dict[str, VenueLatencySpec] = {
+    "singapore":           VenueLatencySpec(feed_ms=36.0, entry_ms=40.0, cancel_ms=40.0, jitter_ms=8.0),
+    "tokyo":               VenueLatencySpec(feed_ms=9.0,  entry_ms=5.0,  cancel_ms=5.0,  jitter_ms=3.0),
+    "neutral":             VenueLatencySpec(feed_ms=20.0, entry_ms=24.0, cancel_ms=24.0, jitter_ms=6.0),
+    "colocated_both":      VenueLatencySpec(feed_ms=1.0,  entry_ms=3.0,  cancel_ms=3.0,  jitter_ms=1.0),
+    "tokyo_host_measured": VenueLatencySpec(feed_ms=9.0,  entry_ms=5.0,  cancel_ms=5.0,  jitter_ms=3.0),
+}
+OKX_LATENCY_SOURCES: dict[str, str] = {
+    "singapore": "ASSUMED: OKX taken as Tokyo-side (K1), Binance's Singapore figures copied",
+    "tokyo": "feed from K1 (Tokyo VM, about 9 ms p50 corrected book delay, 25 Nov); entry and cancel ASSUMED (half the 9.3 ms persistent REST round trip); jitter ASSUMED",
+    "neutral": "ASSUMED: Binance's neutral figures copied",
+    "colocated_both": "ASSUMED: the physically impossible bound, as for the other venues",
+    "tokyo_host_measured": "feed from K1 (Tokyo VM, about 9 ms p50 corrected book delay, 25 Nov); entry and cancel ASSUMED (half the 9.3 ms persistent REST round trip); jitter ASSUMED",
+}
+
+
+def preset_with_okx(preset: str, venues) -> dict[str, VenueLatencySpec]:
+    """The preset's venue specs, plus OKX's (OKX_LATENCY) when OKX is one of `venues`. Without OKX: the preset dict itself, unchanged."""
+    specs = LATENCY_PRESETS[preset]
+    if OKX not in tuple(venues):
+        return specs
+    if preset not in OKX_LATENCY:
+        raise ValueError(f"no OKX latency for preset {preset!r}; known: {sorted(OKX_LATENCY)}")
+    return {**specs, OKX: OKX_LATENCY[preset]}
+
 DEFAULT_LATENCY_PRESET = "singapore"
 
 

@@ -237,7 +237,9 @@ ADAPTERS: dict[tuple[str, str], AdapterCapabilities] = {
                                          reduce_only_sent=True, replace=True),
 }
 
-_VENUE_ORDER_TYPE = {"Limit": "LIMIT", "Market": "MARKET", "LIMIT_MAKER": "LIMIT"}
+_VENUE_ORDER_TYPE = {"Limit": "LIMIT", "Market": "MARKET", "LIMIT_MAKER": "LIMIT",
+                     "limit": "LIMIT", "market": "MARKET"}      # OKX ordType names (three-venue replay, owner 3 Dec): without them every OKX route had no order type and the router refused every OKX order
+                                                                # (order_type_unsupported); OKX's ioc / fok / post_only ordTypes are time-in-force or post-only here, not order types
 
 
 def product_of(product_type: str) -> str:

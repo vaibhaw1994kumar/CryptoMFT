@@ -190,6 +190,12 @@ FEE_TIERS: dict[str, dict[str, Any]] = {
 }
 
 
+# Three-venue replay (owner 3 Dec, client proof order step 3): OKX's regular-user USDT-margined swap rates (maker 2.0 / taker 5.0 bps), ASSUMED: no OKX account rate has been read (the demo fee
+# reader exists, testnet.py, but no reading is on record). Replay only; a live session with OKX reads and checks the account's rates as for every venue.
+FEE_TIERS["okx_perp_regular"] = {"venue": "OKX", "maker_fee_bps": "2.0", "taker_fee_bps": "5.0", "fee_source": "ASSUMED", "conservative_unverified": False,
+                                 "tier": "okx_perp_regular: ASSUMED regular-user swap rates (no account rate read); three-venue replay only"}
+
+
 # Owner 22 Nov (A3 T1): the testnet accounts' own SOLUSDT rates as the start-up fee check read them on 22 Nov 2026 (Bybit testnet 2.0 / 5.5 bps, Binance USD-M testnet 2.0 / 4.0 bps). TESTNET ONLY: the
 # testnet command accepts a fee_presets override only to these tiers (cli.TESTNET_FEE_TIERS), in a labelled case; no profile names them. A mainnet account on these rates would still be read and checked.
 FEE_TIERS.update({

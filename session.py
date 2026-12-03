@@ -418,6 +418,8 @@ class TradingSession:
                 else:
                     self._route_map = mapping
                     self.intent_observer.layer.set_routing_map(mapping)
+                    if layer_cfg.routing_mode == "shadow":                  # client proof step 3 (3 Dec): shadow route records with three or more venues (each decision's pair from the map)
+                        self.intent_observer.layer.set_route_inputs_provider(self.route_inputs)
             if len(self.maker_venues) >= 1 and len(cfg.venues) == 2 and self.maker_venues[0] in cfg.venues:          # E0 step (d): fixed assignment, the first maker venue rests and the other venue hedges
                 self.intent_observer.layer.set_routing(self.maker_venues[0], next(v for v in cfg.venues if v != self.maker_venues[0]))
                 if layer_cfg.routing_mode == "shadow":
@@ -689,6 +691,8 @@ class TradingSession:
             for strategy in self.strategies:              # step 7: the strategy reads only the visible books and withdraws a quote whose hedge venue is hidden
                 if hasattr(strategy, "hidden_venues"):
                     strategy.hidden_venues = self._hidden_venues
+            if getattr(self, "oms", None) is not None:
+                self.oms.hidden_venues = self._hidden_venues       # the OMS's eligibility re-check sees the same books as the strategy
         wall_strategy = self.wall_ns()
         self.stage_timer.add("feed_to_strategy_ns", wall_strategy - wall_start)
         self._withdraw_invalid_quotes(now)          # quote validity (default off: a strategy without `quotes_to_withdraw`, or with it switched off, returns nothing)

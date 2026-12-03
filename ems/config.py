@@ -134,10 +134,10 @@ class ExecutionConfig:
         if set(self.routing) - {"mode", "maker_model_label", "split", "hedge_venue_of"}:
             raise ExecutionConfigError(f"execution.routing: unknown key(s) {sorted(set(self.routing) - {'mode', 'maker_model_label', 'split', 'hedge_venue_of'})}")
         mode = self.routing.get("mode", "fixed")
-        if "hedge_venue_of" in self.routing:      # K3B phase 2 step 5 (owner 2 Dec, OFF when absent): each maker venue's hedge venue, fixed mode only
+        if "hedge_venue_of" in self.routing:      # K3B phase 2 step 5 (owner 2 Dec, OFF when absent): each maker venue's hedge venue, fixed mode only; and shadow (the fixed route trades; client proof step 3, 3 Dec)
             hv = self.routing["hedge_venue_of"]
-            if mode != "fixed":
-                raise ExecutionConfigError("execution.routing.hedge_venue_of is read only with mode fixed")
+            if mode not in ("fixed", "shadow"):
+                raise ExecutionConfigError("execution.routing.hedge_venue_of is read only with mode fixed or shadow")
             if not isinstance(hv, dict) or not hv or any(not isinstance(k, str) or not isinstance(v, str) or k.upper() == v.upper() for k, v in hv.items()):
                 raise ExecutionConfigError("execution.routing.hedge_venue_of must map each maker venue to a different hedge venue (names, non-empty)")
         if "maker_model_label" in self.routing and mode != "dynamic_role":

@@ -435,6 +435,7 @@ class OMS:
         self._last_execution_ts_ns = 0
         self.dispatch_measurements: list[ChildDispatchMeasurement] = []
         self.eligibility_policy = eligibility_policy
+        self.hidden_venues = None          # step 7 / three-venue replay: set by the session under book_gate_rule valid_pair (a callable -> hidden venue names); None = every book is checked, as before
         # Resting-order lifetime (Phase D, D5c; profile arb.maker_max_age_s, MANDATORY there): a post-only order is cancelled this long after the venue accepted it. None = no lifetime (every other caller).
         self.order_lifetime_ns: int | None = None
         self._lifetime_deadlines: dict[str, int] = {}
@@ -3771,7 +3772,8 @@ class OMS:
         if held is not None:
             return held
         if self.eligibility_policy is not None and quote_side is None:      # a quote has one venue: the two-book alignment of a package does not apply (the book gate still blocks quoting on an invalid book)
-            decision = self.eligibility_policy.evaluate(books, now)
+            hidden = self.hidden_venues() if self.hidden_venues is not None else ()        # three-venue replay (owner 3 Dec): under book_gate_rule valid_pair the re-check leaves out the books the strategy did not see
+            decision = self.eligibility_policy.evaluate(books, now, **({"exclude": tuple(hidden)} if hidden else {}))
             current_sources = (
                 books[(opportunity.buy_venue, opportunity.instrument_id)].last_event_id or "",
                 books[(opportunity.sell_venue, opportunity.instrument_id)].last_event_id or "",
