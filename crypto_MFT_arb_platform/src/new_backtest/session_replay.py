@@ -599,6 +599,13 @@ class SessionReplay:
             self.feeder.market_first_ties = config.timing is None or config.timing.equal_time_policy == "market_first"
             self.config_notes["session_equal_time_policy"] = ("ON: " + ("market_first" if self.feeder.market_first_ties else "cancel_first") + " on the session runtime (market_first: an event at t reaches the "
                                                               "venue before the timers due at t)")
+        self.decision_clock = None
+        if getattr(config, "session_monotonic_clock", False):            # parity diagnosis (4 Dec, OFF): the session's "now" never goes back (paper's wall clock never does)
+            from crypto_stat_arb.sim_clock import SimulationClock
+            self.decision_clock = SimulationClock()
+            self.session.clock_ns = self.decision_clock.now_ns
+            self.config_notes["session_monotonic_clock"] = ("ON: the session clock is the core SimulationClock advanced to each event's receive time, so an event received out of order "
+                                                            "is evaluated at the latest receive time seen (no future_book_timestamp refusal); regressions counted")
         self.reject_trace: list | None = [] if getattr(config, "trace_rejects", False) else None
         if self.reject_trace is not None:
             self.strategy.rejects = TracedRejects(self.strategy.rejects, self.strategy, self.reject_trace)
@@ -753,6 +760,8 @@ class SessionReplay:
             if limit_ns is not None and event.receive_ts_ns > limit_ns:
                 break
             self.last_ns = event.receive_ts_ns
+            if self.decision_clock is not None:
+                self.decision_clock.advance_to(event.receive_ts_ns)
             if self.first_ns is None:
                 self.first_ns = self.last_ns
             self._markout_pre_event(event)
@@ -778,6 +787,8 @@ class SessionReplay:
                 self._equity_tick(event.receive_ts_ns)
             if self.lifecycle_report:
                 self._regime_tick()
+        if self.decision_clock is not None:
+            self.config_notes["session_monotonic_clock_regressions"] = self.decision_clock.regressions
         self.session.drain()
         self.session.resolve_markouts(self.last_ns, finalize=True)
         if self.decomp is not None:
@@ -2223,7 +2234,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # Sprint 2b (owner 4 Dec, option A): the replay-fidelity rules (W12 items 2 and 5: truth books from the recording, the cancel time basis, the equal-time policy, the exact markout resolution)
     # describe how a REPLAY reproduces the venue; a paper session has the live venue's books and clock and applies none of them. It ACCEPTS a profile that sets them (so the candidate can carry them)
     # and lists them in its setup summary as not applied (as for the Phase 4 outputs, 3 Dec). Until 4 Dec each was refused here.
-    replay_only_settings = sorted([n for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy") if getattr(cfg, n, False)]
+    replay_only_settings = sorted([n for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "session_monotonic_clock") if getattr(cfg, n, False)]
                                   + (["markout_resolve"] if getattr(cfg, "markout_resolve", "touch_change") != "touch_change" else []))
     for name in ("equity_curve", "equity_curve_exclude_unsafe"):         # P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):

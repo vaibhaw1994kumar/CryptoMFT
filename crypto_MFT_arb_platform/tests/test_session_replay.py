@@ -2116,6 +2116,68 @@ class W12Item2RecordedPathHonoursTheProfile(unittest.TestCase):
 
 
 
+class SessionMonotonicClock(unittest.TestCase):
+    """Parity diagnosis (4 Dec, stage E): the replay's session clock is each event's receive time, read in the recorder's arrival order. When one venue's event arrives after a later-received
+    event of the other venue (a feed backlog), the clock steps back and the cross-venue eligibility policy calls the other book "future_book_timestamp": the replay skipped 7,194 evaluations
+    that the paper session (wall clock, never behind) made. Switch `session_monotonic_clock` (OFF): the session clock is the core SimulationClock advanced to each event's receive time, so it
+    never goes back; its regressions are counted in the manifest."""
+
+    def test_off_by_default_registered_and_listed_as_not_applied_in_paper(self):
+        import inspect
+        from new_backtest.backtester import ArbBacktestConfig
+        from new_backtest.profiles import SWITCHES
+        self.assertIs(ArbBacktestConfig.__dataclass_fields__["session_monotonic_clock"].default, False)
+        self.assertIn("session_monotonic_clock", {s.key for s in SWITCHES})
+        self.assertIn('"session_monotonic_clock"', inspect.getsource(sr.live_paper_setup))       # paper's clock is the wall clock: accepted, listed as not applied
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_an_inverted_receive_time_is_refused_as_future_off_and_evaluated_on(self):
+        import dataclasses
+        from crypto_stat_arb import alignment as al
+        rec = RecordedReplayAndDecomposedMarkouts
+        events = rec._core_events()
+        books = [i for i, e in enumerate(events) if getattr(e.event_type, "value", "") in ("BOOK_SNAPSHOT", "BOOK_DELTA")]
+        # past the warm-up (a quarter in, where the strategy evaluates), the first book event of one venue right after one of the other venue: received 1 ms BEFORE the event it follows
+        start = len(books) // 4
+        at = next((b for a, b in zip(books[start:], books[start + 1:]) if events[a].venue != events[b].venue and b == a + 1), None)
+        self.assertIsNotNone(at)
+        inverted = list(events)
+        inverted[at] = dataclasses.replace(events[at], receive_ts_ns=events[at - 1].receive_ts_ns - 1_000_000)
+        original = al.CrossVenueEligibilityPolicy.evaluate
+
+        def run(on, evs):
+            reasons = []
+
+            def counting(policy, *a, **k):
+                d = original(policy, *a, **k)
+                reasons.extend(d.reasons)
+                return d
+            cfg = rec._replay(rec).config
+            cfg.session_monotonic_clock = on
+            replay = sr.SessionReplay(cfg, load_profile("perp_perp_maker_taker_v1_5"), recorded=True)
+            with mock.patch.object(al.CrossVenueEligibilityPolicy, "evaluate", counting):
+                result = replay.run_recorded(iter(evs))
+            return result, reasons
+        off, off_reasons = run(False, inverted)
+        on, on_reasons = run(True, inverted)
+        self.assertTrue(any(r.endswith("future_book_timestamp") for r in off_reasons))              # today: the other venue's book is "from the future"
+        self.assertFalse(any(r.endswith("future_book_timestamp") for r in on_reasons))              # switched: the clock never goes back
+        self.assertIn("session_monotonic_clock", on["manifest"]["config_notes"])
+        self.assertEqual(on["manifest"]["config_notes"]["session_monotonic_clock_regressions"], 1)
+        self.assertNotIn("session_monotonic_clock", off["manifest"]["config_notes"])
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_on_changes_nothing_when_the_clock_never_steps_back(self):
+        rec = RecordedReplayAndDecomposedMarkouts
+        off = rec._replay(rec).run_recorded(iter(rec._core_events()))
+        cfg = rec._replay(rec).config
+        cfg.session_monotonic_clock = True
+        on = sr.SessionReplay(cfg, load_profile("perp_perp_maker_taker_v1_5"), recorded=True).run_recorded(iter(rec._core_events()))
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue"):
+            self.assertEqual(off[key], on[key], key)
+        self.assertEqual(on["manifest"]["config_notes"]["session_monotonic_clock_regressions"], 0)
+
+
 class W12Item2InertKeysAreLabelled(unittest.TestCase):
     """W12 item 2: the seven profile keys the session runtime does not read are listed (SESSION_RUNTIME_IGNORES) and the session path's code names none of them as a config attribute."""
 

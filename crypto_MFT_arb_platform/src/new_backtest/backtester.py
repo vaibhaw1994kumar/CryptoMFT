@@ -145,6 +145,7 @@ class ArbBacktestConfig:
     recorded_truth_books: bool = False           # W12 item 2a (owner 2 Dec, OFF): on a recorded session, build the venue-truth books (timing.truth_books) from the recorded events at their exchange times (session runtime only)
     session_cancel_time_basis: bool = False      # W12 item 2b (OFF): the session runtime honours cancel_time_basis (exchange: a cancel takes effect before the first venue event stamped at or after it)
     session_equal_time_policy: bool = False      # W12 item 2c (OFF): the session runtime honours timing.equal_time_policy (market_first: an event at t reaches the venue before the timers due at t)
+    session_monotonic_clock: bool = False        # parity diagnosis (4 Dec, OFF): the session runtime's clock never goes back (an out-of-order event is evaluated at the latest receive time seen)
     own_take_refresh: str = "on_read"            # the A2 refresh gap (owner 2 Dec): "on_book_event" re-checks the withheld takes on every book event (session runtime only; refused on this engine)
     own_take_decisions: bool = False             # OWN-1 (owner 2 Dec): the decisions read the books net of the adapters' withheld takes (session runtime only; refused on this engine)
     own_take_release: str = "reflected"          # A2 (owner 1 Dec): "reflected" = today's rule; "provably_gone" = option 2, a withheld take leaves only when its orders are provably gone (session runtime adapters; refused on this engine)
@@ -622,7 +623,7 @@ class CrossVenueArbBacktester:
             raise ValueError("markout_resolve / markout_mid_max_age_s: session-runtime markout options (W12 item 5)")
         if config.timing is not None and (getattr(config.timing, "accepted_ack_delay", "zero") != "zero" or getattr(config.timing, "ioc_fill_report_delay", "zero") != "zero"):
             raise ValueError("timing.accepted_ack_delay / ioc_fill_report_delay: the session runtime's report delays (W12 item B); this engine has none")
-        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case", "arb_ticks_from_dataset", "equity_curve", "equity_curve_exclude_unsafe", "quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain"):
+        for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "session_monotonic_clock", "rpi_flag_any_case", "arb_ticks_from_dataset", "equity_curve", "equity_curve_exclude_unsafe", "quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain"):
             if getattr(config, name, False):
                 raise ValueError(f"{name}: a session-runtime switch (W12 items 2 and 7); this engine applies its own rule")
         if config.runtime == "backtester" and getattr(config, "own_take_release", "reflected") != "reflected":

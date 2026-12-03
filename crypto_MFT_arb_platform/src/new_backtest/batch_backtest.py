@@ -993,7 +993,9 @@ def build_parity_arg_parser() -> argparse.ArgumentParser:
 
 # Owner 3 Dec ("go ahead with your recommendations"): the dataset the parity command builds its paper config with, and therefore the --dataset of its replay of that paper session
 # (W12 item 1 made the session command's --dataset required; the replay call lacked it, so every parity run stopped after its paper hour).
-PARITY_DATASET = "mar2024"
+# Parity diagnosis (4 Dec, step 1): "none", not "mar2024". Paper's live_paper_setup applies no dataset entry (it runs on the profile's own maker windows), so a replay with the March entry
+# (evidence_window_ms 50, dedupe_window_s 0.15) did not run paper's settings. A March entry describes March's recorded feeds, not a live recording.
+PARITY_DATASET = "none"
 
 
 def parity_main(argv: Iterable[str]) -> int:
@@ -1013,7 +1015,7 @@ def parity_main(argv: Iterable[str]) -> int:
     if args.from_recording:
         session_dir = Path(args.from_recording)
     else:
-        cfg = _apply_profile(profile, dataset=PARITY_DATASET, data_root="", pair="SOLUSDT", start_date=date, end_date=date, output_dir=str(out))
+        cfg = _apply_profile(profile, dataset=session_dataset(profile, PARITY_DATASET), data_root="", pair="SOLUSDT", start_date=date, end_date=date, output_dir=str(out))
         cfg.arb.max_position_base = 1.0
         (out / "config.json").write_text(json.dumps(SessionReplay(cfg, profile, ticks=dated_ticks(date), recorded=True).raw_config, indent=1))
         src = str(Path(__file__).resolve().parents[1])

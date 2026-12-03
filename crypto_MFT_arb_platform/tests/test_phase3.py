@@ -606,7 +606,7 @@ class A2ParityCommand(unittest.TestCase):
         """Owner 3 Dec ("go ahead with your recommendations"): W12 item 1 made the session command's --dataset required, and parity's replay call did not pass it, so every parity run
         stopped after its paper hour with "the following arguments are required: --dataset" (stage E, 3 Dec). The replay now takes the dataset the paper config was built with."""
         from new_backtest.batch_backtest import PARITY_DATASET, parity_main
-        self.assertEqual(PARITY_DATASET, "mar2024")
+        self.assertEqual(PARITY_DATASET, "none")                                    # parity diagnosis 4 Dec (step 1): paper applies no dataset entry, so neither does its replay
         with tempfile.TemporaryDirectory() as tmp:
             session = Path(tmp) / "out" / "live" / "a2"
             (session / "paper").mkdir(parents=True)                                 # an existing paper session (--from-recording): no paper run here, no feed, no key
@@ -614,6 +614,8 @@ class A2ParityCommand(unittest.TestCase):
             report = json.loads((Path(tmp) / "out" / "parity_report.json").read_text())
             self.assertEqual((report["profile"], report["date"]), ("perp_perp_maker_taker_v1_19", "2026-12-03"))
             self.assertTrue((Path(tmp) / "out" / "replay" / "session_manifest.json").exists())
+            ident = json.loads((Path(tmp) / "out" / "replay" / "session_manifest.json").read_text())["manifest"]["release_identity"]
+            self.assertNotIn("dataset_settings", ident)                              # no March maker windows on a live recording's replay
 
     def test_the_report_is_equal_for_one_run_and_lists_every_difference(self):
         import shutil
