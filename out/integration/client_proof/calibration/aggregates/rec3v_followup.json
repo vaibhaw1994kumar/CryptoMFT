@@ -1,0 +1,771 @@
+{
+ "session": "/home/ec2-user/cmft_okx_rec_20261202c/rec3v",
+ "parts_read": 4863,
+ "every_part": 1,
+ "tick": 0.01,
+ "trade_price_range": {
+  "BINANCE": {
+   "min": 62.29,
+   "max": 72.87
+  },
+  "BYBIT": {
+   "min": 62.27,
+   "max": 72.87
+  },
+  "OKX": {
+   "min": 62.27,
+   "max": 72.86
+  }
+ },
+ "late_by_hour_utc": {
+  "BYBIT": {
+   "498955": {
+    "events": 48370,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498956": {
+    "events": 109404,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498957": {
+    "events": 127941,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498958": {
+    "events": 108758,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498959": {
+    "events": 132844,
+    "over_500ms": 105,
+    "over_2000ms": 0
+   },
+   "498960": {
+    "events": 109818,
+    "over_500ms": 320,
+    "over_2000ms": 0
+   },
+   "498961": {
+    "events": 112353,
+    "over_500ms": 695,
+    "over_2000ms": 0
+   },
+   "498962": {
+    "events": 105283,
+    "over_500ms": 616,
+    "over_2000ms": 0
+   },
+   "498963": {
+    "events": 100194,
+    "over_500ms": 691,
+    "over_2000ms": 0
+   },
+   "498964": {
+    "events": 116052,
+    "over_500ms": 1030,
+    "over_2000ms": 0
+   },
+   "498965": {
+    "events": 161242,
+    "over_500ms": 3092,
+    "over_2000ms": 0
+   },
+   "498966": {
+    "events": 165325,
+    "over_500ms": 2985,
+    "over_2000ms": 0
+   },
+   "498967": {
+    "events": 163869,
+    "over_500ms": 2827,
+    "over_2000ms": 0
+   },
+   "498968": {
+    "events": 156601,
+    "over_500ms": 2498,
+    "over_2000ms": 0
+   },
+   "498969": {
+    "events": 170368,
+    "over_500ms": 5054,
+    "over_2000ms": 0
+   },
+   "498970": {
+    "events": 169344,
+    "over_500ms": 3650,
+    "over_2000ms": 0
+   },
+   "498971": {
+    "events": 155183,
+    "over_500ms": 2512,
+    "over_2000ms": 0
+   },
+   "498972": {
+    "events": 172873,
+    "over_500ms": 4799,
+    "over_2000ms": 0
+   },
+   "498973": {
+    "events": 169262,
+    "over_500ms": 4197,
+    "over_2000ms": 0
+   },
+   "498974": {
+    "events": 176198,
+    "over_500ms": 4950,
+    "over_2000ms": 0
+   },
+   "498975": {
+    "events": 171646,
+    "over_500ms": 4233,
+    "over_2000ms": 0
+   },
+   "498976": {
+    "events": 165100,
+    "over_500ms": 3563,
+    "over_2000ms": 0
+   },
+   "498977": {
+    "events": 152454,
+    "over_500ms": 3059,
+    "over_2000ms": 0
+   }
+  },
+  "BINANCE": {
+   "498955": {
+    "events": 15413,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498956": {
+    "events": 33722,
+    "over_500ms": 16,
+    "over_2000ms": 0
+   },
+   "498957": {
+    "events": 34015,
+    "over_500ms": 174,
+    "over_2000ms": 0
+   },
+   "498958": {
+    "events": 33867,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498959": {
+    "events": 34175,
+    "over_500ms": 234,
+    "over_2000ms": 2
+   },
+   "498960": {
+    "events": 33968,
+    "over_500ms": 85,
+    "over_2000ms": 0
+   },
+   "498961": {
+    "events": 34030,
+    "over_500ms": 169,
+    "over_2000ms": 0
+   },
+   "498962": {
+    "events": 33867,
+    "over_500ms": 168,
+    "over_2000ms": 0
+   },
+   "498963": {
+    "events": 33767,
+    "over_500ms": 189,
+    "over_2000ms": 0
+   },
+   "498964": {
+    "events": 33987,
+    "over_500ms": 266,
+    "over_2000ms": 0
+   },
+   "498965": {
+    "events": 34783,
+    "over_500ms": 1560,
+    "over_2000ms": 45
+   },
+   "498966": {
+    "events": 34754,
+    "over_500ms": 827,
+    "over_2000ms": 1
+   },
+   "498967": {
+    "events": 34736,
+    "over_500ms": 664,
+    "over_2000ms": 0
+   },
+   "498968": {
+    "events": 34299,
+    "over_500ms": 522,
+    "over_2000ms": 0
+   },
+   "498969": {
+    "events": 34916,
+    "over_500ms": 9155,
+    "over_2000ms": 7319
+   },
+   "498970": {
+    "events": 34851,
+    "over_500ms": 3818,
+    "over_2000ms": 2992
+   },
+   "498971": {
+    "events": 34568,
+    "over_500ms": 557,
+    "over_2000ms": 0
+   },
+   "498972": {
+    "events": 34978,
+    "over_500ms": 7630,
+    "over_2000ms": 6571
+   },
+   "498973": {
+    "events": 34885,
+    "over_500ms": 1520,
+    "over_2000ms": 109
+   },
+   "498974": {
+    "events": 35045,
+    "over_500ms": 3530,
+    "over_2000ms": 1529
+   },
+   "498975": {
+    "events": 34883,
+    "over_500ms": 2220,
+    "over_2000ms": 397
+   },
+   "498976": {
+    "events": 34619,
+    "over_500ms": 901,
+    "over_2000ms": 0
+   },
+   "498977": {
+    "events": 33028,
+    "over_500ms": 701,
+    "over_2000ms": 0
+   }
+  },
+  "OKX": {
+   "498955": {
+    "events": 15568,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498956": {
+    "events": 34139,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498957": {
+    "events": 34888,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498958": {
+    "events": 34305,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498959": {
+    "events": 35520,
+    "over_500ms": 30,
+    "over_2000ms": 0
+   },
+   "498960": {
+    "events": 34923,
+    "over_500ms": 104,
+    "over_2000ms": 0
+   },
+   "498961": {
+    "events": 34858,
+    "over_500ms": 207,
+    "over_2000ms": 0
+   },
+   "498962": {
+    "events": 34093,
+    "over_500ms": 184,
+    "over_2000ms": 0
+   },
+   "498963": {
+    "events": 33497,
+    "over_500ms": 208,
+    "over_2000ms": 0
+   },
+   "498964": {
+    "events": 34737,
+    "over_500ms": 269,
+    "over_2000ms": 0
+   },
+   "498965": {
+    "events": 35934,
+    "over_500ms": 681,
+    "over_2000ms": 0
+   },
+   "498966": {
+    "events": 35958,
+    "over_500ms": 651,
+    "over_2000ms": 0
+   },
+   "498967": {
+    "events": 35918,
+    "over_500ms": 623,
+    "over_2000ms": 0
+   },
+   "498968": {
+    "events": 35865,
+    "over_500ms": 558,
+    "over_2000ms": 0
+   },
+   "498969": {
+    "events": 35900,
+    "over_500ms": 1053,
+    "over_2000ms": 0
+   },
+   "498970": {
+    "events": 35946,
+    "over_500ms": 766,
+    "over_2000ms": 0
+   },
+   "498971": {
+    "events": 35901,
+    "over_500ms": 555,
+    "over_2000ms": 0
+   },
+   "498972": {
+    "events": 35971,
+    "over_500ms": 999,
+    "over_2000ms": 0
+   },
+   "498973": {
+    "events": 35988,
+    "over_500ms": 875,
+    "over_2000ms": 0
+   },
+   "498974": {
+    "events": 35948,
+    "over_500ms": 1027,
+    "over_2000ms": 0
+   },
+   "498975": {
+    "events": 35990,
+    "over_500ms": 887,
+    "over_2000ms": 0
+   },
+   "498976": {
+    "events": 35939,
+    "over_500ms": 769,
+    "over_2000ms": 0
+   },
+   "498977": {
+    "events": 34347,
+    "over_500ms": 677,
+    "over_2000ms": 0
+   }
+  }
+ },
+ "trade_late_by_hour_utc": {
+  "BINANCE": {
+   "498955": {
+    "trades": 16162,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498956": {
+    "trades": 37222,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498957": {
+    "trades": 81925,
+    "over_500ms": 8980,
+    "over_2000ms": 0
+   },
+   "498958": {
+    "trades": 50389,
+    "over_500ms": 311,
+    "over_2000ms": 0
+   },
+   "498959": {
+    "trades": 104209,
+    "over_500ms": 10839,
+    "over_2000ms": 0
+   },
+   "498960": {
+    "trades": 73834,
+    "over_500ms": 1809,
+    "over_2000ms": 0
+   },
+   "498961": {
+    "trades": 59760,
+    "over_500ms": 1999,
+    "over_2000ms": 0
+   },
+   "498962": {
+    "trades": 42798,
+    "over_500ms": 632,
+    "over_2000ms": 0
+   },
+   "498963": {
+    "trades": 42683,
+    "over_500ms": 1802,
+    "over_2000ms": 0
+   },
+   "498964": {
+    "trades": 60305,
+    "over_500ms": 2008,
+    "over_2000ms": 0
+   },
+   "498965": {
+    "trades": 308636,
+    "over_500ms": 68851,
+    "over_2000ms": 26855
+   },
+   "498966": {
+    "trades": 252783,
+    "over_500ms": 20375,
+    "over_2000ms": 2026
+   },
+   "498967": {
+    "trades": 199528,
+    "over_500ms": 13305,
+    "over_2000ms": 103
+   },
+   "498968": {
+    "trades": 123458,
+    "over_500ms": 4381,
+    "over_2000ms": 0
+   },
+   "498969": {
+    "trades": 393912,
+    "over_500ms": 164172,
+    "over_2000ms": 124424
+   },
+   "498970": {
+    "trades": 269594,
+    "over_500ms": 18975,
+    "over_2000ms": 0
+   },
+   "498971": {
+    "trades": 155328,
+    "over_500ms": 7757,
+    "over_2000ms": 0
+   },
+   "498972": {
+    "trades": 379992,
+    "over_500ms": 122936,
+    "over_2000ms": 81052
+   },
+   "498973": {
+    "trades": 327046,
+    "over_500ms": 37157,
+    "over_2000ms": 4845
+   },
+   "498974": {
+    "trades": 344107,
+    "over_500ms": 42487,
+    "over_2000ms": 7828
+   },
+   "498975": {
+    "trades": 272486,
+    "over_500ms": 35984,
+    "over_2000ms": 8132
+   },
+   "498976": {
+    "trades": 211336,
+    "over_500ms": 19417,
+    "over_2000ms": 1722
+   },
+   "498977": {
+    "trades": 205588,
+    "over_500ms": 14185,
+    "over_2000ms": 1668
+   }
+  },
+  "BYBIT": {
+   "498955": {
+    "trades": 3786,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498956": {
+    "trades": 9060,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498957": {
+    "trades": 25885,
+    "over_500ms": 36,
+    "over_2000ms": 0
+   },
+   "498958": {
+    "trades": 13790,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498959": {
+    "trades": 29896,
+    "over_500ms": 197,
+    "over_2000ms": 0
+   },
+   "498960": {
+    "trades": 12236,
+    "over_500ms": 36,
+    "over_2000ms": 0
+   },
+   "498961": {
+    "trades": 12322,
+    "over_500ms": 165,
+    "over_2000ms": 0
+   },
+   "498962": {
+    "trades": 8336,
+    "over_500ms": 31,
+    "over_2000ms": 2
+   },
+   "498963": {
+    "trades": 8307,
+    "over_500ms": 115,
+    "over_2000ms": 0
+   },
+   "498964": {
+    "trades": 15545,
+    "over_500ms": 118,
+    "over_2000ms": 0
+   },
+   "498965": {
+    "trades": 84835,
+    "over_500ms": 6909,
+    "over_2000ms": 0
+   },
+   "498966": {
+    "trades": 68279,
+    "over_500ms": 2576,
+    "over_2000ms": 0
+   },
+   "498967": {
+    "trades": 58629,
+    "over_500ms": 1867,
+    "over_2000ms": 0
+   },
+   "498968": {
+    "trades": 29006,
+    "over_500ms": 662,
+    "over_2000ms": 0
+   },
+   "498969": {
+    "trades": 123817,
+    "over_500ms": 15325,
+    "over_2000ms": 1
+   },
+   "498970": {
+    "trades": 62561,
+    "over_500ms": 1976,
+    "over_2000ms": 0
+   },
+   "498971": {
+    "trades": 42547,
+    "over_500ms": 1133,
+    "over_2000ms": 0
+   },
+   "498972": {
+    "trades": 122510,
+    "over_500ms": 18043,
+    "over_2000ms": 3042
+   },
+   "498973": {
+    "trades": 77516,
+    "over_500ms": 4849,
+    "over_2000ms": 0
+   },
+   "498974": {
+    "trades": 112045,
+    "over_500ms": 4775,
+    "over_2000ms": 0
+   },
+   "498975": {
+    "trades": 79417,
+    "over_500ms": 4728,
+    "over_2000ms": 0
+   },
+   "498976": {
+    "trades": 58644,
+    "over_500ms": 2853,
+    "over_2000ms": 0
+   },
+   "498977": {
+    "trades": 43530,
+    "over_500ms": 1049,
+    "over_2000ms": 0
+   }
+  },
+  "OKX": {
+   "498955": {
+    "trades": 1694,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498956": {
+    "trades": 4451,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498957": {
+    "trades": 9595,
+    "over_500ms": 40,
+    "over_2000ms": 0
+   },
+   "498958": {
+    "trades": 5701,
+    "over_500ms": 0,
+    "over_2000ms": 0
+   },
+   "498959": {
+    "trades": 14475,
+    "over_500ms": 190,
+    "over_2000ms": 0
+   },
+   "498960": {
+    "trades": 9889,
+    "over_500ms": 38,
+    "over_2000ms": 0
+   },
+   "498961": {
+    "trades": 7607,
+    "over_500ms": 112,
+    "over_2000ms": 0
+   },
+   "498962": {
+    "trades": 5045,
+    "over_500ms": 45,
+    "over_2000ms": 0
+   },
+   "498963": {
+    "trades": 4673,
+    "over_500ms": 75,
+    "over_2000ms": 0
+   },
+   "498964": {
+    "trades": 7037,
+    "over_500ms": 66,
+    "over_2000ms": 0
+   },
+   "498965": {
+    "trades": 37001,
+    "over_500ms": 4792,
+    "over_2000ms": 489
+   },
+   "498966": {
+    "trades": 33762,
+    "over_500ms": 1432,
+    "over_2000ms": 0
+   },
+   "498967": {
+    "trades": 32377,
+    "over_500ms": 1557,
+    "over_2000ms": 0
+   },
+   "498968": {
+    "trades": 17140,
+    "over_500ms": 566,
+    "over_2000ms": 0
+   },
+   "498969": {
+    "trades": 63938,
+    "over_500ms": 15154,
+    "over_2000ms": 6554
+   },
+   "498970": {
+    "trades": 33400,
+    "over_500ms": 1741,
+    "over_2000ms": 66
+   },
+   "498971": {
+    "trades": 19842,
+    "over_500ms": 515,
+    "over_2000ms": 0
+   },
+   "498972": {
+    "trades": 62576,
+    "over_500ms": 13112,
+    "over_2000ms": 4636
+   },
+   "498973": {
+    "trades": 48986,
+    "over_500ms": 3461,
+    "over_2000ms": 0
+   },
+   "498974": {
+    "trades": 51004,
+    "over_500ms": 3159,
+    "over_2000ms": 0
+   },
+   "498975": {
+    "trades": 49662,
+    "over_500ms": 4646,
+    "over_2000ms": 0
+   },
+   "498976": {
+    "trades": 37310,
+    "over_500ms": 2240,
+    "over_2000ms": 0
+   },
+   "498977": {
+    "trades": 21926,
+    "over_500ms": 889,
+    "over_2000ms": 0
+   }
+  }
+ },
+ "late_episodes_over_500ms": {
+  "BYBIT": {
+   "n": 4308,
+   "longest_s": 0.084348755,
+   "longest_at_utc_s": 1796301432,
+   "longest_events": 17
+  },
+  "BINANCE": {
+   "n": 4358,
+   "longest_s": 10.460785356,
+   "longest_at_utc_s": 1796310016,
+   "longest_events": 116
+  },
+  "OKX": {
+   "n": 4265,
+   "longest_s": 0.021930664,
+   "longest_at_utc_s": 1796277812,
+   "longest_events": 4
+  }
+ },
+ "late_position_in_part": {
+  "BYBIT": {
+   "late_in_first_1s_of_part": 50876,
+   "late_later_in_part": 0,
+   "events_in_first_1s_of_part": 294854
+  },
+  "BINANCE": {
+   "late_in_first_1s_of_part": 16239,
+   "late_later_in_part": 18667,
+   "events_in_first_1s_of_part": 62924
+  },
+  "OKX": {
+   "late_in_first_1s_of_part": 11109,
+   "late_later_in_part": 14,
+   "events_in_first_1s_of_part": 65198
+  }
+ },
+ "recorder_host_clock": {
+  "state_source_parts": {
+   "SYNCED|EXCHANGE_TIMESTAMP_LOW_QUANTILE": 4862,
+   "no_manifest": 1
+  },
+  "max_abs_offset_ns_max": 0
+ },
+ "method": "Client proof STEP 6 follow-up (3 Dec): two questions the first pass (calib_stats.py) left open, on a RECORDED live session (read-only; one small JSON)."
+}
