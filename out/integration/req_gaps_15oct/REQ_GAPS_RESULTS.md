@@ -118,3 +118,21 @@ Core files per item:
 Outer files: the tests above, `scripts/sbom.py`, `new_backtest/session_replay.py`, `backtester.py`, `profiles.py`, the outer schema and traceability copies, and this folder.
 
 Several files hold more than one item: `capabilities.py` (A2, A3, B2, B3), `paper_live.py` (A2, B7), `config_schema.py` (A2, B1) and `instrument_status.py` (A2, B1). Each per-item commit would stage only that item's hunks, through patches on the index.
+
+## After the commits, 3 Dec
+
+- **A1, the owner lease** (owner: "Wire the lease"): core 8cc2595, outer 5233e13.
+  - `--owner-lease PATH --owner-lease-account NAME`, OFF by default.
+  - Before any order, the live session takes `RestartCoordinator`'s per-account lease. While another owner holds it, the session does not start.
+  - It renews the lease every third of its length.
+  - A lost or fenced lease trips the kill switch with keep_risk_reducing, latched.
+  - The lease is released at the end, with the new `RestartCoordinator.release`.
+  - The lease fences processes on one host only. The cross-host order-id owner prefix is NOT built.
+  - The existing `tests/test_restart_resilience.py` passes (25, plus 4 new).
+- **The full suite was run once (8 workers) on the staged tree.** It caught two misses of mine, both fixed:
+  - **B5 follow-up**, core aae29e1: since B5, the recorder wrote `connection_epoch 0` and `reference_data_version ""` on every event, which broke the pinned recorder bytes in `tests/test_live_feed_a9.py`. The fields are now written only when stamped. Unstamped bytes are identical to before B5, and the A9 pins pass unchanged.
+  - **B7 follow-up**, core f0d1787 / outer 3a3fcfd: a config without the field now reads as "receive" (`tests/test_session_breaker.py`), and `arb.cross_venue_skew_clock` is registered in `profiles.SWITCHES` (`tests/test_single_candidate.py` guard).
+- **Full-suite result:** 100 failed and 1 error, against 95 failed and 1 error for the same tests on the tree before the gap commits. The difference:
+  - the 2 B7 failures, fixed;
+  - 3 `platform_kit` performance-limit tests, which fail under 8 workers and pass when run alone (timing).
+  - No other new failure.
