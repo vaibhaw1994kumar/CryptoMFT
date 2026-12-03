@@ -179,6 +179,11 @@ def write_economic_artifacts(
         mids = {v: Decimal(str(m)) for (v, i), m in closing_marks.items() if i == inst}
         pos = {v: Decimal(str(q)) * session.cfg.instruments.get(v, inst).contract_multiplier for (v, i), q in session.ledger.positions.items() if i == inst and q}
         basis = {"open_basis": open_basis_term(pos, mids), "open_basis_detail": {"mids": {v: str(m) for v, m in mids.items()}, "positions": {v: str(q) for v, q in pos.items()}}}
+    if (getattr(session.cfg, "operations", {}) or {}).get("economics_plan_tolerance"):          # close-out item 2 (owner 3 Dec, OFF): 1e-6 + one tick x sum |q|
+        from .economics import plan_tolerance_ticks
+        inst = session.cfg.instrument_id
+        pos = {v: Decimal(str(q)) * session.cfg.instruments.get(v, inst).contract_multiplier for (v, i), q in session.ledger.positions.items() if i == inst and q}
+        basis["plan_tolerance"] = plan_tolerance_ticks(pos, {v: session.cfg.instruments.get(v, inst).tick_size for v in session.cfg.venues})
     report = reconcile(
         ledger,
         opening=_valuation(session, session.opening_marks, reporting_currency),

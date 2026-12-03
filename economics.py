@@ -366,6 +366,15 @@ def _value(postings: Mapping[tuple[str, str, str], Decimal], valuation: Valuatio
     return total
 
 
+def plan_tolerance_ticks(positions: Mapping[str, Decimal], ticks: Mapping[str, Decimal]) -> Decimal:
+    """Close-out order item 2 (owner 3 Dec; P8 proposal 2): the plan-vs-equity tolerance = 1e-6 (Decimal rounding of the plan sums) + sum_v tick_v x |q_v| (a mid may move one tick
+    between a plan's last update and the run end). A position on a venue with no tick raises: never guessed."""
+    missing = sorted(v for v, q in positions.items() if q and v not in ticks)
+    if missing:
+        raise ValueError(f"no tick size for {missing}: the plan tolerance needs each open venue's tick")
+    return Decimal("0.000001") + sum((Decimal(ticks[v]) * abs(Decimal(q)) for v, q in positions.items() if q), ZERO)
+
+
 def open_basis_term(positions: Mapping[str, Decimal], mids: Mapping[str, Decimal]) -> Decimal:
     """P8 (owner 3 Dec): sum_v q_v x (mid_v - mean mid) over the venues with a mid: the closing cross-venue basis times the open hedged size, the exact part of plan - equity that
     the plans cannot see (a plan marks its net residual at the mean mid; equity marks each venue at its own)."""
