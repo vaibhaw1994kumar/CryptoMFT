@@ -1,0 +1,3 @@
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::ThreeVenueReplay::test_the_okx_instrument_symbol_is_its_swap_inst_id_and_the_two_venue_symbols_are_unchanged
+1 failed, 206 deselected in 1.41s

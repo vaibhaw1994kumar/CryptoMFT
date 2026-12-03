@@ -3296,6 +3296,12 @@ class ThreeVenueReplay(unittest.TestCase):
         self.assertGreater(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED", 0), 0)
         self.assertEqual({(s["buy_venue"], s["sell_venue"]) for s in r["signals"]}, {("bybit", "okx")})
 
+    def test_the_okx_instrument_symbol_is_its_swap_inst_id_and_the_two_venue_symbols_are_unchanged(self):
+        # EMS 4 Dec step 12: the testnet factory reads OKX's rules by the config's symbol; "SOLUSDT" was refused by the demo instruments listing (nothing sent)
+        rep = self._replay({"BYBIT": "OKX"}, BOOKS, pre=5)
+        self.assertEqual({r["venue"]: r["symbol"] for r in rep.raw_config["instruments"]}, {"BYBIT": "SOLUSDT", "BINANCE": "SOLUSDT", "OKX": "SOL-USDT-SWAP"})
+        self.assertEqual(sr.published_rules()["venues"]["okx"]["symbol"], "SOL-USDT-SWAP")
+
     def test_respect_route_map_quotes_only_the_mapped_pair_and_counts_what_it_left_out(self):
         # EMS and routing order 4 Dec, decision 1 (owner: yes): arb.respect_route_map (OFF by default). The same stream as the 238-opportunity case: ON, the strategy evaluates only Bybit -> Binance.
         on = self._replay({"BYBIT": "BINANCE"}, BOOKS, pre=40, print_venue=None, respect=True).run()
