@@ -354,6 +354,8 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
                 if residual_config.get("kill_after_ms") is not None else None
             ),
             unwind_no_venue_alarm=bool(residual_config.get("unwind_no_venue_alarm", False)),      # owner 30 Nov H04 R1/R2 (2 Dec, OFF)
+            aggressive_unwind_band_bps=d(residual_config["aggressive_unwind_band_bps"]) if residual_config.get("aggressive_unwind_band_bps") is not None else None,   # owner 3 Dec item 2
+            exhausted_flatten=bool(residual_config.get("exhausted_flatten", False)),                                       # owner 3 Dec item 3
             decision_status=dict(residual_config.get("decision_status", {})),
             decision_notes=dict(residual_config.get("decision_notes", {})),
         ),
@@ -1032,7 +1034,9 @@ def raw_config_from_profile(
                              **({"cancel_owed_resends": int((profile.get("oms") or {})["cancel_owed_resends"])} if "cancel_owed_resends" in (profile.get("oms") or {}) else {})},   # owner 23 Nov: only when the profile sets it (identity)
                 "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": priority, **({"max_residual_base_by_venue": cap_by_venue} if cap_by_venue else {}), "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
                              "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS,
-                             **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {})},   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
+                             **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {}),   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
+                             **({"aggressive_unwind_band_bps": str((profile.get("oms") or {})["aggressive_unwind_band_bps"])} if "aggressive_unwind_band_bps" in (profile.get("oms") or {}) else {}),   # owner 3 Dec items 2-3: only when the profile sets them (identity)
+                             **({"exhausted_flatten": bool((profile.get("oms") or {})["exhausted_flatten"])} if "exhausted_flatten" in (profile.get("oms") or {}) else {})},
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},
         **({"venue_state": {"depth_quality": True}} if (profile.get("venue_state") or {}).get("depth_quality") else {}),       # Part 3 item 2: only when the profile sets it (identity)      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),

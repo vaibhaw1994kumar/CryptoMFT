@@ -73,6 +73,12 @@ class ResidualPolicy:
     # K3B phase 2 step 2 (owner 2 Dec): with three or more venues, each venue's residual bound (one lot of that venue under silent_carry_bound below_one_lot), read by the plan's hedge venue
     # by name. Empty (every two-venue profile) = the single max_residual_base, as before.
     max_residual_base_by_venue: tuple[tuple[str, Decimal], ...] = ()
+    # Owner 3 Dec (item 2): after the residual clock the AGGRESSIVE unwind stays a LIMIT IOC at the touch -/+ this band (bps). None (default) = today's unbanded MARKET IOC.
+    aggressive_unwind_band_bps: Decimal | None = None
+    # Owner 3 Dec (item 3): an unwind-exhausted plan is no longer "plan-managed" (the breaker's net flatten includes it) and, at the kill switch, its residual goes to ONE flatten plan
+    # unless the breaker already took it. False (default) = today.
+    exhausted_flatten: bool = False
+    exhausted_flatten_max_attempts: int = 10          # the kill path's flatten: the breaker flatten's retry limit (tripped_unwind_retries 10 in v1_18)
     # labels read from the config (oms.residual.decision_status / decision_notes); the config file is a release artifact, so they are part of the release identity
     decision_status: dict = field(default_factory=dict, compare=False)
     decision_notes: dict = field(default_factory=dict, compare=False)

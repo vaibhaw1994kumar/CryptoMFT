@@ -1167,6 +1167,8 @@ class TradingSession:
         unwind band and retries on every new book; when the retry budget is gone with exposure open the plan becomes a persistent ALARM (no more sends). A manual `reset_breaker` is the only way out."""
         b = self.breaker
         first = not self._breaker_trip_handled
+        if self.oms.residual_policy.exhausted_flatten:                     # owner 3 Dec (item 3): this trip's net flatten includes every exhausted residual: the kill path will not send a second one
+            self.oms.mark_exhausted_flatten_owner("breaker", now_ns)
         if first:
             self._breaker_trip_handled = True
             trip = b.trips[-1] if b.trips else None

@@ -310,6 +310,8 @@ class OMS:
         self._reject_after_fill_alarmed: set[str] = set()
         # UNWIND_EXHAUSTED_ALARM: parent_id -> alarm payload. Persistent: blocks new risk until reset_unwind_exhausted_alarm().
         self.unwind_exhausted_alarms: dict[str, dict[str, object]] = {}
+        self.exhausted_flatten_owner: dict[str, dict[str, object]] = {}      # owner 3 Dec (item 3): exhausted plan -> who flattens its residual ("breaker" or "kill"): one owner each
+        self._exhausted_flatten_plans: set[str] = set()
         # OWN-1 (owner 2 Dec; switch own_take_decisions, OFF): book -> a read-only view of it net of our own withheld takes (orderbook.NetBook), read by the hedge cap's touch and reach and by the
         # residual unwind. None (every profile): the public book, as today. Set by whoever owns the simulated venue adapters (the session replay); a real venue has none.
         self.net_book = None
@@ -1287,9 +1289,12 @@ class OMS:
         """Signed base per venue that the OPEN plans (not closed, not a breaker flatten) still manage: their own fills, plus the exposure a liquidation flatten inherited. The breaker's flatten leaves it to them
         (a hedge chain that is retrying or unwinding closes it once): flattening it too exited the same exposure twice in the 2c rehearsal."""
         out: dict[str, Decimal] = {}
+        exhausted_out = self.residual_policy.exhausted_flatten
         for plan in self.plans.values():
             if plan.state == PlanState.CLOSED or plan.parent_id in self._flatten_shadow:
                 continue
+            if exhausted_out and plan.parent_id in self.unwind_exhausted_alarms:
+                continue                  # owner 3 Dec (item 3): an exhausted plan manages nothing any more: the breaker's net flatten includes its residual
             for order in plan.children:
                 if order.filled_quantity:
                     out[order.venue] = out.get(order.venue, Decimal("0")) + (order.filled_quantity if order.side == Side.BUY else -order.filled_quantity)
@@ -1464,7 +1469,14 @@ class OMS:
         book: OrderBook, urgency: UnwindUrgency, ts_ns: int,
     ) -> tuple[Decimal | None, OrderType, TimeInForce, bool]:
         if urgency == UnwindUrgency.AGGRESSIVE:
-            return None, OrderType.MARKET, TimeInForce.IOC, False
+            band = self.residual_policy.aggressive_unwind_band_bps
+            if band is None:
+                return None, OrderType.MARKET, TimeInForce.IOC, False
+            # owner 3 Dec (item 2): still price-banded: a LIMIT IOC at the touch -/+ the wider aggressive band, on the grid without loosening (the same rule as the normal unwind)
+            spec = self.instruments.get(venue, instrument_id, ts_ns)
+            m = band / Decimal("10000")
+            raw = book.best_ask * (Decimal("1") + m) if side == Side.BUY else book.best_bid * (Decimal("1") - m)
+            return limit_on_grid(side.value, raw, spec.tick_size), OrderType.LIMIT, TimeInForce.IOC, False
         if urgency == UnwindUrgency.PASSIVE:
             price = book.best_bid if side == Side.BUY else book.best_ask
             return price, OrderType.LIMIT, TimeInForce.GTC, True
@@ -1560,10 +1572,33 @@ class OMS:
         # A flatten plan keeps trying (bounded) until flat: it is closing exposure
         # a venue liquidation left behind, not a strategy residual.
         policy = self.residual_policy
+        if plan.parent_id in self._exhausted_flatten_plans:
+            return policy.exhausted_flatten_max_attempts                 # owner 3 Dec (item 3): the breaker flatten's retry limit
         return (
             max(policy.max_unwind_attempts, self.FLATTEN_MAX_ATTEMPTS) if plan.inherited_base
             else policy.max_unwind_attempts
         )
+
+    def mark_exhausted_flatten_owner(self, by: str, ts_ns: int) -> None:
+        """Owner 3 Dec (item 3): `by` (the session's breaker trip) has flattened the net, every exhausted residual included: the kill path must not send a second flatten for them."""
+        for pid in self.unwind_exhausted_alarms:
+            if pid not in self.exhausted_flatten_owner and pid in self.plans:
+                self.exhausted_flatten_owner[pid] = {"by": by, "ts_ns": ts_ns}
+
+    def _flatten_exhausted_at_kill(self, ts_ns: int) -> None:
+        """Owner 3 Dec (item 3): at the kill switch, every exhausted residual that no one owns yet goes to ONE flatten plan on its first unwind venue (risk-reducing, allowed under the kill;
+        the normal unwind band; at most exhausted_flatten_max_attempts sends). The alarm stays."""
+        for pid in list(self.unwind_exhausted_alarms):
+            plan = self.plans.get(pid)
+            if plan is None or pid in self.exhausted_flatten_owner or plan.residual_base == 0 or plan.state == PlanState.CLOSED:
+                continue
+            venues = self._unwind_venues(plan)
+            if not venues:
+                continue
+            flat = self.open_flatten_plan(venues[0], plan.opportunity.instrument_id, plan.residual_base, ts_ns, reason="unwind exhausted: flatten at the kill switch (owner 3 Dec)")
+            self._exhausted_flatten_plans.add(flat.parent_id)
+            self.exhausted_flatten_owner[pid] = {"by": "kill", "flatten_plan": flat.parent_id, "venue": venues[0], "ts_ns": ts_ns}
+            self.ledger.record("EXHAUSTED_RESIDUAL_FLATTEN", ts_ns, parent_id=pid, flatten_parent_id=flat.parent_id, venue=venues[0], exposure=str(plan.residual_base))
 
     def _raise_unwind_exhausted_alarm(self, plan: ParentPlan, ts_ns: int) -> None:
         """Every unwind attempt is spent and the residual is still out of bound: a persistent alarm, never a success.
@@ -2504,6 +2539,8 @@ class OMS:
             "RESIDUAL_BREACH_KILL_ESCALATION", ts_ns, parent_id=plan.parent_id,
             breach_since_ts_ns=since, cancelled_orders=cancelled,
         )
+        if self.residual_policy.exhausted_flatten:
+            self._flatten_exhausted_at_kill(ts_ns)
         if self.residual_policy.unwind_no_venue_alarm:                     # H04 R2 (owner 30 Nov): the kill switch PLUS R1, and the statement with both figures; no order is sent (R3 not approved)
             down = self._unwind_venues_down(plan, self._books)
             if down is not None:

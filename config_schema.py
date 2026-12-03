@@ -117,7 +117,7 @@ SCHEMA: dict[str, Any] = {
                      "hedge_venue_priority": ANY, "max_residual_base_by_venue": ANY, "hold_new_risk_on_breach": ANY,
                      "allow_risk_reducing_under_stop": ANY, "max_unwind_attempts": ANY,
                      "unwind_price_slippage_bps": ANY, "unwind_urgency": ANY, "kill_after_ms": ANY,
-                     "unwind_no_venue_alarm": ANY, "decision_status": ANY, "decision_notes": ANY},
+                     "unwind_no_venue_alarm": ANY, "aggressive_unwind_band_bps": ANY, "exhausted_flatten": ANY, "decision_status": ANY, "decision_notes": ANY},
     },
     "book_sanity": {"max_mid_jump_bps": ANY, "max_spread_bps": ANY, "jump_confirmation_updates": ANY},
     "time": {"max_event_latency_ms": ANY, "max_feed_age_ms": ANY, "max_cross_venue_skew_ms": ANY,
