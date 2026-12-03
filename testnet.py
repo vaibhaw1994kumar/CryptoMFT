@@ -1322,8 +1322,9 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
     PAGE = 100
     TD_MODES = ("cross", "isolated")
 
-    def __init__(self, *, instruments: dict[str, dict[str, Any]], base_url: str = OKX_DEMO_REST_URL, td_mode: str = "cross", **kwargs: Any) -> None:
+    def __init__(self, *, instruments: dict[str, dict[str, Any]], base_url: str = OKX_DEMO_REST_URL, td_mode: str = "cross", account_tiers_in_rules: bool = False, **kwargs: Any) -> None:
         super().__init__(base_url=base_url, **kwargs)
+        self.account_tiers_in_rules = bool(account_tiers_in_rules)       # owner 3 Dec (coordinator decision 2, OFF): account_rules from the account tier read
         if td_mode not in self.TD_MODES:
             raise ValueError(f"OKX tdMode must be cross or isolated, got {td_mode!r}")
         self.td_mode = td_mode
@@ -1656,8 +1657,27 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
                  "max_notional": "UNKNOWN", "leverage": leverage, "margin_mode": self.td_mode.upper(), "position_trade_mode": _known(config.get("posMode")),
                  "auto_add_margin": "UNKNOWN", "maintenance_rate": "UNKNOWN",
                  "initial_rate": "UNKNOWN" if leverage == "UNKNOWN" or Decimal(leverage) <= 0 else str(Decimal(1) / Decimal(leverage)), "mark_price": "UNKNOWN"}
+        if self.account_tiers_in_rules:
+            rules.update(self._rules_from_tiers(request, symbol, key, secret))
         rules["unknown"] = sorted(k for k, v in rules.items() if v == "UNKNOWN")
         return {"event_type": "ACCOUNT_RULES", "rules": rules}
+
+    def _rules_from_tiers(self, request, symbol, key, secret) -> dict[str, Any]:
+        """Owner 3 Dec (coordinator decision 2, account_tiers_in_rules): the account's effective OKX tier from the ACCOUNT READ: the position tiers (account_risk_tiers: base units kept,
+        USDT at the mark read now, MARK_AT_READ) and the current net position; the tier covering the position's notional gives the limit, the maintenance rate and the risk id. A failed
+        read raises (the start is refused, never guessed). Contracts against notional stays an OPEN owner choice (OKX_TIERS_LABEL)."""
+        read = self.account_risk_tiers(request, symbol, key, secret)
+        mark = Decimal(read["mark_price"])
+        core = next(c for c, s_ in self.symbols.items() if s_ == symbol)
+        _status, payload = self._request("GET", "/api/v5/account/positions", key, secret, params={"instType": "SWAP", "instId": symbol})
+        base = sum((abs(self.to_base(core, Decimal(str(r.get("pos") or "0")))) for r in self._data(payload, "positions")), Decimal("0"))
+        notional = base * mark
+        tier = next((t for t in read["tiers"] if Decimal(t["max_notional"]) >= notional), None)
+        if tier is None:
+            raise ConnectionError(f"okx position notional {notional} USDT is above the last tier read: refused")
+        return {"risk_id": f"OKX_TIER_{tier.get('tier') or read['tiers'].index(tier) + 1}", "max_notional": tier["max_notional"], "max_base": tier["max_base"],
+                "maintenance_rate": tier["maintenance_rate"], "mark_price": read["mark_price"], "notional_basis": "MARK_AT_READ", "position_base": decimal_text(base),
+                "source": "OKX /api/v5/account/config + leverage-info + public/position-tiers + public/mark-price + account/positions", "tiers_label": OKX_TIERS_LABEL}
 
     def _pages(self, path: str, params: dict[str, Any], id_field: str, key, secret) -> list[dict[str, Any]]:
         """OKX paging: newest first, `after` = the last row's id gives older rows; a short page ends it. A page that does not end is raised, never truncated."""
@@ -1737,6 +1757,7 @@ def build_testnet_adapters(
     margin_modes: dict[str, str] | None = None,
     verify_accounts: bool = True,
     instrument_rules: dict[str, dict[str, dict[str, Any]]] | None = None,
+    okx_account_tiers: bool = False,
 ) -> dict[str, TestnetVenueAdapter]:
     """One credentialed testnet adapter per venue (fails closed on gaps).
 
@@ -1757,6 +1778,8 @@ def build_testnet_adapters(
             kwargs["instruments"] = (instrument_rules or {}).get(venue) or {}
             if (margin_modes or {}).get(venue):
                 kwargs["td_mode"] = str(margin_modes[venue]).lower()
+            if okx_account_tiers:
+                kwargs["account_tiers_in_rules"] = True                   # owner 3 Dec (coordinator decision 2, OFF)
         transport = transport_cls(**kwargs)
         credentialed = CredentialedTestnetTransport(broker, credential_id, venue, transport)
         if verify_accounts and market == "linear":
@@ -1789,7 +1812,7 @@ def private_stream_router_options(adapters, stream_venues, *, okx_postonly_cance
     return {"okx_contract_values": values, **({"okx_postonly_cancel_source": True} if okx_postonly_cancel_source else {})}     # queue item 5 (owner 3 Dec, B3; OFF)
 
 
-def testnet_adapter_options(venues, symbols: dict[str, dict[str, str]], margin_mode: str | None, *, http: HttpCall = urllib_http) -> dict[str, Any]:
+def testnet_adapter_options(venues, symbols: dict[str, dict[str, str]], margin_mode: str | None, *, http: HttpCall = urllib_http, okx_account_tiers: bool = False) -> dict[str, Any]:
     """Step 6 (C16, C13): build_testnet_adapters' margin modes and instrument rules. Without OKX: exactly today's (`{"BYBIT": MODE}` or None, no rules, nothing read). With OKX: OKX's margin mode
     too, and its instrument rules (ctVal, lotSz, minSz, tickSz) READ from the OKX demo public instruments, one request per instrument, refused when not listed (never guessed)."""
     mode = margin_mode.upper() if margin_mode else None
@@ -1814,6 +1837,8 @@ def testnet_adapter_options(venues, symbols: dict[str, dict[str, str]], margin_m
         r = rows[0]
         rules[core_id] = {"ct_val": str(r["ctVal"]), "lot_size": str(r["lotSz"]), "min_size": str(r["minSz"]), "tick_size": str(r["tickSz"])}
     out["instrument_rules"] = {"OKX": rules}
+    if okx_account_tiers:                                              # owner 3 Dec (coordinator decision 2, OFF): OKX account rules from the account tier read
+        out["okx_account_tiers"] = True
     return out
 
 
@@ -1922,4 +1947,5 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
                         secret_reference=venue, secret=b"environment-reference", actor="testnet-command")
     symbols = {v: {cfg.instrument_id: cfg.instruments.get(v, cfg.instrument_id).symbol} for v in venues}
     return build_testnet_adapters(broker, {v: f"testnet-{v.lower()}" for v in venues}, symbols, http=http, clock_ns=clock_ns, markets=markets_for(cfg),
-                                  verify_accounts=verify_accounts, **testnet_adapter_options(venues, symbols, margin_mode, http=http))     # step 6: without OKX exactly today's margin_modes
+                                  verify_accounts=verify_accounts, **testnet_adapter_options(venues, symbols, margin_mode, http=http,
+                                                                                                   okx_account_tiers=bool((getattr(cfg, "operations", {}) or {}).get("okx_account_tiers"))))     # step 6: without OKX exactly today's margin_modes
