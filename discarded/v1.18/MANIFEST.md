@@ -35,3 +35,7 @@ On 2 Dec the Part C session applied item 2 of a 2 Dec order (relayed by another 
 ## identity_baselines_28nov_pre_pair_usdt/ (2 Dec 2026)
 - `v118_off_3h/session_pair_economics.json` and `g3_v19_1sol/session_pair_economics.json`: the two identity baseline files as pinned on 28 Nov.
 - Replaced when the owner added the USDT totals to the pair-economics summary ("Always on, re-pin"). The new files differ only by `summary.pair_usdt` (`out/integration/identity_baselines_28nov/PIN.md`, 2 Dec section).
+
+## identity_baselines_28nov_pre_15oct_gaps/ (3 Dec 2026)
+- `v118_off_3h/session_limits_and_stops.json` and `v118_off_3h/session_manifest.json`: the v1_18 identity baseline files before the 15 Oct gap order.
+- Replaced on the owner's "Yes, re-pin it". The new files differ only by labels: the A3 Binance bucket status ASSUMED → DOCUMENTED, and the C4 `manifest.requirement_scope` (`out/integration/identity_baselines_28nov/PIN.md`, 3 Dec section).

@@ -378,7 +378,7 @@
      "limit": 300,
      "interval_ns": 10000000000,
      "used": 0,
-     "status": "ASSUMED",
+     "status": "DOCUMENTED",
      "utilization": 0.0,
      "peak_used": 0,
      "peak_utilization": 0.0
@@ -390,7 +390,7 @@
      "limit": 1200,
      "interval_ns": 60000000000,
      "used": 0,
-     "status": "ASSUMED",
+     "status": "DOCUMENTED",
      "utilization": 0.0,
      "peak_used": 0,
      "peak_utilization": 0.0
@@ -402,7 +402,7 @@
      "limit": 2400,
      "interval_ns": 60000000000,
      "used": 0,
-     "status": "ASSUMED",
+     "status": "DOCUMENTED",
      "utilization": 0.0,
      "peak_used": 0,
      "peak_utilization": 0.0

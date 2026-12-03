@@ -37,3 +37,15 @@
   - `v118_off_3h/session_pair_economics.json`: `294e519c…` → `b6a2f612…`
   - `g3_v19_1sol/session_pair_economics.json`: `5dc1d5d8…` → `20aa4f7f…`
 - **Kept:** the old files are in `discarded/v1.18/identity_baselines_28nov_pre_pair_usdt/`.
+
+## Re-pin, 3 Dec 2026: two labels from the 15 Oct gap order (owner: "Yes, re-pin it")
+- **What changed:** two files of `v118_off_3h/`, labels only.
+  - `session_limits_and_stops.json`: `limits_that_bound.rate_limiter.buckets[0..2].status` goes from ASSUMED to DOCUMENTED. These are the three Binance buckets, now cited from the venue's `exchangeInfo` (item A3). No limit value changed.
+  - `session_manifest.json`: the new key `manifest.requirement_scope`, holding the ECO03 / ECO04 / ECO05 labels (item C4).
+- **Checked first:** the run on the committed code (core e42c280, outer 49fbc5a; `out/integration/req_gaps_15oct/repin/`) differs from the old baseline ONLY at those four leaves (`diff_vs_old_baseline.txt`). The other 24 files are byte-equal, and the file list is the same. No decision, order, fill, ledger or economics file changed.
+- **Re-pinned:**
+  - `v118_off_3h/session_limits_and_stops.json`: `e4499689…` → `83c39e46…`
+  - `v118_off_3h/session_manifest.json`: `d77b8c41…` → `ddf8a247…`
+  - `SHA256SUMS` is updated, and all 42 files verify.
+- **Kept:** the old files are in `discarded/v1.18/identity_baselines_28nov_pre_15oct_gaps/v118_off_3h/`.
+- **NOT re-pinned: `g3_v19_1sol/`.** A G3 run on the new code would show the same two kinds of label difference: the Binance bucket status if a Binance bucket binds, and the manifest key. G3 was not run (the owner's current gate rule), so its baseline is stale for those labels until a G3 run re-pins it.

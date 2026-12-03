@@ -1423,6 +1423,11 @@
   "BINANCE": {}
  },
  "manifest": {
+  "requirement_scope": {
+   "ECO03": "NOT_APPLICABLE: borrow, loans and interest are spot-margin financing; the candidate trades USDT-margined perpetuals on both venues, so nothing is borrowed",
+   "ECO04": "NOT_MODELLED: auto-deleveraging and the venues' insurance funds are not simulated (stated as unsupported in the margin model); liquidation tiers are ASSUMED in replay",
+   "ECO05": "NOT_EXERCISED: the transfer engine (transfers.py: delay, fee, failure) exists and is tested, but the candidate profile configures no transfer route; no run moves funds"
+  },
   "invalid_book_policy": {
    "invalid_book_policy": "RESUBSCRIBE_AFTER_ASSUMED_DELAY",
    "resync_delay_s": 5.0,
@@ -2048,7 +2053,7 @@
    "profile": "perp_perp_maker_taker_v1_18",
    "profile_status": "WORKING",
    "profile_sha256": "f2f2f096a402a8a318637816df2a0eeff74dc2c0e25a3bee0f3da3294b44e9ca",
-   "profile_path": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_gaps_26nov/gates_d4_split/snap/profiles/perp_perp_maker_taker_v1_18.yaml",
+   "profile_path": "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/7aea8909-3333-4423-bb64-a9ee66f3af2f/scratchpad/repin_104417/crypto_MFT_arb_platform/profiles/perp_perp_maker_taker_v1_18.yaml",
    "profile_lifecycle": "CANDIDATE",
    "effective_settings_sha256": "280e29d95e8db074f363a25d896abd1926b0783765d6e00249fd969faabf295b",
    "overrides": [],
@@ -2078,10 +2083,10 @@
     "unknown_queue_fit": "PER_DAY_FILE_FROM_STRICTLY_EARLIER_DAYS"
    },
    "code": {
-    "sha256_sources": "931e886076c8290fed179816af54dd5c8cb15fc03b46e6416bbb22809f0cbf81",
-    "n_files": 99,
-    "git_rev": "6d113ac",
-    "git_dirty": true
+    "sha256_sources": "e17166984e4439e6a72a9793a5e777cc086b7b24fdff18c5d4632867012f5a18",
+    "n_files": 101,
+    "git_rev": "unknown",
+    "git_dirty": false
    },
    "data": {
     "manifests_sha256": null,
@@ -2128,10 +2133,10 @@
     "binance": "binance_perp_vip9"
    },
    "instrument_master_sha256": null,
-   "calibration_file": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_gaps_26nov/gates_d4_split/snap/config/lifecycle_calibration_perp_bybit.json",
+   "calibration_file": "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/7aea8909-3333-4423-bb64-a9ee66f3af2f/scratchpad/repin_104417/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
    "calibration_cutoff": "2026-11-01T19:55:22Z",
    "calibration": {
-    "file": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_gaps_26nov/gates_d4_split/snap/config/lifecycle_calibration_perp_bybit.json",
+    "file": "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/7aea8909-3333-4423-bb64-a9ee66f3af2f/scratchpad/repin_104417/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
     "file_sha256": "4984335f71e91afff6b9a42432c2694c08b1b782e6b6ed2bcaebbc31ef83d5c0",
     "content_sha256": "93d66954c9bb9140e84d9290172c3e70660d29c18be607e6bed5eb345a1726bb",
     "product": "perp",
@@ -2143,18 +2148,12 @@
    },
    "git": {
     "outer": {
-     "repo": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_gaps_26nov/gates_d4_split",
-     "branch": "integration-2026-11-01",
-     "commit": "6d113ac50d3a6ffcd01df9ae8c395f2341a6c417",
-     "dirty": true,
-     "tracked_files_changed": 1
+     "repo": "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/7aea8909-3333-4423-bb64-a9ee66f3af2f/scratchpad/repin_104417",
+     "error": "CalledProcessError"
     },
     "core": {
-     "repo": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_gaps_26nov/gates_d4_split/snap/src/crypto_stat_arb",
-     "branch": "integration-2026-11-01",
-     "commit": "6d113ac50d3a6ffcd01df9ae8c395f2341a6c417",
-     "dirty": true,
-     "tracked_files_changed": 1
+     "repo": "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/7aea8909-3333-4423-bb64-a9ee66f3af2f/scratchpad/repin_104417/crypto_MFT_arb_platform/src/crypto_stat_arb",
+     "error": "CalledProcessError"
     }
    },
    "seed": 7,
@@ -2211,7 +2210,7 @@
    },
    "latency_sensitivity": null,
    "hedge_move_calibration": {
-    "file": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_gaps_26nov/gates_d4_split/snap/config/hedge_move_arrival45ms_mar2024_train_0301_0307_v1.json",
+    "file": "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/7aea8909-3333-4423-bb64-a9ee66f3af2f/scratchpad/repin_104417/crypto_MFT_arb_platform/config/hedge_move_arrival45ms_mar2024_train_0301_0307_v1.json",
     "sha256": "c369b1b97af87dd7cecf146cce0583361be0d026a1d6dc6e3fed0d32506e8de7",
     "days": [
      "2024-03-01",
@@ -2230,7 +2229,7 @@
     "method": "PROBE: one 1 SOL Bybit bid per 15 s slot at the strategy's quote depth (qv2_probe.py, v1.1 fill rules, 00:00-02:00 UTC slice of each day); bid = the Binance mid move (bps) from each simulated probe fill to fill + 45 ms, mean over all fills. The 45 ms is an ASSUMED hedge arrival delay (the singapore preset gives about 31-52 ms for a hedge), NOT measured on mainnet. The probe is bid-only: the ask value is the market-data value, carried over unchanged and unused while maker_passive_side is bid"
    },
    "adverse_table": {
-    "file": "/Users/vaibhav/Documents/Newproject/out/integration/phase3_gaps_26nov/gates_d4_split/snap/config/adverse_table_mar2024_train_0301_0307_fullday_v1.json",
+    "file": "/private/tmp/claude-501/-Users-vaibhav-Documents-Newproject-FAST-MM/7aea8909-3333-4423-bb64-a9ee66f3af2f/scratchpad/repin_104417/crypto_MFT_arb_platform/config/adverse_table_mar2024_train_0301_0307_fullday_v1.json",
     "sha256": "9c06b5c983e7d56cbaeacbd6eb188a6f42fa79246fd78e99febafbe090198854",
     "days": [
      "2024-03-01",
@@ -2265,7 +2264,7 @@
   "hedge_min_notional": 5.0,
   "profile": "perp_perp_maker_taker_v1_18",
   "minutes_limit": 180.0,
-  "wall_s": 156.3,
+  "wall_s": 167.7,
   "session": "e9b81728a3054812a48035a1b3e02d42",
   "profile_safety": true,
   "labels": [

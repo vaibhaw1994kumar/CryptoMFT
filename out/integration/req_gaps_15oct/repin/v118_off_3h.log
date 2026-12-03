@@ -1,0 +1,14 @@
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_18",
+ "wall_s": 167.7,
+ "events": {
+  "book": 395948,
+  "trade": 201758
+ },
+ "signals": 1,
+ "orders": 1,
+ "fills": 0,
+ "positions": {},
+ "ledger_events": 618
+}
