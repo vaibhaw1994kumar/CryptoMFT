@@ -172,6 +172,13 @@ def write_economic_artifacts(
         json.dumps(transfers, indent=2, sort_keys=True), encoding="utf-8"
     )
     venues = account_state.get("venues", {})
+    basis: dict = {}
+    if (getattr(session.cfg, "operations", {}) or {}).get("economics_open_basis"):       # P8 (owner 3 Dec, OFF): the open-basis term, from the closing marks equity uses
+        from .economics import open_basis_term
+        inst = session.cfg.instrument_id
+        mids = {v: Decimal(str(m)) for (v, i), m in closing_marks.items() if i == inst}
+        pos = {v: Decimal(str(q)) * session.cfg.instruments.get(v, inst).contract_multiplier for (v, i), q in session.ledger.positions.items() if i == inst and q}
+        basis = {"open_basis": open_basis_term(pos, mids), "open_basis_detail": {"mids": {v: str(m) for v, m in mids.items()}, "positions": {v: str(q) for v, q in pos.items()}}}
     report = reconcile(
         ledger,
         opening=_valuation(session, session.opening_marks, reporting_currency),
@@ -200,6 +207,7 @@ def write_economic_artifacts(
         legacy_transfer_fees_by_venue={
             venue: Decimal(row.get("transfer_fees", "0")) for venue, row in venues.items()
         },
+        **basis,
     )
     report["transfers"] = {"status": transfers["status"], "report": "transfers_report.json"}
     report["borrow"] = {"status": borrow["status"], "report": "borrow_report.json"}

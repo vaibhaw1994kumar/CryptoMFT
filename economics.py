@@ -366,6 +366,16 @@ def _value(postings: Mapping[tuple[str, str, str], Decimal], valuation: Valuatio
     return total
 
 
+def open_basis_term(positions: Mapping[str, Decimal], mids: Mapping[str, Decimal]) -> Decimal:
+    """P8 (owner 3 Dec): sum_v q_v x (mid_v - mean mid) over the venues with a mid: the closing cross-venue basis times the open hedged size, the exact part of plan - equity that
+    the plans cannot see (a plan marks its net residual at the mean mid; equity marks each venue at its own)."""
+    venues = [v for v in positions if v in mids]
+    if not venues:
+        return ZERO
+    mean = sum((Decimal(mids[v]) for v in mids), ZERO) / Decimal(len(mids))
+    return sum((Decimal(positions[v]) * (Decimal(mids[v]) - mean) for v in venues), ZERO)
+
+
 def reconcile(
     ledger: EconomicLedger,
     *,
@@ -391,6 +401,8 @@ def reconcile(
     mark_missing: Iterable[str] = (),
     identity_tolerance: Decimal = ZERO,
     legacy_fee_tolerance: Decimal = ZERO,
+    open_basis: Decimal | None = None,
+    open_basis_detail: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Closing equity = opening + inventory revaluation + trading + fees/rebates
     + funding - borrow + transfers + external flows + valuation adjustments.
@@ -640,13 +652,17 @@ def reconcile(
     ), ZERO)
     if plan_net_pnl is not None:
         difference = plan_net_pnl - (total_equity_pnl - carry)
+        explained = difference + (open_basis if open_basis is not None else ZERO)      # P8 (owner 3 Dec, operations.economics_open_basis): None = the check exactly as before
         checks.append({
             "check": "plan_net_pnl_matches_equity_pnl",
-            "passed": abs(difference) <= plan_tolerance,
+            "passed": abs(explained) <= plan_tolerance,
             "detail": (
                 f"plans {plan_net_pnl} vs equity excluding funding/borrow/buy-ins/liquidations {total_equity_pnl - carry} "
                 f"(difference {difference}, tolerance {plan_tolerance}: plans mark residuals at close-time mids)"
+                + (f"; open basis {open_basis} (sum of each venue's open position x its mid minus the mean mid), difference + open basis {explained}" if open_basis is not None else "")
             ),
+            **({"open_basis": str(open_basis), "difference_plus_open_basis": str(explained), **({"open_basis_inputs": dict(open_basis_detail)} if open_basis_detail else {})}
+               if open_basis is not None else {}),
         })
     failed = [c for c in checks if not c["passed"]]
     mark_missing = sorted(set(mark_missing))                      # B2.7: a position was held with no mark price somewhere in the run (Ledger.mark_missing): reported, and INCOMPLETE
