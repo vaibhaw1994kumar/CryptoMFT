@@ -467,15 +467,20 @@ class OMS:
         )
         # An unwind-exhausted alarm survives a restart until an operator resets it (the plan store keeps both events).
         if self.plan_store is not None:
+            restored_kinds = (("UNWIND_EXHAUSTED_ALARM", "UNWIND_NO_VENUE_ALARM", "HEDGE_ALARM") if self.residual_policy.persist_stops     # P10 fix 5 (owner 3 Dec, OFF): every hold
+                              else ("UNWIND_EXHAUSTED_ALARM",))
             for parent_id in self.plans:
                 active: dict[str, object] | None = None
                 for event in self.plan_store.events(parent_id):
-                    if event["event_type"] == "UNWIND_EXHAUSTED_ALARM":
+                    if event["event_type"] in restored_kinds:
                         active = dict(event["payload"], ts_ns=event["ts_ns"])
                     elif event["event_type"] == "UNWIND_EXHAUSTED_ALARM_RESET":
                         active = None
                 if active is not None:
                     self.unwind_exhausted_alarms[parent_id] = active
+        if self.plan_store is not None and self.residual_policy.persist_stops:
+            self._restore_kill_switch()                                    # P10 fix 3 (owner 3 Dec, OFF): a latched kill switch comes back latched
+            self.ledger.extra_event_listeners.append(self._save_kill_switch_state)
         # Registered before recovery replays fills, so rebuilt fills consume too;
         # reservations are only rehydrated (and then consumed) further below.
         ledger.trade_fill_listeners.append(self._consume_reservation)
@@ -1701,6 +1706,20 @@ class OMS:
             blocked = ""
         return {"confirmed_residual_base": snap["total_residual_base"], "pending_hedge_qty": str(pending),
                 "oldest_exposure_age_s": (now_ns / 1e9 - min(starts)) if starts else None, "execution_blocked_reason": blocked}
+
+    def _restore_kill_switch(self) -> None:
+        """P10 fix 3 (persist_stops): the plan store's last kill-switch state; ACTIVE comes back ACTIVE (source RESTART_RESTORE), so only a reconciled operator reset resumes."""
+        row = self.plan_store.load_stops().get("kill_switch")
+        if not row or not row["active"]:
+            return
+        ts = int(row["ts_ns"])
+        self.risk.activate_kill_switch(now_ns=ts, reason=f"restored after restart: {row['payload'].get('reason', '')}", source="RESTART_RESTORE", ledger=self.ledger)
+        self.ledger.record("STOP_RESTORED_AFTER_RESTART", ts, stop="kill_switch", reason=row["payload"].get("reason", ""), source=row["payload"].get("source", ""))
+
+    def _save_kill_switch_state(self, row: dict[str, object]) -> None:
+        if row.get("event_type") == "KILL_SWITCH_STATE_TRANSITION" and self.plan_store is not None:
+            self.plan_store.save_stop("kill_switch", row.get("state") == "ACTIVE", int(row["ts_ns"]),
+                                      {k: row.get(k, "") for k in ("reason", "source", "operator_id", "action")})
 
     def reset_unwind_exhausted_alarm(self, ts_ns: int, operator: str, parent_id: str | None = None) -> list[str]:
         """Operator action: clear the unwind-exhausted alarm of one plan (or all). The residual itself is not touched."""
@@ -3627,6 +3646,16 @@ class OMS:
             return self._close_without_exposure(
                 plan, now, PlanState.REJECTED, "unwind_exhausted_alarm"
             )
+        if self.residual_policy.lot_residual_alarm_blocks and self.lot_residual_alarm is not None:     # P10 fix 6 (owner 3 Dec, OFF): the alarm holds, and clears with the residual
+            lot = Decimal(str(self.lot_residual_alarm.get("lot") or "0"))
+            carried = abs(self.carried_residual_base())
+            if lot > 0 and carried < lot:
+                self.ledger.record("HEDGE_LOT_RESIDUAL_ALARM_CLEARED", now, venue=self.lot_residual_alarm.get("venue"), total_residual_base=str(carried), lot=str(lot),
+                                   raised_ts_ns=self.lot_residual_alarm.get("ts_ns"))
+                self.lot_residual_alarm = None
+            else:
+                self.ledger.record("NEW_RISK_HELD_LOT_RESIDUAL", now, parent_id=parent_id, opportunity_id=opportunity.opportunity_id, total_residual_base=str(carried), lot=str(lot))
+                return self._close_without_exposure(plan, now, PlanState.REJECTED, "lot_residual_alarm")
         return None
 
     def execute(
@@ -5402,6 +5431,8 @@ class OMS:
         self.ledger.record("HEDGE_ALARM", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, reason="unknown_unresolved", kill_switch=self.risk.kill_switch,
                            **{**context, "execution_blocked_reason": context["execution_blocked_reason"] or "hedge_alarm:kill_switch_follows"})
         self.unwind_exhausted_alarms.setdefault(plan.parent_id, {"reason": "hedge_unknown_unresolved", "ts_ns": ts_ns, "chain_id": chain.chain_id})
+        if self.residual_policy.persist_stops:                         # P10 fix 5 (owner 3 Dec, OFF): the hold is restored after a restart like UNWIND_EXHAUSTED_ALARM
+            self._persist(plan, ts_ns, "HEDGE_ALARM", alarm="HEDGE_ALARM", reason="hedge_unknown_unresolved", chain_id=chain.chain_id)
         if not self.risk.kill_switch:
             self.risk.activate_kill_switch(now_ns=ts_ns, reason="hedge status unresolved", source="OMS_HEDGE_UNKNOWN", ledger=self.ledger)
             self.cancel_open_orders("hedge status unresolved", ts_ns)

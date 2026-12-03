@@ -159,6 +159,12 @@ class ParentPlanStore:
                 updated_ts_ns INTEGER NOT NULL,
                 snapshot_json TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS session_stops (
+                name TEXT PRIMARY KEY,
+                active INTEGER NOT NULL,
+                ts_ns INTEGER NOT NULL,
+                payload_json TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS plan_events (
                 event_ordinal INTEGER PRIMARY KEY AUTOINCREMENT,
                 parent_id TEXT NOT NULL,
@@ -253,6 +259,17 @@ class ParentPlanStore:
             }
             for version, event_type, ts_ns, payload in rows
         ]
+
+    def save_stop(self, name: str, active: bool, ts_ns: int, payload: dict[str, Any]) -> None:
+        """P10 fix 3 (owner 3 Dec, persist_stops): the latest state of a session-level stop (kill_switch, breaker), one row per name."""
+        with self.connection:
+            self.connection.execute("INSERT INTO session_stops(name, active, ts_ns, payload_json) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET "
+                                    "active=excluded.active, ts_ns=excluded.ts_ns, payload_json=excluded.payload_json",
+                                    (name, int(bool(active)), int(ts_ns), json.dumps(payload, default=json_default, sort_keys=True)))
+
+    def load_stops(self) -> dict[str, dict[str, Any]]:
+        rows = self.connection.execute("SELECT name, active, ts_ns, payload_json FROM session_stops").fetchall()
+        return {name: {"active": bool(active), "ts_ns": int(ts), "payload": json.loads(payload)} for name, active, ts, payload in rows}
 
     def stats_snapshot(self) -> dict[str, int | str]:
         total = self.connection.execute(

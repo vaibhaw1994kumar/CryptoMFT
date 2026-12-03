@@ -345,6 +345,10 @@ class CircuitBreaker:
             return True
         return False
 
+    def restore_tripped(self, ts: float, cause: str) -> None:
+        """P10 fix 3 (owner 3 Dec, persist_stops): a trip saved before a restart comes back TRIPPED; only the manual reset clears it."""
+        self._trip(ts, f"RESTORED_AFTER_RESTART: {cause}", 0.0, 0)
+
     def reset(self) -> None:
         """Manual reset only (r12): nothing in the simulator or the strategy calls this; an operator does."""
         self.manual_resets += 1
