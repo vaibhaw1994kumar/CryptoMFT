@@ -95,6 +95,7 @@ class HedgePolicy:
     cap_basis: str = "touch"                  # owner 12 Nov: what the touch_slack cap starts from. "touch" (default, today's rule) = the hedge venue's touch; "size_vwap" = the VWAP the hedge size would get on that book now (touch when the book cannot cover the size), plus the same slack
     size_aware: bool = False                  # owner 12 Nov: cap rule size_aware (touch_slack stays the default): the cap starts from the level the hedge size reaches on the view book (EMS note, price-cap construction)
     max_slip_bps: float = 15.0                # size_aware: the absolute limit beyond the touch (ASSUMED)
+    depth_short_flag: bool = False            # coordinator queue item 2 (owner 3 Dec, Option 2 B02-1; OFF): size_aware on a 2+-level book covering less than the size is counted (hedge_cap_depth_short) and the event says depth_short
     vol_k: float = 0.0                        # size_aware: the volatility/latency term k * short_vol_bps * sqrt(latency_s); k = 0 (ASSUMED) switches it off
     latency_s: float = 0.0                    # size_aware: the hedge latency the volatility term scales with
     dynamic_cap_table: Any = None             # Phase 3 C1 mechanism: cap dynamic's FITTED table (ems.layer.DynamicCapTable); None = not cap dynamic. Refused at runtime while absent

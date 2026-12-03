@@ -249,7 +249,7 @@ class LivePaperSession:
             from .private_stream import PrivateStreamRouter
             from .testnet import private_stream_router_options
             stream_venues = tuple(c.venue for c in self.private_streams)
-            router = PrivateStreamRouter(self.session.oms, stream_venues, **private_stream_router_options(adapters, stream_venues))      # K3B phase 2 step 6 (C13): OKX's contract values
+            router = PrivateStreamRouter(self.session.oms, stream_venues, **private_stream_router_options(adapters, stream_venues, okx_postonly_cancel_source=getattr(self.cfg, "okx_postonly_cancel_source", False)))      # K3B phase 2 step 6 (C13): OKX's contract values
             router.hold = self.restart_reconcile
             self.session.attach_private_stream(router)
         if queue_simulation is not None:

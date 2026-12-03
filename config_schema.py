@@ -113,11 +113,12 @@ SCHEMA: dict[str, Any] = {
         "timeouts": {"report_timeout_ms": ANY, "query_interval_ms": ANY, "max_queries": ANY,
                      "kill_on_unresolved": ANY, "maker_ack_deadline": ANY, "cancel_owed_resends": ANY},
         "rate_limits": {"enabled": ANY, "quote_share": ANY, "quote_min_free": ANY, "poll_limited": ANY, "poll_share": ANY, "poll_min_free": ANY},
+        "private_stream": {"okx_postonly_cancel_source": ANY},          # queue item 5 (owner 3 Dec, B3)
         "residual": {"max_residual_base": ANY, "max_residual_age_ms": ANY, "max_one_sided_notional": ANY,
                      "hedge_venue_priority": ANY, "max_residual_base_by_venue": ANY, "hold_new_risk_on_breach": ANY,
                      "allow_risk_reducing_under_stop": ANY, "max_unwind_attempts": ANY,
                      "unwind_price_slippage_bps": ANY, "unwind_urgency": ANY, "kill_after_ms": ANY,
-                     "unwind_no_venue_alarm": ANY, "aggressive_unwind_band_bps": ANY, "exhausted_flatten": ANY, "decision_status": ANY, "decision_notes": ANY},
+                     "unwind_no_venue_alarm": ANY, "aggressive_unwind_band_bps": ANY, "exhausted_flatten": ANY, "events_on_change": ANY, "decision_status": ANY, "decision_notes": ANY},
     },
     "book_sanity": {"max_mid_jump_bps": ANY, "max_spread_bps": ANY, "jump_confirmation_updates": ANY},
     "time": {"max_event_latency_ms": ANY, "max_feed_age_ms": ANY, "max_cross_venue_skew_ms": ANY,

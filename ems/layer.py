@@ -114,6 +114,8 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
     out = {"touch_slack_bps": hedge_slack_bps(hedge_cfg, max_walk_bps), "cap_basis": str(hedge_cfg.get("cap_basis", "touch"))}
     if hedge_cfg.get("cap") == "size_aware":
         out.update(size_aware=True, max_slip_bps=float(hedge_cfg.get("max_slip_bps", 15.0)), vol_k=float(hedge_cfg.get("vol_k", 0.0)), latency_s=float(hedge_cfg.get("latency_s", 0.0)))
+        if hedge_cfg.get("depth_short_flag"):                       # coordinator queue item 2 (owner 3 Dec, B02-1; OFF): record only, absent = the policy as before
+            out["depth_short_flag"] = True
     out.update(sched)
     return out
 

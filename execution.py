@@ -79,6 +79,9 @@ class ResidualPolicy:
     # unless the breaker already took it. False (default) = today.
     exhausted_flatten: bool = False
     exhausted_flatten_max_attempts: int = 10          # the kill path's flatten: the breaker flatten's retry limit (tripped_unwind_retries 10 in v1_18)
+    # Coordinator queue item 4 (owner 3 Dec, H04 case B): RESIDUAL_* rows only when the plan's state, residual, unwind attempts or open unwind orders change (repeats counted as
+    # residual_events_suppressed). False (default) = a row on every evaluation, as before.
+    events_on_change: bool = False
     # labels read from the config (oms.residual.decision_status / decision_notes); the config file is a release artifact, so they are part of the release identity
     decision_status: dict = field(default_factory=dict, compare=False)
     decision_notes: dict = field(default_factory=dict, compare=False)

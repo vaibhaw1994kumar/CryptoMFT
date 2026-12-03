@@ -1632,7 +1632,7 @@ def okx_contract_values_of(adapters) -> dict[str, Decimal]:
     return out
 
 
-def private_stream_router_options(adapters, stream_venues) -> dict[str, Any]:
+def private_stream_router_options(adapters, stream_venues, *, okx_postonly_cancel_source: bool = False) -> dict[str, Any]:
     """Step 6 (C13): the PrivateStreamRouter's extra arguments. No OKX stream: none (the router is built as today). An OKX stream: the contract values, or a refusal at start when there are none
     (without them every OKX order message would be dropped silently)."""
     if "OKX" not in tuple(stream_venues):
@@ -1640,7 +1640,7 @@ def private_stream_router_options(adapters, stream_venues) -> dict[str, Any]:
     values = okx_contract_values_of(adapters)
     if not values:
         raise ValueError("an OKX private stream needs the contract value of every OKX instrument (from the OKX adapter's instrument rules): refused at start")
-    return {"okx_contract_values": values}
+    return {"okx_contract_values": values, **({"okx_postonly_cancel_source": True} if okx_postonly_cancel_source else {})}     # queue item 5 (owner 3 Dec, B3; OFF)
 
 
 def testnet_adapter_options(venues, symbols: dict[str, dict[str, str]], margin_mode: str | None, *, http: HttpCall = urllib_http) -> dict[str, Any]:

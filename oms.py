@@ -312,6 +312,7 @@ class OMS:
         self.unwind_exhausted_alarms: dict[str, dict[str, object]] = {}
         self.exhausted_flatten_owner: dict[str, dict[str, object]] = {}      # owner 3 Dec (item 3): exhausted plan -> who flattens its residual ("breaker" or "kill"): one owner each
         self._exhausted_flatten_plans: set[str] = set()
+        self._residual_event_last: dict[str, dict[str, tuple]] = {}         # queue item 4: the last RESIDUAL_* key per plan and kind (events_on_change only)
         # OWN-1 (owner 2 Dec; switch own_take_decisions, OFF): book -> a read-only view of it net of our own withheld takes (orderbook.NetBook), read by the hedge cap's touch and reach and by the
         # residual unwind. None (every profile): the public book, as today. Set by whoever owns the simulated venue adapters (the session replay); a real venue has none.
         self.net_book = None
@@ -1342,6 +1343,13 @@ class OMS:
     def _residual_event(
         self, plan: ParentPlan, event_type: str, ts_ns: int, **payload: object
     ) -> None:
+        if self.residual_policy.events_on_change:                  # coordinator queue item 4 (owner 3 Dec, H04 case B; OFF): a row only when the residual's state changes
+            key = (plan.state, plan.residual_base, plan.unwind_attempts, tuple(payload.get("open_order_ids") or ()))
+            last = self._residual_event_last.setdefault(plan.parent_id, {})
+            if last.get(event_type) == key:
+                self.realism_counters["residual_events_suppressed"] = self.realism_counters.get("residual_events_suppressed", 0) + 1
+                return
+            last[event_type] = key
         common = {
             "parent_id": plan.parent_id,
             "opportunity_id": plan.opportunity.opportunity_id,
@@ -5184,11 +5192,15 @@ class OMS:
             self.realism_counters["hedge_cap_abs_limit_binds"] = self.realism_counters.get("hedge_cap_abs_limit_binds", 0) + 1
         if fallback:
             self.realism_counters["hedge_cap_depth_fallback"] = self.realism_counters.get("hedge_cap_depth_fallback", 0) + 1
+        flag = getattr(policy, "depth_short_flag", False)
+        short = flag and not fallback and covered < qty            # coordinator queue item 2 (owner 3 Dec, B02-1; OFF): a 2+-level book shorter than the size, recorded (the cap is unchanged)
+        if short:
+            self.realism_counters["hedge_cap_depth_short"] = self.realism_counters.get("hedge_cap_depth_short", 0) + 1
         self.ledger.record(
             "HEDGE_CAP_SIZE_AWARE", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, attempt=attempt, side=side.value, qty=str(qty), touch=str(touch),
             deepest=None if deepest is None else str(deepest), covered_qty=str(covered), touch_covers=bool(deepest == touch and covered >= qty), levels=n_levels,
             cap=str(cap), abs_limit_binds=binds, vol_term_bps=vol_bps, vol_source="none" if vol_bps == 0.0 else "hedge_short_vol_bps",
-            fallback="touch_slack: the view book holds no depth beyond the touch" if fallback else "", book="view",
+            fallback="touch_slack: the view book holds no depth beyond the touch" if fallback else "", book="view", **({"depth_short": bool(short)} if flag else {}),
         )
         return cap
 

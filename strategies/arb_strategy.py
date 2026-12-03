@@ -198,6 +198,9 @@ class ArbConfig:
     entry_size_rule: str = "walk_band"
     edge_size: str = "pre_participation"
     sizing_record: bool = False
+    # clip_binding_counters False (default) | True (coordinator queue item 3, owner 3 Dec): the maker-taker paths count clip_binding (the EMS coverage's maker_* sizing fields) even with
+    #                    sizing_record off; the signal carries no sizing. A switch because counting always changes v1_18's coverage file.
+    clip_binding_counters: bool = False
     # Part 3 (owner 2 Dec; option2_tier1_holes_30nov PART3_PLAN item 3): book holes before a maker fill. "off" (default, every profile) | "size_to_gap", read from the hedge venue's depth-quality
     # tracker (needs venue_state.depth_quality): H02, a hole at least hole_persistence_s old (1 s, ASSUMED) INSIDE the size the quote needs cuts it to depth_utilisation x the depth before the
     # hole, and a cut below min_clip_notional withholds the quote (reject hole_inside_size); a younger hole is only counted; H01, a hole beyond the needed size or beyond the sizing band is counted,
@@ -1356,7 +1359,9 @@ class CrossVenueArbStrategy:
                 return None
         qty, part_cut = self._participation_qty(states[maker_venue], max_bid, qty, now, maker_venue, "bid")
         sizing = self._sizing_record("bid", taker_book, hedge_px, hedge_depth, inv_cap, close_cap is not None, self._max_clip(max_bid),
-                                     self._participation_limit(states[maker_venue], max_bid, now, maker_venue, "bid", sample=False), est_inputs[2] if est_inputs else None, qty) if cfg.sizing_record else None
+                                     self._participation_limit(states[maker_venue], max_bid, now, maker_venue, "bid", sample=False), est_inputs[2] if est_inputs else None, qty) if (cfg.sizing_record or cfg.clip_binding_counters) else None
+        if not cfg.sizing_record:
+            sizing = None                                          # clip_binding_counters only: counted, no record on the signal
         if qty * max_bid < cfg.min_clip_notional:
             self.rejects["participation" if part_cut else "clip_too_small"] = self.rejects.get("participation" if part_cut else "clip_too_small", 0) + 1
             return None
@@ -1536,7 +1541,9 @@ class CrossVenueArbStrategy:
                 return None
         qty, part_cut = self._participation_qty(states[maker_venue], min_ask, qty, now, maker_venue, "ask")
         sizing = self._sizing_record("ask", taker_book, hedge_px, hedge_depth, inv_cap, close_cap is not None, self._max_clip(min_ask),
-                                     self._participation_limit(states[maker_venue], min_ask, now, maker_venue, "ask", sample=False), est_inputs[2] if est_inputs else None, qty) if cfg.sizing_record else None
+                                     self._participation_limit(states[maker_venue], min_ask, now, maker_venue, "ask", sample=False), est_inputs[2] if est_inputs else None, qty) if (cfg.sizing_record or cfg.clip_binding_counters) else None
+        if not cfg.sizing_record:
+            sizing = None                                          # clip_binding_counters only: counted, no record on the signal
         if qty * min_ask < cfg.min_clip_notional:
             self.rejects["participation" if part_cut else "clip_too_small"] = self.rejects.get("participation" if part_cut else "clip_too_small", 0) + 1
             return None

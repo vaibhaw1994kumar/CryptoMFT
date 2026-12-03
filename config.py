@@ -60,6 +60,8 @@ class AppConfig:
     # K3 (owner 27 Nov, owner decision 4 as proposed): ``strategy.hedge_venues``: venues that only HEDGE (OKX demo), kept apart from ``venues`` (the strategy's pair is unchanged). Validated at load;
     # TradingSession REFUSES a non-empty list at start until the third-venue wiring and owner decision 7 exist (see TradingSession: HEDGE_VENUES_NOT_WIRED). Empty (the default): nothing changes.
     hedge_venues: tuple[str, ...] = ()
+    # Coordinator queue item 5 (owner 3 Dec; B3, core fb35066): oms.private_stream.okx_postonly_cancel_source, handed to the PrivateStreamRouter (OKX cancelSource 31 = post-only reject). OFF.
+    okx_postonly_cancel_source: bool = False
     # Part 3 item 2 (owner 2 Dec): `venue_state.depth_quality` in the core config, so a paper or live session builds the depth-quality tracker (VenueState) and wires the feed gap hook exactly as the
     # replay does (build_live_views; TradingSession.attach_depth_quality). False (absent, every profile): nothing is built.
     depth_quality: bool = False
@@ -223,6 +225,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
         instrument_id=raw["strategy"]["instrument_id"],
         venues=tuple(raw["strategy"]["venues"]),  # type: ignore[arg-type]
         hedge_venues=_hedge_venues(raw),
+        okx_postonly_cancel_source=bool(((raw.get("oms") or {}).get("private_stream") or {}).get("okx_postonly_cancel_source", False)),
         depth_quality=bool((raw.get("venue_state") or {}).get("depth_quality", False)),
         quantity=d(raw["strategy"]["quantity"]),
         entry_bps=d(raw["strategy"]["entry_bps"]),
@@ -356,6 +359,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             unwind_no_venue_alarm=bool(residual_config.get("unwind_no_venue_alarm", False)),      # owner 30 Nov H04 R1/R2 (2 Dec, OFF)
             aggressive_unwind_band_bps=d(residual_config["aggressive_unwind_band_bps"]) if residual_config.get("aggressive_unwind_band_bps") is not None else None,   # owner 3 Dec item 2
             exhausted_flatten=bool(residual_config.get("exhausted_flatten", False)),                                       # owner 3 Dec item 3
+            events_on_change=bool(residual_config.get("events_on_change", False)),                                         # coordinator queue item 4 (owner 3 Dec)
             decision_status=dict(residual_config.get("decision_status", {})),
             decision_notes=dict(residual_config.get("decision_notes", {})),
         ),
@@ -1036,8 +1040,11 @@ def raw_config_from_profile(
                              "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS,
                              **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {}),   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
                              **({"aggressive_unwind_band_bps": str((profile.get("oms") or {})["aggressive_unwind_band_bps"])} if "aggressive_unwind_band_bps" in (profile.get("oms") or {}) else {}),   # owner 3 Dec items 2-3: only when the profile sets them (identity)
-                             **({"exhausted_flatten": bool((profile.get("oms") or {})["exhausted_flatten"])} if "exhausted_flatten" in (profile.get("oms") or {}) else {})},
-                **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {})},
+                             **({"exhausted_flatten": bool((profile.get("oms") or {})["exhausted_flatten"])} if "exhausted_flatten" in (profile.get("oms") or {}) else {}),
+                             **({"events_on_change": bool((profile.get("oms") or {})["residual_events_on_change"])} if "residual_events_on_change" in (profile.get("oms") or {}) else {})},   # queue item 4: only when set (identity)
+                **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {}),
+                **({"private_stream": {"okx_postonly_cancel_source": bool((profile.get("oms") or {})["okx_postonly_cancel_source"])}}
+                   if "okx_postonly_cancel_source" in (profile.get("oms") or {}) else {})},          # queue item 5 (owner 3 Dec, B3): only when the profile sets it (identity)
         **({"venue_state": {"depth_quality": True}} if (profile.get("venue_state") or {}).get("depth_quality") else {}),       # Part 3 item 2: only when the profile sets it (identity)      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",
