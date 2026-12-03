@@ -10,6 +10,8 @@
 - **Three-venue recorder (mode `three`, pid 563939, `~/cmft_okx_rec_20261202c/rec3v`): NOT restarted.** The VM code (core ba2ba1a) refuses `rest_reconcile_seconds` with OKX in the venue list ("there is no OKX REST book cross-check yet"); the OKX cross-check is core 212940f. It restarts once, after the coordinator syncs the VM to core >= 212940f, with `run_record_modes4.py 86400 ~/cmft_okx_rec_<stamp> <session> three 8388608 60`.
 - Stopping a recorder: SIGINT does nothing (see above); SIGTERM kills it without the final manifest. A clean end is the `max_runtime_seconds` timer (86400 s).
 
+- **Missed at the restart (caught by the coordinator, 3 Dec):** the new recorder had no gzip loop and wrote about 2 GB/h uncompressed (4.2 GB after 2 h; 15 GB free = full in about 7 h, which would also have stopped the three-venue recording). The coordinator started the same loop the other recorders use: `~/cmft_okx_rec_derivs_20261203/gz_closed_parts.sh`, pid 611509, closed parts only, nice 19; the replay reads `.jsonl.gz`. Every future recorder start includes its gzip loop.
+
 ## REST cost per check (each check = one GET per venue)
 | Venue | Request | Cost per check | Limit | At 60 s |
 |---|---|---|---|---|
