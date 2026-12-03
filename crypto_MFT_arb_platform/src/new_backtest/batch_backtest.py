@@ -996,6 +996,240 @@ def parity_main(argv: Iterable[str]) -> int:
     return 0
 
 
+# ---- walk-forward on the session path (owner 3 Dec, item 4; plan out/integration/w12_batch2/D_WALK_FORWARD_PLAN.md) ------------------------------------------------------------------------
+# `batch_backtest session-wf`: chronological folds of recorded sessions; per fold ONLY the S1 adverse table is refitted, from the TRAIN recordings' MARKET-DATA labels
+# (market_hedge_move.day_labels(recording=...)), in the pinned table's own scheme; each fold's TEST recording runs through `session_main` with that table (--set adverse_table.*, --case
+# wf_fold<k>), so the profile's own loader checks the sha256 pin and the fitted-before-start rule. Nothing is fitted on a simulated (or real) fill. EXPLORATORY.
+WF_WINDOWS = ("expanding", "rolling")          # ASSUMED default expanding (plan open decision 1: the owner picks the window and N)
+WF_FILL_KEYS = ("fill_id", "order_id", "client_order_id", "parent_id", "fill_price", "fill_quantity")
+WF_NOT_FITTED = {"unknown_queue": "ASSUMED out of scope in this first version (plan open decision 4): the profile's own maker queue settings are used unchanged",
+                 "everything else": "the profile's pinned values"}
+WF_REPLAY_OUTPUT_FILES = ("session_fills.jsonl", "session_orders.jsonl", "session_manifest.json")
+
+
+def wf_folds(recordings, *, train: int, window: str = "expanding", allow_rejected: str | None = None) -> list[dict]:
+    """Chronological folds. `recordings`: dicts with path, date (UTC, YYYY-MM-DD), span_ns (first, last) and quality (the recorder catalog's decision or None). Sorted by span; refused: two
+    recordings that overlap, a TEST recording on or before a TRAIN recording's date (the profile's adverse_table rule is by date: fitted days strictly before the run start), fewer than
+    train + 1 recordings, and a REJECTED recording unless `allow_rejected` gives the reason (it is recorded in every fold)."""
+    if window not in WF_WINDOWS:
+        raise ValueError(f"--window must be one of {WF_WINDOWS}, got {window!r}")
+    if train < 1:
+        raise ValueError("--train must be at least 1 recording")
+    recs = sorted(recordings, key=lambda r: (int(r["span_ns"][0]), int(r["span_ns"][1])))
+    if len(recs) < train + 1:
+        raise ValueError(f"{len(recs)} recordings leave no TEST recording after {train} TRAIN recordings")
+    for a, b in zip(recs, recs[1:]):
+        if int(b["span_ns"][0]) <= int(a["span_ns"][1]):
+            raise ValueError(f"recordings overlap: {b['path']} starts at {b['span_ns'][0]} before {a['path']} ends at {a['span_ns'][1]} (ns)")
+    rejected = [r["path"] for r in recs if str(r.get("quality") or "").upper() == "REJECTED"]
+    reason = allow_rejected.strip() if isinstance(allow_rejected, str) and allow_rejected.strip() else None
+    if rejected and reason is None:
+        raise ValueError(f"recording quality REJECTED: {rejected}; refused unless --allow-rejected-recording REASON is given")
+    folds = []
+    for i in range(train, len(recs)):
+        tr, test = (recs[i - train:i] if window == "rolling" else recs[:i]), recs[i]
+        late = [t["path"] for t in tr if str(t["date"]) >= str(test["date"])]
+        if late:
+            raise ValueError(f"TEST recording {test['path']} ({test['date']}) is on or before the date of TRAIN recordings {late}: the adverse table's fitted days must all be before the run date")
+        used = {r["path"] for r in (*tr, test)}
+        folds.append({"fold": i - train + 1, "window": window, "train": tr, "test": test, "rejected_allowed": reason if rejected else None,
+                      "rejected_recordings": [p for p in rejected if p in used]})
+    return folds
+
+
+def _wf_quantiles(values, qs) -> tuple:
+    v = sorted(x for x in values if x is not None)
+    return tuple(round(v[min(len(v) - 1, int(len(v) * q))], 6) for q in qs) if v else ()
+
+
+def wf_fit_table(label_sets, *, pinned, train_dates, out_path) -> dict:
+    """The fold's S1 table: `crypto_stat_arb.strategies.edge.fit_adverse_table` on the TRAIN recordings' label rows, with the PINNED table's dims, depth edges, shrinkage and horizons (no
+    model choice per fold: a fold has no SELECT split) and the flow / vol / spread edges from TRAIN terciles (as the S1 selection made them). Refused: labels not read from a recording and any
+    row carrying an order or fill field. Writes the table to `out_path`; returns its path, sha256 and fitted_on."""
+    import hashlib
+    from crypto_stat_arb.strategies.edge import fit_adverse_table
+    rows, ticks, sources = [], set(), []
+    for ls in label_sets:
+        src = ls.get("source") or {}
+        if src.get("kind") != "recording":
+            raise ValueError(f"walk-forward labels must be read from a recording (market data), got source {src}")
+        for r in ls["rows"]:
+            bad = [k for k in WF_FILL_KEYS if k in r]
+            if bad:
+                raise ValueError(f"a label row carries order/fill fields {bad}: the S1 table is never fitted on a fill")
+        rows += ls["rows"]
+        ticks.add(ls.get("tick"))
+        sources.append({"path": src.get("path"), "exchange_span_ns": src.get("exchange_span_ns"), "rows": len(ls["rows"])})
+    if not rows:
+        raise ValueError("no label rows in the TRAIN recordings")
+    terciles = (1 / 3, 2 / 3)
+    fitted_on = {"days": sorted(str(d) for d in train_dates), "source": "MARKET_DATA_LABELS", "events": len(rows), "scheme": list(pinned.dims), "depth_edges": list(pinned.edges["depth"]),
+                 "label_tick": next(iter(ticks)) if len(ticks) == 1 else sorted(ticks, key=str), "recordings": sources,
+                 "label": "EXPLORATORY: walk-forward fold, fitted on the TRAIN recordings' market-data labels only; the pinned table's scheme, depth edges and k; flow/vol/spread edges from TRAIN "
+                          "terciles; no strategy fill used"}
+    table = fit_adverse_table(rows, dims=tuple(pinned.dims), depth_edges=tuple(pinned.edges["depth"]), vol_edges=_wf_quantiles([r.get("vol_bps") for r in rows], terciles),
+                              flow_edges=_wf_quantiles([r.get("flow") for r in rows], terciles), spread_edges=_wf_quantiles([r.get("spread_bps") for r in rows], terciles),
+                              shrink_k=pinned.shrink_k, horizons_s=tuple(pinned.horizons_s), fitted_on=fitted_on)
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    table.save(out_path)
+    return {"path": str(out_path), "sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(), "fitted_on": fitted_on}
+
+
+def wf_refuse_replay_output(path) -> None:
+    """A replay's output folder (its fills, orders, manifest) is never read as a TRAIN recording."""
+    found = [n for n in WF_REPLAY_OUTPUT_FILES if (Path(path) / n).exists()]
+    if found:
+        raise ValueError(f"{path} is a replay output ({found}), not a recording: the walk-forward fits on recorded market data only")
+
+
+def wf_recording_info(path, date: str) -> dict:
+    """A recording's span and quality for the fold rule: RECEIVE time of its first and last part (raw_manifest first/last_receive_ts_ns of the part manifests; the TRAIN labels' exchange
+    span is checked against the TEST start again after labelling) and the recorder catalog's quality decision (catalog.json next to the parts, or one level up; None when absent)."""
+    p = Path(path)
+    parts = sorted(p.glob("part-*"))
+    if not parts:
+        raise ValueError(f"{p} has no part-* folders: not a recorded session")
+    wf_refuse_replay_output(p)
+
+    def raw(part, key):
+        m = json.loads((part / "live_part_manifest.json").read_text())
+        return int((m.get("raw_manifest") or {}).get(key) or m.get("started_ts_ns" if key.startswith("first") else "closed_ts_ns"))
+    quality = None
+    for cat in (p / "catalog.json", p.parent / "catalog.json"):
+        if cat.exists():
+            quality = (json.loads(cat.read_text()).get("quality") or {}).get("decision")
+            break
+    return {"path": str(p), "date": date, "span_ns": (raw(parts[0], "first_receive_ts_ns"), raw(parts[-1], "last_receive_ts_ns")), "span_basis": "receive time (part manifests)",
+            "quality": quality}
+
+
+def wf_day_result(out_dir, date: str) -> dict:
+    """One TEST day's figures from its session outputs: fills, the pair economics USDT totals and the markouts (quantity-weighted by horizon; decomposed net by venue and role)."""
+    d = Path(out_dir)
+    fills = sum(1 for line in (d / "session_fills.jsonl").read_text().splitlines() if line.strip()) if (d / "session_fills.jsonl").exists() else 0
+    pe = json.loads((d / "session_pair_economics.json").read_text()) if (d / "session_pair_economics.json").exists() else {}
+    usdt = (pe.get("summary") or {}).get("pair_usdt") or {}
+    man = json.loads((d / "session_manifest.json").read_text()) if (d / "session_manifest.json").exists() else {}
+    m = man.get("manifest", man)
+    marks = {h: v.get("qty_weighted_markout_bps") for h, v in (m.get("markout_summary") or {}).items() if isinstance(v, dict)}
+    for vr, hs in ((m.get("markout_decomposed") or {}).get("by_venue_role") or {}).items():
+        for h, v in (hs or {}).items():
+            if isinstance(v, dict) and "net_bps" in v:
+                marks[f"net_{vr.replace('|', '_')}_{h}"] = v["net_bps"]
+    return {"date": date, "fills": fills, "gross_usdt": usdt.get("gross_usdt_total"), "net_usdt": usdt.get("net_usdt_total"), "markout_bps": marks}
+
+
+def wf_pool(day_results) -> dict:
+    """Pooled over TEST days: per metric the number of days with a value, the sum, the mean per day and the standard error OVER DAYS (sample standard deviation / sqrt(days)), so one busy day
+    cannot dominate; none, with the reason, below 2 days. A day without the value is left out, not counted as zero."""
+    series: dict[str, list] = {"fills": [], "gross_usdt": [], "net_usdt": []}
+    for r in day_results:
+        for k in ("fills", "gross_usdt", "net_usdt"):
+            series[k].append(r.get(k))
+        for h, v in (r.get("markout_bps") or {}).items():
+            series.setdefault(f"markout_bps_{h}", [])
+    for r in day_results:
+        for k in [k for k in series if k.startswith("markout_bps_")]:
+            series[k].append((r.get("markout_bps") or {}).get(k[len("markout_bps_"):]))
+    pooled = {}
+    for k, vals in series.items():
+        v = [float(x) for x in vals if x is not None]
+        n = len(v)
+        out = {"days": n, "sum": sum(v) if n else None, "mean_per_day": sum(v) / n if n else None, "se_over_days": None, "se_reason": None}
+        if n >= 2:
+            mean = sum(v) / n
+            out["se_over_days"] = math.sqrt(sum((x - mean) ** 2 for x in v) / (n - 1)) / math.sqrt(n)
+        else:
+            out["se_reason"] = "fewer than 2 TEST days with this value"
+        pooled[k] = out
+    return {"label": "EXPLORATORY: walk-forward pooled over TEST days (standard error over days, not over fills)", "per_day": list(day_results), "pooled": pooled}
+
+
+def build_session_wf_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="batch_backtest session-wf", description="Walk-forward of recorded sessions on the session path: S1 table refitted per fold from TRAIN market-data labels. "
+                                                                          "Any other option is passed to each fold's `batch_backtest session` (e.g. --dataset, --size, --hedge-min-notional).")
+    p.add_argument("profile")
+    p.add_argument("output_dir")
+    p.add_argument("--recording", dest="recordings", action="append", required=True, metavar="DIR:DATE", help="a recorded session and its UTC date (repeatable; any order)")
+    p.add_argument("--train", type=int, required=True, help="TRAIN recordings per fold (rolling) or the first fold's (expanding)")
+    p.add_argument("--window", choices=WF_WINDOWS, default="expanding", help="ASSUMED default expanding (owner decision open)")
+    p.add_argument("--allow-rejected-recording", dest="allow_rejected", default=None, metavar="REASON", help="run REJECTED recordings, labelled with this reason")
+    return p
+
+
+def session_wf_main(argv: Iterable[str], *, recordings_info=None, label_fn=None, run_fold=None) -> int:
+    """`batch_backtest session-wf` (owner 3 Dec, item 4). `recordings_info(path, date)`, `label_fn(recording, tick)` and `run_fold(argv)` are injectable for tests; by default the part manifests,
+    `market_hedge_move.day_labels(recording=...)` at the dated maker-venue tick, and `session_main`."""
+    from crypto_stat_arb.strategies.edge import AdverseTable
+    from .profiles import PLATFORM_DIR, load_profile
+    from .session_replay import dated_ticks
+    args, passthrough = build_session_wf_arg_parser().parse_known_args(list(argv))
+    for flag in ("--recording", "--date", "--case"):
+        if flag in passthrough:
+            raise ValueError(f"{flag} is set per fold by session-wf; do not pass it")
+    if any(str(x).startswith("adverse_table.") for x in passthrough):
+        raise ValueError("adverse_table.* is the fold's own fit; do not override it")
+    out = Path(args.output_dir)
+    doc = load_profile(args.profile)
+    at = doc.get("adverse_table")
+    if not at:
+        raise ValueError(f"profile {doc.get('name')} has no adverse_table block: nothing to refit per fold")
+    pinned_path = Path(at["file"]) if Path(at["file"]).is_absolute() else PLATFORM_DIR / at["file"]
+    pinned = AdverseTable.load(pinned_path)
+    info = recordings_info or wf_recording_info
+    recs = []
+    for spec in args.recordings:
+        path, sep, date = str(spec).rpartition(":")
+        if not sep or len(date) != 10:
+            raise ValueError(f"--recording is DIR:YYYY-MM-DD, got {spec!r}")
+        recs.append(info(path, date))
+    folds = wf_folds(recs, train=args.train, window=args.window, allow_rejected=args.allow_rejected)
+    if label_fn is None:
+        from .market_hedge_move import day_labels
+
+        def label_fn(rec, tick):
+            wf_refuse_replay_output(rec["path"])
+            return day_labels(None, "SOLUSDT", rec["date"], horizons=tuple(pinned.horizons_s), tick=tick, recording=rec["path"])
+    labels: dict[str, dict] = {}
+    run_fold = run_fold or session_main
+    summaries, days = [], []
+    for f in folds:
+        k, test = f["fold"], f["test"]
+        for r in f["train"]:
+            if r["path"] not in labels:
+                labels[r["path"]] = label_fn(r, float(dated_ticks(r["date"])["bybit"]))
+        late = [r["path"] for r in f["train"] if ((labels[r["path"]].get("source") or {}).get("exchange_span_ns") or [None, None])[1] is not None
+                and int(labels[r["path"]]["source"]["exchange_span_ns"][1]) >= int(test["span_ns"][0])]
+        if late:
+            raise ValueError(f"fold {k}: TRAIN labels of {late} end (exchange time) after the TEST recording starts")
+        fit = wf_fit_table([labels[r["path"]] for r in f["train"]], pinned=pinned, train_dates=[r["date"] for r in f["train"]], out_path=out / "tables" / f"adverse_table_fold{k}.json")
+        fold_out = out / f"fold{k}"
+        fold_argv = [args.profile, str(fold_out), "--recording", str(test["path"]), "--date", str(test["date"]), "--set", f"adverse_table.file={fit['path']}",
+                     "--set", f"adverse_table.sha256={fit['sha256']}", "--case", f"wf_fold{k}",
+                     "--label", f"walk-forward fold {k} ({args.window}; TRAIN {', '.join(r['date'] for r in f['train'])}; S1 table refitted from TRAIN market-data labels); EXPLORATORY"]
+        if f["rejected_recordings"]:
+            fold_argv += ["--label", f"recording quality REJECTED used ({', '.join(f['rejected_recordings'])}): {f['rejected_allowed']}"]
+        rc = run_fold(fold_argv + list(passthrough))
+        day = wf_day_result(fold_out, test["date"]) if rc == 0 else None
+        record = {"fold": k, "window": args.window, "profile": args.profile, "train": f["train"], "test": test, "rejected_allowed": f["rejected_allowed"],
+                  "rejected_recordings": f["rejected_recordings"],
+                  "fit": {"path": fit["path"], "sha256": fit["sha256"], "source": fit["fitted_on"]["source"], "days": fit["fitted_on"]["days"], "events": fit["fitted_on"]["events"],
+                          "label_tick": fit["fitted_on"]["label_tick"], "scheme": fit["fitted_on"]["scheme"], "depth_edges": fit["fitted_on"]["depth_edges"], "shrink_k": pinned.shrink_k,
+                          "pinned_table": {"file": str(pinned_path), "sha256": at.get("sha256")}},
+                  "not_fitted": WF_NOT_FITTED, "session_argv": fold_argv + list(passthrough), "rc": rc, "day_result": day}
+        fold_out.mkdir(parents=True, exist_ok=True)
+        (fold_out / "fold.json").write_text(json.dumps(record, indent=1, default=str))
+        summaries.append({"fold": k, "test": test["date"], "train": [r["date"] for r in f["train"]], "rc": rc, "table_sha256": fit["sha256"]})
+        if day is not None:
+            days.append(day)
+    result = {"profile": args.profile, "window": args.window, "train": args.train, "folds": summaries, "not_fitted": WF_NOT_FITTED, **wf_pool(days)}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "walk_forward.json").write_text(json.dumps(result, indent=1, default=str))
+    print(json.dumps({"folds": summaries, "pooled_net_usdt": result["pooled"]["net_usdt"]}, indent=1, default=str))
+    return 0 if all(s["rc"] == 0 for s in summaries) else 1
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     import sys
     argv = list(argv) if argv is not None else sys.argv[1:]
@@ -1003,6 +1237,8 @@ def main(argv: Iterable[str] | None = None) -> int:
         return parity_main(argv[1:])
     if argv[:1] == ["session"]:          # owner 21 Nov (single-candidate item 4): the session replay command; every other invocation is the two-pass batch runner, unchanged
         return session_main(argv[1:])
+    if argv[:1] == ["session-wf"]:       # owner 3 Dec (item 4): the walk-forward on the session path
+        return session_wf_main(argv[1:])
     args = build_arg_parser().parse_args(argv)
 
     # The fill model only matters when there are passive orders to learn from.

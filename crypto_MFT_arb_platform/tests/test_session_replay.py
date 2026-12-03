@@ -2506,3 +2506,149 @@ class EquityCurveDrawdownRisk(unittest.TestCase):
         self.assertAlmostEqual(b["parts"]["unwinds"], 0.5 * 99.9 - 0.01, places=9)
         self.assertAlmostEqual(b["parts"]["hedge_fills_not_in_a_pair"], 0.1 * 100.0 - 0.001, places=9)
         self.assertAlmostEqual(b["parts"]["open_position_mark"], 1.0 * 100.0 - 1.15 * 100.05, places=9)
+
+
+class SessionWalkForward(unittest.TestCase):
+    """Owner 3 Dec (item 4; plan out/integration/w12_batch2/D_WALK_FORWARD_PLAN.md): `batch_backtest session-wf`, a walk-forward on the session path. Chronological folds on the recordings'
+    exchange-time spans (overlap refused, a TEST recording on a TRAIN date refused: the profile's fitted-before rule is by date); per fold ONLY the S1 adverse table is refitted, from the TRAIN
+    recordings' market-data labels, in the pinned table's own scheme (dims, depth edges, k) with the flow/vol/spread edges from TRAIN quantiles; a REJECTED recording is refused unless a reason is
+    given; pooled statistics over TEST days (standard error over days, none below 2 days). Hand-built inputs; no real recording is replayed here."""
+    DAY = 86_400 * 10**9
+
+    def rec(self, i, date, quality="APPROVED", start=None, end=None):
+        s = (1_800_000_000 + i * 86_400) * 10**9 if start is None else start
+        return {"path": f"/rec/{i}", "date": date, "span_ns": (s, s + self.DAY - 10**9 if end is None else end), "quality": quality}
+
+    def recs(self):
+        return [self.rec(i, f"2027-01-0{i + 1}") for i in range(4)]
+
+    def test_folds_are_chronological_expanding_or_rolling(self):
+        from new_backtest.batch_backtest import wf_folds
+        r = self.recs()
+        exp = wf_folds(list(reversed(r)), train=2, window="expanding")                  # given out of order: sorted by span
+        self.assertEqual([([t["date"] for t in f["train"]], f["test"]["date"]) for f in exp],
+                         [(["2027-01-01", "2027-01-02"], "2027-01-03"), (["2027-01-01", "2027-01-02", "2027-01-03"], "2027-01-04")])
+        rol = wf_folds(r, train=2, window="rolling")
+        self.assertEqual([[t["date"] for t in f["train"]] for f in rol], [["2027-01-01", "2027-01-02"], ["2027-01-02", "2027-01-03"]])
+        self.assertEqual([f["fold"] for f in rol], [1, 2])
+        with self.assertRaises(ValueError):
+            wf_folds(r, train=4)                                                          # no TEST recording left
+        with self.assertRaises(ValueError):
+            wf_folds(r, train=1, window="anchored")
+
+    def test_overlapping_recordings_and_a_test_on_a_train_date_are_refused(self):
+        from new_backtest.batch_backtest import wf_folds
+        r = self.recs()
+        r[2] = self.rec(2, "2027-01-03", start=r[1]["span_ns"][1] - 10**9)              # starts before the previous one ends
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            wf_folds(r, train=1)
+        same = self.recs()
+        same[1] = self.rec(1, "2027-01-01", start=same[0]["span_ns"][1] + 10**9)        # a second recording on the same date
+        with self.assertRaisesRegex(ValueError, "date"):
+            wf_folds(same, train=1)
+
+    def test_a_rejected_recording_is_refused_unless_a_reason_is_given(self):
+        from new_backtest.batch_backtest import wf_folds
+        r = self.recs()
+        r[1]["quality"] = "REJECTED"
+        with self.assertRaisesRegex(ValueError, "REJECTED"):
+            wf_folds(r, train=1)
+        folds = wf_folds(r, train=1, allow_rejected="gap counts reviewed (owner)")
+        self.assertEqual({f["rejected_allowed"] for f in folds}, {"gap counts reviewed (owner)"})
+        self.assertEqual(folds[0]["rejected_recordings"], ["/rec/1"])
+
+    def labels(self, n=60, recording="/rec/0", **extra):
+        rows = []
+        for i in range(n):
+            row = {"side": "bid" if i % 2 else "ask", "depth_ticks": i % 5, "vol_bps": float(i % 7), "flow": float(i - n / 2), "spread_bps": 1.0 + i % 3}
+            row.update({f"move_{h:g}s": -0.1 * (i % 4) for h in (0.05, 0.15, 1.0, 5.0, 30.0)})
+            row.update(extra)
+            rows.append(row)
+        return {"rows": rows, "tick": 0.01, "source": {"kind": "recording", "path": recording, "exchange_span_ns": [1, 2]}}
+
+    def test_the_fold_table_is_the_pinned_scheme_fitted_on_train_labels_only(self):
+        import hashlib, tempfile
+        from crypto_stat_arb.strategies.edge import AdverseTable
+        from new_backtest.batch_backtest import wf_fit_table
+        from new_backtest.profiles import PLATFORM_DIR, ProfileError, load_adverse_table
+        pinned = AdverseTable.load(PLATFORM_DIR / "config" / "adverse_table_mar2024_train_0301_0307_fullday_v1.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "t.json"
+            fit = wf_fit_table([self.labels(), self.labels(recording="/rec/1")], pinned=pinned, train_dates=["2027-01-01", "2027-01-02"], out_path=out)
+            self.assertEqual(fit["sha256"], hashlib.sha256(out.read_bytes()).hexdigest())
+            t = AdverseTable.load(out)
+            self.assertEqual((tuple(t.dims), list(t.edges["depth"]), t.shrink_k, [f"{h:g}" for h in t.horizons_s]),
+                             (tuple(pinned.dims), list(pinned.edges["depth"]), pinned.shrink_k, [f"{h:g}" for h in pinned.horizons_s]))
+            self.assertNotEqual(list(t.edges["flow"]), list(pinned.edges["flow"]))              # the flow edges come from the TRAIN labels
+            self.assertEqual((t.fitted_on["source"], t.fitted_on["days"], t.fitted_on["events"], t.fitted_on["label_tick"]), ("MARKET_DATA_LABELS", ["2027-01-01", "2027-01-02"], 120, 0.01))
+            at = {"file": str(out), "sha256": fit["sha256"], "horizon_s": 0.05, "requote_horizon_s": 1.0}
+            load_adverse_table({"name": "x"}, at, "2027-01-03")                                 # the profile's own loader accepts it for a later TEST day
+            with self.assertRaises(ProfileError):
+                load_adverse_table({"name": "x"}, at, "2027-01-02")                             # and refuses it on a TRAIN day
+            with self.assertRaisesRegex(ValueError, "fill"):
+                wf_fit_table([self.labels(fill_id="f1")], pinned=pinned, train_dates=["2027-01-01"], out_path=out)   # a row carrying a fill is never fitted
+            bad = self.labels(); bad["source"] = {"kind": "replay"}
+            with self.assertRaisesRegex(ValueError, "recording"):
+                wf_fit_table([bad], pinned=pinned, train_dates=["2027-01-01"], out_path=out)
+
+    def test_a_replay_output_folder_is_refused_as_a_recording(self):
+        import tempfile
+        from new_backtest.batch_backtest import wf_refuse_replay_output
+        with tempfile.TemporaryDirectory() as tmp:
+            wf_refuse_replay_output(Path(tmp))
+            (Path(tmp) / "session_fills.jsonl").write_text("")
+            with self.assertRaisesRegex(ValueError, "replay output"):
+                wf_refuse_replay_output(Path(tmp))
+
+    def test_pooled_statistics_are_over_test_days(self):
+        from new_backtest.batch_backtest import wf_pool
+        p = wf_pool([{"date": "d1", "fills": 4, "net_usdt": 1.0, "gross_usdt": 2.0, "markout_bps": {"1s": -1.0}},
+                     {"date": "d2", "fills": 0, "net_usdt": -3.0, "gross_usdt": 0.0, "markout_bps": {"1s": None}},
+                     {"date": "d3", "fills": 2, "net_usdt": 5.0, "gross_usdt": 1.0, "markout_bps": {"1s": 2.0}}])
+        net = p["pooled"]["net_usdt"]
+        self.assertEqual((net["days"], net["sum"], net["mean_per_day"]), (3, 3.0, 1.0))
+        self.assertAlmostEqual(net["se_over_days"], (((0.0 ** 2 + 4.0 ** 2 + 4.0 ** 2) / 2) ** 0.5) / 3 ** 0.5)
+        self.assertEqual(p["pooled"]["markout_bps_1s"]["days"], 2)                                  # a day without the value is not counted as zero
+        one = wf_pool([{"date": "d1", "fills": 1, "net_usdt": 1.0, "gross_usdt": 1.0, "markout_bps": {}}])
+        self.assertIsNone(one["pooled"]["net_usdt"]["se_over_days"])
+        self.assertIn("fewer than 2", one["pooled"]["net_usdt"]["se_reason"])
+        self.assertIn("EXPLORATORY", p["label"])
+
+    def test_a_sha256_override_stays_a_string(self):
+        from new_backtest.profiles import parse_override_value
+        h = "9c06b5c983e7d56cbaeacbd6eb188a6f42fa79246fd78e99febafbe090198854"
+        self.assertEqual(parse_override_value(h), h)
+        self.assertEqual(parse_override_value("12"), 12)                                             # numbers are unchanged
+
+    def test_the_command_runs_each_fold_through_the_session_command_with_its_own_table(self):
+        import tempfile
+        from new_backtest.batch_backtest import session_wf_main
+        r = [self.rec(i, f"2026-11-0{i + 1}") for i in range(3)]                                     # a year with a dated tick grid
+        calls = []
+
+        def label_fn(rec, tick):
+            return self.labels(recording=rec["path"])
+
+        def run_fold(argv):
+            calls.append(list(argv))
+            out = Path(argv[1]); out.mkdir(parents=True)
+            (out / "session_fills.jsonl").write_text('{"x": 1}\n')
+            (out / "session_pair_economics.json").write_text(json.dumps({"summary": {"pair_usdt": {"gross_usdt_total": 1.0, "net_usdt_total": 0.5}}}))
+            (out / "session_manifest.json").write_text(json.dumps({"manifest": {"markout_summary": {"1s": {"qty_weighted_markout_bps": -0.5}}}}))
+            return 0
+        with tempfile.TemporaryDirectory() as tmp:
+            args = ["perp_perp_maker_taker_v1_18", tmp, "--train", "1", "--window", "rolling", "--dataset", "none", "--size", "1"]
+            for x in r:
+                args += ["--recording", f"{x['path']}:{x['date']}"]
+            self.assertEqual(session_wf_main(args, recordings_info=lambda p, d: next(x for x in r if x["path"] == p), label_fn=label_fn, run_fold=run_fold), 0)
+            self.assertEqual(len(calls), 2)
+            a = calls[0]
+            self.assertEqual((a[0], a[a.index("--recording") + 1], a[a.index("--date") + 1], a[a.index("--case") + 1]), ("perp_perp_maker_taker_v1_18", "/rec/1", "2026-11-02", "wf_fold1"))
+            sets = [a[i + 1] for i, x in enumerate(a) if x == "--set"]
+            self.assertTrue(any(s.startswith("adverse_table.file=") for s in sets) and any(s.startswith("adverse_table.sha256=") for s in sets))
+            self.assertEqual(a[a.index("--size") + 1], "1")                                            # the session options pass through
+            fold = json.loads((Path(tmp) / "fold1" / "fold.json").read_text())
+            self.assertEqual(([t["date"] for t in fold["train"]], fold["test"]["date"], fold["fit"]["source"]), (["2026-11-01"], "2026-11-02", "MARKET_DATA_LABELS"))
+            self.assertIn("unknown_queue", fold["not_fitted"])
+            pooled = json.loads((Path(tmp) / "walk_forward.json").read_text())
+            self.assertEqual((pooled["pooled"]["fills"]["sum"], pooled["pooled"]["net_usdt"]["days"]), (2, 2))

@@ -1,0 +1,3 @@
+FAILED tests/test_session_replay.py::SessionWalkForward::test_the_command_runs_each_fold_through_the_session_command_with_its_own_table
+FAILED tests/test_session_replay.py::SessionWalkForward::test_the_fold_table_is_the_pinned_scheme_fitted_on_train_labels_only
+8 failed, 148 deselected in 2.45s

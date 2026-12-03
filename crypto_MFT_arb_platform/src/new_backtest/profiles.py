@@ -409,6 +409,8 @@ def effective_settings_sha256(doc: dict) -> str:
 
 def parse_override_value(raw: str):
     """A `--set a.b=value` value: JSON for numbers, lists, mappings, true / false / null; anything else is a string (the rule run_day.py used since 16 Nov)."""
+    if len(raw) == 64 and all(c in "0123456789abcdef" for c in raw):
+        return raw                                   # owner 3 Dec (walk-forward): a sha256 digest stays a string (it starts with a digit most of the time)
     return json.loads(raw) if raw[:1] in "0123456789-[{" or raw in ("true", "false", "null") else raw
 
 
