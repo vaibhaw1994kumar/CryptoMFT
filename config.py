@@ -148,6 +148,11 @@ def _perpetual_fields(x: dict) -> dict[str, Any]:
     }
 
 
+def _venue_limit_fields(x: dict) -> dict:
+    """15 Oct item 3: the optional venue order limits of an instrument row (absent = None = not checked)."""
+    return {k: d(x[k]) for k in ("max_quantity", "max_market_quantity", "price_band_up_ratio", "price_band_down_ratio") if x.get(k) not in (None, "")}
+
+
 def load_config(path: Path) -> tuple[AppConfig, dict]:
     return config_from_raw(json.loads(path.read_text(encoding="utf-8")))
 
@@ -179,6 +184,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             effective_from_ns=parse_effective_ns(x.get("effective_from")),
             borrow_applicable=bool(x.get("borrow_applicable", False)),
             **_perpetual_fields(x),
+            **_venue_limit_fields(x),
         )
         for x in raw["instruments"]
     ]

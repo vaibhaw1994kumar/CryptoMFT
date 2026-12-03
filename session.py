@@ -557,6 +557,10 @@ class TradingSession:
         self.signals_blocked_by_margin_price = 0
         self.signals_blocked_by_limits = 0
         self.exchange_marks: dict[tuple[str, str], tuple[int, Decimal]] = {}       # (venue, instrument) -> (receive ts, mark price) from the derivatives stream, or the replay's labelled MARK_FROM_MID
+        # 15 Oct item 3: the price-band reference for validate_order, set only when an instrument carries a band (none today): the venue's own mark when one has arrived, else the
+        # mid of a VALID book; None otherwise (the check is then counted not evaluable, never guessed).
+        if any(i.price_band_up_ratio is not None or i.price_band_down_ratio is not None for i in cfg.instruments._items.values()):
+            cfg.instruments.band_reference = self._band_reference
 
     def _now(self, event: MarketEvent, now_ns: int | None) -> int:
         if now_ns is not None:
@@ -2395,6 +2399,16 @@ class TradingSession:
                 other, instrument_id, exposure, now,
                 reason=f"liquidation of {venue} {instrument_id} ({liquidation['code']}) left this leg unhedged",
             )
+
+    def _band_reference(self, venue: str, instrument_id: str) -> Decimal | None:
+        """15 Oct item 3: the reference price of a venue's price band: its own mark when one has arrived, else the mid of its VALID book, else None."""
+        mark = self.exchange_marks.get((venue, instrument_id))
+        if mark is not None:
+            return mark[1]
+        book = self.books.get((venue, instrument_id))
+        if book is not None and book.state == BookState.VALID and book.bids and book.asks:
+            return (book.best_bid + book.best_ask) / 2
+        return None
 
     def on_derivative(self, ticker) -> None:
         """Venue mark/index/funding (derivatives stream): the exchange mark for

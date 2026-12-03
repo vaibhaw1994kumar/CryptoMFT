@@ -247,6 +247,12 @@ class Instrument:
     # Spot margin eligibility of the instrument (contract master
     # ``borrow_applicable``). Account authorization is a separate borrow line.
     borrow_applicable: bool = False
+    # 15 Oct item 3: the venue's own order limits (contract master: Binance LOT_SIZE / MARKET_LOT_SIZE maxQty and PERCENT_PRICE multipliers, Bybit lotSizeFilter maxOrderQty /
+    # maxMktOrderQty, OKX maxLmtSz / maxMktSz). None (every config today) = not checked; validate_order refuses an order beyond a limit that is set.
+    max_quantity: Decimal | None = None
+    max_market_quantity: Decimal | None = None
+    price_band_up_ratio: Decimal | None = None        # a limit above reference x (1 + up) is refused
+    price_band_down_ratio: Decimal | None = None      # a limit below reference x (1 - down) is refused
 
 
 @dataclass(frozen=True, slots=True)

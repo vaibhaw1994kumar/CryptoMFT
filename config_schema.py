@@ -60,6 +60,7 @@ SCHEMA: dict[str, Any] = {
         "borrow_applicable": ANY, "contract_type": ANY, "contract_multiplier": ANY,
         "settlement_asset": ANY, "funding_interval_minutes": ANY, "funding_interval_hours": ANY,
         "funding_anchor": ANY, "funding_rate_cap": ANY, "funding_rate_floor": ANY,
+        "max_quantity": ANY, "max_market_quantity": ANY, "price_band_up_ratio": ANY, "price_band_down_ratio": ANY,     # 15 Oct item 3 (absent = not checked)
     }),
     "fees": ListOf({"venue": ANY, "instrument_id": ANY, "effective_from": ANY, "tier": ANY,
                     "maker_fee_bps": ANY, "taker_fee_bps": ANY, "fee_asset": ANY, "fee_source": ANY,

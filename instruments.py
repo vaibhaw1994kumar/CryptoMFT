@@ -29,7 +29,9 @@ class InstrumentMaster:
         self.status_events: list[dict[str, Any]] = []
         self.fee_schedule = fee_schedule or FeeSchedule()
         self._learned: dict[tuple[str, str, int], int] = {}          # B1 (REF03): (venue, instrument, effective_from_ns) -> learned_ts_ns
-        self.use_learned_time = False                                # B1 switch (config instrument_revisions.use_learned_time): OFF = lookups exactly as before
+        self.use_learned_time = False                                # B1 switch (config instrument_revisions.use_learned_time): OFF = lookups exactly
+        self.band_reference = None                                   # 15 Oct item 3: (venue, instrument_id) -> reference price or None; set by the session only when an instrument has a band
+        self.band_not_evaluable = 0                                  # band set but no reference price: counted, never guessed as before
         for item in instruments:
             self.add_version(item)
 
@@ -161,7 +163,7 @@ class InstrumentMaster:
             "content_sha256": sha256(encoded).hexdigest(),
         }
 
-    def validate_order(self, order: ChildOrder, at_ns: int | None = None) -> None:
+    def validate_order(self, order: ChildOrder, at_ns: int | None = None, reference_price: Decimal | None = None) -> None:
         spec = self.get(order.venue, order.instrument_id, at_ns)
         if spec.status != "TRADING":
             raise ValueError("instrument is not trading")
@@ -173,6 +175,22 @@ class InstrumentMaster:
             raise ValueError("price violates tick")
         if order.quantity * order.limit_price < spec.min_notional:
             raise ValueError("notional below minimum")
+        # 15 Oct item 3: the venue's maximum size and price band, only where the instrument carries them (None everywhere today: nothing new is checked)
+        market = str(getattr(order, "order_type", "LIMIT")).upper() == "MARKET"
+        if market and spec.max_market_quantity is not None and order.quantity > spec.max_market_quantity:
+            raise ValueError("quantity above the venue market-order maximum")
+        if spec.max_quantity is not None and order.quantity > spec.max_quantity:
+            raise ValueError("quantity above the venue maximum")
+        if (spec.price_band_up_ratio is not None or spec.price_band_down_ratio is not None) and order.limit_price is not None:
+            ref = reference_price
+            if ref is None and self.band_reference is not None:
+                ref = self.band_reference(order.venue, order.instrument_id)
+            if ref is None or ref <= 0:
+                self.band_not_evaluable += 1
+            else:
+                up, down = spec.price_band_up_ratio, spec.price_band_down_ratio
+                if (up is not None and order.limit_price > ref * (1 + up)) or (down is not None and order.limit_price < ref * (1 - down)):
+                    raise ValueError("limit price outside the venue price band")
 
     def round_quantity(
         self, venue: str, instrument_id: str, quantity: Decimal,
