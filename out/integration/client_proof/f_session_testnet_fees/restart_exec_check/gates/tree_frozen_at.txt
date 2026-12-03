@@ -1,0 +1,7 @@
+19:09:44
+9bd591d
+e09a612
++ oms.py restart execution check per venue (uncommitted)
+ oms.py | 1 +
+ 1 file changed, 1 insertion(+)
++ profiles/ and config/ copied at 19:10:11

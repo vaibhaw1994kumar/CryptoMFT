@@ -950,6 +950,35 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
                     self.assertEqual((report["problems"], report["unknown_closed_unfilled_reported"]), ({}, {"BYBIT": 1}), label)
                 store.close()
 
+    def test_an_execution_for_an_unknown_order_holds_new_risk_on_its_own_venue_whatever_the_other_strays(self):
+        """Fix 4 Dec: the execution check runs for EVERY venue's snapshot and names that venue. Since fd056d2 (23 Nov) it sat inside the loop over closed, unfilled strays, so it ran only on a
+        venue that also had such a stray, and it read the last snapshot of the loop before (another venue's executions under this venue's name)."""
+        from crypto_stat_arb.models import OrderState
+        from crypto_stat_arb.plan_store import VenueAccountSnapshot, VenueExecution, VenueOrderSnapshot
+        flat = {INSTR_FT: Decimal("0")}
+        ex = lambda venue: VenueExecution("x-unknown", "not-ours-filled", venue, INSTR_FT, Decimal("0.002"), Decimal("60060"), 400 * MS)
+        stray = lambda venue: VenueOrderSnapshot(order_id="drill-closed", venue=venue, instrument_id=INSTR_FT, state=OrderState.CANCELLED, filled_quantity=Decimal("0"), average_price=Decimal("0"), venue_order_id="v-8")
+        cases = [("an execution alone on BYBIT (no stray anywhere)", "BYBIT", None),
+                 ("an execution on BINANCE, a closed unfilled stray on BYBIT", "BINANCE", "BYBIT"),
+                 ("an execution on BYBIT, a closed unfilled stray on BINANCE", "BYBIT", "BINANCE")]
+        for label, ex_venue, stray_venue in cases:
+            with tempfile.TemporaryDirectory() as directory:
+                plan_path = Path(directory) / "oms.sqlite"
+                parent_id, maker = self._first_session(plan_path)
+                oms, store, bybit, binance = self._restart(plan_path, gate=False)
+                by_acct, bn_acct = self._account(maker, OrderState.ACKNOWLEDGED, "0", positions=flat,
+                                                 extra_orders=(stray("BYBIT"),) if stray_venue == "BYBIT" else (), extra_executions=(ex("BYBIT"),) if ex_venue == "BYBIT" else ())
+                bn_acct.snapshot = VenueAccountSnapshot("BINANCE", (stray("BINANCE"),) if stray_venue == "BINANCE" else (), (ex("BINANCE"),) if ex_venue == "BINANCE" else (), {}, 550 * MS)
+                report = oms.reconcile_account_after_restart({"BYBIT": by_acct, "BINANCE": bn_acct}, 600 * MS, books=_ft_books())
+                self.assertFalse(report["gate_open"], (label, report))
+                self.assertEqual({v: [p for p in ps if p.startswith("execution_for_unknown_order")] for v, ps in report["problems"].items()},
+                                 {ex_venue: ["execution_for_unknown_order:not-ours-filled"]}, label)          # named once, under the venue that reported it
+                if stray_venue:
+                    self.assertEqual(report["unknown_closed_unfilled_reported"], {stray_venue: 1}, label)   # the closed, unfilled stray is still reported only
+                oms.execute(_ft_opportunity("opp-held"), _ft_books(), maker_venue="BYBIT")
+                self.assertEqual((bybit.submits, self._held(oms)), ([], ["opp-held"]), label)
+                store.close()
+
     def test_an_unknown_order_a_position_that_differs_or_a_failed_fetch_each_keep_new_risk_held(self):
         from crypto_stat_arb.models import OrderState
         from crypto_stat_arb.plan_store import VenueOrderSnapshot
