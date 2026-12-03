@@ -1,0 +1,2 @@
+FAILED tests/test_single_candidate.py::TestLifecycleState::test_the_state_exists_and_is_the_one_the_replay_reads
+2 failed, 18 deselected in 1.75s

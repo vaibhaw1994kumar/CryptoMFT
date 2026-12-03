@@ -278,3 +278,20 @@ class GuardB(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLifecycleState(unittest.TestCase):
+    """Owner 3 Dec (client proof 5a, decision (a)): a TEST lifecycle for profiles that exist only to exercise mechanics (the routing modes dynamic_role and split on a replay). A TEST profile
+    replays with every output labelled "mechanics only, inputs ASSUMED", is never the candidate and never sends orders."""
+
+    def test_the_state_exists_and_is_the_one_the_replay_reads(self):
+        self.assertEqual(core.TEST, "TEST")
+        self.assertEqual(sr.ROUTING_TEST_LIFECYCLE, core.TEST)
+        self.assertIn("TEST", core.profile_lifecycle.__doc__)
+
+    def test_a_test_profile_never_sends_orders_and_is_never_the_candidate(self):
+        from unittest import mock
+        with mock.patch.dict(core.PROFILE_LIFECYCLE, {"perp_perp_test_routing_example": core.TEST}):
+            self.assertEqual(core.profile_lifecycle("perp_perp_test_routing_example"), core.TEST)
+            self.assertIn("is TEST", core.order_sending_lifecycle_problem("perp_perp_test_routing_example"))
+            self.assertEqual([k for k, v in core.PROFILE_LIFECYCLE.items() if v == core.CANDIDATE], ["perp_perp_maker_taker_v1_19"])

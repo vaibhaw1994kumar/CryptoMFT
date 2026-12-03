@@ -1,0 +1,783 @@
+{
+ "label": "run record (W2a): input and output hashes, data span and speed. Not part of the identity comparison (wall time differs run to run)",
+ "inputs": [
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001500/derivatives.jsonl.gz",
+   "bytes": 24110,
+   "sha256": "d3b4509d7d09a09842eb97dcd9277ccc1174ef51c62bcc9b834d6b01cc3f7ccd",
+   "content_sha256": "e101a35ab9684f564ef44c81abd50f5c5bb3559147961b7df33663091950805e",
+   "recorder_sha256": "e101a35ab9684f564ef44c81abd50f5c5bb3559147961b7df33663091950805e",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001500/canonical.jsonl.gz",
+   "bytes": 282964,
+   "sha256": "62fae2bd7b4b5c0255d63c3fbe0417bdd5ed24af993b0c3eb0adca42b71fcdf9",
+   "content_sha256": "2f89baf03a7a1b1dd5dafb4986ac045fed490c60a0559461dd3de558421973b2",
+   "recorder_sha256": "2f89baf03a7a1b1dd5dafb4986ac045fed490c60a0559461dd3de558421973b2",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001500/trades.jsonl.gz",
+   "bytes": 129328,
+   "sha256": "70144091777cec6c833a32431068648cdfa2e16b149be46613153ecd73f627cd",
+   "content_sha256": "40b65e04bccceb15a20bdb4ba1d9a450577afc90508c1a2096eda0bd86c032f0",
+   "recorder_sha256": "40b65e04bccceb15a20bdb4ba1d9a450577afc90508c1a2096eda0bd86c032f0",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001500/trace.jsonl.gz",
+   "bytes": 286014,
+   "sha256": "ed472984a27789df3fb24cd84652f9fcc8c4f0015b13425c0dea9bd4ab1f2b3f",
+   "content_sha256": "8f402b17980c32cc2fffbe5bcc40c1eaa86ca4469c1b163ef6b9781490239969",
+   "recorder_sha256": "8f402b17980c32cc2fffbe5bcc40c1eaa86ca4469c1b163ef6b9781490239969",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001501/derivatives.jsonl.gz",
+   "bytes": 24572,
+   "sha256": "41147c9c38bbcc195852411ed1509325c843b7b7796794e26076b339d1cf3482",
+   "content_sha256": "87c770832134f02113517a57d656449eaa9b1049f61f9d94dc0800af26b4bc1f",
+   "recorder_sha256": "87c770832134f02113517a57d656449eaa9b1049f61f9d94dc0800af26b4bc1f",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001501/canonical.jsonl.gz",
+   "bytes": 275333,
+   "sha256": "edc0223f8d149a36607c2526284681f79878fe8586a0c61b62f1fce83564bd8a",
+   "content_sha256": "62fab72ba6e59a2e2cbb4cda3090fe85d1b9800684a6d3cd0927d9a3140d06c6",
+   "recorder_sha256": "62fab72ba6e59a2e2cbb4cda3090fe85d1b9800684a6d3cd0927d9a3140d06c6",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001501/trades.jsonl.gz",
+   "bytes": 129470,
+   "sha256": "81e78ef88b0b75f88493210da62b5f7aa3cbd50f45a7efcc9e381fb5383571d1",
+   "content_sha256": "6b33e193f7efcbb398d45d213d137d07ed37640307096e7eff4015e3f7aaef4e",
+   "recorder_sha256": "6b33e193f7efcbb398d45d213d137d07ed37640307096e7eff4015e3f7aaef4e",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001501/trace.jsonl.gz",
+   "bytes": 289580,
+   "sha256": "9995eaca5ace5d5fc3db568a5fa4532715cedf5ecd5446097944c7b02d64fded",
+   "content_sha256": "102c99c7faf8cdda2fc8ced634cf96ddad9fea146e9ae5fcdde129dbdc069a76",
+   "recorder_sha256": "102c99c7faf8cdda2fc8ced634cf96ddad9fea146e9ae5fcdde129dbdc069a76",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001502/derivatives.jsonl.gz",
+   "bytes": 24947,
+   "sha256": "45f7ed60184fe0d45443fb03a232c47f991ea16b1a2bbb27ea1169d784446612",
+   "content_sha256": "b0366c503de1e7724f05a6917954b825346b4f0cb161e59aab7e908629e9d7e4",
+   "recorder_sha256": "b0366c503de1e7724f05a6917954b825346b4f0cb161e59aab7e908629e9d7e4",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001502/canonical.jsonl.gz",
+   "bytes": 297072,
+   "sha256": "801daaa684a7fe85106442b5d0e20eeea4660566c612619507238482785a9297",
+   "content_sha256": "336c5609632125c3fa89c4675d0a4e2961f352845d12ea7f97ec31a73d5a3bfc",
+   "recorder_sha256": "336c5609632125c3fa89c4675d0a4e2961f352845d12ea7f97ec31a73d5a3bfc",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001502/trades.jsonl.gz",
+   "bytes": 122242,
+   "sha256": "c3756aadf4709390a9a7bf56f6344737240f622cec0d821bb03daaa28ae075c6",
+   "content_sha256": "d8f25f2037e37f3432bdb162686cde685dd9bc10b81beaf6f77c71d564b7ca47",
+   "recorder_sha256": "d8f25f2037e37f3432bdb162686cde685dd9bc10b81beaf6f77c71d564b7ca47",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001502/trace.jsonl.gz",
+   "bytes": 278920,
+   "sha256": "7221fc75c8c36bf70c8ab364b90f5661b58e9cb2c1158e669c6791b3a1c40ac3",
+   "content_sha256": "472079382a7257d641cf5da98425a59b84ccde3029c47ab826d0e828f931d425",
+   "recorder_sha256": "472079382a7257d641cf5da98425a59b84ccde3029c47ab826d0e828f931d425",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001503/derivatives.jsonl.gz",
+   "bytes": 28035,
+   "sha256": "d45ec6dceda75072a994be10ad20128f072e33364f05c751d6f714fa8d27b8e4",
+   "content_sha256": "515d04469d1f5e614ad2bcf653800936c91c4b06fbc2c68e03ea1f43aa22ca69",
+   "recorder_sha256": "515d04469d1f5e614ad2bcf653800936c91c4b06fbc2c68e03ea1f43aa22ca69",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001503/canonical.jsonl.gz",
+   "bytes": 296269,
+   "sha256": "952c0c618efb2d4b533a4ccf04723f20d7d1a705444038467f11fb5ce1f09d7c",
+   "content_sha256": "f1e9e2601c35ae02d44ee1bfe370178ee983bbf0fbd2874cfaba309e534cf4d8",
+   "recorder_sha256": "f1e9e2601c35ae02d44ee1bfe370178ee983bbf0fbd2874cfaba309e534cf4d8",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001503/trades.jsonl.gz",
+   "bytes": 109698,
+   "sha256": "45d59a1b05d611d07a25ff78280c1dc44314633b017cd189acff353851936fa0",
+   "content_sha256": "b9a26d9895d4a83eedb59f2424de9138f92dbe4168cfa74a5676a03970ea2ef0",
+   "recorder_sha256": "b9a26d9895d4a83eedb59f2424de9138f92dbe4168cfa74a5676a03970ea2ef0",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001503/trace.jsonl.gz",
+   "bytes": 285907,
+   "sha256": "60cb56d059ae5a2171d3eb2abc4eec022dee5c47c8192be58747a51cc05112ce",
+   "content_sha256": "98eb1c1cc36ab898dc4a57417cdd4f4e7bf836b162831450c322f1cced28018a",
+   "recorder_sha256": "98eb1c1cc36ab898dc4a57417cdd4f4e7bf836b162831450c322f1cced28018a",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001504/derivatives.jsonl.gz",
+   "bytes": 16536,
+   "sha256": "584aafdc4f58de8bba000c1b835c290bc24feecd7532fbb311319c30ceeff8f9",
+   "content_sha256": "d33a9703e1ae4902180cf790b22ea8d6290b71474bb35bb90f45cc575248e7e1",
+   "recorder_sha256": "d33a9703e1ae4902180cf790b22ea8d6290b71474bb35bb90f45cc575248e7e1",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001504/canonical.jsonl.gz",
+   "bytes": 229156,
+   "sha256": "d86915667e5306d2cdb04596340a044938975012f1ec3465d68a0d629f70c7c8",
+   "content_sha256": "e43203069bf5b0d5de9613419fa8a7d913e68c8346b8d9a4e3a29c37b4862a73",
+   "recorder_sha256": "e43203069bf5b0d5de9613419fa8a7d913e68c8346b8d9a4e3a29c37b4862a73",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001504/trades.jsonl.gz",
+   "bytes": 171130,
+   "sha256": "a66be964a896e4dff131a4b0958100958c86c29ec4bd69bdd5ecc05c5eb18d02",
+   "content_sha256": "f096aff75330bf7fe5806c8069e441eb7af9b662863f0ba9cc2295e0c5e9e3c1",
+   "recorder_sha256": "f096aff75330bf7fe5806c8069e441eb7af9b662863f0ba9cc2295e0c5e9e3c1",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001504/trace.jsonl.gz",
+   "bytes": 301576,
+   "sha256": "22852407c2c44260b399230d4eaa35bc7378ca30bab00781879e9ecd635cde9a",
+   "content_sha256": "964f28285b39ae87d54dab5e7b465c122037ca00162c9aed26115c37bec0bb87",
+   "recorder_sha256": "964f28285b39ae87d54dab5e7b465c122037ca00162c9aed26115c37bec0bb87",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001505/derivatives.jsonl.gz",
+   "bytes": 30251,
+   "sha256": "18311aa28581c4d00174474db3d224620f7907aed2e1f74962c61fa077b26881",
+   "content_sha256": "eac6f67522a7c97f71850e3c4e82cefa8b3e61929f623f39b6f0c01b88992766",
+   "recorder_sha256": "eac6f67522a7c97f71850e3c4e82cefa8b3e61929f623f39b6f0c01b88992766",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001505/canonical.jsonl.gz",
+   "bytes": 335003,
+   "sha256": "35667354403cf9d7382ebad93ed6c7b7d6b8e36df012cb9b283480f078a36ad9",
+   "content_sha256": "df5a9586218e0c9bbe6d6a66c27f34ae84c9f0ced86642132a42b47ea834faf4",
+   "recorder_sha256": "df5a9586218e0c9bbe6d6a66c27f34ae84c9f0ced86642132a42b47ea834faf4",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001505/trades.jsonl.gz",
+   "bytes": 92253,
+   "sha256": "bfab7df75d64731961eceeb15311ad9f92ba731d6b09219500fc916cd699cec3",
+   "content_sha256": "2f22de57f0c5056b4591bb8cad82fb93c4366985c24230d6787257c54f017a78",
+   "recorder_sha256": "2f22de57f0c5056b4591bb8cad82fb93c4366985c24230d6787257c54f017a78",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001505/trace.jsonl.gz",
+   "bytes": 270715,
+   "sha256": "1892dbe2506f01b31c21494e10951ce4e28894708e81a401b7b2538d2d96be9a",
+   "content_sha256": "79d86abb31cd0773303e52426198edd9319a504046fb84de0f436d7260c1c0b5",
+   "recorder_sha256": "79d86abb31cd0773303e52426198edd9319a504046fb84de0f436d7260c1c0b5",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001506/derivatives.jsonl.gz",
+   "bytes": 24265,
+   "sha256": "be7a9f8d372aab3f78667aa2bd98862fd951c704e0f7e4de7f722048195f6c57",
+   "content_sha256": "53b7d302de45da30148801218e00c8bbdd5277cb64abcb51cca9eb06e7d98c50",
+   "recorder_sha256": "53b7d302de45da30148801218e00c8bbdd5277cb64abcb51cca9eb06e7d98c50",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001506/canonical.jsonl.gz",
+   "bytes": 323401,
+   "sha256": "af1394a07e8a9173592788259b9a69572c6194c4292c21fe7d275249720dace6",
+   "content_sha256": "6571f6ffc81e8101b48120ab123166d01181fb7a4d1463d3ea2d2283d815a922",
+   "recorder_sha256": "6571f6ffc81e8101b48120ab123166d01181fb7a4d1463d3ea2d2283d815a922",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001506/trades.jsonl.gz",
+   "bytes": 114845,
+   "sha256": "31151fc94226f433bd98649ed91f1a4b088dfa327f6bad2fa73e1617e98e5c2c",
+   "content_sha256": "113ca8f46e46ce0fbe951f8b198ccee5c5911a4784224b9919abaa5ea5985008",
+   "recorder_sha256": "113ca8f46e46ce0fbe951f8b198ccee5c5911a4784224b9919abaa5ea5985008",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001506/trace.jsonl.gz",
+   "bytes": 267928,
+   "sha256": "32fdd10e771a06667c44e171bd4383efce51bbd255024d86652106c1b75168f6",
+   "content_sha256": "a1311abf72560e2721eafbb2f3e172b8e177be35d9508f63e2b628b12e1bdac3",
+   "recorder_sha256": "a1311abf72560e2721eafbb2f3e172b8e177be35d9508f63e2b628b12e1bdac3",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001507/derivatives.jsonl.gz",
+   "bytes": 28640,
+   "sha256": "e57705e819ac7013225472d5ede7af5f36536db8822cf9a6d1c746f81602ab6e",
+   "content_sha256": "f5ce2e04da2bfcd2540f382b77b9499af9a1efd901d5d01aa8f435ec024eeb02",
+   "recorder_sha256": "f5ce2e04da2bfcd2540f382b77b9499af9a1efd901d5d01aa8f435ec024eeb02",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001507/canonical.jsonl.gz",
+   "bytes": 334018,
+   "sha256": "7444dcfd1fd0c07d62fff15f0be71a97cde45f697080ec5766a5ab82c5c33aec",
+   "content_sha256": "ab282a39a98403f8a0924fe1d80ed8a6bdd82031bb3180b3e223da8560815194",
+   "recorder_sha256": "ab282a39a98403f8a0924fe1d80ed8a6bdd82031bb3180b3e223da8560815194",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001507/trades.jsonl.gz",
+   "bytes": 95260,
+   "sha256": "d312d956574c3dd827fd9b0dfd5be4c5ff41b76f7d5174d7803135304bcf1103",
+   "content_sha256": "c1d94a58362bdf871efd40a8d9a94e14ed71a1f318b3f38dd53e0707cc89c831",
+   "recorder_sha256": "c1d94a58362bdf871efd40a8d9a94e14ed71a1f318b3f38dd53e0707cc89c831",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001507/trace.jsonl.gz",
+   "bytes": 267034,
+   "sha256": "8bcd9877f5aa4a064b8869e0218cc24da6e21584801ec26f13c529d684169bf4",
+   "content_sha256": "bdfe93e413718ca0c35c4a818f4b5d63836d9f85bfd98faeb3dcacf46e30f548",
+   "recorder_sha256": "bdfe93e413718ca0c35c4a818f4b5d63836d9f85bfd98faeb3dcacf46e30f548",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001508/derivatives.jsonl.gz",
+   "bytes": 28134,
+   "sha256": "e5f06a027e9ae572e8308978de98a88e27f439e8cb939e3db62952e6023a4c58",
+   "content_sha256": "28683c59e7cf49835a0f3e0546056deb48072c1e069cef981e56049a1e48418c",
+   "recorder_sha256": "28683c59e7cf49835a0f3e0546056deb48072c1e069cef981e56049a1e48418c",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001508/canonical.jsonl.gz",
+   "bytes": 330068,
+   "sha256": "f29a536ed4c634f206fdcef66617af14a4925ec20dbd40c1a918c5a2a462a2db",
+   "content_sha256": "b8cbc983ebfa7a1c1992dac8c3e8e07814aa7edcd99e1c03910e942b50047c51",
+   "recorder_sha256": "b8cbc983ebfa7a1c1992dac8c3e8e07814aa7edcd99e1c03910e942b50047c51",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001508/trades.jsonl.gz",
+   "bytes": 95068,
+   "sha256": "9df5ad8d55dc1601025f3b497bbc927878e3d41e2065f33bdf3db13ee5847183",
+   "content_sha256": "64b0b2c6fd9393360cd56d907d49ebda4094ad2dd9b7d5f274bb7a2d84a49d84",
+   "recorder_sha256": "64b0b2c6fd9393360cd56d907d49ebda4094ad2dd9b7d5f274bb7a2d84a49d84",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001508/trace.jsonl.gz",
+   "bytes": 271705,
+   "sha256": "7fa340033c29acb4c808008fd51202805bde8f49740c25d80ca32bf563a7f61b",
+   "content_sha256": "66ad002078334e0b256a278d8214f0f330e0bd5445f0dc97a7d9053088f6de35",
+   "recorder_sha256": "66ad002078334e0b256a278d8214f0f330e0bd5445f0dc97a7d9053088f6de35",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001509/derivatives.jsonl.gz",
+   "bytes": 26346,
+   "sha256": "040a59bcbb70b00528f33101504fe40a1cc94472bef8b6e935462842714a7708",
+   "content_sha256": "a4652a3114e7d1dc7bb669b6aee520d2c17277db393132d942d3670102a07897",
+   "recorder_sha256": "a4652a3114e7d1dc7bb669b6aee520d2c17277db393132d942d3670102a07897",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001509/canonical.jsonl.gz",
+   "bytes": 321546,
+   "sha256": "d29c91c297e72ff8714f28db037f95d74f931ca9e273a7dc03ed495e7fa9ed88",
+   "content_sha256": "0244655bc0bea390c4d4a9884bded0479b8f2734180d8be7a0ca5ed3a06e03c1",
+   "recorder_sha256": "0244655bc0bea390c4d4a9884bded0479b8f2734180d8be7a0ca5ed3a06e03c1",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001509/trades.jsonl.gz",
+   "bytes": 105252,
+   "sha256": "5b56746e10e538106d7ff8d472282dea70367f2cb7a23c57b33bf3b0d98f3b53",
+   "content_sha256": "aaf472343589e947f81ff43aec10250f81dac01f59fea5f6475d4cd5a25e931b",
+   "recorder_sha256": "aaf472343589e947f81ff43aec10250f81dac01f59fea5f6475d4cd5a25e931b",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001509/trace.jsonl.gz",
+   "bytes": 273506,
+   "sha256": "6e08bd8ed3b01303e9fd053b6442b054f9d44afbbc2989494f65714412810a6b",
+   "content_sha256": "9083af03ee45ded4389ae64f9af766319bc14c36b6dc9b79c2734e374a8969de",
+   "recorder_sha256": "9083af03ee45ded4389ae64f9af766319bc14c36b6dc9b79c2734e374a8969de",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001510/derivatives.jsonl.gz",
+   "bytes": 25768,
+   "sha256": "6b99893254b49228333514ab803ea34c479c6988bc2486abb52d8c3ced8536c7",
+   "content_sha256": "65d2f3f757c7b5c6a37e4859d713847c082d7ecd048c550be6861d3559e2c1e2",
+   "recorder_sha256": "65d2f3f757c7b5c6a37e4859d713847c082d7ecd048c550be6861d3559e2c1e2",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001510/canonical.jsonl.gz",
+   "bytes": 325679,
+   "sha256": "9f90e3618f6e37eb6ccc4a96651ba57ab72e0b7fad4f7c0c93d67b45d2a4e14e",
+   "content_sha256": "e21db95c85d9d331a72a9b309b3d2cf7e7ccb4f181d5ffab5c3c2fb87b85bf9f",
+   "recorder_sha256": "e21db95c85d9d331a72a9b309b3d2cf7e7ccb4f181d5ffab5c3c2fb87b85bf9f",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001510/trades.jsonl.gz",
+   "bytes": 105835,
+   "sha256": "94a987fe81db87f81ca618caa57c34eb03459b75f3782219b93da85d53cf29e4",
+   "content_sha256": "44c5ba167ef24922ff6b3cc10793ae4ff983606afeff2e3a461c24ea8b92c303",
+   "recorder_sha256": "44c5ba167ef24922ff6b3cc10793ae4ff983606afeff2e3a461c24ea8b92c303",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001510/trace.jsonl.gz",
+   "bytes": 270408,
+   "sha256": "8f17e7bf29db929f60b2e777b7383407e7f632258f85b625d4f244a520092184",
+   "content_sha256": "de75ec8564b5ca99fe91f23d14d920eec87f1fd6153db09c14bbdcf9eabfb9e1",
+   "recorder_sha256": "de75ec8564b5ca99fe91f23d14d920eec87f1fd6153db09c14bbdcf9eabfb9e1",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001511/derivatives.jsonl.gz",
+   "bytes": 18340,
+   "sha256": "e0ce28df632b81bbc045ed06073b4da2eaf457a1bf35bd1d123114a1759908e1",
+   "content_sha256": "f09fe1b3af90360570712c16552f7ae2ce5ecca4d61febad4305be892bf2b6e5",
+   "recorder_sha256": "f09fe1b3af90360570712c16552f7ae2ce5ecca4d61febad4305be892bf2b6e5",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001511/canonical.jsonl.gz",
+   "bytes": 298937,
+   "sha256": "49ee4c603040588849ee0c62b33a445addbae944c3e033e32f874b88f0c0b2a0",
+   "content_sha256": "e45fa812f54da42e695ee5a3ee4ec478207b8369c8d1ba0e37ea21e8b3c195d8",
+   "recorder_sha256": "e45fa812f54da42e695ee5a3ee4ec478207b8369c8d1ba0e37ea21e8b3c195d8",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001511/trades.jsonl.gz",
+   "bytes": 141400,
+   "sha256": "a0d0dbf49846833c85c0a72466424c57f4468ca772e34d25f5c007d753e182af",
+   "content_sha256": "cb45c5f5e8483722f9a219c0bb0e72407ad9d92a9ba01253931015ad1509e70d",
+   "recorder_sha256": "cb45c5f5e8483722f9a219c0bb0e72407ad9d92a9ba01253931015ad1509e70d",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001511/trace.jsonl.gz",
+   "bytes": 268843,
+   "sha256": "e1630ab7ff7338ed3bdf1bcbe0aa80fc81da5fe04f5551bd794ef72ea99dc736",
+   "content_sha256": "bb2700dd570a0d6bc665adbfae5d36d4cee2c84ef2194b77723f479c96083299",
+   "recorder_sha256": "bb2700dd570a0d6bc665adbfae5d36d4cee2c84ef2194b77723f479c96083299",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001512/derivatives.jsonl.gz",
+   "bytes": 15047,
+   "sha256": "2bf6eedb334978debae222b2b4211462d02bd73cd4560bfda05ef596505781a9",
+   "content_sha256": "6cd90b54016170fcc449615c6c387bdfc64679213fb348d7d091e00945187593",
+   "recorder_sha256": "6cd90b54016170fcc449615c6c387bdfc64679213fb348d7d091e00945187593",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001512/canonical.jsonl.gz",
+   "bytes": 266616,
+   "sha256": "4c7204822919a19c6fdbe63b1ab41e538eea95ff25742cf91d9660dcbee25e51",
+   "content_sha256": "2898379ecc117b12e61f9ad4b6e2f14471a898b9fe8336dd873d7c66ee09c435",
+   "recorder_sha256": "2898379ecc117b12e61f9ad4b6e2f14471a898b9fe8336dd873d7c66ee09c435",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001512/trades.jsonl.gz",
+   "bytes": 170392,
+   "sha256": "14af786065716864897030aed0f78e0e9549ce15f28185241ef521713f980130",
+   "content_sha256": "4d04ed867232e80abfc3c07fffff618695641683d47edf62977edd52bea01217",
+   "recorder_sha256": "4d04ed867232e80abfc3c07fffff618695641683d47edf62977edd52bea01217",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001512/trace.jsonl.gz",
+   "bytes": 276095,
+   "sha256": "7671e75116dd56445c4ab97b1b94feb53486c013bb029c7d325e1e320343b248",
+   "content_sha256": "a88954a08f552c1835a2197580c5b875477599dcac2346d2fd85bf6f19c5761d",
+   "recorder_sha256": "a88954a08f552c1835a2197580c5b875477599dcac2346d2fd85bf6f19c5761d",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001513/derivatives.jsonl.gz",
+   "bytes": 16615,
+   "sha256": "edd4c708e306b594a576667ad1f8a68c891b723e807d38d824a6279caf6d4842",
+   "content_sha256": "e3ca9faf4f0ef9a66b00b64b672cb8164fb34f3d1117e6fc2dc1872bebfa4d50",
+   "recorder_sha256": "e3ca9faf4f0ef9a66b00b64b672cb8164fb34f3d1117e6fc2dc1872bebfa4d50",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001513/canonical.jsonl.gz",
+   "bytes": 277332,
+   "sha256": "8c8e0718231c312bc00cad57eaa7060c17cbf18bd43dc7b67c9fd4e3faa51489",
+   "content_sha256": "50672d2fbe8d29f442e0ee76f4a258c7be8086d2fad4c6658f294f146c7489cf",
+   "recorder_sha256": "50672d2fbe8d29f442e0ee76f4a258c7be8086d2fad4c6658f294f146c7489cf",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001513/trades.jsonl.gz",
+   "bytes": 160222,
+   "sha256": "69dad2ac819ddccf0eeeb21086f5729bee70b10100eb4cbdc8f59f58217bb321",
+   "content_sha256": "424c5eabbae2c2f0abdde58a6334611a4edf51b6af15842593e5cd663390f4d8",
+   "recorder_sha256": "424c5eabbae2c2f0abdde58a6334611a4edf51b6af15842593e5cd663390f4d8",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001513/trace.jsonl.gz",
+   "bytes": 271870,
+   "sha256": "205fbbaff2bf1777e9946a5f022a268d28385611b95de4dca3e1293e689440f1",
+   "content_sha256": "c8b817ff154da1734e78886ae99499a177324968dd58c47efcde7debb91a5cbf",
+   "recorder_sha256": "c8b817ff154da1734e78886ae99499a177324968dd58c47efcde7debb91a5cbf",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001514/derivatives.jsonl.gz",
+   "bytes": 23613,
+   "sha256": "9af0045177024a06c73c42e9fb9d093da41c1b31f4207a4cb384f4e48f623703",
+   "content_sha256": "444112468743c73301268da7b9b1fd08934694bb13c47bf596be03422adb0111",
+   "recorder_sha256": "444112468743c73301268da7b9b1fd08934694bb13c47bf596be03422adb0111",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001514/canonical.jsonl.gz",
+   "bytes": 321676,
+   "sha256": "0c2b35ffae71944f79366c035fd0b271cb83a7b8df32585fa0cf80d0ae8b0ab8",
+   "content_sha256": "6bdd52911686d4846448011526e5aac72156b1b3a52d048c4782968d56ba530f",
+   "recorder_sha256": "6bdd52911686d4846448011526e5aac72156b1b3a52d048c4782968d56ba530f",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001514/trades.jsonl.gz",
+   "bytes": 116995,
+   "sha256": "b06d831aabb979de60b3979363a0fd9a36b2d3259e3aeb309cd257e4f67e24aa",
+   "content_sha256": "6796f04a01d122368456fe2c2e07aca55a95cc29814d3a0e0c254bde8682509e",
+   "recorder_sha256": "6796f04a01d122368456fe2c2e07aca55a95cc29814d3a0e0c254bde8682509e",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001514/trace.jsonl.gz",
+   "bytes": 262729,
+   "sha256": "5966df2ef046895739e988070b2c54e8e4067d16c3c285aff83c03b1de45db2d",
+   "content_sha256": "749722a442f75fb85764c3c55dd5d297bc992ceb24c15396567cf869a4f17a8a",
+   "recorder_sha256": "749722a442f75fb85764c3c55dd5d297bc992ceb24c15396567cf869a4f17a8a",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001515/derivatives.jsonl.gz",
+   "bytes": 25922,
+   "sha256": "3690e11ac8faa95d879d794977b56a45f53f1cddde2a4c4d1b72bce5d06c6843",
+   "content_sha256": "a4b2061f30987dae774069b760de057f716afdb3717a6ae52c83a40a68aa31bf",
+   "recorder_sha256": "a4b2061f30987dae774069b760de057f716afdb3717a6ae52c83a40a68aa31bf",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001515/canonical.jsonl.gz",
+   "bytes": 306776,
+   "sha256": "46973ecd353c3ba2dcdaac6b225126d47a705454e7f31d7e0a058c9736f5005e",
+   "content_sha256": "792fcab64a6110dc2540c26decb04228a276a0e18abf4cc61ee03abd39c8c129",
+   "recorder_sha256": "792fcab64a6110dc2540c26decb04228a276a0e18abf4cc61ee03abd39c8c129",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001515/trades.jsonl.gz",
+   "bytes": 111973,
+   "sha256": "46ecb600bb442fee931c6e949a71fc23251f413c31a53bbe858ad4413963d52c",
+   "content_sha256": "ae6ea285329c4a78b215e557985aca96a03440971e25a31e2046498c8170467e",
+   "recorder_sha256": "ae6ea285329c4a78b215e557985aca96a03440971e25a31e2046498c8170467e",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001515/trace.jsonl.gz",
+   "bytes": 276497,
+   "sha256": "dc66ae32af49c333998321eec282fef6582610bee53607017a92daad8b9753f9",
+   "content_sha256": "a587844517ca277804af7e17701f09dd52762022c98fff5b42e5d8835e8f9142",
+   "recorder_sha256": "a587844517ca277804af7e17701f09dd52762022c98fff5b42e5d8835e8f9142",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001516/derivatives.jsonl.gz",
+   "bytes": 25299,
+   "sha256": "067f151a624b23a1dc30e7fb00135afb073eae0b681b165f6a91139b48904f14",
+   "content_sha256": "09ab055934bda1c1a99ae055993acfaf50e672a5f6f8661945ec40b5a2d7406a",
+   "recorder_sha256": "09ab055934bda1c1a99ae055993acfaf50e672a5f6f8661945ec40b5a2d7406a",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001516/canonical.jsonl.gz",
+   "bytes": 314173,
+   "sha256": "543c8d138800f049eb4bf3b6bae5e67002d84dc997b1a02ffc4b1dc587e6b1a2",
+   "content_sha256": "0bfecb0631713b569e7aa2fef45b626bb678fb36dbccf8848120dfa9ac93a51e",
+   "recorder_sha256": "0bfecb0631713b569e7aa2fef45b626bb678fb36dbccf8848120dfa9ac93a51e",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001516/trades.jsonl.gz",
+   "bytes": 115071,
+   "sha256": "8e4811681baa6012356746b0fe7e05431b7dc3d4e48fa58b8ebfba95b40d989e",
+   "content_sha256": "fe5bbdad5af8e0cb04f53060382a1e26943d196f8e51f27a1545e881ffb97b57",
+   "recorder_sha256": "fe5bbdad5af8e0cb04f53060382a1e26943d196f8e51f27a1545e881ffb97b57",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001516/trace.jsonl.gz",
+   "bytes": 270355,
+   "sha256": "1d27dda3c4b479607f803cecf7a6fecf233bd253f1348103379c4695652213c2",
+   "content_sha256": "6f8f4685b5435a62f17336a56c0d50289e1f4a9758b8fd1c10d6894d9dac1509",
+   "recorder_sha256": "6f8f4685b5435a62f17336a56c0d50289e1f4a9758b8fd1c10d6894d9dac1509",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001517/derivatives.jsonl.gz",
+   "bytes": 22877,
+   "sha256": "097fe5e535c52a799d7e56acf9ab115f85aa61dd3667c31c4da284015fe57f0b",
+   "content_sha256": "5f2b915a8caab9aed764d3beec88112b8f4b82fa2d2f30acbb18428cec0e5f89",
+   "recorder_sha256": "5f2b915a8caab9aed764d3beec88112b8f4b82fa2d2f30acbb18428cec0e5f89",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001517/canonical.jsonl.gz",
+   "bytes": 307213,
+   "sha256": "f9605f96e0e3a8c7d7749b41c1de6642d050450c88cfec56efa453a5919ec593",
+   "content_sha256": "3cc84800d63b7d4acc7151d323ca1a0cbf22427e0b69eab119c36fa0e82bf8b6",
+   "recorder_sha256": "3cc84800d63b7d4acc7151d323ca1a0cbf22427e0b69eab119c36fa0e82bf8b6",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001517/trades.jsonl.gz",
+   "bytes": 122747,
+   "sha256": "32d210b066550575f2319ba58947bf860dd69e3f5e033f596bc7e4057736d17a",
+   "content_sha256": "964f852fe465c0589bae9e6a5c577a6591c45ac0a47ddc905c79529c1030a02a",
+   "recorder_sha256": "964f852fe465c0589bae9e6a5c577a6591c45ac0a47ddc905c79529c1030a02a",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001517/trace.jsonl.gz",
+   "bytes": 271247,
+   "sha256": "fbeb666c3e0c4aa5ebd197bf719047f54212b67380d776461ecf811e65c65a85",
+   "content_sha256": "2c0054217e21d427da7f7837f9db8c46ec895be926f54860ed443ad78f3f1cb2",
+   "recorder_sha256": "2c0054217e21d427da7f7837f9db8c46ec895be926f54860ed443ad78f3f1cb2",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001518/derivatives.jsonl.gz",
+   "bytes": 28323,
+   "sha256": "87304a66aaef0c976ca4dd5202eb98bf81b8d0b278dae15c4f9f8a52cd665920",
+   "content_sha256": "c126f1cc79d3f0e03f2544728cc69267e8de464a7bdbe945b10ed2acbb154b60",
+   "recorder_sha256": "c126f1cc79d3f0e03f2544728cc69267e8de464a7bdbe945b10ed2acbb154b60",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001518/canonical.jsonl.gz",
+   "bytes": 328704,
+   "sha256": "20a0bdcd772d5de2757b3d1cdf831863fd923bd72c03ab4b2c24119f4728bf69",
+   "content_sha256": "fe11d9aa5a40c428efd950406b7c2fdfbd346cac2acb44dc417364b2d0a4e940",
+   "recorder_sha256": "fe11d9aa5a40c428efd950406b7c2fdfbd346cac2acb44dc417364b2d0a4e940",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001518/trades.jsonl.gz",
+   "bytes": 96981,
+   "sha256": "adb24e9240e6f563a45d39a892cface5bc321709aa2a59affe16033bb1ed00db",
+   "content_sha256": "45853f5c9b4a1d383389e4d2801b5ec8ed1f17203bc6271f8ff92df400838ec9",
+   "recorder_sha256": "45853f5c9b4a1d383389e4d2801b5ec8ed1f17203bc6271f8ff92df400838ec9",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001518/trace.jsonl.gz",
+   "bytes": 270321,
+   "sha256": "e6be9705a6b0bf92aadec5bbb9979748a706c2c4c4b4dd17204bfe0d4fcc6562",
+   "content_sha256": "e09934293c2fcf788e4239cf5c70b378a07f89be63750c99ea51da524b48ceb7",
+   "recorder_sha256": "e09934293c2fcf788e4239cf5c70b378a07f89be63750c99ea51da524b48ceb7",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001519/derivatives.jsonl.gz",
+   "bytes": 25444,
+   "sha256": "1a6d3ee4ab7d1591ea8c4b034667b7f3775e94556d8c3fe1fb88c89733b033a4",
+   "content_sha256": "96113dc27630a4361466c53132353e64379b3934408cb7ec792599784c70abd4",
+   "recorder_sha256": "96113dc27630a4361466c53132353e64379b3934408cb7ec792599784c70abd4",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001519/canonical.jsonl.gz",
+   "bytes": 333225,
+   "sha256": "53d269ac37abc771ec7b316adfd8ae04c601b85e835508c7e9265b8b08fbd206",
+   "content_sha256": "56c734a2577425a9f538819d4b4c7637cc5bf74afb64231dee1391476e1ab2b4",
+   "recorder_sha256": "56c734a2577425a9f538819d4b4c7637cc5bf74afb64231dee1391476e1ab2b4",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001519/trades.jsonl.gz",
+   "bytes": 107919,
+   "sha256": "af4f7b134b243ec9a9bf161a26756a31defb53148243639fcc2f66189abac01b",
+   "content_sha256": "b92d0564c70f798c0d33eb61cdfc8d768c221626b2dea659666db02fbc09c8b4",
+   "recorder_sha256": "b92d0564c70f798c0d33eb61cdfc8d768c221626b2dea659666db02fbc09c8b4",
+   "recorder_match": true
+  },
+  {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/three_venue_replay/sample/part-001519/trace.jsonl.gz",
+   "bytes": 261332,
+   "sha256": "6eb62e5dc38ab5af0153a80c79648b1ef64ed1d7dde84a40ee0a09e98fa5ad46",
+   "content_sha256": "9a6048ecb4f34794bc85a9c3ee11c8314de593e3777efd097820a88a4465e9af",
+   "recorder_sha256": "9a6048ecb4f34794bc85a9c3ee11c8314de593e3777efd097820a88a4465e9af",
+   "recorder_match": true
+  }
+ ],
+ "inputs_sha256": "f29f26fba586cb1b9e877a082233c34249038f36a6278b80c977a6e689a7adbd",
+ "input_files": 80,
+ "input_bytes": 14494908,
+ "inputs_recorder_checked": 80,
+ "inputs_recorder_mismatch": [],
+ "inputs_missing": [],
+ "outputs": {
+  "borrow_report.json": {
+   "bytes": 535,
+   "sha256": "b16b9a9511e90df024efb9cdef7bef0e2b106f31fd2de8af0efcb48b56445338"
+  },
+  "causal_intervals.json": {
+   "bytes": 1202,
+   "sha256": "041044b7a14e1f3cb7066c3b85c655a6f6eb70dc512b6f4d8b7e4ae4eaecbb4a"
+  },
+  "economic_events.jsonl": {
+   "bytes": 1048,
+   "sha256": "51a5d10ebacf364c39ad940094308e1df3af776e191a7467d9c1f49b7aaf50e6"
+  },
+  "economic_reconciliation.json": {
+   "bytes": 7644,
+   "sha256": "295c510c804da4e1731605190820a9d717d8468d924da77d79a702562b7bb876"
+  },
+  "economics_gate.json": {
+   "bytes": 1042,
+   "sha256": "0ea7bc6afaa57b033a52f0da3b04880a0dc302a751ec68075e400a880f1630f5"
+  },
+  "funding_report.json": {
+   "bytes": 1778,
+   "sha256": "b1abb696bbf84ab2d4fe01e65d6674d51fab76aa5997f44744335c25be32c7e1"
+  },
+  "latency_report.json": {
+   "bytes": 3735,
+   "sha256": "0e7b696f2afca3f0ae60b4b6bbb566588cae7c62cae2821af7efd4263149e725"
+  },
+  "maker_observations.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_cost_chain.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_dislocation_episodes.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_fills.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_funding_counterfactual.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_intent_fills.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_intent_journal.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_limits_and_stops.json": {
+   "bytes": 11211,
+   "sha256": "68199f44c989dd00547e4d413a1dc582c59a45d6cbfaa0f63752dea0ab7367f3"
+  },
+  "session_manifest.json": {
+   "bytes": 38472,
+   "sha256": "ff0c681c7ff2c290c3662eda430bcf9e96e658619f68826a06c8ea9a5526ffc2"
+  },
+  "session_opportunity_report.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_orders.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_pair_economics.json": {
+   "bytes": 1820,
+   "sha256": "b6a2f612ff675a9594d532a951a0cc24bce0d5b76a0ece5b1a09d43a5d1b3b3c"
+  },
+  "session_pair_economics.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_pair_ledger.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_participation_audit.json": {
+   "bytes": 171,
+   "sha256": "a108cf2d68cba20a6e3e7e8afc79a1f9319ba7332dbb7ee630d2307bf560723b"
+  },
+  "session_quote_record.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "session_safety_events.jsonl": {
+   "bytes": 47310,
+   "sha256": "cf693e0f13a68c7b7393f34e5dea4c9a6ef38b2916a5ecfa17082c5a7ea2d9ef"
+  },
+  "session_signals.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "transfers_report.json": {
+   "bytes": 118,
+   "sha256": "ee60397bb4b1d26ec69fd218376ad261331544f000359bb03c39b1b4458d1373"
+  }
+ },
+ "outputs_sha256": "2478caffc8cd51becda70d64d94e1bec4b864e7529eb9205b7dad9372c6f17b3",
+ "data_start_ns": 1796277875081650084,
+ "data_end_ns": 1796278121151219070,
+ "data_span_s": 246.069568986,
+ "wall_s": 10.40826024999842,
+ "speed_x": 23.64175789955265,
+ "effective_seeds": {
+  "run_seed": 7,
+  "hedge_fault_seed": 11,
+  "latency_seed": 7,
+  "source": "profile key (seed, hedge_faults.seed)"
+ },
+ "python_hash_seed": "not set (str hashes differ per process; no output may depend on set or dict-of-str order, see the contract)",
+ "python": "3.12.0",
+ "profile": {
+  "profile": "perp_perp_test_routing_dynamic_role",
+  "profile_lifecycle": "TEST",
+  "lifecycle_flag": null,
+  "profile_sha256": "1bb27b809233a57fb67ad638593a01f9620c168a904495748c8d1cdd19990f17",
+  "effective_settings_sha256": "eb24068a24c1cc017fe7d5945d673b7261b4740bf76b47f066377353f1a95c5b",
+  "overrides": [],
+  "case_label": null
+ },
+ "resolved_switches": {
+  "maker.exclude_rpi_trades": false
+ }
+}
