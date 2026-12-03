@@ -359,6 +359,30 @@ def risk_tier_rows_bybit(payload: Any, symbol: str) -> list[dict[str, str]]:
     return out
 
 
+OKX_TIERS_LABEL = ("coordinator queue item 6 (owner 3 Dec): OKX position tiers are in CONTRACTS; max_base = maxSz x ctVal, max_notional = max_base x the mark read at start-up "
+                   "(MARK_AT_READ, the default under the owner's general yes). Contracts against notional is still an OPEN owner choice. Shape from the public v5 docs, UNVERIFIED live.")
+
+
+def risk_tier_rows_okx(payload: Any, ct_val: Decimal, mark: Decimal) -> list[dict[str, str]]:
+    """Queue item 6: the tier ladder of OKX v5 `GET /api/v5/public/position-tiers` (data rows: maxSz in contracts, mmr and imr as rates). Each row keeps its contract and base limits and gives the
+    USDT notional at the mark read at start-up (OKX_TIERS_LABEL). No tier, a missing field or a non-positive mark raises."""
+    if not isinstance(payload, dict) or str(payload.get("code")) != "0":
+        raise ConnectionError(f"okx position-tiers failed: {payload.get('msg') if isinstance(payload, dict) else payload}")
+    rows = payload.get("data") or []
+    if not rows:
+        raise ConnectionError("okx position-tiers returned no tiers")
+    if mark <= 0:
+        raise ConnectionError("okx position-tiers: no positive mark price for the notional")
+    out = []
+    for r in sorted(rows, key=lambda r: Decimal(str(r.get("maxSz") or "0"))):
+        if any(r.get(k) in (None, "") for k in ("maxSz", "mmr", "imr")):
+            raise ConnectionError(f"okx position-tiers row without maxSz/mmr/imr: tier {r.get('tier')}")
+        base = Decimal(str(r["maxSz"])) * ct_val
+        out.append({"max_notional": decimal_text(base * mark), "max_base": decimal_text(base), "max_contracts": str(r["maxSz"]), "maintenance_rate": str(r["mmr"]),
+                    "initial_rate": str(r["imr"]), "maintenance_deduction": "0", "tier": str(r.get("tier", ""))})
+    return out
+
+
 AMEND_CROSS_ENDED = "post-only amend to a crossing price: order cancelled by venue"      # F04 (owner 20 Nov): the same reason the v1_15 simulator gives (simulation.queue_adapter); a test pins the equality
 
 
@@ -1467,6 +1491,22 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
         if abs(maker_cost) >= 1 or abs(taker_cost) >= 1:
             raise ConnectionError("okx trade-fee returned a rate of 1 or more: not a fraction")
         return {"event_type": "ACCOUNT_FEE_RATE", "maker_rate": decimal_text(maker_cost), "taker_rate": decimal_text(taker_cost), "sign_basis": "OKX negative = charged, negated (UNVERIFIED on demo)"}
+
+    def account_risk_tiers(self, request, symbol, key, secret) -> dict[str, Any]:
+        """Queue item 6 (owner 3 Dec): the symbol's tier ladder (GET /api/v5/public/position-tiers, instType SWAP, this transport's tdMode, instFamily) in base units and in USDT at the mark read
+        now (GET /api/v5/public/mark-price); see OKX_TIERS_LABEL. Read-only."""
+        family = symbol.rsplit("-", 1)[0] if symbol.endswith("-SWAP") else symbol
+        core = next((c for c, s in self.symbols.items() if s == symbol), None)
+        if core is None or core not in self.instruments:
+            raise ConnectionError(f"okx position-tiers: no contract value for {symbol} (instrument rules missing)")
+        _status, mark_payload = self._request("GET", "/api/v5/public/mark-price", key, secret, params={"instType": "SWAP", "instId": symbol})
+        marks = [r for r in (mark_payload.get("data") or []) if str(r.get("instId", symbol)) == symbol and r.get("markPx") not in (None, "")] if isinstance(mark_payload, dict) else []
+        if not marks:
+            raise ConnectionError(f"okx mark-price returned no mark for {symbol}")
+        mark = Decimal(str(marks[0]["markPx"]))
+        _status, payload = self._request("GET", "/api/v5/public/position-tiers", key, secret, params={"instType": "SWAP", "tdMode": self.td_mode, "instFamily": family})
+        return {"event_type": "ACCOUNT_RISK_TIERS", "tiers": risk_tier_rows_okx(payload, self.instruments[core]["ct_val"], mark), "mark_price": decimal_text(mark),
+                "notional_basis": "MARK_AT_READ", "label": OKX_TIERS_LABEL, "source": "OKX /api/v5/public/position-tiers + /api/v5/public/mark-price"}
 
     def _config(self, key, secret) -> dict[str, Any]:
         _status, payload = self._request("GET", "/api/v5/account/config", key, secret)
