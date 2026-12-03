@@ -1,0 +1,2 @@
+session_limits_and_stops.json 3 ['/limits_that_bound/rate_limiter/buckets[0]/status', '/limits_that_bound/rate_limiter/buckets[1]/status', '/limits_that_bound/rate_limiter/buckets[2]/status']
+session_manifest.json 1 ['/manifest/requirement_scope']

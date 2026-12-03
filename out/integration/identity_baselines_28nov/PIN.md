@@ -49,3 +49,16 @@
   - `SHA256SUMS` is updated, and all 42 files verify.
 - **Kept:** the old files are in `discarded/v1.18/identity_baselines_28nov_pre_15oct_gaps/v118_off_3h/`.
 - **NOT re-pinned: `g3_v19_1sol/`.** A G3 run on the new code would show the same two kinds of label difference: the Binance bucket status if a Binance bucket binds, and the manifest key. G3 was not run (the owner's current gate rule), so its baseline is stale for those labels until a G3 run re-pins it.
+
+## Re-pin, 3 Dec 2026 (later): G3 takes the same two labels (owner, via the coordinator: "yes go ahead with all my decisions")
+- **Checked first:** G3 (v1_9 full day) on the committed heads (core 8cc2595, outer 4da2d07; `out/integration/req_gaps_15oct/repin_g3/`). It differs from the old G3 baseline ONLY at the same four leaves as v1_18 (`diff_vs_old_baseline.txt`):
+  - the three Binance bucket statuses, ASSUMED → DOCUMENTED;
+  - `manifest.requirement_scope`.
+  The other 12 files are byte-equal and the file list is the same. No decision, order, fill, ledger or economics file changed.
+- **Re-pinned:**
+  - `g3_v19_1sol/session_limits_and_stops.json`: `1fcab272…` → `07c2a36f…`
+  - `g3_v19_1sol/session_manifest.json`: `ceef8cc7…` → `630033fd…`
+  - The new baseline equals the run, 14/14. `SHA256SUMS` is updated and all 42 files verify.
+- **Kept:** the old files are in `discarded/v1.18/identity_baselines_28nov_pre_15oct_gaps/g3_v19_1sol/`.
+- With this, the "NOT re-pinned: g3_v19_1sol" note above no longer holds: both pinned runs now carry the 15 Oct labels.
+

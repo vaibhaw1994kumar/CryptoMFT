@@ -1,0 +1,83 @@
+{
+ "a": "out/integration/identity_baselines_28nov/g3_v19_1sol",
+ "b": "/Users/vaibhav/Documents/Newproject/out/integration/req_gaps_15oct/repin_g3/g3",
+ "equal": false,
+ "files_compared": 14,
+ "different": [
+  "session_limits_and_stops.json",
+  "session_manifest.json"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 19023
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 3996
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 48925
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 4339
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 10590
+  },
+  "session_limits_and_stops.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "limits_that_bound.rate_limiter.buckets[0].status",
+    "a": "'ASSUMED'",
+    "b": "'DOCUMENTED'"
+   }
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "manifest.requirement_scope",
+    "a": "(absent)",
+    "b": "{'ECO03': 'NOT_APPLICABLE: borrow, loans and interest are spot-margin financing; the candidate trades USDT-margined perpetuals on both venues, so nothing is borrowed', 'ECO04': \"NOT_MODELLED: auto-del"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "EQUAL",
+   "bytes": 16491
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 4669
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 2667
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 5995
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 958
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 20687
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1117
+  }
+ }
+}
