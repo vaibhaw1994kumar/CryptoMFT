@@ -569,6 +569,78 @@ class UnwindExhaustedAlarmPersistsTests(unittest.TestCase):
             store3.close()
 
 
+
+class OwnerLeaseWiringTests(unittest.TestCase):
+    """15 Oct gap order A1 / SDK05 (owner 3 Dec: "Wire the lease"): a live session with `owner_lease` set (OFF by default) takes the per-account lease
+    before its first order, renews it, trips the kill switch (keeping risk-reducing orders) when the lease is lost or fenced, and releases it at the end."""
+
+    def fake(self, directory, owner, clock):
+        from types import SimpleNamespace
+        kills, rows = [], []
+        oms = SimpleNamespace(activate_kill_switch=lambda **kw: kills.append(kw))
+        return SimpleNamespace(cfg=SimpleNamespace(venues=("BINANCE", "BYBIT")), session=SimpleNamespace(oms=oms, risk=SimpleNamespace(kill_switch=False)),
+                               owner_lease={"path": str(Path(directory) / "lease.sqlite"), "account": "acct-1", "owner_id": owner, "lease_seconds": 15.0},
+                               clock_ns=clock, _write_row=rows.append, _lease=None, _lease_coordinator=None, _next_lease_heartbeat_ns=0), kills, rows
+
+    def test_a_second_owner_is_refused_while_the_first_holds_it(self):
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from crypto_stat_arb.resilience import OwnershipError
+        now = [1_000_000_000_000]
+        clock = lambda: now[0]
+        with tempfile.TemporaryDirectory() as d:
+            a, _, rows_a = self.fake(d, "host-a:1", clock)
+            b, _, _ = self.fake(d, "host-b:2", clock)
+            LivePaperSession._acquire_owner_lease(a)
+            self.assertEqual(rows_a[-1]["record_type"], "OWNER_LEASE_ACQUIRED")
+            with self.assertRaises(OwnershipError):
+                LivePaperSession._acquire_owner_lease(b)                                  # refused before any order: the session does not start
+            LivePaperSession._release_owner_lease(a)
+            LivePaperSession._acquire_owner_lease(b)                                      # released: the next owner takes it at once
+            LivePaperSession._release_owner_lease(b)
+
+    def test_a_lost_lease_trips_the_kill_switch_keeping_risk_reducing_orders(self):
+        from crypto_stat_arb.paper_live import LivePaperSession
+        now = [1_000_000_000_000]
+        clock = lambda: now[0]
+        with tempfile.TemporaryDirectory() as d:
+            a, kills, rows = self.fake(d, "host-a:1", clock)
+            b, _, _ = self.fake(d, "host-b:2", clock)
+            LivePaperSession._acquire_owner_lease(a)
+            now[0] += 6_000_000_000
+            LivePaperSession._heartbeat_owner_lease(a, now[0])                            # renewed: still ours
+            self.assertEqual(kills, [])
+            now[0] += 16_000_000_000                                                      # a stalled for longer than the lease
+            LivePaperSession._acquire_owner_lease(b)                                      # b takes over (fencing token + 1)
+            LivePaperSession._heartbeat_owner_lease(a, now[0] + 1)                        # a's token is stale
+            self.assertEqual(len(kills), 1)
+            self.assertTrue(kills[0]["keep_risk_reducing"])
+            self.assertEqual(kills[0]["source"], "OWNER_LEASE")
+            self.assertEqual(rows[-1]["record_type"], "OWNER_LEASE_LOST")
+            LivePaperSession._heartbeat_owner_lease(a, now[0] + 2)                        # latched: no second kill, no more heartbeats
+            self.assertEqual(len(kills), 1)
+            LivePaperSession._release_owner_lease(b)
+
+    def test_off_by_default_nothing_is_taken(self):
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from types import SimpleNamespace
+        fake = SimpleNamespace(owner_lease=None, _lease=None, _lease_coordinator=None)
+        LivePaperSession._acquire_owner_lease(fake)
+        LivePaperSession._heartbeat_owner_lease(fake, 1)
+        LivePaperSession._release_owner_lease(fake)
+        self.assertIsNone(fake._lease)
+
+    def test_release_ends_the_lease_only_for_its_owner(self):
+        from crypto_stat_arb.resilience import OwnershipError, RestartCoordinator
+        with tempfile.TemporaryDirectory() as d:
+            coord = RestartCoordinator(Path(d) / "l.sqlite", "acct", required_venues=("BYBIT",), clock_ns=lambda: 1000)
+            lease = coord.acquire("a", now_ns=1000)
+            with self.assertRaises(OwnershipError):
+                coord.release("b", lease.fencing_token, now_ns=1001)
+            coord.release("a", lease.fencing_token, now_ns=1001)
+            self.assertEqual(coord.acquire("b", now_ns=1002).fencing_token, lease.fencing_token + 1)
+            coord.close()
+
+
 if __name__ == "__main__":
     unittest.main()
 
