@@ -24,6 +24,7 @@ writes it to ``metrics_report.json``, a separate file, so ``summary.json`` and i
 from __future__ import annotations
 
 import math
+import bisect
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -696,6 +697,84 @@ def quote_record(quotes: Iterable[Mapping[str, Any]], orders: Iterable[Mapping[s
     return {"label": "EXPLORATORY: one row per maker quote (Phase 4 P1); an unfilled quote is censored at its end; mid_after_end move_bps: positive = the mid moved in the quote's favour after it ended",
             "rows": rows, "counts": {"quotes": len(rows), "end_state": {s: states[s] for s in QUOTE_END_STATES if states[s]}, "end_reason": dict(sorted(reasons.items())),
                                      "censored": sum(1 for r in rows if r["censored"])}, "horizons_s": hs}
+
+
+MARKOUT_SUPPORT_RULE = ("ASSUMED: a horizon is SUPPORTED on a venue when at least 90% of the gaps between its book messages are at or under it, PARTIAL at 50% to 90%, NOT_SUPPORTED below "
+                        "50% (most markouts at that horizon would read a mid that has not been updated since the fill); NOT_EVALUABLE with no gaps")
+
+
+def markout_support(gaps: Mapping[str, Iterable[float]], horizons_s: Iterable[float], *, timestamp_basis: Mapping[str, str]) -> dict[str, Any]:
+    """Phase 4 P2 (owner 3 Dec): is each markout horizon resolved by the data on each venue? `gaps` = the seconds between consecutive book messages of a venue (the replay's own clock, the
+    pre-event mid's time). Per venue and horizon: the share of gaps at or under the horizon and a verdict by MARKOUT_SUPPORT_RULE; the gap p50 / p90 / max; `timestamp_basis` says what the clock
+    is (receive time recorded, or modelled from the latency preset when the data's local stamps are not trusted): a horizon below the clock's own resolution is not a measurement whatever the spacing."""
+    out = {}
+    hs = sorted(float(h) for h in horizons_s)
+    for venue, g in gaps.items():
+        v = sorted(float(x) for x in g)
+        n = len(v)
+        cell: dict[str, Any] = {"messages": n + 1 if n else 0, "gap_p50_s": quantile(v, 0.5) if n else None, "gap_p90_s": quantile(v, 0.9) if n else None, "gap_max_s": v[-1] if n else None,
+                                "timestamp_basis": timestamp_basis.get(venue, "UNKNOWN")}
+        for h in hs:
+            if not n:
+                cell[f"{h:g}s"] = {"share_of_gaps_within": None, "verdict": "NOT_EVALUABLE"}
+                continue
+            share = bisect.bisect_right(v, h + 1e-12) / n
+            cell[f"{h:g}s"] = {"share_of_gaps_within": share, "verdict": "SUPPORTED" if share >= 0.9 else "PARTIAL" if share >= 0.5 else "NOT_SUPPORTED"}
+        out[venue] = cell
+    return {"rule": MARKOUT_SUPPORT_RULE, "venues": out}
+
+
+def hedge_completion_markouts(pair_rows: list[Mapping[str, Any]], links: Mapping[str, Any], fill_mids: Mapping[str, Mapping[str, Any]], *, block_s: float = 86_400.0, reps: int = 1000,
+                              seed: int = 0) -> dict[str, Any]:
+    """Phase 4 P2: the markout at HEDGE COMPLETION, one row per fully hedged maker fill. `links` = pair_economics(..., links=) (the fill ids of each row), `fill_mids` = fill id -> {"ts", "mids": the venue
+    mids before the event of that fill}. maker_leg_bps = s x (maker-venue mid at the last hedge fill - maker-venue mid before the maker fill) / the latter x 1e4, s = +1 for a maker buy;
+    hedge_leg_bps = the hedge's side sign x (hedge-venue mid at the last hedge fill - hedge-venue mid before the first hedge fill) / the latter x 1e4 (0 for a single hedge fill); positive = good for
+    that leg. completion_s = last hedge fill - maker fill. Rows not fully hedged or with a mid missing are counted in `excluded`."""
+    rows, excluded = [], Counter()
+    for row, (maker_ids, hedge_ids) in zip(pair_rows, links.get("rows", [])):
+        if not row.get("fully_hedged") or not hedge_ids or not maker_ids:
+            excluded["not_fully_hedged"] += 1
+            continue
+        mk = fill_mids.get(maker_ids[0])
+        hs = sorted((fill_mids[h] for h in hedge_ids if h in fill_mids), key=lambda x: x["ts"])
+        mv, hv = row["maker_venue"], row["hedge_venue"]
+        if mk is None or len(hs) != len(hedge_ids) or not all(x["mids"].get(mv) for x in (mk, hs[-1])) or not all(x["mids"].get(hv) for x in (hs[0], hs[-1])):
+            excluded["mid_missing"] += 1
+            continue
+        s = 1.0 if row["maker_side"] == "buy" else -1.0
+        m0, mc = float(mk["mids"][mv]), float(hs[-1]["mids"][mv])
+        h0, hc = float(hs[0]["mids"][hv]), float(hs[-1]["mids"][hv])
+        rows.append({"maker_venue": mv, "hedge_venue": hv, "maker_side": row["maker_side"], "maker_fill_ts": mk["ts"], "completion_s": hs[-1]["ts"] - mk["ts"],
+                     "maker_leg_bps": s * (mc - m0) / m0 * BPS_F, "hedge_leg_bps": -s * (hc - h0) / h0 * BPS_F})
+    by_venue: dict[str, Any] = {}
+    for key, col, venue_of in (("maker", "maker_leg_bps", "maker_venue"), ("hedge", "hedge_leg_bps", "hedge_venue")):
+        for v in sorted({r[venue_of] for r in rows}):
+            sel = [r for r in rows if r[venue_of] == v]
+            by_venue[f"{v}/{key}"] = distribution_stats([r[col] for r in sel], [int(r["maker_fill_ts"] // block_s) for r in sel], reps=reps, seed=seed)
+    return {"label": "EXPLORATORY: markout of each leg at hedge completion (bps, positive = good for that leg); mids before the event of each fill", "rows": rows, "by_venue": by_venue,
+            "completion_s": distribution_stats([r["completion_s"] for r in rows]), "excluded": dict(excluded)}
+
+
+def quote_markout_summary(quote_rows: Iterable[Mapping[str, Any]], horizons: Iterable[str]) -> dict[str, Any]:
+    """Phase 4 P2: the ALL-QUOTES view (beside the fills-only decomposed markouts): the mid move after each maker quote's end (quote_record's move_bps, positive = in the quote's favour) per horizon,
+    over all quotes and by end state. A horizon resolved only at the run's end (at_end) or not resolved (missing) is left out and counted."""
+    hs = list(horizons)
+    allv: dict[str, list] = {h: [] for h in hs}
+    by: dict[str, dict[str, list]] = defaultdict(lambda: {h: [] for h in hs})
+    left: dict[str, Counter] = {h: Counter() for h in hs}
+    for r in quote_rows:
+        for h in hs:
+            c = (r.get("mid_after_end") or {}).get(h) or {"missing": "not_resolved"}
+            if "missing" in c:
+                left[h]["missing"] += 1
+            elif c.get("at_end"):
+                left[h]["at_end"] += 1
+            else:
+                allv[h].append(float(c["move_bps"]))
+                by[r["end_state"]][h].append(float(c["move_bps"]))
+    return {"label": "EXPLORATORY: all quotes (filled and not), the mid move after each quote's end, bps, positive = in the quote's favour; the fills-only view is the decomposed markouts",
+            "all_quotes": {h: distribution_stats(allv[h]) for h in hs}, "by_end_state": {k: {h: distribution_stats(v[h]) for h in hs} for k, v in sorted(by.items())},
+            "left_out": {h: dict(left[h]) for h in hs}}
 
 
 
