@@ -593,7 +593,7 @@ class LivePaperSession:
         worst = max(found, key=lambda m: m.uncertainty_ns)
         for strategy in getattr(self.session, "strategies", ()):                 # B7 (DAT07): each venue's offset, for a strategy on cross_venue_skew_clock "exchange_corrected"
             if hasattr(strategy, "set_venue_clock_offsets") and getattr(getattr(strategy, "strategy", None), "config", None) is not None \
-                    and strategy.strategy.config.cross_venue_skew_clock == "exchange_corrected":
+                    and getattr(strategy.strategy.config, "cross_venue_skew_clock", "receive") == "exchange_corrected":
                 strategy.set_venue_clock_offsets({venue: m.offset_ns for venue, m in zip(self.cfg.venues, found)})
         if self.clock_source == "chrony":
             self._cross_check(now, found)                             # Phase 2 F03 a: under chrony the venues' server time is the cross-check only

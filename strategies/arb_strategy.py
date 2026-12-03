@@ -835,7 +835,7 @@ class CrossVenueArbStrategy:
         cfg = self.config
         if cfg.max_cross_venue_skew_s <= 0.0:
             return False
-        if cfg.cross_venue_skew_clock == "exchange_corrected":
+        if getattr(cfg, "cross_venue_skew_clock", "receive") == "exchange_corrected":         # getattr: a config built without the field is "receive"
             ta, tb = self._exchange_ts.get(book_a.venue), self._exchange_ts.get(book_b.venue)
             if ta is not None and tb is not None:
                 self.skew_clock_counts["exchange_corrected"] += 1
@@ -1800,7 +1800,7 @@ class ArbSessionStrategy:
     def _floats(self, books: dict, now_s: float) -> dict[str, OrderBook] | None:
         """The float books of one decision: the runtime's persistent view books when it passes them, else a mirror of the core books. B7 (DAT07, OFF by default): with
         cross_venue_skew_clock "exchange_corrected" each venue's own stamp of its last book event is handed to the strategy from the CORE book first, on every path."""
-        if self.strategy.config.cross_venue_skew_clock == "exchange_corrected":
+        if getattr(self.strategy.config, "cross_venue_skew_clock", "receive") == "exchange_corrected":
             for feed, core in self.venue_names.items():
                 book = books.get((core, self.instrument_id))
                 if book is not None:
