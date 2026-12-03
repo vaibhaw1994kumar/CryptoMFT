@@ -534,6 +534,9 @@ class TradingSession:
         self.gate_limits = gate_limits
         self.gate_counts: dict[str, int] = {}
         self.breaker_alarms: list[dict[str, Any]] = []
+        if self.breaker is not None and self.oms.plan_store is not None and self.oms.residual_policy.persist_stops:
+            self._restore_breaker()                                            # P10 fix 3 (owner 3 Dec, OFF): a trip saved before a restart comes back TRIPPED
+            self.ledger.extra_event_listeners.append(self._save_breaker_state)
         self._breaker_pos = 0
         self._breaker_seeded = False
         self._breaker_state_logged = "OK"
@@ -1263,6 +1266,73 @@ class TradingSession:
                 self.breaker_dust_events.append({"ts_ns": now_ns, **record})
             self.ledger.record("BREAKER_FLATTEN_DUST", now_ns, **record, note="below the venue minimum: DUST, counted in the exposure, not retried; the trip stays latched until a manual reset")
         return True
+
+    def _restore_breaker(self) -> None:
+        row = self.oms.plan_store.load_stops().get("breaker")
+        if not row or not row["active"]:
+            return
+        ts = int(row["ts_ns"])
+        self.breaker.restore_tripped(ts / 1e9, str(row["payload"].get("cause", "")))
+        self.ledger.record("STOP_RESTORED_AFTER_RESTART", ts, stop="breaker", cause=row["payload"].get("cause", ""))
+
+    def _save_breaker_state(self, row: dict[str, Any]) -> None:
+        kind = row.get("event_type")
+        if kind == "BREAKER_STATE_TRANSITION" and row.get("state") in ("TRIPPED", "OK"):
+            self.oms.plan_store.save_stop("breaker", row.get("state") == "TRIPPED", int(row["ts_ns"]), {"cause": row.get("cause", "")})
+        elif kind == "BREAKER_RESET":
+            self.oms.plan_store.save_stop("breaker", False, int(row["ts_ns"]), {"operator_id": row.get("operator_id", "")})
+
+    OPERATOR_ACTIONS = ("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm")
+
+    def operator_action(self, action: str, *, operator_id: str, reason: str, now_ns: int, parent_id: str | None = None) -> dict[str, Any]:
+        """P10 fix 2 + the coordinator's rules (owner 3 Dec): one of the three operator resets, recorded with who / when / why (OPERATOR_ACTION) and REFUSED while its trigger still
+        holds: a breaker reset while a net position or an unknown order is open; an unwind-alarm reset while that plan's residual is open; a kill-switch reset whose reconciliation
+        is not approved (risk.reset_kill_switch's own checks). Returns {action, result: done | refused, why}."""
+        if not str(operator_id or "").strip():
+            raise ValueError("an operator must be named for an operator action")
+        if action not in self.OPERATOR_ACTIONS:
+            raise ValueError(f"unknown operator action {action!r}; one of {list(self.OPERATOR_ACTIONS)}")
+        why, result = "", "done"
+        if action == "reset_breaker":
+            net = sum((q for (v, i), q in self.ledger.positions.items() if i == self.cfg.instrument_id), Decimal("0"))
+            if self.breaker is None or self.breaker.state() != "TRIPPED":
+                result, why = "refused", f"the breaker is not tripped (state {self.breaker.state() if self.breaker is not None else 'none'})"
+            elif net != 0:
+                result, why = "refused", f"net position {net} still open: flatten first"
+            elif self.breaker._unknown_orders:
+                result, why = "refused", f"{len(self.breaker._unknown_orders)} order(s) still UNKNOWN"
+            else:
+                self.reset_breaker(now_ns, operator_id=operator_id)
+        elif action == "reset_kill_switch":
+            if not self.oms.risk.kill_switch:
+                result, why = "refused", "the kill switch is not active"
+            else:
+                try:
+                    self.oms.recover_kill_switch(now_ns=now_ns, operator_id=operator_id)
+                except Exception as exc:                                            # noqa: BLE001  the reset's own checks: reconciliation, suspended venues, exposure, margin
+                    result, why = "refused", f"{type(exc).__name__}: {exc}"
+                if result == "done" and self.oms.risk.kill_switch:
+                    result, why = "refused", "the kill switch stayed active after the reset attempt"
+        else:
+            held = sorted(self.oms.unwind_exhausted_alarms) if parent_id is None else ([parent_id] if parent_id in self.oms.unwind_exhausted_alarms else [])
+            still_open = [pid for pid in held if pid in self.oms.plans and getattr(self.oms.plans[pid], "residual_base", 0) != 0]
+            if not held:
+                result, why = "refused", "no unwind alarm is held" + (f" for {parent_id}" if parent_id else "")
+            elif still_open:
+                result, why = "refused", f"residual still open on {still_open}"
+            else:
+                for pid in held:
+                    self.oms.reset_unwind_exhausted_alarm(now_ns, operator_id, pid)
+        self.ledger.record("OPERATOR_ACTION", now_ns, action=action, operator_id=operator_id, reason=reason, result=result, why=why, **({"parent_id": parent_id} if parent_id else {}))
+        return {"action": action, "result": result, "why": why}
+
+    def monitor_state(self) -> dict[str, Any]:
+        """P10 fix 4 (owner 3 Dec): the kill switch, the breaker and the open residual for the live 1 s monitor (the strategy_execution block of pipeline_monitoring.json). Read only."""
+        res = self.oms.residual_risk_snapshot()
+        return {"kill_switch": self.oms.kill_switch_snapshot(),
+                "breaker": {"state": self.breaker.state() if self.breaker is not None else "NONE", "trips": len(self.breaker.trips) if self.breaker is not None else 0},
+                "residual": {k: res.get(k) for k in ("open_residual_base", "total_residual_base", "open_residual_plans", "lot_residual_alarm")},
+                "alarms_held": sorted(self.oms.unwind_exhausted_alarms)}
 
     def reset_breaker(self, now_ns: int, operator_id: str = "") -> None:
         """The manual reset, an operator action: the only way a TRIPPED breaker (or a persistent flatten alarm) is cleared."""

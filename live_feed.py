@@ -933,6 +933,7 @@ INCIDENT_RULES: dict[str, dict[str, Any]] = {
     "breaker_trip": {"ledger": [{"event_type": "BREAKER_TRIP"}]},
     "kill_switch": {"ledger": [{"event_type": "KILL_SWITCH_STATE_TRANSITION", "where": {"state": "ACTIVE"}}]},
     "hedge_unfilled": {"ledger": [{"event_type": "HEDGE_ALARM"}, {"event_type": "UNWIND_EXHAUSTED_ALARM"}, {"event_type": "HEDGE_LOT_RESIDUAL_ALARM"}]},
+    "unwind_no_venue": {"ledger": [{"event_type": "UNWIND_NO_VENUE_ALARM"}]},          # P10 fix 8 (owner 3 Dec): OFF unless incident_capture.rules names it (INCIDENT_RULES_DEFAULT_OFF)
     "ghost_hedge": {"ledger": [{"event_type": "HEDGE_LATE_FILL"}, {"event_type": "LATE_REPORT_FOR_CLOSED_PLAN"}]},
     "unknown_order_state": {"ledger": [{"event_type": "NEW_RISK_HELD_HEDGE_UNKNOWN"}, {"event_type": "HEDGE_CHAINS_ESCALATED"}, {"event_type": "AMEND_TIMEOUT"}]},
     "reconciliation_mismatch": {"ledger": [{"event_type": "RECONCILIATION_DISAGREEMENT"}]},
@@ -941,6 +942,7 @@ INCIDENT_RULES: dict[str, dict[str, Any]] = {
     "markout_worse_than": {"source": "NOT_BUILT (W7: needs the markout trigger)"},
     "venue_dislocation": {"source": "NOT_BUILT (W6: needs the dislocation episode record)"},
 }
+INCIDENT_RULES_DEFAULT_OFF = frozenset({"unwind_no_venue"})
 INCIDENT_DEFAULTS: dict[str, Any] = {"pre_seconds": 90.0, "post_seconds": 5.0, "mark_seconds": 5.0, "cooldown_seconds": 30.0, "max_captures": 50, "min_free_bytes": 1 << 30, "background": True}
 
 
@@ -958,7 +960,7 @@ def incident_policy(block: dict | None) -> dict | None:
     out = {k: type(v)(block.get(k, v)) for k, v in INCIDENT_DEFAULTS.items()}
     if out["pre_seconds"] <= 0 or out["post_seconds"] < 0 or out["mark_seconds"] <= 0 or out["mark_seconds"] > out["pre_seconds"]:
         raise ValueError("incident_capture: pre_seconds and mark_seconds must be positive, mark_seconds at most pre_seconds, post_seconds not negative")
-    out["rules"] = {name: bool(rules.get(name, True)) and "source" not in spec for name, spec in INCIDENT_RULES.items()}
+    out["rules"] = {name: bool(rules.get(name, name not in INCIDENT_RULES_DEFAULT_OFF)) and "source" not in spec for name, spec in INCIDENT_RULES.items()}
     return out
 
 
@@ -1426,6 +1428,7 @@ def public_websocket_connector(
 
 class LiveOrderBookService:
     """Continuously capture and reconstruct one configured instrument per venue."""
+    monitor_state_provider = None        # P10 fix 4 (owner 3 Dec): a callable returning the session's state for the 1 s monitor; None (default) = the monitor as before
 
     def __init__(
         self,
@@ -1858,8 +1861,9 @@ class LiveOrderBookService:
             for row in self.stats.values()
         )
         total_parts = max(1, self.recorder.part_number)
+        session_state = self.monitor_state_provider() if self.monitor_state_provider is not None else None
         report = PipelineMonitor(self.config.monitoring_thresholds).build(
-            mode="LIVE", generated_ts_ns=now_ns,
+            mode="LIVE", generated_ts_ns=now_ns, **({"strategy_execution": session_state} if session_state is not None else {}),
             correlation_id=self.recorder.session_id,
             job={
                 "state": "COMPLETE" if final else "RUNNING",

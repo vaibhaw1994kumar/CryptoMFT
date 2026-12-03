@@ -398,6 +398,12 @@ def main() -> None:
     sdk_backtest.add_argument("--output", type=Path, required=True)
     sdk_backtest.add_argument("--no-deltas", action="store_true")
     sdk_backtest.add_argument("--no-toxic-gate", action="store_true")
+    operator_reset = sub.add_parser("operator-reset", help="P10 (owner 3 Dec): ask a running paper/live session (operations.operator_control on) for a reset; writes <run_dir>/control/<stamp>_<action>.json")
+    operator_reset.add_argument("action", choices=("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm"))
+    operator_reset.add_argument("run_dir", type=Path, help="the session's paper output folder (<session_dir>/paper)")
+    operator_reset.add_argument("--operator", required=True)
+    operator_reset.add_argument("--reason", required=True)
+    operator_reset.add_argument("--parent-id", default=None)
     normalize = sub.add_parser("normalize")
     normalize.add_argument("--config", type=Path, required=True)
     normalize.add_argument("--raw", type=Path, required=True)
@@ -681,6 +687,10 @@ def main() -> None:
             block_on_toxic=not args.no_toxic_gate,
         ))
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
+    elif args.command == "operator-reset":
+        from .paper_live import write_operator_request
+        path = write_operator_request(args.run_dir, args.action, operator_id=args.operator, reason=args.reason, parent_id=args.parent_id)
+        print(json.dumps({"written": str(path), "note": "the session applies it within about a second and renames it .done or .refused with the result"}))
     elif args.command == "normalize":
         print(json.dumps(normalize_raw_file(args.config, args.raw, args.output), indent=2))
     elif args.command == "contract-master":

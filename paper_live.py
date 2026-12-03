@@ -283,6 +283,17 @@ class LivePaperSession:
             self.session.strategies[:] = built
             self.session.strategy = built[0]
         self.output_dir = self.service.recorder.session_dir / "paper"
+        # P10 fixes 1, 2, 4 (owner 3 Dec; the profile's operations block, every key OFF): outbound alerts, the operator control path, the session state in the live 1 s monitor
+        ops = dict(getattr(self.cfg, "operations", {}) or {})
+        from .alerting import outbound_alerts
+        self.outbound_alerts = outbound_alerts(ops, self.output_dir)
+        if self.outbound_alerts is not None:
+            self.session.ledger.extra_event_listeners.append(self.outbound_alerts.on_ledger_event)
+        self.operator_control = bool(ops.get("operator_control"))
+        self.operator_results: list[dict[str, Any]] = []
+        self._operator_next_poll_ns = 0
+        if ops.get("monitor_session_state"):
+            self.service.monitor_state_provider = self.session.monitor_state
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self._timestamps = (self.output_dir / "paper_timestamps.jsonl").open(
             "w", encoding="utf-8"
@@ -400,7 +411,11 @@ class LivePaperSession:
         return session.oms.apply_feed_control(venue, valid, reason, now_ns) if session else 0
 
     def _before_event(self, event: MarketEvent) -> None:
-        self.session.tick(self.clock_ns())
+        now = self.clock_ns()
+        self.session.tick(now)
+        if getattr(self, "operator_control", False) and now >= self._operator_next_poll_ns:       # P10 fix 2 (OFF): at most once a second
+            self._operator_next_poll_ns = now + 1_000_000_000
+            self.operator_results += poll_operator_requests(self.output_dir, self.session, now_ns=now)
 
     def _on_event(
         self, event: MarketEvent, book: OrderBook, state: BookState, accepted: bool
@@ -817,6 +832,10 @@ class LivePaperSession:
         if self.session.feed_health is not None:
             summary["feed_health"] = self.session.feed_health_report(stopped)
         summary["paper_timestamps"] = "paper_timestamps.jsonl"
+        if getattr(self, "outbound_alerts", None) is not None:
+            summary["outbound_alerts"] = self.outbound_alerts.stats()                 # P10 fix 1: counts only, never the token
+        if getattr(self, "operator_control", False):
+            summary["operator_actions"] = list(self.operator_results)
         summary["events_dropped_from_memory"] = self.dropped_from_memory
         summary["flatten_started"] = self.flatten_started
         if not internal:
@@ -850,3 +869,40 @@ class LivePaperSession:
             json.dumps(summary, indent=2, sort_keys=True, default=str), encoding="utf-8"
         )
         return summary
+
+
+# ---- P10 fix 2 (owner 3 Dec): the operator control path --------------------------------------------------------------------------------------------------------------------------
+# An operator (or `cli.py operator-reset`) drops <run_dir>/control/<stamp>_<action>.json; a session with operations.operator_control polls the folder at most once a second, applies
+# each request through TradingSession.operator_action (recorded with who / why, refused while its trigger holds) and renames the file .done or .refused with the result written in.
+def write_operator_request(run_dir, action: str, *, operator_id: str, reason: str, parent_id: str | None = None, now_s: float | None = None) -> Path:
+    from .session import TradingSession
+    if action not in TradingSession.OPERATOR_ACTIONS:
+        raise ValueError(f"unknown operator action {action!r}; one of {list(TradingSession.OPERATOR_ACTIONS)}")
+    if not str(operator_id or "").strip() or not str(reason or "").strip():
+        raise ValueError("an operator request needs --operator and --reason")
+    stamp = time.time() if now_s is None else float(now_s)
+    folder = Path(run_dir) / "control"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{int(stamp * 1000):015d}_{action}.json"
+    path.write_text(json.dumps({"action": action, "operator_id": operator_id, "reason": reason, **({"parent_id": parent_id} if parent_id else {}), "written_s": stamp}, sort_keys=True))
+    return path
+
+
+def poll_operator_requests(run_dir, session, *, now_ns: int) -> list[dict[str, Any]]:
+    folder = Path(run_dir) / "control"
+    if not folder.is_dir():
+        return []
+    out = []
+    for path in sorted(folder.glob("*.json")):
+        req: dict[str, Any] = {}
+        try:
+            req = json.loads(path.read_text())
+            result = session.operator_action(str(req.get("action")), operator_id=str(req.get("operator_id") or ""), reason=str(req.get("reason") or ""), now_ns=now_ns,
+                                             parent_id=req.get("parent_id"))
+        except (ValueError, KeyError, json.JSONDecodeError) as exc:
+            result = {"action": req.get("action") if isinstance(req, dict) else None, "result": "refused", "why": f"invalid request: {exc}"}
+        done = path.with_suffix(".done" if result["result"] == "done" else ".refused")
+        done.write_text(json.dumps({"request": req, "result": result, "applied_ts_ns": now_ns}, sort_keys=True, default=str))
+        path.unlink()
+        out.append(result)
+    return out
