@@ -45,4 +45,12 @@ Read-only on the paper run. Code: frozen outer 41f2783 / core dd2c6b3. Evidence 
   - Fresh hour: one quote reprice that paper made and the replay did not.
   - The fresh hour had no fills, so fill parity is still untested after the fix.
 - **Gap found: v1_19's `rpi_flag_any_case: true` has no effect in paper.** Paper's feeder (`paper_live.py`) never sets it, and paper's setup summary does not list it as not applied. A replay with it ON therefore does not match paper on recordings with upper-case RPI prints. Both step 9 comparisons ran it OFF. Not fixed (not part of this order).
+- **What the switch covers, and what it does not:**
+  - **Covers** only the session's clock (`TradingSession.clock_ns`): its "now" for evaluations, the gate and the timers it fires.
+  - **Does not cover** the shared feeder's `on_book`, which still drives `oms.advance_time`, `resync_if_due` and the view books from each event's raw receive time. With the switch ON, those can still step back while the session's "now" does not. In paper, all of them run on one wall clock.
+  - This is a known limitation and a **candidate cause (NOT PROVEN)** of two leftovers: the missing 33 ms reprice in the fresh hour, and the timing of stage E's second fill pair. Extending the switch to the feeder would be a second change, to be measured on its own.
+  - **Side effect:** with the switch ON, the session's DECISION timestamp record takes `route_decision_ts_ns` from the clock, not from `dispatch_ts`, so it carries no simulated strategy or risk latency. Nothing else reads that value: the latency meter that uses it runs only on live data. The orders still take `dispatch_ts`, with its latency draws.
+- **Two numbers, explained:**
+  - **Regressions (11,244 on stage E) vs inversions (4,353).** The clock counts every event, book or trade, that arrives with a receive time behind the clock. The 4,353 counts only cross-venue book-event inversions.
+  - **Evaluations above paper with the fix ON** (+0.7 % on stage E, +0.8 % in the fresh hour). Likely cause, NOT PROVEN: paper's live-only feed-control gate, which closed for about 183 s on stage E and 61.6 s in the fresh hour. The replay never closes that gate.
 - **Not changed:** the switch stays OFF in every profile, and v1_19 stays pinned. Turning it on in a profile is the owner's decision.
