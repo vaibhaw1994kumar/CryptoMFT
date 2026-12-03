@@ -154,7 +154,7 @@ class LivePaperTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "UNREGISTERED.*CANDIDATE"):       # owner 21 Nov (single-candidate item 3): a profile origin that is not the CANDIDATE is refused
             TradingSession(replace(cfg, origin="profile:test"), execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters)
         session = TradingSession(
-            replace(cfg, origin="profile:perp_perp_maker_taker_v1_18"), execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True,
+            replace(cfg, origin="profile:perp_perp_maker_taker_v1_19"), execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True,
             adapters=adapters,
         )
         self.assertIsNone(session.router.latency_model)

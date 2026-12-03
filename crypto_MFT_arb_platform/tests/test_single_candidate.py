@@ -15,7 +15,7 @@ from crypto_stat_arb import config as core  # noqa: E402
 from new_backtest import profiles as P  # noqa: E402
 from new_backtest import session_replay as sr  # noqa: E402
 
-CANDIDATE = "perp_perp_maker_taker_v1_18"
+CANDIDATE = "perp_perp_maker_taker_v1_19"
 RUN = dict(dataset="mar2024", data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="")
 NESTED_BLOCKS = ("arb", "maker", "venue_state", "agent_flow", "ack_latency")
 

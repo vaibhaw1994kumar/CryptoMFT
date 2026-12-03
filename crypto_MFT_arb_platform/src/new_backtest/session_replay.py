@@ -2130,9 +2130,12 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "equity_curve_exclude_unsafe", "quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain"):   # W12 item 2 (owner 2 Dec), P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "equity_curve_exclude_unsafe"):   # W12 item 2 (owner 2 Dec), P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
+    # Phase 4 observation outputs (owner 3 Dec, v1_19 the CANDIDATE): they add replay output files and never change a decision, so a paper session ACCEPTS a profile that sets them and says,
+    # in its summary, that it does not produce them (until 3 Dec they were refused here, which would have kept the candidate out of paper and testnet).
+    replay_only_outputs = [n for n in ("quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain") if getattr(cfg, n, False)]
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
         raise ValueError("oms.book_gate_rule valid_pair is not wired for paper sessions in this build (replay only)")
     venues = tuple(cfg.venues)
@@ -2184,7 +2187,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
             "session_writer": paper_session_writer,                           # owner 21 Nov (item 6 b): the paper session writes guard B's common set through the shared writer
             # owner 21 Nov (single-candidate item 3): paper without sends may run any profile; its summary says which lifecycle, and only the CANDIDATE's paper output is candidate evidence.
             # Paper WITH sends is refused for a non-CANDIDATE profile by the core session itself (TradingSession, VENUE_TESTNET).
-            "profile_lifecycle": {"profile": profile.get("name"), "lifecycle": profile_lifecycle(profile.get("name")), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",
+            "profile_lifecycle": {"profile": profile.get("name"), "lifecycle": profile_lifecycle(profile.get("name")),
+                                  **({"replay_only_outputs_not_produced_in_paper": replay_only_outputs} if replay_only_outputs else {}), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",
                                   "effective_settings_sha256": cfg.release_identity.get("effective_settings_sha256")}}
 
 
