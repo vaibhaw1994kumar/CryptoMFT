@@ -179,6 +179,8 @@ class VenueLiveStats:
 # K1 (owner 25 Nov): OKX public market data only (no keys; K3 trading stays off). Hosts named in OKX's v5 docs (read 25 Nov); port 8443 is being retired, so 443.
 OKX_PUBLIC_WS_HOSTS = frozenset({"ws.okx.com", "wseea.okx.com", "wsus.okx.com"})
 OKX_DEFAULT_PUBLIC_WS = "wss://ws.okx.com/ws/v5/public"
+OKX_REST_BOOK_URL = "https://www.okx.com/api/v5/market/books"     # BOOK SANITY item 1: 40 requests per 2 s per IP (OKX v5 docs, 3 Dec); sz up to 400, 50 used
+OKX_REST_BOOK_MIN_INTERVAL_S = 1.0
 
 
 # K3 (owner 27 Nov, global region): the OKX DEMO public feed. Demo orders execute on the demo book, so a demo-trading session must read demo prices (as the Bybit and Binance testnet sessions read
@@ -318,8 +320,12 @@ class LiveFeedSettings:
             if not 0 < self.okx_ping_seconds < 30:
                 raise ValueError("okx_ping_seconds must be above 0 and below 30 (OKX closes a connection after 30 s without data)")
             check_okx_public_url(self.okx_ws_url or (OKX_DEMO_PUBLIC_WS if self.okx_demo else OKX_DEFAULT_PUBLIC_WS), demo=self.okx_demo)
-            if self.rest_reconcile_seconds is not None:
-                raise ValueError("rest_reconcile_seconds: there is no OKX REST book cross-check yet")
+            if self.rest_reconcile_seconds is not None:            # BOOK SANITY item 1 (owner 3 Dec): the OKX REST cross-check
+                if self.okx_demo:
+                    raise ValueError("rest_reconcile_seconds: the OKX cross-check reads the production public book; it is not built for OKX demo")
+                if self.rest_reconcile_seconds < OKX_REST_BOOK_MIN_INTERVAL_S:
+                    raise ValueError(f"rest_reconcile_seconds with OKX must be at least {OKX_REST_BOOK_MIN_INTERVAL_S:g} s: GET /api/v5/market/books allows 40 requests per 2 seconds "
+                                     "per IP (OKX v5 docs, read 3 Dec; public data, the same at every account tier); one request per interval stays at 5% of it or less")
             if self.derivative_streams_enabled and not self.okx_derivatives:
                 raise ValueError("derivative streams with OKX listed need okx_derivatives=True (OKX mark-price / funding-rate / index-tickers; off by default)")
         if self.okx_derivatives:
@@ -2474,6 +2480,8 @@ class LiveOrderBookService:
     # -- REST cross-check ---------------------------------------------------------
     def _reconcile_url(self, venue: str) -> str:
         symbol = self.symbols[venue]
+        if venue == "OKX":
+            return f"{OKX_REST_BOOK_URL}?instId={symbol}&sz=50"
         if venue == "BINANCE":
             _, snapshot_url = self._binance_urls()
             return snapshot_url.replace("&limit=1000", "&limit=100")
@@ -2541,7 +2549,7 @@ class LiveOrderBookService:
         """A fetched REST book: recorded raw, then compared when the feed reaches its sequence."""
         captured = self._capture_and_parse(
             venue, url, "rest-reconcile", "HTTPS", original, receive_ts_ns,
-            "binance-rest-depth-v1" if venue == "BINANCE" else "bybit-rest-orderbook-v1",
+            "binance-rest-depth-v1" if venue == "BINANCE" else "okx-rest-books-v1" if venue == "OKX" else "bybit-rest-orderbook-v1",
         )
         if captured is None:
             self.stats[venue].reconcile_fetch_errors += 1
@@ -2549,7 +2557,8 @@ class LiveOrderBookService:
         wire, raw, payload = captured
         self.recorder.record_control(wire, raw)
         try:
-            rest = rest_reconcile.parse_rest_book(venue, payload, receive_ts_ns, raw.raw_ref)
+            rest = rest_reconcile.parse_rest_book(venue, payload, receive_ts_ns, raw.raw_ref,
+                                                  contract_value=self.settings.okx_contract_value if venue == "OKX" else None)
         except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
             self.stats[venue].reconcile_fetch_errors += 1
             self._connector_log("RECONCILE_FETCH_FAILED", StructuredLogLevel.WARNING,

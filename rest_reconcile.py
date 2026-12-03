@@ -6,6 +6,9 @@ feed, so the local book can be compared with it *at that sequence*:
 * **Binance** (spot and USDⓈ-M): ``lastUpdateId`` is on the websocket ``u`` counter.
 * **Bybit v5**: the REST ``u`` is *not* the websocket ``u``; both carry the
   cross-sequence ``seq`` (websocket ``data.seq``), which is used instead.
+* **OKX v5** (BOOK SANITY item 1, owner 3 Dec): ``GET /api/v5/market/books`` returns ``seqId`` on the
+  stream's ``seqId`` counter (checked live from the Tokyo VM on 3 Dec: the data item holds asks, bids,
+  seqId, ts). Its sizes are CONTRACTS, as on the stream, and are converted with the same ctVal.
 
 A REST response arrives after the websocket has usually moved past its
 sequence, so while a request is in flight the live service keeps the book's top
@@ -53,7 +56,19 @@ def _levels(rows: Any) -> dict[Decimal, Decimal]:
     return {price: quantity for price, quantity in levels.items() if quantity > 0}
 
 
-def parse_rest_book(venue: str, payload: dict[str, Any], receive_ts_ns: int, raw_ref: str = "") -> RestBook:
+def parse_rest_book(venue: str, payload: dict[str, Any], receive_ts_ns: int, raw_ref: str = "", contract_value: Any = None) -> RestBook:
+    if venue == "OKX":
+        if str(payload.get("code")) != "0":
+            raise ValueError(f"OKX order book code {payload.get('code')}: {payload.get('msg')}")
+        if contract_value is None or Decimal(str(contract_value)) <= 0:
+            raise ValueError("OKX REST order book sizes are contracts: the instrument's ctVal (contract_value) is needed")
+        from .adapters import okx_contracts_to_base
+        cv = Decimal(str(contract_value))
+        (item,) = payload["data"]
+        def okx_levels(rows: Any) -> dict[Decimal, Decimal]:
+            levels = {Decimal(str(price)): Decimal(okx_contracts_to_base(str(size), cv)) for price, size, *_ in rows}
+            return {price: quantity for price, quantity in levels.items() if quantity > 0}
+        return RestBook(venue, int(item["seqId"]), okx_levels(item["bids"]), okx_levels(item["asks"]), receive_ts_ns, raw_ref)
     if venue == "BINANCE":
         return RestBook(venue, int(payload["lastUpdateId"]), _levels(payload["bids"]),
                         _levels(payload["asks"]), receive_ts_ns, raw_ref)
@@ -66,7 +81,7 @@ def parse_rest_book(venue: str, payload: dict[str, Any], receive_ts_ns: int, raw
 
 def cross_sequence(event: MarketEvent) -> int | None:
     """The event's position on the counter its venue's REST snapshot uses."""
-    if event.venue == "BINANCE":
+    if event.venue in ("BINANCE", "OKX"):           # OKX: the book event's sequence is its seqId, the counter the REST book carries
         return event.sequence
     data = (event.native or {}).get("data") if isinstance(event.native, dict) else None
     seq = data.get("seq") if isinstance(data, dict) else None
