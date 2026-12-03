@@ -86,6 +86,9 @@ On a frozen copy of the working tree (`gates/tree_frozen_at.txt`):
 - **Touched tests on the staged trees** (18 files): **791 passed, 0 failed.** Two failures seen first came from the 5a session's then-uncommitted `perp_perp_test_routing_dynamic_role.yaml` in the working `profiles/`. Without it, both pass. The YAML was since committed in outer a8e5686, so the two tests now fail on that commit, not on this batch:
   - `test_session_replay.py::W12B_A_MeasuredTokyoPreset::test_the_timing_block_labels_each_timeline`: the list of profiles allowed `tokyo_host_measured`.
   - `test_core_accounting.py::SessionRuntimeSwitch`: the list of session-runtime profiles.
+- **Full suite (-n 8, the working tree while the gates ran):** 4,784 passed, 99 failed, 1 error. None comes from this batch:
+  - **92 in `tests/platform_kit/`:** `ModuleNotFoundError: hft_platform_kit._ems`, a native build missing on this Mac. That kit is out of scope and not touched here.
+  - **The other 4** (`test_safe_config` and `test_profile_config` "core never imports the backtester", two `test_live_feed_a9`) pass when rerun serially on the committed HEAD: 17 passed. They time out under parallel load.
 - **Not run:** G1 and G3 (owner rule).
 
 ## Open
