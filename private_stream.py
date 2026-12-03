@@ -44,6 +44,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 from urllib.parse import urlparse
 
+from .fees import normalise_venue_fee
 from .execution import CanonicalOrderUpdate, ExecutionEventType, OrderUpdateSource
 from .models import OrderState, PlanState, stable_id
 from .order_state_machine import Kind
@@ -113,7 +114,7 @@ def parse_bybit(msg: dict) -> list[tuple]:
                 continue
             rows.append(("order", StreamOrderMsg(BYBIT, str(d.get("orderLinkId") or ""), str(d.get("orderStatus") or ""), str(d.get("rejectReason") or ""), str(d.get("timeInForce") or ""),
                                                  _dec(d.get("cumExecQty")), _dec(d.get("avgPrice")), _ms_ns(d.get("updatedTime")), str(d.get("orderId") or ""),
-                                                 fee=_dec(d.get("cumExecFee")) if str(d.get("feeCurrency") or "USDT").upper() in ("USDT", "") else Decimal("0"))))
+                                                 fee=normalise_venue_fee("BYBIT", _dec(d.get("cumExecFee")), d.get("feeCurrency")).cost_quote)))
         return rows
     if topic.startswith("execution"):
         for d in msg.get("data") or []:

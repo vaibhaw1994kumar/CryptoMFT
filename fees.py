@@ -255,3 +255,43 @@ def verify_account_fee_rates(schedule: "FeeSchedule", instrument_id: str, reader
     if problems:
         raise AccountFeeMismatch("account fee rates differ from the profile's fee_presets or are unverified: " + "; ".join(problems))
     return rows
+
+
+# --- 15 Oct item 4 (owner 3 Dec: "build the fee normaliser as proposed"): the one place for each venue's fee sign and fee asset -----------------------------------------
+# The platform's convention: a positive amount is a COST, a rebate negative, in the instrument's QUOTE asset. Venues report differently:
+#   BINANCE  userTrades `commission` (+ `commissionAsset`): positive = charged, negative = a rebate.
+#   BYBIT    execution `execFee` / order `cumExecFee` (+ `feeCurrency`): positive = charged, negative = a rebate.
+#   OKX      order / fill `fee` (+ `feeCcy`) and trade-fee `makerU`/`takerU`: NEGATIVE = charged, positive = a rebate (docs; UNVERIFIED on demo): negated here.
+# A fee in an asset other than the quote (BNB fee burn, OKB, MNT...) is never summed as quote: its quote cost is 0, the amount is kept in its own asset and flagged
+# FEE_ASSET_NOT_QUOTE (converting it needs that asset's price at the fill, which the snapshot does not have). A missing asset is taken as the quote, as every caller did before.
+FEE_ASSET_NOT_QUOTE = "FEE_ASSET_NOT_QUOTE"
+VENUE_FEE_SIGN = {"BINANCE": Decimal("1"), "BYBIT": Decimal("1"), "OKX": Decimal("-1")}
+
+
+@dataclass(frozen=True)
+class VenueFee:
+    cost_quote: Decimal          # the cost in the quote asset (positive = cost, negative = rebate); 0 when the fee is in another asset
+    amount_in_asset: Decimal     # the same convention, in the asset the venue charged in
+    asset: str                   # that asset, upper case ("" given = the quote asset)
+    flags: tuple[str, ...] = ()  # (FEE_ASSET_NOT_QUOTE,) when the asset is not the quote
+
+
+def _venue_sign(venue: str) -> Decimal:
+    sign = VENUE_FEE_SIGN.get(str(venue).upper())
+    if sign is None:
+        raise ValueError(f"no fee sign rule for venue {venue!r}")
+    return sign
+
+
+def normalise_venue_fee(venue: str, raw_amount: Any, raw_asset: Any = "", *, quote_asset: str = "USDT") -> VenueFee:
+    """One venue-reported fee amount -> the platform's convention (see above). `raw_amount` None or "" is zero."""
+    amount = _venue_sign(venue) * (Decimal(str(raw_amount)) if raw_amount not in (None, "") else Decimal("0"))
+    asset = str(raw_asset or "").upper() or quote_asset.upper()
+    if asset != quote_asset.upper():
+        return VenueFee(Decimal("0"), amount, asset, (FEE_ASSET_NOT_QUOTE,))
+    return VenueFee(amount, amount, asset)
+
+
+def normalise_venue_fee_rate(venue: str, raw_rate: Any) -> Decimal:
+    """A venue-reported maker/taker fee rate (a fraction) -> the platform's convention, a positive fraction = a cost."""
+    return _venue_sign(venue) * Decimal(str(raw_rate))

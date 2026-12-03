@@ -47,6 +47,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from .credentials import CredentialBroker, CredentialedTestnetTransport
+from .fees import FEE_ASSET_NOT_QUOTE, normalise_venue_fee, normalise_venue_fee_rate
 from .sdk import TestnetVenueAdapter
 
 
@@ -205,6 +206,21 @@ class OkxSecret:
 def decimal_text(value: Any) -> str:
     text = format(Decimal(str(value)).normalize(), "f")
     return text if text != "-0" else "0"
+
+
+def _fee_keys(venue: str, raw_amount: Any, raw_asset: Any) -> dict[str, Any]:
+    """15 Oct item 4: a snapshot row's fee through `fees.normalise_venue_fee`. A quote-asset fee gives exactly the old {"fee": ...}; a fee in another asset gives fee "0" (never summed
+    as quote) plus fee_asset, fee_in_asset and fee_flags."""
+    fee = normalise_venue_fee(venue, raw_amount, raw_asset)
+    keys: dict[str, Any] = {"fee": decimal_text(fee.cost_quote)}
+    if fee.flags:
+        keys.update({"fee_asset": fee.asset, "fee_in_asset": decimal_text(fee.amount_in_asset), "fee_flags": list(fee.flags)})
+    return keys
+
+
+def _fee_other_keys(other: dict[str, Decimal]) -> dict[str, Any]:
+    """An order's fees paid in assets other than the quote (kept per asset, never summed as quote)."""
+    return {"fee_other_assets": {asset: decimal_text(amount) for asset, amount in sorted(other.items())}, "fee_flags": [FEE_ASSET_NOT_QUOTE]}
 
 
 def map_order_state(
@@ -994,8 +1010,13 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
                 by_venue_id[row["orderId"]] = row                                  # the same order from openOrders and allOrders is one order
             trades = self._trades(symbol, windows, key, secret)
             fees: dict[Any, Decimal] = {}
+            fees_other: dict[Any, dict[str, Decimal]] = {}                         # 15 Oct item 4: a commission in another asset (BNB) is kept in that asset, never summed as USDT
             for trade in trades.values():
-                fees[trade["orderId"]] = fees.get(trade["orderId"], Decimal("0")) + Decimal(str(trade.get("commission") or "0"))
+                fee = normalise_venue_fee("BINANCE", trade.get("commission") or "0", trade.get("commissionAsset"))
+                fees[trade["orderId"]] = fees.get(trade["orderId"], Decimal("0")) + fee.cost_quote
+                if fee.flags:
+                    other = fees_other.setdefault(trade["orderId"], {})
+                    other[fee.asset] = other.get(fee.asset, Decimal("0")) + fee.amount_in_asset
             for venue_id, row in by_venue_id.items():
                 native = str(row.get("status", ""))
                 state = self.STATUS.get(native)
@@ -1010,6 +1031,8 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
                     "filled_quantity": decimal_text(executed), "average_price": decimal_text(average), "fee": decimal_text(fees.get(venue_id, Decimal("0"))),
                     "observed_ts_ns": int(row.get("updateTime") or row.get("time") or now_ms) * 1_000_000,
                 }
+                if venue_id in fees_other:
+                    orders[str(row["clientOrderId"])].update(_fee_other_keys(fees_other[venue_id]))
             for trade in sorted(trades.values(), key=lambda t: (int(t["time"]), int(t["id"]))):
                 venue_id = trade["orderId"]
                 if venue_id not in client_of:                                      # an order older than the window that this trade belongs to: ask for it by its venue id
@@ -1019,7 +1042,7 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
                 executions.append({
                     "execution_id": str(trade["id"]), "order_id": client_of.get(venue_id, f"venue-order:{venue_id}"), "instrument_id": instrument_id,
                     "quantity": decimal_text(trade["qty"]), "price": decimal_text(trade["price"]), "ts_ns": int(trade["time"]) * 1_000_000,
-                    "fee": decimal_text(trade.get("commission") or "0"),
+                    **_fee_keys("BINANCE", trade.get("commission") or "0", trade.get("commissionAsset")),
                 })
             amount = Decimal("0")
             for row in self._list(self.POSITION_PATH, {"symbol": symbol}, key, secret):
@@ -1198,7 +1221,7 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
                     "order_id": client_id, "venue_order_id": str(row.get("orderId", "")), "instrument_id": instrument_id,
                     "state": state,
                     "filled_quantity": decimal_text(executed), "average_price": decimal_text(row.get("avgPrice") or "0"),
-                    "fee": decimal_text(row.get("cumExecFee") or "0"), "observed_ts_ns": updated * 1_000_000,
+                    **_fee_keys("BYBIT", row.get("cumExecFee") or "0", row.get("feeCurrency")), "observed_ts_ns": updated * 1_000_000,
                 }
             for start, end in windows:
                 for row in self._all_pages("/v5/execution/list", key, secret, {"category": self.category, "symbol": symbol, "startTime": start, "endTime": end, "limit": 100}):
@@ -1207,7 +1230,7 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
                     executions[str(row["execId"])] = {
                         "execution_id": str(row["execId"]), "order_id": str(row.get("orderLinkId") or f"venue-order:{row.get('orderId')}"), "instrument_id": instrument_id,
                         "quantity": decimal_text(row["execQty"]), "price": decimal_text(row["execPrice"]), "ts_ns": int(row["execTime"]) * 1_000_000,
-                        "fee": decimal_text(row.get("execFee") or "0"),
+                        **_fee_keys("BYBIT", row.get("execFee") or "0", row.get("feeCurrency")),
                     }
             amount = Decimal("0")
             for row in self._all_pages("/v5/position/list", key, secret, {"category": self.category, "symbol": symbol, "limit": 200}):
@@ -1585,7 +1608,7 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
         maker, taker = row.get("makerU") or row.get("maker"), row.get("takerU") or row.get("taker")
         if maker in (None, "") or taker in (None, ""):
             raise ConnectionError("okx trade-fee: no maker/taker rate for USDT-margined contracts")
-        maker_cost, taker_cost = -Decimal(str(maker)), -Decimal(str(taker))
+        maker_cost, taker_cost = normalise_venue_fee_rate("OKX", maker), normalise_venue_fee_rate("OKX", taker)
         if abs(maker_cost) >= 1 or abs(taker_cost) >= 1:
             raise ConnectionError("okx trade-fee returned a rate of 1 or more: not a fraction")
         return {"event_type": "ACCOUNT_FEE_RATE", "maker_rate": decimal_text(maker_cost), "taker_rate": decimal_text(taker_cost), "sign_basis": "OKX negative = charged, negated (UNVERIFIED on demo)"}
@@ -1719,12 +1742,12 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
                     continue
                 orders[client_id] = {"order_id": client_id, "venue_order_id": str(row.get("ordId", "")), "instrument_id": instrument_id, "state": kind,
                                      "filled_quantity": decimal_text(executed), "average_price": decimal_text(average),
-                                     "fee": decimal_text(-Decimal(str(row.get("fee") or "0"))), "observed_ts_ns": updated * 1_000_000}
+                                     **_fee_keys("OKX", row.get("fee") or "0", row.get("feeCcy")), "observed_ts_ns": updated * 1_000_000}
             for row in self._pages("/api/v5/trade/fills", {**base, "begin": str(since_ms), "end": str(now_ms)}, "billId", key, secret):
                 trade_id = str(row.get("tradeId") or row.get("billId"))
                 executions[trade_id] = {"execution_id": trade_id, "order_id": self._order_id_of(row["clOrdId"]) if row.get("clOrdId") else f"venue-order:{row.get('ordId')}",
                                         "instrument_id": instrument_id, "quantity": decimal_text(self.to_base(instrument_id, row.get("fillSz"))), "price": decimal_text(row.get("fillPx") or "0"),
-                                        "ts_ns": int(row.get("ts") or 0) * 1_000_000, "fee": decimal_text(-Decimal(str(row.get("fee") or "0")))}
+                                        "ts_ns": int(row.get("ts") or 0) * 1_000_000, **_fee_keys("OKX", row.get("fee") or "0", row.get("feeCcy"))}
             _status, payload = self._request("GET", "/api/v5/account/positions", key, secret, params=base)
             amount = Decimal("0")
             for row in self._data(payload, "positions"):
