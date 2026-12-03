@@ -496,17 +496,28 @@ class SessionReplay:
         self.hedge_fault_injection = hedge_fault_injection
         if hedge_fault_injection:
             hf_cfg = config.hedge_faults
+            if hf_cfg is not None and hf_cfg.fast_move_reject_prob and not hf_cfg.fast_move_bps:
+                raise ValueError("hedge_fault_injection: fast_move_reject_prob needs hedge_faults.fast_move_bps (the day's measured threshold; none is filed for this day): refused, not run as nothing")
             if hf_cfg is None or not hf_cfg.injects:
                 raise ValueError("hedge_fault_injection needs a hedge_faults block that injects something")
             if hf_cfg.outage_on_fill_s and (hf_cfg.outage_on_fill_venue != "hedge" or hf_cfg.outage_on_fill_kind != "gateway"):
                 raise ValueError("hedge_fault_injection simulates a conditional outage of the hedge venue's gateway only (outage_on_fill_venue 'hedge', kind 'gateway')")
-            unsupported = [n for n in ("delay_prob", "partial_prob", "ack_unknown_prob", "fast_move_reject_prob", "restart_s") if getattr(hf_cfg, n)] + (["disconnects"] if hf_cfg.disconnects else []) + (["reject_prob_by_venue"] if any(p for _, p in hf_cfg.reject_prob_by_venue) else [])
+            # Coordinator 4 Dec (STRESSED, owner "run it and show the results"): the stressed preset's faults are simulated (queue_adapter: reject_prob_by_venue, fast_move, ack_unknown, disconnects;
+            # TimelinesLatencyModel: latency_scale). delay_prob, partial_prob and restart_s are still refused.
+            unsupported = [n for n in ("delay_prob", "partial_prob", "restart_s") if getattr(hf_cfg, n)]
             if unsupported:
                 raise ValueError(f"hedge_fault_injection does not simulate: {', '.join(unsupported)}")
+            run_venues = {v.lower() for v in venues}
+            off = sorted({d.venue for d in hf_cfg.disconnects if d.venue.lower() not in run_venues} | {v for v, p in hf_cfg.reject_prob_by_venue if p and v.lower() not in run_venues})
+            if off:
+                raise ValueError(f"hedge_fault_injection: {off} is not a venue of this run {sorted(run_venues)}")
+            if hf_cfg.latency_scale != 1.0 and config.timing is None:
+                raise ValueError("hedge_fault_injection: latency_scale needs the profile's timing block (the session path's latency model): refused, not ignored")
             if any(o.kind == "full" for o in hf_cfg.outages):              # W12 item 4 (owner 2 Dec): feed darkness is not simulated; until now a static 'full' outage ran as a gateway outage
                 raise ValueError("hedge_fault_injection does not simulate a static outage of kind 'full' (feed darkness): refused, not run as a gateway outage")
             hedge_names = {self.names[v] for v in venues if v not in config.arb.maker_venues}
             maker_outage = [o for o in hf_cfg.outages if o.venue.lower() in {n.lower() for n in self.adapters if n not in hedge_names}]
+            maker_outage += [d for d in hf_cfg.disconnects if d.venue.lower() in {n.lower() for n in self.adapters if n not in hedge_names}]      # a maker venue's disconnects: the same gateway outage
             if maker_outage and hf_cfg.outage_policy != "blackhole":
                 raise ValueError("a static outage of a maker venue is simulated with outage_policy 'blackhole' only (order entry lost, fill reports held until the reconnect)")
             for name, adapter in self.adapters.items():
@@ -530,6 +541,8 @@ class SessionReplay:
                 vl.aligner = aligner
                 vl.feed = self.timelines.sampler(v, "feed")
         self.latency_model = TimelinesLatencyModel(self.timelines) if self.timelines is not None else None
+        if hedge_fault_injection and self.latency_model is not None and config.hedge_faults.latency_scale != 1.0:
+            self.latency_model.latency_scale = float(config.hedge_faults.latency_scale)       # coordinator 4 Dec (STRESSED): the entry and cancel draws, x latency_scale; injection off = never read
         hf, hedge_cfg = config.hedge_faults, (config.execution.hedge if getattr(config, "execution", None) is not None else {})
         hedge_policy = HedgePolicy(retry_limit=int(getattr(hf, "max_retries", 0) or 0), retry_backoff_ns=int(float(getattr(hf, "retry_backoff_s", 0.0) or 0.0) * _NS),
                                    query_attempt_limit=int(getattr(hf, "unknown_query_max_attempts", 3) or 3),
@@ -1505,7 +1518,11 @@ class SessionReplay:
                 "model_choices": {"consume_liquidity_on_own_taker_fills": {**{n: a.consume_liquidity for n, a in self.adapters.items()}, "status": "DELIBERATE_MODEL_CHOICE (owner 12 Nov): an own hedge or unwind fill removes the walked quantity from the book it walked; the public view book is not changed by it (every level on both venues, tested)"}},
                 **({"hedge_fault_injection": {"faults": self.config.hedge_faults.as_dict(), "injected_by_venue": {n: dict(a.hedge_faults_injected) for n, a in self.adapters.items()},
                                               "ghost_hedges_held_at_end": {n: len(a._held) for n, a in self.adapters.items()}, "ghost_hedges_delivered": {n: len(a.ghost_delivered) for n, a in self.adapters.items()},
-                                              "not_simulated": "feed darkness (outage kind 'full'), delay, partial_prob, a lost ack on an order that reached the venue, fast-move reject, restart, disconnects: refused, not ignored. A static outage of the MAKER venue is simulated (blackhole policy: order entry lost, fill reports held until the reconnect)"}}
+                                              **({"latency_scale": self.config.hedge_faults.latency_scale, "latency_scale_stages": ["entry", "cancel"]} if self.config.hedge_faults.latency_scale != 1.0 else {}),
+                                              **({"disconnect_windows": {n: a.disconnect_windows() for n, a in self.adapters.items() if a.disconnect_windows()}} if self.config.hedge_faults.disconnects else {}),
+                                              **({"fault_preset": self.fault_preset} if getattr(self, "fault_preset", None) else {}),
+                                              "rules": "draws are per-order hashes (seed, order id, fault); disconnect windows are the backtester's (same generator and seeds); fast move: |last mid - first mid in the window| on the venue, judged at the hedge's arrival (the backtester judges at the send); the venue reject and fast move hit hedges and retries, not reduce-only unwinds; a lost ack is resolved by the OMS's own ack timeout and status query (not unknown_resolve_s); the strategy's entry_guard is not modelled",
+                                              "not_simulated": "feed darkness (outage kind 'full'), delay_prob, partial_prob, restart: refused, not ignored. A static outage or disconnect of the MAKER venue is simulated (blackhole policy: order entry lost, fill reports held until the reconnect)"}}
                    if self.hedge_fault_injection else {}),
                 **({"hedge_thin_book": {"attempts_levels_x_quantity": [list(a) for a in self.hedge_thin_book], "injected_by_venue": {n: dict(a.hedge_faults_injected) for n, a in self.adapters.items()},
                                         "label": "the hedge venue's truth book shows LESS than the capture for those attempts (no depth is added)"}} if self.hedge_thin_book else {}),

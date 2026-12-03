@@ -381,3 +381,21 @@ class TestPendingOrderQueueOrdering:
             recv = vl.project_receive_ts(1_700_000_000.0 + i * 0.001)
             assert recv > prev, f"monotonicity violated at step {i}: {recv} <= {prev}"
             prev = recv
+
+
+import unittest  # noqa: E402  (this file's other tests are pytest functions)
+
+
+class TimelinesLatencyScale(unittest.TestCase):
+    """Coordinator 4 Dec (STRESSED): hedge_faults.latency_scale multiplies the session path's entry and cancel draws (the backtester's rule); every other stage, and the draw stream, unchanged."""
+
+    def test_entry_and_cancel_are_scaled_and_nothing_else(self):
+        from crypto_stat_arb.simulation.latency_model import LATENCY_PRESETS
+        from crypto_stat_arb.simulation.timing import Timelines, TimelinesLatencyModel, TimingConfig
+        draws = {}
+        for scale in (1.0, 5.0):
+            m = TimelinesLatencyModel(Timelines(TimingConfig.from_latency_preset(LATENCY_PRESETS["singapore"])))
+            m.latency_scale = scale
+            draws[scale] = [m.draw("BINANCE", s) for s in ("entry", "cancel", "submit_reject", "cancel_report", "entry")]
+        self.assertEqual([round(a * 5) for a in draws[1.0][:2]] + draws[1.0][2:4] + [round(draws[1.0][4] * 5)], draws[5.0])
+        self.assertNotIn("latency_scale", TimelinesLatencyModel(Timelines(TimingConfig.from_latency_preset(LATENCY_PRESETS["singapore"]))).to_dict())

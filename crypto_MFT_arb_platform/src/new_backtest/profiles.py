@@ -547,6 +547,11 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         if cfg_kw["execution"].pairing == "none":
             raise ProfileError(f"profile {doc.get('name')}: execution.pairing none is a market-making quote (no hedge leg), never an arb profile's pairing: this is an arb profile")
     hf = cfg_kw.pop("hedge_faults", None)
+    if isinstance(hf, dict) and ("disconnects" in hf or "reject_prob_by_venue" in hf):     # coordinator 4 Dec (STRESSED): the YAML forms of the two tuple fields (no profile carries them today)
+        from crypto_stat_arb.simulation.hedge_faults import DisconnectSpec
+        rv = hf.get("reject_prob_by_venue") or ()
+        hf = {**hf, "disconnects": tuple(d if isinstance(d, DisconnectSpec) else DisconnectSpec(**d) for d in (hf.get("disconnects") or ())),
+              "reject_prob_by_venue": tuple((str(v), float(p)) for v, p in (rv.items() if isinstance(rv, dict) else rv))}
     if isinstance(hf, dict):
         cfg_kw["hedge_faults"] = HedgeFaultConfig(**{k: v for k, v in hf.items() if k not in ("silent_carry_bound", "dust_carry", "dust_alarm_after_s", "dust_max_notional_usdt", "dust_max_age_s", "late_fill_after_close", "dust_bound_rule")})      # the session runtime's residual bound (core config); the backtester's own loop has no such rule
     cal = doc.get("calibration")
@@ -767,6 +772,21 @@ def _git_state(repo: Path) -> dict:
         return {"repo": str(repo), "branch": run("rev-parse", "--abbrev-ref", "HEAD"), "commit": run("rev-parse", "HEAD"), "dirty": bool(dirty), "tracked_files_changed": len(dirty)}
     except Exception as e:  # pragma: no cover - depends on the checkout
         return {"repo": str(repo), "error": type(e).__name__}
+
+
+def apply_session_fault_preset(profile: dict, name: str, *, day: str) -> tuple[dict, dict]:
+    """Coordinator 4 Dec (STRESSED): `batch_backtest session --hedge-faults stressed`. The perp stressed preset's faults (core fault_presets.perp_session_block, inputs from config/
+    lifecycle_calibration_perp_*.json and config/fast_move_thresholds.json) merged over the profile's hedge_faults block (its response policy stays). Returns (a new profile, the sources).
+    Applied before --set, so a --set hedge_faults.X still wins (e.g. the day's fast_move_bps where none is filed)."""
+    import copy
+    from crypto_stat_arb.simulation.fault_presets import perp_session_block
+    root = Path(__file__).resolve().parents[2] / "config"
+    hf = dict(profile.get("hedge_faults") or {})
+    block, sources = perp_session_block(name, seed=int(hf.get("seed", 11)), maker_calibration=root / "lifecycle_calibration_perp_bybit.json",
+                                        hedge_calibration=root / "lifecycle_calibration_perp_binance.json", fast_move_path=root / "fast_move_thresholds.json", day=day)
+    out = copy.deepcopy(profile)
+    out["hedge_faults"] = {**hf, **block}
+    return out, sources
 
 
 def release_identity(cfg, doc: dict | None = None) -> dict:

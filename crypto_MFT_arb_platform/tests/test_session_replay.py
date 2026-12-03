@@ -3321,11 +3321,12 @@ class ThreeVenueReplay(unittest.TestCase):
         self.assertEqual(layer.route_record_errors, 0)
         self.assertEqual(fixed.session.intent_observer.layer.route_records, [])     # fixed mode: no record, as before
 
-    def test_the_route_map_is_read_with_shadow_and_still_refused_with_dynamic_role(self):
+    def test_the_route_map_is_read_with_shadow_and_its_pairs_must_differ(self):
+        # 3 Dec: read with fixed and shadow. 4 Dec (coordinator, ThreeVenueDynamicAndSplitStart): also with dynamic_role and split, as each decision's fallback pair.
         from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
         ExecutionConfig(routing={"mode": "shadow", "hedge_venue_of": {"BYBIT": "OKX"}})
         with self.assertRaisesRegex(ExecutionConfigError, "hedge_venue_of"):
-            ExecutionConfig(routing={"mode": "dynamic_role", "maker_model_label": "x", "hedge_venue_of": {"BYBIT": "OKX"}})
+            ExecutionConfig(routing={"mode": "shadow", "hedge_venue_of": {"BYBIT": "bybit"}})
 
     def test_the_recording_quality_reads_okx_prevseqid(self):
         from decimal import Decimal
@@ -3340,3 +3341,184 @@ class ThreeVenueReplay(unittest.TestCase):
         rep = q.report()
         self.assertEqual((rep["sequence"]["OKX"]["deltas_checked"], rep["sequence"]["OKX"]["gaps"]), (2, 1))
         self.assertIn("OKX: native prevSeqId = last seqId", rep["sequence_rule"])
+
+
+class ThreeVenueDynamicAndSplitStart(unittest.TestCase):
+    """Coordinator 4 Dec (owner: "run it and show the results"; recommendation (A)): execution.routing.hedge_venue_of is read under dynamic_role and split as each decision's FALLBACK pair
+    (rest = the maker venue, hedge = map[maker]); ROUTE_NOT_MAPPED and the hedge-mismatch refusal are waived under dynamic_role and split for TEST-lifecycle profiles only. Every other profile keeps
+    the step 5 rule; fixed and shadow are unchanged."""
+
+    def test_the_map_is_read_under_every_routing_mode(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        split = {"hedge_venues": [{"venue": "BINANCE", "instrument": "SOL-USDT-PERP"}, {"venue": "OKX", "instrument": "SOL-USDT-PERP"}]}
+        for routing in ({"mode": "fixed"}, {"mode": "shadow"}, {"mode": "dynamic_role", "maker_model_label": "ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED"}, {"mode": "split", "split": split}):
+            cfg = ExecutionConfig(routing={**routing, "hedge_venue_of": {"BYBIT": "BINANCE"}})
+            self.assertEqual(cfg.routing["hedge_venue_of"], {"BYBIT": "BINANCE"}, routing["mode"])
+
+    def _replay(self, *, route=None, lifecycle_test=True, pre=5, print_venue="bybit"):
+        import copy
+        profile = copy.deepcopy(load_profile("perp_perp_test_routing_dynamic_role"))
+        profile.setdefault("fee_presets", {})["okx"] = "okx_perp_regular"
+        profile.setdefault("oms", {})["book_gate_rule"] = "valid_pair"
+        profile["execution"]["routing"] = {**profile["execution"]["routing"], "hedge_venue_of": route or {"BYBIT": "BINANCE"}}
+        cfg = apply_profile(profile, data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="/tmp/x_three_dyn")
+        cfg.venues = ("bybit", "binance", "okx")
+        cfg.arb.maker_venues = ("bybit",)
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        if lifecycle_test:
+            return SessionReplay(cfg, profile, stream=_three_stream(BOOKS, print_venue=print_venue, pre=pre))
+        import crypto_stat_arb.config as core_cfg
+        with mock.patch.dict(core_cfg.PROFILE_LIFECYCLE, {"perp_perp_test_routing_dynamic_role": core_cfg.ARCHIVED}), mock.patch.object(sr, "replay_routing_mode_check", lambda c, p: (None, None)):
+            rep = SessionReplay(cfg, profile, stream=_three_stream(BOOKS, print_venue=print_venue, pre=pre))
+            return rep, rep.run()
+
+    def test_a_three_venue_dynamic_role_test_profile_starts_and_trades_off_the_map_with_the_waiver_counted(self):
+        rep = self._replay()
+        r = rep.run()
+        self.assertEqual(r["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "OKX:SOL-USDT-PERP": "-1.0"})       # the strategy's own pair (Bybit -> OKX), not the map's
+        self.assertEqual(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED", 0), 0)
+        self.assertGreater(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED_WAIVED", 0), 0)
+        self.assertGreater(rep.session.intent_observer.layer.counts["route_hedge_mismatch_waived"], 0)
+        self.assertEqual(rep.session.intent_observer.layer.counts["route_hedge_mismatch"], 0)
+        decisions = [e for e in rep.session.ledger.events if e["event_type"] == "DYNAMIC_ROUTE_DECISION"]
+        self.assertTrue(decisions)
+        self.assertEqual({tuple(e["fixed"]) for e in decisions}, {("BYBIT", "BINANCE")})                     # the decision's fallback pair is the map's (W7: D2 fallback on three venues)
+
+    def test_any_other_lifecycle_keeps_the_step_5_refusal_under_dynamic_role(self):
+        rep, r = self._replay(lifecycle_test=False)
+        self.assertEqual(r["orders"], [])
+        self.assertGreater(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED", 0), 0)
+        self.assertEqual(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED_WAIVED", 0), 0)
+
+    def test_the_fallback_pair_is_taken_when_the_map_names_the_opportunitys_pair(self):
+        rep = self._replay(route={"BYBIT": "OKX"})
+        r = rep.run()
+        self.assertEqual(r["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "OKX:SOL-USDT-PERP": "-1.0"})
+        self.assertEqual(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED_WAIVED", 0), 0)                   # mapped: nothing to waive
+        self.assertEqual({tuple(e["fixed"]) for e in rep.session.ledger.events if e["event_type"] == "DYNAMIC_ROUTE_DECISION"}, {("BYBIT", "OKX")})
+
+
+@unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+class StressedFaultsOnTheSessionPath(unittest.TestCase):
+    """Coordinator 4 Dec (owner: "run it and show the results"; recommendation STRESSED): the stressed preset's faults on the session path, behind --hedge-faults (OFF): reject_prob_by_venue (passive
+    orders; hedges too only with venue_reject_applies_to_hedges), fast-move hedge rejects, lost acknowledgements (resolved by the OMS's own query), random disconnects (the old engine's windows: the
+    same generator and seeds) and latency_scale (entry and cancel draws). delay_prob, partial_prob and restart_s stay refused."""
+
+    def _replay(self, faults=None, stream_fn=None, **kw):
+        return GhostHedgeInTheReplay._replay(self, faults, **kw) if stream_fn is None else self._with_stream(faults, stream_fn, **kw)
+
+    def _with_stream(self, faults, stream_fn, **kw):
+        profile = load_profile("perp_perp_maker_taker_v1_5")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_stressed")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        cfg.hedge_faults = faults
+        return SessionReplay(cfg, profile, stream=stream_fn(), **kw)
+
+    @staticmethod
+    def _hf(**kw):
+        from crypto_stat_arb.simulation.hedge_faults import HedgeFaultConfig
+        return HedgeFaultConfig(max_retries=2, retry_backoff_s=0.25, **kw)
+
+    def test_a_venue_reject_on_bybit_refuses_the_passive_quote_and_not_the_hedge(self):
+        r = self._replay(self._hf(reject_prob_by_venue=(("bybit", 1.0),), venue_reject_applies_to_hedges=False), hedge_fault_injection=True).run()
+        h = r["manifest"]["hedge_fault_injection"]
+        self.assertGreater(h["injected_by_venue"]["BYBIT"].get("fault:reject_prob_by_venue", 0), 0)
+        self.assertEqual(r["fills"], [])                                                                   # the quote never rested: no maker fill, no hedge
+        self.assertTrue(all(o["state"] == "REJECTED" for o in r["orders"] if o["venue"] == "BYBIT"))
+        hedged = self._replay(self._hf(reject_prob_by_venue=(("binance", 1.0),), venue_reject_applies_to_hedges=False), hedge_fault_injection=True).run()
+        self.assertEqual(hedged["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})   # Binance carries no passive order; its hedge is not hit
+        hit = self._replay(self._hf(reject_prob_by_venue=(("binance", 1.0),), venue_reject_applies_to_hedges=True), hedge_fault_injection=True).run()
+        self.assertGreater(hit["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BINANCE"].get("fault:reject_prob_by_venue", 0), 0)
+
+    @staticmethod
+    def _moving_stream():
+        """stream() with Binance's ask one tick higher from 2.9 s (mid 100.305 -> 100.31, about 0.5 bps) and kept there."""
+        out = []
+        for e in stream():
+            if e.venue == "binance" and e.kind == BOOK and e.exchange_ts >= 2.9:
+                e = snap(e.exchange_ts, "binance", 100.30, 100.32)
+            out.append(e)
+        return out
+
+    def test_a_fast_move_on_the_hedge_venue_rejects_the_hedge_with_its_probability(self):
+        fast = self._replay(self._hf(fast_move_reject_prob=1.0, fast_move_bps=0.4, fast_move_window_s=1.0), stream_fn=self._moving_stream, hedge_fault_injection=True).run()
+        self.assertGreater(fast["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BINANCE"].get("fault:fast_move", 0), 0)
+        calm = self._replay(self._hf(fast_move_reject_prob=1.0, fast_move_bps=5.0, fast_move_window_s=1.0), stream_fn=self._moving_stream, hedge_fault_injection=True).run()
+        self.assertEqual(calm["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BINANCE"].get("fault:fast_move", 0), 0)
+        self.assertEqual(calm["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})
+        with self.assertRaisesRegex(ValueError, "fast_move_bps"):
+            self._replay(self._hf(fast_move_reject_prob=0.5), hedge_fault_injection=True)                   # a fast-move probability without its threshold is refused, not run as nothing
+
+    def test_a_lost_hedge_ack_executes_at_the_venue_and_the_oms_query_finds_it(self):
+        r = self._replay(self._hf(ack_unknown_prob=1.0, ack_unknown_scope="hedge"), hedge_fault_injection=True).run()
+        self.assertGreater(r["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BINANCE"].get("fault:ack_unknown", 0), 0)
+        self.assertEqual(len([o for o in r["orders"] if o["venue"] == "BINANCE"]), 1)                    # resolved by the query, never replaced
+        self.assertEqual(r["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})
+
+    def test_disconnect_windows_are_the_old_engines_and_a_hedge_sent_into_one_is_lost(self):
+        import random
+        from crypto_stat_arb.simulation.hedge_faults import DisconnectGen, DisconnectSpec
+        spec = DisconnectSpec("binance", guaranteed_per_day=100000, median_s=120.0, sigma=0.1, kind="gateway")     # dense enough that a window covers the stream's first seconds (seed 11: 1.96 s to 126 s)
+        rep = self._replay(self._hf(disconnects=(spec,)), hedge_fault_injection=True)
+        r = rep.run()
+        gen = DisconnectGen(spec, random.Random(11 + 15_485_863))                                          # backtester.py: seed + 15_485_863 + 7919 * i
+        self.assertIsNotNone(gen.active(3.05))
+        self.assertGreater(r["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BINANCE"].get("outage:gateway:blackhole", 0), 0)
+        self.assertEqual(r["manifest"]["hedge_fault_injection"]["injected_by_venue"]["BYBIT"], {})        # only Binance disconnects
+        with self.assertRaisesRegex(ValueError, "not a venue"):
+            self._replay(self._hf(disconnects=(DisconnectSpec("okx", rate_per_day=1.0),)), hedge_fault_injection=True)
+
+    def test_latency_scale_multiplies_the_entry_and_cancel_draws_and_nothing_else(self):
+        rep = self._replay(self._hf(latency_scale=5.0), hedge_fault_injection=True)
+        self.assertEqual(rep.latency_model.latency_scale, 5.0)
+        base = self._replay()
+        self.assertEqual(base.latency_model.latency_scale, 1.0)
+        r, b = rep.run(), base.run()
+        self.assertEqual(r["manifest"]["hedge_fault_injection"]["latency_scale"], 5.0)
+        first = lambda res: min(f["ts_ns"] for f in res["fills"] if f["venue"] == "BINANCE") - min(f["ts_ns"] for f in res["fills"] if f["venue"] == "BYBIT")   # noqa: E731
+        self.assertGreater(first(r), first(b))                                                             # the hedge's entry flight is longer
+
+    def test_the_remaining_unsupported_faults_are_still_refused(self):
+        for kw in ({"delay_prob": 0.5, "extra_delay_s": 1.0}, {"partial_prob": 0.5}, {"restart_s": 60.0, "restart_at_fills": (1,)}):
+            with self.assertRaises(ValueError, msg=str(kw)):
+                self._replay(self._hf(**kw), hedge_fault_injection=True)
+
+
+class StressedPresetFromTheCommand(unittest.TestCase):
+    """--hedge-faults NAME (coordinator 4 Dec): `--hedge-faults` alone injects the profile's block (as before); `--hedge-faults stressed` merges the perp stressed preset's faults over the profile's
+    hedge_faults block (the response policy stays the profile's). realistic and clean inject nothing in the perp preset (reject 0, no disconnects, MEASURED_TESTNET_MAC), so on the session path they
+    are the base run, and the command says so instead of running a copy of it."""
+
+    def test_the_command_takes_a_preset_name(self):
+        from new_backtest.batch_backtest import build_session_arg_parser, session_fault_options
+        base = ["perp_perp_maker_taker_v1_19", "/tmp/out", "--recording", "/tmp/rec", "--date", "2026-10-30", "--dataset", "none", "--case", "c"]
+        self.assertEqual(session_fault_options(build_session_arg_parser().parse_args(base + ["--hedge-faults"])), {"hedge_fault_injection": True})
+        self.assertEqual(session_fault_options(build_session_arg_parser().parse_args(base + ["--hedge-faults", "stressed"])), {"hedge_fault_injection": True, "fault_preset": "stressed"})
+        for name in ("realistic", "clean"):
+            with self.assertRaisesRegex(ValueError, "base run"):
+                session_fault_options(build_session_arg_parser().parse_args(base + ["--hedge-faults", name]))
+
+    def test_the_stressed_block_carries_every_fault_with_its_source_and_an_unfiled_day_has_no_threshold(self):
+        from crypto_stat_arb.simulation.fault_presets import perp_session_block
+        root = Path(__file__).resolve().parents[1] / "config"
+        kw = dict(seed=11, maker_calibration=root / "lifecycle_calibration_perp_bybit.json", hedge_calibration=root / "lifecycle_calibration_perp_binance.json",
+                  fast_move_path=root / "fast_move_thresholds.json")
+        block, sources = perp_session_block("stressed", day="2022-01-05", **kw)
+        self.assertEqual((block["latency_scale"], block["fast_move_reject_prob"], block["ack_unknown_prob"], block["venue_reject_applies_to_hedges"]), (5.0, 0.5, 0.002, False))
+        self.assertEqual([d["venue"] for d in block["disconnects"]], ["bybit", "binance"])
+        self.assertEqual(list(block["reject_prob_by_venue"]), ["bybit"])
+        self.assertGreater(block["fast_move_bps"], 0)
+        self.assertIn("fast_move hedge reject", sources)
+        unfiled, src = perp_session_block("stressed", day="2026-10-30", **kw)
+        self.assertNotIn("fast_move_bps", unfiled)                                                         # never a number from another day: the run is refused until it is set
+        self.assertIn("NOT_FILED", src["fast_move hedge reject"]["source"])
+
+    def test_the_profile_reads_disconnects_and_venue_rejects_as_written_in_yaml(self):
+        from crypto_stat_arb.simulation.hedge_faults import DisconnectSpec
+        p = load_profile("perp_perp_maker_taker_v1_19")
+        p["hedge_faults"] = {**p["hedge_faults"], "reject_prob_by_venue": {"bybit": 0.01}, "disconnects": [{"venue": "binance", "rate_per_day": 2.0, "median_s": 300.0}]}
+        cfg = apply_profile(p, pair="SOLUSDT", start_date="2026-10-30", end_date="2026-10-30", data_root="", output_dir="")
+        self.assertEqual(cfg.hedge_faults.reject_prob_by_venue, (("bybit", 0.01),))
+        self.assertEqual(cfg.hedge_faults.disconnects, (DisconnectSpec("binance", rate_per_day=2.0, median_s=300.0),))

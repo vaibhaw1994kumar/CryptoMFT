@@ -636,8 +636,14 @@ def session_fault_options(args) -> dict:
     """W12 item 4 (owner 2 Dec): the replay's fault options from the command, opt-in and only with a --case label (a fault run is a labelled case, never the base result). None asked: {} (the
     replay is called exactly as before). --hedge-thin-book "LEVELS:QTY,..." = attempt i of each hedge plan sees the hedge book thinned to that (levels, quantity per level); 0:0 = no fill."""
     out: dict = {}
-    if getattr(args, "hedge_faults", False):
+    hf = getattr(args, "hedge_faults", False)
+    if hf:
         out["hedge_fault_injection"] = True
+        if hf in ("realistic", "clean"):                                     # coordinator 4 Dec: the perp preset injects nothing for these (reject 0, no disconnects: MEASURED_TESTNET_MAC)
+            raise ValueError(f"--hedge-faults {hf}: the perp preset injects no fault for {hf} (reject_prob 0, no disconnects, both MEASURED_TESTNET_MAC), so on the session path it is the base run: "
+                             "run the fold without --hedge-faults and label it")
+        if hf == "stressed":
+            out["fault_preset"] = "stressed"
     spec = getattr(args, "hedge_thin_book", None)
     if spec:
         try:
@@ -677,7 +683,9 @@ def build_session_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--hedge-min-notional", type=float, default=None)
     p.add_argument("--keepalive-notes", action="store_true", help="W12 item 7: feed the book connections' control frames (pongs, acks) to the session as the live service does (load_keepalive_notes); can change book-age blocks")
     p.add_argument("--recording-quality", action="store_true", help="W12 item 6: write session_recording_quality.json (the recording's real sequence gaps and the preflight book checks; report only)")
-    p.add_argument("--hedge-faults", action="store_true", help="W12 item 4: inject the profile's hedge_faults block (outages, reject_prob, the ghost policy); needs --case; unsupported fault kinds are refused")
+    p.add_argument("--hedge-faults", nargs="?", const=True, default=False, choices=(True, "stressed", "realistic", "clean"), metavar="PRESET",
+                   help="W12 item 4: inject the profile's hedge_faults block (outages, reject_prob, the ghost policy); needs --case; unsupported fault kinds are refused. "
+                        "Coordinator 4 Dec: --hedge-faults stressed merges the perp stressed preset's faults over the profile's block (realistic and clean inject nothing: the base run)")
     p.add_argument("--hedge-thin-book", default=None, metavar="LEVELS:QTY,...", help="W12 item 4: attempt i of each hedge plan sees the hedge book thinned to (levels, quantity per level); needs --case")
     p.add_argument("--recording-instrument", default=None, metavar="FROM:TO",
                    help="close-out stage C (owner 3 Dec): rename the recorded instrument id (the VM recordings since 2 Dec carry SOL-USDT-SWAP on every venue); absent = as recorded")
@@ -716,7 +724,13 @@ def session_main(argv: Iterable[str]) -> int:
 
     args = build_session_arg_parser().parse_args(list(argv))
     out = Path(args.output_dir)
-    profile = apply_overrides(load_profile(args.profile), args.overrides, args.case_label)
+    fault_opts = session_fault_options(args)
+    fault_preset = fault_opts.pop("fault_preset", None)
+    base_profile = load_profile(args.profile)
+    if fault_preset:                                                           # coordinator 4 Dec (STRESSED): before --set, so a --set hedge_faults.X still wins
+        from .profiles import apply_session_fault_preset
+        base_profile, preset_sources = apply_session_fault_preset(base_profile, fault_preset, day=args.date)
+    profile = apply_overrides(base_profile, args.overrides, args.case_label)
     name = profile["name"]
     cfg = _apply_profile(profile, dataset=session_dataset(profile, args.dataset), data_root="", pair="SOLUSDT", start_date=args.date, end_date=args.date, output_dir=str(out))
     require_runtime(cfg, name, engine="session")
@@ -749,7 +763,9 @@ def session_main(argv: Iterable[str]) -> int:
     safety = profile_safety_default(profile) if args.profile_safety == "default" else args.profile_safety == "on"
     replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
                            regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional,
-                           funding_rate_files=tuple(args.funding_rates), **session_fault_options(args))
+                           funding_rate_files=tuple(args.funding_rates), **fault_opts)
+    if fault_preset:
+        replay.fault_preset = {"name": fault_preset, "sources": preset_sources, "applied": "before --set; the profile's response policy kept"}
     if args.samples:
         replay.strategy.participation_sample_cap = 400_000
     if args.keepalive_notes:                                                   # W12 item 7 (OFF)
