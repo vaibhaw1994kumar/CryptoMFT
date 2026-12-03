@@ -172,6 +172,7 @@ class VenueFeeNormaliser(unittest.TestCase):
                          (200, {"retCode": 0, "result": {"list": [e1, e2], "nextPageCursor": ""}}),
                          (200, {"retCode": 0, "result": {"list": [{"symbol": "SOLUSDT", "side": "Buy", "size": "0.010", "positionIdx": 0}], "nextPageCursor": ""}})])
         t = BybitV5LinearTestnetTransport(symbols={"SOL-USDT-PERP": "SOLUSDT"}, http=http, clock_ms=lambda: 1000)
+        t.fee_normaliser = True                                                                       # close-out order (owner 3 Dec): behind operations.fee_normaliser, OFF
         snap = t({"action": "ACCOUNT_SNAPSHOT", "since_ns": 1}, SECRET)[0]
         rows = {e["execution_id"]: e for e in snap["executions"]}
         self.assertEqual(rows["e1"]["fee"], "0.0008")
@@ -189,6 +190,7 @@ class VenueFeeNormaliser(unittest.TestCase):
         t2 = {"id": 12, "orderId": 7, "symbol": "SOLUSDT", "qty": "0.006", "price": "100", "time": 410, "commission": "0.00002", "commissionAsset": "BNB"}
         http = FakeHttp([(200, []), (200, [order]), (200, [t1, t2]), (200, [{"symbol": "SOLUSDT", "positionAmt": "0.010", "positionSide": "BOTH"}])])
         t = BinanceFuturesTestnetTransport(symbols={"SOL-USDT-PERP": "SOLUSDT"}, http=http, clock_ms=lambda: 1000)
+        t.fee_normaliser = True
         snap = t({"action": "ACCOUNT_SNAPSHOT", "since_ns": 1}, SECRET)[0]
         o = {r["order_id"]: r for r in snap["orders"]}["c-1"]
         self.assertEqual((o["fee"], o["fee_other_assets"], o["fee_flags"]), ("0.0008", {"BNB": "0.00002"}, ["FEE_ASSET_NOT_QUOTE"]))
@@ -199,5 +201,15 @@ class VenueFeeNormaliser(unittest.TestCase):
 
     def test_the_okx_fill_fee_in_okb_is_flagged_and_a_usdt_fee_is_negated_as_before(self):
         from crypto_stat_arb.testnet import _fee_keys
-        self.assertEqual(_fee_keys("OKX", "-0.05", "USDT"), {"fee": "0.05"})
-        self.assertEqual(_fee_keys("OKX", "-0.3", "OKB"), {"fee": "0", "fee_asset": "OKB", "fee_in_asset": "0.3", "fee_flags": ["FEE_ASSET_NOT_QUOTE"]})
+        self.assertEqual(_fee_keys("OKX", "-0.05", "USDT", normalise=True), {"fee": "0.05"})
+        self.assertEqual(_fee_keys("OKX", "-0.3", "OKB", normalise=True), {"fee": "0", "fee_asset": "OKB", "fee_in_asset": "0.3", "fee_flags": ["FEE_ASSET_NOT_QUOTE"]})
+
+    def test_switch_off_keeps_the_old_snapshot_fee_and_the_factory_turns_it_on(self):
+        """Close-out order (owner 3 Dec: the normaliser behind a switch, OFF): operations.fee_normaliser absent/false = every venue fee summed as quote, no flag (before 15 Oct item 4);
+        true = the normaliser. The testnet adapter factory sets it from the profile's operations block."""
+        from crypto_stat_arb.testnet import VenueTestnetTransport, _fee_keys, build_testnet_adapters
+        import inspect
+        self.assertIs(VenueTestnetTransport.fee_normaliser, False)
+        self.assertEqual(_fee_keys("OKX", "-0.3", "OKB"), {"fee": "0.3"})                               # OFF: the old rule, the amount as a quote fee
+        self.assertEqual(_fee_keys("BINANCE", "0.00002", "BNB"), {"fee": "0.00002"})
+        self.assertIn("fee_normaliser", inspect.signature(build_testnet_adapters).parameters)
