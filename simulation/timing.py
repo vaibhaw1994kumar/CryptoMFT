@@ -219,6 +219,7 @@ class TimelinesLatencyModel:
         cfg = timelines.cfg
         self._report_delay = {k: v for k, v in (("submit_ack", getattr(cfg, "accepted_ack_delay", "zero")), ("fill", getattr(cfg, "ioc_fill_report_delay", "zero"))) if v != "zero"}   # W12 item B
         self.report_delay_draws: dict[str, int] = {}
+        self.latency_scale = 1.0          # coordinator 4 Dec (STRESSED): hedge_faults.latency_scale, set by the replay only under hedge-fault injection; multiplies the entry and cancel draws (the backtester's rule)
 
     @property
     def seed(self) -> int:
@@ -232,7 +233,10 @@ class TimelinesLatencyModel:
             return 0
         if stage in self._report_delay:
             self.report_delay_draws[stage] = self.report_delay_draws.get(stage, 0) + 1
-        return self.timelines.sample_ns(venue.lower(), name)         # timelines are keyed by the feed's lower-case venue name
+        ns = self.timelines.sample_ns(venue.lower(), name)           # timelines are keyed by the feed's lower-case venue name
+        if self.latency_scale != 1.0 and stage in ("entry", "cancel"):
+            ns = int(round(ns * self.latency_scale))                  # drawn first, so the draw stream is the same at every scale
+        return ns
 
     def processing_ns(self) -> int:
         """Owner 12 Nov: the decision plus risk processing time (TimingConfig.processing_ms, both default 0) the router adds to every order it sends (quote, cancel and hedge alike), on top of the entry or cancel delay."""
@@ -252,7 +256,7 @@ class TimelinesLatencyModel:
         return 0 if name is None else int(self.timelines.sampler(venue.lower(), name).spec.mean_ms * 1e6)
 
     def to_dict(self) -> dict:
-        return {"source": self.source, "stage_map": dict(self._MAP), "zero_stages": dict(self.zero_stages), "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)",
+        return {"source": self.source, "stage_map": dict(self._MAP), **({"latency_scale": self.latency_scale, "latency_scale_stages": ["entry", "cancel"]} if self.latency_scale != 1.0 else {}), "zero_stages": dict(self.zero_stages), "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)",
                 **({"processing_ms": dict(self.timelines.cfg.processing_ms), "processing_draws": dict(self.processing_stages), "processing_label": "ASSUMED sensitivity value (owner 12 Nov), a constant per stage"} if self.timelines.cfg.processing_ms else {}),
                 **({"report_delays": {"accepted_ack_delay": self.timelines.cfg.accepted_ack_delay, "ioc_fill_report_delay": self.timelines.cfg.ioc_fill_report_delay, "draws": dict(self.report_delay_draws),
                                       "label": "W12 item B: drawn from the venue's timeline (no longer ASSUMED_ZERO)"}} if self._report_delay else {})}

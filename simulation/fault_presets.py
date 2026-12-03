@@ -152,8 +152,9 @@ def fast_move_p99(path: str | Path, day: str) -> float:
     return float(_read(path)["days"][day]["p99"])
 
 
-def perp_preset(name: str, *, seed: int, maker_calibration: str | Path, hedge_calibration: str | Path, fast_move_path: str | Path, day: str) -> dict:
-    """{'ack_latency': AckLatencyConfig, 'faults': {HedgeFaultConfig field: value}, 'sources': {param: {value, source, note}}}."""
+def perp_preset(name: str, *, seed: int, maker_calibration: str | Path, hedge_calibration: str | Path, fast_move_path: str | Path, day: str, unfiled_fast_move: str = "raise") -> dict:
+    """{'ack_latency': AckLatencyConfig, 'faults': {HedgeFaultConfig field: value}, 'sources': {param: {value, source, note}}}. unfiled_fast_move: "raise" (the old engine's scripts: a day
+    with no filed fast-move threshold is an error) | "omit" (the session path, coordinator 4 Dec: fast_move_bps is left out and the run is refused until it is set)."""
     if name not in PERP_PRESETS:
         raise ValueError(f"perp preset must be one of {PERP_PRESETS}, got {name!r}")
     c = perp_calibration_inputs(maker_calibration, hedge_calibration)
@@ -182,20 +183,44 @@ def perp_preset(name: str, *, seed: int, maker_calibration: str | Path, hedge_ca
         return {"ack_latency": ack, "faults": f, "sources": src, "calibration_inputs": c}
     s = PERP_STRESS
     p_hedge, p_maker = c["hedge"]["reject_prob_upper95_rule_of_three"], c["maker"]["reject_prob_upper95_rule_of_three"]
-    thr = fast_move_p99(fast_move_path, day)
+    filed = day in _read(fast_move_path)["days"]
+    if not filed and unfiled_fast_move != "omit":
+        raise KeyError(f"no fast-move threshold is filed for {day} in {fast_move_path}")
+    thr = fast_move_p99(fast_move_path, day) if filed else None
     f.update(reject_prob=p_hedge, reject_prob_by_venue=((BYBIT, p_maker),), latency_scale=s["latency_x"], venue_reject_applies_to_hedges=False,
-             fast_move_reject_prob=s["fast_move_reject_prob"], fast_move_bps=thr, fast_move_window_s=1.0,
+             fast_move_reject_prob=s["fast_move_reject_prob"], **({"fast_move_bps": thr} if thr is not None else {}), fast_move_window_s=1.0,
              ack_unknown_prob=s["ack_unknown_prob"], unknown_resolve_s=s["unknown_resolve_s"],
              disconnects=tuple(DisconnectSpec(v, rate_per_day=s["disconnect_rate_per_day"], guaranteed_per_day=s["disconnect_guaranteed_per_day"],
                                               median_s=s["disconnect_median_s"], sigma=s["disconnect_sigma"], kind="gateway") for v in (BYBIT, BINANCE)))
     put("reject_prob on hedges (applied ONCE)", p_hedge, "RULE_OF_THREE_BOUND", f"Binance natural orders n={c['hedge']['natural_orders']}, 0 rejects; 1x the bound (the 29 Oct stress used 5x)")
     put("reject_prob on passive orders, Bybit", p_maker, "RULE_OF_THREE_BOUND", f"Bybit natural orders n={c['maker']['natural_orders']}, 0 rejects; venue_reject_applies_to_hedges=False so hedges are not hit twice")
     put("latency_scale (hedge entry, cancel)", s["latency_x"], "CARRIED_FROM_29_OCT", "x5; the Binance entry grid is measured but not wired into hedge entry (the engine samples it from the latency preset)")
-    put("fast_move hedge reject", f"p={s['fast_move_reject_prob']} when |1 s mid move| >= {thr:g} bps", "SCENARIO_CHOICE",
-        f"threshold = measured p99 of the hedge venue's 1 s move on {day} (MEASURED_2022_DATA); the probability is a scenario choice")
+    if thr is not None:
+        put("fast_move hedge reject", f"p={s['fast_move_reject_prob']} when |1 s mid move| >= {thr:g} bps", "SCENARIO_CHOICE",
+            f"threshold = measured p99 of the hedge venue's 1 s move on {day} (MEASURED_2022_DATA); the probability is a scenario choice")
+    else:
+        put("fast_move hedge reject", f"p={s['fast_move_reject_prob']}, threshold NOT SET", f"NOT_FILED: no threshold for {day} in {Path(fast_move_path).name}",
+            "set hedge_faults.fast_move_bps (a measured p99 of that day's hedge-venue 1 s mid move) or the run is refused; never a number from another day")
     put("disconnects", f"{s['disconnect_rate_per_day']:g}/day (>=1 guaranteed), median {s['disconnect_median_s']:g} s, both venues", "CARRIED_FROM_29_OCT", "not measured")
     put("ack_unknown_prob", s["ack_unknown_prob"], "CARRIED_FROM_29_OCT", f"unknown_resolve_s={s['unknown_resolve_s']:g}")
     return {"ack_latency": ack, "faults": f, "sources": src, "calibration_inputs": c}
+
+
+def perp_session_block(name: str, *, seed: int, maker_calibration: str | Path, hedge_calibration: str | Path, fast_move_path: str | Path, day: str) -> tuple[dict, dict]:
+    """Coordinator 4 Dec (STRESSED, owner "run it and show the results"): the perp preset's FAULTS as a profile `hedge_faults` block for the session path (`batch_backtest session --hedge-faults
+    stressed`), merged over the profile's own block, whose response policy stays. Returns (block, sources). Only "stressed" injects anything: clean and realistic inject nothing in the perp preset
+    (reject 0, no disconnects, MEASURED_TESTNET_MAC), so on the session path they are the base run. The preset's ack-latency grid (testnet, from the Mac) is NOT applied: the session path's
+    timing is the profile's timing block (owner 9 Nov), and latency_scale multiplies its entry and cancel draws."""
+    if name != "stressed":
+        raise ValueError(f"perp_session_block: only 'stressed' injects faults on the session path ({name!r} injects nothing: run the base fold)")
+    pre = perp_preset(name, seed=seed, maker_calibration=maker_calibration, hedge_calibration=hedge_calibration, fast_move_path=fast_move_path, day=day, unfiled_fast_move="omit")
+    f = dict(pre["faults"])
+    f["reject_prob_by_venue"] = {v: p for v, p in f.get("reject_prob_by_venue", ())}
+    f["disconnects"] = [{"venue": d.venue, "rate_per_day": d.rate_per_day, "guaranteed_per_day": d.guaranteed_per_day, "median_s": d.median_s, "sigma": d.sigma, "kind": d.kind}
+                        for d in f.get("disconnects", ())]
+    sources = dict(pre["sources"])
+    sources["ack_latency (maker venue arrival)"] = {"value": "not applied", "source": "PROFILE", "note": "the session path's timing is the profile's timing block; latency_scale x5 multiplies its entry and cancel draws"}
+    return f, sources
 
 
 # Conditional scenarios: injected AT a trigger rather than at random. Parameters are the scenario itself (SCENARIO_CHOICE) except the fast-move threshold.

@@ -249,6 +249,7 @@ class TradingSession:
         self.cfg = cfg
         self.execution_mode = execution_mode
         self._route_map: dict[str, str] = {}          # K3B phase 2 step 5 (three or more venues, execution.routing.hedge_venue_of): maker venue -> hedge venue; empty = today
+        self._route_map_waived = False                # coordinator 4 Dec: dynamic_role / split in a TEST-lifecycle profile: the map is each decision's fallback pair, ROUTE_NOT_MAPPED is counted, not refused
         self.route_not_mapped = 0
         self.maker_venues = tuple(maker_venues)      # Phase D: under FILL_TRIGGERED the maker leg rests on the first of these venues that the opportunity trades on (the profile's arb.maker_venues)
         # Replay book policy (Phase D, owner 8 Nov): see `_schedule_resync`. None = off (live and every existing caller: the book stays invalid until the venue's own next snapshot).
@@ -420,6 +421,11 @@ class TradingSession:
                     self.intent_observer.layer.set_routing_map(mapping)
                     if layer_cfg.routing_mode == "shadow":                  # client proof step 3 (3 Dec): shadow route records with three or more venues (each decision's pair from the map)
                         self.intent_observer.layer.set_route_inputs_provider(self.route_inputs)
+                    if layer_cfg.routing_mode in ("dynamic_role", "split"):  # coordinator 4 Dec (owner "run it and show the results"): the waiver is for TEST-lifecycle profiles only (replay-only, never sends orders)
+                        from .config import TEST, profile_lifecycle
+                        origin = str(getattr(cfg, "origin", ""))
+                        self._route_map_waived = profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) == TEST
+                        self.intent_observer.layer.route_map_waived = self._route_map_waived
             if len(self.maker_venues) >= 1 and len(cfg.venues) == 2 and self.maker_venues[0] in cfg.venues:          # E0 step (d): fixed assignment, the first maker venue rests and the other venue hedges
                 self.intent_observer.layer.set_routing(self.maker_venues[0], next(v for v in cfg.venues if v != self.maker_venues[0]))
                 if layer_cfg.routing_mode == "shadow":
@@ -852,19 +858,14 @@ class TradingSession:
         maker_venue = None
         if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED and self._dynamic_role:
             maker_venue = self._dynamic_route(strategy, opportunity, now)        # Phase 3 D3 (owner 25 Nov): the strategy's priced roles, checked; None = no route now (on record)
-            if maker_venue is None:
+            if maker_venue is None or self._route_not_mapped(opportunity, maker_venue, now):
                 return None
         elif self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED:
             maker_venue = next((v for v in self.maker_venues if v in (opportunity.buy_venue, opportunity.sell_venue)), None)
             if maker_venue is None:
                 raise ValueError(f"FILL_TRIGGERED needs a maker venue: none of maker_venues {self.maker_venues} is a venue of the opportunity ({opportunity.buy_venue}, {opportunity.sell_venue})")
-            route_map = getattr(self, "_route_map", None)
-            if route_map:                                                   # K3B phase 2 step 5 (owner 2 Dec: refuse at dispatch): the opportunity's venues must be a mapped maker-to-hedge pair
-                hedge = opportunity.sell_venue if maker_venue == opportunity.buy_venue else opportunity.buy_venue
-                if route_map.get(maker_venue) != hedge:
-                    self.route_not_mapped += 1
-                    self.ledger.record("ROUTE_NOT_MAPPED", now, opportunity_id=opportunity.opportunity_id, maker_venue=maker_venue, hedge_venue=hedge, mapped_hedge_venue=route_map.get(maker_venue))
-                    return None
+            if self._route_not_mapped(opportunity, maker_venue, now):
+                return None
         if self.risk_gate_mode != "off" and not self._risk_gate_allows(opportunity, maker_venue, now):
             return None
         if maker_venue is not None and not self.oms.router.quote_has_room(maker_venue, opportunity.instrument_id, now):
@@ -2077,6 +2078,24 @@ class TradingSession:
         obs = getattr(self, "intent_observer", None)
         return obs is not None and obs.layer.cfg.routing_mode == "dynamic_role"
 
+    def _route_not_mapped(self, opportunity: Opportunity, maker_venue: str, now: int) -> bool:
+        """K3B phase 2 step 5 (owner 2 Dec: refuse at dispatch): with three or more venues the opportunity's venues must be a mapped maker-to-hedge pair; True = refused (ROUTE_NOT_MAPPED).
+        Coordinator 4 Dec: under dynamic_role / split in a TEST-lifecycle profile the map is the fallback pair only: an unmapped pair is counted (ROUTE_NOT_MAPPED_WAIVED) and dispatched."""
+        route_map = getattr(self, "_route_map", None)
+        if not route_map:
+            return False
+        hedge = opportunity.sell_venue if maker_venue == opportunity.buy_venue else opportunity.buy_venue
+        if route_map.get(maker_venue) == hedge:
+            return False
+        if self._route_map_waived:
+            self.route_not_mapped_waived = getattr(self, "route_not_mapped_waived", 0) + 1
+            if self.route_not_mapped_waived <= 200:
+                self.ledger.record("ROUTE_NOT_MAPPED_WAIVED", now, opportunity_id=opportunity.opportunity_id, maker_venue=maker_venue, hedge_venue=hedge, mapped_hedge_venue=route_map.get(maker_venue))
+            return False
+        self.route_not_mapped += 1
+        self.ledger.record("ROUTE_NOT_MAPPED", now, opportunity_id=opportunity.opportunity_id, maker_venue=maker_venue, hedge_venue=hedge, mapped_hedge_venue=route_map.get(maker_venue))
+        return True
+
     def _dynamic_route(self, strategy: Any, opportunity: Opportunity, now: int) -> str | None:
         """The resting venue of this package under dynamic_role. The ROLE is the one the strategy priced (its signal names the maker venue: the edge formula of that direction, fees, hedge VWAP); this
         step checks that route's B1 eligibility now (route_inputs + rank_routes) and applies D2: the fixed pair is the only fallback, and only when it is eligible NOW; a fallback to the fixed pair
@@ -2097,6 +2116,9 @@ class TradingSession:
             return None
         other = venues[1] if chosen == venues[0] else venues[0]
         fixed = layer._routing                                         # the fixed pair (the profile's first maker venue rests): the only fallback
+        if fixed is None and self._route_map:                          # coordinator 4 Dec: three or more venues: this decision's pair from the map (rest = the profile's maker venue in this opportunity, hedge = map[it])
+            m = next((v for v in self.maker_venues if v in venues), None)
+            fixed = (m, self._route_map[m]) if m in self._route_map else None
 
         def ranked_for(rest: str) -> dict:
             side = "buy" if rest == opportunity.buy_venue else "sell"   # the resting side on that venue: the buy venue rests a bid, the sell venue an ask

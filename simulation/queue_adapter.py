@@ -18,6 +18,8 @@ from __future__ import annotations
 import dataclasses
 
 import hashlib
+import random
+from collections import deque
 from decimal import Decimal
 
 from ..execution import (
@@ -28,7 +30,7 @@ from ..models import MarketEvent, Side as CoreSide
 from ..models import TradeEvent
 from ..orderbook import OrderBook as CoreBook
 from .fill_engine import Fill, MakerExecutor
-from .hedge_faults import HedgeFaultConfig, Outage
+from .hedge_faults import DisconnectGen, HedgeFaultConfig, Outage
 from .models import Side as SimSide
 from .order_book import OrderBook as SimBook, core_book_from_float, float_mirror
 from .postonly import would_cross
@@ -109,6 +111,10 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         self._held: list[tuple[int, int, CanonicalOrderRequest, CoreBook | None]] = []
         self._held_ordinal = 0
         self.ghost_delivered: dict[str, int] = {}                      # order id -> the held-for time in ns, evidence for tests and reports
+        # The stressed preset's faults on the session path (coordinator 4 Dec, OFF unless the replay's hedge-fault injection is on): this venue's mids for the fast-move rule (fed by
+        # observe_mid) and its random disconnect windows (the backtester's generator and seeds: seed + 15_485_863 + 7919 * i over the config's disconnect specs, so a seed fixes the same windows).
+        self._mid_hist: deque = deque()
+        self._disc: list | None = None
 
     # ---- fault injection (IOC taker / hedge orders only) -----------------------------------------------------------------------
 
@@ -124,7 +130,49 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         if fc is None:
             return None
         now_s = ts_ns / _NS
-        return next((o for o in (*fc.outages, *self._windows.values()) if o.venue.lower() == self.venue.lower() and o.covers(now_s)), None)
+        hit = next((o for o in (*fc.outages, *self._windows.values()) if o.venue.lower() == self.venue.lower() and o.covers(now_s)), None)
+        if hit is None and fc.disconnects:
+            hit = next((w for w in (g.active(now_s) for g in self._disconnect_gens()) if w is not None), None)
+        return hit
+
+    def _disconnect_gens(self) -> list:
+        """This venue's disconnect generators, built once. The index i counts over ALL the config's specs, as the backtester's does, so each venue's windows equal the old engine's."""
+        if self._disc is None:
+            fc = self._fault_config
+            self._disc = [DisconnectGen(spec, random.Random(fc.seed + 15_485_863 + 7919 * i)) for i, spec in enumerate(fc.disconnects)
+                          if spec.venue.lower() == self.venue.lower()] if fc is not None else []
+        return self._disc
+
+    def disconnect_windows(self) -> list[list[float]]:
+        """The disconnect windows generated so far on this venue ([start, end] host seconds), for the manifest."""
+        return [[w.start_ts, w.end_ts] for g in (self._disc or []) for w in g.windows]
+
+    def observe_mid(self, now_s: float, mid: float) -> None:
+        """The venue's mid as each book event leaves it (the feeder calls this); kept only when the fast-move rule is configured, for 2 x its window (the backtester's horizon)."""
+        fc = self._fault_config
+        if fc is None or not (fc.fast_move_reject_prob and fc.fast_move_bps) or not mid or mid <= 0:
+            return
+        h = self._mid_hist
+        h.append((now_s, mid))
+        horizon = now_s - 2.0 * fc.fast_move_window_s
+        while len(h) > 1 and h[1][0] < horizon:
+            h.popleft()
+
+    def _fast_move(self, now_s: float) -> bool:
+        """The backtester's rule: |last mid - the first mid inside the window| / that mid >= fast_move_bps."""
+        fc, h = self._fault_config, self._mid_hist
+        if len(h) < 2:
+            return False
+        edge = now_s - fc.fast_move_window_s
+        ref = next((m for t, m in h if t >= edge), h[0][1])
+        return ref > 0 and abs(h[-1][1] - ref) / ref * 1e4 >= fc.fast_move_bps
+
+    def _venue_reject_p(self) -> float:
+        fc = self._fault_config
+        return next((float(p) for v, p in fc.reject_prob_by_venue if v.lower() == self.venue.lower()), 0.0)
+
+    def _count_fault(self, reason: str) -> None:
+        self.hedge_faults_injected[reason] = self.hedge_faults_injected.get(reason, 0) + 1
 
     def query_unanswered(self, now_ns: int) -> bool:
         """A status query sent while the gateway is down gets no answer (the router counts it as failed)."""
@@ -203,6 +251,37 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             self.hedge_faults_injected[reason] = self.hedge_faults_injected.get(reason, 0) + 1
             return (self._callback(request, ExecutionEventType.REJECTED, reason=reason),)
 
+        # The stressed preset's hedge faults (coordinator 4 Dec): hash draws per order (own suffixes), on hedges and their retries (not on a reduce-only unwind), in the backtester's order:
+        # the venue's own reject rate (only with venue_reject_applies_to_hedges), a fast move on this venue, then a lost acknowledgement.
+        if not request.reduce_only:
+            venue_p = self._venue_reject_p() if fc.venue_reject_applies_to_hedges else 0.0
+            if venue_p and self._fault_draw(request.order_id, "venue_reject") < venue_p:
+                self._count_fault("fault:reject_prob_by_venue")
+                return (self._callback(request, ExecutionEventType.REJECTED, reason="fault:reject_prob_by_venue"),)
+            if fc.fast_move_reject_prob and fc.fast_move_bps and self._fast_move(now_s):
+                self._count_fault("hedges_sent_in_fast_move")
+                if self._fault_draw(request.order_id, "fast_move") < fc.fast_move_reject_prob:
+                    self._count_fault("fault:fast_move")
+                    return (self._callback(request, ExecutionEventType.REJECTED, reason="fault:fast_move"),)
+        if fc.ack_unknown_prob and fc.ack_unknown_scope != "maker" and self._fault_draw(request.order_id, "unknown") < fc.ack_unknown_prob:
+            # The order reaches the venue and executes; every report of it is lost. The venue's state is kept, so the OMS's own status query (its ack timeout and query rule) finds it.
+            self._count_fault("fault:ack_unknown")
+            callbacks = self._taker_fill(request, book)
+            self._remember(callbacks)
+            return ()
+
+        return None
+
+    def _passive_fault(self, request: CanonicalOrderRequest) -> str | None:
+        """The stressed preset's faults on a passive (resting) order at its arrival (coordinator 4 Dec): the venue's reject rate first, then a lost acknowledgement (scope maker or both)."""
+        fc = self._fault_config
+        if fc is None or not fc.injects:
+            return None
+        p = self._venue_reject_p()
+        if p and self._fault_draw(request.order_id, "venue_reject") < p:
+            return "reject"
+        if fc.ack_unknown_prob and fc.ack_unknown_scope != "hedge" and self._fault_draw(request.order_id, "unknown") < fc.ack_unknown_prob:
+            return "unknown"
         return None
 
     # ---- boundary conversions -------------------------------------------------------------------------------------------------
@@ -280,7 +359,16 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         elif replace_mine:
             callbacks = self._replace_own(request, book)
         else:
-            callbacks = self._place(request, book)
+            fault = self._passive_fault(request)
+            if fault == "reject":
+                self._count_fault("fault:reject_prob_by_venue")
+                callbacks = (self._callback(request, ExecutionEventType.REJECTED, reason="fault:reject_prob_by_venue"),)
+            else:
+                callbacks = self._place(request, book)
+                if fault == "unknown" and callbacks and callbacks[0].event_type == ExecutionEventType.ACKNOWLEDGED:
+                    self._count_fault("fault:ack_unknown")     # the order rests; its acknowledgement is lost (the OMS's ack deadline and query find it; a fill still reports)
+                    self._remember(callbacks)
+                    return ()
         self._remember(callbacks)
         return callbacks
 
@@ -809,6 +897,8 @@ class SimulatedVenueFeeder:
                 for side, price, size in levels:
                     produced += adapter.feed_delta(side, price, view.level_size(side, price) if self.delta_uses_book_size else size, now_s, ets)
         if adapter is not None:                                   # (c), owner 17 Nov: a venue with no simulated adapter (a real-order session) gets the view and state update only
+            if getattr(adapter, "_fault_config", None) is not None and view.ready:          # coordinator 4 Dec: the fast-move rule's mids (kept only when the rule is configured)
+                adapter.observe_mid(now_s, view.mid)
             produced += adapter.feed_cross(view, now_s, ets)
             self._deliver(adapter, produced, now, event.exchange_ts_ns)
         if market_first:
