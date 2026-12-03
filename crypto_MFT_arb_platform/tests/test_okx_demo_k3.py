@@ -317,6 +317,32 @@ class Accounts(unittest.TestCase):
             with self.assertRaises(ConnectionError):
                 t({"action": "ACCOUNT_RISK_TIERS", "instrument_id": INSTR}, SECRET_MV)
 
+    def test_decision2_account_rules_from_the_account_tier_read(self):
+        """Owner 3 Dec ("yes, use your recommendations for all decisions"; coordinator decision 2): with account_tiers_in_rules (OFF) the OKX account rules come from the ACCOUNT READ:
+        the tier covering the current position (pos x ctVal x the mark read at start, MARK_AT_READ; base limit kept), its mmr, risk id OKX_TIER_<n>. A failed read raises (the
+        start is refused, never guessed). Off: the tier fields stay UNKNOWN, as before."""
+        tiers = ok({"tier": "1", "maxSz": "5000", "mmr": "0.01", "imr": "0.0133"}, {"tier": "2", "maxSz": "10000", "mmr": "0.015", "imr": "0.02"})
+        routes = {("GET", "/api/v5/account/config"): [ok({"posMode": "net_mode", "acctLv": "2"})], ("GET", "/api/v5/account/leverage-info"): [ok({"instId": SYMBOL, "lever": "10"})],
+                  ("GET", "/api/v5/public/position-tiers"): [tiers], ("GET", "/api/v5/public/mark-price"): [ok({"instId": SYMBOL, "markPx": "150.5"})],
+                  ("GET", "/api/v5/account/positions"): [ok({"instId": SYMBOL, "pos": "6000", "posSide": "net"})]}
+        t, _ = transport(routes)
+        (off,) = t({"action": "ACCOUNT_RULES", "instrument_id": INSTR}, SECRET_MV)
+        self.assertEqual((off["rules"]["max_notional"], off["rules"]["risk_id"]), ("UNKNOWN", "UNKNOWN"))
+        t, _ = transport(routes, account_tiers_in_rules=True)
+        (on,) = t({"action": "ACCOUNT_RULES", "instrument_id": INSTR}, SECRET_MV)
+        r = on["rules"]
+        self.assertEqual((r["risk_id"], r["max_notional"], r["max_base"], r["maintenance_rate"], r["mark_price"], r["notional_basis"]),
+                         ("OKX_TIER_2", "15050", "100", "0.015", "150.5", "MARK_AT_READ"))              # 60 SOL x 150.5 = 9030 USDT is above tier 1 (7525)
+        self.assertNotIn("max_notional", r["unknown"]); self.assertEqual(r["leverage"], "10")
+        t, _ = transport({**routes, ("GET", "/api/v5/public/position-tiers"): [ok()]}, account_tiers_in_rules=True)
+        with self.assertRaises(ConnectionError):
+            t({"action": "ACCOUNT_RULES", "instrument_id": INSTR}, SECRET_MV)
+        from crypto_stat_arb.testnet import testnet_adapter_options
+        fake = FakeOkx({("GET", "/api/v5/public/instruments"): [ok({"instId": SYMBOL, "ctVal": "0.01", "lotSz": "1", "minSz": "1", "tickSz": "0.01", "state": "live"})]})
+        http = lambda m, u, h, b, t_: (200, json.dumps(fake.routes[("GET", "/api/v5/public/instruments")][0]))
+        self.assertNotIn("okx_account_tiers", testnet_adapter_options(("BYBIT", "OKX"), {"OKX": {INSTR: SYMBOL}}, None, http=http))
+        self.assertIs(testnet_adapter_options(("BYBIT", "OKX"), {"OKX": {INSTR: SYMBOL}}, None, http=http, okx_account_tiers=True)["okx_account_tiers"], True)
+
     # 16
     def test_three_environment_names_a_missing_one_names_only_names_and_the_secret_splits_on_two_colons(self):
         self.assertEqual(TESTNET_KEY_ENV["OKX"], ("OKX_DEMO_API_KEY", "OKX_DEMO_API_SECRET", "OKX_DEMO_PASSPHRASE"))

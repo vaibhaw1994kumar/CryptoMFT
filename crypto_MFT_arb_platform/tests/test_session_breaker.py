@@ -1277,3 +1277,43 @@ class P10MonitorStateAndControlFiles(unittest.TestCase):
             done = list((Path(tmp) / "control").glob("*.refused"))
             self.assertEqual(json.loads(done[0].read_text())["result"]["why"], out[0]["why"])
             self.assertEqual(poll_operator_requests(Path(tmp), s, now_ns=6 * S), [])          # nothing pending
+
+
+class BreakerCountsPerMakerOrder(unittest.TestCase):
+    """Owner 3 Dec ("yes, use your recommendations for all decisions"; coordinator decision 1; measure29_3dec/FOLLOWUP_3DEC.md): one 1 SOL maker fill in 4 parts opened 4 hedge chains,
+    and their 4 REJECTED first outcomes counted as 4 consecutive failures (limit 3: TRIP at 20:54:13). Switch breaker.count_per_maker_order (OFF): the breaker counts at most one
+    failure per maker order (parent), and a success only while nothing was counted for that parent. Off: one count per hedge chain, as before."""
+    cfg = CircuitBreakerConfig(consecutive_failures=3)
+
+    def drive(self, per_parent):
+        from dataclasses import replace
+        s = session(replace(self.cfg, count_per_maker_order=True) if per_parent else self.cfg)
+        with_books(s)
+        s._breaker_step(1 * S)
+        for i in range(4):                                                                  # one maker order (p-1), four partial-fill hedge chains, each REJECTED first
+            s.ledger.record("HEDGE_STATE", 2 * S + i, chain_id=f"c{i}", parent_id="p-1", from_state="HEDGE_PENDING", to_state="REJECTED")
+        s._breaker_step(3 * S)
+        return s
+
+    def test_one_maker_order_is_one_failure_with_the_switch(self):
+        self.assertIs(CircuitBreakerConfig.__dataclass_fields__["count_per_maker_order"].default, False)
+        self.assertEqual(self.drive(False).breaker.state(), "TRIPPED")                       # today: 4 chains = 4 failures >= 3
+        on = self.drive(True)
+        self.assertEqual((on.breaker.state(), on.breaker._consecutive_failures), ("OK", 1))
+
+    def test_three_separate_maker_orders_still_trip(self):
+        from dataclasses import replace
+        s = session(replace(self.cfg, count_per_maker_order=True))
+        with_books(s)
+        s._breaker_step(1 * S)
+        for i in range(3):
+            s.ledger.record("HEDGE_STATE", 2 * S + i, chain_id=f"c{i}", parent_id=f"p-{i}", from_state="HEDGE_PENDING", to_state="REJECTED")
+        s._breaker_step(3 * S)
+        self.assertEqual(s.breaker.state(), "TRIPPED")
+
+    def test_the_profile_key_reaches_the_breaker(self):
+        from new_backtest.session_replay import profile_safety_values
+        block = {"consecutive_failures": 3, "failure_rate_window_n": None, "failure_rate_thresh": None, "trip_on_failed_unwind": True, "net_exposure_s": 5.0, "unknown_order_s": 2.0,
+                 "trip_on_gateway_down": True, "heartbeat_timeout_s": 10.0, "tripped_unwind_retries": 10}
+        self.assertIs(profile_safety_values({"breaker": block}, True)[1].count_per_maker_order, False)
+        self.assertIs(profile_safety_values({"breaker": {**block, "count_per_maker_order": True}}, True)[1].count_per_maker_order, True)

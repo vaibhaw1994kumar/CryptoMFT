@@ -204,7 +204,9 @@ def profile_safety_values(profile: dict, profile_safety: bool, layer_risk_mode: 
         breaker_config = CircuitBreakerConfig(consecutive_failures=b["consecutive_failures"], failure_rate_window_n=b["failure_rate_window_n"], failure_rate_thresh=b["failure_rate_thresh"],
                                               trip_on_failed_unwind=b["trip_on_failed_unwind"], net_exposure_s=b["net_exposure_s"], unknown_order_s=b["unknown_order_s"],
                                               trip_on_gateway_down=b["trip_on_gateway_down"], heartbeat_timeout_s=b["heartbeat_timeout_s"], tripped_unwind_retries=b["tripped_unwind_retries"],
-                                              pause_on_gateway_down_when_flat=True)      # a gateway silent while flat PAUSES (resumes by itself); with exposure it TRIPS (manual reset): the replay's setting, not a profile key
+                                              pause_on_gateway_down_when_flat=True,      # a gateway silent while flat PAUSES (see the comment below)
+                                              **({"count_per_maker_order": True} if b.get("count_per_maker_order") else {}))      # owner 3 Dec (coordinator decision 1, OFF)
+        # (pause_on_gateway_down_when_flat:) a gateway silent while flat PAUSES (resumes by itself); with exposure it TRIPS (manual reset): the replay's setting, not a profile key
     return layer_risk_mode, breaker_config
 
 
@@ -258,7 +260,7 @@ class SessionReplay:
         # `breaker` block, instead of the replay's own defaults (count, no breaker). An explicit layer_risk_mode / breaker_config still wins. Off (the default) = every earlier replay is unchanged.
         self.safety_from_profile: dict = {"profile_safety": profile_safety}
         layer_risk_mode, breaker_config = profile_safety_values(profile, profile_safety, layer_risk_mode, breaker_config)
-        self.safety_from_profile.update(layer_risk_mode=layer_risk_mode, breaker=None if breaker_config is None else dataclasses.asdict(breaker_config),
+        self.safety_from_profile.update(layer_risk_mode=layer_risk_mode, breaker=None if breaker_config is None else {k: v for k, v in dataclasses.asdict(breaker_config).items() if not (k == "count_per_maker_order" and v is False)},   # owner 3 Dec: the new switch only when on (identity)
                                         layer_route_mode=layer_route_mode, reconcile_mode=reconcile_mode,
                                         not_set_by_the_profile="layer_route_mode and reconcile_mode have no profile key (count); risk_gate_mode is off in the session")
         # Decomposed markouts (owner 11 Nov, the 09 Nov note): captured / adverse / M / fee / net per fill and horizon, from the replay's own fills, with the mid BEFORE the event that caused the fill
