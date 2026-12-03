@@ -98,6 +98,79 @@ def urllib_http(
         raise ConnectionError(str(exc.reason)) from exc
 
 
+class PersistentHttp:
+    """15 Oct item 2 (oms.persistent_http, OFF): an `HttpCall` that keeps ONE kept-alive connection per (scheme, host, port) instead of a new TLS connection per request (urllib_http).
+    Certificate verification as urllib_http (verified_ssl_context). Thread-safe (one lock per host). Failure rule: a request that fails on a REUSED connection before an answer is read is
+    retried once on a fresh connection only when it is a GET (idempotent); a POST / DELETE is NEVER resent (the venue may have applied it): ConnectionError, and the caller settles the order
+    by a query, as for any lost answer. An HTTP error status is returned with its body, as urllib_http does."""
+
+    def __init__(self) -> None:
+        import threading
+        self._conns: dict[tuple[str, str, int], Any] = {}
+        self._locks: dict[tuple[str, str, int], Any] = {}
+        self._guard = threading.Lock()
+        self._stats = {"connections_opened": 0, "requests": 0, "reused": 0, "get_retries": 0, "post_not_resent": 0}
+
+    def stats(self) -> dict[str, int]:
+        return dict(self._stats)
+
+    def close(self) -> None:
+        with self._guard:
+            for c in self._conns.values():
+                c.close()
+            self._conns.clear()
+
+    def _open(self, key):
+        import http.client
+        scheme, host, port = key
+        conn = (http.client.HTTPSConnection(host, port, context=verified_ssl_context()) if scheme == "https" else http.client.HTTPConnection(host, port))
+        self._stats["connections_opened"] += 1
+        return conn
+
+    def __call__(self, method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float) -> tuple[int, str]:
+        import http.client
+        parsed = urlparse(url)
+        scheme = parsed.scheme or "https"
+        key = (scheme, parsed.hostname or "", parsed.port or (443 if scheme == "https" else 80))
+        target = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+        with self._guard:
+            lock = self._locks.setdefault(key, __import__("threading").Lock())
+        with lock:
+            self._stats["requests"] += 1
+            for attempt in (0, 1):
+                conn = self._conns.get(key)
+                reused = conn is not None
+                if conn is None:
+                    conn = self._conns[key] = self._open(key)
+                elif attempt == 0:
+                    self._stats["reused"] += 1
+                conn.timeout = timeout
+                if conn.sock is not None:
+                    conn.sock.settimeout(timeout)
+                try:
+                    conn.request(method, target, body=body, headers=dict(headers))
+                    response = conn.getresponse()
+                    text = response.read().decode("utf-8", "replace")
+                    if response.will_close:
+                        conn.close()
+                        self._conns.pop(key, None)
+                    return response.status, text
+                except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, http.client.CannotSendRequest, http.client.BadStatusLine) as exc:
+                    conn.close()
+                    self._conns.pop(key, None)
+                    if reused and attempt == 0 and method.upper() == "GET":
+                        self._stats["get_retries"] += 1
+                        continue
+                    if method.upper() != "GET":
+                        self._stats["post_not_resent"] += 1
+                    raise ConnectionError(f"{method} {key[1]}: connection lost ({type(exc).__name__}); not resent") from exc
+                except (OSError, http.client.HTTPException) as exc:
+                    conn.close()
+                    self._conns.pop(key, None)
+                    raise ConnectionError(f"{method} {key[1]}: {type(exc).__name__}: {exc}") from exc
+        raise ConnectionError("unreachable")
+
+
 def split_secret(secret: memoryview) -> tuple[str, bytes]:
     """Secret material is ``api_key:api_secret`` (ASCII)."""
     raw = bytes(secret)

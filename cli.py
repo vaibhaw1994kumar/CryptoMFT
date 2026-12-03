@@ -115,9 +115,10 @@ VENUE_TESTNET_NOT_ARMED = (
 def environment_adapter_factory(cfg, args: argparse.Namespace, setup: dict) -> dict:
     """Owner 21 Nov (item 6 a): the testnet keys come from ENVIRONMENT VARIABLES (testnet.TESTNET_KEY_ENV: BYBIT_TESTNET_KEY / _SECRET, BINANCE_FUT_TESTNET_KEY / _SECRET). The broker's metadata and its
     access audit (no secret in either) go to OUTPUT_DIR/testnet_credentials; Bybit's margin mode is the profile's verify_account margin_mode."""
-    from .testnet import environment_testnet_adapters
+    from .testnet import PersistentHttp, environment_testnet_adapters
     va = ((setup.get("session_kwargs") or {}).get("session_limits") or {}).get("verify_account") or {}
-    return environment_testnet_adapters(cfg, Path(args.output_dir) / "testnet_credentials", margin_mode=va.get("margin_mode"))
+    extra = {"http": PersistentHttp()} if setup.get("persistent_http") else {}          # 15 Oct item 2 (oms.persistent_http, OFF): one kept-alive connection per venue host
+    return environment_testnet_adapters(cfg, Path(args.output_dir) / "testnet_credentials", margin_mode=va.get("margin_mode"), **extra)
 
 
 # Owner 21 Nov (item 6 a): where the testnet command gets its venue adapters. A callable (cfg, args, setup) -> {venue: adapter}, called ONCE, after every refusal that needs no account has passed, so a

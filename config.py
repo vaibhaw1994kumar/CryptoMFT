@@ -561,6 +561,14 @@ CANCEL_ON_DISCONNECT_LABELS = {
 }
 
 
+def persistent_http_from_profile(profile: dict) -> bool:
+    """15 Oct item 2: the profile's `oms.persistent_http` (one kept-alive connection per venue host for the venue REST calls); absent = False (every profile today: OFF)."""
+    value = (profile.get("oms") or {}).get("persistent_http", False)
+    if not isinstance(value, bool):
+        raise ValueError(f"oms.persistent_http must be true or false, got {value!r}")
+    return value
+
+
 def cancel_on_disconnect_from_profile(profile: dict) -> dict | None:
     """15 Oct item 1: the profile's `oms.cancel_on_disconnect` block, validated; None when absent (every profile today: OFF). Keys: window_s (the venue's cancel window), refresh_s (the
     re-arm interval; at least three re-arms must fit in the window, ASSUMED margin), venues (core venue names), bybit_account_dcp (the owner's declaration that the Bybit account has DCP)."""
