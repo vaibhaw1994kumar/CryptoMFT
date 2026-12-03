@@ -292,6 +292,31 @@ class Accounts(unittest.TestCase):
         with self.assertRaisesRegex(ConnectionError, "not a fraction"):
             t({"action": "ACCOUNT_FEE_RATE", "instrument_id": INSTR}, SECRET_MV)
 
+    def test_queue_item6_the_risk_tiers_come_from_position_tiers_in_base_and_mark_notional(self):
+        """Coordinator queue item 6 (owner 3 Dec; the risk-tier reader the phase 2 plan check left open): GET /api/v5/public/position-tiers (instType SWAP, the transport's tdMode, instFamily)
+        gives maxSz in CONTRACTS. Each row keeps max_contracts and max_base (maxSz x ctVal) and gives max_notional = max_base x the mark read at start-up (GET /api/v5/public/mark-price),
+        labelled MARK_AT_READ: contracts against notional stays an OPEN owner choice. mmr / imr as given; sorted by size; a missing field, no tier or no mark raises. Fakes only."""
+        tiers = ok({"tier": "2", "minSz": "5001", "maxSz": "10000", "mmr": "0.015", "imr": "0.02", "maxLever": "50", "instFamily": "SOL-USDT"},
+                   {"tier": "1", "minSz": "0", "maxSz": "5000", "mmr": "0.01", "imr": "0.0133", "maxLever": "75", "instFamily": "SOL-USDT"})
+        t, fake = transport({("GET", "/api/v5/public/position-tiers"): [tiers], ("GET", "/api/v5/public/mark-price"): [ok({"instId": SYMBOL, "markPx": "150.5"})]})
+        (ev,) = t({"action": "ACCOUNT_RISK_TIERS", "instrument_id": INSTR}, SECRET_MV)
+        self.assertEqual([(r["max_contracts"], r["max_base"], r["max_notional"], r["maintenance_rate"], r["initial_rate"]) for r in ev["tiers"]],
+                         [("5000", "50", "7525", "0.01", "0.0133"), ("10000", "100", "15050", "0.015", "0.02")])
+        self.assertEqual((ev["notional_basis"], ev["mark_price"]), ("MARK_AT_READ", "150.5"))
+        self.assertIn("OPEN", ev["label"])
+        q = next(c["query"] for c in fake.calls if c["path"] == "/api/v5/public/position-tiers")
+        self.assertEqual(q, {"instType": "SWAP", "tdMode": t.td_mode, "instFamily": "SOL-USDT"})
+        from crypto_stat_arb.margin import read_account_tiers
+        reader = type("R", (), {"account_risk_tiers": lambda self, i: ev["tiers"]})()
+        sched = read_account_tiers({"OKX": reader}, ("OKX",), INSTR)["OKX"]                              # the margin engine's own reader takes the rows
+        self.assertEqual(sched.source, "ACCOUNT_READ:OKX")
+        for bad in ({("GET", "/api/v5/public/position-tiers"): [ok()], ("GET", "/api/v5/public/mark-price"): [ok({"instId": SYMBOL, "markPx": "150.5"})]},
+                    {("GET", "/api/v5/public/position-tiers"): [tiers], ("GET", "/api/v5/public/mark-price"): [ok()]},
+                    {("GET", "/api/v5/public/position-tiers"): [ok({"tier": "1", "maxSz": "5000", "imr": "0.01"})], ("GET", "/api/v5/public/mark-price"): [ok({"instId": SYMBOL, "markPx": "150.5"})]}):
+            t, _ = transport(bad)
+            with self.assertRaises(ConnectionError):
+                t({"action": "ACCOUNT_RISK_TIERS", "instrument_id": INSTR}, SECRET_MV)
+
     # 16
     def test_three_environment_names_a_missing_one_names_only_names_and_the_secret_splits_on_two_colons(self):
         self.assertEqual(TESTNET_KEY_ENV["OKX"], ("OKX_DEMO_API_KEY", "OKX_DEMO_API_SECRET", "OKX_DEMO_PASSPHRASE"))
@@ -937,7 +962,7 @@ class Phase2Step6OkxStartUpWiring(unittest.TestCase):
     def test_okx_has_a_fee_reader_and_no_account_tier_reader_yet(self):
         from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport, VenueTestnetTransport
         self.assertIsNot(OkxV5SwapDemoTransport.account_fee_rate, VenueTestnetTransport.account_fee_rate)       # C10: the fee reader exists
-        self.assertIs(OkxV5SwapDemoTransport.account_risk_tiers, VenueTestnetTransport.account_risk_tiers)     # C10: no tier reader: the start-up tier check fails closed with OKX (reported, not built)
+        self.assertIsNot(OkxV5SwapDemoTransport.account_risk_tiers, VenueTestnetTransport.account_risk_tiers)  # C10: the OKX tier reader exists since queue item 6 (owner 3 Dec; mark-at-read notional, OPEN choice)
         self.assertIsNot(BybitV5LinearTestnetTransport.account_risk_tiers, VenueTestnetTransport.account_risk_tiers)
 
 
