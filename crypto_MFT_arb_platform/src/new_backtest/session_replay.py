@@ -822,11 +822,13 @@ class SessionReplay:
         start_ns, end_ns = (self.first_ns or 0), (self.last_ns or 0)
         exclusion = self.equity_exclusion.summary(len(self.equity_curve), self.equity_missing) if self.equity_exclusion is not None else None
         if exclusion is not None and exclusion["status"] != "OK":                # too few valid samples: say so, with no curve and no curve metrics (exposure reads the fills only)
-            from crypto_stat_arb.metrics import exposure_summary
+            from crypto_stat_arb.metrics import drawdown as all_samples_drawdown, exposure_summary
             return [], {"label": "EXPLORATORY: equity curve NOT produced: too few valid samples after the UNSAFE-book exclusion (see unsafe_exclusion)", "status": exclusion["status"],
                         "samples": len(self.equity_curve), "missing_samples": self.equity_missing, "opening_capital_usdt": cap,
-                        "drawdown": None, "drawdown_common_mid": None, "drawdown_all_samples": None, "daily_pnl": None, "daily_max_drawdown": None, "ratios": None, "var_1min": None, "pair_equity_bridge": None,
-                        "exposure": exposure_summary(fills, start_ns, end_ns), "unsafe_exclusion": exclusion}
+                        "drawdown": None, "drawdown_common_mid": None, "daily_pnl": None, "daily_max_drawdown": None, "ratios": None, "var_1min": None, "pair_equity_bridge": None,
+                        "exposure": exposure_summary(fills, start_ns, end_ns), "unsafe_exclusion": exclusion,
+                        # the second figure survives (coordinator spec, owner 3 Dec: "exclude must mean a second figure, not a replacement"): the all-samples drawdown is still reported
+                        "drawdown_all_samples": {**all_samples_drawdown(self._equity_all, cap), "mark": "each position at its own venue's mid, UNSAFE samples INCLUDED (the curve without the exclusion)"}}
         report = equity_risk_report(self.equity_curve, opening_capital=cap, fills=fills, start_ns=start_ns, end_ns=end_ns, missing_samples=self.equity_missing)
         if exclusion is not None:
             from crypto_stat_arb.metrics import common_mid_drawdown, drawdown

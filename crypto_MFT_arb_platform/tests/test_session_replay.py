@@ -2596,6 +2596,13 @@ class EquityCurveUnsafeExclusion(unittest.TestCase):
         self.assertIsNone(rep["drawdown"])
         self.assertIsNone(rep["var_1min"])
         self.assertIn("NOT produced", rep["label"])
+        self.assertIsNone(rep["drawdown_common_mid"])
+        # coordinator spec (owner 3 Dec): "exclude must mean a second figure, not a replacement": the all-samples drawdown survives the INSUFFICIENT case
+        off = self._replay(equity_curve=True)
+        off.run()
+        self.assertIsNotNone(rep["drawdown_all_samples"])
+        self.assertIn("UNSAFE samples INCLUDED", rep["drawdown_all_samples"]["mark"])
+        self.assertEqual(rep["drawdown_all_samples"]["max_drawdown_usdt"], off.equity_outputs()[1]["drawdown"]["max_drawdown_usdt"])
 
     def test_refused_without_the_curve_without_feed_health_on_the_old_engine_and_in_paper(self):
         with self.assertRaises(ValueError):
