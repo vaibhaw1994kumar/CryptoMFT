@@ -28,11 +28,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from crypto_stat_arb.live_feed import LiveFeedSettings, LiveOrderBookService  # noqa: E402
 
 
-def load_frames(capture: Path, venue: str) -> list[dict]:
+def load_frames(capture: Path, venue: str, max_parts: int | None = None) -> list[dict]:
+    """4 Dec: a part's wire.jsonl or wire.jsonl.gz (the VM recorder compresses parts); max_parts bounds memory on a shared host (None = every part)."""
+    import gzip
     prefix = "orderbook." if venue == "BYBIT" else "depth"
     frames = []
-    for part in sorted(capture.glob("part-*")):
-        with (part / "wire.jsonl").open(encoding="utf-8") as handle:
+    for part in sorted(capture.glob("part-*"))[:max_parts]:
+        path = part / "wire.jsonl"
+        with (path.open(encoding="utf-8") if path.exists() else gzip.open(part / "wire.jsonl.gz", "rt", encoding="utf-8")) as handle:
             for line in handle:
                 row = json.loads(line)
                 if row["venue"] == venue and row["channel"].startswith(prefix):
@@ -42,8 +45,8 @@ def load_frames(capture: Path, venue: str) -> list[dict]:
     return frames
 
 
-def run(capture: Path, config: Path, venue: str, passes: int, durable: bool, memory: bool) -> dict:
-    frames = load_frames(capture, venue)
+def run(capture: Path, config: Path, venue: str, passes: int, durable: bool, memory: bool, max_parts: int | None = None) -> dict:
+    frames = load_frames(capture, venue, max_parts)
     linear = "linear" in config.read_text()
     timings: list[int] = []
     traced_mb: list[float] = []
@@ -108,8 +111,9 @@ def main() -> None:
     parser.add_argument("--durable", action="store_true", help="fsync every record, as live captures do")
     parser.add_argument("--memory", action="store_true", help="trace memory (slows processing several-fold)")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--max-parts", type=int, help="read only the first N parts (memory bound on a shared host)")
     args = parser.parse_args()
-    report = run(args.capture, args.config, args.venue, args.passes, args.durable, args.memory)
+    report = run(args.capture, args.config, args.venue, args.passes, args.durable, args.memory, args.max_parts)
     text = json.dumps(report, indent=2)
     if args.output:
         args.output.write_text(text, encoding="utf-8")

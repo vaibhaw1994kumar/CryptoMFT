@@ -24,7 +24,7 @@ v120_3v() {
   echo "rc=$? $(date -u)" > done_v120_rec3v.txt
 }
 stressed() {
-  (cd $C && PYTHONPATH=src nice -n 10 $PY -I scripts/fast_move_threshold.py --recording $REC2 --venue binance --pair SOLUSDT --days 2026-12-03 --out config/fast_move_thresholds.json) > threshold.log 2>&1
+  (cd $C && PYTHONPATH=src nice -n 10 $PY -B scripts/fast_move_threshold.py --recording $REC2 --venue binance --pair SOLUSDT --days 2026-12-03 --out config/fast_move_thresholds.json) > threshold.log 2>&1
   BPS=$($PY -c "import json;print(json.load(open('$C/config/fast_move_thresholds.json'))['days']['2026-12-03']['p99'])")
   echo "fast_move_bps p99 2026-12-03 = $BPS" >> threshold.log
   (cd $C && PYTHONPATH=src nice -n 10 $PY -B -m new_backtest.batch_backtest session perp_perp_maker_taker_v1_20 ~/cmft_ems_20261204/out_v120_recd4_stressed --recording $REC2 "${COMMON[@]}" \
@@ -33,12 +33,13 @@ stressed() {
   echo "rc=$? $(date -u)" > done_v120_stressed.txt
 }
 load() {
-  CAP=$(ls -d ~/data/live_sessions/solusdt/2026-10-29/*/ | head -1)
+  CAP=$(ls -d ~/data/live_sessions/solusdt/2026-10-29/SOLUSDT/*/ | head -1)
   for V in BYBIT BINANCE; do
     (cd $C && PYTHONPATH=src nice -n 10 $PY -B scripts/load_test.py --capture "$CAP" --config config/perp_research.json --venue $V --passes 2 --output ~/cmft_ems_20261204/load_$V.json) > load_$V.log 2>&1
   done
   echo "rc=$? $(date -u)" > done_load.txt
 }
+if [ "${1:-all}" = rerun ]; then stressed & load & wait; touch done_rerun.txt; exit 0; fi   # 4 Dec: the first launch's threshold (python -I ignored PYTHONPATH) and load capture path were wrong; only these two rerun
 v120_2v & v120_3v & stressed & load & wait
 { date -u; df -h ~ | tail -1; } > df_after.txt
 touch done.txt

@@ -23,5 +23,5 @@
 | 10 | dynamic role TEST profile, full recording | W7's run on the VM (`~/cmft_cp5a_3v_20261204/out_dyn3v`) | pending |
 | 11 | split hedge TEST profile, same day | W7's run on the VM (`~/cmft_cp5a_3v_20261204/out_split`) | pending |
 | 12 | testnet three-venue start (keys) | NOT RUN: needs the owner's yes for keys | |
-| 13 | stress: 10,000 events/s feed; stressed faults with a 3 Dec threshold | not started | `vm/` |
+| 13 | stress: 10,000 events/s feed; stressed faults with a 3 Dec threshold | **feed burst NOT PROVEN.** `scripts/load_test.py` (now reads `wire.jsonl.gz`, `--max-parts`) on the Tokyo VM, recd4 3 Dec, 6 parts, 2 passes: Bybit 2,994 frames/s (p99 552 us), Binance 2,158 frames/s (p99 777 us), on a VM shared with about 10 replays at nice 10. **The book applied 0 deltas and 0 snapshots**, so the frames did not reach the book: the figure is not the feed path's throughput and nothing about 10,000/s is shown. Cause not found yet (likely the 3 Dec recorder's wire rows vs the load test's channel filter or config). Stressed faults: running (threshold measured from recd4 first) | `vm/load_BYBIT.json`, `vm/load_BINANCE.json` (to copy) |
 | 14 | EMS01-EMS03 traceability, this file | in progress | |
