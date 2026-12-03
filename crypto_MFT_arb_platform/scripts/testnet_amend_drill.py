@@ -293,7 +293,7 @@ class Drill:
 
     def raw(self, venue, side, qty, *, reduce_only, tag):
         self.n += 1
-        oid = f"drill-{tag}-{self.n}-{int(time.time())}"
+        oid = str(__import__("uuid").uuid4()) if venue == "OKX" else f"drill-{tag}-{self.n}-{int(time.time())}"    # OKX clOrdId takes only a UUID order id (the adapter refuses others)
         natives = self.adapters[venue].transport({"action": "SUBMIT", "order_id": oid, "instrument_id": self.inst, "side": side, "order_type": "MARKET", "time_in_force": "IOC",
                                                   "quantity": str(qty), "price": "0", "reduce_only": reduce_only, "post_only": False})
         self.drill_orders[venue].append(oid)
@@ -1512,6 +1512,7 @@ def step_okx(out_dir: Path, *, environ=None, http=None, sleep=time.sleep, stream
 # and cancelled through the OMS; (b) a forced maker quote JOINING the best bid and, only after a REAL fill, the arb's own FILL_TRIGGERED hedge on the paired venue (no fill in time: NOT RUN, no
 # synthetic fill). Faults: none. Aggregates only (no order ids, no raw responses). The drill does not edit the profile; v1_20's file is unchanged.
 V3_PAIRS = (("BYBIT", "BINANCE"), ("BYBIT", "OKX"), ("BINANCE", "OKX"))
+V3_VENUES = ("BYBIT", "BINANCE", "OKX")
 V3_SIZE = {"BYBIT": Decimal("0.1"), "BINANCE": Decimal("0.1"), "OKX": Decimal("0.1")}
 
 
@@ -1546,7 +1547,8 @@ def build_three(tmp: Path, profile_name: str, maker: str, hedge: str):
     rules = live_paper_setup(profile_name)["session_kwargs"]
     session = TradingSession(app, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters, strategies=[], intent_journal=True, layer_risk_mode=rules["layer_risk_mode"],
                              execution_config=replace(rules["execution_config"], routing=route), plan_store=ParentPlanStore(tmp / "plan_store.sqlite"),
-                             dispatch_policy=rules["dispatch_policy"], hedge_policy=rules["hedge_policy"], maker_venues=(maker,), layer_route_mode=rules["layer_route_mode"])
+                             dispatch_policy=rules["dispatch_policy"], hedge_policy=rules["hedge_policy"], maker_venues=(maker,), layer_route_mode=rules["layer_route_mode"],
+                             book_gate_rule="valid_pair")      # step 7's N-venue gate, as the replay sets it from the profile (live_paper_setup refuses valid_pair for paper in this build: a gap, reported)
     return app, session, adapters
 
 
@@ -1563,14 +1565,14 @@ class DrillV3(Drill):
         return max(V3_SIZE[venue], (Decimal("5.5") / price / Decimal("0.01")).to_integral_value(rounding="ROUND_CEILING") * Decimal("0.01"))
 
 
-def v3_package(drill, session, maker: str, hedge: str):
+def v3_package(drill, session, maker: str, hedge: str, below_ticks: int = 0):
     from crypto_stat_arb.models import Opportunity
-    for venue in (maker, hedge):
+    for venue in V3_VENUES:            # every session venue: the eligibility policy requires all three valid books unless the gate has hidden one (it has not run before this direct call)
         drill.refresh(venue)
     books, inst, now = session.books, drill.inst, drill.now()
-    bid = Decimal(str(books[(maker, inst)].best_bid))
+    bid = Decimal(str(books[(maker, inst)].best_bid)) - below_ticks * TICK
     fingerprint = session.oms.eligibility_policy.evaluate(books, now).fingerprint if session.oms.eligibility_policy is not None else ""
-    opportunity = Opportunity(opportunity_id=f"v3-{maker.lower()}-{hedge.lower()}-{int(time.time())}", strategy_id="v3_drill", instrument_id=inst, observed_ts_ns=now, buy_venue=maker,
+    opportunity = Opportunity(opportunity_id=f"v3-{maker.lower()}-{hedge.lower()}-{below_ticks}-{int(time.time())}", strategy_id="v3_drill", instrument_id=inst, observed_ts_ns=now, buy_venue=maker,
                               sell_venue=hedge, eligibility_fingerprint=fingerprint, buy_price=bid, sell_price=Decimal(str(books[(hedge, inst)].best_bid)), quantity=drill.size(maker, bid),
                               gross_edge_bps=Decimal("10"), estimated_net_edge_bps=Decimal("2"), source_event_ids=tuple(books[(v, inst)].last_event_id for v in (maker, hedge)))
     plan = session.oms.execute(opportunity, books, maker_venue=maker)
@@ -1581,7 +1583,8 @@ def v3_package(drill, session, maker: str, hedge: str):
 def v3_drive(drill, session, plan, maker: str, hedge: str, seconds: float, stop) -> None:
     end = time.time() + seconds
     while time.time() < end:
-        drill.refresh(maker); drill.refresh(hedge)
+        for venue in V3_VENUES:
+            drill.refresh(venue)
         for child in list(plan.children):
             if child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT):
                 status = session.router.query_order(child.venue, child.order_id, drill.now())
@@ -1593,12 +1596,24 @@ def v3_drive(drill, session, plan, maker: str, hedge: str, seconds: float, stop)
         time.sleep(0.5)
 
 
-def step_v3(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
+def step_v3_flat(out_dir: Path, profile_name: str) -> dict:
+    """Close what an earlier V3 run's cleanup left open (reduce-only market orders, drill positions only), on all three venues, through the same three-venue session factory."""
+    with tempfile.TemporaryDirectory() as tmp:
+        app, session, adapters = build_three(Path(tmp), profile_name, "BYBIT", "BINANCE")
+        drill = DrillV3(app, session, adapters)
+        drill.drill_orders = {v: [] for v in adapters}
+        before = venue_state(drill)
+        flat = drill.flatten()
+        drill.settle(2.0)
+        return {"label": "TESTNET V3 flatten (reduce-only, drill leftovers); aggregates only", "before": before, "closed": {v: r["position_after"] for v, r in flat.items()}, "after": venue_state(drill)}
+
+
+def step_v3(out_dir: Path, profile_name: str, keys: str, wait_s: float, pairs=None) -> dict:
     if keys != "env":
         raise SystemExit("V3 reads the testnet and OKX demo keys from the environment only (--keys env)")
     report: dict = {"label": "TESTNET three-venue drill (EMS and routing order step 12, owner 4 Dec): Bybit testnet, Binance futures testnet, OKX demo in ONE session per pair, operations.testnet_three_venues ON; "
                              "aggregates only, no order ids", "profile": profile_name, "fill_wait_s": wait_s, "pairs": {}}
-    for maker, hedge in V3_PAIRS:
+    for maker, hedge in (pairs or V3_PAIRS):
         row: dict = {}
         with tempfile.TemporaryDirectory() as tmp:
             plan = None
@@ -1610,15 +1625,22 @@ def step_v3(out_dir: Path, profile_name: str, keys: str, wait_s: float) -> dict:
                 row["preflight"] = preflight(drill, session)
                 wraps, budget = wrap_transports(adapters, max_submits=6)
                 # (a) forced quote far from the touch, rested and cancelled
-                book = drill.refresh(maker)
-                q = drill.quote(maker, Decimal(str(book.best_bid)) - 20 * TICK)
+                q = v3_package(drill, session, maker, hedge, below_ticks=20)      # the arb package itself (pairing maker_taker), its maker leg 20 ticks below the bid
                 drill.settle(2.0)
                 rested = drill.snapshot(maker)["open_drill_orders"]
                 for c in drill.live(q):
                     session.oms.withdraw_quote(c.order_id, drill.now(), "v3_drill_cancel", None)
                 drill.settle(2.0)
                 gone = drill.snapshot(maker)["open_drill_orders"]
-                row["quote_and_cancel"] = {"rested_at_venue": rested, "open_after_cancel": gone, "result": "PASS" if rested == 1 and gone == 0 else "FAIL"}
+                row["quote_and_cancel"] = {"rested_at_venue": rested, "open_after_cancel": gone, "plan_state": q.state.value, "close_reason": str(getattr(q, "close_reason", "") or "")[:160],
+                                           "children": [f"{c.order_role}:{c.venue}:{c.state.value}" for c in q.children], "submits_so_far": budget["sent"],
+                                           "result": "PASS" if rested == 1 and gone == 0 else "FAIL"}
+                row["refusal_events"] = {k: n for k, n in __import__("collections").Counter(e["event_type"] for e in session.ledger.events).items()
+                                         if any(w in k for w in ("REJECT", "REFUS", "HELD", "BLOCK", "GATE", "NOT_", "DENIED", "STALE"))}
+                row["ledger_event_types"] = dict(__import__("collections").Counter(e["event_type"] for e in session.ledger.events))
+                row["plan_state_reasons"] = [str(e.get("reason", ""))[:120] for e in session.ledger.events if e.get("parent_id") == q.parent_id and e["event_type"] == "PLAN_STATE_TRANSITION" and e.get("reason")]
+                row["refusal_samples"] = [{k: str(v)[:120] for k, v in e.items() if k not in ("order_id", "client_order_id", "venue_order_id", "parent_id", "opportunity_id")}
+                                          for e in session.ledger.events if any(w in e["event_type"] for w in ("REJECT", "REFUS", "HELD", "BLOCK", "GATE", "DENIED"))][:4]
                 # (b) forced maker quote at the best bid; the hedge only after a real fill
                 plan = v3_package(drill, session, maker, hedge)
                 v3_drive(drill, session, plan, maker, hedge, wait_s, stop=lambda: maker_filled(plan))
@@ -1670,7 +1692,14 @@ def main() -> int:
     profile_name = sys.argv[sys.argv.index("--profile") + 1] if "--profile" in sys.argv else "perp_perp_maker_taker_v1_15"
     keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "V3":         # EMS and routing order 4 Dec, step 12: the three-venue testnet drill, its own path
-        report = step_v3(out_dir, profile_name, keys, wait_s)
+        pairs = tuple(tuple(p.split("-")) for p in sys.argv[sys.argv.index("--v3-pairs") + 1].split(",")) if "--v3-pairs" in sys.argv else None   # e.g. BINANCE-OKX
+        if pairs is not None and not set(pairs) <= set(V3_PAIRS):
+            raise SystemExit(f"--v3-pairs from {['-'.join(p) for p in V3_PAIRS]}")
+        if "--v3-flatten-first" in sys.argv:
+            if keys != "env":
+                raise SystemExit("V3 reads keys from the environment only (--keys env)")
+            (out_dir / "testnet_three_venue_flatten.json").write_text(json.dumps(step_v3_flat(out_dir, profile_name), indent=1, default=str))
+        report = step_v3(out_dir, profile_name, keys, wait_s, pairs)
         print(json.dumps({k: {x: (v.get(x) or {}).get("result") if isinstance(v.get(x), dict) else v.get(x) for x in ("quote_and_cancel", "hedge", "result", "error")} for k, v in report["pairs"].items()}, indent=1))
         return 0
     chosen = set((sys.argv[sys.argv.index("--steps") + 1] if "--steps" in sys.argv else "A,B,B2,C,D,F07").split(","))

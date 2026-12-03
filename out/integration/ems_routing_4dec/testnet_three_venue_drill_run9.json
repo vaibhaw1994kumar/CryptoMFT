@@ -1,0 +1,131 @@
+{
+ "label": "TESTNET three-venue drill (EMS and routing order step 12, owner 4 Dec): Bybit testnet, Binance futures testnet, OKX demo in ONE session per pair, operations.testnet_three_venues ON; aggregates only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "fill_wait_s": 300.0,
+ "pairs": {
+  "BINANCE->OKX": {
+   "start": {
+    "venues": [
+     "BINANCE",
+     "BYBIT",
+     "OKX"
+    ],
+    "three_venue_session_started": true
+   },
+   "preflight": {
+    "dispatch_policy": "FILL_TRIGGERED",
+    "accounts_verified": true,
+    "BINANCE": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "BYBIT": {
+     "position": "0",
+     "open_orders": 0
+    },
+    "OKX": {
+     "position": "0",
+     "open_orders": 0
+    }
+   },
+   "quote_and_cancel": {
+    "rested_at_venue": 1,
+    "open_after_cancel": 0,
+    "plan_state": "CLOSED",
+    "close_reason": "",
+    "children": [
+     "PRIMARY:BINANCE:CANCELLED"
+    ],
+    "submits_so_far": 1,
+    "result": "PASS"
+   },
+   "refusal_events": {},
+   "ledger_event_types": {
+    "PLAN_STATE_TRANSITION": 8,
+    "ROUTE_ELIGIBILITY": 1,
+    "PRE_TRADE_VALIDATION": 1,
+    "PACKAGE_RISK_RESERVED": 1,
+    "PACKAGE_DISPATCH_STARTED": 1,
+    "CHILD_DISPATCH_STARTED": 1,
+    "ORDER_LIFECYCLE": 7,
+    "ORDER_STATE_UPDATE_APPLIED": 5,
+    "ORDER_REPORT_DEADLINE_SET": 1,
+    "CHILD_CALLBACK_OBSERVED": 1,
+    "CHILD_DISPATCH_COMPLETED": 1,
+    "PACKAGE_DISPATCH_COMPLETED": 1,
+    "QUOTE_WITHDRAWN": 1,
+    "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 1,
+    "RMS_INTERNAL_RECONCILIATION": 1,
+    "PACKAGE_RISK_RELEASED": 1,
+    "PLAN_CLOSED": 1
+   },
+   "refusal_samples": [],
+   "hedge": {
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 1,
+     "hedge_states": [
+      "FILLED"
+     ],
+     "hedge_filled": "0.1",
+     "other_children": [],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->SUBMITTED",
+      "SUBMITTED->HEDGED",
+      "HEDGED->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_venue": "OKX",
+    "venue_after": {
+     "BINANCE": {
+      "position": "0.1",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "-0.1",
+      "open_orders": 0
+     },
+     "net": "0.0"
+    },
+    "result": "PASS"
+   },
+   "submits": {
+    "max": 6,
+    "sent": 3,
+    "refused": 0
+   },
+   "route_not_mapped": 0,
+   "cleanup": {
+    "closed_by_drill_cleanup": {
+     "BINANCE": "0.1",
+     "OKX": "-0.1"
+    },
+    "after": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    }
+   }
+  }
+ },
+ "note": "plan_events (a diagnostic field holding internal ids) removed from this copy; the VM copy is unchanged"
+}
