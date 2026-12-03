@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
 from crypto_stat_arb.simulation.latency_model import BINANCE, BYBIT, DEFAULT_LATENCY_PRESET, LATENCY_PRESETS, VenueLatencySpec  # noqa: F401  (moved in Phase A; re-exported until Phase F)
+from crypto_stat_arb.simulation.latency_model import OKX, preset_with_okx  # noqa: E402  (three-venue replay, owner 3 Dec)
 
 
 
@@ -66,12 +67,13 @@ def core_instrument_id(pair: str) -> str:
     return f"{base}-USDT-PERP"
 
 
-def core_fee_specs(pair: str, bybit_tier: str, binance_tier: str) -> tuple[dict[str, FeeSpec], list[dict]]:
+def core_fee_specs(pair: str, bybit_tier: str, binance_tier: str, okx_tier: str | None = None) -> tuple[dict[str, FeeSpec], list[dict]]:
     """B2 step 4: the maker and taker rate of each venue from the core FeeSchedule (the rate that is booked, conservative policy applied), as floats for the simulator's hot path,
-    and the config rows they came from. Floats are made once, here; the core stays Decimal."""
+    and the config rows they came from. Floats are made once, here; the core stays Decimal. `okx_tier` (three-venue replay, owner 3 Dec): OKX's tier, only when OKX is a venue of the run
+    (None = the two-venue rows, unchanged)."""
     from crypto_stat_arb.fees import Liquidity, schedule_for, tier_rows
     inst = core_instrument_id(pair)
-    tiers = {BYBIT: bybit_tier, BINANCE: binance_tier}
+    tiers = {BYBIT: bybit_tier, BINANCE: binance_tier, **({OKX: okx_tier} if okx_tier else {})}
     schedule = schedule_for(tiers, inst)
     specs = {v: FeeSpec(maker_bps=float(schedule.rate_bps(v.upper(), inst, Liquidity.MAKER)), taker_bps=float(schedule.rate_bps(v.upper(), inst, Liquidity.TAKER))) for v in tiers}
     return specs, tier_rows(tiers, inst)
@@ -82,11 +84,25 @@ def make_venues(
     bybit_fee_preset: str = "bybit_perp_mm",
     binance_fee_preset: str = "binance_perp_vip0",
     fee_specs: dict[str, FeeSpec] | None = None,
+    okx_fee_preset: str | None = None,
 ) -> dict[str, VenueSpec]:
-    """`fee_specs` (B2 step 4, the core schedule's rates): when given, the presets above are not read for fees."""
+    """`fee_specs` (B2 step 4, the core schedule's rates): when given, the presets above are not read for fees. OKX (three-venue replay, owner 3 Dec) is added only when its fee is given
+    (`fee_specs` with an OKX row, or `okx_fee_preset`): its latency is the core's OKX_LATENCY for the preset (ASSUMED, labelled there), its book updates carry absolute sizes (books channel),
+    and its prints are the public trades channel. Without OKX the two venues are exactly as before."""
     lat = LATENCY_PRESETS[latency_preset]
     fee_of = (lambda venue, preset: fee_specs[venue]) if fee_specs is not None else (lambda venue, preset: FEE_PRESETS[preset])
-    return {
+    okx = {}
+    if (fee_specs is not None and OKX in fee_specs) or (fee_specs is None and okx_fee_preset):
+        okx = {OKX: VenueSpec(
+            name=OKX,
+            fees=fee_of(OKX, okx_fee_preset),
+            latency=preset_with_okx(latency_preset, (OKX,))[OKX],
+            tardis_exchange="okex-swap",
+            trust_local_ts=True,
+            delta_semantics="absolute",      # OKX books: each level's new absolute size, 0 deletes it (core adapters.normalize_okx_books)
+            snapshot_period_s=0.0,
+        )}
+    return {**{
         BYBIT: VenueSpec(
             name=BYBIT,
             fees=fee_of(BYBIT, bybit_fee_preset),
@@ -105,7 +121,7 @@ def make_venues(
             delta_semantics="absolute",
             snapshot_period_s=0.0,   # Tardis L2 is pure incremental after bootstrap
         ),
-    }
+    }, **okx}
 
 
 def override_latency(venues: dict[str, VenueSpec], **per_venue_ms: float) -> dict[str, VenueSpec]:

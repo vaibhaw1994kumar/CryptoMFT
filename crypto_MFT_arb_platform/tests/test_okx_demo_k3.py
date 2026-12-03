@@ -595,6 +595,22 @@ class Phase2Step0MoreThanTwoVenuesRefused(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "testnet keys missing"):                    # two venues: the factory goes on to its own checks
             environment_testnet_adapters(SimpleNamespace(venues=("BYBIT", "BINANCE")), "/nonexistent", environ={})
 
+    def test_the_testnet_three_venues_switch_lifts_the_factory_refusal_and_nothing_else(self):
+        """Client proof order step 5b (owner 3 Dec): operations.testnet_three_venues (OFF) lifts the factory's own refusals (more than two venues, OKX by name). The session's start rules (step 8:
+        valid_pair, explicit strategies, hedge_venue_of) still apply, and the keys are still required, so with the switch on the factory goes on to its key check. Off or absent: refused as before."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.testnet import environment_testnet_adapters
+        three = ("BYBIT", "BINANCE", "OKX")
+        for ops in (None, {}, {"testnet_three_venues": False}):
+            with self.assertRaisesRegex(ValueError, "K3B phase 2 not complete"):
+                environment_testnet_adapters(SimpleNamespace(venues=three, operations=ops), "/nonexistent", environ={})
+        with self.assertRaisesRegex(ValueError, "OKX is not wired"):
+            environment_testnet_adapters(SimpleNamespace(venues=("BYBIT", "OKX"), operations={}), "/nonexistent", environ={})
+        with self.assertRaisesRegex(ValueError, "testnet keys missing.*OKX"):
+            environment_testnet_adapters(SimpleNamespace(venues=three, operations={"testnet_three_venues": True}), "/nonexistent", environ={})
+        from crypto_stat_arb.config_schema import SCHEMA
+        self.assertIn("testnet_three_venues", SCHEMA["operations"])
+
 
 # ---- K3B phase 1 (owner 28 Nov): amend in place, the stream rule for a post-only cancelled by the venue, and a maker order sent by the real OMS ---------------------------------------
 NEW_ID = "7a2d3c0f-1b5e-4f80-9a1c-2d3e4f5a6b7c"

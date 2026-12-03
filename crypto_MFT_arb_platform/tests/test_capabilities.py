@@ -159,5 +159,18 @@ class RequirementGapsA3Tests(unittest.TestCase):
         self.assertFalse(any("RAW_REQUESTS" in "|".join(k) for k in lim.buckets))
 
 
+
+class ThreeVenueOkxOrderTypes(unittest.TestCase):
+    """Three-venue replay (owner 3 Dec): OKX's capability row names its ordTypes in OKX's lowercase; the route must still support LIMIT and MARKET (before the fix every OKX order was
+    order_type_unsupported at the router)."""
+
+    def test_okx_routes_support_limit_and_market_on_the_simulator_and_the_demo_adapter(self):
+        from crypto_stat_arb.capabilities import effective
+        for testnet in (False, True):
+            self.assertEqual(effective("OKX", "PERP", testnet=testnet)["order_types"], ["LIMIT", "MARKET"])
+            for venue in ("BYBIT", "BINANCE"):
+                self.assertEqual(effective(venue, "PERP", testnet=testnet)["order_types"], ["LIMIT", "MARKET"])
+
+
 if __name__ == "__main__":
     unittest.main()

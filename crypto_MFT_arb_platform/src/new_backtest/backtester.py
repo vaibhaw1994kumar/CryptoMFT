@@ -86,6 +86,7 @@ class ArbBacktestConfig:
     latency_preset: str = DEFAULT_LATENCY_PRESET
     bybit_fee_preset: str = "bybit_perp_mm"
     binance_fee_preset: str = "binance_perp_vip0"
+    okx_fee_preset: str | None = None     # three-venue replay (owner 3 Dec): the profile's fee_presets.okx; None = no OKX (every two-venue run unchanged). Config only: the old engine never reads it.
     # B2 step 4: "presets" = the backtester's own FEE_PRESETS (v1, v1.1, v1_2, v1_3, legacy_v0); "core" = the preset names above are tier names of the core FeeSchedule (crypto_stat_arb.fees.FEE_TIERS) and every
     # rate the run uses (edge, quotes, taker fees, maker fills, liquidation) is that schedule's booked rate. The shadow's schedule is the same rows.
     fee_source: str = "presets"

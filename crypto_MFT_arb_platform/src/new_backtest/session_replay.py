@@ -66,8 +66,28 @@ def published_rules() -> dict:
     return json.loads(_RULES_FILE.read_text())
 
 
-def quantity_steps() -> dict[str, float]:
-    return {v: float(row["quantity_step"]) for v, row in published_rules()["venues"].items()}
+def quantity_steps(venues=None) -> dict[str, float]:
+    """Every filed venue's lot step; with `venues` (three-venue replay, owner 3 Dec), only those, in the file's order, and a venue with no filed row is refused (never guessed)."""
+    rows = published_rules()["venues"]
+    if venues is not None:
+        missing = [v for v in venues if v not in rows]
+        if missing:
+            raise ValueError(f"no published instrument rules filed for {missing} in {_RULES_FILE.name} (a venue's tick and lot are read from its public endpoint, never typed in)")
+        rows = {v: r for v, r in rows.items() if v in tuple(venues)}
+    return {v: float(row["quantity_step"]) for v, row in rows.items()}
+
+
+def venue_ticks(ticks: dict[str, float], venues, start_date: str) -> dict[str, float]:
+    """Three-venue replay (owner 3 Dec): `ticks` (the dated grid of the two original venues) plus OKX's, which is the PUBLISHED tick of the filed rules: OKX is recorded only from December 2026, when
+    those rules are current. OKX in an earlier dataset is refused. Without OKX in `venues`: `ticks` itself, unchanged."""
+    if "okx" not in tuple(venues) or "okx" in ticks:
+        return ticks
+    if start_date[:4] != "2026":
+        raise ValueError(f"OKX has no dated tick for {start_date}: OKX is recorded from December 2026 only")
+    rows = published_rules()["venues"]
+    if "okx" not in rows:
+        raise ValueError(f"no published OKX instrument rules filed in {_RULES_FILE.name} (OKX's tick and lot are read from its public instruments endpoint, never typed in)")
+    return {**ticks, "okx": float(rows["okx"]["tick_size"])}
 _NS = 1_000_000_000
 
 
@@ -124,6 +144,8 @@ class RecordingQuality:
             row["deltas_checked"] += 1
             if "pu" in native:
                 gap = int(native["pu"]) != int(prev[1])
+            elif "prevSeqId" in native:                      # OKX (three-venue replay): a delta's prevSeqId equals the last seqId
+                gap = int(native["prevSeqId"]) != int(prev[1])
             else:
                 start = getattr(event, "sequence_start", None)
                 gap = start is not None and int(start) != int(prev[1]) + 1
@@ -141,7 +163,7 @@ class RecordingQuality:
     def report(self) -> dict:
         checks = ("price_jumps", "wide_spreads", "invalid_levels", "crossed_books", "stale_intervals", "events")
         return {"label": "REPORT ONLY (W12 item 6): the recording's real sequence gaps and the preflight book checks; nothing is blocked",
-                "sequence_rule": "BYBIT: sequence_start = last update id + 1; BINANCE: native pu = last u; a snapshot restarts the chain",
+                "sequence_rule": "BYBIT: sequence_start = last update id + 1; BINANCE: native pu = last u; " + ("OKX: native prevSeqId = last seqId; " if "OKX" in self.seq else "") + "a snapshot restarts the chain",
                 "sequence": {v: dict(r) for v, r in sorted(self.seq.items())},
                 "book_checks": {v: {c: getattr(a, c) for c in checks} for v, a in sorted(self.books.items())},
                 "recorded_quality_flags": dict(sorted(self.flags.items()))}
@@ -358,15 +380,27 @@ class SessionReplay:
         venues = tuple(config.venues)
         self.venues = venues
         self.names = {v: v.upper() for v in venues}
-        fee_specs, self.fee_rows = core_fee_specs(config.pair, config.bybit_fee_preset, config.binance_fee_preset)
+        okx_tier = None
+        if "okx" in venues:              # three-venue replay (client proof order, owner 3 Dec, step 3): OKX's fee tier is the profile's fee_presets.okx, required (never a default)
+            okx_tier = getattr(config, "okx_fee_preset", None)
+            if not okx_tier:
+                raise ValueError("a replay with OKX needs fee_presets.okx (a core fee tier, e.g. okx_perp_regular, ASSUMED)")
+        fee_specs, self.fee_rows = core_fee_specs(config.pair, config.bybit_fee_preset, config.binance_fee_preset, okx_tier)
         specs = make_venues(config.latency_preset, config.bybit_fee_preset, config.binance_fee_preset, fee_specs=fee_specs)
         self.venue_specs = {v: specs[v] for v in venues}
+        if "okx" in venues and config.timing is not None and "okx" not in config.timing.venues:
+            # OKX's timelines from the core OKX_LATENCY (kept apart from the presets so a two-venue run's timing is unchanged), labelled with its source; no floor (the profile's floors name other venues)
+            from crypto_stat_arb.simulation.latency_model import OKX_LATENCY, OKX_LATENCY_SOURCES
+            from crypto_stat_arb.simulation.timing import TimingConfig
+            preset = config.latency_preset
+            okx_tl = TimingConfig.from_latency_preset({"okx": OKX_LATENCY[preset]}, sources={k: "ASSUMED:okx_latency" for k in ("feed", "entry", "cancel")}).venues["okx"]
+            config.timing = replace(config.timing, venues={**config.timing.venues, "okx": okx_tl})
         for v, trust in (config.trust_local_ts or {}).items():          # the profile's run-level setting, applied exactly as the backtester does
             if v in self.venue_specs:
                 self.venue_specs[v] = replace(self.venue_specs[v], trust_local_ts=bool(trust))
-        self.ticks = ticks or dated_ticks(config.start_date)
+        self.ticks = venue_ticks(ticks or dated_ticks(config.start_date), venues, config.start_date)
         size = float(config.arb.max_position_base)
-        raw, self.config_notes = raw_config_from_profile(profile, pair=config.pair, venues=venues, ticks=self.ticks, quantity_steps={v: quantity_steps()[v] for v in venues}, size_base=size,
+        raw, self.config_notes = raw_config_from_profile(profile, pair=config.pair, venues=venues, ticks=self.ticks, quantity_steps=quantity_steps(venues) if "okx" in venues else {v: quantity_steps()[v] for v in venues}, size_base=size,
                                                          seed=config.seed, venue_cap_base=float(config.arb.max_venue_imbalance_base) or None,
                                                          min_notional_by_venue=None if hedge_min_notional is None else {v: repr(hedge_min_notional) for v in venues if v not in config.arb.maker_venues})        # owner 16 Nov: a run option, the hedge venue's minimum notional (dust cases)
         if funding_rate_files:                         # owner 29 Nov, a run option: settled funding-rate files into the core's funding.rates_path (a list); none given = the raw config is unchanged
@@ -379,6 +413,15 @@ class SessionReplay:
         if getattr(config.arb, "entry_size_rule", "walk_band") == "hedge_cap":         # Step 4 P2 (b) (owner 2 Dec): said in every output of a hedge_cap run
             self.config_notes["entry_size_rule"] = {"rule": "hedge_cap", "own_unrefilled_netted": False, "cap_bound_bps": config.arb.entry_hedge_depth_cap_bps, "depth_utilisation": config.arb.depth_utilisation,
                                                     "note": "EXPLORATORY; sizes on the depth inside the hedge cap bound on the price grid; our own unrefilled takes are NOT netted at the decision (only the execution walk nets them); 15 bps and 0.5 ASSUMED"}
+        if "okx" in venues:               # three-venue replay (client proof order, owner 3 Dec, step 3): every OKX input says where it comes from
+            from crypto_stat_arb.simulation.latency_model import OKX_LATENCY_SOURCES
+            self.config_notes["three_venue"] = {
+                "venues": list(venues), "okx_fee_tier": okx_tier, "okx_fee_source": "ASSUMED (core fees.FEE_TIERS; no OKX account rate read)",
+                "okx_latency": OKX_LATENCY_SOURCES.get(config.latency_preset, "ASSUMED"),
+                "okx_rules": published_rules()["venues"]["okx"].get("source", "not stated"),
+                "okx_maker_queue": "the same queue adapter and fill model as Bybit and Binance (a fill needs a real OKX print); ASSUMED, not calibrated on OKX",
+                "not_built": "split and dynamic_role stay refused in a replay (owner D3/D4); the regime sampler (lifecycle_report) reads the first maker venue only",
+                "label": "MECHANICS: three venues replayed; no OKX cost input is measured, so no three-venue P&L figure is evidence"}
         self.config_notes["fees"] = "PROFILE_FEES: a replay books the profile's fee_presets; no account rates are read (a live or paper session that sends real orders refuses to start unless the account's rates equal them)"        # owner 14 Nov
         self.config_notes["funding_window"] = "evaluated only where the run has derivative data (next funding times); without it every evaluation counts funding_window_not_evaluable and nothing is blocked"
         # Owner 16 Nov (seeds, the 5 s mark rule): every manifest records the seeds the run used (a profile key from v1_10, the current defaults before) and the mark-stamp rule, frozen profiles included.
@@ -1480,7 +1523,7 @@ class SessionReplay:
                              "labelled fallback for a venue with no exchange mark (replay only; funding is not settled from it)"}}),
                 "sequence_gap_counter_of_the_core_book": "NOT REPORTED: synthetic sequence, gaps NOT_MEASURED",
                 "entry_gates": {"book_age_rule": "core, 500 ms, age from the last message of any kind (owner 8 Nov Q-G1)", "dead_feed_5s": "not a blocking gate; the resubscribe trigger only (Q-G2)", "price_sanity_500bps": "core, kept (Q-G3)",
-                                "time_integrity": "core, host-offset correction on (Q-G4)", "circuit_breaker": ("in the core (CircuitBreaker + pre-send risk gate in TradingSession, Track A item 1, off by default); " + ("ON: the profile's breaker block (profile_safety)" if self.safety_from_profile.get("breaker") else "NOT SWITCHED ON in this replay (no breaker_config is passed)") + "; old-path trips are in the parity report")}, "feed": self.feed.manifest(), "ticks": self.ticks, "quantity_step": {"values": quantity_steps(), "label": published_rules()["label"], "fetched": published_rules()["fetched"], "sources": {v: r["source"] for v, r in published_rules()["venues"].items()}},
+                                "time_integrity": "core, host-offset correction on (Q-G4)", "circuit_breaker": ("in the core (CircuitBreaker + pre-send risk gate in TradingSession, Track A item 1, off by default); " + ("ON: the profile's breaker block (profile_safety)" if self.safety_from_profile.get("breaker") else "NOT SWITCHED ON in this replay (no breaker_config is passed)") + "; old-path trips are in the parity report")}, "feed": self.feed.manifest(), "ticks": self.ticks, "quantity_step": {"values": quantity_steps(self.venues), "label": published_rules()["label"], "fetched": published_rules()["fetched"], "sources": {v: r["source"] for v, r in published_rules()["venues"].items() if v in self.venues}},
                 "config_notes": self.config_notes, "safety_from_profile": self.safety_from_profile, **({"routing_test_mode": self.routing_test_mode} if self.routing_test_mode else {}), "timing": {"latency_model": None if self.latency_model is None else self.latency_model.report(), "truth_books": dict(self.timing_stats)}, "release_identity": self.config.release_identity,
                 "differences_from_backtester_loop": ["timing is shared (profile timing block through Timelines; venue-truth books built by this driver): the old text 'no timing timelines or venue-truth books' is no longer true (corrected 10 Nov)",
                                                      "STILL MISSING in the session runtime (Phase E): E0 ems/ layer (repricing, tactics, PASSIVE placements, risk gate, pairing, venue selector); E1 maker order lifetime as a timer (the OMS deadline fires only on an event or tick); "

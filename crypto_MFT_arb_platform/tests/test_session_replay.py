@@ -3196,22 +3196,147 @@ class RecordingInstrumentAndVenueFilter(unittest.TestCase):
 
 # --- Three-venue replay (client proof order, owner 3 Dec, step 3): OKX in make_venues, the ticks and the filed rules, an OKX maker queue; no strategy change ---------------------------------------
 
-OKX_RULES_FIXTURE = {"source": "TEST FIXTURE (not OKX's filed row)", "symbol": "SOL-USDT-SWAP", "tick_size": "0.01", "quantity_step": "0.01", "min_quantity": "0.01", "min_notional": "0"}
-
-
-def _three_stream(books, print_venue=None, print_price="100.10", stale=()):
-    """Three books {venue: (bid, ask)}; a `stale` venue sends its first snapshot only (it stays VALID, so the session keeps three venues, but it is never tradeable once old). One sell print
-    through the maker venue's resting bid (print_venue), or none. The strategy picks the hedge venue itself (it does not read the route map, and with every pair quoted at the edge it requires the
-    pick is not a price rule), so each test leaves exactly one fresh hedge venue."""
+def _three_stream(books, print_venue=None, print_price="100.10", pre=20):
+    """Three fresh books {venue: (bid, ask)}, sent each 0.1 s in the fixed order Binance, OKX, Bybit; after `pre` rounds one sell print through the maker venue's resting bid (print_venue), or none.
+    The strategy picks the hedge venue itself (it does not read the route map, and with every pair quoted at the edge it requires the pick depends on the event order, not on a price rule), so
+    each test pins the outcome of one fixed stream."""
     ev, t = [], 1.0
-    for n in range(60):
-        for i, (v, (bid, ask)) in enumerate(books.items()):
-            if n == 0 or v not in stale:
-                ev.append(snap(t + 0.003 * i, v, bid, ask))
-        if n == 20 and print_venue:
-            ev.append(timed(t + 0.05, print_venue, TRADE, {"exchange_ts": t + 0.05, "price": print_price, "volume": "30", "side": "sell"}))
-        t += 0.1
+    def rounds(n):
+        nonlocal t
+        for _ in range(n):
+            for i, v in enumerate(("binance", "okx", "bybit")):
+                ev.append(snap(t + 0.005 * i, v, *books[v]))
+            t += 0.1
+    rounds(pre)
+    if print_venue:
+        ev.append(timed(t, print_venue, TRADE, {"exchange_ts": t, "price": print_price, "volume": "30", "side": "sell"}))
+    rounds(40)
     return sorted(ev, key=lambda e: (e.exchange_ts, e.venue))
 
 
 BOOKS = {"bybit": (100.00, 100.30), "binance": (100.30, 100.31), "okx": (100.20, 100.22)}
+
+
+class ThreeVenueReplay(unittest.TestCase):
+    """Step 3 of the owner's client proof order (3 Dec): the session replay with Binance, Bybit and OKX. OKX's fee tier, latency and filed rules are ASSUMED and labelled; the queue adapter is the same
+    one the other venues use (a fill needs a real print). With two venues nothing changes (the v1_18 identity is the gate)."""
+
+    def test_the_filed_okx_row_is_okxs_public_instruments_read(self):
+        row = sr.published_rules()["venues"]["okx"]
+        self.assertIn("okx.com/api/v5/public/instruments", row["source"])
+        self.assertEqual((row["tick_size"], row["quantity_step"], row["min_quantity"], row["contract_value"]), ("0.01", "0.01", "0.01", "1"))
+
+    def _replay(self, route, books, maker="bybit", print_venue="maker", okx_fee="okx_perp_regular", pre=20, mode="fixed"):
+        import copy
+        profile = copy.deepcopy(load_profile("perp_perp_maker_taker_v1_19"))
+        if okx_fee:
+            profile.setdefault("fee_presets", {})["okx"] = okx_fee
+        profile.setdefault("oms", {})["book_gate_rule"] = "valid_pair"
+        profile["execution"]["routing"] = {"mode": mode, "hedge_venue_of": route}
+        cfg = apply_profile(profile, data_root="", pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", output_dir="/tmp/x_three_venue")
+        cfg.venues = ("bybit", "binance", "okx")
+        cfg.arb.maker_venues = (maker,)
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        return SessionReplay(cfg, profile, stream=_three_stream(books, print_venue=maker if print_venue == "maker" else print_venue, pre=pre))
+
+    def test_two_venues_are_unchanged_no_okx_in_the_presets_the_fee_rows_the_venues_or_the_ticks(self):
+        from crypto_stat_arb.simulation.latency_model import LATENCY_PRESETS, preset_with_okx
+        from new_backtest.config import core_fee_specs, make_venues
+        self.assertTrue(all("okx" not in p for p in LATENCY_PRESETS.values()))           # OKX's latency is kept apart: a two-venue timing block is built from the whole preset
+        self.assertIs(preset_with_okx("singapore", ("bybit", "binance")), LATENCY_PRESETS["singapore"])
+        specs, rows = core_fee_specs("SOLUSDT", "bybit_perp_vip5", "binance_perp_vip9")
+        self.assertEqual((list(specs), [r["venue"] for r in rows]), (["bybit", "binance"], ["BYBIT", "BINANCE"]))
+        self.assertEqual(list(make_venues("singapore", fee_specs=specs)), ["bybit", "binance"])
+        self.assertEqual(sr.venue_ticks(sr.dated_ticks("2026-10-29"), ("bybit", "binance"), "2026-10-29"), {"bybit": 0.01, "binance": 0.01})
+        self.assertEqual(sr.quantity_steps(("bybit", "binance")), {"binance": 0.01, "bybit": 0.1})
+
+    def test_okx_needs_its_fee_tier_its_filed_rules_and_a_2026_date(self):
+        with self.assertRaisesRegex(ValueError, "fee_presets.okx"):
+            self._replay({"BYBIT": "OKX"}, BOOKS, okx_fee=None)
+        with self.assertRaisesRegex(ValueError, "OKX is recorded from December 2026 only"):
+            sr.venue_ticks(sr.dated_ticks("2024-03-11"), ("bybit", "binance", "okx"), "2024-03-11")
+        with mock.patch.object(sr, "published_rules", lambda: {"venues": {}}):
+            with self.assertRaisesRegex(ValueError, "no published OKX instrument rules"):
+                sr.venue_ticks({"bybit": 0.01}, ("bybit", "okx"), "2026-12-02")
+            with self.assertRaisesRegex(ValueError, "never typed in"):
+                sr.quantity_steps(("okx",))
+
+    def test_a_bybit_maker_fill_by_a_print_is_hedged_on_okx(self):
+        rep = self._replay({"BYBIT": "OKX"}, BOOKS, pre=5)
+        r = rep.run()
+        self.assertEqual(r["fills_by_source"]["BYBIT"], {"trade": 1})                     # the fill needs the real print
+        self.assertEqual(r["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "OKX:SOL-USDT-PERP": "-1.0"})
+        hedge = [o for o in r["orders"] if o["venue"] == "OKX"]
+        self.assertEqual([(o["side"], o["post_only"], o["state"]) for o in hedge], [("SELL", False, "FILLED")])
+        notes = rep.config_notes["three_venue"]
+        self.assertEqual((notes["venues"], notes["okx_fee_tier"]), (["bybit", "binance", "okx"], "okx_perp_regular"))
+        self.assertIn("ASSUMED", notes["okx_maker_queue"])
+        self.assertEqual(rep.ticks["okx"], 0.01)
+        self.assertEqual(rep.config.timing.venues["okx"].feed.source, "ASSUMED:okx_latency")
+        self.assertEqual(rep.venue_specs["okx"].fees.maker_bps, 2.0)
+
+    def test_an_okx_maker_quote_is_filled_only_by_an_okx_print_and_hedged_on_binance(self):
+        books = {"bybit": (100.20, 100.22), "binance": (100.30, 100.31), "okx": (100.00, 100.30)}
+        r = self._replay({"OKX": "BINANCE"}, books, maker="okx").run()
+        self.assertEqual(r["fills_by_source"]["OKX"], {"trade": 1})
+        self.assertEqual(r["positions"], {"OKX:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})
+        quiet = self._replay({"OKX": "BINANCE"}, books, maker="okx", print_venue=None).run()
+        self.assertEqual(quiet["fills_by_source"]["OKX"], {})                              # depth alone never fills
+        self.assertEqual(quiet["positions"], {})
+
+    def test_an_opportunity_off_the_route_map_is_refused_before_any_order(self):
+        # Finding (3 Dec): the strategy does not read execution.routing.hedge_venue_of; it picks the hedge venue itself. With Bybit mapped to Binance, the strategy signals Bybit -> OKX on
+        # this stream, every opportunity is ROUTE_NOT_MAPPED (step 5's owner rule: refuse at dispatch) and no order is sent.
+        rep = self._replay({"BYBIT": "BINANCE"}, BOOKS, pre=40, print_venue=None)
+        r = rep.run()
+        self.assertEqual(r["orders"], [])
+        self.assertGreater(r["ledger_event_counts"].get("ROUTE_NOT_MAPPED", 0), 0)
+        self.assertEqual({(s["buy_venue"], s["sell_venue"]) for s in r["signals"]}, {("bybit", "okx")})
+
+    def test_the_recorded_path_takes_okx_rows_and_trades_as_the_synthetic_run(self):
+        import copy
+        from new_backtest.canonical_feed import CanonicalFeed
+        feed = CanonicalFeed("SOL-USDT-PERP", venue_names={"bybit": "BYBIT", "binance": "BINANCE", "okx": "OKX"})
+        events = list(feed.convert(_three_stream(BOOKS, print_venue="bybit", pre=5)))
+        self.assertEqual({e.venue for e in events}, {"BYBIT", "BINANCE", "OKX"})
+        live = self._replay({"BYBIT": "OKX"}, BOOKS, pre=5)
+        profile, cfg = live.profile, live.config
+        rec = SessionReplay(cfg, copy.deepcopy(profile), recorded=True).run_recorded(iter(events))
+        self.assertEqual(rec["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "OKX:SOL-USDT-PERP": "-1.0"})
+        self.assertEqual(rec["fills_by_source"]["BYBIT"], {"trade": 1})
+
+    def test_shadow_routing_with_three_venues_writes_route_records_and_trades_as_fixed(self):
+        """Coordinator (3 Dec, W7's finding): with three venues the shadow route wrote ZERO records (layer._routing stayed None). Now each decision's fixed pair comes from the map (rest = the maker
+        venue, hedge = map[maker]); observe-only: the orders, fills and positions equal the fixed run's."""
+        fixed = self._replay({"BYBIT": "OKX"}, BOOKS, pre=5)
+        rf = fixed.run()
+        shadow = self._replay({"BYBIT": "OKX"}, BOOKS, pre=5, mode="shadow")
+        rs = shadow.run()
+        for key in ("orders", "fills", "positions", "signals"):
+            self.assertEqual(rf[key], rs[key], key)
+        layer = shadow.session.intent_observer.layer
+        self.assertGreaterEqual(len(layer.route_records), 2)                       # the maker quote and its hedge
+        self.assertEqual({tuple(r["inputs"]["fixed"]) for r in layer.route_records}, {("BYBIT", "OKX")})
+        self.assertEqual(layer.route_record_errors, 0)
+        self.assertEqual(fixed.session.intent_observer.layer.route_records, [])     # fixed mode: no record, as before
+
+    def test_the_route_map_is_read_with_shadow_and_still_refused_with_dynamic_role(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        ExecutionConfig(routing={"mode": "shadow", "hedge_venue_of": {"BYBIT": "OKX"}})
+        with self.assertRaisesRegex(ExecutionConfigError, "hedge_venue_of"):
+            ExecutionConfig(routing={"mode": "dynamic_role", "maker_model_label": "x", "hedge_venue_of": {"BYBIT": "OKX"}})
+
+    def test_the_recording_quality_reads_okx_prevseqid(self):
+        from decimal import Decimal
+        from crypto_stat_arb.adapters import normalize_okx_books
+        q = sr.RecordingQuality()
+        def push(action, seq, prev, ts):
+            item = {"bids": [["100.1", "5"]], "asks": [["100.2", "5"]], "ts": str(ts), "seqId": seq, "prevSeqId": prev}
+            return normalize_okx_books({"arg": {"channel": "books", "instId": "SOL-USDT-SWAP"}, "action": action, "data": [item]}, ts * 1_000_000 + 5, lambda venue, symbol: "SOL-USDT-PERP",
+                                       contract_value=Decimal("1"))
+        for ev in (push("snapshot", 10, -1, 1000), push("update", 11, 10, 1001), push("update", 12, 11, 1002), push("update", 20, 15, 1003)):
+            q.observe(ev)
+        rep = q.report()
+        self.assertEqual((rep["sequence"]["OKX"]["deltas_checked"], rep["sequence"]["OKX"]["gaps"]), (2, 1))
+        self.assertIn("OKX: native prevSeqId = last seqId", rep["sequence_rule"])

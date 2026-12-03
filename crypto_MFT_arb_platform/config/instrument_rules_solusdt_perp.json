@@ -26,6 +26,15 @@
    "min_quantity": "0.1",
    "max_quantity": "96000.0",
    "min_notional": "5"
+  },
+  "okx": {
+   "source": "https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=SOL-USDT-SWAP, read 2 Dec 2026 ~19:29 UTC by the three-venue recorder wrapper (out/integration/okx_recording_2dec/run_three_venue_record.py, smoke run s4); normalised values only (contract_master.okx_base_units, base units); the raw tickSz/lotSz/minSz/ctVal were not saved; summary out/integration/three_venue_replay/sample/okx_units_smoke4_summary.json",
+   "symbol": "SOL-USDT-SWAP",
+   "contract_type": "SWAP (linear, USDT-margined)",
+   "tick_size": "0.01",
+   "quantity_step": "0.01",
+   "min_quantity": "0.01",
+   "contract_value": "1"
   }
  }
 }
