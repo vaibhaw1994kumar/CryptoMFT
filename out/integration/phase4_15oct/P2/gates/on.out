@@ -1,0 +1,4 @@
+v118_on_3h equal False different ['session_manifest.json', 'session_quote_record.jsonl', 'session_manifest.json#effective_settings_sha256']
+session_manifest.json {"status": "DIFFERENT", "first_difference": {"at": "markout_decomposed.excluded_counts.0.05s", "a": "(absent)", "b": "{}"}, "excluded": ["run", "manifest.release_identity"]}
+session_quote_record.jsonl {"status": "ONLY_B"}
+session_manifest.json#effective_settings_sha256 {"status": "DIFFERENT", "a": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f", "b": "e37f7f5bdf2e199fefc724e968130b00b54a0b76973298726a474363691bb220"}

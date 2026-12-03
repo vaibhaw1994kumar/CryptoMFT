@@ -299,6 +299,13 @@ class SessionReplay:
         self._quote_pos = 0
         self._quote_end_ts: dict[str, float] = {}
         self.quote_ends_skipped_no_mid = 0
+        # Phase 4 P2 (owner 3 Dec, OFF; needs quote_record): the markout views. The gaps between each venue's book messages (does the data resolve each horizon?) and the venue mids before each fill's
+        # event (the hedge-completion markout); compact arrays, observe-only.
+        self.markout_views = bool(getattr(config, "markout_views", False))
+        if self.markout_views and self.quote_ends is None:
+            raise ValueError("markout_views needs quote_record (the all-quotes view reads the quote record)")
+        self._book_gaps: dict = {}
+        self._fill_mids: dict[str, dict] = {}
         # Marks for the margin check (owner 11 Nov): the venue's own mark price from the recorded derivatives stream wins when it is present (`_derivative`). With `mark_from_mid` and no exchange mark for a venue, the
         # replay supplies the last VALID book mid as that venue's mark, at most every 100 ms, labelled MARK_FROM_MID in the manifest: a book that goes quiet for 500 ms then no longer drops its mark and trips the margin
         # check and the kill switch (every margin breach of the 2026-10-29 run sat inside a BINANCE:STALE interval). Replay only: the core's rule (fail closed on a missing mark) is unchanged.
@@ -842,6 +849,9 @@ class SessionReplay:
     def _move_mid_pre(self, event) -> None:
         """The pre-event mid moves on to the state after `event` (a book event only)."""
         if event is not None and not isinstance(event, TradeEvent):
+            if self.markout_views and event.venue in self._mid_pre_ts:
+                from array import array
+                self._book_gaps.setdefault(event.venue, array("d")).append(event.receive_ts_ns / _NS - self._mid_pre_ts[event.venue])
             self._mid_pre_ts[event.venue] = event.receive_ts_ns / _NS
             book = self.session.books[(event.venue, event.instrument_id)]
             if book.bids and book.asks:
@@ -855,6 +865,9 @@ class SessionReplay:
         while self._quote_pos < len(events):
             e = events[self._quote_pos]
             self._quote_pos += 1
+            if self.markout_views and e.get("event_type") == "FILL" and e.get("fill_id") is not None:
+                self._fill_mids[e["fill_id"]] = {"ts": e["ts_ns"] / _NS, "mids": dict(self._mid_pre)}       # P2: the mids before this fill's event
+                continue
             if e.get("event_type") != "ORDER_STATE_UPDATE_APPLIED" or e.get("resolved_order_state") not in ("FILLED", "CANCELLED", "REJECTED", "TIMED_OUT"):
                 continue
             oid = e.get("order_id")
@@ -1121,14 +1134,33 @@ class SessionReplay:
             doc["breaker_dust"] = {"max_dust_residual_base": dust_seen, "flatten_dust_now": (bf.get("breaker_flatten") or {}).get("dust_now"), "counters": (bf.get("breaker_flatten") or {}).get("counters")}
         return doc
 
-    def _quote_record(self, orders: list[dict]) -> dict[str, Any]:
-        """Phase 4 P1: the quote record rows (written to session_quote_record.jsonl) and their counts (in the manifest)."""
+    def _quote_record(self, orders: list[dict], fills: list[dict]) -> dict[str, Any]:
+        """Phase 4 P1: the quote record rows (written to session_quote_record.jsonl) and their counts (in the manifest); P2 (markout_views on): the markout views block."""
         from crypto_stat_arb.metrics import quote_record
         qr = quote_record(self._lifecycle_orders(), orders, self.quote_ends.rows, ends=self._quote_end_ts, run_end_ts=(self.last_ns or 0) / _NS, horizons_s=self.quote_ends.horizons_s,
                           after_excluded=self.quote_ends.excluded)
-        return {"quote_record": {"label": qr["label"], "counts": qr["counts"], "horizons_s": qr["horizons_s"], "ends_skipped_no_mid": self.quote_ends_skipped_no_mid,
-                                 "mid_basis": "the quote venue's mid before the event that ended the quote, and as of each horizon after (the decomposed markouts' rule)"},
-                "_quote_record": qr["rows"]}
+        out = {"quote_record": {"label": qr["label"], "counts": qr["counts"], "horizons_s": qr["horizons_s"], "ends_skipped_no_mid": self.quote_ends_skipped_no_mid,
+                                "mid_basis": "the quote venue's mid before the event that ended the quote, and as of each horizon after (the decomposed markouts' rule)"},
+               "_quote_record": qr["rows"]}
+        if self.markout_views:
+            out["markout_views"] = self._markout_views(qr, fills)
+        return out
+
+    def _markout_views(self, qr: dict, fills: list[dict]) -> dict[str, Any]:
+        """Phase 4 P2: horizons supported per venue (from the book-message spacing), the hedge-completion markout, and the all-quotes view beside the fills-only decomposed markouts."""
+        from crypto_stat_arb.metrics import hedge_completion_markouts, markout_support, pair_economics, quote_markout_summary
+        trust = getattr(self.config, "trust_local_ts", None) or {}
+        basis = {core: ("receive time as recorded (the recorder's host clock)" if self.recorded else
+                        "receive time MODELLED from the latency preset (the data's local stamps are not trusted)" if trust.get(feed) is False else "the data's own local stamp")
+                 for feed, core in self.names.items()}
+        support = markout_support(self._book_gaps, tuple(self.quote_ends.horizons_s), timestamp_basis=basis)
+        journal = list(self.session.intent_observer.layer.journal) if self.session.intent_observer is not None else []
+        links: dict = {}
+        pairs = pair_economics(fills, journal, links=links)["rows"] if journal else []
+        hc = hedge_completion_markouts(pairs, links, self._fill_mids)
+        return {"label": "EXPLORATORY: markout views (Phase 4 P2); horizons are the profile's markout_horizons_s", "support": support,
+                "fills_only": "markout_decomposed.by_venue_role (fills only, captured / adverse / M at each horizon)", "all_quotes": quote_markout_summary(qr["rows"], qr["horizons_s"]),
+                "hedge_completion": {k: v for k, v in hc.items()}}
 
     def result(self) -> dict[str, Any]:
         s = self.session
@@ -1165,7 +1197,7 @@ class SessionReplay:
                 "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
                 "by_venue_role": self.decomp.decomposed_summary(by=("venue", "role")), "excluded_counts": self.decomp.excluded_counts(), "fills_skipped_no_mid_before": self.decomp_skipped_no_mid,
                 "rows": len(self.decomp.rows), "age_rule": "off (no mid_max_age_s)" if self.decomp.mid_max_age_s is None else f"on: mid_max_age_s {self.decomp.mid_max_age_s} (last book message of any kind; W12 item 5)"}, "_markout_rows": list(self.decomp.rows)}),
-            **({} if self.quote_ends is None else self._quote_record(orders)),
+            **({} if self.quote_ends is None else self._quote_record(orders, fills)),
             "markout_summary": s.markouts.summary() if s.markouts is not None else None, "markout_by_venue_role": s.markouts.summary_by_venue_role() if s.markouts is not None else None,
             "gate_events": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items() if k in ("event_type", "ts_ns", "reason", "chain_id", "parent_id")}
                             for e in s.ledger.events if e["event_type"] in ("HEDGE_DISPATCH_HELD", "TIME_INTEGRITY_BLOCK", "ORDER_LIFETIME_EXPIRED", "ORDER_REJECT_CLASSIFIED", "HEDGE_TOUCH_PAST_PLANNED_LIMIT", "HEDGE_ALARM")][:500],
@@ -1859,7 +1891,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     if getattr(cfg, "markout_resolve", "touch_change") != "touch_change":         # W12 item 5: the exact resolution is driven by the replay loop only
         raise ValueError("markout_resolve exact is not wired for paper sessions in this build (replay only)")
-    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record"):   # W12 item 2 (owner 2 Dec), P1 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
+    for name in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "equity_curve", "quote_record", "markout_views"):   # W12 item 2 (owner 2 Dec), P1-P2 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change

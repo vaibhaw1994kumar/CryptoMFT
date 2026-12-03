@@ -1,0 +1,6 @@
+=========================== short test summary info ============================
+FAILED tests/test_session_replay.py::MarkoutViewsP2::test_all_quotes_view_by_end_state_beside_fills_only
+FAILED tests/test_session_replay.py::MarkoutViewsP2::test_hedge_completion_markout_of_both_legs
+FAILED tests/test_session_replay.py::MarkoutViewsP2::test_support_per_venue_and_horizon_from_the_message_spacing
+FAILED tests/test_session_replay.py::QuoteRecordInTheReplay::test_markout_views_add_only_their_manifest_block_and_need_the_quote_record
+4 failed, 156 deselected in 1.40s

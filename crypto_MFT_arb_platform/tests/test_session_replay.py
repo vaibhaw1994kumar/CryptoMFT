@@ -2561,6 +2561,55 @@ class QuoteRecordP1(unittest.TestCase):
         self.assertIn("positive = the mid moved in the quote's favour", out["label"])
 
 
+
+class MarkoutViewsP2(unittest.TestCase):
+    """Owner 3 Dec (Phase 4 P2): markout horizons confirmed per venue from the data's own book-message spacing (supported or not), the hedge-completion markout, and the all-quotes view beside fills-only."""
+
+    def test_support_per_venue_and_horizon_from_the_message_spacing(self):
+        from crypto_stat_arb.metrics import markout_support
+        gaps = {"BYBIT": [0.02] * 95 + [0.3] * 5, "BINANCE": [0.12] * 60 + [2.0] * 40}
+        out = markout_support(gaps, (0.05, 0.1, 0.25, 1.0), timestamp_basis={"BYBIT": "receive time recorded", "BINANCE": "receive time recorded"})
+        b, n = out["venues"]["BYBIT"], out["venues"]["BINANCE"]
+        self.assertEqual(b["0.05s"]["verdict"], "SUPPORTED")                         # 95% of gaps at or under 50 ms
+        self.assertAlmostEqual(b["0.05s"]["share_of_gaps_within"], 0.95)
+        self.assertEqual(n["0.05s"]["verdict"], "NOT_SUPPORTED")
+        self.assertEqual(n["0.25s"]["verdict"], "PARTIAL")                           # 60% within
+        self.assertEqual(n["1s"]["verdict"], "PARTIAL")
+        self.assertEqual(b["0.25s"]["verdict"], "SUPPORTED")
+        self.assertEqual((n["messages"], round(n["gap_p50_s"], 3)), (101, 0.12))
+        self.assertIn("ASSUMED", out["rule"])
+        self.assertEqual(markout_support({"X": []}, (1.0,), timestamp_basis={})["venues"]["X"]["1s"]["verdict"], "NOT_EVALUABLE")
+
+    def test_hedge_completion_markout_of_both_legs(self):
+        from crypto_stat_arb.metrics import hedge_completion_markouts
+        rows = [{"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "maker_side": "buy", "fully_hedged": True},
+                {"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "maker_side": "sell", "fully_hedged": False}]
+        links = {"rows": [(["m1"], ["h1", "h2"]), (["m2"], [])]}
+        mids = {"m1": {"ts": 1.0, "mids": {"BYBIT": 100.0, "BINANCE": 100.1}}, "h1": {"ts": 1.05, "mids": {"BYBIT": 100.01, "BINANCE": 100.1}},
+                "h2": {"ts": 1.20, "mids": {"BYBIT": 100.03, "BINANCE": 100.05}}}
+        out = hedge_completion_markouts(rows, links, mids)
+        r = out["rows"][0]
+        self.assertAlmostEqual(r["maker_leg_bps"], (100.03 - 100.0) / 100.0 * 1e4)    # a maker buy: the maker venue's mid at hedge completion against the mid before the maker fill
+        self.assertAlmostEqual(r["hedge_leg_bps"], -(100.05 - 100.1) / 100.1 * 1e4)    # the hedge SELLS: a falling hedge-venue mid after its first fill is good for it
+        self.assertAlmostEqual(r["completion_s"], 0.2)
+        self.assertEqual(out["excluded"], {"not_fully_hedged": 1})
+        self.assertIn("BYBIT/maker", out["by_venue"])
+        self.assertIn("BINANCE/hedge", out["by_venue"])
+
+    def test_all_quotes_view_by_end_state_beside_fills_only(self):
+        from crypto_stat_arb.metrics import quote_markout_summary
+        rows = [{"end_state": "filled", "mid_after_end": {"1s": {"move_bps": 2.0, "at_end": False}}},
+                {"end_state": "cancelled", "mid_after_end": {"1s": {"move_bps": -1.0, "at_end": False}}},
+                {"end_state": "cancelled", "mid_after_end": {"1s": {"move_bps": -3.0, "at_end": False}}},
+                {"end_state": "cancelled", "mid_after_end": {"1s": {"missing": "no_mid"}}},
+                {"end_state": "expired", "mid_after_end": {"1s": {"move_bps": 5.0, "at_end": True}}}]
+        out = quote_markout_summary(rows, ("1s",))
+        self.assertEqual(out["all_quotes"]["1s"]["n"], 3)                             # at_end and missing are left out, and counted
+        self.assertAlmostEqual(out["by_end_state"]["cancelled"]["1s"]["mean"], -2.0)
+        self.assertEqual(out["left_out"]["1s"], {"missing": 1, "at_end": 1})
+        self.assertIn("all quotes", out["label"])
+
+
 @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
 class QuoteRecordInTheReplay(unittest.TestCase):
     """Phase 4 P1 in a replay: OFF changes nothing; ON adds only the quote record (one row per maker quote, the maker fill's quote is 'filled')."""
@@ -2596,6 +2645,24 @@ class QuoteRecordInTheReplay(unittest.TestCase):
             man = json.loads((Path(d_on) / "session_manifest.json").read_text())
             self.assertNotIn("_quote_record", man)
             self.assertIn("quote_record", man)
+
+    def test_markout_views_add_only_their_manifest_block_and_need_the_quote_record(self):
+        off = self._replay(True).run()
+        r = self._replay(True)
+        r.config.markout_views = True
+        r = SessionReplay(r.config, r.profile, stream=stream())
+        on = r.run()
+        for key in ("signals", "orders", "fills", "positions", "cash_by_venue", "_quote_record"):
+            self.assertEqual(off[key], on[key], key)
+        mv = on["markout_views"]
+        self.assertEqual(set(mv), {"label", "support", "fills_only", "all_quotes", "hedge_completion"})
+        self.assertIn("BYBIT", mv["support"]["venues"])
+        self.assertEqual(len(mv["hedge_completion"]["rows"]), 1)                                   # the stream has one maker fill and its hedge: one pair
+        self.assertNotIn("markout_views", off)
+        bad = self._replay(False)
+        bad.config.markout_views = True
+        with self.assertRaises(ValueError):
+            SessionReplay(bad.config, bad.profile, stream=stream())
 
     def test_the_switch_is_refused_on_the_old_engine(self):
         from new_backtest.backtester import CrossVenueArbBacktester
