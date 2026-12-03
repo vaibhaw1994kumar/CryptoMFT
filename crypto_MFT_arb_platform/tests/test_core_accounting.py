@@ -850,10 +850,9 @@ class V118CandidatePairClose(unittest.TestCase):
     def test_the_exit_trigger_case_differs_from_v1_18_only_in_the_triggers(self):
         from new_backtest.profiles import load_profile
         a, b = load_profile("perp_perp_maker_taker_v1_18"), load_profile("perp_perp_maker_taker_v1_18_case_exit_triggers")
-        self.assertEqual({k for k in set(a) | set(b) if not k.startswith("_") and a.get(k) != b.get(k)}, {"name", "description", "arb", "decision_status", "session_economics", "causal_intervals", "latency_report", "execution",
-                                                                                                    "arb_ticks_from_dataset", "latency_preset", "timing", "oms"})        # the four: the v1_18 re-pin of 3 Dec (owner; items 1, 2, 3, 7), the case profile is not re-pinned; execution: routing shadow in the candidate only (Phase 3 B4, 22 Nov); session_economics: on in the candidate only (owner 21 Nov, single-candidate item 5)
+        self.assertEqual({k for k in set(a) | set(b) if not k.startswith("_") and a.get(k) != b.get(k)}, {"name", "description", "arb", "decision_status", "session_economics", "causal_intervals", "latency_report", "execution"})        # the case is re-pinned with v1_18 (owner, 3 Dec: "repin"); execution: routing shadow in the candidate only (Phase 3 B4, 22 Nov); session_economics: on in the candidate only (owner 21 Nov, single-candidate item 5)
         self.assertEqual({k for k in set(a["arb"]) | set(b["arb"]) if a["arb"].get(k) != b["arb"].get(k)}, {"close_triggers"})
-        self.assertEqual({k for k in set(a["oms"]) | set(b["oms"]) if a["oms"].get(k) != b["oms"].get(k)}, {"aggressive_unwind_band_bps", "exhausted_flatten"})   # 3 Dec re-pin: nothing else in oms
+        self.assertEqual({k for k in set(a["oms"]) | set(b["oms"]) if a["oms"].get(k) != b["oms"].get(k)}, set())   # 3 Dec: the case carries v1_18's re-pin values too
         self.assertEqual(b["arb"]["close_triggers"], ["edge", "time_stop", "funding"])
         self.assertEqual({k for k in a["decision_status"] if a["decision_status"][k] != b["decision_status"].get(k)}, {"testnet_amend_drill_passed", "case2i_passed"})
         self.assertIs(b["decision_status"]["case2i_passed"], False)
