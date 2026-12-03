@@ -283,11 +283,12 @@ def _venue_sign(venue: str) -> Decimal:
     return sign
 
 
-def normalise_venue_fee(venue: str, raw_amount: Any, raw_asset: Any = "", *, quote_asset: str = "USDT") -> VenueFee:
-    """One venue-reported fee amount -> the platform's convention (see above). `raw_amount` None or "" is zero."""
+def normalise_venue_fee(venue: str, raw_amount: Any, raw_asset: Any = "", *, quote_asset: str = "USDT", normalise: bool = True) -> VenueFee:
+    """One venue-reported fee amount -> the platform's convention (see above). `raw_amount` None or "" is zero. `normalise` False (close-out order, owner 3 Dec: the testnet
+    transports' default while operations.fee_normaliser is off): the amount is taken as a quote fee whatever its asset, unflagged, as before 15 Oct item 4."""
     amount = _venue_sign(venue) * (Decimal(str(raw_amount)) if raw_amount not in (None, "") else Decimal("0"))
     asset = str(raw_asset or "").upper() or quote_asset.upper()
-    if asset != quote_asset.upper():
+    if asset != quote_asset.upper() and normalise:
         return VenueFee(Decimal("0"), amount, asset, (FEE_ASSET_NOT_QUOTE,))
     return VenueFee(amount, amount, asset)
 

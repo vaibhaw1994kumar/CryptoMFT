@@ -208,10 +208,10 @@ def decimal_text(value: Any) -> str:
     return text if text != "-0" else "0"
 
 
-def _fee_keys(venue: str, raw_amount: Any, raw_asset: Any) -> dict[str, Any]:
+def _fee_keys(venue: str, raw_amount: Any, raw_asset: Any, *, normalise: bool = False) -> dict[str, Any]:
     """15 Oct item 4: a snapshot row's fee through `fees.normalise_venue_fee`. A quote-asset fee gives exactly the old {"fee": ...}; a fee in another asset gives fee "0" (never summed
     as quote) plus fee_asset, fee_in_asset and fee_flags."""
-    fee = normalise_venue_fee(venue, raw_amount, raw_asset)
+    fee = normalise_venue_fee(venue, raw_amount, raw_asset, normalise=normalise)        # close-out order (owner 3 Dec): off = every fee a quote fee, as before item 4
     keys: dict[str, Any] = {"fee": decimal_text(fee.cost_quote)}
     if fee.flags:
         keys.update({"fee_asset": fee.asset, "fee_in_asset": decimal_text(fee.amount_in_asset), "fee_flags": list(fee.flags)})
@@ -273,6 +273,7 @@ def map_order_state(
 
 class VenueTestnetTransport:
     venue = ""
+    fee_normaliser = False          # close-out order (owner 3 Dec): 15 Oct item 4's fee normaliser in the account snapshots, OFF (set by build_testnet_adapters)
     ALLOWED_HOSTS = TESTNET_HOSTS          # K3: the OKX demo transport alone overrides it (OKX_DEMO_REST_HOSTS)
 
     def __init__(
@@ -1012,7 +1013,7 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
             fees: dict[Any, Decimal] = {}
             fees_other: dict[Any, dict[str, Decimal]] = {}                         # 15 Oct item 4: a commission in another asset (BNB) is kept in that asset, never summed as USDT
             for trade in trades.values():
-                fee = normalise_venue_fee("BINANCE", trade.get("commission") or "0", trade.get("commissionAsset"))
+                fee = normalise_venue_fee("BINANCE", trade.get("commission") or "0", trade.get("commissionAsset"), normalise=self.fee_normaliser)
                 fees[trade["orderId"]] = fees.get(trade["orderId"], Decimal("0")) + fee.cost_quote
                 if fee.flags:
                     other = fees_other.setdefault(trade["orderId"], {})
@@ -1042,7 +1043,7 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
                 executions.append({
                     "execution_id": str(trade["id"]), "order_id": client_of.get(venue_id, f"venue-order:{venue_id}"), "instrument_id": instrument_id,
                     "quantity": decimal_text(trade["qty"]), "price": decimal_text(trade["price"]), "ts_ns": int(trade["time"]) * 1_000_000,
-                    **_fee_keys("BINANCE", trade.get("commission") or "0", trade.get("commissionAsset")),
+                    **_fee_keys("BINANCE", trade.get("commission") or "0", trade.get("commissionAsset"), normalise=self.fee_normaliser),
                 })
             amount = Decimal("0")
             for row in self._list(self.POSITION_PATH, {"symbol": symbol}, key, secret):
@@ -1221,7 +1222,7 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
                     "order_id": client_id, "venue_order_id": str(row.get("orderId", "")), "instrument_id": instrument_id,
                     "state": state,
                     "filled_quantity": decimal_text(executed), "average_price": decimal_text(row.get("avgPrice") or "0"),
-                    **_fee_keys("BYBIT", row.get("cumExecFee") or "0", row.get("feeCurrency")), "observed_ts_ns": updated * 1_000_000,
+                    **_fee_keys("BYBIT", row.get("cumExecFee") or "0", row.get("feeCurrency"), normalise=self.fee_normaliser), "observed_ts_ns": updated * 1_000_000,
                 }
             for start, end in windows:
                 for row in self._all_pages("/v5/execution/list", key, secret, {"category": self.category, "symbol": symbol, "startTime": start, "endTime": end, "limit": 100}):
@@ -1230,7 +1231,7 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
                     executions[str(row["execId"])] = {
                         "execution_id": str(row["execId"]), "order_id": str(row.get("orderLinkId") or f"venue-order:{row.get('orderId')}"), "instrument_id": instrument_id,
                         "quantity": decimal_text(row["execQty"]), "price": decimal_text(row["execPrice"]), "ts_ns": int(row["execTime"]) * 1_000_000,
-                        **_fee_keys("BYBIT", row.get("execFee") or "0", row.get("feeCurrency")),
+                        **_fee_keys("BYBIT", row.get("execFee") or "0", row.get("feeCurrency"), normalise=self.fee_normaliser),
                     }
             amount = Decimal("0")
             for row in self._all_pages("/v5/position/list", key, secret, {"category": self.category, "symbol": symbol, "limit": 200}):
@@ -1742,12 +1743,12 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
                     continue
                 orders[client_id] = {"order_id": client_id, "venue_order_id": str(row.get("ordId", "")), "instrument_id": instrument_id, "state": kind,
                                      "filled_quantity": decimal_text(executed), "average_price": decimal_text(average),
-                                     **_fee_keys("OKX", row.get("fee") or "0", row.get("feeCcy")), "observed_ts_ns": updated * 1_000_000}
+                                     **_fee_keys("OKX", row.get("fee") or "0", row.get("feeCcy"), normalise=self.fee_normaliser), "observed_ts_ns": updated * 1_000_000}
             for row in self._pages("/api/v5/trade/fills", {**base, "begin": str(since_ms), "end": str(now_ms)}, "billId", key, secret):
                 trade_id = str(row.get("tradeId") or row.get("billId"))
                 executions[trade_id] = {"execution_id": trade_id, "order_id": self._order_id_of(row["clOrdId"]) if row.get("clOrdId") else f"venue-order:{row.get('ordId')}",
                                         "instrument_id": instrument_id, "quantity": decimal_text(self.to_base(instrument_id, row.get("fillSz"))), "price": decimal_text(row.get("fillPx") or "0"),
-                                        "ts_ns": int(row.get("ts") or 0) * 1_000_000, **_fee_keys("OKX", row.get("fee") or "0", row.get("feeCcy"))}
+                                        "ts_ns": int(row.get("ts") or 0) * 1_000_000, **_fee_keys("OKX", row.get("fee") or "0", row.get("feeCcy"), normalise=self.fee_normaliser)}
             _status, payload = self._request("GET", "/api/v5/account/positions", key, secret, params=base)
             amount = Decimal("0")
             for row in self._data(payload, "positions"):
@@ -1781,6 +1782,7 @@ def build_testnet_adapters(
     verify_accounts: bool = True,
     instrument_rules: dict[str, dict[str, dict[str, Any]]] | None = None,
     okx_account_tiers: bool = False,
+    fee_normaliser: bool = False,
 ) -> dict[str, TestnetVenueAdapter]:
     """One credentialed testnet adapter per venue (fails closed on gaps).
 
@@ -1804,6 +1806,7 @@ def build_testnet_adapters(
             if okx_account_tiers:
                 kwargs["account_tiers_in_rules"] = True                   # owner 3 Dec (coordinator decision 2, OFF)
         transport = transport_cls(**kwargs)
+        transport.fee_normaliser = bool(fee_normaliser)               # close-out order (owner 3 Dec): operations.fee_normaliser, OFF
         credentialed = CredentialedTestnetTransport(broker, credential_id, venue, transport)
         if verify_accounts and market == "linear":
             instrument_id = next(iter(symbols[venue]))
@@ -1971,4 +1974,5 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
     symbols = {v: {cfg.instrument_id: cfg.instruments.get(v, cfg.instrument_id).symbol} for v in venues}
     return build_testnet_adapters(broker, {v: f"testnet-{v.lower()}" for v in venues}, symbols, http=http, clock_ns=clock_ns, markets=markets_for(cfg),
                                   verify_accounts=verify_accounts, **testnet_adapter_options(venues, symbols, margin_mode, http=http,
-                                                                                                   okx_account_tiers=bool((getattr(cfg, "operations", {}) or {}).get("okx_account_tiers"))))     # step 6: without OKX exactly today's margin_modes
+                                                                                                   okx_account_tiers=bool((getattr(cfg, "operations", {}) or {}).get("okx_account_tiers"))),
+                                  fee_normaliser=bool((getattr(cfg, "operations", {}) or {}).get("fee_normaliser")))     # step 6: without OKX exactly today's margin_modes
