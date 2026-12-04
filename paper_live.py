@@ -9,7 +9,8 @@ between updates.
 Outputs, under ``<output>/<session>/paper/``:
 
 * ``paper_timestamps.jsonl``      exchange/receive/process timestamps for every
-                                  book event (EVENT) and print (TRADE), and
+                                  book event (EVENT) and print (TRADE), each idle
+                                  ticker run (TICK), and
                                   decision/route timestamps for every
                                   opportunity (calibration input);
 * ``canonical_events.jsonl``      the events the session saw, replayable with
@@ -344,7 +345,7 @@ class LivePaperSession:
 
     def _write_row(self, row: dict[str, Any]) -> None:
         self._timestamps.write(json.dumps(row, sort_keys=True, default=json_default) + "\n")
-        if row.get("record_type") not in ("EVENT", "TRADE"):
+        if row.get("record_type") not in ("EVENT", "TRADE", "TICK"):
             self._timestamps.flush()                      # a decision, a status change, a failed probe: on disk (OS) at once. EVENT rows (one per market frame) follow the recorder's bounded flush
             self._journal_sync()
         else:
@@ -587,6 +588,7 @@ class LivePaperSession:
             await asyncio.sleep(self.tick_seconds)
             now = self.clock_ns()
             self.session.tick(now)
+            self._write_row({"record_type": "TICK", "ts_ns": now})     # owner 4 Dec: when the idle ticker ran the session's timers on the wall clock (a replay of this recording can run them then)
             self._heartbeat_owner_lease(now)                     # A1 (OFF by default)
             if self.cancel_on_disconnect is not None and now >= self._cod_next_ns:
                 await asyncio.to_thread(self._heartbeat_cancel_on_disconnect, now)       # 15 Oct item 1 (OFF by default): the venue calls run off the event loop

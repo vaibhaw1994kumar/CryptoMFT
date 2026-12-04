@@ -716,6 +716,21 @@ def load_recorded_event_timing(event_timing_log: Path, record_types: tuple[str, 
     return timing
 
 
+def load_recorded_tick_times(event_timing_log: Path) -> list[int]:
+    """The times paper's idle ticker ran the session's timers (TICK rows of paper_timestamps.jsonl, written since 4 Dec), in order. A missing file gives none."""
+    if not event_timing_log.exists():
+        return []
+    ticks: list[int] = []
+    with event_timing_log.open(encoding="utf-8") as handle:
+        for line in handle:
+            if '"TICK"' not in line:
+                continue
+            row = json.loads(line)
+            if row.get("record_type") == "TICK":
+                ticks.append(int(row["ts_ns"]))
+    return sorted(ticks)
+
+
 def run_backtest(
     config_path: Path, events_path: Path, output_dir: Path, *,
     instrument_status_log: Path | None = None,
