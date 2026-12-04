@@ -39,7 +39,7 @@ class ReplayOrderRuleTests(unittest.TestCase):
 
 
 class LivePaperReplayTests(unittest.TestCase):
-    def run_paper(self, base: Path, yields_before_snapshot: int, *, stamp_before_waiting: bool = False, **paper_kwargs):
+    def run_paper(self, base: Path, yields_before_snapshot: int, *, stamp_before_waiting: bool = False, feed: dict | None = None, **paper_kwargs):
         """The live session from test_forward_testnet_calibration, with the REST snapshot
         returning after a set number of event-loop turns instead of a wall-clock sleep.
 
@@ -66,7 +66,7 @@ class LivePaperReplayTests(unittest.TestCase):
         paper = LivePaperSession(
             CONFIG, base / "live", "paper", LiveFeedSettings(
                 max_events=4, reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False,
-                udp_enabled=False, trade_streams_enabled=False),
+                udp_enabled=False, trade_streams_enabled=False, **(feed or {})),
             websocket_connector=FakeConnector({"BINANCE": [binance], "BYBIT": [bybit]}),
             http_getter=http_getter, clock_ns=clock, tick_seconds=10, **paper_kwargs)
         return asyncio.run(asyncio.wait_for(paper.run(), timeout=5)), paper.output_dir
@@ -77,7 +77,7 @@ class LivePaperReplayTests(unittest.TestCase):
         # Wall-clock fields differ between two runs of the SAME path (measured: OFF vs OFF differs in exactly these keys, and OFF vs ON in no other), so they are dropped; the
         # rest is compared exactly, and the files without them byte for byte.
         wall_clock = {"created_at", "approval_attestation_sha256", "closed_at_utc", "session_sha256", "wall_clock_stages", "recorder_write", "record_write_ns",
-                      "events_from_recording"}          # the switch's own summary entry (ON only), checked below
+                      "events_from_recording", "recorder_io_hold", "recorder_io"}          # the switches' own summary entries (ON only), checked below
 
         def stable(text: str):
             def strip(value):
@@ -91,11 +91,16 @@ class LivePaperReplayTests(unittest.TestCase):
             except json.JSONDecodeError:
                 return [strip(json.loads(line)) for line in text.splitlines() if line.strip()]
 
-        for yields, cap in ((0, None), (3, None), (0, 2)):
+        # The last case turns the recorder's I/O thread on as well (owner 4 Dec, the thread after the retention fix): the rebuild reads files the thread has finished, since the recorder
+        # is closed (thread drained) before the session ends.
+        for yields, cap, io in ((0, None, False), (3, None, False), (0, 2, False), (3, None, True)):
             kwargs = {} if cap is None else {"max_events_in_memory": cap}
-            with self.subTest(yields=yields, cap=cap), tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            with self.subTest(yields=yields, cap=cap, io_thread=io), tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
                 off_summary, off_dir = self.run_paper(Path(a), yields, **kwargs)
-                on_summary, on_dir = self.run_paper(Path(b), yields, events_from_recording=True, **kwargs)
+                on_summary, on_dir = self.run_paper(Path(b), yields, events_from_recording=True, feed={"recorder_io_thread": io}, **kwargs)
+                if io:
+                    self.assertEqual(on_summary["recorder_io_hold"], {"signals_blocked_by_recorder_lag": 0})
+                    self.assertIsNone(on_summary["live_feed"]["service"]["recorder_io"]["error"])
                 names = sorted(p.name for p in off_dir.iterdir() if p.is_file())
                 self.assertIn("canonical_events.jsonl", names)
                 self.assertEqual(names, sorted(p.name for p in on_dir.iterdir() if p.is_file()))

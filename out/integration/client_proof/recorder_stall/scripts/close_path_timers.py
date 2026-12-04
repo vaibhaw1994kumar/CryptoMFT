@@ -1,11 +1,12 @@
 """Rethink of design A (4 Dec): what is left on the feed path at a part close with the committed thread close worker (switch recorder_close_worker ON). Class-level timers on the loop thread
 around the deferred close's steps: flush_now, the handle flush+close, the raw writer's deferred close, the health capture (feed_health_snapshot(capture=True)). Run from crypto_MFT_arb_platform/
 with PYTHONPATH=src: python3.12 <this> <out.json> <stress_feed args...>."""
-import json, runpy, sys, threading, time
+import gc, json, runpy, sys, threading, time
 from crypto_stat_arb import live_feed, raw_capture
 
 out_path, args = sys.argv[1], sys.argv[2:]
 spans: dict[str, list] = {}
+with_gc: dict[str, list] = {}           # the same spans, only those during which the cyclic GC ran (its pause is inside the span, not the recorder's work)
 main = threading.main_thread()
 
 def wrap(cls, name, label):
@@ -14,10 +15,14 @@ def wrap(cls, name, label):
         if threading.current_thread() is not main:
             return real(*a, **k)
         t = time.perf_counter_ns()
+        collections = sum(g["collections"] for g in gc.get_stats())
         try:
             return real(*a, **k)
         finally:
-            spans.setdefault(label, []).append(time.perf_counter_ns() - t)
+            d = time.perf_counter_ns() - t
+            spans.setdefault(label, []).append(d)
+            if sum(g["collections"] for g in gc.get_stats()) != collections:
+                with_gc.setdefault(label, []).append(d)
     setattr(cls, name, timed)
 
 wrap(live_feed.RotatingLiveRecorder, "_close_part_deferred", "close_total")
@@ -34,4 +39,5 @@ r = json.load(open(out_path))
 def stats(v):
     v = sorted(v); return {"n": len(v), "p50_ms": round(v[len(v) // 2] / 1e6, 2), "p99_ms": round(v[min(len(v) - 1, int(0.99 * len(v)))] / 1e6, 2), "max_ms": round(v[-1] / 1e6, 2)} if v else None
 r["close_path_timers"] = {k: stats(v) for k, v in spans.items()}
+r["close_path_timers_spans_with_a_gc"] = {k: stats(v) for k, v in with_gc.items()}
 json.dump(r, open(out_path, "w"), indent=1)

@@ -44,6 +44,7 @@ ROTATE_MB: float | None = None
 HEALTH_BLOCK = False
 PREFILL_WINDOWS = 0
 CLOSE_WORKER = False
+IO_THREAD = False                                                  # recorder_io_thread (owner 4 Dec: the in-process I/O thread)
 # Design A step 1 (owner 4 Dec, recorder writer process): what a recorded row costs the loop in serialising and hashing (stays on the loop under design A) against writing, flushing and fsync
 # (moves to the writer). --durable on: fsync at each bounded flush, as the live default (LiveFeedSettings.durable True); --sink null: the recorder's file handles take the text and drop it (writes
 # and flushes cost nothing; the same lines are still built and hashed). Defaults (durable off, real files) leave the reports unchanged.
@@ -275,7 +276,7 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
     n = int(rate * seconds)
     with tempfile.TemporaryDirectory() as directory:
         settings = LiveFeedSettings(udp_enabled=False, durable=DURABLE, binance_market="linear", bybit_market="linear", trade_streams_enabled=TRADE_RATE > 0, reconnect_min_seconds=0.05, reconnect_max_seconds=0.1,
-                                    monitor_interval_seconds=1.0, arrival_stamp=ARRIVAL_STAMP, feed_health_block=HEALTH_BLOCK, recorder_close_worker=CLOSE_WORKER,
+                                    monitor_interval_seconds=1.0, arrival_stamp=ARRIVAL_STAMP, feed_health_block=HEALTH_BLOCK, recorder_close_worker=CLOSE_WORKER, recorder_io_thread=IO_THREAD,
                                     **({"rotate_bytes": int(ROTATE_MB * 1024 * 1024)} if ROTATE_MB else {}),
                                     **({"trade_arrival_stamp": ARRIVAL_STAMP} if TRADE_RATE > 0 else {}))      # step 5: as the rec3v recorder (trade arrival stamps on)
         n_trades = int(TRADE_RATE * seconds)
@@ -337,9 +338,9 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
         if EVENTS_FROM_RECORDING:                                          # the one-off end-of-session rebuild, off the trading path: timed for the report
             rebuild = paper._events_from_recording
 
-            def timed_rebuild():
+            def timed_rebuild(*a, **k):
                 start = time.perf_counter()
-                events = rebuild()
+                events = rebuild(*a, **k)
                 REBUILD_S.append(round(time.perf_counter() - start, 3))
                 return events
             paper._events_from_recording = timed_rebuild
@@ -361,6 +362,8 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
             rotations.append((start, time.perf_counter_ns() - start))
         recorder._close_part = timed_close
         if NULL_SINK:
+            if IO_THREAD:
+                raise SystemExit("--sink null swaps the recorder's handles: not with --io-thread on")
             if DURABLE:
                 raise SystemExit("--sink null needs --durable off (a null handle has no file to fsync)")
             real_open = recorder._open_part
@@ -388,7 +391,7 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
                 finally:
                     worker_phases.append((name, start, time.perf_counter_ns()))
             return timed
-        if CLOSE_WORKER:
+        if CLOSE_WORKER or IO_THREAD:
             for name in ("_finish_part", "_line_count_fast", "_file_sha256", "_write_part_manifest"):
                 setattr(recorder, name, phase_timer(name, getattr(recorder, name)))
             if recorder.health_finish is not None:
@@ -496,7 +499,7 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
         for venue in ("BINANCE", "BYBIT"):
             for lag, end in zip(e2e_ns[venue], e2e_end[venue]):
                 (inside if any(start <= end <= start + 1_000_000_000 for start, _ in closes) else outside).append(lag)
-        report["rotation"] = {"part_mb": ROTATE_MB, "health_block": HEALTH_BLOCK, "prefilled_windows": PREFILL_WINDOWS, "close_worker": CLOSE_WORKER, "part_closes_during_burst": len(closes),
+        report["rotation"] = {"part_mb": ROTATE_MB, "health_block": HEALTH_BLOCK, "prefilled_windows": PREFILL_WINDOWS, "close_worker": CLOSE_WORKER, "io_thread": IO_THREAD, "part_closes_during_burst": len(closes),
                               "close_on_feed_path_ms": {"p50": percentile([d for _, d in closes], 0.5), "max": percentile([d for _, d in closes], 1.0)},
                               "end_to_end_lag_ms_in_the_second_after_a_close": {"n": len(inside), "p50": percentile(inside, 0.5), "p99": percentile(inside, 0.99), "max": percentile(inside, 1.0)},
                               "end_to_end_lag_ms_elsewhere": {"n": len(outside), "p50": percentile(outside, 0.5), "p99": percentile(outside, 0.99), "max": percentile(outside, 1.0)},
@@ -568,18 +571,20 @@ def main() -> int:
     ap.add_argument("--prefill-windows", type=int, default=0, help="fill each latency window (three venues) to N first")
     ap.add_argument("--close-worker", choices=("on", "off"), default="off")
     ap.add_argument("--durable", choices=("on", "off"), default="off", help="fsync at each bounded flush (the live default is on)")
+    ap.add_argument("--io-thread", choices=("on", "off"), default="off", help="recorder_io_thread: file writes, flushes, fsyncs and part closes in one I/O thread")
     ap.add_argument("--events-from-recording", choices=("on", "off"), default="off", help="paper keeps row numbers and rebuilds its events from the recorder's canonical files at the end")
     ap.add_argument("--sink", choices=("files", "null"), default="files", help="null: the recorder builds and hashes every line but writes nothing (design A step 1)")
     ap.add_argument("--profile-on-fail", action="store_true", help="when the run fails, repeat 2 s at the same rate under cProfile and report where the time goes")
     ap.add_argument("--trade-rate", type=float, default=0.0, help="public-trade frames per second per venue (0 = no trade stream, as before)")
     ap.add_argument("--profile", action="store_true", help="run the whole burst under cProfile and report the own time per stage (slows the run: its lag figures are not comparable)")
     args = ap.parse_args()
-    global ARRIVAL_STAMP, ROTATE_MB, HEALTH_BLOCK, PREFILL_WINDOWS, CLOSE_WORKER, TRADE_RATE, PROFILE_ALL, DURABLE, NULL_SINK, EVENTS_FROM_RECORDING
+    global IO_THREAD, ARRIVAL_STAMP, ROTATE_MB, HEALTH_BLOCK, PREFILL_WINDOWS, CLOSE_WORKER, TRADE_RATE, PROFILE_ALL, DURABLE, NULL_SINK, EVENTS_FROM_RECORDING
     ARRIVAL_STAMP = args.arrival_stamp == "on"
     ROTATE_MB, HEALTH_BLOCK, PREFILL_WINDOWS, CLOSE_WORKER = args.rotate_mb, args.health_block == "on", args.prefill_windows, args.close_worker == "on"
     TRADE_RATE, PROFILE_ALL = args.trade_rate, args.profile
     DURABLE, NULL_SINK = args.durable == "on", args.sink == "null"
     EVENTS_FROM_RECORDING = args.events_from_recording == "on"
+    IO_THREAD = args.io_thread == "on"
     report = asyncio.run(one_run(args.rate, args.seconds, profile_seconds=args.seconds if args.profile else None))
     report["profiled"] = bool(args.profile)
     report["durable"], report["sink"] = args.durable == "on", args.sink

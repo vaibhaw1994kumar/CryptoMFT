@@ -30,7 +30,7 @@ def drive(out: Path, **kw) -> RotatingLiveRecorder:
     """The fixed synthetic input: 300 frames on two venues (some binary, one control and one rejected every so often) through capture, raw append and the canonical record."""
     clock = iter(range(1_700_000_000_000_000_000, 1_700_000_000_000_000_000 + 10 ** 9, 1000))
     prepare = kw.pop("prepare", None)
-    rec = RotatingLiveRecorder(out, "golden", rotate_seconds=3600.0, rotate_bytes=kw.pop("rotate_bytes", 256 * 1024 * 1024), durable=False, clock_ns=lambda: next(clock), **kw)
+    rec = RotatingLiveRecorder(out, "golden", rotate_seconds=3600.0, rotate_bytes=kw.pop("rotate_bytes", 256 * 1024 * 1024), durable=kw.pop("durable", False), clock_ns=lambda: next(clock), **kw)
     if prepare is not None:
         prepare(rec)
     resolve = lambda venue, symbol: "SOL-USDT-PERP"
@@ -467,7 +467,7 @@ class RecorderCloseWorker(unittest.TestCase):
             self.assertEqual(ring.report(), inline)                       # the ring holds the same values as the deque
             self.assertEqual(ring.finish_report(ring.report(capture=True)), inline)
 
-    def _rotation_stalls(self, close_worker):
+    def _rotation_stalls(self, close_worker, io_thread=False):
         monitor = _full_windows(ring_windows=close_worker)
         stalls = []
 
@@ -479,6 +479,8 @@ class RecorderCloseWorker(unittest.TestCase):
 
             def timed(now_ns):
                 before = rec.part_number
+                if rec._should_rotate(now_ns) and io_thread:
+                    rec.wait_for_writes()                              # under the I/O thread: its writes and the previous part's hand-over done first
                 if rec._should_rotate(now_ns) and rec._close_pool is not None:
                     rec._close_pool.submit(lambda: None).result()      # the previous part's work done first, as between real 8 MB parts (minutes apart): this times the feed path alone
                 t0 = time.perf_counter()
@@ -487,7 +489,7 @@ class RecorderCloseWorker(unittest.TestCase):
                     stalls.append((time.perf_counter() - t0) * 1e3)
             rec._ensure_part = timed
         with tempfile.TemporaryDirectory() as d:
-            rec = drive(Path(d), rotate_bytes=60000, close_worker=close_worker, prepare=prepare)
+            rec = drive(Path(d), rotate_bytes=60000, close_worker=close_worker, io_thread=io_thread, prepare=prepare)
             percentiles = [p["feed_health"]["timing"]["venues"]["BYBIT"]["latency_ns_p95"] for p in rec.parts]
         return stalls, percentiles
 
@@ -508,3 +510,203 @@ class RecorderCloseWorker(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(PersistenceFailure):
                 drive(Path(d), rotate_bytes=60000, close_worker=True, prepare=prepare)
+
+
+class _Broken:
+    """A real file handle that fails on its first write: `exc` is what the I/O thread meets (an injected disk error, or an unexpected exception that ends the thread)."""
+
+    def __init__(self, real, exc):
+        self.real, self.exc = real, exc
+
+    def write(self, text):
+        raise self.exc
+
+    def flush(self):
+        self.real.flush()
+
+    def close(self):
+        self.real.close()
+
+    def fileno(self):
+        return self.real.fileno()
+
+
+class _Slow:
+    """A real file handle whose every write takes `seconds` (a throttled disk)."""
+
+    def __init__(self, real, seconds):
+        self.real, self.seconds = real, seconds
+
+    def write(self, text):
+        time.sleep(self.seconds)
+        return self.real.write(text)
+
+    def flush(self):
+        self.real.flush()
+
+    def close(self):
+        self.real.close()
+
+    def fileno(self):
+        return self.real.fileno()
+
+
+class RecorderIoThread(unittest.TestCase):
+    """RECORDER I/O THREAD (owner 4 Dec: "fix the event retention first, then the I/O thread"; switch recorder_io_thread, OFF). It replaces design A's writer process with the same
+    acceptance: (a) every file, the hash chains and every manifest byte-identical to the inline path; (b) a rotation blocks the feed path under 5 ms with full windows; (c) a writer that
+    dies fails the recorder closed at once and names what was not written; (d) a disk error is a PersistenceFailure, never a silent gap; (e) a throttled writer holds new quotes at the soft
+    bound and fails closed at the hard bound. (f) is the standard gates with the switch off."""
+
+    def _same(self, **kw):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            off = drive(Path(a), rotate_bytes=60000, **kw)
+            on = drive(Path(b), rotate_bytes=60000, io_thread=True, **kw)
+            self.assertEqual(file_hashes(Path(a)), file_hashes(Path(b)), kw)
+            self.assertEqual(_manifests(Path(a)), _manifests(Path(b)), kw)
+            self.assertEqual(len(off.parts), len(on.parts))
+            self.assertGreater(len(on.parts), 5)
+            self.assertFalse(on._io.thread.is_alive())                   # close() finished every write and ended the thread
+            return on
+
+    def test_a_the_same_files_and_manifests_per_record_flush(self):
+        self._same()
+
+    def test_a_the_same_files_and_manifests_bounded_flush_and_durable(self):
+        for durable in (False, True):
+            on = self._same(durable=durable, flush_every=200, flush_interval_ns=250_000_000)
+            report = on.io_report()
+            self.assertEqual((report["error"], report["switch"]), (None, "recorder_io_thread"))
+            self.assertGreater(report["operations"], 0)
+
+    def test_a_the_rotated_golden_holds_under_the_thread(self):
+        with tempfile.TemporaryDirectory() as d:
+            rec = drive(Path(d), rotate_bytes=60000, io_thread=True, flush_every=200, flush_interval_ns=250_000_000)
+            got = file_hashes(Path(d))
+        self.assertEqual(len(rec.parts), GOLDEN_ROTATED[0])
+        self.assertEqual(hashlib.sha256("\n".join(f"golden/{k}:{v}" for k, v in sorted(got.items())).encode()).hexdigest(), GOLDEN_ROTATED[1])
+
+    def test_a_and_b_the_health_block_is_the_same_and_a_rotation_stays_under_5_ms(self):
+        off, p_off = RecorderCloseWorker._rotation_stalls(self, False)
+        on, p_on = RecorderCloseWorker._rotation_stalls(self, True, io_thread=True)
+        self.assertEqual(p_off, p_on)
+        self.assertLessEqual(max(on), 5.0, on)
+
+    def _fails(self, exc, after_part=1, **kw):
+        from crypto_stat_arb.live_feed import PersistenceFailure
+        seen = {}
+
+        def prepare(rec):
+            inner = rec._open_part
+
+            def opened(now_ns):
+                inner(now_ns)
+                if rec.part_number == after_part:
+                    rec.wait_for_writes()                                  # the thread has created the part's files
+                    rec._canonical_handle._real = _Broken(rec._canonical_handle._real, exc)
+            rec._open_part = opened
+            rec.on_io_failure = lambda message: seen.setdefault("failed_at", time.perf_counter())
+            seen["rec"] = rec
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(PersistenceFailure) as raised:
+                drive(Path(d), rotate_bytes=60000, io_thread=True, prepare=prepare, **kw)
+            seen["raised_at"] = time.perf_counter()
+        return seen, str(raised.exception)
+
+    def test_c_a_writer_that_dies_fails_closed_at_once_and_names_what_was_not_written(self):
+        seen, message = self._fails(RuntimeError("writer killed (injected)"))
+        self.assertIn("recorder I/O thread: RuntimeError: writer killed (injected)", message)
+        self.assertIn("'canonical':", message)                             # the lines handed over and not written, per file
+        self.assertIn("first_wire_ref", message)
+        self.assertLess(seen["raised_at"] - seen["failed_at"], 0.010)     # the session's loop is told at once (on_io_failure); here the next write raised within 10 ms
+        rec = seen["rec"]
+        self.assertTrue(rec.persistence_error)
+        self.assertFalse(rec._io.thread.is_alive())
+
+    def test_d_a_disk_error_in_the_writer_is_a_persistence_failure(self):
+        seen, message = self._fails(OSError(28, "No space left on device (injected)"), after_part=3, flush_every=200, flush_interval_ns=250_000_000)
+        self.assertIn("OSError", message)
+        self.assertIn("No space left on device (injected)", message)
+
+    def test_d_a_close_worker_failure_under_the_thread_is_loud(self):
+        from crypto_stat_arb.live_feed import PersistenceFailure
+
+        def prepare(rec):
+            def broken(*a, **k):
+                raise OSError("disk full (injected)")
+            rec._write_part_manifest = broken
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(PersistenceFailure):
+                drive(Path(d), rotate_bytes=60000, io_thread=True, prepare=prepare)
+
+    def _throttled(self, **bounds):
+        from crypto_stat_arb.live_feed import PersistenceFailure
+        held = []
+
+        def prepare(rec):
+            inner_open, inner_capture = rec._open_part, rec.capture_wire
+
+            def opened(now_ns):
+                inner_open(now_ns)
+                rec.wait_for_writes()                                      # the thread has created the part's files
+                rec._wire_handle._real = _Slow(rec._wire_handle._real, 0.004)
+
+            def capture(**kw):
+                held.append(rec.io_backlogged())
+                time.sleep(0.0005)                                       # frames 0.5 ms apart (the synthetic feed has no pause of its own)
+                return inner_capture(**kw)
+            rec._open_part, rec.capture_wire = opened, capture
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(PersistenceFailure) as raised:
+                drive(Path(d), rotate_bytes=10 ** 9, io_thread=True, prepare=prepare, **bounds)
+        return held, str(raised.exception)
+
+    def test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag(self):
+        held, message = self._throttled(io_soft_lag_ns=20_000_000, io_hard_lag_ns=150_000_000)
+        self.assertFalse(held[0])                                         # nothing held while the writer keeps up
+        first = held.index(True)                                         # then the soft bound holds new quotes ...
+        self.assertTrue(all(held[first:]))
+        self.assertIn("hard bound", message)                             # ... and the hard bound fails the recorder closed
+        self.assertIn("limit 150 ms", message)
+
+    def test_e_the_hard_size_bound_fails_closed_too(self):
+        held, message = self._throttled(io_soft_lag_ns=20_000_000, io_hard_lag_ns=60_000_000_000, io_hard_bytes=20_000)
+        self.assertIn("bytes not written (limit 20000)", message)
+
+    def test_the_switch_is_off_by_default_and_its_bounds_are_the_owners(self):
+        settings = LiveFeedSettings()
+        self.assertFalse(settings.recorder_io_thread)
+        self.assertEqual((settings.recorder_io_soft_lag_ms, settings.recorder_io_hard_mb, settings.recorder_io_hard_lag_seconds), (500.0, 64.0, 30.0))
+        with tempfile.TemporaryDirectory() as d:
+            rec = drive(Path(d))
+        self.assertIsNone(rec._io)
+        self.assertIsNone(rec.io_report())
+
+
+try:
+    from test_session_replay import SLICES as _SLICES, stream as _hedge_stream
+    from new_backtest.profiles import apply_profile as _apply_profile, load_profile as _load_profile
+    from new_backtest.session_replay import SessionReplay as _SessionReplay
+    _HAVE_SLICES = _SLICES.is_dir()
+except Exception:                                    # pragma: no cover
+    _HAVE_SLICES = False
+
+
+@unittest.skipUnless(_HAVE_SLICES, "March slices not available (the profile needs a data root)")
+class RecorderLagHoldInTheSession(unittest.TestCase):
+    """(e), the session side: the recorder's soft bound holds NEW quotes only. The same maker-fill stream as SessionReplayEndToEnd: the hold is on from the moment the first quote is placed,
+    so the resting bid still fills on the print and its hedge still goes out, while no further quote does."""
+
+    def test_the_hedge_goes_out_while_new_quotes_are_held(self):
+        profile = _load_profile("perp_perp_maker_taker_v1_5")
+        cfg = _apply_profile(profile, dataset="mar2024", data_root=str(_SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_io_hold")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        rep = _SessionReplay(cfg, profile, stream=_hedge_stream())
+        rep.session.recorder_lag_hold = lambda: bool(rep.session.oms.plans)        # the writer falls behind once the first quote is out, and never catches up
+        r = rep.run()
+        by_venue = {o["venue"]: o for o in r["orders"] if o["state"] == "FILLED"}
+        self.assertEqual((by_venue["BYBIT"]["side"], by_venue["BYBIT"]["post_only"]), ("BUY", True))
+        self.assertEqual((by_venue["BINANCE"]["side"], by_venue["BINANCE"]["post_only"]), ("SELL", False))      # the hedge is never held
+        self.assertEqual(r["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})
+        self.assertEqual(len(rep.session.oms.plans), 1)                                # no second quote while held
+        self.assertGreater(rep.session.signals_blocked_by_recorder_lag, 0)

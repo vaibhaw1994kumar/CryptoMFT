@@ -1,0 +1,29 @@
+........................................................................ [  7%]
+..s..................................................sssssssssssssssss.. [ 14%]
+..................s............s.................................................................................s......... [ 27%]
+.......................................... [ 31%]
+...................................................................... [ 38%]
+........................................................................ [ 45%]
+........................................................... [ 51%]
+........................................................................ [ 58%]
+................................................................. [ 65%]
+..................................................................... [ 72%]
+.....................................................ssssssssssssssss... [ 79%]
+sssssss..ssssss.sssssssssssssssssssssssssssssssssssss..s.s..s.s...ss.... [ 87%]
+..sssssssssssssssssssss.......s.ss.ssss....ssssss....s.....s......... [ 94%]
+..........sssssss.................................ssssss...              [100%]
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/io_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/io_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_forward_testnet_calibration.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/io_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+846 passed, 142 skipped, 3 warnings, 79 subtests passed in 111.38s (0:01:51)

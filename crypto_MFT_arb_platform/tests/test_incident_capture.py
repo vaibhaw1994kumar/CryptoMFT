@@ -27,13 +27,13 @@ POLICY = {"pre_seconds": 3.0, "post_seconds": 1.0, "mark_seconds": 0.5, "cooldow
 class Live:
     """A recorder, two real books and the incident ring, driven frame by frame as the feed service drives them: record the event, apply it to the book, then tick the ring."""
 
-    def __init__(self, root: Path, policy=None, **recorder):
+    def __init__(self, root: Path, policy=None, io_thread: bool = False, **recorder):
         clock = iter(range(T0, T0 + 10 ** 12, 1000))
         self.rec = RotatingLiveRecorder(root, "live", rotate_seconds=3600.0, rotate_bytes=recorder.pop("rotate_bytes", 256 * 1024 * 1024), durable=False, clock_ns=lambda: next(clock),
-                                        flush_every=200, flush_interval_ns=250_000_000)
+                                        flush_every=200, flush_interval_ns=250_000_000, io_thread=io_thread)
         self.books = {v: OrderBook(v, INSTRUMENT) for v in ("BINANCE", "BYBIT")}
         self.inc = IncidentCapture(self.rec.session_dir, incident_policy({**POLICY, **(policy or {})}), instrument_id=INSTRUMENT, venues=("BINANCE", "BYBIT"), files=self.rec.open_files,
-                                   books=lambda: self.books, flush=self.rec.flush_now, session_id="live")
+                                   books=lambda: self.books, flush=self.rec.flush_now, session_id="live", writes=self.rec if io_thread else None)
         self.i = 0
         self.last = {"BINANCE": None, "BYBIT": None}
         self.hash_at: dict[tuple[str, int], str] = {}
@@ -76,11 +76,14 @@ class Live:
     def run(self, frames: int, tick: bool = True) -> int:
         for _ in range(frames):
             ts = self.frame(tick)
+        if self.rec.io_thread:
+            self.rec.wait_for_writes()                           # under the I/O thread: nothing is still being written when a test reads or deletes the directory
         return ts
 
     def persisted(self, name: str, start_ns: int, end_ns: int) -> list[bytes]:
         """The session's own rows of a stream with start <= receive time <= end, across every part: what the recorder put on disk."""
         self.rec.flush_now()
+        self.rec.wait_for_writes()                               # under the I/O thread: what was handed over is on disk
         out = []
         for part in sorted(self.rec.session_dir.glob("part-*")):
             path = part / f"{name}.jsonl"
@@ -293,6 +296,20 @@ class WindowCut(unittest.TestCase):
             m, _ = manifest_of(live)
             rows = live.persisted("canonical", m["window"]["start_ns"], m["window"]["end_ns"])
             self.assertEqual((m["completeness"], m["files"]["canonical"]["copied_sha256"]), ("COMPLETE", hashlib.sha256(b"".join(rows)).hexdigest()))
+
+
+_LIVE = Live
+
+
+class WindowCutUnderTheIoThread(WindowCut):
+    """RECORDER I/O THREAD (owner 4 Dec; switch recorder_io_thread): every window-cut test again with the recorder's writes in the I/O thread. The marks read the sizes the files will have
+    once the thread has caught up (not a stat of a file it is still writing), and a cut's copy starts only after the thread has written past the end mark: the same rows, hashes and seeds."""
+
+    def setUp(self):
+        import functools
+        patcher = mock.patch.object(sys.modules[__name__], "Live", functools.partial(_LIVE, io_thread=True))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
 
 def live_sequence(live: Live, venue: str, ts: int) -> int:
