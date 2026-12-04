@@ -1,0 +1,59 @@
+{
+ "label": "EMS 4 Dec step 11: split TEST profile on the real rec3v books, BINANCE notional limit 40 USDT per hedge order (ASSUMED TEST value); run stopped at its first split with the plan closed (mechanics only); simulated replay, no account data",
+ "split": [
+  {
+   "ts_ns": 1796277602076293201,
+   "quantity": "1.0",
+   "round": 0,
+   "pieces": {
+    "BINANCE": "0.58",
+    "OKX": "0.42"
+   },
+   "unplaced": "0.00",
+   "reason": "SPLIT",
+   "venues": [
+    "BINANCE",
+    "OKX"
+   ],
+   "max_notional": {
+    "BINANCE": 40.0
+   }
+  }
+ ],
+ "parent": {
+  "state": "CLOSED",
+  "residual_base": "0.00",
+  "children": [
+   {
+    "role": "PRIMARY",
+    "venue": "BYBIT",
+    "quantity": "1.0",
+    "filled": "0",
+    "state": "CANCELLED"
+   },
+   {
+    "role": "PRIMARY",
+    "venue": "BYBIT",
+    "quantity": "1.0",
+    "filled": "1.0",
+    "state": "FILLED"
+   },
+   {
+    "role": "HEDGE",
+    "venue": "BINANCE",
+    "quantity": "0.58",
+    "filled": "0.58",
+    "state": "FILLED"
+   },
+   {
+    "role": "HEDGE",
+    "venue": "OKX",
+    "quantity": "0.42",
+    "filled": "0.42",
+    "state": "FILLED"
+   }
+  ]
+ },
+ "stopped_at_utc": "09:13:22",
+ "splits_in_run": 2
+}
