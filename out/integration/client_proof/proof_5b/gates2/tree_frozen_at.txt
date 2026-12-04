@@ -1,0 +1,1 @@
+Fri Dec  4 11:23:16 UTC 2026 committed heads outer 01fadee + core cd47cd1 (git archive), overlaid with: outer scripts/testnet_amend_drill.py

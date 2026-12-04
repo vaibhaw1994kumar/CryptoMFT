@@ -577,10 +577,21 @@ def preflight(drill, session) -> dict:
     return out
 
 
+VENUE_READ_TRIES, VENUE_READ_WAIT_S = 5, 15.0      # proof 5b rerun (4 Dec): Bybit testnet answered /v5/order/history "System error. Please try again later." on and off for minutes
+
+
 def venue_state(drill) -> dict:
+    """Read-only. A venue read that fails with a ConnectionError (a transient venue error) is tried again up to VENUE_READ_TRIES times, VENUE_READ_WAIT_S apart; then it raises."""
     out = {}
     for venue in drill.adapters:
-        (native,) = drill.adapters[venue].transport({"action": "ACCOUNT_SNAPSHOT", "instrument_id": drill.inst, "since_ns": drill.now() - 3_600_000_000_000})
+        for attempt in range(VENUE_READ_TRIES):
+            try:
+                (native,) = drill.adapters[venue].transport({"action": "ACCOUNT_SNAPSHOT", "instrument_id": drill.inst, "since_ns": drill.now() - 3_600_000_000_000})
+                break
+            except ConnectionError:
+                if attempt + 1 == VENUE_READ_TRIES:
+                    raise
+                time.sleep(VENUE_READ_WAIT_S)
         out[venue] = {"position": str(native["positions"].get(drill.inst, "0")), "open_orders": sum(1 for o in native["orders"] if o["state"] in ("NEW", "PARTIAL"))}
     out["net"] = str(sum(Decimal(out[v]["position"]) for v in drill.adapters))
     return out
@@ -1706,6 +1717,14 @@ def _p5b_quiet(drill, session, plan, venue: str) -> int:
     return drill.snapshot(venue)["open_drill_orders"]
 
 
+def _p5b_cleanup(drill, session, plan) -> dict:
+    """The drill's cleanup for a proof 5b case; a cleanup that fails is RECORDED (the row is still written) and counts as not flat, so the chain stops."""
+    try:
+        return cleanup(drill, session, plan)
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {str(exc)[:200]}", "after": None}
+
+
 def _p5b_flat(row: dict) -> bool:
     after = (row.get("cleanup") or {}).get("after") or {}
     return bool(after) and all(after.get(v, {}).get("position", "0") == "0" and not after.get(v, {}).get("open_orders", 0) for v in V3_VENUES)
@@ -1804,7 +1823,7 @@ def p5b_basic(profile_name: str, maker: str, hedge: str) -> dict:
             row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
         finally:
             if drill is not None:
-                row["cleanup"] = cleanup(drill, session, None)
+                row["cleanup"] = _p5b_cleanup(drill, session, None)
     return row
 
 
@@ -1907,7 +1926,7 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
             for w in wraps.values():
                 w.armed = False
             if drill is not None:
-                row["cleanup"] = cleanup(drill, session, plan)
+                row["cleanup"] = _p5b_cleanup(drill, session, plan)
     return row
 
 
@@ -1973,7 +1992,7 @@ def p5b_restart(out_dir: Path, profile_name: str, maker: str, hedge: str) -> dic
             row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
         finally:
             if drill is not None:
-                row["cleanup"] = cleanup(drill, session, plan)
+                row["cleanup"] = _p5b_cleanup(drill, session, plan)
     return row
 
 
