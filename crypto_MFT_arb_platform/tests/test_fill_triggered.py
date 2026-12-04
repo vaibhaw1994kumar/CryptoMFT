@@ -855,6 +855,85 @@ class T8UnwindAfterRejectedHedge(Base):
         self.assertTrue(any(o.venue == "BYBIT" and o.reduce_only and o.state == OrderState.FILLED for o in unwinds))
 
 
+class UnwindMakerVenueFirst(Base):
+    """REMAINING ORDER 4 Dec, Part 1.1 (owner): residual_policy.unwind_maker_venue_first (OFF). An unwind tries the venue holding the position first (the plan's maker venue); the flat hedge venue only
+    if the maker venue cannot unwind (no tradable book, below its minimum, or the order refused), and then with an alarm (UNWIND_ON_FLAT_VENUE_ALARM: a record, once per plan; it does not hold new risk).
+    The reduce-only flag is unchanged (F05 b with close_reservation; always reduce-only without it). The T8 case on fake venues: the maker fills, the venue rejects the hedge (-4024, not retryable)."""
+
+    REJECT = ("reject", "binance -4024: Limit price can't be lower than 68.5834.")
+
+    def run_case(self, *, close_reservation=True, on=True, bybit_script=(), drop_maker_book=False, later=None):
+        self.build(hedge=[self.REJECT], policy=HedgePolicy(retry_limit=2))
+        self.binance = PositionVenue("BINANCE", [self.REJECT], price="60000")
+        self.bybit = PositionVenue("BYBIT", list(bybit_script), price="60060")
+        self.oms.router.adapters.update({"BYBIT": self.bybit, "BINANCE": self.binance})
+        self.oms.close_reservation = close_reservation
+        if on:
+            self.oms.residual_policy = replace(self.oms.residual_policy, unwind_maker_venue_first=True)
+        self.bybit.position = Decimal("-0.01") if self.maker.side.value == "SELL" else Decimal("0.01")
+        if drop_maker_book:                                                          # the maker venue has no book when the residual forms (the unwind runs inside the fill's processing)
+            self.books.pop(("BYBIT", INSTR))
+            self.oms._books.pop(("BYBIT", INSTR), None)
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.advance_time(1 * S + 50 * MS, self.books)
+        for ts in later or ():
+            self.oms.advance_time(ts, self.books)
+        return [o for o in self.plan.children if o.order_role == "UNWIND"]
+
+    def alarms(self):
+        return [e for e in self.ledger.events if e["event_type"] == "UNWIND_ON_FLAT_VENUE_ALARM"]
+
+    def net(self):
+        return sum((self.oms.ledger.positions.get((v, INSTR), Decimal("0")) for v in ("BYBIT", "BINANCE")), Decimal("0"))
+
+    def test_off_by_default(self):
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.assertFalse(ResidualPolicy(max_residual_base=Decimal("0"), max_residual_age_ns=0).unwind_maker_venue_first)
+        unwinds = self.run_case(on=False)
+        self.assertEqual([(o.venue, o.reduce_only, o.state) for o in unwinds], [("BINANCE", False, OrderState.FILLED)])   # today: the hedge venue first (the T8 pin)
+
+    def test_on_the_residual_closes_on_the_maker_venue_reduce_only_and_no_unwind_goes_to_the_hedge_venue(self):
+        for close_reservation in (True, False):
+            with self.subTest(close_reservation=close_reservation):
+                unwinds = self.run_case(close_reservation=close_reservation)
+                self.assertEqual([(o.venue, o.reduce_only, o.state) for o in unwinds], [("BYBIT", True, OrderState.FILLED)])
+                self.assertEqual(len(self.binance.submits), 1)                        # only the rejected hedge
+                self.assertEqual((self.binance.rejected_reduce_only, self.bybit.rejected_reduce_only), (0, 0))
+                self.assertEqual((self.plan.residual_base, self.net()), (0, 0))
+                self.assertEqual(self.alarms(), [])
+
+    def test_on_no_tradable_maker_book_falls_back_to_the_hedge_venue_with_an_alarm(self):
+        unwinds = self.run_case(drop_maker_book=True)
+        self.assertEqual([(o.venue, o.reduce_only, o.state) for o in unwinds], [("BINANCE", False, OrderState.FILLED)])   # not reduce-only: no position there (F05 b)
+        (alarm,) = self.alarms()
+        self.assertEqual((alarm["venue"], alarm["maker_venue"], alarm["why"]), ("BINANCE", "BYBIT", "book_unavailable"))
+        self.assertEqual(self.oms.realism_counters.get("unwind_on_flat_venue_alarms"), 1)
+        self.assertEqual(self.net(), 0)
+        self.assertEqual(self.oms.unwind_exhausted_alarms, {})                        # a record: it does not hold new risk
+
+    def test_on_a_refused_maker_venue_unwind_falls_back_with_an_alarm(self):
+        unwinds = self.run_case(bybit_script=[("reject", "bybit 110017: reduce-only rule not satisfied")])
+        self.assertEqual([(o.venue, o.state) for o in unwinds], [("BYBIT", OrderState.REJECTED), ("BINANCE", OrderState.FILLED)])
+        (alarm,) = self.alarms()
+        self.assertEqual(alarm["venue"], "BINANCE")
+        self.assertIn("rejected", alarm["why"])
+        self.assertEqual(self.plan.residual_base, 0)
+
+    def test_on_an_unfilled_maker_venue_ioc_is_retried_there_not_sent_to_the_hedge_venue(self):
+        unwinds = self.run_case(bybit_script=["ioc_nofill"], later=[2 * S, 3 * S])
+        self.assertEqual([(o.venue, o.state) for o in unwinds], [("BYBIT", OrderState.CANCELLED), ("BYBIT", OrderState.FILLED)])
+        self.assertEqual(len(self.binance.submits), 1)
+        self.assertEqual(self.alarms(), [])
+        self.assertEqual(self.plan.residual_base, 0)
+
+    def test_on_without_close_reservation_the_fallback_stays_reduce_only_and_is_refused(self):
+        unwinds = self.run_case(close_reservation=False, drop_maker_book=True)
+        self.assertEqual([(o.venue, o.reduce_only, o.state) for o in unwinds][:1], [("BINANCE", True, OrderState.REJECTED)])   # reference rule kept: always reduce-only, so a flat venue refuses it
+        self.assertEqual(self.binance.rejected_reduce_only, self.plan.unwind_attempts)   # every attempt there is refused while the maker venue has no book (the attempts limit still applies)
+        self.assertNotEqual(self.plan.residual_base, 0)
+        self.assertEqual(len(self.alarms()), 1)                                          # once per plan
+
+
 class ScheduledHedgeSlices(Base):
     """9B (owner 25 Nov, via the coordinator: "close these open cases"): scheduled hedge slices in the OMS, OFF by default (HedgePolicy.schedule fast). Each piece is an ordinary hedge chain opened when due.
     Scripted venues only. Maker sells 0.01 on BYBIT; the hedge buys on BINANCE (lot 0.001)."""

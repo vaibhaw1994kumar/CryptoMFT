@@ -948,6 +948,42 @@ class PerPairCloseReservation(unittest.TestCase):
         self.assertEqual(qty, Decimal("2.0"))                                          # all of it is closable again
         self.assert_reconciled()
 
+    def maker_first(self):
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.setUp(residual=ResidualPolicy(max_residual_base=risk().limits.max_residual_base, max_residual_age_ns=5 * S, unwind_maker_venue_first=True))
+
+    def test_case2_with_unwind_maker_venue_first_on_the_reversal_still_passes(self):
+        """REMAINING ORDER 4 Dec, Part 1.2: F05 (b) with residual_policy.unwind_maker_venue_first ON and the default venue order (the hedge venue BINANCE listed first): the failed close is unwound on
+        the maker venue, NOT reduce-only (it re-opens the long), and nothing goes to BINANCE but the rejected hedge."""
+        self.maker_first()
+        self.entry("a", "2.0", 1 * MS)
+        c = self.close("c", "2.0", 10 * MS, hedge=[("reject", "-2010")])
+        self.fill(c, "1.0", 11 * S)
+        self.oms.advance_time(20 * S, self.books)
+        self.cancel_rest(c, 21 * S)
+        self.oms.advance_time(30 * S, self.books)
+        self.assertEqual((self.ledger.positions[("BYBIT", INSTR)], self.ledger.positions[("BINANCE", INSTR)]), (Decimal("2.0"), Decimal("-2.0")))
+        unwinds = [f for f in self.flags(c) if f[0] == "UNWIND"]
+        self.assertTrue(unwinds and all(f[1:] == ("BYBIT", "BUY", False) for f in unwinds))
+        self.assertEqual(self.events_of("UNWIND_ON_FLAT_VENUE_ALARM"), [])
+        self.assertEqual(c.state.value, "CLOSED")
+        self.assert_reconciled()
+
+    def test_case1_with_unwind_maker_venue_first_on_the_partial_close_is_reversed_on_the_maker_venue(self):
+        """Part 1.1, OWNER QUESTION pinned as built: a closing plan whose hedge closed only 0.6 of 1.0. OFF (case1 above): the 0.4 is completed reduce-only on BINANCE (it reduces the short there).
+        ON, the literal rule (maker venue first): the 0.4 closing fill is bought back on BYBIT, NOT reduce-only (it re-opens), so the pair stays open at 1.4 instead of 1.0. Both end reconciled."""
+        self.maker_first()
+        self.entry("a", "2.0", 1 * MS)
+        c = self.close("c", "2.0", 10 * MS, hedge=[("ioc_partial", "0.6")])
+        self.fill(c, "1.0", 11 * S)
+        self.oms.advance_time(20 * S, self.books)
+        self.cancel_rest(c, 21 * S)
+        self.oms.advance_time(30 * S, self.books)
+        self.assertIn(("UNWIND", "BYBIT", "BUY", False), self.flags(c))
+        self.assertNotIn("UNWIND", [f[0] for f in self.flags(c) if f[1] == "BINANCE"])
+        self.assertEqual((self.ledger.positions[("BYBIT", INSTR)], self.ledger.positions[("BINANCE", INSTR)]), (Decimal("1.4"), Decimal("-1.4")))
+        self.assert_reconciled()
+
     def test_case3_a_second_exit_while_the_first_closes_is_capped_at_what_is_left_or_refused(self):
         self.entry("a", "2.0", 1 * MS)
         c1 = self.close("c1", "1.5", 10 * MS)
@@ -1647,6 +1683,21 @@ class UnwindNoVenueAlarmConfig(unittest.TestCase):
         raw, _ = raw_config_from_profile(on, **kw)
         self.assertIs(raw["oms"]["residual"]["unwind_no_venue_alarm"], True)
         self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_no_venue_alarm)
+
+    def test_unwind_maker_venue_first_reaches_the_policy_and_is_off_when_absent(self):
+        """REMAINING ORDER 4 Dec, Part 1.1: oms.unwind_maker_venue_first -> oms.residual.unwind_maker_venue_first -> ResidualPolicy; absent in every profile today (identity)."""
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_20"):
+            raw, _ = raw_config_from_profile(load_profile(name), **kw)
+            self.assertNotIn("unwind_maker_venue_first", raw["oms"]["residual"], name)
+            self.assertFalse(config_from_raw(raw)[0].residual_policy.unwind_maker_venue_first)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "unwind_maker_venue_first": True}), **kw)
+        self.assertIs(raw["oms"]["residual"]["unwind_maker_venue_first"], True)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_maker_venue_first)
+
 
 class W12Item3ChainPathUnwindStaysBanded(Scenario):
     """W12 item 3a, the other half (characterisation, no change), WITH DUST CARRY OFF (the default, NOT v1_18): on the FILL_TRIGGERED hedge-chain path the plan's residual clock
