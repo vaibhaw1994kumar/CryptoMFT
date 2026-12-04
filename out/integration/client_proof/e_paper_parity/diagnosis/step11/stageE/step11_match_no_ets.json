@@ -1,0 +1,186 @@
+{
+ "label": "EXPLORATORY parity close-out option (b): paper against its replay on paper's processing times; no P&L",
+ "paper": {
+  "signals": 41,
+  "fills": 4,
+  "evaluations": 183783,
+  "fills_list": [
+   [
+    2068.179,
+    "BYBIT",
+    "buy",
+    "1.0",
+    "66.81"
+   ],
+   [
+    2068.181,
+    "BINANCE",
+    "sell",
+    "1.0",
+    "66.8400"
+   ],
+   [
+    2525.6,
+    "BYBIT",
+    "buy",
+    "0.9",
+    "66.89"
+   ],
+   [
+    2525.604,
+    "BINANCE",
+    "sell",
+    "0.9",
+    "66.9300"
+   ]
+  ]
+ },
+ "replays": {
+  "paper_clock_no_ets": {
+   "signals": 40,
+   "fills": 8,
+   "evaluations": 184648,
+   "clock_notes": {
+    "session_paper_processing_clock": "ON: the session's now is paper's recorded processed time for each event (194912 recorded, from /home/ec2-user/acceptance_15oct/evidence/E_paper/run/live/a2/paper/paper_timestamps.jsonl); an event with no record keeps the latest time so far; the feeder keeps receive times (as paper's). Not emulated: paper's 50 ms idle ticker (its timers run at their due times on the next event), paper's live feed-control gate, and the wall clock moving on while paper handles one event",
+    "session_paper_processing_clock_counts": {
+     "book_timed": 194912,
+     "book_untimed": 0,
+     "trade_timed": 0,
+     "trade_untimed": 350010,
+     "regressions": 0
+    }
+   },
+   "paper_signals_with_a_replay_signal": {
+    "1s": 37,
+    "5s": 37,
+    "30s": 38
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 37,
+    "5s": 37,
+    "30s": 37
+   },
+   "paper_first_signal_matched_1s": true,
+   "paper_fills_matched_1s_venue_side_qty_price": 1,
+   "fills_list": [
+    [
+     1874.757,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.76"
+    ],
+    [
+     1874.759,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.7800"
+    ],
+    [
+     1943.037,
+     "BYBIT",
+     "sell",
+     "1.0",
+     "67.03"
+    ],
+    [
+     1943.041,
+     "BINANCE",
+     "buy",
+     "1.0",
+     "66.9900"
+    ],
+    [
+     2068.179,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.81"
+    ],
+    [
+     2068.182,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.8300"
+    ],
+    [
+     2282.58,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.75"
+    ],
+    [
+     2282.584,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.7900"
+    ]
+   ],
+   "orders": 60,
+   "paper_orders": 59
+  },
+  "paper_clock": {
+   "signals": 38,
+   "fills": 4,
+   "evaluations": 184648,
+   "clock_notes": {
+    "session_paper_processing_clock": "ON: the session's now is paper's recorded processed time for each event (194912 recorded, from /home/ec2-user/acceptance_15oct/evidence/E_paper/run/live/a2/paper/paper_timestamps.jsonl); an event with no record keeps the latest time so far; the feeder keeps receive times (as paper's). Not emulated: paper's 50 ms idle ticker (its timers run at their due times on the next event), paper's live feed-control gate, and the wall clock moving on while paper handles one event",
+    "session_paper_processing_clock_counts": {
+     "book_timed": 194912,
+     "book_untimed": 0,
+     "trade_timed": 0,
+     "trade_untimed": 350010,
+     "regressions": 0
+    }
+   },
+   "paper_signals_with_a_replay_signal": {
+    "1s": 36,
+    "5s": 37,
+    "30s": 38
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 36,
+    "5s": 36,
+    "30s": 36
+   },
+   "paper_first_signal_matched_1s": true,
+   "paper_fills_matched_1s_venue_side_qty_price": 1,
+   "fills_list": [
+    [
+     2068.179,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.81"
+    ],
+    [
+     2068.181,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.8300"
+    ],
+    [
+     2280.717,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.8"
+    ],
+    [
+     2280.721,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.8400"
+    ]
+   ],
+   "orders": 54,
+   "paper_orders": 59
+  }
+ }
+}

@@ -1,0 +1,90 @@
+price": 1,
+   "fills_list": [
+    [
+     2068.179,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.81"
+    ],
+    [
+     2068.181,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.8300"
+    ],
+    [
+     2280.717,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.8"
+    ],
+    [
+     2280.721,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.8400"
+    ]
+   ],
+   "orders": 54,
+   "paper_orders": 59
+  },
+  "clock_on_step9": {
+   "signals": 37,
+   "fills": 4,
+   "evaluations": 185135,
+   "clock_notes": {
+    "session_monotonic_clock": "ON: the session clock is the core SimulationClock advanced to each event's receive time, so an event received out of order is evaluated at the latest receive time seen (no future_book_timestamp refusal); regressions counted",
+    "session_monotonic_clock_regressions": 11244
+   },
+   "paper_signals_with_a_replay_signal": {
+    "1s": 35,
+    "5s": 36,
+    "30s": 37
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 35,
+    "5s": 35,
+    "30s": 35
+   },
+   "paper_first_signal_matched_1s": false,
+   "paper_fills_matched_1s_venue_side_qty_price": 1,
+   "fills_list": [
+    [
+     2068.179,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.81"
+    ],
+    [
+     2068.181,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.8300"
+    ],
+    [
+     2280.717,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "66.8"
+    ],
+    [
+     2280.721,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "66.8400"
+    ]
+   ],
+   "orders": 50,
+   "paper_orders": 59
+  }
+ }
+}
+exit 0

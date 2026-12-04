@@ -1,0 +1,65 @@
+{
+ "label": "EXPLORATORY parity close-out option (b): paper against its replay on paper's processing times; no P&L",
+ "paper": {
+  "signals": 3,
+  "fills": 0,
+  "evaluations": 163024,
+  "fills_list": []
+ },
+ "replays": {
+  "paper_clock": {
+   "signals": 3,
+   "fills": 0,
+   "evaluations": 164070,
+   "clock_notes": {
+    "session_paper_processing_clock": "ON: the session's now is paper's recorded processed time for each event (170113 recorded, from /home/ec2-user/client_proof/parity_diag/step9/paper_fresh/live/a2/paper/paper_timestamps.jsonl); an event with no record keeps the latest time so far; the feeder keeps receive times (as paper's). Not emulated: paper's 50 ms idle ticker (its timers run at their due times on the next event), paper's live feed-control gate, and the wall clock moving on while paper handles one event",
+    "session_paper_processing_clock_counts": {
+     "book_timed": 170113,
+     "book_untimed": 0,
+     "trade_timed": 0,
+     "trade_untimed": 151878,
+     "regressions": 0
+    }
+   },
+   "paper_signals_with_a_replay_signal": {
+    "1s": 3,
+    "5s": 3,
+    "30s": 3
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 3,
+    "5s": 3,
+    "30s": 3
+   },
+   "paper_first_signal_matched_1s": true,
+   "paper_fills_matched_1s_venue_side_qty_price": 0,
+   "fills_list": [],
+   "orders": 5,
+   "paper_orders": 5
+  },
+  "clock_on_step9": {
+   "signals": 3,
+   "fills": 0,
+   "evaluations": 164294,
+   "clock_notes": {
+    "session_monotonic_clock": "ON: the session clock is the core SimulationClock advanced to each event's receive time, so an event received out of order is evaluated at the latest receive time seen (no future_book_timestamp refusal); regressions counted",
+    "session_monotonic_clock_regressions": 6291
+   },
+   "paper_signals_with_a_replay_signal": {
+    "1s": 3,
+    "5s": 3,
+    "30s": 3
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 3,
+    "5s": 3,
+    "30s": 3
+   },
+   "paper_first_signal_matched_1s": true,
+   "paper_fills_matched_1s_venue_side_qty_price": 0,
+   "fills_list": [],
+   "orders": 4,
+   "paper_orders": 5
+  }
+ }
+}
