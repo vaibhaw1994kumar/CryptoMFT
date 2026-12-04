@@ -187,6 +187,51 @@ class PaperWiringEqualsReplayWiring(unittest.TestCase):
 
 
 
+class PaperRecordsTradeProcessingTimes(unittest.TestCase):
+    """Parity close-out option (c) (owner 4 Dec, "go ahead with option (c), record trade processing times"): paper_timestamps.jsonl carried a receive and a processed time for every BOOK
+    event (EVENT rows) but none for prints, so at stage E 2280.7 s it could not be shown whether paper's prints reached its simulated venue before or after its own replace. Now every
+    print paper handles gets a TRADE row: its event id, venue, exchange, receive and processed time (the session clock when paper starts handling it) and its arrival ordinal. Market data
+    only (no order data); observation only: nothing the session decides reads it."""
+
+    def _paper(self, tmp, clock):
+        return LivePaperSession(Path(__file__).resolve().parents[1] / "config/paper_watch.json", Path(tmp) / "out", "trade-ts", LiveFeedSettings(udp_enabled=False, durable=False),
+                                queue_simulation={}, clock_ns=lambda: clock["now"], tick_seconds=3600)
+
+    def _trade(self, receive_ns, ordinal):
+        from crypto_stat_arb.models import TradeEvent
+        return TradeEvent(event_id=f"BYBIT-t{ordinal}", venue="BYBIT", instrument_id="BTC-USDT-SPOT", trade_id=f"t{ordinal}", exchange_ts_ns=receive_ns - 2_000_000, source_ts_ns=receive_ns - 2_000_000,
+                          receive_ts_ns=receive_ns, price=Decimal("60000.00"), quantity=Decimal("0.5"), aggressor_side="SELL", arrival_ordinal=ordinal)
+
+    def test_each_print_gets_a_trade_row_with_its_processed_time(self):
+        clock = {"now": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            paper = self._paper(tmp, clock)
+            paper.session.strategies.clear()
+            for n, (recv, lag) in enumerate(((1_000_000_000, 5_000_000), (1_000_100_000, 91_000_000)), start=1):
+                clock["now"] = recv + lag                                  # paper handles the print `lag` after it arrived (a processing backlog)
+                paper._on_trade(self._trade(recv, n))
+            paper._timestamps.close()
+            rows = [json.loads(x) for x in (paper.output_dir / "paper_timestamps.jsonl").read_text().splitlines() if x.strip()]
+        trades = [r for r in rows if r.get("record_type") == "TRADE"]
+        self.assertEqual([(r["event_id"], r["venue"], r["receive_ts_ns"], r["processed_ts_ns"], r["exchange_ts_ns"], r["arrival_ordinal"]) for r in trades],
+                         [("BYBIT-t1", "BYBIT", 1_000_000_000, 1_005_000_000, 998_000_000, 1), ("BYBIT-t2", "BYBIT", 1_000_100_000, 1_091_100_000, 998_100_000, 2)])
+        self.assertTrue(all(set(r) == {"record_type", "event_id", "venue", "exchange_ts_ns", "receive_ts_ns", "processed_ts_ns", "arrival_ordinal"} for r in trades))   # market data only
+
+    def test_trade_rows_follow_the_bounded_flush_of_event_rows(self):
+        clock = {"now": 1_000_000_000}
+        with tempfile.TemporaryDirectory() as tmp:
+            paper = self._paper(tmp, clock)
+            paper.session.strategies.clear()
+            paper._journal_interval_ns = 10**18                            # no interval flush inside the test
+            synced = []
+            paper._journal_sync = lambda: synced.append(1)
+            before = paper._event_rows_unflushed
+            paper._on_trade(self._trade(1_000_000_000, 1))
+            self.assertEqual(paper._event_rows_unflushed, before + 1)     # counted with the EVENT rows (recorder_flush_writes 200 by default), not flushed per record
+            self.assertEqual(synced, [])
+            paper._timestamps.close()
+
+
 class TestnetFeeCase(unittest.TestCase):
     """Owner 22 Nov (A3 T1, in chat: "Labelled testnet fee case"): the testnet accounts are on retail rates, so the start-up fee check refused v1_18's VIP presets (correctly). The testnet command now
     accepts ONE kind of override: fee_presets.<venue> set to that venue's TESTNET tier (the accounts' own rates), with a case label. Every other override is refused before anything is built."""

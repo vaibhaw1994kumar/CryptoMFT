@@ -1,0 +1,4 @@
+Fri Dec  4 08:00:40 UTC 2026
+5f659b5 
+0be280c 
++ paper_live.py TRADE rows (core, uncommitted)
