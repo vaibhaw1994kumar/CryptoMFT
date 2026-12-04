@@ -2556,7 +2556,7 @@ class W12B_A_MeasuredTokyoPreset(unittest.TestCase):
         import glob, yaml
         for f in glob.glob(str(Path(__file__).resolve().parents[1] / "profiles" / "*.yaml")):
             doc = yaml.safe_load(open(f)) or {}
-            if Path(f).stem not in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers", "perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_20", "perp_perp_test_routing_dynamic_role", "perp_perp_test_routing_split"):
+            if Path(f).stem not in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_18_case_exit_triggers", "perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_test_routing_dynamic_role", "perp_perp_test_routing_split"):
                 self.assertNotEqual(doc.get("latency_preset"), "tokyo_host_measured", f)                # only v1_18, its case, v1_19 (v1_18 + item 6) and the TEST profile built on v1_19 (client proof 5a iii) use it (owner 3 Dec re-pins, item 7)
             else:
                 self.assertEqual((doc["latency_preset"], doc["timing"]["from_latency_preset"]), ("tokyo_host_measured", "tokyo_host_measured"))

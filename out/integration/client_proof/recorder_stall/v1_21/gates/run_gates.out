@@ -1,0 +1,5 @@
+out/integration/client_proof/recorder_stall/v1_21/gates/run_gates.sh:16: no such file or directory: out/integration/client_proof/recorder_stall/v1_21/gates/runs/v118_off_3h.log
+out/integration/client_proof/recorder_stall/v1_21/gates/run_gates.sh:17: no such file or directory: out/integration/client_proof/recorder_stall/v1_21/gates/runs/compare.log
+1338 passed, 142 skipped, 12 warnings, 107 subtests passed in 132.08s (0:02:12)
+cat: out/integration/client_proof/recorder_stall/v1_21/gates/runs/compare.log: No such file or directory
+SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS

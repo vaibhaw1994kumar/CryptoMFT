@@ -20,7 +20,8 @@ if MODE == "three":
 OUT.mkdir(parents=True, exist_ok=True)
 common = dict(binance_market="linear", bybit_market="linear", trade_streams_enabled=True, arrival_stamp=True, trade_arrival_stamp=True, feed_health_block=True,
               max_runtime_seconds=SECONDS, durable=True, udp_enabled=False,
-              rotate_bytes=int(sys.argv[5]) if len(sys.argv) > 5 else 256 * 1024 * 1024)      # part size: 256 MB parts stall the feeds for seconds at each rotation (seen 2 Dec), small parts are the fix under test
+              rotate_bytes=int(sys.argv[5]) if len(sys.argv) > 5 else 64 * 1024 * 1024,       # part size (was 256 MB): with the close worker on, the hash and line count leave the feed loop, so size hardly matters; 64 MB = 8x fewer closes than 8 MB, quick to hash
+              recorder_close_worker=True)      # owner 4 Dec ("Yes, turn it on"): a closed part's hash, line count and manifest go to a worker thread (core 0617b77), not the feed loop
 if MODE == "three":
     settings = LiveFeedSettings(venues=("BINANCE", "BYBIT", "OKX"), okx_market="linear", okx_contract_value=units["contract_value"], okx_clock_probe_seconds=60.0,
                                 derivative_streams_enabled=True, okx_derivatives=True, **common)      # owner 3 Dec: "enable OKX derivatives on the VM recorder"

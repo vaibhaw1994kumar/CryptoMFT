@@ -87,3 +87,32 @@ This needs its own attribution run (a heap census by type at 60 / 180 / 300 s). 
 
 - Not measured on the VM. The VM test (g) has the owner's yes (4 Dec) but needs a profile that turns the switch on; which profile is an owner decision.
 - Not in any profile.
+
+## Owner items of 4 Dec, 21:30 ("WHAT IS LEFT")
+
+**Item 2, commit the I/O-thread batch: DONE.** Core 0af3916, outer 6e84e64. Local only, not pushed.
+
+**Item 3, test (b) at 256 MB parts: the close is NOT under 5 ms.**
+- What is still on the loop at a close: the health capture (1–2.3 ms), the raw close (up to 1.7 ms), one `flush_now` hand-over (up to 3.4 ms), and any GC pause that lands inside the close.
+- Bringing it under 5 ms means moving the health capture off the loop. The capture decides an identity (the `feed_health` block in the part manifest), so it needs its own design, and it is not in this batch.
+- The I/O thread is about 2× faster than the close worker alone at 256 MB (max 8–9 ms against 11 ms). At 8 MB it meets the bound with room (max 3.4 ms).
+- **Proposal for the owner:** accept about 10 ms at 256 MB, and run with small parts (8 MB).
+  - Today the part size is NOT a profile key. It is `LiveFeedSettings.rotate_bytes`: the `--rotate-bytes` CLI option, default 256 MB. The recording wrapper takes it as its 5th argument (default now 64 MB).
+  - Making "the profile sets small parts" true needs a new profile key, for example `feed_health.recorder_part_mb`. That would be a fifth switch in v1_21, which the owner has not listed, so it is NOT built.
+  - Until then, the 8 MB size is set on the command line (the VM test (g) uses `--rotate-bytes 8388608`).
+
+**Item 6, does restart recovery read any file the I/O thread now writes? NO (from the code, 4 Dec).**
+- **The thread writes only the recorder's part files:** `raw`, `wire.jsonl`, `canonical.jsonl`, `trades`, `trace`, `quarantine` and the derivative streams of each `part-*` folder.
+- **The paper journals are NOT moved to the thread.** `paper_live.py` still writes them on its own handles: `ledger_stream.jsonl`, `session_intent_journal.jsonl`, `paper_timestamps.jsonl` and `journal_manifest.json` (lines 337, 397, 402).
+- **What restart recovery reads:**
+  - the plan store `ParentPlanStore`: SQLite WAL, outside the session folder (`paper_live.py` 255–260);
+  - the owner lease: `resilience.RestartCoordinator`, a SQLite file;
+  - the venues' own accounts, over REST (`OMS.reconcile_account_after_restart`).
+  - None of these is a recorder part file.
+- **A restart never resumes a recording.** The recorder refuses an existing session folder (`live_feed.py` 636, `part.mkdir(exist_ok=False)`), so a restarted session uses a new session id.
+- **Who does read the thread's files, and when:**
+  - the close worker (`_finish_part`): only after every byte of that part is written (`call_after_writes`);
+  - an incident cut: after the writer has passed the end mark (`after_writes`, `wait_for_writes`);
+  - the `events_from_recording` rebuild: after `io.stop()` at the close;
+  - the offline CLI commands: after the session.
+- **What a kill loses:** up to the hard bound (64 MB or 30 s) of lines already handed to the thread may be missing from the recording. Without the thread, a kill loses the buffered lines since the last flush. Recovery reads neither.

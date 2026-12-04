@@ -193,6 +193,63 @@ class ProfileBlock(unittest.TestCase):
         self.assertIsNone(feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_10")))
         self.assertIsNone(feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_9")))
 
+    def test_v1_21_is_v1_20_plus_the_two_recorder_switches_and_they_reach_the_paper_recorder(self):
+        """Owner 4 Dec (recorder stall): v1_21 = v1_20 + feed_health.recorder_close_worker ("Yes, turn it on") + recorder_io_thread (the VM paper test). The resolved block of every earlier
+        profile is unchanged (the keys are added only when set), a non-boolean is refused, and LivePaperSession turns the recorder's settings on from the profile's block."""
+        import tempfile
+        from crypto_stat_arb.config import PROFILE_LIFECYCLE, TEST
+        from crypto_stat_arb.live_feed import LiveFeedSettings
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from new_backtest.profiles import load_profile
+
+        def flat(d, p=""):
+            out = {}
+            for k, v in d.items():
+                out.update(flat(v, p + k + ".") if isinstance(v, dict) else {p + k: v})
+            return out
+        a, b = flat(load_profile("perp_perp_maker_taker_v1_20")), flat(load_profile("perp_perp_maker_taker_v1_21"))
+        changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)} - {"_path", "_sha256"}
+        self.assertEqual(changed, {"name", "description", "feed_health.recorder_close_worker", "feed_health.recorder_io_thread", "oms.unwind_maker_venue_first", "operations.paper_events_from_recording"})
+        self.assertIs(b["oms.unwind_maker_venue_first"], True)
+        self.assertIs(b["operations.paper_events_from_recording"], True)
+        self.assertEqual(b["name"], "perp_perp_maker_taker_v1_21")             # the name the paper command and the lifecycle check read (a copy of v1_20 would run AS v1_20)
+        cfg = feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_21"))
+        self.assertIs(cfg["recorder_close_worker"], True)
+        self.assertIs(cfg["recorder_io_thread"], True)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_20"):
+            old = feed_health_from_profile(load_profile(name))
+            self.assertNotIn("recorder_close_worker", old, name)
+            self.assertNotIn("recorder_io_thread", old, name)
+        self.assertEqual(PROFILE_LIFECYCLE["perp_perp_maker_taker_v1_21"], TEST)
+        good = {"delay_degraded_ms": 500, "delay_unsafe_ms": 2000, "silence_degraded_ms": 500, "silence_unsafe_ms": 5000, "own_lag_ms": 100, "recover_s": 2}
+        for bad in ("yes", 1, None):
+            with self.assertRaises(ValueError):
+                feed_health_from_profile({"feed_health": {**good, "recorder_io_thread": bad}})
+        config = Path(__file__).resolve().parents[1] / "config/perp_research.json"
+        settings = LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear")
+        for block, want in ((cfg, (True, True)), (feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_20")), (False, False)), (None, (False, False))):
+            with tempfile.TemporaryDirectory() as d:
+                paper = LivePaperSession(config, Path(d), "v1-21", settings, session_kwargs={"feed_health": block} if block else None)
+                rec = paper.service.recorder
+                self.assertEqual((paper.service.settings.recorder_close_worker, paper.service.settings.recorder_io_thread), want)
+                self.assertEqual((bool(rec.close_worker), bool(rec.io_thread)), want)
+                rec.close({})
+        # operations.paper_events_from_recording (v1_21): the core config built from the profile carries it, and the paper session turns the retention switch on from it
+        import json as _json
+        from new_backtest.profiles import apply_profile
+        from new_backtest.session_replay import SessionReplay
+        for name, want in (("perp_perp_maker_taker_v1_21", True), ("perp_perp_maker_taker_v1_20", False)):
+            prof = load_profile(name)
+            bt = apply_profile(prof, dataset=None, data_root="", pair="SOLUSDT", start_date="2026-12-04", end_date="2026-12-04", output_dir="/tmp/v121_cfg")
+            raw = SessionReplay(bt, prof).raw_config
+            self.assertEqual(bool((raw.get("operations") or {}).get("paper_events_from_recording")), want, name)
+            with tempfile.TemporaryDirectory() as d:
+                cfg_path = Path(d) / "config.json"
+                cfg_path.write_text(_json.dumps(raw))
+                paper = LivePaperSession(cfg_path, Path(d) / "out", name, settings)
+                self.assertIs(paper.events_from_recording, want, name)
+                paper.service.recorder.close({})
+
     def test_the_block_is_validated(self):
         good = {"delay_degraded_ms": 500, "delay_unsafe_ms": 2000, "silence_degraded_ms": 500, "silence_unsafe_ms": 5000, "own_lag_ms": 100, "recover_s": 2}
         self.assertEqual(feed_health_from_profile({"feed_health": dict(good)})["actions"]["withdraw_quotes_on"], "none")
