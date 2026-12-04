@@ -183,6 +183,24 @@ class AmendTests(unittest.TestCase):
         self.oms.ingest_order_update(stream_update(self.plan, hedges[0], 1, ExecutionEventType.ACKNOWLEDGED, "0", self.t + 3 * MS, price="60000"))   # a report about the hedge while the amend is pending
         self.assertEqual(self.plan.state, PlanState.PARTIAL)
 
+    def test_a_quote_withdrawal_on_an_amended_part_filled_quote_with_an_acknowledged_hedge_keeps_the_plan_partial(self):
+        """Found by the sprint 3 FULL stressed walk-forward (4 Dec, rec3v 3 Dec, latency_scale 5): the quote is 0.4 filled, its hedge IOC is acknowledged and not yet filled, the amend is confirmed (the head is
+        the replacement, no fill of its own), then quote validity withdraws it: the cancel moves the head to CANCEL_PENDING, which the lineage rule did not count, and the plan was judged by the acknowledged
+        hedge alone, ACKNOWLEDGED, an illegal PARTIAL -> ACKNOWLEDGED that stopped the replay."""
+        self.build("accept_only", hedge_script=("ack",))
+        self.oms.ingest_order_update(stream_update(self.plan, self.maker, 1, ExecutionEventType.PARTIAL, "0.004", self.t + MS))
+        hedges = [o for o in self.plan.children if o.order_role == "HEDGE"]
+        self.assertEqual([h.state for h in hedges], [OrderState.ACKNOWLEDGED])
+        self.assertEqual(self.oms.request_amend(self.maker.order_id, Decimal("60070.0"), self.t + 2 * MS), "REQUESTED")
+        new = self.replacement()
+        self.oms.ingest_order_update(stream_update(self.plan, new, 1, ExecutionEventType.ACKNOWLEDGED, "0", self.t + 3 * MS, price="60070"))
+        self.assertEqual((self.maker.state, new.state), (OrderState.CANCELLED, OrderState.ACKNOWLEDGED))
+        self.assertEqual(self.plan.state, PlanState.PARTIAL)
+        self.assertTrue(self.oms.withdraw_quote(new.order_id, self.t + 4 * MS, "edge_gone", 0.0))
+        self.assertEqual(new.state, OrderState.CANCEL_PENDING)
+        self.assertEqual(self.plan.state, PlanState.PARTIAL)                              # never back to ACKNOWLEDGED
+        self.assertIn(new.order_id, self.bybit.cancels)
+
     def test_an_amended_closing_quote_stays_reduce_only_and_its_hedge_too(self):
         """Order 3 B, lineage unchanged: the replacement of a closing quote is reduce-only like the quote, the lineage's fills are counted once and the hedge that follows is reduce-only."""
         self.build("confirm", close_pair=True)
