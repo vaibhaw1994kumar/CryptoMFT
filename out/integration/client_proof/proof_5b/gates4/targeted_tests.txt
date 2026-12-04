@@ -1,0 +1,13 @@
+........................................ [  9%]
+........................................................................................................................................... [ 44%]
+........................................................................ [ 61%]
+........................................................................ [ 79%]
+........................................................................ [ 97%]
+...........                                                              [100%]
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/370287075747/scratchpad/p5b_fix4_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+406 passed, 1 warning, 37 subtests passed in 16.32s

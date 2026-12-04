@@ -1089,3 +1089,15 @@ class Proof5bOpenItemsDrillRules(unittest.TestCase):
         for bad in ("BYBIT-BYBIT", "BYBIT", "BYBIT-KRAKEN", "BYBIT-BINANCE-OKX"):
             with self.assertRaises(SystemExit, msg=bad):
                 d.parse_p5b_pairs(bad)
+
+    def test_case_8_verdict_a_hedge_that_was_not_held_is_not_run_not_fail(self):
+        d = self.drill()
+        self.assertLessEqual(d.P5B_HOLD_AGE_NS, 1_000_000)                                       # rerun 2: at 2 s a fast real fill found the hedge book fresh and the hedge was sent
+        checks = {"hedge_held": True, "closed_on_the_maker_venue": False, "net_zero_without_cleanup": True, "no_ghost_child": True}
+        rule_on = {"close_reservation_applied": True, "reduce_only_follows_the_position": True, "no_reduce_only_refusal": True}
+        self.assertEqual(d.case8_result(checks, rule_on), "PASS")                                 # rule on: closed on the hedge venue is allowed
+        self.assertEqual(d.case8_result({**checks, "hedge_held": False}, rule_on), "NOT RUN")
+        self.assertEqual(d.case8_result(checks, {**rule_on, "no_reduce_only_refusal": False}), "FAIL")
+        rule_off = {**rule_on, "close_reservation_applied": False}
+        self.assertEqual(d.case8_result(checks, rule_off), "FAIL")                               # rule off: must close on the maker venue
+        self.assertEqual(d.case8_result({**checks, "closed_on_the_maker_venue": True}, rule_off), "PASS")

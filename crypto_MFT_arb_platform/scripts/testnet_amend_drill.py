@@ -1849,6 +1849,21 @@ def unwind_rule_checks(summary: dict, maker: str, close_reservation: bool) -> di
             "closed_on": sorted({u["venue"] for u in unwinds if Decimal(u["filled"]) > 0})}
 
 
+P5B_HOLD_AGE_NS = 1_000_000
+
+
+def case8_result(checks: dict, rule: dict) -> str:
+    """Case 8 verdict. The hedge NOT held = the forcing did not apply (NOT RUN, not FAIL: nothing was tested). Rule on (the candidate): the residual may close on either venue; net 0, no ghost,
+    flags by the rule, no reduce_only_reject. Rule off: closed on the maker venue, net 0, no ghost."""
+    if not checks["hedge_held"]:
+        return "NOT RUN"
+    if rule["close_reservation_applied"]:
+        ok = checks["net_zero_without_cleanup"] and checks["no_ghost_child"] and rule["reduce_only_follows_the_position"] and rule["no_reduce_only_refusal"]
+    else:
+        ok = checks["closed_on_the_maker_venue"] and checks["net_zero_without_cleanup"] and checks["no_ghost_child"]
+    return "PASS" if ok else "FAIL"
+
+
 def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: str) -> dict:
     """mode "hedge_ioc_retry": cases 6 + 7 on `hedge`: a real maker fill on `maker`; the FIRST hedge IOC on `hedge` is sent with its price replaced by half (sell) or double (buy) the touch, outside the
     venue's band, so the VENUE rejects it; then the OMS's own retry or unwind follows. mode "residual_unwind": case 8 on `maker`: hedge held (max_book_age_ns 2 s, the hedge book never refreshed after
@@ -1890,8 +1905,9 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
                 wraps[hedge].armed = True
                 row["override"] = f"the first hedge IOC on {hedge} priced 2 ticks on the passive side of the touch (inside the band, not marketable) at the drill transport"
             else:
-                session.oms.hedge_policy = __import__("dataclasses").replace(session.oms.hedge_policy, max_book_age_ns=2_000_000_000)
-                row["override"] = f"hedge_policy.max_book_age_ns 2 s (drill only); the {hedge} book is not refreshed after the quote is placed"
+                # rerun 2 (4 Dec): at 2 s a maker fill seen within 2 s of the quote found the hedge book still fresh, so the hedge was sent (Binance and OKX makers); 1 ms makes any real fill find it stale
+                session.oms.hedge_policy = __import__("dataclasses").replace(session.oms.hedge_policy, max_book_age_ns=P5B_HOLD_AGE_NS)
+                row["override"] = f"hedge_policy.max_book_age_ns {P5B_HOLD_AGE_NS / 1e6:g} ms (drill only); the {hedge} book is not refreshed after the quote is placed"
             plan = v3_package(drill, session, maker, hedge)                      # joins the best bid: a real seller can fill it
             hold = (hedge,) if mode == "residual_unwind" else ()                 # case 8: the hedge book is not refreshed from the quote on (run 1 refreshed it, so the hedge was never held)
             v3_drive(drill, session, plan, maker, hedge, wait_s, stop=lambda: maker_filled(plan), skip=hold)
@@ -1946,10 +1962,9 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
                 row["checks"] = {"hedge_held": not row["plan"]["hedge_children"] or "hedge_book_stale" in json.dumps([e.get("reason") for e in session.ledger.events if e.get("parent_id") == plan.parent_id], default=str),
                                  "closed_on_the_maker_venue": bool(unwinds), "net_zero_without_cleanup": net == 0, "no_ghost_child": ghosts}
                 row["close_rule"] = rule = unwind_rule_checks(summary, maker, bool(session.oms.close_reservation))
-                if rule["close_reservation_applied"]:                          # the candidate's rule (open item, owner 4 Dec): the residual may close on either venue; flags and no refusal are checked
-                    row["result"] = "PASS" if (row["checks"]["hedge_held"] and net == 0 and ghosts and rule["reduce_only_follows_the_position"] and rule["no_reduce_only_refusal"]) else "FAIL"
-                else:
-                    row["result"] = "PASS" if row["checks"]["closed_on_the_maker_venue"] and net == 0 and ghosts else "FAIL"
+                row["result"] = case8_result(row["checks"], rule)
+                if row["result"] == "NOT RUN":
+                    row["why"] = "the forcing did not apply: the hedge was sent (the hedge book was still fresh at the fill), so no residual unwind was exercised"
         except BaseException as exc:
             row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
         finally:
