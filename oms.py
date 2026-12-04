@@ -5460,8 +5460,11 @@ class OMS:
                 out += [row["since_ns"] + int(self.hedge_policy.dust_max_age_s * 1e9) + 1 for row in self._dust.values()
                         if row["exposure"] != 0 and row["since_ns"] is not None and not row.get("age_reached")]          # Phase 2 (aggregate): once a balance's age alarm is raised its timer is done
         for parent_id, chains in self.hedge_chains.items():
+            plan = self.plans.get(parent_id)
+            if plan is None or plan.state == PlanState.CLOSED:
+                continue                     # EMS 4 Dec step 13: _hedge_progress_all acts only on plans not CLOSED; a timer it never acts on stays due and stops every later timer
             for c in chains.values():
-                if c.max_residual_age_s is not None and c.state in self._CHAIN_OPEN and c.exposure_closed_ts is None:
+                if c.max_residual_age_s is not None and c.state in self._CHAIN_OPEN and c.exposure_closed_ts is None and c.residual_qty > 1e-12:      # the breach test's own conditions (residual_age_breached)
                     t = int((c.opened_ts + c.max_residual_age_s) * 1e9) + 1
                     while t / 1e9 - c.opened_ts <= c.max_residual_age_s and t < 1 << 62:      # the timer must land where the breach test (float seconds) is true: at today's epoch one float step is about 240 ns, so +1 ns can sit just before it and the timers never converge (found on the v1_10 2i run: a held hedge)
                         t += 64
