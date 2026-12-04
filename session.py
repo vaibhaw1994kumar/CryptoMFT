@@ -2101,7 +2101,8 @@ class TradingSession:
         step checks that route's B1 eligibility now (route_inputs + rank_routes) and applies D2: the fixed pair is the only fallback, and only when it is eligible NOW; a fallback to the fixed pair
         when the signal was priced for the other direction is not taken (the price would be wrong): the signal is skipped and the strategy evaluates the fixed direction on the next event.
         One DYNAMIC_ROUTE_DECISION per call, with the reasons. The maker model is labelled ASSUMED_SPOT_FIT_NOT_PERP_CALIBRATED."""
-        from .ems.venue_selector import rank_routes, route_fallback
+        from .ems.venue_selector import (DYNAMIC_DECISION_SCHEMA, NO_MAKER_VENUE_REASON, decide_dynamic_route, dynamic_route_failure, dynamic_route_needs_fixed,
+                                         route_inputs_record)
         layer = self.intent_observer.layer
         pick = getattr(strategy, "maker_venue_of", None)
         chosen = pick(opportunity.opportunity_id) if pick is not None else None
@@ -2112,7 +2113,8 @@ class TradingSession:
             self.dynamic_route_counts[key] = self.dynamic_route_counts.get(key, 0) + 1
         if chosen not in venues:
             count("refused_no_maker_venue_from_strategy")
-            self.ledger.record("DYNAMIC_ROUTE_DECISION", now, opportunity_id=opportunity.opportunity_id, action="NO_ROUTE", reason="the strategy names no maker venue of this opportunity", maker_model=DYNAMIC_LABEL)
+            self.ledger.record("DYNAMIC_ROUTE_DECISION", now, opportunity_id=opportunity.opportunity_id, action="NO_ROUTE", reason=NO_MAKER_VENUE_REASON, maker_model=DYNAMIC_LABEL,
+                               inputs={"schema": DYNAMIC_DECISION_SCHEMA, "chosen": None, "venues": list(venues)})
             return None
         other = venues[1] if chosen == venues[0] else venues[0]
         fixed = layer._routing                                         # the fixed pair (the profile's first maker venue rests): the only fallback
@@ -2120,23 +2122,18 @@ class TradingSession:
             m = next((v for v in self.maker_venues if v in venues), None)
             fixed = (m, self._route_map[m]) if m in self._route_map else None
 
-        def ranked_for(rest: str) -> dict:
+        def inputs_for(rest: str) -> dict:
             side = "buy" if rest == opportunity.buy_venue else "sell"   # the resting side on that venue: the buy venue rests a bid, the sell venue an ask
-            got = self.route_inputs(role="rest", side=side, qty=float(opportunity.quantity), now_ns=now)
-            return rank_routes(got["states"], got["costs"], fixed=fixed or (rest, other), not_evaluable_passes=tuple(got.get("not_evaluable_passes", ())))
-        mine = ranked_for(chosen)
-        route = next((r for r in mine["routes"] if (r["rest"], r["hedge"]) == (chosen, other)), None)
-        failure = "" if route is not None and route["eligible"] else ("NO_ROUTE_ENTRY" if route is None else "NOT_ELIGIBLE:" + ";".join(route["reasons"]))
-        fixed_now = None
-        if failure and fixed is not None and set(fixed) == set(venues):
-            fixed_now = ranked_for(fixed[0])["fixed_route"]
-        decision = route_fallback({"rest": chosen, "hedge": other}, failure, fixed_now)
-        rest = decision.get("rest")
-        if decision["action"] == "ROUTE" and rest != chosen:
-            decision = {**decision, "action": "SKIP", "reason": "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION"}
+            return route_inputs_record(self.route_inputs(role="rest", side=side, qty=float(opportunity.quantity), now_ns=now))
+        mine = inputs_for(chosen)                                       # EMS 4 Dec step 10: decided FROM the record form, so the record alone reproduces it (venue_selector.reproduce_dynamic_route)
+        failure, _ = dynamic_route_failure(chosen, other, fixed, mine)
+        fixed_inputs = inputs_for(fixed[0]) if dynamic_route_needs_fixed(failure, fixed, venues) else None
+        decision = decide_dynamic_route(chosen=chosen, other=other, fixed=fixed, venues=venues, mine=mine, fixed_inputs=fixed_inputs)
         count(decision["reason"])
         self.ledger.record("DYNAMIC_ROUTE_DECISION", now, opportunity_id=opportunity.opportunity_id, action=decision["action"], reason=decision["reason"], chosen_rest=chosen, chosen_hedge=other,
-                           fixed=list(fixed) if fixed else None, failure=failure or None, fixed_reasons=decision.get("fixed_reasons"), best=mine.get("best"), maker_model=DYNAMIC_LABEL)
+                           fixed=list(fixed) if fixed else None, failure=decision["failure"] or None, fixed_reasons=decision.get("fixed_reasons"), best=decision.get("best"),
+                           maker_model=DYNAMIC_LABEL, inputs={"schema": DYNAMIC_DECISION_SCHEMA, "chosen": chosen, "other": other, "fixed": list(fixed) if fixed else None,
+                                                              "venues": list(venues), "mine": mine, "fixed_inputs": fixed_inputs})
         return chosen if decision["action"] == "ROUTE" else None
 
     # ---- private order streams (owner 23 Nov; private_stream.py) --------------------------------------------------------------------------------------------------------------

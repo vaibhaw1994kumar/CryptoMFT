@@ -123,6 +123,7 @@ class HedgePolicy:
     # settled by settle_split_hedge, see OMS._hedge_split_*. split_groups: ((venue, group), ...), the profile's correlation_groups (empty: only the same-cause rule).
     split_venues: tuple = ()
     split_groups: tuple = ()
+    split_max_notional: tuple = ()           # EMS 4 Dec step 11: ((venue, USDT), ...), each split venue's notional limit for one hedge order (hedge_venues[].max_notional); empty = no limit, as before
 
 
 class IllegalHedgeTransition(ValueError):

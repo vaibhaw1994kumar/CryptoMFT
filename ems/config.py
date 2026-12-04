@@ -72,8 +72,12 @@ def _validate_split(routing: dict, hedge: dict) -> None:
     if not isinstance(block, dict) or set(block) - set(SPLIT_KEYS) or "hedge_venues" not in block:
         raise ExecutionConfigError(f"execution.routing.mode split needs an explicit execution.routing.split block with hedge_venues (keys {SPLIT_KEYS})")
     hv = block["hedge_venues"]
-    if not isinstance(hv, list) or len(hv) < 2 or not all(isinstance(e, dict) and set(e) == {"venue", "instrument"} and all(isinstance(e[k], str) and e[k] for k in e) for e in hv):
+    if not isinstance(hv, list) or len(hv) < 2 or not all(isinstance(e, dict) and {"venue", "instrument"} <= set(e) <= {"venue", "instrument", "max_notional"}
+                                                          and all(isinstance(e[k], str) and e[k] for k in ("venue", "instrument")) for e in hv):
         raise ExecutionConfigError("execution.routing.split.hedge_venues must list at least two {venue, instrument} entries (a split that cannot split is the fixed route under another name)")
+    for e in hv:                                                       # EMS 4 Dec step 11: optional, the venue's notional limit (USDT) for one hedge order; absent = no limit
+        if "max_notional" in e and (isinstance(e["max_notional"], bool) or not isinstance(e["max_notional"], (int, float)) or not e["max_notional"] > 0):
+            raise ExecutionConfigError(f"execution.routing.split.hedge_venues[{e['venue']}].max_notional must be a positive number of USDT, not {e['max_notional']!r}")
     names = [e["venue"] for e in hv]
     if len(set(names)) != len(names):
         raise ExecutionConfigError("execution.routing.split.hedge_venues names a venue twice (one contract per venue)")

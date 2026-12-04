@@ -82,8 +82,9 @@ def split_policy_fields(routing: dict | None, hedge_cfg: dict) -> dict:
     if hedge_cfg.get("cap", "touch_slack") not in ("touch_slack", "size_aware", "dynamic"):
         raise ValueError(f"execution.routing.mode split needs a hedge cap re-taken from the touch (touch_slack, size_aware or dynamic), not {hedge_cfg.get('cap')!r}")
     block = routing["split"]
+    caps = tuple((str(e["venue"]), float(e["max_notional"])) for e in block["hedge_venues"] if "max_notional" in e)
     return {"split_venues": tuple((str(e["venue"]), str(e["instrument"])) for e in block["hedge_venues"]),
-            "split_groups": tuple(sorted((str(v), str(g)) for v, g in (block.get("correlation_groups") or {}).items()))}
+            "split_groups": tuple(sorted((str(v), str(g)) for v, g in (block.get("correlation_groups") or {}).items())), **({"split_max_notional": caps} if caps else {})}
 
 
 def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exposure_s=_NOT_GIVEN, routing: dict | None = None) -> dict:

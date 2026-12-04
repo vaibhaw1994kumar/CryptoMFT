@@ -4661,6 +4661,7 @@ class OMS:
         the plan's unwind covers it)."""
         side = spec["side"]
         takers, rules, instruments, touch = [], {}, {}, {}
+        cap = dict(self.hedge_policy.split_max_notional)                       # EMS 4 Dec step 11: a venue's notional limit for one hedge order (empty = none)
         for v, i in venues:
             inst = self.instruments.get(v, i, ts_ns)
             book = self._books.get((v, i))
@@ -4668,7 +4669,7 @@ class OMS:
             levels = (sorted(book.asks.items()) if side == Side.BUY else sorted(book.bids.items(), reverse=True)) if ok else []
             if ok:
                 touch[v] = book.best_ask if side == Side.BUY else book.best_bid
-            takers.append(TakerVenue(v, ok, float(inst.taker_fee_bps or 0), tuple((float(p), float(q)) for p, q in levels)))
+            takers.append(TakerVenue(v, ok, float(inst.taker_fee_bps or 0), tuple((float(p), float(q)) for p, q in levels), cap.get(v, float("inf"))))
             rules[v] = (float(inst.quantity_step), float(inst.min_quantity), float(inst.min_notional or 0))
             instruments[v] = i
         res = split_hedge(maker.venue if maker is not None else "", maker.instrument_id if maker is not None else "", side.value.lower(), float(qty), takers, instruments, rules)
@@ -4695,7 +4696,8 @@ class OMS:
             self.split_stats["one_venue"] += 1
         self.ledger.record("HEDGE_SPLIT", ts_ns, parent_id=plan.parent_id, maker_order_id=maker.order_id if maker is not None else "", quantity=str(qty), round=round_no,
                            pieces={v: str(q) for v, q in sorted(pieces.items())}, unplaced=str(qty - placed), excluded=list(res["excluded"]),
-                           reason="NO_USABLE_VENUE_HELD" if held else res["reason"], venues=[v for v, _ in venues])
+                           reason="NO_USABLE_VENUE_HELD" if held else res["reason"], venues=[v for v, _ in venues],
+                           **({"max_notional": {v: c for v, c in sorted(cap.items()) if v in {n for n, _ in venues}}} if cap else {}))
         if qty - placed > 0:
             self.split_stats["below_minimum"] += 1
             self.ledger.record("HEDGE_SPLIT_BELOW_MINIMUM", ts_ns, parent_id=plan.parent_id, quantity=str(qty - placed), round=round_no,

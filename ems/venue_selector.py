@@ -488,6 +488,66 @@ def route_fallback(dynamic_choice: dict | None, dynamic_failure: str, fixed_rout
             "fixed_reasons": ["NO_FIXED_ROUTE"] if fixed_route_now is None else list(fixed_route_now["reasons"])}
 
 
+# EMS 4 Dec step 10: the dynamic_role decision as ONE pure function of its recorded inputs. The session copies the B1/B2 inputs of the chosen route (and of the fixed pair when it is consulted) into
+# the DYNAMIC_ROUTE_DECISION record and decides FROM that copy, so reproduce_dynamic_route(record) rebuilds the same decision from the record alone. ROUTE / FALLBACK_FIXED_HEALTHY is never final here:
+# the fixed pair is consulted only when it is this opportunity's pair, so a healthy fallback either is the chosen route (then it failed too: NO_ROUTE) or rests on the other venue (SKIP).
+DYNAMIC_DECISION_SCHEMA = "dynamic_route_inputs/1"
+NO_MAKER_VENUE_REASON = "the strategy names no maker venue of this opportunity"
+SKIP_OTHER_DIRECTION = "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION"
+
+
+def route_inputs_record(got: dict) -> dict:
+    """The record form of a route_inputs(...) result: plain dicts and lists, copied as of the decision."""
+    from dataclasses import asdict
+    return {"states": [asdict(s) for s in got["states"]], "costs": [asdict(c) for c in got["costs"]], "not_evaluable_passes": list(got.get("not_evaluable_passes", ()))}
+
+
+def _route_inputs_from_record(rec: dict) -> tuple[list, list, tuple]:
+    states = [VenueRoleState(**{**s, "sources": tuple(s.get("sources") or ())}) for s in rec["states"]]
+    costs = [RouteCost(rest=c["rest"], hedge=c["hedge"], terms=dict(c["terms"]), sources=dict(c.get("sources") or {})) for c in rec["costs"]]
+    return states, costs, tuple(rec.get("not_evaluable_passes") or ())
+
+
+def dynamic_route_failure(chosen: str, other: str, fixed, mine: dict) -> tuple[str, dict]:
+    """('' or why the chosen route cannot be taken now, the ranking of `mine`). Pure."""
+    states, costs, nep = _route_inputs_from_record(mine)
+    ranked = rank_routes(states, costs, fixed=tuple(fixed) if fixed else (chosen, other), not_evaluable_passes=nep)
+    route = next((r for r in ranked["routes"] if (r["rest"], r["hedge"]) == (chosen, other)), None)
+    failure = "" if route is not None and route["eligible"] else ("NO_ROUTE_ENTRY" if route is None else "NOT_ELIGIBLE:" + ";".join(route["reasons"]))
+    return failure, ranked
+
+
+def dynamic_route_needs_fixed(failure: str, fixed, venues) -> bool:
+    """The fixed pair is consulted only when the chosen route failed and the fixed pair is this opportunity's pair."""
+    return bool(failure) and fixed is not None and set(fixed) == set(venues)
+
+
+def decide_dynamic_route(*, chosen: str, other: str, fixed, venues, mine: dict, fixed_inputs: dict | None = None) -> dict:
+    """The dynamic_role decision (D2 fallback + the other-direction SKIP) from record-form inputs. Returns the route_fallback dict (action, reason, rest, hedge, ...) with `failure` and `best`. Pure."""
+    failure, ranked = dynamic_route_failure(chosen, other, fixed, mine)
+    fixed_now = None
+    if dynamic_route_needs_fixed(failure, fixed, venues):
+        if fixed_inputs is None:
+            raise ValueError("the fixed pair was consulted and its inputs are not given")
+        states, costs, nep = _route_inputs_from_record(fixed_inputs)
+        fixed_now = rank_routes(states, costs, fixed=tuple(fixed), not_evaluable_passes=nep)["fixed_route"]
+    decision = route_fallback({"rest": chosen, "hedge": other}, failure, fixed_now)
+    if decision["action"] == "ROUTE" and decision.get("rest") != chosen:
+        decision = {**decision, "action": "SKIP", "reason": SKIP_OTHER_DIRECTION}
+    return {**decision, "failure": failure, "best": ranked.get("best")}
+
+
+def reproduce_dynamic_route(record: dict) -> dict:
+    """Rebuild a DYNAMIC_ROUTE_DECISION from the record alone (its `inputs`). Refuses a record without them (written before 4 Dec)."""
+    inp = record.get("inputs")
+    if not isinstance(inp, dict) or inp.get("schema") != DYNAMIC_DECISION_SCHEMA:
+        raise ValueError(f"the record carries no {DYNAMIC_DECISION_SCHEMA} inputs (a record written before 4 Dec cannot be reproduced)")
+    if inp.get("chosen") is None:
+        return {"action": "NO_ROUTE", "reason": NO_MAKER_VENUE_REASON, "rest": None, "hedge": None}
+    return decide_dynamic_route(chosen=inp["chosen"], other=inp["other"], fixed=tuple(inp["fixed"]) if inp.get("fixed") else None, venues=tuple(inp["venues"]), mine=inp["mine"],
+                                fixed_inputs=inp.get("fixed_inputs"))
+
+
 def hedge_order_problems(*, rest_venue: str, rest_instrument: str, hedge_venue: str, hedge_instrument: str, order_type: str, time_in_force: str, limit_price) -> list[str]:
     """D2: the per-order checks of a hedge child. [] = it may go. The maker and the hedge are never the same contract on the same venue (the pair would net on one book: no hedge); a hedge is
     a capped IOC (a limit price, time in force IOC), never GTC and never uncapped. Pure."""
@@ -509,7 +569,8 @@ def _floor_lot(q: float, lot: float) -> float:
     return round(math.floor(q / lot + 1e-9) * lot, 12)
 
 
-def _fit_split_to_rules(pieces: dict[str, float], order: list[str], rules: dict[str, tuple[float, float, float]], price: dict[str, float], extra: float) -> tuple[dict[str, float], float]:
+def _fit_split_to_rules(pieces: dict[str, float], order: list[str], rules: dict[str, tuple[float, float, float]], price: dict[str, float], extra: float,
+                        caps: dict[str, float] | None = None) -> tuple[dict[str, float], float]:
     """D4: every piece on its own venue's lot and at or above its minimum quantity and notional. A piece's part-lot remainder, a piece below its venue's minimum, and `extra` (what the books could not
     place) go to the cheapest venue (`order`) that can take them on its lot and above its minimum. Returns (pieces, what no venue can take: the lot residual)."""
     lot = {v: float(rules[v][0]) for v in order}
@@ -526,6 +587,8 @@ def _fit_split_to_rules(pieces: dict[str, float], order: list[str], rules: dict[
             out[v] = 0.0
     for v in order:                                                       # the cheapest venue that can take what moved, on its lot and above its minimum
         take = _floor_lot(carry, lot[v])
+        if caps and v in caps and price[v] > 0:                          # EMS 4 Dec step 11: what moved never takes a venue past its notional limit
+            take = min(take, _floor_lot(max(caps[v] / price[v] - out[v], 0.0), lot[v]))
         if take > 1e-12 and not below(v, out[v] + take):
             out[v] = round(out[v] + take, 12)
             carry -= take
@@ -549,7 +612,7 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
         sign = 1.0 if side == "buy" else -1.0
         touch = {v.venue: (v.levels[0][0] if v.levels else float("nan")) for v in usable}
         order = sorted((v.venue for v in usable if v.levels), key=lambda n: (sign * touch[n] * (1.0 + sign * next(u.taker_bps for u in usable if u.venue == n) / 1e4), n))
-        pieces, unplaced = _fit_split_to_rules(pieces, order, rules, touch, unplaced)
+        pieces, unplaced = _fit_split_to_rules(pieces, order, rules, touch, unplaced, {v.venue: v.max_notional for v in usable if math.isfinite(v.max_notional)})
     return {"pieces": pieces, "unplaced": unplaced, "excluded": excluded, "reason": "SPLIT" if len(pieces) > 1 else "ONE_VENUE",
             "average_effective_price": res.average_effective_price}
 
