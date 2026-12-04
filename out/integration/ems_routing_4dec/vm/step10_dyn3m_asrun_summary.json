@@ -1,0 +1,44 @@
+{
+ "decisions": 134,
+ "reproduced": 134,
+ "mismatches": [],
+ "kinds": {
+  "ROUTE/DYNAMIC_CHOICE": 134
+ },
+ "routes": {
+  "BYBIT->BINANCE": 43,
+  "OKX->BYBIT": 4,
+  "BINANCE->BYBIT": 75,
+  "BINANCE->OKX": 6,
+  "OKX->BINANCE": 6
+ },
+ "fills": 16,
+ "opportunities": 134,
+ "equity_at_book_mids": "0.0959781",
+ "residual": "FLAT_NET",
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "0.0",
+  "BINANCE:SOL-USDT-PERP": "-2.0",
+  "OKX:SOL-USDT-PERP": "2.0"
+ },
+ "fee_presets": {
+  "bybit": "bybit_perp_vip5",
+  "binance": "binance_perp_vip9",
+  "okx": "okx_perp_regular"
+ },
+ "route_not_mapped": 10,
+ "pair_vs_bridge": 0.0,
+ "wall_s": 20290.7,
+ "label": "EXPLORATORY, MECHANICS ONLY: step 10, OKX as third maker (owner 4 Dec), profile perp_perp_test_routing_dynamic_role + maker venues BYBIT/BINANCE/OKX by override, fixed map {BYBIT: BINANCE, BINANCE: BYBIT, OKX: BINANCE}; recording rec3v 3 Dec full day; size 1.0 SOL; fees bybit_perp_vip5 / binance_perp_vip9 / okx_perp_regular (ASSUMED); no funding file; Tokyo VM ~/cmft_ems_20261204/s1011/out_dyn3m; aggregates only",
+ "route_not_mapped_waived": {
+  "BINANCE->OKX": 6,
+  "OKX->BYBIT": 4
+ },
+ "fills_by_maker_venue": {
+  "BYBIT": 6,
+  "OKX": 2,
+  "BINANCE": 0
+ },
+ "hedge_submits": 8,
+ "economics_gate": "FAIL only on missing funding data (no funding file)"
+}
