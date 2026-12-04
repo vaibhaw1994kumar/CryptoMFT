@@ -1,0 +1,210 @@
+{
+ "session": "/home/ec2-user/cmft_okx_rec_20261202c/rec3v",
+ "hours": [
+  498965,
+  498969,
+  498972
+ ],
+ "method": "RECORDER STALL step 5 (owner 4 Dec): events per second at the trade-queue stalls (read-only; one small JSON).\nOver the parts whose first row falls in the given UTC hours, per exchange-independent wall second:\n  - ARRIVALS per venue and kind (book and trade frames, by their arrival stamp: receive_mono_ns + the part's mono->wall offset, as in stall_measure.py);\n  - ROWS PROCESSED (every wire row, timed by the processing stamp of the last processing-stamped row at or before it: the recorder's drain rate);\n  - the largest trade processing - arrival delay among the trades that ARRIVED in that second, per venue.\nReported: the seconds with the largest Binance trade delay, with arrivals and rows processed in that second and the 10 s before; per hour, the peak arrival rate and the peak rows/s.\nusage: nice -n 19 python3 -I -B burst_rates.py SESSION_DIR OUT_JSON HOUR_UTC_EPOCH_HOURS... Standard library only.",
+ "worst_binance_trade_delay_seconds": [
+  {
+   "second_utc": 1796290783,
+   "binance_trade_max_delay_ms": 19073.2,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 381.0,
+    "OKX": 6277.6
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 6.2,
+    "BINANCE.trade": 831.6,
+    "BYBIT.book": 50.1,
+    "BYBIT.trade": 137.5,
+    "OKX.book": 10.0,
+    "OKX.trade": 372.5
+   },
+   "arrivals_total_per_s_last_10s": 1407.8,
+   "peak_arrivals_one_second_last_10s": 2491,
+   "rows_processed_per_s_last_10s": 713.0
+  },
+  {
+   "second_utc": 1796299834,
+   "binance_trade_max_delay_ms": 18935.4,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 265.2,
+    "OKX": 373.2
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 8.0,
+    "BINANCE.trade": 662.5,
+    "BYBIT.book": 50.3,
+    "BYBIT.trade": 74.8,
+    "OKX.book": 10.0,
+    "OKX.trade": 147.6
+   },
+   "arrivals_total_per_s_last_10s": 953.2,
+   "peak_arrivals_one_second_last_10s": 1606,
+   "rows_processed_per_s_last_10s": 707.8
+  },
+  {
+   "second_utc": 1796299771,
+   "binance_trade_max_delay_ms": 10498.7,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 2114.9,
+    "OKX": 3560.7
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 8.2,
+    "BINANCE.trade": 690.5,
+    "BYBIT.book": 50.0,
+    "BYBIT.trade": 132.5,
+    "OKX.book": 10.0,
+    "OKX.trade": 211.8
+   },
+   "arrivals_total_per_s_last_10s": 1102.9,
+   "peak_arrivals_one_second_last_10s": 3062,
+   "rows_processed_per_s_last_10s": 563.8
+  },
+  {
+   "second_utc": 1796277035,
+   "binance_trade_max_delay_ms": 10428.0,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 140.7,
+    "OKX": 825.5
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 9.5,
+    "BINANCE.trade": 769.0,
+    "BYBIT.book": 49.9,
+    "BYBIT.trade": 60.8,
+    "OKX.book": 10.0,
+    "OKX.trade": 110.2
+   },
+   "arrivals_total_per_s_last_10s": 1009.5,
+   "peak_arrivals_one_second_last_10s": 4749,
+   "rows_processed_per_s_last_10s": 472.5
+  },
+  {
+   "second_utc": 1796291541,
+   "binance_trade_max_delay_ms": 8061.0,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 6.8,
+    "OKX": 1912.1
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 6.2,
+    "BINANCE.trade": 580.1,
+    "BYBIT.book": 48.5,
+    "BYBIT.trade": 110.9,
+    "OKX.book": 9.7,
+    "OKX.trade": 207.9
+   },
+   "arrivals_total_per_s_last_10s": 963.4,
+   "peak_arrivals_one_second_last_10s": 1640,
+   "rows_processed_per_s_last_10s": 696.0
+  },
+  {
+   "second_utc": 1796275761,
+   "binance_trade_max_delay_ms": 5318.3,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 729.3,
+    "OKX": 1023.1
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 8.7,
+    "BINANCE.trade": 414.6,
+    "BYBIT.book": 46.6,
+    "BYBIT.trade": 41.5,
+    "OKX.book": 10.0,
+    "OKX.trade": 77.7
+   },
+   "arrivals_total_per_s_last_10s": 599.2,
+   "peak_arrivals_one_second_last_10s": 2183,
+   "rows_processed_per_s_last_10s": 306.6
+  },
+  {
+   "second_utc": 1796299261,
+   "binance_trade_max_delay_ms": 5016.1,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 542.9,
+    "OKX": 2043.2
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 9.4,
+    "BINANCE.trade": 336.1,
+    "BYBIT.book": 46.1,
+    "BYBIT.trade": 22.3,
+    "OKX.book": 9.7,
+    "OKX.trade": 53.5
+   },
+   "arrivals_total_per_s_last_10s": 477.1,
+   "peak_arrivals_one_second_last_10s": 2118,
+   "rows_processed_per_s_last_10s": 208.6
+  },
+  {
+   "second_utc": 1796275257,
+   "binance_trade_max_delay_ms": 4193.7,
+   "other_venue_max_delay_ms": {
+    "BYBIT": 1603.9,
+    "OKX": 2171.2
+   },
+   "arrivals_per_s_last_10s": {
+    "BINANCE.book": 9.1,
+    "BINANCE.trade": 216.6,
+    "BYBIT.book": 43.3,
+    "BYBIT.trade": 34.5,
+    "OKX.book": 10.0,
+    "OKX.trade": 61.5
+   },
+   "arrivals_total_per_s_last_10s": 375.0,
+   "peak_arrivals_one_second_last_10s": 1658,
+   "rows_processed_per_s_last_10s": 157.1
+  }
+ ],
+ "per_hour": {
+  "498964": {
+   "peak_arrivals_per_s": 140,
+   "peak_rows_processed_per_s": 151,
+   "seconds": 25
+  },
+  "498965": {
+   "peak_arrivals_per_s": 4749,
+   "peak_rows_processed_per_s": 1301,
+   "seconds": 3600
+  },
+  "498966": {
+   "peak_arrivals_per_s": 336,
+   "peak_rows_processed_per_s": 357,
+   "seconds": 5
+  },
+  "498968": {
+   "peak_arrivals_per_s": 1,
+   "peak_rows_processed_per_s": 1,
+   "seconds": 1
+  },
+  "498969": {
+   "peak_arrivals_per_s": 2950,
+   "peak_rows_processed_per_s": 1228,
+   "seconds": 3600
+  },
+  "498970": {
+   "peak_arrivals_per_s": 443,
+   "peak_rows_processed_per_s": 467,
+   "seconds": 3
+  },
+  "498971": {
+   "peak_arrivals_per_s": 190,
+   "peak_rows_processed_per_s": 212,
+   "seconds": 17
+  },
+  "498972": {
+   "peak_arrivals_per_s": 3062,
+   "peak_rows_processed_per_s": 1281,
+   "seconds": 3600
+  },
+  "498973": {
+   "peak_arrivals_per_s": 416,
+   "peak_rows_processed_per_s": 428,
+   "seconds": 6
+  }
+ }
+}
