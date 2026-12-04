@@ -196,6 +196,18 @@ FEE_TIERS["okx_perp_regular"] = {"venue": "OKX", "maker_fee_bps": "2.0", "taker_
                                  "tier": "okx_perp_regular: ASSUMED regular-user swap rates (no account rate read); three-venue replay only"}
 
 
+# EMS 4 Dec (owner: the capital-plan tiers Bybit Supreme VIP, Binance VIP 9, OKX VIP 9). Public schedules, NOT read from an account (conservative: OKX VIP 9's -0.5 maker rebate is never credited, it
+# books 0; raw_rate_bps keeps -0.5 for reports). A live session with these tiers still reads and checks the account's own rates at start-up (oms.account_fee_check).
+FEE_TIERS.update({
+    "bybit_perp_supreme_vip": {"venue": "BYBIT", "maker_fee_bps": "0.0", "taker_fee_bps": "3.0", "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED", "conservative_unverified": True,
+                               "tier": "bybit_perp_supreme_vip: Supreme VIP perpetuals, bybit.com Help Center Trading-Fee-Structure (updated 2026-11-20; base rates, may vary by region; "
+                                       "its VIP 5 row matches bybit_perp_vip5), account SOLUSDT rates not read"},
+    "okx_perp_vip9": {"venue": "OKX", "maker_fee_bps": "-0.5", "taker_fee_bps": "1.5", "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED", "conservative_unverified": True,
+                      "tier": "okx_perp_vip9: VIP 9 USDT-margined swaps from a third-party guide (coingree.com OKX fees, Nov 2026; secondhand, not OKX's own page; OKX entity not decided), "
+                              "account rates not read; the maker rebate is not credited (conservative)"},
+})
+
+
 # Owner 22 Nov (A3 T1): the testnet accounts' own SOLUSDT rates as the start-up fee check read them on 22 Nov 2026 (Bybit testnet 2.0 / 5.5 bps, Binance USD-M testnet 2.0 / 4.0 bps). TESTNET ONLY: the
 # testnet command accepts a fee_presets override only to these tiers (cli.TESTNET_FEE_TIERS), in a labelled case; no profile names them. A mainnet account on these rates would still be read and checked.
 FEE_TIERS.update({
