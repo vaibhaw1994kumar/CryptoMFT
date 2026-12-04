@@ -1,0 +1,324 @@
+{
+ "rate_per_s_per_venue": 1000.0,
+ "seconds": 15.0,
+ "frames_scheduled_per_venue": 15000,
+ "wall_s": 18.152,
+ "venues": {
+  "BINANCE": {
+   "connections": 3,
+   "frames_handed": 14500,
+   "book_stream_frames": 12780,
+   "canonical_events": 12783,
+   "backlog_frames_discarded": 1720,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 12783,
+    "p50": 0.048209,
+    "p99": 0.055458,
+    "max": 5.064625
+   },
+   "end_to_end_lag_ms": {
+    "n": 12782,
+    "p50": 393.632875,
+    "p99": 935.001167,
+    "max": 1057.757875
+   },
+   "arrival_stats": {
+    "frames": 12765,
+    "max_backlog_frames": 941,
+    "max_arrival_to_processing_ns": 1049231208,
+    "backlog_resyncs": 2,
+    "backlog_frames_discarded": 1720
+   },
+   "harness_lag_ms": {
+    "p50": 1.44975,
+    "p99": 179.517,
+    "max": 195.333875
+   },
+   "book_age_ms": {
+    "n": 1029,
+    "p50": 377.248,
+    "p99": 934.582,
+    "max": 941.656
+   },
+   "stale_book_transitions": 3,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 3,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  },
+  "BYBIT": {
+   "connections": 3,
+   "frames_handed": 14494,
+   "book_stream_frames": 12773,
+   "canonical_events": 12773,
+   "backlog_frames_discarded": 1721,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 12773,
+    "p50": 0.04825,
+    "p99": 0.056125,
+    "max": 0.415083
+   },
+   "end_to_end_lag_ms": {
+    "n": 12773,
+    "p50": 393.817375,
+    "p99": 935.309875,
+    "max": 1060.5165
+   },
+   "arrival_stats": {
+    "frames": 12773,
+    "max_backlog_frames": 941,
+    "max_arrival_to_processing_ns": 1056020209,
+    "backlog_resyncs": 2,
+    "backlog_frames_discarded": 1721
+   },
+   "harness_lag_ms": {
+    "p50": 1.434875,
+    "p99": 180.571875,
+    "max": 196.620417
+   },
+   "book_age_ms": {
+    "n": 1032,
+    "p50": 378.022,
+    "p99": 935.369,
+    "max": 1055.016
+   },
+   "stale_book_transitions": 3,
+   "stale_samples": 1,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 2,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  }
+ },
+ "rotation": {
+  "part_mb": 8.0,
+  "health_block": true,
+  "prefilled_windows": 200000,
+  "close_worker": false,
+  "part_closes_during_burst": 12,
+  "close_on_feed_path_ms": {
+   "p50": 190.286834,
+   "max": 192.944875
+  },
+  "end_to_end_lag_ms_in_the_second_after_a_close": {
+   "n": 18890,
+   "p50": 521.4295,
+   "p99": 937.299625,
+   "max": 1060.5165
+  },
+  "end_to_end_lag_ms_elsewhere": {
+   "n": 6665,
+   "p50": 193.139708,
+   "p99": 885.92725,
+   "max": 889.488208
+  },
+  "parts_written": 13
+ },
+ "trades": {
+  "rate_per_s_per_venue": 500.0,
+  "frames_scheduled_per_venue": 7500,
+  "venues": {
+   "BINANCE": {
+    "frames_handed": 7500,
+    "frames_processed": 7500,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 7500,
+     "p50": 0.211667,
+     "p99": 0.252583,
+     "max": 193.124042
+    },
+    "end_to_end_lag_ms": {
+     "n": 7500,
+     "p50": 3.962458,
+     "p99": 196.390167,
+     "max": 206.8515
+    },
+    "arrival_stats": {
+     "frames": 7500,
+     "max_backlog_frames": 102,
+     "max_arrival_to_processing_ns": 194562125
+    }
+   },
+   "BYBIT": {
+    "frames_handed": 7500,
+    "frames_processed": 7500,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 7500,
+     "p50": 0.218584,
+     "p99": 0.262125,
+     "max": 191.188334
+    },
+    "end_to_end_lag_ms": {
+     "n": 7500,
+     "p50": 3.953833,
+     "p99": 196.150042,
+     "max": 206.321583
+    },
+    "arrival_stats": {
+     "frames": 7500,
+     "max_backlog_frames": 102,
+     "max_arrival_to_processing_ns": 194690166
+    }
+   }
+  }
+ },
+ "book_gate_suspended_at_end": false,
+ "session_events_processed": 25556,
+ "cpu": {
+  "user_plus_system_s": 17.861,
+  "share_of_one_core": 0.984,
+  "max_rss_mb": 236.4
+ },
+ "where_the_time_goes": {
+  "by_own_time_top18": [
+   "         27181053 function calls (26488581 primitive calls) in 14.772 seconds",
+   "   Ordered by: internal time",
+   "   List reduced from 639 to 18 due to restriction <18>",
+   "   ncalls  tottime  percall  cumtime  percall filename:lineno(function)",
+   "    26836    2.041    0.000    2.044    0.000 {built-in method builtins.sorted}",
+   "   395492    1.811    0.000    2.178    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/json/encoder.py:205(iterencode)",
+   "683095/41204    0.344    0.000    0.819    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1323(_asdict_inner)",
+   "   395492    0.282    0.000    2.916    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/json/__init__.py:183(dumps)",
+   "    40556    0.276    0.000    1.903    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/raw_capture.py:100(append)",
+   "    40556    0.260    0.000    3.393    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:586(capture_wire)",
+   "    16025    0.258    0.000    0.258    0.000 {method 'control' of 'select.kqueue' objects}",
+   "    55556    0.257    0.000    0.497    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1531(replace)",
+   "   395492    0.254    0.000    2.570    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/json/encoder.py:183(encode)",
+   "1055227/1055221    0.248    0.000    0.272    0.000 {built-in method builtins.max}",
+   "    51112    0.234    0.000    0.492    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/time_integrity.py:222(observe)",
+   "    69575    0.222    0.000    0.222    0.000 {method 'flush' of '_io.TextIOWrapper' objects}",
+   "  1888359    0.221    0.000    0.221    0.000 {method 'get' of 'dict' objects}",
+   "  2377720    0.208    0.000    0.208    0.000 {built-in method builtins.isinstance}",
+   "  2402139    0.191    0.000    0.191    0.000 {built-in method builtins.getattr}",
+   "   106729    0.174    0.000    0.501    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/uuid.py:727(uuid5)",
+   "    25556    0.165    0.000    4.622    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3435(_apply_and_record)",
+   "    66760    0.161    0.000    0.245    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1269(fields)"
+  ],
+  "by_cumulative_time_core_modules": [
+   "         27181053 function calls (26488581 primitive calls) in 14.772 seconds",
+   "   Ordered by: cumulative time",
+   "   List reduced from 639 to 142 due to restriction <'live_feed|session|orderbook|adapters|paper_live|book_gate|time_integrity|strategy'>",
+   "   List reduced from 142 to 14 due to restriction <14>",
+   "   ncalls  tottime  percall  cumtime  percall filename:lineno(function)",
+   "    49332    0.013    0.000   13.771    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:1731(_fail_closed)",
+   "    28287    0.008    0.000    9.314    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2055(_venue_forever)",
+   "    25553    0.023    0.000    9.024    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3235(_process_websocket_frame)",
+   "    25553    0.119    0.000    9.001    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3249(_process_websocket_frame_b",
+   "   121683    0.072    0.000    7.571    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:93(wrapper)",
+   "    40556    0.101    0.000    5.716    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3056(_capture_and_parse)",
+   "    14156    0.020    0.000    4.942    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2469(_run_bybit_connection)",
+   "    25556    0.165    0.000    4.622    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3435(_apply_and_record)",
+   "    21049    0.006    0.000    4.452    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2153(_trade_forever)",
+   "    14131    0.020    0.000    4.352    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2398(_run_binance_connection)",
+   "    15000    0.115    0.000    4.246    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3111(_process_trade_frame)",
+   "    40556    0.260    0.000    3.393    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:586(capture_wire)",
+   "    40556    0.013    0.000    2.315    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:579(_ensure_part)",
+   "       12    0.001    0.000    2.281    0.190 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:913(_close_part)"
+  ],
+  "stage_split": {
+   "profiled_own_time_s": 14.772,
+   "idle_wait_in_select_s": 0.258,
+   "busy_s": 14.514,
+   "by_stage": {
+    "time_integrity": {
+     "s": 2.563,
+     "share_of_busy": 0.177
+    },
+    "json_encode_for_writes": {
+     "s": 2.549,
+     "share_of_busy": 0.176
+    },
+    "live_feed_other": {
+     "s": 2.476,
+     "share_of_busy": 0.171
+    },
+    "recorder_capture_other": {
+     "s": 1.483,
+     "share_of_busy": 0.102
+    },
+    "asyncio_and_event_loop": {
+     "s": 0.95,
+     "share_of_busy": 0.065
+    },
+    "normalise_adapters": {
+     "s": 0.816,
+     "share_of_busy": 0.056
+    },
+    "session_strategy_oms": {
+     "s": 0.804,
+     "share_of_busy": 0.055
+    },
+    "order_book_and_gate": {
+     "s": 0.546,
+     "share_of_busy": 0.038
+    },
+    "other": {
+     "s": 0.525,
+     "share_of_busy": 0.036
+    },
+    "uuid_ids": {
+     "s": 0.494,
+     "share_of_busy": 0.034
+    },
+    "hashing": {
+     "s": 0.421,
+     "share_of_busy": 0.029
+    },
+    "file_write_flush": {
+     "s": 0.38,
+     "share_of_busy": 0.026
+    },
+    "harness": {
+     "s": 0.293,
+     "share_of_busy": 0.02
+    },
+    "json_parse": {
+     "s": 0.191,
+     "share_of_busy": 0.013
+    },
+    "decimal": {
+     "s": 0.022,
+     "share_of_busy": 0.002
+    }
+   },
+   "label": "cProfile own time per stage on the event-loop thread (the close worker's thread is not profiled); unnamed helpers charged to their callers; profiling overhead inflates Python-call-heavy stages, so the shares are an ordering, not exact costs"
+  }
+ },
+ "profiled": true,
+ "verdict": {
+  "checks": {
+   "stale_book_events_zero": false,
+   "no_dropped_frames": true,
+   "no_gaps_out_of_order_or_errors": true,
+   "no_reconnect_or_backlog_resync": false,
+   "kept_up_with_the_schedule_end_to_end_p99_lag_under_100ms": false,
+   "book_gate_open_at_end": true
+  },
+  "pass": false,
+  "stale_book_events": 7,
+  "dropped_frames": 0,
+  "gaps_out_of_order_duplicates_errors": 0
+ },
+ "arrival_stamp": "on",
+ "label": "EXPLORATORY: this Mac, one process, a synthetic top-of-book stream through the live parse, book and session path on the wall clock",
+ "machine": {
+  "platform": "macOS-15.3.1-arm64-arm-64bit",
+  "python": "3.12.0",
+  "processor": "arm"
+ }
+}

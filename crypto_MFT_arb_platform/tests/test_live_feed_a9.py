@@ -29,7 +29,10 @@ GOLDEN_ROTATED = (13, "7dc2d59f5da0dc9952df62be61c269dbc5263d6cc87e5713699820fea
 def drive(out: Path, **kw) -> RotatingLiveRecorder:
     """The fixed synthetic input: 300 frames on two venues (some binary, one control and one rejected every so often) through capture, raw append and the canonical record."""
     clock = iter(range(1_700_000_000_000_000_000, 1_700_000_000_000_000_000 + 10 ** 9, 1000))
+    prepare = kw.pop("prepare", None)
     rec = RotatingLiveRecorder(out, "golden", rotate_seconds=3600.0, rotate_bytes=kw.pop("rotate_bytes", 256 * 1024 * 1024), durable=False, clock_ns=lambda: next(clock), **kw)
+    if prepare is not None:
+        prepare(rec)
     resolve = lambda venue, symbol: "SOL-USDT-PERP"
     for i in range(300):
         ts = 1_700_000_000_000_000_000 + i * 1_000_000
@@ -156,11 +159,12 @@ class TimedBybitSocket:
 class ArrivalStamp(unittest.IsolatedAsyncioTestCase):
     """A processor that falls behind must show it: with arrival stamping the book ages, and the backlog beyond the age limit resynchronises the connection; without it the same run looks perfectly healthy."""
 
-    async def run_service(self, arrival_stamp: bool, per_frame_cost_s: float, health_block: bool = False, keep: dict | None = None):
+    async def run_service(self, arrival_stamp: bool, per_frame_cost_s: float, health_block: bool = False, keep: dict | None = None, close_worker: bool = False):
         ages = []
         with tempfile.TemporaryDirectory() as d:
             service = LiveOrderBookService(ROOT / "config" / "research.json", Path(d), "a9", LiveFeedSettings(venues=("BYBIT",), durable=False, reconnect_min_seconds=0.01, reconnect_max_seconds=0.02,
-                                                                                                           arrival_stamp=arrival_stamp, trade_streams_enabled=False, udp_enabled=False, feed_health_block=health_block))
+                                                                                                           arrival_stamp=arrival_stamp, trade_streams_enabled=False, udp_enabled=False, feed_health_block=health_block,
+                                                                                                           recorder_close_worker=close_worker))
             sockets = []
 
             def connector(venue, url):
@@ -248,6 +252,17 @@ class W1LiveRecords(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(venue["arrival"]["backlog_resyncs"], 0)
         self.assertTrue(block["arrival_stamp"])
         self.assertIn("suspend_count", block["strategy_gate"])
+
+    async def test_with_the_close_worker_the_part_manifest_carries_the_same_health_block(self):
+        """RECORDER STALL step 2 (switch recorder_close_worker): the live service copies the percentile windows at the close and the worker finishes them; the part manifest's block is the
+        service's own time report (no copied window left in it)."""
+        keep = {}
+        await ArrivalStamp.run_service(self, True, 0.0, health_block=True, keep=keep, close_worker=True)
+        timing = keep["manifest"]["feed_health"]["venues"]["BYBIT"]["timing"]
+        self.assertNotIn("_latency_window_copy", timing)
+        for key in ("events", "latency_ns_p50", "latency_ns_p95", "latency_percentile_window"):
+            self.assertEqual(timing[key], keep["timing"]["venues"]["BYBIT"][key], key)
+        self.assertIsInstance(timing["latency_ns_p95"], int)
 
     async def test_the_service_side_feed_age_is_real_with_arrival_stamps_and_zero_without(self):
         """Audit A1 1.4 f4: the service called its time monitor with now = the event's receive time, so the feed age was always 0 and STALE_FEED could not fire."""
@@ -375,3 +390,121 @@ class RecorderWriteTimerAndTradeArrival(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _without_wall_times(value):
+    """A manifest with its wall-clock fields removed (the raw writer's closed_at_utc, the session manifest's own times): what must match byte for byte is everything else."""
+    if isinstance(value, dict):
+        return {k: _without_wall_times(v) for k, v in value.items() if k not in ("closed_at_utc", "created_at", "created_at_utc", "finished_at_utc", "started_at_utc",
+                                                                                 "session_sha256")}   # session_sha256 hashes the absolute paths: it differs between ANY two runs in two folders, OFF too
+    if isinstance(value, list):
+        return [_without_wall_times(v) for v in value]
+    return value
+
+
+def _manifests(out: Path) -> dict[str, object]:
+    return {str(p.relative_to(out / "golden")): _without_wall_times(json.loads(p.read_text().replace(str(out), "<out>"))) for p in sorted((out / "golden").rglob("*"))
+            if p.is_file() and p.name in ("live_manifest.json", "live_part_manifest.json", "raw_manifest.json")}
+
+
+def _full_windows(venues=("BINANCE", "BYBIT", "OKX"), n=200_000, seed=7, ring_windows=False):
+    """A time monitor whose percentile windows are FULL (200k per venue), as on a recorder that has run for hours: the state in which the inline close blocked the feed ~0.75 s (rec3v)."""
+    import random
+    from crypto_stat_arb.time_integrity import TimeIntegrityMonitor, TimePolicy
+    monitor = TimeIntegrityMonitor(TimePolicy(), venues, ring_windows=ring_windows)
+    rnd = random.Random(seed)
+    for venue in venues:
+        stats = monitor._venues[venue]
+        for _ in range(n):
+            stats.latency_window_ns.append(rnd.randint(100_000, 900_000_000))
+        stats.events = n
+    return monitor
+
+
+class RecorderCloseWorker(unittest.TestCase):
+    """RECORDER STALL step 2-3 (owner 4 Dec, "Yes, split it"): every part close blocked the feed loop ~0.75 s on rec3v (p50 748 ms): flush, close, line counts, a sha256 re-read of every
+    file and the health block, whose time report sorts three 200k latency windows twice each, all before the next frame. Switch `recorder_close_worker` (OFF): the feed path only flushes, closes
+    and swaps the handles and copies what the manifests need (the health block's windows included, its times stamped on the loop); one worker thread does the fsync, the line counts, the sha256
+    passes, the percentiles and the manifest writes, in part order. Same files and manifests as the inline close; a worker failure makes the recorder fail loudly, never a silent gap."""
+
+    def test_the_same_files_and_manifests_as_the_inline_close(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            off = drive(Path(a), rotate_bytes=60000)
+            on = drive(Path(b), rotate_bytes=60000, close_worker=True)
+            self.assertEqual(file_hashes(Path(a)), file_hashes(Path(b)))
+            self.assertEqual(_manifests(Path(a)), _manifests(Path(b)))
+            self.assertEqual(len(off.parts), len(on.parts))
+            self.assertEqual([p["part"] for p in on.parts], list(range(1, len(on.parts) + 1)))
+
+    def test_the_workers_line_count_equals_the_inline_count_on_blank_and_whitespace_lines(self):
+        # step 3 recheck (4 Dec): the worker's count uses a substring pre-filter on 64 KB blocks and yields after each block (a 1 MB regex pass held the interpreter lock long enough to
+        # stall the feed loop ~1 s after a 256 MB part close); the value must stay the inline `_line_count`'s, whatever empty or whitespace-only lines the file holds, across block edges
+        import random
+        rnd = random.Random(1)
+        odd = [b"", b" ", b"\t", b"\r", b" x", b"\x0b", b"\x0c \t", b'  {"b":2}', b"z" * 70000]
+        with tempfile.TemporaryDirectory() as d:
+            for case in range(120):
+                body = b"\n".join(rnd.choice(odd) if rnd.random() < 0.3 else b'{"k":%d}' % i for i in range(rnd.randint(0, 3000)))
+                body += rnd.choice([b"", b"\n", b" \n\n", b"\n\n"])
+                path = Path(d) / f"f{case}.jsonl"
+                path.write_bytes(body)
+                self.assertEqual(RotatingLiveRecorder._line_count_fast(path), RotatingLiveRecorder._line_count(path), case)
+
+    def test_the_rotated_golden_still_holds(self):
+        with tempfile.TemporaryDirectory() as d:
+            rec = drive(Path(d), rotate_bytes=60000, close_worker=True, flush_every=200, flush_interval_ns=250_000_000)
+            got = file_hashes(Path(d))
+        self.assertEqual(len(rec.parts), GOLDEN_ROTATED[0])
+        self.assertEqual(hashlib.sha256("\n".join(f"golden/{k}:{v}" for k, v in sorted(got.items())).encode()).hexdigest(), GOLDEN_ROTATED[1])
+
+    def test_the_deferred_percentiles_equal_the_inline_report(self):
+        from unittest import mock
+        reference = _full_windows(n=250_000)                              # more than the window: the ring has wrapped
+        ring = _full_windows(n=250_000, ring_windows=True)
+        with mock.patch("crypto_stat_arb.time_integrity.utc_now_iso", return_value="2026-12-04T00:00:00Z"):
+            inline = reference.report()
+            self.assertEqual(reference.finish_report(reference.report(capture=True)), inline)
+            self.assertEqual(ring.report(), inline)                       # the ring holds the same values as the deque
+            self.assertEqual(ring.finish_report(ring.report(capture=True)), inline)
+
+    def _rotation_stalls(self, close_worker):
+        monitor = _full_windows(ring_windows=close_worker)
+        stalls = []
+
+        def prepare(rec):
+            rec.health_provider = (lambda: {"timing": monitor.report(capture=True)}) if close_worker else (lambda: {"timing": monitor.report()})
+            if close_worker:
+                rec.health_finish = lambda block: {**block, "timing": monitor.finish_report(block["timing"])}
+            inner = rec._ensure_part
+
+            def timed(now_ns):
+                before = rec.part_number
+                if rec._should_rotate(now_ns) and rec._close_pool is not None:
+                    rec._close_pool.submit(lambda: None).result()      # the previous part's work done first, as between real 8 MB parts (minutes apart): this times the feed path alone
+                t0 = time.perf_counter()
+                inner(now_ns)
+                if rec.part_number != before and before:
+                    stalls.append((time.perf_counter() - t0) * 1e3)
+            rec._ensure_part = timed
+        with tempfile.TemporaryDirectory() as d:
+            rec = drive(Path(d), rotate_bytes=60000, close_worker=close_worker, prepare=prepare)
+            percentiles = [p["feed_health"]["timing"]["venues"]["BYBIT"]["latency_ns_p95"] for p in rec.parts]
+        return stalls, percentiles
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+        self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+
+    def test_a_worker_failure_is_loud(self):
+        from crypto_stat_arb.live_feed import PersistenceFailure
+
+        def prepare(rec):
+            def broken(*a, **k):
+                raise OSError("disk full (injected)")
+            rec._write_part_manifest = broken
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(PersistenceFailure):
+                drive(Path(d), rotate_bytes=60000, close_worker=True, prepare=prepare)

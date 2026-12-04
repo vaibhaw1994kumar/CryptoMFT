@@ -1,0 +1,342 @@
+{
+ "rate_per_s_per_venue": 1000.0,
+ "seconds": 30.0,
+ "frames_scheduled_per_venue": 30000,
+ "wall_s": 37.868,
+ "venues": {
+  "BINANCE": {
+   "connections": 1,
+   "frames_handed": 30000,
+   "book_stream_frames": 30000,
+   "canonical_events": 30001,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 30001,
+    "p50": 0.024667,
+    "p99": 0.031291,
+    "max": 10.242333
+   },
+   "end_to_end_lag_ms": {
+    "n": 30000,
+    "p50": 58.473541,
+    "p99": 193.513666,
+    "max": 222.295041
+   },
+   "arrival_stats": {
+    "frames": 29989,
+    "max_backlog_frames": 221,
+    "max_arrival_to_processing_ns": 214052875,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 1.151333,
+    "p99": 181.234458,
+    "max": 194.449083
+   },
+   "book_age_ms": {
+    "n": 1910,
+    "p50": 17.671,
+    "p99": 187.987,
+    "max": 213.141
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 1,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  },
+  "BYBIT": {
+   "connections": 1,
+   "frames_handed": 30000,
+   "book_stream_frames": 30000,
+   "canonical_events": 30000,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 30000,
+    "p50": 0.024875,
+    "p99": 0.031709,
+    "max": 3.180834
+   },
+   "end_to_end_lag_ms": {
+    "n": 30000,
+    "p50": 58.4675,
+    "p99": 193.577333,
+    "max": 222.131541
+   },
+   "arrival_stats": {
+    "frames": 30000,
+    "max_backlog_frames": 221,
+    "max_arrival_to_processing_ns": 213905750,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 1.149416,
+    "p99": 181.046,
+    "max": 194.46675
+   },
+   "book_age_ms": {
+    "n": 1910,
+    "p50": 17.283,
+    "p99": 187.51,
+    "max": 213.128
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 0,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  }
+ },
+ "rotation": {
+  "part_mb": 8.0,
+  "health_block": true,
+  "prefilled_windows": 200000,
+  "close_worker": false,
+  "part_closes_during_burst": 46,
+  "close_on_feed_path_ms": {
+   "p50": 184.946,
+   "max": 192.774125
+  },
+  "end_to_end_lag_ms_in_the_second_after_a_close": {
+   "n": 58715,
+   "p50": 61.304333,
+   "p99": 193.689583,
+   "max": 222.295041
+  },
+  "end_to_end_lag_ms_elsewhere": {
+   "n": 1285,
+   "p50": 0.443291,
+   "p99": 6.339291,
+   "max": 8.028708
+  },
+  "parts_written": 47,
+  "book_lag_max_ms_by_second": [
+   193.9,
+   208.2,
+   196.7,
+   196.1,
+   195.1,
+   193.6,
+   194.5,
+   192.2,
+   192.8,
+   221.6,
+   208.1,
+   192.1,
+   190.8,
+   190.0,
+   190.3,
+   189.8,
+   191.2,
+   190.0,
+   222.3,
+   187.6,
+   187.2,
+   188.0,
+   188.5,
+   185.6,
+   185.7,
+   186.5,
+   185.1,
+   184.7,
+   214.5,
+   184.9,
+   184.2
+  ],
+  "worker_phases_s": [],
+  "close_at_second": [
+   0.64,
+   1.29,
+   1.95,
+   2.6,
+   3.24,
+   3.9,
+   4.55,
+   5.2,
+   5.87,
+   6.51,
+   7.16,
+   7.81,
+   8.45,
+   9.09,
+   9.74,
+   10.45,
+   11.09,
+   11.74,
+   12.38,
+   13.02,
+   13.67,
+   14.35,
+   14.99,
+   15.63,
+   16.27,
+   16.92,
+   17.56,
+   18.2,
+   18.9,
+   19.54,
+   20.17,
+   20.81,
+   21.45,
+   22.09,
+   22.73,
+   23.43,
+   24.07,
+   24.71,
+   25.34,
+   25.98,
+   26.62,
+   27.25,
+   27.88,
+   28.6,
+   29.24,
+   29.88
+  ]
+ },
+ "gc_pauses": {
+  "gen0": {
+   "n": 1654,
+   "total_ms": 75.3,
+   "max_ms": 6.1
+  },
+  "gen1": {
+   "n": 150,
+   "total_ms": 60.9,
+   "max_ms": 6.3
+  },
+  "gen2": {
+   "n": 9,
+   "total_ms": 565.8,
+   "max_ms": 141.2,
+   "at_second_ms": [
+    [
+     5.6,
+     21.5
+    ],
+    [
+     9.95,
+     32.7
+    ],
+    [
+     14.05,
+     42.6
+    ],
+    [
+     18.42,
+     52.8
+    ],
+    [
+     23.03,
+     63.5
+    ],
+    [
+     28.46,
+     77.2
+    ],
+    [
+     32.3,
+     123.5
+    ],
+    [
+     32.86,
+     141.2
+    ]
+   ]
+  }
+ },
+ "trades": {
+  "rate_per_s_per_venue": 1500.0,
+  "frames_scheduled_per_venue": 45000,
+  "venues": {
+   "BINANCE": {
+    "frames_handed": 45000,
+    "frames_processed": 45000,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 45000,
+     "p50": 0.1055,
+     "p99": 0.140917,
+     "max": 193.48425
+    },
+    "end_to_end_lag_ms": {
+     "n": 45000,
+     "p50": 547.192666,
+     "p99": 947.108583,
+     "max": 968.332291
+    },
+    "arrival_stats": {
+     "frames": 45000,
+     "max_backlog_frames": 1451,
+     "max_arrival_to_processing_ns": 967392458
+    }
+   },
+   "BYBIT": {
+    "frames_handed": 45000,
+    "frames_processed": 45000,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 45000,
+     "p50": 0.115542,
+     "p99": 0.16175,
+     "max": 191.225083
+    },
+    "end_to_end_lag_ms": {
+     "n": 45000,
+     "p50": 547.044833,
+     "p99": 946.93575,
+     "max": 968.210541
+    },
+    "arrival_stats": {
+     "frames": 45000,
+     "max_backlog_frames": 1451,
+     "max_arrival_to_processing_ns": 967261750
+    }
+   }
+  }
+ },
+ "book_gate_suspended_at_end": false,
+ "session_events_processed": 60001,
+ "cpu": {
+  "user_plus_system_s": 36.913,
+  "share_of_one_core": 0.975,
+  "max_rss_mb": 405.2
+ },
+ "profiled": false,
+ "verdict": {
+  "checks": {
+   "stale_book_events_zero": true,
+   "no_dropped_frames": true,
+   "no_gaps_out_of_order_or_errors": true,
+   "no_reconnect_or_backlog_resync": true,
+   "kept_up_with_the_schedule_end_to_end_p99_lag_under_100ms": false,
+   "book_gate_open_at_end": true
+  },
+  "pass": false,
+  "stale_book_events": 0,
+  "dropped_frames": 0,
+  "gaps_out_of_order_duplicates_errors": 0
+ },
+ "arrival_stamp": "on",
+ "label": "EXPLORATORY: this Mac, one process, a synthetic top-of-book stream through the live parse, book and session path on the wall clock",
+ "machine": {
+  "platform": "macOS-15.3.1-arm64-arm-64bit",
+  "python": "3.12.0",
+  "processor": "arm"
+ }
+}

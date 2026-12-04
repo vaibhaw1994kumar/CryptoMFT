@@ -1,0 +1,155 @@
+{
+ "rate_per_s_per_venue": 2000.0,
+ "seconds": 20.0,
+ "frames_scheduled_per_venue": 40000,
+ "wall_s": 28.955,
+ "venues": {
+  "BINANCE": {
+   "connections": 1,
+   "frames_handed": 40000,
+   "book_stream_frames": 40000,
+   "canonical_events": 40001,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 40001,
+    "p50": 0.0245,
+    "p99": 0.032042,
+    "max": 13.161041
+   },
+   "end_to_end_lag_ms": {
+    "n": 40000,
+    "p50": 0.38275,
+    "p99": 56.921458,
+    "max": 91.082875
+   },
+   "arrival_stats": {
+    "frames": 39984,
+    "max_backlog_frames": 181,
+    "max_arrival_to_processing_ns": 90037459,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.047417,
+    "p99": 26.856958,
+    "max": 89.876708
+   },
+   "book_age_ms": {
+    "n": 1879,
+    "p50": 0.441,
+    "p99": 39.971,
+    "max": 90.659
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 1,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  },
+  "BYBIT": {
+   "connections": 1,
+   "frames_handed": 40000,
+   "book_stream_frames": 40000,
+   "canonical_events": 40000,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 40000,
+    "p50": 0.024417,
+    "p99": 0.031333,
+    "max": 13.001459
+   },
+   "end_to_end_lag_ms": {
+    "n": 40000,
+    "p50": 0.382792,
+    "p99": 56.950792,
+    "max": 91.247167
+   },
+   "arrival_stats": {
+    "frames": 40000,
+    "max_backlog_frames": 181,
+    "max_arrival_to_processing_ns": 84567333,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.04725,
+    "p99": 26.699792,
+    "max": 90.0665
+   },
+   "book_age_ms": {
+    "n": 1880,
+    "p50": 0.441,
+    "p99": 39.646,
+    "max": 90.668
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 0,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  }
+ },
+ "rotation": {
+  "part_mb": 8.0,
+  "health_block": true,
+  "prefilled_windows": 200000,
+  "close_worker": true,
+  "part_closes_during_burst": 24,
+  "close_on_feed_path_ms": {
+   "p50": 3.086709,
+   "max": 6.262708
+  },
+  "end_to_end_lag_ms_in_the_second_after_a_close": {
+   "n": 76754,
+   "p50": 0.383042,
+   "p99": 57.806333,
+   "max": 91.247167
+  },
+  "end_to_end_lag_ms_elsewhere": {
+   "n": 3246,
+   "p50": 0.374833,
+   "p99": 6.884875,
+   "max": 9.4025
+  },
+  "parts_written": 25
+ },
+ "book_gate_suspended_at_end": false,
+ "session_events_processed": 80001,
+ "cpu": {
+  "user_plus_system_s": 24.122,
+  "share_of_one_core": 0.833,
+  "max_rss_mb": 486.2
+ },
+ "profiled": false,
+ "verdict": {
+  "checks": {
+   "stale_book_events_zero": true,
+   "no_dropped_frames": true,
+   "no_gaps_out_of_order_or_errors": true,
+   "no_reconnect_or_backlog_resync": true,
+   "kept_up_with_the_schedule_end_to_end_p99_lag_under_100ms": true,
+   "book_gate_open_at_end": true
+  },
+  "pass": true,
+  "stale_book_events": 0,
+  "dropped_frames": 0,
+  "gaps_out_of_order_duplicates_errors": 0
+ },
+ "arrival_stamp": "on",
+ "label": "EXPLORATORY: this Mac, one process, a synthetic top-of-book stream through the live parse, book and session path on the wall clock",
+ "machine": {
+  "platform": "macOS-15.3.1-arm64-arm-64bit",
+  "python": "3.12.0",
+  "processor": "arm"
+ }
+}

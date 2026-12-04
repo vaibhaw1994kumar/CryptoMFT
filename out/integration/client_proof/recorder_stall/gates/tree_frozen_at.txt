@@ -1,0 +1,1 @@
+Fri Dec  4 12:21:42 UTC 2026 committed heads outer 71f9045 (= 919921e under crypto_MFT_arb_platform/) + core cd47cd1 (git archive), overlaid with: core live_feed.py raw_capture.py time_integrity.py; outer scripts/stress_feed.py tests/test_live_feed_a9.py

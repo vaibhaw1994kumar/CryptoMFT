@@ -1,0 +1,25 @@
+........................................................................ [ 11%]
+..s..................................................sssssssssssssssss.. [ 22%]
+..........s............s................................... [ 32%]
+....................................................... [ 41%]
+................................................. [ 48%]
+........................................................................ [ 60%]
+........................................................................ [ 71%]
+............................................................... [ 81%]
+........................................................................ [ 93%]
+.........................................                         [100%]
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/recorder_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/recorder_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_forward_testnet_calibration.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/recorder_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+607 passed, 20 skipped, 3 warnings, 69 subtests passed in 98.17s (0:01:38)

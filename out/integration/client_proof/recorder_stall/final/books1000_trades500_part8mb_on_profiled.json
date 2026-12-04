@@ -1,0 +1,920 @@
+{
+ "rate_per_s_per_venue": 1000.0,
+ "seconds": 15.0,
+ "frames_scheduled_per_venue": 15000,
+ "wall_s": 18.415,
+ "venues": {
+  "BINANCE": {
+   "connections": 1,
+   "frames_handed": 15000,
+   "book_stream_frames": 15000,
+   "canonical_events": 15001,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 15001,
+    "p50": 0.048167,
+    "p99": 0.059167,
+    "max": 3.399542
+   },
+   "end_to_end_lag_ms": {
+    "n": 15000,
+    "p50": 1.95925,
+    "p99": 68.3965,
+    "max": 76.835708
+   },
+   "arrival_stats": {
+    "frames": 14994,
+    "max_backlog_frames": 75,
+    "max_arrival_to_processing_ns": 75942042,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.961875,
+    "p99": 4.791125,
+    "max": 41.465541
+   },
+   "book_age_ms": {
+    "n": 1288,
+    "p50": 1.946,
+    "p99": 63.689,
+    "max": 73.394
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 1,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  },
+  "BYBIT": {
+   "connections": 1,
+   "frames_handed": 15000,
+   "book_stream_frames": 15000,
+   "canonical_events": 15000,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 15000,
+    "p50": 0.048167,
+    "p99": 0.059541,
+    "max": 3.731083
+   },
+   "end_to_end_lag_ms": {
+    "n": 15000,
+    "p50": 1.959208,
+    "p99": 68.056333,
+    "max": 76.519291
+   },
+   "arrival_stats": {
+    "frames": 15000,
+    "max_backlog_frames": 76,
+    "max_arrival_to_processing_ns": 75203958,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.961208,
+    "p99": 4.453791,
+    "max": 42.350708
+   },
+   "book_age_ms": {
+    "n": 1289,
+    "p50": 1.946,
+    "p99": 65.036,
+    "max": 73.342
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 0,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  }
+ },
+ "rotation": {
+  "part_mb": 8.0,
+  "health_block": true,
+  "prefilled_windows": 200000,
+  "close_worker": true,
+  "part_closes_during_burst": 13,
+  "close_on_feed_path_ms": {
+   "p50": 3.436125,
+   "max": 4.77475
+  },
+  "end_to_end_lag_ms_in_the_second_after_a_close": {
+   "n": 26042,
+   "p50": 2.500291,
+   "p99": 69.47475,
+   "max": 76.835708
+  },
+  "end_to_end_lag_ms_elsewhere": {
+   "n": 3958,
+   "p50": 1.682,
+   "p99": 36.073125,
+   "max": 37.514375
+  },
+  "parts_written": 14,
+  "book_lag_max_ms_by_second": [
+   12.2,
+   29.3,
+   32.5,
+   27.5,
+   28.6,
+   32.3,
+   26.4,
+   25.5,
+   25.2,
+   58.6,
+   35.9,
+   27.6,
+   37.6,
+   22.1,
+   76.8,
+   1.6
+  ],
+  "worker_phases_s": [
+   [
+    "_line_count_fast",
+    1.087,
+    34.7
+   ],
+   [
+    "_line_count_fast",
+    1.122,
+    20.2
+   ],
+   [
+    "_file_sha256",
+    1.142,
+    7.0
+   ],
+   [
+    "_file_sha256",
+    1.149,
+    7.7
+   ],
+   [
+    "health_finish",
+    1.165,
+    6.3
+   ],
+   [
+    "_finish_part",
+    1.081,
+    94.1
+   ],
+   [
+    "_line_count_fast",
+    2.162,
+    34.7
+   ],
+   [
+    "_line_count_fast",
+    2.196,
+    18.6
+   ],
+   [
+    "_file_sha256",
+    2.215,
+    5.6
+   ],
+   [
+    "_file_sha256",
+    2.221,
+    7.8
+   ],
+   [
+    "_file_sha256",
+    2.229,
+    5.1
+   ],
+   [
+    "health_finish",
+    2.241,
+    5.1
+   ],
+   [
+    "_finish_part",
+    2.154,
+    95.6
+   ],
+   [
+    "_line_count_fast",
+    3.236,
+    32.2
+   ],
+   [
+    "_line_count_fast",
+    3.268,
+    17.7
+   ],
+   [
+    "_file_sha256",
+    3.286,
+    6.1
+   ],
+   [
+    "_file_sha256",
+    3.292,
+    9.1
+   ],
+   [
+    "_file_sha256",
+    3.301,
+    5.1
+   ],
+   [
+    "health_finish",
+    3.313,
+    5.9
+   ],
+   [
+    "_finish_part",
+    3.228,
+    94.9
+   ],
+   [
+    "_line_count_fast",
+    4.31,
+    34.7
+   ],
+   [
+    "_line_count_fast",
+    4.345,
+    18.0
+   ],
+   [
+    "_file_sha256",
+    4.363,
+    6.3
+   ],
+   [
+    "_file_sha256",
+    4.369,
+    7.0
+   ],
+   [
+    "health_finish",
+    4.387,
+    5.6
+   ],
+   [
+    "_finish_part",
+    4.302,
+    93.8
+   ],
+   [
+    "_line_count_fast",
+    5.385,
+    35.1
+   ],
+   [
+    "_line_count_fast",
+    5.42,
+    17.9
+   ],
+   [
+    "_file_sha256",
+    5.438,
+    5.9
+   ],
+   [
+    "_file_sha256",
+    5.444,
+    7.7
+   ],
+   [
+    "health_finish",
+    5.462,
+    6.0
+   ],
+   [
+    "_finish_part",
+    5.377,
+    94.9
+   ],
+   [
+    "_line_count_fast",
+    6.454,
+    32.6
+   ],
+   [
+    "_line_count_fast",
+    6.487,
+    18.0
+   ],
+   [
+    "_file_sha256",
+    6.505,
+    7.6
+   ],
+   [
+    "_file_sha256",
+    6.513,
+    8.4
+   ],
+   [
+    "_file_sha256",
+    6.521,
+    5.1
+   ],
+   [
+    "health_finish",
+    6.533,
+    6.3
+   ],
+   [
+    "_finish_part",
+    6.447,
+    96.9
+   ],
+   [
+    "_line_count_fast",
+    7.524,
+    29.1
+   ],
+   [
+    "_line_count_fast",
+    7.553,
+    19.7
+   ],
+   [
+    "_file_sha256",
+    7.573,
+    5.7
+   ],
+   [
+    "_file_sha256",
+    7.578,
+    7.9
+   ],
+   [
+    "health_finish",
+    7.598,
+    6.5
+   ],
+   [
+    "_finish_part",
+    7.518,
+    90.3
+   ],
+   [
+    "_line_count_fast",
+    8.6,
+    33.4
+   ],
+   [
+    "_line_count_fast",
+    8.633,
+    17.4
+   ],
+   [
+    "_file_sha256",
+    8.651,
+    7.5
+   ],
+   [
+    "_file_sha256",
+    8.658,
+    9.1
+   ],
+   [
+    "health_finish",
+    8.678,
+    5.0
+   ],
+   [
+    "_finish_part",
+    8.591,
+    96.1
+   ],
+   [
+    "_line_count_fast",
+    9.697,
+    34.6
+   ],
+   [
+    "_line_count_fast",
+    9.732,
+    19.0
+   ],
+   [
+    "_file_sha256",
+    9.751,
+    6.3
+   ],
+   [
+    "_file_sha256",
+    9.757,
+    8.8
+   ],
+   [
+    "_file_sha256",
+    9.773,
+    5.0
+   ],
+   [
+    "health_finish",
+    9.779,
+    6.9
+   ],
+   [
+    "_finish_part",
+    9.687,
+    102.4
+   ],
+   [
+    "_line_count_fast",
+    10.742,
+    32.8
+   ],
+   [
+    "_line_count_fast",
+    10.775,
+    18.2
+   ],
+   [
+    "_file_sha256",
+    10.797,
+    9.2
+   ],
+   [
+    "health_finish",
+    10.818,
+    6.0
+   ],
+   [
+    "_finish_part",
+    10.736,
+    92.4
+   ],
+   [
+    "_line_count_fast",
+    11.813,
+    33.4
+   ],
+   [
+    "_line_count_fast",
+    11.846,
+    17.3
+   ],
+   [
+    "_file_sha256",
+    11.863,
+    6.2
+   ],
+   [
+    "_file_sha256",
+    11.87,
+    9.0
+   ],
+   [
+    "health_finish",
+    11.888,
+    5.5
+   ],
+   [
+    "_finish_part",
+    11.805,
+    92.2
+   ],
+   [
+    "_line_count_fast",
+    12.879,
+    34.4
+   ],
+   [
+    "_line_count_fast",
+    12.913,
+    20.1
+   ],
+   [
+    "_file_sha256",
+    12.933,
+    5.9
+   ],
+   [
+    "_file_sha256",
+    12.939,
+    9.0
+   ],
+   [
+    "health_finish",
+    12.958,
+    5.1
+   ],
+   [
+    "_finish_part",
+    12.872,
+    94.0
+   ],
+   [
+    "_line_count_fast",
+    13.95,
+    30.9
+   ],
+   [
+    "_line_count_fast",
+    13.981,
+    19.7
+   ],
+   [
+    "_file_sha256",
+    14.001,
+    5.6
+   ],
+   [
+    "_file_sha256",
+    14.007,
+    7.7
+   ],
+   [
+    "_file_sha256",
+    14.014,
+    5.2
+   ],
+   [
+    "_file_sha256",
+    14.02,
+    40.9
+   ],
+   [
+    "_finish_part",
+    13.942,
+    129.7
+   ],
+   [
+    "_line_count_fast",
+    15.011,
+    17.7
+   ],
+   [
+    "_line_count_fast",
+    15.028,
+    8.9
+   ],
+   [
+    "_finish_part",
+    15.007,
+    39.2
+   ]
+  ],
+  "close_at_second": [
+   1.08,
+   2.15,
+   3.22,
+   4.3,
+   5.37,
+   6.44,
+   7.52,
+   8.59,
+   9.69,
+   10.73,
+   11.8,
+   12.87,
+   13.94
+  ]
+ },
+ "gc_pauses": {
+  "gen0": {
+   "n": 818,
+   "total_ms": 33.0,
+   "max_ms": 2.2
+  },
+  "gen1": {
+   "n": 75,
+   "total_ms": 25.3,
+   "max_ms": 2.4
+  },
+  "gen2": {
+   "n": 6,
+   "total_ms": 209.0,
+   "max_ms": 65.4,
+   "at_second_ms": [
+    [
+     9.6,
+     29.2
+    ],
+    [
+     14.02,
+     39.2
+    ],
+    [
+     15.84,
+     48.7
+    ],
+    [
+     16.08,
+     65.4
+    ]
+   ]
+  }
+ },
+ "trades": {
+  "rate_per_s_per_venue": 500.0,
+  "frames_scheduled_per_venue": 7500,
+  "venues": {
+   "BINANCE": {
+    "frames_handed": 7500,
+    "frames_processed": 7500,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 7500,
+     "p50": 0.214542,
+     "p99": 0.268,
+     "max": 4.373334
+    },
+    "end_to_end_lag_ms": {
+     "n": 7500,
+     "p50": 2.00575,
+     "p99": 18.171291,
+     "max": 47.054333
+    },
+    "arrival_stats": {
+     "frames": 7500,
+     "max_backlog_frames": 22,
+     "max_arrival_to_processing_ns": 41499000
+    }
+   },
+   "BYBIT": {
+    "frames_handed": 7500,
+    "frames_processed": 7500,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 7500,
+     "p50": 0.2215,
+     "p99": 0.273459,
+     "max": 6.447125
+    },
+    "end_to_end_lag_ms": {
+     "n": 7500,
+     "p50": 2.020708,
+     "p99": 18.275541,
+     "max": 47.408541
+    },
+    "arrival_stats": {
+     "frames": 7500,
+     "max_backlog_frames": 22,
+     "max_arrival_to_processing_ns": 41298333
+    }
+   }
+  }
+ },
+ "book_gate_suspended_at_end": false,
+ "session_events_processed": 30001,
+ "cpu": {
+  "user_plus_system_s": 18.17,
+  "share_of_one_core": 0.987,
+  "max_rss_mb": 247.5
+ },
+ "where_the_time_goes": {
+  "by_own_time_top18": [
+   "         31274550 function calls (30572785 primitive calls) in 14.755 seconds",
+   "   Ordered by: internal time",
+   "   List reduced from 763 to 18 due to restriction <18>",
+   "   ncalls  tottime  percall  cumtime  percall filename:lineno(function)",
+   "   435419    2.000    0.000    2.467    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/json/encoder.py:205(iterencode)",
+   "    28927    0.373    0.000    0.374    0.000 {method 'control' of 'select.kqueue' objects}",
+   "694485/45435    0.371    0.000    0.888    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1323(_asdict_inner)",
+   "   435419    0.316    0.000    3.283    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/json/__init__.py:183(dumps)",
+   "    45001    0.307    0.000    2.132    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/raw_capture.py:100(append)",
+   "    45001    0.290    0.000    1.254    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:594(capture_wire)",
+   "1232222/1232220    0.290    0.000    0.357    0.000 {built-in method builtins.max}",
+   "    60002    0.279    0.000    0.650    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/time_integrity.py:222(observe)",
+   "   435419    0.279    0.000    2.895    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/json/encoder.py:183(encode)",
+   "    60001    0.277    0.000    0.536    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/dataclasses.py:1531(replace)",
+   "    78812    0.258    0.000    0.258    0.000 {method 'flush' of '_io.TextIOWrapper' objects}",
+   "  2162889    0.253    0.000    0.253    0.000 {method 'get' of 'dict' objects}",
+   "  2730257    0.237    0.000    0.237    0.000 {built-in method builtins.isinstance}",
+   "  2630747    0.213    0.000    0.213    0.000 {built-in method builtins.getattr}",
+   "255372/255371    0.201    0.000    0.201    0.000 {method 'write' of '_io.TextIOWrapper' objects}",
+   "   120026    0.196    0.000    0.568    0.000 /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/uuid.py:727(uuid5)",
+   "    30001    0.193    0.000    5.534    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3446(_apply_and_record)",
+   "     3283    0.177    0.000    0.177    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:95(<genexpr>)"
+  ],
+  "by_cumulative_time_core_modules": [
+   "         31274550 function calls (30572785 primitive calls) in 14.755 seconds",
+   "   Ordered by: cumulative time",
+   "   List reduced from 763 to 149 due to restriction <'live_feed|session|orderbook|adapters|paper_live|book_gate|time_integrity|strategy'>",
+   "   List reduced from 149 to 14 due to restriction <14>",
+   "   ncalls  tottime  percall  cumtime  percall filename:lineno(function)",
+   "69074/69073    0.018    0.000   13.445    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:1742(_fail_closed)",
+   "    42444    0.011    0.000    9.629    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2066(_venue_forever)",
+   "    30000    0.027    0.000    9.199    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3246(_process_websocket_frame)",
+   "    30000    0.138    0.000    9.153    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3260(_process_websocket_frame_b",
+   "   135018    0.079    0.000    5.914    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:101(wrapper)",
+   "    30001    0.193    0.000    5.534    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3446(_apply_and_record)",
+   "    21225    0.024    0.000    4.807    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2480(_run_bybit_connection)",
+   "    21219    0.024    0.000    4.712    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2409(_run_binance_connection)",
+   "    45001    0.116    0.000    3.860    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3067(_capture_and_parse)",
+   "26626/26625    0.014    0.000    3.790    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2164(_trade_forever)",
+   "    15000    0.117    0.000    3.311    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3122(_process_trade_frame)",
+   "    45001    0.031    0.000    2.164    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:675(append_payload)",
+   "    13305    0.013    0.000    1.804    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2390(_run_bybit_trade_connectio",
+   "    13320    0.013    0.000    1.748    0.000 /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2373(_run_binance_trade_connect"
+  ],
+  "stage_split": {
+   "profiled_own_time_s": 14.755,
+   "idle_wait_in_select_s": 0.373,
+   "busy_s": 14.382,
+   "by_stage": {
+    "live_feed_other": {
+     "s": 2.957,
+     "share_of_busy": 0.206
+    },
+    "json_encode_for_writes": {
+     "s": 2.816,
+     "share_of_busy": 0.196
+    },
+    "recorder_capture_other": {
+     "s": 1.697,
+     "share_of_busy": 0.118
+    },
+    "asyncio_and_event_loop": {
+     "s": 1.303,
+     "share_of_busy": 0.091
+    },
+    "session_strategy_oms": {
+     "s": 0.934,
+     "share_of_busy": 0.065
+    },
+    "normalise_adapters": {
+     "s": 0.931,
+     "share_of_busy": 0.065
+    },
+    "order_book_and_gate": {
+     "s": 0.638,
+     "share_of_busy": 0.044
+    },
+    "time_integrity": {
+     "s": 0.563,
+     "share_of_busy": 0.039
+    },
+    "uuid_ids": {
+     "s": 0.562,
+     "share_of_busy": 0.039
+    },
+    "other": {
+     "s": 0.559,
+     "share_of_busy": 0.039
+    },
+    "file_write_flush": {
+     "s": 0.459,
+     "share_of_busy": 0.032
+    },
+    "hashing": {
+     "s": 0.398,
+     "share_of_busy": 0.028
+    },
+    "harness": {
+     "s": 0.326,
+     "share_of_busy": 0.023
+    },
+    "json_parse": {
+     "s": 0.214,
+     "share_of_busy": 0.015
+    },
+    "decimal": {
+     "s": 0.025,
+     "share_of_busy": 0.002
+    }
+   },
+   "top_own_time_per_stage": {
+    "harness": [
+     "0.093s stress_feed.py:194(recv)",
+     "0.058s stress_feed.py:357(timed_on_event)",
+     "0.035s stress_feed.py:371(timed_trade)",
+     "0.015s stress_feed.py:74(bybit_frames)",
+     "0.014s stress_feed.py:61(binance_frames)",
+     "0.012s stress_feed.py:231(recv)"
+    ],
+    "asyncio_and_event_loop": [
+     "0.131s base_events.py:1874(_run_once)",
+     "0.073s events.py:32(__init__)",
+     "0.068s events.py:123(__lt__)",
+     "0.060s tasks.py:643(sleep)",
+     "0.059s tasks.py:462(wait_for)",
+     "0.056s base_events.py:744(call_at)"
+    ],
+    "json_parse": [
+     "0.079s decoder.py:343(raw_decode)",
+     "0.047s decoder.py:332(decode)",
+     "0.032s __init__.py:299(loads)"
+    ],
+    "json_encode_for_writes": [
+     "2.000s encoder.py:205(iterencode)",
+     "0.316s __init__.py:183(dumps)",
+     "0.279s encoder.py:183(encode)",
+     "0.071s encoder.py:105(__init__)",
+     "0.012s encoder.py:334(_iterencode_dict)",
+     "0.003s encoder.py:414(_iterencode)"
+    ],
+    "session_strategy_oms": [
+     "0.089s paper_live.py:444(_on_event)",
+     "0.078s paper_live.py:346(_write_row)",
+     "0.073s session.py:581(on_event)",
+     "0.064s paper_live.py:391(_ledger_row)",
+     "0.062s oms.py:2727(next_timer_ts)",
+     "0.048s ledger.py:116(record)"
+    ],
+    "order_book_and_gate": [
+     "0.077s orderbook.py:289(_validate)",
+     "0.077s book_gate.py:44(allow)",
+     "0.050s orderbook.py:103(apply)",
+     "0.038s orderbook.py:243(_apply_delta)",
+     "0.031s orderbook.py:325(best_bid)",
+     "0.031s orderbook.py:329(best_ask)"
+    ],
+    "uuid_ids": [
+     "0.196s uuid.py:727(uuid5)",
+     "0.176s uuid.py:139(__init__)",
+     "0.077s uuid.py:280(__str__)",
+     "0.028s uuid.py:285(bytes)"
+    ],
+    "recorder_capture_other": [
+     "0.307s raw_capture.py:100(append)",
+     "0.290s live_feed.py:594(capture_wire)",
+     "0.193s live_feed.py:3446(_apply_and_record)",
+     "0.116s live_feed.py:3067(_capture_and_parse)",
+     "0.114s live_feed.py:705(record_event)",
+     "0.064s live_feed.py:2945(_note_record_write)"
+    ],
+    "live_feed_other": [
+     "0.177s live_feed.py:95(<genexpr>)",
+     "0.138s live_feed.py:3260(_process_websocket_frame_body)",
+     "0.117s live_feed.py:3122(_process_trade_frame)",
+     "0.089s live_feed.py:3408(_stamp_envelope)",
+     "0.079s live_feed.py:101(wrapper)",
+     "0.074s live_feed.py:406(_event_fields)"
+    ],
+    "hashing": [
+     "0.114s ~:0(<built-in method _hashlib.openssl_sha256>)",
+     "0.103s ~:0(<method 'hexdigest' of '_hashlib.HASH' objects>)",
+     "0.075s raw_capture.py:22(_hash)",
+     "0.044s ~:0(<method 'digest' of '_hashlib.HASH' objects>)",
+     "0.039s ~:0(<built-in method _hashlib.openssl_sha1>)",
+     "0.001s ~:0(<method 'update' of '_hashlib.HASH' objects>)"
+    ],
+    "time_integrity": [
+     "0.279s time_integrity.py:222(observe)",
+     "0.048s time_integrity.py:55(blocking)",
+     "0.038s time_integrity.py:196(_observe_offset)",
+     "0.023s time_integrity.py:291(<genexpr>)",
+     "0.021s time_integrity.py:128(append)",
+     "0.006s time_integrity.py:263(<genexpr>)"
+    ],
+    "decimal": [
+     "0.015s ~:0(<method 'is_finite' of 'decimal.Decimal' objects>)",
+     "0.010s ~:0(<method '__deepcopy__' of 'decimal.Decimal' objects>)"
+    ],
+    "normalise_adapters": [
+     "0.075s canonical.py:23(validate_canonical_event)",
+     "0.061s adapters.py:13(normalize_binance_depth)",
+     "0.057s adapters.py:53(normalize_bybit_depth)",
+     "0.056s market_data_output.py:253(update)",
+     "0.041s market_data_output.py:200(update)",
+     "0.036s market_data_output.py:119(normalize_bybit_trades)"
+    ],
+    "file_write_flush": [
+     "0.258s ~:0(<method 'flush' of '_io.TextIOWrapper' objects>)",
+     "0.201s ~:0(<method 'write' of '_io.TextIOWrapper' objects>)"
+    ]
+   },
+   "label": "cProfile own time per stage on the event-loop thread (the close worker's thread is not profiled); unnamed helpers charged to their callers; profiling overhead inflates Python-call-heavy stages, so the shares are an ordering, not exact costs"
+  }
+ },
+ "profiled": true,
+ "verdict": {
+  "checks": {
+   "stale_book_events_zero": true,
+   "no_dropped_frames": true,
+   "no_gaps_out_of_order_or_errors": true,
+   "no_reconnect_or_backlog_resync": true,
+   "kept_up_with_the_schedule_end_to_end_p99_lag_under_100ms": true,
+   "book_gate_open_at_end": true
+  },
+  "pass": true,
+  "stale_book_events": 0,
+  "dropped_frames": 0,
+  "gaps_out_of_order_duplicates_errors": 0
+ },
+ "arrival_stamp": "on",
+ "label": "EXPLORATORY: this Mac, one process, a synthetic top-of-book stream through the live parse, book and session path on the wall clock",
+ "machine": {
+  "platform": "macOS-15.3.1-arm64-arm-64bit",
+  "python": "3.12.0",
+  "processor": "arm"
+ }
+}
