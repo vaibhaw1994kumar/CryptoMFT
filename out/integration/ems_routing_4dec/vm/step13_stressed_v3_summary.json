@@ -1,0 +1,61 @@
+{
+ "counts": {
+  "OPPORTUNITY": 91,
+  "ORDER_REJECT_CLASSIFIED": 19,
+  "FILL": 39,
+  "HEDGE_CHAIN_OPENED": 20,
+  "HEDGE_STATE": 86,
+  "HEDGE_SUBMIT": 21,
+  "UNWIND_INTENT": 2,
+  "UNWIND_IN_FLIGHT": 2,
+  "HEDGE_RETRY_DROPPED_PLAN_SETTLED": 1
+ },
+ "realism": {},
+ "equity_at_book_mids": "0.002469236",
+ "residual": {
+  "net_position_base": "0.00",
+  "flag": "FLAT_NET",
+  "carried_residual_base": "0.00",
+  "open_residual_base": "0",
+  "total_residual_base": "0.00",
+  "open_residual_plans": 0,
+  "limit_breaches": 2
+ },
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "2.0",
+  "BINANCE:SOL-USDT-PERP": "-2.00"
+ },
+ "pair_vs_bridge": -6.22071838485283e-15,
+ "exec_ok": true,
+ "wall_s": 13129.6,
+ "case": "stressed_fast_move_filed_3dec",
+ "label": "EXPLORATORY: step 13 stressed rerun with both fixes (core 0be280c + 89b5460), v1_20, --hedge-faults stressed, fast-move threshold 9.36 bps filed from recd4; recording recd4 (3 Dec, full), size 1.0 SOL, fees bybit_perp_vip5 / binance_perp_vip9 (ASSUMED tiers), no funding file; Tokyo VM ~/cmft_ems_20261204/stressed_v3; aggregates only",
+ "rc": 0,
+ "economics_gate": {
+  "decision": "FAIL",
+  "failures": [
+   "INCOMPLETE FUNDING_DATA: BINANCE:FUNDING_RATE_MISSING@1796284800000000000; BINANCE:FUNDING_RATE_MISSING@1796313600000000000; BYBIT:FUNDING_RATE_MISSING@1796284800000000000; BYBIT:FUNDING_RATE_MISSING@1796313600000000000"
+  ]
+ },
+ "reconciliation_checks": {
+  "BINANCE_identity_exact": true,
+  "BINANCE_trading_pnl_matches_trade_ledger": true,
+  "BINANCE_fees_match_trade_ledger": true,
+  "BINANCE_funding_matches_trade_ledger": true,
+  "BYBIT_identity_exact": true,
+  "BYBIT_trading_pnl_matches_trade_ledger": true,
+  "BYBIT_fees_match_trade_ledger": true,
+  "BYBIT_funding_matches_trade_ledger": true,
+  "plan_net_pnl_matches_equity_pnl": true
+ },
+ "strategy_rejects_top": {
+  "no_edge": 3234262,
+  "no_depth": 61,
+  "inventory": 368,
+  "maker_limit": 2047,
+  "cross_venue_skew": 1850,
+  "hole_beyond_size": 87,
+  "tick_rounding_joined_touch": 102,
+  "funding_window": 3517
+ }
+}
