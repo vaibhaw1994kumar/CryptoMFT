@@ -1,0 +1,2 @@
+Fri Dec  4 09:59:07 UTC 2026
+committed heads outer e6217bf + core e3e6a1b (git archive), overlaid with this batch's files only: core paper_live.py, runner.py; new_backtest session_replay.py, batch_backtest.py

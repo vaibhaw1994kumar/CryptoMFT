@@ -2232,7 +2232,7 @@ class SessionPaperProcessingClock(unittest.TestCase):
             out[e.event_id] = e.receive_ts_ns + lag_ns
         return out
 
-    def _run(self, events, times=None, attach=True, monotonic=False):
+    def _run(self, events, times=None, attach=True, monotonic=False, ticks=None, on_tick=None):
         from crypto_stat_arb import alignment as al
         rec = RecordedReplayAndDecomposedMarkouts
         cfg = rec._replay(rec).config
@@ -2240,7 +2240,10 @@ class SessionPaperProcessingClock(unittest.TestCase):
         cfg.session_monotonic_clock = monotonic
         replay = sr.SessionReplay(cfg, load_profile("perp_perp_maker_taker_v1_5"), recorded=True)
         if attach:
-            replay.attach_paper_processing_times(times or {}, source="test")
+            replay.attach_paper_processing_times(times or {}, source="test", ticks=ticks)
+        if on_tick is not None:
+            real_tick = replay.session.tick
+            replay.session.tick = lambda now: on_tick(now, replay.session.clock_ns()) or real_tick(now)
         nows = []
         original = al.CrossVenueEligibilityPolicy.evaluate
 
@@ -2298,6 +2301,28 @@ class SessionPaperProcessingClock(unittest.TestCase):
         self.assertEqual(counts["book_timed"], len(books) - 1)
         self.assertEqual(counts["trade_untimed"], len(events) - len(books))
         self.assertEqual(counts["regressions"], 0)
+
+    def test_the_core_loader_returns_the_tick_times_in_order(self):
+        from crypto_stat_arb.runner import load_recorded_tick_times
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "paper_timestamps.jsonl"
+            log.write_text("".join(json.dumps(r) + "\n" for r in (
+                {"record_type": "TICK", "ts_ns": 9_000}, {"record_type": "EVENT", "event_id": "b1", "processed_ts_ns": 5_000}, {"record_type": "TICK", "ts_ns": 4_000})))
+            self.assertEqual(load_recorded_tick_times(log), [4_000, 9_000])
+            self.assertEqual(load_recorded_tick_times(Path(d) / "missing.jsonl"), [])
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_on_recorded_ticks_run_the_sessions_timers_at_papers_tick_times(self):
+        """Paper's idle ticker (TICK rows): each recorded tick runs session.tick at its time, between the events paper processed before and after it, with the session's clock at
+        that time; the ticks after the last event run before the end."""
+        events = RecordedReplayAndDecomposedMarkouts._core_events()
+        times = self._times(events)
+        lo, hi = min(times.values()), max(times.values())
+        ticks = [lo + 3_000_000 + k * 50_000_000 for k in range(int((hi - lo) / 50_000_000))] + [hi + 25_000_000]
+        seen = []
+        result, _ = self._run(events, times, ticks=ticks, on_tick=lambda now, clock: seen.append((now, clock)))
+        self.assertEqual(seen, [(t, t) for t in ticks])
+        self.assertEqual(result["manifest"]["config_notes"]["session_paper_processing_clock_counts"]["ticks_applied"], len(ticks))
 
     @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
     def test_on_without_paper_times_is_refused(self):

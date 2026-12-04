@@ -608,7 +608,9 @@ class SessionReplay:
                                                             "is evaluated at the latest receive time seen (no future_book_timestamp refusal); regressions counted")
         self.paper_times: dict[str, int] | None = None                    # parity close-out option (b) (OFF): set by attach_paper_processing_times
         self._paper_now = 0
-        self._paper_counts = {"book_timed": 0, "book_untimed": 0, "trade_timed": 0, "trade_untimed": 0, "regressions": 0}
+        self._paper_counts = {"book_timed": 0, "book_untimed": 0, "trade_timed": 0, "trade_untimed": 0, "regressions": 0, "ticks_applied": 0}
+        self.paper_ticks: list[int] = []                                  # paper's recorded idle-ticker runs (TICK rows), applied with the switch
+        self._tick_i = 0
         if getattr(config, "session_paper_processing_clock", False) and self.decision_clock is not None:
             raise ValueError("session_paper_processing_clock and session_monotonic_clock are two clocks for the same session: set one")
         self.reject_trace: list | None = [] if getattr(config, "trace_rejects", False) else None
@@ -734,26 +736,40 @@ class SessionReplay:
     def run(self) -> dict[str, Any]:
         return self._run_events(self.feed.convert(self._with_truth(self._timed_stream())))
 
-    def attach_paper_processing_times(self, times: dict[str, int], source: str) -> None:
+    def attach_paper_processing_times(self, times: dict[str, int], source: str, ticks: list[int] | None = None) -> None:
         """Parity close-out option (b) (owner 4 Dec; switch session_paper_processing_clock, OFF): the processed time paper recorded for each event id (`load_paper_processing_times`).
         The session's "now" for an event becomes that time, so the replay decides when paper decided; an event with no record keeps the latest time so far (never back). The shared
         feeder keeps each event's receive time, as paper's own feeder does."""
         if not getattr(self.config, "session_paper_processing_clock", False):
             raise ValueError("attach_paper_processing_times needs the switch session_paper_processing_clock")
         self.paper_times = dict(times)
+        self.paper_ticks = sorted(ticks or [])                            # owner 4 Dec: paper's idle-ticker runs, each run as session.tick at its time, between the events around it
+        self._tick_i = 0
         self.session.clock_ns = lambda: self._paper_now
         self.config_notes["session_paper_processing_clock"] = (f"ON: the session's now is paper's recorded processed time for each event ({len(self.paper_times)} recorded, from {source}); "
-                                                               "an event with no record keeps the latest time so far; the feeder keeps receive times (as paper's). Not emulated: paper's 50 ms idle "
-                                                               "ticker (its timers run at their due times on the next event), paper's live feed-control gate, and the wall clock moving on "
-                                                               "while paper handles one event")
+                                                               "an event with no record keeps the latest time so far; the feeder keeps receive times (as paper's). Paper's idle-ticker runs: "
+                                                               f"{len(self.paper_ticks)} recorded (TICK rows, recordings since 4 Dec), each run as session.tick at its time; without them its timers "
+                                                               "run at their due times on the next event. Not emulated: paper's live feed-control gate, and the wall clock moving on while "
+                                                               "paper handles one event")
+
+    def _paper_ticks_upto(self, upto: float) -> None:
+        """Paper's recorded idle-ticker runs at or before `upto`, in order: the session's clock at the tick's time, then session.tick (the timers paper ran then)."""
+        while self._tick_i < len(self.paper_ticks) and self.paper_ticks[self._tick_i] <= upto:
+            tick = self.paper_ticks[self._tick_i]
+            self._tick_i += 1
+            self._paper_now = max(self._paper_now, tick)
+            self.session.tick(tick)
+            self._paper_counts["ticks_applied"] += 1
 
     def _paper_advance(self, event) -> None:
         recorded = self.paper_times.get(event.event_id)
         kind = "trade" if isinstance(event, TradeEvent) else "book"
         if recorded is None:
             self._paper_counts[f"{kind}_untimed"] += 1
+            self._paper_ticks_upto(self._paper_now)
             return                                                        # keeps the latest time so far
         self._paper_counts[f"{kind}_timed"] += 1
+        self._paper_ticks_upto(recorded)                                  # the ticks paper ran before it processed this event
         if recorded < self._paper_now:
             self._paper_counts["regressions"] += 1
             return
@@ -824,6 +840,7 @@ class SessionReplay:
         if self.decision_clock is not None:
             self.config_notes["session_monotonic_clock_regressions"] = self.decision_clock.regressions
         if self.paper_times is not None:
+            self._paper_ticks_upto(float("inf"))                          # the ticks after the last event
             self.config_notes["session_paper_processing_clock_counts"] = dict(self._paper_counts)
         self.session.drain()
         self.session.resolve_markouts(self.last_ns, finalize=True)
@@ -2392,6 +2409,12 @@ def load_paper_processing_times(session_dir) -> dict[str, int]:
     if not path.exists():
         raise ValueError(f"session_paper_processing_clock needs a paper recording: {path} not found")
     return load_recorded_event_timing(path, record_types=("EVENT", "TRADE"))
+
+
+def load_paper_tick_times(session_dir) -> list[int]:
+    """Paper's idle-ticker runs of a PAPER recording (TICK rows, since 4 Dec), through the core loader; a recording made before then has none."""
+    from crypto_stat_arb.runner import load_recorded_tick_times
+    return load_recorded_tick_times(Path(session_dir) / "paper" / "paper_timestamps.jsonl")
 
 
 def load_recorded_events(session_dir) -> list:

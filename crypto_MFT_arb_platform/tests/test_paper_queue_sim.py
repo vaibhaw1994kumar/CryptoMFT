@@ -217,6 +217,33 @@ class PaperRecordsTradeProcessingTimes(unittest.TestCase):
                          [("BYBIT-t1", "BYBIT", 1_000_000_000, 1_005_000_000, 998_000_000, 1), ("BYBIT-t2", "BYBIT", 1_000_100_000, 1_091_100_000, 998_100_000, 2)])
         self.assertTrue(all(set(r) == {"record_type", "event_id", "venue", "exchange_ts_ns", "receive_ts_ns", "processed_ts_ns", "arrival_ordinal"} for r in trades))   # market data only
 
+    def test_each_ticker_run_gets_a_tick_row(self):
+        """Paper's 50 ms idle ticker runs the session's timers on the wall clock between events (session.tick). Until 4 Dec its runs were not recorded, so a replay could not reproduce
+        when paper's timers ran (parity close-out: stage E's first hedge, likely filled by a tick before a late-processed Binance update). Now each run writes a TICK row."""
+        clock = {"now": 5_000_000_000}
+        with tempfile.TemporaryDirectory() as tmp:
+            paper = LivePaperSession(Path(__file__).resolve().parents[1] / "config/paper_watch.json", Path(tmp) / "out", "tick-ts", LiveFeedSettings(udp_enabled=False, durable=False),
+                                     queue_simulation={}, clock_ns=lambda: clock["now"], tick_seconds=0.002)
+            paper.session.strategies.clear()
+            ticked = []
+            real_tick = paper.session.tick
+            paper.session.tick = lambda now: ticked.append(now) or real_tick(now)
+
+            async def run():
+                task = asyncio.create_task(paper._ticker())
+                for _ in range(4):
+                    await asyncio.sleep(0.03)
+                    clock["now"] += 1_000_000
+                paper.service.stop_event.set()
+                await asyncio.wait_for(task, 2)
+            asyncio.run(run())
+            paper._timestamps.close()
+            rows = [json.loads(x) for x in (paper.output_dir / "paper_timestamps.jsonl").read_text().splitlines() if x.strip()]
+        ticks = [r for r in rows if r.get("record_type") == "TICK"]
+        self.assertGreaterEqual(len(ticks), 4)
+        self.assertEqual([r["ts_ns"] for r in ticks], ticked)                   # one row per session.tick, at the time it ran
+        self.assertTrue(all(set(r) == {"record_type", "ts_ns"} for r in ticks))
+
     def test_trade_rows_follow_the_bounded_flush_of_event_rows(self):
         clock = {"now": 1_000_000_000}
         with tempfile.TemporaryDirectory() as tmp:
