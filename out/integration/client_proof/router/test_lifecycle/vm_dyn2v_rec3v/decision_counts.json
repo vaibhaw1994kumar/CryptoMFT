@@ -1,0 +1,34 @@
+{
+ "label": "mechanics only, inputs ASSUMED; counts of DYNAMIC_ROUTE_DECISION rows from run_dyn.py",
+ "accepted_window_utc": "2026-12-03T00:00:00 .. 2026-12-03T17:57:24 (ts_ns of the decision)",
+ "inside_accepted_window": {
+  "rows": 57,
+  "by_action_reason_route": {
+   "ROUTE|DYNAMIC_CHOICE|BYBIT->BINANCE|best=BYBIT->BINANCE": 57
+  },
+  "chosen_differs_from_fixed": 0,
+  "fallback_or_no_route": 0
+ },
+ "before_window_warmup": {
+  "rows": 0,
+  "by_action_reason_route": {},
+  "chosen_differs_from_fixed": 0,
+  "fallback_or_no_route": 0
+ },
+ "after_window": {
+  "rows": 0,
+  "by_action_reason_route": {},
+  "chosen_differs_from_fixed": 0,
+  "fallback_or_no_route": 0
+ },
+ "whole_run": {
+  "rows": 57,
+  "by_action_reason_route": {
+   "ROUTE|DYNAMIC_CHOICE|BYBIT->BINANCE|best=BYBIT->BINANCE": 57
+  },
+  "chosen_differs_from_fixed": 0,
+  "fallback_or_no_route": 0
+ },
+ "first_utc": "2026-12-03 05:30:03.052750+00:00",
+ "last_utc": "2026-12-03 17:54:32.692967+00:00"
+}

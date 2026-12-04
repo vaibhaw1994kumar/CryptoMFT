@@ -38,3 +38,14 @@
 - **Touched tests:** 13 files, **645 passed** (`split_touched_tests.log`).
 - **Gates** (`split_gates/`, frozen copy outer 603de55 + core b38b8ef + this batch): v1_18 3-hour identity **26/26**, G0 **PASS 31/31**. The frozen copy's `session_replay.py` also held another session's uncommitted `disconnect_windows` hunk (stressed faults, off in v1_18); the commit carries only this batch's hunk, and its tests were rerun on HEAD + this batch alone: 37 passed.
 - Not run: full G1, G3 (owner rule).
+
+## dynamic_role on the full recording, two venues (VM Tokyo, 3-4 Dec)
+- **Run:** `perp_perp_test_routing_dynamic_role` on all of rec3v filtered to BYBIT,BINANCE (`--recording-venues BYBIT,BINANCE --recording-instrument SOL-USDT-SWAP:SOL-USDT-PERP --date 2026-12-03 --dataset none`), frozen code outer b488739 / core 6614e7f, nice 10. It started after the capture and testnet processes exited (19:23 UTC 3 Dec) and ended 04:49 UTC 4 Dec, rc 0, wall 33,838 s. Disk free 11 GB before, 7.6 GB after; other sessions' runs were also writing.
+- **Wrapper:** `run_dyn.py` (observation only) writes every `DYNAMIC_ROUTE_DECISION` ledger row; the replay itself writes only their count. Files: `vm_dyn2v_rec3v/` (run log and stderr, manifest, economics gate, pair economics, `dynamic_route_decisions.jsonl`, `decision_counts.json`).
+- **Counts:**
+  - 57 signals, 57 `DYNAMIC_ROUTE_DECISION` rows (one per opportunity), 57 `ROUTE_ELIGIBILITY`; all 57 are inside the accepted window (3 Dec 00:00-17:57:24 UTC; first 05:30:03, last 17:54:32). None in the 2 Dec warm-up.
+  - Every decision: ROUTE, reason DYNAMIC_CHOICE, chosen BYBIT -> BINANCE, which is also `best` and the fixed pair. Fallbacks 0, NO_ROUTE 0, chosen differs from fixed 0.
+  - 103 orders, 42 fills (21 maker, 21 hedge); positions at end BYBIT +1.1 / BINANCE -1.1 (hedged).
+  - The layer's `route_decisions` count is 78, which equals `CHILD_DISPATCH_STARTED` (57 maker + 21 hedge children); the ledger's 57 is per opportunity.
+- **What this shows:** the dynamic_role path runs on a full day of real data, writes one decision per opportunity, and trades on the route it records. With two venues the only other route is BINANCE -> BYBIT. On the configured fees that route costs 3.2 bps before slippage against 2.7 bps for the fixed route, so the fixed route wins unless Binance's book walk for 1 SOL is at least 0.5 bps worse than Bybit's. That never happened on this day. A dynamic choice that DIFFERS from the fixed route, and the fallback, are **not exercised on data**; they stay proven only on hand inputs (claim i.b).
+- **P&L (EXPLORATORY; TEST profile = v1_19 as at b488739, before the sprint 2b re-pin; 1 SOL; fees binance_perp_vip9 / bybit_perp_vip5 ASSUMED; funding NOT included):** pair net +0.395 USDT over 21 fully hedged maker fills (mean 4.69 bps). Economics gate FAIL on missing funding data only (BINANCE/BYBIT rates for the two 3 Dec settlements). Not a routing result: the route equals the fixed one.

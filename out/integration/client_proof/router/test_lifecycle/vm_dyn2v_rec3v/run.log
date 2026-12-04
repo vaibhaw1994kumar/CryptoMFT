@@ -1,0 +1,16 @@
+{
+ "profile": "perp_perp_test_routing_dynamic_role",
+ "wall_s": 33838.1,
+ "events": {
+  "book": 3991638,
+  "trade": 5115580
+ },
+ "signals": 57,
+ "orders": 103,
+ "fills": 42,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "1.1",
+  "BINANCE:SOL-USDT-PERP": "-1.1"
+ },
+ "ledger_events": 174667
+}

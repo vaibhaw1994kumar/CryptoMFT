@@ -1,0 +1,2 @@
+Thu Dec  3 19:23:11 UTC 2026
+/dev/nvme0n1p1   50G   40G   11G  79% /
