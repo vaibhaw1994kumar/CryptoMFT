@@ -2167,6 +2167,44 @@ class SessionMonotonicClock(unittest.TestCase):
         self.assertNotIn("session_monotonic_clock", off["manifest"]["config_notes"])
 
     @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_on_still_refuses_a_genuinely_stale_book(self):
+        """Owner 4 Dec: the monotonic clock must not hide a book that really is old. One venue's book events are removed for three times the eligibility age limit, with no other message
+        from it (a print would prove the feed alive and restart the book's age: Q-G1). From one age limit into that gap no evaluation is made, OFF or ON: the old book is refused (by the
+        session's own gate before the eligibility policy), and the switch changes nothing on a stream whose receive times never step back."""
+        from crypto_stat_arb import alignment as al
+        rec = RecordedReplayAndDecomposedMarkouts
+        events = rec._core_events()
+        books = [i for i, e in enumerate(events) if getattr(e.event_type, "value", "") in ("BOOK_SNAPSHOT", "BOOK_DELTA")]
+        original = al.CrossVenueEligibilityPolicy.evaluate
+
+        def run(on, evs):
+            nows = []
+
+            def counting(policy, books_, now_ns, *a, **k):
+                nows.append(now_ns)
+                return original(policy, books_, now_ns, *a, **k)
+            cfg = rec._replay(rec).config
+            cfg.session_monotonic_clock = on
+            replay = sr.SessionReplay(cfg, load_profile("perp_perp_maker_taker_v1_5"), recorded=True)
+            with mock.patch.object(al.CrossVenueEligibilityPolicy, "evaluate", counting):
+                replay.run_recorded(iter(evs))
+            return replay, nows
+        probe, _ = run(True, events[:1])
+        max_age = probe.session.alignment_policy.max_age_ns
+        start = events[books[len(books) // 4]]
+        venue, t0 = start.venue, start.receive_ts_ns
+        gap = (t0 + max_age, t0 + 3 * max_age)
+        stale = [e for e in events if not (e.venue == venue and t0 <= e.receive_ts_ns < t0 + 3 * max_age)]
+        self.assertTrue(any(gap[0] < e.receive_ts_ns < gap[1] for e in stale if e.venue != venue))      # the other venue keeps sending inside the gap
+        _, base = run(True, events)
+        _, off = run(False, stale)
+        _, on = run(True, stale)
+        self.assertTrue([n for n in base if gap[0] < n < gap[1]])         # with the books present, events inside the gap are evaluated
+        self.assertEqual([n for n in off if gap[0] < n < gap[1]], [])     # OFF: the old book is refused
+        self.assertEqual([n for n in on if gap[0] < n < gap[1]], [])      # ON: still refused
+        self.assertEqual(off, on)                                         # no step back in this stream: the switch changes nothing
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
     def test_on_changes_nothing_when_the_clock_never_steps_back(self):
         rec = RecordedReplayAndDecomposedMarkouts
         off = rec._replay(rec).run_recorded(iter(rec._core_events()))

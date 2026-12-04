@@ -1,0 +1,4 @@
+Fri Dec  4 07:25:46 UTC 2026
+da6b611 
+62fcd48 
++ paper applies rpi_flag_any_case; tests (outer, uncommitted)

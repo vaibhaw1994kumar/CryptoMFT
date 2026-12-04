@@ -2242,6 +2242,9 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # Phase 4 observation outputs (owner 3 Dec, v1_19 the CANDIDATE): they add replay output files and never change a decision, so a paper session ACCEPTS a profile that sets them and says,
     # in its summary, that it does not produce them (until 3 Dec they were refused here, which would have kept the candidate out of paper and testnet).
     replay_only_outputs = [n for n in ("quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain") if getattr(cfg, n, False)]
+    # Parity (owner 4 Dec, "close these"): a feed rule the profile sets that paper's own feeder must apply too. The live Bybit trade keeps the wire item as `native`, whose RPI field is upper case,
+    # so with rpi_flag_any_case paper's simulated venue must not fill a quote on an RPI print, as the replay of the same profile does not. Until 4 Dec paper ignored it and did not say so.
+    feed_settings_applied = ["rpi_flag_any_case"] if getattr(cfg, "rpi_flag_any_case", False) else []
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
         raise ValueError("oms.book_gate_rule valid_pair is not wired for paper sessions in this build (replay only)")
     venues = tuple(cfg.venues)
@@ -2270,6 +2273,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
 
     def build(paper) -> list:
         session = paper.session
+        if feed_settings_applied and getattr(paper, "feeder", None) is not None:
+            paper.feeder.rpi_any_case = True                               # the shared feeder's switch, as the replay sets it (W12 item 7)
         if cfg.arb.maker_max_age_s > 0:
             session.oms.order_lifetime_ns = int(cfg.arb.maker_max_age_s * _NS)       # the profile's MANDATORY maker order lifetime, the same rule as the replay
         arb_cfg = cfg.arb
@@ -2295,7 +2300,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
             # Paper WITH sends is refused for a non-CANDIDATE profile by the core session itself (TradingSession, VENUE_TESTNET).
             "profile_lifecycle": {"profile": profile.get("name"), "lifecycle": profile_lifecycle(profile.get("name")),
                                   **({"replay_only_outputs_not_produced_in_paper": replay_only_outputs} if replay_only_outputs else {}),
-                                  **({"replay_only_settings_not_applied_in_paper": replay_only_settings} if replay_only_settings else {}), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",
+                                  **({"replay_only_settings_not_applied_in_paper": replay_only_settings} if replay_only_settings else {}),
+                                  **({"feed_settings_applied_in_paper": feed_settings_applied} if feed_settings_applied else {}), "candidate_evidence": profile_lifecycle(profile.get("name")) == "CANDIDATE",
                                   "effective_settings_sha256": cfg.release_identity.get("effective_settings_sha256")}}
 
 

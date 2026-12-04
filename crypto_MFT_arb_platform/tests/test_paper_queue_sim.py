@@ -509,14 +509,14 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
     PROFILE = "perp_perp_maker_taker_v1_5"
     CANDIDATE = "perp_perp_maker_taker_v1_20"
 
-    def build(self, tmp: Path):
+    def build(self, tmp: Path, overrides=None, case_label=None):
         from new_backtest.profiles import apply_profile, load_profile
         from new_backtest.session_replay import SessionReplay, live_paper_setup
         profile = load_profile(self.PROFILE)
         rep = SessionReplay(apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir=""), profile)
         cfg_file = tmp / "cfg.json"
         cfg_file.write_text(json.dumps(rep.raw_config))
-        setup = live_paper_setup(self.PROFILE)
+        setup = live_paper_setup(self.PROFILE, overrides=overrides, case_label=case_label)
         paper = LivePaperSession(cfg_file, tmp / "out", "profile-strategy", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
                                  queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600)
         return paper, setup
@@ -525,6 +525,38 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
         paper.service.recorder.close({})
         paper.service.ohlc_writer.close()
         paper.service.ltp_writer.close()
+
+    def test_rpi_flag_any_case_is_applied_to_papers_feeder_and_said_in_the_summary(self):
+        """Parity (owner 4 Dec, "close these"): the live Bybit trade keeps the wire item as `native`, whose RPI field is upper case ("RPI"). Until 4 Dec a paper session ignored the profile's
+        rpi_flag_any_case (v1_19, v1_20: true) and did not say so: its simulated venue could fill a quote on an RPI print that the replay of the same profile never fills on. Now the paper
+        feeder reads the profile's switch, and the setup summary lists it as applied."""
+        from crypto_stat_arb.models import TradeEvent
+        from crypto_stat_arb.simulation.queue_adapter import trade_is_rpi
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, setup = self.build(Path(tmp), overrides=["rpi_flag_any_case=true"], case_label="paper_rpi_any_case")
+            try:
+                self.assertIs(paper.feeder.rpi_any_case, True)
+                self.assertEqual(setup["profile_lifecycle"]["feed_settings_applied_in_paper"], ["rpi_flag_any_case"])
+                print_ = TradeEvent(event_id="e", venue="BYBIT", instrument_id="SOL-USDT-PERP", trade_id="t", exchange_ts_ns=1, source_ts_ns=1, receive_ts_ns=1, price=Decimal("68.21"),
+                                    quantity=Decimal("0.1"), aggressor_side="SELL", native={"RPI": True, "S": "Sell"})          # the live normaliser's shape (native = the wire item)
+                self.assertTrue(trade_is_rpi(print_, paper.feeder.rpi_any_case))
+            finally:
+                self.close(paper)
+
+    def test_without_the_switch_papers_feeder_is_unchanged_and_nothing_is_listed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, setup = self.build(Path(tmp))
+            try:
+                self.assertFalse(getattr(paper.feeder, "rpi_any_case", False))                 # v1_5 sets no rpi_flag_any_case: today's paper, unchanged
+                self.assertNotIn("feed_settings_applied_in_paper", setup["profile_lifecycle"])
+            finally:
+                self.close(paper)
+
+    def test_the_candidate_lists_rpi_as_applied_not_as_ignored(self):
+        from new_backtest.session_replay import live_paper_setup
+        life = live_paper_setup(self.CANDIDATE)["profile_lifecycle"]
+        self.assertEqual(life["feed_settings_applied_in_paper"], ["rpi_flag_any_case"])
+        self.assertNotIn("rpi_flag_any_case", life.get("replay_only_settings_not_applied_in_paper", []))
 
     def test_the_session_runs_arb_session_strategy_not_the_default_spread_strategy(self):
         with tempfile.TemporaryDirectory() as tmp:
