@@ -1,0 +1,262 @@
+{
+  "closed_ts_ns": 1796401551505567732,
+  "directory": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004",
+  "feed_health": {
+    "arrival_stamp": true,
+    "host_clock": {
+      "last_observed_ts_ns": 1796401505000000000,
+      "latest_drift_ppm": 0.0374,
+      "latest_offset_ns": 824,
+      "max_abs_drift_ppm": 0.0374,
+      "max_abs_offset_ns": 1607,
+      "max_drift_ppm": 500.0,
+      "max_offset_ns": 100000000,
+      "samples": 2,
+      "source": "chrony:PHC0:stratum1",
+      "state": "SYNCED"
+    },
+    "host_offset_correction": {
+      "clock_offset_estimate_ns": 0,
+      "enabled": true,
+      "quantile": 0.01,
+      "reference_cross_check": {
+        "gap_ns": 824,
+        "low_quantile_estimate_ns": 0,
+        "reference_offset_ns": 824,
+        "reference_uncertainty_ns": 12227,
+        "source": "chrony:PHC0:stratum1"
+      },
+      "tolerance_ns": 0,
+      "window_samples": 2000
+    },
+    "label": "cumulative since the session start",
+    "strategy_gate": {
+      "resume_count": 2,
+      "suspend_count": 1,
+      "suspended": false
+    },
+    "venues": {
+      "BINANCE": {
+        "arrival": {
+          "backlog_frames_discarded": 0,
+          "backlog_resyncs": 0,
+          "frames": 932,
+          "max_arrival_to_processing_ns": 50402580,
+          "max_backlog_frames": 4
+        },
+        "book_gaps": 0,
+        "book_stale_transitions": 1,
+        "book_state": "VALID",
+        "book_stream_frames": 933,
+        "book_stream_silences": 0,
+        "canonical_events": 934,
+        "control_frames": 1,
+        "exchange_ts_substituted": 0,
+        "feed_delayed_events": 0,
+        "normalization_errors": 0,
+        "parse_errors": 0,
+        "reconnects": 0,
+        "recorder_write": {
+          "book": {
+            "max_ns": 9149392,
+            "mean_ns": 274068,
+            "over_100ms": 0,
+            "over_10ms": 0,
+            "over_1ms": 5,
+            "total_ns": 255979953,
+            "writes": 934
+          },
+          "trade": {
+            "max_ns": 1198428,
+            "mean_ns": 78936,
+            "over_100ms": 0,
+            "over_10ms": 0,
+            "over_1ms": 1,
+            "total_ns": 235940336,
+            "writes": 2989
+          }
+        },
+        "resyncs": 0,
+        "stale_disconnects": 0,
+        "timing": {
+          "corrected_negative_latency_events": 0,
+          "events": 934,
+          "feed_age_ns_max": 51237700,
+          "feed_delayed_events": 0,
+          "impossible_latency_events": 0,
+          "latency_ns_max": 433082990,
+          "latency_ns_mean": 41183874,
+          "latency_ns_min": 35655598,
+          "latency_ns_p50": 36192023,
+          "latency_ns_p95": 53055720,
+          "latency_percentile_window": 934,
+          "max_corrected_delay_ns": 433082990,
+          "negative_latency_events": 0,
+          "stale_feed_events": 0
+        },
+        "trade_ticks": 2989,
+        "validation_errors": 0
+      },
+      "BYBIT": {
+        "arrival": {
+          "backlog_frames_discarded": 0,
+          "backlog_resyncs": 0,
+          "frames": 4335,
+          "max_arrival_to_processing_ns": 77517236,
+          "max_backlog_frames": 16
+        },
+        "book_gaps": 0,
+        "book_stale_transitions": 0,
+        "book_state": "VALID",
+        "book_stream_frames": 4335,
+        "book_stream_silences": 0,
+        "canonical_events": 4333,
+        "control_frames": 3,
+        "exchange_ts_substituted": 0,
+        "feed_delayed_events": 0,
+        "normalization_errors": 0,
+        "parse_errors": 0,
+        "reconnects": 0,
+        "recorder_write": {
+          "book": {
+            "max_ns": 5193035,
+            "mean_ns": 138494,
+            "over_100ms": 0,
+            "over_10ms": 0,
+            "over_1ms": 3,
+            "total_ns": 600097688,
+            "writes": 4333
+          },
+          "trade": {
+            "max_ns": 190575,
+            "mean_ns": 67309,
+            "over_100ms": 0,
+            "over_10ms": 0,
+            "over_1ms": 0,
+            "total_ns": 41732055,
+            "writes": 620
+          }
+        },
+        "resyncs": 0,
+        "stale_disconnects": 0,
+        "timing": {
+          "corrected_negative_latency_events": 0,
+          "events": 4333,
+          "feed_age_ns_max": 77928754,
+          "feed_delayed_events": 0,
+          "impossible_latency_events": 0,
+          "latency_ns_max": 459520412,
+          "latency_ns_mean": 39092646,
+          "latency_ns_min": 35427694,
+          "latency_ns_p50": 36210420,
+          "latency_ns_p95": 40731700,
+          "latency_percentile_window": 4333,
+          "max_corrected_delay_ns": 459520412,
+          "negative_latency_events": 0,
+          "stale_feed_events": 0
+        },
+        "trade_ticks": 620,
+        "validation_errors": 0
+      }
+    }
+  },
+  "files": {
+    "canonical": {
+      "path": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/canonical.jsonl",
+      "sha256": "26ef97b3878eb990483b4e9fe9c609002370ee680def1e6bf0c98a5cf0b1ef91"
+    },
+    "derivatives": {
+      "path": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/derivatives.jsonl",
+      "sha256": "3155a21f89a532106284e1455a7e982e760a68a550ebd1b7255e4d61c40b2792"
+    },
+    "quarantine": {
+      "path": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "raw": {
+      "path": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/raw.jsonl",
+      "sha256": "dca5e722d181bb6a61042e4aa897f34f07f80bae774bd916336971fcda776d19"
+    },
+    "trace": {
+      "path": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/trace.jsonl",
+      "sha256": "9cdd485ff40a9fb3e9da619dc35786113291d4c6e409012306b2da0017749c0a"
+    },
+    "trades": {
+      "path": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/trades.jsonl",
+      "sha256": "92acc4c7c3dcd43285d6e348d3a7d6830045e4da15bf616d58a82a015546641b"
+    },
+    "wire": {
+      "path": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/wire.jsonl",
+      "sha256": "b43258c796465e696362ce41a21a684edba389455551e803d5f5048247d92451"
+    }
+  },
+  "part": 4,
+  "raw_manifest": {
+    "closed_at_utc": "2026-12-04T16:25:51.505528+00:00",
+    "first_raw_ref": "30665963-45be-563a-b7b1-6af72219c6bf",
+    "first_receive_ts_ns": 1796401529724992426,
+    "last_raw_ref": "8864bbee-b4ec-575e-a3f1-dfc6368c668f",
+    "last_receive_ts_ns": 1796401551492414465,
+    "raw_file": "/home/vaibhav/cmft_v121_vmg_20261204T162324/run/live/vmg/part-000004/raw.jsonl",
+    "raw_file_sha256": "dca5e722d181bb6a61042e4aa897f34f07f80bae774bd916336971fcda776d19",
+    "raw_schema_version": "1.0.0",
+    "record_count": 2336,
+    "session_id": "vmg/part-000004",
+    "sources": [
+      {
+        "channel": "depth@100ms",
+        "host": "fstream.binance.com",
+        "vendor": "BINANCE",
+        "venue": "BINANCE"
+      },
+      {
+        "channel": "markPrice",
+        "host": "fstream.binance.com",
+        "vendor": "BINANCE",
+        "venue": "BINANCE"
+      },
+      {
+        "channel": "trade",
+        "host": "fstream.binance.com",
+        "vendor": "BINANCE",
+        "venue": "BINANCE"
+      },
+      {
+        "channel": "orderbook.50.SOLUSDT",
+        "host": "stream.bybit.com",
+        "vendor": "BYBIT",
+        "venue": "BYBIT"
+      },
+      {
+        "channel": "publicTrade.SOLUSDT",
+        "host": "stream.bybit.com",
+        "vendor": "BYBIT",
+        "venue": "BYBIT"
+      },
+      {
+        "channel": "tickers.SOLUSDT",
+        "host": "stream.bybit.com",
+        "vendor": "BYBIT",
+        "venue": "BYBIT"
+      }
+    ],
+    "terminal_record_hash": "0fe8c0c9cc00dfb7f086f478b8920a40c57c56019a2fa2ccabd4fd0e3d2f6525"
+  },
+  "stage_counts": {
+    "canonical": {
+      "on_disk": 1193,
+      "recorded": 1193
+    },
+    "consistent": true,
+    "derivatives": {
+      "on_disk": 208,
+      "recorded": 208
+    },
+    "trades": {
+      "on_disk": 1083,
+      "recorded": 1083
+    }
+  },
+  "started_ts_ns": 1796401529724992426,
+  "terminal_wire_record_hash": "7202d56a26c2ae894569117bae25a059e5691aa899bd20d07d09cee95bfef65b"
+}

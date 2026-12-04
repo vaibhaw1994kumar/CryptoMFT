@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/home/vaibhav/cmft_v121_vmg_20261204T162324/tree/out/integration/client_proof/recorder_stall/scripts/window_fit.py", line 90, in <module>
+    main()
+  File "/home/vaibhav/cmft_v121_vmg_20261204T162324/tree/out/integration/client_proof/recorder_stall/scripts/window_fit.py", line 83, in main
+    "fit": {"a_ms_fixed": round(a, 1), "b_ms_per_full_window": round(b, 1), "r2": round(1 - ss_res / ss_tot, 3) if ss_tot else None,
+                          ^^^^^^^^^^^
+TypeError: type NoneType doesn't define __round__ method

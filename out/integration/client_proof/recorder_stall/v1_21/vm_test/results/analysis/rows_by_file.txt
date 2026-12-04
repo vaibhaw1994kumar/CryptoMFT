@@ -1,0 +1,7 @@
+raw 179581
+wire 179581
+canonical 94334
+trades 78664
+trace 190179
+quarantine 0
+derivatives 17171
