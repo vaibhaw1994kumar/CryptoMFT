@@ -133,6 +133,8 @@ class LivePaperSession:
         self._cod_next_ns = 0
         self._cod_tripped: set[str] = set()
         self.cfg, _ = load_config(Path(config_path))
+        # Owner 4 Dec (v1_21): the profile's operations.paper_events_from_recording turns the retention switch on too (absent: the argument stands; it never turns it off)
+        self.events_from_recording = self.events_from_recording or bool((getattr(self.cfg, "operations", {}) or {}).get("paper_events_from_recording"))
         # Owner 21 Nov (single-candidate order, item 3): the profile's lifecycle, from the strategy setup ({"profile", "lifecycle", "candidate_evidence"}); written into paper_summary.json so a paper run of a
         # non-CANDIDATE profile says so and is never cited as candidate evidence. None (every caller without a profile setup): nothing is written, the summary is unchanged.
         self.profile_lifecycle = profile_lifecycle
