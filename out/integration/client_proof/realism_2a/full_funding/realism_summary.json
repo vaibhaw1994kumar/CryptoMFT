@@ -1,0 +1,801 @@
+{
+ "label": "EXPLORATORY sprint 2a: v1_19, 1 SOL, rec3v 2 Dec 19:32 - 3 Dec 17:57 UTC on BINANCE+BYBIT, v1_19 fee presets, funding not included",
+ "runs": {
+  "base": {
+   "switches": {
+    "session_limits": {
+     "config": {
+      "clip_base": 1.0,
+      "order_rate": {
+       "per_s": 2.0,
+       "burst": 5
+      },
+      "daily_loss_stop": {
+       "usdt_per_sol_of_clip": -5.0,
+       "limit_usdt": -5.0
+      },
+      "clock_offset": {
+       "max_uncertainty_ms": 5.0,
+       "max_age_s": 900.0,
+       "max_offset_ms": 5.0,
+       "source": "chrony",
+       "monotonic_clock": {
+        "step_threshold_ms": 50.0
+       }
+      },
+      "margin_warning": {
+       "free_margin_multiple": 10.0,
+       "resume_hysteresis_s": 5.0,
+       "stressed_move_bps": 190.0
+      },
+      "missing_marks_kill_s": 60.0,
+      "tier_table": "read_at_start",
+      "feed_arrival_stamp": true,
+      "account_tier_check": true,
+      "verify_account": {
+       "enabled": true,
+       "margin_mode": "cross",
+       "leverage": 10
+      }
+     },
+     "tier_table": "replays keep the ASSUMED margin tiers (the account-read tiers are a real-order start-up step), labelled",
+     "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking",
+     "verify_account": "a start-up step for paper and live; not run in a replay"
+    }
+   },
+   "case_label": "sprint 2a base: both realism switches OFF",
+   "events": {
+    "book": 3991638,
+    "trade": 5115580
+   },
+   "signals": 55,
+   "order_rows": 87,
+   "order_row_status": {
+    "CANCELLED": 64,
+    "FILLED": 18,
+    "REJECTED": 5
+   },
+   "fills": 22,
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 7,
+     "trade": 4
+    },
+    "BINANCE": {}
+   },
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.1",
+    "BINANCE:SOL-USDT-PERP": "-0.1"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "equity_at_book_mids": "0.02751646983970220",
+   "cash_by_venue": {
+    "BYBIT": "-7.955450307210",
+    "BINANCE": "7.98396677704970220"
+   },
+   "strategy_counters": {
+    "evaluations": 3088059,
+    "signals": 79,
+    "best_edge_seen_bps": 2.505456997607318,
+    "rejects": {
+     "no_edge": 4137222,
+     "inventory": 226,
+     "clip_too_small": 26,
+     "maker_limit": 211,
+     "cross_venue_skew": 5586,
+     "funding_window_not_evaluable": 2,
+     "funding_term_unavailable": 2,
+     "funding_window": 4292,
+     "participation_size_capped": 18,
+     "participation": 18,
+     "tick_rounding_joined_touch": 78
+    }
+   },
+   "pair_ledger": {
+    "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+    "lines": [
+     {
+      "row_type": "carried_dust",
+      "cash_usdt": 1.0524567328751289e-14,
+      "note": "the hedge quantity beyond each maker fill (carried dust taken in)"
+     },
+     {
+      "row_type": "not_in_a_pair",
+      "cash_usdt": 0.0,
+      "note": "maker fills without a full hedge and hedge fills linked to no pair"
+     },
+     {
+      "row_type": "positions_not_in_pairs_at_end_mid",
+      "value_usdt": 8.881784197001252e-16
+     },
+     {
+      "row_type": "funding_and_other_cash_not_listed",
+      "cash_usdt": -2.4735422043953292e-14,
+      "note": "ledger cash that is not a fill and not a listed settlement"
+     }
+    ],
+    "funding": {
+     "listed_usdt": -0.0056017501602978,
+     "unallocated_usdt": 0.0
+    },
+    "reconciliation": {
+     "total_usdt": 0.027516469839702754,
+     "equity_pnl_usdt": 0.027516469839701865,
+     "difference_to_bridge_usdt": 8.881784197001252e-16,
+     "closeout_vs_end_mid_usdt": -0.004322049999999446,
+     "open_pairs_unknown_closeout": 0,
+     "bridge_equity_pnl_usdt": 0.027516469839701865
+    },
+    "pairs": 11
+   },
+   "wall_s": 16526.8
+  },
+  "cancel_only": {
+   "switches": {
+    "session_cancel_time_basis": "ON: cancel_time_basis exchange on the session runtime (exchange: a cancel takes effect before the first venue event stamped at or after it)",
+    "session_limits": {
+     "config": {
+      "clip_base": 1.0,
+      "order_rate": {
+       "per_s": 2.0,
+       "burst": 5
+      },
+      "daily_loss_stop": {
+       "usdt_per_sol_of_clip": -5.0,
+       "limit_usdt": -5.0
+      },
+      "clock_offset": {
+       "max_uncertainty_ms": 5.0,
+       "max_age_s": 900.0,
+       "max_offset_ms": 5.0,
+       "source": "chrony",
+       "monotonic_clock": {
+        "step_threshold_ms": 50.0
+       }
+      },
+      "margin_warning": {
+       "free_margin_multiple": 10.0,
+       "resume_hysteresis_s": 5.0,
+       "stressed_move_bps": 190.0
+      },
+      "missing_marks_kill_s": 60.0,
+      "tier_table": "read_at_start",
+      "feed_arrival_stamp": true,
+      "account_tier_check": true,
+      "verify_account": {
+       "enabled": true,
+       "margin_mode": "cross",
+       "leverage": 10
+      }
+     },
+     "tier_table": "replays keep the ASSUMED margin tiers (the account-read tiers are a real-order start-up step), labelled",
+     "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking",
+     "verify_account": "a start-up step for paper and live; not run in a replay"
+    }
+   },
+   "case_label": "sprint 2a: session_cancel_time_basis alone",
+   "events": {
+    "book": 3991638,
+    "trade": 5115580
+   },
+   "signals": 51,
+   "order_rows": 84,
+   "order_row_status": {
+    "CANCELLED": 58,
+    "FILLED": 23,
+    "REJECTED": 3
+   },
+   "fills": 26,
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 7,
+     "trade": 6
+    },
+    "BINANCE": {}
+   },
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0",
+    "BINANCE:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "equity_at_book_mids": "0.03053459040000000",
+   "cash_by_venue": {
+    "BYBIT": "-3.513449847200",
+    "BINANCE": "3.54398443760000000"
+   },
+   "strategy_counters": {
+    "evaluations": 3088059,
+    "signals": 75,
+    "best_edge_seen_bps": 2.505456997607318,
+    "rejects": {
+     "no_edge": 3685956,
+     "inventory": 225,
+     "clip_too_small": 2,
+     "maker_limit": 224,
+     "cross_venue_skew": 5586,
+     "funding_window_not_evaluable": 2,
+     "funding_term_unavailable": 2,
+     "funding_window": 4292,
+     "participation_size_capped": 16,
+     "participation": 16,
+     "tick_rounding_joined_touch": 75
+    }
+   },
+   "pair_ledger": {
+    "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+    "lines": [
+     {
+      "row_type": "carried_dust",
+      "cash_usdt": 2.2794266474335245e-14,
+      "note": "the hedge quantity beyond each maker fill (carried dust taken in)"
+     },
+     {
+      "row_type": "not_in_a_pair",
+      "cash_usdt": 0.0,
+      "note": "maker fills without a full hedge and hedge fills linked to no pair"
+     },
+     {
+      "row_type": "positions_not_in_pairs_at_end_mid",
+      "value_usdt": 1.1102230246257245e-18
+     },
+     {
+      "row_type": "funding_and_other_cash_not_listed",
+      "cash_usdt": -5.206599040796789e-14,
+      "note": "ledger cash that is not a fill and not a listed settlement"
+     }
+    ],
+    "funding": {
+     "listed_usdt": -0.0020569096,
+     "unallocated_usdt": 0.0
+    },
+    "reconciliation": {
+     "total_usdt": 0.030534590400000002,
+     "equity_pnl_usdt": 0.0305345904,
+     "difference_to_bridge_usdt": 3.469446951953614e-18,
+     "closeout_vs_end_mid_usdt": 0.0,
+     "open_pairs_unknown_closeout": 0,
+     "bridge_equity_pnl_usdt": 0.0305345904
+    },
+    "pairs": 13
+   },
+   "wall_s": 17301.2
+  },
+  "equal_only": {
+   "switches": {
+    "session_limits": {
+     "config": {
+      "clip_base": 1.0,
+      "order_rate": {
+       "per_s": 2.0,
+       "burst": 5
+      },
+      "daily_loss_stop": {
+       "usdt_per_sol_of_clip": -5.0,
+       "limit_usdt": -5.0
+      },
+      "clock_offset": {
+       "max_uncertainty_ms": 5.0,
+       "max_age_s": 900.0,
+       "max_offset_ms": 5.0,
+       "source": "chrony",
+       "monotonic_clock": {
+        "step_threshold_ms": 50.0
+       }
+      },
+      "margin_warning": {
+       "free_margin_multiple": 10.0,
+       "resume_hysteresis_s": 5.0,
+       "stressed_move_bps": 190.0
+      },
+      "missing_marks_kill_s": 60.0,
+      "tier_table": "read_at_start",
+      "feed_arrival_stamp": true,
+      "account_tier_check": true,
+      "verify_account": {
+       "enabled": true,
+       "margin_mode": "cross",
+       "leverage": 10
+      }
+     },
+     "tier_table": "replays keep the ASSUMED margin tiers (the account-read tiers are a real-order start-up step), labelled",
+     "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking",
+     "verify_account": "a start-up step for paper and live; not run in a replay"
+    },
+    "session_equal_time_policy": "ON: market_first on the session runtime (market_first: an event at t reaches the venue before the timers due at t)"
+   },
+   "case_label": "sprint 2a: session_equal_time_policy alone",
+   "events": {
+    "book": 3991638,
+    "trade": 5115580
+   },
+   "signals": 55,
+   "order_rows": 87,
+   "order_row_status": {
+    "CANCELLED": 64,
+    "FILLED": 18,
+    "REJECTED": 5
+   },
+   "fills": 22,
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 7,
+     "trade": 4
+    },
+    "BINANCE": {}
+   },
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.1",
+    "BINANCE:SOL-USDT-PERP": "-0.1"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "equity_at_book_mids": "0.02751646983970220",
+   "cash_by_venue": {
+    "BYBIT": "-7.955450307210",
+    "BINANCE": "7.98396677704970220"
+   },
+   "strategy_counters": {
+    "evaluations": 3088059,
+    "signals": 79,
+    "best_edge_seen_bps": 2.505456997607318,
+    "rejects": {
+     "no_edge": 4137222,
+     "inventory": 226,
+     "clip_too_small": 26,
+     "maker_limit": 211,
+     "cross_venue_skew": 5586,
+     "funding_window_not_evaluable": 2,
+     "funding_term_unavailable": 2,
+     "funding_window": 4292,
+     "participation_size_capped": 18,
+     "participation": 18,
+     "tick_rounding_joined_touch": 78
+    }
+   },
+   "pair_ledger": {
+    "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+    "lines": [
+     {
+      "row_type": "carried_dust",
+      "cash_usdt": 1.0524567328751289e-14,
+      "note": "the hedge quantity beyond each maker fill (carried dust taken in)"
+     },
+     {
+      "row_type": "not_in_a_pair",
+      "cash_usdt": 0.0,
+      "note": "maker fills without a full hedge and hedge fills linked to no pair"
+     },
+     {
+      "row_type": "positions_not_in_pairs_at_end_mid",
+      "value_usdt": 8.881784197001252e-16
+     },
+     {
+      "row_type": "funding_and_other_cash_not_listed",
+      "cash_usdt": -2.4735422043953292e-14,
+      "note": "ledger cash that is not a fill and not a listed settlement"
+     }
+    ],
+    "funding": {
+     "listed_usdt": -0.0056017501602978,
+     "unallocated_usdt": 0.0
+    },
+    "reconciliation": {
+     "total_usdt": 0.027516469839702754,
+     "equity_pnl_usdt": 0.027516469839701865,
+     "difference_to_bridge_usdt": 8.881784197001252e-16,
+     "closeout_vs_end_mid_usdt": -0.004322049999999446,
+     "open_pairs_unknown_closeout": 0,
+     "bridge_equity_pnl_usdt": 0.027516469839701865
+    },
+    "pairs": 11
+   },
+   "wall_s": 16941.8
+  },
+  "both": {
+   "switches": {
+    "session_cancel_time_basis": "ON: cancel_time_basis exchange on the session runtime (exchange: a cancel takes effect before the first venue event stamped at or after it)",
+    "session_limits": {
+     "config": {
+      "clip_base": 1.0,
+      "order_rate": {
+       "per_s": 2.0,
+       "burst": 5
+      },
+      "daily_loss_stop": {
+       "usdt_per_sol_of_clip": -5.0,
+       "limit_usdt": -5.0
+      },
+      "clock_offset": {
+       "max_uncertainty_ms": 5.0,
+       "max_age_s": 900.0,
+       "max_offset_ms": 5.0,
+       "source": "chrony",
+       "monotonic_clock": {
+        "step_threshold_ms": 50.0
+       }
+      },
+      "margin_warning": {
+       "free_margin_multiple": 10.0,
+       "resume_hysteresis_s": 5.0,
+       "stressed_move_bps": 190.0
+      },
+      "missing_marks_kill_s": 60.0,
+      "tier_table": "read_at_start",
+      "feed_arrival_stamp": true,
+      "account_tier_check": true,
+      "verify_account": {
+       "enabled": true,
+       "margin_mode": "cross",
+       "leverage": 10
+      }
+     },
+     "tier_table": "replays keep the ASSUMED margin tiers (the account-read tiers are a real-order start-up step), labelled",
+     "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking",
+     "verify_account": "a start-up step for paper and live; not run in a replay"
+    },
+    "session_equal_time_policy": "ON: market_first on the session runtime (market_first: an event at t reaches the venue before the timers due at t)"
+   },
+   "case_label": null,
+   "events": {
+    "book": 3991638,
+    "trade": 5115580
+   },
+   "signals": 51,
+   "order_rows": 84,
+   "order_row_status": {
+    "CANCELLED": 58,
+    "FILLED": 23,
+    "REJECTED": 3
+   },
+   "fills": 26,
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 7,
+     "trade": 6
+    },
+    "BINANCE": {}
+   },
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0",
+    "BINANCE:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "equity_at_book_mids": "0.03053459040000000",
+   "cash_by_venue": {
+    "BYBIT": "-3.513449847200",
+    "BINANCE": "3.54398443760000000"
+   },
+   "strategy_counters": {
+    "evaluations": 3088059,
+    "signals": 75,
+    "best_edge_seen_bps": 2.505456997607318,
+    "rejects": {
+     "no_edge": 3685956,
+     "inventory": 225,
+     "clip_too_small": 2,
+     "maker_limit": 224,
+     "cross_venue_skew": 5586,
+     "funding_window_not_evaluable": 2,
+     "funding_term_unavailable": 2,
+     "funding_window": 4292,
+     "participation_size_capped": 16,
+     "participation": 16,
+     "tick_rounding_joined_touch": 75
+    }
+   },
+   "pair_ledger": {
+    "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+    "lines": [
+     {
+      "row_type": "carried_dust",
+      "cash_usdt": 2.2794266474335245e-14,
+      "note": "the hedge quantity beyond each maker fill (carried dust taken in)"
+     },
+     {
+      "row_type": "not_in_a_pair",
+      "cash_usdt": 0.0,
+      "note": "maker fills without a full hedge and hedge fills linked to no pair"
+     },
+     {
+      "row_type": "positions_not_in_pairs_at_end_mid",
+      "value_usdt": 1.1102230246257245e-18
+     },
+     {
+      "row_type": "funding_and_other_cash_not_listed",
+      "cash_usdt": -5.206599040796789e-14,
+      "note": "ledger cash that is not a fill and not a listed settlement"
+     }
+    ],
+    "funding": {
+     "listed_usdt": -0.0020569096,
+     "unallocated_usdt": 0.0
+    },
+    "reconciliation": {
+     "total_usdt": 0.030534590400000002,
+     "equity_pnl_usdt": 0.0305345904,
+     "difference_to_bridge_usdt": 3.469446951953614e-18,
+     "closeout_vs_end_mid_usdt": 0.0,
+     "open_pairs_unknown_closeout": 0,
+     "bridge_equity_pnl_usdt": 0.0305345904
+    },
+    "pairs": 13
+   },
+   "wall_s": 17099.6
+  }
+ },
+ "vs_base": {
+  "cancel_only": {
+   "equal": false,
+   "different": [
+    "causal_intervals.json",
+    "economic_events.jsonl",
+    "economic_reconciliation.json",
+    "economics_gate.json",
+    "funding_report.json",
+    "latency_report.json",
+    "maker_observations.jsonl",
+    "session_cost_chain.jsonl",
+    "session_decision_events.jsonl",
+    "session_fills.jsonl",
+    "session_funding_counterfactual.jsonl",
+    "session_intent_fills.jsonl",
+    "session_intent_journal.jsonl",
+    "session_limits_and_stops.json",
+    "session_manifest.json",
+    "session_markouts_decomposed.jsonl",
+    "session_opportunity_report.jsonl",
+    "session_orders.jsonl",
+    "session_pair_economics.json",
+    "session_pair_economics.jsonl",
+    "session_pair_ledger.jsonl",
+    "session_participation_audit.json",
+    "session_quote_record.jsonl",
+    "session_route_decisions.jsonl",
+    "session_s0_audit.json",
+    "session_safety_events.jsonl",
+    "session_signals.jsonl",
+    "session_manifest.json#effective_settings_sha256"
+   ],
+   "first_differences": {
+    "causal_intervals.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "chains",
+      "a": "11",
+      "b": "13"
+     }
+    },
+    "economic_events.jsonl": {
+     "status": "DIFFERENT",
+     "row": 3,
+     "rows_a": 50,
+     "rows_b": 56,
+     "first_difference": {
+      "at": "ts_ns",
+      "a": "1796277060316293201",
+      "b": "1796277060314383750"
+     }
+    },
+    "economic_reconciliation.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "checks[1].detail",
+      "a": "'economic 1.31550 vs trade ledger 1.31550 (difference 0.00000; tolerance 1E-9 for average-cost division rounding)'",
+      "b": "'economic 3.670 vs trade ledger 3.67000 (difference 0.00000; tolerance 1E-9 for average-cost division rounding)'"
+     }
+    },
+    "economics_gate.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "warnings[0]",
+      "a": "'BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 ",
+      "b": "'BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 "
+     }
+    },
+    "funding_report.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "mark_sources.funding record mark price",
+      "a": "4",
+      "b": "2"
+     }
+    },
+    "latency_report.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "model.timelines.binance.ack_report.draws",
+      "a": "2",
+      "b": "4"
+     }
+    },
+    "maker_observations.jsonl": {
+     "status": "DIFFERENT",
+     "row": 4,
+     "rows_a": 93,
+     "rows_b": 94,
+     "first_difference": {
+      "at": "ts",
+      "a": "1796277060.3179948",
+      "b": "1796277060.3160853"
+     }
+    },
+    "session_cost_chain.jsonl": {
+     "status": "DIFFERENT",
+     "row": 1,
+     "rows_a": 11,
+     "rows_b": 13,
+     "first_difference": {
+      "at": "fill_message_delay_s",
+      "a": "0.001909494400024414",
+      "b": "0.0"
+     }
+    }
+   }
+  },
+  "equal_only": {
+   "equal": false,
+   "different": [
+    "session_manifest.json",
+    "session_manifest.json#effective_settings_sha256"
+   ],
+   "first_differences": {
+    "session_manifest.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "manifest.config_notes.session_equal_time_policy",
+      "a": "(absent)",
+      "b": "'ON: market_first on the session runtime (market_first: an event at t reaches the venue before the timers due at t)'"
+     },
+     "excluded": [
+      "run",
+      "manifest.release_identity"
+     ]
+    },
+    "session_manifest.json#effective_settings_sha256": {
+     "status": "DIFFERENT",
+     "a": "dc298409f05752f785f2d4ead68ba06ba1b9f1148514eb077ee1fe9abf5a1f63",
+     "b": "2c4bfcf97eb75eb84b1f1c80a9e0097a7452a1b11f2dce637e6fbdad52611952"
+    }
+   }
+  },
+  "both": {
+   "equal": false,
+   "different": [
+    "causal_intervals.json",
+    "economic_events.jsonl",
+    "economic_reconciliation.json",
+    "economics_gate.json",
+    "funding_report.json",
+    "latency_report.json",
+    "maker_observations.jsonl",
+    "session_cost_chain.jsonl",
+    "session_decision_events.jsonl",
+    "session_fills.jsonl",
+    "session_funding_counterfactual.jsonl",
+    "session_intent_fills.jsonl",
+    "session_intent_journal.jsonl",
+    "session_limits_and_stops.json",
+    "session_manifest.json",
+    "session_markouts_decomposed.jsonl",
+    "session_opportunity_report.jsonl",
+    "session_orders.jsonl",
+    "session_pair_economics.json",
+    "session_pair_economics.jsonl",
+    "session_pair_ledger.jsonl",
+    "session_participation_audit.json",
+    "session_quote_record.jsonl",
+    "session_route_decisions.jsonl",
+    "session_s0_audit.json",
+    "session_safety_events.jsonl",
+    "session_signals.jsonl",
+    "session_manifest.json#effective_settings_sha256"
+   ],
+   "first_differences": {
+    "causal_intervals.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "chains",
+      "a": "11",
+      "b": "13"
+     }
+    },
+    "economic_events.jsonl": {
+     "status": "DIFFERENT",
+     "row": 3,
+     "rows_a": 50,
+     "rows_b": 56,
+     "first_difference": {
+      "at": "ts_ns",
+      "a": "1796277060316293201",
+      "b": "1796277060314383750"
+     }
+    },
+    "economic_reconciliation.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "checks[1].detail",
+      "a": "'economic 1.31550 vs trade ledger 1.31550 (difference 0.00000; tolerance 1E-9 for average-cost division rounding)'",
+      "b": "'economic 3.670 vs trade ledger 3.67000 (difference 0.00000; tolerance 1E-9 for average-cost division rounding)'"
+     }
+    },
+    "economics_gate.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "warnings[0]",
+      "a": "'BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 ",
+      "b": "'BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 "
+     }
+    },
+    "funding_report.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "mark_sources.funding record mark price",
+      "a": "4",
+      "b": "2"
+     }
+    },
+    "latency_report.json": {
+     "status": "DIFFERENT",
+     "first_difference": {
+      "at": "model.timelines.binance.ack_report.draws",
+      "a": "2",
+      "b": "4"
+     }
+    },
+    "maker_observations.jsonl": {
+     "status": "DIFFERENT",
+     "row": 4,
+     "rows_a": 93,
+     "rows_b": 94,
+     "first_difference": {
+      "at": "ts",
+      "a": "1796277060.3179948",
+      "b": "1796277060.3160853"
+     }
+    },
+    "session_cost_chain.jsonl": {
+     "status": "DIFFERENT",
+     "row": 1,
+     "rows_a": 11,
+     "rows_b": 13,
+     "first_difference": {
+      "at": "fill_message_delay_s",
+      "a": "0.001909494400024414",
+      "b": "0.0"
+     }
+    }
+   }
+  }
+ }
+}
