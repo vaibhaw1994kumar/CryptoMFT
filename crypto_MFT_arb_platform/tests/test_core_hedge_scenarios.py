@@ -948,20 +948,24 @@ class PerPairCloseReservation(unittest.TestCase):
         self.assertEqual(qty, Decimal("2.0"))                                          # all of it is closable again
         self.assert_reconciled()
 
-    def maker_first(self):
+    def maker_first(self, priority=()):
         from crypto_stat_arb.execution import ResidualPolicy
-        self.setUp(residual=ResidualPolicy(max_residual_base=risk().limits.max_residual_base, max_residual_age_ns=5 * S, unwind_maker_venue_first=True))
+        self.setUp(residual=ResidualPolicy(max_residual_base=risk().limits.max_residual_base, max_residual_age_ns=5 * S, hedge_venue_priority=priority, unwind_maker_venue_first=True))
 
-    def test_case2_with_unwind_maker_venue_first_on_the_reversal_still_passes(self):
-        """REMAINING ORDER 4 Dec, Part 1.2: F05 (b) with residual_policy.unwind_maker_venue_first ON and the default venue order (the hedge venue BINANCE listed first): the failed close is unwound on
-        the maker venue, NOT reduce-only (it re-opens the long), and nothing goes to BINANCE but the rejected hedge."""
-        self.maker_first()
+    def run_failed_close(self, hedge):
         self.entry("a", "2.0", 1 * MS)
-        c = self.close("c", "2.0", 10 * MS, hedge=[("reject", "-2010")])
+        c = self.close("c", "2.0", 10 * MS, hedge=hedge)
         self.fill(c, "1.0", 11 * S)
         self.oms.advance_time(20 * S, self.books)
         self.cancel_rest(c, 21 * S)
         self.oms.advance_time(30 * S, self.books)
+        return c
+
+    def test_case2_with_unwind_maker_venue_first_on_the_reversal_still_passes(self):
+        """REMAINING ORDER 4 Dec, Part 1.2: F05 (b) with residual_policy.unwind_maker_venue_first ON and the F05 (b) venue order ("BYBIT",): a closing plan keeps the configured order (owner 4 Dec 21:30),
+        so the failed close is still reversed on BYBIT, NOT reduce-only (it re-opens the long), exactly as with the switch off."""
+        self.maker_first(priority=("BYBIT",))
+        c = self.run_failed_close([("reject", "-2010")])
         self.assertEqual((self.ledger.positions[("BYBIT", INSTR)], self.ledger.positions[("BINANCE", INSTR)]), (Decimal("2.0"), Decimal("-2.0")))
         unwinds = [f for f in self.flags(c) if f[0] == "UNWIND"]
         self.assertTrue(unwinds and all(f[1:] == ("BYBIT", "BUY", False) for f in unwinds))
@@ -969,19 +973,28 @@ class PerPairCloseReservation(unittest.TestCase):
         self.assertEqual(c.state.value, "CLOSED")
         self.assert_reconciled()
 
-    def test_case1_with_unwind_maker_venue_first_on_the_partial_close_is_reversed_on_the_maker_venue(self):
-        """Part 1.1, OWNER QUESTION pinned as built: a closing plan whose hedge closed only 0.6 of 1.0. OFF (case1 above): the 0.4 is completed reduce-only on BINANCE (it reduces the short there).
-        ON, the literal rule (maker venue first): the 0.4 closing fill is bought back on BYBIT, NOT reduce-only (it re-opens), so the pair stays open at 1.4 instead of 1.0. Both end reconciled."""
+    def test_a_closing_plan_keeps_the_configured_order_and_completes_the_close_reduce_only(self):
+        """Owner 4 Dec 21:30 ("WHAT IS LEFT" item 1): with the switch ON a CLOSING plan keeps the configured venue order (here the default, BINANCE first): a failed closing hedge is completed
+        reduce-only on BINANCE (it reduces the short), not reversed on the maker venue. Only entry plans take the maker venue first. No alarm (the configured order is not a fallback)."""
         self.maker_first()
-        self.entry("a", "2.0", 1 * MS)
-        c = self.close("c", "2.0", 10 * MS, hedge=[("ioc_partial", "0.6")])
-        self.fill(c, "1.0", 11 * S)
-        self.oms.advance_time(20 * S, self.books)
-        self.cancel_rest(c, 21 * S)
-        self.oms.advance_time(30 * S, self.books)
-        self.assertIn(("UNWIND", "BYBIT", "BUY", False), self.flags(c))
-        self.assertNotIn("UNWIND", [f[0] for f in self.flags(c) if f[1] == "BINANCE"])
-        self.assertEqual((self.ledger.positions[("BYBIT", INSTR)], self.ledger.positions[("BINANCE", INSTR)]), (Decimal("1.4"), Decimal("-1.4")))
+        c = self.run_failed_close([("reject", "-2010")])
+        self.assertEqual((self.ledger.positions[("BYBIT", INSTR)], self.ledger.positions[("BINANCE", INSTR)]), (Decimal("1.0"), Decimal("-1.0")))   # the pair closed by 1.0, as asked
+        unwinds = [f for f in self.flags(c) if f[0] == "UNWIND"]
+        self.assertTrue(unwinds and all(f[1:] == ("BINANCE", "BUY", True) for f in unwinds))
+        self.assertEqual(self.events_of("UNWIND_ON_FLAT_VENUE_ALARM"), [])
+        self.assertEqual(c.state.value, "CLOSED")
+        self.assert_reconciled()
+
+    def test_case1_with_unwind_maker_venue_first_on_a_partial_close_is_completed_on_the_hedge_venue(self):
+        """Owner 4 Dec 21:30, the closing-plan case rerun: a closing plan whose hedge closed only 0.6 of 1.0. With the switch ON it is the same as OFF (case1 above): the 0.4 is completed reduce-only
+        on BINANCE and the pair ends at 1.0 (the first build reversed it on BYBIT: 1.4)."""
+        self.maker_first()
+        c = self.run_failed_close([("ioc_partial", "0.6")])
+        flags = self.flags(c)
+        self.assertIn(("UNWIND", "BINANCE", "BUY", True), flags)
+        self.assertNotIn("BYBIT", [f[1] for f in flags if f[0] == "UNWIND"])
+        self.assertEqual((self.ledger.positions[("BYBIT", INSTR)], self.ledger.positions[("BINANCE", INSTR)]), (Decimal("1.0"), Decimal("-1.0")))
+        self.assertEqual(self.events_of("UNWIND_ON_FLAT_VENUE_ALARM"), [])
         self.assert_reconciled()
 
     def test_case3_a_second_exit_while_the_first_closes_is_capped_at_what_is_left_or_refused(self):

@@ -4,7 +4,7 @@ Rules: standing rules unchanged; one commit per item; tests first; switch OFF; n
 
 | Item | What | Result |
 |---|---|---|
-| 1.1 | unwind tries the maker venue first, reduce-only; the flat hedge venue only if the maker venue cannot unwind, with an alarm; switch OFF | **built, tests pass; gates: see below** |
+| 1.1 | unwind tries the maker venue first, reduce-only; the flat hedge venue only if the maker venue cannot unwind, with an alarm; switch OFF | **built** (core a5fa925); **entry plans only** after the owner's 4 Dec 21:30 decision (closing plans keep the configured order) |
 | 1.2 | F05 (b) (reversal of a closing fill) still passes | **PASS** with the switch OFF (existing test) and ON (new test) |
 | 1.3 | how a late-hedge fill is recorded today | **reported below** (by the code and a fake-venue run) |
 | 1.4 | testnet cases 7 and 8 with the switch ON | **PASS x6** (owner 4 Dec "Yes, use the keys"): every residual closed on the maker venue, reduce-only; no unwind to the hedge venue; no alarm; net 0 without cleanup; accounts flat |
@@ -36,13 +36,22 @@ Tests (outer), written first. Each failed on the old core because the switch did
   - `PerPairCloseReservation` case 2 ON (1.2) and case 1 ON (owner question below).
   - `UnwindNoVenueAlarmConfig`: the profile key reaches the policy, and the key is absent in v1_18, v1_19 and v1_20.
 
-### Owner question from 1.1 (pinned as built, not decided)
+### Closing plans: owner decision (4 Dec 21:30, "WHAT IS LEFT" item 1), built
 
-Take a **closing** plan (F05) whose closing hedge filled only partly: maker sold 1.0 on BYBIT, the hedge bought 0.6 on BINANCE, 0.4 is left.
-- **OFF (today):** the default venue order completes the 0.4 reduce-only on BINANCE, where it reduces the short. The pair ends at 1.0.
-- **ON, literal rule:** the maker venue comes first, so the 0.4 closing fill is bought back on BYBIT. That order is not reduce-only, because it re-opens the long. The pair ends at 1.4.
+The owner's text (relayed by the coordinator): "a closing plan keeps the configured venue order (it completes the close, reduce-only). Only entry plans take the maker venue first. Tests first; rerun the closing-plan case."
 
-For a closing plan, "the maker venue" and "a reduce-only order on the venue holding the position" are not the same thing. Should a closing plan keep the configured order (complete the close) and only entry plans take the maker venue first? Cases 7 and 8 are entry plans, so this question does not affect 1.4.
+Built in core `oms.py` `_maker_first_applies`. The switch applies to **entry plans only**: not flatten plans, and not closing plans. A closing plan is one in `_close_pair_plans`, which is also restored after a restart.
+
+The case that raised the question is a **closing** plan (F05) whose closing hedge filled only partly: the maker sold 1.0 on BYBIT, the hedge bought 0.6 on BINANCE, and 0.4 was left.
+- **First build (ON):** the 0.4 was bought back on BYBIT, not reduce-only (it re-opened the long). The pair ended at 1.4.
+- **Now (ON):** the same as OFF. The 0.4 is completed reduce-only on BINANCE and the pair ends at 1.0. There is no alarm, because the configured order is not a fallback.
+
+Tests, written first. The two new ones failed on the first build; all pass now (`PerPairCloseReservation`):
+- `test_case1_..._partial_close_is_completed_on_the_hedge_venue`: the closing-plan case, rerun.
+- `test_a_closing_plan_keeps_the_configured_order_and_completes_the_close_reduce_only`: a fully rejected closing hedge, default order. Closed by 1.0 on BINANCE, reduce-only.
+- `test_case2_..._the_reversal_still_passes`: 1.2, with the F05 (b) order `("BYBIT",)`. The configured order is kept, so it is still reversed on BYBIT, not reduce-only.
+
+The entry-plan tests (`UnwindMakerVenueFirst`) and the testnet result (1.4, entry plans only) are unchanged.
 
 ## 1.2 F05 (b)
 
