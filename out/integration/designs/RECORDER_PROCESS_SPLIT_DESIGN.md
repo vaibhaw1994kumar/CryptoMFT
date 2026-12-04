@@ -129,7 +129,7 @@ Until step 4 is in, the claim is limited to "recorder and statistics off the loo
 | d | Disk error injected in the writer | `PersistenceFailure` on the trading side; no silent gap. |
 | e | Throttled writer | New quotes held at the soft bound and fail closed at the hard bound; hedges never held (unit test). |
 | f | Standard gates | Targeted tests, v1_18 3-hour identity 26/26 and G0 pass, with the switch off. |
-| g | **Needs your yes:** a 30-minute v1_21 paper session on the Singapore VM | Re-run `rot_delay.py`. Books over 500 ms no longer cluster in the 2 s after a part close. |
+| g | **Owner yes, 4 Dec: "yes, run the VM paper test after build".** A 30-minute v1_21 paper session on the Singapore VM, run after (a)–(f) pass and are committed | Re-run `rot_delay.py`. Books over 500 ms no longer cluster in the 2 s after a part close. |
 
 **Not covered by A:**
 - the trade-burst backlog and Binance's burst-hour delays (`STEP1_RESULTS.md` section 2);
