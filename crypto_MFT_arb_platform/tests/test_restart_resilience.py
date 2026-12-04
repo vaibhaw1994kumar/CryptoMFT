@@ -1030,6 +1030,98 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
             store.close()
 
 
+class OperatorAcknowledgedDrillOrdersTests(unittest.TestCase):
+    """Owner 4 Dec ("go ahead with your recommendations"): an explicit, recorded operator acknowledgement of named venue orders (testnet drill orders) that the start-up reconciliation would
+    otherwise hold on. A listed order passes ONLY when the venue shows it closed; an open listed order, a listed id on another venue, any unlisted order and a position that differs still hold.
+    Off by default: nothing is acknowledged and every earlier rule is unchanged."""
+
+    _first_session = RestartAgainstTheVenueTests._first_session
+    _restart = RestartAgainstTheVenueTests._restart
+    _snapshot = RestartAgainstTheVenueTests._snapshot
+    _held = RestartAgainstTheVenueTests._held
+    _account = ExchangeSideRestartReconciliationTests._account
+
+    def _drill(self, state, filled="0.002", venue="BYBIT", oid="drill-1"):
+        return VenueOrderSnapshot(order_id=oid, venue=venue, instrument_id=INSTR_FT, state=state, filled_quantity=Decimal(filled), average_price=Decimal("60060"), venue_order_id="v-" + oid)
+
+    def _execution(self, oid="drill-1", venue="BYBIT"):
+        from crypto_stat_arb.plan_store import VenueExecution
+        return VenueExecution("x-" + oid, oid, venue, INSTR_FT, Decimal("0.002"), Decimal("60060"), 400 * MS)
+
+    def _run(self, ack, *, orders, executions=(), positions=None):
+        with tempfile.TemporaryDirectory() as directory:
+            plan_path = Path(directory) / "oms.sqlite"
+            parent_id, maker = self._first_session(plan_path)
+            oms, store, bybit, binance = self._restart(plan_path, gate=False)
+            if ack is not None:
+                oms.acknowledge_restart_orders(ack, reference="owner 4 Dec: testnet drill orders")
+            by_acct, bn_acct = self._account(maker, OrderState.ACKNOWLEDGED, "0", positions={INSTR_FT: Decimal("0")} if positions is None else positions,
+                                             extra_orders=tuple(orders), extra_executions=tuple(executions))
+            report = oms.reconcile_account_after_restart({"BYBIT": by_acct, "BINANCE": bn_acct}, 600 * MS, books=_ft_books())
+            oms.execute(_ft_opportunity("opp-after"), _ft_books(), maker_venue="BYBIT")
+            out = report, self._held(oms), len(bybit.submits), [e for e in oms.ledger.events if e["event_type"] == "RESTART_UNKNOWN_ORDER_ACKNOWLEDGED"]
+            store.close()
+            return out
+
+    def test_off_by_default_a_filled_drill_order_and_its_execution_hold_new_risk(self):
+        report, held, submits, acked = self._run(None, orders=[self._drill(OrderState.FILLED)], executions=[self._execution()])
+        self.assertFalse(report["gate_open"])
+        self.assertEqual(sorted(p.split(":")[0] for p in report["problems"]["BYBIT"]), ["execution_for_unknown_order", "unknown_venue_order"])
+        self.assertEqual((held, submits, acked), (["opp-after"], 0, []))
+
+    def test_a_listed_closed_drill_order_and_its_execution_pass_and_new_risk_is_admitted(self):
+        report, held, submits, acked = self._run([("BYBIT", "drill-1")], orders=[self._drill(OrderState.FILLED)], executions=[self._execution()])
+        self.assertTrue(report["gate_open"], report)
+        self.assertEqual(report["problems"], {})
+        self.assertEqual(report["acknowledged_by_operator"], {"BYBIT": 1})
+        self.assertEqual((held, submits), ([], 1))
+        self.assertEqual([(e["venue"], e["order_ids"], e["executions"], e["reference"]) for e in acked], [("BYBIT", ["drill-1"], 1, "owner 4 Dec: testnet drill orders")])
+
+    def test_a_listed_order_still_open_at_the_venue_keeps_new_risk_held(self):
+        report, held, submits, _ = self._run([("BYBIT", "drill-1")], orders=[self._drill(OrderState.ACKNOWLEDGED, "0")])
+        self.assertFalse(report["gate_open"])
+        self.assertIn("unknown_venue_order:drill-1", report["problems"]["BYBIT"])
+        self.assertEqual((held, submits), (["opp-after"], 0))
+
+    def test_a_listed_id_on_another_venue_or_an_unlisted_order_keeps_new_risk_held(self):
+        report, _, submits, _ = self._run([("BINANCE", "drill-1")], orders=[self._drill(OrderState.FILLED)], executions=[self._execution()])
+        self.assertFalse(report["gate_open"]); self.assertEqual(submits, 0)
+        report, _, submits, _ = self._run([("BYBIT", "drill-1")], orders=[self._drill(OrderState.FILLED), self._drill(OrderState.FILLED, oid="drill-2")],
+                                          executions=[self._execution(), self._execution("drill-2")])
+        self.assertFalse(report["gate_open"]); self.assertEqual(submits, 0)
+        self.assertEqual(sorted(report["problems"]["BYBIT"]), ["execution_for_unknown_order:drill-2", "unknown_venue_order:drill-2"])
+
+    def test_a_listed_closed_order_does_not_excuse_a_position_that_differs(self):
+        report, held, submits, _ = self._run([("BYBIT", "drill-1")], orders=[self._drill(OrderState.FILLED)], executions=[self._execution()], positions={INSTR_FT: Decimal("-0.002")})
+        self.assertFalse(report["gate_open"])
+        self.assertEqual(report["problems"]["BYBIT"], ["venue_position_differs:" + INSTR_FT])
+        self.assertEqual((held, submits), (["opp-after"], 0))
+
+    def test_the_acknowledgement_needs_a_reference_and_named_venue_orders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            oms, store, _, _ = self._restart(Path(directory) / "oms.sqlite")
+            for bad in (dict(orders=[("BYBIT", "d")], reference=""), dict(orders=[], reference="r"), dict(orders=[("BYBIT", "")], reference="r"), dict(orders=[("", "d")], reference="r")):
+                with self.assertRaises(ValueError, msg=bad):
+                    oms.acknowledge_restart_orders(**bad)
+            store.close()
+
+
+class LiveQuotesCountOnlyWhatMayBeAtTheVenue(unittest.TestCase):
+    """Testnet run 2 (3 Dec): an arb plan refused by the restart gate before anything was sent left its maker child CREATED in a CLOSED plan, and live_quotes() counted it (1 live quote at the end
+    while both venues had none), so the graceful stop waited out its whole drain. A CREATED child of a CLOSED plan was never sent and never will be: it is not live. The child's own state is
+    unchanged (arb identity)."""
+
+    def test_an_arb_plan_refused_before_sending_leaves_no_live_quote(self):
+        with tempfile.TemporaryDirectory() as directory:
+            oms, store, bybit, _ = RestartAgainstTheVenueTests._restart(self, Path(directory) / "oms.sqlite")
+            oms.hold_new_risk_until_restart_reconciled()
+            plan = oms.execute(_ft_opportunity("opp-refused"), _ft_books(), maker_venue="BYBIT")
+            self.assertEqual((plan.state, plan.children[0].state), (PlanState.CLOSED, OrderState.CREATED))
+            self.assertEqual(bybit.submits, [])
+            self.assertEqual(oms.live_quotes(), 0)
+            store.close()
+
+
 class P10AlarmHoldsSurviveARestart(unittest.TestCase):
     """P10 fix 5 (owner 3 Dec): with ResidualPolicy.persist_stops (OFF) UNWIND_NO_VENUE_ALARM and the HEDGE_ALARM hold are restored after a restart, as UNWIND_EXHAUSTED_ALARM always was;
     a reset in the store clears them. Off: only UNWIND_EXHAUSTED_ALARM comes back (today)."""

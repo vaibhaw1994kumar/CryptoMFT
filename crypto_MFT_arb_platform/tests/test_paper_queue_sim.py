@@ -336,6 +336,51 @@ class RestartReconciliationAtStart(unittest.TestCase):
             finally:
                 self.close(paper)
 
+    def test_an_operator_acknowledgement_passes_listed_closed_drill_orders_on_testnet_only(self):
+        """Owner 4 Dec: --restart-ack names testnet drill orders. Without it a filled drill order (and its execution) holds new risk; with it, listed and closed at the venue, the gate opens.
+        The summary keeps the file's sha256 and counts only. An internal-paper session refuses the file."""
+        import json as _json
+        from crypto_stat_arb.models import OrderState
+        from crypto_stat_arb.plan_store import VenueAccountSnapshot, VenueExecution, VenueOrderSnapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cmd = TestnetCommand()
+            cfg = cmd.config(tmp)
+            ack = tmp / "ack.json"
+            ack.write_text(_json.dumps({"reference": "owner 4 Dec: testnet drill orders", "orders": [{"venue": "BYBIT", "order_id": "drill-9"}]}))
+
+            def fakes_with_a_filled_drill():
+                fakes = cmd.fakes(cfg)
+                for venue, fake in fakes.items():
+                    def account_snapshot(since_ns, venue=venue):
+                        orders, executions = (), ()
+                        if venue == "BYBIT":
+                            orders = (VenueOrderSnapshot(order_id="drill-9", venue=venue, instrument_id="SOL-USDT-PERP", state=OrderState.FILLED, filled_quantity=Decimal("0.1"), average_price=Decimal("100")),)
+                            executions = (VenueExecution("x-9", "drill-9", venue, "SOL-USDT-PERP", Decimal("0.1"), Decimal("100"), 1),)
+                        return VenueAccountSnapshot(venue=venue, orders=orders, executions=executions, positions={"SOL-USDT-PERP": Decimal("0")})
+                    fake.account_snapshot = account_snapshot
+                return fakes
+
+            for session_id, kw, opens in (("no-ack", {}, False), ("with-ack", {"restart_ack": str(ack)}, True)):
+                paper, _ = cmd.run_cmd(cmd.args(tmp, cfg, session_id=session_id, **kw), fakes_with_a_filled_drill())
+                self.assertNotIsInstance(paper, SystemExit, str(paper))
+                try:
+                    report = paper._reconcile_after_restart(paper.clock_ns())
+                    self.assertEqual(report["gate_open"], opens, (session_id, report))
+                    summary = paper.restart_summary()
+                    if opens:
+                        self.assertEqual((summary["acknowledged_by_operator"], summary["acknowledgement"]["orders"], summary["problem_counts"]), (1, 1, {}))
+                        self.assertEqual(len(summary["acknowledgement"]["sha256"]), 64)
+                        self.assertNotIn("drill-9", _json.dumps(summary))                                     # counts only, no order ids in the summary
+                    else:
+                        self.assertNotIn("acknowledgement", summary)
+                        self.assertEqual(summary["problem_counts"], {"unknown_venue_order": 1, "execution_for_unknown_order": 1})
+                finally:
+                    self.close(paper)
+                    (tmp / "out" / "plan_store.sqlite").unlink(missing_ok=True)
+            with self.assertRaisesRegex(ValueError, "VENUE_TESTNET"):
+                cmd.run_cmd(cmd.args(tmp, cfg, session_id="paper", execution_mode="internal_paper", real_orders_testnet=False, queue_sim=True, restart_ack=str(ack)))
+
     def test_a_restarted_session_finds_the_resting_quote_and_adopts_it_without_a_second_order(self):
         from crypto_stat_arb.models import MarketEvent, OrderState, Side
         with tempfile.TemporaryDirectory() as tmp:
