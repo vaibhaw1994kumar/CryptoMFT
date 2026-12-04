@@ -1,0 +1,26 @@
+{
+ "n": 2000,
+ "host": "ip-..",
+ "sqlite": "3.40.0",
+ "python": "3.12.16",
+ "commit_us_synchronous_FULL": {
+  "n": 2000,
+  "p50": 1176.2,
+  "p90": 1515.2,
+  "p99": 2470.2,
+  "max": 7845.5,
+  "mean": 1317.8
+ },
+ "over_1ms_FULL": 1999,
+ "over_10ms_FULL": 0,
+ "commit_us_synchronous_NORMAL": {
+  "n": 2000,
+  "p50": 43.9,
+  "p90": 63.6,
+  "p99": 257.3,
+  "max": 16440.1,
+  "mean": 98.0
+ },
+ "over_1ms_NORMAL": 10,
+ "over_10ms_NORMAL": 3
+}

@@ -1,0 +1,26 @@
+{
+ "n": 2000,
+ "host": "Vai..",
+ "sqlite": "3.42.0",
+ "python": "3.12.0",
+ "commit_us_synchronous_FULL": {
+  "n": 2000,
+  "p50": 61.3,
+  "p90": 92.1,
+  "p99": 145.7,
+  "max": 652.8,
+  "mean": 70.0
+ },
+ "over_1ms_FULL": 0,
+ "over_10ms_FULL": 0,
+ "commit_us_synchronous_NORMAL": {
+  "n": 2000,
+  "p50": 29.6,
+  "p90": 45.8,
+  "p99": 88.5,
+  "max": 1904.8,
+  "mean": 42.5
+ },
+ "over_1ms_NORMAL": 10,
+ "over_10ms_NORMAL": 0
+}
