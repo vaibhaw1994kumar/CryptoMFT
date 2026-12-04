@@ -1065,6 +1065,32 @@ class SplitHedgeD4(unittest.TestCase):
         self.assertEqual(self.events("HEDGE_SPLIT_SETTLED"), [])                    # nothing failed: no settlement needed
         self.assertEqual(len({c.opened_ts for c in self.chains}), 1)                  # every piece's residual clock starts at the maker fill
 
+    # 2b
+    def test_a_venue_notional_limit_splits_a_hedge_the_cheaper_deep_venue_would_take_whole(self):
+        """EMS 4 Dec step 11: execution.routing.split.hedge_venues[].max_notional (USDT, optional; absent = no limit, as before) is the venue's notional limit for one hedge order. A deep, cheaper
+        BINANCE takes the whole hedge without it; with 300 USDT it takes 0.005 and FAKE_C the rest; the plan closes with ONE parent residual of 0."""
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        deep = {("BINANCE", INSTR): split_book("BINANCE", "59999.90", "60000.00", "1")}
+        self.build(book_over=deep)
+        self.fill("0.01")
+        self.assertEqual(self.by_venue(), {"BINANCE": [Decimal("0.01")]})
+        self.build(book_over=deep, split_max_notional=(("BINANCE", 300.0),))
+        self.fill("0.01")
+        self.assertEqual(self.by_venue(), {"BINANCE": [Decimal("0.005")], "FAKE_C": [Decimal("0.005")]})
+        (split,) = self.events("HEDGE_SPLIT")
+        self.assertEqual((split["pieces"], split["reason"], split["max_notional"]), ({"BINANCE": "0.005", "FAKE_C": "0.005"}, "SPLIT", {"BINANCE": 300.0}))
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+        (closed,) = [e for e in self.events("PLAN_CLOSED") if e["plan"]["parent_id"] == self.plan.parent_id]
+        self.assertEqual(Decimal(str(closed["plan"]["residual_base"])), 0)              # the parent residual, as written at the close
+        block = {"hedge_venues": [{"venue": "BINANCE", "instrument": INSTR, "max_notional": 300.0}, {"venue": "FAKE_C", "instrument": INSTR}]}
+        self.assertEqual(hedge_policy_fields({"cap": "touch_slack"}, 5.0, routing={"mode": "split", "split": block})["split_max_notional"], (("BINANCE", 300.0),))
+        self.assertNotIn("split_max_notional", hedge_policy_fields({"cap": "touch_slack"}, 5.0, routing={"mode": "split", "split": {"hedge_venues": [dict(e) for e in block["hedge_venues"]][1:] + [{"venue": "BINANCE", "instrument": INSTR}]}}))
+        ExecutionConfig(routing={"mode": "split", "split": block})
+        for bad in (0, -1.0, "300"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ExecutionConfigError, "max_notional"):
+                ExecutionConfig(routing={"mode": "split", "split": {"hedge_venues": [dict(block["hedge_venues"][0], max_notional=bad), block["hedge_venues"][1]]}})
+
     # 3
     def test_a_different_contract_on_the_makers_venue_is_a_hedge_venue(self):
         self.build(venues=(("BYBIT", INSTR), ("BYBIT", PERP2), ("FAKE_C", INSTR)), book_over={("FAKE_C", INSTR): split_book("FAKE_C", "59999.90", "60000.10", "0.004")})

@@ -1200,6 +1200,39 @@ class D3DynamicRoleWired(unittest.TestCase):
         self.assertEqual((d["action"], d["reason"]), ("SKIP", "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION"))
         self.assertIn("MESSAGE_BUDGET_EXHAUSTED", d["failure"])
 
+    def test_every_reachable_decision_kind_is_reproduced_from_its_own_record(self):
+        """EMS 4 Dec step 10: each DYNAMIC_ROUTE_DECISION carries the inputs of the decision (the B1/B2 inputs of the chosen route, and of the fixed pair when it was consulted); the same pure function
+        rebuilt from the record alone gives the same action, reason and route. ROUTE / FALLBACK_FIXED_HEALTHY is not a final kind: a healthy fixed pair other than the chosen route becomes the SKIP."""
+        import copy
+        from crypto_stat_arb.ems.venue_selector import reproduce_dynamic_route
+        from crypto_stat_arb.orderbook import BookState
+        kinds = {}
+        for name in ("choice", "fixed_not_healthy", "skip", "no_maker"):
+            s = self.build()
+            strat, o = self.opp(None if name == "no_maker" else self.A)
+            if name == "fixed_not_healthy":
+                s.books[(self.A, self.INSTR)].state = BookState.STALE
+            if name == "skip":
+                s.oms.router.quote_has_room = lambda venue, instrument, now: venue != self.A
+            s._dispatch(strat, o, 2 * self.S, 2 * self.S)
+            (d,) = self.decisions()
+            kinds[(d["action"], d["reason"])] = d
+            again = reproduce_dynamic_route(copy.deepcopy(d))
+            routed = again["action"] == "ROUTE"
+            self.assertEqual((again["action"], again["reason"], again.get("rest") if routed else None, again.get("hedge") if routed else None),
+                             (d["action"], d["reason"], d.get("chosen_rest") if d["action"] == "ROUTE" else None, d.get("chosen_hedge") if d["action"] == "ROUTE" else None), name)
+        self.assertEqual(set(kinds), {("ROUTE", "DYNAMIC_CHOICE"), ("NO_ROUTE", "FIXED_NOT_HEALTHY"), ("SKIP", "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION"),
+                                     ("NO_ROUTE", "the strategy names no maker venue of this opportunity")})
+        tampered = copy.deepcopy(kinds[("SKIP", "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_DIRECTION")])      # the record is what decides: an input changed in it changes the result
+        for st in tampered["inputs"]["fixed_inputs"]["states"]:
+            if st["venue"] == self.B and st["role"] == "rest":
+                st["feed_healthy"] = False                                                  # the fixed pair (Bybit rests) no longer healthy in the record
+        self.assertEqual(reproduce_dynamic_route(tampered)["reason"], "FIXED_NOT_HEALTHY")
+        choice = kinds[("ROUTE", "DYNAMIC_CHOICE")]
+        self.assertIsNone(choice["inputs"]["fixed_inputs"])                                 # the fixed pair is read only when the chosen route failed
+        with self.assertRaisesRegex(ValueError, "carries no dynamic_route_inputs"):
+            reproduce_dynamic_route({k: v for k, v in choice.items() if k != "inputs"})
+
     def test_a_candidate_that_does_not_fit_refuses_the_package_all_or_none(self):
         from crypto_stat_arb.ems.risk_gate import GateLimits
         s = self.build()
