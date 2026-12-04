@@ -320,6 +320,7 @@ class OMS:
         # "exposure open, not flattened" records written at the kill switch (parent_id -> record; the run report reads it).
         self._no_venue_since: dict[str, int] = {}
         self._no_venue_alarmed: set[str] = set()
+        self._flat_venue_alarmed: set[str] = set()                         # Part 1.1: plans whose unwind went to a venue other than the maker venue (alarm recorded once)
         self.exposure_open_not_flattened: dict[str, dict[str, object]] = {}
         self._late_fill_alerted: set[str] = set()
         self._residual_breach_since: dict[str, int] = {}
@@ -1521,7 +1522,21 @@ class OMS:
         own = [by_venue[v] for v in (plan.opportunity.buy_venue, plan.opportunity.sell_venue) if v in by_venue]
         return min(own) if own else self.residual_policy.max_residual_base
 
+    @staticmethod
+    def _maker_venue(plan: ParentPlan) -> str | None:
+        """Part 1.1: the venue of the plan's resting maker quote (its post-only PRIMARY children), the venue that holds the position the residual came from; None when there is no single one."""
+        venues = {o.venue for o in plan.children if o.order_role == "PRIMARY" and o.post_only}
+        return next(iter(venues)) if len(venues) == 1 else None
+
     def _unwind_venues(self, plan: ParentPlan) -> tuple[str, ...]:
+        venues = self._configured_unwind_venues(plan)
+        if self.residual_policy.unwind_maker_venue_first and not plan.inherited_base:      # REMAINING ORDER 4 Dec, Part 1.1 (OFF): the maker venue first
+            maker = self._maker_venue(plan)
+            if maker in venues:
+                venues = (maker,) + tuple(v for v in venues if v != maker)
+        return venues
+
+    def _configured_unwind_venues(self, plan: ParentPlan) -> tuple[str, ...]:
         if plan.inherited_base:
             # Close the position where it is: a hedge elsewhere would open a new one.
             return (plan.opportunity.buy_venue,)
@@ -1676,6 +1691,17 @@ class OMS:
         self.ledger.record("UNWIND_NO_VENUE_ALARM", ts_ns, parent_id=plan.parent_id, **payload)
         self._persist(plan, ts_ns, "UNWIND_NO_VENUE_ALARM", **payload)
 
+    def _raise_flat_venue_alarm(self, plan: ParentPlan, venue: str, maker_venue: str, why: str, ts_ns: int) -> None:
+        """Part 1.1 (residual_policy.unwind_maker_venue_first): an unwind is about to go to a venue other than the maker venue, because the maker venue could not unwind (`why`). A record, once
+        per plan, counted and persisted; it does not hold new risk (ASSUMED: the order does not ask for a hold)."""
+        if plan.parent_id in self._flat_venue_alarmed:
+            return
+        self._flat_venue_alarmed.add(plan.parent_id)
+        payload: dict[str, object] = {"alarm": "UNWIND_ON_FLAT_VENUE_ALARM", "venue": venue, "maker_venue": maker_venue, "why": why, "residual_base": str(plan.residual_base)}
+        self.realism_counters["unwind_on_flat_venue_alarms"] = self.realism_counters.get("unwind_on_flat_venue_alarms", 0) + 1
+        self.ledger.record("UNWIND_ON_FLAT_VENUE_ALARM", ts_ns, parent_id=plan.parent_id, **payload)
+        self._persist(plan, ts_ns, "UNWIND_ON_FLAT_VENUE_ALARM", **payload)
+
     def _check_no_unwind_venue(self, plan: ParentPlan, ts_ns: int, books) -> None:
         """H04 R1 (residual_policy.unwind_no_venue_alarm): every unwind venue untradable for longer than max_residual_age raises the alarm; a tradable venue ends the episode."""
         down = self._unwind_venues_down(plan, books)
@@ -1771,6 +1797,9 @@ class OMS:
         venues = self._unwind_venues(plan)
         attempts_allowed = self._unwind_attempts_allowed(plan)
         dust_seen: list[tuple[str, Decimal]] = []
+        maker_v = self._maker_venue(plan) if policy.unwind_maker_venue_first and not plan.inherited_base else None      # Part 1.1 (OFF): None = the configured order, unchanged
+        maker_v = maker_v if maker_v in venues else None
+        maker_why = "not_tried"                                              # why the maker venue could not unwind on this pass (for the flat-venue alarm)
         for venue in venues:
             if plan.unwind_attempts >= attempts_allowed:
                 break
@@ -1780,6 +1809,8 @@ class OMS:
                 # owner 13 Nov: a venue that is unavailable is retried with a backoff (1 s, doubling to 30 s), not on every event, and logged once per STATE CHANGE (plus a counter), not once per event
                 reason = "book_unavailable" if book is None else "book_not_tradable"
                 state = self._unwind_skip.get(skip_key)
+                if venue == maker_v:
+                    maker_why = reason
                 if state is not None and ts_ns < state["next_ns"]:
                     self.realism_counters["unwind_venue_skip_retries_suppressed"] = self.realism_counters.get("unwind_venue_skip_retries_suppressed", 0) + 1
                     continue
@@ -1806,6 +1837,8 @@ class OMS:
             spec = self.instruments.get(venue, plan.opportunity.instrument_id, ts_ns)
             reference_price = book.best_ask if plan.residual_base < 0 else book.best_bid
             if quantity < spec.min_quantity or quantity * reference_price < spec.min_notional:
+                if venue == maker_v:
+                    maker_why = "residual_below_venue_minimum"
                 if plan.inherited_base:
                     dust_seen.append((venue, quantity))                      # a flatten (a breaker trip, a liquidation): below this venue's minimum; if no venue can take it, it is DUST (below)
                 else:
@@ -1819,6 +1852,8 @@ class OMS:
             price, order_type, tif, post_only = self._unwind_price(
                 venue, plan.opportunity.instrument_id, side, book, urgency, ts_ns,
             )
+            if maker_v is not None and venue != maker_v:
+                self._raise_flat_venue_alarm(plan, venue, maker_v, maker_why, ts_ns)
             plan.unwind_attempts += 1
             order_id = stable_id(
                 "unwind", plan.parent_id, plan.unwind_attempts, venue, side.value
@@ -1881,6 +1916,8 @@ class OMS:
                     plan, "UNWIND_ORDER_REJECTED_INVALID", attempt_ts,
                     order_id=order_id, venue=venue, reason=str(exc),
                 )
+                if venue == maker_v:
+                    maker_why = f"rejected_invalid: {exc}"[:200]
                 continue
             self._record_legging_control_override(
                 plan, order, routing, attempt_ts,
@@ -1953,6 +1990,10 @@ class OMS:
                 return True
             if order.state in LIVE_ORDER_STATES:
                 return False
+            if venue == maker_v:
+                if order.state != OrderState.REJECTED:
+                    return False                                             # Part 1.1: an unfilled or part-filled maker-venue unwind is retried there at the next evaluation, never sent to the flat venue
+                maker_why = f"rejected: {order.reject_reason or ''}"[:200]
         if policy.unwind_no_venue_alarm:
             self._check_no_unwind_venue(plan, ts_ns, books)
         if plan.inherited_base and dust_seen and len(dust_seen) == len(venues):

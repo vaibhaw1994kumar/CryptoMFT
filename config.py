@@ -368,7 +368,8 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             ),
             unwind_no_venue_alarm=bool(residual_config.get("unwind_no_venue_alarm", False)),      # owner 30 Nov H04 R1/R2 (2 Dec, OFF)
             aggressive_unwind_band_bps=d(residual_config["aggressive_unwind_band_bps"]) if residual_config.get("aggressive_unwind_band_bps") is not None else None,   # owner 3 Dec item 2
-            exhausted_flatten=bool(residual_config.get("exhausted_flatten", False)),                                       # owner 3 Dec item 3
+            exhausted_flatten=bool(residual_config.get("exhausted_flatten", False)),
+            unwind_maker_venue_first=bool(residual_config.get("unwind_maker_venue_first", False)),                         # REMAINING ORDER 4 Dec, Part 1.1 (OFF)                                       # owner 3 Dec item 3
             events_on_change=bool(residual_config.get("events_on_change", False)),                                         # coordinator queue item 4 (owner 3 Dec)
             persist_stops=bool((raw.get("operations") or {}).get("persist_stops", False)),                                 # P10 fixes 3/5 (owner 3 Dec)
             lot_residual_alarm_blocks=bool((raw.get("operations") or {}).get("lot_residual_alarm_blocks", False)),         # P10 fix 6 (owner 3 Dec)
@@ -1107,6 +1108,7 @@ def raw_config_from_profile(
                              **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {}),   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
                              **({"aggressive_unwind_band_bps": str((profile.get("oms") or {})["aggressive_unwind_band_bps"])} if "aggressive_unwind_band_bps" in (profile.get("oms") or {}) else {}),   # owner 3 Dec items 2-3: only when the profile sets them (identity)
                              **({"exhausted_flatten": bool((profile.get("oms") or {})["exhausted_flatten"])} if "exhausted_flatten" in (profile.get("oms") or {}) else {}),
+                             **({"unwind_maker_venue_first": bool((profile.get("oms") or {})["unwind_maker_venue_first"])} if "unwind_maker_venue_first" in (profile.get("oms") or {}) else {}),   # Part 1.1: only when set (identity)
                              **({"events_on_change": bool((profile.get("oms") or {})["residual_events_on_change"])} if "residual_events_on_change" in (profile.get("oms") or {}) else {})},   # queue item 4: only when set (identity)
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {}),
                 **({"private_stream": {"okx_postonly_cancel_source": bool((profile.get("oms") or {})["okx_postonly_cancel_source"])}}
