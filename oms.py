@@ -2884,8 +2884,9 @@ class OMS:
         """N1 (owner 20 Nov): ONE rule for every maker quote, the arb maker leg and a pairing-none quote, cancel-and-replace and in-place amend alike (the OMS models both as a lineage): a quote whose lineage
         has filled part of its size is PARTIAL whatever its head reads: after an amend the head is the replacement (no fill of its own yet), during a pending amend it is the old order (AMEND_PENDING, which
         no plan state maps to), and an acknowledgement (of the replacement, or of a hedge child) never moves the plan back from PARTIAL to ACKNOWLEDGED, an illegal transition (found by the v1_10 case 2i / 2n
-        replays on the arb leg, 16 Nov, fixed there in 8879905; on a pairing-none quote by the MM session, 20 Nov)."""
-        return head.state in (OrderState.ACKNOWLEDGED, OrderState.AMEND_PENDING) and self._lineage_filled(plan, head) > 0
+        replays on the arb leg, 16 Nov, fixed there in 8879905; on a pairing-none quote by the MM session, 20 Nov). A head with a cancel in flight (CANCEL_PENDING) counts too: a quote withdrawal on an
+        amended, part-filled quote whose hedge was still in flight derived ACKNOWLEDGED (sprint 3 FULL stressed walk-forward, 4 Dec)."""
+        return head.state in (OrderState.ACKNOWLEDGED, OrderState.AMEND_PENDING, OrderState.CANCEL_PENDING) and self._lineage_filled(plan, head) > 0
 
     def _derive_execution_state(self, plan: ParentPlan, ts_ns: int) -> None:
         spec = self._hedge_specs.get(plan.parent_id)
