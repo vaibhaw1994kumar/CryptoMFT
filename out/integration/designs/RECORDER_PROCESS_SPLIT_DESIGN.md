@@ -17,7 +17,7 @@ No code is changed yet. The build goes to the build session.
 - **So:**
   1. First, fix the event retention.
   2. Then, an **in-process I/O thread REPLACES the writer process.** It keeps the same bounds (section 3, decision 1), the fail-closed rule (decision 2), a switch that is off by default, and acceptance (a)–(f).
-- **The VM test (g) needs a new yes.** The yes below was given for the process version.
+- **The VM test (g):** the new yes was given, 4 Dec: "yes, run the VM test after the I/O thread". It runs on the Singapore VM after the retention fix and the I/O thread pass (a)–(f) and are committed.
 - **Decision 3** (the new file `recorder_process.py`) applies only if the thread still needs a new file.
 
 **Owner, 4 Dec:** "move the recorder, or the socket reader itself, into a separate process or host so trading can never be stalled by disk or statistics work".
