@@ -39,7 +39,7 @@ class ReplayOrderRuleTests(unittest.TestCase):
 
 
 class LivePaperReplayTests(unittest.TestCase):
-    def run_paper(self, base: Path, yields_before_snapshot: int, *, stamp_before_waiting: bool = False):
+    def run_paper(self, base: Path, yields_before_snapshot: int, *, stamp_before_waiting: bool = False, **paper_kwargs):
         """The live session from test_forward_testnet_calibration, with the REST snapshot
         returning after a set number of event-loop turns instead of a wall-clock sleep.
 
@@ -68,8 +68,66 @@ class LivePaperReplayTests(unittest.TestCase):
                 max_events=4, reconnect_min_seconds=0.001, reconnect_max_seconds=0.002, durable=False,
                 udp_enabled=False, trade_streams_enabled=False),
             websocket_connector=FakeConnector({"BINANCE": [binance], "BYBIT": [bybit]}),
-            http_getter=http_getter, clock_ns=clock, tick_seconds=10)
+            http_getter=http_getter, clock_ns=clock, tick_seconds=10, **paper_kwargs)
         return asyncio.run(asyncio.wait_for(paper.run(), timeout=5)), paper.output_dir
+
+    def test_events_rebuilt_from_the_recording_give_the_same_session_files(self):
+        # Owner 4 Dec (recorder-stall rethink): with events_from_recording the session keeps row numbers, not MarketEvents, and rebuilds the list from the recorder's canonical files
+        # at the end. Same deterministic feed and clock: every file the paper session writes is the same as the in-memory path's, for each interleaving and with the memory cap hit.
+        # Wall-clock fields differ between two runs of the SAME path (measured: OFF vs OFF differs in exactly these keys, and OFF vs ON in no other), so they are dropped; the
+        # rest is compared exactly, and the files without them byte for byte.
+        wall_clock = {"created_at", "approval_attestation_sha256", "closed_at_utc", "session_sha256", "wall_clock_stages", "recorder_write", "record_write_ns",
+                      "events_from_recording"}          # the switch's own summary entry (ON only), checked below
+
+        def stable(text: str):
+            def strip(value):
+                if isinstance(value, dict):
+                    return {k: strip(v) for k, v in value.items() if k not in wall_clock}
+                if isinstance(value, list):
+                    return [strip(v) for v in value]
+                return value
+            try:
+                return strip(json.loads(text))
+            except json.JSONDecodeError:
+                return [strip(json.loads(line)) for line in text.splitlines() if line.strip()]
+
+        for yields, cap in ((0, None), (3, None), (0, 2)):
+            kwargs = {} if cap is None else {"max_events_in_memory": cap}
+            with self.subTest(yields=yields, cap=cap), tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+                off_summary, off_dir = self.run_paper(Path(a), yields, **kwargs)
+                on_summary, on_dir = self.run_paper(Path(b), yields, events_from_recording=True, **kwargs)
+                names = sorted(p.name for p in off_dir.iterdir() if p.is_file())
+                self.assertIn("canonical_events.jsonl", names)
+                self.assertEqual(names, sorted(p.name for p in on_dir.iterdir() if p.is_file()))
+                self.assertEqual(off_summary["events_dropped_from_memory"], on_summary["events_dropped_from_memory"])
+                if cap is not None:
+                    self.assertGreater(on_summary["events_dropped_from_memory"], 0)
+                self.assertNotIn("events_from_recording", off_summary)
+                self.assertEqual(on_summary["events_from_recording"], {"missing_after_persistence_failure": 0})
+                for name in names:
+                    left = (off_dir / name).read_bytes().replace(a.encode(), b"<base>")
+                    right = (on_dir / name).read_bytes().replace(b.encode(), b"<base>")
+                    if name.endswith((".json", ".jsonl")) and any(key.encode() in left for key in wall_clock):
+                        left, right = left.decode("utf-8"), right.decode("utf-8")
+                        self.assertEqual(stable(left), stable(right), f"{name} (yields {yields}, cap {cap})")
+                    else:
+                        self.assertEqual(left, right, f"{name} (yields {yields}, cap {cap})")
+
+    def test_a_row_number_the_recording_does_not_hold_is_an_error(self):
+        with tempfile.TemporaryDirectory() as a:
+            _, _ = self.run_paper(Path(a), 0, events_from_recording=True)
+        paper = LivePaperSession.__new__(LivePaperSession)
+        from array import array
+
+        class _Rec:
+            session_dir = Path(tempfile.mkdtemp())
+        paper._delivered_rows = array("q", [1])
+        paper.service = type("S", (), {"recorder": _Rec()})()
+        with self.assertRaises(RuntimeError):
+            paper._events_from_recording()
+        # After a persistence failure the session reports that failure: the rebuild returns what the files hold and counts the rest, never raising over it.
+        self.assertEqual(paper._events_from_recording(strict=False), [])
+        self.assertEqual(paper.events_missing_from_recording, 1)
 
     def test_replay_matches_the_session_for_every_interleaving(self):
         # Stamped early, the snapshot is applied after Bybit frames stamped later: the

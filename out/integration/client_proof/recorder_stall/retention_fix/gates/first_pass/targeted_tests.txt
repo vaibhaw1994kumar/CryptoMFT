@@ -1,0 +1,58 @@
+................................................F...............s.... [ 14%]
+........................................................................ [ 28%]
+........................................................................ [ 43%]
+......................................................... [ 54%]
+........................................................................ [ 69%]
+........................................................................ [ 84%]
+.........................................................................s....                                                 [100%]
+=================================== FAILURES ===================================
+_ RecorderWriteTimerAndTradeArrival.test_the_paper_row_carries_the_write_time_of_its_event _
+
+self = <test_live_feed_a9.RecorderWriteTimerAndTradeArrival testMethod=test_the_paper_row_carries_the_write_time_of_its_event>
+
+    def test_the_paper_row_carries_the_write_time_of_its_event(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.paper_live import LivePaperSession
+        rows = []
+        fake = SimpleNamespace(events=[], max_events_in_memory=10, dropped_from_memory=0, feeder=None, maker_simulator=None, clock_ns=lambda: 2_000, restart_reconcile=False,
+                               session=SimpleNamespace(on_event=lambda *a, **k: None, stage_timer=SimpleNamespace(add=lambda *a: None)),
+                               service=SimpleNamespace(book_gate=SimpleNamespace(suspended=False), last_record_write_ns=1234), _write_row=rows.append)
+        event = SimpleNamespace(event_id="e1", venue="BYBIT", exchange_ts_ns=1_000, receive_ts_ns=1_500)
+>       LivePaperSession._on_event(fake, event, None, SimpleNamespace(value="VALID"), True)
+
+tests/test_live_feed_a9.py:374: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = namespace(events=[], max_events_in_memory=10, dropped_from_memory=0, feeder=None, maker_simulator=None, clock_ns=<func...espace(suspended=False), last_record_write_ns=1234), _write_row=<built-in method append of list object at 0x1066f3600>)
+event = namespace(event_id='e1', venue='BYBIT', exchange_ts_ns=1000, receive_ts_ns=1500)
+book = None, state = namespace(value='VALID'), accepted = True
+
+    def _on_event(
+        self, event: MarketEvent, book: OrderBook, state: BookState, accepted: bool
+    ) -> None:
+        started = time.perf_counter_ns()
+        now = self.clock_ns()
+        if self.restart_reconcile and self.restart_report is None and all(b.state == BookState.VALID for b in self.service.books.values()):
+            self._reconcile_after_restart(now)                        # owner 23 Nov (fix a): once, when every book is first valid (a missed maker fill's hedge needs the hedge venue's book)
+>       if len(self._delivered_rows if self.events_from_recording else self.events) < self.max_events_in_memory:
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'events_from_recording'
+
+src/crypto_stat_arb/paper_live.py:482: AttributeError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/retention_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/retention_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_forward_testnet_calibration.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/retention_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::RecorderWriteTimerAndTradeArrival::test_the_paper_row_carries_the_write_time_of_its_event
+1 failed, 489 passed, 2 skipped, 3 warnings, 36 subtests passed in 76.93s (0:01:16)

@@ -1,0 +1,303 @@
+{
+ "rate_per_s_per_venue": 1000.0,
+ "seconds": 30.0,
+ "frames_scheduled_per_venue": 30000,
+ "wall_s": 36.799,
+ "venues": {
+  "BINANCE": {
+   "connections": 1,
+   "frames_handed": 30000,
+   "book_stream_frames": 30000,
+   "canonical_events": 30001,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 30001,
+    "p50": 0.03725,
+    "p99": 0.050792,
+    "max": 33.553958
+   },
+   "end_to_end_lag_ms": {
+    "n": 30000,
+    "p50": 0.57975,
+    "p99": 26.714125,
+    "max": 79.083583
+   },
+   "arrival_stats": {
+    "frames": 29989,
+    "max_backlog_frames": 78,
+    "max_arrival_to_processing_ns": 78648417,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.097916,
+    "p99": 6.286666,
+    "max": 78.129666
+   },
+   "book_age_ms": {
+    "n": 2911,
+    "p50": 0.811,
+    "p99": 7.705,
+    "max": 79.294
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 1,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  },
+  "BYBIT": {
+   "connections": 1,
+   "frames_handed": 30000,
+   "book_stream_frames": 30000,
+   "canonical_events": 30000,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 30000,
+    "p50": 0.037167,
+    "p99": 0.051125,
+    "max": 20.504292
+   },
+   "end_to_end_lag_ms": {
+    "n": 30000,
+    "p50": 0.575875,
+    "p99": 26.512625,
+    "max": 79.256208
+   },
+   "arrival_stats": {
+    "frames": 30000,
+    "max_backlog_frames": 78,
+    "max_arrival_to_processing_ns": 65601750,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.097958,
+    "p99": 6.401083,
+    "max": 78.2045
+   },
+   "book_age_ms": {
+    "n": 2912,
+    "p50": 0.809,
+    "p99": 7.719,
+    "max": 79.312
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 0,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  }
+ },
+ "rotation": {
+  "part_mb": 256.0,
+  "health_block": true,
+  "prefilled_windows": 0,
+  "close_worker": true,
+  "part_closes_during_burst": 0,
+  "close_on_feed_path_ms": {
+   "p50": null,
+   "max": null
+  },
+  "end_to_end_lag_ms_in_the_second_after_a_close": {
+   "n": 0,
+   "p50": null,
+   "p99": null,
+   "max": null
+  },
+  "end_to_end_lag_ms_elsewhere": {
+   "n": 60000,
+   "p50": 0.577833,
+   "p99": 26.687791,
+   "max": 79.256208
+  },
+  "parts_written": 1,
+  "book_lag_max_ms_by_second": [
+   11.5,
+   3.3,
+   2.6,
+   2.7,
+   3.0,
+   25.0,
+   3.0,
+   2.9,
+   3.8,
+   34.2,
+   2.4,
+   3.6,
+   2.1,
+   2.3,
+   46.2,
+   2.9,
+   3.3,
+   3.0,
+   55.0,
+   2.4,
+   2.9,
+   2.8,
+   2.9,
+   66.3,
+   20.8,
+   3.4,
+   2.9,
+   4.1,
+   3.0,
+   79.3,
+   3.3
+  ],
+  "worker_phases_s": [
+   [
+    "_finish_part",
+    30.059,
+    1.7
+   ]
+  ],
+  "close_at_second": []
+ },
+ "gc_pauses": {
+  "gen0": {
+   "n": 1613,
+   "total_ms": 84.7,
+   "max_ms": 5.8
+  },
+  "gen1": {
+   "n": 147,
+   "total_ms": 65.9,
+   "max_ms": 6.1
+  },
+  "gen2": {
+   "n": 9,
+   "total_ms": 530.3,
+   "max_ms": 126.1,
+   "at_second_ms": [
+    [
+     5.27,
+     24.2
+    ],
+    [
+     9.75,
+     33.5
+    ],
+    [
+     14.21,
+     45.1
+    ],
+    [
+     18.69,
+     54.0
+    ],
+    [
+     23.6,
+     65.2
+    ],
+    [
+     29.37,
+     78.0
+    ],
+    [
+     31.66,
+     93.6
+    ],
+    [
+     32.12,
+     126.1
+    ]
+   ]
+  }
+ },
+ "trades": {
+  "rate_per_s_per_venue": 500.0,
+  "frames_scheduled_per_venue": 15000,
+  "venues": {
+   "BINANCE": {
+    "frames_handed": 15000,
+    "frames_processed": 15000,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 15000,
+     "p50": 0.17275,
+     "p99": 0.24925,
+     "max": 65.518583
+    },
+    "end_to_end_lag_ms": {
+     "n": 15000,
+     "p50": 0.580541,
+     "p99": 18.180125,
+     "max": 78.558166
+    },
+    "arrival_stats": {
+     "frames": 15000,
+     "max_backlog_frames": 38,
+     "max_arrival_to_processing_ns": 21632334
+    }
+   },
+   "BYBIT": {
+    "frames_handed": 15000,
+    "frames_processed": 15000,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 15000,
+     "p50": 0.178625,
+     "p99": 0.252917,
+     "max": 78.194375
+    },
+    "end_to_end_lag_ms": {
+     "n": 15000,
+     "p50": 0.58325,
+     "p99": 18.176791,
+     "max": 78.762958
+    },
+    "arrival_stats": {
+     "frames": 15000,
+     "max_backlog_frames": 38,
+     "max_arrival_to_processing_ns": 21539792
+    }
+   }
+  }
+ },
+ "book_gate_suspended_at_end": false,
+ "session_events_processed": 60001,
+ "cpu": {
+  "user_plus_system_s": 28.072,
+  "share_of_one_core": 0.763,
+  "max_rss_mb": 383.4
+ },
+ "profiled": false,
+ "durable": false,
+ "sink": "null",
+ "verdict": {
+  "checks": {
+   "stale_book_events_zero": true,
+   "no_dropped_frames": true,
+   "no_gaps_out_of_order_or_errors": true,
+   "no_reconnect_or_backlog_resync": true,
+   "kept_up_with_the_schedule_end_to_end_p99_lag_under_100ms": true,
+   "book_gate_open_at_end": true
+  },
+  "pass": true,
+  "stale_book_events": 0,
+  "dropped_frames": 0,
+  "gaps_out_of_order_duplicates_errors": 0
+ },
+ "arrival_stamp": "on",
+ "label": "EXPLORATORY: this Mac, one process, a synthetic top-of-book stream through the live parse, book and session path on the wall clock",
+ "machine": {
+  "platform": "macOS-15.3.1-arm64-arm-64bit",
+  "python": "3.12.0",
+  "processor": "arm"
+ }
+}

@@ -44,6 +44,26 @@ ROTATE_MB: float | None = None
 HEALTH_BLOCK = False
 PREFILL_WINDOWS = 0
 CLOSE_WORKER = False
+# Design A step 1 (owner 4 Dec, recorder writer process): what a recorded row costs the loop in serialising and hashing (stays on the loop under design A) against writing, flushing and fsync
+# (moves to the writer). --durable on: fsync at each bounded flush, as the live default (LiveFeedSettings.durable True); --sink null: the recorder's file handles take the text and drop it (writes
+# and flushes cost nothing; the same lines are still built and hashed). Defaults (durable off, real files) leave the reports unchanged.
+DURABLE = False
+NULL_SINK = False
+EVENTS_FROM_RECORDING = False                                      # paper's events_from_recording switch (owner 4 Dec: "fix the event retention first")
+REBUILD_S: list = []
+
+
+class _NullSink:
+    """A recorder file handle that keeps nothing: the text is still built by the caller, only the write and flush go."""
+
+    def write(self, text):
+        return len(text)
+
+    def flush(self):
+        return None
+
+    def close(self):
+        return None
 # RECORDER STALL step 5 (owner 4 Dec: "unpark these and go ahead"): --trade-rate R adds a public-trade stream on each venue (Binance <symbol>@trade, Bybit publicTrade.<symbol>), R prints per second per venue,
 # through the real trade path (arrival reader, _process_trade_frame: capture and hash chain, JSON, the normaliser, validation, the recorder's writes, the session); its lag and processing time are reported
 # beside the books'. --profile runs the whole burst under cProfile and splits the own time into stages (where a recorder row's time goes). Both off by default: the reports without them are unchanged.
@@ -254,7 +274,7 @@ class IdleSocket:
 async def one_run(rate: float, seconds: float, profile_seconds: float | None = None) -> dict:
     n = int(rate * seconds)
     with tempfile.TemporaryDirectory() as directory:
-        settings = LiveFeedSettings(udp_enabled=False, durable=False, binance_market="linear", bybit_market="linear", trade_streams_enabled=TRADE_RATE > 0, reconnect_min_seconds=0.05, reconnect_max_seconds=0.1,
+        settings = LiveFeedSettings(udp_enabled=False, durable=DURABLE, binance_market="linear", bybit_market="linear", trade_streams_enabled=TRADE_RATE > 0, reconnect_min_seconds=0.05, reconnect_max_seconds=0.1,
                                     monitor_interval_seconds=1.0, arrival_stamp=ARRIVAL_STAMP, feed_health_block=HEALTH_BLOCK, recorder_close_worker=CLOSE_WORKER,
                                     **({"rotate_bytes": int(ROTATE_MB * 1024 * 1024)} if ROTATE_MB else {}),
                                     **({"trade_arrival_stamp": ARRIVAL_STAMP} if TRADE_RATE > 0 else {}))      # step 5: as the rec3v recorder (trade arrival stamps on)
@@ -312,7 +332,17 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
                 return BybitSocket(lambda: build_book_socket("BYBIT"), (lambda: build_trade_socket("BYBIT")) if TRADE_RATE > 0 else None)
             return IdleSocket()
 
-        paper = LivePaperSession(CONFIG, Path(directory) / "live", "stress", settings, websocket_connector=connector, http_getter=http_getter, tick_seconds=0.05)
+        paper = LivePaperSession(CONFIG, Path(directory) / "live", "stress", settings, websocket_connector=connector, http_getter=http_getter, tick_seconds=0.05,
+                                 events_from_recording=EVENTS_FROM_RECORDING)
+        if EVENTS_FROM_RECORDING:                                          # the one-off end-of-session rebuild, off the trading path: timed for the report
+            rebuild = paper._events_from_recording
+
+            def timed_rebuild():
+                start = time.perf_counter()
+                events = rebuild()
+                REBUILD_S.append(round(time.perf_counter() - start, 3))
+                return events
+            paper._events_from_recording = timed_rebuild
         paper_holder["paper"] = paper
         if PREFILL_WINDOWS:
             import random
@@ -330,6 +360,25 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
             real_close()
             rotations.append((start, time.perf_counter_ns() - start))
         recorder._close_part = timed_close
+        if NULL_SINK:
+            if DURABLE:
+                raise SystemExit("--sink null needs --durable off (a null handle has no file to fsync)")
+            real_open = recorder._open_part
+
+            def null_open(now_ns):
+                real_open(now_ns)
+                for name in ("_wire_handle", "_canonical_handle", "_trade_handle", "_trace_handle", "_quarantine_handle"):
+                    getattr(recorder, name).close()
+                    setattr(recorder, name, _NullSink())
+                recorder._raw_writer._handle.close()
+                recorder._raw_writer._handle = _NullSink()
+            recorder._open_part = null_open
+            if recorder._raw_writer is not None:                           # a part already open: swap its handles too
+                for name in ("_wire_handle", "_canonical_handle", "_trade_handle", "_trace_handle", "_quarantine_handle"):
+                    getattr(recorder, name).close()
+                    setattr(recorder, name, _NullSink())
+                recorder._raw_writer._handle.close()
+                recorder._raw_writer._handle = _NullSink()
         worker_phases: list[tuple[str, int, int]] = []                     # (phase, start ns, end ns) of the close worker's steps: which of them lines up with a lag after a close
         def phase_timer(name, fn):
             def timed(*a, **k):
@@ -518,16 +567,24 @@ def main() -> int:
     ap.add_argument("--health-block", choices=("on", "off"), default="off")
     ap.add_argument("--prefill-windows", type=int, default=0, help="fill each latency window (three venues) to N first")
     ap.add_argument("--close-worker", choices=("on", "off"), default="off")
+    ap.add_argument("--durable", choices=("on", "off"), default="off", help="fsync at each bounded flush (the live default is on)")
+    ap.add_argument("--events-from-recording", choices=("on", "off"), default="off", help="paper keeps row numbers and rebuilds its events from the recorder's canonical files at the end")
+    ap.add_argument("--sink", choices=("files", "null"), default="files", help="null: the recorder builds and hashes every line but writes nothing (design A step 1)")
     ap.add_argument("--profile-on-fail", action="store_true", help="when the run fails, repeat 2 s at the same rate under cProfile and report where the time goes")
     ap.add_argument("--trade-rate", type=float, default=0.0, help="public-trade frames per second per venue (0 = no trade stream, as before)")
     ap.add_argument("--profile", action="store_true", help="run the whole burst under cProfile and report the own time per stage (slows the run: its lag figures are not comparable)")
     args = ap.parse_args()
-    global ARRIVAL_STAMP, ROTATE_MB, HEALTH_BLOCK, PREFILL_WINDOWS, CLOSE_WORKER, TRADE_RATE, PROFILE_ALL
+    global ARRIVAL_STAMP, ROTATE_MB, HEALTH_BLOCK, PREFILL_WINDOWS, CLOSE_WORKER, TRADE_RATE, PROFILE_ALL, DURABLE, NULL_SINK, EVENTS_FROM_RECORDING
     ARRIVAL_STAMP = args.arrival_stamp == "on"
     ROTATE_MB, HEALTH_BLOCK, PREFILL_WINDOWS, CLOSE_WORKER = args.rotate_mb, args.health_block == "on", args.prefill_windows, args.close_worker == "on"
     TRADE_RATE, PROFILE_ALL = args.trade_rate, args.profile
+    DURABLE, NULL_SINK = args.durable == "on", args.sink == "null"
+    EVENTS_FROM_RECORDING = args.events_from_recording == "on"
     report = asyncio.run(one_run(args.rate, args.seconds, profile_seconds=args.seconds if args.profile else None))
     report["profiled"] = bool(args.profile)
+    report["durable"], report["sink"] = args.durable == "on", args.sink
+    report["events_from_recording"] = EVENTS_FROM_RECORDING
+    report["events_rebuild_s"] = REBUILD_S[0] if REBUILD_S else None
     report["verdict"] = verdict(report)
     report["arrival_stamp"] = args.arrival_stamp
     report["label"] = "EXPLORATORY: this Mac, one process, a synthetic top-of-book stream through the live parse, book and session path on the wall clock"

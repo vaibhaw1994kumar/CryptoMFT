@@ -1,0 +1,1820 @@
+{
+ "rate_per_s_per_venue": 1000.0,
+ "seconds": 60.0,
+ "frames_scheduled_per_venue": 60000,
+ "wall_s": 74.702,
+ "venues": {
+  "BINANCE": {
+   "connections": 1,
+   "frames_handed": 60000,
+   "book_stream_frames": 60000,
+   "canonical_events": 60001,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 60001,
+    "p50": 0.032208,
+    "p99": 0.084875,
+    "max": 29.871916
+   },
+   "end_to_end_lag_ms": {
+    "n": 60000,
+    "p50": 0.536958,
+    "p99": 157.762917,
+    "max": 238.830083
+   },
+   "arrival_stats": {
+    "frames": 59989,
+    "max_backlog_frames": 238,
+    "max_arrival_to_processing_ns": 237738958,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.101417,
+    "p99": 40.397583,
+    "max": 235.252125
+   },
+   "book_age_ms": {
+    "n": 5658,
+    "p50": 0.802,
+    "p99": 92.586,
+    "max": 238.542
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 1,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  },
+  "BYBIT": {
+   "connections": 1,
+   "frames_handed": 60000,
+   "book_stream_frames": 60000,
+   "canonical_events": 60000,
+   "backlog_frames_discarded": 0,
+   "dropped_frames": 0,
+   "normalization_errors": 0,
+   "processing_ms": {
+    "n": 60000,
+    "p50": 0.0315,
+    "p99": 0.078875,
+    "max": 39.041875
+   },
+   "end_to_end_lag_ms": {
+    "n": 60000,
+    "p50": 0.533667,
+    "p99": 157.843417,
+    "max": 238.667667
+   },
+   "arrival_stats": {
+    "frames": 60000,
+    "max_backlog_frames": 238,
+    "max_arrival_to_processing_ns": 237615875,
+    "backlog_resyncs": 0,
+    "backlog_frames_discarded": 0
+   },
+   "harness_lag_ms": {
+    "p50": 0.101833,
+    "p99": 42.928417,
+    "max": 235.29575
+   },
+   "book_age_ms": {
+    "n": 5658,
+    "p50": 0.802,
+    "p99": 91.002,
+    "max": 238.596
+   },
+   "stale_book_transitions": 0,
+   "stale_samples": 0,
+   "gaps": 0,
+   "out_of_order": 0,
+   "duplicates": 0,
+   "resyncs": 0,
+   "book_state_at_end": "VALID",
+   "reconnects": null
+  }
+ },
+ "rotation": {
+  "part_mb": 8.0,
+  "health_block": true,
+  "prefilled_windows": 0,
+  "close_worker": true,
+  "part_closes_during_burst": 56,
+  "close_on_feed_path_ms": {
+   "p50": 1.156041,
+   "max": 6.69725
+  },
+  "end_to_end_lag_ms_in_the_second_after_a_close": {
+   "n": 109961,
+   "p50": 0.534375,
+   "p99": 143.853417,
+   "max": 199.107375
+  },
+  "end_to_end_lag_ms_elsewhere": {
+   "n": 10039,
+   "p50": 0.551833,
+   "p99": 219.308667,
+   "max": 238.830083
+  },
+  "parts_written": 57,
+  "book_lag_max_ms_by_second": [
+   12.6,
+   7.4,
+   7.2,
+   11.1,
+   12.4,
+   42.9,
+   4.8,
+   5.9,
+   3.7,
+   50.4,
+   3.3,
+   5.7,
+   38.2,
+   12.2,
+   51.7,
+   8.7,
+   6.0,
+   11.8,
+   58.2,
+   72.9,
+   15.7,
+   4.0,
+   5.2,
+   75.3,
+   7.3,
+   3.7,
+   4.0,
+   184.7,
+   7.7,
+   96.0,
+   14.8,
+   9.2,
+   9.6,
+   7.0,
+   5.5,
+   171.2,
+   238.8,
+   7.5,
+   9.8,
+   138.5,
+   10.3,
+   9.6,
+   8.5,
+   9.2,
+   8.9,
+   120.2,
+   12.0,
+   13.8,
+   5.1,
+   178.8,
+   13.9,
+   9.1,
+   28.8,
+   12.4,
+   16.7,
+   143.9,
+   16.4,
+   14.3,
+   8.2,
+   182.0,
+   199.1
+  ],
+  "worker_phases_s": [
+   [
+    "_line_count_fast",
+    1.084,
+    21.4
+   ],
+   [
+    "_line_count_fast",
+    1.105,
+    12.5
+   ],
+   [
+    "_finish_part",
+    1.079,
+    49.6
+   ],
+   [
+    "_line_count_fast",
+    2.156,
+    20.5
+   ],
+   [
+    "_line_count_fast",
+    2.176,
+    12.9
+   ],
+   [
+    "_finish_part",
+    2.151,
+    50.3
+   ],
+   [
+    "_line_count_fast",
+    3.229,
+    22.5
+   ],
+   [
+    "_line_count_fast",
+    3.252,
+    13.8
+   ],
+   [
+    "_finish_part",
+    3.224,
+    51.9
+   ],
+   [
+    "_line_count_fast",
+    4.302,
+    23.0
+   ],
+   [
+    "_line_count_fast",
+    4.325,
+    13.5
+   ],
+   [
+    "_finish_part",
+    4.297,
+    51.8
+   ],
+   [
+    "_line_count_fast",
+    5.373,
+    23.4
+   ],
+   [
+    "_line_count_fast",
+    5.397,
+    11.3
+   ],
+   [
+    "_finish_part",
+    5.37,
+    54.2
+   ],
+   [
+    "_line_count_fast",
+    6.45,
+    22.9
+   ],
+   [
+    "_line_count_fast",
+    6.473,
+    12.3
+   ],
+   [
+    "_finish_part",
+    6.443,
+    51.6
+   ],
+   [
+    "_line_count_fast",
+    7.522,
+    22.9
+   ],
+   [
+    "_line_count_fast",
+    7.545,
+    11.5
+   ],
+   [
+    "_finish_part",
+    7.516,
+    48.7
+   ],
+   [
+    "_line_count_fast",
+    8.596,
+    20.7
+   ],
+   [
+    "_line_count_fast",
+    8.616,
+    12.3
+   ],
+   [
+    "_finish_part",
+    8.589,
+    52.7
+   ],
+   [
+    "_line_count_fast",
+    9.667,
+    65.6
+   ],
+   [
+    "_line_count_fast",
+    9.733,
+    15.3
+   ],
+   [
+    "_file_sha256",
+    9.752,
+    5.3
+   ],
+   [
+    "_finish_part",
+    9.662,
+    104.8
+   ],
+   [
+    "_line_count_fast",
+    10.738,
+    22.6
+   ],
+   [
+    "_line_count_fast",
+    10.761,
+    11.6
+   ],
+   [
+    "_finish_part",
+    10.733,
+    48.4
+   ],
+   [
+    "_line_count_fast",
+    11.807,
+    22.9
+   ],
+   [
+    "_line_count_fast",
+    11.83,
+    12.1
+   ],
+   [
+    "_finish_part",
+    11.802,
+    55.0
+   ],
+   [
+    "_line_count_fast",
+    12.877,
+    19.7
+   ],
+   [
+    "_line_count_fast",
+    12.897,
+    8.5
+   ],
+   [
+    "_write_part_manifest",
+    12.912,
+    11.2
+   ],
+   [
+    "_finish_part",
+    12.872,
+    51.2
+   ],
+   [
+    "_line_count_fast",
+    13.946,
+    21.4
+   ],
+   [
+    "_line_count_fast",
+    13.968,
+    9.7
+   ],
+   [
+    "_finish_part",
+    13.941,
+    46.5
+   ],
+   [
+    "_line_count_fast",
+    15.015,
+    22.9
+   ],
+   [
+    "_line_count_fast",
+    15.038,
+    10.3
+   ],
+   [
+    "_finish_part",
+    15.01,
+    50.3
+   ],
+   [
+    "_line_count_fast",
+    16.086,
+    20.5
+   ],
+   [
+    "_line_count_fast",
+    16.107,
+    11.9
+   ],
+   [
+    "_finish_part",
+    16.079,
+    50.5
+   ],
+   [
+    "_line_count_fast",
+    17.156,
+    21.7
+   ],
+   [
+    "_line_count_fast",
+    17.178,
+    11.4
+   ],
+   [
+    "_finish_part",
+    17.149,
+    50.9
+   ],
+   [
+    "_line_count_fast",
+    18.224,
+    23.4
+   ],
+   [
+    "_line_count_fast",
+    18.247,
+    13.3
+   ],
+   [
+    "_finish_part",
+    18.218,
+    62.4
+   ],
+   [
+    "_line_count_fast",
+    19.292,
+    91.2
+   ],
+   [
+    "_line_count_fast",
+    19.383,
+    14.1
+   ],
+   [
+    "_file_sha256",
+    19.401,
+    5.6
+   ],
+   [
+    "_finish_part",
+    19.287,
+    129.2
+   ],
+   [
+    "_line_count_fast",
+    20.362,
+    23.1
+   ],
+   [
+    "_line_count_fast",
+    20.385,
+    15.8
+   ],
+   [
+    "_finish_part",
+    20.357,
+    64.0
+   ],
+   [
+    "_line_count_fast",
+    21.431,
+    22.0
+   ],
+   [
+    "_line_count_fast",
+    21.453,
+    11.2
+   ],
+   [
+    "_finish_part",
+    21.425,
+    46.9
+   ],
+   [
+    "_line_count_fast",
+    22.5,
+    22.1
+   ],
+   [
+    "_line_count_fast",
+    22.522,
+    10.9
+   ],
+   [
+    "_finish_part",
+    22.494,
+    49.7
+   ],
+   [
+    "_line_count_fast",
+    23.574,
+    20.2
+   ],
+   [
+    "_line_count_fast",
+    23.594,
+    11.3
+   ],
+   [
+    "_finish_part",
+    23.569,
+    46.4
+   ],
+   [
+    "_line_count_fast",
+    24.639,
+    26.0
+   ],
+   [
+    "_line_count_fast",
+    24.665,
+    12.1
+   ],
+   [
+    "_finish_part",
+    24.632,
+    56.0
+   ],
+   [
+    "_line_count_fast",
+    25.706,
+    21.6
+   ],
+   [
+    "_line_count_fast",
+    25.727,
+    11.4
+   ],
+   [
+    "_finish_part",
+    25.7,
+    48.5
+   ],
+   [
+    "_line_count_fast",
+    26.774,
+    21.4
+   ],
+   [
+    "_line_count_fast",
+    26.795,
+    11.0
+   ],
+   [
+    "_finish_part",
+    26.769,
+    46.8
+   ],
+   [
+    "_line_count_fast",
+    27.843,
+    21.1
+   ],
+   [
+    "_line_count_fast",
+    27.864,
+    11.1
+   ],
+   [
+    "_finish_part",
+    27.837,
+    48.2
+   ],
+   [
+    "_line_count_fast",
+    28.912,
+    21.9
+   ],
+   [
+    "_line_count_fast",
+    28.934,
+    11.1
+   ],
+   [
+    "_finish_part",
+    28.906,
+    47.6
+   ],
+   [
+    "_line_count_fast",
+    29.98,
+    19.8
+   ],
+   [
+    "_line_count_fast",
+    30.0,
+    8.8
+   ],
+   [
+    "_finish_part",
+    29.975,
+    42.8
+   ],
+   [
+    "_line_count_fast",
+    31.048,
+    24.9
+   ],
+   [
+    "_line_count_fast",
+    31.073,
+    11.4
+   ],
+   [
+    "_finish_part",
+    31.043,
+    51.4
+   ],
+   [
+    "_line_count_fast",
+    32.118,
+    22.8
+   ],
+   [
+    "_line_count_fast",
+    32.141,
+    9.8
+   ],
+   [
+    "_finish_part",
+    32.112,
+    49.2
+   ],
+   [
+    "_line_count_fast",
+    33.189,
+    24.3
+   ],
+   [
+    "_line_count_fast",
+    33.213,
+    11.2
+   ],
+   [
+    "_finish_part",
+    33.182,
+    51.9
+   ],
+   [
+    "_line_count_fast",
+    34.257,
+    25.9
+   ],
+   [
+    "_line_count_fast",
+    34.283,
+    11.2
+   ],
+   [
+    "_finish_part",
+    34.25,
+    52.2
+   ],
+   [
+    "_line_count_fast",
+    35.323,
+    23.7
+   ],
+   [
+    "_line_count_fast",
+    35.347,
+    148.2
+   ],
+   [
+    "_file_sha256",
+    35.495,
+    7.7
+   ],
+   [
+    "_file_sha256",
+    35.508,
+    6.3
+   ],
+   [
+    "_write_part_manifest",
+    35.523,
+    5.2
+   ],
+   [
+    "_finish_part",
+    35.318,
+    209.4
+   ],
+   [
+    "_line_count_fast",
+    36.505,
+    18.9
+   ],
+   [
+    "_line_count_fast",
+    36.524,
+    11.3
+   ],
+   [
+    "_finish_part",
+    36.5,
+    50.2
+   ],
+   [
+    "_line_count_fast",
+    37.463,
+    23.9
+   ],
+   [
+    "_line_count_fast",
+    37.487,
+    10.4
+   ],
+   [
+    "_finish_part",
+    37.459,
+    49.2
+   ],
+   [
+    "_line_count_fast",
+    38.533,
+    22.3
+   ],
+   [
+    "_line_count_fast",
+    38.556,
+    11.7
+   ],
+   [
+    "_finish_part",
+    38.529,
+    51.0
+   ],
+   [
+    "_line_count_fast",
+    39.677,
+    22.2
+   ],
+   [
+    "_line_count_fast",
+    39.699,
+    12.2
+   ],
+   [
+    "_finish_part",
+    39.673,
+    54.9
+   ],
+   [
+    "_line_count_fast",
+    40.669,
+    21.5
+   ],
+   [
+    "_line_count_fast",
+    40.691,
+    11.6
+   ],
+   [
+    "_finish_part",
+    40.665,
+    48.8
+   ],
+   [
+    "_line_count_fast",
+    41.738,
+    23.7
+   ],
+   [
+    "_line_count_fast",
+    41.761,
+    12.6
+   ],
+   [
+    "_finish_part",
+    41.734,
+    52.8
+   ],
+   [
+    "_line_count_fast",
+    42.808,
+    21.4
+   ],
+   [
+    "_line_count_fast",
+    42.829,
+    10.8
+   ],
+   [
+    "_finish_part",
+    42.803,
+    48.8
+   ],
+   [
+    "_line_count_fast",
+    43.877,
+    21.6
+   ],
+   [
+    "_line_count_fast",
+    43.899,
+    11.1
+   ],
+   [
+    "_finish_part",
+    43.872,
+    47.9
+   ],
+   [
+    "_line_count_fast",
+    45.043,
+    18.4
+   ],
+   [
+    "_line_count_fast",
+    45.061,
+    12.0
+   ],
+   [
+    "_finish_part",
+    45.039,
+    50.9
+   ],
+   [
+    "_line_count_fast",
+    46.014,
+    25.3
+   ],
+   [
+    "_line_count_fast",
+    46.04,
+    10.7
+   ],
+   [
+    "_finish_part",
+    46.009,
+    53.0
+   ],
+   [
+    "_line_count_fast",
+    47.082,
+    22.2
+   ],
+   [
+    "_line_count_fast",
+    47.104,
+    11.6
+   ],
+   [
+    "_finish_part",
+    47.077,
+    49.3
+   ],
+   [
+    "_line_count_fast",
+    48.148,
+    23.5
+   ],
+   [
+    "_line_count_fast",
+    48.172,
+    11.5
+   ],
+   [
+    "_finish_part",
+    48.144,
+    48.4
+   ],
+   [
+    "_line_count_fast",
+    49.221,
+    23.2
+   ],
+   [
+    "_line_count_fast",
+    49.244,
+    10.5
+   ],
+   [
+    "_finish_part",
+    49.215,
+    50.6
+   ],
+   [
+    "_line_count_fast",
+    50.289,
+    20.8
+   ],
+   [
+    "_line_count_fast",
+    50.31,
+    10.8
+   ],
+   [
+    "_finish_part",
+    50.285,
+    48.7
+   ],
+   [
+    "_line_count_fast",
+    51.357,
+    20.9
+   ],
+   [
+    "_line_count_fast",
+    51.378,
+    11.6
+   ],
+   [
+    "_finish_part",
+    51.352,
+    50.6
+   ],
+   [
+    "_line_count_fast",
+    52.426,
+    20.5
+   ],
+   [
+    "_line_count_fast",
+    52.446,
+    11.4
+   ],
+   [
+    "_finish_part",
+    52.421,
+    45.6
+   ],
+   [
+    "_line_count_fast",
+    53.496,
+    24.0
+   ],
+   [
+    "_line_count_fast",
+    53.52,
+    10.8
+   ],
+   [
+    "_finish_part",
+    53.491,
+    50.5
+   ],
+   [
+    "_line_count_fast",
+    54.564,
+    23.0
+   ],
+   [
+    "_line_count_fast",
+    54.587,
+    11.7
+   ],
+   [
+    "_finish_part",
+    54.559,
+    52.0
+   ],
+   [
+    "_line_count_fast",
+    55.636,
+    20.4
+   ],
+   [
+    "_line_count_fast",
+    55.656,
+    11.6
+   ],
+   [
+    "_finish_part",
+    55.632,
+    47.6
+   ],
+   [
+    "_line_count_fast",
+    56.701,
+    26.7
+   ],
+   [
+    "_line_count_fast",
+    56.727,
+    11.7
+   ],
+   [
+    "_finish_part",
+    56.696,
+    55.9
+   ],
+   [
+    "_line_count_fast",
+    57.769,
+    23.8
+   ],
+   [
+    "_line_count_fast",
+    57.793,
+    11.6
+   ],
+   [
+    "_finish_part",
+    57.765,
+    52.7
+   ],
+   [
+    "_line_count_fast",
+    58.838,
+    22.4
+   ],
+   [
+    "_line_count_fast",
+    58.86,
+    10.1
+   ],
+   [
+    "_finish_part",
+    58.832,
+    48.3
+   ],
+   [
+    "_line_count_fast",
+    60.057,
+    20.4
+   ],
+   [
+    "_line_count_fast",
+    60.077,
+    16.3
+   ],
+   [
+    "_finish_part",
+    60.053,
+    51.1
+   ],
+   [
+    "_finish_part",
+    60.143,
+    4.4
+   ]
+  ],
+  "close_at_second": [
+   1.08,
+   2.15,
+   3.22,
+   4.3,
+   5.37,
+   6.44,
+   7.52,
+   8.59,
+   9.66,
+   10.73,
+   11.8,
+   12.87,
+   13.94,
+   15.01,
+   16.08,
+   17.15,
+   18.22,
+   19.29,
+   20.36,
+   21.42,
+   22.49,
+   23.57,
+   24.63,
+   25.7,
+   26.77,
+   27.84,
+   28.91,
+   29.97,
+   31.04,
+   32.11,
+   33.18,
+   34.25,
+   35.32,
+   36.5,
+   37.45,
+   38.52,
+   39.67,
+   40.66,
+   41.73,
+   42.8,
+   43.87,
+   45.04,
+   46.0,
+   47.07,
+   48.14,
+   49.21,
+   50.28,
+   51.35,
+   52.42,
+   53.48,
+   54.55,
+   55.63,
+   56.69,
+   57.76,
+   58.83,
+   60.05
+  ]
+ },
+ "gc_pauses": {
+  "gen0": {
+   "n": 3198,
+   "total_ms": 205.5,
+   "max_ms": 20.0
+  },
+  "gen1": {
+   "n": 291,
+   "total_ms": 130.3,
+   "max_ms": 12.1
+  },
+  "gen2": {
+   "n": 12,
+   "total_ms": 1237.5,
+   "max_ms": 230.7,
+   "at_second_ms": [
+    [
+     5.24,
+     36.6
+    ],
+    [
+     9.67,
+     38.5
+    ],
+    [
+     14.12,
+     50.6
+    ],
+    [
+     18.56,
+     56.7
+    ],
+    [
+     23.44,
+     74.3
+    ],
+    [
+     29.15,
+     94.2
+    ],
+    [
+     36.17,
+     230.7
+    ],
+    [
+     44.9,
+     118.9
+    ],
+    [
+     55.37,
+     142.2
+    ],
+    [
+     63.29,
+     168.6
+    ],
+    [
+     64.06,
+     214.5
+    ]
+   ]
+  }
+ },
+ "trades": {
+  "rate_per_s_per_venue": 500.0,
+  "frames_scheduled_per_venue": 30000,
+  "venues": {
+   "BINANCE": {
+    "frames_handed": 30000,
+    "frames_processed": 30000,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 30000,
+     "p50": 0.146917,
+     "p99": 0.369417,
+     "max": 142.414292
+    },
+    "end_to_end_lag_ms": {
+     "n": 30000,
+     "p50": 0.632667,
+     "p99": 119.466792,
+     "max": 236.868458
+    },
+    "arrival_stats": {
+     "frames": 30000,
+     "max_backlog_frames": 117,
+     "max_arrival_to_processing_ns": 173185166
+    }
+   },
+   "BYBIT": {
+    "frames_handed": 30000,
+    "frames_processed": 30000,
+    "trade_connections": 1,
+    "trade_normalization_errors": 0,
+    "invalid_trades": 0,
+    "processing_ms": {
+     "n": 30000,
+     "p50": 0.152417,
+     "p99": 0.374084,
+     "max": 231.158625
+    },
+    "end_to_end_lag_ms": {
+     "n": 30000,
+     "p50": 0.632208,
+     "p99": 119.467333,
+     "max": 238.233833
+    },
+    "arrival_stats": {
+     "frames": 30000,
+     "max_backlog_frames": 117,
+     "max_arrival_to_processing_ns": 235421583
+    }
+   }
+  }
+ },
+ "book_gate_suspended_at_end": false,
+ "session_events_processed": 120001,
+ "cpu": {
+  "user_plus_system_s": 54.706,
+  "share_of_one_core": 0.732,
+  "max_rss_mb": 691.7
+ },
+ "profiled": false,
+ "durable": false,
+ "sink": "files",
+ "events_from_recording": false,
+ "events_rebuild_s": null,
+ "verdict": {
+  "checks": {
+   "stale_book_events_zero": true,
+   "no_dropped_frames": true,
+   "no_gaps_out_of_order_or_errors": true,
+   "no_reconnect_or_backlog_resync": true,
+   "kept_up_with_the_schedule_end_to_end_p99_lag_under_100ms": false,
+   "book_gate_open_at_end": true
+  },
+  "pass": false,
+  "stale_book_events": 0,
+  "dropped_frames": 0,
+  "gaps_out_of_order_duplicates_errors": 0
+ },
+ "arrival_stamp": "on",
+ "label": "EXPLORATORY: this Mac, one process, a synthetic top-of-book stream through the live parse, book and session path on the wall clock",
+ "machine": {
+  "platform": "macOS-15.3.1-arm64-arm-64bit",
+  "python": "3.12.0",
+  "processor": "arm"
+ },
+ "gc_heap_samples": [
+  {
+   "t_s": 10.0,
+   "tracked": 189065,
+   "top_types": [
+    [
+     "list",
+     56809
+    ],
+    [
+     "dict",
+     40344
+    ],
+    [
+     "tuple",
+     23505
+    ],
+    [
+     "Level",
+     18573
+    ],
+    [
+     "MarketEvent",
+     18495
+    ],
+    [
+     "function",
+     9628
+    ],
+    [
+     "wrapper_descriptor",
+     2392
+    ],
+    [
+     "ReferenceType",
+     2004
+    ],
+    [
+     "cell",
+     1811
+    ],
+    [
+     "member_descriptor",
+     1778
+    ]
+   ],
+   "largest_containers": [
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     30000,
+     "list"
+    ],
+    [
+     30000,
+     "list"
+    ]
+   ]
+  },
+  {
+   "t_s": 20.1,
+   "tracked": 333373,
+   "top_types": [
+    [
+     "list",
+     117106
+    ],
+    [
+     "dict",
+     64044
+    ],
+    [
+     "tuple",
+     43543
+    ],
+    [
+     "Level",
+     38663
+    ],
+    [
+     "MarketEvent",
+     38585
+    ],
+    [
+     "function",
+     9633
+    ],
+    [
+     "wrapper_descriptor",
+     2392
+    ],
+    [
+     "ReferenceType",
+     2022
+    ],
+    [
+     "cell",
+     1834
+    ],
+    [
+     "member_descriptor",
+     1778
+    ]
+   ],
+   "largest_containers": [
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     38595,
+     "list"
+    ],
+    [
+     38588,
+     "list"
+    ],
+    [
+     30000,
+     "list"
+    ],
+    [
+     30000,
+     "list"
+    ]
+   ]
+  },
+  {
+   "t_s": 30.2,
+   "tracked": 483313,
+   "top_types": [
+    [
+     "list",
+     177533
+    ],
+    [
+     "dict",
+     93312
+    ],
+    [
+     "tuple",
+     63680
+    ],
+    [
+     "Level",
+     58807
+    ],
+    [
+     "MarketEvent",
+     58729
+    ],
+    [
+     "function",
+     9628
+    ],
+    [
+     "wrapper_descriptor",
+     2392
+    ],
+    [
+     "ReferenceType",
+     2022
+    ],
+    [
+     "cell",
+     1811
+    ],
+    [
+     "member_descriptor",
+     1778
+    ]
+   ],
+   "largest_containers": [
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     58742,
+     "list"
+    ],
+    [
+     58735,
+     "list"
+    ],
+    [
+     30000,
+     "list"
+    ],
+    [
+     30000,
+     "list"
+    ],
+    [
+     29396,
+     "list"
+    ]
+   ]
+  },
+  {
+   "t_s": 40.4,
+   "tracked": 641099,
+   "top_types": [
+    [
+     "list",
+     238151
+    ],
+    [
+     "dict",
+     129882
+    ],
+    [
+     "tuple",
+     83880
+    ],
+    [
+     "Level",
+     79009
+    ],
+    [
+     "MarketEvent",
+     78931
+    ],
+    [
+     "function",
+     9628
+    ],
+    [
+     "wrapper_descriptor",
+     2392
+    ],
+    [
+     "ReferenceType",
+     2022
+    ],
+    [
+     "cell",
+     1811
+    ],
+    [
+     "member_descriptor",
+     1778
+    ]
+   ],
+   "largest_containers": [
+    [
+     78943,
+     "list"
+    ],
+    [
+     78936,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     39539,
+     "list"
+    ],
+    [
+     39539,
+     "list"
+    ],
+    [
+     39539,
+     "list"
+    ]
+   ]
+  },
+  {
+   "t_s": 50.5,
+   "tracked": 796385,
+   "top_types": [
+    [
+     "list",
+     299049
+    ],
+    [
+     "dict",
+     163235
+    ],
+    [
+     "tuple",
+     104210
+    ],
+    [
+     "Level",
+     99305
+    ],
+    [
+     "MarketEvent",
+     99227
+    ],
+    [
+     "function",
+     9628
+    ],
+    [
+     "wrapper_descriptor",
+     2392
+    ],
+    [
+     "ReferenceType",
+     2022
+    ],
+    [
+     "cell",
+     1812
+    ],
+    [
+     "member_descriptor",
+     1778
+    ]
+   ],
+   "largest_containers": [
+    [
+     99242,
+     "list"
+    ],
+    [
+     99235,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     49722,
+     "list"
+    ],
+    [
+     49722,
+     "list"
+    ],
+    [
+     49722,
+     "list"
+    ]
+   ]
+  },
+  {
+   "t_s": 60.8,
+   "tracked": 948673,
+   "top_types": [
+    [
+     "list",
+     360205
+    ],
+    [
+     "dict",
+     193353
+    ],
+    [
+     "tuple",
+     124572
+    ],
+    [
+     "Level",
+     119687
+    ],
+    [
+     "MarketEvent",
+     119610
+    ],
+    [
+     "function",
+     9628
+    ],
+    [
+     "wrapper_descriptor",
+     2392
+    ],
+    [
+     "ReferenceType",
+     2022
+    ],
+    [
+     "cell",
+     1813
+    ],
+    [
+     "member_descriptor",
+     1778
+    ]
+   ],
+   "largest_containers": [
+    [
+     119626,
+     "list"
+    ],
+    [
+     119619,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ],
+    [
+     59931,
+     "list"
+    ],
+    [
+     59931,
+     "list"
+    ],
+    [
+     59931,
+     "list"
+    ]
+   ]
+  },
+  {
+   "t_s": 71.0,
+   "tracked": 1422999,
+   "top_types": [
+    [
+     "list",
+     481435
+    ],
+    [
+     "dict",
+     305210
+    ],
+    [
+     "StructuredLogRecord",
+     240010
+    ],
+    [
+     "tuple",
+     125274
+    ],
+    [
+     "Level",
+     120079
+    ],
+    [
+     "MarketEvent",
+     120001
+    ],
+    [
+     "function",
+     9621
+    ],
+    [
+     "wrapper_descriptor",
+     2392
+    ],
+    [
+     "ReferenceType",
+     2007
+    ],
+    [
+     "cell",
+     1807
+    ]
+   ],
+   "largest_containers": [
+    [
+     240010,
+     "list"
+    ],
+    [
+     240010,
+     "list"
+    ],
+    [
+     240010,
+     "list"
+    ],
+    [
+     120009,
+     "list"
+    ],
+    [
+     120008,
+     "Counter"
+    ],
+    [
+     120001,
+     "list"
+    ],
+    [
+     60001,
+     "list"
+    ],
+    [
+     60000,
+     "list"
+    ]
+   ]
+  }
+ ]
+}

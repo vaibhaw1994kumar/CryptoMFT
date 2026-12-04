@@ -1,0 +1,39 @@
+..................................................F.............s.... [ 14%]
+........................................................................ [ 28%]
+........................................................................ [ 43%]
+......................................................... [ 54%]
+........................................................................ [ 69%]
+........................................................................ [ 84%]
+.........................................................................s....                                                 [100%]
+=================================== FAILURES ===================================
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 5.390708000049926 not less than or equal to 5.0 : [3.4913330018753186, 5.0549579973449, 5.390708000049926, 3.869416999805253, 4.403000002639601, 2.940916998340981, 4.773250002472196, 2.564499998698011, 4.223790998366894, 3.7767089997942094, 2.9047079988231417, 2.1469999992405064]
+
+tests/test_live_feed_a9.py:499: AssertionError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/retention_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/retention_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_forward_testnet_calibration.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/retention_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+1 failed, 489 passed, 2 skipped, 3 warnings, 36 subtests passed in 97.15s (0:01:37)
