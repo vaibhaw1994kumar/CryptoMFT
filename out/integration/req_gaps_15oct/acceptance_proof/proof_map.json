@@ -136,9 +136,9 @@
   "NOT PROVEN: partial; replace_queue_priority is assumed (no venue docs), and okx_postonly_cancel_source is not in the session config"
  ],
  "EMS01": [
-  "none",
-  "-",
-  "BLOCKED: dynamic routing is across three venues; the three-venue replay is not built and the testnet factory refuses three venues"
+  "`ems_routing_4dec/EMS_ROUTING_RESULTS.md` (steps 8-12)",
+  "EMS 4 Dec: three-venue replay day + testnet drill",
+  "NOT PROVEN (no longer BLOCKED): the three-venue replay runs a full day (map respected, ROUTE_NOT_MAPPED 0, pair = bridge) and the testnet factory starts three venues (drill: quote, cancel, real fill and hedge PASS on all three pairs); dynamic routing showed one decision kind only, no hedge was split across venues, and decisions cannot be reproduced from their records (scores not recorded)"
  ],
  "EMS02": [
   "`acceptance_15oct/part5_tests/EMS02.xml` (+ .log)",
