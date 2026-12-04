@@ -1,0 +1,38 @@
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_19 is ARCHIVED (not the candidate); its results are never candidate evidence
+session economics: reconciliation INCOMPLETE, gate failures 1
+{
+ "profile": "perp_perp_maker_taker_v1_19",
+ "wall_s": 12782.5,
+ "events": {
+  "book": 3311790,
+  "trade": 4741374
+ },
+ "signals": 44,
+ "orders": 77,
+ "fills": 30,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "0.1",
+  "BINANCE:SOL-USDT-PERP": "-0.1"
+ },
+ "ledger_events": 170558
+}
+{
+ "folds": [
+  {
+   "fold": 1,
+   "test": "2026-12-03",
+   "train": [
+    "2026-12-02"
+   ],
+   "rc": 0,
+   "table_sha256": "d54d68fb9fcb02381a5ff5b6f47331dfea0c0a0bb3f019292b72a01560751e73"
+  }
+ ],
+ "pooled_net_usdt": {
+  "days": 1,
+  "sum": 0.07533359000002444,
+  "mean_per_day": 0.07533359000002444,
+  "se_over_days": null,
+  "se_reason": "fewer than 2 TEST days with this value"
+ }
+}

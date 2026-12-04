@@ -1,0 +1,147 @@
+{
+  "clock": "MODEL_DERIVED (replay): the latency model's draws and the recorded stamps, not a measurement of this host",
+  "execution_mode": "INTERNAL_SIMULATION",
+  "limitations": [
+    "Market-data latency is measured from recorded receive and exchange timestamps after host-offset correction; it is not re-drawn during replay.",
+    "Resting orders fill only when the book trades through them; queue-position fills are modelled in the advanced SDK backtester."
+  ],
+  "measured": {
+    "defaulted_venues": [],
+    "profiles": {},
+    "schema_version": "1.0.0",
+    "seed": 0,
+    "source": "measured",
+    "stages": {
+      "BINANCE.market_data": {
+        "count": 597721,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 999807125,
+        "mean_ns": 38864018,
+        "p50_ns": 2416186,
+        "p95_ns": 289447511,
+        "p99_ns": 702942499,
+        "window": 100000
+      },
+      "BYBIT.market_data": {
+        "count": 2581074,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 895727505,
+        "mean_ns": 24212876,
+        "p50_ns": 4221491,
+        "p95_ns": 21146257,
+        "p99_ns": 643106433,
+        "window": 100000
+      }
+    }
+  },
+  "model": {
+    "latency_scale": 5.0,
+    "latency_scale_stages": [
+      "entry",
+      "cancel"
+    ],
+    "source": "timelines:profile",
+    "stage_map": {
+      "cancel": "cancel",
+      "cancel_report": "cancel_report",
+      "entry": "entry",
+      "submit_reject": "ack_report"
+    },
+    "timelines": {
+      "binance.ack_report": {
+        "draws": 3,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.cancel": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "binance.cancel_report": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.entry": {
+        "draws": 23,
+        "jitter_ms": 3.72,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "binance.feed": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.fill_report": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.ack_report": {
+        "draws": 13,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.cancel": {
+        "draws": 41,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "bybit.cancel_report": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.entry": {
+        "draws": 86,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "bybit.feed": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.fill_report": {
+        "draws": 56,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      }
+    },
+    "zero_stages": {
+      "fill": 20,
+      "risk": 60,
+      "strategy": 60,
+      "submit_ack": 117
+    },
+    "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)"
+  },
+  "schema_version": "1.0.0",
+  "wall_clock_stages": {
+    "counts": {
+      "feed_to_strategy_ns": 2732278,
+      "route_decision_ns": 60,
+      "strategy_eval_ns": 2152007
+    },
+    "label": "REPLAY: host wall-clock processing times omitted (not reproducible); counts only"
+  }
+}

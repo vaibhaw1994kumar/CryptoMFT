@@ -1,0 +1,92 @@
+{
+ "label": "EXPLORATORY: own passive fills vs the public volume printed at the same level over the day",
+ "levels": [
+  {
+   "venue": "BYBIT",
+   "price": "62.79",
+   "own_filled": 1.0,
+   "public_traded": 14872.90000000013,
+   "own_over_public": 6.723638295154215e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "63.33",
+   "own_filled": 1.0,
+   "public_traded": 22827.000000000004,
+   "own_over_public": 4.380777149866386e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "63.43",
+   "own_filled": 1.0,
+   "public_traded": 12858.700000000092,
+   "own_over_public": 7.776835916538941e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "63.65",
+   "own_filled": 1.0,
+   "public_traded": 13338.400000000078,
+   "own_over_public": 7.497151082588573e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "65.41",
+   "own_filled": 1.0,
+   "public_traded": 21545.699999999946,
+   "own_over_public": 4.641297335431211e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "65.42",
+   "own_filled": 1.0,
+   "public_traded": 21007.59999999992,
+   "own_over_public": 4.760182029360821e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "65.43",
+   "own_filled": 1.0,
+   "public_traded": 25729.699999999848,
+   "own_over_public": 3.886559112620846e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "66.29",
+   "own_filled": 1.0,
+   "public_traded": 17385.10000000011,
+   "own_over_public": 5.752052044566862e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "66.38",
+   "own_filled": 1.0,
+   "public_traded": 29185.199999999368,
+   "own_over_public": 3.4263941997999726e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "66.8",
+   "own_filled": 1.0,
+   "public_traded": 47671.79999999859,
+   "own_over_public": 2.097676194312003e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "67.14",
+   "own_filled": 1.0,
+   "public_traded": 13919.300000000174,
+   "own_over_public": 7.184269323888324e-05
+  },
+  {
+   "venue": "BYBIT",
+   "price": "67.82",
+   "own_filled": 1.0,
+   "public_traded": 26853.399999999787,
+   "own_over_public": 3.7239232275987697e-05
+  }
+ ],
+ "excess": [],
+ "levels_checked": 12,
+ "ok": true
+}

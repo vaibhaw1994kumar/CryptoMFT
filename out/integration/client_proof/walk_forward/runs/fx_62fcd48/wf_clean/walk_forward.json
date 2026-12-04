@@ -1,0 +1,53 @@
+{
+ "profile": "perp_perp_maker_taker_v1_19",
+ "window": "expanding",
+ "train": 1,
+ "folds": [
+  {
+   "fold": 1,
+   "test": "2026-12-03",
+   "train": [
+    "2026-12-02"
+   ],
+   "rc": 0,
+   "table_sha256": "d54d68fb9fcb02381a5ff5b6f47331dfea0c0a0bb3f019292b72a01560751e73"
+  }
+ ],
+ "not_fitted": {
+  "unknown_queue": "ASSUMED out of scope in this first version (plan open decision 4): the profile's own maker queue settings are used unchanged",
+  "everything else": "the profile's pinned values"
+ },
+ "label": "EXPLORATORY: walk-forward pooled over TEST days (standard error over days, not over fills)",
+ "per_day": [
+  {
+   "date": "2026-12-03",
+   "fills": 30,
+   "gross_usdt": 0.27000000000002444,
+   "net_usdt": 0.07533359000002444,
+   "markout_bps": {}
+  }
+ ],
+ "pooled": {
+  "fills": {
+   "days": 1,
+   "sum": 30.0,
+   "mean_per_day": 30.0,
+   "se_over_days": null,
+   "se_reason": "fewer than 2 TEST days with this value"
+  },
+  "gross_usdt": {
+   "days": 1,
+   "sum": 0.27000000000002444,
+   "mean_per_day": 0.27000000000002444,
+   "se_over_days": null,
+   "se_reason": "fewer than 2 TEST days with this value"
+  },
+  "net_usdt": {
+   "days": 1,
+   "sum": 0.07533359000002444,
+   "mean_per_day": 0.07533359000002444,
+   "se_over_days": null,
+   "se_reason": "fewer than 2 TEST days with this value"
+  }
+ }
+}

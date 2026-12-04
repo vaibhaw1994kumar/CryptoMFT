@@ -1,0 +1,142 @@
+{
+  "clock": "MODEL_DERIVED (replay): the latency model's draws and the recorded stamps, not a measurement of this host",
+  "execution_mode": "INTERNAL_SIMULATION",
+  "limitations": [
+    "Market-data latency is measured from recorded receive and exchange timestamps after host-offset correction; it is not re-drawn during replay.",
+    "Resting orders fill only when the book trades through them; queue-position fills are modelled in the advanced SDK backtester."
+  ],
+  "measured": {
+    "defaulted_venues": [],
+    "profiles": {},
+    "schema_version": "1.0.0",
+    "seed": 0,
+    "source": "measured",
+    "stages": {
+      "BINANCE.market_data": {
+        "count": 597721,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 999807125,
+        "mean_ns": 38864018,
+        "p50_ns": 2416186,
+        "p95_ns": 289447511,
+        "p99_ns": 702942499,
+        "window": 100000
+      },
+      "BYBIT.market_data": {
+        "count": 2581074,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 895727505,
+        "mean_ns": 24212876,
+        "p50_ns": 4221491,
+        "p95_ns": 21146257,
+        "p99_ns": 643106433,
+        "window": 100000
+      }
+    }
+  },
+  "model": {
+    "source": "timelines:profile",
+    "stage_map": {
+      "cancel": "cancel",
+      "cancel_report": "cancel_report",
+      "entry": "entry",
+      "submit_reject": "ack_report"
+    },
+    "timelines": {
+      "binance.ack_report": {
+        "draws": 3,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.cancel": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "binance.cancel_report": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.entry": {
+        "draws": 18,
+        "jitter_ms": 3.72,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "binance.feed": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.fill_report": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.ack_report": {
+        "draws": 5,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.cancel": {
+        "draws": 30,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "bybit.cancel_report": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.entry": {
+        "draws": 59,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "bybit.feed": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.fill_report": {
+        "draws": 43,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      }
+    },
+    "zero_stages": {
+      "fill": 15,
+      "risk": 44,
+      "strategy": 44,
+      "submit_ack": 84
+    },
+    "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)"
+  },
+  "schema_version": "1.0.0",
+  "wall_clock_stages": {
+    "counts": {
+      "feed_to_strategy_ns": 2732278,
+      "route_decision_ns": 44,
+      "strategy_eval_ns": 2152007
+    },
+    "label": "REPLAY: host wall-clock processing times omitted (not reproducible); counts only"
+  }
+}

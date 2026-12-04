@@ -1,0 +1,1 @@
+fast_move_bps=9.16 (2026-12-03 TEST piece, Binance, p99 of 1 s mid move)

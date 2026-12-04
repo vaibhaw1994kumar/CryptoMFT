@@ -1,0 +1,94 @@
+{
+ "fold": 1,
+ "window": "expanding",
+ "profile": "perp_perp_maker_taker_v1_19",
+ "train": [
+  {
+   "path": "/home/ec2-user/cmft_wf_20261203/recviews/rec3v_d1202",
+   "date": "2026-12-02",
+   "span_ns": [
+    1796239953983389784,
+    1796256010372869827
+   ],
+   "span_basis": "receive time (part manifests)",
+   "quality": null
+  }
+ ],
+ "test": {
+  "path": "/home/ec2-user/cmft_wf_20261203/recviews/rec3v_d1203",
+  "date": "2026-12-03",
+  "span_ns": [
+   1796256010392864390,
+   1796320631195029691
+  ],
+  "span_basis": "receive time (part manifests)",
+  "quality": null
+ },
+ "rejected_allowed": null,
+ "rejected_recordings": [],
+ "fit": {
+  "path": "/home/ec2-user/cmft_fx_20261204/runs/wf_clean/tables/adverse_table_fold1.json",
+  "sha256": "d54d68fb9fcb02381a5ff5b6f47331dfea0c0a0bb3f019292b72a01560751e73",
+  "source": "MARKET_DATA_LABELS",
+  "days": [
+   "2026-12-02"
+  ],
+  "events": 19810,
+  "label_tick": 0.01,
+  "scheme": [
+   "depth",
+   "flow"
+  ],
+  "depth_edges": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "shrink_k": 1000.0,
+  "pinned_table": {
+   "file": "/home/ec2-user/cmft_fx_20261204/crypto_MFT_arb_platform/config/adverse_table_mar2024_train_0301_0307_fullday_v1.json",
+   "sha256": "9c06b5c983e7d56cbaeacbd6eb188a6f42fa79246fd78e99febafbe090198854"
+  }
+ },
+ "not_fitted": {
+  "unknown_queue": "ASSUMED out of scope in this first version (plan open decision 4): the profile's own maker queue settings are used unchanged",
+  "everything else": "the profile's pinned values"
+ },
+ "session_argv": [
+  "perp_perp_maker_taker_v1_19",
+  "/home/ec2-user/cmft_fx_20261204/runs/wf_clean/fold1",
+  "--recording",
+  "/home/ec2-user/cmft_wf_20261203/recviews/rec3v_d1203",
+  "--date",
+  "2026-12-03",
+  "--set",
+  "adverse_table.file=/home/ec2-user/cmft_fx_20261204/runs/wf_clean/tables/adverse_table_fold1.json",
+  "--set",
+  "adverse_table.sha256=d54d68fb9fcb02381a5ff5b6f47331dfea0c0a0bb3f019292b72a01560751e73",
+  "--case",
+  "wf_fold1",
+  "--label",
+  "walk-forward fold 1 (expanding; TRAIN 2026-12-02; S1 table refitted from TRAIN market-data labels); EXPLORATORY",
+  "--dataset",
+  "none",
+  "--size",
+  "1",
+  "--hedge-min-notional",
+  "5",
+  "--recording-instrument",
+  "SOL-USDT-SWAP:SOL-USDT-PERP",
+  "--recording-venues",
+  "BYBIT,BINANCE",
+  "--label",
+  "TRAIN = rec3v 2 Dec 19:32-24:00 UTC (4.46 h): TOO_SHORT under the ASSUMED 6 h rule; no accepted TRAIN day exists (build session table 3 Dec); TEST 3 Dec 00:00-17:57 ACCEPTED"
+ ],
+ "rc": 0,
+ "day_result": {
+  "date": "2026-12-03",
+  "fills": 30,
+  "gross_usdt": 0.27000000000002444,
+  "net_usdt": 0.07533359000002444,
+  "markout_bps": {}
+ }
+}

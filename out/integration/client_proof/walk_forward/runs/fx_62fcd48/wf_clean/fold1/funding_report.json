@@ -1,0 +1,98 @@
+{
+  "FUNDING_MARK_FALLBACK": 0,
+  "configuration": "VALID",
+  "data_coverage": "GAPS",
+  "data_gaps": 4,
+  "data_gaps_while_flat": 0,
+  "duplicate_rate_records_ignored": 0,
+  "economic_status": "INCOMPLETE",
+  "flags": [
+    {
+      "blocking": true,
+      "code": "FUNDING_RATE_MISSING",
+      "detail": "no realized rate record for this settlement time",
+      "funding_ts_ns": 1796284800000000000,
+      "instrument_id": "SOL-USDT-PERP",
+      "position": "2.0",
+      "venue": "BYBIT"
+    },
+    {
+      "blocking": true,
+      "code": "FUNDING_RATE_MISSING",
+      "detail": "no realized rate record for this settlement time",
+      "funding_ts_ns": 1796284800000000000,
+      "instrument_id": "SOL-USDT-PERP",
+      "position": "-2.0",
+      "venue": "BINANCE"
+    },
+    {
+      "blocking": true,
+      "code": "FUNDING_RATE_MISSING",
+      "detail": "no realized rate record for this settlement time",
+      "funding_ts_ns": 1796313600000000000,
+      "instrument_id": "SOL-USDT-PERP",
+      "position": "0.1",
+      "venue": "BYBIT"
+    },
+    {
+      "blocking": true,
+      "code": "FUNDING_RATE_MISSING",
+      "detail": "no realized rate record for this settlement time",
+      "funding_ts_ns": 1796313600000000000,
+      "instrument_id": "SOL-USDT-PERP",
+      "position": "-0.1",
+      "venue": "BINANCE"
+    }
+  ],
+  "horizon_ns": 1796320631189872689,
+  "mark_basis": "NONE",
+  "mark_sources": {},
+  "predicted": [
+    {
+      "instrument_id": "SOL-USDT-PERP",
+      "mark_price": "67.77861429",
+      "next_funding_ts_ns": 1796342400000000000,
+      "position": "-0.1",
+      "predicted_amount": "0.00010546352383524",
+      "predicted_rate": "0.00001556",
+      "settlement_asset": "USDT",
+      "status": "PREDICTED (not booked)",
+      "venue": "BINANCE"
+    },
+    {
+      "instrument_id": "SOL-USDT-PERP",
+      "mark_price": "67.770",
+      "next_funding_ts_ns": 1796342400000000000,
+      "position": "0.1",
+      "predicted_amount": "-0.00067770",
+      "predicted_rate": "0.0001",
+      "settlement_asset": "USDT",
+      "status": "PREDICTED (not booked)",
+      "venue": "BYBIT"
+    }
+  ],
+  "rate_sources": {},
+  "realized_by_venue": {},
+  "rebooked_after_late_fills": 0,
+  "records_off_schedule": [],
+  "rejected_by_reason": {},
+  "rejected_records": 0,
+  "rejected_samples": [],
+  "rules": {
+    "mark_fallback": "exchange_mark",
+    "max_mark_age_ns": 60000000000,
+    "max_rate_age_ns": null,
+    "position_boundary": "fills matched strictly before the settlement timestamp count",
+    "predictions_observed": 598901,
+    "records_snapped_to_schedule": 0,
+    "schedule_tolerance_ns": 1000000000,
+    "settle_lag_ns": 5000000000,
+    "stale_detection": "off (max_rate_age_ms not set)"
+  },
+  "settlement_revisions": {},
+  "settlement_times_processed": 4,
+  "settlements_booked": 0,
+  "settlements_on_book_mid": 0,
+  "status": "INCOMPLETE",
+  "unscheduled_instruments": []
+}

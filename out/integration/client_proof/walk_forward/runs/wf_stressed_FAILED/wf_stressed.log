@@ -1,0 +1,50 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1316, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1277, in main
+    return session_wf_main(argv[1:])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1249, in session_wf_main
+    rc = run_fold(fold_argv + list(passthrough))
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 797, in session_main
+    result = replay.run_recorded(_tally(events))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/session_replay.py", line 732, in run_recorded
+    return self._run_events(events)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/session_replay.py", line 741, in _run_events
+    return self._run_loop(events)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/session_replay.py", line 770, in _run_loop
+    self._book(event)
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/new_backtest/session_replay.py", line 1271, in _book
+    self.feeder.on_book(event)
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/queue_adapter.py", line 910, in on_book
+    out = session.on_event(event, apply_book=False, **({} if gate_allowed is None else {"gate_allowed": gate_allowed}))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/session.py", line 704, in on_event
+    self._withdraw_invalid_quotes(now)          # quote validity (default off: a strategy without `quotes_to_withdraw`, or with it switched off, returns nothing)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/session.py", line 1381, in _withdraw_invalid_quotes
+    if self.oms.withdraw_quote(q["order_id"], now_ns, q["reason"], q["net_bps"], **({"detail": {"book_ages_ms": q["book_ages_ms"]}} if "book_ages_ms" in q else {})):   # C4: ages only on a stale-rule record
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/oms.py", line 3262, in withdraw_quote
+    return self.urgent_cancel(order_id, now_ns, reason)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/oms.py", line 3365, in urgent_cancel
+    self.note_cancel_requested(x.order_id, now_ns)
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/oms.py", line 3554, in note_cancel_requested
+    self._record_internal_update(
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/oms.py", line 3234, in _record_internal_update
+    self.ingest_order_update(CanonicalOrderUpdate(
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/oms.py", line 3149, in ingest_order_update
+    self._derive_execution_state(plan, update.observed_ts_ns)
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/oms.py", line 2940, in _derive_execution_state
+    self._transition(plan, target, ts_ns, "derived from child order states")
+  File "/home/ec2-user/cmft_st_20261204/crypto_MFT_arb_platform/src/crypto_stat_arb/oms.py", line 659, in _transition
+    raise ValueError(
+ValueError: illegal parent transition PARTIAL -> ACKNOWLEDGED
