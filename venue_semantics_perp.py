@@ -120,6 +120,9 @@ _row(OKX, "REST", "50011", Kind.REJECT, "rate_limit", "spec", True, "too many re
 _row(OKX, "REST", "50102", Kind.REJECT, "timestamp_reject", "spec", True, "request timestamp expired (more than 30 s off): the clock check, not retried")
 _row(OKX, "REST", "51000", Kind.REJECT, "parameter_reject", "spec", True, "parameter error (the docs' example: posSide missing in long/short mode): a configuration error, not retried")
 _row(OKX, "REST", "60009", Kind.REJECT, "login_reject", "spec", True, "websocket login failed: the stream is DOWN, never retried in a loop")
+# Proof 5b (OKX demo, 4 Dec 2026): the first two OKX codes seen on real orders; both came back unclassified in that run.
+_row(OKX, "REST", "51006", Kind.REJECT, "price_band_reject", "observed", True, "order price outside the price limit: seen on demo 4 Dec (proof 5b case 7, a hedge IOC priced outside the band); no order created")
+_row(OKX, "REST", "51169", Kind.REJECT, "reduce_only_reject", "observed", True, "no position in this direction to reduce or close: seen on demo 4 Dec (proof 5b, a reduce-only unwind on the flat hedge venue)")
 
 # ---- engine-side refusals (no venue code, so not rows of the venue table above: mapping_table() stays observed / spec only) --------------------
 # nothing was executed; the same request may be tried again when the market allows
