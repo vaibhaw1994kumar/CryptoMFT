@@ -1,0 +1,186 @@
+{
+ "v119_out_before": {
+  "profile": "perp_perp_maker_taker_v1_19",
+  "venues": [
+   "bybit",
+   "binance"
+  ],
+  "case": null,
+  "wall_s": 6533.0,
+  "evaluations": 2053903,
+  "signals": 78,
+  "strategy_rejects": {
+   "no_edge": 3147910,
+   "inventory": 433,
+   "maker_limit": 1024,
+   "cross_venue_skew": 1850,
+   "funding_window_not_evaluable": 36,
+   "funding_term_unavailable": 36,
+   "participation_size_capped": 32,
+   "participation": 32,
+   "tick_rounding_joined_touch": 77,
+   "funding_window": 3517
+  },
+  "pairs_skipped_off_map": null,
+  "signal_pairs": {
+   "bybit->binance": 44,
+   "binance->bybit": 30
+  },
+  "quote_size_counts": {
+   "1.0": 74
+  },
+  "binding_limit": {
+   "none": 74
+  },
+  "opportunities": 74,
+  "plans_closed": 74,
+  "fills_ledger": 44,
+  "fills_rows": 44,
+  "fills_by_venue_role": {
+   "('BYBIT', None)": 22,
+   "('BINANCE', None)": 22
+  },
+  "quotes": 117,
+  "quote_end_states": {
+   "filled": 12,
+   "cancelled": 101,
+   "partly_filled_then_ended": 2,
+   "rejected": 2
+  },
+  "hedge_submits": 22,
+  "order_reject_classified": 2,
+  "route_not_mapped": 0,
+  "risk_refusals": [],
+  "violations": [],
+  "reservations_leaked": [],
+  "routing": {
+   "mode": "shadow",
+   "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL",
+   "route_records": 96,
+   "route_chain_head": "6b7c9d98e28e528de52a57b90f2b6f201381a4bdc57d1573ee3079a66e95001c",
+   "best_differs_from_fixed": 3,
+   "route_record_errors": 0,
+   "route_records_dropped": 0,
+   "truncated": false,
+   "record_file": "session_route_decisions.jsonl"
+  },
+  "ledger_route_split": {
+   "ROUTE_ELIGIBILITY": 74
+  },
+  "time_integrity_blocks": 93150,
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "2.0",
+   "BINANCE:SOL-USDT-PERP": "-2.0"
+  },
+  "equity_at_book_mids": "0.32681640",
+  "residual": "FLAT_NET",
+  "pair_ledger_reconciliation": {
+   "total_usdt": 0.3268163999999915,
+   "equity_pnl_usdt": 0.3268163999999898,
+   "difference_to_bridge_usdt": 1.7208456881689926e-15,
+   "closeout_vs_end_mid_usdt": -0.08644099999998538,
+   "open_pairs_unknown_closeout": 0,
+   "bridge_equity_pnl_usdt": 0.3268163999999898
+  },
+  "exec_reconciliation_ok": true,
+  "exec_problems": {},
+  "fee_presets": {
+   "bybit": "bybit_perp_vip5",
+   "binance": "binance_perp_vip9"
+  }
+ },
+ "out_v120_recd4": {
+  "profile": "perp_perp_maker_taker_v1_20",
+  "venues": [
+   "bybit",
+   "binance"
+  ],
+  "case": null,
+  "wall_s": 19451.9,
+  "evaluations": 2053903,
+  "signals": 80,
+  "strategy_rejects": {
+   "no_edge": 3149716,
+   "no_depth": 60,
+   "inventory": 397,
+   "maker_limit": 1035,
+   "cross_venue_skew": 1850,
+   "funding_window_not_evaluable": 36,
+   "funding_term_unavailable": 36,
+   "hole_beyond_size": 60,
+   "participation_size_capped": 6,
+   "participation": 6,
+   "tick_rounding_joined_touch": 79,
+   "funding_window": 3517,
+   "hole_transient_counted": 1
+  },
+  "pairs_skipped_off_map": null,
+  "signal_pairs": {
+   "bybit->binance": 45,
+   "binance->bybit": 31
+  },
+  "quote_size_counts": {
+   "1.0": 76
+  },
+  "binding_limit": {
+   "clip": 50,
+   "clip+inventory": 26
+  },
+  "opportunities": 76,
+  "plans_closed": 76,
+  "fills_ledger": 44,
+  "fills_rows": 44,
+  "fills_by_venue_role": {
+   "('BYBIT', None)": 22,
+   "('BINANCE', None)": 22
+  },
+  "quotes": 119,
+  "quote_end_states": {
+   "filled": 13,
+   "cancelled": 101,
+   "partly_filled_then_ended": 2,
+   "rejected": 3
+  },
+  "hedge_submits": 24,
+  "order_reject_classified": 5,
+  "route_not_mapped": 0,
+  "risk_refusals": [],
+  "violations": [],
+  "reservations_leaked": [],
+  "routing": {
+   "mode": "shadow",
+   "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL",
+   "route_records": 100,
+   "route_chain_head": "cafbe4cc38859c2686605170d6c65c2b38ab8407904284d5ec919057b1342678",
+   "best_differs_from_fixed": 2,
+   "route_record_errors": 0,
+   "route_records_dropped": 0,
+   "truncated": false,
+   "record_file": "session_route_decisions.jsonl"
+  },
+  "ledger_route_split": {
+   "ROUTE_ELIGIBILITY": 76
+  },
+  "time_integrity_blocks": 93150,
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "1.0",
+   "BINANCE:SOL-USDT-PERP": "-1.0"
+  },
+  "equity_at_book_mids": "0.15547592",
+  "residual": "FLAT_NET",
+  "pair_ledger_reconciliation": {
+   "total_usdt": 0.1554759199999949,
+   "equity_pnl_usdt": 0.15547591999999488,
+   "difference_to_bridge_usdt": 2.7755575615628914e-17,
+   "closeout_vs_end_mid_usdt": -0.04322049999999091,
+   "open_pairs_unknown_closeout": 0,
+   "bridge_equity_pnl_usdt": 0.15547591999999488
+  },
+  "exec_reconciliation_ok": true,
+  "exec_problems": {},
+  "fee_presets": {
+   "bybit": "bybit_perp_vip5",
+   "binance": "binance_perp_vip9"
+  }
+ }
+}
