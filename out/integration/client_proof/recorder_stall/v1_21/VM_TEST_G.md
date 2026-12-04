@@ -104,17 +104,18 @@ The owner's words: "books over 500 ms no longer cluster after part closes".
 - **Binance still has more late books after a close than elsewhere** (0.71% against 0.084%). The control's ratio is higher (0.91% against 0.026%). This is the same confounder as on Tokyo: rotations by bytes crowd into Binance bursts. NOT PROVEN either way.
 - **The 7 closes over 100 ms (118–221 ms) are NOT ATTRIBUTED.** None has a GC pause over 5 ms within −0.5 to +1 s.
 
-### fsync on the VM (asked by the owner): about 0.40 ms per row, about 80× the Mac
+### fsync on the VM (asked by the owner): about 0.40 ms per row
 
 `run/fsync_timing.json`, `analysis/rows_*.txt`:
 - 62,830 fsync calls in 30 min: p50 **3.4 ms**, p99 19.8 ms, max **537 ms**. Total 292.6 s.
-- So the I/O thread spent about 16% of the wall clock in fsync.
-- 739,510 rows written (raw 179,581, wire 179,581, canonical 94,334, trades 78,664, trace 190,179, derivatives 17,171). That is **396 µs of fsync per row**, against about 5 µs on the Mac (`../designA_step1`).
+- The hook timed every `os.fsync` in the process: the I/O thread's and the close worker's. So 292.6 s is fsync time **summed over both threads**, about 16% of the wall clock, not the I/O thread alone.
+- **Shared disk:** the same-host recorder `rec3v_sg` was making its own durable writes, gzip and disk guard on the same disk. These times are under that contention, not a clean figure for this disk.
+- 739,510 rows written (raw 179,581, wire 179,581, canonical 94,334, trades 78,664, trace 190,179, derivatives 17,171). That is **396 µs of fsync per row**. For context only, the Mac measured about 5 µs (`../designA_step1`). macOS `fsync` does not flush the drive's cache without `F_FULLFSYNC`, so the two are not the same operation and are not compared as a ratio.
 - This settles "fsync on the VM, NOT MEASURED" (RETHINK point 3): it is slow, and with the I/O thread it is off the loop.
 
 ### The I/O thread's bounds on the VM: the soft hold FIRED
 
-- Writer lag max **751 ms**, over the 500 ms soft bound. `signals_blocked_by_recorder_lag` **47**: new-quote evaluations held. Hedges, unwinds and cancels were not held.
+- Writer lag max **751 ms**, over the 500 ms soft bound. `signals_blocked_by_recorder_lag` **47**: new-quote evaluations held. By design (test e), hedges, unwinds and cancels never pass that gate. In this run, the one maker fill (Bybit BUY 1.0) was hedged in full on Binance (SELL 1.0, filled, same parent): MEASURED. Whether the hold was active at that moment was not recorded.
 - The hard bound (64 MB or 30 s) was never reached: max backlog 3.0 MB.
 - Most likely cause: the fsync times above (a single 537 ms fsync alone takes the writer past 500 ms). LIKELY, not split out by timers.
 - `max_persistence_lag_ns` (loop to hand-over) 458 ms. Under the thread, its meaning has changed (see `../io_thread/RESULTS.md`).
@@ -131,11 +132,15 @@ The owner's words: "books over 500 ms no longer cluster after part closes".
 
 - The paper session resynced Binance 9 times (`market_data_stale`) and Bybit 3 times (one `feed_backlog`, 4 frames discarded). The same-host recorder's cumulative resync counters did not move in the window.
 - Max arrival-to-processing: 456 ms (Binance), 412 ms (Bybit).
-- The paper process ran at nice 19 (the owner's rule) on a 2-CPU host beside the recorder at nice 0, and its I/O thread was in fsync 16% of the time. Either may starve the loop. Not split out.
+- The paper process ran at nice 19 (the owner's rule) on a 2-CPU host beside the recorder at nice 0, and the process spent about 16% of the wall clock in fsync (summed over the I/O thread and the close worker). Either may starve the loop. Not split out.
 
 ### Trading (EXPLORATORY)
 
 Profile v1_21, 1 SOL, 30 min, live public Binance and Bybit linear books with the queue simulator, profile fees, no funding in the window. 11 signals, 22 orders, 2 fills, 11 closed plans. Net +0.0227 USDT (gross +0.04).
+
+### (b) on the VM
+
+No close-path timers ran on the VM, so (b) itself was NOT measured there. The only measure is `close_total`, an upper bound that includes the wait for the next frame: p50 20 / max 221 ms with the thread, against 426 / 847 ms inline (the control).
 
 ### Not done
 
