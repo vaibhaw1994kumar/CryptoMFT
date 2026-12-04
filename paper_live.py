@@ -21,6 +21,7 @@ Outputs, under ``<output>/<session>/paper/``:
 
 from __future__ import annotations
 
+from array import array
 import asyncio
 from contextlib import suppress
 import hashlib
@@ -108,7 +109,14 @@ class LivePaperSession:
         owner_lease: dict | None = None,
         cancel_on_disconnect: dict | None = None,
         restart_acknowledgement: str | Path | None = None,
+        events_from_recording: bool = False,
     ) -> None:
+        # Owner 4 Dec (recorder-stall rethink, "fix the event retention first"): with events_from_recording (OFF; the default keeps every delivered MarketEvent in memory, unchanged) the
+        # session keeps only each delivered event's row number in the recorder's canonical files (an untracked int array, never scanned by the cyclic GC) and rebuilds the list from
+        # those files at the end, for canonical_events.jsonl and the session artifacts. In memory the events grew the GC's gen-2 pauses with the session (25 -> 231 ms in 64 s on the Mac
+        # stress harness, up to 2,000,000 events kept): a stall on the trading loop. The recorder writes every applied book event to canonical.jsonl just before the session sees it.
+        self.events_from_recording = bool(events_from_recording)
+        self._delivered_rows = array("q")                                  # with the switch: the delivered events' 1-based row numbers across the recorder's canonical.jsonl parts
         # A1 / SDK05 (owner 3 Dec: "Wire the lease"). None (the default): OFF, nothing changes. {"path", "account", "owner_id"?, "lease_seconds"?}: before the first order the
         # session takes resilience.RestartCoordinator's lease on that per-ACCOUNT file (refused -> the session does not start), renews it from the ticker, trips the kill switch
         # (keep_risk_reducing: quotes cancelled, hedges in flight finish) when it is lost or fenced, and releases it at the end. The file fences processes on ONE host only.
@@ -441,6 +449,34 @@ class LivePaperSession:
             self._operator_next_poll_ns = now + 1_000_000_000
             self.operator_results += poll_operator_requests(self.output_dir, self.session, now_ns=now)
 
+    def _events_from_recording(self, strict: bool = True) -> list[MarketEvent]:
+        """The delivered events, rebuilt from the recorder's canonical.jsonl parts by their row numbers (switch events_from_recording), in delivery order. A row number the files do
+        not reach is an error: the end-of-session files would otherwise silently miss events. Not `strict` (the recording failed: the session already stopped fail-closed, and that failure
+        is what it reports): the events the files hold are returned and the rest counted in `events_missing_from_recording`, so the rebuild never hides the persistence failure."""
+        self.events_missing_from_recording = 0
+        rows = self._delivered_rows
+        if not rows:
+            return []
+        recorder = self.service.recorder
+        parts = sorted(recorder.session_dir.glob("part-*/canonical.jsonl"))
+        out: list[MarketEvent] = []
+        want, row = 0, 0
+        for path in parts:
+            with path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    if not line.strip():
+                        continue
+                    row += 1
+                    while want < len(rows) and rows[want] == row:
+                        out.append(MarketEvent.from_dict(json.loads(line)))
+                        want += 1
+                    if want == len(rows):
+                        return out
+        if not strict:
+            self.events_missing_from_recording = len(rows) - want
+            return out
+        raise RuntimeError(f"events_from_recording: {len(rows) - want} delivered event(s) not found in the recorder's canonical files (rows up to {rows[-1]}, files end at {row})")
+
     def _on_event(
         self, event: MarketEvent, book: OrderBook, state: BookState, accepted: bool
     ) -> None:
@@ -448,8 +484,12 @@ class LivePaperSession:
         now = self.clock_ns()
         if self.restart_reconcile and self.restart_report is None and all(b.state == BookState.VALID for b in self.service.books.values()):
             self._reconcile_after_restart(now)                        # owner 23 Nov (fix a): once, when every book is first valid (a missed maker fill's hedge needs the hedge venue's book)
-        if len(self.events) < self.max_events_in_memory:
-            self.events.append(event)
+        from_recording = getattr(self, "events_from_recording", False)                 # a stand-in session object (tests) without the attribute: the switch is off
+        if len(self._delivered_rows if from_recording else self.events) < self.max_events_in_memory:
+            if from_recording:
+                self._delivered_rows.append(self.service.recorder.canonical_count)      # the row record_event wrote for this event, just before the listener ran
+            else:
+                self.events.append(event)
         else:
             self.dropped_from_memory += 1
         if self.feeder is not None:
@@ -836,6 +876,9 @@ class LivePaperSession:
             if self.session.intent_observer is not None:
                 self.session.intent_observer.layer.journal.sink = None
             self._write_journal_manifest(sealed=True)
+        if self.events_from_recording:
+            failed = service_summary.get("persistence_failure") or (service_summary.get("service") or {}).get("persistence_failure")
+            self.events = self._events_from_recording(strict=not failed)
         canonical = self.output_dir / "canonical_events.jsonl"
         with canonical.open("w", encoding="utf-8") as handle:
             # processing_ordinal: the order this session applied its events, which a
@@ -913,6 +956,8 @@ class LivePaperSession:
         if getattr(self, "operator_control", False):
             summary["operator_actions"] = list(self.operator_results)
         summary["events_dropped_from_memory"] = self.dropped_from_memory
+        if self.events_from_recording:
+            summary["events_from_recording"] = {"missing_after_persistence_failure": self.events_missing_from_recording}
         summary["flatten_started"] = self.flatten_started
         if not internal:
             # F04 item 5 (owner 20 Nov): every real-order session ends with the amend journal audit; a non-zero two-live-orders / booked-twice / overfill count is one REAL_ORDER_AUDIT_ALARM
