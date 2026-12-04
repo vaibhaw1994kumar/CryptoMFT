@@ -26,6 +26,7 @@ import asyncio
 from contextlib import suppress
 import hashlib
 from dataclasses import asdict, replace as _dc_replace
+import gc
 import json
 from pathlib import Path
 import time
@@ -885,7 +886,14 @@ class LivePaperSession:
             self._write_journal_manifest(sealed=True)
         if self.events_from_recording:
             failed = service_summary.get("persistence_failure") or (service_summary.get("service") or {}).get("persistence_failure")
-            self.events = self._events_from_recording(strict=not failed)
+            # Owner 5 Dec: "freeze garbage collection during the rebuild, unfreeze after. Nothing else." The rebuild runs after trading, the flatten, the cancels and the feeds' stop;
+            # its full collections rescanned the whole session heap (Singapore VM: 12 pauses 53 -> 688 ms). gc.freeze moves every object alive now out of the collector's scans
+            # for the rebuild only; unfreeze (also when the strict rebuild raises) returns them to the oldest generation. No other code freezes (unfreeze thaws everything).
+            gc.freeze()
+            try:
+                self.events = self._events_from_recording(strict=not failed)
+            finally:
+                gc.unfreeze()
         canonical = self.output_dir / "canonical_events.jsonl"
         with canonical.open("w", encoding="utf-8") as handle:
             # processing_ordinal: the order this session applied its events, which a
