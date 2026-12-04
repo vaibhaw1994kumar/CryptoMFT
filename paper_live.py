@@ -259,6 +259,8 @@ class LivePaperSession:
             self.cfg, execution_mode=execution_mode, live_data=True,
             adapters=adapters, books=books, clock_ns=clock_ns, **kwargs,
         )
+        if self.service.recorder.io_thread:
+            self.session.recorder_lag_hold = self.service.recorder.io_backlogged      # RECORDER I/O THREAD (switch recorder_io_thread): writer lag over the soft bound holds new quotes
         if self.restart_reconcile:
             self.session.oms.hold_new_risk_until_restart_reconciled()      # owner 23 Nov (fix a): closed before the feed starts; opened only by the reconciliation
         # Owner 4 Dec: the operator's acknowledgement of named testnet drill orders (OMS.acknowledge_restart_orders). None (the default): OFF. A JSON file {"reference": "who and why",
@@ -958,6 +960,8 @@ class LivePaperSession:
         summary["events_dropped_from_memory"] = self.dropped_from_memory
         if self.events_from_recording:
             summary["events_from_recording"] = {"missing_after_persistence_failure": self.events_missing_from_recording}
+        if self.service.recorder.io_thread:
+            summary["recorder_io_hold"] = {"signals_blocked_by_recorder_lag": self.session.signals_blocked_by_recorder_lag}
         summary["flatten_started"] = self.flatten_started
         if not internal:
             # F04 item 5 (owner 20 Nov): every real-order session ends with the amend journal audit; a non-zero two-live-orders / booked-twice / overfill count is one REAL_ORDER_AUDIT_ALARM

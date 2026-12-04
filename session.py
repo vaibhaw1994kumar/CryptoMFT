@@ -565,6 +565,10 @@ class TradingSession:
         self.margin_price_paused = False                  # a missing margin price pauses new risk (margin.missing_price_action 'pause'); resumes when the price is back
         self.signals_blocked_by_margin_price = 0
         self.signals_blocked_by_limits = 0
+        # RECORDER I/O THREAD (owner 4 Dec; switch recorder_io_thread, OFF): the live session sets this to the recorder's soft bound (writer lag over 500 ms). While it returns True no NEW
+        # quote goes out, at the same two gates as the feed-health hold; hedges, unwinds and cancels never pass these gates. None (replay, and every session without the switch): no check.
+        self.recorder_lag_hold: Callable[[], bool] | None = None
+        self.signals_blocked_by_recorder_lag = 0
         self.exchange_marks: dict[tuple[str, str], tuple[int, Decimal]] = {}       # (venue, instrument) -> (receive ts, mark price) from the derivatives stream, or the replay's labelled MARK_FROM_MID
         # 15 Oct item 3: the price-band reference for validate_order, set only when an instrument carries a band (none today): the venue's own mark when one has arrived, else the
         # mid of a VALID book; None otherwise (the check is then counted not evaluable, never guessed).
@@ -722,6 +726,9 @@ class TradingSession:
                 continue
             if self.feed_health is not None and not hasattr(strategy, "force_exit") and self._feed_health_blocks(now):
                 continue                                           # W1 action (off unless the profile turns it on): no new quotes while a feed is at or above the configured level
+            if self.recorder_lag_hold is not None and not hasattr(strategy, "force_exit") and self.recorder_lag_hold():
+                self.signals_blocked_by_recorder_lag += 1         # the recorder's I/O thread is past its soft bound: no new quotes until it catches up
+                continue
             if self._limits is not None and not hasattr(strategy, "force_exit") and self._new_quote_stop(now) is not None:
                 self.signals_blocked_by_limits += 1             # owner 16 Nov (A3, A4): the clock gate or a margin WARNING: no new quotes; hedges and cancels continue
                 continue
@@ -945,6 +952,9 @@ class TradingSession:
             return "dust_bound"
         if self.feed_health is not None and self._feed_health_blocks(now):
             return "feed_health"
+        if self.recorder_lag_hold is not None and self.recorder_lag_hold():
+            self.signals_blocked_by_recorder_lag += 1
+            return "recorder_lag"
         if self.private_stream is not None and self._private_stream_blocks(self.private_stream.venues, now):
             return "private_stream"
         return self._new_quote_stop(now)

@@ -15,6 +15,16 @@ RAW_SCHEMA_VERSION = "1.0.0"
 GENESIS_HASH = "0" * 64
 
 
+def fsync_handle(handle: Any) -> None:
+    """fsync a recorder file. A file of the recorder's I/O thread (switch recorder_io_thread) queues the fsync behind its pending writes instead: the feed loop never touches the real
+    handle. Any other file: os.fsync, as before."""
+    queue_fsync = getattr(handle, "queue_fsync", None)
+    if queue_fsync is not None:
+        queue_fsync()
+    else:
+        os.fsync(handle.fileno())
+
+
 def _canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
@@ -74,17 +84,20 @@ class RawCaptureWriter:
         session_id: str,
         *,
         durable: bool = True,
+        open_file: bool = True,
     ) -> None:
         self.output_dir = output_dir
         self.session_id = session_id
         self.session_dir = output_dir / session_id
-        self.session_dir.mkdir(parents=True, exist_ok=True)
         self.raw_path = self.session_dir / "raw.jsonl"
-        if self.raw_path.exists() and self.raw_path.stat().st_size:
-            raise FileExistsError(
-                f"raw session already exists and will not be overwritten: {self.raw_path}"
-            )
-        self._handle = self.raw_path.open("x", encoding="utf-8")
+        self._handle: Any = None
+        if open_file:                            # False: the live recorder's I/O thread (switch recorder_io_thread) creates the directory and the file and the caller sets `_handle`
+            self.session_dir.mkdir(parents=True, exist_ok=True)
+            if self.raw_path.exists() and self.raw_path.stat().st_size:
+                raise FileExistsError(
+                    f"raw session already exists and will not be overwritten: {self.raw_path}"
+                )
+            self._handle = self.raw_path.open("x", encoding="utf-8")
         self._durable = durable
         self.autoflush = True                    # a caller that flushes at a bounded interval of its own (the live recorder) sets this False and calls flush()
         self.bytes_written = 0                   # characters written (the lines are ASCII: the file size), so the caller needs no stat per record
@@ -168,7 +181,7 @@ class RawCaptureWriter:
         if self.autoflush:
             self._handle.flush()
             if self._durable:
-                os.fsync(self._handle.fileno())
+                fsync_handle(self._handle)
         self._previous_hash = record_hash
         self._count = ordinal
         self._first_ref = self._first_ref or raw_ref
@@ -182,7 +195,7 @@ class RawCaptureWriter:
         """Flush what is buffered (and fsync in durable mode): the bounded-interval flush of a caller that set autoflush False."""
         self._handle.flush()
         if self._durable:
-            os.fsync(self._handle.fileno())
+            fsync_handle(self._handle)
 
     def close(self, defer: bool = False) -> dict[str, Any]:
         """`defer` (RECORDER STALL step 2, switch recorder_close_worker): flush and close only, stamp `closed_at_utc` now, and return the manifest with `raw_file_sha256` None and unwritten;
@@ -191,7 +204,7 @@ class RawCaptureWriter:
             raise RuntimeError("raw capture writer already closed")
         self._handle.flush()
         if self._durable and not defer:
-            os.fsync(self._handle.fileno())
+            fsync_handle(self._handle)
         self._handle.close()
         self._closed = True
         manifest = {

@@ -46,7 +46,7 @@ from .derivatives import (
     OKX_DERIVATIVE_CHANNELS, BybitTickerMerger, OkxDerivativeMerger, normalize_binance_mark_price, okx_index_inst_id, validate_derivative_ticker, with_arrival,
 )
 from .orderbook import OrderBook
-from .raw_capture import GENESIS_HASH, RawCaptureWriter, RawFrame
+from .raw_capture import GENESIS_HASH, RawCaptureWriter, RawFrame, fsync_handle
 from .monitoring import PipelineMonitor
 from .structured_logging import StructuredLogLevel, StructuredLogStore
 
@@ -93,6 +93,177 @@ def _maybe_blank_line(body: bytes) -> bool:
     """False only when no line of `body` (complete lines, without the final newline) can be empty or whitespace-only: none is empty and none starts with a whitespace byte. A whitespace-only
     line is one or the other, so False is exact; True sends the block to the exact path. C-level substring searches, several times faster than the `_BLANK_LINE` regex."""
     return not body or body[:1] in (b" ", b"\t", b"\r", b"\x0b", b"\x0c", b"\n") or body.endswith(b"\n") or any(pair in body for pair in _LINE_START_WS)
+
+
+# ---- RECORDER I/O THREAD (owner 4 Dec: "fix the event retention first, then the I/O thread"; switch LiveFeedSettings.recorder_io_thread, OFF) ------------------------------------------
+# It replaces design A's writer process (out/integration/designs/RECORDER_PROCESS_SPLIT_DESIGN.md): the same bounds, the same fail-closed rule, the same acceptance (a)-(f).
+#   The feed loop keeps everything that decides an identity (each line's text, wire_ref, the record_hash chain, raw_ref, part numbers, the rotation decision, closed_ts_ns) and the flush
+#   CADENCE: a line is only collected (`_QueuedFile.write`), and at each existing bounded flush point the collected lines are handed to ONE I/O thread, which writes, flushes and fsyncs
+#   them in hand-over order. Part closes are handed over the same way; the thread hands a closed part to the close worker (`_finish_part`) once every byte of it is written.
+#   Bounds: writer lag over `soft_lag_ns` (500 ms) holds NEW quotes through the session's new-risk gates (hedges, unwinds and cancels never); over `hard_bytes` (64 MB) handed over and not
+#   written, or `hard_lag_ns` (30 s), the recorder fails closed (PersistenceFailure), as does any exception in the thread (a disk error included). Never a silent gap: the failure names
+#   what was not written (lines per file, the first and last wire_ref).
+class _QueuedFile:
+    """A recorder file under the I/O thread. `write` only collects the line (no I/O on the feed loop); `flush` hands the collected lines to the thread; `queue_fsync` asks it to fsync after
+    them; `close` hands over the rest and closes. The loop never touches the real handle after opening it. `logical_bytes` is the file's size once the thread has caught up (the lines are
+    ASCII), which the incident marks read instead of a stat."""
+
+    __slots__ = ("_real", "_path", "_io", "_lines", "_size", "logical_bytes", "stream", "closed")
+
+    def __init__(self, real: Any, io: "_RecorderIo", stream: str, path: Path | None = None) -> None:
+        self._real, self._path, self._io, self.stream = real, path, io, stream
+        self._lines: list[str] = []
+        self._size = 0
+        self.logical_bytes = 0
+        self.closed = False
+        if real is None:                                     # the thread creates the file (its directory too), exclusively, before anything else of it: no disk call on the loop at a rotation
+            io.put("open", self, None, stream, 0)
+
+    def write(self, text: str) -> int:
+        self._lines.append(text)
+        size = len(text)
+        self._size += size
+        self.logical_bytes += size
+        return size
+
+    def flush(self) -> None:
+        if self._lines:
+            lines, size = self._lines, self._size
+            self._lines, self._size = [], 0
+            self._io.put("write", self, lines, self.stream, size)
+
+    def queue_fsync(self) -> None:
+        self.flush()
+        self._io.put("fsync", self, None, self.stream, 0)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.flush()
+            self.closed = True
+            self._io.put("close", self, None, self.stream, 0)
+
+    def unhanded_lines(self) -> list[str]:
+        return list(self._lines)
+
+
+class _RecorderIo:
+    """The I/O thread: one FIFO of operations, done in order. `put` is the feed loop's only cost (a deque append and an event set). Any exception in the thread stops it and calls
+    `on_error(message)` with what was not written; the recorder then fails closed at its next write."""
+
+    def __init__(self, on_error: Callable[[str], None]) -> None:
+        import threading
+
+        self._ops: deque = deque()
+        self._wake = threading.Event()
+        self._stop = False
+        self._on_error = on_error
+        self.queued_bytes = 0            # written by the feed loop only
+        self.done_bytes = 0              # written by the thread only
+        self.max_lag_ns = 0
+        self.max_backlog_bytes = 0
+        self.ops_done = 0
+        self.error = ""
+        self.thread = threading.Thread(target=self._run, name="recorder-io", daemon=True)
+        self.thread.start()
+
+    def put(self, kind: str, target: Any, lines: list[str] | None, stream: str, size: int) -> None:
+        self.queued_bytes += size
+        backlog = self.queued_bytes - self.done_bytes
+        if backlog > self.max_backlog_bytes:
+            self.max_backlog_bytes = backlog
+        self._ops.append((time.monotonic_ns(), kind, target, lines, stream, size))
+        self._wake.set()
+
+    def call_after_writes(self, fn: Callable[[], Any]) -> None:
+        """Run `fn` in the thread once every operation handed over before it is done."""
+        self.put("call", fn, None, "call", 0)
+
+    def backlog_bytes(self) -> int:
+        return self.queued_bytes - self.done_bytes
+
+    def lag_ns(self, now_mono_ns: int | None = None) -> int:
+        """How long the oldest operation not yet done has waited (0 when the thread has caught up)."""
+        try:
+            oldest = self._ops[0][0]
+        except IndexError:
+            return 0
+        return max(0, (time.monotonic_ns() if now_mono_ns is None else now_mono_ns) - oldest)
+
+    def alive(self) -> bool:
+        return self.thread.is_alive() and not self.error
+
+    def _run(self) -> None:
+        try:
+            while True:
+                self._wake.wait()
+                self._wake.clear()
+                while self._ops:
+                    queued_ns, kind, target, lines, _stream, size = self._ops[0]
+                    if kind == "write":
+                        real = target._real
+                        real.write("".join(lines))
+                        real.flush()
+                    elif kind == "fsync":
+                        os.fsync(target._real.fileno())
+                    elif kind == "close":
+                        target._real.flush()
+                        target._real.close()
+                    elif kind == "open":
+                        target._path.parent.mkdir(parents=True, exist_ok=True)
+                        target._real = target._path.open("x", encoding="utf-8")
+                    else:
+                        target()
+                    self._ops.popleft()
+                    self.done_bytes += size
+                    self.ops_done += 1
+                    lag = time.monotonic_ns() - queued_ns
+                    if lag > self.max_lag_ns:
+                        self.max_lag_ns = lag
+                if self._stop and not self._ops:
+                    return
+        except BaseException as exc:  # noqa: BLE001 - every failure is made loud: the recorder fails closed
+            self.error = f"{type(exc).__name__}: {exc}"
+            self._on_error(self.error)
+
+    def unwritten(self, extra: dict[str, list[str]] | None = None) -> dict[str, Any]:
+        """What was handed over and never written (the failed operation included), plus `extra` (lines still collected on the loop side): lines per file and the first and last wire_ref."""
+        per: dict[str, int] = {}
+        wire: list[str] = []
+        for _queued, kind, _target, lines, stream, _size in list(self._ops):
+            if kind == "write" and lines:
+                per[stream] = per.get(stream, 0) + len(lines)
+                if stream == "wire":
+                    wire += [lines[0], lines[-1]]
+        for stream, lines in (extra or {}).items():
+            if lines:
+                per[stream] = per.get(stream, 0) + len(lines)
+                if stream == "wire":
+                    wire += [lines[0], lines[-1]]
+
+        def ref(line: str) -> str | None:
+            try:
+                return json.loads(line).get("wire_ref")
+            except ValueError:
+                return None
+        return {"lines": dict(sorted(per.items())), "first_wire_ref": ref(wire[0]) if wire else None, "last_wire_ref": ref(wire[-1]) if wire else None}
+
+    def stop(self, timeout: float | None = None) -> None:
+        """Finish every operation handed over, then end the thread (`timeout`: give up waiting; abort never hangs)."""
+        self._stop = True
+        self._wake.set()
+        self.thread.join(timeout)
+
+    def wait_for_writes(self, timeout: float = 30.0) -> bool:
+        """Block until every operation handed over so far is done (tests and the non-background incident cut only)."""
+        import threading
+
+        done = threading.Event()
+        self.call_after_writes(done.set)
+        return done.wait(timeout) if self.alive() else False
+
+    def report(self) -> dict[str, Any]:
+        return {"max_lag_ms": round(self.max_lag_ns / 1e6, 3), "max_backlog_bytes": self.max_backlog_bytes, "operations": self.ops_done, "bytes_written": self.done_bytes,
+                "error": self.error or None}
 
 
 def _persisting(method):
@@ -275,6 +446,13 @@ class LiveFeedSettings:
     # monitor's percentile windows become numpy rings, copied in one memcpy); one worker thread does the fsync, line counts, sha256 passes, percentiles and manifest writes, in part order.
     # Same files and manifests; a worker failure fails the recorder loudly. On rec3v the inline close blocked ~0.75 s at every part (out/integration/client_proof/recorder_stall).
     recorder_close_worker: bool = False
+    # RECORDER I/O THREAD (owner 4 Dec; OFF): the recorder's file writes, flushes, fsyncs and part closes go to one I/O thread (see _RecorderIo); the part close is the close worker's split
+    # (on whenever this is on). Writer lag over recorder_io_soft_lag_ms holds new quotes (hedges, unwinds, cancels never); over recorder_io_hard_mb handed over and not written, or
+    # recorder_io_hard_lag_seconds, the recorder fails closed. Owner's bounds (design A decision 1): 500 ms, 64 MB, 30 s. Off: today's path, byte for byte.
+    recorder_io_thread: bool = False
+    recorder_io_soft_lag_ms: float = 500.0
+    recorder_io_hard_mb: float = 64.0
+    recorder_io_hard_lag_seconds: float = 30.0
     recorder_flush_interval_seconds: float = 0.25
     # Owner 17 Nov (A9 fix b): stamp each BOOK frame at ARRIVAL, before it waits for processing. Off (the default, the old behaviour): the receive time is taken when the frame is processed, so a backlog in front of the
     # processor is invisible to book age and the staleness gate. On: a reader task per book connection drains the connection as fast as frames arrive and stamps wall and monotonic time on each; the frame's
@@ -392,6 +570,8 @@ class LiveFeedSettings:
             raise ValueError("monitor_interval_seconds must be positive")
         if self.recorder_flush_writes < 1 or self.recorder_flush_interval_seconds < 0:
             raise ValueError("recorder_flush_writes must be at least 1 and recorder_flush_interval_seconds not negative")
+        if not (0 < self.recorder_io_soft_lag_ms <= self.recorder_io_hard_lag_seconds * 1000) or self.recorder_io_hard_mb <= 0:
+            raise ValueError("recorder_io bounds: the soft lag must be positive and not above the hard lag, and the hard size positive")
         if self.udp_enabled:
             UdpPublisherSettings(
                 group=self.udp_group,
@@ -432,9 +612,20 @@ class RotatingLiveRecorder:
         flush_every: int = 1,
         flush_interval_ns: int = 0,
         close_worker: bool = False,
+        io_thread: bool = False,
+        io_soft_lag_ns: int = 500_000_000,
+        io_hard_bytes: int = 64 << 20,
+        io_hard_lag_ns: int = 30_000_000_000,
     ) -> None:
         self.output_dir = output_dir
         self.session_id = session_id
+        # RECORDER I/O THREAD (switch recorder_io_thread, OFF; see _RecorderIo): file I/O in one thread; the part close is always the close worker's split under it (the inline close
+        # counts lines and hashes the files from disk, which the thread may not have written yet).
+        self.io_thread = bool(io_thread)
+        self.io_soft_lag_ns, self.io_hard_bytes, self.io_hard_lag_ns = int(io_soft_lag_ns), int(io_hard_bytes), int(io_hard_lag_ns)
+        self._io: _RecorderIo | None = None
+        self.on_io_failure: Callable[[str], None] | None = None     # set by the live service: the event loop learns of a dead I/O thread at once, not at the next write
+        close_worker = close_worker or self.io_thread
         # RECORDER STALL step 2 (owner 4 Dec; switch recorder_close_worker, OFF): a part close only flushes, closes and swaps the handles on the feed path; one worker thread does the rest
         # (fsync, line counts, sha256 passes, the health block's percentiles, the manifests), in part order. Off: the inline close, unchanged.
         self.close_worker = bool(close_worker)
@@ -509,7 +700,9 @@ class RotatingLiveRecorder:
         if not self._deferred:
             handle.flush()
             if self.durable:
-                os.fsync(handle.fileno())
+                fsync_handle(handle)
+            if self._io is not None:
+                self._io_check()
             return
         self._dirty[id(handle)] = handle
         self._unflushed += 1
@@ -519,26 +712,30 @@ class RotatingLiveRecorder:
     def _flush_immediate(self, handle: Any) -> None:
         handle.flush()
         if self.durable:
-            os.fsync(handle.fileno())
+            fsync_handle(handle)
 
     def flush_now(self) -> None:
         """Flush every handle with unflushed data (fsync when durable), including the raw writer's."""
         for handle in self._dirty.values():
             handle.flush()
             if self.durable:
-                os.fsync(handle.fileno())
+                fsync_handle(handle)
         self._dirty.clear()
         if self._raw_writer is not None:
             self._raw_writer.flush()
         self._unflushed = 0
         self._last_flush_mono_ns = time.monotonic_ns()
         self.flush_count += 1
+        if self._io is not None:
+            self._io_check()
 
     @_persisting
     def flush_if_due(self) -> None:
         """The monitor tick's call: data that sat longer than the interval with no write after it (a quiet feed) is flushed now."""
         if self._deferred and not self._closed and (self._unflushed or self._raw_writer is not None) and time.monotonic_ns() - self._last_flush_mono_ns >= self.flush_interval_ns:
             self.flush_now()
+        if self._io is not None and not self._closed:
+            self._io_check()                                  # a quiet feed still fails closed when the writer is stuck
 
     def open_files(self) -> dict[str, Path]:
         """The open part's files by stream (W2b: the incident ring measures them at each mark). Empty before the first frame."""
@@ -553,24 +750,39 @@ class RotatingLiveRecorder:
         self.part_number += 1
         part_name = f"part-{self.part_number:06d}"
         relative_session = f"{self.session_id}/{part_name}"
-        self._raw_writer = RawCaptureWriter(
-            self.output_dir, relative_session, durable=self.durable
-        )
-        if self._deferred:
-            self._raw_writer.autoflush = False
-        self._part_bytes = 0
-        self._part_dir = self.session_dir / part_name
-        self._wire_handle = (self._part_dir / "wire.jsonl").open("x", encoding="utf-8")
-        self._canonical_handle = (self._part_dir / "canonical.jsonl").open(
-            "x", encoding="utf-8"
-        )
-        self._trade_handle = (self._part_dir / "trades.jsonl").open(
-            "x", encoding="utf-8"
-        )
-        self._trace_handle = (self._part_dir / "trace.jsonl").open("x", encoding="utf-8")
-        self._quarantine_handle = (self._part_dir / "quarantine.jsonl").open(
-            "x", encoding="utf-8"
-        )
+        if self.io_thread:                                   # RECORDER I/O THREAD: the part's directory and files are created by the thread, in order, before any write to them; the loop makes no disk call
+            if self._io is None:
+                self._io = _RecorderIo(self._io_failed)
+            self._raw_writer = RawCaptureWriter(self.output_dir, relative_session, durable=self.durable, open_file=False)
+            if self._deferred:
+                self._raw_writer.autoflush = False
+            self._part_bytes = 0
+            self._part_dir = part_dir = self.session_dir / part_name
+            self._raw_writer._handle = _QueuedFile(None, self._io, "raw", part_dir / "raw.jsonl")
+            self._wire_handle = _QueuedFile(None, self._io, "wire", part_dir / "wire.jsonl")
+            self._canonical_handle = _QueuedFile(None, self._io, "canonical", part_dir / "canonical.jsonl")
+            self._trade_handle = _QueuedFile(None, self._io, "trades", part_dir / "trades.jsonl")
+            self._trace_handle = _QueuedFile(None, self._io, "trace", part_dir / "trace.jsonl")
+            self._quarantine_handle = _QueuedFile(None, self._io, "quarantine", part_dir / "quarantine.jsonl")
+        else:
+            self._raw_writer = RawCaptureWriter(
+                self.output_dir, relative_session, durable=self.durable
+            )
+            if self._deferred:
+                self._raw_writer.autoflush = False
+            self._part_bytes = 0
+            self._part_dir = self.session_dir / part_name
+            self._wire_handle = (self._part_dir / "wire.jsonl").open("x", encoding="utf-8")
+            self._canonical_handle = (self._part_dir / "canonical.jsonl").open(
+                "x", encoding="utf-8"
+            )
+            self._trade_handle = (self._part_dir / "trades.jsonl").open(
+                "x", encoding="utf-8"
+            )
+            self._trace_handle = (self._part_dir / "trace.jsonl").open("x", encoding="utf-8")
+            self._quarantine_handle = (self._part_dir / "quarantine.jsonl").open(
+                "x", encoding="utf-8"
+            )
         self.part_started_ns = now_ns
         self._wire_previous_hash = GENESIS_HASH
         self._wire_ordinal = 0
@@ -763,7 +975,10 @@ class RotatingLiveRecorder:
     def record_derivative(self, wire: WireFrame, raw: RawFrame, ticker: Any) -> None:
         """Mark/index/funding ticker; ``derivatives.jsonl`` exists only in parts that have one."""
         if self._derivative_handle is None:
-            self._derivative_handle = (self._part_dir / "derivatives.jsonl").open("x", encoding="utf-8")
+            if self._io is not None:
+                self._derivative_handle = _QueuedFile(None, self._io, "derivatives", self._part_dir / "derivatives.jsonl")
+            else:
+                self._derivative_handle = (self._part_dir / "derivatives.jsonl").open("x", encoding="utf-8")
         self._derivative_handle.write(self._canonical_json(ticker.to_dict()) + "\n")
         self._trace_handle.write(self._canonical_json({
             "wire_ref": wire.wire_ref, "raw_ref": raw.raw_ref,
@@ -874,7 +1089,12 @@ class RotatingLiveRecorder:
         if self._close_pool is None:
             from concurrent.futures import ThreadPoolExecutor
             self._close_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="recorder-close")
-        self._close_pool.submit(self._finish_part, job)
+        if self._io is not None:
+            pool = self._close_pool
+            self._io.call_after_writes(lambda: pool.submit(self._finish_part, job))      # the I/O thread passes the part to the close worker once every byte of it is written and closed
+            self._io_check()
+        else:
+            self._close_pool.submit(self._finish_part, job)
         self._raw_writer = None
         self._part_dir = None
 
@@ -915,6 +1135,65 @@ class RotatingLiveRecorder:
         except Exception as exc:  # noqa: BLE001 - every failure is made loud
             self.persistence_error = self.persistence_error or f"close worker, part {job['part']}: {type(exc).__name__}: {exc}"
             LOGGER.error("RECORDER_CLOSE_WORKER_FAILED part %s: %s", job["part"], exc)
+
+    # ---- the I/O thread's bounds and hooks (switch recorder_io_thread)
+    def _unhanded_lines(self) -> dict[str, list[str]]:
+        handles = {"wire": self._wire_handle, "canonical": self._canonical_handle, "trades": self._trade_handle, "trace": self._trace_handle, "quarantine": self._quarantine_handle,
+                   "derivatives": self._derivative_handle, "raw": getattr(self._raw_writer, "_handle", None)}
+        return {name: h.unhanded_lines() for name, h in handles.items() if isinstance(h, _QueuedFile)}
+
+    def _io_failed(self, error: str) -> None:
+        """Called in the I/O thread when it stops on an exception: the recorder fails closed at its next write (the existing PersistenceFailure path), and the event loop is told at
+        once (on_io_failure). The message names what will not reach the disk: handed over and not written, and still collected on the loop side."""
+        message = f"recorder I/O thread: {error}; not written: {self._io.unwritten(self._unhanded_lines())}"
+        self.persistence_error = self.persistence_error or message
+        LOGGER.error("RECORDER_IO_THREAD_FAILED: %s", message)
+        if self.on_io_failure is not None:
+            with suppress(Exception):
+                self.on_io_failure(message)
+
+    def _io_check(self) -> None:
+        """At each hand-over point: a dead thread, or a writer past the hard bound, fails the recorder closed."""
+        io = self._io
+        if self.persistence_error:
+            raise PersistenceFailure(f"recorder unusable after an earlier failure: {self.persistence_error}")
+        if not io.thread.is_alive() and not io._stop:
+            self.persistence_error = f"recorder I/O thread is not running; not written: {io.unwritten()}"
+        elif io.backlog_bytes() > self.io_hard_bytes or io.lag_ns() > self.io_hard_lag_ns:
+            self.persistence_error = (f"recorder I/O thread behind the hard bound: {io.backlog_bytes()} bytes not written (limit {self.io_hard_bytes}), lag {io.lag_ns() / 1e6:.0f} ms "
+                                      f"(limit {self.io_hard_lag_ns / 1e6:.0f} ms)")
+        if self.persistence_error:
+            LOGGER.error("RECORDER_IO_FAIL_CLOSED: %s", self.persistence_error)
+            raise PersistenceFailure(self.persistence_error)
+
+    def io_backlogged(self) -> bool:
+        """The soft bound: the writer is more than io_soft_lag_ns behind. The session holds NEW quotes while this is true (hedges, unwinds and cancels never)."""
+        return self._io is not None and self._io.lag_ns() > self.io_soft_lag_ns
+
+    def open_sizes(self) -> dict[str, tuple[Path, int]]:
+        """The open part's files and their sizes once the I/O thread has caught up (what a stat would show after it): the incident marks under the I/O thread."""
+        if self._part_dir is None or self._raw_writer is None:
+            return {}
+        handles = {"wire": self._wire_handle, "raw": self._raw_writer._handle, "canonical": self._canonical_handle, "trades": self._trade_handle, "trace": self._trace_handle,
+                   "quarantine": self._quarantine_handle, "derivatives": self._derivative_handle}
+        return {name: (self._part_dir / f"{name}.jsonl", handle.logical_bytes) for name, handle in handles.items() if handle is not None}
+
+    def after_writes(self, fn: Callable[[], Any]) -> None:
+        """Run `fn` (in the I/O thread) once everything handed over so far is written; at once without the thread."""
+        if self._io is None:
+            fn()
+        else:
+            self._io.call_after_writes(fn)
+
+    def wait_for_writes(self, timeout: float = 30.0) -> bool:
+        return True if self._io is None else self._io.wait_for_writes(timeout)
+
+    def io_report(self) -> dict[str, Any] | None:
+        if not self.io_thread:
+            return None
+        return {"switch": "recorder_io_thread", "soft_lag_ms": self.io_soft_lag_ns / 1e6, "hard_mb": self.io_hard_bytes / (1 << 20), "hard_lag_s": self.io_hard_lag_ns / 1e9,
+                **(self._io.report() if self._io is not None else {}),
+                "persistence_lag_note": "max_persistence_lag_ns counts to the hand-over to the I/O thread; the writer's own lag is max_lag_ms here"}
 
     def _drain_close_worker(self) -> None:
         if self._close_pool is not None:
@@ -1000,6 +1279,9 @@ class RotatingLiveRecorder:
                 with suppress(OSError, ValueError):
                     handle.close()
         self._closed = True
+        if self._io is not None:
+            with suppress(Exception):
+                self._io.stop(timeout=5.0)                      # what was handed over is written if the thread still can; never hangs
         with suppress(Exception):
             self._drain_close_worker()
 
@@ -1007,6 +1289,10 @@ class RotatingLiveRecorder:
         if self._closed:
             raise RuntimeError("live recorder already closed")
         self._close_part()
+        if self._io is not None:
+            self._io.stop()                                      # every byte written and every part handed to the close worker before it is drained
+            if self._io.error and not self.persistence_error:
+                self.persistence_error = f"recorder I/O thread: {self._io.error}"
         if self.close_worker:
             self._drain_close_worker()                           # every part's manifest is written before the session manifest reads self.parts
             if self.persistence_error:
@@ -1211,8 +1497,12 @@ class IncidentCapture:
     everything written so far on disk. `extra_files()` (a paper session's journals) are cut by the same marks into `paper/`."""
 
     def __init__(self, session_dir: Path, policy: dict[str, Any], *, instrument_id: str, venues: tuple[str, ...], files: Callable[[], dict[str, Path]], books: Callable[[], dict[str, OrderBook]],
-                 flush: Callable[[], None], clock_ns: Callable[[], int] = time.time_ns, monotonic_ns: Callable[[], int] = time.monotonic_ns, session_id: str = "") -> None:
+                 flush: Callable[[], None], clock_ns: Callable[[], int] = time.time_ns, monotonic_ns: Callable[[], int] = time.monotonic_ns, session_id: str = "",
+                 writes: Any = None) -> None:
         self.dir = session_dir / "incidents"
+        # Under the recorder's I/O thread (`writes` is the recorder): a mark reads the sizes the files will have once the thread has caught up (`open_sizes`), not a stat, and a cut's copy
+        # starts only after the thread has written past the end mark (`after_writes`). None (no I/O thread): stat and start at once, unchanged.
+        self._writes = writes
         self.policy = policy
         self.instrument_id, self.venues, self.session_id = instrument_id, tuple(venues), session_id
         self._files, self._books, self._flush = files, books, flush
@@ -1240,7 +1530,10 @@ class IncidentCapture:
             self._cut(now_ns)
 
     def _sizes(self) -> dict[str, tuple[Path, int]]:
-        out = {name: (path, path.stat().st_size) for name, path in self._files().items() if path.exists()}
+        if self._writes is not None:
+            out = dict(self._writes.open_sizes())
+        else:
+            out = {name: (path, path.stat().st_size) for name, path in self._files().items() if path.exists()}
         if self.extra_files is not None:
             out.update({f"paper/{name}": (path, path.stat().st_size) for name, path in self.extra_files().items() if path.exists()})
         return out
@@ -1362,8 +1655,13 @@ class IncidentCapture:
             import threading
             thread = threading.Thread(target=self._copy, args=job, name=f"incident-{pending['incident_id']}", daemon=True)
             self._threads.append(thread)
-            thread.start()
+            if self._writes is not None:
+                self._writes.after_writes(thread.start)
+            else:
+                thread.start()
         else:
+            if self._writes is not None and not self._writes.wait_for_writes():
+                flags.append("WRITE_ERROR:the recorder's I/O thread did not reach the end of the window")
             self._copy(*job)
 
     def _copy(self, pending, start, end, ranges, flags, now_ns) -> None:
@@ -1408,8 +1706,11 @@ class IncidentCapture:
 
     def wait(self, timeout: float = 30.0) -> None:
         """Join the copy threads (tests, and the session's close)."""
+        if self._writes is not None:
+            self._writes.wait_for_writes(timeout)              # every copy thread handed to the I/O thread has been started
         for thread in self._threads:
-            thread.join(timeout)
+            if thread.ident is not None:
+                thread.join(timeout)
         self._threads = [t for t in self._threads if t.is_alive()]
 
     def close(self, now_ns: int) -> None:
@@ -1619,7 +1920,7 @@ class LiveOrderBookService:
         self.last_record_write_ns: int | None = None
         # Venue-to-host delay (backlog) and host-clock offset, for alerts and the summary.
         # Decisions are blocked by the trading session's own monitor (same policy).
-        self.time_monitor = TimeIntegrityMonitor(self.config.time_policy, tuple(self.settings.venues), ring_windows=self.settings.recorder_close_worker)
+        self.time_monitor = TimeIntegrityMonitor(self.config.time_policy, tuple(self.settings.venues), ring_windows=self.settings.recorder_close_worker or self.settings.recorder_io_thread)
         self._feed_delayed: dict[str, bool] = {}
         self._host_clock_state = ""
         self._pending_rest: dict[str, rest_reconcile.RestBook] = {}
@@ -1662,9 +1963,13 @@ class LiveOrderBookService:
             flush_every=self.settings.recorder_flush_writes,
             flush_interval_ns=int(self.settings.recorder_flush_interval_seconds * 1_000_000_000),
             close_worker=self.settings.recorder_close_worker,
+            io_thread=self.settings.recorder_io_thread,
+            io_soft_lag_ns=int(self.settings.recorder_io_soft_lag_ms * 1_000_000),
+            io_hard_bytes=int(self.settings.recorder_io_hard_mb * (1 << 20)),
+            io_hard_lag_ns=int(self.settings.recorder_io_hard_lag_seconds * 1_000_000_000),
         )
         if self.settings.feed_health_block:
-            if self.settings.recorder_close_worker:                                # the percentile windows are copied on the feed path, sorted in the close worker
+            if self.recorder.close_worker:                                         # the percentile windows are copied on the feed path, sorted in the close worker (also under the I/O thread)
                 self.recorder.health_provider = lambda: self.feed_health_snapshot(capture=True)
                 self.recorder.health_finish = self.finish_feed_health
             else:
@@ -1673,7 +1978,8 @@ class LiveOrderBookService:
         policy = incident_policy(self.settings.incident_capture)
         if policy is not None:
             self.incidents = IncidentCapture(self.recorder.session_dir, policy, instrument_id=self.config.instrument_id, venues=tuple(self.settings.venues), files=self.recorder.open_files,
-                                             books=lambda: self.books, flush=self.recorder.flush_now, clock_ns=self.clock_ns, session_id=session_id)
+                                             books=lambda: self.books, flush=self.recorder.flush_now, clock_ns=self.clock_ns, session_id=session_id,
+                                             writes=self.recorder if self.recorder.io_thread else None)
             self.incidents.dir.mkdir(parents=True, exist_ok=True)
         self.structured_logs = StructuredLogStore(
             self.recorder.session_dir / "structured_logs.jsonl",
@@ -1783,6 +2089,9 @@ class LiveOrderBookService:
 
     async def run(self) -> dict[str, Any]:
         self.started_ts_ns = self.clock_ns()
+        if self.recorder.io_thread:                              # a dead I/O thread fails the session closed on the loop at once (quiet feed included), not at the next write
+            loop = asyncio.get_running_loop()
+            self.recorder.on_io_failure = lambda message: loop.call_soon_threadsafe(self._fail_closed_on_persistence, "", PersistenceFailure(message))
         self._connector_log(
             "SESSION_STARTED", StructuredLogLevel.INFO,
             "live market-data session started", ts_ns=self.started_ts_ns,
@@ -3571,6 +3880,7 @@ class LiveOrderBookService:
             "max_book_age_ns": self.config.max_book_age_ns,
             "events_seen": self.events_seen,
             "persistence_failure": self.persistence_failure or None,
+            **({"recorder_io": self.recorder.io_report()} if self.recorder.io_thread else {}),
             "stage_counts": self.stage_counts(),
             "cross_venue": None if self.cross_venue is None else self.cross_venue.report(),
             **({"cross_venue_pairs": [m.report() for m in self.cross_venue_pairs]} if getattr(self, "cross_venue_pairs", ()) else {}),
