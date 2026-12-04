@@ -1,0 +1,46 @@
+{
+ "decisions": 311,
+ "reproduced": 311,
+ "mismatches": [],
+ "kinds": {
+  "ROUTE/DYNAMIC_CHOICE": 311
+ },
+ "routes": {
+  "OKX->BINANCE": 81,
+  "BYBIT->OKX": 51,
+  "BINANCE->OKX": 48,
+  "OKX->BYBIT": 43,
+  "BYBIT->BINANCE": 28,
+  "BINANCE->BYBIT": 60
+ },
+ "fills": 22,
+ "opportunities": 311,
+ "equity_at_book_mids": "0.103201468",
+ "residual": "FLAT_NET",
+ "positions": {
+  "OKX:SOL-USDT-PERP": "1.51",
+  "BINANCE:SOL-USDT-PERP": "-1.51",
+  "BYBIT:SOL-USDT-PERP": "0.0"
+ },
+ "fee_presets": {
+  "bybit": "bybit_perp_supreme_vip",
+  "binance": "binance_perp_vip9",
+  "okx": "okx_perp_vip9"
+ },
+ "route_not_mapped": 142,
+ "pair_vs_bridge": 1.3877787807814457e-17,
+ "wall_s": 23774.3,
+ "label": "EXPLORATORY, MECHANICS ONLY: step 10 at the owner's capital-plan fee tiers (Bybit VIP supreme, Binance VIP 9, OKX VIP 9; public schedules, unverified; OKX's -0.5 bps maker rebate books 0 under conservative_unverified), OKX as third maker, same profile/overrides/map as the as-run run; rec3v 3 Dec full day; size 1.0 SOL; no funding file; Tokyo VM ~/cmft_ems_20261204/s1011/out_dyn3m_cap; aggregates only",
+ "route_not_mapped_waived": {
+  "BYBIT->OKX": 51,
+  "BINANCE->OKX": 48,
+  "OKX->BYBIT": 43
+ },
+ "fills_by_maker_venue": {
+  "BYBIT": 6,
+  "OKX": 4,
+  "BINANCE": 1
+ },
+ "hedge_submits": 11,
+ "economics_gate": "FAIL only on missing funding data (no funding file)"
+}
