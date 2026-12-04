@@ -425,6 +425,28 @@ class BadBook(Base):
         self.assertEqual(len(self.binance.submits), 0)                                # still nothing sent blind
 
 
+class SiblingRetryWhenThePlanSettlesOnAnEscalation(Base):
+    """EMS 4 Dec step 13 (second stressed crash): a plan settles as soon as ONE chain unwinds or escalates; a sibling chain still RETRYING kept its retry timer on the CLOSED plan, the timer was never
+    acted on and the EMS timers did not converge. The plan's unwind covers the whole residual (the sibling's unhedged part included), so the sibling's retry is dropped, counted, and the chain is
+    handed to the plan's unwind (as 9B drops the pieces not yet sent)."""
+
+    def test_a_sibling_retry_is_dropped_into_the_plans_unwind_and_the_timers_converge(self):
+        self.build(hedge=[("reject", "-1003"), ("reject", "-2019")], policy=HedgePolicy(retry_limit=2, retry_backoff_ns=250 * MS))
+        self.fill("0.005", ExecutionEventType.PARTIAL, ts=1 * S)                       # chain A: rate limit, a retry is scheduled (due at +250 ms)
+        self.assertEqual([c.state for c in self.chains], [H.RETRYING])
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S + 10 * MS)               # chain B: margin refusal, not retryable: unwinds, and the plan settles on it
+        self.oms.advance_time(1 * S + 2 * S)                                           # must not raise "EMS timers did not converge"
+        self.assertEqual(self.plan.state, PlanState.CLOSED)
+        self.assertEqual(self.plan.residual_base, 0)                                   # the plan's unwind covered both chains' exposure
+        self.assertNotIn(H.RETRYING, [c.state for c in self.chains])
+        self.assertEqual(self.oms._hedge_retry_due, {})
+        dropped = [e for e in self.ledger.events if e["event_type"] == "HEDGE_RETRY_DROPPED_PLAN_SETTLED"]
+        self.assertEqual(len(dropped), 1)
+        self.assertEqual(self.oms.realism_counters.get("hedge_retry_dropped_plan_settled"), 1)
+        hedges_sent = [h for h in self.hedge_children()]
+        self.assertEqual(len(hedges_sent), 2)                                          # the dropped retry was never sent
+
+
 class ResidualAgeTimerOnlyWhereTheBreachCanAct(Base):
     """EMS 4 Dec step 13: the v1_20 --hedge-faults stressed day (recd4) stopped with "EMS timers did not converge". The residual-age timer was offered for every open chain past its age, but the
     breach is acted on only for a plan that is not CLOSED and a chain with a residual left; anywhere else the timer stayed due, and as the earliest timer it stopped every later one from running."""
