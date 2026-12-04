@@ -1,0 +1,27 @@
+{
+  "capture": "/home/ec2-user/cmft_okx_rec_derivs_20261203/recd4",
+  "venue": "BYBIT",
+  "frames_per_pass": 4115,
+  "passes": 2,
+  "durable": false,
+  "traced_memory": false,
+  "frames": 8230,
+  "frames_per_second": 1308,
+  "per_frame_us": {
+    "p50": 679.3,
+    "p99": 1853.4,
+    "p99_9": 2246.4,
+    "max": 4410.8
+  },
+  "recorded_live_rate_per_second": 47.3,
+  "traced_mb_after_each_pass": [],
+  "book": {
+    "gaps": 0,
+    "deltas_applied": 8226,
+    "snapshots": 2
+  },
+  "book_fed": true,
+  "config": "/tmp/tmpnjlfh1a8/load_test_instrument_rules_solusdt_perp.json",
+  "host": "Linux-6.1.190-237.442.amzn2023.x86_64-x86_64-with-glibc2.34",
+  "python": "3.12.16"
+}

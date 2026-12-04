@@ -38,11 +38,28 @@ def load_frames(capture: Path, venue: str, max_parts: int | None = None) -> list
         with (path.open(encoding="utf-8") if path.exists() else gzip.open(part / "wire.jsonl.gz", "rt", encoding="utf-8")) as handle:
             for line in handle:
                 row = json.loads(line)
-                if row["venue"] == venue and row["channel"].startswith(prefix):
+                if row["venue"] == venue and (row["channel"].startswith(prefix) or row["channel"] == "rest-depth-snapshot"):     # 4 Dec: Binance's book starts from its recorded REST snapshot
                     frames.append(row)
     if not frames:
         raise SystemExit(f"no {venue} order-book frames in {capture}")
     return frames
+
+
+def config_for_rules(config: Path, rules_path: Path, out: Path) -> Path:
+    """4 Dec (EMS step 13): the feed config for the RECORDED symbol. The research config is BTCUSDT; a SOLUSDT capture fed to it fails normalisation on every frame (the book applies nothing).
+    Every instrument of `config` is moved to the rules file's symbol (instrument id, symbol, base) with that venue's tick, step, minimum quantity and notional from the rules file (fetched venue data)."""
+    cfg = json.loads(config.read_text())
+    rules = {k.upper(): v for k, v in json.loads(rules_path.read_text())["venues"].items()}
+    old = cfg["instruments"][0]
+    symbol = next(iter(rules.values()))["symbol"]
+    base = symbol[: -len(old["quote"])]
+    text = json.dumps(cfg).replace(old["instrument_id"], f"{base}-{old['quote']}-PERP").replace(old["symbol"], symbol)
+    cfg = json.loads(text)
+    for inst in cfg["instruments"]:
+        r = rules[inst["venue"]]
+        inst.update(base=base, tick_size=r["tick_size"], quantity_step=r["quantity_step"], min_quantity=r["min_quantity"], min_notional=r["min_notional"])
+    out.write_text(json.dumps(cfg), encoding="utf-8")
+    return out
 
 
 def run(capture: Path, config: Path, venue: str, passes: int, durable: bool, memory: bool, max_parts: int | None = None) -> dict:
@@ -67,8 +84,13 @@ def run(capture: Path, config: Path, venue: str, passes: int, durable: bool, mem
             for frame in frames:
                 clock["ns"] = frame["receive_ts_ns"] + shift
                 before = time.perf_counter_ns()
-                service._process_websocket_frame(venue, "wss://load-test", frame["frame_data"],
-                                                 channel=frame["channel"])
+                if frame["channel"] == "rest-depth-snapshot":
+                    data = frame["frame_data"]
+                    body = __import__("base64").b64decode(data) if str(frame.get("frame_encoding", "")).upper().startswith("BASE64") else data
+                    service._process_binance_snapshot("https://load-test", body, clock["ns"])
+                else:
+                    service._process_websocket_frame(venue, "wss://load-test", frame["frame_data"],
+                                                     channel=frame["channel"])
                 if not memory:                  # the timings list would itself grow the traced memory
                     timings.append(time.perf_counter_ns() - before)
             if memory:
@@ -98,6 +120,8 @@ def run(capture: Path, config: Path, venue: str, passes: int, durable: bool, mem
         "recorded_live_rate_per_second": round(len(frames) / ((frames[-1]["receive_ts_ns"] - frames[0]["receive_ts_ns"]) / 1e9), 1),
         "traced_mb_after_each_pass": traced_mb,
         "book": result_book,
+        "book_fed": result_book["snapshots"] > 0 and result_book["deltas_applied"] > 0,      # 4 Dec: a run whose book applied nothing measured the parser's refusals, not the feed path
+        "config": str(config),
         "host": platform.platform(), "python": platform.python_version(),
     }
 
@@ -112,8 +136,12 @@ def main() -> None:
     parser.add_argument("--memory", action="store_true", help="trace memory (slows processing several-fold)")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--max-parts", type=int, help="read only the first N parts (memory bound on a shared host)")
+    parser.add_argument("--instrument-rules", type=Path, help="move the config's instruments to this rules file's symbol (the recorded one), e.g. config/instrument_rules_solusdt_perp.json")
     args = parser.parse_args()
-    report = run(args.capture, args.config, args.venue, args.passes, args.durable, args.memory, args.max_parts)
+    config = args.config
+    if args.instrument_rules is not None:
+        config = config_for_rules(args.config, args.instrument_rules, Path(tempfile.mkdtemp()) / f"load_test_{args.instrument_rules.stem}.json")
+    report = run(args.capture, config, args.venue, args.passes, args.durable, args.memory, args.max_parts)
     text = json.dumps(report, indent=2)
     if args.output:
         args.output.write_text(text, encoding="utf-8")
