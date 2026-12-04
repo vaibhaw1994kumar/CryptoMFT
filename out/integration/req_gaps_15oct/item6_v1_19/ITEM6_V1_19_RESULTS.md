@@ -49,3 +49,6 @@ Owner 3 Dec (coordinator chat): "yes, turn it on in v1_19". The switch was built
 ## Open (owner)
 - Freeze or pin v1_19 when you want it fixed (GATES.md procedure).
 - CLAUDE.md "Current state" now names v1_19 as the CANDIDATE (owner 3 Dec: "update CLAUDE.md to say v1_19 is the candidate"); the 3-hour identity gate stays v1_18's baseline.
+
+## Sprint 2b re-pin (4 Dec)
+v1_19 now also carries recorded_truth_books, session_cancel_time_basis, session_equal_time_policy, rpi_flag_any_case, markout_resolve exact and markout_mid_max_age_s 2.0 (ASSUMED); sha 398d815c (outer 804fe5d, restore fix e25b25e). Before/after on recd4 (EXPLORATORY): same fill count (44), breaker trips 0 in both, pair net +0.3468 -> +0.1655 USDT. Details: `out/integration/client_proof/sprint2b/SPRINT2B_RESULTS.md`.

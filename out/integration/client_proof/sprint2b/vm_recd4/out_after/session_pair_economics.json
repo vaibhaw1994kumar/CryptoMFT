@@ -1,0 +1,92 @@
+{
+ "label": "EXPLORATORY: linked pair economics per maker fill, session runtime",
+ "summary": {
+  "pair_gross_bps": {
+   "status": "ok",
+   "n": 22,
+   "mean": 6.233686636506232,
+   "median": 4.679063644601989,
+   "p5": -2.7773511291986304,
+   "p95": 11.173184357541944,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "pair_net_bps": {
+   "status": "ok",
+   "n": 22,
+   "mean": 3.534443698643478,
+   "median": 1.979045169047489,
+   "p5": -5.476878979506666,
+   "p95": 8.475083798882725,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "unhedged_interval_s": {
+   "status": "ok",
+   "n": 22,
+   "mean": 0.02807956392114813,
+   "median": 0.004033565521240234,
+   "p5": 0.001426851749420166,
+   "p95": 0.250962722301483,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "hedge_send_delay_s": {
+   "status": "ok",
+   "n": 22,
+   "mean": 0.0,
+   "median": 0.0,
+   "p5": 0.0,
+   "p95": 0.0,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "first_hedge_fill_delay_s": {
+   "status": "ok",
+   "n": 22,
+   "mean": 0.02807956392114813,
+   "median": 0.004033565521240234,
+   "p5": 0.001426851749420166,
+   "p95": 0.250962722301483,
+   "blocks": 1,
+   "ci95": null,
+   "ci_status": "insufficient_blocks"
+  },
+  "pair_usdt": {
+   "gross_usdt_total": 0.3980000000000132,
+   "gross_notional_usdt": 861.262,
+   "rows_gross": 22,
+   "net_usdt_total": 0.16547592000001318,
+   "net_notional_usdt": 861.262,
+   "rows_net": 22,
+   "label": "USDT = each row's bps x its notional / 10,000 (gross: hedged qty x maker price; net: fully hedged rows, qty x maker price, after both legs' fees); the bps statistics above are per unit, these are totals; funding and unwinds are not in the pair"
+  }
+ },
+ "metadata": {
+  "coverage": {
+   "rows_total": 22,
+   "rows_kept": 22,
+   "share_kept": 1.0
+  },
+  "denominator": "maker fills (one row per maker fill; bps over the maker fill price); net and interval only for fully hedged fills",
+  "excluded_by_reason": {
+   "no_hedge_intent": 0,
+   "hedge_intent_but_no_fill": 0,
+   "partly_hedged": 0
+  },
+  "horizon_support": null,
+  "splits": {
+   "block_s": 86400.0,
+   "blocks": 1,
+   "days": [
+    "2026-12-03"
+   ]
+  },
+  "dependence": "rows of one block (a day by default) are resampled together in the bootstrap interval; no fill is treated as independent of its day",
+  "notes": "simulated fill price at hedge arrival (size-aware where the venue book has depth; with best bid/ask only, as Binance in March 2024, the touch is assumed to fit the size); the pair leaves out funding and the cost of an unwind"
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "allowed_incomplete": {},
+ "borrow": "NOT_CONFIGURED",
+ "data_quality": null,
+ "decision": "FAIL",
+ "estimated": [],
+ "failures": [
+  "INCOMPLETE FUNDING_DATA: BINANCE:FUNDING_RATE_MISSING@1796284800000000000; BINANCE:FUNDING_RATE_MISSING@1796313600000000000; BYBIT:FUNDING_RATE_MISSING@1796284800000000000; BYBIT:FUNDING_RATE_MISSING@1796313600000000000"
+ ],
+ "funding": "INCOMPLETE",
+ "funding_data_coverage": "GAPS",
+ "incomplete_reasons": {
+  "FUNDING_DATA": [
+   "BINANCE:FUNDING_RATE_MISSING@1796284800000000000",
+   "BINANCE:FUNDING_RATE_MISSING@1796313600000000000",
+   "BYBIT:FUNDING_RATE_MISSING@1796284800000000000",
+   "BYBIT:FUNDING_RATE_MISSING@1796313600000000000"
+  ]
+ },
+ "label": "core economics gate over this replay's economic_reconciliation.json and funding_report.json (crypto_stat_arb.economics_gate); EXPLORATORY like every replay result",
+ "reconciliation": "INCOMPLETE",
+ "run_dir": ".",
+ "warnings": [
+  "BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 (recorded, not built: a BNB fee needs a BNB price), maker 0.0 / taker 1.7 bps) for 22 fee event(s); verify the account tier",
+  "BYBIT: fees use an ASSUMED tier (bybit_perp_vip5: linear VIP 5 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read, maker 1.0 / taker 3.2 bps) for 22 fee event(s); verify the account tier",
+  "OKX: fees use an ASSUMED tier (okx_perp_regular: ASSUMED regular-user swap rates (no account rate read); three-venue replay only, maker 2.0 / taker 5.0 bps) for 0 fee event(s); verify the account tier",
+  "funding: 5 settlement(s) without rate data while flat (missing history; no P&L effect)"
+ ]
+}

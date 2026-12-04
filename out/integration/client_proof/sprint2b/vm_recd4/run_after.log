@@ -1,0 +1,16 @@
+{
+ "profile": "perp_perp_maker_taker_v1_19",
+ "wall_s": 7613.2,
+ "events": {
+  "book": 2464803,
+  "trade": 4136225
+ },
+ "signals": 76,
+ "orders": 143,
+ "fills": 44,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "1.0",
+  "BINANCE:SOL-USDT-PERP": "-1.0"
+ },
+ "ledger_events": 103452
+}

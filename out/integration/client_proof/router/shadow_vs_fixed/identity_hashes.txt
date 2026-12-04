@@ -1,0 +1,11 @@
+sha256 (first 12) of the VM outputs, computed on the VM 4 Dec: file  out_fixed  out_shadow  out_dyn3v (cmft_cp5a_3v_20261204)
+session_orders.jsonl a7b3c4196715 a7b3c4196715 a7b3c4196715
+session_fills.jsonl e769f96eb794 e769f96eb794 9918550e50e8
+session_signals.jsonl 6a7f0b4ce3b2 6a7f0b4ce3b2 6a7f0b4ce3b2
+session_pair_ledger.jsonl 06fa66304575 06fa66304575 06fa66304575
+session_decision_events.jsonl 1d739e4e127a 1d739e4e127a 4fac9c6edc8d
+session_intent_journal.jsonl 284c2efe1379 284c2efe1379 284c2efe1379
+economic_events.jsonl d4f935551686 d4f935551686 d4f935551686
+session_safety_events.jsonl 7aeca44cae91 7aeca44cae91 303ac724e195
+dyn3v vs fixed: fills (44 rows) and decision events (59 rows) differ ONLY in ledger_event_id (the ledger sequence moves by the 50 extra DYNAMIC_ROUTE_DECISION rows); every other field equal (checked row by row locally).
+session_safety_events.jsonl of dyn3v vs fixed: differs in hash, not compared row by row (it is 48 MB and stays on the VM).

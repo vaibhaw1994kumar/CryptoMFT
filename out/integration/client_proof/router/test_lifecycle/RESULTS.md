@@ -49,3 +49,30 @@
   - The layer's `route_decisions` count is 78, which equals `CHILD_DISPATCH_STARTED` (57 maker + 21 hedge children); the ledger's 57 is per opportunity.
 - **What this shows:** the dynamic_role path runs on a full day of real data, writes one decision per opportunity, and trades on the route it records. With two venues the only other route is BINANCE -> BYBIT. On the configured fees that route costs 3.2 bps before slippage against 2.7 bps for the fixed route, so the fixed route wins unless Binance's book walk for 1 SOL is at least 0.5 bps worse than Bybit's. That never happened on this day. A dynamic choice that DIFFERS from the fixed route, and the fallback, are **not exercised on data**; they stay proven only on hand inputs (claim i.b).
 - **P&L (EXPLORATORY; TEST profile = v1_19 as at b488739, before the sprint 2b re-pin; 1 SOL; fees binance_perp_vip9 / bybit_perp_vip5 ASSUMED; funding NOT included):** pair net +0.395 USDT over 21 fully hedged maker fills (mean 4.69 bps). Economics gate FAIL on missing funding data only (BINANCE/BYBIT rates for the two 3 Dec settlements). Not a routing result: the route equals the fixed one.
+
+## Three venues on the full recording: split and dynamic_role (VM Tokyo, 3-4 Dec)
+- **Runs** (`~/cmft_cp5a_3v_20261204`, frozen outer 73e9627 / core b8d5b57, nice 10, in parallel; all of rec3v, `--date 2026-12-03 --dataset none --recording-instrument SOL-USDT-SWAP:SOL-USDT-PERP`). Both use `run_obs.py`, which writes the DYNAMIC_ROUTE_DECISION, HEDGE_SPLIT and ROUTE_NOT_MAPPED* ledger rows to `routing_events.jsonl`; it is observation only.
+  - split: `perp_perp_test_routing_split`. rc 0 at 05:19 UTC 4 Dec, wall 35,637 s.
+  - dyn3v: `perp_perp_test_routing_dynamic_role` with the three-venue keys as overrides (case `dyn_role_three_venues`: venues, okx fee, valid_pair, `hedge_venue_of {BYBIT: BINANCE}`). rc 0 at 05:42 UTC, wall 37,011 s.
+  - Both TEST profiles predate the sprint 2b re-pin, so they do not carry its six switches.
+- Files: `vm_3v_rec3v/` (logs, start script, `run_obs.py`, per run: manifest, economics gate, pair economics, `routing_events.jsonl`).
+
+| | split | dynamic_role, three venues | fixed (from 5a ii, same data) |
+|---|---|---|---|
+| Signals / orders / fills | 33 / 60 / 26 | 50 / 88 / 44 | 50 / 88 / 44 |
+| Route rows (all inside the accepted window; 2 Dec warm-up 0) | 10 HEDGE_SPLIT | 50 DYNAMIC_ROUTE_DECISION | n/a |
+| ROUTE_NOT_MAPPED_WAIVED | 0 | 0 | 0 |
+| Positions at end | BYBIT +1.0 / BINANCE -1.0 (net flat) | flat | flat |
+| Pair net, USDT (EXPLORATORY) | +0.1649 (13 pairs, 5.08 bps) | +0.2967 (22, 4.48 bps) | +0.2967 (22, 4.48 bps) |
+
+- **dynamic_role over three venues:**
+  - All 50 decisions are ROUTE / DYNAMIC_CHOICE on BYBIT -> BINANCE, which is both best and fixed. 0 fallbacks.
+  - It trades exactly like fixed. Orders, signals, intent journal, pair ledger and economic events are byte-identical; fills and decision events differ only in `ledger_event_id` (the ledger sequence moves by the 50 extra rows). See `../shadow_vs_fixed/identity_hashes.txt`.
+  - The layer counted 8 `candidate_revalidation_breached` and 4 `candidate_revalidation_passed` (two venues: 7 and 6). This is the Phase 3 D1 reservation check at an intent's first fill (`ems/layer.py` `note_filled`): it rechecks the chosen venue's candidate reservation against the limits and releases the other venues' holds. It is a count only. It does not feed `route_fallback` and changes no decision, so it does not contradict "0 fallbacks". Why it found a breach is NOT TRACED.
+- **split:**
+  - 13 maker fills on Bybit. 10 opening fills were split: every HEDGE_SPLIT has pieces {BINANCE: all}, reason ONE_VENUE, nothing unplaced, nothing excluded (4 x 0.1, 3 x 0.2, 3 x 1.0 SOL). Binance's touch after its 1.7 bps taker fee always beat OKX's after the ASSUMED 5.0 bps, so OKX never got a piece.
+  - The 3 closing SELL fills (09:24:24, 13:00:01, 16:05:32 UTC) were hedged on Binance without a split. This is consistent with D4 (`oms._hedge_register`: a closing quote's hedge stays on the fixed venue, reduce-only): they are the only Bybit SELL fills, and each reduces the Bybit position. The outputs carry no close marker to confirm it.
+  - The layer counted 1 `split_hedge_reservation_refusals` (also 1 LAYER_RISK_REFUSED safety event); no split hold was open at the end.
+  - The split run trades less than fixed (33 vs 50 signals). Its profile also differs in `arb.close_reservation` off and dust carry off, and the split reservation holds both hedge venues. **Which of these causes the difference is NOT TRACED.**
+- **Not exercised on data:** a piece on OKX, a split across two venues, a retry or an unwind after a failed piece, an off-map pair. These are covered only by the hand-worked example (claim i.c) and the unit test.
+- **P&L label:** EXPLORATORY. TEST profiles at 1 SOL, 3 Dec only; fees bybit_perp_vip5 / binance_perp_vip9 / okx_perp_regular, all ASSUMED; funding NOT included. Economics gate FAIL in both on missing funding data only. Not a routing result.

@@ -1,0 +1,79 @@
+{
+ "label": "mechanics only, inputs ASSUMED (OKX fee 2.0/5.0 ASSUMED; 7 of 10 cost terms NOT_EVALUABLE: fees plus hedge-book depth only)",
+ "chain_check": {
+  "ok": true,
+  "records": 72,
+  "first_bad_seq": null,
+  "why": ""
+ },
+ "layer_routing_report": {
+  "routing": {
+   "mode": "shadow",
+   "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL",
+   "route_records": 72,
+   "route_chain_head": "551037fac67e13794f6cb5627742abd929431f50dc4e29b2bcd38d024b7d49cf",
+   "best_differs_from_fixed": 3,
+   "route_record_errors": 0,
+   "route_records_dropped": 0,
+   "truncated": false,
+   "record_file": "session_route_decisions.jsonl"
+  }
+ },
+ "layer_counts_route": {
+  "route_decisions": 72
+ },
+ "inside_accepted_window": {
+  "records": 72,
+  "best_differs_from_fixed": 3,
+  "fixed_eligible": 69,
+  "share_best_differs_of_written": 0.0417,
+  "best_route": {
+   "BYBIT->BINANCE": 69,
+   "BINANCE->BYBIT": 3
+  },
+  "ineligible_reasons": {
+   "rest:BINANCE:INVENTORY_NOT_AVAILABLE": 54,
+   "hedge:BYBIT:INVENTORY_NOT_AVAILABLE": 44,
+   "rest:BYBIT:INVENTORY_NOT_AVAILABLE": 6
+  },
+  "next_cheapest_minus_fixed_bps": {
+   "min": 0.5,
+   "median": 0.5,
+   "max": 1.0,
+   "n": 69
+  }
+ },
+ "before_window_warmup": {
+  "share_best_differs_of_written": null,
+  "best_route": {},
+  "ineligible_reasons": {}
+ },
+ "after_window": {
+  "share_best_differs_of_written": null,
+  "best_route": {},
+  "ineligible_reasons": {}
+ },
+ "whole_run": {
+  "records": 72,
+  "best_differs_from_fixed": 3,
+  "fixed_eligible": 69,
+  "share_best_differs_of_written": 0.0417,
+  "best_route": {
+   "BYBIT->BINANCE": 69,
+   "BINANCE->BYBIT": 3
+  },
+  "ineligible_reasons": {
+   "rest:BINANCE:INVENTORY_NOT_AVAILABLE": 54,
+   "hedge:BYBIT:INVENTORY_NOT_AVAILABLE": 44,
+   "rest:BYBIT:INVENTORY_NOT_AVAILABLE": 6
+  },
+  "next_cheapest_minus_fixed_bps": {
+   "min": 0.5,
+   "median": 0.5,
+   "max": 1.0,
+   "n": 69
+  }
+ },
+ "first_utc": "2026-12-03 05:30:03.052750+00:00",
+ "last_utc": "2026-12-03 16:05:32.075191+00:00"
+}
