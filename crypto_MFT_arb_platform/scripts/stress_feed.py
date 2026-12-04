@@ -52,6 +52,7 @@ DURABLE = False
 NULL_SINK = False
 EVENTS_FROM_RECORDING = False                                      # paper's events_from_recording switch (owner 4 Dec: "fix the event retention first")
 REBUILD_S: list = []
+PHASE_NS: dict = {}                                                      # perf_counter_ns stamps: finalize start/end, rebuild start/end
 
 
 class _NullSink:
@@ -340,10 +341,22 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
 
             def timed_rebuild(*a, **k):
                 start = time.perf_counter()
-                events = rebuild(*a, **k)
-                REBUILD_S.append(round(time.perf_counter() - start, 3))
-                return events
+                PHASE_NS["rebuild_start"] = time.perf_counter_ns()
+                try:
+                    return rebuild(*a, **k)
+                finally:
+                    PHASE_NS["rebuild_end"] = time.perf_counter_ns()
+                    REBUILD_S.append(round(time.perf_counter() - start, 3))
             paper._events_from_recording = timed_rebuild
+        finalize = paper.finalize                                          # stamps only: which end-of-session step each collector pause falls in
+
+        def stamped_finalize(*a, **k):
+            PHASE_NS["finalize_start"] = time.perf_counter_ns()
+            try:
+                return finalize(*a, **k)
+            finally:
+                PHASE_NS["finalize_end"] = time.perf_counter_ns()
+        paper.finalize = stamped_finalize
         paper_holder["paper"] = paper
         if PREFILL_WINDOWS:
             import random
@@ -511,8 +524,20 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
                 by_second[sec] = max(by_second.get(sec, 0), lag)
         report["rotation"]["book_lag_max_ms_by_second"] = [round(by_second.get(k, 0) / 1e6, 1) for k in range(max(by_second) + 1)] if by_second else []
         report["gc_pauses"] = {f"gen{g}": {"n": len(v), "total_ms": round(sum(d for _, d in v) / 1e6, 1), "max_ms": round(max((d for _, d in v), default=0) / 1e6, 1),
-                                           **({"at_second_ms": [[round((st - t0[0]) / 1e9, 2), round(d / 1e6, 1)] for st, d in v if d > 20_000_000]} if g == 2 else {})}
+                                           "at_second_ms": [[round((st - t0[0]) / 1e9, 2), round(d / 1e6, 1)] for st, d in v if d > 20_000_000]}
                                for g, v in gc_pauses.items()}
+
+        def phase_of(st):
+            if st < PHASE_NS.get("finalize_start", float("inf")):
+                return "session"
+            if "rebuild_start" in PHASE_NS and PHASE_NS["rebuild_start"] <= st < PHASE_NS["rebuild_end"]:
+                return "rebuild"
+            return "finalize_other" if st < PHASE_NS.get("finalize_end", float("inf")) else "after_finalize"
+        by_phase: dict = {}
+        for st, d in gc_pauses[2]:
+            by_phase.setdefault(phase_of(st), []).append(d)
+        report["gc_gen2_by_phase"] = {k: {"n": len(v), "total_ms": round(sum(v) / 1e6, 1), "max_ms": round(max(v) / 1e6, 1)} for k, v in by_phase.items()}
+        report["phase_at_second"] = {k: round((v - t0[0]) / 1e9, 3) for k, v in sorted(PHASE_NS.items(), key=lambda kv: kv[1])}
         report["rotation"]["worker_phases_s"] = [[n, round((a - t0[0]) / 1e9, 3), round((b - a) / 1e6, 1)] for n, a, b in worker_phases if b - a > 5_000_000 or n == "_finish_part"]
         report["rotation"]["close_at_second"] = [round((start - t0[0]) / 1e9, 2) for start, _ in closes]
         if TRADE_RATE > 0:

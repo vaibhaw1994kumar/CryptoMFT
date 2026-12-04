@@ -1,0 +1,4 @@
+Fri Dec  4 23:15:05 UTC 2026 committed heads outer a3d2b5f + core bef5200 (git archive), overlaid with: core paper_live.py; outer tests/test_recorded_replay_order.py scripts/stress_feed.py
+6b9fc483ffbbefa9cda030882ab763e99b90345efa3e2ca43e37ff2b68de1642  crypto_MFT_arb_platform/src/crypto_stat_arb/paper_live.py
+92473162c4c496dcf1cc70ce793afaab4c434d320c518ab6e78980ce3483fcd2  crypto_MFT_arb_platform/tests/test_recorded_replay_order.py
+5753b02b9809190a8a4ecde2cb8958aa8d8e94670d5a7533323ab3e0070806b0  crypto_MFT_arb_platform/scripts/stress_feed.py

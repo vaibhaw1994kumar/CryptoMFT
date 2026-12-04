@@ -3,8 +3,10 @@
 import asyncio
 import json
 from pathlib import Path
+import gc
 import tempfile
 import unittest
+from unittest import mock
 
 from crypto_stat_arb.live_feed import LiveFeedSettings
 from crypto_stat_arb.paper_live import LivePaperSession
@@ -133,6 +135,33 @@ class LivePaperReplayTests(unittest.TestCase):
         # After a persistence failure the session reports that failure: the rebuild returns what the files hold and counts the rest, never raising over it.
         self.assertEqual(paper._events_from_recording(strict=False), [])
         self.assertEqual(paper.events_missing_from_recording, 1)
+
+    def test_the_rebuild_runs_with_the_session_heap_frozen_only_with_the_switch(self):
+        # Owner 5 Dec: "freeze garbage collection during the rebuild, unfreeze after. Nothing else." The rebuild's full collections rescanned the whole session heap (Singapore VM:
+        # 12 pauses up to 688 ms). With the switch on the heap is frozen for the rebuild only and thawed after, also when the strict rebuild raises; the collector itself stays on.
+        # With the switch off nothing is frozen.
+        frozen_before = gc.get_freeze_count()
+        seen, rebuild = [], LivePaperSession._events_from_recording
+
+        def spy_rebuild(paper_self, *a, **k):
+            seen.append((gc.get_freeze_count() > frozen_before, gc.isenabled()))
+            return rebuild(paper_self, *a, **k)
+        with mock.patch.object(LivePaperSession, "_events_from_recording", spy_rebuild), tempfile.TemporaryDirectory() as a:
+            self.run_paper(Path(a), 0, events_from_recording=True)
+        self.assertEqual(seen, [(True, True)])
+        self.assertEqual(gc.get_freeze_count(), frozen_before)
+        freezes = []
+        real_freeze = gc.freeze
+        with mock.patch.object(gc, "freeze", lambda: (freezes.append(1), real_freeze())), tempfile.TemporaryDirectory() as a:
+            self.run_paper(Path(a), 0)                                    # switch off: no freeze
+        self.assertEqual(freezes, [])
+
+        def raises(paper_self, *a, **k):
+            raise RuntimeError("rebuild failed")
+        with mock.patch.object(LivePaperSession, "_events_from_recording", raises), tempfile.TemporaryDirectory() as a, self.assertRaises(RuntimeError):
+            self.run_paper(Path(a), 0, events_from_recording=True)
+        self.assertEqual(gc.get_freeze_count(), frozen_before)            # thawed when the rebuild raises
+        self.assertTrue(gc.isenabled())
 
     def test_replay_matches_the_session_for_every_interleaving(self):
         # Stamped early, the snapshot is applied after Bybit frames stamped later: the

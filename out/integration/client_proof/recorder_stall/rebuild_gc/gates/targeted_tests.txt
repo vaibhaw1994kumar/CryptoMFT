@@ -1,0 +1,17 @@
+........................................................... [  9%]
+.................................sssssssssssssssss.................................................s..................s....... [ 28%]
+........................................................................ [ 39%]
+......ssssssssssssssss...sssssss..ssssss.sssssssssssssssssssssssssssssss [ 50%]
+ssssss..s.s..s.s...ss......sssssssssssssssssssss.......s.ss.ssss....s [ 60%]
+sssss....s.....s...................sssssss.............................. [ 71%]
+...ssssss............................................................... [ 82%]
+............................................................... [ 92%]
+................................................. [ 99%]
+.                                                                        [100%]
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/635364759725/scratchpad/rebuild_gc_gate_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_forward_testnet_calibration.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+515 passed, 140 skipped, 1 warning, 66 subtests passed in 105.20s (0:01:45)
