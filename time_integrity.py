@@ -113,6 +113,34 @@ class HostClockMonitor:
 LATENCY_WINDOW = 200_000      # events per venue kept for percentiles (bounded memory)
 
 
+class RingWindow:
+    """RECORDER STALL step 2 (switch recorder_close_worker): the last LATENCY_WINDOW latencies in a preallocated numpy ring, in place of a deque(maxlen=LATENCY_WINDOW). The same multiset
+    of values (so the same percentiles); a copy at a part close is one memcpy (~0.15 ms for 200k) instead of a 200k-element list copy on the feed loop."""
+
+    __slots__ = ("_buf", "_n", "_i")
+
+    def __init__(self, capacity: int = 0) -> None:
+        import numpy as np
+        self._buf = np.empty(capacity or LATENCY_WINDOW, dtype=np.int64)
+        self._n = 0
+        self._i = 0
+
+    def append(self, value: int) -> None:
+        self._buf[self._i] = value
+        self._i = (self._i + 1) % len(self._buf)
+        if self._n < len(self._buf):
+            self._n += 1
+
+    def __len__(self) -> int:
+        return self._n
+
+    def snapshot(self):
+        return self._buf[:self._n].copy()
+
+    def __iter__(self):
+        return iter(self.snapshot().tolist())
+
+
 @dataclass(slots=True)
 class _VenueTimeStats:
     # Exact running statistics plus a bounded window for percentiles: a live
@@ -132,13 +160,14 @@ class _VenueTimeStats:
 
 
 class TimeIntegrityMonitor:
-    def __init__(self, policy: TimePolicy, venues: tuple[str, ...] = ()):
+    def __init__(self, policy: TimePolicy, venues: tuple[str, ...] = (), ring_windows: bool = False):
         self.policy = policy
+        self.ring_windows = bool(ring_windows)      # RECORDER STALL step 2 (switch recorder_close_worker, OFF): percentile windows as RingWindow; off: deque(maxlen), unchanged
         self.host_clock = HostClockMonitor(
             policy.max_host_offset_ns,
             policy.max_host_drift_ppm,
         )
-        self._venues = {venue: _VenueTimeStats() for venue in venues}
+        self._venues = {venue: self._new_stats() for venue in venues}
         self._latest_receive: dict[tuple[str, str], int] = {}
         # Streams whose latest event was FEED_DELAYED: their books are behind, so a
         # decision on *any* venue of that instrument must wait until they catch up.
@@ -191,7 +220,9 @@ class TimeIntegrityMonitor:
             )
 
     def observe(self, event: MarketEvent, *, now_ns: int) -> TimeAssessment:
-        stats = self._venues.setdefault(event.venue, _VenueTimeStats())
+        stats = self._venues.get(event.venue)
+        if stats is None:                                                 # built once per new venue (setdefault would build a default on every event)
+            stats = self._venues[event.venue] = self._new_stats()
         latency = event.receive_ts_ns - event.exchange_ts_ns
         feed_age = now_ns - event.receive_ts_ns
         flags: list[str] = []
@@ -294,9 +325,61 @@ class TimeIntegrityMonitor:
         index = min(len(ordered) - 1, int((len(ordered) - 1) * percentile))
         return ordered[index]
 
-    def report(self) -> dict[str, Any]:
+    def _new_stats(self) -> "_VenueTimeStats":
+        return _VenueTimeStats(latency_window_ns=RingWindow()) if self.ring_windows else _VenueTimeStats()
+
+    @staticmethod
+    def _window_percentiles(window: list[int]) -> tuple[int | None, int | None]:
+        """RECORDER STALL step 2 (switch recorder_close_worker): p50 and p95 of a copied window, the same values as `_percentile` (sorted(values)[int((n - 1) * p)]), by a numpy partition:
+        one pass, and numpy does not hold the interpreter lock while it partitions, so a worker thread computing it does not stall the feed loop."""
+        if len(window) == 0:
+            return None, None
+        import numpy as np
+        if isinstance(window, np.ndarray):
+            values = window                                               # a RingWindow snapshot: already a private int64 copy
+        else:
+            values = np.empty(len(window), dtype=np.int64)
+            for start in range(0, len(window), 25_000):               # converted in chunks: the interpreter lock is held well under a millisecond at a time, not for the whole window
+                values[start:start + 25_000] = window[start:start + 25_000]
+        i50, i95 = int((len(values) - 1) * 0.50), int((len(values) - 1) * 0.95)
+        part = np.partition(values, [i50, i95])
+        return int(part[i50]), int(part[i95])
+
+    def finish_report(self, report: dict[str, Any]) -> dict[str, Any]:
+        """The report a `report(capture=True)` stands for: each venue's copied window replaced by its p50 and p95. Pure: reads only `report` (safe in a worker thread)."""
+        venues = {}
+        for venue, entry in report["venues"].items():
+            entry = dict(entry)
+            window = entry.pop("_latency_window_copy", None)
+            if window is not None:
+                entry["latency_ns_p50"], entry["latency_ns_p95"] = self._window_percentiles(window)
+            venues[venue] = entry
+        return {**report, "venues": venues}
+
+    def report(self, capture: bool = False) -> dict[str, Any]:
+        """`capture` (RECORDER STALL step 2, switch recorder_close_worker): instead of the two percentile sorts, each venue carries a COPY of its window (`_latency_window_copy`) and
+        `finish_report` computes the percentiles later, off the feed loop; every other value, `created_at` included, is taken now. Default: today's report, unchanged."""
         venues = {}
         for venue, stats in sorted(self._venues.items()):
+            if capture:
+                venues[venue] = {
+                    "events": stats.events,
+                    "latency_ns_min": stats.latency_min_ns,
+                    "latency_ns_mean": int(stats.latency_total_ns / stats.events) if stats.events else None,
+                    "latency_ns_p50": None,
+                    "latency_ns_p95": None,
+                    "_latency_window_copy": (stats.latency_window_ns.snapshot() if isinstance(stats.latency_window_ns, RingWindow) else list(stats.latency_window_ns)),
+                    "latency_percentile_window": len(stats.latency_window_ns),
+                    "latency_ns_max": stats.latency_max_ns,
+                    "feed_age_ns_max": stats.feed_age_max_ns,
+                    "negative_latency_events": stats.negative_latency,
+                    "corrected_negative_latency_events": stats.corrected_negative_latency,
+                    "impossible_latency_events": stats.impossible_latency,
+                    "stale_feed_events": stats.stale_feed,
+                    "feed_delayed_events": stats.feed_delayed,
+                    "max_corrected_delay_ns": stats.max_corrected_delay_ns,
+                }
+                continue
             venues[venue] = {
                 "events": stats.events,
                 "latency_ns_min": stats.latency_min_ns,

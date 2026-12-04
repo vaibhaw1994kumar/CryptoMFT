@@ -184,11 +184,13 @@ class RawCaptureWriter:
         if self._durable:
             os.fsync(self._handle.fileno())
 
-    def close(self) -> dict[str, Any]:
+    def close(self, defer: bool = False) -> dict[str, Any]:
+        """`defer` (RECORDER STALL step 2, switch recorder_close_worker): flush and close only, stamp `closed_at_utc` now, and return the manifest with `raw_file_sha256` None and unwritten;
+        `finish_close` (in the recorder's close worker) does the fsync, the sha256 pass and the manifest write. Default: today's close, unchanged."""
         if self._closed:
             raise RuntimeError("raw capture writer already closed")
         self._handle.flush()
-        if self._durable:
+        if self._durable and not defer:
             os.fsync(self._handle.fileno())
         self._handle.close()
         self._closed = True
@@ -202,13 +204,31 @@ class RawCaptureWriter:
             "last_receive_ts_ns": self._last_receive_ts_ns,
             "terminal_record_hash": self._previous_hash,
             "raw_file": str(self.raw_path),
-            "raw_file_sha256": _file_hash(self.raw_path),
+            "raw_file_sha256": None if defer else _file_hash(self.raw_path),
             "sources": [
                 {"venue": v, "vendor": d, "channel": c, "host": h}
                 for v, d, c, h in sorted(self._sources)
             ],
             "closed_at_utc": datetime.now(timezone.utc).isoformat(),
         }
+        if defer:
+            return manifest
+        manifest_path = self.session_dir / "raw_manifest.json"
+        manifest_path.write_text(
+            json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8"
+        )
+        return manifest
+
+    def finish_close(self, manifest: dict[str, Any]) -> dict[str, Any]:
+        """The rest of a `close(defer=True)`, off the feed loop: fsync (when durable, through a fresh descriptor), the file's sha256, and the manifest written. Returns the full manifest
+        (the same bytes the inline close writes, given the same `closed_at_utc`)."""
+        if self._durable:
+            fd = os.open(self.raw_path, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        manifest = {**manifest, "raw_file_sha256": _file_hash(self.raw_path)}
         manifest_path = self.session_dir / "raw_manifest.json"
         manifest_path.write_text(
             json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8"

@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import re
 import logging
 import os
 from pathlib import Path
@@ -81,6 +82,17 @@ class PersistenceFailure(RuntimeError):
 
 class SubscriptionRejected(RuntimeError):
     """The venue refused a subscription (unknown symbol or topic): not a transient drop."""
+
+
+_BLANK_LINE = re.compile(rb"(?:^|\n)[ \t\r\x0b\x0c]*(?:\n|$)")     # an empty or whitespace-only line in a block of complete lines (the close worker's line count)
+_LINE_START_WS = tuple(b"\n" + c for c in (b"\n", b" ", b"\t", b"\r", b"\x0b", b"\x0c"))   # a line that starts with whitespace or is empty, after a newline
+_WORKER_YIELD_SECONDS = 0.0002     # the close worker sleeps this long after each block, so the feed loop always gets the interpreter lock back (RECORDER STALL step 3 recheck)
+
+
+def _maybe_blank_line(body: bytes) -> bool:
+    """False only when no line of `body` (complete lines, without the final newline) can be empty or whitespace-only: none is empty and none starts with a whitespace byte. A whitespace-only
+    line is one or the other, so False is exact; True sends the block to the exact path. C-level substring searches, several times faster than the `_BLANK_LINE` regex."""
+    return not body or body[:1] in (b" ", b"\t", b"\r", b"\x0b", b"\x0c", b"\n") or body.endswith(b"\n") or any(pair in body for pair in _LINE_START_WS)
 
 
 def _persisting(method):
@@ -259,6 +271,10 @@ class LiveFeedSettings:
     # `recorder_flush_interval_seconds` since the last flush, at the next write; a quiet feed is flushed by the monitor tick at the latest (monitor_interval_seconds later); always at part rotation and at
     # shutdown. A hard crash can lose at most that window of the newest records. recorder_flush_writes 1 with interval 0 restores the old per-record flush. What is written is byte-identical either way.
     recorder_flush_writes: int = 200
+    # RECORDER STALL step 2 (owner 4 Dec; OFF): a part close no longer blocks the feed loop: the feed path flushes, closes and swaps the handles and copies what the manifests need (the time
+    # monitor's percentile windows become numpy rings, copied in one memcpy); one worker thread does the fsync, line counts, sha256 passes, percentiles and manifest writes, in part order.
+    # Same files and manifests; a worker failure fails the recorder loudly. On rec3v the inline close blocked ~0.75 s at every part (out/integration/client_proof/recorder_stall).
+    recorder_close_worker: bool = False
     recorder_flush_interval_seconds: float = 0.25
     # Owner 17 Nov (A9 fix b): stamp each BOOK frame at ARRIVAL, before it waits for processing. Off (the default, the old behaviour): the receive time is taken when the frame is processed, so a backlog in front of the
     # processor is invisible to book age and the staleness gate. On: a reader task per book connection drains the connection as fast as frames arrive and stamps wall and monotonic time on each; the frame's
@@ -415,9 +431,15 @@ class RotatingLiveRecorder:
         clock_ns: Callable[[], int] = time.time_ns,
         flush_every: int = 1,
         flush_interval_ns: int = 0,
+        close_worker: bool = False,
     ) -> None:
         self.output_dir = output_dir
         self.session_id = session_id
+        # RECORDER STALL step 2 (owner 4 Dec; switch recorder_close_worker, OFF): a part close only flushes, closes and swaps the handles on the feed path; one worker thread does the rest
+        # (fsync, line counts, sha256 passes, the health block's percentiles, the manifests), in part order. Off: the inline close, unchanged.
+        self.close_worker = bool(close_worker)
+        self.health_finish: Callable[[dict], dict | None] | None = None   # with close_worker: completes a captured health block in the worker (the service's finish_feed_health)
+        self._close_pool: Any = None
         self.session_dir = output_dir / session_id
         if self.session_dir.exists() and any(self.session_dir.iterdir()):
             raise FileExistsError(
@@ -795,8 +817,115 @@ class RotatingLiveRecorder:
         self.rejected_count += 1
         self._resolve_frame(wire, "REJECTED")
 
+    @staticmethod
+    def _line_count_fast(path: Path) -> int:
+        """`_line_count`'s value (lines that are not whitespace-only) by C-level byte operations on 64 KB blocks (a substring pre-filter, not the regex, and a short sleep after each block), for the close worker: the interpreter lock is held for one block at a time,
+        not for a Python loop over every line. A block holding an empty or whitespace-only line is counted the exact way. 64 KB, not 1 MB: the concatenation, slices and regex scan of a
+        block hold the lock without a switch point, and the feed loop gives the lock up at every file write, so with 1 MB blocks each of its writes could wait for a whole block (a
+        256 MB part at 1,000 events/s per venue: book lag 911 ms in the second after the close, stress_feed step 3 recheck, 4 Dec); the worker's own reads also release it more often."""
+        if not path.exists():
+            return 0
+        count, tail = 0, b""
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(64 * 1024), b""):
+                data = tail + block
+                cut = data.rfind(b"\n")
+                if cut < 0:
+                    tail = data
+                    continue
+                body, tail = data[:cut], data[cut + 1:]
+                if not _maybe_blank_line(body):
+                    count += body.count(b"\n") + 1
+                else:
+                    count += sum(1 for line in body.split(b"\n") if line.strip())
+                time.sleep(_WORKER_YIELD_SECONDS)
+        if tail.strip():
+            count += 1
+        return count
+
+    def _write_part_manifest(self, part_dir: Path, part: dict[str, Any]) -> None:
+        (part_dir / "live_part_manifest.json").write_text(json.dumps(part, indent=2, sort_keys=True), encoding="utf-8")
+
+    def _close_part_deferred(self) -> None:
+        """The close worker's split of `_close_part` (switch recorder_close_worker). On the feed path: flush, close and swap the handles, the raw writer's deferred close, and the values the
+        manifests stamp (closed_ts_ns, the health capture) in the inline order; the rest goes to `_finish_part` in the worker."""
+        if self.persistence_error:
+            raise PersistenceFailure(f"recorder unusable after an earlier failure: {self.persistence_error}")
+        if self._deferred:
+            self.flush_now()
+        for handle in (self._wire_handle, self._canonical_handle, self._trade_handle, self._trace_handle, self._quarantine_handle):
+            handle.flush()
+            handle.close()
+        if self._derivative_handle is not None:
+            self._derivative_handle.flush()
+            self._derivative_handle.close()
+        raw = self._raw_writer
+        raw_manifest = raw.close(defer=True)
+        part_dir = self._part_dir
+        paths = {name: part_dir / f"{name}.jsonl" for name in ("wire", "raw", "canonical", "trades", "trace", "quarantine")}
+        if self._derivative_handle is not None:
+            paths["derivatives"] = part_dir / "derivatives.jsonl"
+            self._derivative_handle = None
+        recorded = {"canonical": self.canonical_count, "trades": self.trade_count, "derivatives": self.derivative_count}
+        job = {"part": self.part_number, "part_dir": part_dir, "started_ts_ns": self.part_started_ns, "closed_ts_ns": self.clock_ns(), "raw": raw, "raw_manifest": raw_manifest,
+               "paths": paths, "terminal": self._wire_previous_hash,
+               "recorded": {name: recorded[name] - self._part_start_counts.get(name, 0) for name in recorded}}
+        job["health"] = self.health_provider() if self.health_provider is not None else None
+        if self._close_pool is None:
+            from concurrent.futures import ThreadPoolExecutor
+            self._close_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="recorder-close")
+        self._close_pool.submit(self._finish_part, job)
+        self._raw_writer = None
+        self._part_dir = None
+
+    def _finish_part(self, job: dict[str, Any]) -> None:
+        """In the close worker: what the inline close does after the handles are closed, producing the same manifest. Any failure marks the recorder failed (persistence_error): its next
+        write raises PersistenceFailure, and close() raises it; never a silent gap."""
+        try:
+            if self.durable:
+                for path in job["paths"].values():
+                    if path.name != "raw.jsonl" and path.exists():
+                        fd = os.open(path, os.O_RDONLY)
+                        try:
+                            os.fsync(fd)
+                        finally:
+                            os.close(fd)
+            raw_manifest = job["raw"].finish_close(job["raw_manifest"])
+            part_dir = job["part_dir"]
+            stage_counts = {name: {"recorded": job["recorded"][name], "on_disk": self._line_count_fast(part_dir / f"{name}.jsonl")} for name in job["recorded"]}
+            consistent = all(row["recorded"] == row["on_disk"] for row in stage_counts.values())
+            part = {
+                "part": job["part"],
+                "directory": str(part_dir),
+                "started_ts_ns": job["started_ts_ns"],
+                "closed_ts_ns": job["closed_ts_ns"],
+                "raw_manifest": raw_manifest,
+                "files": {name: {"path": str(path), "sha256": self._file_sha256(path)} for name, path in job["paths"].items()},
+                "terminal_wire_record_hash": job["terminal"],
+                "stage_counts": {**stage_counts, "consistent": consistent},
+            }
+            if job["health"] is not None:
+                block = self.health_finish(job["health"]) if self.health_finish is not None else job["health"]
+                if block is not None:
+                    part["feed_health"] = block
+            if not consistent:
+                LOGGER.error("STAGE_COUNT_MISMATCH part %s: %s", job["part"], stage_counts)
+            self._write_part_manifest(part_dir, part)
+            self.parts.append(part)
+        except Exception as exc:  # noqa: BLE001 - every failure is made loud
+            self.persistence_error = self.persistence_error or f"close worker, part {job['part']}: {type(exc).__name__}: {exc}"
+            LOGGER.error("RECORDER_CLOSE_WORKER_FAILED part %s: %s", job["part"], exc)
+
+    def _drain_close_worker(self) -> None:
+        if self._close_pool is not None:
+            self._close_pool.shutdown(wait=True)
+            self._close_pool = None
+
     def _close_part(self) -> None:
         if self._raw_writer is None or self._part_dir is None:
+            return
+        if self.close_worker:
+            self._close_part_deferred()
             return
         if self._deferred:
             self.flush_now()
@@ -871,11 +1000,17 @@ class RotatingLiveRecorder:
                 with suppress(OSError, ValueError):
                     handle.close()
         self._closed = True
+        with suppress(Exception):
+            self._drain_close_worker()
 
     def close(self, service_summary: dict[str, Any]) -> dict[str, Any]:
         if self._closed:
             raise RuntimeError("live recorder already closed")
         self._close_part()
+        if self.close_worker:
+            self._drain_close_worker()                           # every part's manifest is written before the session manifest reads self.parts
+            if self.persistence_error:
+                raise PersistenceFailure(f"recorder close worker failed: {self.persistence_error}")
         self._closed = True
         stable = {
             "session_id": self.session_id,
@@ -1484,7 +1619,7 @@ class LiveOrderBookService:
         self.last_record_write_ns: int | None = None
         # Venue-to-host delay (backlog) and host-clock offset, for alerts and the summary.
         # Decisions are blocked by the trading session's own monitor (same policy).
-        self.time_monitor = TimeIntegrityMonitor(self.config.time_policy, tuple(self.settings.venues))
+        self.time_monitor = TimeIntegrityMonitor(self.config.time_policy, tuple(self.settings.venues), ring_windows=self.settings.recorder_close_worker)
         self._feed_delayed: dict[str, bool] = {}
         self._host_clock_state = ""
         self._pending_rest: dict[str, rest_reconcile.RestBook] = {}
@@ -1526,9 +1661,14 @@ class LiveOrderBookService:
             clock_ns=clock_ns,
             flush_every=self.settings.recorder_flush_writes,
             flush_interval_ns=int(self.settings.recorder_flush_interval_seconds * 1_000_000_000),
+            close_worker=self.settings.recorder_close_worker,
         )
         if self.settings.feed_health_block:
-            self.recorder.health_provider = self.feed_health_snapshot
+            if self.settings.recorder_close_worker:                                # the percentile windows are copied on the feed path, sorted in the close worker
+                self.recorder.health_provider = lambda: self.feed_health_snapshot(capture=True)
+                self.recorder.health_finish = self.finish_feed_health
+            else:
+                self.recorder.health_provider = self.feed_health_snapshot
         self.incidents: IncidentCapture | None = None            # W2b: off unless the settings carry the block
         policy = incident_policy(self.settings.incident_capture)
         if policy is not None:
@@ -2698,10 +2838,20 @@ class LiveOrderBookService:
         remaining_ns = self.config.max_book_age_ns - (self.monotonic_ns() - last)
         return max(0.001, remaining_ns / 1_000_000_000)
 
-    def feed_health_snapshot(self) -> dict[str, Any]:
+    def finish_feed_health(self, block: dict[str, Any]) -> dict[str, Any]:
+        """RECORDER STALL step 2: the block a `feed_health_snapshot(capture=True)` stands for (each venue's copied latency window replaced by its p50 and p95). In the close worker."""
+        venues = {}
+        for venue, row in block["venues"].items():
+            timing = row.get("timing")
+            if timing is not None and "_latency_window_copy" in timing:
+                timing = self.time_monitor.finish_report({"venues": {venue: timing}})["venues"][venue]
+            venues[venue] = {**row, "timing": timing}
+        return {**block, "venues": venues}
+
+    def feed_health_snapshot(self, capture: bool = False) -> dict[str, Any]:
         """W1 (audit A1 1.8): the recorder's health block for a part manifest: per venue, what the service counted and timed since the session start (frames, canonical events, the time monitor's
         latency and delay statistics, silences, reconnects, backlog, exchange-time substitutions) and the book gate. Aggregates only; cumulative, so two consecutive parts are subtracted to get one part."""
-        timing = self.time_monitor.report()
+        timing = self.time_monitor.report(capture=capture)                # capture (switch recorder_close_worker): the windows copied, percentiles left to finish_feed_health
         venues = {}
         for venue in self.settings.venues:
             st = self.stats[venue]
