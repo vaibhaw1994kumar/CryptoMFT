@@ -1101,3 +1101,12 @@ class Proof5bOpenItemsDrillRules(unittest.TestCase):
         rule_off = {**rule_on, "close_reservation_applied": False}
         self.assertEqual(d.case8_result(checks, rule_off), "FAIL")                               # rule off: must close on the maker venue
         self.assertEqual(d.case8_result({**checks, "closed_on_the_maker_venue": True}, rule_off), "PASS")
+
+    def test_unwind_maker_first_is_a_drill_override_off_unless_asked(self):
+        """REMAINING ORDER 4 Dec, Part 1.4: --unwind-maker-first turns residual_policy.unwind_maker_venue_first ON in the drill's session only (the profile is not changed); off by default."""
+        d = self.drill()
+        self.assertFalse(d.P5B_UNWIND_MAKER_FIRST)
+        import inspect
+        src = inspect.getsource(d._p5b_session)
+        self.assertIn("unwind_maker_venue_first=True", src)
+        self.assertIn('"--unwind-maker-first"', inspect.getsource(d.main))

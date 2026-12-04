@@ -1703,8 +1703,14 @@ P5B_STATE = "p5b_child_state.json"
 P5B_COD_WINDOW_S = 10.0          # cancel on disconnect: the shortest window all three venues document (OKX 10-120 s ASSUMED, Bybit 3-300 s, Binance any ms)
 
 
+P5B_UNWIND_MAKER_FIRST = False          # REMAINING ORDER 4 Dec, Part 1.4: --unwind-maker-first turns residual_policy.unwind_maker_venue_first ON in the drill's session (drill override)
+
+
 def _p5b_session(tmp: Path, profile_name: str, maker: str, hedge: str, max_submits: int = 20):
     app, session, adapters = build_three(tmp, profile_name, maker, hedge)
+    if P5B_UNWIND_MAKER_FIRST:
+        session.oms.residual_policy = __import__("dataclasses").replace(session.oms.residual_policy, unwind_maker_venue_first=True)
+        session.drill_rules_applied = {**dict(getattr(session, "drill_rules_applied", {}) or {}), "unwind_maker_venue_first": True}
     drill = DrillV3(app, session, adapters)
     drill.drill_orders = {v: [] for v in adapters}
     wraps, budget = wrap_transports(adapters, max_submits=max_submits)
@@ -1965,6 +1971,13 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
                 row["result"] = case8_result(row["checks"], rule)
                 if row["result"] == "NOT RUN":
                     row["why"] = "the forcing did not apply: the hedge was sent (the hedge book was still fresh at the fill), so no residual unwind was exercised"
+            if P5B_UNWIND_MAKER_FIRST and mode in ("hedge_ioc_retry", "residual_unwind"):     # Part 1.4 pass rule (written before the run): the residual closes on the maker venue, no unwind to the hedge venue
+                alarms = [e for e in session.ledger.events if e.get("event_type") == "UNWIND_ON_FLAT_VENUE_ALARM" and e.get("parent_id") == plan.parent_id]
+                uw = summary["unwind_children"]
+                mf = {"no_unwind_on_the_hedge_venue": all(u["venue"] != hedge for u in uw), "closed_on_the_maker_venue": any(u["venue"] == maker and Decimal(u["filled"]) > 0 for u in uw),
+                      "no_flat_venue_alarm": not alarms, "net_zero_without_cleanup": net == 0, "no_ghost_child": ghosts}
+                row["maker_first"] = {"checks": mf, "alarm_why": [str(a.get("why"))[:160] for a in alarms]}
+                row["maker_first_result"] = ("NOT RUN" if not uw and not alarms else "PASS" if all(mf.values()) else "FAIL")   # no unwind at all (hedged, or the forcing did not apply): nothing to judge
         except BaseException as exc:
             row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
         finally:
@@ -2105,6 +2118,8 @@ def main() -> int:
     profile_name = sys.argv[sys.argv.index("--profile") + 1] if "--profile" in sys.argv else "perp_perp_maker_taker_v1_15"
     keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "P5B":        # proof 5b (owner 4 Dec): forced cases on all three venues, its own path
+        global P5B_UNWIND_MAKER_FIRST
+        P5B_UNWIND_MAKER_FIRST = "--unwind-maker-first" in sys.argv                 # REMAINING ORDER 4 Dec, Part 1.4 (drill override; the profile is not changed)
         venues = tuple(sys.argv[sys.argv.index("--venues") + 1].split(",")) if "--venues" in sys.argv else None
         if venues is not None and not set(venues) <= set(V3_VENUES):
             raise SystemExit(f"--venues from {list(V3_VENUES)}")
