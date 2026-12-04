@@ -1,0 +1,5462 @@
+{
+ "session": "/home/ec2-user/cmft_okx_rec_20261202c/rec3v",
+ "parts_fitted": 4861,
+ "method": "RECORDER STALL, cause test (owner 4 Dec, \"Yes, do it here\"): does the per-part loop block follow the latency-window sort cost? Read-only over a recorded session; one small JSON.",
+ "fit": {
+  "a_ms_fixed": -97.9,
+  "b_ms_per_full_window": 281.7,
+  "r2": 0.89,
+  "residual_p05_p50_p95_ms": [
+   -86.7,
+   3.3,
+   79.7
+  ]
+ },
+ "shape_by_full_windows": {
+  "0.0": {
+   "parts": 19,
+   "close_total_p50_ms": 71.34
+  },
+  "0.25": {
+   "parts": 33,
+   "close_total_p50_ms": 87.93
+  },
+  "0.5": {
+   "parts": 31,
+   "close_total_p50_ms": 120.92
+  },
+  "0.75": {
+   "parts": 31,
+   "close_total_p50_ms": 149.37
+  },
+  "1.0": {
+   "parts": 29,
+   "close_total_p50_ms": 187.25
+  },
+  "1.25": {
+   "parts": 33,
+   "close_total_p50_ms": 224.12
+  },
+  "1.5": {
+   "parts": 45,
+   "close_total_p50_ms": 270.48
+  },
+  "1.75": {
+   "parts": 118,
+   "close_total_p50_ms": 328.54
+  },
+  "2.0": {
+   "parts": 78,
+   "close_total_p50_ms": 393.31
+  },
+  "2.25": {
+   "parts": 125,
+   "close_total_p50_ms": 479.77
+  },
+  "2.5": {
+   "parts": 92,
+   "close_total_p50_ms": 538.38
+  },
+  "2.75": {
+   "parts": 83,
+   "close_total_p50_ms": 588.84
+  },
+  "3.0": {
+   "parts": 4144,
+   "close_total_p50_ms": 755.47
+  }
+ },
+ "end_counters": {
+  "BINANCE": {
+   "backlog_resyncs": 0,
+   "backlog_frames_discarded": 0,
+   "max_arrival_to_processing_ms": 827.452008,
+   "stale_feed_events": 0,
+   "feed_delayed_events": 18965,
+   "resyncs": 17,
+   "book_stream_silences": 5
+  },
+  "BYBIT": {
+   "backlog_resyncs": 1,
+   "backlog_frames_discarded": 1,
+   "max_arrival_to_processing_ms": 906.319069,
+   "stale_feed_events": 0,
+   "feed_delayed_events": 0,
+   "resyncs": 3,
+   "book_stream_silences": 2
+  },
+  "OKX": {
+   "backlog_resyncs": 0,
+   "backlog_frames_discarded": 0,
+   "max_arrival_to_processing_ms": 834.691519,
+   "stale_feed_events": 0,
+   "feed_delayed_events": 0,
+   "resyncs": 11,
+   "book_stream_silences": 11
+  }
+ },
+ "venues": [
+  "BINANCE",
+  "BYBIT",
+  "OKX"
+ ],
+ "rows_every_10th": [
+  {
+   "part": "part-000002",
+   "t0": 1796239983509041754,
+   "close_total_ms": 95.11,
+   "x_full_windows": 0.0039,
+   "windows": {
+    "BINANCE": 278,
+    "BYBIT": 938,
+    "OKX": 274
+   }
+  },
+  {
+   "part": "part-000012",
+   "t0": 1796240317898509608,
+   "close_total_ms": 67.08,
+   "x_full_windows": 0.0667,
+   "windows": {
+    "BINANCE": 3415,
+    "BYBIT": 11449,
+    "OKX": 3454
+   }
+  },
+  {
+   "part": "part-000022",
+   "t0": 1796240651407190824,
+   "close_total_ms": 71.81,
+   "x_full_windows": 0.1353,
+   "windows": {
+    "BINANCE": 6540,
+    "BYBIT": 21497,
+    "OKX": 6629
+   }
+  },
+  {
+   "part": "part-000032",
+   "t0": 1796241005504548632,
+   "close_total_ms": 79.9,
+   "x_full_windows": 0.2091,
+   "windows": {
+    "BINANCE": 9852,
+    "BYBIT": 31675,
+    "OKX": 9958
+   }
+  },
+  {
+   "part": "part-000042",
+   "t0": 1796241366101846996,
+   "close_total_ms": 87.93,
+   "x_full_windows": 0.2861,
+   "windows": {
+    "BINANCE": 13223,
+    "BYBIT": 41925,
+    "OKX": 13331
+   }
+  },
+  {
+   "part": "part-000052",
+   "t0": 1796241707804633290,
+   "close_total_ms": 99.77,
+   "x_full_windows": 0.3618,
+   "windows": {
+    "BINANCE": 16431,
+    "BYBIT": 51805,
+    "OKX": 16612
+   }
+  },
+  {
+   "part": "part-000062",
+   "t0": 1796242017650490889,
+   "close_total_ms": 202.86,
+   "x_full_windows": 0.435,
+   "windows": {
+    "BINANCE": 19346,
+    "BYBIT": 61452,
+    "OKX": 19577
+   }
+  },
+  {
+   "part": "part-000072",
+   "t0": 1796242377118781345,
+   "close_total_ms": 124.23,
+   "x_full_windows": 0.517,
+   "windows": {
+    "BINANCE": 22712,
+    "BYBIT": 71859,
+    "OKX": 22967
+   }
+  },
+  {
+   "part": "part-000082",
+   "t0": 1796242721130155760,
+   "close_total_ms": 129.52,
+   "x_full_windows": 0.5988,
+   "windows": {
+    "BINANCE": 25938,
+    "BYBIT": 82325,
+    "OKX": 26179
+   }
+  },
+  {
+   "part": "part-000092",
+   "t0": 1796243082989756113,
+   "close_total_ms": 145.55,
+   "x_full_windows": 0.6826,
+   "windows": {
+    "BINANCE": 29320,
+    "BYBIT": 92695,
+    "OKX": 29592
+   }
+  },
+  {
+   "part": "part-000102",
+   "t0": 1796243391312535110,
+   "close_total_ms": 149.83,
+   "x_full_windows": 0.7611,
+   "windows": {
+    "BINANCE": 32215,
+    "BYBIT": 102714,
+    "OKX": 32555
+   }
+  },
+  {
+   "part": "part-000112",
+   "t0": 1796243711513214461,
+   "close_total_ms": 165.67,
+   "x_full_windows": 0.8409,
+   "windows": {
+    "BINANCE": 35217,
+    "BYBIT": 112704,
+    "OKX": 35605
+   }
+  },
+  {
+   "part": "part-000122",
+   "t0": 1796244066592927528,
+   "close_total_ms": 173.26,
+   "x_full_windows": 0.9282,
+   "windows": {
+    "BINANCE": 38536,
+    "BYBIT": 123449,
+    "OKX": 38955
+   }
+  },
+  {
+   "part": "part-000132",
+   "t0": 1796244441372601728,
+   "close_total_ms": 188.71,
+   "x_full_windows": 1.0177,
+   "windows": {
+    "BINANCE": 42024,
+    "BYBIT": 134214,
+    "OKX": 42455
+   }
+  },
+  {
+   "part": "part-000142",
+   "t0": 1796244774252488457,
+   "close_total_ms": 192.52,
+   "x_full_windows": 1.1007,
+   "windows": {
+    "BINANCE": 45140,
+    "BYBIT": 144267,
+    "OKX": 45620
+   }
+  },
+  {
+   "part": "part-000152",
+   "t0": 1796245110420136155,
+   "close_total_ms": 213.41,
+   "x_full_windows": 1.1838,
+   "windows": {
+    "BINANCE": 48292,
+    "BYBIT": 154183,
+    "OKX": 48841
+   }
+  },
+  {
+   "part": "part-000162",
+   "t0": 1796245332892335380,
+   "close_total_ms": 230.34,
+   "x_full_windows": 1.252,
+   "windows": {
+    "BINANCE": 50399,
+    "BYBIT": 163104,
+    "OKX": 51019
+   }
+  },
+  {
+   "part": "part-000172",
+   "t0": 1796245609997642581,
+   "close_total_ms": 233.6,
+   "x_full_windows": 1.328,
+   "windows": {
+    "BINANCE": 53012,
+    "BYBIT": 172505,
+    "OKX": 53720
+   }
+  },
+  {
+   "part": "part-000182",
+   "t0": 1796245917772150686,
+   "close_total_ms": 255.65,
+   "x_full_windows": 1.4104,
+   "windows": {
+    "BINANCE": 55906,
+    "BYBIT": 182565,
+    "OKX": 56676
+   }
+  },
+  {
+   "part": "part-000192",
+   "t0": 1796246263352372533,
+   "close_total_ms": 254.6,
+   "x_full_windows": 1.4951,
+   "windows": {
+    "BINANCE": 59142,
+    "BYBIT": 192348,
+    "OKX": 59970
+   }
+  },
+  {
+   "part": "part-000202",
+   "t0": 1796246604505246179,
+   "close_total_ms": 269.98,
+   "x_full_windows": 1.5681,
+   "windows": {
+    "BINANCE": 62332,
+    "BYBIT": 200000,
+    "OKX": 63211
+   }
+  },
+  {
+   "part": "part-000212",
+   "t0": 1796246978157408559,
+   "close_total_ms": 283.11,
+   "x_full_windows": 1.6025,
+   "windows": {
+    "BINANCE": 65815,
+    "BYBIT": 200000,
+    "OKX": 66678
+   }
+  },
+  {
+   "part": "part-000222",
+   "t0": 1796247204121814130,
+   "close_total_ms": 276.64,
+   "x_full_windows": 1.6241,
+   "windows": {
+    "BINANCE": 67952,
+    "BYBIT": 200000,
+    "OKX": 68884
+   }
+  },
+  {
+   "part": "part-000232",
+   "t0": 1796247340606180580,
+   "close_total_ms": 334.96,
+   "x_full_windows": 1.6373,
+   "windows": {
+    "BINANCE": 69264,
+    "BYBIT": 200000,
+    "OKX": 70238
+   }
+  },
+  {
+   "part": "part-000242",
+   "t0": 1796247574772987167,
+   "close_total_ms": 299.91,
+   "x_full_windows": 1.6599,
+   "windows": {
+    "BINANCE": 71489,
+    "BYBIT": 200000,
+    "OKX": 72551
+   }
+  },
+  {
+   "part": "part-000252",
+   "t0": 1796247848192461354,
+   "close_total_ms": 296.57,
+   "x_full_windows": 1.6862,
+   "windows": {
+    "BINANCE": 74078,
+    "BYBIT": 200000,
+    "OKX": 75212
+   }
+  },
+  {
+   "part": "part-000262",
+   "t0": 1796247952370121256,
+   "close_total_ms": 323.94,
+   "x_full_windows": 1.6963,
+   "windows": {
+    "BINANCE": 75075,
+    "BYBIT": 200000,
+    "OKX": 76226
+   }
+  },
+  {
+   "part": "part-000272",
+   "t0": 1796248101303918564,
+   "close_total_ms": 321.29,
+   "x_full_windows": 1.7109,
+   "windows": {
+    "BINANCE": 76511,
+    "BYBIT": 200000,
+    "OKX": 77711
+   }
+  },
+  {
+   "part": "part-000282",
+   "t0": 1796248307939329315,
+   "close_total_ms": 318.08,
+   "x_full_windows": 1.7311,
+   "windows": {
+    "BINANCE": 78480,
+    "BYBIT": 200000,
+    "OKX": 79765
+   }
+  },
+  {
+   "part": "part-000292",
+   "t0": 1796248538305193960,
+   "close_total_ms": 329.5,
+   "x_full_windows": 1.7537,
+   "windows": {
+    "BINANCE": 80676,
+    "BYBIT": 200000,
+    "OKX": 82044
+   }
+  },
+  {
+   "part": "part-000302",
+   "t0": 1796248793879570313,
+   "close_total_ms": 325.84,
+   "x_full_windows": 1.7784,
+   "windows": {
+    "BINANCE": 83091,
+    "BYBIT": 200000,
+    "OKX": 84536
+   }
+  },
+  {
+   "part": "part-000312",
+   "t0": 1796249025610709144,
+   "close_total_ms": 333.49,
+   "x_full_windows": 1.8011,
+   "windows": {
+    "BINANCE": 85290,
+    "BYBIT": 200000,
+    "OKX": 86824
+   }
+  },
+  {
+   "part": "part-000322",
+   "t0": 1796249285631840964,
+   "close_total_ms": 324.64,
+   "x_full_windows": 1.8262,
+   "windows": {
+    "BINANCE": 87742,
+    "BYBIT": 200000,
+    "OKX": 89324
+   }
+  },
+  {
+   "part": "part-000332",
+   "t0": 1796249545061007508,
+   "close_total_ms": 340.35,
+   "x_full_windows": 1.8515,
+   "windows": {
+    "BINANCE": 90203,
+    "BYBIT": 200000,
+    "OKX": 91836
+   }
+  },
+  {
+   "part": "part-000342",
+   "t0": 1796249819971982845,
+   "close_total_ms": 366.82,
+   "x_full_windows": 1.8782,
+   "windows": {
+    "BINANCE": 92805,
+    "BYBIT": 200000,
+    "OKX": 94484
+   }
+  },
+  {
+   "part": "part-000352",
+   "t0": 1796250179471947826,
+   "close_total_ms": 358.15,
+   "x_full_windows": 1.9127,
+   "windows": {
+    "BINANCE": 96163,
+    "BYBIT": 200000,
+    "OKX": 97871
+   }
+  },
+  {
+   "part": "part-000362",
+   "t0": 1796250512829759439,
+   "close_total_ms": 382.74,
+   "x_full_windows": 1.9446,
+   "windows": {
+    "BINANCE": 99288,
+    "BYBIT": 200000,
+    "OKX": 100990
+   }
+  },
+  {
+   "part": "part-000372",
+   "t0": 1796250841092457231,
+   "close_total_ms": 389.19,
+   "x_full_windows": 1.9761,
+   "windows": {
+    "BINANCE": 102369,
+    "BYBIT": 200000,
+    "OKX": 104038
+   }
+  },
+  {
+   "part": "part-000382",
+   "t0": 1796251191986913853,
+   "close_total_ms": 449.27,
+   "x_full_windows": 2.0096,
+   "windows": {
+    "BINANCE": 105647,
+    "BYBIT": 200000,
+    "OKX": 107271
+   }
+  },
+  {
+   "part": "part-000392",
+   "t0": 1796251485112161873,
+   "close_total_ms": 392.94,
+   "x_full_windows": 2.0382,
+   "windows": {
+    "BINANCE": 108406,
+    "BYBIT": 200000,
+    "OKX": 110064
+   }
+  },
+  {
+   "part": "part-000402",
+   "t0": 1796251791092136017,
+   "close_total_ms": 395.35,
+   "x_full_windows": 2.0682,
+   "windows": {
+    "BINANCE": 111290,
+    "BYBIT": 200000,
+    "OKX": 112972
+   }
+  },
+  {
+   "part": "part-000412",
+   "t0": 1796252120131855146,
+   "close_total_ms": 443.08,
+   "x_full_windows": 2.1008,
+   "windows": {
+    "BINANCE": 114402,
+    "BYBIT": 200000,
+    "OKX": 116162
+   }
+  },
+  {
+   "part": "part-000422",
+   "t0": 1796252420419473976,
+   "close_total_ms": 441.86,
+   "x_full_windows": 2.1307,
+   "windows": {
+    "BINANCE": 117216,
+    "BYBIT": 200000,
+    "OKX": 119105
+   }
+  },
+  {
+   "part": "part-000432",
+   "t0": 1796252571204362357,
+   "close_total_ms": 432.5,
+   "x_full_windows": 2.146,
+   "windows": {
+    "BINANCE": 118666,
+    "BYBIT": 200000,
+    "OKX": 120611
+   }
+  },
+  {
+   "part": "part-000442",
+   "t0": 1796252779614381147,
+   "close_total_ms": 481.09,
+   "x_full_windows": 2.1672,
+   "windows": {
+    "BINANCE": 120649,
+    "BYBIT": 200000,
+    "OKX": 122692
+   }
+  },
+  {
+   "part": "part-000452",
+   "t0": 1796253029069274546,
+   "close_total_ms": 539.05,
+   "x_full_windows": 2.1924,
+   "windows": {
+    "BINANCE": 123009,
+    "BYBIT": 200000,
+    "OKX": 125174
+   }
+  },
+  {
+   "part": "part-000462",
+   "t0": 1796253243392954842,
+   "close_total_ms": 475.84,
+   "x_full_windows": 2.2142,
+   "windows": {
+    "BINANCE": 125049,
+    "BYBIT": 200000,
+    "OKX": 127308
+   }
+  },
+  {
+   "part": "part-000472",
+   "t0": 1796253432832901639,
+   "close_total_ms": 500.91,
+   "x_full_windows": 2.2335,
+   "windows": {
+    "BINANCE": 126859,
+    "BYBIT": 200000,
+    "OKX": 129193
+   }
+  },
+  {
+   "part": "part-000482",
+   "t0": 1796253662432177147,
+   "close_total_ms": 463.9,
+   "x_full_windows": 2.2567,
+   "windows": {
+    "BINANCE": 129032,
+    "BYBIT": 200000,
+    "OKX": 131455
+   }
+  },
+  {
+   "part": "part-000492",
+   "t0": 1796253730660987784,
+   "close_total_ms": 473.82,
+   "x_full_windows": 2.2637,
+   "windows": {
+    "BINANCE": 129693,
+    "BYBIT": 200000,
+    "OKX": 132137
+   }
+  },
+  {
+   "part": "part-000502",
+   "t0": 1796253850330515663,
+   "close_total_ms": 475.6,
+   "x_full_windows": 2.2761,
+   "windows": {
+    "BINANCE": 130857,
+    "BYBIT": 200000,
+    "OKX": 133334
+   }
+  },
+  {
+   "part": "part-000512",
+   "t0": 1796254050572103708,
+   "close_total_ms": 543.95,
+   "x_full_windows": 2.2966,
+   "windows": {
+    "BINANCE": 132774,
+    "BYBIT": 200000,
+    "OKX": 135333
+   }
+  },
+  {
+   "part": "part-000522",
+   "t0": 1796254292712444350,
+   "close_total_ms": 483.96,
+   "x_full_windows": 2.3213,
+   "windows": {
+    "BINANCE": 135069,
+    "BYBIT": 200000,
+    "OKX": 137735
+   }
+  },
+  {
+   "part": "part-000532",
+   "t0": 1796254546813113335,
+   "close_total_ms": 489.59,
+   "x_full_windows": 2.347,
+   "windows": {
+    "BINANCE": 137479,
+    "BYBIT": 200000,
+    "OKX": 140225
+   }
+  },
+  {
+   "part": "part-000542",
+   "t0": 1796254783090429805,
+   "close_total_ms": 476.79,
+   "x_full_windows": 2.3711,
+   "windows": {
+    "BINANCE": 139721,
+    "BYBIT": 200000,
+    "OKX": 142564
+   }
+  },
+  {
+   "part": "part-000552",
+   "t0": 1796255041692924990,
+   "close_total_ms": 489.37,
+   "x_full_windows": 2.3974,
+   "windows": {
+    "BINANCE": 142167,
+    "BYBIT": 200000,
+    "OKX": 145104
+   }
+  },
+  {
+   "part": "part-000562",
+   "t0": 1796255285660894023,
+   "close_total_ms": 483.95,
+   "x_full_windows": 2.4222,
+   "windows": {
+    "BINANCE": 144477,
+    "BYBIT": 200000,
+    "OKX": 147494
+   }
+  },
+  {
+   "part": "part-000572",
+   "t0": 1796255567793990479,
+   "close_total_ms": 491.94,
+   "x_full_windows": 2.4509,
+   "windows": {
+    "BINANCE": 147140,
+    "BYBIT": 200000,
+    "OKX": 150258
+   }
+  },
+  {
+   "part": "part-000582",
+   "t0": 1796255883093581113,
+   "close_total_ms": 507.14,
+   "x_full_windows": 2.4826,
+   "windows": {
+    "BINANCE": 150094,
+    "BYBIT": 200000,
+    "OKX": 153298
+   }
+  },
+  {
+   "part": "part-000592",
+   "t0": 1796256118532159847,
+   "close_total_ms": 548.35,
+   "x_full_windows": 2.5066,
+   "windows": {
+    "BINANCE": 152323,
+    "BYBIT": 200000,
+    "OKX": 155597
+   }
+  },
+  {
+   "part": "part-000602",
+   "t0": 1796256365372228673,
+   "close_total_ms": 561.71,
+   "x_full_windows": 2.5319,
+   "windows": {
+    "BINANCE": 154668,
+    "BYBIT": 200000,
+    "OKX": 158017
+   }
+  },
+  {
+   "part": "part-000612",
+   "t0": 1796256619452620864,
+   "close_total_ms": 529.81,
+   "x_full_windows": 2.5577,
+   "windows": {
+    "BINANCE": 157075,
+    "BYBIT": 200000,
+    "OKX": 160470
+   }
+  },
+  {
+   "part": "part-000622",
+   "t0": 1796256896122186447,
+   "close_total_ms": 512.27,
+   "x_full_windows": 2.586,
+   "windows": {
+    "BINANCE": 159690,
+    "BYBIT": 200000,
+    "OKX": 163174
+   }
+  },
+  {
+   "part": "part-000632",
+   "t0": 1796257191692651617,
+   "close_total_ms": 572.42,
+   "x_full_windows": 2.6162,
+   "windows": {
+    "BINANCE": 162476,
+    "BYBIT": 200000,
+    "OKX": 166052
+   }
+  },
+  {
+   "part": "part-000642",
+   "t0": 1796257418772486617,
+   "close_total_ms": 588.82,
+   "x_full_windows": 2.6396,
+   "windows": {
+    "BINANCE": 164640,
+    "BYBIT": 200000,
+    "OKX": 168291
+   }
+  },
+  {
+   "part": "part-000652",
+   "t0": 1796257671405628628,
+   "close_total_ms": 537.34,
+   "x_full_windows": 2.6657,
+   "windows": {
+    "BINANCE": 167041,
+    "BYBIT": 200000,
+    "OKX": 170771
+   }
+  },
+  {
+   "part": "part-000662",
+   "t0": 1796257950514574075,
+   "close_total_ms": 586.7,
+   "x_full_windows": 2.6943,
+   "windows": {
+    "BINANCE": 169677,
+    "BYBIT": 200000,
+    "OKX": 173491
+   }
+  },
+  {
+   "part": "part-000672",
+   "t0": 1796258267931812526,
+   "close_total_ms": 569.14,
+   "x_full_windows": 2.7266,
+   "windows": {
+    "BINANCE": 172662,
+    "BYBIT": 200000,
+    "OKX": 176548
+   }
+  },
+  {
+   "part": "part-000682",
+   "t0": 1796258581912589405,
+   "close_total_ms": 582.28,
+   "x_full_windows": 2.7586,
+   "windows": {
+    "BINANCE": 175611,
+    "BYBIT": 200000,
+    "OKX": 179569
+   }
+  },
+  {
+   "part": "part-000692",
+   "t0": 1796258872443612250,
+   "close_total_ms": 637.1,
+   "x_full_windows": 2.7884,
+   "windows": {
+    "BINANCE": 178343,
+    "BYBIT": 200000,
+    "OKX": 182387
+   }
+  },
+  {
+   "part": "part-000702",
+   "t0": 1796259235234739185,
+   "close_total_ms": 595.46,
+   "x_full_windows": 2.8253,
+   "windows": {
+    "BINANCE": 181738,
+    "BYBIT": 200000,
+    "OKX": 185855
+   }
+  },
+  {
+   "part": "part-000712",
+   "t0": 1796259555660050327,
+   "close_total_ms": 579.71,
+   "x_full_windows": 2.8579,
+   "windows": {
+    "BINANCE": 184743,
+    "BYBIT": 200000,
+    "OKX": 188915
+   }
+  },
+  {
+   "part": "part-000722",
+   "t0": 1796259809387508507,
+   "close_total_ms": 632.59,
+   "x_full_windows": 2.8842,
+   "windows": {
+    "BINANCE": 187149,
+    "BYBIT": 200000,
+    "OKX": 191406
+   }
+  },
+  {
+   "part": "part-000732",
+   "t0": 1796260102554189224,
+   "close_total_ms": 615.68,
+   "x_full_windows": 2.9145,
+   "windows": {
+    "BINANCE": 189927,
+    "BYBIT": 200000,
+    "OKX": 194239
+   }
+  },
+  {
+   "part": "part-000742",
+   "t0": 1796260381911805072,
+   "close_total_ms": 614.31,
+   "x_full_windows": 2.9433,
+   "windows": {
+    "BINANCE": 192575,
+    "BYBIT": 200000,
+    "OKX": 196926
+   }
+  },
+  {
+   "part": "part-000752",
+   "t0": 1796260675952106627,
+   "close_total_ms": 633.57,
+   "x_full_windows": 2.9737,
+   "windows": {
+    "BINANCE": 195360,
+    "BYBIT": 200000,
+    "OKX": 199768
+   }
+  },
+  {
+   "part": "part-000762",
+   "t0": 1796260967432163740,
+   "close_total_ms": 624.09,
+   "x_full_windows": 2.9898,
+   "windows": {
+    "BINANCE": 198119,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000772",
+   "t0": 1796261274312169017,
+   "close_total_ms": 626.48,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000782",
+   "t0": 1796261567804055267,
+   "close_total_ms": 635.12,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000792",
+   "t0": 1796261819732272168,
+   "close_total_ms": 641.71,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000802",
+   "t0": 1796262105522301996,
+   "close_total_ms": 632.75,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000812",
+   "t0": 1796262365756358396,
+   "close_total_ms": 654.72,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000822",
+   "t0": 1796262653172917752,
+   "close_total_ms": 658.2,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000832",
+   "t0": 1796262980011591116,
+   "close_total_ms": 654.66,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000842",
+   "t0": 1796263309232505526,
+   "close_total_ms": 654.11,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000852",
+   "t0": 1796263589952819515,
+   "close_total_ms": 686.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000862",
+   "t0": 1796263920165031517,
+   "close_total_ms": 672.97,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000872",
+   "t0": 1796264238077794458,
+   "close_total_ms": 666.52,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000882",
+   "t0": 1796264557204220932,
+   "close_total_ms": 668.49,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000892",
+   "t0": 1796264892535750748,
+   "close_total_ms": 651.21,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000902",
+   "t0": 1796265215872032055,
+   "close_total_ms": 661.81,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000912",
+   "t0": 1796265550993571027,
+   "close_total_ms": 657.06,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000922",
+   "t0": 1796265872504661430,
+   "close_total_ms": 656.68,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000932",
+   "t0": 1796266202959981093,
+   "close_total_ms": 733.05,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000942",
+   "t0": 1796266543413332681,
+   "close_total_ms": 690.45,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000952",
+   "t0": 1796266861493404202,
+   "close_total_ms": 685.24,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000962",
+   "t0": 1796267163315123033,
+   "close_total_ms": 780.13,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000972",
+   "t0": 1796267514453299403,
+   "close_total_ms": 733.04,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000982",
+   "t0": 1796267861313538480,
+   "close_total_ms": 668.31,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-000992",
+   "t0": 1796268181329097969,
+   "close_total_ms": 699.38,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001002",
+   "t0": 1796268531571872543,
+   "close_total_ms": 666.45,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001012",
+   "t0": 1796268901735728986,
+   "close_total_ms": 693.87,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001022",
+   "t0": 1796269283233161705,
+   "close_total_ms": 684.23,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001032",
+   "t0": 1796269649163315828,
+   "close_total_ms": 727.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001042",
+   "t0": 1796269976273256356,
+   "close_total_ms": 648.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001052",
+   "t0": 1796270306121730963,
+   "close_total_ms": 664.9,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001062",
+   "t0": 1796270625920354175,
+   "close_total_ms": 675.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001072",
+   "t0": 1796270977433191889,
+   "close_total_ms": 684.56,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001082",
+   "t0": 1796271344393021879,
+   "close_total_ms": 719.14,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001092",
+   "t0": 1796271624464283150,
+   "close_total_ms": 724.53,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001102",
+   "t0": 1796271886953665819,
+   "close_total_ms": 715.65,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001112",
+   "t0": 1796272218174597725,
+   "close_total_ms": 731.97,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001122",
+   "t0": 1796272521909996086,
+   "close_total_ms": 709.11,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001132",
+   "t0": 1796272767610646889,
+   "close_total_ms": 707.18,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001142",
+   "t0": 1796273069429141247,
+   "close_total_ms": 720.24,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001152",
+   "t0": 1796273263522700363,
+   "close_total_ms": 706.58,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001162",
+   "t0": 1796273459734301753,
+   "close_total_ms": 698.35,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001172",
+   "t0": 1796273730688104739,
+   "close_total_ms": 735.91,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001182",
+   "t0": 1796273975733252440,
+   "close_total_ms": 745.75,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001192",
+   "t0": 1796274188509300448,
+   "close_total_ms": 704.88,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001202",
+   "t0": 1796274341279711118,
+   "close_total_ms": 784.49,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001212",
+   "t0": 1796274543814431105,
+   "close_total_ms": 746.94,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001222",
+   "t0": 1796274775693064127,
+   "close_total_ms": 703.12,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001232",
+   "t0": 1796274932577156040,
+   "close_total_ms": 718.63,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001242",
+   "t0": 1796275046140550716,
+   "close_total_ms": 650.33,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001252",
+   "t0": 1796275153004059142,
+   "close_total_ms": 629.78,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001262",
+   "t0": 1796275266247879076,
+   "close_total_ms": 724.19,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001272",
+   "t0": 1796275351216353412,
+   "close_total_ms": 751.28,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001282",
+   "t0": 1796275452200270231,
+   "close_total_ms": 754.21,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001292",
+   "t0": 1796275550472133352,
+   "close_total_ms": 736.96,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001302",
+   "t0": 1796275681475381060,
+   "close_total_ms": 735.83,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001312",
+   "t0": 1796275772481598075,
+   "close_total_ms": 735.3,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001322",
+   "t0": 1796275834793027068,
+   "close_total_ms": 754.07,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001332",
+   "t0": 1796275916968401424,
+   "close_total_ms": 696.76,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001342",
+   "t0": 1796276031034206868,
+   "close_total_ms": 727.93,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001352",
+   "t0": 1796276147116212588,
+   "close_total_ms": 729.77,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001362",
+   "t0": 1796276292104228925,
+   "close_total_ms": 735.94,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001372",
+   "t0": 1796276436325352012,
+   "close_total_ms": 693.25,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001382",
+   "t0": 1796276516598778578,
+   "close_total_ms": 706.52,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001392",
+   "t0": 1796276629880964363,
+   "close_total_ms": 702.22,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001402",
+   "t0": 1796276758445917317,
+   "close_total_ms": 718.94,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001412",
+   "t0": 1796276918913345864,
+   "close_total_ms": 677.35,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001422",
+   "t0": 1796277026391973509,
+   "close_total_ms": 734.34,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001432",
+   "t0": 1796277071192810219,
+   "close_total_ms": 678.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001442",
+   "t0": 1796277183895766900,
+   "close_total_ms": 756.65,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001452",
+   "t0": 1796277310053833407,
+   "close_total_ms": 733.38,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001462",
+   "t0": 1796277431914158206,
+   "close_total_ms": 702.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001472",
+   "t0": 1796277556872909865,
+   "close_total_ms": 697.32,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001482",
+   "t0": 1796277654193797290,
+   "close_total_ms": 802.64,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001492",
+   "t0": 1796277772421158971,
+   "close_total_ms": 846.56,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001502",
+   "t0": 1796277899682024582,
+   "close_total_ms": 731.5,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001512",
+   "t0": 1796278031323951301,
+   "close_total_ms": 692.43,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001522",
+   "t0": 1796278144292983335,
+   "close_total_ms": 719.94,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001532",
+   "t0": 1796278221731808966,
+   "close_total_ms": 692.38,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001542",
+   "t0": 1796278323253235878,
+   "close_total_ms": 718.68,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001552",
+   "t0": 1796278461150771401,
+   "close_total_ms": 698.19,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001562",
+   "t0": 1796278593893091167,
+   "close_total_ms": 714.57,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001572",
+   "t0": 1796278683491166865,
+   "close_total_ms": 794.51,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001582",
+   "t0": 1796278807472593671,
+   "close_total_ms": 712.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001592",
+   "t0": 1796278895420119640,
+   "close_total_ms": 764.6,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001602",
+   "t0": 1796278979118587882,
+   "close_total_ms": 702.64,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001612",
+   "t0": 1796279078582682086,
+   "close_total_ms": 681.28,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001622",
+   "t0": 1796279199414512058,
+   "close_total_ms": 718.22,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001632",
+   "t0": 1796279318307292624,
+   "close_total_ms": 702.67,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001642",
+   "t0": 1796279441446792942,
+   "close_total_ms": 737.59,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001652",
+   "t0": 1796279589413144979,
+   "close_total_ms": 744.36,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001662",
+   "t0": 1796279751813536360,
+   "close_total_ms": 740.7,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001672",
+   "t0": 1796279916892993388,
+   "close_total_ms": 680.6,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001682",
+   "t0": 1796280089585659610,
+   "close_total_ms": 699.92,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001692",
+   "t0": 1796280248773084676,
+   "close_total_ms": 686.52,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001702",
+   "t0": 1796280418508466886,
+   "close_total_ms": 811.39,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001712",
+   "t0": 1796280579193845837,
+   "close_total_ms": 728.7,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001722",
+   "t0": 1796280758614467284,
+   "close_total_ms": 698.88,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001732",
+   "t0": 1796280957445483234,
+   "close_total_ms": 703.31,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001742",
+   "t0": 1796281163252951324,
+   "close_total_ms": 694.94,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001752",
+   "t0": 1796281341958472302,
+   "close_total_ms": 729.19,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001762",
+   "t0": 1796281466633675162,
+   "close_total_ms": 705.74,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001772",
+   "t0": 1796281589430914427,
+   "close_total_ms": 798.64,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001782",
+   "t0": 1796281710892862405,
+   "close_total_ms": 714.06,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001792",
+   "t0": 1796281843353178672,
+   "close_total_ms": 731.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001802",
+   "t0": 1796282007504376743,
+   "close_total_ms": 711.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001812",
+   "t0": 1796282190214633560,
+   "close_total_ms": 755.28,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001822",
+   "t0": 1796282306353742251,
+   "close_total_ms": 738.74,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001832",
+   "t0": 1796282432604429931,
+   "close_total_ms": 796.6,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001842",
+   "t0": 1796282559754491670,
+   "close_total_ms": 745.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001852",
+   "t0": 1796282686353306296,
+   "close_total_ms": 723.74,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001862",
+   "t0": 1796282818853163951,
+   "close_total_ms": 776.17,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001872",
+   "t0": 1796282956062763068,
+   "close_total_ms": 726.9,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001882",
+   "t0": 1796283100133812811,
+   "close_total_ms": 755.47,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001892",
+   "t0": 1796283220209883474,
+   "close_total_ms": 745.85,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001902",
+   "t0": 1796283325935846550,
+   "close_total_ms": 731.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001912",
+   "t0": 1796283470553161194,
+   "close_total_ms": 732.22,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001922",
+   "t0": 1796283626652876469,
+   "close_total_ms": 760.6,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001932",
+   "t0": 1796283808924472351,
+   "close_total_ms": 734.34,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001942",
+   "t0": 1796283943659232346,
+   "close_total_ms": 731.98,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001952",
+   "t0": 1796284083604814516,
+   "close_total_ms": 726.79,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001962",
+   "t0": 1796284262653398519,
+   "close_total_ms": 768.39,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001972",
+   "t0": 1796284456233209206,
+   "close_total_ms": 777.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001982",
+   "t0": 1796284671592491138,
+   "close_total_ms": 727.43,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-001992",
+   "t0": 1796284861272919157,
+   "close_total_ms": 819.23,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002002",
+   "t0": 1796285024202433371,
+   "close_total_ms": 748.43,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002012",
+   "t0": 1796285195912772904,
+   "close_total_ms": 723.07,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002022",
+   "t0": 1796285370831915893,
+   "close_total_ms": 804.71,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002032",
+   "t0": 1796285569770079503,
+   "close_total_ms": 799.95,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002042",
+   "t0": 1796285750673646706,
+   "close_total_ms": 836.58,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002052",
+   "t0": 1796285921249162258,
+   "close_total_ms": 746.98,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002062",
+   "t0": 1796286075253072876,
+   "close_total_ms": 800.78,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002072",
+   "t0": 1796286264794143352,
+   "close_total_ms": 787.5,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002082",
+   "t0": 1796286468201185426,
+   "close_total_ms": 854.65,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002092",
+   "t0": 1796286698093262929,
+   "close_total_ms": 787.83,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002102",
+   "t0": 1796286875805413542,
+   "close_total_ms": 749.01,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002112",
+   "t0": 1796287044957071246,
+   "close_total_ms": 763.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002122",
+   "t0": 1796287240376154237,
+   "close_total_ms": 864.14,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002132",
+   "t0": 1796287445392630721,
+   "close_total_ms": 754.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002142",
+   "t0": 1796287589173897015,
+   "close_total_ms": 803.46,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002152",
+   "t0": 1796287780909892433,
+   "close_total_ms": 747.48,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002162",
+   "t0": 1796287993633175588,
+   "close_total_ms": 775.98,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002172",
+   "t0": 1796288222273080422,
+   "close_total_ms": 805.77,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002182",
+   "t0": 1796288431814410812,
+   "close_total_ms": 769.56,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002192",
+   "t0": 1796288604473394033,
+   "close_total_ms": 781.32,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002202",
+   "t0": 1796288720613092390,
+   "close_total_ms": 794.1,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002212",
+   "t0": 1796288832733018733,
+   "close_total_ms": 832.12,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002222",
+   "t0": 1796288965604113972,
+   "close_total_ms": 735.23,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002232",
+   "t0": 1796289140863819949,
+   "close_total_ms": 774.1,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002242",
+   "t0": 1796289331127943671,
+   "close_total_ms": 773.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002252",
+   "t0": 1796289492252997568,
+   "close_total_ms": 765.78,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002262",
+   "t0": 1796289637566868491,
+   "close_total_ms": 805.14,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002272",
+   "t0": 1796289800091495551,
+   "close_total_ms": 762.64,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002282",
+   "t0": 1796289925373254164,
+   "close_total_ms": 796.36,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002292",
+   "t0": 1796290071813366380,
+   "close_total_ms": 742.43,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002302",
+   "t0": 1796290192392994988,
+   "close_total_ms": 764.48,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002312",
+   "t0": 1796290353593073083,
+   "close_total_ms": 750.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002322",
+   "t0": 1796290532411959129,
+   "close_total_ms": 811.33,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002332",
+   "t0": 1796290647693329310,
+   "close_total_ms": 717.21,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002342",
+   "t0": 1796290707972784785,
+   "close_total_ms": 736.95,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002352",
+   "t0": 1796290771010790390,
+   "close_total_ms": 728.47,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002362",
+   "t0": 1796290800513131342,
+   "close_total_ms": 874.95,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002372",
+   "t0": 1796290833532442685,
+   "close_total_ms": 791.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002382",
+   "t0": 1796290885746145833,
+   "close_total_ms": 742.77,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002392",
+   "t0": 1796290971437483127,
+   "close_total_ms": 764.83,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002402",
+   "t0": 1796291060010377234,
+   "close_total_ms": 769.45,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002412",
+   "t0": 1796291149553087365,
+   "close_total_ms": 812.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002422",
+   "t0": 1796291246887403151,
+   "close_total_ms": 730.87,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002432",
+   "t0": 1796291352615405222,
+   "close_total_ms": 733.26,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002442",
+   "t0": 1796291416874691693,
+   "close_total_ms": 731.37,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002452",
+   "t0": 1796291487099093549,
+   "close_total_ms": 780.49,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002462",
+   "t0": 1796291526696065096,
+   "close_total_ms": 763.77,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002472",
+   "t0": 1796291558087455961,
+   "close_total_ms": 761.09,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002482",
+   "t0": 1796291603818507620,
+   "close_total_ms": 869.42,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002492",
+   "t0": 1796291650163425676,
+   "close_total_ms": 777.46,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002502",
+   "t0": 1796291690561744042,
+   "close_total_ms": 864.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002512",
+   "t0": 1796291740420361604,
+   "close_total_ms": 787.7,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002522",
+   "t0": 1796291804153538270,
+   "close_total_ms": 728.51,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002532",
+   "t0": 1796291874812424738,
+   "close_total_ms": 765.53,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002542",
+   "t0": 1796291949072815756,
+   "close_total_ms": 756.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002552",
+   "t0": 1796292030913041166,
+   "close_total_ms": 771.7,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002562",
+   "t0": 1796292107553445859,
+   "close_total_ms": 733.23,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002572",
+   "t0": 1796292176209607180,
+   "close_total_ms": 704.59,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002582",
+   "t0": 1796292249641798658,
+   "close_total_ms": 761.42,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002592",
+   "t0": 1796292331873632096,
+   "close_total_ms": 763.57,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002602",
+   "t0": 1796292432229811075,
+   "close_total_ms": 741.23,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002612",
+   "t0": 1796292536933097055,
+   "close_total_ms": 734.02,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002622",
+   "t0": 1796292642510883486,
+   "close_total_ms": 857.15,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002632",
+   "t0": 1796292746684960625,
+   "close_total_ms": 738.46,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002642",
+   "t0": 1796292865136128653,
+   "close_total_ms": 744.89,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002652",
+   "t0": 1796292981818958928,
+   "close_total_ms": 807.25,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002662",
+   "t0": 1796293107511899427,
+   "close_total_ms": 754.14,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002672",
+   "t0": 1796293247404394105,
+   "close_total_ms": 752.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002682",
+   "t0": 1796293378355785913,
+   "close_total_ms": 782.26,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002692",
+   "t0": 1796293519503975005,
+   "close_total_ms": 789.05,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002702",
+   "t0": 1796293658748153814,
+   "close_total_ms": 743.59,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002712",
+   "t0": 1796293830781689985,
+   "close_total_ms": 760.66,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002722",
+   "t0": 1796293969165826039,
+   "close_total_ms": 765.8,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002732",
+   "t0": 1796294099834523626,
+   "close_total_ms": 800.47,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002742",
+   "t0": 1796294233104529688,
+   "close_total_ms": 726.18,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002752",
+   "t0": 1796294371433106521,
+   "close_total_ms": 752.95,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002762",
+   "t0": 1796294499087487594,
+   "close_total_ms": 765.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002772",
+   "t0": 1796294650319717191,
+   "close_total_ms": 788.09,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002782",
+   "t0": 1796294785435279878,
+   "close_total_ms": 803.67,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002792",
+   "t0": 1796294935773447749,
+   "close_total_ms": 743.46,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002802",
+   "t0": 1796295106986333941,
+   "close_total_ms": 783.87,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002812",
+   "t0": 1796295263870367545,
+   "close_total_ms": 758.37,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002822",
+   "t0": 1796295421104723531,
+   "close_total_ms": 761.69,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002832",
+   "t0": 1796295607113141602,
+   "close_total_ms": 738.76,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002842",
+   "t0": 1796295756916185981,
+   "close_total_ms": 771.48,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002852",
+   "t0": 1796295938355482162,
+   "close_total_ms": 795.81,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002862",
+   "t0": 1796296112975423649,
+   "close_total_ms": 758.87,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002872",
+   "t0": 1796296234593654393,
+   "close_total_ms": 746.24,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002882",
+   "t0": 1796296398533031285,
+   "close_total_ms": 743.21,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002892",
+   "t0": 1796296560553310585,
+   "close_total_ms": 792.02,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002902",
+   "t0": 1796296740913256083,
+   "close_total_ms": 731.65,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002912",
+   "t0": 1796296889206601783,
+   "close_total_ms": 734.96,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002922",
+   "t0": 1796297071613649459,
+   "close_total_ms": 734.25,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002932",
+   "t0": 1796297259512696729,
+   "close_total_ms": 789.68,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002942",
+   "t0": 1796297443639356014,
+   "close_total_ms": 782.81,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002952",
+   "t0": 1796297617613067181,
+   "close_total_ms": 776.7,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002962",
+   "t0": 1796297794918650572,
+   "close_total_ms": 748.39,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002972",
+   "t0": 1796297913174040643,
+   "close_total_ms": 755.31,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002982",
+   "t0": 1796298060804494779,
+   "close_total_ms": 758.55,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-002992",
+   "t0": 1796298247633911415,
+   "close_total_ms": 764.11,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003002",
+   "t0": 1796298427173394667,
+   "close_total_ms": 760.03,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003012",
+   "t0": 1796298639059793426,
+   "close_total_ms": 749.05,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003022",
+   "t0": 1796298821665041121,
+   "close_total_ms": 740.57,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003032",
+   "t0": 1796298995334192176,
+   "close_total_ms": 748.13,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003042",
+   "t0": 1796299170013305851,
+   "close_total_ms": 740.08,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003052",
+   "t0": 1796299280713894790,
+   "close_total_ms": 733.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003062",
+   "t0": 1796299399108152826,
+   "close_total_ms": 815.08,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003072",
+   "t0": 1796299545204334096,
+   "close_total_ms": 751.47,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003082",
+   "t0": 1796299668080286086,
+   "close_total_ms": 733.83,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003092",
+   "t0": 1796299742168909854,
+   "close_total_ms": 760.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003102",
+   "t0": 1796299781028005443,
+   "close_total_ms": 760.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003112",
+   "t0": 1796299810260250759,
+   "close_total_ms": 746.71,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003122",
+   "t0": 1796299839364030341,
+   "close_total_ms": 742.1,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003132",
+   "t0": 1796299869859800375,
+   "close_total_ms": 757.69,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003142",
+   "t0": 1796299903902316037,
+   "close_total_ms": 759.47,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003152",
+   "t0": 1796299961010896540,
+   "close_total_ms": 754.77,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003162",
+   "t0": 1796300026989627131,
+   "close_total_ms": 735.22,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003172",
+   "t0": 1796300082081400928,
+   "close_total_ms": 725.37,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003182",
+   "t0": 1796300144023143699,
+   "close_total_ms": 744.43,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003192",
+   "t0": 1796300208151347670,
+   "close_total_ms": 749.4,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003202",
+   "t0": 1796300256554012438,
+   "close_total_ms": 756.77,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003212",
+   "t0": 1796300318057617287,
+   "close_total_ms": 740.11,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003222",
+   "t0": 1796300399173205686,
+   "close_total_ms": 743.54,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003232",
+   "t0": 1796300489834421322,
+   "close_total_ms": 732.79,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003242",
+   "t0": 1796300585641720553,
+   "close_total_ms": 750.36,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003252",
+   "t0": 1796300706919327644,
+   "close_total_ms": 769.06,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003262",
+   "t0": 1796300832153537833,
+   "close_total_ms": 761.03,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003272",
+   "t0": 1796300936566330762,
+   "close_total_ms": 736.29,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003282",
+   "t0": 1796301063353675288,
+   "close_total_ms": 742.74,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003292",
+   "t0": 1796301187868365592,
+   "close_total_ms": 748.53,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003302",
+   "t0": 1796301328153620978,
+   "close_total_ms": 795.0,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003312",
+   "t0": 1796301478035124543,
+   "close_total_ms": 755.82,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003322",
+   "t0": 1796301613273294348,
+   "close_total_ms": 780.7,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003332",
+   "t0": 1796301773002815297,
+   "close_total_ms": 731.21,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003342",
+   "t0": 1796301923673202034,
+   "close_total_ms": 744.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003352",
+   "t0": 1796302046433636646,
+   "close_total_ms": 727.69,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003362",
+   "t0": 1796302174273002074,
+   "close_total_ms": 746.09,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003372",
+   "t0": 1796302298189283649,
+   "close_total_ms": 725.11,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003382",
+   "t0": 1796302422992966169,
+   "close_total_ms": 765.31,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003392",
+   "t0": 1796302529254058087,
+   "close_total_ms": 794.35,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003402",
+   "t0": 1796302642012756909,
+   "close_total_ms": 758.69,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003412",
+   "t0": 1796302777473332383,
+   "close_total_ms": 736.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003422",
+   "t0": 1796302873313319694,
+   "close_total_ms": 757.39,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003432",
+   "t0": 1796302994370582170,
+   "close_total_ms": 753.39,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003442",
+   "t0": 1796303085804138730,
+   "close_total_ms": 728.04,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003452",
+   "t0": 1796303189099014341,
+   "close_total_ms": 778.2,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003462",
+   "t0": 1796303309014139556,
+   "close_total_ms": 777.52,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003472",
+   "t0": 1796303413021041571,
+   "close_total_ms": 748.29,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003482",
+   "t0": 1796303506098675026,
+   "close_total_ms": 725.71,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003492",
+   "t0": 1796303608623109981,
+   "close_total_ms": 753.53,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003502",
+   "t0": 1796303717161597660,
+   "close_total_ms": 789.0,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003512",
+   "t0": 1796303819581976853,
+   "close_total_ms": 756.32,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003522",
+   "t0": 1796303936722059663,
+   "close_total_ms": 756.64,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003532",
+   "t0": 1796304052753924471,
+   "close_total_ms": 843.27,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003542",
+   "t0": 1796304185803991053,
+   "close_total_ms": 750.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003552",
+   "t0": 1796304328790535382,
+   "close_total_ms": 765.38,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003562",
+   "t0": 1796304469891960718,
+   "close_total_ms": 755.58,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003572",
+   "t0": 1796304627014418623,
+   "close_total_ms": 783.5,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003582",
+   "t0": 1796304754533153004,
+   "close_total_ms": 769.37,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003592",
+   "t0": 1796304924518049498,
+   "close_total_ms": 817.55,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003602",
+   "t0": 1796305065130086214,
+   "close_total_ms": 763.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003612",
+   "t0": 1796305226268025419,
+   "close_total_ms": 789.58,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003622",
+   "t0": 1796305380986402535,
+   "close_total_ms": 793.0,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003632",
+   "t0": 1796305485540505145,
+   "close_total_ms": 748.12,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003642",
+   "t0": 1796305539829583347,
+   "close_total_ms": 794.3,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003652",
+   "t0": 1796305628413075564,
+   "close_total_ms": 773.09,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003662",
+   "t0": 1796305700432165235,
+   "close_total_ms": 740.26,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003672",
+   "t0": 1796305765811273351,
+   "close_total_ms": 740.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003682",
+   "t0": 1796305860893816537,
+   "close_total_ms": 834.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003692",
+   "t0": 1796305935003519463,
+   "close_total_ms": 843.2,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003702",
+   "t0": 1796306040433807192,
+   "close_total_ms": 762.02,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003712",
+   "t0": 1796306164634030461,
+   "close_total_ms": 745.93,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003722",
+   "t0": 1796306304333727283,
+   "close_total_ms": 764.5,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003732",
+   "t0": 1796306415786254865,
+   "close_total_ms": 780.99,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003742",
+   "t0": 1796306495580042037,
+   "close_total_ms": 774.07,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003752",
+   "t0": 1796306570620071446,
+   "close_total_ms": 751.59,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003762",
+   "t0": 1796306673512958123,
+   "close_total_ms": 754.22,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003772",
+   "t0": 1796306784004538418,
+   "close_total_ms": 783.57,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003782",
+   "t0": 1796306870930929653,
+   "close_total_ms": 811.78,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003792",
+   "t0": 1796306958183803646,
+   "close_total_ms": 773.86,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003802",
+   "t0": 1796307044099164454,
+   "close_total_ms": 787.2,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003812",
+   "t0": 1796307136020314470,
+   "close_total_ms": 737.68,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003822",
+   "t0": 1796307237321056659,
+   "close_total_ms": 785.92,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003832",
+   "t0": 1796307337425195043,
+   "close_total_ms": 799.2,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003842",
+   "t0": 1796307441396762779,
+   "close_total_ms": 758.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003852",
+   "t0": 1796307553262941701,
+   "close_total_ms": 776.87,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003862",
+   "t0": 1796307676618946458,
+   "close_total_ms": 778.97,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003872",
+   "t0": 1796307798104462136,
+   "close_total_ms": 875.21,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003882",
+   "t0": 1796307921096029825,
+   "close_total_ms": 761.78,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003892",
+   "t0": 1796308033501497439,
+   "close_total_ms": 785.46,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003902",
+   "t0": 1796308171390109928,
+   "close_total_ms": 763.45,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003912",
+   "t0": 1796308250065331430,
+   "close_total_ms": 784.44,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003922",
+   "t0": 1796308325599830163,
+   "close_total_ms": 783.41,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003932",
+   "t0": 1796308428633092014,
+   "close_total_ms": 791.29,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003942",
+   "t0": 1796308513072481021,
+   "close_total_ms": 768.3,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003952",
+   "t0": 1796308611167202376,
+   "close_total_ms": 746.78,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003962",
+   "t0": 1796308707846618731,
+   "close_total_ms": 748.55,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003972",
+   "t0": 1796308814117017572,
+   "close_total_ms": 783.42,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003982",
+   "t0": 1796308921490361948,
+   "close_total_ms": 749.43,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-003992",
+   "t0": 1796309026999325555,
+   "close_total_ms": 735.9,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004002",
+   "t0": 1796309118074288427,
+   "close_total_ms": 751.06,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004012",
+   "t0": 1796309191753301789,
+   "close_total_ms": 762.4,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004022",
+   "t0": 1796309272529864045,
+   "close_total_ms": 739.36,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004032",
+   "t0": 1796309369694861555,
+   "close_total_ms": 791.23,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004042",
+   "t0": 1796309476097680761,
+   "close_total_ms": 791.53,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004052",
+   "t0": 1796309587164096919,
+   "close_total_ms": 752.26,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004062",
+   "t0": 1796309717140427879,
+   "close_total_ms": 772.58,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004072",
+   "t0": 1796309831522656159,
+   "close_total_ms": 768.5,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004082",
+   "t0": 1796309961672662687,
+   "close_total_ms": 761.64,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004092",
+   "t0": 1796310058153295850,
+   "close_total_ms": 800.4,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004102",
+   "t0": 1796310167845449968,
+   "close_total_ms": 782.53,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004112",
+   "t0": 1796310269634663856,
+   "close_total_ms": 812.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004122",
+   "t0": 1796310366473550996,
+   "close_total_ms": 753.83,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004132",
+   "t0": 1796310504153582343,
+   "close_total_ms": 785.74,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004142",
+   "t0": 1796310652872892660,
+   "close_total_ms": 764.76,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004152",
+   "t0": 1796310794453683915,
+   "close_total_ms": 772.67,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004162",
+   "t0": 1796310917730304820,
+   "close_total_ms": 783.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004172",
+   "t0": 1796311027285175327,
+   "close_total_ms": 748.48,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004182",
+   "t0": 1796311115232981249,
+   "close_total_ms": 766.47,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004192",
+   "t0": 1796311204221363777,
+   "close_total_ms": 805.13,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004202",
+   "t0": 1796311303039881947,
+   "close_total_ms": 776.2,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004212",
+   "t0": 1796311415289724109,
+   "close_total_ms": 763.79,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004222",
+   "t0": 1796311527351920046,
+   "close_total_ms": 774.15,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004232",
+   "t0": 1796311661852649879,
+   "close_total_ms": 774.25,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004242",
+   "t0": 1796311785664961795,
+   "close_total_ms": 748.87,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004252",
+   "t0": 1796311919947170225,
+   "close_total_ms": 793.7,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004262",
+   "t0": 1796312008393152817,
+   "close_total_ms": 776.18,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004272",
+   "t0": 1796312091016555059,
+   "close_total_ms": 753.14,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004282",
+   "t0": 1796312207471117890,
+   "close_total_ms": 761.89,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004292",
+   "t0": 1796312344180443031,
+   "close_total_ms": 800.3,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004302",
+   "t0": 1796312490192870128,
+   "close_total_ms": 809.07,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004312",
+   "t0": 1796312637853520334,
+   "close_total_ms": 781.5,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004322",
+   "t0": 1796312789226827824,
+   "close_total_ms": 821.51,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004332",
+   "t0": 1796312942833681360,
+   "close_total_ms": 789.2,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004342",
+   "t0": 1796313073860425426,
+   "close_total_ms": 777.43,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004352",
+   "t0": 1796313197498025424,
+   "close_total_ms": 763.75,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004362",
+   "t0": 1796313313462665642,
+   "close_total_ms": 810.52,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004372",
+   "t0": 1796313455433116691,
+   "close_total_ms": 783.53,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004382",
+   "t0": 1796313551943097863,
+   "close_total_ms": 772.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004392",
+   "t0": 1796313659016948070,
+   "close_total_ms": 781.22,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004402",
+   "t0": 1796313730574392458,
+   "close_total_ms": 771.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004412",
+   "t0": 1796313810390621556,
+   "close_total_ms": 808.96,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004422",
+   "t0": 1796313915843713371,
+   "close_total_ms": 781.28,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004432",
+   "t0": 1796314030422774079,
+   "close_total_ms": 786.04,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004442",
+   "t0": 1796314152873721381,
+   "close_total_ms": 762.47,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004452",
+   "t0": 1796314280639038762,
+   "close_total_ms": 779.36,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004462",
+   "t0": 1796314411499406120,
+   "close_total_ms": 777.11,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004472",
+   "t0": 1796314546718719100,
+   "close_total_ms": 775.66,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004482",
+   "t0": 1796314687448543571,
+   "close_total_ms": 794.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004492",
+   "t0": 1796314819407420699,
+   "close_total_ms": 839.13,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004502",
+   "t0": 1796314963557331770,
+   "close_total_ms": 793.29,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004512",
+   "t0": 1796315104933466995,
+   "close_total_ms": 787.72,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004522",
+   "t0": 1796315249445564254,
+   "close_total_ms": 787.17,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004532",
+   "t0": 1796315400723856893,
+   "close_total_ms": 920.19,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004542",
+   "t0": 1796315514683946828,
+   "close_total_ms": 822.12,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004552",
+   "t0": 1796315661879008620,
+   "close_total_ms": 800.02,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004562",
+   "t0": 1796315818605222211,
+   "close_total_ms": 815.65,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004572",
+   "t0": 1796316001892777143,
+   "close_total_ms": 794.04,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004582",
+   "t0": 1796316175961534186,
+   "close_total_ms": 766.84,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004592",
+   "t0": 1796316358908370233,
+   "close_total_ms": 815.16,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004602",
+   "t0": 1796316532412803308,
+   "close_total_ms": 763.37,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004612",
+   "t0": 1796316691574009234,
+   "close_total_ms": 797.39,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004622",
+   "t0": 1796316888324637786,
+   "close_total_ms": 779.15,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004632",
+   "t0": 1796317066113247693,
+   "close_total_ms": 771.12,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004642",
+   "t0": 1796317220220562398,
+   "close_total_ms": 869.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004652",
+   "t0": 1796317367965194868,
+   "close_total_ms": 800.0,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004662",
+   "t0": 1796317505820230446,
+   "close_total_ms": 770.1,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004672",
+   "t0": 1796317637458869585,
+   "close_total_ms": 780.63,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004682",
+   "t0": 1796317749372803786,
+   "close_total_ms": 788.07,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004692",
+   "t0": 1796317872433503085,
+   "close_total_ms": 773.33,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004702",
+   "t0": 1796318031088058638,
+   "close_total_ms": 792.32,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004712",
+   "t0": 1796318143012848365,
+   "close_total_ms": 779.52,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004722",
+   "t0": 1796318288233087242,
+   "close_total_ms": 771.68,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004732",
+   "t0": 1796318425973175314,
+   "close_total_ms": 803.85,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004742",
+   "t0": 1796318605873157178,
+   "close_total_ms": 788.92,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004752",
+   "t0": 1796318763958260204,
+   "close_total_ms": 811.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004762",
+   "t0": 1796318932073073599,
+   "close_total_ms": 768.33,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004772",
+   "t0": 1796319102831386580,
+   "close_total_ms": 831.42,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004782",
+   "t0": 1796319286233753167,
+   "close_total_ms": 796.62,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004792",
+   "t0": 1796319468111176005,
+   "close_total_ms": 790.87,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004802",
+   "t0": 1796319638472946750,
+   "close_total_ms": 816.95,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004812",
+   "t0": 1796319814313273869,
+   "close_total_ms": 777.73,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004822",
+   "t0": 1796319982719168438,
+   "close_total_ms": 801.26,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004832",
+   "t0": 1796320110713163712,
+   "close_total_ms": 818.74,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004842",
+   "t0": 1796320250033477730,
+   "close_total_ms": 821.26,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004852",
+   "t0": 1796320426013047186,
+   "close_total_ms": 857.08,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  },
+  {
+   "part": "part-004862",
+   "t0": 1796320623612875415,
+   "close_total_ms": 859.31,
+   "x_full_windows": 3.0,
+   "windows": {
+    "BINANCE": 200000,
+    "BYBIT": 200000,
+    "OKX": 200000
+   }
+  }
+ ]
+}
