@@ -1528,9 +1528,14 @@ class OMS:
         venues = {o.venue for o in plan.children if o.order_role == "PRIMARY" and o.post_only}
         return next(iter(venues)) if len(venues) == 1 else None
 
+    def _maker_first_applies(self, plan: ParentPlan) -> bool:
+        """Part 1.1 (residual_policy.unwind_maker_venue_first): ENTRY plans only. A flatten plan already closes where the position is; a CLOSING plan keeps the configured order and so
+        completes the close reduce-only (owner 4 Dec 21:30, "WHAT IS LEFT" item 1)."""
+        return self.residual_policy.unwind_maker_venue_first and not plan.inherited_base and plan.parent_id not in self._close_pair_plans
+
     def _unwind_venues(self, plan: ParentPlan) -> tuple[str, ...]:
         venues = self._configured_unwind_venues(plan)
-        if self.residual_policy.unwind_maker_venue_first and not plan.inherited_base:      # REMAINING ORDER 4 Dec, Part 1.1 (OFF): the maker venue first
+        if self._maker_first_applies(plan):                                 # REMAINING ORDER 4 Dec, Part 1.1 (OFF): an entry plan's maker venue first
             maker = self._maker_venue(plan)
             if maker in venues:
                 venues = (maker,) + tuple(v for v in venues if v != maker)
@@ -1797,7 +1802,7 @@ class OMS:
         venues = self._unwind_venues(plan)
         attempts_allowed = self._unwind_attempts_allowed(plan)
         dust_seen: list[tuple[str, Decimal]] = []
-        maker_v = self._maker_venue(plan) if policy.unwind_maker_venue_first and not plan.inherited_base else None      # Part 1.1 (OFF): None = the configured order, unchanged
+        maker_v = self._maker_venue(plan) if self._maker_first_applies(plan) else None      # Part 1.1 (OFF; entry plans only): None = the configured order, unchanged
         maker_v = maker_v if maker_v in venues else None
         maker_why = "not_tried"                                              # why the maker venue could not unwind on this pass (for the flat-venue alarm)
         for venue in venues:

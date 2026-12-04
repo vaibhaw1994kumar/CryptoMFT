@@ -86,7 +86,8 @@ class ResidualPolicy:
     # UNWIND_NO_VENUE_ALARM / the HEDGE_ALARM hold are restored like UNWIND_EXHAUSTED_ALARM; lot_residual_alarm_blocks = HEDGE_LOT_RESIDUAL_ALARM holds new risk and clears with the residual.
     persist_stops: bool = False
     lot_residual_alarm_blocks: bool = False
-    # REMAINING ORDER 4 Dec, Part 1.1 (owner): an unwind tries the plan's maker venue (the venue holding the position) first; the other venue only when the maker venue cannot unwind (no tradable
+    # REMAINING ORDER 4 Dec, Part 1.1 (owner): an ENTRY plan's unwind tries its maker venue (the venue holding the position) first (a closing plan keeps the configured order and completes the
+    # close reduce-only: owner 4 Dec 21:30); the other venue only when the maker venue cannot unwind (no tradable
     # book, below its minimum, or the order refused), and then with UNWIND_ON_FLAT_VENUE_ALARM (a record, once per plan; it does not hold new risk: ASSUMED). An unfilled maker-venue unwind is retried
     # there, not sent to the other venue. The reduce-only flag is unchanged (F05 b). No effect on a flatten plan (it already closes where the position is). False (default) = the configured order.
     unwind_maker_venue_first: bool = False
