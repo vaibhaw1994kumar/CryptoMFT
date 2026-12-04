@@ -89,6 +89,16 @@ def public_book(venue: str, instrument_id: str, seq: int) -> MarketEvent:
                                   "sequence": seq, "bids": [{"price": p, "quantity": q} for p, q in bids], "asks": [{"price": p, "quantity": q} for p, q in asks]})
 
 
+def apply_close_reservation(session, cfg) -> bool:
+    """F05 (owner 25 Nov): what the strategy shim sets for the profile: the OMS's close_reservation ON only with arb.close_pairs on and arb.close_reservation true (v1_18..v1_20: on). The drill runs no
+    strategy, so it sets it the same way. With it on, an unwind child is reduce-only only on a venue whose ledger position it reduces (OMS._reduces_position)."""
+    arb = cfg.arb
+    on = arb.close_pairs != "off" and bool(arb.close_reservation)
+    if on:
+        session.oms.close_reservation = True
+    return on
+
+
 def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: str = "keychain", plan_store_path: Path | None = None, breaker: bool = False, routing: dict | None = None):
     from new_backtest.profiles import apply_profile, load_profile
     from new_backtest.session_replay import SessionReplay, dated_ticks
@@ -133,9 +143,7 @@ def build(tmp: Path, profile_name: str = "perp_perp_maker_taker_v1_15", keys: st
                              execution_config=execution_config, **store)
     session.oms.amend_enabled = True             # the OMS's own switch, for this drill only; no profile's real-order amend guard is changed
     if plan_store_path is not None and profile_name != "perp_perp_maker_taker_v1_15":
-        arb = cfg.arb
-        if arb.close_pairs != "off" and arb.close_reservation:
-            session.oms.close_reservation = True             # owner 25 Nov: what the strategy shim sets for this profile (v1_18: true); the drill has no strategy, so it sets it the same way
+        apply_close_reservation(session, cfg)                # owner 25 Nov: what the strategy shim sets for this profile (v1_18: true); the drill has no strategy, so it sets it the same way
     session.drill_rules_applied = {"layer_risk_mode": layer_mode, "layer_route_mode": store.get("layer_route_mode", "count"), "close_reservation": bool(session.oms.close_reservation),
                                    "routing": dict(routing) if routing else "profile", "breaker": bool(store.get("breaker_config"))}
     return app, session, adapters
@@ -653,6 +661,7 @@ def plan_summary(session, plan) -> dict:
     return {"plan_state": plan.state.value, "residual_base": str(plan.residual_base), "maker_filled": str(sum((c.filled_quantity for c in plan.children if c.order_role == "PRIMARY"), Decimal("0"))),
             "hedge_children": len(hedges), "hedge_states": [c.state.value for c in hedges], "hedge_filled": str(sum((c.filled_quantity for c in hedges), Decimal("0"))),
             "other_children": [f"{c.order_role}:{c.venue}:{c.state.value}:{c.filled_quantity}" for c in others],
+            "unwind_children": [{"venue": c.venue, "reduce_only": bool(c.reduce_only), "state": c.state.value, "filled": str(c.filled_quantity)} for c in others if c.order_role == "UNWIND"],
             "reject_records": [{"label": r.get("label"), "retry_permitted": r.get("retry_permitted"), "reason": str(r.get("reason", ""))[:120]} for r in rej],
             "chain_path": chain_path(session, plan), "live_children_left": sum(1 for c in plan.children if c.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT, OrderState.AMEND_PENDING))}
 
@@ -1561,6 +1570,7 @@ def build_three(tmp: Path, profile_name: str, maker: str, hedge: str, plan_store
                              execution_config=replace(rules["execution_config"], routing=route), plan_store=ParentPlanStore(plan_store_path or tmp / "plan_store.sqlite"),
                              dispatch_policy=rules["dispatch_policy"], hedge_policy=rules["hedge_policy"], maker_venues=(maker,), layer_route_mode=rules["layer_route_mode"],
                              book_gate_rule="valid_pair")      # step 7's N-venue gate, as the replay sets it from the profile (live_paper_setup refuses valid_pair for paper in this build: a gap, reported)
+    session.drill_rules_applied = {"close_reservation": apply_close_reservation(session, cfg)}   # proof 5b open item (owner 4 Dec "fix these"): the candidate's rule; until then the three-venue drill left it off
     return app, session, adapters
 
 
@@ -1827,6 +1837,18 @@ def p5b_basic(profile_name: str, maker: str, hedge: str) -> dict:
     return row
 
 
+def unwind_rule_checks(summary: dict, maker: str, close_reservation: bool) -> dict:
+    """Proof 5b open item (owner 4 Dec "fix these"): the candidate's close_reservation rule on a case's unwinds. In cases 7 and 8 the hedge never fills, so only the maker venue holds a position: with
+    the rule on, an unwind on the maker venue is reduce-only and one on the flat hedge venue is not (with it off, every unwind is reduce-only). No venue may refuse an unwind as reduce_only_reject.
+    `closed_on`: the venues whose unwind filled (a fill on the hedge venue is a late hedge: the pair is left open on both venues, net zero, for the strategy's pair close)."""
+    unwinds = summary.get("unwind_children", [])
+    expected = (lambda u: u["venue"] == maker) if close_reservation else (lambda u: True)
+    return {"close_reservation_applied": bool(close_reservation),
+            "reduce_only_follows_the_position": bool(unwinds) and Decimal(summary["hedge_filled"]) == 0 and all(u["reduce_only"] == expected(u) for u in unwinds),
+            "no_reduce_only_refusal": not any(r.get("label") == "reduce_only_reject" for r in summary["reject_records"]),
+            "closed_on": sorted({u["venue"] for u in unwinds if Decimal(u["filled"]) > 0})}
+
+
 def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: str) -> dict:
     """mode "hedge_ioc_retry": cases 6 + 7 on `hedge`: a real maker fill on `maker`; the FIRST hedge IOC on `hedge` is sent with its price replaced by half (sell) or double (buy) the touch, outside the
     venue's band, so the VENUE rejects it; then the OMS's own retry or unwind follows. mode "residual_unwind": case 8 on `maker`: hedge held (max_book_age_ns 2 s, the hedge book never refreshed after
@@ -1838,6 +1860,7 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
         wraps = {}
         try:
             drill, session, adapters, wraps, budget = _p5b_session(Path(tmp), profile_name, maker, hedge)
+            row["rules"] = dict(getattr(session, "drill_rules_applied", {}))
             row["preflight"] = preflight(drill, session)
             inst = drill.inst
             mutated = {"n": 0}
@@ -1905,6 +1928,9 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
                                  "no_ghost_child": ghosts, "net_zero_without_cleanup": net == 0, "within_budget": budget["refused"] == 0}
                 row["hedge_result"] = "PASS" if row["checks"]["hedged_on_this_venue"] and ghosts and net == 0 else "FAIL"
                 ioc_ok = all(row["checks"][k] for k in ("venue_rejected_the_first_hedge", "classified_by_code_table", "retry_only_if_permitted", "no_ghost_child", "net_zero_without_cleanup", "within_budget"))
+                if first and not first.get("retry_permitted"):                 # no retry: the residual is unwound, under the candidate's close_reservation rule
+                    row["close_rule"] = unwind_rule_checks(summary, maker, bool(session.oms.close_reservation))
+                    ioc_ok = ioc_ok and row["close_rule"]["reduce_only_follows_the_position"] and row["close_rule"]["no_reduce_only_refusal"]
                 row["ioc_retry_result"] = "PASS" if ioc_ok else "FAIL"
             elif mode == "ioc_retry":
                 first = summary["reject_records"][0] if summary["reject_records"] else {}
@@ -1919,7 +1945,11 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
                 unwinds = [c for c in summary["other_children"] if c.split(":")[1] == maker]
                 row["checks"] = {"hedge_held": not row["plan"]["hedge_children"] or "hedge_book_stale" in json.dumps([e.get("reason") for e in session.ledger.events if e.get("parent_id") == plan.parent_id], default=str),
                                  "closed_on_the_maker_venue": bool(unwinds), "net_zero_without_cleanup": net == 0, "no_ghost_child": ghosts}
-                row["result"] = "PASS" if row["checks"]["closed_on_the_maker_venue"] and net == 0 and ghosts else "FAIL"
+                row["close_rule"] = rule = unwind_rule_checks(summary, maker, bool(session.oms.close_reservation))
+                if rule["close_reservation_applied"]:                          # the candidate's rule (open item, owner 4 Dec): the residual may close on either venue; flags and no refusal are checked
+                    row["result"] = "PASS" if (row["checks"]["hedge_held"] and net == 0 and ghosts and rule["reduce_only_follows_the_position"] and rule["no_reduce_only_refusal"]) else "FAIL"
+                else:
+                    row["result"] = "PASS" if row["checks"]["closed_on_the_maker_venue"] and net == 0 and ghosts else "FAIL"
         except BaseException as exc:
             row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
         finally:
@@ -1999,14 +2029,22 @@ def p5b_restart(out_dir: Path, profile_name: str, maker: str, hedge: str) -> dic
 P5B_CASES = ("restart_reconcile", "basic", "hedge_ioc_retry", "ioc_retry", "residual_unwind")
 
 
-def step_p5b(out_dir: Path, profile_name: str, keys: str, wait_s: float, venues=None, cases=None) -> dict:
-    """`venues` picks the pairs by their MAKER venue; `cases` (default: all) picks the cases, for a rerun of only the open ones."""
+def parse_p5b_pairs(text: str) -> tuple:
+    """--p5b-pairs MAKER-HEDGE,...: any ordered pair of two different venues (owner 4 Dec "fix these": e.g. BYBIT-OKX when the Binance maker gets no fill)."""
+    pairs = tuple(tuple(p.split("-")) for p in text.split(","))
+    if not pairs or any(len(p) != 2 or p[0] == p[1] or not set(p) <= set(V3_VENUES) for p in pairs):
+        raise SystemExit(f"--p5b-pairs: MAKER-HEDGE pairs of two different venues from {list(V3_VENUES)}")
+    return pairs
+
+
+def step_p5b(out_dir: Path, profile_name: str, keys: str, wait_s: float, venues=None, cases=None, pairs=None) -> dict:
+    """`venues` picks the pairs by their MAKER venue; `cases` (default: all) picks the cases, for a rerun of only the open ones; `pairs` (default P5B_PAIRS) replaces the pair list."""
     if keys != "env":
         raise SystemExit("P5B reads the testnet and OKX demo keys from the environment only (--keys env)")
     report: dict = {"label": "TESTNET proof 5b (client proof order, owner 4 Dec): forced cases on Bybit testnet, Binance futures testnet, OKX demo; operations.testnet_three_venues ON; aggregates only, no order ids",
                     "profile": profile_name, "fill_wait_s": wait_s, "plan": "out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md", "pairs": {}}
     path = out_dir / "proof_5b_drill.json"
-    for maker, hedge in P5B_PAIRS:
+    for maker, hedge in (pairs or P5B_PAIRS):
         if venues and maker not in venues:
             continue
         key = f"{maker}->{hedge}"
@@ -2058,7 +2096,8 @@ def main() -> int:
         cases = tuple(sys.argv[sys.argv.index("--p5b-cases") + 1].split(",")) if "--p5b-cases" in sys.argv else None
         if cases is not None and not set(cases) <= set(P5B_CASES):
             raise SystemExit(f"--p5b-cases from {list(P5B_CASES)}")
-        report = step_p5b(out_dir, profile_name, keys, wait_s, venues, cases)
+        pairs = parse_p5b_pairs(sys.argv[sys.argv.index("--p5b-pairs") + 1]) if "--p5b-pairs" in sys.argv else None
+        report = step_p5b(out_dir, profile_name, keys, wait_s, venues, cases, pairs)
         print(json.dumps({k: {n: {x: r.get(x) for x in r if x.endswith("result") or x == "error"} for n, r in rows.items()} for k, rows in report["pairs"].items()}, indent=1, default=str))
         return 0
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "V3":         # EMS and routing order 4 Dec, step 12: the three-venue testnet drill, its own path

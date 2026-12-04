@@ -1039,3 +1039,53 @@ class Phase2Step6OkxStartUpWiring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Proof5bOpenItemsDrillRules(unittest.TestCase):
+    """Owner 4 Dec ("fix these"): the three-venue drill applies the candidate's close_reservation rule (it left it off, so an unwind on the flat hedge venue went reduce-only and was refused), checks
+    each unwind's reduce-only flag against the rule, and takes any MAKER-HEDGE pair (--p5b-pairs)."""
+
+    def drill(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("testnet_amend_drill", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_the_candidate_profile_turns_close_reservation_on_and_build_three_applies_it(self):
+        import inspect, tempfile
+        from types import SimpleNamespace
+        from new_backtest.profiles import apply_profile, load_profile
+        d = self.drill()
+        for name, want in (("perp_perp_maker_taker_v1_20", True), ("perp_perp_maker_taker_v1_17", False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                cfg = apply_profile(load_profile(name), dataset=None, data_root="", pair="SOLUSDT", start_date="2026-12-03", end_date="2026-12-03", output_dir=tmp)
+            session = SimpleNamespace(oms=SimpleNamespace(close_reservation=False))
+            self.assertIs(d.apply_close_reservation(session, cfg), want, name)
+            self.assertIs(session.oms.close_reservation, want, name)
+        self.assertIn("apply_close_reservation(session, cfg)", inspect.getsource(d.build_three))
+        self.assertIn("apply_close_reservation(session, cfg)", inspect.getsource(d.build))
+
+    def summary(self, unwinds, rejects=(), hedge_filled="0"):
+        return {"hedge_filled": hedge_filled, "reject_records": list(rejects),
+                "unwind_children": [{"venue": v, "reduce_only": ro, "state": "FILLED" if f != "0" else "REJECTED", "filled": f} for v, ro, f in unwinds]}
+
+    def test_the_unwind_flags_are_checked_against_the_rule(self):
+        d = self.drill()
+        on = d.unwind_rule_checks(self.summary([("OKX", False, "0.1")]), "BINANCE", True)                     # case 7 OKX hedge: the unwind on the flat hedge venue is NOT reduce-only, fills there
+        self.assertEqual((on["reduce_only_follows_the_position"], on["no_reduce_only_refusal"], on["closed_on"]), (True, True, ["OKX"]))
+        old = d.unwind_rule_checks(self.summary([("OKX", True, "0"), ("BINANCE", True, "0.1")], rejects=[{"label": "reduce_only_reject"}]), "BINANCE", True)   # rerun 1: rule not applied
+        self.assertEqual((old["reduce_only_follows_the_position"], old["no_reduce_only_refusal"]), (False, False))
+        both = d.unwind_rule_checks(self.summary([("OKX", False, "0"), ("BINANCE", True, "0.1")]), "BINANCE", True)
+        self.assertEqual((both["reduce_only_follows_the_position"], both["closed_on"]), (True, ["BINANCE"]))
+        off = d.unwind_rule_checks(self.summary([("OKX", True, "0"), ("BINANCE", True, "0.1")]), "BINANCE", False)
+        self.assertTrue(off["reduce_only_follows_the_position"])
+        self.assertFalse(d.unwind_rule_checks(self.summary([]), "BINANCE", True)["reduce_only_follows_the_position"])                      # no unwind: nothing proven
+        self.assertFalse(d.unwind_rule_checks(self.summary([("OKX", False, "0.1")], hedge_filled="0.05"), "BINANCE", True)["reduce_only_follows_the_position"])   # a hedge fill: rule not simple, not claimed
+
+    def test_any_pair_of_two_different_venues(self):
+        d = self.drill()
+        self.assertEqual(d.parse_p5b_pairs("BYBIT-BINANCE,BYBIT-OKX"), (("BYBIT", "BINANCE"), ("BYBIT", "OKX")))
+        for bad in ("BYBIT-BYBIT", "BYBIT", "BYBIT-KRAKEN", "BYBIT-BINANCE-OKX"):
+            with self.assertRaises(SystemExit, msg=bad):
+                d.parse_p5b_pairs(bad)
