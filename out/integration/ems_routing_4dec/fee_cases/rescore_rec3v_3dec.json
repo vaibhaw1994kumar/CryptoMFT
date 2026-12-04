@@ -43,6 +43,27 @@
    "OKX->BYBIT": 7.5
   }
  },
+ "capital_plan": {
+  "label": "capital-plan tiers (owner 4 Dec): Bybit Supreme VIP 0.0/3.0 (bybit.com Help Center Trading-Fee-Structure, updated 2026-11-20; base rates, may vary by region), Binance VIP 9 0.0/1.7 (repo preset binance_perp_vip9, owner-given public schedule), OKX VIP 9 -0.5/1.5 (coingree.com OKX guide, secondhand; maker is a rebate)",
+  "records": 61,
+  "best_route_counts": {
+   "OKX->BINANCE": 61
+  },
+  "best_differs_from_fixed": 61,
+  "share_differs": 1.0,
+  "okx_best": 61,
+  "records_with_a_tie_at_the_best_cost": 0,
+  "tie_rule": "rank_routes breaks a tie by venue name (alphabetical rest, then hedge): a tied best is NOT a fee preference",
+  "mean_saving_vs_fixed_bps": 0.5,
+  "fee_only_route_cost_bps": {
+   "OKX->BINANCE": 1.2,
+   "BYBIT->OKX": 1.5,
+   "BINANCE->OKX": 1.5,
+   "BYBIT->BINANCE": 1.7,
+   "OKX->BYBIT": 2.5,
+   "BINANCE->BYBIT": 3.0
+  }
+ },
  "all_vip3": {
   "label": "VIP 3 on every venue: Bybit 1.4/3.5 and Binance 1.2/3.2 (public schedules as remembered, UNVERIFIED), OKX 1.0/2.8 (coingree.com OKX guide, secondhand)",
   "records": 61,
