@@ -2243,7 +2243,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # in its summary, that it does not produce them (until 3 Dec they were refused here, which would have kept the candidate out of paper and testnet).
     replay_only_outputs = [n for n in ("quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain") if getattr(cfg, n, False)]
     # Parity (owner 4 Dec, "close these"): a feed rule the profile sets that paper's own feeder must apply too. The live Bybit trade keeps the wire item as `native`, whose RPI field is upper case,
-    # so with rpi_flag_any_case paper's simulated venue must not fill a quote on an RPI print, as the replay of the same profile does not. Until 4 Dec paper ignored it and did not say so.
+    # so with rpi_flag_any_case paper's feeder must mark such a print RPI, as the replay of the same profile does. Until 4 Dec paper ignored it and did not say so. The mark changes a fill only
+    # where the maker block's exclude_rpi_trades is on (off in v1_19 and v1_20 today: there it changes nothing).
     feed_settings_applied = ["rpi_flag_any_case"] if getattr(cfg, "rpi_flag_any_case", False) else []
     if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
         raise ValueError("oms.book_gate_rule valid_pair is not wired for paper sessions in this build (replay only)")

@@ -528,8 +528,8 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
 
     def test_rpi_flag_any_case_is_applied_to_papers_feeder_and_said_in_the_summary(self):
         """Parity (owner 4 Dec, "close these"): the live Bybit trade keeps the wire item as `native`, whose RPI field is upper case ("RPI"). Until 4 Dec a paper session ignored the profile's
-        rpi_flag_any_case (v1_19, v1_20: true) and did not say so: its simulated venue could fill a quote on an RPI print that the replay of the same profile never fills on. Now the paper
-        feeder reads the profile's switch, and the setup summary lists it as applied."""
+        rpi_flag_any_case (v1_19, v1_20: true) and did not say so: its feeder never marked an upper-case RPI print as RPI, as the replay of the same profile does. Now the paper
+        feeder reads the profile's switch, and the setup summary lists it as applied. (The mark changes a fill only with the maker block's exclude_rpi_trades on: off in v1_19 and v1_20.)"""
         from crypto_stat_arb.models import TradeEvent
         from crypto_stat_arb.simulation.queue_adapter import trade_is_rpi
         with tempfile.TemporaryDirectory() as tmp:
