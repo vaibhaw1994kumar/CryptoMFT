@@ -1,0 +1,761 @@
+{
+ "label": "TESTNET proof 5b (client proof order, owner 4 Dec): forced cases on Bybit testnet, Binance futures testnet, OKX demo; operations.testnet_three_venues ON; aggregates only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "fill_wait_s": 600.0,
+ "plan": "out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md",
+ "pairs": {
+  "BYBIT->BINANCE": {
+   "hedge_ioc_retry": {
+    "mode": "hedge_ioc_retry",
+    "rules": {
+     "close_reservation": true,
+     "unwind_maker_venue_first": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "the first hedge IOC on BINANCE priced outside the venue band at the drill transport",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 1,
+     "hedge_states": [
+      "REJECTED"
+     ],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:BYBIT:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "BYBIT",
+       "reduce_only": true,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [
+      {
+       "label": "price_band_reject",
+       "retry_permitted": false,
+       "reason": "binance -4024: Limit price can't be lower than 61.0571."
+      }
+     ],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->SUBMITTED",
+      "SUBMITTED->REJECTED",
+      "REJECTED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 1,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 3,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "venue_rejected_the_first_hedge": true,
+     "classified_by_code_table": true,
+     "retry_only_if_permitted": true,
+     "hedged_on_this_venue": false,
+     "no_ghost_child": true,
+     "net_zero_without_cleanup": true,
+     "within_budget": true
+    },
+    "hedge_result": "FAIL",
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "BYBIT"
+     ]
+    },
+    "ioc_retry_result": "PASS",
+    "maker_first": {
+     "checks": {
+      "no_unwind_on_the_hedge_venue": true,
+      "closed_on_the_maker_venue": true,
+      "no_flat_venue_alarm": true,
+      "net_zero_without_cleanup": true,
+      "no_ghost_child": true
+     },
+     "alarm_why": []
+    },
+    "maker_first_result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {},
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   },
+   "residual_unwind": {
+    "mode": "residual_unwind",
+    "rules": {
+     "close_reservation": true,
+     "unwind_maker_venue_first": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "hedge_policy.max_book_age_ns 1 ms (drill only); the BINANCE book is not refreshed after the quote is placed",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:BYBIT:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "BYBIT",
+       "reduce_only": true,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->ESCALATED",
+      "ESCALATED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 0,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 2,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "hedge_held": true,
+     "closed_on_the_maker_venue": true,
+     "net_zero_without_cleanup": true,
+     "no_ghost_child": true
+    },
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "BYBIT"
+     ]
+    },
+    "result": "PASS",
+    "maker_first": {
+     "checks": {
+      "no_unwind_on_the_hedge_venue": true,
+      "closed_on_the_maker_venue": true,
+      "no_flat_venue_alarm": true,
+      "net_zero_without_cleanup": true,
+      "no_ghost_child": true
+     },
+     "alarm_why": []
+    },
+    "maker_first_result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {},
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  },
+  "BINANCE->OKX": {
+   "hedge_ioc_retry": {
+    "mode": "hedge_ioc_retry",
+    "rules": {
+     "close_reservation": true,
+     "unwind_maker_venue_first": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "the first hedge IOC on OKX priced outside the venue band at the drill transport",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 1,
+     "hedge_states": [
+      "REJECTED"
+     ],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:BINANCE:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "BINANCE",
+       "reduce_only": true,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [
+      {
+       "label": "price_band_reject",
+       "retry_permitted": false,
+       "reason": "okx 51006: Order price is not within the price limit (max buy price: 64.89, min sell price: 63.59) "
+      }
+     ],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->SUBMITTED",
+      "SUBMITTED->REJECTED",
+      "REJECTED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 1,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 3,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "venue_rejected_the_first_hedge": true,
+     "classified_by_code_table": true,
+     "retry_only_if_permitted": true,
+     "hedged_on_this_venue": false,
+     "no_ghost_child": true,
+     "net_zero_without_cleanup": true,
+     "within_budget": true
+    },
+    "hedge_result": "FAIL",
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "BINANCE"
+     ]
+    },
+    "ioc_retry_result": "PASS",
+    "maker_first": {
+     "checks": {
+      "no_unwind_on_the_hedge_venue": true,
+      "closed_on_the_maker_venue": true,
+      "no_flat_venue_alarm": true,
+      "net_zero_without_cleanup": true,
+      "no_ghost_child": true
+     },
+     "alarm_why": []
+    },
+    "maker_first_result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {},
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   },
+   "residual_unwind": {
+    "mode": "residual_unwind",
+    "rules": {
+     "close_reservation": true,
+     "unwind_maker_venue_first": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "hedge_policy.max_book_age_ns 1 ms (drill only); the OKX book is not refreshed after the quote is placed",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:BINANCE:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "BINANCE",
+       "reduce_only": true,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->ESCALATED",
+      "ESCALATED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 0,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 2,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "hedge_held": true,
+     "closed_on_the_maker_venue": true,
+     "net_zero_without_cleanup": true,
+     "no_ghost_child": true
+    },
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "BINANCE"
+     ]
+    },
+    "result": "PASS",
+    "maker_first": {
+     "checks": {
+      "no_unwind_on_the_hedge_venue": true,
+      "closed_on_the_maker_venue": true,
+      "no_flat_venue_alarm": true,
+      "net_zero_without_cleanup": true,
+      "no_ghost_child": true
+     },
+     "alarm_why": []
+    },
+    "maker_first_result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {},
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  },
+  "OKX->BYBIT": {
+   "hedge_ioc_retry": {
+    "mode": "hedge_ioc_retry",
+    "rules": {
+     "close_reservation": true,
+     "unwind_maker_venue_first": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "the first hedge IOC on BYBIT priced outside the venue band at the drill transport",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 1,
+     "hedge_states": [
+      "REJECTED"
+     ],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:OKX:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "OKX",
+       "reduce_only": true,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [
+      {
+       "label": "min_order_value_reject",
+       "retry_permitted": false,
+       "reason": "bybit 110094: Order does not meet minimum order value 5USDT"
+      }
+     ],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->SUBMITTED",
+      "SUBMITTED->REJECTED",
+      "REJECTED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 1,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 3,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "venue_rejected_the_first_hedge": true,
+     "classified_by_code_table": true,
+     "retry_only_if_permitted": true,
+     "hedged_on_this_venue": false,
+     "no_ghost_child": true,
+     "net_zero_without_cleanup": true,
+     "within_budget": true
+    },
+    "hedge_result": "FAIL",
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "OKX"
+     ]
+    },
+    "ioc_retry_result": "PASS",
+    "maker_first": {
+     "checks": {
+      "no_unwind_on_the_hedge_venue": true,
+      "closed_on_the_maker_venue": true,
+      "no_flat_venue_alarm": true,
+      "net_zero_without_cleanup": true,
+      "no_ghost_child": true
+     },
+     "alarm_why": []
+    },
+    "maker_first_result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {},
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   },
+   "residual_unwind": {
+    "mode": "residual_unwind",
+    "rules": {
+     "close_reservation": true,
+     "unwind_maker_venue_first": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "hedge_policy.max_book_age_ns 1 ms (drill only); the BYBIT book is not refreshed after the quote is placed",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:OKX:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "OKX",
+       "reduce_only": true,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->ESCALATED",
+      "ESCALATED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 0,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 2,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "hedge_held": true,
+     "closed_on_the_maker_venue": true,
+     "net_zero_without_cleanup": true,
+     "no_ghost_child": true
+    },
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "OKX"
+     ]
+    },
+    "result": "PASS",
+    "maker_first": {
+     "checks": {
+      "no_unwind_on_the_hedge_venue": true,
+      "closed_on_the_maker_venue": true,
+      "no_flat_venue_alarm": true,
+      "net_zero_without_cleanup": true,
+      "no_ghost_child": true
+     },
+     "alarm_why": []
+    },
+    "maker_first_result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {},
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  }
+ }
+}

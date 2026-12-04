@@ -7,7 +7,7 @@ Rules: standing rules unchanged; one commit per item; tests first; switch OFF; n
 | 1.1 | unwind tries the maker venue first, reduce-only; the flat hedge venue only if the maker venue cannot unwind, with an alarm; switch OFF | **built, tests pass; gates: see below** |
 | 1.2 | F05 (b) (reversal of a closing fill) still passes | **PASS** with the switch OFF (existing test) and ON (new test) |
 | 1.3 | how a late-hedge fill is recorded today | **reported below** (by the code and a fake-venue run) |
-| 1.4 | testnet cases 7 and 8 with the switch ON | **not run yet**: needs the owner's yes for keys (asked) |
+| 1.4 | testnet cases 7 and 8 with the switch ON | **PASS x6** (owner 4 Dec "Yes, use the keys"): every residual closed on the maker venue, reduce-only; no unwind to the hedge venue; no alarm; net 0 without cleanup; accounts flat |
 
 ## 1.1 What was built
 
@@ -80,9 +80,28 @@ With the switch ON, the case no longer arises for an entry plan unless the maker
 - A non-reducing unwind gets no hedge book-age check: the unwind path checks only `is_tradable`. It is latent in the candidate (`hedge_policy.max_book_age_ns` is None). With the switch ON it applies only to the fallback venue. Not changed here.
 - The coordinator's cost estimate is not part of this item: reversing on the maker venue costs about 4 bps more per failed hedge than a late hedge, at public-schedule fees. It is in `out/integration/designs/UNWIND_VENUE_RULE_DESIGN.md` (uncommitted, the coordinator's).
 
-## 1.4 Testnet cases 7 and 8 with the switch ON
+## 1.4 Testnet cases 7 and 8 with the switch ON: PASS x6
 
-Not run. It uses the testnet and OKX demo keys, which needs the owner's yes for this run. Planned:
+Owner 4 Dec: "Yes, use the keys". Run on the Tokyo VM, 4 Dec, from a frozen copy of committed outer 10ceaeb + core a5fa925 in `~/cmft_p5b_mf_20261204` (914 files, sha256 verified).
+- Venues: Bybit testnet, Binance futures testnet and OKX demo; every account was flat with no open orders before and after the run.
+- Profile v1_20 with the step 12 drill overrides, `close_reservation` on (the candidate's rule) and `--unwind-maker-first`.
+- Each case waits up to 600 s for a real maker fill (0.1 SOL, the quote joins the best bid).
+- Loaded host (a replay and another session's recorder ran beside it): no timing claims.
+- Raw rows in `part1_unwind/testnet_run1/proof_5b_drill.json`: aggregates only, scanned, no order ids.
+
+| Pair (maker -> hedge) | Case 7: hedge IOC rejected by the venue (drill mutation), not retryable | Case 8: hedge held (book-age limit 1 ms, hedge book not refreshed) |
+|---|---|---|
+| BYBIT -> BINANCE | **PASS**: Binance `price_band_reject`, no retry; UNWIND on **BYBIT**, reduce-only, FILLED 0.1; 0 unwinds on Binance; no alarm; net 0 | **PASS**: 0 hedge children; UNWIND on **BYBIT**, reduce-only, FILLED 0.1; nothing sent to Binance; no alarm; net 0 |
+| BINANCE -> OKX | **PASS**: OKX `price_band_reject`, no retry; UNWIND on **BINANCE**, reduce-only, FILLED 0.1; 0 on OKX; no alarm; net 0 | **PASS**: 0 hedge children; UNWIND on **BINANCE**, reduce-only, FILLED 0.1; no alarm; net 0 |
+| OKX -> BYBIT | **PASS**: Bybit `min_order_value_reject` (the drill's halved price makes the notional too small), no retry; UNWIND on **OKX**, reduce-only, FILLED 0.1; 0 on Bybit; no alarm; net 0 | **PASS**: 0 hedge children; UNWIND on **OKX**, reduce-only, FILLED 0.1; no alarm; net 0 |
+
+Compared with reruns 2 and 3 (switch OFF, same cases), where every unwind went to the flat hedge venue as an ordinary IOC and left a pair open:
+- With the switch ON, each failed hedge closes the maker fill back where it was made, as `docs/strategy_contract.md` says.
+- Nothing is left open, and the drill's cleanup had nothing to close in any row.
+
+The case 7 row's `hedge_result` field reads FAIL in every pair. That is the known misnomer: it counts HEDGE children only. `ioc_retry_result` (PASS x3) is the case 7 verdict. Not covered: the fallback branch (the maker venue unable to unwind) on a real venue, which only the fake-venue tests show; Bybit DCP; timing.
+
+The run used, as planned:
 - Same drill (`scripts/testnet_amend_drill.py --steps P5B --p5b-cases hedge_ioc_retry,residual_unwind`) on the Tokyo VM, from a frozen copy of the committed code.
 - Profile v1_20 with `residual_policy.unwind_maker_venue_first` ON as a drill override, set with `dataclasses.replace` the same way case 8 sets its book-age override.
 
