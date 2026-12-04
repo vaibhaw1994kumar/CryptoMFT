@@ -425,6 +425,39 @@ class BadBook(Base):
         self.assertEqual(len(self.binance.submits), 0)                                # still nothing sent blind
 
 
+class ResidualAgeTimerOnlyWhereTheBreachCanAct(Base):
+    """EMS 4 Dec step 13: the v1_20 --hedge-faults stressed day (recd4) stopped with "EMS timers did not converge". The residual-age timer was offered for every open chain past its age, but the
+    breach is acted on only for a plan that is not CLOSED and a chain with a residual left; anywhere else the timer stayed due, and as the earliest timer it stopped every later one from running."""
+    def live_chain(self):
+        live = lambda oid: VenueOrderStatus(order_id=oid, venue="BINANCE", instrument_id=INSTR, state=ExecutionEventType.ACKNOWLEDGED)
+        self.build(hedge=["ack"], query=live)
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        (chain,) = self.chains
+        self.assertEqual(chain.state, H.SUBMITTED)
+        return chain
+
+    def test_an_open_chain_of_a_closed_plan_past_its_age_lets_the_timers_converge(self):
+        chain = self.live_chain()
+        self.plan.state = PlanState.CLOSED                                             # forced: a plan closed by another path with its chain still open
+        self.oms.advance_time(1 * S + 6 * S)                                           # must not raise "EMS timers did not converge"
+        self.assertEqual(chain.state, H.SUBMITTED)                                     # nothing acted on it, as before
+        self.assertEqual(self.oms.realism_counters.get("hedge_residual_age_breaches", 0), 0)
+
+    def test_an_open_chain_with_no_residual_past_its_age_lets_the_timers_converge(self):
+        chain = self.live_chain()
+        chain.hedged_qty = chain.exposure_qty                                          # forced: filled in full, the venue's final report not applied yet
+        self.assertEqual(chain.residual_qty, 0)
+        self.oms.advance_time(1 * S + 6 * S)
+        self.assertNotIn("ESCALATED", [e["to"] for e in chain.events])                # no residual: nothing to escalate; the later timers (the report deadline's query) now run
+        self.assertEqual(self.oms.realism_counters.get("hedge_residual_age_breaches", 0), 0)
+
+    def test_an_open_chain_with_a_residual_still_escalates_at_its_age(self):
+        chain = self.live_chain()
+        self.oms.advance_time(1 * S + 6 * S)
+        self.assertTrue(any(e["to"] == "ESCALATED" for e in chain.events))
+        self.assertEqual(self.oms.realism_counters["hedge_residual_age_breaches"], 1)
+
+
 class FailedHedgeAlwaysActs(Base):
     """Owner 13 Nov: a hedge chain that exhausts its retries is unwound with the banded market order whatever the size; a failed unwind is the persistent alarm; only a remainder below one hedge-venue lot may be
     carried silently. The bound is ResidualPolicy.max_residual_base (v1_9: hedge_faults.silent_carry_bound below_one_lot sets it to the hedge venue's lot)."""
