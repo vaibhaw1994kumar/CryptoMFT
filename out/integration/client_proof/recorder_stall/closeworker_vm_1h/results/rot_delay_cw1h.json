@@ -1,0 +1,33 @@
+{
+"by_window": {
+"BINANCE|book|else": {
+"n": 29986,
+">500": 377,
+">1000": 210,
+">2000": 66
+},
+"BINANCE|book|rot2s": {
+"n": 4794,
+">500": 132,
+">1000": 80,
+">2000": 18
+},
+"BYBIT|book|else": {
+"n": 143136
+},
+"BYBIT|book|rot2s": {
+"n": 23308
+},
+"OKX|book|else": {
+"n": 31008
+},
+"OKX|book|rot2s": {
+"n": 4978
+}
+},
+"over_1000_by_utc_hour": {
+"BINANCE|book": {
+"15": 290
+}
+}
+}

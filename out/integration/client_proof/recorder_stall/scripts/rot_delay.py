@@ -6,7 +6,7 @@ s = Path(sys.argv[1]); C = defaultdict(lambda: defaultdict(int)); H = defaultdic
 for part in sorted(p for p in s.glob("part-*") if p.is_dir()):
     try:
         t0 = json.loads((part/"live_part_manifest.json").read_text())["started_ts_ns"]
-        fh = gzip.open(part/"canonical.jsonl.gz", "rt")
+        fh = gzip.open(part/"canonical.jsonl.gz", "rt") if (part/"canonical.jsonl.gz").exists() else (part/"canonical.jsonl").open()      # plain parts too (4 Dec, the close-worker VM hour is not gzipped)
     except Exception:
         continue
     try:

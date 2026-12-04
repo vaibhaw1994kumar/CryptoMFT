@@ -1,0 +1,1 @@
+{"control_mid_part_ms": {"n": 248, "p50": 11.53, "p90": 57.17, "p99": 91.74, "max": 132.81, "over_100ms": 2}, "method": "per part: a book row in the middle of the part (no rotation) -> the next processing-stamped (non-book) row, the same measure as close_total; inline script run on the VM 4 Dec over cw1h"}

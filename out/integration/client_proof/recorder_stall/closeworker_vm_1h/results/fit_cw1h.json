@@ -1,0 +1,348 @@
+{
+ "session": "cw1h",
+ "parts_fitted": 247,
+ "method": "RECORDER STALL, cause test (owner 4 Dec, \"Yes, do it here\"): does the per-part loop block follow the latency-window sort cost? Read-only over a recorded session; one small JSON.",
+ "fit": {
+  "a_ms_fixed": 23.3,
+  "b_ms_per_full_window": 4.3,
+  "r2": 0.006,
+  "residual_p05_p50_p95_ms": [
+   -13.7,
+   -8.7,
+   41.3
+  ]
+ },
+ "shape_by_full_windows": {
+  "0.0": {
+   "parts": 35,
+   "close_total_p50_ms": 16.68
+  },
+  "0.25": {
+   "parts": 65,
+   "close_total_p50_ms": 15.76
+  },
+  "0.5": {
+   "parts": 52,
+   "close_total_p50_ms": 15.74
+  },
+  "0.75": {
+   "parts": 49,
+   "close_total_p50_ms": 17.05
+  },
+  "1.0": {
+   "parts": 46,
+   "close_total_p50_ms": 17.63
+  }
+ },
+ "end_counters": {
+  "BINANCE": {
+   "backlog_resyncs": 0,
+   "backlog_frames_discarded": 0,
+   "max_arrival_to_processing_ms": 20.649396,
+   "stale_feed_events": 0,
+   "feed_delayed_events": 84,
+   "resyncs": 0,
+   "book_stream_silences": 0
+  },
+  "BYBIT": {
+   "backlog_resyncs": 0,
+   "backlog_frames_discarded": 0,
+   "max_arrival_to_processing_ms": 88.079855,
+   "stale_feed_events": 0,
+   "feed_delayed_events": 0,
+   "resyncs": 0,
+   "book_stream_silences": 0
+  },
+  "OKX": {
+   "backlog_resyncs": 0,
+   "backlog_frames_discarded": 0,
+   "max_arrival_to_processing_ms": 34.076137,
+   "stale_feed_events": 0,
+   "feed_delayed_events": 0,
+   "resyncs": 0,
+   "book_stream_silences": 0
+  }
+ },
+ "venues": [
+  "BINANCE",
+  "BYBIT",
+  "OKX"
+ ],
+ "rows_every_10th": [
+  {
+   "part": "part-000002",
+   "t0": 1796396201027110758,
+   "close_total_ms": 30.48,
+   "x_full_windows": 0.0021,
+   "windows": {
+    "BINANCE": 122,
+    "BYBIT": 601,
+    "OKX": 123
+   }
+  },
+  {
+   "part": "part-000012",
+   "t0": 1796396363840592228,
+   "close_total_ms": 8.25,
+   "x_full_windows": 0.0395,
+   "windows": {
+    "BINANCE": 1690,
+    "BYBIT": 7901,
+    "OKX": 1750
+   }
+  },
+  {
+   "part": "part-000022",
+   "t0": 1796396484374165843,
+   "close_total_ms": 16.67,
+   "x_full_windows": 0.0717,
+   "windows": {
+    "BINANCE": 2860,
+    "BYBIT": 13537,
+    "OKX": 2954
+   }
+  },
+  {
+   "part": "part-000032",
+   "t0": 1796396619153611114,
+   "close_total_ms": 12.61,
+   "x_full_windows": 0.1089,
+   "windows": {
+    "BINANCE": 4165,
+    "BYBIT": 19722,
+    "OKX": 4302
+   }
+  },
+  {
+   "part": "part-000042",
+   "t0": 1796396741282370084,
+   "close_total_ms": 16.08,
+   "x_full_windows": 0.1442,
+   "windows": {
+    "BINANCE": 5347,
+    "BYBIT": 25485,
+    "OKX": 5523
+   }
+  },
+  {
+   "part": "part-000052",
+   "t0": 1796396867085707610,
+   "close_total_ms": 13.45,
+   "x_full_windows": 0.1815,
+   "windows": {
+    "BINANCE": 6558,
+    "BYBIT": 31444,
+    "OKX": 6777
+   }
+  },
+  {
+   "part": "part-000062",
+   "t0": 1796396989420513782,
+   "close_total_ms": 14.75,
+   "x_full_windows": 0.2187,
+   "windows": {
+    "BINANCE": 7749,
+    "BYBIT": 37291,
+    "OKX": 8001
+   }
+  },
+  {
+   "part": "part-000072",
+   "t0": 1796397099621865321,
+   "close_total_ms": 15.77,
+   "x_full_windows": 0.2524,
+   "windows": {
+    "BINANCE": 8818,
+    "BYBIT": 42508,
+    "OKX": 9103
+   }
+  },
+  {
+   "part": "part-000082",
+   "t0": 1796397244612811356,
+   "close_total_ms": 27.19,
+   "x_full_windows": 0.2963,
+   "windows": {
+    "BINANCE": 10220,
+    "BYBIT": 49174,
+    "OKX": 10552
+   }
+  },
+  {
+   "part": "part-000092",
+   "t0": 1796397371072742161,
+   "close_total_ms": 32.1,
+   "x_full_windows": 0.3355,
+   "windows": {
+    "BINANCE": 11444,
+    "BYBIT": 55089,
+    "OKX": 11817
+   }
+  },
+  {
+   "part": "part-000102",
+   "t0": 1796397505659649275,
+   "close_total_ms": 15.65,
+   "x_full_windows": 0.3779,
+   "windows": {
+    "BINANCE": 12746,
+    "BYBIT": 61418,
+    "OKX": 13163
+   }
+  },
+  {
+   "part": "part-000112",
+   "t0": 1796397664019472871,
+   "close_total_ms": 48.97,
+   "x_full_windows": 0.4265,
+   "windows": {
+    "BINANCE": 14277,
+    "BYBIT": 68533,
+    "OKX": 14745
+   }
+  },
+  {
+   "part": "part-000122",
+   "t0": 1796397819715434635,
+   "close_total_ms": 37.06,
+   "x_full_windows": 0.4755,
+   "windows": {
+    "BINANCE": 15778,
+    "BYBIT": 75678,
+    "OKX": 16302
+   }
+  },
+  {
+   "part": "part-000132",
+   "t0": 1796397957233645092,
+   "close_total_ms": 35.87,
+   "x_full_windows": 0.5196,
+   "windows": {
+    "BINANCE": 17108,
+    "BYBIT": 82082,
+    "OKX": 17677
+   }
+  },
+  {
+   "part": "part-000142",
+   "t0": 1796398119795782371,
+   "close_total_ms": 15.42,
+   "x_full_windows": 0.5709,
+   "windows": {
+    "BINANCE": 18674,
+    "BYBIT": 89427,
+    "OKX": 19302
+   }
+  },
+  {
+   "part": "part-000152",
+   "t0": 1796398261488322042,
+   "close_total_ms": 14.85,
+   "x_full_windows": 0.6166,
+   "windows": {
+    "BINANCE": 20042,
+    "BYBIT": 95966,
+    "OKX": 20719
+   }
+  },
+  {
+   "part": "part-000162",
+   "t0": 1796398420012879343,
+   "close_total_ms": 15.31,
+   "x_full_windows": 0.6677,
+   "windows": {
+    "BINANCE": 21572,
+    "BYBIT": 103195,
+    "OKX": 22304
+   }
+  },
+  {
+   "part": "part-000172",
+   "t0": 1796398580204439931,
+   "close_total_ms": 75.4,
+   "x_full_windows": 0.719,
+   "windows": {
+    "BINANCE": 23115,
+    "BYBIT": 110400,
+    "OKX": 23906
+   }
+  },
+  {
+   "part": "part-000182",
+   "t0": 1796398724133277559,
+   "close_total_ms": 61.63,
+   "x_full_windows": 0.7659,
+   "windows": {
+    "BINANCE": 24504,
+    "BYBIT": 116971,
+    "OKX": 25344
+   }
+  },
+  {
+   "part": "part-000192",
+   "t0": 1796398876792907182,
+   "close_total_ms": 102.04,
+   "x_full_windows": 0.8163,
+   "windows": {
+    "BINANCE": 25975,
+    "BYBIT": 124040,
+    "OKX": 26870
+   }
+  },
+  {
+   "part": "part-000202",
+   "t0": 1796399038026013045,
+   "close_total_ms": 15.13,
+   "x_full_windows": 0.8699,
+   "windows": {
+    "BINANCE": 27531,
+    "BYBIT": 131509,
+    "OKX": 28483
+   }
+  },
+  {
+   "part": "part-000212",
+   "t0": 1796399212689195417,
+   "close_total_ms": 15.38,
+   "x_full_windows": 0.9279,
+   "windows": {
+    "BINANCE": 29213,
+    "BYBIT": 139530,
+    "OKX": 30228
+   }
+  },
+  {
+   "part": "part-000222",
+   "t0": 1796399369305368073,
+   "close_total_ms": 15.89,
+   "x_full_windows": 0.9809,
+   "windows": {
+    "BINANCE": 30727,
+    "BYBIT": 146878,
+    "OKX": 31794
+   }
+  },
+  {
+   "part": "part-000232",
+   "t0": 1796399523741732344,
+   "close_total_ms": 15.82,
+   "x_full_windows": 1.0342,
+   "windows": {
+    "BINANCE": 32222,
+    "BYBIT": 154266,
+    "OKX": 33339
+   }
+  },
+  {
+   "part": "part-000242",
+   "t0": 1796399699589766359,
+   "close_total_ms": 24.03,
+   "x_full_windows": 1.0931,
+   "windows": {
+    "BINANCE": 33919,
+    "BYBIT": 162321,
+    "OKX": 35096
+   }
+  }
+ ]
+}
