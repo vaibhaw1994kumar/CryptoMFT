@@ -1581,11 +1581,13 @@ def v3_package(drill, session, maker: str, hedge: str, below_ticks: int = 0):
     return plan
 
 
-def v3_drive(drill, session, plan, maker: str, hedge: str, seconds: float, stop) -> None:
+def v3_drive(drill, session, plan, maker: str, hedge: str, seconds: float, stop, skip: tuple = ()) -> None:
+    """`skip`: venues whose view book is NOT refreshed (proof 5b case 8: the hedge book ages from the quote on, as T6 does, so a real maker fill finds it stale)."""
     end = time.time() + seconds
     while time.time() < end:
         for venue in V3_VENUES:
-            drill.refresh(venue)
+            if venue not in skip:
+                drill.refresh(venue)
         for child in list(plan.children):
             if child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT):
                 status = session.router.query_order(child.venue, child.order_id, drill.now())
@@ -1809,7 +1811,8 @@ def p5b_basic(profile_name: str, maker: str, hedge: str) -> dict:
 def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: str) -> dict:
     """mode "hedge_ioc_retry": cases 6 + 7 on `hedge`: a real maker fill on `maker`; the FIRST hedge IOC on `hedge` is sent with its price replaced by half (sell) or double (buy) the touch, outside the
     venue's band, so the VENUE rejects it; then the OMS's own retry or unwind follows. mode "residual_unwind": case 8 on `maker`: hedge held (max_book_age_ns 2 s, the hedge book never refreshed after
-    the quote): the residual must be closed on the maker venue by the session's own residual clock / breaker / unwind path. A real fill only; none within wait_s: NOT RUN."""
+    the quote): the residual must be closed on the maker venue by the session's own residual clock / breaker / unwind path. mode "ioc_retry" (case 7b): the first hedge IOC priced on the passive
+    side of the touch, inside the band: the venue accepts it, it ends unfilled (retryable), and the OMS's own retry must hedge it. A real fill only; none within wait_s: NOT RUN."""
     row: dict = {"mode": mode}
     with tempfile.TemporaryDirectory() as tmp:
         drill = session = plan = None
@@ -1830,16 +1833,31 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
                 wraps[hedge].mutate = outside_band
                 wraps[hedge].armed = True
                 row["override"] = f"the first hedge IOC on {hedge} priced outside the venue band at the drill transport"
+            elif mode == "ioc_retry":
+                # Case 7b (rerun 4 Dec): a reject the table PERMITS a retry for. The first hedge IOC is priced 2 ticks on the passive side of the touch (a sell above the best ask, a buy below the
+                # best bid): inside the band, so the venue accepts it, and it ends unfilled (the engine's ioc_expired_unfilled, label ioc_unfilled, retryable). The retry is the OMS's own, unmutated.
+                def passive_inside_band(request):
+                    if mutated["n"] == 0 and request.get("time_in_force") == "IOC":
+                        mutated["n"] += 1
+                        book = drill.session.books[(hedge, inst)]
+                        sell = str(request.get("side")).upper().endswith("SELL")
+                        price = Decimal(str(book.best_ask)) + 2 * TICK if sell else Decimal(str(book.best_bid)) - 2 * TICK
+                        return {**request, "price": str(price.quantize(TICK))}
+                    return request
+                wraps[hedge].mutate = passive_inside_band
+                wraps[hedge].armed = True
+                row["override"] = f"the first hedge IOC on {hedge} priced 2 ticks on the passive side of the touch (inside the band, not marketable) at the drill transport"
             else:
                 session.oms.hedge_policy = __import__("dataclasses").replace(session.oms.hedge_policy, max_book_age_ns=2_000_000_000)
                 row["override"] = f"hedge_policy.max_book_age_ns 2 s (drill only); the {hedge} book is not refreshed after the quote is placed"
             plan = v3_package(drill, session, maker, hedge)                      # joins the best bid: a real seller can fill it
-            v3_drive(drill, session, plan, maker, hedge, wait_s, stop=lambda: maker_filled(plan))
+            hold = (hedge,) if mode == "residual_unwind" else ()                 # case 8: the hedge book is not refreshed from the quote on (run 1 refreshed it, so the hedge was never held)
+            v3_drive(drill, session, plan, maker, hedge, wait_s, stop=lambda: maker_filled(plan), skip=hold)
             if not maker_filled(plan):
                 row.update(result="NOT RUN", why=f"no real maker fill on {maker} within {wait_s:.0f} s (joined the best bid); no synthetic fill is used",
                            open_after=_p5b_quiet(drill, session, plan, maker))
                 return row
-            if mode == "hedge_ioc_retry":
+            if mode in ("hedge_ioc_retry", "ioc_retry"):
                 v3_drive(drill, session, plan, maker, hedge, 45.0, stop=lambda: plan.state.value == "CLOSED" and not drill.live(plan))
             else:
                 end = time.time() + 60.0
@@ -1869,6 +1887,15 @@ def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: 
                 row["hedge_result"] = "PASS" if row["checks"]["hedged_on_this_venue"] and ghosts and net == 0 else "FAIL"
                 ioc_ok = all(row["checks"][k] for k in ("venue_rejected_the_first_hedge", "classified_by_code_table", "retry_only_if_permitted", "no_ghost_child", "net_zero_without_cleanup", "within_budget"))
                 row["ioc_retry_result"] = "PASS" if ioc_ok else "FAIL"
+            elif mode == "ioc_retry":
+                first = summary["reject_records"][0] if summary["reject_records"] else {}
+                row["checks"] = {"first_hedge_ended_unfilled": mutated["n"] == 1 and first.get("label") == "ioc_unfilled",
+                                 "table_permits_a_retry": first.get("retry_permitted") is True,
+                                 "retry_sent": summary["hedge_children"] >= 2,
+                                 "retry_hedged_on_this_venue": Decimal(summary["hedge_filled"]) == Decimal(summary["maker_filled"]) > 0,
+                                 "no_unwind_needed": not summary["other_children"],
+                                 "no_ghost_child": ghosts, "net_zero_without_cleanup": net == 0, "within_budget": budget["refused"] == 0}
+                row["result"] = "PASS" if all(row["checks"].values()) else "FAIL"
             else:
                 unwinds = [c for c in summary["other_children"] if c.split(":")[1] == maker]
                 row["checks"] = {"hedge_held": not row["plan"]["hedge_children"] or "hedge_book_stale" in json.dumps([e.get("reason") for e in session.ledger.events if e.get("parent_id") == plan.parent_id], default=str),
@@ -1950,7 +1977,11 @@ def p5b_restart(out_dir: Path, profile_name: str, maker: str, hedge: str) -> dic
     return row
 
 
-def step_p5b(out_dir: Path, profile_name: str, keys: str, wait_s: float, venues=None) -> dict:
+P5B_CASES = ("restart_reconcile", "basic", "hedge_ioc_retry", "ioc_retry", "residual_unwind")
+
+
+def step_p5b(out_dir: Path, profile_name: str, keys: str, wait_s: float, venues=None, cases=None) -> dict:
+    """`venues` picks the pairs by their MAKER venue; `cases` (default: all) picks the cases, for a rerun of only the open ones."""
     if keys != "env":
         raise SystemExit("P5B reads the testnet and OKX demo keys from the environment only (--keys env)")
     report: dict = {"label": "TESTNET proof 5b (client proof order, owner 4 Dec): forced cases on Bybit testnet, Binance futures testnet, OKX demo; operations.testnet_three_venues ON; aggregates only, no order ids",
@@ -1964,7 +1995,10 @@ def step_p5b(out_dir: Path, profile_name: str, keys: str, wait_s: float, venues=
         for name, fn in (("restart_reconcile", lambda: p5b_restart(out_dir, profile_name, maker, hedge)),      # first: its reconciliation window then holds no other drill order
                          ("basic", lambda: p5b_basic(profile_name, maker, hedge)),
                          ("hedge_ioc_retry", lambda: p5b_fill(profile_name, maker, hedge, wait_s, mode="hedge_ioc_retry")),
+                         ("ioc_retry", lambda: p5b_fill(profile_name, maker, hedge, wait_s, mode="ioc_retry")),
                          ("residual_unwind", lambda: p5b_fill(profile_name, maker, hedge, wait_s, mode="residual_unwind"))):
+            if cases and name not in cases:
+                continue
             rows[name] = fn()
             path.write_text(json.dumps(report, indent=1, default=str))
             if "cleanup" in rows[name] and not _p5b_flat(rows[name]):
@@ -2002,7 +2036,10 @@ def main() -> int:
         venues = tuple(sys.argv[sys.argv.index("--venues") + 1].split(",")) if "--venues" in sys.argv else None
         if venues is not None and not set(venues) <= set(V3_VENUES):
             raise SystemExit(f"--venues from {list(V3_VENUES)}")
-        report = step_p5b(out_dir, profile_name, keys, wait_s, venues)
+        cases = tuple(sys.argv[sys.argv.index("--p5b-cases") + 1].split(",")) if "--p5b-cases" in sys.argv else None
+        if cases is not None and not set(cases) <= set(P5B_CASES):
+            raise SystemExit(f"--p5b-cases from {list(P5B_CASES)}")
+        report = step_p5b(out_dir, profile_name, keys, wait_s, venues, cases)
         print(json.dumps({k: {n: {x: r.get(x) for x in r if x.endswith("result") or x == "error"} for n, r in rows.items()} for k, rows in report["pairs"].items()}, indent=1, default=str))
         return 0
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "V3":         # EMS and routing order 4 Dec, step 12: the three-venue testnet drill, its own path

@@ -1,0 +1,1 @@
+Fri Dec  4 11:09:14 UTC 2026 committed heads outer 3cbf750 + core 50d6035 (git archive), overlaid with: core venue_semantics_perp.py, outer scripts/testnet_amend_drill.py, tests/test_okx_demo_k3.py

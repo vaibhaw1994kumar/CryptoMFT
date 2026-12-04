@@ -242,6 +242,19 @@ class Orders(unittest.TestCase):
             self.assertEqual((verdict.label, verdict.retry_permitted), (label, retry), s_code)
         self.assertFalse(classify_reject(None, "okx 50011: x").classified)                              # without the market, OKX codes are not guessed (the old two-market default)
 
+    def test_proof_5b_the_two_codes_okx_demo_returned_are_classified_and_not_retried(self):
+        """Proof 5b (4 Dec, OKX demo): a hedge IOC outside the price limit came back 51006 and a reduce-only with no position 51169, both unclassified. Now observed rows, neither retryable
+        (the same request would be refused again): the hedge still goes to the unwind path, as before."""
+        from crypto_stat_arb.oms import OMS
+        from crypto_stat_arb.venue_semantics_perp import map_rest_reject
+        for s_code, label in (("51006", "price_band_reject"), ("51169", "reduce_only_reject")):
+            t, _ = transport({("POST", "/api/v5/trade/order"): [(200, {"code": "1", "msg": "", "data": [{"sCode": s_code, "sMsg": "venue text"}]})]})
+            (event,) = t(submit_request(), SECRET_MV)
+            verdict = classify_reject(OMS._market_for("OKX"), event["reason"])
+            self.assertEqual((verdict.label, verdict.retry_permitted, verdict.basis, verdict.classified), (label, False, "observed", True), s_code)
+            self.assertEqual(map_rest_reject(OKX, s_code).label, label)
+            self.assertFalse(classify_reject(None, f"okx {s_code}: x").classified)                     # the two-market default is unchanged
+
 
 class Accounts(unittest.TestCase):
     # 13
