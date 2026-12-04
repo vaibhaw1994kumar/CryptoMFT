@@ -81,6 +81,11 @@ The Tokyo numbers had no other load on the disk from me. Another session's repla
 
 ## 4. Options (owner decisions, nothing changed)
 
+**Decided by the owner, 5 Dec:** "leave it as it is. Measure the fill-to-hedge time once in the next testnet drill. Reopen only if the commits add over 10 ms."
+- So option 1. Nothing changes in the code or in v1_21.
+- **Still to do:** in the next testnet drill, measure the time from a maker-fill update to the hedge send, and the plan-store commit time within it. The drill uses keys, so it needs the owner's yes as usual. **NOT MEASURED yet.**
+- The options below are kept for the record.
+
 1. **Leave it.** About 7 ms per hedge on Tokyo, testnet and live only.
 2. **Make one transaction per decision path,** not one per event: for example, from the fill update to `CHILD_DISPATCH_STARTED`. About 1.2 ms instead of about 7 ms, and the write-ahead still holds before the send. This is an OMS change.
 3. **synchronous=NORMAL** in WAL. It survives a process crash. A host crash could lose the last plan events, so restart recovery would lean on venue reconciliation, which runs anyway. This is a durability choice.

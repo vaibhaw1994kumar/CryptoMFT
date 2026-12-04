@@ -20,6 +20,13 @@ No code is changed yet. The build goes to the build session.
 - **The VM test (g):** the new yes was given, 4 Dec: "yes, run the VM test after the I/O thread". It runs on the Singapore VM after the retention fix and the I/O thread pass (a)–(f) and are committed.
 - **Decision 3** (the new file `recorder_process.py`) applies only if the thread still needs a new file.
 
+**Update, 5 Dec: the owner restated acceptance (b) and decided the end-of-session pauses.**
+- **(b), the owner's words:** "measure the loop-side close time. Pass = median under 1 ms, p99 under 10 ms. The VM run already passes. No rerun."
+  - The loop-side close time is `close_pre`. `close_total` cannot pass any bound of a few ms, because it includes the natural wait for the next frame (no-close control p99 152–191 ms).
+  - The VM run is the Tokyo ON arm (`client_proof/recorder_stall/vm_off_on/VM_OFF_ON_RESULTS.md`, commit 5826d52): `close_pre` p50 0.25 ms, p99 = max 5.8 ms over 67 closes. **(b) PASSES.**
+- **End-of-session pauses, the owner's words:** "freeze garbage collection during the rebuild, unfreeze after. Nothing else." This is a core change in `paper_live.py` `finalize()`, for the build session. **Not built yet.**
+- The owner: "Nothing changes in v1_21."
+
 **Owner, 4 Dec:** "move the recorder, or the socket reader itself, into a separate process or host so trading can never be stalled by disk or statistics work".
 
 **Evidence:** `out/integration/client_proof/recorder_stall/CAUSE_TEST_RESULTS.md` (commit 919921e).
@@ -135,7 +142,7 @@ Until step 4 is in, the claim is limited to "recorder and statistics off the loo
 | # | Test | Passes when |
 |---|---|---|
 | a | Scripted feed (`stress_feed` / `load_test`), injected clock, inline vs process path | Every recorded file, the hash chain and every manifest are **byte-identical**, including the health block's p50/p95. |
-| b | Loop block at rotation, `stress_feed` locally, full 200k windows, at 8 MB and at 256 MB parts | `close_total` (the `stall_measure.py` method) p99 under 5 ms, against 755 ms today. |
+| b | Loop block at rotation, `stress_feed` locally, full 200k windows, at 8 MB and at 256 MB parts ~~`close_total` (the `stall_measure.py` method) p99 under 5 ms, against 755 ms today.~~ **Restated by the owner, 5 Dec:** the loop-side close time (`close_pre`), median under 1 ms and p99 under 10 ms. Passed on the Tokyo VM ON arm (p50 0.25, p99 5.8 ms); no rerun. |
 | c | Kill the writer mid-run | The trading side fails closed within 10 ms; the summary names the in-flight frames. |
 | d | Disk error injected in the writer | `PersistenceFailure` on the trading side; no silent gap. |
 | e | Throttled writer | New quotes held at the soft bound and fail closed at the hard bound; hedges never held (unit test). |

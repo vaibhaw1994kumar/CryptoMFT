@@ -71,7 +71,7 @@
   - ON's (p50 30 ms) is at or below it, so the close adds nothing measurable.
 - **Acceptance (b), as the design wrote it:** "`close_total` p99 under 5 ms". **FAIL, and it can never pass,** because `close_total` includes that natural wait (control p99 152–191 ms). The build session's Singapore report also graded (b) on `close_total`.
 - **(b) on `close_pre`,** the upper bound on the block itself: p50 0.25 ms, p99 = max = **5.8 ms** over 67 closes. That is one close over 5 ms; all others are far below.
-- Whether to restate (b) on `close_pre` is the owner's call.
+- **Owner, 5 Dec:** "measure the loop-side close time. Pass = median under 1 ms, p99 under 10 ms. The VM run already passes. No rerun." On `close_pre`: p50 0.25 ms, p99 5.8 ms. **(b) PASSES.**
 
 **3. The feed-health gates stopped firing.**
 - OFF: 28 DEGRADED episodes, 14 quote withdrawals, 1,253 signals held by feed health and 156 by own lag, 13 book resyncs and 9 book-stream silences.
@@ -96,7 +96,7 @@
   - A real-order session's graceful flatten and cancel happen inside the run, before the stop.
   - The build session confirmed the same, and added that the OMS drain and the journal seal also come first.
   - So the pauses delay only the writing of the session artifacts.
-- Turning off or freezing GC during the rebuild would remove it. That is the build session's call.
+- **Owner, 5 Dec:** "freeze garbage collection during the rebuild, unfreeze after. Nothing else." A core change in `finalize()`, passed to the build session. **Not built yet.**
 
 ## Status
 
@@ -107,10 +107,10 @@
 | With retention on, full GC pauses during trading stay under 65 ms in 30 min | **PROVEN** (30 min); a slow growth remains, cause NOT TRACED |
 | Loop lag p99 14.8 → 5.1 ms, max 1,403 → 269 ms; over 500 ms: 6 → 0 | **PROVEN** for these two half-hours (different market windows) |
 | Feed-health blocks, resyncs and silences gone with ON | **PROVEN** for these windows; how much is the fix and how much the market: LIKELY mostly the fix (both venues degraded equally in OFF, which points at the shared loop; not matched by timestamp) |
-| Acceptance (b), `close_total` p99 under 5 ms (as written) | **FAIL, unpassable by construction** (it includes the natural wait: control p99 152–191 ms) |
-| (b) restated on `close_pre`, the upper bound on the block | p50 0.25 ms; p99 = max 5.8 ms over 67 closes, one over 5 ms (restating is the owner's call) |
+| Acceptance (b) as first written, `close_total` p99 under 5 ms | **FAIL, unpassable by construction** (it includes the natural wait: control p99 152–191 ms); replaced on 5 Dec |
+| **Acceptance (b) as the owner restated it on 5 Dec:** loop-side close time (`close_pre`), median under 1 ms, p99 under 10 ms | **PASS**: p50 0.25 ms, p99 = max 5.8 ms over 67 closes; no rerun (owner) |
 | OFF spends about 5.6% of the session in fsync on the loop | **LIKELY** (the timer is process-wide; OFF has no writer thread) |
-| End of session: OFF 1 full GC of 1.26 s; ON's retention rebuild 13 full GCs, up to 828 ms each, about 4.1 s in total | **PROVEN**; it runs after the feeds stop and after any flatten and cancel (code, `finalize()`), so it delays only the artifacts. A `gc.freeze`/`gc.disable` fix around it is open and needs the owner's yes. |
+| End of session: OFF 1 full GC of 1.26 s; ON's retention rebuild 13 full GCs, up to 828 ms each, about 4.1 s in total | **PROVEN**; it runs after the feeds stop and after any flatten and cancel (code, `finalize()`), so it delays only the artifacts. Owner, 5 Dec: freeze GC during the rebuild, unfreeze after; for the build session, **not built yet**. |
 | v1_21's `oms.unwind_maker_venue_first` changed nothing here | **PROVEN**: 0 unwind children in both arms |
 
 **On the VM:**
