@@ -9,7 +9,8 @@ between updates.
 Outputs, under ``<output>/<session>/paper/``:
 
 * ``paper_timestamps.jsonl``      exchange/receive/process timestamps for every
-                                  event and decision/route timestamps for every
+                                  book event (EVENT) and print (TRADE), and
+                                  decision/route timestamps for every
                                   opportunity (calibration input);
 * ``canonical_events.jsonl``      the events the session saw, replayable with
                                   ``crypto-stat-arb backtest``;
@@ -330,7 +331,7 @@ class LivePaperSession:
 
     def _write_row(self, row: dict[str, Any]) -> None:
         self._timestamps.write(json.dumps(row, sort_keys=True, default=json_default) + "\n")
-        if row.get("record_type") != "EVENT":
+        if row.get("record_type") not in ("EVENT", "TRADE"):
             self._timestamps.flush()                      # a decision, a status change, a failed probe: on disk (OS) at once. EVENT rows (one per market frame) follow the recorder's bounded flush
             self._journal_sync()
         else:
@@ -556,10 +557,15 @@ class LivePaperSession:
             session.on_derivative(ticker)
 
     def _on_trade(self, tick) -> None:
+        now = self.clock_ns()                 # parity close-out (c), owner 4 Dec: when paper starts handling the print (as an EVENT row's processed_ts_ns for a book frame)
         if self.feeder is not None:
             self.feeder.on_trade(tick)
         if self.maker_simulator is not None:
             self.maker_simulator.on_trade_tick(tick)
+        # A TRADE row per print (market data only, observation: nothing reads it back). Until 4 Dec only book frames had a processed time, so a print's place in paper's processing order
+        # against its own order actions could not be shown (stage E, 2280.7 s). Same bounded flush as the EVENT rows.
+        self._write_row({"record_type": "TRADE", "event_id": tick.event_id, "venue": tick.venue, "exchange_ts_ns": tick.exchange_ts_ns, "receive_ts_ns": tick.receive_ts_ns,
+                         "processed_ts_ns": now, "arrival_ordinal": tick.arrival_ordinal})
 
     async def _ticker(self) -> None:
         while not self.service.stop_event.is_set():
