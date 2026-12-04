@@ -2,3 +2,6 @@ Fri Dec  4 08:00:40 UTC 2026
 5f659b5 
 0be280c 
 + paper_live.py TRADE rows (core, uncommitted)
+
+Fri Dec  4 08:04:08 UTC 2026
+RERUN on committed heads only: outer 3fad092 + core c1f7741 (git archive); the first run's tree had an in-progress edit of another session in ems/venue_selector.py, kept in first_run_mixed_tree/

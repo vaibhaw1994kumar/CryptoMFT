@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Parity close-out option (c) 4 Dec (paper records TRADE processing times): v1_18 3h identity vs identity_baselines_3dec and G0, frozen copy. G1/G3 not run (owner rule).
 cd /Users/vaibhav/Documents/Newproject
-G=out/integration/client_proof/e_paper_parity/diagnosis/gates_trade_ts; T=/private/tmp/claude-501/s/635364759725/scratchpad/rpi_tree
+G=out/integration/client_proof/e_paper_parity/diagnosis/gates_trade_ts; T=/private/tmp/claude-501/s/635364759725/scratchpad/trade_ts_tree
 RB=/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json
 C=(180 --size 1 --hedge-min-notional 5 --regime-boundaries $RB --s0-audit --src $T/crypto_MFT_arb_platform/src)
 OFF5=(--set arb.entry_size_rule=walk_band --set arb.edge_size=pre_participation --set arb.sizing_record=false --set arb.hole_policy=off --set arb.respect_route_map=false)
