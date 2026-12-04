@@ -683,7 +683,7 @@ def apply_recorded_instrument_status(cfg, instrument_status_log: Path) -> int:
     return applied
 
 
-def load_recorded_event_timing(event_timing_log: Path) -> dict[str, int]:
+def load_recorded_event_timing(event_timing_log: Path, record_types: tuple[str, ...] = ("EVENT",)) -> dict[str, int]:
     """Load each event's *actual* live processing wall-clock time.
 
     A replay that times every decision at the event's own ``receive_ts_ns``
@@ -696,16 +696,21 @@ def load_recorded_event_timing(event_timing_log: Path) -> dict[str, int]:
     event clock. Replaying with the live-recorded ``processed_ts_ns`` per
     event reproduces the same "now" the strategy actually saw, which is what
     a like-for-like replay-vs-paper comparison needs.
+
+    `record_types` (parity close-out option (b), owner 4 Dec): the row types read; the default is the
+    book frames (EVENT) as before. ("EVENT", "TRADE") adds the prints' rows that paper writes since
+    core c1f7741.
     """
     if not event_timing_log.exists():
         return {}
     timing: dict[str, int] = {}
     with event_timing_log.open(encoding="utf-8") as handle:
+        markers = tuple(f'"{kind}"' for kind in record_types)
         for line in handle:
-            if '"EVENT"' not in line:
+            if not any(marker in line for marker in markers):
                 continue
             row = json.loads(line)
-            if row.get("record_type") != "EVENT":
+            if row.get("record_type") not in record_types:
                 continue
             timing[row["event_id"]] = int(row["processed_ts_ns"])
     return timing
