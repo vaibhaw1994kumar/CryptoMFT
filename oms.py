@@ -4310,12 +4310,27 @@ class OMS:
         if any(c.state in (HedgeState.UNWINDING, HedgeState.ESCALATED, HedgeState.FAILED) for c in chains):
             if self.sched_on and self._hedge_sched.get(plan.parent_id):
                 self._hedge_schedule_cancel(plan, ts_ns, "a hedge chain escalated: the pieces not yet sent go to the plan's unwind")
+            if ts_ns is not None:
+                self._drop_sibling_retries(plan, chains, ts_ns)
             return True
         if self.sched_on and self._hedge_sched.get(plan.parent_id):
             return False                     # 9B: pieces still due; the plan settles once they have opened and settled
         maker = next((o for o in plan.children if o.order_id == spec["maker_order_id"]), None)
         maker_done = bool(spec.get("dust_host")) or (maker is not None and maker.state in TERMINAL_ORDER_STATES and maker.state != OrderState.TIMED_OUT)      # a dust host has no maker: its chain is all there is
         return maker_done and not any(c.state in self._CHAIN_OPEN for c in chains)
+
+    def _drop_sibling_retries(self, plan: ParentPlan, chains: list[HedgeLifecycle], ts_ns: int) -> None:
+        """EMS 4 Dec step 13 (second stressed crash): the plan settles on a chain that unwound or escalated, and its unwind covers the WHOLE residual (every chain's unhedged part). A sibling chain
+        still waiting for a retry would keep its timer on the closed plan (never acted on: the EMS timers did not converge), so its retry is dropped, counted and recorded, and the chain is handed to the
+        plan's unwind (as 9B drops the pieces not yet sent). A retry already sent is left to its report."""
+        for c in chains:
+            if c.state is HedgeState.RETRYING and c.chain_id in self._hedge_retry_due:
+                self._hedge_retry_due.pop(c.chain_id, None)
+                self._hedge_held.pop(c.chain_id, None)
+                self.realism_counters["hedge_retry_dropped_plan_settled"] = self.realism_counters.get("hedge_retry_dropped_plan_settled", 0) + 1
+                self.ledger.record("HEDGE_RETRY_DROPPED_PLAN_SETTLED", ts_ns, parent_id=plan.parent_id, chain_id=c.chain_id, residual_qty=c.residual_qty, retries=c.retries,
+                                   reason="a sibling chain unwound or escalated: the plan's unwind covers this chain's residual; the retry is not sent")
+                self._hedge_move(plan, c, HedgeState.UNWINDING, ts_ns, "a sibling chain escalated: handed to the plan's unwind")
 
     def _hedge_move(self, plan: ParentPlan, chain: HedgeLifecycle, to: HedgeState, ts_ns: int, reason: str, **kw: Any) -> None:
         frm = chain.state
