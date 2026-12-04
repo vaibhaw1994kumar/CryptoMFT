@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+import hashlib
 from dataclasses import asdict, replace as _dc_replace
 import json
 from pathlib import Path
@@ -105,6 +106,7 @@ class LivePaperSession:
         private_streams: list | None = None,
         owner_lease: dict | None = None,
         cancel_on_disconnect: dict | None = None,
+        restart_acknowledgement: str | Path | None = None,
     ) -> None:
         # A1 / SDK05 (owner 3 Dec: "Wire the lease"). None (the default): OFF, nothing changes. {"path", "account", "owner_id"?, "lease_seconds"?}: before the first order the
         # session takes resilience.RestartCoordinator's lease on that per-ACCOUNT file (refused -> the session does not start), renews it from the ticker, trips the kill switch
@@ -250,6 +252,17 @@ class LivePaperSession:
         )
         if self.restart_reconcile:
             self.session.oms.hold_new_risk_until_restart_reconciled()      # owner 23 Nov (fix a): closed before the feed starts; opened only by the reconciliation
+        # Owner 4 Dec: the operator's acknowledgement of named testnet drill orders (OMS.acknowledge_restart_orders). None (the default): OFF. A JSON file {"reference": "who and why",
+        # "orders": [{"venue": ..., "order_id": ...}, ...]}; VENUE_TESTNET sessions only (refused otherwise, so never on mainnet). The summary keeps its sha256 and counts only.
+        self.restart_acknowledgement: dict | None = None
+        if restart_acknowledgement is not None:
+            if not self.restart_reconcile:
+                raise ValueError("restart_acknowledgement is for a VENUE_TESTNET session with venue adapters only (it acknowledges testnet drill orders)")
+            raw = Path(restart_acknowledgement).read_bytes()
+            body = json.loads(raw)
+            rows = [(str(r["venue"]), str(r["order_id"])) for r in body.get("orders", [])]
+            self.session.oms.acknowledge_restart_orders(rows, str(body.get("reference", "")))
+            self.restart_acknowledgement = {"path": str(restart_acknowledgement), "sha256": hashlib.sha256(raw).hexdigest(), "orders": len(set(rows)), "reference": str(body.get("reference", "")).strip()}
         # Owner 23 Nov (private streams, private_stream.py): OFF unless clients are handed in (None: nothing is built, every output unchanged). Real orders only. Messages are held until the restart
         # reconciliation has run (an order the reconciliation adopts must exist before its stream message is applied).
         self.private_streams = list(private_streams or [])
@@ -549,7 +562,9 @@ class LivePaperSession:
                 kinds[str(row).split(":", 1)[0]] = kinds.get(str(row).split(":", 1)[0], 0) + 1
         return {"plan_store": self.plan_store_path, "ran": True, "gate_open": bool(r.get("gate_open")), "recovered_open_plans": r.get("recovered_open_plans"),
                 "venues_fetched": r.get("venues_fetched"), "since_basis": r.get("since_basis"), "gap_hours": r.get("gap_hours"), "problem_counts": kinds,
-                "unknown_closed_unfilled_reported": sum((r.get("unknown_closed_unfilled_reported") or {}).values()), **({"error": r["error"]} if "error" in r else {})}
+                "unknown_closed_unfilled_reported": sum((r.get("unknown_closed_unfilled_reported") or {}).values()), **({"error": r["error"]} if "error" in r else {}),
+                **({"acknowledgement": {k: v for k, v in self.restart_acknowledgement.items() if k != "path"},
+                    "acknowledged_by_operator": sum((r.get("acknowledged_by_operator") or {}).values())} if self.restart_acknowledgement else {})}
 
     def _on_derivative(self, ticker) -> None:
         session = getattr(self, "session", None)

@@ -3,7 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 import json
 from pathlib import Path
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -460,6 +460,8 @@ class OMS:
         self.restart_reconcile_gate = False
         self._restart_unreconciled: set[str] = {pid for pid, plan in self.plans.items() if plan.state != PlanState.CLOSED and not (pid in self._dust_host_plans and not plan.children)}      # a dust host with no order sent yet has nothing at the venue to reconcile
         self._restart_account_problems: dict[str, list[str]] = {}          # owner 13 Nov: venue -> what its account snapshot did not settle (fetch failed, unknown order, position or execution mismatch); non-empty keeps the gate closed
+        self._restart_acknowledged: frozenset[tuple[str, str]] = frozenset()  # owner 4 Dec: (venue, order id) an operator acknowledged (acknowledge_restart_orders); empty (the default): OFF, every rule unchanged
+        self._restart_ack_reference: str | None = None
         # REJECT_AFTER_FILL_ALARM is once per order across restarts: the recovered reports show which were raised.
         self._reject_after_fill_alarmed.update(
             order.order_id for plan in self.plans.values() for order in plan.children
@@ -697,8 +699,10 @@ class OMS:
         return self._cancel_orders(reason, now_ns, venue=None, preserve_risk_reducing=False, ledger_event="SHUTDOWN_QUOTE_CANCEL", keep=lambda plan, order: not order.post_only)
 
     def live_quotes(self) -> int:
-        """Post-only orders that may still be live at a venue (a cancel in flight counts until confirmed)."""
-        return sum(1 for plan in self.plans.values() for order in plan.children if order.post_only and order.state in LIVE_ORDER_STATES)
+        """Post-only orders that may still be live at a venue (a cancel in flight counts until confirmed). A CREATED child of a CLOSED plan was never sent and never will be (an arb plan refused
+        before sending keeps its child CREATED for identity): not live (testnet run 2, 3 Dec: it held the graceful stop's drain to its deadline)."""
+        return sum(1 for plan in self.plans.values() for order in plan.children if order.post_only and order.state in LIVE_ORDER_STATES
+                   and not (order.state == OrderState.CREATED and plan.state == PlanState.CLOSED))
 
     def cancel_open_orders(self, reason: str, now_ns: int) -> int:
         return self._cancel_orders(
@@ -5537,6 +5541,17 @@ class OMS:
         self.restart_reconcile_gate = True
         self._restart_account_problems.setdefault("ALL", []).append(reason)
 
+    def acknowledge_restart_orders(self, orders: Iterable[tuple[str, str]], reference: str) -> None:
+        """Owner 4 Dec: an operator's explicit acknowledgement of named venue orders no plan knows (testnet drill orders). In reconcile_account_after_restart a listed order passes ONLY while the venue
+        shows it closed (filled, cancelled, rejected, timed out), and then its executions pass too; an open listed order, the same id on another venue, any unlisted order and a venue position that
+        differs from the ledger still hold new risk. `reference` says who acknowledged and why; it is written to the ledger with every use. Never called: OFF."""
+        listed = frozenset((str(v).upper(), str(o)) for v, o in orders)
+        if not str(reference or "").strip():
+            raise ValueError("an acknowledgement needs a reference (who acknowledged, and why)")
+        if not listed or any(not v or not o for v, o in listed):
+            raise ValueError("an acknowledgement names at least one order, each with its venue and order id")
+        self._restart_acknowledged, self._restart_ack_reference = listed, str(reference).strip()
+
     def reconcile_account_after_restart(self, venues: Mapping[str, Any], now_ns: int, books: dict[tuple[str, str], OrderBook] | None = None) -> dict[str, Any]:
         """Owner 13 Nov (exchange-side restart reconciliation). After a restart the OMS asks every venue for its account (`venues[name].account_snapshot(since_ns)` -> VenueAccountSnapshot: orders open and
         closed, executions, positions), books what happened while it was down ONCE, and takes no new risk until the venue and the OMS agree. Closes the restart_reconcile_gate first, so a quote cannot go out
@@ -5585,10 +5600,14 @@ class OMS:
                 executions.setdefault(ex.order_id, {})[ex.execution_id] = ex          # a repeated execution id is the same execution
         executed = {oid: sum((e.quantity for e in rows.values()), Decimal("0")) for oid, rows in executions.items()}
         reported_unknown: dict[str, list[str]] = {}
+        acknowledged: dict[str, list[str]] = {}
         for name, snap in snapshots.items():
             for oid, order in ((o.order_id, o) for o in snap.orders):
                 if oid not in known_orders:
-                    if order.state in RESTART_REPORT_ONLY_STATES and order.filled_quantity == 0 and oid not in executions:
+                    if (name, oid) in self._restart_acknowledged and order.state in TERMINAL_ORDER_STATES:
+                        # owner 4 Dec: an order the operator acknowledged by venue and id, closed at the venue: it holds nothing (the position check below still applies)
+                        acknowledged.setdefault(name, []).append(oid)
+                    elif order.state in RESTART_REPORT_ONLY_STATES and order.filled_quantity == 0 and oid not in executions:
                         # owner 23 Nov: an order no plan knows that the venue shows CLOSED with no fill (its own filled quantity) cannot have moved the position: reported, it holds nothing.
                         # The venue position against the ledger (below) must still agree, and an execution for it, an open one or one with any fill still holds new risk.
                         reported_unknown.setdefault(name, []).append(oid)
@@ -5597,8 +5616,16 @@ class OMS:
         for name, oids in sorted(reported_unknown.items()):
             self.ledger.record("RESTART_UNKNOWN_ORDER_REPORTED", now_ns, venue=name, order_ids=sorted(oids), rule="closed_with_no_fill_reported_only", count=len(oids))
         for name, snap in snapshots.items():                               # fix 4 Dec: every venue's executions, under that venue's name (since fd056d2 this sat inside the loop above: only a venue with a closed unfilled stray was checked, and with the last snapshot of the loop before)
+            open_here = {o.order_id for o in snap.orders if o.state not in TERMINAL_ORDER_STATES}
             for oid in {e.order_id for e in snap.executions} - known_orders:
+                if (name, oid) in self._restart_acknowledged and oid not in open_here:
+                    if oid not in acknowledged.get(name, []):
+                        acknowledged.setdefault(name, []).append(oid)          # listed, its order outside the window: its executions pass (the position check below still applies)
+                    continue
                 self._restart_account_problems.setdefault(name, []).append(f"execution_for_unknown_order:{oid}")
+        for name, oids in sorted(acknowledged.items()):
+            self.ledger.record("RESTART_UNKNOWN_ORDER_ACKNOWLEDGED", now_ns, venue=name, order_ids=sorted(oids), count=len(oids), reference=self._restart_ack_reference,
+                               executions=sum(1 for e in snapshots[name].executions if e.order_id in set(oids)))
         booked_executions = 0
         for plan in open_plans:
             mine = {o.order_id for o in plan.children}                           # before reconcile_plan: a hedge it sends is not part of what the venue could have reported
@@ -5635,7 +5662,8 @@ class OMS:
                     self._restart_account_problems.setdefault(name, []).append(f"plan_unreconciled:{plan.parent_id}")
         report = {"venues_fetched": sorted(snapshots), "since_ns": since_ns, "since_basis": since_basis, "gap_hours": round(gap_ns / 3.6e12, 3), "recovered_open_plans": len(open_plans), "orders_with_a_booked_fill_here": booked_executions,
                   "problems": {k: sorted(set(v)) for k, v in self._restart_account_problems.items()}, "gate_open": not (self._restart_unreconciled or self._restart_account_problems),
-                  "unknown_closed_unfilled_reported": {k: len(v) for k, v in sorted(reported_unknown.items())}}
+                  "unknown_closed_unfilled_reported": {k: len(v) for k, v in sorted(reported_unknown.items())},
+                  **({"acknowledged_by_operator": {k: len(v) for k, v in sorted(acknowledged.items())}} if self._restart_acknowledged else {})}
         self.ledger.record("RESTART_ACCOUNT_RECONCILIATION", now_ns, **{k: v for k, v in report.items() if k != "since_ns"}, since_ns=since_ns)
         return report
 

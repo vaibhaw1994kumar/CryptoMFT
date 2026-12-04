@@ -243,6 +243,7 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
         **({"plan_store_path": args.plan_store} if getattr(args, "plan_store", None) else {}),
         **({"owner_lease": {"path": args.owner_lease, "account": args.owner_lease_account}} if getattr(args, "owner_lease", None) else {}),
         **({"cancel_on_disconnect": cancel_on_disconnect} if cancel_on_disconnect else {}),        # 15 Oct item 1: from the profile (OFF when absent)
+        **({"restart_acknowledgement": args.restart_ack} if getattr(args, "restart_ack", None) else {}),     # owner 4 Dec: venue_testnet only (OFF when absent)
     )
     if args.maker_dry_run:
         paper.cfg.strategies.setdefault("maker_simulation", {})["enabled"] = True
@@ -500,6 +501,7 @@ def main() -> None:
     paper.add_argument("--strategy-case", default=None, help="the case label of a paper run with overrides (recorded in the profile identity)")
     paper.add_argument("--owner-lease", default=None, help="A1 / SDK05 (OFF unless given): a per-ACCOUNT lease file; the session takes the lease before its first order, refuses to start while another live owner holds it, and trips the kill switch if it is lost (one host only)")
     paper.add_argument("--owner-lease-account", default=None, help="with --owner-lease: the account the lease is for (one name per exchange account)")
+    paper.add_argument("--restart-ack", default=None, help="venue_testnet only (owner 4 Dec; OFF unless given): a JSON file {\"reference\": who and why, \"orders\": [{\"venue\", \"order_id\"}]} naming testnet drill orders the operator acknowledges; a listed order passes the start-up reconciliation only while the venue shows it closed, and the position check still applies")
     paper.add_argument("--plan-store", default=None, help="venue_testnet only (owner 23 Nov, fix a): the plan store a restarted session reloads; default <output-dir>/plan_store.sqlite (outside the session folder, so a restart with a new --session-id finds it)")
     paper.add_argument(
         "--real-orders-testnet", action="store_true",
