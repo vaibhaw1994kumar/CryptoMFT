@@ -1,0 +1,19 @@
+{
+ "control_mid_part_ms": {
+  "off": {
+   "n": 75,
+   "p50": 45.57,
+   "p90": 92.24,
+   "p99": 152.32,
+   "max": 513.91
+  },
+  "on": {
+   "n": 68,
+   "p50": 45.05,
+   "p90": 91.6,
+   "p99": 190.56,
+   "max": 313.57
+  }
+ },
+ "method": "per part: a book row in the middle (no close) -> the next processing-stamped (non-book) row, the close_total measure without a close"
+}

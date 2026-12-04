@@ -1,0 +1,135 @@
+{
+ "session": "off/live/vmg",
+ "parts_fitted": 74,
+ "method": "RECORDER STALL, cause test (owner 4 Dec, \"Yes, do it here\"): does the per-part loop block follow the latency-window sort cost? Read-only over a recorded session; one small JSON.",
+ "fit": {
+  "a_ms_fixed": 67.1,
+  "b_ms_per_full_window": 136.7,
+  "r2": 0.465,
+  "residual_p05_p50_p95_ms": [
+   -14.1,
+   -4.2,
+   25.7
+  ]
+ },
+ "shape_by_full_windows": {
+  "0.0": {
+   "parts": 26,
+   "close_total_p50_ms": 67.89
+  },
+  "0.25": {
+   "parts": 42,
+   "close_total_p50_ms": 97.59
+  },
+  "0.5": {
+   "parts": 6,
+   "close_total_p50_ms": 131.9
+  }
+ },
+ "end_counters": {
+  "BINANCE": {
+   "backlog_resyncs": 1,
+   "backlog_frames_discarded": 5,
+   "max_arrival_to_processing_ms": 485.071801,
+   "stale_feed_events": 1,
+   "feed_delayed_events": 1,
+   "resyncs": 7,
+   "book_stream_silences": 4
+  },
+  "BYBIT": {
+   "backlog_resyncs": 1,
+   "backlog_frames_discarded": 1,
+   "max_arrival_to_processing_ms": 506.846725,
+   "stale_feed_events": 2,
+   "feed_delayed_events": 0,
+   "resyncs": 6,
+   "book_stream_silences": 5
+  }
+ },
+ "venues": [
+  "BINANCE",
+  "BYBIT"
+ ],
+ "rows_every_10th": [
+  {
+   "part": "part-000002",
+   "t0": 1796401894404136196,
+   "close_total_ms": 99.88,
+   "x_full_windows": 0.0034,
+   "windows": {
+    "BINANCE": 211,
+    "BYBIT": 1025
+   }
+  },
+  {
+   "part": "part-000012",
+   "t0": 1796402089974583020,
+   "close_total_ms": 61.95,
+   "x_full_windows": 0.044,
+   "windows": {
+    "BINANCE": 2094,
+    "BYBIT": 9930
+   }
+  },
+  {
+   "part": "part-000022",
+   "t0": 1796402311108715108,
+   "close_total_ms": 78.29,
+   "x_full_windows": 0.0951,
+   "windows": {
+    "BINANCE": 4218,
+    "BYBIT": 19895
+   }
+  },
+  {
+   "part": "part-000032",
+   "t0": 1796402547676191531,
+   "close_total_ms": 77.66,
+   "x_full_windows": 0.1513,
+   "windows": {
+    "BINANCE": 6482,
+    "BYBIT": 30274
+   }
+  },
+  {
+   "part": "part-000042",
+   "t0": 1796402769092228121,
+   "close_total_ms": 97.59,
+   "x_full_windows": 0.2029,
+   "windows": {
+    "BINANCE": 8469,
+    "BYBIT": 39551
+   }
+  },
+  {
+   "part": "part-000052",
+   "t0": 1796403043753531371,
+   "close_total_ms": 109.43,
+   "x_full_windows": 0.2666,
+   "windows": {
+    "BINANCE": 11049,
+    "BYBIT": 50599
+   }
+  },
+  {
+   "part": "part-000062",
+   "t0": 1796403316808059763,
+   "close_total_ms": 110.56,
+   "x_full_windows": 0.3306,
+   "windows": {
+    "BINANCE": 13612,
+    "BYBIT": 61448
+   }
+  },
+  {
+   "part": "part-000072",
+   "t0": 1796403588373472722,
+   "close_total_ms": 125.74,
+   "x_full_windows": 0.3948,
+   "windows": {
+    "BINANCE": 16157,
+    "BYBIT": 72151
+   }
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+"by_window": {
+"BINANCE|book|else": {
+"n": 15849
+},
+"BINANCE|book|rot2s": {
+"n": 1308
+},
+"BYBIT|book|else": {
+"n": 67194
+},
+"BYBIT|book|rot2s": {
+"n": 5703
+}
+},
+"over_1000_by_utc_hour": {}
+}

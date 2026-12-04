@@ -1,0 +1,723 @@
+{
+ "feed_health": {
+  "actions": {
+   "block_new_quotes_on": "DEGRADED",
+   "own_lag": "no_new_quotes",
+   "unsafe": "cancel_quotes_and_pause",
+   "withdraw_quotes_on": "DEGRADED",
+   "withdraw_quotes_scope": "hedge_venue"
+  },
+  "counters": {
+   "quotes_withdrawn_by_feed_health": 0,
+   "signals_blocked_by_feed_health": 1253,
+   "signals_blocked_by_own_lag": 156,
+   "to_DEGRADED": 28,
+   "to_HEALTHY": 28,
+   "withdraw_actions": 14
+  },
+  "feed_delayed_ms": 1000.0,
+  "feeds": {
+   "BINANCE|SOL-USDT-PERP|book": {
+    "bursts": 0,
+    "cause": "",
+    "delay_ms": {
+     "max": 1005.082034,
+     "mean": 7.311,
+     "p50": 2.325064,
+     "p99": 113.251167,
+     "window": 16960
+    },
+    "episodes": {
+     "DEGRADED": 10,
+     "UNSAFE": 0
+    },
+    "events": 16960,
+    "max_gap_ms": 4177.333649,
+    "own_lag_events": 11,
+    "own_lag_max_ms": 1044.534148,
+    "rate_per_s": 9.423,
+    "seconds_in_state": {
+     "DEGRADED": 44.135348,
+     "HEALTHY": 1757.897862,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   },
+   "BINANCE|SOL-USDT-PERP|trade": {
+    "bursts": 0,
+    "cause": "",
+    "delay_ms": {
+     "max": 1055.179819,
+     "mean": 52.988,
+     "p50": 15.289695,
+     "p99": 383.348459,
+     "window": 20000
+    },
+    "episodes": {
+     "DEGRADED": 4,
+     "UNSAFE": 0
+    },
+    "events": 64209,
+    "max_gap_ms": 2817.475122,
+    "own_lag_events": 0,
+    "own_lag_max_ms": 0.0,
+    "rate_per_s": 35.68,
+    "seconds_in_state": {
+     "DEGRADED": 9.118318,
+     "HEALTHY": 1792.84294,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   },
+   "BYBIT|SOL-USDT-PERP|book": {
+    "bursts": 0,
+    "cause": "",
+    "delay_ms": {
+     "max": 525.583926,
+     "mean": 5.671,
+     "p50": 4.845377,
+     "p99": 32.728574,
+     "window": 20000
+    },
+    "episodes": {
+     "DEGRADED": 10,
+     "UNSAFE": 0
+    },
+    "events": 75529,
+    "max_gap_ms": 2592.944906,
+    "own_lag_events": 156,
+    "own_lag_max_ms": 857.571451,
+    "rate_per_s": 41.962,
+    "seconds_in_state": {
+     "DEGRADED": 28.481438,
+     "HEALTHY": 1773.576152,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   },
+   "BYBIT|SOL-USDT-PERP|trade": {
+    "bursts": 7,
+    "cause": "",
+    "delay_ms": {
+     "max": 1153.500847,
+     "mean": 56.592,
+     "p50": 13.154218,
+     "p99": 740.196203,
+     "window": 14891
+    },
+    "episodes": {
+     "DEGRADED": 4,
+     "UNSAFE": 0
+    },
+    "events": 14891,
+    "max_gap_ms": 5870.097481,
+    "own_lag_events": 0,
+    "own_lag_max_ms": 0.0,
+    "rate_per_s": 8.286,
+    "seconds_in_state": {
+     "DEGRADED": 8.26048,
+     "HEALTHY": 1792.789056,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   }
+  },
+  "host_clock_state": "SYNCED",
+  "label": "OBSERVATION unless an action below is not 'none'",
+  "own_lag_episodes": 76,
+  "policy": {
+   "burst_count": 200,
+   "burst_window_ns": 100000000,
+   "delay_degraded_ns": 500000000,
+   "delay_unsafe_ns": 2000000000,
+   "own_lag_ns": 100000000,
+   "recover_ns": 2000000000,
+   "silence_degraded_ns": 500000000,
+   "silence_unsafe_ns": 5000000000
+  },
+  "transition_rows": [
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402078638512549,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402078672340328,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402080692942997,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402080732511916,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402358634961714,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402358779996370,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402360800279098,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402360853140700,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402460874777181,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402460892103979,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402462912568276,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402462932353921,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796402601925696672,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402601925696672,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402601925696672,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796402601987964230,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796402603973798801,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796402604018928190,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402605073879533,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402613553711918,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402633602604488,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402633656428535,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796402633700054149,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796402634570500847,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796402636751476962,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796402636792955268,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402637938952759,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402639854270251,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402810505475296,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796402810505475296,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402813689631232,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796402815694622998,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403020623869122,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403020664569274,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403022835890928,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403022836665593,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403075262889833,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403075262889833,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796403075281883962,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796403075331536785,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796403077287015208,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796403077334853746,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403078445760641,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403080495052346,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403420538544015,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403420538544015,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796403420548190334,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "delay",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "trade",
+    "ts_ns": 1796403420561017489,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796403422561852141,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "trade",
+    "ts_ns": 1796403422564761657,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403423674317993,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403425722339911,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403445408374590,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403447530019981,
+    "venue": "BINANCE"
+   },
+   {
+    "cause": "silence",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "HEALTHY",
+    "state": "DEGRADED",
+    "stream": "book",
+    "ts_ns": 1796403630552618690,
+    "venue": "BYBIT"
+   },
+   {
+    "cause": "recovered",
+    "instrument_id": "SOL-USDT-PERP",
+    "own_lag": false,
+    "previous": "DEGRADED",
+    "state": "HEALTHY",
+    "stream": "book",
+    "ts_ns": 1796403633814240788,
+    "venue": "BYBIT"
+   }
+  ],
+  "transitions": 56
+ },
+ "recorder_io_hold": null,
+ "events_from_recording": null,
+ "canonical_events_delivered": 92489,
+ "events_dropped_from_memory": 0,
+ "session_common_set": {
+  "decision_events": 8,
+  "files": [
+   "session_decision_events.jsonl",
+   "session_fills.jsonl",
+   "session_intent_journal.jsonl",
+   "session_manifest.json",
+   "session_orders.jsonl",
+   "session_pair_economics.json",
+   "session_pair_economics.jsonl",
+   "session_route_decisions.jsonl",
+   "session_signals.jsonl"
+  ],
+  "fills": 0,
+  "orders": 17,
+  "signals": 8
+ }
+}

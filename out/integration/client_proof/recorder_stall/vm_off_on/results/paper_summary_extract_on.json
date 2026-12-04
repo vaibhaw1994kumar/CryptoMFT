@@ -1,0 +1,161 @@
+{
+ "feed_health": {
+  "actions": {
+   "block_new_quotes_on": "DEGRADED",
+   "own_lag": "no_new_quotes",
+   "unsafe": "cancel_quotes_and_pause",
+   "withdraw_quotes_on": "DEGRADED",
+   "withdraw_quotes_scope": "hedge_venue"
+  },
+  "counters": {
+   "signals_blocked_by_own_lag": 5
+  },
+  "feed_delayed_ms": 1000.0,
+  "feeds": {
+   "BINANCE|SOL-USDT-PERP|book": {
+    "bursts": 0,
+    "cause": "",
+    "delay_ms": {
+     "max": 357.843563,
+     "mean": 5.306,
+     "p50": 2.311176,
+     "p99": 70.335301,
+     "window": 17157
+    },
+    "episodes": {
+     "DEGRADED": 0,
+     "UNSAFE": 0
+    },
+    "events": 17157,
+    "max_gap_ms": 361.487625,
+    "own_lag_events": 0,
+    "own_lag_max_ms": 67.680863,
+    "rate_per_s": 9.533,
+    "seconds_in_state": {
+     "DEGRADED": 0.0,
+     "HEALTHY": 1801.97468,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   },
+   "BINANCE|SOL-USDT-PERP|trade": {
+    "bursts": 0,
+    "cause": "",
+    "delay_ms": {
+     "max": 218.449082,
+     "mean": 18.141,
+     "p50": 12.86939,
+     "p99": 79.56053,
+     "window": 20000
+    },
+    "episodes": {
+     "DEGRADED": 0,
+     "UNSAFE": 0
+    },
+    "events": 50762,
+    "max_gap_ms": 3025.161506,
+    "own_lag_events": 0,
+    "own_lag_max_ms": 0.0,
+    "rate_per_s": 28.212,
+    "seconds_in_state": {
+     "DEGRADED": 0.0,
+     "HEALTHY": 1801.923928,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   },
+   "BYBIT|SOL-USDT-PERP|book": {
+    "bursts": 0,
+    "cause": "",
+    "delay_ms": {
+     "max": 275.31149,
+     "mean": 5.492,
+     "p50": 5.066871,
+     "p99": 14.888632,
+     "window": 20000
+    },
+    "episodes": {
+     "DEGRADED": 0,
+     "UNSAFE": 0
+    },
+    "events": 72897,
+    "max_gap_ms": 320.442706,
+    "own_lag_events": 5,
+    "own_lag_max_ms": 109.704609,
+    "rate_per_s": 40.502,
+    "seconds_in_state": {
+     "DEGRADED": 0.0,
+     "HEALTHY": 1801.924315,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   },
+   "BYBIT|SOL-USDT-PERP|trade": {
+    "bursts": 1,
+    "cause": "",
+    "delay_ms": {
+     "max": 272.63063,
+     "mean": 23.052,
+     "p50": 7.472378,
+     "p99": 207.401728,
+     "window": 11557
+    },
+    "episodes": {
+     "DEGRADED": 0,
+     "UNSAFE": 0
+    },
+    "events": 11557,
+    "max_gap_ms": 8323.708342,
+    "own_lag_events": 0,
+    "own_lag_max_ms": 0.0,
+    "rate_per_s": 6.425,
+    "seconds_in_state": {
+     "DEGRADED": 0.0,
+     "HEALTHY": 1800.828738,
+     "UNSAFE": 0.0
+    },
+    "state": "HEALTHY"
+   }
+  },
+  "host_clock_state": "SYNCED",
+  "label": "OBSERVATION unless an action below is not 'none'",
+  "own_lag_episodes": 1,
+  "policy": {
+   "burst_count": 200,
+   "burst_window_ns": 100000000,
+   "delay_degraded_ns": 500000000,
+   "delay_unsafe_ns": 2000000000,
+   "own_lag_ns": 100000000,
+   "recover_ns": 2000000000,
+   "silence_degraded_ns": 500000000,
+   "silence_unsafe_ns": 5000000000
+  },
+  "transition_rows": [],
+  "transitions": 0
+ },
+ "recorder_io_hold": {
+  "signals_blocked_by_recorder_lag": 0
+ },
+ "events_from_recording": {
+  "missing_after_persistence_failure": 0
+ },
+ "canonical_events_delivered": 90054,
+ "events_dropped_from_memory": 0,
+ "session_common_set": {
+  "decision_events": 10,
+  "files": [
+   "session_decision_events.jsonl",
+   "session_fills.jsonl",
+   "session_intent_journal.jsonl",
+   "session_manifest.json",
+   "session_orders.jsonl",
+   "session_pair_economics.json",
+   "session_pair_economics.jsonl",
+   "session_route_decisions.jsonl",
+   "session_signals.jsonl"
+  ],
+  "fills": 2,
+  "orders": 13,
+  "signals": 10
+ }
+}

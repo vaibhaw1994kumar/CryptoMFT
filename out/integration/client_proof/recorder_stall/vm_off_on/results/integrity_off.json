@@ -1,0 +1,2702 @@
+{
+ "parts": 75,
+ "manifest_missing": [],
+ "inconsistent": [],
+ "sha_mismatch": [],
+ "chain_breaks": [],
+ "terminal_mismatch": [],
+ "health_missing": [],
+ "health_without_percentiles": [],
+ "numbering_gaps": [],
+ "time_overlaps": [
+  "part-000002",
+  "part-000003",
+  "part-000004",
+  "part-000005",
+  "part-000006",
+  "part-000007",
+  "part-000008",
+  "part-000009",
+  "part-000010",
+  "part-000011",
+  "part-000012",
+  "part-000013",
+  "part-000014",
+  "part-000015",
+  "part-000016",
+  "part-000017",
+  "part-000018",
+  "part-000019",
+  "part-000020",
+  "part-000021"
+ ],
+ "wire_records": 177939,
+ "session_manifest": {
+  "canonical_events": 92489,
+  "rejected_frames": 0,
+  "frame_accounting": {
+   "captured": 177939,
+   "consistent": true,
+   "dispositions": {
+    "CANONICAL": 92489,
+    "CONTROL": 10,
+    "DERIVATIVE": 16916,
+    "TRADE": 68524
+   },
+   "unresolved": 0,
+   "unresolved_wire_refs": []
+  },
+  "parts": [
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000001/canonical.jsonl",
+      "sha256": "235465015e62fedb3f06fb54be99da93cef60de332271d358f4c83898292d11a"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000001/derivatives.jsonl",
+      "sha256": "cfd7804e7f286b6ebdf07b5c2623f3ff1c10c3767c28bcc63f190c1901e62fe9"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000001/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000001/raw.jsonl",
+      "sha256": "dda314ff088675da745a2a6d5aaaab4e0fb3be008fb3bc919ddb4cf905b8c173"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000001/trace.jsonl",
+      "sha256": "d8fe2bed1e9033797fb1cc906f7b60a82c732288d2973d5cde901b4724065ec8"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000001/trades.jsonl",
+      "sha256": "b98eb15f06f0d1d893a3040672bbd96e6bc89e08ae2b26e9c70bbfbdbb119326"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000001/wire.jsonl",
+      "sha256": "c293bff781312f61d33ca5bff0b7a03f0434f848ebbbe0c46514b448f6695a12"
+     }
+    },
+    "part": 1,
+    "terminal_raw_record_hash": "576a194e9f25694dd9cbdecf45286dd6455f4dbeb6a29ec5635317fac7f69ad2",
+    "terminal_wire_record_hash": "3f90d82173b496d09a1fcbb07ff6e23926d36d10a664713e0bcf135bfbfe71f8"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000002/canonical.jsonl",
+      "sha256": "9236f0aaa00d3df92519cc63dd7f17c7df825f74a994d49f703d28c73030d865"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000002/derivatives.jsonl",
+      "sha256": "30f51953f65f3cfc83c34e1995d98aba9381198c78860c4bb541b9eda61a579b"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000002/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000002/raw.jsonl",
+      "sha256": "b09f53201de1bace1fc941488e3d5cb8c5e3bab4206708af3366f7f882dff1d3"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000002/trace.jsonl",
+      "sha256": "8ae741cf850a415ca698b14d4a224ed7421ca2e07bb251f0d31ff7f8505b9b65"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000002/trades.jsonl",
+      "sha256": "f049dae89e8259a088f44cd9e39bbfe2cc6cdbcce08376d9dd708dd06a6a2117"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000002/wire.jsonl",
+      "sha256": "ac2e485243aab94b4a47cd2edfd2b3b4bb9d047bc0a7cd1fe719df7bf9127180"
+     }
+    },
+    "part": 2,
+    "terminal_raw_record_hash": "fed4717c5bec1cca773cdaf21d1452b8314d3c161f60b7b8a7a424e5a29bbf7d",
+    "terminal_wire_record_hash": "f6be92f27f43cc51d3c6cb831ee32ee0ecb20b198b5c9589799b9b5e4f366fdc"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000003/canonical.jsonl",
+      "sha256": "b3a4fa2b98e77df5e011a904a9d1f488b9e9a2bb1c79c87906a6b015219bcd9c"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000003/derivatives.jsonl",
+      "sha256": "fe23b1282fb3c2c9b9e9107da67ca78d6c54ef1288423b5b623415521d7c0188"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000003/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000003/raw.jsonl",
+      "sha256": "4e0b60712f7931b81ee02184c389fb3393b3ad13f9970b6dd3b819c708a896d2"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000003/trace.jsonl",
+      "sha256": "2763335b70587c614d56041899e49a991ba36c4bb78dba89ee59576e4ee99e00"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000003/trades.jsonl",
+      "sha256": "b9c108cff0240eb26e00027389d0be6b47b200fabdd5b3c3e1c50c455b5dc972"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000003/wire.jsonl",
+      "sha256": "297d26b3be14230496fa047291df67bf0d4e5f59823078430820bfd021fd8d96"
+     }
+    },
+    "part": 3,
+    "terminal_raw_record_hash": "83ad392e331dfeefae616af5e5fbc3b752a2ae9a68514b627e4c38186de5a062",
+    "terminal_wire_record_hash": "ef4c028ecc8673e3b98f9409258166054f64ff51c356683e5109dca3d5282e9a"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000004/canonical.jsonl",
+      "sha256": "0004a348edf962df3e467065255164b4278956a6646bec0ed8ac9e20f73b4531"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000004/derivatives.jsonl",
+      "sha256": "f50d413a3d01ad61366cb8b35dce49e8cbd0f64d6c894860baaaedeace49e54c"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000004/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000004/raw.jsonl",
+      "sha256": "2400eff2e29270c932ca52eead45c6020ad6f96f15d2cccb1f9236e41528fd67"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000004/trace.jsonl",
+      "sha256": "6b7d55716153964702cb3806a64c0c46e0bcec00a9e166a7d0d75057308dcdd7"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000004/trades.jsonl",
+      "sha256": "9eac38dd9e4878243d635d295e1ffb6145cb90eb111732833959f823aa30d493"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000004/wire.jsonl",
+      "sha256": "d01dc0b0cf5b2367b6f7cc8007bc84c9968f078a69a1a94c61bc692b9789abee"
+     }
+    },
+    "part": 4,
+    "terminal_raw_record_hash": "1d64ba209ce63e45f714bcaa526299c51af0cadc38b34705abf70fc80dbba9d5",
+    "terminal_wire_record_hash": "c92e3e499a0b8f442f520586807900f66bb50d172251d45426896b2310160a72"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000005/canonical.jsonl",
+      "sha256": "0f77afae2a6b8aa8d9e0efdd3590b45ea6a0155c7eb1f67f44de92964050bc75"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000005/derivatives.jsonl",
+      "sha256": "94761cd2c7519fe56cafde6f147f4600e05c6b267272776249c835c4c55c9051"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000005/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000005/raw.jsonl",
+      "sha256": "bb963cf169faaa9fe29794671b89dedd9a0e280543a2db34fd3ff1008575bd39"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000005/trace.jsonl",
+      "sha256": "4a638e86438ede97540b8a8c6a30acf630bf4d877a316605978f3cf37c04d36d"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000005/trades.jsonl",
+      "sha256": "fca48657171edbbfc99f2cdd2c8007a36f15720c4b63a60561e2c3c7653d457a"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000005/wire.jsonl",
+      "sha256": "2cabb619ac3239f8a6f3056fd4603abad2613cb6b8f38bd55d108bd5031953c9"
+     }
+    },
+    "part": 5,
+    "terminal_raw_record_hash": "3cda33d95f5b36ed0320853dd89d1b31ec63f525a0fe0d19cf40fb9e8a718ed5",
+    "terminal_wire_record_hash": "2350cf2411bbc567574fba41c113c85f2df6e76c0827aae57b5d26dd420041e4"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000006/canonical.jsonl",
+      "sha256": "1670219c77076a41054deb02a709beb4da8b06496d8453c628769646bbeeaedd"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000006/derivatives.jsonl",
+      "sha256": "7627b92d233850614f66af42ca1d650c6482de7507f6312f0ec0fb3ef9ef0ef6"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000006/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000006/raw.jsonl",
+      "sha256": "d8e2e086af461e60a9f117a3a65d4aa1965baccc2be7464a96bf98ac94bfcf27"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000006/trace.jsonl",
+      "sha256": "216c972c7e5190010a18f17e3ce7ff9ae792201e3c682d57af6222bc1e940ce8"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000006/trades.jsonl",
+      "sha256": "f05148f812dc707274ddb226ac82e1f0d9751284cc900f1510b03aff362f572c"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000006/wire.jsonl",
+      "sha256": "b108e19d1f190f890971cbaea1433ac9433e381ea718be94693d542907a537ba"
+     }
+    },
+    "part": 6,
+    "terminal_raw_record_hash": "e0152bc2f46058025eb0101a6141b03bfe96cf548543b57b61a54332857c4ee0",
+    "terminal_wire_record_hash": "24494a923b29f75be47329963fa1d655970c133e162488e7eea560ddf7ae2236"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000007/canonical.jsonl",
+      "sha256": "1955442974efafa687cf6dc7ad5608ed09ba280a822181dcd9afc4d1fdb9ee22"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000007/derivatives.jsonl",
+      "sha256": "29ce925d7bbf9c16d1beb95ba1ba69038a3279cfc04c1e6346a932a2e6d9d125"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000007/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000007/raw.jsonl",
+      "sha256": "8d1a9b8bca853886ddd7b268e17873f5da0217d51d4398ab9e40e6c3d1c7291b"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000007/trace.jsonl",
+      "sha256": "7c40b6d682c03a344f0bc4fc2832bdb6b42e064b0df3d69f4d010516a696c7a2"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000007/trades.jsonl",
+      "sha256": "51c1218e4cd791a7871df91b5767fabdea6bab8cbc298cc14fb597bc9f43baea"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000007/wire.jsonl",
+      "sha256": "adca6a0794f2f5e18b304a202cb4e8ac1a8f3115ee27b199508e46a8f0b8828b"
+     }
+    },
+    "part": 7,
+    "terminal_raw_record_hash": "30367ea706e91972973fdf35084c740255a030b70acb06bf6ede398bf7bbf008",
+    "terminal_wire_record_hash": "ae2664a55d77f372770b8f7935f9ee051d4943f3c037e2afaa742d7c534e4ed6"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000008/canonical.jsonl",
+      "sha256": "54426637c34905c9706a1469afaac5de60a32a3060072a2a391df1cc11a6fc3e"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000008/derivatives.jsonl",
+      "sha256": "f899ed3903d4bd6808e7e7095942c52d79f19b07a899587d7356b4e21e849d9a"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000008/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000008/raw.jsonl",
+      "sha256": "ba88d6e120f13f9c6626a086d9266023cf3fcfb9e31d7e6cd1ef90ab6868d8d1"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000008/trace.jsonl",
+      "sha256": "631cf74ead68188971bc4e42ce50e0d273b5a9f710e3338a51521b385d98cf54"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000008/trades.jsonl",
+      "sha256": "39b6e9be176aab5c168bfd63ef1e0eca816b5ecc4f2568f6239f831e75c8850c"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000008/wire.jsonl",
+      "sha256": "d4f6619c8f9594ca0f727ce89e47d4ca9b4af46e1075a1da6d09cabbcacf4044"
+     }
+    },
+    "part": 8,
+    "terminal_raw_record_hash": "f2ed726195d845b9fc40b9a56541f27816be6feafe39c0ce2202825da0ffba2d",
+    "terminal_wire_record_hash": "8e3e517f38773754e0cba1d18b85c8baba19bf48659004062c78104c6153242d"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000009/canonical.jsonl",
+      "sha256": "0e176e07d505fa6799d989c2cefe106228f01767e7de82333ed9e3cd43c053a6"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000009/derivatives.jsonl",
+      "sha256": "c3540607e75f355c5748e10408a0185d5c2e815fae5c514a9e26ceed3391622e"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000009/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000009/raw.jsonl",
+      "sha256": "5b86298b4456e87a6249e494a4c3660ef70564501f3d145e798b63d1729a6a80"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000009/trace.jsonl",
+      "sha256": "52c90682af077f3dd82e1d664c856ff118246c12c13778932b94dea96b4400c8"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000009/trades.jsonl",
+      "sha256": "6aef97f8822bc8d10c12861e5ba4f6fce7b780d9f42f70a1f542f43fb60022d1"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000009/wire.jsonl",
+      "sha256": "9ce21e987effb8b13bde1b2aafd3e98751f8a2169278c4b3c046f16ed39fe9f1"
+     }
+    },
+    "part": 9,
+    "terminal_raw_record_hash": "61c18be4cc7666d110f0ed3cf5c7efeac811e0e336b16adf3aa701edbb0076d6",
+    "terminal_wire_record_hash": "8c1941d723bc7feb3cec501024332a428258260433b12d01c932ca7ac054d9bc"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000010/canonical.jsonl",
+      "sha256": "7fd71afee4b9c90b9ad75cb15a41b16f1ebfa38b09f81f00fe832d23d5941bd7"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000010/derivatives.jsonl",
+      "sha256": "f9fa818c558a1f96f664e6f845fa4dbd660bed9042b78f031ba383f8c8155021"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000010/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000010/raw.jsonl",
+      "sha256": "23ce9f7027f83aa25af6bbbe10a1fc8da21402101ee6f7e8148602b1d8fd89c9"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000010/trace.jsonl",
+      "sha256": "e094d47e2c1fddad14a691a4062db714eda21a4d59b47fc45a6697a89187fe1a"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000010/trades.jsonl",
+      "sha256": "91f08f4962d0617ede6fc09f46b7537a5f0f13d656874eee5022e4f0c5d6f031"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000010/wire.jsonl",
+      "sha256": "6457d8bca5b9de76543423018bb3419849f42b2033d73f2e01651fbf2b04d7e1"
+     }
+    },
+    "part": 10,
+    "terminal_raw_record_hash": "afb3b2b8ed57cb4091d759f3d7bc31fa68464c320027469f35c12b8aba085649",
+    "terminal_wire_record_hash": "ae0658e1f9b18a6c6d96a10c5b1156d23096b1e258665340079e29e703968783"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000011/canonical.jsonl",
+      "sha256": "ff42ba2bb20e07f26bd645ed37c05d595bceab9a4804b594054428d0f1a8282b"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000011/derivatives.jsonl",
+      "sha256": "ee03bbbd2a104e76a68a57866317aeaae9454668723090b0cc5f2fac462f2f50"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000011/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000011/raw.jsonl",
+      "sha256": "5f688e03b71b794d3f174723a063ab1f66fcddd5d54a46ddb821166403e0a2e8"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000011/trace.jsonl",
+      "sha256": "d92cd5d2d5825a80208995400f999b61f8dc4bd072add38d2ea01cf9897fb4a3"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000011/trades.jsonl",
+      "sha256": "05f02eca51fbefcc1aa1885068dc81603b4578d5d749450e4c54265aad8c7842"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000011/wire.jsonl",
+      "sha256": "e4bb6e004696ddcbfe387648604e85a63b57349f154cfa1b5a520593fc093757"
+     }
+    },
+    "part": 11,
+    "terminal_raw_record_hash": "d58954f4d845e9a99ff39cf11e8ab1271704dbc49130f7ef4594c36c0ee3dcd3",
+    "terminal_wire_record_hash": "1a846a11fcd9deb9f69e020cf998636ffc9cae576b7f9e97b0ae3d2acd774203"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000012/canonical.jsonl",
+      "sha256": "0632949d18504c9bdfbe14131fdc26a5ebff3c409290f499927068fad9000ef9"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000012/derivatives.jsonl",
+      "sha256": "44722eb8cbad52f1096299723df80b55d2be3cfb1535b7050d098aec41a62393"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000012/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000012/raw.jsonl",
+      "sha256": "98a5e31e8cbfb11aa5a73ddfc27f8c792459936035a05ab9b1f8531f4707143f"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000012/trace.jsonl",
+      "sha256": "34a8317a77c0d8b7a2c33df4b7663452bb95e56f4957254ebd58df4ec3c26f86"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000012/trades.jsonl",
+      "sha256": "11331fef28653a142dfea27d9dc10f0fa3827aa6e863a2e607f54261dbe10752"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000012/wire.jsonl",
+      "sha256": "4531b2b33856b7f0336f33428fd12999c9d1a29381ed3db82b5a68b55ca7e120"
+     }
+    },
+    "part": 12,
+    "terminal_raw_record_hash": "9a6337795fa827f9badf277bcb406b3c2bd416072c0c7f77942a3f9f9f98ac60",
+    "terminal_wire_record_hash": "ff232eb2b1731da6ca56172d157289b913522ff3a620fac5cb32f4943c073922"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000013/canonical.jsonl",
+      "sha256": "7f53e8e257f68e04945da45c0da5d0ee65919c98dbb6ad84b381d0f7c6a3135e"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000013/derivatives.jsonl",
+      "sha256": "faa68131016f23845f794ddfd184f93779bb13bdb64f023e0fb910dc84d12b3b"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000013/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000013/raw.jsonl",
+      "sha256": "689b1765a4021dd2415009f83a9f51f665fab86501d9549c4a3d87dba2c0b5a9"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000013/trace.jsonl",
+      "sha256": "9f3a3cca359987c8aec3d034aad8be399b12939228198d877b4d8f067748eea5"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000013/trades.jsonl",
+      "sha256": "26eb293016aa961a5317de94dd4c433ed89aceae0cde8c67e418dfad14fb4b52"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000013/wire.jsonl",
+      "sha256": "f9a202675a45db5628061a8c674f6b94b62e057c0a2b6f66abbc9789a0b49075"
+     }
+    },
+    "part": 13,
+    "terminal_raw_record_hash": "d4f45263f2c526f473c40eddce5a7ef8462748bab380e58101a838d2f81f7c4e",
+    "terminal_wire_record_hash": "17eca948ce6f1e9f325fc57b6e4d42e9fd614f9d7e230991694b4b129948ae34"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000014/canonical.jsonl",
+      "sha256": "9cb7a1dd4f53660590109f3e98227827f6d4e2f7640e2adfb933afbd2c2bdc0d"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000014/derivatives.jsonl",
+      "sha256": "9a438e53769df246195f13ca6d1605f0fe757f8b71a1ada448af843765414f76"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000014/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000014/raw.jsonl",
+      "sha256": "b7fa6fca633ddd16e6f7793429daf7a9a0d8ff0efc695c005f4774e0418825f7"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000014/trace.jsonl",
+      "sha256": "40152ec305ee2c536e13cd3c7ab74748d4c45d298875c2155351c592ee037a3e"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000014/trades.jsonl",
+      "sha256": "206756aa71a3225b3b861174c2be6bea30f261007254b5564f44f7f474875440"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000014/wire.jsonl",
+      "sha256": "8db997106220d4e590a3cec2e741b128d740bf7ff250532f83d474b83684814b"
+     }
+    },
+    "part": 14,
+    "terminal_raw_record_hash": "8b79677f57568fe11f8eb7b64ef2ae19f6ff8418452949e407d40d0601053917",
+    "terminal_wire_record_hash": "71fcc0ebc5bca0e7a71b9f656d35aa824ba9b44efc9c9f2227f504dd8cf83c32"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000015/canonical.jsonl",
+      "sha256": "6a5a8811e7435ab82f02b146286f5ef47f61e97385218ef5b6c8f980e316d1da"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000015/derivatives.jsonl",
+      "sha256": "ab5c1294db23d5dd2c3f49dc403b9611b14a1fa3e590e6faa5a98057847e40b9"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000015/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000015/raw.jsonl",
+      "sha256": "4b1cc53ee6a83fa5289d6082af8e3b664bd6851221d39a08e44be802ca29e60a"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000015/trace.jsonl",
+      "sha256": "acbed4f7a7b90682a6ea850178d31cf3d3d6704f479564968b05a55e8ece3ac4"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000015/trades.jsonl",
+      "sha256": "cfd7a8942a3b9212a675a5f5184078df8d8a51e9d6878426d4b9b4bcc2966aec"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000015/wire.jsonl",
+      "sha256": "f4ed5a0477fc20c5e0a4ec16ed6f4bdb367f051153a7d67456c8bc31243819cb"
+     }
+    },
+    "part": 15,
+    "terminal_raw_record_hash": "01334a995f9b8a4bff365cb4c3dc5dcf60c198023500b9c23287b5bbcdce234c",
+    "terminal_wire_record_hash": "9d1aab745a77e685caacd6f8387ec8b2d62a3231604ee636be47a8e77070cea1"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000016/canonical.jsonl",
+      "sha256": "bca69de361cf7c89a8f520f4b2a3e4b30bac0c297280ef9c8be355f51a028ac6"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000016/derivatives.jsonl",
+      "sha256": "35c9fb1a517f172bdf5900e4866e9de6bcfb85c84aea2438c11992050b7d20e8"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000016/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000016/raw.jsonl",
+      "sha256": "71d9d9a668c000f6f246ad5948ce283cec1e5a012566b59b623c602a4c7697b4"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000016/trace.jsonl",
+      "sha256": "5c178aa5a8f56608572304da5f6c092307635e4a58767413f064d58651be2137"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000016/trades.jsonl",
+      "sha256": "56c9aa7e9e1ad6e7bd2c54f1b951b8d0b71f988ccce42286bf3ed12fa26ca2aa"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000016/wire.jsonl",
+      "sha256": "0c26a4ebfdf0471275c5980ae0ce7d5dd44252b1465beef32c3410b5b6e0ad18"
+     }
+    },
+    "part": 16,
+    "terminal_raw_record_hash": "31af16b6227b2b20b145a1119357163e07a1d0d1a8302b62ad65025532284ff2",
+    "terminal_wire_record_hash": "09ab78a98ed6f1b85a35323077b1b946e654fa5c45ed2254b66917edfebb9b3f"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000017/canonical.jsonl",
+      "sha256": "a412e4a4fb8e8524836fa71992dcaf8658307119e292dce0bd8125371ee20ddd"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000017/derivatives.jsonl",
+      "sha256": "e947d37e98ccfac1a455ec706b6cedd16b5a5e0f327fb3ffe58ba706e7e6dc8d"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000017/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000017/raw.jsonl",
+      "sha256": "176352c03ec56b24243509c62b538340da29c32fbe94a55dbfba55fc9c46aa1e"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000017/trace.jsonl",
+      "sha256": "23d286cb62619ead4045587053b549174b2772977580e3da34eca8426335a3be"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000017/trades.jsonl",
+      "sha256": "57a60db20793c94088246c8cc28af93b51fd89dfe3835669185f58e0ed7fdbe2"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000017/wire.jsonl",
+      "sha256": "936f88679bfc67dfd9fbd69b45e08aa9fb2765ec8c20a306325e69b1f47a402a"
+     }
+    },
+    "part": 17,
+    "terminal_raw_record_hash": "208e553ce53cd706701ce0cf29988d8c9b2a9bb4a5f8007d04848fbd646bcb66",
+    "terminal_wire_record_hash": "9e6fd9f2e5657928c96505fdb11119fc6a545b4ea23d4c25e3cf659502ac3583"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000018/canonical.jsonl",
+      "sha256": "ab878729dce3175efb2e0e6d7ebfb8684376b9cd643a0a6205300cd67b1a3ce4"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000018/derivatives.jsonl",
+      "sha256": "3c95a5965a8309025b2cb51c963234780758bd335077bb2705f2d0412a6ae506"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000018/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000018/raw.jsonl",
+      "sha256": "0a1ddcf1641da0fa3f73da2f68cca194c2efa6c14d6296c37824730e63cb3c08"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000018/trace.jsonl",
+      "sha256": "e536c20246544450fb4d8f4c9fce78c796ba9efb6d89c186d21f14906ec03c81"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000018/trades.jsonl",
+      "sha256": "1ff10fd552fedd47fbb5fb13b39f8c53ac36f245f0797614efc9046a06b6fb19"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000018/wire.jsonl",
+      "sha256": "db4ec27d8556b3d8e031345a92034f3241ee9bbb690c707a1dfaae30fd74654d"
+     }
+    },
+    "part": 18,
+    "terminal_raw_record_hash": "e364d3d6866ae34ed7e3cef01fbacc9e8090721f42edc26d7f5b6c1e0981bc08",
+    "terminal_wire_record_hash": "8300ee06768dcc528b382c10499f112a7556bdaea1ff74fb6384bec376f03f30"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000019/canonical.jsonl",
+      "sha256": "3caa8fad67ea202314e1e2df9b490b933a449daa9465dbdde8c61e5c42e38899"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000019/derivatives.jsonl",
+      "sha256": "998c01751975c79c3631ebc9444ed5d49f2433182fd035e368243865f5126925"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000019/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000019/raw.jsonl",
+      "sha256": "6ed0497d2e3a8574192ff8695519bd428c825030e9599f2226da2b31c923efd7"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000019/trace.jsonl",
+      "sha256": "d39e7941f1aab29f665b19b2fa271294f2831cecfba41e7aae72bb1eb52440fd"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000019/trades.jsonl",
+      "sha256": "0ed493fcea2c0720a286dd7de3caec9e8ecbbfd890c7ae38ce3e593e26c45e5f"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000019/wire.jsonl",
+      "sha256": "e7e2ab362b596ddc6ab732aa22c8f11eb78b1f1c42f5382eca74d794cea13155"
+     }
+    },
+    "part": 19,
+    "terminal_raw_record_hash": "1d30855956d6a6ae600edd19780b4c2a7fb38763d0bed4a11e6317ba1a49cf4c",
+    "terminal_wire_record_hash": "6a62b4f960af01c355e28eb09055af8539c2927c1f3351e71db4c0bfc56769fc"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000020/canonical.jsonl",
+      "sha256": "31bb0cfae98c277b9a8522f76709694c2a5638bf9950184a6881aa99724e212e"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000020/derivatives.jsonl",
+      "sha256": "4db036ec0362ae457a35946fa87a3a6230e47d923b0c579d5a1c445e97f06506"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000020/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000020/raw.jsonl",
+      "sha256": "4c0ab60af5511e5b5034025841c37266c8531aa14d2c19735d52188eb762f495"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000020/trace.jsonl",
+      "sha256": "68e05be4b800c52a9fc0ea184a24952f87815554c50eb476238faf6e6f82a6d0"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000020/trades.jsonl",
+      "sha256": "e30b75156d5fe73e2761ab202796b898789985735c7f65df4f3b8cd0fe8f98a7"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000020/wire.jsonl",
+      "sha256": "a31d4e690eca78b0d96bfba0d14c6806c35f74d2b6cad660cf7d4412343b1a1d"
+     }
+    },
+    "part": 20,
+    "terminal_raw_record_hash": "b0a22a572e13f7b523fa6373d68e8bf1032939a365664371f6c9085cae53fa3b",
+    "terminal_wire_record_hash": "8fff7e01b52572776c99d532190fb8e27e9f03747f24bf3416a4acbda0678542"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000021/canonical.jsonl",
+      "sha256": "fa4deab60624eb2c5ae370a546be5123adf55a644ca79fb70ab41017c75eb278"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000021/derivatives.jsonl",
+      "sha256": "4cd8d891499e6dd47c1309d78ec18accefbead5991b9fcedb39a035b267c2193"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000021/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000021/raw.jsonl",
+      "sha256": "49f9e6857ef85f8eef9f34dc2aa2264c39a03709df416bc0912db446e548823f"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000021/trace.jsonl",
+      "sha256": "82ce8f633f0c73887669b57b680c4050ba6b829cacda5e8a7aad12bedfa92676"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000021/trades.jsonl",
+      "sha256": "33af38da4163bfe5a8ec9f11ad4ed721fb192308c0434446f3e0896abd462b53"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000021/wire.jsonl",
+      "sha256": "c0055032d477a5e5fa32043e01e6caa1c9c1723b7d718a399279d437d293a684"
+     }
+    },
+    "part": 21,
+    "terminal_raw_record_hash": "e4ef6b630b62732bde53037ed37a820ab00f467ac28eed8f834686943898f251",
+    "terminal_wire_record_hash": "1032300f9f58b071ca549438513b2b90f0dbf3624d6af4af2861dca4ca154ad0"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000022/canonical.jsonl",
+      "sha256": "52e7096c4d6b789fed2a0ca76558baec8cddff10be8814a0edf30516ec32fe0c"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000022/derivatives.jsonl",
+      "sha256": "2e8a756ac373015c9a65c0f8b304b85e8108ae8ddb70dc56ac3c6edd23b54a6d"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000022/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000022/raw.jsonl",
+      "sha256": "2a756a83778844e52421c52b4140c6b21895a45b1b7199fe1cb2aed0677af05b"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000022/trace.jsonl",
+      "sha256": "be5f7ac4552b3d7f3c5b989fb3fdceb5072d501f398845cbdc202613a7faab69"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000022/trades.jsonl",
+      "sha256": "6cef46231c85bfa5326931973c7a5165f0a548eb54b00c89f2b8d9bdbeb8d49e"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000022/wire.jsonl",
+      "sha256": "dec22153d06b0dcac09f154994569bc50b5689168136a2048fe40e76298954b1"
+     }
+    },
+    "part": 22,
+    "terminal_raw_record_hash": "21f8972bed003a4ae5989a4c73e6c10f4ffc9d57f6e7d3563c4e94df025dd681",
+    "terminal_wire_record_hash": "77043681b16845ecc258937fa8ad61111673596269992e87084d17dad4fb0a52"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000023/canonical.jsonl",
+      "sha256": "1ab69e041356cce2e46e9c597f237f3342fcd5158ae6064a44530a755b32838f"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000023/derivatives.jsonl",
+      "sha256": "3a175c2fbe29da85fc2bbc968048f5f9e4942b303cff5f2df7b246ecbe83ca09"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000023/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000023/raw.jsonl",
+      "sha256": "33bc31c49dc11baea492b8de3e984ea3e8994a9c3c49afb9628d37ecd3accc3e"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000023/trace.jsonl",
+      "sha256": "67b2ad2be67872bab8b1eaf7340752a7b24fb7f38ae5b451110e1d2700500dc7"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000023/trades.jsonl",
+      "sha256": "a4925abd426762584e1a2a1cb7852becaa8193331ea366f1ba1ee000b3f55f67"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000023/wire.jsonl",
+      "sha256": "7aa876824be7b48da509d0a4093b3485c73efba433a980e75a6f055247de4e0e"
+     }
+    },
+    "part": 23,
+    "terminal_raw_record_hash": "3f6bbcc685af1120599893a3b35bca39323868a73ee560c45216e790544909e1",
+    "terminal_wire_record_hash": "d897ca1d8f87c10c8551267c7971fd5a5de032032219ee8f53998639a8a88ec0"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000024/canonical.jsonl",
+      "sha256": "e410dd093d883c7ab30c2b95fe498d8e819fdc52822e14d41bd4024d21c69c63"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000024/derivatives.jsonl",
+      "sha256": "5b88b8c1719bf7dc834cfc41f9c13a2bedce9a8fc75292d07b7d48caf9887bc0"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000024/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000024/raw.jsonl",
+      "sha256": "915a1bf8c50c9de4ebffb77f635475a38508ee90988dbe5e5424b8388a53f55c"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000024/trace.jsonl",
+      "sha256": "7fd0f223dfb9f908eb810441cb73ca00271133ae3b6015b9791e1559949182ed"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000024/trades.jsonl",
+      "sha256": "104f757274a4d59bd783bbb17367d4d2ba7220ef20cd391235a01bf35bc7b597"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000024/wire.jsonl",
+      "sha256": "99fbb3d162570349fe63e5ef57f8791d00f56c1e97756e475df05b76a9ae282d"
+     }
+    },
+    "part": 24,
+    "terminal_raw_record_hash": "e9ba61bd8c3e772cde6f6766dd063b490e35fe1d48509266950b81745474d721",
+    "terminal_wire_record_hash": "de878e72e893735e0cd927cf3c2d26ff99f2b5366145b18cea3a0b07d91c4c8e"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000025/canonical.jsonl",
+      "sha256": "0e837cf00102b753397860a01504604d3834f9cbe6c78538258c3682cea8bca1"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000025/derivatives.jsonl",
+      "sha256": "92c0eb4acadf2aebe6ec8af60cc4083464246fcbf1f4170bc7e84030639709a3"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000025/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000025/raw.jsonl",
+      "sha256": "3a4bb87d4edd710525425c4e60bf588bcb10270aa18dc7210be91b1fd4f6f54d"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000025/trace.jsonl",
+      "sha256": "ec6b59bd5acde07c1fb6ddafe5f8bce8d1d94b1d46a707a769a92e60de603fa8"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000025/trades.jsonl",
+      "sha256": "701c387e85efdce145e33abc4e06f4910b08819bcfdcd8db4db831e6ba8b6e10"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000025/wire.jsonl",
+      "sha256": "6ad596e93b7297624e3c082e4bdea8b675bf1b0433e68ad01710398dc217ea30"
+     }
+    },
+    "part": 25,
+    "terminal_raw_record_hash": "20bcca5117b351e8b836fa7cbd81f0b8f4248d85e47df2a76d47fa631bc43fa2",
+    "terminal_wire_record_hash": "0d63cd4a202f8f3cc21a8917670d487112ceccbb287a0b3771a9c9eb4a635ada"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000026/canonical.jsonl",
+      "sha256": "de2ccce310cfdf3672be579a83ef73442143620451058b5fb8a254d2b7cc669b"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000026/derivatives.jsonl",
+      "sha256": "80c86327cbc6307ab787c8fce7437b500de3f24957ad125a2a4e887ce2288d23"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000026/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000026/raw.jsonl",
+      "sha256": "b90037f80b9baac2a58eb59b3ce5a929b0ccd8803f66eecfd28e8854663e7525"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000026/trace.jsonl",
+      "sha256": "324403fce412207a2e2301ff0d804875a49683163d9be50067f4d0d5f7d9ffc6"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000026/trades.jsonl",
+      "sha256": "21a6ca7a92377ef97f7414f119cc63803c1ac43210073f0a7b9563169fa4a8fb"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000026/wire.jsonl",
+      "sha256": "5e5fdd44c7cc3e4e565b707675f528fd19e9dbccd1c28a0e7070e9b3ebc850a1"
+     }
+    },
+    "part": 26,
+    "terminal_raw_record_hash": "417a3cfc6b360826c533dce6938d5d8b661ed619aa28269cce86d37cf7244486",
+    "terminal_wire_record_hash": "0f375acfef066c8f6fa1d8d07f872da9ba4131d8201b3f6ee51db0ce0c565cba"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000027/canonical.jsonl",
+      "sha256": "86ed628236cbdce4d7d60ac5dafb372b67731f84aa8b97a28c81fc0ddd691a97"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000027/derivatives.jsonl",
+      "sha256": "845fbbb6589ea7d74165d4b2640f71e754535747019b2e628bb42d75e43253f4"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000027/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000027/raw.jsonl",
+      "sha256": "3dd62fed2d6ca14977779403003d94795591ba415068f3ca1374cca0685c25d5"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000027/trace.jsonl",
+      "sha256": "e11a0e9e5411243edc8cf44bc6eabd857a54be0de12622acaff3fce31db1633f"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000027/trades.jsonl",
+      "sha256": "5c89e3f6556be07ee7f3f3d0bc7432df75f4cb762aa49aedb144cc99c7083403"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000027/wire.jsonl",
+      "sha256": "e759848f88e788854332326223da03b83c480ab5958bd9f483d649ca325874cc"
+     }
+    },
+    "part": 27,
+    "terminal_raw_record_hash": "f3bf341e556ba1e4d3131874ac2a43d219f108a45efd599ed2bc4266b10da0e0",
+    "terminal_wire_record_hash": "2ff460106134358cdbf842b560a3fdf3f379cdf989b8cea7ec586f1c58dbbdbc"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000028/canonical.jsonl",
+      "sha256": "2491630bbab35529fd57fa9919be82248f13d90572009cf98364b13d7e6acf36"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000028/derivatives.jsonl",
+      "sha256": "e70e3c66e69a1d112085d46c3489a80fad4fb41359d9a0803806f51c32faa9a8"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000028/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000028/raw.jsonl",
+      "sha256": "ae8316a8091430bbd1f22dea1c672151acd767dcd4a660765b30fd9c2e4a4f53"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000028/trace.jsonl",
+      "sha256": "81a4ec958338acafae24e10e84cc59e69ffc24d251c5962cf885fd063ae38063"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000028/trades.jsonl",
+      "sha256": "9a2f05c0280ae2e5895ff31769ca42726573cdab3f72422f5014b12af648f009"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000028/wire.jsonl",
+      "sha256": "2bf99f5beefc91cc2c98b84e33b83f768d8a6054c44ef283cd6d867862ba90f3"
+     }
+    },
+    "part": 28,
+    "terminal_raw_record_hash": "f897e9760982124e360ea8cdc49eb6b7a1bf18661dc37271d191754a36bc40e7",
+    "terminal_wire_record_hash": "726bfd19749b26626edf6827b5c67330e6d656bec2772c6b85f82c6bff1dcccc"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000029/canonical.jsonl",
+      "sha256": "e75a9be229206234c542c0c872b685f6985a97013bc8f994a84e2fae6c4adc07"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000029/derivatives.jsonl",
+      "sha256": "35fa7385702b9cc8b1df88504022999d14a1d243183211e48267450923ab30c8"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000029/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000029/raw.jsonl",
+      "sha256": "ebc8b67b3e7c60b9c63dfe259251ecdedda7a052a9150a44bd56aab474789e2b"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000029/trace.jsonl",
+      "sha256": "44e2b8b08b2f879f02d615b960355a7603a0c1e7170de7a5a4d74badad0445ad"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000029/trades.jsonl",
+      "sha256": "15c026b14935772ce7562d27742177bad2880a1118124612874dcfcf4b240c75"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000029/wire.jsonl",
+      "sha256": "e227c0fb561f6f5c941721fd73f213fbb3701000e032f9aca3372b76e9da503e"
+     }
+    },
+    "part": 29,
+    "terminal_raw_record_hash": "75088c99f6c50f54ce36630a05bfcdf8c8614131c824d7a725d5c90003d06480",
+    "terminal_wire_record_hash": "5b23f532eb5c7ecd2219e68156e7429d0d60e1920723549c33e8ef667cb5e040"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000030/canonical.jsonl",
+      "sha256": "4c1804916e5ffd9e6c2ab5dc09407c0fe11f0986d18b9c030b2f0df2ab54de95"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000030/derivatives.jsonl",
+      "sha256": "d7bbf6b5c74d8ab41360617a91291f8570f90a73768bf00c337d14b452956de8"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000030/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000030/raw.jsonl",
+      "sha256": "38b51fdcdcdf65e7363b2288776e8dacefa73b39424e8ed527f75b42d257469b"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000030/trace.jsonl",
+      "sha256": "0c4f439a2456f2633f9832965a008b6c1fe8b87b75ac5cde9b4a5b1624ad68df"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000030/trades.jsonl",
+      "sha256": "538f546cb4df124c961bc68d32c6c98b00a4a1dac65c31fe975b309a951ee105"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000030/wire.jsonl",
+      "sha256": "9cea00faac91f0ce54d314d220d75ba1d456aeef513506edde1d61d26fa7e902"
+     }
+    },
+    "part": 30,
+    "terminal_raw_record_hash": "23e0206cec666810e6a58f82578f1cde94d49e6cc8421fd29d0a818993ee96f0",
+    "terminal_wire_record_hash": "06e9482a41fa7cb6922ef5dfdf829d8d355993a9c4ab2043a36c611ef2e563f6"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000031/canonical.jsonl",
+      "sha256": "6a279ffeb380b42dcd6b7365093281fdce5322cc1fade27b39ccb5b50e8ba399"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000031/derivatives.jsonl",
+      "sha256": "b1b929880ffaa8999483b3e0934a9a4fc9b284348ca1e13122d32d2f5a94e63e"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000031/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000031/raw.jsonl",
+      "sha256": "bbaaf393f6e6a66d33fb6eb3c9fc621aeba93a400ae8eae675733d99a27c4386"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000031/trace.jsonl",
+      "sha256": "9e230810c28fde70bd465b73bc672e76323d39616b3c91d24092eaaacad0a35b"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000031/trades.jsonl",
+      "sha256": "f6097d0e095575c229e6ecf99e4e7bffe799c85f2c7db12484c3e506b9dc76c3"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000031/wire.jsonl",
+      "sha256": "f0481cd3229e1c4c80a06f17cc34ba3972c628c3079b4ac8ffb753bffa149a9f"
+     }
+    },
+    "part": 31,
+    "terminal_raw_record_hash": "4ef3e375e7ec67623b4f9799974cf6d97d51db22676c9f7e44f9ef437ddfeb08",
+    "terminal_wire_record_hash": "4321b484fb96880a58b187d48fe9d44046265fb46d4022a996d5bd41e7246451"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000032/canonical.jsonl",
+      "sha256": "bc383138ec374bcd18051969beaf132327716d61a746d2e2145722b377f08669"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000032/derivatives.jsonl",
+      "sha256": "4818ac5627acfb2cf51ca5d4398aedaf201f258948958a30a4898188a50ba126"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000032/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000032/raw.jsonl",
+      "sha256": "2b268e44540ffadb9390c9271f0c433c162d6737d125107d61b78c21d879294f"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000032/trace.jsonl",
+      "sha256": "25571401ae44dbc7a27b750b18d7d3dc0e35a02cdbdc768bb12e3461723624b6"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000032/trades.jsonl",
+      "sha256": "fb333e8506894e4a1d35d393b2e7a89122955fd2433061b34f8013613c8d0c02"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000032/wire.jsonl",
+      "sha256": "30a562d556e4cbde89422f7c4120b2130dd0ba10e6b1879c31cbea5429e6d7c9"
+     }
+    },
+    "part": 32,
+    "terminal_raw_record_hash": "03d2d77d1d6438c7def51a8210192df0a1e24842d5d361e0fc49f108917e4f97",
+    "terminal_wire_record_hash": "872222e290f4f94107bd958ce4c7663db4ec5aac9eec85d63e3b439e77a7961e"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000033/canonical.jsonl",
+      "sha256": "8f3be352e7b9e19fdc66d73c6715ad02739efe47f3114d1575f11ecb19a2b5c1"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000033/derivatives.jsonl",
+      "sha256": "33d91a5d909578c68f010d5a3882aa1d26c5aa547f4b11cf26dc08f04ea59836"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000033/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000033/raw.jsonl",
+      "sha256": "c3aaade5da870de311a6bd358088bf5406721611ff1d124197005c0e7661fbcd"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000033/trace.jsonl",
+      "sha256": "8c34d525d4c6b75ee6e1408bb7dfe36f59f79f0b0dd7500142dfbd86f607a2d0"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000033/trades.jsonl",
+      "sha256": "6399af6a1c42b94bd46d8bd6111d7258b56f9b7daf3dbdb35a2c3e539cd3bc86"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000033/wire.jsonl",
+      "sha256": "1f7257014a49159f67f4092366f2260cf613cf50642f7aae69ab2c4099931edd"
+     }
+    },
+    "part": 33,
+    "terminal_raw_record_hash": "16e060999e0951d52d9e4b9398f832384329abfafa74cc3f48d295f7d284727e",
+    "terminal_wire_record_hash": "84e809884d5cfadaf600a6c1dd79bcb672848932c56fddc624027c4b7863d83a"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000034/canonical.jsonl",
+      "sha256": "335b6d584d76cfa88a9690ff5dd7626067ae98749c477e86d13d8c79650fa664"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000034/derivatives.jsonl",
+      "sha256": "00283e86585b39ce827badd856e6c341615bcfe5dd35d1a3f13606df98051aa6"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000034/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000034/raw.jsonl",
+      "sha256": "7ba75bf9909bc45c05459e2d6e366faffe2e4240f23830b75279902e18909172"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000034/trace.jsonl",
+      "sha256": "13b67d5b6f9b100aea83ed3632a1c8c65939ed2c07b66257d893bb9ed1fed192"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000034/trades.jsonl",
+      "sha256": "98acbd462b15898cdd5b89c4d6806998e81cfa389532682e7da0f6b4693d032e"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000034/wire.jsonl",
+      "sha256": "9b7a17be29c8109aa82e54a99f12ec9c1422e8241fab06f5764215f861977afd"
+     }
+    },
+    "part": 34,
+    "terminal_raw_record_hash": "6a8ee5485cef8ed6fbc91bc987f154c3f25337d42849509dfab5517f3e444548",
+    "terminal_wire_record_hash": "9a5d2ab6f49c8f6ecbfa199204f791921d864f49c3169829fc92716684edaa4a"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000035/canonical.jsonl",
+      "sha256": "e65c945f23d365e4b43715d70750af1c67471d3ff1778f058f3eea8d5681fb36"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000035/derivatives.jsonl",
+      "sha256": "40855984c595a8b49b11bf13149fbe32ff2c919d7e1ee218d7ccad1c0aa4b957"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000035/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000035/raw.jsonl",
+      "sha256": "8838da6538c6c0a93f9927552a013e0efd465567c55bdcff0485cbc62c5b59d8"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000035/trace.jsonl",
+      "sha256": "12202722556076ea4a470a215c9a0251ac99b655ce5d045e1840e6d92f93f594"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000035/trades.jsonl",
+      "sha256": "bc100a405fb035c5eec8076b16dd03d37be6cf0100e0cfc68c9a5f520a790c1f"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000035/wire.jsonl",
+      "sha256": "6ba77a32c299e28bad5b6fdfe0a721b874865538ed27041b37016c5b722d6076"
+     }
+    },
+    "part": 35,
+    "terminal_raw_record_hash": "3086eacdc55ea69c239eb67c1d7b17706fc5104dcf1a53c7a5d714d28ca760c3",
+    "terminal_wire_record_hash": "31f041844b3bdc29958b2f3e88b73fb90bdb0d084527e146db6e74b171377b81"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000036/canonical.jsonl",
+      "sha256": "900a28e84169c193a71ce6d2f25ab6d93287c139f1ebabab5acb2c3f4a9b2e4d"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000036/derivatives.jsonl",
+      "sha256": "1706a4922f89c20a5dc3d9ef6509784023d89f5ae54376a1b04ad94dc596e2ed"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000036/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000036/raw.jsonl",
+      "sha256": "53feab52236632e9a3b635375f24c3bb73cc9bca875b08714ff16464991f2b9e"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000036/trace.jsonl",
+      "sha256": "738ea3ceedf971661539194026ece7295d89c379e1749ff154a4469acc6f8338"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000036/trades.jsonl",
+      "sha256": "26bc3015f73f5ceaf9107f3b436eaeb8e6ed4788593691f7f77cb839a9e1bc08"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000036/wire.jsonl",
+      "sha256": "d3e6444999003bbf520fe8786f6056b8ddd9f43db5bc93c5aa370a6eb25340bb"
+     }
+    },
+    "part": 36,
+    "terminal_raw_record_hash": "c551af6aed6fe612a1b7b7c6938354c80c2db1b1967de8d2cee0e9b3692f51d5",
+    "terminal_wire_record_hash": "eea3d404f09b4cb974bcdb49a045f80d6d3f5fe21f27485ef4802f3e0dd98010"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000037/canonical.jsonl",
+      "sha256": "833a87deae6a7c4014470126169f4974609ffd4d2e051135a33b3fa28a6624ef"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000037/derivatives.jsonl",
+      "sha256": "a092d338cd1553d986105dfcd593fe5057e3ceb45d081ea8f0d377c1511179c7"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000037/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000037/raw.jsonl",
+      "sha256": "232f0fcc0753b2a094a36785b035cae5645fd20a21d00f24967509164ceb55df"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000037/trace.jsonl",
+      "sha256": "b36ac6f4026d9e2908dba27dff21e9b6bfe44a9fbcf422b26baafdd2aa5067d3"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000037/trades.jsonl",
+      "sha256": "242c895088528f6a3216d48866eb1999fb61b10a23b1defe377c05db592f1235"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000037/wire.jsonl",
+      "sha256": "84a84815a088290f39a0634f4cc1042f2a1eaa3edaa0702c664f378cd8474752"
+     }
+    },
+    "part": 37,
+    "terminal_raw_record_hash": "b0b507de8abc4813f7bac452858e4cb7970c0dea1432f5aec0932535a68745a4",
+    "terminal_wire_record_hash": "cb16c337b9de6487ee20d1fd07581b2ffa67da75cee648dc2520a09f0e190216"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000038/canonical.jsonl",
+      "sha256": "4912b587187769aaae80341f149fa7009b91f4d10db9c4935d6b239fd88381a5"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000038/derivatives.jsonl",
+      "sha256": "e8c803c3a72472928ba4e069d67f17264f0794dcc48abbf61885a5d3bad6089d"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000038/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000038/raw.jsonl",
+      "sha256": "56f1213352df62599ae33bfd83e14dff76441824e451b9fdd25ac65f40bdf2b8"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000038/trace.jsonl",
+      "sha256": "ca15a6f50270104e9dcc0bb67bfca7263dd3dd50ff5d349e4c962a4d561da5e0"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000038/trades.jsonl",
+      "sha256": "ccd82ef56eafde2e929ddd6d0a5a0f366c96a84c6686a9e20c22565754bbf868"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000038/wire.jsonl",
+      "sha256": "655eede6320a7c91d8ba5bcdf7430a3c96d7735eae8c0d19b0377060be28f236"
+     }
+    },
+    "part": 38,
+    "terminal_raw_record_hash": "be0deeb1cd807a7a7e2b096dab7d4555171b95ff73f6187fa0d533a8c2fc8dfb",
+    "terminal_wire_record_hash": "c37592beaa55b9028066f0ec30105a83bc9571a85794fac6d35a46a32cc7ea66"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000039/canonical.jsonl",
+      "sha256": "61069790d958479df70a5dc8402c2eccefe770817bdfcffb6e8007fa8aa64adb"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000039/derivatives.jsonl",
+      "sha256": "4367c4fb30fd2b5dea5fea5864321321327e2ae6ecbfb456bb5facdff2ccd6f6"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000039/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000039/raw.jsonl",
+      "sha256": "066c2833cc0a49cfc3779eac0a1df65c642ceafb23455a32832c869e57077c04"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000039/trace.jsonl",
+      "sha256": "dc5fb4f2b26a3e93dd0496c08b42753be3415b1c460b4af97d45d24f0681c70b"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000039/trades.jsonl",
+      "sha256": "85650a2d4be2a3c9964a8e9586be1f2a353593297951758ce4bba7f7f60d0794"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000039/wire.jsonl",
+      "sha256": "d1dd868179479f05c2485625499f2b60320a6d9e287ba16df49fcb87e87cb833"
+     }
+    },
+    "part": 39,
+    "terminal_raw_record_hash": "bd9e709113bbefe22ed5e0c7fa2a3902ab3988cf5775af7c47fce552a78a2d76",
+    "terminal_wire_record_hash": "b9ff0cb6cc65f081bb7cc289965dbb935a8db71adb1068c1d2d64be0556640d4"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000040/canonical.jsonl",
+      "sha256": "1cf46d87bf186f0ad79e360362fa8dcfea73171b65202ee616cbe60985c6aeb3"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000040/derivatives.jsonl",
+      "sha256": "2a971c72ae8f15248f4b9f81c6ea8114fe0c5fe19363f13690845df15999c0a2"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000040/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000040/raw.jsonl",
+      "sha256": "a19bbce9d184a8a71f74d2b830eb73bc0b8043342f8e28c56111c84b96b35af9"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000040/trace.jsonl",
+      "sha256": "d59f9394233850e5fe23cf96359dd4f4bbba4304bcdba92bbbffa7888fa3da26"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000040/trades.jsonl",
+      "sha256": "b462420f3dc089fdfcd96b95f8464a4b7aaf44232ac3dfec2252e4ab07244a12"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000040/wire.jsonl",
+      "sha256": "155ddea4d059219e101c4aa4ea9c9db0d94e42cbacdb43a393ae42c04c96491e"
+     }
+    },
+    "part": 40,
+    "terminal_raw_record_hash": "c958b47d98c79681dbddc7ee2fd4b35a9f60ef9768327c2629510108a57dca2b",
+    "terminal_wire_record_hash": "1f316e66b0a6b05316bb96f35780059ae542bedc69298a961cdb84ffdd230e94"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000041/canonical.jsonl",
+      "sha256": "57374cc771d70db39c6fcbcab00e355ca7675c4c19564c4e50352c340127f262"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000041/derivatives.jsonl",
+      "sha256": "d21b190f03bc80cb5fdaf61bc4603e316dad46a3a7ec36ddc3cac9fce72f3b00"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000041/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000041/raw.jsonl",
+      "sha256": "b3c3c008562f894608b5bdb4d44f46d2a6f829686da898658236ae03ba0e33c5"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000041/trace.jsonl",
+      "sha256": "12fb328d32686cc2b1b1293a507d6bc5561ff1516f2b342d6b7e696223100199"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000041/trades.jsonl",
+      "sha256": "2b8b87c47c677d2a0f6131b434d8f4cca9e995959da1f3f322399757d86561dc"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000041/wire.jsonl",
+      "sha256": "d3dd63c2b6d5cd09a33912cbef63e53dbf2cc5abd6e9f8b2fda1ed46e8516998"
+     }
+    },
+    "part": 41,
+    "terminal_raw_record_hash": "70f2e4f6606694dc9bf609ec404f3c4021fe2bec026336db8a3c1d1efa9d2251",
+    "terminal_wire_record_hash": "2583991a4612a5d861d5582d50d63c25c4aa83468b6e7ab577863ec3329448ea"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000042/canonical.jsonl",
+      "sha256": "0a2fe8497fd213bba75f1da23def321df52bb781c1a4e41034df4eea2048f351"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000042/derivatives.jsonl",
+      "sha256": "73cd89ce9ff23f4db6ccd7b5df1944acaf83a0bd71b6c6902207325a390e3ace"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000042/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000042/raw.jsonl",
+      "sha256": "645d60b892db1a74d1598a754f2e624503b73f35772aae171e562200ef45e16f"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000042/trace.jsonl",
+      "sha256": "2969e30ec48a58eccc4a023097ff965a7a918307850c2254c1e0c455984158ec"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000042/trades.jsonl",
+      "sha256": "4e26992e969db33bc3ecc98fcca31531894ce140fb0f6b3e07915c90975681d5"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000042/wire.jsonl",
+      "sha256": "c4d1bc5f74b69a2a938307c8846397dc36466aed46d55fd43b5fe86902dd5e38"
+     }
+    },
+    "part": 42,
+    "terminal_raw_record_hash": "184b53e0dceb063dcf5dcf08bb336b89a7b6ce0c121a37101ae27e3b4831178d",
+    "terminal_wire_record_hash": "cf72c269b8e3c54662777a82bf3f33d0902f055413caa44017c5f6da47278741"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000043/canonical.jsonl",
+      "sha256": "3eb8e313342f0d14c328e0bdb5ba0c8d227c9fd517b4996458e38ba6e1dd8d83"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000043/derivatives.jsonl",
+      "sha256": "9faf3810674576879ccc0b33178fcf75676e7aadd7496bdbf1ff5b58375d801b"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000043/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000043/raw.jsonl",
+      "sha256": "7a8f94c493f9293db44b2564d24f069d12f933e01f7d3398c450c459a83f523f"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000043/trace.jsonl",
+      "sha256": "8d6c146f672c9850d9a01eb814f1194a6cc60f87e8e9c8193989f099e5d9dd19"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000043/trades.jsonl",
+      "sha256": "fb7f1cbef48345d66ea3f8af0b217e5f6abda1c8de967336bd576080c0465145"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000043/wire.jsonl",
+      "sha256": "1d72da84dd9371baf4f916d05aaaae69acaad0184133263cbaad8c6762a2e56b"
+     }
+    },
+    "part": 43,
+    "terminal_raw_record_hash": "d41a62794ecad1e74e4107c2f66b59a9a1e4db8540acd10feb44c16a1156e7a4",
+    "terminal_wire_record_hash": "f1b7877f5a5bdee798790e2bf24861f2d5204946928843701ed9078dccdf9276"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000044/canonical.jsonl",
+      "sha256": "09e590362ce857cd0f7dc5f331c77c7b789be5e886e8e118721e9e1dafce7f9b"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000044/derivatives.jsonl",
+      "sha256": "61e300461ecec0d6419d72819b423abcab629718ce8658c8656305406d0139af"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000044/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000044/raw.jsonl",
+      "sha256": "c0fcd55f032bbafe8bccaadb497513c2c03c053cd89a44922083ec275cfb5059"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000044/trace.jsonl",
+      "sha256": "53ff99a0709b6ab3ab9eb0c6386cb0b12fa3d9eb19bc5d5bca4a6711fbe594d1"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000044/trades.jsonl",
+      "sha256": "62a805e95ce164c40b6ebf218a73c5eb524de7feb750569a79be66139da449c3"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000044/wire.jsonl",
+      "sha256": "b7572deb0d11209d5d1daac56185c1eae10d8c682ddbbc46ca94b2d9ac67dd08"
+     }
+    },
+    "part": 44,
+    "terminal_raw_record_hash": "5ae6fb57a4185e269c2afd0d8d8ce27f58e826bd385d7c155752b967912103f5",
+    "terminal_wire_record_hash": "4e38c9e5b7ff5c63da599dd908b8b25e2b227c2cfec8bba183b45a9ad85921a1"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000045/canonical.jsonl",
+      "sha256": "fd66d1ea941252379ee33bfd37fc971ed88578dca2c40959609ac4aec0da7163"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000045/derivatives.jsonl",
+      "sha256": "f9eda32adc5e31e065836438f5b88a3abe302ab9478657f7902be9b2341d9b74"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000045/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000045/raw.jsonl",
+      "sha256": "cc5ebe79091d2836d1bfb1f513cde754656eebdcb99d4b57f540257c88d54f93"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000045/trace.jsonl",
+      "sha256": "0b18272d4588053d19c66c783cbfa330005ab28cf2c51de63fa0eb5564105009"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000045/trades.jsonl",
+      "sha256": "bb866eede2ec7f3975781485e8c7e3cc39627315dba826946013f5d3657bd956"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000045/wire.jsonl",
+      "sha256": "734a0ccae793e1c1ff4d2dc4faae387a3f5640e825a67f41130d1b95bf93b50c"
+     }
+    },
+    "part": 45,
+    "terminal_raw_record_hash": "675dfb9d36e4b7e8c8ae2ec37dd59deb6b753a80f0b8aea2a94070f24ff2bd54",
+    "terminal_wire_record_hash": "28a8fc06fbe2f4eeec721de1dbe1589e30c42c090ad30b54038d19907568de0b"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000046/canonical.jsonl",
+      "sha256": "e902efa7e445f2e120a60e223137c6eaa2f47f1763f80d46455d61c6f84c435e"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000046/derivatives.jsonl",
+      "sha256": "9512935beb0101e54ea7ae19383798e3d0ba2c7036c3f3431a293889651574d9"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000046/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000046/raw.jsonl",
+      "sha256": "bdba34e09dda90e55c6131db80c7f43315894a580675eff09c75c0247d76e617"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000046/trace.jsonl",
+      "sha256": "3778b2d23d2586937d9df5f463a00215dbd30c3f7b1237312df9d10db294d5a6"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000046/trades.jsonl",
+      "sha256": "98becdab94a68f6346912b4a40842b12c7103bf1382856bfa81623664f8f1357"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000046/wire.jsonl",
+      "sha256": "f0bd706f97fca43a306e7181883391d4b00199c323a43719a78a2bc73be37dc0"
+     }
+    },
+    "part": 46,
+    "terminal_raw_record_hash": "7be4fc14574e4db0110e150cc12f013e9d9a78cbbd0eee8207a022861b919103",
+    "terminal_wire_record_hash": "c0a199e8f9996fd8f89706695fdc8148b02aab7034a3f6aadebb087f9aeb8c88"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000047/canonical.jsonl",
+      "sha256": "f5d0d370a94ce3beb2dba96d276826a2d56236fffd03aff7d88b79578fd19ce1"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000047/derivatives.jsonl",
+      "sha256": "410fdb5bc0866a677bab8dd47d00762e1046a9ed038e78a97b908f59433b2b75"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000047/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000047/raw.jsonl",
+      "sha256": "757b5494ad07c181dd3002c40693c72143661ba8bad034fb12b028f54abab162"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000047/trace.jsonl",
+      "sha256": "7af611429e0520f4925e006d829ca3f4f68bebd67247f01c15d2752e9afc7b72"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000047/trades.jsonl",
+      "sha256": "90d0c3679d3200285663585b3d6ea1e3162d84e464c112b243e740e73cf1d15d"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000047/wire.jsonl",
+      "sha256": "d5f704eb68e34154e8735d5d11059a1f56913caf7dbdc8264cc810a07b3a7b11"
+     }
+    },
+    "part": 47,
+    "terminal_raw_record_hash": "53e99a9bbbf46e405a8d9f3b33c7a32ee56669baaa7e5ae8733549544f211528",
+    "terminal_wire_record_hash": "4ccf9d0f0737d284919df5eb021e12d7063660bea7304db3a4532c259641e771"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000048/canonical.jsonl",
+      "sha256": "84db5f7e152cc7686c7117bb87995e66d2bd303620788b7619bf9eb13f4270b6"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000048/derivatives.jsonl",
+      "sha256": "2bb02ea327d889ca47b28b226ec5dc472f410c859c9b808f56d4eac78cbebaff"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000048/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000048/raw.jsonl",
+      "sha256": "92b98815bfccdcc237297cdec8fba63909643e845c9e6af4524520258f9276a9"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000048/trace.jsonl",
+      "sha256": "6cc12977583e1eefdb36652a39573ca14571ea78d5df99f0bfea7bb762439cc6"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000048/trades.jsonl",
+      "sha256": "be7c838c07f3de2b2830f30153d92743601fd196d47eb1cae183d72c291e3f8a"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000048/wire.jsonl",
+      "sha256": "7a593d235281594c1aa9bd8e7b7b72102c69658e4fc768b8cdd22e2e22f17c79"
+     }
+    },
+    "part": 48,
+    "terminal_raw_record_hash": "835723af87a36ccb1cffaa078afd8b318968757e0a100ac0943c8c4ff869a1cc",
+    "terminal_wire_record_hash": "d7a86125779fbe66bcb0ea5d172ccac5ddb17242facd95718d7a15560a313ad5"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000049/canonical.jsonl",
+      "sha256": "e4324d147152f9cb5cb8de1258d3ae47a8c26ec994a32cb84773a149fe266264"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000049/derivatives.jsonl",
+      "sha256": "cb221cf2a9fcd77a863bc0424bec34e77f8c9e6bec1e5a4b6d3171321ac8a38a"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000049/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000049/raw.jsonl",
+      "sha256": "b90c16eee113155f9fb7de7a8ff354eb773e9d9c85d1cbf4f24d1422930884c5"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000049/trace.jsonl",
+      "sha256": "13673d3f30ff1f3e3bd83f88ffb390f80b7a673ae13ab0a24bab8b99405e9953"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000049/trades.jsonl",
+      "sha256": "5531a897c919873f45b773e6adf4d1d9e45f8e0bed129a776417d8fbe7bc4eee"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000049/wire.jsonl",
+      "sha256": "d7cafff3b60a035a8620c2fd02994ea864c4eba99f3d2ad2898cceb8fb33fb8f"
+     }
+    },
+    "part": 49,
+    "terminal_raw_record_hash": "42f619ca7aa9d5ee941b419829ea07662fcdcd3c3bd6c27feae7cd130d28dffd",
+    "terminal_wire_record_hash": "bacba16d5492b07d3b629ae31bf8ef075168c756e9a26194d12640d71e9bdf61"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000050/canonical.jsonl",
+      "sha256": "4a884f3786fc0a42c004e3287572e03315695da9a65914b5f39d800b8302d6e1"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000050/derivatives.jsonl",
+      "sha256": "a4d12441bb66973d2dc227317ded8e7606973322e29a20d66f41a68dd718dd79"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000050/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000050/raw.jsonl",
+      "sha256": "3949fba1a5beaec6fb2d84d1e05e8da9116789113cabee749cccfe16c9a5633f"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000050/trace.jsonl",
+      "sha256": "4941bbce616b797c2bce8275bdf07ce66e857cf811044edb12f68a09c1656414"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000050/trades.jsonl",
+      "sha256": "0ee6a435825c2de4e81c22808095a36d9a869b58756d2ea498d1d705473409db"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000050/wire.jsonl",
+      "sha256": "e1b8b105a811fa75a23d7e44f0f927788a0a2fe1a541cb20521ae8beacb9a01b"
+     }
+    },
+    "part": 50,
+    "terminal_raw_record_hash": "eae39c90a81bda84f92feac92bc556c286f136249f343ae741bf4021c0302f8c",
+    "terminal_wire_record_hash": "00447bc3841d9fe6b228391f71ec30ca91c159fe6a197ef6e8eb77e879bbcd61"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000051/canonical.jsonl",
+      "sha256": "baa77abbe64a581b262fe0d37a5458d141d1a84f7d8fd71720fd3ab674c300c0"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000051/derivatives.jsonl",
+      "sha256": "cf6a389dcfd17a71a307c55103ff632eaf81b5392ffa4bacf6ddd9ad5617dd5a"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000051/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000051/raw.jsonl",
+      "sha256": "ccb7b151b915de9ba3521b49c9cd8d8febcaebbff83b3f589198f37fdfc73ea9"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000051/trace.jsonl",
+      "sha256": "c8d58d88fd5f253ff5b39212bff99d8b2fa4c7fc7fc6d870819219a14d5a09f1"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000051/trades.jsonl",
+      "sha256": "7ea1fa2faa2db4b0bc8c60e42e5b6bab6ff933fd9f1b1e19354641ead6afc563"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000051/wire.jsonl",
+      "sha256": "1d3186137b991472d149fac97023e59b5e5ae7fc7d16274305c98079bc7e8c21"
+     }
+    },
+    "part": 51,
+    "terminal_raw_record_hash": "157febf60b49f0d87478833c5ec334de0161c4e7f120271318515b5697b4fa39",
+    "terminal_wire_record_hash": "9625a210f293722c2f82b17a98001a9e219794f751176f342161c1b8f44b5409"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000052/canonical.jsonl",
+      "sha256": "e6669820b154702b38c8fca8f6315358329c475fadb1fb680ec4457175236b8f"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000052/derivatives.jsonl",
+      "sha256": "33a477c31fd0302e632284a4baa5797c5aef5858ea24d7abfeedc1916911d324"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000052/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000052/raw.jsonl",
+      "sha256": "24a1a23e723ec9c598f6598075989095b5cc97d9440ff0effda353bb0561c76b"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000052/trace.jsonl",
+      "sha256": "3742815421f0dacee2f44d6ccd465ef2198dcc603aa886dcd691249900c8886b"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000052/trades.jsonl",
+      "sha256": "a4d6f3adbc53e5d0603e7c2794f02cb215dbe8f0668c2c780ff0cfc51b8e2209"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000052/wire.jsonl",
+      "sha256": "ff5ddd41deebbb78b5e7100bfa273930c09cc514c95cfb2b46ad46019e60ab02"
+     }
+    },
+    "part": 52,
+    "terminal_raw_record_hash": "bc08c7758818d70706e5a9939daa660a276d78efd595faee7a8baf946f8f5494",
+    "terminal_wire_record_hash": "b2b51095990190d077ea54093bf68f30fb97b73a0500225c6ad6bd387c64d84e"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000053/canonical.jsonl",
+      "sha256": "7450d72ac8ae8ce3108b74bbbf74437840ca485d29490dc7306abf2c1590f86e"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000053/derivatives.jsonl",
+      "sha256": "fdd3c3704c045b9bc820737b9331ac91bffbc841ee8db6c7c48c85512560d0eb"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000053/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000053/raw.jsonl",
+      "sha256": "7667f9e71e144c19ccab7232e1c08b960f6415fd26426650963fd5b3dff8f5d0"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000053/trace.jsonl",
+      "sha256": "b0bad579cabc0eceaf3432037fc496a12b51f2a2a913a502caf9b52bdfa6da82"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000053/trades.jsonl",
+      "sha256": "6e14df913c84df3e0b510b88dd6c33f37db700bcc8fae1b6c7ecbb2c9608e763"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000053/wire.jsonl",
+      "sha256": "3bab0b27e650885bae0f6e7ebb7bfb6ecc47764c38cd7717f48f453ce4783b77"
+     }
+    },
+    "part": 53,
+    "terminal_raw_record_hash": "c49af119d1001bb9498bc35be5ed24fb710bd81a72b4f4afaadcb2519796ec82",
+    "terminal_wire_record_hash": "c833069d420d6e8aec8e1cf4b0d0ad9c540bb8667c697215783f155f777a4e42"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000054/canonical.jsonl",
+      "sha256": "857f612bbf19014277c653d9baa020b6bc7b033457ee0320b4464c146f82de34"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000054/derivatives.jsonl",
+      "sha256": "5923f11e4376519ca20c963a3a148117d6458def096d1d2b357dc3c2c4a0a9ef"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000054/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000054/raw.jsonl",
+      "sha256": "fa7475fdc47a1ff2a336a6f09812348ced82c83e5d3c272bb13fed188659d4da"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000054/trace.jsonl",
+      "sha256": "503afa917397c9acdbc0574d0884c6bf6e57123e1f643603429dc51973625b63"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000054/trades.jsonl",
+      "sha256": "c6f64ca9713a84487d702cadbfbbd2eac6ea0d9ef103040103cbc273f1cc3aa1"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000054/wire.jsonl",
+      "sha256": "cf66c6d494472286290b9e72ef1b1e1f1835d6eaf021ad7d1dc9e4057002a78e"
+     }
+    },
+    "part": 54,
+    "terminal_raw_record_hash": "7949d4c365aba99bf39b67e56c02bbecd61f257135c67760e9346a474da5a145",
+    "terminal_wire_record_hash": "4fbd6905cc9c87db82a06488383602f9cddac2fe89ab877516e11cb5495d134f"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000055/canonical.jsonl",
+      "sha256": "87287b096de7e6cfbc6f9e09a426ab1840c8ba19993a7e5d206a52f981898d6f"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000055/derivatives.jsonl",
+      "sha256": "c3fc6328216325a35e9c1395698d0c9faa542418c4f4bca0dd588743e0002054"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000055/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000055/raw.jsonl",
+      "sha256": "76b7e720f7d4aeaf0933c94c77c08a5a446fde3d024fb33cd85092dd1cba1ae1"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000055/trace.jsonl",
+      "sha256": "41d0822d43447ee01ea998d91507e00b21d828c071e79a1f2eea3f48055265fd"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000055/trades.jsonl",
+      "sha256": "15518a20cd3c06bbc035de821517c55578e0f9ad7eca60d2c1a4c0dc5c3ca44d"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000055/wire.jsonl",
+      "sha256": "9cf94fda666f0bb8d01c42e60d109dead538c1d19a148a6ebf26b6ded714fbc1"
+     }
+    },
+    "part": 55,
+    "terminal_raw_record_hash": "4c91692be4baa6dd065a6f454d2047c55f42bd3e78e91f5876a291b7e7d8683f",
+    "terminal_wire_record_hash": "a7bb967095e324310f08ad7266ec25f92f580bcac8fdf1f95ec5d2f1adc06399"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000056/canonical.jsonl",
+      "sha256": "ec1a99176f1737afc607728a07fc3d44821cb75a8c86200f1737f61292b1e174"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000056/derivatives.jsonl",
+      "sha256": "949353d6f04e272748d74f717751c1f228e456d523177e18a6f41e5880eb9849"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000056/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000056/raw.jsonl",
+      "sha256": "51ae3dab14a049e3103ff31e5ba492470edd7407bc197e63c0f9fc97ec61c103"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000056/trace.jsonl",
+      "sha256": "f7af20277f424a38bd72eec8bef870ba4bdab0952283f5d7a08ffd617f9b49c4"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000056/trades.jsonl",
+      "sha256": "f13318bd021f50d3762aa4545818666571680444b57d5ba7453ccc600baa4ac8"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000056/wire.jsonl",
+      "sha256": "e5424e06cc3411bef1c633270d220ec0437b5f4269dc9d19ba4daa8e0261220f"
+     }
+    },
+    "part": 56,
+    "terminal_raw_record_hash": "c4445f882e4eed6e66d93e9ee1d392e84eb5ed04ca1d1f10b99923b78deebf01",
+    "terminal_wire_record_hash": "3dc3af5a35afb6508300674124949697897bc4c4ada4a602aeb904eba0d70b43"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000057/canonical.jsonl",
+      "sha256": "209b17dae24a0c0f15d989493580d556ecb9c88f4a204aa6b9dc079436f3b3ed"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000057/derivatives.jsonl",
+      "sha256": "a48c8d36aa0cb38dba7944377a893dac7d731b5b8122905aa59c7ac2f3aa781c"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000057/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000057/raw.jsonl",
+      "sha256": "c55ad4a22457b6c1c8262b4dff11f1d562856257d3c0f4feb0758f2054fba495"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000057/trace.jsonl",
+      "sha256": "3611fc2473f6dd605882525f1ff63cf09fd2f192a9697b40c76de4b57c4aedde"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000057/trades.jsonl",
+      "sha256": "ec3828e212ca22384f47e987562761f1fef9c1b2265fa35dfda7a9bcb365e0e9"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000057/wire.jsonl",
+      "sha256": "1c0483b1641893f4d57db7ce09b15c2aad8c3c46c40fa1e685ee076cbc2e7eaa"
+     }
+    },
+    "part": 57,
+    "terminal_raw_record_hash": "00b632888b2a4f6cdf76c196d38a94b750b8c70591a28804296292d426876ac1",
+    "terminal_wire_record_hash": "712dede36a6379a5c353976774ce67017d4dcf4c4d9bf19a6ffe1e1050d13621"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000058/canonical.jsonl",
+      "sha256": "182d32ceea72ef35e52955192557cd5da8d740ff4e41649855b547a840a25ce7"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000058/derivatives.jsonl",
+      "sha256": "66e82ab3ea1d6bd44b11a6e86647597db368e79ec74889d79bc58c51548703e3"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000058/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000058/raw.jsonl",
+      "sha256": "b5b6b6b195cac4575acc3e49bda736e573814464fa79a056d882a9bc3ea85c2e"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000058/trace.jsonl",
+      "sha256": "6d88c05720393293b90da4ab54e8fc0d692c9ae0b997d5b625d1d5228861f708"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000058/trades.jsonl",
+      "sha256": "884cd311d274a81db66e7959cafb5cedec95583a022f8e1c7e84a8c37c9d7ea9"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000058/wire.jsonl",
+      "sha256": "a82d22f0fd91b06d9879a984a88deea7ba9b54d39b293935787f30ce633d2543"
+     }
+    },
+    "part": 58,
+    "terminal_raw_record_hash": "18f3514bec3bceaff317f89f60c2687429e564b687a259755466cec8ebd6520d",
+    "terminal_wire_record_hash": "cad7b8d56f4019e6284e548f7b6501fde6271562198ef997a3735ee781d28f4b"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000059/canonical.jsonl",
+      "sha256": "4a5785c3c8955182abc2a059fd5ecd2c23c019508147e4b8130ac1279a293bd3"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000059/derivatives.jsonl",
+      "sha256": "73ae688e4eeb79978a87aeb443a5e22fc06998fee2610640af8bbdd1d6a796f8"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000059/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000059/raw.jsonl",
+      "sha256": "7b2141694f883ea310171bad729ea3e29c80c19366f59fd2cf37d4c1af551f9f"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000059/trace.jsonl",
+      "sha256": "6e2e103db9e46674cac2fe7246095d883e207e9d8a3676c99cff21b1c423f82c"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000059/trades.jsonl",
+      "sha256": "0232db9702327fc1158e107e1911bfd65287275b7a7664222f271e5de4657f3b"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000059/wire.jsonl",
+      "sha256": "e7e1e9fb0ca616f5a62e3758bfdb613a68c98b29f332148cb17549879921109f"
+     }
+    },
+    "part": 59,
+    "terminal_raw_record_hash": "629aa71efb2d13bfaf47a4b0f18f94cf9e69e59194e7a46dd08e4f2e4a51ebd6",
+    "terminal_wire_record_hash": "e0b84d7d2396feb04f08193661b2b1e152163262404dd84474470247ad8ecfd8"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000060/canonical.jsonl",
+      "sha256": "00bb23f2096d2ae57bfabc2d1d08ac343c8a719f59afc57354c51bd6a87b329e"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000060/derivatives.jsonl",
+      "sha256": "a02086d8fcb620dac28dffaa29e2224d70f54eb2e2c34b1a8e0fb2ce8a4a3b68"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000060/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000060/raw.jsonl",
+      "sha256": "494029c5612ab1a0463a638d56cacbeface809ab850f774825c4835a8143181d"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000060/trace.jsonl",
+      "sha256": "06052862bd26882df6ee28165e37326f41b83c3c9646533cb65b709c1fc34c09"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000060/trades.jsonl",
+      "sha256": "84ed74ff73ad407af423bff6cf6c1a954c74d823d3029d2f09b450a121f72520"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000060/wire.jsonl",
+      "sha256": "325987add770d6ebdbf7eb3d926d360ce630537969e88d756e14be51a7c7f412"
+     }
+    },
+    "part": 60,
+    "terminal_raw_record_hash": "e6468004db8ad239001d932fb1d50a2cdeb57dc45130691e7e650c39892e5ecf",
+    "terminal_wire_record_hash": "3a130ff252e7e2408766687590cbcdd8485cd97827e8bfdb8da2352bc5b85a7c"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000061/canonical.jsonl",
+      "sha256": "809b28154d1a9ec82e46396411eb5574493289bff3a3f4a108dd10c3c5781789"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000061/derivatives.jsonl",
+      "sha256": "2c950701f54887ad3fb9e7bc4b4a83f51a6ce4b861915d6fe0252bfa993ebbcb"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000061/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000061/raw.jsonl",
+      "sha256": "be8f450cf6c956591dc70ebbf2ace734894694dd0ee03dcd52d37a566ea08b90"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000061/trace.jsonl",
+      "sha256": "062771a8ebfcb6a2dc0ea816bfb6a2fc855def8bf87161e84f6ff820c0a87ebd"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000061/trades.jsonl",
+      "sha256": "78fcf17253e259f7aca1c23ee4d0ca1183b2a899576c46f5162394d7ba4207ee"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000061/wire.jsonl",
+      "sha256": "4bacfda5cb13392d08bdc05009f22af99c76108bdbfdd48556d0fe99f56b4cb5"
+     }
+    },
+    "part": 61,
+    "terminal_raw_record_hash": "7a549d64c3f4143500734fb23a736d5aa08171d020a552d96b39628876322157",
+    "terminal_wire_record_hash": "37be5ec2dbd0b200d1341f00408552e14f0e9027fe63210f0072c304c278a888"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000062/canonical.jsonl",
+      "sha256": "bad830014dfd55254ed93cdec0c9fab09d372e0db58e633ff17de9dc92dee57a"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000062/derivatives.jsonl",
+      "sha256": "26956b1fdf4a01f626baa4ffee4db9af8b3abed194f4411e59c0f1a2177aced4"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000062/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000062/raw.jsonl",
+      "sha256": "330a99c5c60e687f783b5676a781dc70bb47dbad1f5cf8916f8ea1f68b48112a"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000062/trace.jsonl",
+      "sha256": "48d401622af46a9152f40df6afd9ed6a0ef600db8f6c47a0d27f8a402aa1cec9"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000062/trades.jsonl",
+      "sha256": "3cea30670f05df23888bf824dc7d0df296957bde30b3624e39471766a83989e3"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000062/wire.jsonl",
+      "sha256": "fb4851b8645caa6bccbf117804954499b23b94dddafab641cdb3d801ab040f52"
+     }
+    },
+    "part": 62,
+    "terminal_raw_record_hash": "7a7e72de3c43801b67bd6ffb8ac3a7e9f267047b3a0ea4c38fd58dfd686e2e29",
+    "terminal_wire_record_hash": "e296a55465cc0a612bdeda1bd21512705f6e7485212b1f66700a3402bb64bd44"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000063/canonical.jsonl",
+      "sha256": "f642403e5d5bde2a3e260ec1b22a9dc3cf3f335f74397e5a6d0b8782dbb29812"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000063/derivatives.jsonl",
+      "sha256": "638386887ed98552ef82cf6485fc0d216acc16e85c5300c9ccb8e5a8e8e7f5d6"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000063/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000063/raw.jsonl",
+      "sha256": "6aacf2e66006ac47c4ac89af2b3a78069aefece5f2684fe95a9859d8d845c16a"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000063/trace.jsonl",
+      "sha256": "9d0cd3c4581928db97ab45c9bf102dc89ef08e40d63f220a3a514b9e309c515a"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000063/trades.jsonl",
+      "sha256": "dffb9fce119379ac6031dd609aeacf2706397ba91a12cb7fce0e898bb72139b5"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000063/wire.jsonl",
+      "sha256": "9702855a9f2f128a256bc2c77cedcb41468b6d66c614f77e94bb8b752b7e7da6"
+     }
+    },
+    "part": 63,
+    "terminal_raw_record_hash": "1edb1f18a0b3ad782945d200317670ce5afd83ab1a9d83d983df893345c6bd23",
+    "terminal_wire_record_hash": "2d2e09c556849151feeb7f329a9e4da9d5b92c890376e8d2fc7c840d676eba9d"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000064/canonical.jsonl",
+      "sha256": "5ddbcf378c6e0b8f4052834c37c97c19a18c13b6b9b8f325efe119ba63b0afd7"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000064/derivatives.jsonl",
+      "sha256": "dfda525bef327ef46ac4899d2b2a397150fc7f5410828e48c69b5702862840a6"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000064/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000064/raw.jsonl",
+      "sha256": "f67217039ad7ebce089f0380e506f6c9bed13a6746b486add581af7bdf5bac73"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000064/trace.jsonl",
+      "sha256": "6832ae10dbf74f98f4c861f316f47a12dc04bf79fe071dcc4714380f3a10bcc5"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000064/trades.jsonl",
+      "sha256": "eba2be76ee06df220b49ff097580a38afcc54ef35fd551188b84a8151b98eb90"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000064/wire.jsonl",
+      "sha256": "cb87de40a42b23be72690b2bda59e2ef521f2c11c9056590d6e2c636c3c424a9"
+     }
+    },
+    "part": 64,
+    "terminal_raw_record_hash": "435478178deb511ebf45aa58452228ef86f25473b65c0244bb75b5e9e240af57",
+    "terminal_wire_record_hash": "cc155ccbe04ef8054d909540e1a82c198c184d3e78c7e4360091cbe79263005a"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000065/canonical.jsonl",
+      "sha256": "581cc821481e55ce32f1173eba691162f1af58d1785043ce16f58e638ee7ad94"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000065/derivatives.jsonl",
+      "sha256": "1e167120630863208b4d681a57f473b16082ad19be2b78bc537d2af585f5fe40"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000065/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000065/raw.jsonl",
+      "sha256": "1395dab19908a13ab12a5dce7b949b0e2b6d5b6e00ccc4585d47a080ca765fec"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000065/trace.jsonl",
+      "sha256": "0aa3ceaed106c04864709da71de8e75d3b7bd5351a7d68c6185a60e0fe9d3805"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000065/trades.jsonl",
+      "sha256": "c6fc8d1f5232bff6598412afb5a80bf8e86f8889f86e4ace5dd969adeab79a9e"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000065/wire.jsonl",
+      "sha256": "89be49f0781b5cebe6fd13480d63350faab9081ae1e86fa85dfc56ed3c809035"
+     }
+    },
+    "part": 65,
+    "terminal_raw_record_hash": "9c858477eeb40f732a4cdd53741228a71e0509242f5f7c75e99ea850dc4fdc1c",
+    "terminal_wire_record_hash": "2572b039d99f82bd0b721942f74c1407f9228942560c17e2708f020570ca7c6b"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000066/canonical.jsonl",
+      "sha256": "163d2e7b8f3a7eeee99425ccefedb7a6f140cb432bc767a403eae5f4c0d6f725"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000066/derivatives.jsonl",
+      "sha256": "a592878ff8243993fa40f58397a66fa59aad3a650ad6a156a449a8ba466bac20"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000066/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000066/raw.jsonl",
+      "sha256": "62532b3d60a6110ebba111309be7edb6add07a91f0634a5c6f6f355d01bae8c6"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000066/trace.jsonl",
+      "sha256": "60d0cbd5f390d91b68643c2c57b434511e08190356ee03c04f88de457ba3a6fc"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000066/trades.jsonl",
+      "sha256": "1201ff07d6bd421b5c71cc9ca85db0cca8648c99eafc8a7026bc3905f5581151"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000066/wire.jsonl",
+      "sha256": "0cc1c04d6b5f70ae12bffd1b5c0c8548c13371ebccf22e65953f697a19f02c26"
+     }
+    },
+    "part": 66,
+    "terminal_raw_record_hash": "4393a7359b155a8bd6f11fdfaf40527b4e3f8e4882155903c119c3b94640bb3c",
+    "terminal_wire_record_hash": "8580948b8a1bd86e3ed166f3efa40309e3dd61505b81e61a472e02b601af0654"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000067/canonical.jsonl",
+      "sha256": "d649a142265dde27f816bcaaea735266d9256cff0d29c964f54aec56cee6d18c"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000067/derivatives.jsonl",
+      "sha256": "ed2979b6dd4d809a3928b0d08fb16ba8d18fbed7050319ca09a6114625491d41"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000067/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000067/raw.jsonl",
+      "sha256": "31c74e5f3e04ac0cec79bc3529e71d5d739da0673192bda128b0bf7d53ce4e1b"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000067/trace.jsonl",
+      "sha256": "499d278cc30fd90af644aa3610b30ccdcb5603273fb8ff5120f68dfcc510858b"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000067/trades.jsonl",
+      "sha256": "28087c1c8c6c14ee1c32d7078591d20f02108bf3c3e887c84972b03673dbbd9d"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000067/wire.jsonl",
+      "sha256": "992104e94b7bb887843966729486bde361ed95bb65bb14db8922645a894c85c3"
+     }
+    },
+    "part": 67,
+    "terminal_raw_record_hash": "2c632fd78e37e349ebb459592adf6ae645d99968a2dcd3439a29a762f54395bb",
+    "terminal_wire_record_hash": "5158d3d6e96870f511bc760506ccadc379e8a3d662f914028dca3eead5409385"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000068/canonical.jsonl",
+      "sha256": "b391b9922a8bab444d62be471dc3c2ba47e331373138bf58bdab36508bcca2dd"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000068/derivatives.jsonl",
+      "sha256": "368ea65bdf24e39c7d4f8291936416cb9a6f582d3eb32c49e468d6b03c0f0183"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000068/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000068/raw.jsonl",
+      "sha256": "fb285441a2a5f4779b330d2c6f3de3a4ab91087a9adc33537d8169b38a8084fd"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000068/trace.jsonl",
+      "sha256": "d561c7cd45e733b434ce6d8cb29b132306c9d995e68a7642b9ac585dbf00c71e"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000068/trades.jsonl",
+      "sha256": "83164703f14d5ce680507b0c5f8f29235bbafe7d27878d67c22e9da38400bcd3"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000068/wire.jsonl",
+      "sha256": "d18c9947c0d25a1d4ec25207d2ebf0171831785e306cc5580dbabbd41e45fe72"
+     }
+    },
+    "part": 68,
+    "terminal_raw_record_hash": "c578e4d971c238407abc9879fa32efcde01c901f616dcb6d75ab06379111995b",
+    "terminal_wire_record_hash": "3d07f4a848b3b1dea69b20c5c92d62506c7f4003ca098d0cc2fb8391173b3437"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000069/canonical.jsonl",
+      "sha256": "06e8ef3acbcfcd3192f7add4d76ab8f8ce83efa6b5600b810446b0bad382b98c"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000069/derivatives.jsonl",
+      "sha256": "021d3034cb32bd310f01a0038735227927487f9086eea2e912908a45c011af7a"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000069/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000069/raw.jsonl",
+      "sha256": "28f746fd00f2ef151e033f8528fa7a4d196a654113504081e0979dc995e17e3d"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000069/trace.jsonl",
+      "sha256": "14c288e98410fb42a92a7b35393d682d83ebfde3de3f427c7caf3bc35fb66fe6"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000069/trades.jsonl",
+      "sha256": "94a4870af619ecbfd15dd96c0cfbca135b96c7f82afa98e0fc12a1552c0bec87"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000069/wire.jsonl",
+      "sha256": "34e5f3e094700a583523508195c630a0319a7d921e59691fa8fe015be36e416d"
+     }
+    },
+    "part": 69,
+    "terminal_raw_record_hash": "4629880b3266cb938d526666fd219b3c5cfe98eee666ca145492ec99e9835781",
+    "terminal_wire_record_hash": "d8b1eacd87ece32aa12894f673f6ed5796dbfede73519fd70186f915394c32e1"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000070/canonical.jsonl",
+      "sha256": "49e5614785f1d0dcbdeee9b3f6e1626cbab35a821d608f44cdeee7875efdec4a"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000070/derivatives.jsonl",
+      "sha256": "f1fc6c8f51edd7b60905b5906ea36ca025fdccac14049951c8ad715cfefb3c7b"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000070/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000070/raw.jsonl",
+      "sha256": "e7e983d9d244c6941416287c2cc906bf8df02af07db88fba98bde0f5ef2e33bc"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000070/trace.jsonl",
+      "sha256": "942a558106759b1dfcdce72a50b2c2cf29b278e51f151ab0412a413c216e7f74"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000070/trades.jsonl",
+      "sha256": "36238bbf301c914639bc6e2a33392581568901bc5cc2e12613146d77abf3104e"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000070/wire.jsonl",
+      "sha256": "4ec405a97ab8c9fb4dec33ad0a77346e9171546cc1b0d0b61aefdf15424e7dc5"
+     }
+    },
+    "part": 70,
+    "terminal_raw_record_hash": "3dc814be69dad70f6a7cb51aa4e52422baa4392dc78663a6c36365fd06f247b1",
+    "terminal_wire_record_hash": "4ca4ebe2f484a4b3aeea75bb91d3e8c793d22796e65e717d9200cd30e8bacea2"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000071/canonical.jsonl",
+      "sha256": "100f23fbfc50cef419beaf8dacbe54f73d43868afa1f72498ca91250b021edcc"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000071/derivatives.jsonl",
+      "sha256": "09880ae415fa8db8397864cfd5bc4caa8e1a39d25ceed61c31b97ce1cbcffb2a"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000071/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000071/raw.jsonl",
+      "sha256": "a578a331d1db6ab308a77018ddc26b04607141df52af905571b7e34a599056ce"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000071/trace.jsonl",
+      "sha256": "8133f62f6840b8331ca38d9bf3c3fce600273544529a2ce00faff3e3c0aefe22"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000071/trades.jsonl",
+      "sha256": "0a8f9302cf4c8c23d28d997965712fefdded9192ea537bb63ebb07bb88409aeb"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000071/wire.jsonl",
+      "sha256": "6dd590a052234282f314e49c70559cd25d5e4b947fae1d8ffc6dc0d05a73fd67"
+     }
+    },
+    "part": 71,
+    "terminal_raw_record_hash": "023160339043860f2c263e990a34e41f180a546d770d192e5a2bdf51794209ad",
+    "terminal_wire_record_hash": "c07ef9999e55b696d25b23c36b89323da3e506d88ed58924fbcd98b32f2b0f92"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000072/canonical.jsonl",
+      "sha256": "6645d5aa2d04881613fef11c1121fcbffeba0203c4729119081c10d0e0ea566d"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000072/derivatives.jsonl",
+      "sha256": "93a8745d84bec4713b13d6c4144dc011028f3f5c461466d9c376b29a9ef9aa36"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000072/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000072/raw.jsonl",
+      "sha256": "e3979bee3c2751abccd5be054eafadf2b064769fb8e11fe0353d215f98ea7682"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000072/trace.jsonl",
+      "sha256": "1a637d0a863a932bee06326edcdcdf00f9856c2cb3c72dc60edfaec3fbc63921"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000072/trades.jsonl",
+      "sha256": "36f42ae25ff2302d0545769bab8bb15fa2bb98cc061383160d1dd0bdc9e9e795"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000072/wire.jsonl",
+      "sha256": "9fb972066b6c5b46f7839e2881bd45babbc80023c583eca48b38d35e894c0ed4"
+     }
+    },
+    "part": 72,
+    "terminal_raw_record_hash": "2f6a0b58705d2111bffcf04b060ff63b85aed6766116f357ff38b18acfe427f9",
+    "terminal_wire_record_hash": "cfaab169de7703249d6639c6b3a7f366a4051b9d8ff996b5df073c0ac049be28"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000073/canonical.jsonl",
+      "sha256": "20a78090cf9bf52d5859dc9344ea7395347140d7d4d5e280caa759fe00042840"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000073/derivatives.jsonl",
+      "sha256": "27c73d3d5a661e675e24dea65589e29a9cd31c50df15826a18b327f2a52397a8"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000073/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000073/raw.jsonl",
+      "sha256": "67610695ccd65ab8c3a391f58a09157382166cf0f1e3b8186994bbb6b8634681"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000073/trace.jsonl",
+      "sha256": "a19405ccd0e5551aad082dddd6eb53aca2e7302c36eefc99fd2851605bf085bc"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000073/trades.jsonl",
+      "sha256": "09885cfc60fad121a4371f9cff26776fa5e631bd2234f19691aaddd54d0c1287"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000073/wire.jsonl",
+      "sha256": "0251d54ba168743d2a564b94e770cc49fa93c3aa1c3b69e70f5e4fcfb2fd7e15"
+     }
+    },
+    "part": 73,
+    "terminal_raw_record_hash": "2362ee18949840299bc8d078e36c531057af138ee869da8b1a61f5517f0544e2",
+    "terminal_wire_record_hash": "16207350f5b040c9bbe444841b627eca762d87ae5e4bf79ff48a387739c1e295"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000074/canonical.jsonl",
+      "sha256": "0b0738332fe2f4efe978a58f8074c46cad96b94a8042e2d2a4852ebd315844ce"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000074/derivatives.jsonl",
+      "sha256": "46770e2d303fcca29b05d23b92f2d094f27612134883dffbfb1eb80ac5a6bec1"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000074/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000074/raw.jsonl",
+      "sha256": "1c7938fb310bdc9debc7cf96f5e6cc29478cdba07a92c9344949c7536cd4aff4"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000074/trace.jsonl",
+      "sha256": "65f39cd9048d62d63be050e13dd260a150a1c91513ec621a76bd43b7944e58dc"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000074/trades.jsonl",
+      "sha256": "cfd38223510f309c186113194473559979893fc0c5ad4634d297edb1a2d0adf8"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000074/wire.jsonl",
+      "sha256": "9034034f43169c627cebd8a999216c1458d123fcf77471d00192f1952db3f8d4"
+     }
+    },
+    "part": 74,
+    "terminal_raw_record_hash": "b6754273fd304ed7cd2c75850d8a992b83034786ab4259c10da6b2b77a506594",
+    "terminal_wire_record_hash": "3ebed954fe91697cac01602504c5fbe4cf133037908fdf4aa3bedd95310c2532"
+   },
+   {
+    "files": {
+     "canonical": {
+      "path": "off/live/vmg/part-000075/canonical.jsonl",
+      "sha256": "1331deafa18f054b77489b5cfc19375733728f50e68c44a26ff9459d98d06a6a"
+     },
+     "derivatives": {
+      "path": "off/live/vmg/part-000075/derivatives.jsonl",
+      "sha256": "edd8edd6808426a4008709b4f4313a0783e1c5fc93205cbf6d3c2dd65893b512"
+     },
+     "quarantine": {
+      "path": "off/live/vmg/part-000075/quarantine.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "raw": {
+      "path": "off/live/vmg/part-000075/raw.jsonl",
+      "sha256": "780ad772332c8b3b2cb4eb599ab49b0f1a876699abb21452858b20fb6a991b86"
+     },
+     "trace": {
+      "path": "off/live/vmg/part-000075/trace.jsonl",
+      "sha256": "b9eefefe22e04f273c211daec3723ab6bf094b824e2df50c095f95ca9cc920ca"
+     },
+     "trades": {
+      "path": "off/live/vmg/part-000075/trades.jsonl",
+      "sha256": "9c27ae63bc411e674753e23f32464a5054eb5ef689a84533a22b9033c9bd39aa"
+     },
+     "wire": {
+      "path": "off/live/vmg/part-000075/wire.jsonl",
+      "sha256": "79b37f909eab830d736b54aaaa2462b5f93936caa3904cadba307c7911a43ebc"
+     }
+    },
+    "part": 75,
+    "terminal_raw_record_hash": "d5337aa2b1c673f1bd395b00af68f8be523563b963dd400f813ce2ffc07696d8",
+    "terminal_wire_record_hash": "c2fd11de3df544ad33485e401ebb6f853ee723ba7c84b0eab847bb89f62d1a79"
+   }
+  ]
+ },
+ "session_manifest_keys": [
+  "canonical_events",
+  "closed_at_utc",
+  "control_frames",
+  "derivative_ticks",
+  "frame_accounting",
+  "parts",
+  "rejected_frames",
+  "schema_version",
+  "service",
+  "session_id",
+  "session_sha256",
+  "trade_ticks",
+  "wire_records"
+ ],
+ "pass": true,
+ "manifest_missing_count": 0,
+ "inconsistent_count": 0,
+ "sha_mismatch_count": 0,
+ "chain_breaks_count": 0,
+ "terminal_mismatch_count": 0,
+ "health_missing_count": 0,
+ "health_without_percentiles_count": 0,
+ "numbering_gaps_count": 0,
+ "time_overlaps_count": 74
+}

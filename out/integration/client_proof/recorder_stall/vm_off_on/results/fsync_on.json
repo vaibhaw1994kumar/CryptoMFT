@@ -1,0 +1,8 @@
+{
+ "calls": 62163,
+ "total_ms": 112137.79,
+ "p50_ms": 2.083963,
+ "p99_ms": 6.118517,
+ "max_ms": 33.967091,
+ "note": "wall time of every os.fsync in the process (I/O thread and close worker); per row = total / rows written (summed from the part manifests afterwards)"
+}

@@ -1,0 +1,29 @@
+{
+ "argv": [
+  "live-paper",
+  "--config",
+  "on/config.json",
+  "--output-dir",
+  "on/live",
+  "--session-id",
+  "vmg",
+  "--binance-market",
+  "linear",
+  "--bybit-market",
+  "linear",
+  "--queue-sim",
+  "--strategy-setup",
+  "new_backtest.session_replay:live_paper_setup",
+  "--strategy-profile",
+  "perp_perp_maker_taker_v1_21",
+  "--max-runtime-seconds",
+  "1800",
+  "--no-udp",
+  "--rotate-bytes",
+  "8388608"
+ ],
+ "pid": 899291,
+ "started_utc": "2026-12-04T17:01:40.379693+00:00",
+ "profile": "perp_perp_maker_taker_v1_21",
+ "date": "2026-12-04"
+}
