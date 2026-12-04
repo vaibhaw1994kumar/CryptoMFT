@@ -164,6 +164,9 @@ class LivePaperSession:
             settings = _dc_replace(settings, incident_capture=incident_capture)      # W2b: the profile's incident_capture block (None, the default: nothing is built)
         if (session_kwargs or {}).get("feed_health") and (session_kwargs or {})["feed_health"].get("recorder_health_block"):
             settings = _dc_replace(settings, feed_health_block=True)      # W1: the recorder's part manifests carry the feed-health block
+        for _key in ("recorder_close_worker", "recorder_io_thread"):       # owner 4 Dec (recorder stall): the profile's feed_health switch turns the recorder's setting on (absent: the caller's setting stands)
+            if ((session_kwargs or {}).get("feed_health") or {}).get(_key):
+                settings = _dc_replace(settings, **{_key: True})
         self.account_checks: dict[str, Any] = {}
         co = (session_limits or {}).get("clock_offset") or {}
         self.clock_source = clock_source or co.get("source")           # Phase 2 F03 a: the profile's source ("chrony" in v1_17) unless the caller names one

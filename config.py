@@ -674,7 +674,7 @@ def session_limits_from_profile(profile: dict, clip_base: float | None = None) -
     return out
 
 
-FEED_HEALTH_KEYS = ("delay_degraded_ms", "delay_unsafe_ms", "silence_degraded_ms", "silence_unsafe_ms", "own_lag_ms", "recover_s", "burst_window_ms", "burst_count", "feed_delayed_ms", "actions", "recorder_health_block")
+FEED_HEALTH_KEYS = ("delay_degraded_ms", "delay_unsafe_ms", "silence_degraded_ms", "silence_unsafe_ms", "own_lag_ms", "recover_s", "burst_window_ms", "burst_count", "feed_delayed_ms", "actions", "recorder_health_block", "recorder_close_worker", "recorder_io_thread")
 FEED_HEALTH_ACTION_LEVELS = ("none", "UNSAFE", "DEGRADED")
 
 
@@ -729,7 +729,17 @@ def feed_health_from_profile(profile: dict) -> dict | None:
             "silence_unsafe_ms": float(block["silence_unsafe_ms"]), "own_lag_ms": float(block["own_lag_ms"]), "recover_s": float(block["recover_s"]),
             "burst_window_ms": float(block.get("burst_window_ms", 100.0)), "burst_count": int(block.get("burst_count", 200)),
             "feed_delayed_ms": None if block.get("feed_delayed_ms") is None else float(block["feed_delayed_ms"]), "actions": out_actions,
-            "recorder_health_block": bool(block.get("recorder_health_block", True))}
+            "recorder_health_block": bool(block.get("recorder_health_block", True)),
+            # Owner 4 Dec (recorder stall: "Yes, turn it on" for the close worker; the I/O thread for the VM test): the live recorder's two switches, LiveFeedSettings.recorder_close_worker
+            # (core 0617b77) and recorder_io_thread (core 0af3916). In the dict ONLY when the profile sets them, so every earlier profile's resolved block is unchanged. Live only; a replay has no recorder.
+            **{k: _feed_health_bool(block, k) for k in ("recorder_close_worker", "recorder_io_thread") if k in block}}
+
+
+def _feed_health_bool(block: dict, key: str) -> bool:
+    value = block[key]
+    if not isinstance(value, bool):
+        raise ValueError(f"feed_health.{key} must be true or false, got {value!r}")
+    return value
 
 
 def feed_health_config_report(app_config: "AppConfig", profile: dict) -> dict:
@@ -820,6 +830,7 @@ CANDIDATE, FROZEN_BASELINE, ARCHIVED, OUT_OF_SCOPE, TEST = "CANDIDATE", "FROZEN_
 PROFILE_LIFECYCLE: dict[str, str] = {
     "perp_perp_test_routing_dynamic_role": TEST,                  # owner 3 Dec (client proof 5a iii): v1_19 + routing mode dynamic_role; mechanics only, inputs ASSUMED; two venues as written (three venues by run-time overrides, start rule option A, owner 3 Dec)
     "perp_perp_test_routing_split": TEST,                         # owner 3 Dec (client proof 5a iii, option A): v1_19 + three venues + split hedge over BINANCE and OKX, close_reservation off; mechanics only, inputs ASSUMED
+    "perp_perp_maker_taker_v1_21": TEST,                          # owner 4 Dec (recorder stall): v1_20 + feed_health.recorder_close_worker ("Yes, turn it on") + recorder_io_thread (the VM paper test, acceptance g); live recorder only, a replay equals v1_20; TEST until the owner gives it another lifecycle
     "perp_perp_maker_taker_v1_20": CANDIDATE,                     # owner 4 Dec (EMS and routing order, decision 2: "yes"): v1_20 becomes the CANDIDATE; v1_19 ARCHIVED; not frozen or pinned until the owner says
     "perp_perp_maker_taker_v1_19": ARCHIVED,                      # owner 3 Dec CANDIDATE, ARCHIVED 4 Dec by v1_20
     "perp_perp_maker_taker_v1_2": FROZEN_BASELINE, "perp_perp_maker_taker_v1_9": FROZEN_BASELINE,
