@@ -1,0 +1,2 @@
+Fri Dec  4 08:58:06 UTC 2026
+committed heads outer 2afc935 + core 10a51b7 (git archive), overlaid with this batch's files only: new_backtest backtester/batch_backtest/profiles/session_replay.py, core runner.py

@@ -606,6 +606,11 @@ class SessionReplay:
             self.session.clock_ns = self.decision_clock.now_ns
             self.config_notes["session_monotonic_clock"] = ("ON: the session clock is the core SimulationClock advanced to each event's receive time, so an event received out of order "
                                                             "is evaluated at the latest receive time seen (no future_book_timestamp refusal); regressions counted")
+        self.paper_times: dict[str, int] | None = None                    # parity close-out option (b) (OFF): set by attach_paper_processing_times
+        self._paper_now = 0
+        self._paper_counts = {"book_timed": 0, "book_untimed": 0, "trade_timed": 0, "trade_untimed": 0, "regressions": 0}
+        if getattr(config, "session_paper_processing_clock", False) and self.decision_clock is not None:
+            raise ValueError("session_paper_processing_clock and session_monotonic_clock are two clocks for the same session: set one")
         self.reject_trace: list | None = [] if getattr(config, "trace_rejects", False) else None
         if self.reject_trace is not None:
             self.strategy.rejects = TracedRejects(self.strategy.rejects, self.strategy, self.reject_trace)
@@ -729,10 +734,37 @@ class SessionReplay:
     def run(self) -> dict[str, Any]:
         return self._run_events(self.feed.convert(self._with_truth(self._timed_stream())))
 
+    def attach_paper_processing_times(self, times: dict[str, int], source: str) -> None:
+        """Parity close-out option (b) (owner 4 Dec; switch session_paper_processing_clock, OFF): the processed time paper recorded for each event id (`load_paper_processing_times`).
+        The session's "now" for an event becomes that time, so the replay decides when paper decided; an event with no record keeps the latest time so far (never back). The shared
+        feeder keeps each event's receive time, as paper's own feeder does."""
+        if not getattr(self.config, "session_paper_processing_clock", False):
+            raise ValueError("attach_paper_processing_times needs the switch session_paper_processing_clock")
+        self.paper_times = dict(times)
+        self.session.clock_ns = lambda: self._paper_now
+        self.config_notes["session_paper_processing_clock"] = (f"ON: the session's now is paper's recorded processed time for each event ({len(self.paper_times)} recorded, from {source}); "
+                                                               "an event with no record keeps the latest time so far; the feeder keeps receive times (as paper's). Not emulated: paper's 50 ms idle "
+                                                               "ticker (its timers run at their due times on the next event), paper's live feed-control gate, and the wall clock moving on "
+                                                               "while paper handles one event")
+
+    def _paper_advance(self, event) -> None:
+        recorded = self.paper_times.get(event.event_id)
+        kind = "trade" if isinstance(event, TradeEvent) else "book"
+        if recorded is None:
+            self._paper_counts[f"{kind}_untimed"] += 1
+            return                                                        # keeps the latest time so far
+        self._paper_counts[f"{kind}_timed"] += 1
+        if recorded < self._paper_now:
+            self._paper_counts["regressions"] += 1
+            return
+        self._paper_now = recorded
+
     def run_recorded(self, events: Iterable) -> dict[str, Any]:
         """The same loop on a recorded LIVE session's core events (`iter_recorded_events`): nothing is converted, the receive time of each event is the clock."""
         if not self.recorded:
             raise ValueError("run_recorded needs SessionReplay(..., recorded=True)")
+        if getattr(self.config, "session_paper_processing_clock", False) and self.paper_times is None:
+            raise ValueError("session_paper_processing_clock needs paper's recorded processed times (attach_paper_processing_times; the session command reads <recording>/paper/paper_timestamps.jsonl)")
         if self.truth is not None:                                                  # W12 item 2a (OFF): the truth books ride along with the recorded events
             window = max(t.feed.max_ms for t in self.config.timing.venues.values()) / 1000.0
             events = recorded_truth_stream(self.truth, events, lambda core: next((v for v, n in self.names.items() if n == core), None), window)
@@ -762,6 +794,8 @@ class SessionReplay:
             self.last_ns = event.receive_ts_ns
             if self.decision_clock is not None:
                 self.decision_clock.advance_to(event.receive_ts_ns)
+            if self.paper_times is not None:
+                self._paper_advance(event)
             if self.first_ns is None:
                 self.first_ns = self.last_ns
             self._markout_pre_event(event)
@@ -789,6 +823,8 @@ class SessionReplay:
                 self._regime_tick()
         if self.decision_clock is not None:
             self.config_notes["session_monotonic_clock_regressions"] = self.decision_clock.regressions
+        if self.paper_times is not None:
+            self.config_notes["session_paper_processing_clock_counts"] = dict(self._paper_counts)
         self.session.drain()
         self.session.resolve_markouts(self.last_ns, finalize=True)
         if self.decomp is not None:
@@ -2234,7 +2270,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # Sprint 2b (owner 4 Dec, option A): the replay-fidelity rules (W12 items 2 and 5: truth books from the recording, the cancel time basis, the equal-time policy, the exact markout resolution)
     # describe how a REPLAY reproduces the venue; a paper session has the live venue's books and clock and applies none of them. It ACCEPTS a profile that sets them (so the candidate can carry them)
     # and lists them in its setup summary as not applied (as for the Phase 4 outputs, 3 Dec). Until 4 Dec each was refused here.
-    replay_only_settings = sorted([n for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "session_monotonic_clock") if getattr(cfg, n, False)]
+    replay_only_settings = sorted([n for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "session_monotonic_clock", "session_paper_processing_clock") if getattr(cfg, n, False)]
                                   + (["markout_resolve"] if getattr(cfg, "markout_resolve", "touch_change") != "touch_change" else []))
     for name in ("equity_curve", "equity_curve_exclude_unsafe"):         # P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
@@ -2346,6 +2382,16 @@ def iter_recorded_events(session_dir):
                     yield TradeEvent.from_dict(trades[row["canonical_event_id"]])
                 elif row["disposition"] == "DERIVATIVE" and deriv is not None:
                     yield DerivativeTicker.from_dict(deriv[row["canonical_event_id"]])
+
+
+def load_paper_processing_times(session_dir) -> dict[str, int]:
+    """Parity close-out option (b): the processed time paper recorded for each event of a PAPER recording (<session>/paper/paper_timestamps.jsonl: EVENT rows for book frames,
+    TRADE rows for prints since core c1f7741), through the core loader. A recording without that file is refused."""
+    from crypto_stat_arb.runner import load_recorded_event_timing
+    path = Path(session_dir) / "paper" / "paper_timestamps.jsonl"
+    if not path.exists():
+        raise ValueError(f"session_paper_processing_clock needs a paper recording: {path} not found")
+    return load_recorded_event_timing(path, record_types=("EVENT", "TRADE"))
 
 
 def load_recorded_events(session_dir) -> list:

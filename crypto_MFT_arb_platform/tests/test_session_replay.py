@@ -2,6 +2,7 @@
 bid after its entry latency, a trade print through the bid fills it (queue adapter, evidence from a print), FILL_TRIGGERED hedges on the other venue, and the ledger carries both legs."""
 import json
 import sys
+import tempfile
 import unittest
 from unittest import mock
 import new_backtest.session_replay as sr
@@ -11,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from ems_evidence import write_case
+from crypto_stat_arb.models import TradeEvent
 from new_backtest.cross_venue_feed import TimedEvent
 from new_backtest.event_loader import BOOK, TRADE
 from new_backtest.profiles import apply_profile, load_profile
@@ -2214,6 +2216,99 @@ class SessionMonotonicClock(unittest.TestCase):
         for key in ("signals", "orders", "fills", "positions", "cash_by_venue"):
             self.assertEqual(off[key], on[key], key)
         self.assertEqual(on["manifest"]["config_notes"]["session_monotonic_clock_regressions"], 0)
+
+
+class SessionPaperProcessingClock(unittest.TestCase):
+    """Parity close-out option (b) (owner 4 Dec, "go ahead with option (b)"): a paper session decides on its wall clock, when it processes each event (paper_timestamps.jsonl:
+    processed_ts_ns), not at the event's receive time. Switch `session_paper_processing_clock` (OFF): the replay of a PAPER recording takes the session's "now" for each event from
+    paper's recorded processed time (EVENT rows for book frames, TRADE rows for prints since core c1f7741); an event with no record keeps the latest time so far (never back), counted
+    apart for books and prints. The shared feeder keeps each event's receive time, as paper's does. Replay only; paper lists it as not applied."""
+
+    def _times(self, events, lag_ns=7_000_000, skip_book=None):
+        out = {}
+        for e in events:
+            if isinstance(e, TradeEvent) or e.event_id == skip_book:
+                continue
+            out[e.event_id] = e.receive_ts_ns + lag_ns
+        return out
+
+    def _run(self, events, times=None, attach=True, monotonic=False):
+        from crypto_stat_arb import alignment as al
+        rec = RecordedReplayAndDecomposedMarkouts
+        cfg = rec._replay(rec).config
+        cfg.session_paper_processing_clock = True
+        cfg.session_monotonic_clock = monotonic
+        replay = sr.SessionReplay(cfg, load_profile("perp_perp_maker_taker_v1_5"), recorded=True)
+        if attach:
+            replay.attach_paper_processing_times(times or {}, source="test")
+        nows = []
+        original = al.CrossVenueEligibilityPolicy.evaluate
+
+        def counting(policy, books_, now_ns, *a, **k):
+            nows.append(now_ns)
+            return original(policy, books_, now_ns, *a, **k)
+        with mock.patch.object(al.CrossVenueEligibilityPolicy, "evaluate", counting):
+            result = replay.run_recorded(iter(events))
+        return result, nows
+
+    def test_off_by_default_registered_refused_by_the_old_engine_and_listed_as_not_applied_in_paper(self):
+        import inspect
+        from new_backtest import backtester
+        from new_backtest.backtester import ArbBacktestConfig
+        from new_backtest.profiles import SWITCHES
+        self.assertIs(ArbBacktestConfig.__dataclass_fields__["session_paper_processing_clock"].default, False)
+        self.assertIn("session_paper_processing_clock", {s.key for s in SWITCHES})
+        self.assertIn('"session_paper_processing_clock"', inspect.getsource(sr.live_paper_setup))
+        self.assertIn('"session_paper_processing_clock"', inspect.getsource(backtester))
+
+    def test_the_core_loader_reads_trade_rows_only_when_asked(self):
+        from crypto_stat_arb.runner import load_recorded_event_timing
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "paper_timestamps.jsonl"
+            log.write_text("".join(json.dumps(r) + "\n" for r in (
+                {"record_type": "EVENT", "event_id": "b1", "processed_ts_ns": 5_000},
+                {"record_type": "TRADE", "event_id": "t1", "processed_ts_ns": 6_000},
+                {"record_type": "DECISION", "event_id": "b1", "processed_ts_ns": 999})))
+            self.assertEqual(load_recorded_event_timing(log), {"b1": 5_000})                         # unchanged default
+            self.assertEqual(load_recorded_event_timing(log, record_types=("EVENT", "TRADE")), {"b1": 5_000, "t1": 6_000})
+
+    def test_the_paper_times_are_read_from_the_recordings_paper_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "paper_timestamps.jsonl"):
+                sr.load_paper_processing_times(Path(d))
+            (Path(d) / "paper").mkdir()
+            (Path(d) / "paper" / "paper_timestamps.jsonl").write_text(json.dumps({"record_type": "TRADE", "event_id": "t1", "processed_ts_ns": 6_000}) + "\n")
+            self.assertEqual(sr.load_paper_processing_times(Path(d)), {"t1": 6_000})
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_on_the_session_decides_at_papers_processed_time(self):
+        rec = RecordedReplayAndDecomposedMarkouts
+        events = rec._core_events()
+        books = [e for e in events if not isinstance(e, TradeEvent)]
+        skip = books[len(books) // 2].event_id
+        times = self._times(events, skip_book=skip)
+        result, nows = self._run(events, times)
+        self.assertTrue(nows)
+        recorded = set(times.values())
+        self.assertTrue(all(n in recorded for n in nows))              # every evaluation ran at a recorded processed time (the untimed book kept the previous one)
+        notes = result["manifest"]["config_notes"]
+        self.assertIn("session_paper_processing_clock", notes)
+        counts = notes["session_paper_processing_clock_counts"]
+        self.assertEqual(counts["book_untimed"], 1)
+        self.assertEqual(counts["book_timed"], len(books) - 1)
+        self.assertEqual(counts["trade_untimed"], len(events) - len(books))
+        self.assertEqual(counts["regressions"], 0)
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_on_without_paper_times_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "session_paper_processing_clock"):
+            self._run(RecordedReplayAndDecomposedMarkouts._core_events(), attach=False)
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_on_with_the_monotonic_clock_is_refused(self):
+        events = RecordedReplayAndDecomposedMarkouts._core_events()
+        with self.assertRaisesRegex(ValueError, "session_monotonic_clock"):
+            self._run(events, self._times(events), monotonic=True)
 
 
 class W12Item2InertKeysAreLabelled(unittest.TestCase):

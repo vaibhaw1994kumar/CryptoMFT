@@ -772,6 +772,9 @@ def session_main(argv: Iterable[str]) -> int:
         from .session_replay import load_keepalive_notes
         replay.keepalive_notes = load_keepalive_notes(args.recording)
         replay.config_notes["keepalive_notes"] = f"ON: {len(replay.keepalive_notes)} control frames of the book connections fed as feed-alive messages"
+    if getattr(cfg, "session_paper_processing_clock", False):                 # parity close-out option (b) (OFF): the paper's own processed times
+        from .session_replay import load_paper_processing_times
+        replay.attach_paper_processing_times(load_paper_processing_times(args.recording), source=str(Path(args.recording) / "paper" / "paper_timestamps.jsonl"))
     if args.recording_quality:                                                 # W12 item 6: report only
         from .session_replay import RecordingQuality
         replay.recording_quality = RecordingQuality()
