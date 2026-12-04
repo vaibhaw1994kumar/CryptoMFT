@@ -64,6 +64,29 @@
    "BINANCE->BYBIT": 3.0
   }
  },
+ "capital_plan_as_booked": {
+  "label": "capital-plan tiers as a replay BOOKS them: the unverified OKX VIP 9 rebate is not credited (fees.py conservative_unverified): Bybit 0.0/3.0, Binance 0.0/1.7, OKX 0.0/1.5",
+  "records": 61,
+  "best_route_counts": {
+   "BINANCE->OKX": 39,
+   "BYBIT->OKX": 21,
+   "BYBIT->BINANCE": 1
+  },
+  "best_differs_from_fixed": 60,
+  "share_differs": 0.984,
+  "okx_best": 60,
+  "records_with_a_tie_at_the_best_cost": 38,
+  "tie_rule": "rank_routes breaks a tie by venue name (alphabetical rest, then hedge): a tied best is NOT a fee preference",
+  "mean_saving_vs_fixed_bps": 0.197,
+  "fee_only_route_cost_bps": {
+   "BYBIT->OKX": 1.5,
+   "BINANCE->OKX": 1.5,
+   "BYBIT->BINANCE": 1.7,
+   "OKX->BINANCE": 1.7,
+   "BINANCE->BYBIT": 3.0,
+   "OKX->BYBIT": 3.0
+  }
+ },
  "all_vip3": {
   "label": "VIP 3 on every venue: Bybit 1.4/3.5 and Binance 1.2/3.2 (public schedules as remembered, UNVERIFIED), OKX 1.0/2.8 (coingree.com OKX guide, secondhand)",
   "records": 61,

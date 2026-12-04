@@ -52,3 +52,21 @@ class ProfileToCoreConfig(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CapitalPlanFeeTiers(unittest.TestCase):
+    """EMS 4 Dec (owner: the capital-plan tiers Bybit Supreme VIP, Binance VIP 9, OKX VIP 9): the two tiers the core lacked, both public schedules not read from an account (conservative: an
+    unverified rebate is never credited, so OKX VIP 9's -0.5 maker books 0)."""
+
+    def test_the_capital_plan_tiers_book_their_schedule_and_never_credit_an_unverified_rebate(self):
+        from crypto_stat_arb.fees import FEE_TIERS, Liquidity, schedule_for, tier_rows
+        rows = {r["venue"]: r for r in tier_rows({"bybit": "bybit_perp_supreme_vip", "binance": "binance_perp_vip9", "okx": "okx_perp_vip9"}, "SOL-USDT-PERP")}
+        self.assertEqual({v: (r["maker_fee_bps"], r["taker_fee_bps"], r["fee_source"]) for v, r in rows.items()},
+                         {"BYBIT": ("0.0", "3.0", "PUBLIC_SCHEDULE_UNVERIFIED"), "BINANCE": ("0.0", "1.7", "PUBLIC_SCHEDULE_UNVERIFIED"), "OKX": ("-0.5", "1.5", "PUBLIC_SCHEDULE_UNVERIFIED")})
+        self.assertTrue(all(FEE_TIERS[t]["conservative_unverified"] for t in ("bybit_perp_supreme_vip", "okx_perp_vip9")))
+        sched = schedule_for({"okx": "okx_perp_vip9"}, "SOL-USDT-PERP")
+        self.assertEqual(sched.rate_bps("OKX", "SOL-USDT-PERP", Liquidity.MAKER), Decimal("0"))        # booked: the rebate is not credited
+        self.assertEqual(sched.raw_rate_bps("OKX", "SOL-USDT-PERP", Liquidity.MAKER), Decimal("-0.5"))   # reported: the schedule's own rate
+        self.assertEqual(sched.rate_bps("OKX", "SOL-USDT-PERP", Liquidity.TAKER), Decimal("1.5"))
+        with self.assertRaisesRegex(ValueError, "belongs to OKX"):
+            tier_rows({"bybit": "okx_perp_vip9"}, "SOL-USDT-PERP")
