@@ -9,6 +9,17 @@
 
 No code is changed yet. The build goes to the build session.
 
+**Update, 4 Dec: the owner changed the plan after the build session's rethink.**
+- **The owner's order:** "fix the event retention first, then the I/O thread".
+- **What changed it:** `out/integration/client_proof/recorder_stall/designA_rethink/RETHINK.md` found two things:
+  - every step this design moves already leaves the loop free when run in a thread (worst gap 1.2 ms on the Mac);
+  - a bigger stall is `LivePaperSession.events`, which keeps up to 2M events for the end-of-session file. Its garbage-collection pauses grew from 25 to 231 ms in 64 s.
+- **So:**
+  1. First, fix the event retention.
+  2. Then, an **in-process I/O thread REPLACES the writer process.** It keeps the same bounds (section 3, decision 1), the fail-closed rule (decision 2), a switch that is off by default, and acceptance (a)–(f).
+- **The VM test (g) needs a new yes.** The yes below was given for the process version.
+- **Decision 3** (the new file `recorder_process.py`) applies only if the thread still needs a new file.
+
 **Owner, 4 Dec:** "move the recorder, or the socket reader itself, into a separate process or host so trading can never be stalled by disk or statistics work".
 
 **Evidence:** `out/integration/client_proof/recorder_stall/CAUSE_TEST_RESULTS.md` (commit 919921e).
