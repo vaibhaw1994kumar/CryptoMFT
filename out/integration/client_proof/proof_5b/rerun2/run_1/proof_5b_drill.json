@@ -1,0 +1,118 @@
+{
+ "label": "TESTNET proof 5b (client proof order, owner 4 Dec): forced cases on Bybit testnet, Binance futures testnet, OKX demo; operations.testnet_three_venues ON; aggregates only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "fill_wait_s": 600.0,
+ "plan": "out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md",
+ "pairs": {
+  "BYBIT->BINANCE": {
+   "ioc_retry": {
+    "mode": "ioc_retry",
+    "rules": {
+     "close_reservation": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "the first hedge IOC on BINANCE priced 2 ticks on the passive side of the touch (inside the band, not marketable) at the drill transport",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 2,
+     "hedge_states": [
+      "REJECTED",
+      "FILLED"
+     ],
+     "hedge_filled": "0.1",
+     "other_children": [],
+     "unwind_children": [],
+     "reject_records": [
+      {
+       "label": "ioc_unfilled",
+       "retry_permitted": true,
+       "reason": "ioc_expired_unfilled: expired without fill"
+      }
+     ],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->SUBMITTED",
+      "SUBMITTED->REJECTED",
+      "REJECTED->RETRYING",
+      "RETRYING->SUBMITTED",
+      "SUBMITTED->HEDGED",
+      "HEDGED->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 1,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "-0.1",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0.1",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0.0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 3,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "first_hedge_ended_unfilled": true,
+     "table_permits_a_retry": true,
+     "retry_sent": true,
+     "retry_hedged_on_this_venue": true,
+     "no_unwind_needed": true,
+     "no_ghost_child": true,
+     "net_zero_without_cleanup": true,
+     "within_budget": true
+    },
+    "result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {
+      "BINANCE": "-0.1",
+      "BYBIT": "0.1"
+     },
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  }
+ }
+}

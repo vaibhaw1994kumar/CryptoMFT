@@ -1,0 +1,341 @@
+{
+ "label": "TESTNET proof 5b (client proof order, owner 4 Dec): forced cases on Bybit testnet, Binance futures testnet, OKX demo; operations.testnet_three_venues ON; aggregates only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "fill_wait_s": 600.0,
+ "plan": "out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md",
+ "pairs": {
+  "BYBIT->BINANCE": {
+   "residual_unwind": {
+    "mode": "residual_unwind",
+    "rules": {
+     "close_reservation": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "hedge_policy.max_book_age_ns 1 ms (drill only); the BINANCE book is not refreshed after the quote is placed",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:BINANCE:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "BINANCE",
+       "reduce_only": false,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->ESCALATED",
+      "ESCALATED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 0,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "-0.1",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0.1",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "net": "0.0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 2,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "hedge_held": true,
+     "closed_on_the_maker_venue": false,
+     "net_zero_without_cleanup": true,
+     "no_ghost_child": true
+    },
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "BINANCE"
+     ]
+    },
+    "result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {
+      "BINANCE": "-0.1",
+      "BYBIT": "0.1"
+     },
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  },
+  "BINANCE->OKX": {
+   "residual_unwind": {
+    "mode": "residual_unwind",
+    "rules": {
+     "close_reservation": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "hedge_policy.max_book_age_ns 1 ms (drill only); the OKX book is not refreshed after the quote is placed",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:OKX:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "OKX",
+       "reduce_only": false,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->ESCALATED",
+      "ESCALATED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 0,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0.1",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "-0.1",
+      "open_orders": 0
+     },
+     "net": "0.0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 2,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "hedge_held": true,
+     "closed_on_the_maker_venue": false,
+     "net_zero_without_cleanup": true,
+     "no_ghost_child": true
+    },
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "OKX"
+     ]
+    },
+    "result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {
+      "BINANCE": "0.1",
+      "OKX": "-0.1"
+     },
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  },
+  "OKX->BYBIT": {
+   "residual_unwind": {
+    "mode": "residual_unwind",
+    "rules": {
+     "close_reservation": true
+    },
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "hedge_policy.max_book_age_ns 1 ms (drill only); the BYBIT book is not refreshed after the quote is placed",
+    "plan": {
+     "plan_state": "CLOSED",
+     "residual_base": "0.0",
+     "maker_filled": "0.1",
+     "hedge_children": 0,
+     "hedge_states": [],
+     "hedge_filled": "0",
+     "other_children": [
+      "UNWIND:BYBIT:FILLED:0.1"
+     ],
+     "unwind_children": [
+      {
+       "venue": "BYBIT",
+       "reduce_only": false,
+       "state": "FILLED",
+       "filled": "0.1"
+      }
+     ],
+     "reject_records": [],
+     "chain_path": [
+      "MAKER_FILLED->HEDGE_PENDING",
+      "HEDGE_PENDING->ESCALATED",
+      "ESCALATED->UNWINDING",
+      "UNWINDING->RECONCILED"
+     ],
+     "live_children_left": 0
+    },
+    "hedge_prices_mutated": 0,
+    "venue_before_cleanup": {
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "-0.1",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0.1",
+      "open_orders": 0
+     },
+     "net": "0.0"
+    },
+    "submits": {
+     "max": 20,
+     "sent": 2,
+     "refused": 0
+    },
+    "oms_kill_switch": false,
+    "unwind_alarms": 0,
+    "checks": {
+     "hedge_held": true,
+     "closed_on_the_maker_venue": false,
+     "net_zero_without_cleanup": true,
+     "no_ghost_child": true
+    },
+    "close_rule": {
+     "close_reservation_applied": true,
+     "reduce_only_follows_the_position": true,
+     "no_reduce_only_refusal": true,
+     "closed_on": [
+      "BYBIT"
+     ]
+    },
+    "result": "PASS",
+    "cleanup": {
+     "closed_by_drill_cleanup": {
+      "BYBIT": "-0.1",
+      "OKX": "0.1"
+     },
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  }
+ }
+}

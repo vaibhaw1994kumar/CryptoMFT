@@ -1,0 +1,29 @@
+{
+ "BYBIT->BINANCE": {
+  "hedge_ioc_retry": {
+   "hedge_result": "FAIL",
+   "ioc_retry_result": "PASS"
+  },
+  "residual_unwind": {
+   "result": "PASS"
+  }
+ },
+ "BINANCE->OKX": {
+  "hedge_ioc_retry": {
+   "hedge_result": "FAIL",
+   "ioc_retry_result": "PASS"
+  },
+  "residual_unwind": {
+   "result": "FAIL"
+  }
+ },
+ "OKX->BYBIT": {
+  "hedge_ioc_retry": {
+   "hedge_result": "FAIL",
+   "ioc_retry_result": "PASS"
+  },
+  "residual_unwind": {
+   "result": "FAIL"
+  }
+ }
+}

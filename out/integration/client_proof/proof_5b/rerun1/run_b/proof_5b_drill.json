@@ -1,0 +1,51 @@
+{
+ "label": "TESTNET proof 5b (client proof order, owner 4 Dec): forced cases on Bybit testnet, Binance futures testnet, OKX demo; operations.testnet_three_venues ON; aggregates only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "fill_wait_s": 240.0,
+ "plan": "out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md",
+ "pairs": {
+  "BINANCE->OKX": {
+   "hedge_ioc_retry": {
+    "mode": "hedge_ioc_retry",
+    "preflight": {
+     "dispatch_policy": "FILL_TRIGGERED",
+     "accounts_verified": true,
+     "BINANCE": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "BYBIT": {
+      "position": "0",
+      "open_orders": 0
+     },
+     "OKX": {
+      "position": "0",
+      "open_orders": 0
+     }
+    },
+    "override": "the first hedge IOC on OKX priced outside the venue band at the drill transport",
+    "result": "NOT RUN",
+    "why": "no real maker fill on BINANCE within 240 s (joined the best bid); no synthetic fill is used",
+    "open_after": 0,
+    "cleanup": {
+     "closed_by_drill_cleanup": {},
+     "after": {
+      "BINANCE": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "BYBIT": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "OKX": {
+       "position": "0",
+       "open_orders": 0
+      },
+      "net": "0"
+     }
+    }
+   }
+  }
+ }
+}

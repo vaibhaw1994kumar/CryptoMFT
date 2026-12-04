@@ -1,0 +1,28 @@
+{
+ "BYBIT->BINANCE": {
+  "ioc_retry": {
+   "result": "ERROR",
+   "error": "ConnectionError: bybit /v5/order/history failed: System error. Please try again later."
+  },
+  "residual_unwind": {
+   "result": "PASS"
+  }
+ },
+ "BINANCE->OKX": {
+  "ioc_retry": {
+   "result": "PASS"
+  },
+  "residual_unwind": {
+   "result": "ERROR",
+   "error": "ConnectionError: bybit /v5/order/history failed: System error. Please try again later."
+  }
+ },
+ "OKX->BYBIT": {
+  "ioc_retry": {
+   "result": "PASS"
+  },
+  "residual_unwind": {
+   "result": "PASS"
+  }
+ }
+}
