@@ -1,0 +1,69 @@
+{
+ "current_presets": {
+  "label": "as run: Bybit VIP5 / Binance VIP9 (owner-confirmed tiers, public schedule unverified) / OKX regular (ASSUMED)",
+  "records": 61,
+  "best_route_counts": {
+   "BYBIT->BINANCE": 59,
+   "BINANCE->BYBIT": 2
+  },
+  "best_differs_from_fixed": 2,
+  "share_differs": 0.033,
+  "okx_best": 0,
+  "records_with_a_tie_at_the_best_cost": 0,
+  "tie_rule": "rank_routes breaks a tie by venue name (alphabetical rest, then hedge): a tied best is NOT a fee preference",
+  "mean_saving_vs_fixed_bps": 0.0,
+  "fee_only_route_cost_bps": {
+   "BYBIT->BINANCE": 2.7,
+   "BINANCE->BYBIT": 3.2,
+   "OKX->BINANCE": 3.7,
+   "BINANCE->OKX": 5.0,
+   "OKX->BYBIT": 5.2,
+   "BYBIT->OKX": 6.0
+  }
+ },
+ "all_entry_tier": {
+  "label": "entry tier on every venue: Bybit VIP0 2.0/5.5, Binance VIP0 2.0/5.0 (repo presets, ASSUMED), OKX Regular 2.0/5.0 (coingree.com OKX guide, secondhand)",
+  "records": 61,
+  "best_route_counts": {
+   "BINANCE->OKX": 39,
+   "BYBIT->BINANCE": 22
+  },
+  "best_differs_from_fixed": 39,
+  "share_differs": 0.639,
+  "okx_best": 39,
+  "records_with_a_tie_at_the_best_cost": 61,
+  "tie_rule": "rank_routes breaks a tie by venue name (alphabetical rest, then hedge): a tied best is NOT a fee preference",
+  "mean_saving_vs_fixed_bps": 0.0,
+  "fee_only_route_cost_bps": {
+   "BYBIT->BINANCE": 7.0,
+   "BYBIT->OKX": 7.0,
+   "BINANCE->OKX": 7.0,
+   "OKX->BINANCE": 7.0,
+   "BINANCE->BYBIT": 7.5,
+   "OKX->BYBIT": 7.5
+  }
+ },
+ "all_vip3": {
+  "label": "VIP 3 on every venue: Bybit 1.4/3.5 and Binance 1.2/3.2 (public schedules as remembered, UNVERIFIED), OKX 1.0/2.8 (coingree.com OKX guide, secondhand)",
+  "records": 61,
+  "best_route_counts": {
+   "BINANCE->OKX": 39,
+   "BYBIT->OKX": 21,
+   "OKX->BINANCE": 1
+  },
+  "best_differs_from_fixed": 61,
+  "share_differs": 1.0,
+  "okx_best": 61,
+  "records_with_a_tie_at_the_best_cost": 21,
+  "tie_rule": "rank_routes breaks a tie by venue name (alphabetical rest, then hedge): a tied best is NOT a fee preference",
+  "mean_saving_vs_fixed_bps": 0.525,
+  "fee_only_route_cost_bps": {
+   "BINANCE->OKX": 4.0,
+   "BYBIT->OKX": 4.2,
+   "OKX->BINANCE": 4.2,
+   "OKX->BYBIT": 4.5,
+   "BYBIT->BINANCE": 4.6,
+   "BINANCE->BYBIT": 4.7
+  }
+ }
+}
