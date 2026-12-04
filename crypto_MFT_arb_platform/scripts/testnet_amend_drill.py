@@ -1527,8 +1527,9 @@ def okx_public_book(instrument_id: str, seq: int) -> MarketEvent:
                                   "bids": [{"price": r[0], "quantity": r[1]} for r in doc["bids"]], "asks": [{"price": r[0], "quantity": r[1]} for r in doc["asks"]]})
 
 
-def build_three(tmp: Path, profile_name: str, maker: str, hedge: str):
-    """One three-venue testnet session for the pair maker -> hedge, through the testnet command's factory with operations.testnet_three_venues ON; the session's own start rules apply."""
+def build_three(tmp: Path, profile_name: str, maker: str, hedge: str, plan_store_path: Path | None = None):
+    """One three-venue testnet session for the pair maker -> hedge, through the testnet command's factory with operations.testnet_three_venues ON; the session's own start rules apply.
+    `plan_store_path` (proof 5b restart): a plan store shared by a killed child and the restarted session; default <tmp>/plan_store.sqlite (step 12 unchanged)."""
     import copy
     from dataclasses import replace
     from new_backtest.profiles import apply_overrides, apply_profile, load_profile
@@ -1546,7 +1547,7 @@ def build_three(tmp: Path, profile_name: str, maker: str, hedge: str):
     adapters = environment_testnet_adapters(app, tmp)
     rules = live_paper_setup(profile_name)["session_kwargs"]
     session = TradingSession(app, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters, strategies=[], intent_journal=True, layer_risk_mode=rules["layer_risk_mode"],
-                             execution_config=replace(rules["execution_config"], routing=route), plan_store=ParentPlanStore(tmp / "plan_store.sqlite"),
+                             execution_config=replace(rules["execution_config"], routing=route), plan_store=ParentPlanStore(plan_store_path or tmp / "plan_store.sqlite"),
                              dispatch_policy=rules["dispatch_policy"], hedge_policy=rules["hedge_policy"], maker_venues=(maker,), layer_route_mode=rules["layer_route_mode"],
                              book_gate_rule="valid_pair")      # step 7's N-venue gate, as the replay sets it from the profile (live_paper_setup refuses valid_pair for paper in this build: a gap, reported)
     return app, session, adapters
@@ -1672,6 +1673,308 @@ def step_v3(out_dir: Path, profile_name: str, keys: str, wait_s: float, pairs=No
     return report
 
 
+# Proof 5b (client proof order, owner 4 Dec: "yes, go ahead with your recommendations", "start it here"): forced cases, one each, on all three venues. Each venue is the maker once and the hedge once.
+# Plan and pass rules, written before any run: out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md. Aggregates only; no order ids, no raw responses in the report.
+P5B_PAIRS = (("BYBIT", "BINANCE"), ("BINANCE", "OKX"), ("OKX", "BYBIT"))
+P5B_STATE = "p5b_child_state.json"
+P5B_COD_WINDOW_S = 10.0          # cancel on disconnect: the shortest window all three venues document (OKX 10-120 s ASSUMED, Bybit 3-300 s, Binance any ms)
+
+
+def _p5b_session(tmp: Path, profile_name: str, maker: str, hedge: str, max_submits: int = 20):
+    app, session, adapters = build_three(tmp, profile_name, maker, hedge)
+    drill = DrillV3(app, session, adapters)
+    drill.drill_orders = {v: [] for v in adapters}
+    wraps, budget = wrap_transports(adapters, max_submits=max_submits)
+    return drill, session, adapters, wraps, budget
+
+
+def _p5b_sync(drill, session, plan) -> None:
+    """Ask the venue for each resting child (the venue may have ended it on its own, e.g. cancel on disconnect) and apply the answer, as the live session's query path does."""
+    for child in list(plan.children):
+        if child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL, OrderState.SENT):
+            status = session.router.query_order(child.venue, child.order_id, drill.now())
+            if status is not None and status.state is not None:
+                session.oms._apply_venue_status(plan, child, status, drill.now())
+
+
+def _p5b_quiet(drill, session, plan, venue: str) -> int:
+    for c in drill.live(plan):
+        session.oms.withdraw_quote(c.order_id, drill.now(), "p5b_drill_cancel", None)
+    drill.settle(2.0)
+    return drill.snapshot(venue)["open_drill_orders"]
+
+
+def _p5b_flat(row: dict) -> bool:
+    after = (row.get("cleanup") or {}).get("after") or {}
+    return bool(after) and all(after.get(v, {}).get("position", "0") == "0" and not after.get(v, {}).get("open_orders", 0) for v in V3_VENUES)
+
+
+def p5b_basic(profile_name: str, maker: str, hedge: str) -> dict:
+    """Cases 1 place, 2 cancel, 4 rate limit, 5 cancel on disconnect, 3 kill switch (last: it ends the session), all on `maker`, no fill needed."""
+    row: dict = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        drill = session = plan = None
+        try:
+            drill, session, adapters, wraps, budget = _p5b_session(Path(tmp), profile_name, maker, hedge)
+            row["preflight"] = preflight(drill, session)
+            inst = drill.inst
+            # 1 place, 2 cancel
+            q = v3_package(drill, session, maker, hedge, below_ticks=20)
+            drill.settle(2.0)
+            rested = drill.snapshot(maker)["open_drill_orders"]
+            gone = _p5b_quiet(drill, session, q, maker)
+            row["place"] = {"rested_at_venue": rested, "result": "PASS" if rested == 1 else "FAIL"}
+            row["cancel"] = {"open_after_cancel": gone, "plan_state": q.state.value, "result": "PASS" if rested == 1 and gone == 0 else "FAIL"}
+            # 4 rate limit: the router's OWN scoped buckets for this venue charged to their limit (drill override, no request sent); the next quote must not reach the venue
+            limiter = session.oms.router.scoped_limits
+            if limiter is None:
+                row["rate_limit"] = {"result": "BLOCKED", "why": "this session has no scoped rate limiter (router.scoped_limits None): nothing to force"}
+            else:
+                now = drill.now()
+                product = session.oms.router._product(maker, inst, now)
+                touched = limiter._touched(maker, product, "SUBMIT")
+                for bucket, _cost in touched:
+                    bucket._expire(now)
+                    bucket.charge(now, max(0, bucket.limit - bucket.used))
+                sent_before, trace_before = budget["sent"], len(session.oms.router.trace)
+                p = v3_package(drill, session, maker, hedge, below_ticks=20)
+                drill.settle(1.0)
+                limited = [r.get("record_type") for r in session.oms.router.trace[trace_before:] if "RATE_LIMIT" in str(r.get("record_type", ""))]
+                sent = budget["sent"] - sent_before
+                open_now = drill.snapshot(maker)["open_drill_orders"]
+                for bucket, _cost in touched:                         # restored by the drill (recorded), so the later cases start with the real windows
+                    bucket._spent.clear()
+                    bucket.used = 0
+                left = _p5b_quiet(drill, session, p, maker)
+                row["rate_limit"] = {"override": f"router scoped buckets for {maker} SUBMIT charged to their limit (no request sent), then cleared", "buckets": len(touched),
+                                     "limiter_records": dict(__import__("collections").Counter(limited)), "submits_to_venue": sent, "venue_open": open_now, "plan_state": p.state.value,
+                                     "open_after": left, "result": "PASS" if touched and sent == 0 and open_now == 0 and limited else ("BLOCKED" if not touched else "FAIL")}
+            # 5 cancel on disconnect: armed with a quote resting, never re-armed: the VENUE must cancel it within the window (+5 s)
+            q = v3_package(drill, session, maker, hedge, below_ticks=20)
+            drill.settle(2.0)
+            rested = drill.snapshot(maker)["open_drill_orders"]
+            cod: dict = {"window_s": P5B_COD_WINDOW_S, "rested_at_venue": rested}
+            try:
+                armed = adapters[maker].arm_cancel_on_disconnect(inst, P5B_COD_WINDOW_S)
+                cod["armed"] = {k: v for k, v in armed.items() if k in ("scope", "label", "venue_countdown_ms")}
+                t0, cancelled_after = time.time(), None
+                while time.time() - t0 < P5B_COD_WINDOW_S + 10:
+                    time.sleep(1.0)
+                    if drill.snapshot(maker)["open_drill_orders"] == 0:
+                        cancelled_after = round(time.time() - t0, 1)
+                        break
+                cod["venue_cancelled_after_s"] = cancelled_after
+                _p5b_sync(drill, session, q)
+                cod["oms_state_after_query"] = [c.state.value for c in q.children if c.order_role == "PRIMARY"]
+                if maker == "BYBIT":
+                    cod["result"] = "PASS" if cancelled_after is not None and cancelled_after <= P5B_COD_WINDOW_S + 5 else "NOT PROVEN"
+                    cod["note"] = "Bybit DCP triggers on a private-websocket disconnect with the dcp topic subscribed; this build does not subscribe it"
+                else:
+                    cod["result"] = "PASS" if rested == 1 and cancelled_after is not None and cancelled_after <= P5B_COD_WINDOW_S + 5 else "FAIL"
+            except Exception as exc:                                   # the venue refused the feature itself: BLOCKED with its reason
+                cod.update(result="BLOCKED", why=f"{type(exc).__name__}: {str(exc)[:200]}")
+            finally:
+                if maker in ("BINANCE", "OKX"):
+                    try:
+                        adapters[maker].arm_cancel_on_disconnect(inst, 0)        # 0 stops the countdown
+                        cod["disarmed"] = True
+                    except Exception as exc:
+                        cod["disarm_error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
+            cod["open_after"] = _p5b_quiet(drill, session, q, maker)
+            row["cancel_on_disconnect"] = cod
+            # 3 kill switch: a quote resting, the OMS kill switch (operator), the venue must show it gone and the next package must not be sent
+            q = v3_package(drill, session, maker, hedge, below_ticks=20)
+            drill.settle(2.0)
+            rested = drill.snapshot(maker)["open_drill_orders"]
+            snap = session.oms.activate_kill_switch(reason="p5b_drill_kill_switch", now_ns=drill.now(), operator_id="p5b-drill", keep_risk_reducing=True)
+            drill.settle(2.0)
+            _p5b_sync(drill, session, q)
+            gone = drill.snapshot(maker)["open_drill_orders"]
+            sent_before = budget["sent"]
+            p = v3_package(drill, session, maker, hedge, below_ticks=20)
+            drill.settle(1.0)
+            sent = budget["sent"] - sent_before
+            row["kill_switch"] = {"rested_at_venue": rested, "open_after_kill": gone, "kill_switch_on": bool(session.oms.risk.kill_switch), "next_package_submits": sent,
+                                  "next_plan_state": p.state.value, "snapshot_keys": sorted(snap)[:8],
+                                  "result": "PASS" if rested == 1 and gone == 0 and bool(session.oms.risk.kill_switch) and sent == 0 else "FAIL"}
+            row["submits"] = dict(budget)
+        except BaseException as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
+        finally:
+            if drill is not None:
+                row["cleanup"] = cleanup(drill, session, None)
+    return row
+
+
+def p5b_fill(profile_name: str, maker: str, hedge: str, wait_s: float, *, mode: str) -> dict:
+    """mode "hedge_ioc_retry": cases 6 + 7 on `hedge`: a real maker fill on `maker`; the FIRST hedge IOC on `hedge` is sent with its price replaced by half (sell) or double (buy) the touch, outside the
+    venue's band, so the VENUE rejects it; then the OMS's own retry or unwind follows. mode "residual_unwind": case 8 on `maker`: hedge held (max_book_age_ns 2 s, the hedge book never refreshed after
+    the quote): the residual must be closed on the maker venue by the session's own residual clock / breaker / unwind path. A real fill only; none within wait_s: NOT RUN."""
+    row: dict = {"mode": mode}
+    with tempfile.TemporaryDirectory() as tmp:
+        drill = session = plan = None
+        wraps = {}
+        try:
+            drill, session, adapters, wraps, budget = _p5b_session(Path(tmp), profile_name, maker, hedge)
+            row["preflight"] = preflight(drill, session)
+            inst = drill.inst
+            mutated = {"n": 0}
+            if mode == "hedge_ioc_retry":
+                def outside_band(request):
+                    if mutated["n"] == 0 and request.get("time_in_force") == "IOC":
+                        mutated["n"] += 1
+                        touch = Decimal(str(drill.session.books[(hedge, inst)].best_bid))
+                        price = touch / 2 if str(request.get("side")).upper().endswith("SELL") else touch * 2
+                        return {**request, "price": str(price.quantize(TICK))}
+                    return request
+                wraps[hedge].mutate = outside_band
+                wraps[hedge].armed = True
+                row["override"] = f"the first hedge IOC on {hedge} priced outside the venue band at the drill transport"
+            else:
+                session.oms.hedge_policy = __import__("dataclasses").replace(session.oms.hedge_policy, max_book_age_ns=2_000_000_000)
+                row["override"] = f"hedge_policy.max_book_age_ns 2 s (drill only); the {hedge} book is not refreshed after the quote is placed"
+            plan = v3_package(drill, session, maker, hedge)                      # joins the best bid: a real seller can fill it
+            v3_drive(drill, session, plan, maker, hedge, wait_s, stop=lambda: maker_filled(plan))
+            if not maker_filled(plan):
+                row.update(result="NOT RUN", why=f"no real maker fill on {maker} within {wait_s:.0f} s (joined the best bid); no synthetic fill is used",
+                           open_after=_p5b_quiet(drill, session, plan, maker))
+                return row
+            if mode == "hedge_ioc_retry":
+                v3_drive(drill, session, plan, maker, hedge, 45.0, stop=lambda: plan.state.value == "CLOSED" and not drill.live(plan))
+            else:
+                end = time.time() + 60.0
+                while time.time() < end and not (plan.state.value == "CLOSED" and not drill.live(plan)):
+                    drill.refresh(maker)                                         # the maker book only: the hedge book ages past 2 s
+                    _p5b_sync(drill, session, plan)
+                    if getattr(session, "breaker", None) is not None:
+                        for mon in session.breaker.connectivity.values():
+                            mon.record_heartbeat(drill.now() / 1e9)
+                    session.tick(drill.now())
+                    time.sleep(0.5)
+            for w in wraps.values():
+                w.armed = False
+            summary = plan_summary(session, plan)
+            after = venue_state(drill)
+            row.update(plan=summary, hedge_prices_mutated=mutated["n"], venue_before_cleanup=after, submits=dict(budget),
+                       oms_kill_switch=bool(session.oms.risk.kill_switch), unwind_alarms=len(session.oms.unwind_exhausted_alarms))
+            net = Decimal(after["net"])
+            ghosts = summary["live_children_left"] == 0 and all(after[v]["open_orders"] == 0 for v in V3_VENUES)
+            if mode == "hedge_ioc_retry":
+                first = summary["reject_records"][0] if summary["reject_records"] else {}
+                row["checks"] = {"venue_rejected_the_first_hedge": mutated["n"] == 1 and bool(summary["hedge_states"]) and summary["hedge_states"][0] == "REJECTED",
+                                 "classified_by_code_table": bool(first) and first.get("label") not in (None, "unclassified", "UNCLASSIFIED"),
+                                 "retry_only_if_permitted": (summary["hedge_children"] > 1) == bool(first.get("retry_permitted")) if first else False,
+                                 "hedged_on_this_venue": Decimal(summary["hedge_filled"]) == Decimal(summary["maker_filled"]) > 0,
+                                 "no_ghost_child": ghosts, "net_zero_without_cleanup": net == 0, "within_budget": budget["refused"] == 0}
+                row["hedge_result"] = "PASS" if row["checks"]["hedged_on_this_venue"] and ghosts and net == 0 else "FAIL"
+                ioc_ok = all(row["checks"][k] for k in ("venue_rejected_the_first_hedge", "classified_by_code_table", "retry_only_if_permitted", "no_ghost_child", "net_zero_without_cleanup", "within_budget"))
+                row["ioc_retry_result"] = "PASS" if ioc_ok else "FAIL"
+            else:
+                unwinds = [c for c in summary["other_children"] if c.split(":")[1] == maker]
+                row["checks"] = {"hedge_held": not row["plan"]["hedge_children"] or "hedge_book_stale" in json.dumps([e.get("reason") for e in session.ledger.events if e.get("parent_id") == plan.parent_id], default=str),
+                                 "closed_on_the_maker_venue": bool(unwinds), "net_zero_without_cleanup": net == 0, "no_ghost_child": ghosts}
+                row["result"] = "PASS" if row["checks"]["closed_on_the_maker_venue"] and net == 0 and ghosts else "FAIL"
+        except BaseException as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
+        finally:
+            for w in wraps.values():
+                w.armed = False
+            if drill is not None:
+                row["cleanup"] = cleanup(drill, session, plan)
+    return row
+
+
+def p5b_child(store_dir: Path, profile_name: str, maker: str, hedge: str) -> None:
+    """Case 9 child: one arb package whose maker quote rests on `maker` (20 ticks below the bid), its plan in the plan store; then SIGKILL: no cleanup, the quote stays at the venue."""
+    import os
+    import signal
+    app, session, adapters = build_three(store_dir / "child_tmp", profile_name, maker, hedge, plan_store_path=store_dir / "plan_store.sqlite")
+    drill = DrillV3(app, session, adapters)
+    drill.drill_orders = {v: [] for v in adapters}
+    plan = v3_package(drill, session, maker, hedge, below_ticks=20)
+    maker_order = plan.children[0]
+    drill.settle(1.5)
+    (store_dir / P5B_STATE).write_text(json.dumps({"parent_id": plan.parent_id, "maker_order_id": maker_order.order_id, "maker_state": maker_order.state.value,
+                                                   "venue_open": drill.snapshot(maker)["open_drill_orders"], "reject_reason": str(maker_order.reject_reason or "")[:160]}))
+    sys.stdout.flush()
+    os.kill(os.getpid(), signal.SIGKILL)
+
+
+def p5b_restart(out_dir: Path, profile_name: str, maker: str, hedge: str) -> dict:
+    """Cases 9 restart and 10 reconcile on `maker`: the child places and is killed; a fresh session rebuilds from the same plan store, holds new risk, and reconciles against the venues' own accounts
+    (orders, executions, positions). PASS 9: the plan reloaded and unreconciled at start, the resting quote adopted with no second order, then withdrawn. PASS 10: the reconciliation compared every
+    venue's position with the ledger and the gate opened with no problem (no venue_position_differs, no unknown order)."""
+    row: dict = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        store_dir = Path(tmp)
+        child = subprocess.run([sys.executable, __file__, str(out_dir), "--p5b-child", str(store_dir), "--profile", profile_name, "--p5b-pair", f"{maker}-{hedge}"],
+                               capture_output=True, text=True, timeout=240)
+        row.update(child_returncode=child.returncode, child_killed_by_sigkill=child.returncode == -9)
+        if not (store_dir / P5B_STATE).exists():
+            row.update(result="ERROR", error=f"the child left no state (rc {child.returncode}): {child.stderr[-300:]}")
+            return row
+        st = json.loads((store_dir / P5B_STATE).read_text())
+        row.update(child_maker_state=st["maker_state"], child_venue_open=st["venue_open"], **({"child_reject": st["reject_reason"]} if st["reject_reason"] else {}))
+        drill = session = plan = None
+        try:
+            app, session, adapters = build_three(store_dir / "restart_tmp", profile_name, maker, hedge, plan_store_path=store_dir / "plan_store.sqlite")
+            drill = DrillV3(app, session, adapters)
+            drill.drill_orders = {v: [] for v in adapters}
+            drill.drill_orders[maker].append(st["maker_order_id"])
+            wraps, budget = wrap_transports(adapters, max_submits=4)
+            oms = session.oms
+            row["plan_reloaded"] = st["parent_id"] in oms.plans
+            row["plan_unreconciled_at_start"] = st["parent_id"] in oms._restart_unreconciled
+            oms.hold_new_risk_until_restart_reconciled()                 # as paper_live: closed before anything else
+            for venue in V3_VENUES:
+                drill.refresh(venue)
+            sent_before = budget["sent"]
+            report = oms.reconcile_account_after_restart(adapters, drill.now(), books=session.books)
+            plan = oms.plans.get(st["parent_id"])
+            child_order = next((c for c in plan.children if c.order_id == st["maker_order_id"]), None) if plan else None
+            kinds = sorted({p.split(":", 1)[0] for v in report["problems"].values() for p in v})
+            row.update(gate_open=report["gate_open"], venues_fetched=report.get("venues_fetched"), since_basis=report.get("since_basis"), problem_kinds=kinds,
+                       unknown_closed_unfilled_reported=report.get("unknown_closed_unfilled_reported"), plan_adopted=st["parent_id"] not in oms._restart_unreconciled,
+                       order_state_after=child_order.state.value if child_order else None, submits_by_reconciliation=budget["sent"] - sent_before,
+                       venue_open_before_withdraw=drill.snapshot(maker)["open_drill_orders"], venue_positions={v: s["position"] for v, s in venue_state(drill).items() if v != "net"})
+            row["restart_result"] = "PASS" if (row["plan_reloaded"] and row["plan_unreconciled_at_start"] and row["plan_adopted"] and row["order_state_after"] == "ACKNOWLEDGED"
+                                               and row["submits_by_reconciliation"] == 0 and row["venue_open_before_withdraw"] == 1) else "FAIL"
+            row["reconcile_result"] = "PASS" if (report["gate_open"] and not kinds and set(report.get("venues_fetched") or ()) == set(V3_VENUES)) else "FAIL"
+            if plan is not None:
+                row["open_after_withdraw"] = _p5b_quiet(drill, session, plan, maker)
+        except BaseException as exc:
+            row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
+        finally:
+            if drill is not None:
+                row["cleanup"] = cleanup(drill, session, plan)
+    return row
+
+
+def step_p5b(out_dir: Path, profile_name: str, keys: str, wait_s: float, venues=None) -> dict:
+    if keys != "env":
+        raise SystemExit("P5B reads the testnet and OKX demo keys from the environment only (--keys env)")
+    report: dict = {"label": "TESTNET proof 5b (client proof order, owner 4 Dec): forced cases on Bybit testnet, Binance futures testnet, OKX demo; operations.testnet_three_venues ON; aggregates only, no order ids",
+                    "profile": profile_name, "fill_wait_s": wait_s, "plan": "out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md", "pairs": {}}
+    path = out_dir / "proof_5b_drill.json"
+    for maker, hedge in P5B_PAIRS:
+        if venues and maker not in venues:
+            continue
+        key = f"{maker}->{hedge}"
+        report["pairs"][key] = rows = {}
+        for name, fn in (("restart_reconcile", lambda: p5b_restart(out_dir, profile_name, maker, hedge)),      # first: its reconciliation window then holds no other drill order
+                         ("basic", lambda: p5b_basic(profile_name, maker, hedge)),
+                         ("hedge_ioc_retry", lambda: p5b_fill(profile_name, maker, hedge, wait_s, mode="hedge_ioc_retry")),
+                         ("residual_unwind", lambda: p5b_fill(profile_name, maker, hedge, wait_s, mode="residual_unwind"))):
+            rows[name] = fn()
+            path.write_text(json.dumps(report, indent=1, default=str))
+            if "cleanup" in rows[name] and not _p5b_flat(rows[name]):
+                report["stopped"] = f"after {key} {name}: not flat; the remaining cases were not run"
+                path.write_text(json.dumps(report, indent=1, default=str))
+                return report
+    path.write_text(json.dumps(report, indent=1, default=str))
+    return report
+
+
 def main() -> int:
     out_dir = Path(sys.argv[1])
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "OKX":         # K3B (owner 28 Nov): the OKX demo drill, its own path (OKX is not a session venue yet)
@@ -1683,6 +1986,10 @@ def main() -> int:
     if "--t2-child" in sys.argv:                                  # the T2 child process (killed by itself)
         t2_place(Path(sys.argv[sys.argv.index("--t2-child") + 1]), sys.argv[sys.argv.index("--profile") + 1], sys.argv[sys.argv.index("--keys") + 1])
         return 1
+    if "--p5b-child" in sys.argv:                                 # proof 5b case 9 child (killed by itself)
+        maker, hedge = sys.argv[sys.argv.index("--p5b-pair") + 1].split("-")
+        p5b_child(Path(sys.argv[sys.argv.index("--p5b-child") + 1]), sys.argv[sys.argv.index("--profile") + 1], maker, hedge)
+        return 1
     if "--t3-child" in sys.argv:                                  # the T3 child process (killed at the drill's kill point after the hedge send)
         t3_child(Path(sys.argv[sys.argv.index("--t3-child") + 1]), sys.argv[sys.argv.index("--profile") + 1], sys.argv[sys.argv.index("--keys") + 1],
                  float(sys.argv[sys.argv.index("--fill-wait-s") + 1]))
@@ -1691,6 +1998,13 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     profile_name = sys.argv[sys.argv.index("--profile") + 1] if "--profile" in sys.argv else "perp_perp_maker_taker_v1_15"
     keys = sys.argv[sys.argv.index("--keys") + 1] if "--keys" in sys.argv else "keychain"
+    if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "P5B":        # proof 5b (owner 4 Dec): forced cases on all three venues, its own path
+        venues = tuple(sys.argv[sys.argv.index("--venues") + 1].split(",")) if "--venues" in sys.argv else None
+        if venues is not None and not set(venues) <= set(V3_VENUES):
+            raise SystemExit(f"--venues from {list(V3_VENUES)}")
+        report = step_p5b(out_dir, profile_name, keys, wait_s, venues)
+        print(json.dumps({k: {n: {x: r.get(x) for x in r if x.endswith("result") or x == "error"} for n, r in rows.items()} for k, rows in report["pairs"].items()}, indent=1, default=str))
+        return 0
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "V3":         # EMS and routing order 4 Dec, step 12: the three-venue testnet drill, its own path
         pairs = tuple(tuple(p.split("-")) for p in sys.argv[sys.argv.index("--v3-pairs") + 1].split(",")) if "--v3-pairs" in sys.argv else None   # e.g. BINANCE-OKX
         if pairs is not None and not set(pairs) <= set(V3_PAIRS):
