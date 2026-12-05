@@ -931,3 +931,64 @@ Both equal the hand-computed figures in the D4 rerun rows (−58.73 / −5.88 bp
 
 The as-run arms held no OKX position at any settlement, so they were complete. The capital-plan arms are corrected by hand, not by a rerun: their economics files still say INCOMPLETE. The funding settlement after 16:00 (4 Dec 00:00) is after the data ends. EXPLORATORY, v1_22, size 735 SOL, ASSUMED limits and capital.
 
+
+## Part 9 rows: cut (i) rerun under the owner's D12 answer (5 Dec, Tokyo, folder f)
+
+**Run setup.**
+- Tokyo VM, new frozen folder `~/cmft_sor_20261205f`, code **core 71cd0c1 / outer 4c75f2a** (git-archive, sha256 checked).
+- The arm is folder d's `parent_dyn`: USD 500k buy parent, entry, TWAP 12 over 3,600 s, D4 `behind_ioc` ON, 90-minute cut of rec3v, size 735, per-venue cap 1,500 SOL (ASSUMED), as-run fees.
+- The code differs from folder d by:
+  - D12 as answered (one USD 500k symbol cap per side, `sor.symbol_cap_usd.SOL` 500000, ASSUMED). The per-leg venue cap left admission and is checked per increment only.
+  - D11(d): a hold never blocks a reducing order.
+  - D9: switch OFF.
+  - The reset wiring: absent (STOPPED by the owner).
+- Ended rc 0 at 18:21:43 UTC; wall 943 s. Copied to the Mac and aggregated here, so nothing ran on Tokyo during the other session's timing job.
+
+**Labels.**
+- EXPLORATORY. Profile v1_22 dynamic_role (TEST).
+- At this size the fills rest on the spot-calibrated queue model and own-take modelling (EXPLORATORY). Level 3 impact is OFF in v1_22.
+- The one filled pair is a taker IOC and a taker hedge, so the queue model played no part in this run's P&L.
+
+| Row | Cut (i) under D12 (folder f) | Folder d cut (i) (venue cap at admission) | State |
+|---|---|---|---|
+| Admission | **PASS 6,879.6 SOL**. `symbol_cap_usd` 500,000 recorded. Participation 38,913 and gross not binding. Nothing reduced. Positions and reservations at the start were 0, so the symbol cap room was the full 6,879.6 | REDUCE 6,879.6 → 1,500.0 (binding `venue_cap`) | as the owner's D12 answer specifies |
+| Schedule | 12 slices of 545–574 SOL, all resting on BYBIT, hedged on BINANCE | 12 slices of ~119–126 SOL | DONE |
+| **Filled** | **544.9 SOL of 6,879.6 (7.9%)**, USD 39,625, from **one** IOC at t+318 s (slice 2). Filled SOL is **60% below** folder d's 1,374.3 | 1,374.3 of 1,500 | **FLAG: materially below folder d**, cause below |
+| Slice sends | 642 checks: 41 PASSIVE sent (on schedule: 22 in slice 1, 19 in slice 2), 2 IOC_CAPPED sent, **595 IOC_CAPPED not sent** (t+619 s to t+3,599 s, sizes 1,126.2 → 6,334.7, each the whole gap), 4 not sent (`books not eligible: BINANCE:future_book_timestamp`) | 205 PASSIVE, 29 IOC_CAPPED, 2 not sent | DONE |
+| **Why the 595 were not sent** | **The 1,500 SOL venue cap on BYBIT**, in two places:<br>1. **Slice 3 IOC (573.6, t+604 s):** sent, then refused at OMS admission by the execution layer's reservation gate, `venue_cap:BYBIT` (manifest `execution_layer.layer.risk_refusals`, 1 refusal). The arithmetic: 544.9 filled + 552.6 of slice 1 still working + 573.6 = 1,671.1 > 1,500. The order record of that child says `STALE:market_data_stale`, a label mismatch, NOT CHECKED.<br>2. **Every later slice (595):** the slice asks for the whole gap, due − filled = 1,126.2 and up. `_dispatch` → `_dynamic_route` → B1 `inventory_ok` (\|base + qty\| ≤ the gate's venue cap) fails for rest BYBIT: 544.9 + 1,126.2 = 1,671.1 > 1,500. The fixed pair is the same pair, so NO_ROUTE. It retries every `resend_s` (5 s) until expiry. | 0 | DONE (cause found) |
+| Binding cap at each refused increment | **venue cap BYBIT 1,500 SOL** at all 596. `binding_cap` on PARENT_SLICE is empty on 594 and `margin_room` on 1 (t+3,524 s). The field names only the slice's own child-cap clip, never the `_dispatch` stop. | n/a | **recording gap** (below) |
+| Children stopped by venue cap / participation cap | **596 / 0** (595 by the route check, 1 by the layer gate). Participation: `prints_it_binds_on` 0 | 0 / 0 | DONE |
+| Maker fills | 0 from 108 resting Bybit orders (slices 1–2, re-priced and re-sent) | 0 from 545 | NOT PROVEN (queue model) |
+| Hedge split by venue | BINANCE 544.9 (100%), 1 taker IOC. OKX 0 | BINANCE 100% | DONE |
+| Hedge refused | none | none | DONE |
+| **Per pair** (committed `metrics.pair_economics`, ef880d3 copy) | 1 row, taker primary. Bybit buy 72.72 (IOC cap 72.78), Binance sell 72.70 at its cap 72.70, so **hedge slippage past the cap 0 bps**. Hedged 1.7 ms after the fill. Gross −10.90 USD (**−2.75 bps**), fees −19.41 (Bybit 12.68 at 3.20 bps, Binance 6.73 at 1.70 bps), **net −30.31 USD (−7.65 bps)** | 9 rows, net −58.73 (−5.878 bps) | EXPLORATORY |
+| Parent duration | opened t+0, **expired at t+3,600 s** with 6,334.7 left. PARENT_EXPIRED `final_states_confirmed`, 0 live, waited 0 s. Last fill at t+318 s | expired at 3,600 s with 125.7 left | DONE |
+| Peak residual | 544.9 SOL for 1.7 ms (the fill-to-hedge interval). End residual 0, FLAT_NET, 0 open residual plans | 1.4–6.0 ms | DONE |
+| Unwinds | **0** (only 2 taker orders in the run: the IOC and its hedge) | 0 | DONE |
+| Equity change, USDT | **−30.31** (trading −10.90, fees −19.41, funding 0: no settlement in the window; funding COMPLETE) | −58.73 | EXPLORATORY |
+| End positions | Bybit +544.9 / Binance −544.9 (open hedged entry) | +1,374.3 / −1,374.3 | as designed |
+| Ledger | RECONCILED, economics gate PASS, funding COMPLETE | the same | DONE |
+
+**Reading.**
+- Under D12 as built, admission no longer sees the per-venue cap. So the parent is admitted at 4.6× folder d's size and scheduled entirely on one maker venue whose cap holds 2.6 slices.
+- Once the parent falls behind, the D4 catch-up slice asks for the whole gap. That gap can never fit under the cap. So the parent stalls at its first fill for the remaining 55 minutes and retries every 5 s.
+- This is a consequence of D12 plus the slice sizing, not a strategy or fill-model result. The per-pair cost (−7.65 bps for one taker/taker pair) is in line with folder d's −5.9 bps; the extra 1.7 bps is this pair's crossing.
+- **Control run (D12 cap OFF): NOT RUN, by my judgement, stated.** With `admission_limits` off, the parent is again admitted at 6,879.6 (participation 38,913 does not bind) and would stall the same way, so it tells nothing new. Folder d is already the "venue cap at admission" control. Tokyo is also held for the other session's timing job until its `all.done`.
+- **Correction:** my mid-run message to the coordinator named the session risk gate (`RISK_GATE_REFUSED`) as the stop. The run's ledger has 0 such rows; the stop is the dynamic-role route check (`inventory_ok`, the same 1,500 cap) and, once, the layer's reservation gate. The cap and the arithmetic are as I said; the mechanism was wrong.
+
+**Recording gaps found (not fixed; proposals for the owner):**
+1. PARENT_SLICE `sent=false` carries no reason when `_dispatch` stops it. Proposal: a `refused_by` field naming the stop (route check with its B1 reasons, risk gate reason, rate limit, private stream).
+2. DYNAMIC_ROUTE_DECISION rows (638, with their full B1 reasons) are only counted in the manifest; no output file holds them. My run wrapper's KEEP list also did not stream them; I will add `DYNAMIC_ROUTE` and `RISK_GATE` to it for the next run.
+3. The layer-refused child's order record says `STALE:market_data_stale`, while the layer says `venue_cap:BYBIT`. NOT CHECKED.
+
+**Proposed fix (owner's call, NOT BUILT):** clip each parent slice to the maker venue's room under the gate's venue cap. Room = cap − base − working buys, the same quantity `inventory_ok` and the layer gate test. Add it to the slice caps so `binding_cap` names it (`venue_cap_room`). The parent would then fill to about 1,500 SOL on Bybit and stop with a named reason instead of retrying. An alternative that would let a USD 500k parent complete (rotating the maker venue across BYBIT / OKX, or splitting slices across venues) is a design choice for the owner.
+
+**Files** (`tokyo_part9_cut1_d12/`):
+- `out_parent_dyn/`: the run's raw outputs stay on the Mac and on Tokyo, NOT committed (the same as folders c and d: aggregates only).
+- `run_sor.sh`, `heads.txt`, `manifest.sha256`: the code identity.
+- `agg_sor_out.json`, `agg_parent_out.txt`, `agg_ioc2_out.txt`: aggregates from the existing readers.
+- `item8_out.txt`, `item8_check.py`, `metrics_ef880d3.py`: the pair row (reader copies).
+
+**Added for these rows:**
+- Files: `tokyo_part9_cut1_d12/` (results and reader copies).
+- Source files, classes and functions: none.

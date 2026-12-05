@@ -1,0 +1,1 @@
+{"run": "out_parent_dyn", "rows": 1, "taker_rows": 1, "fully_hedged": 1, "qty": 544.9, "net_usdt": -30.31, "net_bps_notional_weighted": -7.65, "gross_usdt": -10.9, "hedge_delay_s_range": [0.0017, 0.0017]}

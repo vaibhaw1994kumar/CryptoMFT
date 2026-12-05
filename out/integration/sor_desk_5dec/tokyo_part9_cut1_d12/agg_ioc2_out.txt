@@ -1,0 +1,9 @@
+===== tokyo_part9_cut1_d12/out_parent_dyn
+ end position by venue from fills {'BYBIT': 544.9, 'BINANCE': -544.9}
+ IOC fill t+318s qty 544.9 px 72.72 | hedge qty 544.9 px 72.7 lag_ms 1.70
+ IOC orders 2 limits ['72.78'] filled n 1
+  t+0s q 573.6 filled 0 avg 0 STALE:market_data_stale
+  t+318s q 544.9 filled 544.9 avg 72.72 
+ manifest own_take ": 51226}}, "time_integrity_blocks": 0, "model_choices": {"consume_liquidity_on_own_taker_fills": {"BYBIT": true, "BINANCE": true, "OKX": true, "status": "DELIBERATE_MODEL_CHOICE (owner 12 Nov): an own hedge or unwind fill removes the walke
+ manifest consume_liquidity rows_dropped": 0, "maker_fill_causes": {}, "maker_fill_uncertainty_flags": {}, "consume_liquidity_by_venue": {"BYBIT": true, "BINANCE": true, "OKX": true}, "note": "observation only: nothing in the run reads these rows; consume_liquidity Tr
+ manifest level  "signals_without_an_estimate": 0}, "pair_ledger": {"label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity", "lines": [{"row_type": "carried_dust", "cash_usdt": 0.0, "note": "the hedge 
