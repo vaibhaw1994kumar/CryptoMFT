@@ -116,6 +116,8 @@ _row(OKX, "canceled", "*", Kind.CANCEL_CONFIRM, "cancel_confirmed", "spec", True
 _row(OKX, "canceled", "post_only_31", Kind.REJECT, "postonly_reject", "observed", True,
      "B3 (3 Dec): post-only cancelled by OKX with cancelSource 31 'The post-only order will take liquidity in taker orders' (v5 docs; demo drill 2 Dec S4). Used only with okx_postonly_cancel_source")
 _row(OKX, "mmp_canceled", "*", Kind.CANCEL_CONFIRM, "mmp_cancel", "spec", True, "market-maker protection cancel: venue cancel, not ours")
+_row(OKX, "canceled", "stp_32", Kind.CANCEL_CONFIRM, "stp_cancel", "spec", True,
+     "D9 (owner 5 Dec): self-trade prevention cancel, cancelSource 32 'Self trade prevention' (v5 docs, my.okx.com, order channel, read 5 Dec): venue cancel, not ours; UNCONFIRMED live")
 _row(OKX, "REST", "50011", Kind.REJECT, "rate_limit", "spec", True, "too many requests; no order created, retryable; code from the docs, unverified by an order")
 _row(OKX, "REST", "50102", Kind.REJECT, "timestamp_reject", "spec", True, "request timestamp expired (more than 30 s off): the clock check, not retried")
 _row(OKX, "REST", "51000", Kind.REJECT, "parameter_reject", "spec", True, "parameter error (the docs' example: posSide missing in long/short mode): a configuration error, not retried")
@@ -149,6 +151,8 @@ def map_stream_update(market: str, status: str, reason: str = "", *, tif: str = 
     if market == BINANCE and status == "EXPIRED":
         gtx_refusal = tif.upper() == "GTX" and not cancel_requested and cum_filled <= 0.0
         return _T[(BINANCE, "EXPIRED", "gtx_not_ours" if gtx_refusal else "*")]
+    if market == OKX and status == "canceled" and str(cancel_source) == "32":        # D9 (owner 5 Dec): the venue's self-trade prevention cancel, whatever the order type (docs; UNCONFIRMED live)
+        return _T[(OKX, "canceled", "stp_32")]
     if market == OKX and status == "canceled" and tif.lower() == "post_only" and not cancel_requested and cum_filled <= 0.0:
         if okx_postonly_cancel_source and str(cancel_source) == "31":
             return _T[(OKX, "canceled", "post_only_31")]

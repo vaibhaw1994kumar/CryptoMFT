@@ -1706,14 +1706,18 @@ class TradingSession:
             if schedule is None:
                 continue
             initial_at_cap = schedule.initial(cap * mark)
+            if initial_at_cap is None and cfg.get("beyond_tiers_reason"):     # SOR open item 6: the hard cap's notional is past the tier table: the same stop, its own reason (not a free-margin shortfall)
+                bad.append(f"{row.venue}:cap_beyond_tier_table")
+                continue
             if initial_at_cap is None or row.available_margin < Decimal(str(cfg["free_margin_multiple"])) * initial_at_cap:
                 bad.append(f"{row.venue}:free_margin")
                 continue
             if cfg.get("stressed_move_bps") is not None:
                 # Phase 2 F02 c: the stressed case funded on THIS venue without a transfer: the hard cap plus every resting maker quote filling during a cancel (the worst outstanding fill), at the
                 # initial margin of that notional, plus its exit at the stressed move (ASSUMED: the largest 60 s move of the reference day). Below it: no new entry (the A4 stop).
+                live_only = bool(cfg.get("resting_live_only"))                  # SOR open item 5: a CREATED child of a CLOSED plan was never sent (oms.order_may_be_live); OFF = as before
                 resting = sum((o.quantity - o.filled_quantity for p in self.oms.plans.values() for o in p.children
-                               if o.order_role == "PRIMARY" and o.post_only and o.state in LIVE_ORDER_STATES), Decimal("0"))
+                               if o.order_role == "PRIMARY" and o.post_only and (order_may_be_live(p, o) if live_only else o.state in LIVE_ORDER_STATES)), Decimal("0"))
                 notional = (cap + resting) * mark
                 need = schedule.initial(notional)
                 need = None if need is None else need + notional * Decimal(str(cfg["stressed_move_bps"])) / Decimal("10000")

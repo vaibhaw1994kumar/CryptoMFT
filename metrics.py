@@ -571,8 +571,9 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
             hedges_of[it["parent_id"]].append(it)
     rows: list[dict[str, Any]] = []
     for iid, it in intents.items():
-        if it.get("role") != "primary" or it.get("reason") != "maker leg":
+        if it.get("role") != "primary" or it.get("reason") not in ("maker leg", "taker leg"):     # SOR open item 8 (owner 5 Dec): a taker primary (the D4 IOC slice) pairs with its hedge too
             continue
+        taker_primary = it.get("reason") == "taker leg"
         used: set[str] = set()
         maker_fills = sorted((f for oid, _ in children.get(iid, ()) for f in fills_by_order.get(oid, ())), key=lambda f: int(f["ts_ns"]))
         for mf in maker_fills:
@@ -587,6 +588,8 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
                                    "qty": qty, "maker_price": price, "maker_fee": fee, "hedge_intent_id": None, "hedge_venue": None, "hedged_qty": 0.0,
                                    "fully_hedged": False, "hedge_avg_price": None, "hedge_cap": None, "hedge_children": 0, "hedge_send_delay_s": None,
                                    "first_hedge_fill_delay_s": None, "unhedged_interval_s": None, "pair_gross_bps": None, "pair_net_bps": None, "hedge_price_basis": hedge_price_basis}
+            if taker_primary:
+                row["primary_liquidity"] = "taker"                                 # only on taker rows (a maker-only run's rows are unchanged); the maker_* fields then describe the taker primary fill
             if hedge is not None:
                 used.add(hedge["intent_id"])
                 hid = hedge["intent_id"]
@@ -632,7 +635,10 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
     excluded = {"no_hedge_intent": len(rows) - n_hedge_intent, "hedge_intent_but_no_fill": sum(1 for r in rows if r["hedge_intent_id"] and not r["hedged_qty"]),
                 "partly_hedged": sum(1 for r in rows if r["hedged_qty"] and not r["fully_hedged"])}
     kept = sum(1 for r in rows if r["fully_hedged"])
-    meta = metadata_block(denominator="maker fills (one row per maker fill; bps over the maker fill price); net and interval only for fully hedged fills", total=len(rows), kept=kept,
+    n_taker = sum(1 for r in rows if r.get("primary_liquidity") == "taker")
+    meta = metadata_block(denominator="maker fills (one row per maker fill; bps over the maker fill price); net and interval only for fully hedged fills"
+                          + (f"; {n_taker} rows are TAKER primary fills (primary_liquidity taker: the SOR parent's IOC slice), their maker_* fields describe the taker fill" if n_taker else ""),
+                          total=len(rows), kept=kept,
                           excluded=excluded, splits={"block_s": block_s, "blocks": len(set(blocks)), "days": sorted({time_day(r["maker_fill_ts"]) for r in rows})},
                           dependence="rows of one block (a day by default) are resampled together in the bootstrap interval; no fill is treated as independent of its day",
                           notes=hedge_price_basis + "; the pair leaves out funding and the cost of an unwind")

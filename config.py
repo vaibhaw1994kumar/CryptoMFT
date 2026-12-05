@@ -663,6 +663,11 @@ def session_limits_from_profile(profile: dict, clip_base: float | None = None) -
             if float(warn["stressed_move_bps"]) <= 0:
                 raise ValueError("oms.session_limits.margin_warning.stressed_move_bps must be positive")
             out["margin_warning"]["stressed_move_bps"] = float(warn["stressed_move_bps"])
+        for flag in ("resting_live_only", "beyond_tiers_reason"):            # SOR open items 5 and 6 (owner 5 Dec "fix all these"): OFF unless set; only written when true (identity)
+            if flag in warn and not isinstance(warn[flag], bool):
+                raise ValueError(f"oms.session_limits.margin_warning.{flag} must be true or false")
+            if warn.get(flag):
+                out["margin_warning"][flag] = True
     if block.get("missing_marks_kill_s") is not None:
         if float(block["missing_marks_kill_s"]) <= 0:
             raise ValueError("oms.session_limits.missing_marks_kill_s must be positive")

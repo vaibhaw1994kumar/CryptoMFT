@@ -249,7 +249,7 @@ def map_order_state(
         return (ack, event) if submit else (event,)
     if kind == "CANCELLED":
         # SOR AND DESK ORDER (owner 5 Dec, D9 answer): the venue's self-trade expiry is recorded. Binance: native status EXPIRED_IN_MATCH (docs); Bybit: rejectReason EC_SelfMatchPrevention (docs,
-        # UNCONFIRMED on a live response; the reader sets common["stp_expired"]). The reason carries "self_trade_expired"; the OMS writes SELF_TRADE_EXPIRED once per order. OKX: not known, NOT RECORDED.
+        # UNCONFIRMED on a live response; the reader sets common["stp_expired"]). The reason carries "self_trade_expired"; the OMS writes SELF_TRADE_EXPIRED once per order. OKX: cancelSource 32 (v5 docs read 5 Dec; UNCONFIRMED live), set by OkxV5SwapDemoTransport._row_state.
         stp = "self_trade_expired: " + str(common.get("native_status") or "") if (common.get("stp_expired") or common.get("native_status") == "EXPIRED_IN_MATCH") else ""
         if executed > 0:
             cancelled = {
@@ -1465,6 +1465,8 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
         common: dict[str, Any] = {"venue_order_id": str(row.get("ordId", "")), "native_status": native}
         if row.get("uTime"):
             common["event_ts_ns"] = int(row["uTime"]) * 1_000_000
+        if native == "canceled" and str(row.get("cancelSource") or "") == "32":
+            common["stp_expired"] = True                  # D9 (owner 5 Dec): OKX cancelSource 32 "Self trade prevention" (v5 docs, read 5 Dec; UNCONFIRMED live)
         return self.STATUS.get(native, native), executed, average, common
 
     def _order_row(self, cl: str, symbol: str, key: str, secret: OkxSecret) -> dict[str, Any] | None:
@@ -1536,7 +1538,7 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
             if state is not None and (state[0] in {"FILLED", "CANCELLED", "REJECTED"} or (resting and state[0] in {"NEW", "PARTIAL"})):
                 kind, executed, average, common = state
                 mapped = map_order_state(kind, executed, average, common, submit=True, ioc=ord_type in ("ioc", "fok"))
-                if ord_type == "post_only" and kind == "CANCELLED" and executed <= 0:
+                if ord_type == "post_only" and kind == "CANCELLED" and executed <= 0 and not common.get("stp_expired"):
                     # K3B: OKX cancels a post-only that would take liquidity (it is not refused on the place request). Which cancelSource says so is UNVERIFIED: quoted, UNCLASSIFIED (fail closed)
                     mapped = tuple({**item, "reason": f"post-only order ended by venue at the submit, no fill: {self._end_fields(order_row)}"} if item["event_type"] == "REJECTED" else item
                                    for item in mapped)
