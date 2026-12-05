@@ -30,7 +30,7 @@ PURPOSES = ("entry", "exit", "hedge", "residual", "rebalance", "triangle", "clie
 PURPOSE_REDUCES_RISK = {"entry": False, "exit": True, "hedge": True, "residual": True, "rebalance": False, "triangle": False, "client_hedge": True}
 # the parent fields (owner 5 Dec, part 1) an intent carries only when it is a parent order or one of its increments; in the journal record only when set
 PARENT_FIELDS = ("purpose", "is_parent", "parent_order", "strategy_id", "underlying", "product", "target_usd", "hedge_ratio", "wallets", "cost_band_bps", "child_ceiling",
-                 "residual_max_base", "residual_deadline_s", "inventory")
+                 "residual_max_base", "residual_deadline_s", "inventory", "algo")
 
 
 def purpose_reduces_risk(purpose: str, role_reducing: bool) -> bool:
@@ -118,6 +118,7 @@ class ExecutionIntent:
     residual_max_base: float | None = None    # the parent's residual limit (unhedged base)
     residual_deadline_s: float | None = None  # the time a residual may stay open before it must be hedged
     inventory: dict | None = None         # inventory or loan dependency: {"kind": "inventory" | "borrow", "venue", "asset", "qty"}
+    algo: dict | None = None              # owner 5 Dec part 7 fix (D13, Ariel section 3): the parent's algo name and parameters, e.g. {"name": "twap", "slices": 12, "jitter_seed": 7}; None = no algo
 
     def move(self, to: IntentState) -> None:
         """The only way a state changes. An illegal transition is a bug in the caller, never silently absorbed."""

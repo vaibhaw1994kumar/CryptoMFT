@@ -728,7 +728,8 @@ def _lot_split(total: float, weights: list[float], lot: float) -> list[float]:
 
 def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: float = 0.0, chunk_qty: float | None = None, chunk_interval_s: float = 0.0,
                    slices: int | None = None, horizon_s: float | None = None, kappa_h: float = 0.0, child_caps: dict | None = None,
-                   expiry_s: float | None = None, volume_profile: list[float] | tuple[float, ...] | None = None) -> list[tuple[float, float]]:
+                   expiry_s: float | None = None, volume_profile: list[float] | tuple[float, ...] | None = None, jitter_seed: int | None = None,
+                   time_jitter: float = 0.2, size_jitter: float = 0.1) -> list[tuple[float, float]]:
     """[(offset_s, qty)] for one hedge of `quantity` (lot multiples that sum exactly to it; a piece below `min_qty` is merged into the NEXT piece, the last into the previous one).
     fast: [(0, quantity)], today's single hedge. capped_chunks: pieces of `chunk_qty` (the last takes the rest), one every `chunk_interval_s`. slices: `slices` pieces over `horizon_s`, piece i at
     i * horizon_s / slices, sized from the trajectory x_i = Q sinh(kappa_h (1 - i/N)) / sinh(kappa_h) (linear, x_i = Q (1 - i/N), at kappa_h 0): an AC-SHAPED trajectory with kappa_h set by the
@@ -738,7 +739,9 @@ def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: 
     expiry is the parent's remainder (reported, never sent). A child size below `min_qty` (the child band's floor) gives no piece: [].
     twap / vwap (owner 5 Dec part 7; built to requirements_checklist row SCHEDULED, Ariel's section 7 not read): over min(horizon_s, expiry_s), so a schedule never runs past the signal's expiry;
     twap = `slices` equal pieces, piece i at i * H / slices; vwap = one piece per bucket of `volume_profile` (the expected volume per bucket, from EARLIER data only: the caller's), sized in
-    proportion to it, bucket i at i * H / len(profile). The pieces sum exactly to `quantity`; what is unfilled at the deadline is the caller's IOC_CAPPED remainder."""
+    proportion to it, bucket i at i * H / len(profile). The pieces sum exactly to `quantity`; what is unfilled at the deadline is the caller's IOC_CAPPED remainder.
+    twap with `jitter_seed` (owner 5 Dec part 7 fix, Ariel 7.1): each slice's time moves by up to +-`time_jitter` of one slice interval and its size by up to +-`size_jitter`, drawn from a LOCAL
+    random.Random(jitter_seed) (never the module's random: no other seeded path moves), so replay and live draw the same schedule. Offsets stay in [0, H) and in order; the sum stays exact."""
     if mode not in SCHEDULE_MODES:
         raise ValueError(f"schedule mode must be one of {SCHEDULE_MODES}, not {mode!r}")
     if not quantity > 0 or not lot > 0:
@@ -771,12 +774,24 @@ def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: 
             if not slices or slices < 1:
                 raise ValueError("twap needs slices >= 1")
             weights, n = [1.0] * slices, slices
+            if jitter_seed is not None:
+                if not (0.0 <= time_jitter < 0.5 and 0.0 <= size_jitter < 1.0):
+                    raise ValueError("twap jitter needs 0 <= time_jitter < 0.5 and 0 <= size_jitter < 1")
+                rng = random.Random(jitter_seed)
+                draws = [(rng.uniform(-1.0, 1.0), rng.uniform(-1.0, 1.0)) for _ in range(n)]
+                mean_b = sum(b for _a, b in draws) / n                    # zero-mean size draws, scaled back inside [-1, 1]: the weights average 1, so no slice moves past +-size_jitter
+                cs = [b - mean_b for _a, b in draws]
+                top = max((abs(c) for c in cs), default=0.0)
+                weights = [1.0 + size_jitter * (c / top if top > 1.0 else c) for c in cs]
+                step = h / n
+                offsets = [min(max(0.0, (i + time_jitter * a) * step), max(0.0, h - 1e-9)) if i else 0.0 for i, (a, _b) in enumerate(draws)]
         else:
             prof = [float(x) for x in (volume_profile or ())]
             if not prof or any(x < 0 for x in prof) or sum(prof) <= 0:
                 raise ValueError("vwap needs a volume_profile of non-negative numbers with a positive sum")
             weights, n = prof, len(prof)
-        offsets = [i * h / n for i in range(n)]
+        if mode != "twap" or jitter_seed is None:
+            offsets = [i * h / n for i in range(n)]
         keep = [i for i, w in enumerate(weights) if w > 0]            # an empty bucket gets no piece
         weights, offsets = [weights[i] for i in keep], [offsets[i] for i in keep]
     elif mode == "capped_chunks":
@@ -808,6 +823,39 @@ def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: 
         else:
             merged.append([0.0, carry])
     return [(float(o), round(q / lot) * lot) for o, q in merged]
+
+
+def schedule_urgency(schedule: list[tuple[float, float]], elapsed_s: float, filled_qty: float) -> str:
+    """Owner 5 Dec part 7 fix (Ariel 7.1 / 4.2): where a parent stands against its schedule [(offset_s, qty)]. due = the quantity of every piece with offset <= elapsed_s.
+    behind: more than one slice short (due - filled > the largest piece due so far) -> the caller's IOC_CAPPED to the price cap; ahead: filled beyond what is due -> pause;
+    on_schedule otherwise -> post-only. Pure."""
+    due_pieces = [q for o, q in schedule if o <= elapsed_s + 1e-9]
+    due = sum(due_pieces)
+    if filled_qty > due + 1e-9:
+        return "ahead"
+    if due_pieces and due - filled_qty > max(due_pieces) + 1e-9:
+        return "behind"
+    return "on_schedule"
+
+
+def volume_profile(trades, bucket_s: float = 300.0, funding_times_s=()) -> dict:
+    """Owner 5 Dec part 7 fix (Ariel 7.2): the VWAP profile from EARLIER days' public prints, summed over the venues the caller passes (an iterable of (ts_s, qty), UTC epoch seconds).
+    Returns {"bucket_s", "shares": one share per bucket of the UTC day (sum 1), "funding_buckets": the indices holding a funding time, "days": the number of days seen}. A funding bucket is
+    measured from its own prints only (never pooled with its neighbours); it is flagged so the caller can treat it apart. Pure; raises when there is no volume."""
+    if not bucket_s > 0 or 86400 % bucket_s:
+        raise ValueError("bucket_s must be > 0 and divide one day")
+    n = int(86400 // bucket_s)
+    vol, days = [0.0] * n, set()
+    for ts, qty in trades:
+        if qty < 0:
+            raise ValueError("a print quantity cannot be negative")
+        vol[int((ts % 86400) // bucket_s)] += float(qty)
+        days.add(int(ts // 86400))
+    total = sum(vol)
+    if total <= 0:
+        raise ValueError("volume_profile needs prints with a positive total")
+    funding = sorted({int((t % 86400) // bucket_s) for t in funding_times_s})
+    return {"bucket_s": bucket_s, "shares": [v / total for v in vol], "funding_buckets": funding, "days": len(days)}
 
 
 def schedule_refusal(schedule: list[tuple[float, float]] | None, *, round_trip_s: float | None = None, residual_clock_s: float | None = None, breaker_net_exposure_s: float | None = None,

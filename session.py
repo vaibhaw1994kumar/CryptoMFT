@@ -12,6 +12,7 @@ from collections import Counter, deque
 from dataclasses import asdict, replace as dataclass_replace
 from enum import StrEnum
 from decimal import Decimal
+import math
 import time
 from typing import Any, Callable
 
@@ -438,12 +439,30 @@ class TradingSession:
         self._sor_parent_cfg = dict((getattr(cfg, "sor", None) or {}).get("parent") or {})
         self._sor_parent_state = ""                    # "" (off) | waiting | open | declined | expired
         self._sor_volume, self._sor_first_ns, self._sor_parent_id = 0.0, None, ""
+        self._sor_algo: dict | None = None             # owner 5 Dec part 7 fix: sor.parent.algo with its maker and hedge venue (None = no algo)
+        self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
         if self._sor_parent_cfg:
             if self.intent_observer is None or self.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
                 raise ValueError("sor.parent needs the execution layer (intent_journal) and fill-triggered dispatch (each maker fill hedged at once)")
             missing = {"side", "target_usd", "purpose", "duration_s", "lookback_s", "cost_band_bps"} - set(self._sor_parent_cfg)
             if missing:
                 raise ValueError(f"sor.parent needs {sorted(missing)}")
+            algo = self._sor_parent_cfg.get("algo")                     # owner 5 Dec part 7 fix: the parent sends its own slices (absent = the part 2 path: strategy packages are the increments)
+            if algo is not None:
+                name = str(algo.get("name", ""))
+                if name not in ("twap", "vwap"):
+                    raise ValueError(f"sor.parent.algo.name must be twap or vwap, got {name!r}")
+                if name == "twap" and not int(algo.get("slices", 0)) >= 1:
+                    raise ValueError("sor.parent.algo twap needs slices >= 1")
+                if name == "vwap":
+                    shares, bs = algo.get("profile_shares"), float(algo.get("bucket_s", 300.0))
+                    if not shares or len(shares) != int(86400 // bs) or sum(float(x) for x in shares) <= 0:
+                        raise ValueError("sor.parent.algo vwap needs profile_shares: one share per bucket of the UTC day (venue_selector.volume_profile over EARLIER days), bucket_s dividing the day")
+                mv = str(algo.get("maker_venue", "") or next((v for v in self.maker_venues if v in (self._sor_parent_cfg.get("venues") or cfg.venues)), "")).upper()
+                hv = self._route_map.get(mv) or (next((v for v in cfg.venues if v != mv), "") if len(cfg.venues) == 2 else "")
+                if mv not in cfg.venues or not hv:
+                    raise ValueError(f"sor.parent.algo needs a maker venue of the session with a hedge venue (route map or the fixed pair), got {mv!r} -> {hv!r}")
+                self._sor_algo = {**dict(algo), "maker_venue": mv, "hedge_venue": hv}
             self.intent_observer.parent_mode = True
             self.oms.parent_of_plan = self.intent_observer.plan_parent                     # one dict: the observer writes it, the OMS's parent residual ledger reads it
             self.oms.purpose_of = self._sor_purpose_of
@@ -708,7 +727,7 @@ class TradingSession:
         self._notify_closed_plans()
         self._pump_quote_callbacks(now)
         self._breaker_step(now)
-        if self._sor_parent_state in ("waiting", "open"):
+        if self._sor_parent_state in ("waiting", "open", "expiring"):
             self._sor_step(now)
         if self._limits is not None:
             self._limits_step(now)
@@ -855,9 +874,8 @@ class TradingSession:
             now = int(self.clock_ns())
         if self.feed_health is not None:
             self.feed_health_trade(trade, now)
-        if self._sor_parent_state == "waiting":                          # SOR part 2: the parent's volume forecast (public prints on every venue of the session)
-            self._sor_first_ns = now if self._sor_first_ns is None else self._sor_first_ns
-            self._sor_volume += float(trade.quantity)
+        if self._sor_parent_state:
+            self.sor_note_trade(trade, now)
         self.oms.advance_time(now, self.books)
         produced = self.oms.on_trade(trade.venue, trade, now)
         if produced:
@@ -1412,7 +1430,10 @@ class TradingSession:
             quotes = getattr(strategy, "quotes_to_withdraw", None)
             if quotes is None:
                 continue
+            slices = {o.order_id for pl in self.oms.plans.values() if pl.opportunity.strategy_id == "sor_parent" for o in pl.children} if getattr(self, "_sor_algo", None) else set()
             for q in quotes(self.books, now_ns):
+                if q["order_id"] in slices:                               # an algo parent's own slice has no arb edge: its limit is the parent's cost band, not the strategy's edge rule
+                    continue
                 if self.oms.withdraw_quote(q["order_id"], now_ns, q["reason"], q["net_bps"], **({"detail": {"book_ages_ms": q["book_ages_ms"]}} if "book_ages_ms" in q else {})):   # C4: ages only on a stale-rule record
                     self.quotes_withdrawn += 1
                     note = getattr(strategy, "note_quote_withdrawn", None)
@@ -2152,7 +2173,7 @@ class TradingSession:
             self.private_stream.step(now_ns)             # a reconnect gap closes once every owed query has answered
         self._notify_closed_plans()
         self._breaker_step(now_ns)
-        if self._sor_parent_state in ("waiting", "open"):
+        if self._sor_parent_state in ("waiting", "open", "expiring"):
             self._sor_step(now_ns)
         if self._limits is not None:
             self._limits_step(now_ns)
@@ -2215,6 +2236,9 @@ class TradingSession:
             side = str(c["side"]).lower()
             start = {"mid": mid, "participation_qty": float(c.get("participation", 0.05)) * forecast, "entry_min_usd": float(c.get("entry_min_usd", 20000.0)),
                      "forecast_qty": forecast, "lookback_volume": self._sor_volume}
+            if c.get("admission_limits"):                               # owner 5 Dec D12: the gross limit (the core risk engine's) and the gross notional now, at the mean mid
+                start["gross_limit_usd"] = float(self.oms.risk.limits.max_gross_notional)
+                start["gross_now_usd"] = sum(abs(b) for b in self._base_by_venue().values()) * mid
             from .ems.intent import RiskRefused, Role
             why = self._sor_bracket_refusal(venues, now)            # part 4: re-read the leverage brackets before the parent is admitted
             if why:
@@ -2233,7 +2257,10 @@ class TradingSession:
                                        sor={"is_parent": True, "purpose": c["purpose"], "underlying": c.get("underlying", ""), "product": c.get("product", "linear_perp"),
                                             "hedge_ratio": float(c.get("hedge_ratio", -1.0)), "strategy_id": c.get("strategy_id", ""), "target_usd": float(c["target_usd"]),
                                             "cost_band_bps": float(c["cost_band_bps"]), "child_ceiling": c.get("child_ceiling"),
-                                            "residual_max_base": c.get("residual_max_base"), "residual_deadline_s": c.get("residual_deadline_s"), "start_check": start})
+                                            "residual_max_base": c.get("residual_max_base"), "residual_deadline_s": c.get("residual_deadline_s"), "start_check": start,
+                                            **({"algo": {k: v for k, v in self._sor_algo.items() if k != "profile_shares"}} if self._sor_algo else {}),
+                                            **({"reserve_at_admission": True} if c.get("reserve_at_admission") else {}),
+                                            **({"admission_limits": True} if c.get("admission_limits") else {})})
             except RiskRefused as exc:
                 self._sor_parent_state = "declined"
                 self.ledger.record("PARENT_DECLINED", now, reason=str(exc), **{k: str(v) for k, v in start.items()})
@@ -2242,15 +2269,118 @@ class TradingSession:
             self._sor_parent_state = "open"
             self.ledger.record("PARENT_OPENED", now, parent_order=it.intent_id, purpose=it.purpose, side=side, qty=str(it.qty), target_usd=str(c["target_usd"]),
                                expiry_ns=int(it.deadline_ts * 1e9), **{k: str(v) for k, v in start.items()})
+            if self._sor_algo:                                          # part 7 fix: the schedule, fixed at the start (twap jitter seeded; vwap shares from EARLIER days, sliced by time of day)
+                from .ems.venue_selector import hedge_schedule
+                a, h = self._sor_algo, float(c["duration_s"])
+                lot = float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step)
+                q = round(math.floor(it.qty / lot + 1e-9) * lot, 12)            # whole lots; the sub-lot rest stays in the parent's remainder (never sent)
+                if a["name"] == "twap":
+                    sched = hedge_schedule(q, "twap", lot=lot, slices=int(a["slices"]), horizon_s=h, expiry_s=h, jitter_seed=a.get("jitter_seed"),
+                                           time_jitter=float(a.get("time_jitter", 0.2)), size_jitter=float(a.get("size_jitter", 0.1)))
+                else:
+                    bs = float(a.get("bucket_s", 300.0))
+                    shares = [float(x) for x in a["profile_shares"]]
+                    i0, n = int((now / 1e9 % 86400) // bs), max(1, int(-(-h // bs)))
+                    sched = hedge_schedule(q, "vwap", lot=lot, horizon_s=h, expiry_s=h, volume_profile=[shares[(i0 + k) % len(shares)] for k in range(n)])
+                    self.intent_observer.live_cap = {"share": float(a.get("live_share", 0.05)), "bucket_s": bs, "bucket": int(now / 1e9 // bs), "volume": 0.0, "sent": 0.0}
+                self.intent_observer.schedule, self.intent_observer.schedule_t0 = sched, now / 1e9
+                self.ledger.record("PARENT_SCHEDULE", now, parent_order=it.intent_id, algo=a["name"], slices=len(sched), maker_venue=a["maker_venue"], hedge_venue=a["hedge_venue"],
+                                   first=[[round(o, 3), q] for o, q in sched[:3]], last=[[round(o, 3), q] for o, q in sched[-1:]], total=sum(q for _o, q in sched))
         elif self._sor_parent_state == "open":
             it = layer.intents[self._sor_parent_id]
             if now / 1e9 <= it.deadline_ts and not it.terminal:
+                if self._sor_algo:
+                    self._sor_slice(it, now)
                 return
             plans = self.oms.parent_of_plan
             cancelled = self.oms._cancel_orders("parent order expiry", now, venue=None, preserve_risk_reducing=True, ledger_event="PARENT_EXPIRY_CANCEL",
                                                 keep=lambda plan, order: not (plan.parent_id in plans and order.post_only))
-            self._sor_parent_state = "expired"
-            self.ledger.record("PARENT_EXPIRED" if not it.terminal else "PARENT_ENDED", now, cancelled=cancelled, **{k: (str(v) if not isinstance(v, str) else v) for k, v in layer.parent_status(it.intent_id).items()})
+            layer.parent_expired(it.intent_id, now / 1e9)                # D11: the capacity hold ends with the parent
+            self._sor_parent_state, self._sor_expiring_since = "expiring", now
+            self.ledger.record("PARENT_EXPIRY_PENDING", now, cancelled=cancelled, ended=it.terminal, **{k: (str(v) if not isinstance(v, str) else v) for k, v in layer.parent_status(it.intent_id).items()})
+        if self._sor_parent_state == "expiring":                          # part 7 fix D7 (Ariel 7.3): report only once every order of the parent's plans has a final state
+            self._sor_expiry_report(now, final=False)
+
+    def sor_note_trade(self, trade: TradeEvent, now: int) -> None:
+        """SOR parent prints, ONE place for on_trade and the replay / paper feeder (SimulatedVenueFeeder.on_trade, which does not call on_trade; found 5 Dec: before this the parent never
+        opened in a replay). Waiting: the volume forecast (public prints on every venue of the session). Open with vwap (Ariel 7.2): the LIVE prints of the bucket, on the parent's venues."""
+        if self._sor_parent_state == "waiting":
+            self._sor_first_ns = now if self._sor_first_ns is None else self._sor_first_ns
+            self._sor_volume += float(trade.quantity)
+        elif self._sor_parent_state == "open" and self.intent_observer.live_cap is not None:
+            lc = self.intent_observer.live_cap
+            b = int(now / 1e9 // lc["bucket_s"])
+            if b != lc["bucket"]:
+                lc.update(bucket=b, volume=0.0, sent=0.0)
+            if trade.venue in (self._sor_parent_cfg.get("venues") or self.cfg.venues):
+                lc["volume"] += float(trade.quantity)
+
+    def _sor_expiry_report(self, now: int, final: bool) -> None:
+        """D7: PARENT_EXPIRED (PARENT_ENDED when the parent filled first) with the CONFIRMED fills and the remainder, written once no order of the parent's plans is live; after expiry_wait_s
+        (ASSUMED 30 s) or at the end of the session it is written anyway, with final_states_confirmed false."""
+        it = self.intent_observer.layer.intents[self._sor_parent_id]
+        pid = self._sor_parent_id
+        live = sum(1 for plan_id, porder in self.oms.parent_of_plan.items() if porder == pid and plan_id in self.oms.plans
+                   for o in self.oms.plans[plan_id].children if o.state in LIVE_ORDER_STATES)
+        waited = (now - self._sor_expiring_since) / 1e9
+        if live and not final and waited <= float(self._sor_parent_cfg.get("expiry_wait_s", 30.0)):
+            return
+        self._sor_parent_state = "expired"
+        self.ledger.record("PARENT_EXPIRED" if not it.terminal else "PARENT_ENDED", now, final_states_confirmed=not live, live_orders=live,
+                           waited_s=round(waited, 3), **{k: (str(v) if not isinstance(v, str) else v) for k, v in self.intent_observer.layer.parent_status(pid).items()})
+
+    def _sor_slice(self, it, now: int) -> None:
+        """Part 7 fix (Ariel 7.1 / 7.2): at each slice time, ONE increment of what is due less what is filled and working, clipped to the child caps (and, vwap, the bucket's live-volume room).
+        on_schedule: post-only at the maker venue's touch (PASSIVE); behind (more than one slice short): IOC_CAPPED at the parent's price cap; ahead: nothing (pause). Through _dispatch, so every
+        session guard (risk gate, rate limits, private stream, route) applies as to a strategy package; the OMS admits it as an increment (IntentObserver._parent_refusal)."""
+        from types import SimpleNamespace
+        from .ems.venue_selector import schedule_urgency
+        obs, a = self.intent_observer, self._sor_algo
+        elapsed = now / 1e9 - obs.schedule_t0
+        k = sum(1 for o, _q in obs.schedule if o <= elapsed + 1e-9)
+        working = obs.layer._parent_working(it.intent_id)
+        due = sum(q for _o, q in obs.schedule[:k])
+        if k <= self._sor_slice_k:                                         # between slice times: re-send what is due only when nothing of the parent rests (the maker order lifetime,
+            gap = float(a.get("resend_s", 5.0)) * 1e9                       # MANDATORY, ends a resting slice) and resend_s (ASSUMED 5 s) has passed since the last attempt
+            if working > 1e-9 or due - it.filled_qty <= 1e-9 or now - self._sor_last_send_ns < gap:
+                return
+        self._sor_slice_k, self._sor_last_send_ns = k, now
+        u = schedule_urgency(obs.schedule, elapsed, it.filled_qty)
+        size = due - it.filled_qty - working
+        caps = {**obs.child_caps, **({"child_ceiling": it.child_ceiling} if it.child_ceiling else {})}
+        if obs.live_cap is not None:
+            caps["live_volume"] = obs.live_cap["share"] * obs.live_cap["volume"] - obs.live_cap["sent"]
+        lot = float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step)
+        binding = min(caps, key=caps.get) if caps and min(caps.values()) < size else ""
+        size = math.floor(max(0.0, min([size, *caps.values()])) / lot + 1e-9) * lot
+        rec = {"parent_order": it.intent_id, "slice": k, "urgency": u, "due": round(due, 9), "filled": round(it.filled_qty, 9), "size": round(size, 9), "binding_cap": binding}
+        if u == "ahead" or size <= 0:
+            self.ledger.record("PARENT_SLICE", now, sent=False, why="ahead: pause" if u == "ahead" else "nothing due after fills, working and caps", **rec)
+            return
+        mv, hv = a["maker_venue"], a["hedge_venue"]
+        mb, hb = self.books.get((mv, self.cfg.instrument_id)), self.books.get((hv, self.cfg.instrument_id))
+        if mb is None or hb is None or not (mb.bids and mb.asks and hb.bids and hb.asks):
+            self.ledger.record("PARENT_SLICE", now, sent=False, why="no two-sided book on the maker or hedge venue", **rec)
+            return
+        fingerprint = ""
+        if self.oms.eligibility_policy is not None:                        # the same two-book alignment a strategy signal carries (the OMS checks it again at send)
+            hidden = self.oms.hidden_venues() if self.oms.hidden_venues is not None else ()
+            decision = self.oms.eligibility_policy.evaluate(self.books, now, **({"exclude": tuple(hidden)} if hidden else {}))
+            if not decision.eligible:
+                self.ledger.record("PARENT_SLICE", now, sent=False, why="books not eligible: " + ",".join(decision.reasons), **rec)
+                return
+            fingerprint = decision.fingerprint
+        buy = it.side == "buy"
+        self._sor_sends += 1
+        opp = Opportunity(opportunity_id=f"sor-{it.intent_id}-slice{k}-send{self._sor_sends}", strategy_id="sor_parent", instrument_id=self.cfg.instrument_id, observed_ts_ns=now, eligibility_fingerprint=fingerprint,
+                          buy_venue=mv if buy else hv, sell_venue=hv if buy else mv,
+                          buy_price=mb.best_bid if buy else hb.best_ask, sell_price=hb.best_bid if buy else mb.best_ask,
+                          quantity=Decimal(str(round(size / lot) * lot)).quantize(Decimal(str(lot))), gross_edge_bps=Decimal("0"), estimated_net_edge_bps=Decimal("0"),
+                          source_event_ids=(mb.last_event_id or "", hb.last_event_id or ""))
+        tactic = "PASSIVE" if u == "on_schedule" else "PASSIVE_IOC_CAPPED_NOT_BUILT"      # behind: IOC_CAPPED waits for the owner's answer on the OMS dispatch shape (results row D4)
+        plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns())
+        self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
+                           plan_state=plan.state.value if plan is not None else "", **rec)
 
     def _check_split_venues(self, cfg) -> None:
         """D4: refused at start unless every split venue is a venue of this session (its book and trades come in, it holds capital) with an instrument record (and a margin section when margin is
@@ -2431,6 +2561,8 @@ class TradingSession:
     def drain(self, horizon_ns: int | None = None) -> dict[str, Any]:
         horizon = self.cfg.drain_horizon_ns if horizon_ns is None else horizon_ns
         result = self.oms.drain(self.last_event_ts_ns + horizon)
+        if self._sor_parent_state == "expiring":                          # D7: the session ends before every final state was seen: reported, unconfirmed
+            self._sor_expiry_report(self.last_event_ts_ns + horizon, final=True)
         self.finalize_funding()
         return result
 

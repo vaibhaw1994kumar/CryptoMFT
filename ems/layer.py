@@ -26,7 +26,7 @@ from .config import ExecutionConfig
 from .intent import ExecutionIntent, IntentError, IntentState, RiskRefused, Role
 from .risk import ReservationBook, RiskLimits
 from .tactics import get_tactic
-from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record, schedule_refusal
+from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record, schedule_refusal, schedule_urgency
 
 JOURNAL_MAX = 200_000
 ROUTE_RECORDS_MAX = JOURNAL_MAX              # Phase 3 Part 4 (owner decision 3): no silent cap: past it a record is counted as dropped and the file ends with a TRUNCATED marker
@@ -292,6 +292,8 @@ class ExecutionLayer:
         self.intent_of_origin: dict[tuple[int, str], str] = {}      # (origin order id, role) -> intent id (retries find their intent)
         self.counts: Counter = Counter()
         self.split_holds: dict[str, str] = {}               # D4: primary intent id -> the key of its split-hedge reservation (every split venue), released when the plan closes
+        self.parent_holds: dict[str, str] = {}              # owner 5 Dec D11: parent intent id -> the key of its capacity hold ("parent-hold:<id>"); empty unless sor.parent.reserve_at_admission
+        self._last_now: float | None = None                 # the latest time a fill or an expiry was seen (the hold is released once the parent's deadline is past)
         self.violations: list[dict] = []
         self.refusals: list[dict] = []
         self._routing: tuple[str, str] | None = None
@@ -415,7 +417,7 @@ class ExecutionLayer:
     def set_risk(self, limits_fn: Callable[[], RiskLimits], base_fn: Callable[[], dict[str, float]]) -> None:
         self._limits_fn, self._base_fn = limits_fn, base_fn
 
-    def _risk_gate(self, legs: list[tuple[str, str, float]], signal_id: int) -> None:
+    def _risk_gate(self, legs: list[tuple[str, str, float]], signal_id: int, own_parent: str = "") -> None:
         """Check ONLY (pure). Raises RiskRefused in `enforce`; in `count` it records what would have been refused. E0 step (c): this is gate 1 of the two atomic gates (the layer's base ceiling over filled +
         reserved exposure); the core's notional / margin / residual reservation (`risk.reserve`) is gate 2. Both are decided before anything is written; the layer's check runs first."""
         if self.cfg.pairing == "none":                                    # a market-making quote (owner 13 Nov): the per-pair inventory cap, beside the other reservations; there is no arb ceiling
@@ -425,7 +427,16 @@ class ExecutionLayer:
         elif self.cfg.risk_reservation == "off" or self._limits_fn is None or self._base_fn is None:
             return
         else:
-            why = self.reservations.headroom_breach(self._limits_fn(), legs, self._base_fn())
+            hold = self.reservations.held.get(self.parent_holds.get(own_parent, "")) if own_parent else None
+            lowered = 0.0
+            if hold is not None:                                          # owner 5 Dec D11: the hold is the parent's own future increments: it never blocks one of them (it blocks every OTHER intent)
+                lowered = hold.remaining
+                hold.remaining = 0.0
+            try:
+                why = self.reservations.headroom_breach(self._limits_fn(), legs, self._base_fn())
+            finally:
+                if hold is not None:
+                    hold.remaining += lowered
         if not why:
             return
         self.counts["risk_would_refuse"] += 1
@@ -502,7 +513,7 @@ class ExecutionLayer:
                     raise IntentError(f"increment of {po}: side or size outside the parent's remaining target")
         legs = [(sp["venues"][0], sp["side"], sp["qty"]) for sp in specs]
         if not gated:                                                     # `gated`: the caller already ran this check (IntentObserver.admit) and must not count it twice
-            self._risk_gate(legs, signal_id)                              # may raise; nothing has been written yet
+            self._risk_gate(legs, signal_id, own_parent=next(((sp.get("sor") or {}).get("parent_order", "") for sp in specs), ""))   # may raise; nothing written yet
         for sp in specs:                                                   # Phase 3 D1 (owner 25 Nov, dynamic_role only): every candidate venue must fit, checked before anything is written
             if sp.get("candidates") and self.cfg.risk_reservation != "off" and self._limits_fn is not None:
                 breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["candidates"].items()}
@@ -553,11 +564,37 @@ class ExecutionLayer:
                     self.counts["split_hedge_reservations_made"] += 1
             out.append(it)
         self.counts["reservations_made"] += len(out)
+        for po in {it.parent_order for it in out if it.parent_order}:
+            self._parent_hold_sync(po)
         return out
 
     def _parent_working(self, parent_id: str) -> float:
         """The unfilled quantity of a parent's increments that are still open (they may still fill)."""
         return sum(i.qty - i.filled_qty for i in self.intents.values() if i.parent_order == parent_id and not i.terminal)
+
+    def _parent_hold_sync(self, parent_id: str) -> None:
+        """Owner 5 Dec D11 (switch sor.parent.reserve_at_admission): the parent's hold = its remaining capacity, qty - filled - working, booked on its own side against the pseudo-venue PARENT
+        (ASSUMED: counted in the net totals of every OTHER intent's check, in no venue's cap). Re-set on every increment admit, fill and close; released when the parent ends or expires."""
+        key = self.parent_holds.get(parent_id)
+        if key is None:
+            return
+        p = self.intents[parent_id]
+        if p.terminal or (p.deadline_ts is not None and self._last_now is not None and self._last_now > p.deadline_ts):
+            self.reservations.release(key)
+            del self.parent_holds[parent_id]
+            self.counts["parent_holds_released"] += 1
+            return
+        left = max(0.0, p.qty - p.filled_qty - self._parent_working(parent_id))
+        r = self.reservations.held.get(key)
+        if r is None:
+            self.reservations.reserve(key, "PARENT", p.side, left)
+        else:
+            r.remaining = left
+
+    def parent_expired(self, parent_id: str, now: float) -> None:
+        """The session's expiry of a parent: its hold (D11) is released at once; the parent's increments end as their orders end."""
+        self._last_now = now
+        self._parent_hold_sync(parent_id)
 
     def _open_parent(self, sp: dict, *, now: float, signal_id: int) -> ExecutionIntent:
         """SOR AND DESK ORDER (owner 5 Dec) part 1: open a parent order. It reserves nothing and sends nothing (each increment reserves for itself). The start checks (schedule_refusal): the USD business
@@ -565,7 +602,25 @@ class ExecutionLayer:
         declined for size (a parent larger than the participation quantity is admitted whole and counted parents_stretch)."""
         sor = dict(sp["sor"])
         chk = sor.pop("start_check", {}) or {}                           # {"mid", "participation_qty", "entry_min_usd"}: the caller's inputs (the volume forecast is the caller's, ASSUMED)
+        reserve_at_admission = bool(sor.pop("reserve_at_admission", False))   # owner 5 Dec D11 (OFF unless the profile's sor.parent says so)
+        admission_limits = bool(sor.pop("admission_limits", False))           # owner 5 Dec D12 (OFF unless the profile's sor.parent says so)
         qty, mid, cap = sp["qty"], chk.get("mid"), chk.get("participation_qty")
+        caps = {"participation": cap} if cap is not None else {}
+        if admission_limits:                                              # D12: the symbol cap summed across venues and the gross limit, in the SAME minimum as the participation cap
+            hr = float(sor.get("hedge_ratio", 0.0) or 0.0)
+            if self._limits_fn is not None and self._base_fn is not None and abs(1.0 + hr) > 1e-9:
+                lim, base = self._limits_fn(), self._base_fn()
+                buys, sells = self.reservations.totals()
+                net = sum(base.values())
+                room = lim.net_ceiling - (net + sum(buys.values())) if sp["side"] == "buy" else lim.net_ceiling + (net - sum(sells.values()))
+                caps["symbol_cap"] = max(0.0, room) / abs(1.0 + hr)
+            g_lim, g_now = chk.get("gross_limit_usd"), chk.get("gross_now_usd")
+            if g_lim is not None and g_now is not None and mid:
+                caps["gross"] = max(0.0, float(g_lim) - float(g_now)) / (float(mid) * (1.0 + abs(hr)))
+        binding = min(caps, key=caps.get) if caps else ""
+        cap = caps[binding] if caps else None
+        if admission_limits:
+            chk = {**chk, "caps": {k: round(v, 9) for k, v in caps.items()}, "binding_cap": binding}
         verdict = "PASS"
         if cap is not None and qty > cap + 1e-12:
             if sor.get("purpose") == "entry":
@@ -592,6 +647,11 @@ class ExecutionLayer:
         if verdict != "STRETCH":
             self.counts["parents_" + verdict.lower()] += 1
         self.counts["parents_opened"] += 1
+        if reserve_at_admission:
+            self.parent_holds[it.intent_id] = "parent-hold:" + it.intent_id
+            self._last_now = now
+            self._parent_hold_sync(it.intent_id)
+            self.counts["parent_holds_made"] += 1
         return it
 
     def parent_status(self, parent_id: str) -> dict:
@@ -765,6 +825,8 @@ class ExecutionLayer:
             self.counts["overfills"] += 1
             self.counts["overfill_qty"] += max(0.0, min(qty, intent.filled_qty + qty - intent.qty))
         intent.filled_qty += qty
+        if now is not None:
+            self._last_now = now
         if intent.parent_order and intent.parent_order in self.intents:     # owner 5 Dec part 1: an increment's fill is the parent's fill
             self.note_filled(self.intents[intent.parent_order], qty, now)
         if self.reservations.candidates_of(intent.intent_id):            # Phase 3 D1: the first fill decides: the chosen venue is checked again NOW, keeps its reservation, the others are released
@@ -782,6 +844,8 @@ class ExecutionLayer:
         self._move(intent, to, now, "fill")
         if to == IntentState.DONE:
             self.reservations.release(intent.intent_id)
+        if self.parent_holds:                                             # D11: the hold follows the parent's fills (an increment's fill reached the parent above)
+            self._parent_hold_sync(intent.intent_id if intent.is_parent else intent.parent_order)
 
     def escalate(self, intent: ExecutionIntent | None, now: float, why: str) -> None:
         if intent is not None and not intent.terminal and intent.state != IntentState.ESCALATED:
@@ -806,6 +870,8 @@ class ExecutionLayer:
             self._move(intent, IntentState.WORKING, now, "settle")
         self._move(intent, IntentState.DONE if done else IntentState.FAILED, now, why or "settled")
         self.reservations.release(intent.intent_id)
+        if self.parent_holds:                                             # D11: an increment closed (the hold grows back) or the parent ended (released)
+            self._parent_hold_sync(intent.intent_id if intent.is_parent else intent.parent_order)
         if self.reservations.candidates_of(intent.intent_id):
             self.counts["candidate_releases_unfilled"] += 1
             self.reservations.release_candidates(intent.intent_id)            # Phase 3 D1: no fill, no route taken: every candidate is released
@@ -892,6 +958,9 @@ class IntentObserver:
         self.parent_order = ""                          # SOR AND DESK ORDER (owner 5 Dec) part 2: the open parent order this session works ("" = none, every session today)
         self.child_caps: dict[str, float] = {}          # owner 5 Dec part 2/4: caps on one increment (base) the session keeps current (margin_room at the 50% plan); empty = none
         self.plan_parent: dict[str, str] = {}           # plan parent_id -> parent order (the OMS's parent_of_plan, shared by the session)
+        self.schedule: list[tuple[float, float]] = []   # owner 5 Dec part 7 fix: an algo parent's schedule [(offset_s, qty)] from its start (empty = no pacing: the part 2 path)
+        self.schedule_t0: float = 0.0                   # the schedule's start (s)
+        self.live_cap: dict | None = None               # vwap (Ariel 7.2): {"share": 0.05, "bucket_s", "bucket", "volume", "sent"}: per bucket, sends stay under share x the bucket's LIVE prints
 
     def pairing(self) -> str:
         """The layer's execution.pairing: the OMS reads it once, to admit a market-making quote only under pairing none (execute_quote)."""
@@ -930,12 +999,15 @@ class IntentObserver:
             if why:
                 self.counts["parent_" + why.split(":")[0].lower()] += 1
                 return why
+            if self.live_cap is not None:                                 # the increment is admitted: it counts against its bucket's live-volume cap
+                rest = next((c for c in plan.children if c.post_only), None) or (plan.children[0] if plan.children else None)
+                self.live_cap["sent"] += float(rest.quantity) if rest is not None else 0.0
         if self.layer.cfg.risk_reservation == "off":
             return None
         sid = self._signal.setdefault(plan.parent_id, len(self._signal) + 1)
         legs = [(c.venue, c.side.value.lower(), float(c.quantity)) for c in plan.children]
         try:
-            self.layer._risk_gate(legs, sid)
+            self.layer._risk_gate(legs, sid, own_parent=self.parent_order if self.parent_mode else "")
         except RiskRefused as exc:
             return str(exc)
         self._admitted.add(plan.parent_id)
@@ -961,6 +1033,15 @@ class IntentObserver:
         left = p.qty - p.filled_qty - self.layer._parent_working(p.intent_id)
         if float(rest.quantity) > left + 1e-9:
             return f"PARENT_REMAINING: increment {float(rest.quantity):g} > {left:g} left"
+        if self.schedule:                                                 # owner 5 Dec part 7 fix (Ariel 7.1): ahead of the schedule = pause (every increment, the strategy's too)
+            u = schedule_urgency(self.schedule, now - self.schedule_t0, p.filled_qty)
+            if u == "ahead":
+                return f"PARENT_AHEAD_OF_SCHEDULE: filled {p.filled_qty:g} at {now - self.schedule_t0:.0f} s"
+        if self.live_cap is not None:                                     # Ariel 7.2: the bucket's sends stay under share x its live prints; the child caps above still apply (the smaller wins)
+            lc = self.live_cap
+            room = lc["share"] * lc["volume"] - lc["sent"]
+            if float(rest.quantity) > room + 1e-9:
+                return f"PARENT_LIVE_VOLUME_CAP: increment {float(rest.quantity):g} > {max(0.0, room):g} room ({lc['share']:g} of {lc['volume']:g} printed in the bucket, {lc['sent']:g} sent)"
         return ""
 
     def route_venue(self, plan, order, passive: bool, now: float) -> str:

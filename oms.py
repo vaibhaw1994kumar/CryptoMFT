@@ -1721,20 +1721,24 @@ class OMS:
         if ts_ns - since >= self.residual_policy.max_residual_age_ns:
             self._raise_no_unwind_venue_alarm(plan, ts_ns, down, raised_by="max_residual_age")
 
-    def alert_context(self, now_ns: int) -> dict[str, object]:
+    def alert_context(self, now_ns: int, plan_ids: set | None = None) -> dict[str, object]:
         """What every alert carries (owner 12 Nov): the confirmed residual, the hedge quantity still pending, the age of the oldest exposure, and why execution is blocked. Read-only.
         confirmed_residual_base  the net unhedged base the OMS holds (open plans plus carried residual of closed ones)
         pending_hedge_qty        hedge quantity of the open chains not yet hedged or unwound
         oldest_exposure_age_s    seconds since the oldest still-open hedge chain opened or the oldest open residual formed (None when nothing is open)
-        execution_blocked_reason why new risk is refused now: kill switch (with its reason), an unwind-exhausted alarm, the one-lot residual alarm, or '' when nothing blocks"""
+        execution_blocked_reason why new risk is refused now: kill switch (with its reason), an unwind-exhausted alarm, the one-lot residual alarm, or '' when nothing blocks
+        `plan_ids` (owner 5 Dec E2): only those plans' chains and residuals count for the pending quantity and the oldest age (one parent order's alert); None = every plan, as before."""
         snap = self.residual_risk_snapshot()
         pending, starts = Decimal("0"), []
-        for chains in self.hedge_chains.values():
+        for pid, chains in self.hedge_chains.items():
+            if plan_ids is not None and pid not in plan_ids:
+                continue
             for c in chains.values():
                 if c.state in self._CHAIN_OPEN and c.exposure_closed_ts is None:
                     pending += Decimal(str(max(0.0, c.exposure_qty - c.hedged_qty - c.unwound_qty)))
                     starts.append(c.opened_ts)
-        starts += [plan.residual_since_ts_ns / 1e9 for plan in self.plans.values() if plan.residual_since_ts_ns is not None and plan.state != PlanState.CLOSED]
+        starts += [plan.residual_since_ts_ns / 1e9 for plan in self.plans.values() if plan.residual_since_ts_ns is not None and plan.state != PlanState.CLOSED
+                   and (plan_ids is None or plan.parent_id in plan_ids)]
         if self.risk.kill_switch:
             blocked = f"kill_switch:{self.risk.kill_switch_reason}"
         elif self.unwind_exhausted_alarms:
@@ -2275,8 +2279,10 @@ class OMS:
             was = self._parent_residual_breach.get(porder)
             if kind and was != kind:
                 self._parent_residual_breach[porder] = kind
+                ctx = self.alert_context(now_ns, plan_ids={pid for pid, po in self.parent_of_plan.items() if po == porder})      # owner 5 Dec E2: this parent's alert fields
                 self.ledger.record("PARENT_RESIDUAL_BREACH", now_ns, parent_order=porder, kind=kind, residual_base=str(open_res.get(porder, Decimal("0"))),
-                                   max_residual_base=str(pol.parent_max_residual_base), hedge_deadline_ns=pol.parent_hedge_deadline_ns)
+                                   max_residual_base=str(pol.parent_max_residual_base), hedge_deadline_ns=pol.parent_hedge_deadline_ns,
+                                   pending_hedge_base=ctx["pending_hedge_qty"], oldest_age_s=ctx["oldest_exposure_age_s"], execution_blocked_reason=ctx["execution_blocked_reason"])
             elif not kind and was:
                 del self._parent_residual_breach[porder]
                 self.ledger.record("PARENT_RESIDUAL_CLEARED", now_ns, parent_order=porder, kind=was)
