@@ -1317,3 +1317,12 @@ class BreakerCountsPerMakerOrder(unittest.TestCase):
                  "trip_on_gateway_down": True, "heartbeat_timeout_s": 10.0, "tripped_unwind_retries": 10}
         self.assertIs(profile_safety_values({"breaker": block}, True)[1].count_per_maker_order, False)
         self.assertIs(profile_safety_values({"breaker": {**block, "count_per_maker_order": True}}, True)[1].count_per_maker_order, True)
+
+    def test_the_reset_key_reaches_the_breaker(self):
+        """Owner 5 Dec (labelled simulated breaker reset for 3 Dec): the replay passes breaker.simulated_operator_reset_s to the breaker; absent = None (a trip stays)."""
+        from new_backtest.session_replay import profile_safety_values
+        block = {"consecutive_failures": 3, "failure_rate_window_n": 20, "failure_rate_thresh": 0.05, "trip_on_failed_unwind": True, "net_exposure_s": 5.0, "unknown_order_s": 2.0,
+                 "trip_on_gateway_down": True, "heartbeat_timeout_s": 10.0, "tripped_unwind_retries": 10}
+        self.assertIsNone(profile_safety_values({"breaker": block}, True)[1].simulated_operator_reset_s)
+        self.assertIsNone(profile_safety_values({"breaker": {**block, "simulated_operator_reset_s": None}}, True)[1].simulated_operator_reset_s)
+        self.assertEqual(profile_safety_values({"breaker": {**block, "simulated_operator_reset_s": 300}}, True)[1].simulated_operator_reset_s, 300.0)

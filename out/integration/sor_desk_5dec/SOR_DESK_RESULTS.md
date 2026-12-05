@@ -696,3 +696,60 @@ The owner chose option (a), relayed by the coordinator. A slice more than one be
 **Added for these rows:**
 - Files: `tokyo_part9_d4/` (results and short-lived reader copies only).
 - Source files, classes and functions: none.
+
+## Owner order 5 Dec, "Run a labelled simulated breaker reset for 3 Dec": reuse note (written BEFORE the code)
+
+This answers open item 2 (the breaker at desk size) with its third option: a labelled simulated reset for the rest of 3 Dec.
+
+- **EXISTS** (searched `circuit_breaker.py`, `session.py`, `new_backtest/session_replay.py`, `new_backtest/profiles.py` for `simulated_operator_reset`, `CircuitBreakerConfig(`, `breaker`):
+  - `circuit_breaker.CircuitBreakerConfig.simulated_operator_reset_s` (backtests only, default None, must be > 0).
+  - `CircuitBreaker.maybe_simulated_operator_reset`: it resets a TRIPPED breaker N s after the book is flat again (|net| 0, no pending hedge, no open own order), never while exposure remains. It calls `reset()`, which clears the failure window, the consecutive count and the dust. It is counted apart from manual resets. `summary()` carries `simulated_operator_resets` and the label "SIMULATED_OPERATOR_RESET after N s once flat (backtest only)".
+  - `TradingSession._breaker_step` (session.py) already calls it every step.
+  - `new_backtest/profiles.py` (old engine) builds `CircuitBreakerConfig(**breaker)`, so the key is already a valid profile key there.
+  - The run-time override `--set a.b=value` (`profiles.apply_overrides`, with a case label) sets it for a run without editing any profile.
+- **GAP:** `new_backtest/session_replay.profile_safety_values` builds the session's `CircuitBreakerConfig` from the profile's `breaker` block key by key and never passes `simulated_operator_reset_s`. So a session replay cannot turn the reset on.
+- **CHANGE:** in that one constructor, pass `simulated_operator_reset_s` when the block sets it (absent or null = None = today, byte-identical). This is the same pattern as `count_per_maker_order`. The paper and live paths are not touched: the key stays backtest only.
+- **NEW:** no function, class or file. One test, `test_session_breaker.test_the_reset_key_reaches_the_breaker`: absent → None; 300 → 300.0.
+- **Runs:** the four desk arms with `--set breaker.simulated_operator_reset_s=300` (300 s ASSUMED; the owner gave no value). Everything else is as in folder c. The code differs from folder c only by D4 (core f117834, switch absent) and this key.
+
+## Owner's answers 5 Dec (verbatim, through the coordinator): part 7, D11, D12, D9: reuse note (written BEFORE the code)
+
+They replace the earlier relays "At admission", "Check at admission" and "Venue STP enough". Searched with grep in core src for `headroom_breach`, `_risk_gate`, `_own_hold_aside`, `admit(`, `purpose_reduces_risk`, `parent_expired`, `EXPIRED_STP`, `EXPIRED_IN_MATCH`, `native_status`, `reject_reason`, `rank_routes`, `_dynamic_route`.
+
+**Part 7** ("yes, build it. Jitter seeded. Every value ASSUMED. Extends hedge_schedule and schedule_refusal; no new file or class"): matches what is built (a local seeded `random.Random`, ASSUMED values, `hedge_schedule` twap/vwap, `schedule_refusal`, no new file or class). No change.
+
+**D11** ("reserve at admission. Released at expiry, decline, reduce, and for the unused part when the parent stops. Never blocks a hedge, exit or residual order of any parent.")
+- EXISTS: `ExecutionLayer._open_parent` / `_parent_hold_sync` / `parent_expired` / `settle` / `finalize` / `_own_hold_aside`; `ReservationBook.headroom_breach`; `IntentObserver.admit`; `ems/intent.purpose_reduces_risk`.
+- Already true, checked in the code (a test each, no change):
+  - (a) decline: `_open_parent` raises before any hold is written;
+  - (b) reduce: the hold is the admitted (reduced) quantity, `p.qty`;
+  - (c) the unused part when the parent stops: `_parent_hold_sync` releases the hold when the parent is terminal (filled, or settled at the session's end by `ExecutionLayer.finalize`) or past expiry (`parent_expired`).
+  - Reading (mine): "stops" = ends, expires or the session ends. A breaker trip or kill switch does not end a parent. Its slices are refused by the session guards while stopped, and the hold blocks only new risk, which is stopped anyway. It stays until expiry.
+  - Hedges, unwinds and flattens never reach `headroom_breach` (only primaries do: `_risk_gate`, the candidate and split checks, `IntentObserver.admit`), so no hold can block them.
+- GAP for (d): a risk-reducing PRIMARY still meets every other parent's hold. Examples: an exit, residual or client-hedge parent's increment, or a strategy closing package (`close_pair`, reduce-only children) admitted through `IntentObserver.admit`.
+- CHANGE:
+  - `_own_hold_aside(own_parent, every=False)`: with `every` true, every parent's hold legs step aside, not only the own parent's.
+  - `_risk_gate(..., reducing=False)` passes it.
+  - `open_primary_group` sets it when the spec's purpose (or its parent's) reduces risk.
+  - `IntentObserver.admit` sets it when the package's resting leg is reduce-only (a closing package) or the open parent's purpose reduces risk.
+  - Holds are absent unless `sor.parent.reserve_at_admission`, so with the switch off nothing changes.
+- NEW: none (one keyword argument each on two existing methods).
+
+**D12**: held. The words fit three readings in the code (gross base against the summed venue caps, gross base against `max_position_base`, or the net ceiling). The question went to the coordinator; built only after the answer.
+
+**D9** ("the router prefers a venue or price that does not cross our own resting quote. Preference, not refusal ... Never blocks a hedge or an unwind. Record each time the preference changed the route, and each self-trade expiry.")
+- EXISTS:
+  - `session._sor_slice` (the D4 IOC primary at the parent's cap);
+  - `OMS.plans` and `oms.order_may_be_live` (our live resting orders);
+  - `ems/layer.limit_on_grid`;
+  - `testnet.map_order_state` (the venue's terminal state, with `native_status`) and `OMS` terminal handling (`order.reject_reason = winner reason`);
+  - `capabilities.STP_NATIVE` / `STP_FIELD` (part 5);
+  - `order_state_machine.State.EXPIRED_STP` (the state model only; the OMS maps the venue's STP expiry to CANCELLED).
+- Where a cross can happen: a post-only primary cannot cross our own opposite quote. It must sit inside the best opposite price, and our quote is at or behind it. Only taker orders can. Hedges, unwinds and exits are excluded by the owner's words, so the one new-risk taker order is the D4 IOC primary, whose venue is the parent's algo maker venue (no second venue to prefer).
+- CHANGE (switch `sor.self_cross_preference`, OFF):
+  - In `_sor_slice`'s IOC branch, when our own live resting order on the maker venue sits on the opposite side at a price the cap would reach, the cap moves one tick inside it (a buy below our lowest resting sell, a sell above our highest resting buy). It is still sent; nothing is refused. Each time, a `SELF_CROSS_PREFERENCE` row (from and to cap, the own price, the venue) and a counter.
+  - Self-trade expiries:
+    - The testnet event builder marks a venue STP expiry: Binance `EXPIRED_IN_MATCH` (in the venue docs); Bybit `rejectReason` `EC_SelfMatchPrevention` or `cancelType` `CancelBySmp`, which are from the docs and UNCONFIRMED on a live response. The terminal event's reason starts with `self_trade_expired:`.
+    - The OMS writes `SELF_TRADE_EXPIRED` once per order, with a counter in the realism counters.
+    - OKX: NOT RECORDED. Its STP cancel code is not known from a response; listed.
+- NEW: no function, class or file. Two config keys: `sor.self_cross_preference` (bool, absent = false) and the counter names.

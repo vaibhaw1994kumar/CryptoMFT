@@ -227,7 +227,8 @@ def profile_safety_values(profile: dict, profile_safety: bool, layer_risk_mode: 
                                               trip_on_failed_unwind=b["trip_on_failed_unwind"], net_exposure_s=b["net_exposure_s"], unknown_order_s=b["unknown_order_s"],
                                               trip_on_gateway_down=b["trip_on_gateway_down"], heartbeat_timeout_s=b["heartbeat_timeout_s"], tripped_unwind_retries=b["tripped_unwind_retries"],
                                               pause_on_gateway_down_when_flat=True,      # a gateway silent while flat PAUSES (see the comment below)
-                                              **({"count_per_maker_order": True} if b.get("count_per_maker_order") else {}))      # owner 3 Dec (coordinator decision 1, OFF)
+                                              **({"count_per_maker_order": True} if b.get("count_per_maker_order") else {}),      # owner 3 Dec (coordinator decision 1, OFF)
+                                              **({"simulated_operator_reset_s": float(b["simulated_operator_reset_s"])} if b.get("simulated_operator_reset_s") is not None else {}))      # owner 5 Dec (labelled simulated reset, backtest only; absent = None = a trip stays)
         # (pause_on_gateway_down_when_flat:) a gateway silent while flat PAUSES (resumes by itself); with exposure it TRIPS (manual reset): the replay's setting, not a profile key
     return layer_risk_mode, breaker_config
 
