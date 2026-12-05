@@ -1860,7 +1860,8 @@ class SorPart2ParentExecutor(unittest.TestCase):
         plan = lambda pid, res, since: SimpleNamespace(parent_id=pid, state=PlanState.HEDGE_UNWIND, residual_base=D(res), residual_since_ts_ns=since)
         fake = SimpleNamespace(residual_policy=SimpleNamespace(parent_max_residual_base=D("1.0"), parent_hedge_deadline_ns=5_000_000_000),
                                parent_of_plan={"p1": "PAR", "p2": "PAR", "p3": "OTHER"}, plans={"p1": plan("p1", "0.6", 0), "p2": plan("p2", "-0.6", 0), "p3": plan("p3", "0.9", 0)},
-                               _parent_residual_breach={}, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw.get("parent_order"), kw.get("kind")))))
+                               _parent_residual_breach={}, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw.get("parent_order"), kw.get("kind")))),
+                               alert_context=lambda now, plan_ids=None: {"pending_hedge_qty": "0", "oldest_exposure_age_s": None, "execution_blocked_reason": ""})
         OMS._check_parent_residuals(fake, 1_000_000_000)                    # PAR: 0.6 + 0.6 = 1.2 > 1.0 (each plan alone is under it)
         self.assertEqual(recs, [("PARENT_RESIDUAL_BREACH", "PAR", "PARENT_MAX_RESIDUAL")])
         fake.plans["p2"].residual_base = D("0")
@@ -2014,6 +2015,210 @@ class SorPart7TwapVwap(unittest.TestCase):
         self.assertAlmostEqual(sum(q for _, q in hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[1, 1, 1])), 1.0)
         with self.assertRaises(ValueError):
             hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[0.0])
+
+
+class SorPart7Fix(unittest.TestCase):
+    """Owner 5 Dec answers: part 7 fix (D3 jitter, D4 urgency, D5 profile, D6 live cap, D7 report after final states, D13 algo field, E2 alert fields), D11 hold at admission, D12 caps at admission."""
+
+    def test_twap_jitter_bounds_exact_sum_and_seeded(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        plain = hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0)
+        self.assertEqual(plain, hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0, time_jitter=0.3))      # no seed: unchanged
+        a = hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0, jitter_seed=7)
+        self.assertEqual(a, hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0, jitter_seed=7))             # same seed, same schedule (replay = live)
+        self.assertNotEqual(a, hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0, jitter_seed=8))
+        self.assertAlmostEqual(sum(q for _, q in a), 120.0, places=9)
+        self.assertEqual(a[0][0], 0.0)
+        for i, (o, q) in enumerate(a):
+            self.assertLessEqual(abs(o - i * 300.0), 0.2 * 300.0 + 1e-6)                                                  # time within +-20% of one interval
+            self.assertLessEqual(abs(q - 10.0), 1.0 + 0.1 + 1e-9)                                                         # size within +-10% (plus one lot of rounding)
+            self.assertTrue(0.0 <= o < 3600.0)
+        self.assertEqual([o for o, _ in a], sorted(o for o, _ in a))
+        import random
+        random.seed(1); before = random.random(); random.seed(1)
+        hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0, jitter_seed=7)
+        self.assertEqual(random.random(), before)                                                                       # the module's random is untouched
+
+    def test_schedule_urgency(self):
+        from crypto_stat_arb.ems.venue_selector import schedule_urgency
+        sched = [(0.0, 10.0), (300.0, 10.0), (600.0, 10.0)]
+        self.assertEqual(schedule_urgency(sched, 0.0, 0.0), "on_schedule")             # 10 due, 0 filled: one slice short at most
+        self.assertEqual(schedule_urgency(sched, 300.0, 5.0), "behind")                # 20 due, 15 short > one slice (10)
+        self.assertEqual(schedule_urgency(sched, 300.0, 10.0), "on_schedule")          # 10 short = one slice
+        self.assertEqual(schedule_urgency(sched, 300.0, 9.0), "behind")                # 11 short: more than one slice
+        self.assertEqual(schedule_urgency(sched, 299.0, 15.0), "ahead")                # 10 due, 15 filled
+
+    def test_volume_profile_keeps_funding_buckets_apart(self):
+        from crypto_stat_arb.ems.venue_selector import volume_profile
+        day = 86400
+        prof = volume_profile([(3 * day + 10, 5.0), (3 * day + 400, 15.0), (4 * day + 28800 + 5, 30.0)], 300.0, funding_times_s=(28800,))
+        self.assertEqual((prof["days"], prof["funding_buckets"], len(prof["shares"])), (2, [96], 288))
+        self.assertAlmostEqual(sum(prof["shares"]), 1.0)
+        self.assertEqual((prof["shares"][0], prof["shares"][1], prof["shares"][96]), (0.1, 0.3, 0.6))
+        with self.assertRaises(ValueError):
+            volume_profile([], 300.0)
+        with self.assertRaises(ValueError):
+            volume_profile([(0, 1.0)], 7.0)
+
+    def _obs(self, reservation="off", limits=None, base=None):
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        from crypto_stat_arb.ems.layer import ExecutionLayer, IntentObserver
+        obs = IntentObserver(ExecutionLayer(ExecutionConfig(risk_reservation=reservation), instrument="SOLUSDT"))
+        if limits is not None:
+            obs.layer.set_risk(lambda: limits, lambda: dict(base or {}))
+        obs.parent_mode = True
+        return obs
+
+    @staticmethod
+    def _pkg(side, q, venue="BYBIT"):
+        leg = SimpleNamespace(post_only=True, side=SimpleNamespace(value=side), quantity=q, venue=venue, instrument_id="SOLUSDT", limit_price=200, order_id=f"o-{side}-{q}-{venue}", intent_id="")
+        return SimpleNamespace(parent_id=f"plan-{side}-{q}-{venue}", children=[leg], opportunity=None)
+
+    def _parent(self, obs, qty=150.0, sor=None, side="buy"):
+        from crypto_stat_arb.ems.intent import Role
+        p = obs.layer.open_intent(role=Role.PRIMARY, side=side, qty=qty, venues=("BYBIT",), worst_price=201.0, now=1.0, signal_id=0, deadline_ts=5000.0,
+                                  sor={"is_parent": True, "purpose": "entry", "start_check": {"mid": 200.0}, **(sor or {})})
+        obs.parent_order = p.intent_id
+        return p
+
+    def test_pacing_ahead_pauses_and_the_live_volume_cap_binds(self):
+        obs = self._obs()
+        p = self._parent(obs, sor={"algo": {"name": "twap", "slices": 3}})
+        self.assertEqual(p.as_record()["algo"], {"name": "twap", "slices": 3})                                      # D13: on the parent record
+        obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 1.0
+        p.filled_qty = 60.0                                                                                       # 50 due at 1 s: ahead
+        self.assertTrue(obs.admit(self._pkg("BUY", 10.0), 2.0).startswith("PARENT_AHEAD_OF_SCHEDULE"))
+        p.filled_qty = 0.0
+        obs.live_cap = {"share": 0.05, "bucket_s": 300.0, "bucket": 0, "volume": 400.0, "sent": 0.0}            # 5% of 400 = 20
+        self.assertTrue(obs.admit(self._pkg("BUY", 25.0), 2.0).startswith("PARENT_LIVE_VOLUME_CAP"))
+        self.assertIsNone(obs.admit(self._pkg("BUY", 15.0), 2.0))
+        self.assertEqual(obs.live_cap["sent"], 15.0)
+        self.assertTrue(obs.admit(self._pkg("BUY", 10.0, venue="OKX"), 2.0).startswith("PARENT_LIVE_VOLUME_CAP"))   # 5 left in the bucket
+
+    def test_d11_hold_blocks_others_not_its_own_increments_and_ends_with_the_parent(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import Role, RiskRefused
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=160.0), {})
+        p = self._parent(obs, qty=150.0, sor={"reserve_at_admission": True})
+        key = "parent-hold:" + p.intent_id
+        self.assertEqual(obs.layer.reservations.held[key].remaining, 150.0)
+        self.assertNotIn("reserve_at_admission", p.as_record())
+        self.assertIsNone(obs.admit(self._pkg("BUY", 100.0), 2.0))                       # its own increment: the hold steps aside (net 0 + 150 hold + 100 would breach 160 otherwise)
+        with self.assertRaises(RiskRefused):                                              # a foreign buy of 20: 150 held + 20 > 160
+            obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=20.0, venues=("OKX",), worst_price=201.0, now=2.0, signal_id=9)
+        inc = obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=100.0, venues=("BYBIT",), worst_price=201.0, now=2.0, signal_id=1, sor={"parent_order": p.intent_id})
+        self.assertEqual(obs.layer.reservations.held[key].remaining, 50.0)               # qty - filled - working = 150 - 0 - 100
+        from crypto_stat_arb.ems.intent import IntentState
+        obs.layer._move(inc, IntentState.WORKING, 2.5, "sent")                            # as child_sent would
+        obs.layer.note_filled(inc, 40.0, 3.0)
+        self.assertEqual(obs.layer.reservations.held[key].remaining, 50.0)               # 150 - 40 - 60
+        obs.layer.settle(inc, 4.0, "cancelled")
+        self.assertEqual(obs.layer.reservations.held[key].remaining, 110.0)              # the unfilled 60 comes back to the hold
+        obs.layer.parent_expired(p.intent_id, 5001.0)
+        self.assertNotIn(key, obs.layer.reservations.held)
+        obs.layer.finalize(5002.0)
+        self.assertEqual(obs.layer.leaked_reservations(), [])
+
+    def test_d11_off_makes_no_hold(self):
+        obs = self._obs("enforce")
+        self._parent(obs)
+        self.assertEqual(obs.layer.parent_holds, {})
+        self.assertFalse(any(k.startswith("parent-hold:") for k in obs.layer.reservations.held))
+
+    def test_d12_caps_in_the_same_minimum(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import RiskRefused
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 100.0, "BINANCE": 300.0})
+        big = {"mid": 200.0, "participation_qty": 10_000.0, "entry_min_usd": 20_000.0}
+        p = self._parent(obs, qty=5000.0, sor={"admission_limits": True, "start_check": {**big, "gross_limit_usd": 1e9, "gross_now_usd": 0.0}})
+        self.assertAlmostEqual(p.qty, 100.0)                                              # symbol cap: 500 - (100 + 300) = 100 (unhedged parent)
+        rec = [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]
+        self.assertEqual((rec["verdict"], rec["binding_cap"]), ("REDUCE", "symbol_cap"))
+        obs2 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 400.0})
+        hedged = self._parent(obs2, qty=5000.0, sor={"admission_limits": True, "hedge_ratio": -1.0, "start_check": {**big, "gross_limit_usd": 1_000_000.0, "gross_now_usd": 80_000.0}})
+        self.assertAlmostEqual(hedged.qty, 2300.0)                                        # hedged: no symbol cap; gross (1,000,000 - 80,000) / (200 x 2) = 2300
+        obs3 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=450.0), {"BYBIT": 400.0})
+        with self.assertRaisesRegex(RiskRefused, "BELOW_BUSINESS_MINIMUM"):                # entry reduced to 50 x 200 = USD 10k < 20k: declined
+            self._parent(obs3, qty=5000.0, sor={"admission_limits": True, "start_check": big})
+        obs4 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=450.0), {"BYBIT": 400.0})
+        h = self._parent(obs4, qty=5000.0, sor={"admission_limits": True, "purpose": "hedge", "start_check": big})
+        self.assertEqual(h.qty, 5000.0)                                                   # hedge: never refused for size (STRETCH)
+        self.assertEqual(obs4.layer.counts["parents_stretch"], 1)
+        obs5 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 100.0, "BINANCE": 300.0})
+        self.assertEqual(self._parent(obs5, qty=5000.0, sor={"start_check": big}).qty, 5000.0)   # switch OFF: participation only, as before
+
+    def test_e2_breach_carries_this_parents_alert_fields(self):
+        from crypto_stat_arb.oms import OMS
+        from crypto_stat_arb.models import PlanState
+        chain = lambda q, t: SimpleNamespace(state="OPEN", exposure_closed_ts=None, exposure_qty=q, hedged_qty=1.0, unwound_qty=0.0, opened_ts=t)
+        fake = SimpleNamespace(residual_risk_snapshot=lambda: {"total_residual_base": "9"}, _CHAIN_OPEN={"OPEN"}, risk=SimpleNamespace(kill_switch=False),
+                               unwind_exhausted_alarms=set(), lot_residual_alarm=None, hedge_chains={"p1": {"c": chain(3.0, 1.0)}, "p9": {"c": chain(50.0, 0.5)}},
+                               plans={"p1": SimpleNamespace(parent_id="p1", residual_since_ts_ns=None, state=PlanState.HEDGE_UNWIND)})
+        whole, mine = OMS.alert_context(fake, 3_500_000_000), OMS.alert_context(fake, 3_500_000_000, plan_ids={"p1"})
+        self.assertEqual((whole["pending_hedge_qty"], whole["oldest_exposure_age_s"]), ("51.0", 3.0))      # every plan, as before
+        self.assertEqual((mine["pending_hedge_qty"], mine["oldest_exposure_age_s"]), ("2.0", 2.5))         # only the parent's plan
+        recs, seen = [], []
+        plan = SimpleNamespace(parent_id="p1", state=PlanState.HEDGE_UNWIND, residual_base=D("2"), residual_since_ts_ns=1_000_000_000)
+        rf = SimpleNamespace(residual_policy=SimpleNamespace(parent_max_residual_base=D("1.0"), parent_hedge_deadline_ns=None), parent_of_plan={"p1": "PAR", "p2": "OTHER"}, plans={"p1": plan},
+                             _parent_residual_breach={}, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append(kw)),
+                             alert_context=lambda now, plan_ids=None: seen.append(plan_ids) or {"pending_hedge_qty": "2.0", "oldest_exposure_age_s": 2.5, "execution_blocked_reason": "lot_residual_alarm"})
+        OMS._check_parent_residuals(rf, 3_500_000_000)
+        self.assertEqual(seen, [{"p1"}])
+        self.assertEqual((recs[0]["pending_hedge_base"], recs[0]["oldest_age_s"], recs[0]["execution_blocked_reason"]), ("2.0", 2.5, "lot_residual_alarm"))
+
+    def _expiry_fake(self, live_states, waited_ns=1_000_000_000, wait_s=30.0):
+        from crypto_stat_arb.ems.intent import IntentState
+        recs = []
+        orders = [SimpleNamespace(state=st) for st in live_states]
+        parent = SimpleNamespace(terminal=False, filled_qty=40.0, qty=150.0)
+        layer = SimpleNamespace(intents={"PAR": parent}, parent_status=lambda pid: {"parent_id": pid, "filled": 40.0, "remaining": 110.0})
+        return recs, SimpleNamespace(intent_observer=SimpleNamespace(layer=layer), _sor_parent_id="PAR", oms=SimpleNamespace(parent_of_plan={"pl": "PAR"}, plans={"pl": SimpleNamespace(children=orders)}),
+                                     _sor_expiring_since=0, _sor_parent_cfg={"expiry_wait_s": wait_s}, _sor_parent_state="expiring",
+                                     ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))))
+
+    def test_d7_report_waits_for_final_states(self):
+        from crypto_stat_arb.session import TradingSession
+        from crypto_stat_arb.oms import LIVE_ORDER_STATES
+        from crypto_stat_arb.models import OrderState
+        live = next(iter(LIVE_ORDER_STATES))
+        done = next(s for s in OrderState if s not in LIVE_ORDER_STATES)
+        recs, fake = self._expiry_fake([live])
+        TradingSession._sor_expiry_report(fake, 1_000_000_000, final=False)
+        self.assertEqual((recs, fake._sor_parent_state), ([], "expiring"))                # a live order: no report yet
+        fake.oms.plans["pl"].children[0].state = done
+        TradingSession._sor_expiry_report(fake, 2_000_000_000, final=False)
+        self.assertEqual(recs[0][0], "PARENT_EXPIRED")
+        self.assertEqual((recs[0][1]["final_states_confirmed"], recs[0][1]["filled"], recs[0][1]["remaining"]), (True, "40.0", "110.0"))
+        recs, fake = self._expiry_fake([live])
+        TradingSession._sor_expiry_report(fake, 31_000_000_000, final=False)              # waited past expiry_wait_s: reported, unconfirmed
+        self.assertEqual((recs[0][1]["final_states_confirmed"], recs[0][1]["live_orders"]), (False, 1))
+        recs, fake = self._expiry_fake([live])
+        TradingSession._sor_expiry_report(fake, 1_000_000_000, final=True)                # end of session: reported, unconfirmed
+        self.assertFalse(recs[0][1]["final_states_confirmed"])
+
+    def test_algo_slice_sends_what_is_due_and_pauses_when_ahead(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs = [], []
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0)
+        obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+        book = lambda bid, ask: SimpleNamespace(bids=[1], asks=[1], best_bid=D(bid), best_ask=D(ask), last_event_id="e")
+        fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE"}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1")))),
+                               books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
+                               _dispatch=lambda strat, opp, now, wall: sent.append((strat.maker_venue_of(opp.opportunity_id), opp)) or SimpleNamespace(state=SimpleNamespace(value="WORKING")),
+                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None))
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        mv, opp = sent[0]
+        self.assertEqual((mv, opp.buy_venue, opp.sell_venue, opp.buy_price, opp.sell_price, opp.quantity), ("BYBIT", "BYBIT", "BINANCE", D("199.9"), D("199.95"), D("50.0")))
+        TradingSession._sor_slice(fake, p, 2_000_000_000)                                 # same slice: nothing more (nothing working in this fake, but resend_s 5 s has not passed)
+        self.assertEqual(len(sent), 1)
+        TradingSession._sor_slice(fake, p, 7_000_000_000)                                 # the slice ended unfilled (nothing working), 6 s later: the due quantity is sent again
+        self.assertEqual((len(sent), sent[-1][1].quantity), (2, D("50.0")))
+        p.filled_qty = 110.0                                                              # 100 due at 300 s, 110 filled: ahead -> pause
+        TradingSession._sor_slice(fake, p, 300_000_000_000)
+        self.assertEqual(len(sent), 2)
+        self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["urgency"]), (False, "ahead"))
 
 
 class SorV122Profile(unittest.TestCase):

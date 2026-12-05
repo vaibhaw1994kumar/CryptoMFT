@@ -123,6 +123,31 @@ OKX spot: what is missing (listed, not built): no capabilities row ("OKX", "SPOT
 - **order_state_machine.py:** `State.EXPIRED_STP`, `Kind.STP_EXPIRE`.
 - **Profile block:** the `sor` profile block (config.py, config_schema.py, new_backtest/profiles.py Switch).
 
+**Added for the owner's 5 Dec answers (part 7 fix, D11, D12, E2; a second batch, its reuse note is in the section "Owner answers 5 Dec").** New files: none. New classes: none.
+
+| Module | Function / field | Why nothing existing fits |
+|---|---|---|
+| ems/venue_selector.py | `schedule_urgency` | nothing compared a parent's progress with its schedule (on_schedule / behind / ahead) |
+| ems/venue_selector.py | `volume_profile` | nothing built a time-of-day volume profile in src (the calibration scripts in out/ may not be imported) |
+| ems/venue_selector.py | `hedge_schedule(jitter_seed, time_jitter, size_jitter)` (arguments, not a function) | twap's seeded variation (D3), a local random.Random |
+| ems/intent.py | `ExecutionIntent.algo` (field, in PARENT_FIELDS) | D13: the algo name and parameters on the parent record |
+| ems/layer.py | `ExecutionLayer._parent_hold_sync`, `ExecutionLayer.parent_expired`; attributes `parent_holds`, `_last_now` | D11: nothing re-sized a reservation from a parent's state |
+| ems/layer.py | `_risk_gate(own_parent=)` (argument) | D11: the parent's own increment is checked without the parent's hold |
+| ems/layer.py | `IntentObserver.schedule`, `schedule_t0`, `live_cap` (attributes) | the pacing (ahead = pause) and the vwap live-volume cap inside the existing `_parent_refusal` |
+| session.py | `_sor_slice` | the algo parent's own increments (one per slice time, the due quantity re-sent between slices while nothing rests), through the existing `_dispatch` |
+| session.py | `_sor_expiry_report` | D7: the report waits for final states (also called by `drain`) |
+| session.py | `sor_note_trade` | the parent's print count, shared by `on_trade` and the replay / paper feeder (see the bug below) |
+| oms.py | `alert_context(plan_ids=)` (argument, not a new function) | E2: one parent's pending hedge, oldest age and blocked reason. The existing session-wide function, filtered; the first draft computed them inline a second way, replaced before the gates |
+| simulation/queue_adapter.py | one call in `SimulatedVenueFeeder.on_trade` | the feeder now calls `session.sor_note_trade` |
+
+**Deviations from the reuse note written before the code (stated):**
+- The note said `_sor_step` would send the slices inline. The code puts that in two new session functions, `_sor_slice` and `_sor_expiry_report`, listed above.
+- E2: the note said PARENT_RESIDUAL_BREACH gains two fields. It gains three (`execution_blocked_reason` too, as the EMS report asks), all from the existing `alert_context`.
+- D7: the note said the part 2 expiry test would change. No session-level part 2 expiry test existed, so none changed. The residual test's fake gained `alert_context`.
+- Slices skip the strategy's edge-validity withdrawal (`_withdraw_invalid_quotes`): a slice has no arb edge; its limit is the parent's cost band. The MANDATORY maker lifetime (15 s) and the S0 reprice still apply to slices. So the algo re-sends the due quantity after `resend_s` (5 s, ASSUMED) when nothing rests.
+
+**Bug found and fixed in this batch (pre-existing, part 2 of this order):** the parent never opened in a replay or paper session. `SimulatedVenueFeeder.on_trade` (the replay and paper trade path) does not call `session.on_trade`, so the lookback volume stayed at zero. The 5 Dec Tokyo parent smoke on the old code (core 623f003) shows it: no PARENT_ row in 90 minutes. Fixed by `sor_note_trade`, called from both paths. On a local 60-minute check (29 Oct, v1_22 + a twap parent, every switch on) the parent now opens, schedules 6 slices, sends 124 increments, and expires with final states confirmed. That check is mechanics only, with 0 fills.
+
 **Process misses:**
 - The part 3 and 4 reuse notes were written AFTER the code, as stated in each.
 - No backup was taken to `_backups/sor_desk_*` before editing. Git holds every original (all changes are uncommitted diffs on core 5bb183f / outer 7bc4f68).
@@ -237,6 +262,55 @@ The owner answered the part 9 profile: **"Yes, v1_22"** = v1_21 + the SOR order'
    - the expiry report waits for final states;
    - v1_18 identity.
 
+## Owner answers 5 Dec (part 7 fix, D11, D12, D9): reuse notes (written BEFORE the code)
+
+The owner (5 Dec, through the coordinator) said: part 7 fix "Yes, build it (Recommended)"; D11 "At admission (Recommended)"; D12 "Check at admission (Recommended)"; D9 "Venue STP enough (Recommended)". The proposal above is now owner-approved. Its reuse note stands, with the details below. Searched with grep in core src for `reserve`, `hold`, `gross`, `net_ceiling`, `venue_cap`, `exit_cap`, `urgency`, `volume_profile`, `bucket`, `PARENT_EXPIRED`, `PARENT_RESIDUAL_BREACH`.
+
+**D9 (no build).** "Venue STP enough (owner 5 Dec)": no router-side self-match check. The venues' STP modes (part 5) are the control. Recorded in the row.
+
+**Part 7 fix (D3-D7, D13, E2)**
+- EXISTS:
+  - `ems/venue_selector.hedge_schedule` twap / vwap (static pieces; the exact lot sum and the min-size merge);
+  - `ExecutionIntent.urgency` (URGENCY patient / normal / urgent / emergency);
+  - `session._sor_step` (parent open and expiry);
+  - `session.on_trade` (lookback volume, counted only while the parent waits);
+  - `IntentObserver._parent_refusal` (the increment admission);
+  - `oms.execute` (one arb package: post-only primary on the maker venue, fill-triggered hedge). The `Opportunity` for a non-strategy package is built as `execute_quote` builds it;
+  - `oms._check_parent_residuals` (PARENT_RESIDUAL_BREACH).
+- CHANGE:
+  - (a) `hedge_schedule` twap gains `jitter_seed`, `time_jitter` (default 0.2) and `size_jitter` (default 0.1). The variation comes from a LOCAL `random.Random(seed)`, never the module-level random, so no other seeded path moves. The sum stays exact (`_lot_split`); every offset stays inside [0, H). Without `jitter_seed` the pieces are unchanged.
+  - (b) `sor.parent.algo` (absent = the part 2 path, byte-identical: strategy packages gated as increments). With `algo` set, `_sor_step` sends the parent's own slices. At each step: due = the schedule's quantity with offset <= elapsed; urgency = `schedule_urgency`. `on_schedule` sends one increment of (due - filled - working), clipped to the child caps, through `oms.execute` on a slice Opportunity (post-only at the maker venue's touch, PASSIVE). `behind` (more than one slice short) uses urgency `urgent` (IOC_CAPPED at the parent's price cap); the shape is asked of the coordinator, see the D4 row. `ahead` sends nothing (pause). Strategy packages stay increments under the same pacing: `ahead` refuses them too (PARENT_AHEAD_OF_SCHEDULE).
+  - (c) VWAP: `on_trade` also counts live prints per bucket on the parent's venues while it is open. A vwap increment is refused, or its slice reduced, past 5% of the bucket's live volume less what was already sent in the bucket (PARENT_LIVE_VOLUME_CAP). The child caps still apply; the smaller wins.
+  - (d) Expiry, for every parent, not only algo ones: cancel the resting increments and write PARENT_EXPIRY_PENDING. PARENT_EXPIRED is written only when no order of the parent's plans is live, with the confirmed filled quantity and the remainder. Fallback: after `expiry_wait_s` (default 30 s, ASSUMED), or at the session's finalize, PARENT_EXPIRED is written with `final_states_confirmed` false. The part 2 expiry test changes (stated here).
+  - (e) PARENT_RESIDUAL_BREACH gains `pending_hedge_base` (the open quantity of the parent's live hedge orders) and `oldest_age_s` (E2).
+  - (f) `ExecutionIntent.algo` (dict: name and parameters), in PARENT_FIELDS, so it is recorded only when set (D13).
+- NEW functions (in existing modules; no new file or class):
+  - `venue_selector.schedule_urgency(schedule, elapsed_s, filled_qty)`: on_schedule | behind | ahead. Nothing compares progress with a schedule today.
+  - `venue_selector.volume_profile(trades, bucket_s=300, funding_times_s=())`: per-bucket shares by UTC time of day from EARLIER days' prints. Buckets that hold a funding time are flagged and measured from their own prints only, never pooled. Nothing builds a profile in src. The calibration scripts are in out/ and may not be imported.
+- NEW field: `ExecutionIntent.algo`.
+
+**D11: reserve the parent's capacity at admission (switch `sor.parent.reserve_at_admission`, OFF)**
+- EXISTS: `ems/risk.ReservationBook` (`reserve`, `consume`, `release`, `headroom_breach`), filled by `ExecutionLayer.open_primary_group` per increment and released by `settle` / `note_filled`; `leaked_reservations()` checks for leaks at finalize.
+- CHANGE: at `_open_parent` the layer writes one hold under the key `parent-hold:<intent>` (not the candidate format `<intent>@<venue>`). Its quantity is the parent's remaining = qty - filled - working, re-set on every increment admit, fill and close, and released at settle and at expiry.
+  - **What "capacity" means (ASSUMED):** the parent's own side, booked against a pseudo-venue `PARENT`. It counts in the NET totals of `headroom_breach` for every OTHER intent and in no single venue's cap; the venue a slice will rest on is not known at admission.
+  - For a hedged parent (hedge_ratio -1) the true net is about zero, so this hold over-reserves the net ceiling. That is the owner's choice of "full capacity" (Ariel section 3), stated, not changed.
+  - The parent's own increment is checked with the hold lowered by the increment's quantity, so a parent near the cap still admits its own increment. Test: a parent near the cap admits its own increment and blocks a foreign one.
+- NEW function: `ExecutionLayer._parent_hold_sync(parent_id)`: re-sets the hold. Nothing re-sizes a reservation from a parent's state today.
+
+**D12: summed symbol cap and gross check at admission (switch `sor.parent.admission_limits`, OFF)**
+- EXISTS:
+  - `ExecutionLayer._open_parent` (pass / reduce / decline: participation cap, ENTRY USD minimum through `schedule_refusal`, STRETCH for the other purposes);
+  - the layer's limits (`_limits_fn`: venue_cap, net_ceiling, from `session._layer_limits` = `arb.max_position_base` x net_ceiling_multiple + fill headroom) and positions (`_base_fn`);
+  - the core risk engine's `RiskLimits.max_gross_notional` (USD).
+- CHANGE: inside `_open_parent`, two more caps in the same minimum as the participation cap, NOT a second function.
+  - symbol cap: the net ceiling less |net base summed across venues| and the net reservations, divided by |1 + hedge_ratio|. No cap when the parent is fully hedged.
+  - gross: (max_gross_notional - gross notional now) / (mid x (1 + |hedge_ratio|)). The session passes the gross limit and the gross notional now in `start_check`.
+  - ENTRY: REDUCE to the smallest cap, then DECLINE only under USD 20k. Hedge, exit and residual: never refused for size (STRETCH, counted).
+  - The verdict record names the binding cap.
+- NEW: none.
+
+**Not changed:** the OMS hedge path (HEDGE_POLICY_SCHEDULES); every profile including v1_22 (no parent, so every switch is OFF); D8; the strategy.
+
 ## Part 9: second gate pass (AccountMsg dataclass, v1_22, the STP drill step), on a frozen tree = core 9aa3c96 + outer 9643ae6 + this batch
 
 | Gate | Result | File |
@@ -251,3 +325,18 @@ The owner answered the part 9 profile: **"Yes, v1_22"** = v1_21 + the SOR order'
 - One exception: v1_22 adds 2 VENUE_BUDGET_DRIFT records. Both venues hold 1,000 USDT, so each has a 50% share, while the 40/30 budget renormalises to 57/43. That is a drift of 7 points, over the 5-point threshold.
 - That is the report-only rule working, with no hold.
 - On a two-venue replay the margin step runs with the sor block on, and route financing has no route records to fill.
+
+## Owner answers batch: gates (once, frozen tree = core 623f003 + outer 28ff036 + this diff, every switch OFF)
+
+- **Touched and related tests** (98 files: every test importing ems, private_stream, testnet, paper_live, session, margin, capabilities, order_state_machine, execution, oms, rate_limits, config, simulation or new_backtest profiles / session_replay; `gates3/test_files.txt`): **2839 passed, 1 failed, 2 skipped, 13 xfailed** (`gates3/tests.out`).
+  - The failure is `test_live_feed_a9::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows`, under `-n 6` only. Alone: 3/3 passed. It is the known parallel-load case of the earlier passes.
+  - The first run also failed `C4StaleQuoteRule` (a fake session has no `_sor_algo`). Fixed with `getattr`, then the whole set was re-run (the counts above).
+- **v1_18 3-hour identity** vs `identity_baselines_3dec/v118_off_3h`: **equal, 26/26 files** (`gates3/runs/compare_v118_off_3h.json`).
+- **G0: PASS** (pass 31, fail 0; `gates3/g0_hashes.txt`).
+- **v1_22 start check** (not a gate; 30 min of 29 Oct, the sor block, no parent): rc 0.
+- **Not run:** G1 / G3 (owner rule 1 Dec).
+- **Local mechanics check** of the algo parent (not a gate, scratchpad, 29 Oct 60 min, v1_22 + a twap parent of USD 30k, D11 / D12 on, clip 400, gross 2000, capital 100k each, all ASSUMED). Parent opened; 6 slices scheduled; 124 increments sent (22 on schedule, 102 behind); 0 fills; PARENT_EXPIRED with final states confirmed. Mechanics only.
+
+**D4 "behind → IOC_CAPPED": NOT BUILT.** No OMS path sends a taker primary that carries a hedge; `exit_cap` exists only for pairing-none market-making exits. The question went to the coordinator: (a) a `primary_ioc_cap` argument on `oms.execute`, or (b) no IOC. Until it is answered, "behind" rests post-only at the touch with the caught-up size. The record's tactic says `PASSIVE_IOC_CAPPED_NOT_BUILT`.
+
+**D9:** "Venue STP enough (owner 5 Dec)". No router-side self-match check.
