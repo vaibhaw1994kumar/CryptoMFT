@@ -1,0 +1,34 @@
+E           ValueError: unknown config key(s): venue_state.dq_gap_min_ticks; venue_state.dq_gap_min_bps (a key the platform does not read would silently fall ba
+E       AssertionError: {'status': 'NO_GAP_WITHIN_CAPTURE', 'depth': None, 'd[231 chars]10.0} != {'status': 'GAP', 'depth': 5.0, 'distance_bps': 0.0, [326 chars
+E       Diff is 1048 characters long. Set self.maxDiff to None to see it.
+E       AssertionError: Items in the second set but not the first:
+E       'dq_median_every_s'
+E       'dq_survival_min_samples'
+E       'dq_feed_fault_window_s'
+E       'dq_match_window_s'
+E       'dq_gap_scan_levels'
+E       'dq_thin_ratio'
+E       'dq_survival_window_s'
+E       'dq_top_levels'
+E       'dq_flicker_min_volume'
+E       'dq_gap_within_bps'
+E       'dq_spike_z'
+E       'dq_median_min_samples'
+E       'dq_gap_min_ticks'
+E       'depth_baseline_alpha'
+E       'flow_window_s'
+E       'vol_alpha'
+E       'dq_gap_stretch_bps'
+E       'burst_window_s'
+E       'dq_flicker_window_s'
+E       'dq_gap_eval_s'
+E       'lambda_update_interval_s'
+E       'dq_baseline_tau_s'
+E       'dq_median_eta'
+E       'dq_gap_min_bps'
+E       'dq_baseline_every_s'
+E       'dq_gap_level_size'
+E       'dq_survival_levels'
+E   AssertionError: 0.0 != 0.001 : BYBIT
+E   AssertionError: 0.0 != 0.001 : BYBIT
+5 failed, 1 passed, 60 deselected in 1.97s

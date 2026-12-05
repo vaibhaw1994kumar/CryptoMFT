@@ -626,6 +626,94 @@ class Part3HolePolicy(unittest.TestCase):
         session.on_event(FeedGapHook.ev(on, venue, 15, "BOOK_DELTA"))
         self.assertEqual(states[venue]._dq_last_feed_gap_ts, 15.0)
 
+    # item 2, the live-path gap (owner 5 Dec: "This is a gap, close it"): paper and live trackers must EQUAL the replay's (config, venue tick, feed gap hook) on the CANDIDATE
+    def _v120_replay_and_paper(self, tmp):
+        import json
+        from crypto_stat_arb.live_feed import LiveFeedSettings
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay, live_paper_setup
+        name = "perp_perp_maker_taker_v1_20"
+        profile = load_profile(name)
+        rep = SessionReplay(apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir=""), profile)
+        (tmp / "cfg").mkdir(parents=True)
+        cfg_file = tmp / "cfg" / "cfg.json"
+        cfg_file.write_text(json.dumps(rep.raw_config))
+        setup = live_paper_setup(name)
+        paper = LivePaperSession(cfg_file, tmp / "paper", "dq-live-path", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
+                                 queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600,
+                                 profile_lifecycle=setup["profile_lifecycle"], session_writer=setup["session_writer"])
+        return rep, paper
+
+    def _assert_same_tracker(self, rep, states, cfg):
+        from dataclasses import asdict
+        for v, n in rep.names.items():
+            want, got = rep.states[v], states[n]
+            self.assertTrue(want._dq_on and got._dq_on, n)
+            self.assertEqual(asdict(got.config), asdict(want.config), n)                           # the profile's whole venue_state block, not depth_quality alone
+            self.assertIsNotNone(want._dq_tick, n)
+            self.assertEqual(got._dq_tick, want._dq_tick, n)                                       # the venue tick: the thin-tick run rule is on, as in the replay
+            self.assertEqual(got._dq_tick, float(cfg.instruments.get(n, cfg.instrument_id).tick_size), n)
+
+    def test_item2_v1_20_paper_tracker_equals_the_replays(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            rep, paper = self._v120_replay_and_paper(Path(tmp))
+            self.assertTrue(paper.cfg.depth_quality)
+            self.assertEqual(paper.session.strategy.strategy.config.hole_policy, "size_to_gap")      # the rule that reads the tracker is on in the candidate
+            self._assert_same_tracker(rep, paper._states, paper.cfg)
+            n = paper.cfg.venues[0]
+            paper.session.feed_gap_hook(n, 42.0)                                                   # the session's one feed gap hook reaches this tracker
+            self.assertEqual(paper._states[n]._dq_last_feed_gap_ts, 42.0)
+
+    def test_item2_v1_20_real_order_views_equal_the_replays(self):
+        import json, tempfile
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_20")
+        rep = SessionReplay(apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir=""), profile)
+        cfg = config_from_raw(json.loads(json.dumps(rep.raw_config)))[0]
+        _, states = build_live_views(cfg)                                                          # the real-order session's builder (paper_live, venue adapters, no simulated venue)
+        self._assert_same_tracker(rep, states, cfg)
+
+    def test_item2_a_profiles_other_venue_state_keys_reach_the_live_tracker(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        raw = json.loads((Path(__file__).resolve().parents[1] / "config/perp_research.json").read_text())
+        cfg = config_from_raw({**raw, "venue_state": {"depth_quality": True, "dq_gap_min_ticks": 5, "dq_gap_min_bps": 2.0}})[0]
+        _, states = build_live_views(cfg)
+        self.assertTrue(all((s.config.dq_gap_min_ticks, s.config.dq_gap_min_bps) == (5, 2.0) for s in states.values()))
+        with self.assertRaises(Exception):
+            config_from_raw({**raw, "venue_state": {"depth_quality": True, "dq_no_such_key": 1}})   # an unknown key is still refused at start
+
+    def test_item2_the_schema_lists_every_venue_state_field(self):
+        from dataclasses import fields
+        from crypto_stat_arb.config_schema import SCHEMA
+        self.assertEqual(set(SCHEMA["venue_state"]), {f.name for f in fields(VenueStateConfig)})
+
+    def test_item2_a_thin_tick_run_is_a_gap_on_the_live_tracker_as_on_the_replays(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        raw = json.loads((Path(__file__).resolve().parents[1] / "config/perp_research.json").read_text())
+        cfg = config_from_raw({**raw, "venue_state": {"depth_quality": True}})[0]
+        _, states = build_live_views(cfg)
+        n = cfg.venues[0]
+        tick = float(cfg.instruments.get(n, cfg.instrument_id).tick_size)
+        replay = state()
+        replay.set_tick(tick)                                                                       # what the replay does
+        top = 20000.0                                                                               # far enough that a few missing ticks are well under the 3 bps jump rule
+        asks = [(top, 5.0), (top + 4 * tick, 5.0)] + [(top + (5 + i) * tick, 5.0) for i in range(20)]   # three absent ticks after the touch, then a dense ladder
+        bids = [(top - (1 + i) * tick, 5.0) for i in range(20)]
+        self.assertLess(4 * tick / top * 1e4, 3.0)
+        want = replay.gap_depth(book(bids, asks), "ask", 1.0)
+        got = states[n].gap_depth(book(bids, asks), "ask", 1.0)
+        self.assertEqual(want["status"], "GAP")                                                    # the run rule (m = 3 thin ticks) needs the tick
+        self.assertEqual(got, want)
+
     # item 5: end to end, a sequence gap -> FEED_FAULT -> the gate refuses, and the hole policy never reads it as a hole
     def test_item5_a_sequence_gap_is_a_feed_fault_the_gate_blocks_and_no_hole_is_cut(self):
         import json

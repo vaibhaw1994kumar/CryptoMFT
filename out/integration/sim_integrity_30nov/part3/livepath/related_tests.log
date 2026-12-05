@@ -1,0 +1,23 @@
+........................................................................ [  8%]
+......................................................................x. [ 16%]
+.......................xx............................................... [ 24%]
+...................................................... [ 30%]
+........................................................................ [ 38%]
+.................................................................................................................................. [ 52%]
+...................................................................... [ 60%]
+........................................................................ [ 68%]
+........................................................................ [ 76%]
+........................................................................ [ 84%]
+..................................................................... [ 92%]
+..................................................................       [100%]
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_strategy_sdk.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+890 passed, 3 xfailed, 2 warnings, 37 subtests passed in 188.19s (0:03:08)

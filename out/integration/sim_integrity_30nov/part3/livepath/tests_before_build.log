@@ -1,0 +1,25 @@
+    def test_item2_v1_20_real_order_views_equal_the_replays(self):
+        import json, tempfile
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_20")
+        rep = SessionReplay(apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir=""), profile)
+        cfg = config_from_raw(json.loads(json.dumps(rep.raw_config)))[0]
+        _, states = build_live_views(cfg)                                                          # the real-order session's builder (paper_live, venue adapters, no simulated venue)
+>       self._assert_same_tracker(rep, states, cfg)
+
+tests/test_depth_quality.py:679: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_depth_quality.py:655: in _assert_same_tracker
+    self.assertEqual(got._dq_tick, want._dq_tick, n)                                       # the venue tick: the thin-tick run rule is on, as in the replay
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: 0.0 != 0.001 : BYBIT
+=========================== short test summary info ============================
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item2_a_profiles_other_venue_state_keys_reach_the_live_tracker
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item2_a_thin_tick_run_is_a_gap_on_the_live_tracker_as_on_the_replays
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item2_the_schema_lists_every_venue_state_field
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item2_v1_20_paper_tracker_equals_the_replays
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_item2_v1_20_real_order_views_equal_the_replays
+5 failed, 1 passed, 60 deselected in 1.71s
