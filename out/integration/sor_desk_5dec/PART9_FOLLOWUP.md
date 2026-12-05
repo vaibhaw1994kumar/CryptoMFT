@@ -1,0 +1,160 @@
+# Part 9 follow-up (owner, 5 Dec, revised): cheap checks first, one run only
+
+**Status.** Items 1–5 are done (read-only on existing files). Items 6 and 7 are the owner's. Item 8 (the one run) is NOT RUN: it waits for item 7.
+
+**Reuse note** (owner rule, 5 Dec). Items 1–5 are reading only.
+- **EXISTS:** the run outputs on the Tokyo VM (`~/cmft_sor_20261205c`, `~/cmft_sor_20261205d`) and the 3 Dec recording (`~/cmft_okx_rec_20261202c/rec3v`).
+- **Code read, not changed:** `oms._recompute_plan_economics`, `economics.py` (`plan_net_pnl_matches_equity_pnl`), `session._margin_warning_step`, `ems/venue_selector.split_hedge`, and the `hedge_arrival_book: truth` path in `simulation/queue_adapter.py`.
+- **CHANGE:** none.
+- **NEW:** six short-lived readers in `part9_followup/` (results only; no reusable logic).
+
+**Everything here is EXPLORATORY.**
+- Data: v1_22, 3 Dec (rec3v), the ASSUMED desk limits of the Part 9 rows.
+- Raw outputs stay on the VM. The report holds aggregates only, with no order ids.
+
+## 1. dyn_cap: the 2.91 plan-to-equity residual (22.90 against 19.99). EXPLAINED
+
+**Neither the 17.49 SOL pending at the trip nor the 13 dust-carry events.**
+- The trip plan is clean: it bought 17.5 on Bybit, then unwound 17.4 on Bybit and 0.09 on Binance, leaving +0.01 SOL.
+- Dust carry moves sub-lot amounts of 0.01 SOL.
+
+**The cause is how the two sides value the hedged inventory still open at the end.**
+- **A plan's `net_pnl`** (`oms._recompute_plan_economics`) is: cash − fees − unwind cost + **net residual across venues × one average mid**.
+  - A hedged pair left open (long one venue, short another) nets to 0, so the plan values it at 0.
+- **Equity** marks each venue's position at that venue's own end mark.
+  - The end marks were Bybit 67.795, Binance 67.805 and OKX 67.775.
+- **dyn_cap ends with 218 SOL of hedged entries open:** Bybit +181.94, OKX +36.40, Binance −218.33 (net +0.0074 SOL).
+
+| | USDT |
+|---|---|
+| Plans' cash (fees included), summed from the 283 fills | 22.398 |
+| + the 0.0074 SOL net residual of one plan, marked at about 67.7 | +0.50 → **22.90** (the gate's plan figure) |
+| Equity: the same cash + the open inventory at the per-venue end marks (−2.407) | **19.99** (the gate's equity figure) |
+| **The open inventory's cross-venue mark term** (short Binance at the highest mark, long Bybit and OKX at lower marks) | **−2.911 = the residual** |
+
+**The same term in the other arms:**
+
+| Arm | Term | Result |
+|---|---|---|
+| split_cap | **+0.892** (long Bybit 536 against shorts on Binance and OKX; OKX's lower mark helps) | under the tolerance of 1, PASS |
+| dyn_asrun | −0.411 | PASS |
+| split_asrun | −0.318 | PASS |
+
+**Reading.**
+- The ledger is right (identity residual 0). The check compares two valuations of an open hedged book, and the difference is the cross-venue mark spread × the open size.
+- At desk size (hundreds of SOL left open) one tick of spread exceeds the fixed 1 USDT tolerance. So the check FAILs on a correct ledger.
+- **Also:** "flat at end" in the Part 9 rows meant net flat only. Every arm ended with hedged entries open on each venue: 218 / 536 / 41 / 32 SOL.
+
+**Found in passing.** The 0.0074 SOL odd amount comes from the maker-fill model splitting Bybit maker fills into non-lot pieces (for example 5.237435998306 SOL). One plan's pieces do not sum to whole lots. It is the same 0.0074 in dyn_cap and split_cap.
+
+**A fix is NOT built; the owner's call.** The options:
+- mark a plan's open legs per venue;
+- scale the tolerance with the open notional;
+- or report this term separately.
+
+## 2. Parent cut (ii): why the strategy recorded zero evaluations. EXPLAINED
+
+- **The cuts differ only by `--gross 8000`,** which sets `arb.max_venue_imbalance_base` to 8,000 SOL.
+- **The session's margin-warning step** (`session._margin_warning_step`, A4) checks free margin against `free_margin_multiple` × the initial margin **at the hard cap**:
+  - 8,000 SOL × about 72.7 = about USD 580k notional;
+  - the ASSUMED margin tiers end at USD 500k, so the tier table returns no initial margin;
+  - the check treats "no value" as a breach (`BYBIT:free_margin`).
+- **Result:**
+  - a margin WARNING from the first event (19:32:33, `LIMIT_STATE margin_warning ACTIVE`) that never cleared: one episode;
+  - `stop_quoting_reasons: {margin_warning: 264,751}`;
+  - **every strategy call was skipped** (`signals_blocked_by_limits` 264,751; evaluations 0).
+- **The SOR parent kept running,** because its slices are not strategy signals.
+- **Cut (i)** (1,500 SOL, about USD 109k) is inside the tiers: no warning, and it evaluated normally.
+- **The same in folder d** (the D4 IOC rerun).
+- **Reading.** An ASSUMED input: a cap beyond the ASSUMED tier table. Not a strategy defect. The tier table, or the cap, would need to cover USD 580k for cut (ii) to quote.
+
+## 3. split_asrun: why 19 split events sent no OKX hedge. EXPLAINED
+
+- **The rule:** `split_hedge` (`ems/venue_selector.py`) gives each next unit to the venue that is cheapest **after its taker fee** (book walk included, `walk_cost` true).
+- **One event per split hedge:** the OMS writes a `HEDGE_SPLIT` event for every split hedge, also when it lands on one venue (its reason is then `ONE_VENUE`).
+- **As-run fees:**
+  - OKX 5.0 bps (`okx_perp_regular`, ASSUMED) against Binance 1.7 bps;
+  - Binance's book would have to be more than 3.3 bps worse at the child's size before OKX gets a unit. It never was at these sizes.
+  - So all 19 split hedges went to Binance only, and all 72 hedge fills are on Binance.
+- **Capital-plan fees (split_cap):** OKX 1.5 bps is below Binance's 1.7, and OKX got 10 hedges.
+- **Not shown directly:** the `HEDGE_SPLIT` event's `pieces` field is not exported (it lives in the in-memory ledger). The answer comes from the rule and the fees.
+
+## 4. The three failure times: why the first hedge found nothing inside its cap. EXPLAINED
+
+**Every counted failure** (all arms; `part9_followup/marks_and_fail_iocs.txt`) is a first hedge IOC on Binance:
+
+| Time | Arms | Hedge | Cap | The strategy's view at arrival |
+|---|---|---|---|---|
+| 07:08:16.55 | as-run | sell 2.9 | 67.24 | bid 67.27 × 868 |
+| 09:24:24.86–.875 | capital plan | buys of 0.1 / 0.1 / 0.2 / 2.6 / 19.4 SOL | 66.28 | ask 66.24–66.25 |
+| 09:49:29.06 (as-run) / .20 (capital plan) | all | sell 6.2 / 17.5 | 65.42 | bid 65.45 |
+
+- **In each case the view's touch was inside the cap.** The IOC still found nothing, because:
+  - the hedge executes on the **venue-truth book at its exchange-time arrival** (`hedge_arrival_book: truth`, recorded truth books);
+  - the strategy and the OMS decide on the **view**, which applies events at their **receive** time.
+
+**What the recording shows** (`part9_followup/fail_*.txt`, by exchange time):
+- **07:08:16:**
+  - .300–.400: sellers hit Binance's bid at 67.26, then 67.25–67.24.
+  - .500: buyers took 1,086 SOL at **67.24**, so 67.24 was the ask and the bid was at most 67.23 when the 67.24-capped sell arrived at .546.
+  - The same sweep hit our Bybit maker bid (2.9 at 67.23).
+- **09:24:24:** from .500 Binance traded 66.29–66.31, buyers lifting 66.30–66.31. So the ask was at least 66.30 when the 66.28-capped buys arrived at .862–.875. Bybit printed 66.30–66.32 while our Bybit maker sells filled at 66.28.
+- **09:49:29:** a sell sweep took Binance from 65.45 to **65.36–65.38** (.000–.100) and Bybit to 65.37–65.38, before the 65.42-capped sells arrived at .061 and .20.
+
+**Why the view was old: the recording's receive lag** (`part9_followup/fail_lag.txt`, receive − exchange time). Normal is Binance 2–3 ms and Bybit about 4 ms. Around the failures:
+
+| Time | Binance book | Binance trades | Bybit |
+|---|---|---|---|
+| 07:08:16 | **0.30–0.45 s** | 0.2–0.33 s | normal |
+| 09:24:24 | **0.6–1.0 s** | up to 1.1 s | 0.5–0.8 s for about 0.75 s |
+| 09:49:29 | **0.4–1.1 s** | 0.4–1.2 s | up to 0.84 s |
+
+- The lag builds up and drains over about 2 s during a burst of trades. That fits a processing backlog.
+- Whether it was on our recording host or upstream is NOT CHECKED. The recorder's close-worker stall fix of 4 Dec came after this 3 Dec recording.
+- **So the strategy and the OMS saw a book up to about 1 s old, while the hedge met the market of that moment.**
+
+**The 0.1 SOL hedges failed for the same reason, not because of size:** at 09:24:24 nothing on Binance was at or below 66.28 at the exchange-time arrival, so a 0.1 SOL IOC found nothing either.
+
+**Reading.**
+- These breaker counts come from a receive-lag gap in the recording, during fast moves, not from thin books or sizing.
+- In live trading the same gap would be real if our feed lags like this, and the hedge would then miss too.
+- Whether the replay's view should be timed by exchange time for these windows is a modelling choice: NOT CHANGED.
+
+**Not done.** A full level-by-level rebuild of both books for 5 s either side. Binance sends diffs after a snapshot taken hours earlier, so rebuilding means replaying hours of deltas, which is not a cheap check. The trades (aggressor, price, size) pin the touch at each moment.
+
+## 5. The USD 500k parent: reruns with the D4 IOC against before
+
+From the existing rows (`SOR_DESK_RESULTS.md`, "Part 9 rows: the USD 500k parent rerun with D4 IOC"). Tokyo VM, v1_22 dynamic_role, as-run fees, a 90-minute cut of 3 Dec, ASSUMED caps and capital.
+
+| | Cut (i): cap 1,500 SOL | Cut (ii): cap 8,000 SOL |
+|---|---|---|
+| Passive, before D4 (folder c) | 106.5 of 1,500 SOL **(7.1%)**; net −2.7 bps | 127.1 of 6,879.6 SOL **(1.8%)**; net −3.6 bps |
+| With the D4 IOC (folder d) | 1,374.3 of 1,500 **(91.6%)**, USD 99,917 | 6,716.2 of 6,879.6 **(97.6%)**, USD 488,275 |
+| How it filled with D4 | all by 9 taker IOCs at the cap; 0 maker fills; 20 IOCs found nothing | 9 + 1 partial IOCs; 0 maker fills; 21 found nothing |
+| Pair cost with D4 (hand-computed) | net **−5.88 bps** (taker fees 4.90 bps + crossing 0.98 bps) | net **−6.32 bps** (4.90 + 1.42) |
+| Hedges, ledger, breaker | every IOC fill hedged in 1.4–7.7 ms; RECONCILED; breaker not tripped | the same |
+
+- **Caveat:** level 3 price impact is OFF in v1_22, so about USD 488k of taker buying moves no later price. The fill share and prices are optimistic; do not read 97.6% as a live completion rate.
+- **Item 2 above also covers cut (ii):** the strategy did not quote there in either folder, because of the margin warning.
+
+## 6. Symbol cap (owner decision)
+
+**The order says:** one cap summed across venues (the desk's rule), not a cap per leg's venue. "Rebuild D12 to that unless the owner says otherwise."
+
+**Today (core 05bcfb2):** D12 applies each leg's venue cap, `venue_cap`, on top of the net symbol cap for an unhedged parent (the deviation stated in the fix section).
+
+**NOT BUILT yet.** It is a code change in `ems/layer.py` (`open_primary_group` / `_risk_gate` admission minimum, D12). It is queued after the owner confirms, with a reuse note before the code.
+
+## 7. Labelled simulated reset (owner decision)
+
+The existing path, `CircuitBreakerConfig.simulated_operator_reset_s` and `CircuitBreaker.maybe_simulated_operator_reset`, needs one constructor line in `session_replay.profile_safety_values`; that reuse note is already written. Waiting for yes or no.
+
+## 8. The one run: NOT RUN
+
+It waits for item 7. Item 1 is now explained:
+- the residual is a valuation term of the open hedged inventory;
+- the run itself would show it again unless the check changes.
+
+## Added in this order
+- **Files:** `part9_followup/` with six read-only readers (`plan_resid.py`, `marks.py`, `fail_iocs.py`, `fail_obs.py`, `rec_books.py`, `rec_lag.py`) and their text outputs (aggregates only, no order ids).
+- **Source files, classes and functions:** none.

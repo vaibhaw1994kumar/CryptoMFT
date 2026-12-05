@@ -1,0 +1,190 @@
+== 07:08:16.546: receive - exchange (ms) per 250 ms of exchange time
+  BINANCE  book  +-2.00s  n    2  min      2.2  med      2.2  max      2.3
+  BINANCE  book  +-1.75s  n    3  min      2.0  med      4.4  max     19.8
+  BINANCE  book  +-1.50s  n    2  min      2.4  med      2.7  max      3.0
+  BINANCE  book  +-1.25s  n    3  min      2.4  med    113.3  max    164.1
+  BINANCE  book  +-1.00s  n    2  min    188.0  med    209.4  max    230.9
+  BINANCE  book  +-0.75s  n    3  min    257.1  med    302.4  max    350.6
+  BINANCE  book  +-0.50s  n    2  min    376.4  med    394.9  max    413.3
+  BINANCE  book  +-0.25s  n    3  min    411.4  med    434.7  max    450.3
+  BINANCE  book  + 0.00s  n    2  min    411.0  med    424.0  max    437.1
+  BINANCE  book  + 0.25s  n    2  min    346.0  med    364.2  max    382.4
+  BINANCE  book  + 0.50s  n    3  min    252.3  med    285.2  max    324.1
+  BINANCE  book  + 0.75s  n    2  min    189.9  med    205.5  max    221.1
+  BINANCE  book  + 1.00s  n    3  min     96.2  med    140.8  max    170.8
+  BINANCE  book  + 1.25s  n    2  min      2.1  med     24.5  max     46.9
+  BINANCE  book  + 1.50s  n    3  min      2.5  med      2.8  max      8.2
+  BINANCE  book  + 1.75s  n    2  min      2.0  med      2.2  max      2.5
+  BINANCE  trade +-1.75s  n   97  min      2.6  med     22.4  max     64.7
+  BINANCE  trade +-1.50s  n    9  min      3.1  med      5.9  max      9.8
+  BINANCE  trade +-1.25s  n  216  min      9.6  med    190.3  max    293.9
+  BINANCE  trade +-1.00s  n  116  min    150.6  med    202.3  max    242.6
+  BINANCE  trade +-0.75s  n   89  min    241.2  med    305.7  max    339.6
+  BINANCE  trade +-0.50s  n   42  min    307.5  med    327.8  max    380.2
+  BINANCE  trade +-0.25s  n   69  min    364.8  med    385.0  max    403.1
+  BINANCE  trade + 0.00s  n    2  min    321.0  med    332.0  max    342.9
+  BINANCE  trade + 0.25s  n    7  min    255.8  med    283.5  max    301.2
+  BINANCE  trade + 0.50s  n    2  min    183.4  med    215.7  max    248.0
+  BINANCE  trade + 0.75s  n   25  min     99.4  med    120.3  max    128.8
+  BINANCE  trade + 1.00s  n    3  min      2.6  med     41.2  max     53.6
+  BINANCE  trade + 1.25s  n    4  min      3.4  med      4.3  max     10.5
+  BINANCE  trade + 1.50s  n    4  min      2.8  med      3.0  max      3.2
+  BINANCE  trade + 1.75s  n    5  min      2.8  med      3.0  max      3.4
+  BYBIT    book  +-2.00s  n   13  min      3.7  med      4.2  max      5.0
+  BYBIT    book  +-1.75s  n   12  min      3.7  med      5.0  max     19.5
+  BYBIT    book  +-1.50s  n   13  min      3.8  med      4.4  max      6.7
+  BYBIT    book  +-1.25s  n   12  min      3.5  med     10.7  max     24.2
+  BYBIT    book  +-1.00s  n   13  min      3.7  med      5.6  max     19.0
+  BYBIT    book  +-0.75s  n   12  min      3.7  med      5.1  max     17.3
+  BYBIT    book  +-0.50s  n   13  min      3.7  med      4.3  max     19.7
+  BYBIT    book  +-0.25s  n   12  min      3.8  med      4.1  max     16.3
+  BYBIT    book  + 0.00s  n   13  min      3.7  med      4.1  max     14.3
+  BYBIT    book  + 0.25s  n   12  min      3.9  med      4.0  max      7.0
+  BYBIT    book  + 0.50s  n   13  min      3.6  med      3.9  max     19.4
+  BYBIT    book  + 0.75s  n   12  min      3.7  med      4.1  max      5.6
+  BYBIT    book  + 1.00s  n   13  min      3.5  med      4.2  max      6.3
+  BYBIT    book  + 1.25s  n   12  min      3.6  med      3.9  max      4.4
+  BYBIT    book  + 1.50s  n   13  min      3.7  med      4.0  max      9.3
+  BYBIT    book  + 1.75s  n   12  min      3.6  med      4.2  max      5.8
+  BYBIT    trade +-2.00s  n    2  min      7.1  med      7.5  max      7.8
+  BYBIT    trade +-1.75s  n   19  min      6.9  med      7.3  max     13.5
+  BYBIT    trade +-1.50s  n    1  min      7.0  med      7.0  max      7.0
+  BYBIT    trade +-1.25s  n  150  min     14.7  med     53.7  max    106.4
+  BYBIT    trade +-1.00s  n   27  min      6.5  med     23.0  max     28.1
+  BYBIT    trade +-0.75s  n   37  min      6.5  med     14.8  max     29.7
+  BYBIT    trade +-0.50s  n   10  min      7.2  med      7.3  max      7.4
+  BYBIT    trade +-0.25s  n   15  min      8.4  med      9.4  max     14.7
+  BYBIT    trade + 0.00s  n    1  min      8.3  med      8.3  max      8.3
+  BYBIT    trade + 0.25s  n    1  min      7.5  med      7.5  max      7.5
+  BYBIT    trade + 0.75s  n   19  min      6.4  med      7.3  max     13.1
+  BYBIT    trade + 1.00s  n   29  min      6.3  med      7.0  max     13.1
+  BYBIT    trade + 1.50s  n    4  min      6.1  med      6.4  max      6.4
+== 09:24:24.867: receive - exchange (ms) per 250 ms of exchange time
+  BINANCE  book  +-2.00s  n    3  min     41.3  med     51.5  max     56.7
+  BINANCE  book  +-1.75s  n    2  min    130.1  med    152.2  max    174.2
+  BINANCE  book  +-1.50s  n    3  min    213.3  med    258.3  max    291.1
+  BINANCE  book  +-1.25s  n    2  min    327.9  med    688.9  max   1049.9
+  BINANCE  book  +-1.00s  n    3  min    743.9  med    845.9  max    947.9
+  BINANCE  book  +-0.75s  n    2  min    637.5  med    639.7  max    641.9
+  BINANCE  book  +-0.50s  n    2  min    704.4  med    739.1  max    773.7
+  BINANCE  book  +-0.25s  n    3  min    822.3  med    835.9  max    875.2
+  BINANCE  book  + 0.00s  n    2  min    869.6  med    882.9  max    896.2
+  BINANCE  book  + 0.25s  n    3  min    938.4  med   1001.5  max   1006.9
+  BINANCE  book  + 0.50s  n    2  min   1008.5  med   1017.4  max   1026.2
+  BINANCE  book  + 0.75s  n    3  min   1030.9  med   1031.1  max   1033.4
+  BINANCE  book  + 1.00s  n    2  min   1008.9  med   1012.8  max   1016.7
+  BINANCE  book  + 1.25s  n    3  min    965.5  med    990.1  max   1006.9
+  BINANCE  book  + 1.50s  n    2  min    946.6  med    951.8  max    957.1
+  BINANCE  book  + 1.75s  n    3  min    902.5  med    925.6  max    944.3
+  BINANCE  trade +-2.00s  n   36  min      3.0  med     16.1  max     25.0
+  BINANCE  trade +-1.75s  n  183  min     13.4  med     93.2  max    145.7
+  BINANCE  trade +-1.50s  n  159  min    124.5  med    168.9  max    203.6
+  BINANCE  trade +-1.25s  n   86  min    183.3  med    208.8  max   1026.0
+  BINANCE  trade +-1.00s  n  113  min    997.4  med   1090.0  max   1163.0
+  BINANCE  trade +-0.75s  n   51  min    816.1  med    964.1  max    982.1
+  BINANCE  trade +-0.50s  n   43  min    615.1  med    680.1  max    795.8
+  BINANCE  trade +-0.25s  n   38  min    452.4  med    461.3  max    483.9
+  BINANCE  trade + 0.00s  n   95  min    371.8  med    390.3  max    418.0
+  BINANCE  trade + 0.25s  n   34  min    393.4  med    400.4  max    419.3
+  BINANCE  trade + 0.50s  n   25  min    360.7  med    372.2  max    374.3
+  BINANCE  trade + 0.75s  n   10  min    322.2  med    336.5  max    352.1
+  BINANCE  trade + 1.00s  n   21  min    239.7  med    247.6  max    267.4
+  BINANCE  trade + 1.25s  n   26  min    160.1  med    226.1  max    241.7
+  BINANCE  trade + 1.50s  n   46  min     98.9  med    159.2  max    168.4
+  BINANCE  trade + 1.75s  n    6  min     40.2  med     49.8  max     77.1
+  BYBIT    book  +-2.00s  n   13  min      3.9  med      4.1  max      8.8
+  BYBIT    book  +-1.75s  n   12  min      7.2  med     31.1  max     75.9
+  BYBIT    book  +-1.50s  n   13  min      5.5  med      8.5  max     17.7
+  BYBIT    book  +-1.25s  n   12  min      4.0  med      7.3  max     23.1
+  BYBIT    book  +-1.00s  n   13  min      4.0  med      8.7  max    776.5
+  BYBIT    book  +-0.75s  n   12  min    496.7  med    606.6  max    716.6
+  BYBIT    book  +-0.50s  n   13  min    246.0  med    366.0  max    485.9
+  BYBIT    book  +-0.25s  n   12  min     19.1  med    116.1  max    226.1
+  BYBIT    book  + 0.00s  n   13  min      5.1  med     14.9  max     36.8
+  BYBIT    book  + 0.25s  n   12  min      3.9  med      5.2  max     20.1
+  BYBIT    book  + 0.50s  n   13  min      3.9  med      5.6  max     14.7
+  BYBIT    book  + 0.75s  n   12  min      4.0  med      4.2  max      9.3
+  BYBIT    book  + 1.00s  n   13  min      3.8  med      4.1  max      6.5
+  BYBIT    book  + 1.25s  n   12  min      3.8  med      4.3  max      6.3
+  BYBIT    book  + 1.50s  n   13  min      4.0  med      4.2  max     19.0
+  BYBIT    book  + 1.75s  n   12  min      4.0  med      4.2  max      5.6
+  BYBIT    trade +-2.00s  n   13  min      9.2  med      9.2  max      9.2
+  BYBIT    trade +-1.75s  n  132  min      9.8  med     25.4  max     49.7
+  BYBIT    trade +-1.50s  n    6  min      8.4  med      9.3  max     23.2
+  BYBIT    trade +-1.25s  n    9  min      7.4  med      7.7  max     18.9
+  BYBIT    trade +-1.00s  n   18  min      6.9  med     11.6  max    750.4
+  BYBIT    trade +-0.75s  n    4  min    518.8  med    518.8  max    579.6
+  BYBIT    trade +-0.50s  n   28  min    350.1  med    484.4  max    489.4
+  BYBIT    trade +-0.25s  n    2  min    111.8  med    217.2  max    322.5
+  BYBIT    trade + 0.00s  n   17  min      8.7  med     16.4  max     32.9
+  BYBIT    trade + 0.25s  n    1  min      9.6  med      9.6  max      9.6
+  BYBIT    trade + 0.50s  n    2  min     11.0  med     11.0  max     11.0
+  BYBIT    trade + 0.75s  n    3  min      7.2  med      8.9  max      8.9
+  BYBIT    trade + 1.25s  n   22  min      6.9  med      7.3  max      7.3
+  BYBIT    trade + 1.50s  n   14  min      6.5  med     14.3  max     23.7
+  BYBIT    trade + 1.75s  n    1  min      6.7  med      6.7  max      6.7
+== 09:49:29.100: receive - exchange (ms) per 250 ms of exchange time
+  BINANCE  book  +-2.00s  n    2  min     62.7  med     75.1  max     87.5
+  BINANCE  book  +-1.75s  n    2  min    131.1  med    160.2  max    189.3
+  BINANCE  book  +-1.50s  n    3  min    235.2  med    263.4  max    301.8
+  BINANCE  book  +-1.25s  n    2  min   1033.0  med   1084.0  max   1135.0
+  BINANCE  book  +-1.00s  n    3  min    727.1  med    829.1  max    931.0
+  BINANCE  book  +-0.75s  n    2  min    533.6  med    579.3  max    625.1
+  BINANCE  book  +-0.50s  n    3  min    421.5  med    431.6  max    433.9
+  BINANCE  book  +-0.25s  n    2  min    375.9  med    412.7  max    449.6
+  BINANCE  book  + 0.00s  n    3  min    492.5  med    544.4  max    577.3
+  BINANCE  book  + 0.25s  n    2  min    635.4  med    651.8  max    668.2
+  BINANCE  book  + 0.50s  n    3  min    714.5  med    785.7  max    842.1
+  BINANCE  book  + 0.75s  n    2  min    872.9  med    887.4  max    901.9
+  BINANCE  book  + 1.00s  n    2  min    929.0  med    967.7  max   1006.5
+  BINANCE  book  + 1.25s  n    3  min    998.7  med   1025.4  max   1029.1
+  BINANCE  book  + 1.50s  n    2  min   1021.8  med   1026.6  max   1031.4
+  BINANCE  book  + 1.75s  n    3  min   1088.9  med   1110.4  max   1122.8
+  BINANCE  trade +-2.00s  n  242  min      5.0  med    228.1  max    317.1
+  BINANCE  trade +-1.75s  n   80  min    101.9  med    148.5  max    205.4
+  BINANCE  trade +-1.50s  n   65  min    146.9  med    163.5  max    194.7
+  BINANCE  trade +-1.25s  n   81  min    129.1  med    150.6  max   1123.2
+  BINANCE  trade +-1.00s  n   70  min   1098.8  med   1141.6  max   1230.1
+  BINANCE  trade +-0.75s  n   31  min    925.3  med   1001.1  max   1098.1
+  BINANCE  trade +-0.50s  n   49  min    735.4  med    753.0  max    911.8
+  BINANCE  trade +-0.25s  n  289  min    646.9  med    739.1  max    879.0
+  BINANCE  trade + 0.00s  n  166  min    769.1  med    836.1  max    875.2
+  BINANCE  trade + 0.25s  n  119  min    694.9  med    742.5  max    795.0
+  BINANCE  trade + 0.50s  n   40  min    482.0  med    601.9  max    696.5
+  BINANCE  trade + 0.75s  n   73  min    402.3  med    430.7  max    489.5
+  BINANCE  trade + 1.00s  n   98  min    415.1  med    451.1  max    471.7
+  BINANCE  trade + 1.25s  n   40  min    429.9  med    450.8  max    467.6
+  BINANCE  trade + 1.50s  n   70  min    425.5  med    445.0  max    506.6
+  BINANCE  trade + 1.75s  n   75  min    439.9  med    464.9  max    490.2
+  BYBIT    book  +-2.00s  n   13  min      4.4  med     18.7  max     58.9
+  BYBIT    book  +-1.75s  n   12  min      5.1  med      7.2  max     23.6
+  BYBIT    book  +-1.50s  n   13  min      4.1  med      4.8  max     12.3
+  BYBIT    book  +-1.25s  n   12  min      4.1  med      6.9  max     18.3
+  BYBIT    book  +-1.00s  n   13  min      4.0  med    693.6  max    813.5
+  BYBIT    book  +-0.75s  n   12  min    463.9  med    573.9  max    673.6
+  BYBIT    book  +-0.50s  n   13  min    204.0  med    324.0  max    443.9
+  BYBIT    book  +-0.25s  n   12  min     35.4  med     74.1  max    184.0
+  BYBIT    book  + 0.00s  n   13  min     11.2  med     17.9  max     40.3
+  BYBIT    book  + 0.25s  n   12  min      5.5  med     10.2  max     27.9
+  BYBIT    book  + 0.50s  n   13  min      5.6  med      6.4  max     21.8
+  BYBIT    book  + 0.75s  n   12  min      5.2  med      8.5  max     31.0
+  BYBIT    book  + 1.00s  n   13  min      5.3  med     11.0  max     31.9
+  BYBIT    book  + 1.25s  n   12  min      3.9  med      4.4  max     17.8
+  BYBIT    book  + 1.50s  n   13  min      4.0  med      4.4  max     16.4
+  BYBIT    book  + 1.75s  n   12  min      4.2  med      6.2  max      9.5
+  BYBIT    trade +-2.00s  n   90  min     14.6  med     45.2  max     55.0
+  BYBIT    trade +-1.75s  n   35  min      6.7  med     20.3  max     29.1
+  BYBIT    trade +-1.50s  n   22  min      7.3  med     25.8  max     25.8
+  BYBIT    trade +-1.25s  n   71  min      7.1  med     14.2  max     24.5
+  BYBIT    trade +-1.00s  n   13  min     22.7  med    841.9  max    841.9
+  BYBIT    trade +-0.75s  n   14  min    597.8  med    597.8  max    654.4
+  BYBIT    trade +-0.50s  n    6  min    373.3  med    373.3  max    506.0
+  BYBIT    trade +-0.25s  n  181  min    207.6  med    243.1  max    304.5
+  BYBIT    trade + 0.00s  n   40  min    165.7  med    261.2  max    286.5
+  BYBIT    trade + 0.25s  n   16  min     12.0  med     20.9  max     40.3
+  BYBIT    trade + 0.50s  n    9  min      9.7  med     27.7  max     35.2
+  BYBIT    trade + 0.75s  n   16  min     12.5  med     12.5  max     30.7
+  BYBIT    trade + 1.00s  n   13  min     10.4  med     10.6  max     29.6
+  BYBIT    trade + 1.25s  n    9  min      9.3  med     10.6  max     10.6
+  BYBIT    trade + 1.50s  n   11  min      6.9  med      8.5  max     17.3
+  BYBIT    trade + 1.75s  n   30  min      7.0  med      7.7  max     26.5

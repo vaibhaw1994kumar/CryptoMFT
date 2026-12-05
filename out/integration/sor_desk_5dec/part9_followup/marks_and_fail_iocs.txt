@@ -1,0 +1,28 @@
+     out_dyn_cap: plan cash    22.398  net pos 0.007436  inv   -2.407  open-inventory basis term  -2.911  marks {'OKX': '67.7750', 'BINANCE': '67.8050', 'BYBIT': '67.7950'}  pos {'OKX': '36.40', 'BINANCE': '-218.33', 'BYBIT': '181.94'}  plan-check FAIL 2.90180487361867000000000000 vs equity excluding funding/borrow/buy-ins/liquidations 19.990628806923
+   out_split_cap: plan cash    16.988  net pos 0.007436  inv    1.396  open-inventory basis term   0.892  marks {'BYBIT': '67.7950', 'BINANCE': '67.8050', 'OKX': '67.7750'}  pos {'BYBIT': '536.04', 'BINANCE': '-327.62', 'OKX': '-208.41'}  plan-check pass
+   out_dyn_asrun: plan cash     4.523  net pos -0.001931  inv   -0.542  open-inventory basis term  -0.411  marks {'BYBIT': '67.7950', 'BINANCE': '67.8050'}  pos {'BYBIT': '41.15', 'BINANCE': '-41.15'}  plan-check pass
+ out_split_asrun: plan cash     4.409  net pos 0.000000  inv   -0.318  open-inventory basis term  -0.318  marks {'BYBIT': '67.7950', 'BINANCE': '67.8050'}  pos {'BYBIT': '31.80', 'BINANCE': '-31.80'}  plan-check pass
+== out_dyn_asrun: 2 rejected first/retry hedges
+  07:08:16.548 IOC found nothing inside its cap resid 2.9 retries 0 | arrival 07:08:16.546 binance sell qty 2.9 CAP 67.24 view 67.27/67.28
+  09:49:29.065 IOC found nothing inside its cap resid 6.2 retries 0 | arrival 09:49:29.061 binance sell qty 6.2 CAP 65.42 view 65.45/65.46
+== out_dyn_cap: 8 rejected first/retry hedges
+  21:45:42.978 IOC found nothing inside its cap resid 0.51 retries 0 | arrival 21:45:42.977 binance sell qty 0.51 CAP 71.33 view 71.32/71.33
+  09:24:24.866 IOC found nothing inside its cap resid 0.1 retries 0 | arrival 09:24:24.867 binance buy qty 0.2 CAP 66.28 view 66.24/66.25
+  09:24:24.867 IOC found nothing inside its cap resid 2.6 retries 0 | arrival 09:24:24.867 binance buy qty 0.2 CAP 66.28 view 66.24/66.25
+  09:24:24.868 IOC found nothing inside its cap resid 0.2 retries 0 | arrival 09:24:24.867 binance buy qty 0.1 CAP 66.28 view 66.24/66.25
+  09:24:24.869 IOC found nothing inside its cap resid 0.1 retries 0 | arrival 09:24:24.867 binance buy qty 0.1 CAP 66.28 view 66.24/66.25
+  09:24:24.872 IOC found nothing inside its cap resid 19.4 retries 0 | arrival 09:24:24.872 binance buy qty 19.4 CAP 66.28 view 66.25/66.26
+  09:24:24.875 IOC found nothing inside its cap resid 0.1 retries 0 | arrival 09:24:24.874 binance buy qty 0.1 CAP 66.28 view 66.25/66.26
+  09:49:29.204 IOC found nothing inside its cap resid 17.49 retries 0 | arrival 09:49:29.203 binance sell qty 17.49 CAP 65.42 view 65.45/65.46
+== out_split_asrun: 3 rejected first/retry hedges
+  07:08:16.550 IOC found nothing inside its cap resid 2.9 retries 0 | arrival 07:08:16.549 binance sell qty 2.9 CAP 67.24 view 67.27/67.28
+  09:49:29.061 IOC found nothing inside its cap resid 6.2 retries 0 | arrival 09:49:29.057 binance sell qty 6.2 CAP 65.42 view 65.45/65.46
+  09:49:29.325 IOC found nothing inside its cap resid 6.2 retries 1 | arrival 09:49:29.320 binance sell qty 6.2 CAP 65.41 view 65.44/65.45
+== out_split_cap: 7 rejected first/retry hedges
+  09:24:24.862 IOC found nothing inside its cap resid 0.1 retries 0 | arrival 09:24:24.861 binance buy qty 0.1 CAP 66.28 view 66.24/66.25
+  09:24:24.868 IOC found nothing inside its cap resid 0.1 retries 0 | arrival 09:24:24.867 binance buy qty 0.2 CAP 66.28 view 66.24/66.25
+  09:24:24.868 IOC found nothing inside its cap resid 0.2 retries 0 | arrival 09:24:24.867 binance buy qty 0.2 CAP 66.28 view 66.24/66.25
+  09:24:24.872 IOC found nothing inside its cap resid 2.6 retries 0 | arrival 09:24:24.872 binance buy qty 19.4 CAP 66.28 view 66.25/66.26
+  09:24:24.874 IOC found nothing inside its cap resid 19.4 retries 0 | arrival 09:24:24.874 binance buy qty 0.1 CAP 66.28 view 66.25/66.26
+  09:24:24.875 IOC found nothing inside its cap resid 0.1 retries 0 | arrival 09:24:24.874 binance buy qty 0.1 CAP 66.28 view 66.25/66.26
+  09:49:29.199 IOC found nothing inside its cap resid 17.5 retries 0 | arrival 09:49:29.199 binance sell qty 17.5 CAP 65.42 view 65.45/65.46
