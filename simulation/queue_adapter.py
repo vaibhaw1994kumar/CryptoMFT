@@ -1032,7 +1032,15 @@ def build_live_views(session_cfg) -> tuple[dict, dict]:
     views = {venue: SimBook(venue, pair, delta_semantics="absolute", tape_repair=False, message_atomic=True) for venue in session_cfg.venues}       # tape repair off: a public print never edits the view book
     from .venue_state import VenueStateConfig
     dq = bool(getattr(session_cfg, "depth_quality", False))                 # Part 3 item 2 (owner 2 Dec): the core config's venue_state.depth_quality; off = today's VenueState, unchanged
-    states = {venue: (VenueState(venue, VenueStateConfig(depth_quality=True)) if dq else VenueState(venue)) for venue in session_cfg.venues}
+    block = {**dict(getattr(session_cfg, "venue_state", None) or {}), **({"depth_quality": True} if dq else {})}
+    states = {}
+    for venue in session_cfg.venues:
+        # live-path gap (owner 5 Dec, "close it"): the tracker the replay builds: VenueStateConfig from the profile's whole venue_state block, and the venue's own instrument tick for the
+        # thin-tick run rule (the replay's set_tick; without it only the jump rule and the absolute level-size rule find a gap)
+        st = VenueState(venue, VenueStateConfig(**block)) if block else VenueState(venue)
+        if dq:
+            st.set_tick(float(session_cfg.instruments.get(venue, session_cfg.instrument_id).tick_size))
+        states[venue] = st
     return views, states
 
 

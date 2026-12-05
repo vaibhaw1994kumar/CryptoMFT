@@ -154,7 +154,9 @@ SCHEMA: dict[str, Any] = {
                            "min_samples": ANY, "sample_interval_ms": ANY, "entry_z": ANY, "exit_z": ANY,
                            "stop_z": ANY, "min_deviation_bps": ANY, "max_holding_ms": ANY, "cooldown_ms": ANY},
     },
-    "venue_state": {"depth_quality": ANY},          # Part 3 item 2 (owner 2 Dec): the depth-quality tracker on the live decision path
+    # Part 3 item 2 (owner 2 Dec): the depth-quality tracker on the live decision path. Live-path gap (owner 5 Dec, "close it"): every VenueStateConfig field, so a paper or live session builds
+    # its trackers from the profile's whole block, as the replay does (a test keeps this list equal to the dataclass fields).
+    "venue_state": {"flow_window_s": ANY, "depth_baseline_alpha": ANY, "vol_alpha": ANY, "burst_window_s": ANY, "lambda_update_interval_s": ANY, "depth_quality": ANY, "dq_top_levels": ANY, "dq_flicker_window_s": ANY, "dq_match_window_s": ANY, "dq_flicker_min_volume": ANY, "dq_gap_stretch_bps": ANY, "dq_gap_level_size": ANY, "dq_gap_scan_levels": ANY, "dq_feed_fault_window_s": ANY, "dq_thin_ratio": ANY, "dq_gap_min_ticks": ANY, "dq_gap_min_bps": ANY, "dq_gap_within_bps": ANY, "dq_gap_eval_s": ANY, "dq_median_every_s": ANY, "dq_median_eta": ANY, "dq_median_min_samples": ANY, "dq_survival_levels": ANY, "dq_survival_window_s": ANY, "dq_survival_min_samples": ANY, "dq_baseline_tau_s": ANY, "dq_baseline_every_s": ANY, "dq_spike_z": ANY},
     "funding": {"rates": ANY, "rates_path": ANY, "mark_fallback": ANY, "max_abs_rate": ANY,
                 "max_mark_age_ms": ANY, "max_rate_age_ms": ANY, "settle_lag_ms": ANY,
                 "schedule_tolerance_ms": ANY},

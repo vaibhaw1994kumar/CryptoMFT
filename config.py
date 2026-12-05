@@ -70,6 +70,9 @@ class AppConfig:
     # Part 3 item 2 (owner 2 Dec): `venue_state.depth_quality` in the core config, so a paper or live session builds the depth-quality tracker (VenueState) and wires the feed gap hook exactly as the
     # replay does (build_live_views; TradingSession.attach_depth_quality). False (absent, every profile): nothing is built.
     depth_quality: bool = False
+    # Live-path gap (owner 5 Dec, "close it"): the profile's whole `venue_state` block, from which build_live_views builds each venue's VenueStateConfig, as the replay does. Empty (every profile
+    # without the block) = VenueStateConfig's defaults, as today.
+    venue_state: dict[str, Any] = field(default_factory=dict)
 
     @property
     def trading_venues(self) -> tuple[str, ...]:
@@ -240,6 +243,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
         operations=dict(raw.get("operations") or {}),
         sor=dict(raw.get("sor") or {}),
         depth_quality=bool((raw.get("venue_state") or {}).get("depth_quality", False)),
+        venue_state=dict(raw.get("venue_state") or {}),
         quantity=d(raw["strategy"]["quantity"]),
         entry_bps=d(raw["strategy"]["entry_bps"]),
         min_net_edge_bps=d(raw["strategy"]["min_net_edge_bps"]),
@@ -1132,7 +1136,7 @@ def raw_config_from_profile(
                    if "okx_postonly_cancel_source" in (profile.get("oms") or {}) else {})},          # queue item 5 (owner 3 Dec, B3): only when the profile sets it (identity)
         **({"operations": dict(profile["operations"])} if profile.get("operations") else {}),
         **({"sor": dict(profile["sor"])} if profile.get("sor") else {}),       # SOR AND DESK ORDER (owner 5 Dec): only when the profile sets it (identity)     # P10 / P8 (owner 3 Dec): only when the profile sets it (identity)
-        **({"venue_state": {"depth_quality": True}} if (profile.get("venue_state") or {}).get("depth_quality") else {}),       # Part 3 item 2: only when the profile sets it (identity)      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
+        **({"venue_state": dict(profile["venue_state"])} if profile.get("venue_state") else {}),       # Part 3 item 2: only when the profile sets it (identity); live-path gap (owner 5 Dec): the whole block, as the replay reads it      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": f"{base}-{quote}-SWAP" if n == "OKX" else pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),      # EMS 4 Dec step 12: OKX's symbol is its own instId (the testnet factory verifies it against OKX's listing)
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",
                          "settlement_asset": quote, "funding_interval_hours": 8, "funding_anchor": "1970-01-01T00:00:00Z"} for v, n in zip(venues, names)],
