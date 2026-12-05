@@ -1,0 +1,24 @@
+{
+ "label": "EXPLORATORY trace 3 part 2: per-book-event reasons in the replay (no P&L)",
+ "reasons": {
+  "gate": 1055,
+  "own_lag": 921,
+  "evaluated": 164070,
+  "feed_health": 4042,
+  "time_integrity": 25
+ },
+ "book_events": 170113,
+ "evaluated_rows": 164070,
+ "inner_evaluations_inside_book_events": 164070,
+ "manifest_evaluations": 164070,
+ "manifest_signals": 3,
+ "manifest_rejects": {
+  "no_edge": 163872,
+  "maker_limit": 14,
+  "cross_venue_skew": 360,
+  "tick_rounding_joined_touch": 3,
+  "participation_size_capped": 1,
+  "participation": 1
+ },
+ "manifest_counts": null
+}

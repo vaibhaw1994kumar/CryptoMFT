@@ -1,0 +1,48 @@
+{
+ "label": "EXPLORATORY trace 3 part 2: paper (rebuilt, lo clock) against the traced replay, per book event",
+ "events_joined": 170113,
+ "replay_rows": 170113,
+ "first_event_processed_ts_ns": 1796336738959623867,
+ "cells": {
+  "paper_no|replay_no": 6043,
+  "paper_yes|replay_yes": 163030,
+  "paper_no|replay_yes": 1040
+ },
+ "off_diagonal_reasons": {
+  "paper_no|replay_yes: paper feed_health": 5,
+  "paper_no|replay_yes: paper limits": 1,
+  "paper_no|replay_yes: paper flattening": 1034
+ },
+ "off_diagonal_times_s": {
+  "feed_health": [
+   1179.329,
+   1441.174,
+   1850.277,
+   2648.856,
+   3475.633
+  ],
+  "limits": [
+   1730.02
+  ]
+ },
+ "neither_reasons": {
+  "paper feed_health / replay feed_health": 3640,
+  "paper gate / replay gate": 1055,
+  "paper own_lag / replay own_lag": 903,
+  "paper gate / replay feed_health": 402,
+  "paper time_integrity / replay time_integrity": 25,
+  "paper gate / replay own_lag": 18
+ },
+ "boundary_events_by_cell": {
+  "paper_yes|replay_yes: reached_evaluate->own_lag": 1260,
+  "paper_no|replay_no: feed_health->own_lag": 48,
+  "paper_no|replay_no: feed_health->reached_evaluate": 26,
+  "paper_yes|replay_yes: reached_evaluate->gate": 8,
+  "paper_no|replay_yes: feed_health->reached_evaluate": 5,
+  "paper_no|replay_no: own_lag->gate": 2,
+  "paper_no|replay_no: feed_health->gate": 1,
+  "paper_yes|replay_yes: reached_evaluate->limits": 1,
+  "paper_no|replay_yes: limits->reached_evaluate": 1,
+  "paper_yes|replay_yes: reached_evaluate->flattening": 1
+ }
+}

@@ -1,0 +1,56 @@
+{
+ "label": "EXPLORATORY trace 3 part 2: paper's per-book-event decision rebuilt from its own records, at both ends of the unrecorded session clock",
+ "book_events": 170113,
+ "flatten_ts_ns": 1796340318160645848,
+ "state_rows_timed": {
+  "gate": 21,
+  "fh": 197,
+  "limit": 2
+ },
+ "gate_rows_at_their_event": 93,
+ "ti_event_ids": 25,
+ "paper_counters": {
+  "reached_evaluate (evaluations 163,024; alignment calls 163,027)": null,
+  "feed_health": 3643,
+  "own_lag": 911,
+  "limits": 1,
+  "time_integrity": 25,
+  "strategy_gate_suspends": 38
+ },
+ "lo": {
+  "counts": {
+   "gate": 1475,
+   "own_lag": 903,
+   "reached_evaluate": 163030,
+   "feed_health": 3645,
+   "time_integrity": 25,
+   "limits": 1,
+   "flattening": 1034
+  },
+  "strategy_gate_suspends": 39
+ },
+ "hi": {
+  "counts": {
+   "gate": 1486,
+   "own_lag": 2209,
+   "reached_evaluate": 161792,
+   "feed_health": 3565,
+   "time_integrity": 25,
+   "limits": 1,
+   "flattening": 1035
+  },
+  "strategy_gate_suspends": 39
+ },
+ "events_same_at_both_ends": 168760,
+ "ambiguous_by_lo_hi": {
+  "reached_evaluate->own_lag": 1260,
+  "feed_health->own_lag": 48,
+  "feed_health->reached_evaluate": 31,
+  "reached_evaluate->gate": 8,
+  "own_lag->gate": 2,
+  "feed_health->gate": 1,
+  "reached_evaluate->limits": 1,
+  "limits->reached_evaluate": 1,
+  "reached_evaluate->flattening": 1
+ }
+}
