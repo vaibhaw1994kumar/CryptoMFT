@@ -30,7 +30,7 @@ from .transfers import RebalanceRule, TransferEngine, TransferRoute
 from .risk import InventoryModel
 from .ledger import Ledger
 from .models import BookState, EventType, MarketEvent, Opportunity, OrderState, PlanState, Side, TradeEvent
-from .oms import LIVE_ORDER_STATES, OMS, instrument_assets
+from .oms import LIVE_ORDER_STATES, OMS, instrument_assets, order_may_be_live
 from .circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from .hedge_lifecycle import HedgeState
 from .ems.risk import RestingChild, plan_flatten_on_trip
@@ -1731,7 +1731,7 @@ class TradingSession:
         resting: dict[str, Decimal] = {}
         for p in self.oms.plans.values():
             for o in p.children:
-                if o.order_role == "PRIMARY" and o.post_only and o.state in LIVE_ORDER_STATES:
+                if o.order_role == "PRIMARY" and o.post_only and order_may_be_live(p, o):      # a child refused before sending is not a pending fill (5 Dec Tokyo parent cut: it took the margin room to 0)
                     resting[o.venue] = resting.get(o.venue, Decimal("0")) + (o.quantity - o.filled_quantity)
         rooms, nav = {}, {}
         for row in report.venues:
@@ -2260,6 +2260,8 @@ class TradingSession:
                                             "residual_max_base": c.get("residual_max_base"), "residual_deadline_s": c.get("residual_deadline_s"), "start_check": start,
                                             **({"algo": {k: v for k, v in self._sor_algo.items() if k != "profile_shares"}} if self._sor_algo else {}),
                                             **({"reserve_at_admission": True} if c.get("reserve_at_admission") else {}),
+                                            **({"hold_venues": {"maker": self._sor_algo["maker_venue"], "hedge": self._sor_algo["hedge_venue"]}}
+                                               if self._sor_algo and (c.get("reserve_at_admission") or c.get("admission_limits")) else {}),
                                             **({"admission_limits": True} if c.get("admission_limits") else {})})
             except RiskRefused as exc:
                 self._sor_parent_state = "declined"
@@ -2321,7 +2323,7 @@ class TradingSession:
         it = self.intent_observer.layer.intents[self._sor_parent_id]
         pid = self._sor_parent_id
         live = sum(1 for plan_id, porder in self.oms.parent_of_plan.items() if porder == pid and plan_id in self.oms.plans
-                   for o in self.oms.plans[plan_id].children if o.state in LIVE_ORDER_STATES)
+                   for o in self.oms.plans[plan_id].children if order_may_be_live(self.oms.plans[plan_id], o))     # a child refused before sending is not live (5 Dec Tokyo parent cut)
         waited = (now - self._sor_expiring_since) / 1e9
         if live and not final and waited <= float(self._sor_parent_cfg.get("expiry_wait_s", 30.0)):
             return

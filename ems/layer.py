@@ -17,6 +17,7 @@ Rules enforced here (the profile makes them MANDATORY in perp; docs/strategy_con
 from __future__ import annotations
 
 from collections import Counter
+from contextlib import contextmanager
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Callable, NamedTuple
@@ -293,6 +294,7 @@ class ExecutionLayer:
         self.counts: Counter = Counter()
         self.split_holds: dict[str, str] = {}               # D4: primary intent id -> the key of its split-hedge reservation (every split venue), released when the plan closes
         self.parent_holds: dict[str, str] = {}              # owner 5 Dec D11: parent intent id -> the key of its capacity hold ("parent-hold:<id>"); empty unless sor.parent.reserve_at_admission
+        self._parent_hold_legs: dict[str, list[tuple[str, str, str, float]]] = {}   # D11: parent id -> its hold legs (key, venue, side, ratio): the maker leg (ratio 1) and, hedged, the hedge leg (|hedge_ratio|)
         self._last_now: float | None = None                 # the latest time a fill or an expiry was seen (the hold is released once the parent's deadline is past)
         self.violations: list[dict] = []
         self.refusals: list[dict] = []
@@ -427,16 +429,8 @@ class ExecutionLayer:
         elif self.cfg.risk_reservation == "off" or self._limits_fn is None or self._base_fn is None:
             return
         else:
-            hold = self.reservations.held.get(self.parent_holds.get(own_parent, "")) if own_parent else None
-            lowered = 0.0
-            if hold is not None:                                          # owner 5 Dec D11: the hold is the parent's own future increments: it never blocks one of them (it blocks every OTHER intent)
-                lowered = hold.remaining
-                hold.remaining = 0.0
-            try:
+            with self._own_hold_aside(own_parent):
                 why = self.reservations.headroom_breach(self._limits_fn(), legs, self._base_fn())
-            finally:
-                if hold is not None:
-                    hold.remaining += lowered
         if not why:
             return
         self.counts["risk_would_refuse"] += 1
@@ -445,6 +439,20 @@ class ExecutionLayer:
         if self.cfg.risk_reservation == "enforce":
             self.counts["risk_refusals"] += 1
             raise RiskRefused(f"signal {signal_id}: {why}")
+
+    @contextmanager
+    def _own_hold_aside(self, own_parent: str):
+        """Owner 5 Dec D11: a parent's hold is its own future increments, so it never blocks one of them (it blocks every OTHER intent). Every check of the parent's own increment (the layer's gate, the
+        dynamic_role candidate venues, the split hedge venues) runs inside this: each hold leg is lowered to 0 for the check and restored after, whatever the check raises."""
+        held = [r for key, _v, _s, _k in self._parent_hold_legs.get(own_parent, []) if (r := self.reservations.held.get(key)) is not None] if own_parent else []
+        lowered = [r.remaining for r in held]
+        for r in held:
+            r.remaining = 0.0
+        try:
+            yield
+        finally:
+            for r, q in zip(held, lowered):
+                r.remaining += q
 
     # ── intents ──────────────────────────────────────────────────────────────
     def _create(self, *, role: str, side: str, qty: float, venues: tuple[str, ...], worst_price: float | None, now: float,
@@ -512,11 +520,13 @@ class ExecutionLayer:
                 if sp["side"] != parent.side or sp["qty"] > parent.qty - parent.filled_qty - self._parent_working(po) + 1e-9:
                     raise IntentError(f"increment of {po}: side or size outside the parent's remaining target")
         legs = [(sp["venues"][0], sp["side"], sp["qty"]) for sp in specs]
+        own = next(((sp.get("sor") or {}).get("parent_order", "") for sp in specs), "")
         if not gated:                                                     # `gated`: the caller already ran this check (IntentObserver.admit) and must not count it twice
-            self._risk_gate(legs, signal_id, own_parent=next(((sp.get("sor") or {}).get("parent_order", "") for sp in specs), ""))   # may raise; nothing written yet
+            self._risk_gate(legs, signal_id, own_parent=own)              # may raise; nothing written yet
         for sp in specs:                                                   # Phase 3 D1 (owner 25 Nov, dynamic_role only): every candidate venue must fit, checked before anything is written
             if sp.get("candidates") and self.cfg.risk_reservation != "off" and self._limits_fn is not None:
-                breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["candidates"].items()}
+                with self._own_hold_aside(own):                           # D11: the parent's own hold steps aside here too (the 5 Dec Tokyo parent cut: it refused every slice of its own parent)
+                    breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["candidates"].items()}
                 bad = {v: w for v, w in breaches.items() if w}
                 if bad:
                     self.counts["candidate_reservation_refusals"] += 1
@@ -525,7 +535,8 @@ class ExecutionLayer:
         split_ok: dict[int, bool] = {}
         for i, sp in enumerate(specs):                                     # D4 (split only): the hedge leg must fit at its FULL size on EVERY split venue, all or none, checked before anything is written
             if sp.get("split_hedge") and self.cfg.risk_reservation != "off" and self._limits_fn is not None:
-                breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["split_hedge"].items()}
+                with self._own_hold_aside(own):
+                    breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["split_hedge"].items()}
                 bad = {v: w for v, w in breaches.items() if w}
                 split_ok[i] = not bad
                 if bad:
@@ -573,23 +584,28 @@ class ExecutionLayer:
         return sum(i.qty - i.filled_qty for i in self.intents.values() if i.parent_order == parent_id and not i.terminal)
 
     def _parent_hold_sync(self, parent_id: str) -> None:
-        """Owner 5 Dec D11 (switch sor.parent.reserve_at_admission): the parent's hold = its remaining capacity, qty - filled - working, booked on its own side against the pseudo-venue PARENT
-        (ASSUMED: counted in the net totals of every OTHER intent's check, in no venue's cap). Re-set on every increment admit, fill and close; released when the parent ends or expires."""
+        """Owner 5 Dec D11 (switch sor.parent.reserve_at_admission): the parent's hold = its remaining capacity, qty - filled - working, booked PER LEG: the parent's side on its maker venue and, for a
+        hedged parent, the opposite side x |hedge_ratio| on its hedge venue (so a hedged parent holds venue room on both venues and adds ~0 to the net). Re-set on every increment admit, fill and close;
+        released when the parent ends or expires. (5 Dec Tokyo parent cut: the first build booked the whole remainder as a net buy on a pseudo-venue PARENT, larger than the net ceiling for a hedged parent.)"""
         key = self.parent_holds.get(parent_id)
         if key is None:
             return
         p = self.intents[parent_id]
+        legs = self._parent_hold_legs.get(parent_id, [])
         if p.terminal or (p.deadline_ts is not None and self._last_now is not None and self._last_now > p.deadline_ts):
-            self.reservations.release(key)
+            for k, _v, _s, _r in legs:
+                self.reservations.release(k)
             del self.parent_holds[parent_id]
+            self._parent_hold_legs.pop(parent_id, None)
             self.counts["parent_holds_released"] += 1
             return
         left = max(0.0, p.qty - p.filled_qty - self._parent_working(parent_id))
-        r = self.reservations.held.get(key)
-        if r is None:
-            self.reservations.reserve(key, "PARENT", p.side, left)
-        else:
-            r.remaining = left
+        for k, venue, side, ratio in legs:
+            r = self.reservations.held.get(k)
+            if r is None:
+                self.reservations.reserve(k, venue, side, left * ratio)
+            else:
+                r.remaining = left * ratio
 
     def parent_expired(self, parent_id: str, now: float) -> None:
         """The session's expiry of a parent: its hold (D11) is released at once; the parent's increments end as their orders end."""
@@ -604,16 +620,27 @@ class ExecutionLayer:
         chk = sor.pop("start_check", {}) or {}                           # {"mid", "participation_qty", "entry_min_usd"}: the caller's inputs (the volume forecast is the caller's, ASSUMED)
         reserve_at_admission = bool(sor.pop("reserve_at_admission", False))   # owner 5 Dec D11 (OFF unless the profile's sor.parent says so)
         admission_limits = bool(sor.pop("admission_limits", False))           # owner 5 Dec D12 (OFF unless the profile's sor.parent says so)
+        hv_given = dict(sor.pop("hold_venues", None) or {})                 # {"maker", "hedge"}: the parent's venues for D11 and D12 (the session's algo venues); maker defaults to the first venue
+        hr = float(sor.get("hedge_ratio", 0.0) or 0.0)
+        opp = "sell" if sp["side"] == "buy" else "buy"
+        leg_venues = [(str(hv_given.get("maker") or sp["venues"][0]).upper(), sp["side"], 1.0)]
+        if hv_given.get("hedge") and abs(hr) > 1e-9:
+            leg_venues.append((str(hv_given["hedge"]).upper(), opp, abs(hr)))
         qty, mid, cap = sp["qty"], chk.get("mid"), chk.get("participation_qty")
         caps = {"participation": cap} if cap is not None else {}
-        if admission_limits:                                              # D12: the symbol cap summed across venues and the gross limit, in the SAME minimum as the participation cap
-            hr = float(sor.get("hedge_ratio", 0.0) or 0.0)
-            if self._limits_fn is not None and self._base_fn is not None and abs(1.0 + hr) > 1e-9:
+        if admission_limits:                                              # D12: the symbol cap (net, and per leg venue) and the gross limit, in the SAME minimum as the participation cap
+            if self._limits_fn is not None and self._base_fn is not None:
                 lim, base = self._limits_fn(), self._base_fn()
                 buys, sells = self.reservations.totals()
-                net = sum(base.values())
-                room = lim.net_ceiling - (net + sum(buys.values())) if sp["side"] == "buy" else lim.net_ceiling + (net - sum(sells.values()))
-                caps["symbol_cap"] = max(0.0, room) / abs(1.0 + hr)
+                if abs(1.0 + hr) > 1e-9:
+                    net = sum(base.values())
+                    room = lim.net_ceiling - (net + sum(buys.values())) if sp["side"] == "buy" else lim.net_ceiling + (net - sum(sells.values()))
+                    caps["symbol_cap"] = max(0.0, room) / abs(1.0 + hr)
+                rooms = []                                                # each leg's venue cap room on its own side (5 Dec Tokyo parent cut: a hedged parent was bounded by nothing but the gross limit)
+                for v, sd, ratio in leg_venues:
+                    room = lim.venue_cap - (base.get(v, 0.0) + buys.get(v, 0.0)) if sd == "buy" else lim.venue_cap + (base.get(v, 0.0) - sells.get(v, 0.0))
+                    rooms.append(max(0.0, room) / ratio)
+                caps["venue_cap"] = min(rooms)
             g_lim, g_now = chk.get("gross_limit_usd"), chk.get("gross_now_usd")
             if g_lim is not None and g_now is not None and mid:
                 caps["gross"] = max(0.0, float(g_lim) - float(g_now)) / (float(mid) * (1.0 + abs(hr)))
@@ -649,6 +676,7 @@ class ExecutionLayer:
         self.counts["parents_opened"] += 1
         if reserve_at_admission:
             self.parent_holds[it.intent_id] = "parent-hold:" + it.intent_id
+            self._parent_hold_legs[it.intent_id] = [("parent-hold:" + it.intent_id + ("" if i == 0 else ":hedge"), v, sd, ratio) for i, (v, sd, ratio) in enumerate(leg_venues)]
             self._last_now = now
             self._parent_hold_sync(it.intent_id)
             self.counts["parent_holds_made"] += 1

@@ -107,6 +107,13 @@ LIVE_ORDER_STATES = frozenset({
 })
 # Live with nothing filled yet.
 UNFILLED_LIVE_ORDER_STATES = frozenset({OrderState.CREATED, OrderState.SENT, OrderState.ACKNOWLEDGED})
+
+
+def order_may_be_live(plan, order) -> bool:
+    """An order that may still be live at a venue: a live state, except a CREATED child of a CLOSED plan (an arb plan refused before sending keeps its child CREATED for identity; it was never sent
+    and never will be). The one rule for live_quotes, the SOR parent's expiry report (D7) and the SOR margin room's pending fills."""
+    return order.state in LIVE_ORDER_STATES and not (order.state == OrderState.CREATED and plan.state == PlanState.CLOSED)
+
 # Confirmed by the venue and working: a quiet GTC order here is resting, not unknown.
 RESTING_ORDER_STATES = frozenset({OrderState.ACKNOWLEDGED, OrderState.PARTIAL})
 # OMS02. The lifecycle matches src/new_backtest/order_state_machine.py:
@@ -705,8 +712,7 @@ class OMS:
     def live_quotes(self) -> int:
         """Post-only orders that may still be live at a venue (a cancel in flight counts until confirmed). A CREATED child of a CLOSED plan was never sent and never will be (an arb plan refused
         before sending keeps its child CREATED for identity): not live (testnet run 2, 3 Dec: it held the graceful stop's drain to its deadline)."""
-        return sum(1 for plan in self.plans.values() for order in plan.children if order.post_only and order.state in LIVE_ORDER_STATES
-                   and not (order.state == OrderState.CREATED and plan.state == PlanState.CLOSED))
+        return sum(1 for plan in self.plans.values() for order in plan.children if order.post_only and order_may_be_live(plan, order))
 
     def cancel_open_orders(self, reason: str, now_ns: int) -> int:
         return self._cancel_orders(
