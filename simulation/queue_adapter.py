@@ -967,6 +967,64 @@ def withheld_in_frame(adapter, book, side, dp: Decimal = Decimal(0)) -> dict:
     return {price + dp: qty for price, qty in adapter.withheld(book, side).items()}
 
 
+def own_take_decision_books(adapters: dict, core_books: dict, instrument_id: str, ticks: dict, *, walk_book_of=None, dp_of=None, stats: dict | None = None):
+    """OWN-1 (owner 2 Dec; paper wiring owner 5 Dec): the ONE provider of the decisions' net books, for the replay and for paper on the simulated venue. Returns (net_views, net_core):
+      net_views(views, name_of) -> {key: NetView}   the strategy's books for ONE decision, net of the adapters' withheld takes (`name_of(key)` gives the adapter / core-book venue name);
+      net_core(book) -> NetBook | book                 the OMS's hedge cap and residual unwind book; a venue with no adapter here keeps the public book.
+    `adapters` {venue: an adapter with withheld()} (a real venue adapter has none: leave it out); `core_books` {(venue, instrument_id): core book}; `ticks` {venue: tick}. `walk_book_of(venue)` is
+    the book the adapter walks (default the core book; the raw copy under A5); `dp_of(venue, frame)` the Level-3 shift of `frame` "view" or "core" (default 0). Each query is cached on the adapter's take
+    version and the walk book's state. `stats` (observation only): decisions, decisions_nonzero (a decision where some venue withholds something on a side), queries, cache_hits."""
+    from ..orderbook import NetBook
+    from .order_book import NetView
+    st = stats if stats is not None else {}
+    for k in ("decisions", "decisions_nonzero", "queries", "cache_hits"):
+        st.setdefault(k, 0)
+    cache: dict = {}
+
+    def walk_book(name):
+        return walk_book_of(name) if walk_book_of is not None else core_books[(name, instrument_id)]
+
+    def dp(name, frame):
+        return dp_of(name, frame) if dp_of is not None else Decimal(0)
+
+    def withheld(name, side, shift) -> dict:
+        wb, adapter = walk_book(name), adapters[name]
+        side_key = side if isinstance(side, str) else ("ask" if side == CoreSide.BUY else "bid")
+        ck = (adapter._take_version, wb.sequence, getattr(wb, "last_event_id", None), wb.stats.snapshots, wb.stats.resyncs, len(wb.bids), len(wb.asks))
+        hit = cache.get((name, side_key, shift))
+        st["queries"] += 1
+        if hit is not None and hit[0] == ck:
+            st["cache_hits"] += 1
+            return hit[1]
+        out = withheld_in_frame(adapter, wb, side, shift)
+        cache[(name, side_key, shift)] = (ck, out)
+        return out
+
+    def net_views(views: dict, name_of) -> dict:
+        out = {}
+        nonzero = False
+        for key, view in views.items():
+            name = name_of(key)
+            if name not in adapters:
+                out[key] = view
+                continue
+            shift = dp(name, "view")
+            nonzero = nonzero or bool(withheld(name, "bid", shift)) or bool(withheld(name, "ask", shift))
+            out[key] = NetView(view, (lambda side, name=name, shift=shift: withheld(name, side, shift)), float(ticks[name]))
+        st["decisions"] += 1
+        st["decisions_nonzero"] += int(nonzero)
+        return out
+
+    def net_core(book):
+        name = book.venue
+        if name not in adapters:
+            return book
+        shift = dp(name, "core")
+        return NetBook(book, lambda side: withheld(name, side, shift))
+
+    return net_views, net_core
+
+
 def build_live_views(session_cfg) -> tuple[dict, dict]:
     """(c), owner 17 Nov: the strategy's view books and venue states, one per venue: a persistent float view book (`SimBook`, absolute deltas, no tape repair, message-atomic) and a `VenueState`.
     The ONE builder of these objects: the simulated venue (`build_queue_simulation`) and a real-order session (views fed from the live feed, no simulated venue) both use it, so they cannot drift."""
