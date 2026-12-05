@@ -12,7 +12,7 @@ from new_backtest import batch_backtest as bb  # noqa: E402
 OUT = Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
 SINK = open(OUT / "routing_events.jsonl", "a")
-KEEP = ("PARENT_", "PLAN_CLOSED", "LATE_REPORT", "CHILD_REPORT", "OPPORTUNITY", "ROUTE_ELIGIBILITY", "PLAN_STATE_TRANSITION")
+KEEP = ("PARENT_", "PLAN_CLOSED", "LATE_REPORT", "CHILD_REPORT", "OPPORTUNITY", "ROUTE_ELIGIBILITY", "PLAN_STATE_TRANSITION", "DYNAMIC_ROUTE", "RISK_GATE")   # owner 5 Dec "Fix only, no rerun": + the route decisions and the risk gate refusals
 
 
 def listen(e):

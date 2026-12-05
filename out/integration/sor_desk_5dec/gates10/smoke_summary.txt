@@ -1,0 +1,18 @@
+== v122_clip_obs_30m (29 Oct, 30 min, v1_22, size 1: venue cap 2 SOL; USD 30k twap parent, D11 + D12 + D4 IOC; not a gate; EXPLORATORY mechanics)
+PARENT_SLICE rows 13
+  slice/urgency/tactic/sent/why/size/binding/refused_by (1, 'on_schedule', 'PASSIVE', True, None, 2.0, 'venue_cap_room', None) x 10
+  slice/urgency/tactic/sent/why/size/binding/refused_by (2, 'behind', None, False, 'VENUE_CAP_NOTHING_LEFT', 0.0, 'venue_cap_room', None) x 2
+  slice/urgency/tactic/sent/why/size/binding/refused_by (2, 'behind', 'IOC_CAPPED', True, None, 2.0, 'venue_cap_room', None) x 1
+DYNAMIC_ROUTE_DECISION rows streamed 0
+parent target 299.237 filled 2.0 state failed hold_legs [{'venue': 'BYBIT', 'side': 'buy', 'wanted': 297.236945788, 'held': 0.0}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 297.236945788, 'held': 0.0}]
+reservations_leaked [] risk_refusals [] holds made/released 1 1
+session_route_decisions.jsonl rows 11 {'shadow route record': 11}
+== v122_clip_dyn_obs_30m (29 Oct, 30 min, v1_22, size 1: venue cap 2 SOL; USD 30k twap parent, D11 + D12 + D4 IOC; not a gate; EXPLORATORY mechanics)
+PARENT_SLICE rows 13
+  slice/urgency/tactic/sent/why/size/binding/refused_by (1, 'on_schedule', 'PASSIVE', True, None, 2.0, 'venue_cap_room', None) x 10
+  slice/urgency/tactic/sent/why/size/binding/refused_by (2, 'behind', None, False, 'VENUE_CAP_NOTHING_LEFT', 0.0, 'venue_cap_room', None) x 2
+  slice/urgency/tactic/sent/why/size/binding/refused_by (2, 'behind', 'IOC_CAPPED', True, None, 2.0, 'venue_cap_room', None) x 1
+DYNAMIC_ROUTE_DECISION rows streamed 11
+parent target 299.237 filled 2.0 state failed hold_legs [{'venue': 'BYBIT', 'side': 'buy', 'wanted': 297.236945788, 'held': 0.0}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 297.236945788, 'held': 0.0}]
+reservations_leaked [] risk_refusals [] holds made/released 1 1
+session_route_decisions.jsonl rows 11 {'DYNAMIC_ROUTE_DECISION': 11}

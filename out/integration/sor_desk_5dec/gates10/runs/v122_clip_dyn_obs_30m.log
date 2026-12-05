@@ -1,0 +1,18 @@
+ROUTING_TEST_MODE: dynamic_role on TEST profile perp_perp_maker_taker_v1_22: mechanics only, inputs ASSUMED
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_22",
+ "wall_s": 54.7,
+ "events": {
+  "book": 61601,
+  "trade": 22514
+ },
+ "signals": 0,
+ "orders": 25,
+ "fills": 2,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "2.0",
+  "BINANCE:SOL-USDT-PERP": "-2.0"
+ },
+ "ledger_events": 754
+}

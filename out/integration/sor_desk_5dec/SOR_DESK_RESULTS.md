@@ -598,6 +598,8 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 6. The parent cut (ii) zero-evaluation oddity. Explained (PART9_FOLLOWUP item 2: an ASSUMED cap past the ASSUMED tier table); its own reason `cap_beyond_tier_table` behind `margin_warning.beyond_tiers_reason` (OFF; on in v1_22), 5 Dec. Earlier note: Still open: the D4 rerun's cut (ii) again shows every strategy reject counter at 0.
 8. Fixed 5 Dec (`metrics.pair_economics` takes `taker leg` primaries). Earlier: the pair-economics report skips IOC primaries (`metrics.pair_economics` keeps only primaries whose reason is `maker leg`), so the D4 rows have no pair rows. The D4 pair figures below are computed by hand from the fills. A report fix is not in this order.
 7. Testnet: settled, the owner chose "Leave it NOT RUN".
+9. **D12 admits a parent the venue caps cannot complete, and the D11 hold above the venue cap blocks other entries** (cut (i) rerun, 5 Dec). Options: A) admission checks the venues' summed room; B) cap the hold at each venue's room; C) keep. **Owner chose B** (5 Dec, through the coordinator: "B, cap the hold at each venue's room"); built with the slice clip (section "Fix only, no rerun" below). A not built.
+10. The cut (i) Tokyo rerun with the slice clip, and the D12-off control: **NOT RUN (owner, "Fix only, no rerun")**.
 
 **Added for these rows:**
 - Files: `tokyo_part9/` (copies of the short-lived run wrapper, the observation runner and two readers; results only, no reusable logic) and `tokyo_part9/agg_*.json` (aggregates).
@@ -883,7 +885,7 @@ G1 / G3 not run (owner rule). Mechanics only; no P&L.
 
 | Item | Recommendation | Done |
 |---|---|---|
-| Cut (i) rerun under the owner's D12 | run it | queued on Tokyo (`~/cmft_sor_20261205f`, core 71cd0c1 / outer 4c75f2a), waiting for the other session's hot-path timing job ("SERIAL, nothing else running") to end; rows when it finishes |
+| Cut (i) rerun under the owner's D12 | run it | DONE 5 Dec (rows "cut (i) rerun under the owner's D12 answer"): filled 544.9, the whole-gap slice stalled on the venue cap; the fix (slice clip + B) is built with no rerun (owner) |
 | Breaker at desk size (item 2) | **keep the thresholds** (no recalibration). Every counted failure was a first hedge IOC that met the venue-truth book after a 0.3–1.1 s receive-lag gap in the recording (PART9_FOLLOWUP item 4); live, the same lag would make the same misses, and the breaker should stop them. Revisit only after a recording with the 4 Dec recorder fix shows whether the lag was ours | no change |
 | The USD 500k parent with D4 IOC (item 2c) | **keep `sor.parent.algo.behind_ioc` OFF by default** (−5.9 to −6.3 bps a pair, sim only with level 3 impact OFF, so live is worse). Use it only for a parent that must finish by a deadline | no change (it is OFF in every profile) |
 | OKX 3 Dec funding (item 3) | download it | DONE: `okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl`, 5 settlements 2 Dec 16:00 – 4 Dec 00:00 UTC, all OBSERVED with marks (public REST, my.okx.com); 2 Dec 16:00 equals the earlier file. Applying it to the folder c desk arms needs each arm's OKX position at 00:00 / 08:00 / 16:00 UTC: read on Tokyo after the timing job; if the outputs do not hold them, the arms stay INCOMPLETE (no rerun) |
@@ -955,7 +957,7 @@ The as-run arms held no OKX position at any settlement, so they were complete. T
 | Schedule | 12 slices of 545–574 SOL, all resting on BYBIT, hedged on BINANCE | 12 slices of ~119–126 SOL | DONE |
 | **Filled** | **544.9 SOL of 6,879.6 (7.9%)**, USD 39,625, from **one** IOC at t+318 s (slice 2). Filled SOL is **60% below** folder d's 1,374.3 | 1,374.3 of 1,500 | **FLAG: materially below folder d**, cause below |
 | Slice sends | 642 checks: 41 PASSIVE sent (on schedule: 22 in slice 1, 19 in slice 2), 2 IOC_CAPPED sent, **595 IOC_CAPPED not sent** (t+619 s to t+3,599 s, sizes 1,126.2 → 6,334.7, each the whole gap), 4 not sent (`books not eligible: BINANCE:future_book_timestamp`) | 205 PASSIVE, 29 IOC_CAPPED, 2 not sent | DONE |
-| **Why the 595 were not sent** | **The 1,500 SOL venue cap on BYBIT**, in two places:<br>1. **Slice 3 IOC (573.6, t+604 s):** sent, then refused at OMS admission by the execution layer's reservation gate, `venue_cap:BYBIT` (manifest `execution_layer.layer.risk_refusals`, 1 refusal). The arithmetic: 544.9 filled + 552.6 of slice 1 still working + 573.6 = 1,671.1 > 1,500. The order record of that child says `STALE:market_data_stale`, a label mismatch, NOT CHECKED.<br>2. **Every later slice (595):** the slice asks for the whole gap, due − filled = 1,126.2 and up. `_dispatch` → `_dynamic_route` → B1 `inventory_ok` (\|base + qty\| ≤ the gate's venue cap) fails for rest BYBIT: 544.9 + 1,126.2 = 1,671.1 > 1,500. The fixed pair is the same pair, so NO_ROUTE. It retries every `resend_s` (5 s) until expiry. | 0 | DONE. Evidence: the **count** is from the run (638 DYNAMIC_ROUTE_DECISION, 43 routed, so 595 not routed = the 595 unsent IOC slices; 1 layer refusal in the manifest). The **B1 reason** (`inventory_ok`) is from the code plus the arithmetic: no output file holds the decision rows, so other B1 checks may also have failed on some of them |
+| **Why the 595 were not sent** | **The 1,500 SOL venue cap on BYBIT**, in two places:<br>1. **Slice 3 IOC (573.6, t+604 s):** sent, then refused at OMS admission by the execution layer's reservation gate, `venue_cap:BYBIT` (manifest `execution_layer.layer.risk_refusals`, 1 refusal). The arithmetic: 544.9 filled + 552.6 of slice 1 still working + 573.6 = 1,671.1 > 1,500. The order record of that child says `STALE:market_data_stale`: CHECKED (read-only), see recording gap 3.<br>2. **Every later slice (595):** the slice asks for the whole gap, due − filled = 1,126.2 and up. `_dispatch` → `_dynamic_route` → B1 `inventory_ok` (\|base + qty\| ≤ the gate's venue cap) fails for rest BYBIT: 544.9 + 1,126.2 = 1,671.1 > 1,500. The fixed pair is the same pair, so NO_ROUTE. It retries every `resend_s` (5 s) until expiry. | 0 | DONE. Evidence: the **count** is from the run (638 DYNAMIC_ROUTE_DECISION, 43 routed, so 595 not routed = the 595 unsent IOC slices; 1 layer refusal in the manifest). The **B1 reason** (`inventory_ok`) is from the code plus the arithmetic: no output file holds the decision rows, so other B1 checks may also have failed on some of them |
 | Binding cap at each refused increment | **venue cap BYBIT 1,500 SOL** at all 596. `binding_cap` on PARENT_SLICE is empty on 594 and `margin_room` on 1 (t+3,524 s). The field names only the slice's own child-cap clip, never the `_dispatch` stop. | n/a | **recording gap** (below) |
 | Children stopped by venue cap / participation cap | **596 / 0** (595 by the route check, 1 by the layer gate). Participation: `prints_it_binds_on` 0 | 0 / 0 | DONE |
 | Maker fills | 0 from 108 resting Bybit orders (slices 1–2, re-priced and re-sent) | 0 from 545 | NOT PROVEN (queue model) |
@@ -973,13 +975,36 @@ The as-run arms held no OKX position at any settlement, so they were complete. T
 - Under D12 as built, admission no longer sees the per-venue cap. So the parent is admitted at 4.6× folder d's size and scheduled entirely on one maker venue whose cap holds 2.6 slices.
 - Once the parent falls behind, the D4 catch-up slice asks for the whole gap. That gap can never fit under the cap. So the parent stalls at its first fill for the remaining 55 minutes and retries every 5 s.
 - This is a consequence of D12 plus the slice sizing, not a strategy or fill-model result. The per-pair cost (−7.65 bps for one taker/taker pair) is in line with folder d's −5.9 bps; the extra 1.7 bps is this pair's crossing.
-- **Control run (D12 cap OFF): NOT RUN, by my judgement, stated.** With `admission_limits` off, the parent is again admitted at 6,879.6 (participation 38,913 does not bind) and would stall the same way, so it tells nothing new. Folder d is already the "venue cap at admission" control. Tokyo is also held for the other session's timing job until its `all.done`.
+- **Control run (D12 cap OFF): NOT RUN (owner, "Fix only, no rerun", 5 Dec, through the coordinator).** My reason for proposing to skip it, kept for the record: With `admission_limits` off, the parent is again admitted at 6,879.6 (participation 38,913 does not bind) and would stall the same way, so it tells nothing new. Folder d is already the "venue cap at admission" control. Tokyo is also held for the other session's timing job until its `all.done`.
 - **Correction:** my mid-run message to the coordinator named the session risk gate (`RISK_GATE_REFUSED`) as the stop. The run's ledger has 0 such rows; the stop is the dynamic-role route check (`inventory_ok`, the same 1,500 cap) and, once, the layer's reservation gate. The cap and the arithmetic are as I said; the mechanism was wrong.
+
+**Owner's write-up list (5 Dec, through the coordinator), amended into these rows. Results only; sources: this run's manifest and routing rows.**
+
+| Owner's item | Expected | This run | State |
+|---|---|---|---|
+| Admission | 6,879.6 SOL admitted whole | **6,879.6 admitted whole** (PASS) | as expected |
+| Fills | stop near the 1,500 per-venue cap; the remainder expires | **Fills stopped at 544.9 SOL, NOT near 1,500.** That is **36.3% of the 1,500 venue cap** and **7.9% of the 6,879.6 parent**. Why: from slice 3 every catch-up slice asked for the WHOLE gap (1,126.2 and up). 544.9 + the gap was always over the 1,500 cap, so nothing was sent, though 955.1 SOL of room remained. The remainder, 6,334.7, expired at 3,600 s. | **differs** (the whole-gap slice; the slice clip fixes it, below) |
+| Per increment: which limit refused it | venue cap / margin room / participation | **venue cap: 596** (595 by the dynamic-role route check, 1 by the layer gate `venue_cap:BYBIT`). **Margin room: 0 refusals** (one slice row had `margin_room` as its clip label at t+3,524 s; that slice was then stopped by the venue cap). **Participation: 0** (`prints_it_binds_on` 0). | DONE |
+| Other entries refused by the parent's hold | count | **0 refused, and NOT MEASURABLE from this run.** The strategy produced **0 signals** (best edge seen 1.29 bps; no_edge 1,100,972 evaluations), so no foreign entry ever reached the layer for the hold to refuse. The layer's refusal list has exactly 1 row, the parent's own increment, for which its own hold is set aside (D11). Separately, 28,951 strategy evaluations stopped at `maker_limit` (`maker_max_live_orders`): the parent's resting Bybit slices counted as live maker orders. That is a block by the parent's ORDERS, not by its hold. | NOT MEASURABLE (no foreign entry) |
+| At expiry | holds released, `reservations_leaked` empty | `parent_holds_released` 1 (of 1 made), `reservations_open_at_end` 0, `reservations_released` 44, **`reservations_leaked` [] (layer and exec reconciliation)** | as expected |
+| Pair cost per SOL vs folder d | | **−7.65 bps** (1 pair, 544.9 SOL; −30.31 USDT) against folder d's **−5.88 bps** (9 pairs, 1,374.3 SOL). **All fills taker** (an IOC primary and an IOC hedge); **level 3 price impact OFF**, so the prices are optimistic. | EXPLORATORY |
+
+**Flag for the owner (from the owner's list): D12 admits a parent the venue caps cannot complete, and the D11 hold above the venue cap blocks other entries.** Options: A) admission checks the venues' summed room; B) cap the hold at each venue's room; C) keep. **Owner's answer (5 Dec, through the coordinator): "B, cap the hold at each venue's room."** A is not chosen: admission stays as D12 (the whole parent). B is built in the same batch as the slice clip, using the one venue-room computation for both. How the slice clip relates:
+- The clip stops a slice asking for more than the venue can take, so the parent fills up to the cap and then stops with a named reason.
+- B stops the parent's unfilled remainder from reserving more than the venue can take, so other entries are not blocked beyond the cap.
+- Neither makes a 6,879.6 SOL parent completable on one venue. That would need A, or slices across venues: not chosen, not built.
 
 **Recording gaps found (not fixed; proposals for the owner):**
 1. PARENT_SLICE `sent=false` carries no reason when `_dispatch` stops it. Proposal: a `refused_by` field naming the stop (route check with its B1 reasons, risk gate reason, rate limit, private stream).
 2. DYNAMIC_ROUTE_DECISION rows (638, with their full B1 reasons) are only counted in the manifest; no output file holds them. My run wrapper's KEEP list also did not stream them; I will add `DYNAMIC_ROUTE` and `RISK_GATE` to it for the next run.
-3. The layer-refused child's order record says `STALE:market_data_stale`, while the layer says `venue_cap:BYBIT`. NOT CHECKED.
+3. The layer-refused child's order record says `STALE:market_data_stale`, while the layer says `venue_cap:BYBIT`. **CHECKED (read-only, code + this run's rows):**
+   - The child was never sent. `observer.admit` refused its plan (LAYER_RISK_REFUSED `signal 43: venue_cap:BYBIT`). `_close_without_exposure` closed the plan REJECTED and, as for every arb plan (v1_9 identity), left the child CREATED.
+   - CREATED is in `LIVE_ORDER_STATES`. Later, the Bybit book went stale. `OMS.apply_feed_control` ran the FEED_CONTROL_VENUE_CANCEL sweep (`_cancel_orders`), whose reason is the book's `state:invalid_reason` = `STALE:market_data_stale`.
+   - The sweep treated the never-sent child as live: it routed a CANCEL, the simulated venue answered REJECTED, and these show as the LATE_REPORT_FOR_CLOSED_PLAN rows. There are 5, at t+645, 2,191, 3,118, 3,329 and 3,455 s, one per stale episode.
+   - The sweep then wrote its own reason into the child's `reject_reason`, which the replay writes as `cancel_reason`.
+   - So the field records the later sweep, not the refusal. The real refusal is in LAYER_RISK_REFUSED and in the new `refused_by` (`oms:signal 43: venue_cap:BYBIT`).
+   - The same gap is known on other paths: `order_may_be_live` already excludes a CREATED child of a closed plan from the expiry count (5 Dec) and from the resting margin sum (item 5). The cancel sweep does not use it.
+   - Not fixed: it is outside this order, and changing the sweep's live test would touch the v1_18 identity. Owner's call.
 
 **Proposed fix (owner's call, NOT BUILT):** clip each parent slice to the maker venue's room under the gate's venue cap. Room = the SMALLER of both legs' rooms under the same cap: the maker venue's buy room (cap − base − working buys) and the hedge venue's sell room (/ |hedge ratio|). They are equal here, not in general. EXISTS: the per-leg room loop that 71cd0c1 removed from `ExecutionLayer._open_parent` (`rooms` over `leg_venues`, `min`); the fix would reuse that computation per slice, not add a new function. Add it to the slice caps so `binding_cap` names it (`venue_cap_room`). The parent would then fill to about 1,500 SOL on Bybit and stop with a named reason instead of retrying. An alternative that would let a USD 500k parent complete (rotating the maker venue across BYBIT / OKX, or splitting slices across venues) is a design choice for the owner.
 
@@ -992,3 +1017,80 @@ The as-run arms held no OKX position at any settlement, so they were complete. T
 **Added for these rows:**
 - Files: `tokyo_part9_cut1_d12/` (results and reader copies).
 - Source files, classes and functions: none.
+
+## Owner 5 Dec (through the coordinator): "Fix only, no rerun" (cut (i) slice clip): reuse note (written BEFORE the code)
+
+Asked: (1) clip each parent slice to the smaller room of its two legs under the venue cap, reusing the per-leg loop 71cd0c1 removed from `_open_parent`, binding cap `venue_cap_room`, nothing left = one record and no retry storm; (2) `refused_by` on PARENT_SLICE; (3) the DYNAMIC_ROUTE_DECISION rows in an output file; (4) the run wrapper's KEEP list. Behind the sor parent path; absent = byte-identical. **The cut (i) Tokyo rerun and the D12-off control: NOT RUN (owner, "Fix only, no rerun").**
+
+Searched: `grep` for `venue_cap`, `rooms`, `leg_venues`, `_sor_slice`, `_dispatch`, `safety_event_text`, `DYNAMIC_ROUTE_DECISION`, `KEEP` in core `session.py`, `ems/layer.py`, `ems/venue_selector.py`, `ems/risk_gate.py`, outer `session_replay.py`; `git show 71cd0c1^:ems/layer.py` for the removed loop.
+
+| Item | EXISTS | CHANGE | NEW |
+|---|---|---|---|
+| 1 slice clip | The per-leg venue-cap room loop that 71cd0c1 removed from `ExecutionLayer._open_parent` (`rooms` over `leg_venues`: buy room = cap − (base + buy reservations), sell room = cap + (base − sell reservations), each / its ratio, `min`). `_own_hold_aside` (D11: a parent's own hold never blocks its own increment). `Session._sor_slice` (the slice caps dict, `binding_cap`, the lot floor, the "nothing due" record). | `_sor_slice` adds `venue_cap_room` (both legs: maker venue on the parent's side, hedge venue opposite × \|hedge_ratio\|) to its caps, so the existing min and `binding_cap` name it. When the room clips the slice to nothing: one `PARENT_SLICE` row `why VENUE_CAP_NOTHING_LEFT`, then no row and no dispatch until the room is back. | **One method** `ExecutionLayer.leg_venue_room(legs, own_parent)`: the removed loop moved there as it was (not a copy: it exists nowhere now), inside `_own_hold_aside`. No new class or file. |
+| 2 refused_by | `_dispatch`'s early returns (route, route map, risk gate, quote rate share, order rate, private stream); `_risk_gate_allows` (its decision reason); `_dynamic_route` (its decision reason and failure); a REJECTED plan's transition reason (`plan.transitions`). | `_dispatch` keeps the stop of its last call in an attribute (`_dispatch_stop`, reset per call; set only on a None return); `_sor_slice` writes `refused_by` on a not-sent row (and `oms:<reason>` for a plan the OMS or the layer rejected). The strategy path writes nothing new. | none |
+| 3 route decision rows | **`session_replay.write_route_records`** (Phase 3 Part 4): THE route record writer, `session_route_decisions.jsonl`, called by the replay and by paper, today only for routing mode shadow. `safety_event_text(ledger, prefixes)` writes a ledger subset as JSON lines. **Stated miss:** my search missed `write_route_records` at first; I wrote a separate write of the same file name in `write_evidence`, found the existing writer while building the gate tree, and removed my write before any gate ran. | `write_route_records` gains an optional `ledger_events`; in dynamic_role mode it writes the DYNAMIC_ROUTE_DECISION rows (via `safety_event_text`) to the same file, only when there are any. The two callers pass the ledger. Shadow and every other mode: unchanged. | none |
+| 4 KEEP list | the run wrapper `run_obs_ems.py` (out/ copy, short-lived) | KEEP gains `DYNAMIC_ROUTE` and `RISK_GATE` | none |
+
+The two existing functions that compute a venue room (`route_inputs` `inventory_ok`, base only; the layer's `reservations.headroom_breach`, base + reservations) stay as they are; the slice uses the layer's (the stricter: base + reservations), so a clipped slice passes both. Stated: that makes three places that read the same cap; I do not add a fourth.
+
+### Owner's B (5 Dec, through the coordinator: "B, cap the hold at each venue's room"): reuse note (written BEFORE the code), same batch
+
+Searched: `_parent_hold_sync`, `_parent_hold_legs`, `_own_hold_aside`, `parent_status`, `reservations.reserve/release/totals`, `leaked_reservations` in core `ems/layer.py` and `ems/risk.py`.
+
+| Item | EXISTS | CHANGE | NEW |
+|---|---|---|---|
+| The venue room | the method this batch restores (the per-leg loop 71cd0c1 removed from `_open_parent`) | it becomes `ExecutionLayer.leg_venue_rooms(legs, own_parent)`: **one** computation returning each leg's room (in parent units). The slice clip takes their min; the hold takes each leg's own. Not a second function: the one method replaces the single-value form written earlier in this batch (uncommitted). | none beyond the one method already in the note |
+| The capped hold | `_parent_hold_sync` (D11): each leg holds `left × ratio`, re-set on increment admit, fill and settle, released at expiry | each leg holds `min(left × ratio, that leg's room × ratio)`, where the room is the venue cap − the venue's base in the leg's direction − the other reservations on that venue and side (its own hold set aside). The wanted and held quantities per leg are kept for the parent's records (`parent_status` `hold_legs`, only for a parent with a hold). | none |
+| Re-set when positions or reservations change | the three sync points (admit, fill, settle) sync only the intent's own parent | with any parent hold open, they re-sync **every** parent hold. A foreign entry's reserve, fill or release changes the room, and an uncapped sync is idempotent, so syncing more often changes nothing for an uncapped hold. | one 3-line private method `_parent_holds_sync_all` (the loop over `_parent_hold_sync`, used at the three points instead of writing the loop three times) |
+| Switch | `sor.parent.reserve_at_admission` (D11) | the same switch: no hold, nothing runs (absent = byte-identical) | none |
+| Admission | `_open_parent` (D12) | unchanged (A not chosen) | none |
+
+### Built as noted (slice clip + B), gates10, smokes
+
+**Code.** Core **5391aa6** (`ems/layer.py`, `session.py`); outer (this commit): `session_replay.py` (three hunks: `write_route_records` and its two callers), `tests/test_phase3.py`. The other session's uncommitted `dq_scan_cache` hunk in `session_replay.py` is not in this commit, nor in the gate tree.
+
+**Tests.**
+- **Added** (`test_phase3.SorPart7Fix`, 8):
+  - `test_slice_is_clipped_to_the_smaller_leg_room_under_the_venue_cap`
+  - `test_nothing_left_under_the_venue_cap_is_recorded_once_without_a_retry_storm`
+  - `test_refused_slice_records_refused_by`
+  - `test_dynamic_role_route_decisions_go_to_the_route_record_file`
+  - `test_b_hold_is_capped_at_each_legs_venue_room`
+  - `test_b_foreign_entry_within_the_cap_minus_the_capped_hold_is_admitted`
+  - `test_b_hold_grows_back_when_room_frees`
+  - `test_b_no_leaked_reservations_at_expiry`
+- **Revert checks:** the 3 slice-clip tests fail on the pre-batch code (3/3); the 4 B tests fail with the hold uncapped (4/4).
+- **Changed:**
+  - `test_d12_answer_parent_above_a_venue_cap_is_admitted_and_its_hold_blocks_others_per_increment`: the hold is now 1,000 (capped), not 3,000. The foreign refusal it checks still holds.
+  - `_behind_fake` and the algo-slice fake: the new session fields, plus optional `obs`, `parent_cfg`, `dispatch` and `keep`.
+
+**Gates10** (frozen tree: git archive of core ef880d3 / outer 67d7b00 + only this diff; `gates10/`):
+
+| Gate | Result |
+|---|---|
+| Tests, 99 files, in the gate tree | first pass 2,723 pass / **182 skipped** / 0 fail. The skips came from the archive missing untracked data (167 March slices, the queue-fit file, the compiled engine `.so`, the contract-master dump; `pytest -rs`). With those linked read-only: **2,902 pass, 3 skipped, 0 fail** (`tests_rerun_data_linked.out`). The contract-master test alone with its dump: 28/28. The 2 remaining skips are the gates9 NOT_EXPRESSIBLE pair. |
+| v1_18 3h identity vs `identity_baselines_3dec` | **26/26 equal** |
+| G0 | **PASS** (31 pass, 0 fail) |
+| G1 / G3 | not run (owner's gate rule) |
+
+**Smokes (not gates; v1_22, 29 Oct, 30 min, size 1 so the venue cap is 2 SOL; a USD 30k TWAP parent with D11, D12, D4 IOC; `gates10/smoke_summary.txt`; EXPLORATORY mechanics):**
+- **The clip binds:** every sent slice is 2.0 SOL, `binding_cap venue_cap_room`.
+- **No retry storm:** `VENUE_CAP_NOTHING_LEFT` is written **once per exhaustion**. That is 2 rows in 10 min: once while the passive slice held the room, and once after the IOC filled it. Before the fix, a slice was retried every 5 s.
+- **The hold is capped at the room:** 0 of 297.2 SOL wanted on each leg once the cap was used. 1 hold made, 1 released, `reservations_leaked` [], 0 risk refusals.
+- **Route decisions:** the dynamic_role arm writes its 11 DYNAMIC_ROUTE_DECISION rows to `session_route_decisions.jsonl`. The default (shadow) arm writes its 11 shadow route records, as before.
+- **Setup miss:** the first dyn try was refused at start. With two venues, `hedge_venue_of` must equal the fixed pair, and my first override gave both directions. Its log is kept.
+- **`refused_by` did not occur in the smokes** (nothing was refused); it is covered by its unit test only.
+
+**Cut (i) Tokyo rerun and the D12-off control: NOT RUN (owner, "Fix only, no rerun").**
+
+**Added in this order (this batch):**
+- Source files and classes: none.
+- Functions:
+  - `ExecutionLayer.leg_venue_rooms`: the one venue-room computation, used by the slice clip and the capped hold. It is the loop 71cd0c1 removed, restored once.
+  - `ExecutionLayer._parent_holds_sync_all`: re-sets every parent hold at the three sync points.
+- Session attributes: `_sor_room_out` and `_dispatch_stop`.
+- Record fields:
+  - PARENT_SLICE `refused_by`, `room`, `legs`, and `why VENUE_CAP_NOTHING_LEFT`;
+  - `parent_status` `hold_legs`.
+- `write_route_records(..., ledger_events)`: the dynamic_role branch.
+- Results files: `gates10/`.

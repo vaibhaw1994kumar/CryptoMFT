@@ -1,0 +1,17 @@
+ROUTING_TEST_MODE: dynamic_role on TEST profile perp_perp_maker_taker_v1_22: mechanics only, inputs ASSUMED
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree10/out/integration/day1/run_day.py", line 21, in <module>
+    raise SystemExit(main(["session", *argv, "--recording", SESSION, "--date", "2026-10-29", "--dataset", "mar2024", *[x for lab in LABELS for x in ("--label", lab)]]))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree10/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1286, in main
+    return session_main(argv[1:])
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree10/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 764, in session_main
+    replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree10/crypto_MFT_arb_platform/src/new_backtest/session_replay.py", line 570, in __init__
+    self.session = TradingSession(
+                   ^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree10/crypto_MFT_arb_platform/src/crypto_stat_arb/session.py", line 419, in __init__
+    raise ValueError("execution.routing.hedge_venue_of must agree with the fixed pair with two venues (the first maker venue rests, the other venue hedges)")
+ValueError: execution.routing.hedge_venue_of must agree with the fixed pair with two venues (the first maker venue rests, the other venue hedges)

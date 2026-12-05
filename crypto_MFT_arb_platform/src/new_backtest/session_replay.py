@@ -1951,7 +1951,7 @@ def write_evidence(replay: "SessionReplay", result: dict, out_dir: Path, traded:
         write_economics(replay, out)
     if getattr(replay.config, "causal_intervals", False):         # Phase 3 A1 (owner 21 Nov): observe-only, its own file (never session_*), off by default
         (out / "causal_intervals.json").write_text(json.dumps(sess.causal_intervals(), indent=1, sort_keys=True, default=str))
-    write_route_records(sess.intent_observer.layer if sess.intent_observer is not None else None, out)       # Phase 3 Part 4: only with routing.mode shadow
+    write_route_records(sess.intent_observer.layer if sess.intent_observer is not None else None, out, sess.ledger.events)       # Phase 3 Part 4: routing.mode shadow; dynamic_role: its decision rows (owner 5 Dec)
     if getattr(replay.config, "latency_report", False):           # owner 21 Nov (item 6 b, guard B): the core's latency report, the file paper writes; observe-only, off by default
         (out / "latency_report.json").write_text(json.dumps(replay_latency_report(sess), indent=2, sort_keys=True, default=str))
 
@@ -2004,9 +2004,17 @@ REPLAY_HEDGE_PRICE_BASIS = "simulated fill price at hedge arrival (size-aware wh
 ROUTE_RECORD_FILE = "session_route_decisions.jsonl"
 
 
-def write_route_records(layer, out_dir: Path) -> dict | None:
+def write_route_records(layer, out_dir: Path, ledger_events: list[dict] | None = None) -> dict | None:
     """Phase 3 Part 4 (owner decision 3): the shadow route records, one JSON line each with their hash chain (crypto_stat_arb.ems.venue_selector.verify_route_chain checks the file as read), and, when the
-    record cap was reached, a last line {"truncated": true, ...} with the number dropped. Written only with execution.routing.mode shadow (every other run: no file). The run record hashes it like every output."""
+    record cap was reached, a last line {"truncated": true, ...} with the number dropped. Written only with execution.routing.mode shadow or dynamic_role (every other run: no file). The run record hashes
+    it like every output. dynamic_role (owner 5 Dec, "Fix only, no rerun"; the cut (i) decisions reached no file): the DYNAMIC_ROUTE_DECISION ledger rows, with their B1 inputs and reasons, one JSON line
+    each, written only when the caller passes the ledger and the run has any."""
+    if layer is not None and layer.cfg.routing_mode == "dynamic_role":
+        text = safety_event_text(ledger_events or [], ("DYNAMIC_ROUTE_DECISION",))
+        if not text:
+            return None
+        (Path(out_dir) / ROUTE_RECORD_FILE).write_text(text)
+        return {"file": ROUTE_RECORD_FILE, "mode": "dynamic_role", "records": text.count("\n")}
     if layer is None or layer.cfg.routing_mode != "shadow":
         return None
     with (Path(out_dir) / ROUTE_RECORD_FILE).open("w") as fh:
@@ -2068,7 +2076,7 @@ def paper_session_writer(paper) -> dict[str, Any]:
                 "counts": {"orders": len(rec["orders"]), "fills": len(rec["fills"]), "signals": len(rec["signals"]), "decision_events": len(rec["_decision_events"] or [])},
                 "intent_journal": "streamed per record (W2a)" if streamed else ("written at the end" if journal is not None else None),
                 "not_in_a_paper_manifest": "the replay-only sections (feed coverage, queue executor diagnostics, markout decomposition, ticks, hedge-fault injection)"}
-    route = write_route_records(s.intent_observer.layer if s.intent_observer is not None else None, paper.output_dir)     # Phase 3 Part 4: the same writer as the replay
+    route = write_route_records(s.intent_observer.layer if s.intent_observer is not None else None, paper.output_dir, getattr(s.ledger, "events", None))     # Phase 3 Part 4: the same writer as the replay
     if route is not None:
         manifest["route_records"] = route
     (paper.output_dir / "session_manifest.json").write_text(json.dumps(manifest, indent=1, default=str))

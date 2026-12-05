@@ -2260,19 +2260,68 @@ class SorPart7Fix(unittest.TestCase):
             self.assertFalse(any(k.startswith("symbol_cap") for k in rec["caps"]))
 
     def test_d12_answer_parent_above_a_venue_cap_is_admitted_and_its_hold_blocks_others_per_increment(self):
-        """The venue cap left admission: a parent above one venue's cap is admitted whole (USD cap binding nothing here); with D11 its hold sits above that venue's cap. Its own increment passes;
-        a foreign new-risk primary on that venue is refused per increment."""
+        """The venue cap left admission: a parent above one venue's cap is admitted whole (USD cap binding nothing here). With D11 its hold sat above that venue's cap until the owner's B (5 Dec):
+        now it is capped at the venue room (1000 of the 3000 wanted). Its own increment passes; a foreign new-risk primary on that venue is still refused per increment (the capped hold takes the room)."""
         from crypto_stat_arb.ems.risk import RiskLimits
         from crypto_stat_arb.ems.intent import Role, RiskRefused
         obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=1e6), {})
         p = self._parent(obs, qty=3000.0, sor={"admission_limits": True, "reserve_at_admission": True, "hedge_ratio": -1.0, "hold_venues": {"maker": "BYBIT", "hedge": "BINANCE"},
                                                "start_check": {**self._D12, "symbol_cap_usd": 1_000_000.0}})
         self.assertEqual(p.qty, 3000.0)
-        self.assertEqual(obs.layer.reservations.held["parent-hold:" + p.intent_id].remaining, 3000.0)
+        self.assertEqual(obs.layer.reservations.held["parent-hold:" + p.intent_id].remaining, 1000.0)          # owner 5 Dec B (was 3000: the hold above the cap)
+        self.assertEqual(obs.layer.parent_status(p.intent_id)["hold_legs"][0], {"venue": "BYBIT", "side": "buy", "wanted": 3000.0, "held": 1000.0})
         spec = {"qty": 500.0, "side": "buy", "venues": ("BYBIT",), "worst_price": 201.0, "candidates": {"BYBIT": "buy"}, "sor": {"parent_order": p.intent_id}}
         self.assertEqual(len(obs.layer.open_primary_group([spec], now=2.0, signal_id=1)), 1)
         with self.assertRaisesRegex(RiskRefused, "venue_cap:BYBIT"):
             obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=100.0, venues=("BYBIT",), worst_price=201.0, now=2.0, signal_id=9, sor={"purpose": "entry"})
+
+    def _b_parent(self, limits, base, qty=3000.0):
+        obs = self._obs("enforce", limits, base)
+        obs.layer.set_risk(lambda: limits, lambda: dict(base))                            # live view of `base`: the test moves positions
+        p = self._parent(obs, qty=qty, sor={"admission_limits": True, "reserve_at_admission": True, "hedge_ratio": -1.0, "hold_venues": {"maker": "BYBIT", "hedge": "BINANCE"},
+                                            "start_check": {**self._D12, "symbol_cap_usd": 10_000_000.0}})
+        held = lambda leg: obs.layer.reservations.held["parent-hold:" + p.intent_id + leg].remaining
+        return obs, p, held
+
+    def test_b_hold_is_capped_at_each_legs_venue_room(self):
+        """Owner 5 Dec B: each hold leg <= venue cap - the venue's base in the leg's direction - other reservations there. Bybit buy room 1000 - 300 = 700; Binance sell room 1000 - 600 = 400."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs, p, held = self._b_parent(RiskLimits(venue_cap=1000.0, net_ceiling=1e6), {"BYBIT": 300.0, "BINANCE": -600.0})
+        self.assertEqual((p.qty, held(""), held(":hedge")), (3000.0, 700.0, 400.0))      # admission unchanged (A not chosen): the whole parent
+        self.assertEqual(obs.layer.parent_status(p.intent_id)["hold_legs"], [{"venue": "BYBIT", "side": "buy", "wanted": 3000.0, "held": 700.0},
+                                                                             {"venue": "BINANCE", "side": "sell", "wanted": 3000.0, "held": 400.0}])
+
+    def test_b_foreign_entry_within_the_cap_minus_the_capped_hold_is_admitted(self):
+        """Net ceiling 1200: the uncapped hold (3000 long on Bybit) alone was over it, so every foreign entry was refused; capped at 1000, a foreign OKX buy of 100 fits (1000 + 100 <= 1200) and is
+        admitted; one of 300 does not (1300) and is refused."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import Role, RiskRefused
+        obs, p, held = self._b_parent(RiskLimits(venue_cap=1000.0, net_ceiling=1200.0), {})
+        self.assertEqual(held(""), 1000.0)
+        it = obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=100.0, venues=("OKX",), worst_price=201.0, now=2.0, signal_id=9, sor={"purpose": "entry"})
+        self.assertEqual(it.qty, 100.0)
+        with self.assertRaisesRegex(RiskRefused, "net_ceiling"):
+            obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=300.0, venues=("OKX",), worst_price=201.0, now=2.0, signal_id=10, sor={"purpose": "entry"})
+
+    def test_b_hold_grows_back_when_room_frees(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import Role
+        base = {"BYBIT": 800.0, "BINANCE": -800.0}
+        obs, p, held = self._b_parent(RiskLimits(venue_cap=1000.0, net_ceiling=1e6), base)
+        self.assertEqual((held(""), held(":hedge")), (200.0, 200.0))
+        it = obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=50.0, venues=("OKX",), worst_price=201.0, now=2.0, signal_id=9, sor={"purpose": "entry"})
+        base.update({"BYBIT": 100.0, "BINANCE": -100.0})                                  # positions reduced: the room frees
+        obs.layer.settle(it, 3.0, "foreign entry closed")                                 # any reservation change re-sets every parent hold
+        self.assertEqual((held(""), held(":hedge")), (900.0, 900.0))
+
+    def test_b_no_leaked_reservations_at_expiry(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs, p, held = self._b_parent(RiskLimits(venue_cap=1000.0, net_ceiling=1e6), {"BYBIT": 300.0, "BINANCE": -300.0})
+        self.assertEqual(held(""), 700.0)
+        obs.layer.parent_expired(p.intent_id, 5001.0)                                     # past the parent's deadline (5000)
+        self.assertEqual([k for k in obs.layer.reservations.held if k.startswith("parent-hold:")], [])
+        self.assertEqual((obs.layer.leaked_reservations(), obs.layer.counts["parent_holds_released"]), ([], 1))
+        self.assertEqual(obs.layer.parent_status(p.intent_id)["hold_legs"][0]["held"], 700.0)       # the last capped hold stays on the parent's record
 
     def test_d12_and_d9_keys_pass_the_config_schema(self):
         """gates8 smokes: the v1_22 start was refused because the schema did not know sor.symbol_cap_usd (and sor.self_cross_preference, D9)."""
@@ -2356,7 +2405,8 @@ class SorPart7Fix(unittest.TestCase):
         fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE"}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
                                cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1")))),
                                books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
-                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((strat.maker_venue_of(opp.opportunity_id), opp)) or SimpleNamespace(state=SimpleNamespace(value="WORKING")),
+                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((strat.maker_venue_of(opp.opportunity_id), opp)) or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[]),
+                               _sor_parent_cfg={}, _sor_room_out=False, _dispatch_stop="",
                                wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None))
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         mv, opp = sent[0]
@@ -2370,10 +2420,10 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual(len(sent), 2)
         self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["urgency"]), (False, "ahead"))
 
-    def _behind_fake(self, algo, sor=None, plans=None, counters=None):
+    def _behind_fake(self, algo, sor=None, plans=None, counters=None, obs=None, parent_cfg=None, dispatch=None, keep=False):
         from crypto_stat_arb.session import TradingSession
         sent, recs = [], []
-        obs = self._obs()
+        obs = obs or self._obs()
         p = self._parent(obs, qty=150.0)
         p.worst_price = 200.0345                                                          # the parent's price cap (mid x (1 + band) at admission)
         obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
@@ -2381,10 +2431,11 @@ class SorPart7Fix(unittest.TestCase):
         fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", **algo}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
                                cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01"))), sor=sor or {}),
                                books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
-                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((opp, primary_ioc_cap)) or SimpleNamespace(state=SimpleNamespace(value="WORKING")),
+                               _dispatch=dispatch or (lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((opp, primary_ioc_cap)) or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[])),
+                               _sor_parent_cfg=parent_cfg or {}, _sor_room_out=False, _dispatch_stop="",
                                wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans=plans or {}, realism_counters=counters if counters is not None else {}))
         TradingSession._sor_slice(fake, p, 700_000_000_000)                               # 700 s: 150 due, 0 filled: more than one slice behind
-        return sent, recs
+        return (sent, recs, fake, p) if keep else (sent, recs)
 
     def test_d4_behind_slice_takes_as_ioc_at_the_parent_cap_when_switched_on(self):
         sent, recs = self._behind_fake({"behind_ioc": True})
@@ -2415,6 +2466,64 @@ class SorPart7Fix(unittest.TestCase):
         sent, recs = self._behind_fake({"behind_ioc": True}, sor={"self_cross_preference": True}, plans=plans)
         self.assertEqual(sent[0][1], D("200.03"))
 
+
+    def test_slice_is_clipped_to_the_smaller_leg_room_under_the_venue_cap(self):
+        """Owner 5 Dec ("Fix only, no rerun", cut (i)): a behind slice asks for the whole gap (150); the venue cap (100) leaves BYBIT buy room 60 and BINANCE sell room 30 (hedge ratio -1): the slice
+        is 30 and the record names venue_cap_room. Without risk limits wired nothing is clipped (the cases above)."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=100.0, net_ceiling=1000.0), {"BYBIT": 40.0, "BINANCE": -70.0})
+        sent, recs = self._behind_fake({"behind_ioc": True}, obs=obs, parent_cfg={"hedge_ratio": -1.0})
+        self.assertEqual(sent[0][0].quantity, D("30.0"))
+        self.assertEqual((recs[-1][1]["binding_cap"], recs[-1][1]["size"], recs[-1][1]["sent"]), ("venue_cap_room", 30.0, True))
+
+    def test_nothing_left_under_the_venue_cap_is_recorded_once_without_a_retry_storm(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.session import TradingSession
+        base = {"BYBIT": 100.0, "BINANCE": -100.0}
+        obs = self._obs("enforce", RiskLimits(venue_cap=100.0, net_ceiling=1000.0), base)
+        obs.layer.set_risk(lambda: RiskLimits(venue_cap=100.0, net_ceiling=1000.0), lambda: dict(base))
+        sent, recs, fake, p = self._behind_fake({"behind_ioc": True}, obs=obs, parent_cfg={"hedge_ratio": -1.0}, keep=True)
+        for t in (706, 712, 718, 724):                                                    # every resend_s (5 s) after: no send, no new row
+            TradingSession._sor_slice(fake, p, t * 1_000_000_000)
+        self.assertEqual(sent, [])
+        rows = [kw for name, kw in recs if name == "PARENT_SLICE"]
+        self.assertEqual([(r["why"], r["binding_cap"], r["room"]) for r in rows], [("VENUE_CAP_NOTHING_LEFT", "venue_cap_room", 0.0)])
+        base.update({"BYBIT": 50.0, "BINANCE": -50.0})                                    # the room is back: the slice resumes, clipped to it
+        TradingSession._sor_slice(fake, p, 730_000_000_000)
+        self.assertEqual((len(sent), sent[0][0].quantity, recs[-1][1]["binding_cap"]), (1, D("50.0"), "venue_cap_room"))
+
+    def test_refused_slice_records_refused_by(self):
+        """A slice _dispatch stops carries the stop; a plan the layer / OMS rejected carries oms:<reason>; a sent slice carries none."""
+        holder = {}
+        def stopped(strat, opp, now, wall, primary_ioc_cap=None):
+            holder["fake"]._dispatch_stop = "route:NO_ROUTE:FIXED_NOT_HEALTHY:NOT_ELIGIBLE:rest:BYBIT:INVENTORY"
+            return None
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p = self._behind_fake({"behind_ioc": True}, dispatch=lambda *a, **k: None, keep=True)
+        holder["fake"], fake._dispatch = fake, stopped
+        TradingSession._sor_slice(fake, p, 800_000_000_000)
+        self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["refused_by"]), (False, "route:NO_ROUTE:FIXED_NOT_HEALTHY:NOT_ELIGIBLE:rest:BYBIT:INVENTORY"))
+        fake._dispatch = lambda *a, **k: SimpleNamespace(state=SimpleNamespace(value="CLOSED"), terminal_outcome="REJECTED",
+                                                         transitions=[{"state": "PLANNED", "reason": ""}, {"state": "REJECTED", "reason": "signal 43: venue_cap:BYBIT"}])
+        TradingSession._sor_slice(fake, p, 900_000_000_000)
+        self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["refused_by"]), (True, "oms:signal 43: venue_cap:BYBIT"))
+        sent, recs = self._behind_fake({"behind_ioc": True})
+        self.assertNotIn("refused_by", recs[-1][1])
+
+    def test_dynamic_role_route_decisions_go_to_the_route_record_file(self):
+        """Item 3: the existing route record writer (write_route_records, shadow) also writes a dynamic_role run's DYNAMIC_ROUTE_DECISION rows to session_route_decisions.jsonl; none = no file;
+        any other mode = no file, as before."""
+        import json as _json
+        led = [{"event_type": "DYNAMIC_ROUTE_DECISION", "ts_ns": 1, "action": "NO_ROUTE", "reason": "FIXED_NOT_HEALTHY", "inputs": {"chosen": "BYBIT"}}, {"event_type": "PARENT_SLICE", "ts_ns": 2}]
+        layer = lambda mode: SimpleNamespace(cfg=SimpleNamespace(routing_mode=mode))
+        with tempfile.TemporaryDirectory() as tmp:
+            got = sr.write_route_records(layer("dynamic_role"), Path(tmp), led)
+            rows = [_json.loads(x) for x in (Path(tmp) / sr.ROUTE_RECORD_FILE).read_text().splitlines()]
+            self.assertEqual((got["records"], [(r["event_type"], r["reason"], r["inputs"]) for r in rows]), (1, [("DYNAMIC_ROUTE_DECISION", "FIXED_NOT_HEALTHY", {"chosen": "BYBIT"})]))
+        for mode, events in (("dynamic_role", led[1:]), ("fixed", led), ("dynamic_role", None)):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.assertIsNone(sr.write_route_records(layer(mode), Path(tmp), events))
+                self.assertFalse((Path(tmp) / sr.ROUTE_RECORD_FILE).exists())
 
 class SorV122Profile(unittest.TestCase):
     """SOR AND DESK ORDER (owner 5 Dec): "v1_21 + sor (Recommended)": v1_22 equals v1_21 except its name, description and the one sor block; no parent is written in the profile."""
