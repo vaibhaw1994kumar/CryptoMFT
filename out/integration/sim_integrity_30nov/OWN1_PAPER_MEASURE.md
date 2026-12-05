@@ -69,7 +69,7 @@
 - **G0:** **PASS 31/31**.
 - **Not run:** G1 (deferred to the end of the group) and G3 (before a push only), per the owner's rule.
 
-## Added in this order
+## Added in this order (the wiring)
 - **New files:** none.
 - **New classes:** none.
 - **New functions:** `simulation/queue_adapter.own_take_decision_books`. It is the one OWN-1 decision-book provider, shared by the replay and paper, and it replaces the replay-only `_own_withheld` body (no second copy).
@@ -105,4 +105,79 @@
   - **(b) A frame mismatch:** with `hedge_arrival_book: truth` (v1_20), the hedge walks the exchange-time truth book, while the query reads the receive-time book. A take recorded against one book may count as released at once on the other.
 
   The first hedge fill is about 10.6 h into the recording, so a trace means replaying most of the day with the adapter's takes logged at each decision (about 1 h on the Mac, or less on the VM).
+  **Traced 6 Dec: it is (b), a marker mismatch.** See "Trace" below.
 - **The edge's hedge VWAP against the hedge fill VWAP:** not changed by OWN-1, because the decisions are identical. The mismatch OWN-1 was meant to remove does not come from withheld takes on this day.
+
+## Trace (6 Dec; owner: "Yes, trace it"; `own1_paper/trace/`)
+
+**Note on the order:** this is an `out/` run wrapper with no `src` change, and the reuse note below was written after the wrapper, not before it.
+
+**Reuse note:**
+- **EXISTS:**
+  - `measure_hotpath.py` (part3/livepath/hotpath) wraps methods with timers. That is a different job: it counts time, not take state.
+  - The adapter's `release_stats` counts the real releases, but it does not record what a query saw.
+- **CHANGE:** none.
+- **NEW:** three run wrappers in `out/`:
+  - `trace_own1.py`, observe only;
+  - `marker_demo.py`, synthetic books;
+  - `run_trace.sh`.
+
+**Run:**
+- The same run as the measurement's OWN-1-on run: v1_20, the full 29 Oct day, the 20k rung, pair close on.
+- Frozen tree: core 1188c67 / outer 8f081f6.
+- Wall time: 2,994 s on the Mac.
+- The traced run's outputs are byte-identical to `measure/own1-on` (32 files), apart from `session_manifest.json` and `session_run_record.json`. So the wrapper changed nothing.
+- MECHANICS ONLY, EXPLORATORY.
+
+**What the trace logs:**
+- Each take recorded by a hedge walk (`_consume`): the book it walked, that book's marker (snapshots, resyncs), and the level.
+- Each OWN-1 query (`withheld`, on a cache miss): each take on that side, classified before the query runs, by the same tests as the adapter's `reflected` rule.
+- Each real release (`_refresh`): which takes it dropped, and why.
+
+**The cause:**
+- With `hedge_arrival_book: truth`, every hedge walks a **throwaway copy** of the truth book (`core_book_from_float`: one snapshot, so its marker is (1, 0)).
+- The walk stores that marker under the instrument (`_book_marker["SOLUSDT"] = (1, 0)`).
+- OWN-1's query reads a **different book**: the session's core Binance book. Its marker on 29 Oct was (2, 1), then (3, 2), then (4, 3).
+- The marker differs, so `release_withheld_on_snapshot` releases every take **in the query's copy** at once, and the query returns empty.
+- The adapter's real takes are **not** released: they stay withheld for the next walk.
+
+| Trace count, 29 Oct full day | |
+|---|---|
+| Hedge walks that took liquidity (all BINANCE) | 85 (86 levels) |
+| Truth-book copies made | 93 |
+| Walk-book marker | (1, 0) in **85 of 85** |
+| `withheld` calls (cache misses) / with a take on that side | 4,288,647 / 118,775 |
+| Per-take reads, by class | **marker_mismatch 122,987 of 122,987** (no level_absent, shrunk_out or kept) |
+| Queries with a take that returned empty | **118,775 of 118,775** |
+| Stored marker at query time | (1, 0) in every query with a take |
+| Query-book markers | (3, 2) 106,693; (4, 3) 7,613; (2, 1) 4,469 |
+| Real releases at the next walk (on a truth copy) | kept 93, level_absent 10, shrunk_out 5 (**none** by marker) |
+| Takes still withheld at the end of the day | 1 |
+
+**How long the takes really lived:**
+- The trace keeps the first 40 takes as examples. 10 of them were released during the run.
+- For those 10, the time from the take to its real release (exchange time) is a median of **220 s** and at most **774 s**. So the takes were withheld for minutes.
+- Over that time OWN-1 read them up to 2,546 times, and each read saw nothing.
+- Example: a 2.0 SOL take at 99.0, 20:33:04 UTC. The first query saw a session-book level of 1,270.55 against the walk's published 381.94. By its levels the take was kept, but the marker released it.
+- In 10 of the 14 example takes that a query saw, the session book's level was at least the published level. With the markers set aside, those reads would have been non-zero (the examples only, not counted over the day).
+
+**Synthetic check (`marker_demo.py`):**
+- A 30 SOL take on a truth copy, queried on a session book with the same levels.
+- Session-book marker (1, 0): **withheld {100.0: 30}**.
+- Session-book marker (2, 1): **withheld {}**.
+
+**What it means:**
+1. **OWN-1 cannot see any take under `hedge_arrival_book: truth`** once the session book has had a second snapshot or a resync, which was always the case on 29 Oct. The measurement's "changed nothing" is **not** evidence that withheld depth does not matter on this day. OWN-1 was blind.
+2. **A second finding: the snapshot release never fires on the real path under truth arrival.** Every walk book is a new copy with marker (1, 0), and the stored marker is (1, 0), so the B-2 rule (`release_withheld_on_snapshot`, today = on) never fires on a walk. The takes leave only when a later truth copy shows their level gone or shrunk, and only at the next walk (`own_take_refresh on_read`). The session book had 2 resyncs during the day while takes were held.
+3. **The A2 refresh gap shows here too:** releases happen only at the next hedge walk, minutes later.
+
+**Fix options: NOT BUILT, owner decision.** Each would be OFF by default, with tests first.
+- **(A) Query side only:** when the query book is not the walk book (a truth-copy walk), OWN-1's `withheld` skips the marker test and applies the level tests to the query book. Execution is unchanged; only the decisions can change.
+- **(B) Walk side:** the truth copy carries the truth book's own snapshot and resync counts, so the B-2 rule fires on the real path as designed. Executions can change. This needs the truth book to count its snapshots and resyncs.
+- **(C) Query the truth book** (the frame the hedge will walk) at the decision's exchange time, not the session book. This is the heaviest option.
+- **Recommendation:** (A) to make OWN-1 see its takes, then rerun the off/on measurement. (B) is a separate realism decision about B-2.
+
+## Added in this order (the trace)
+- **New files:** `own1_paper/trace/trace_own1.py`, `marker_demo.py` and `run_trace.sh`. They are run wrappers in `out/` (observe only). Nothing reusable belongs in `src`.
+- **New classes:** none.
+- **New functions:** none in `src`.

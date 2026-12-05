@@ -1,0 +1,1024 @@
+{
+ "exit": 0,
+ "wall_s": 2993.7,
+ "args": [
+  "perp_perp_maker_taker_v1_20",
+  "out/integration/sim_integrity_30nov/own1_paper/trace/run",
+  "--size",
+  "204.1",
+  "--gross",
+  "408.2",
+  "--hedge-min-notional",
+  "5",
+  "--regime-boundaries",
+  "/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json",
+  "--set",
+  "arb.close_pairs=reduce_only_quote",
+  "--set",
+  "arb.close_reservation=true",
+  "--set",
+  "arb.close_unfilled_after_s=60",
+  "--set",
+  "margin.venues.bybit.initial_capital=12000",
+  "--set",
+  "margin.venues.binance.initial_capital=12000",
+  "--set",
+  "own_take_decisions=true",
+  "--case",
+  "own1-on"
+ ],
+ "src": "/private/tmp/claude-501/s/591954114838/scratchpad/treeOWN1P/crypto_MFT_arb_platform/src",
+ "counts": {
+  "queries": 4288647,
+  "truth_copies": 93,
+  "walks_with_takes": 85,
+  "take_levels:BINANCE": 86,
+  "queries_with_takes": 118775,
+  "queries_with_takes_empty": 118775,
+  "refreshes_with_takes": 88
+ },
+ "query_read_class_per_take": {
+  "BINANCE|marker_mismatch": 122987
+ },
+ "first_query_class": {
+  "marker_mismatch": 23,
+  "released_before_any_query": 1
+ },
+ "real_release_why": {
+  "BINANCE|kept|truth_copy": 93,
+  "BINANCE|level_absent|truth_copy": 10,
+  "BINANCE|shrunk_out|truth_copy": 5
+ },
+ "query_book_markers": {
+  "BINANCE|3|2": 106693,
+  "BINANCE|4|3": 7613,
+  "BINANCE|2|1": 4469
+ },
+ "walk_book_markers": {
+  "BINANCE|truth_copy|1|0": 85
+ },
+ "stored_marker_at_query": {
+  "BINANCE|(1, 0)|session_book": 118775
+ },
+ "takes_still_kept_at_end": 1,
+ "examples": [
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "99.0",
+   "qty": "2.0",
+   "published": "381.94",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793305984603350238,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "1270.55",
+    "taken_published": [
+     "2.0",
+     "381.94"
+    ],
+    "query_exchange_ts_ns": 1793305984328000000
+   },
+   "real_release": {
+    "why": "level_absent",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793306138872856943
+   },
+   "queries_seen": 1137
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.45",
+   "qty": "70.63",
+   "published": "233.9",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306138872856943,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.45",
+   "qty": "0.07",
+   "published": "233.9",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306138873477667,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "233.90",
+    "taken_published": [
+     "70.70",
+     "233.9"
+    ],
+    "query_exchange_ts_ns": 1793306138818000000
+   },
+   "real_release": {
+    "why": "level_absent",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793306139449303682
+   },
+   "queries_seen": 7
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.4",
+   "qty": "0.26",
+   "published": "0.26",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306139449303682,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "466.27",
+    "taken_published": [
+     "0.26",
+     "0.26"
+    ],
+    "query_exchange_ts_ns": 1793306139330000000
+   },
+   "real_release": {
+    "why": "level_absent",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793306404988035742
+   },
+   "queries_seen": 2546
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.39",
+   "qty": "12.10",
+   "published": "309.46",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306139449303682,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "380.73",
+    "taken_published": [
+     "12.10",
+     "309.46"
+    ],
+    "query_exchange_ts_ns": 1793306139330000000
+   },
+   "real_release": null,
+   "queries_seen": 2
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.39",
+   "qty": "19.34",
+   "published": "309.46",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306139503344722,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "380.73",
+    "taken_published": [
+     "31.44",
+     "309.46"
+    ],
+    "query_exchange_ts_ns": 1793306139330000000
+   },
+   "real_release": {
+    "why": "shrunk_out",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793306404988035742
+   },
+   "queries_seen": 2544
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.78",
+   "qty": "1.0",
+   "published": "2092.96",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306229699534022,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.78",
+   "qty": "0.1",
+   "published": "2092.96",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306229701197642,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "2092.96",
+    "taken_published": [
+     "1.1",
+     "2092.96"
+    ],
+    "query_exchange_ts_ns": 1793306229624000000
+   },
+   "real_release": {
+    "why": "level_absent",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793306404988035742
+   },
+   "queries_seen": 1666
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.39",
+   "qty": "0.5",
+   "published": "43.02",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306404988035742,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "1802.17",
+    "taken_published": [
+     "0.5",
+     "43.02"
+    ],
+    "query_exchange_ts_ns": 1793306404856000000
+   },
+   "real_release": {
+    "why": "level_absent",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793306479237565477
+   },
+   "queries_seen": 720
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.04",
+   "qty": "15.2",
+   "published": "407.57",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306479237565477,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.04",
+   "qty": "28.8",
+   "published": "407.57",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306479237906112,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.04",
+   "qty": "12.1",
+   "published": "407.57",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306479243895370,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.04",
+   "qty": "35.3",
+   "published": "407.57",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306479244199936,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "98.04",
+   "qty": "17.6",
+   "published": "407.57",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793306479244827818,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     2,
+     1
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "2643.17",
+    "taken_published": [
+     "109.0",
+     "407.57"
+    ],
+    "query_exchange_ts_ns": 1793306486558000000
+   },
+   "real_release": {
+    "why": "level_absent",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793307253743287227
+   },
+   "queries_seen": 1279
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.93",
+   "qty": "0.1",
+   "published": "553.14",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307253928758098,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     3,
+     2
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "16.25",
+    "taken_published": [
+     "0.1",
+     "553.14"
+    ],
+    "query_exchange_ts_ns": 1793307253624000000
+   },
+   "real_release": null,
+   "queries_seen": 1
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.93",
+   "qty": "0.1",
+   "published": "553.14",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307253929730381,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     3,
+     2
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "16.25",
+    "taken_published": [
+     "0.2",
+     "553.14"
+    ],
+    "query_exchange_ts_ns": 1793307253624000000
+   },
+   "real_release": {
+    "why": "shrunk_out",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793307253996211826
+   },
+   "queries_seen": 3
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.93",
+   "qty": "0.3",
+   "published": "380.25",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307253996211826,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.93",
+   "qty": "2.5",
+   "published": "380.25",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307254007658220,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.93",
+   "qty": "0.3",
+   "published": "380.25",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307254010228298,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.93",
+   "qty": "0.1",
+   "published": "380.25",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307254013493075,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     3,
+     2
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "380.25",
+    "taken_published": [
+     "3.2",
+     "380.25"
+    ],
+    "query_exchange_ts_ns": 1793307253930000000
+   },
+   "real_release": {
+    "why": "shrunk_out",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793307552035922816
+   },
+   "queries_seen": 2876
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281020538064,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281020788405,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.2",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281020824950,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281020856995,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281020901935,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281020946364,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281022566193,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281022714781,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "5.8",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281022835142,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281023187150,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     3,
+     2
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "40.13",
+    "taken_published": [
+     "6.8",
+     "859.65"
+    ],
+    "query_exchange_ts_ns": 1793307280812000000
+   },
+   "real_release": null,
+   "queries_seen": 1
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281025729380,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     3,
+     2
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "40.13",
+    "taken_published": [
+     "6.9",
+     "859.65"
+    ],
+    "query_exchange_ts_ns": 1793307280812000000
+   },
+   "real_release": null,
+   "queries_seen": 1
+  },
+  {
+   "venue": "BINANCE",
+   "side": "SELL",
+   "price": "96.81",
+   "qty": "0.1",
+   "published": "859.65",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307281027214432,
+   "first_query": {
+    "class": "marker_mismatch",
+    "query_book": "session_book",
+    "query_marker": [
+     3,
+     2
+    ],
+    "stored_marker": [
+     1,
+     0
+    ],
+    "current_level": "859.65",
+    "taken_published": [
+     "7.0",
+     "859.65"
+    ],
+    "query_exchange_ts_ns": 1793307280914000000
+   },
+   "real_release": {
+    "why": "level_absent",
+    "book": "truth_copy",
+    "book_marker": [
+     1,
+     0
+    ],
+    "exchange_ts_ns": 1793307552035922816
+   },
+   "queries_seen": 2612
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "0.1",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552035922816,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "0.1",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552036691192,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "0.1",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552036921542,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "1.5",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552038450261,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "0.1",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552039757597,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "0.5",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552040199141,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "0.1",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552041248812,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  },
+  {
+   "venue": "BINANCE",
+   "side": "BUY",
+   "price": "96.27",
+   "qty": "8.2",
+   "published": "71.41",
+   "walk_book": "truth_copy",
+   "walk_marker": [
+    1,
+    0
+   ],
+   "walk_exchange_ts_ns": 1793307552044071904,
+   "first_query": null,
+   "real_release": null,
+   "queries_seen": 0
+  }
+ ]
+}
