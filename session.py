@@ -467,6 +467,12 @@ class TradingSession:
                 if mv not in cfg.venues or not hv:
                     raise ValueError(f"sor.parent.algo needs a maker venue of the session with a hedge venue (route map or the fixed pair), got {mv!r} -> {hv!r}")
                 self._sor_algo = {**dict(algo), "maker_venue": mv, "hedge_venue": hv}
+            if self._sor_parent_cfg.get("admission_limits"):            # owner 5 Dec D12 answer: one USD symbol cap per underlying, set in the profile (sor.symbol_cap_usd); no cap = refused, never "no cap"
+                und = str(self._sor_parent_cfg.get("underlying") or str(cfg.instrument_id).split("-")[0]).upper()
+                caps_usd = {str(k).upper(): v for k, v in dict((getattr(cfg, "sor", None) or {}).get("symbol_cap_usd") or {}).items()}
+                if not isinstance(caps_usd.get(und), (int, float)) or isinstance(caps_usd.get(und), bool) or float(caps_usd[und]) <= 0:
+                    raise ValueError(f"sor.parent.admission_limits needs sor.symbol_cap_usd.{und} > 0 (USD, one cap per underlying; owner 5 Dec D12)")
+                self._sor_parent_cfg["symbol_cap_usd"] = float(caps_usd[und])
             self.intent_observer.parent_mode = True
             self.oms.parent_of_plan = self.intent_observer.plan_parent                     # one dict: the observer writes it, the OMS's parent residual ledger reads it
             self.oms.purpose_of = self._sor_purpose_of
@@ -2244,6 +2250,7 @@ class TradingSession:
             if c.get("admission_limits"):                               # owner 5 Dec D12: the gross limit (the core risk engine's) and the gross notional now, at the mean mid
                 start["gross_limit_usd"] = float(self.oms.risk.limits.max_gross_notional)
                 start["gross_now_usd"] = sum(abs(b) for b in self._base_by_venue().values()) * mid
+                start["symbol_cap_usd"] = c["symbol_cap_usd"]           # D12 answer: converted to base at this mid by ExecutionLayer._open_parent
             from .ems.intent import RiskRefused, Role
             why = self._sor_bracket_refusal(venues, now)            # part 4: re-read the leverage brackets before the parent is admitted
             if why:

@@ -632,19 +632,18 @@ class ExecutionLayer:
             leg_venues.append((str(hv_given["hedge"]).upper(), opp, abs(hr)))
         qty, mid, cap = sp["qty"], chk.get("mid"), chk.get("participation_qty")
         caps = {"participation": cap} if cap is not None else {}
-        if admission_limits:                                              # D12: the symbol cap (net, and per leg venue) and the gross limit, in the SAME minimum as the participation cap
-            if self._limits_fn is not None and self._base_fn is not None:
-                lim, base = self._limits_fn(), self._base_fn()
+        if admission_limits:                                              # D12 (owner's answer 5 Dec): the symbol cap per side and the gross limit, in the SAME minimum as the participation cap
+            if chk.get("symbol_cap_usd") is None:
+                raise ValueError("sor.parent.admission_limits needs the symbol cap (sor.symbol_cap_usd for the parent's underlying) in the start check")
+            if not purpose_reduces_risk(sor.get("purpose", ""), False) and mid and self._base_fn is not None:
+                base = self._base_fn()                                    # one USD cap per underlying, NOT scaled by the venue count; each side at or under it; converted at the admission mid
                 buys, sells = self.reservations.totals()
-                if abs(1.0 + hr) > 1e-9:
-                    net = sum(base.values())
-                    room = lim.net_ceiling - (net + sum(buys.values())) if sp["side"] == "buy" else lim.net_ceiling + (net - sum(sells.values()))
-                    caps["symbol_cap"] = max(0.0, room) / abs(1.0 + hr)
-                rooms = []                                                # each leg's venue cap room on its own side (5 Dec Tokyo parent cut: a hedged parent was bounded by nothing but the gross limit)
-                for v, sd, ratio in leg_venues:
-                    room = lim.venue_cap - (base.get(v, 0.0) + buys.get(v, 0.0)) if sd == "buy" else lim.venue_cap + (base.get(v, 0.0) - sells.get(v, 0.0))
-                    rooms.append(max(0.0, room) / ratio)
-                caps["venue_cap"] = min(rooms)
+                cap_base = float(chk["symbol_cap_usd"]) / float(mid)
+                side_now = {"buy": sum(max(0.0, b) for b in base.values()) + sum(buys.values()), "sell": sum(max(0.0, -b) for b in base.values()) + sum(sells.values())}
+                ratio = {sp["side"]: 1.0, opp: abs(hr)}                   # the parent's long and short legs per unit (a hedged parent adds |hedge_ratio| on the other side)
+                for sd, name in (("buy", "symbol_cap_long"), ("sell", "symbol_cap_short")):
+                    if ratio[sd] > 1e-9:
+                        caps[name] = max(0.0, cap_base - side_now[sd]) / ratio[sd]
             g_lim, g_now = chk.get("gross_limit_usd"), chk.get("gross_now_usd")
             if g_lim is not None and g_now is not None and mid:
                 caps["gross"] = max(0.0, float(g_lim) - float(g_now)) / (float(mid) * (1.0 + abs(hr)))
@@ -654,13 +653,13 @@ class ExecutionLayer:
             chk = {**chk, "caps": {k: round(v, 9) for k, v in caps.items()}, "binding_cap": binding}
         verdict = "PASS"
         if cap is not None and qty > cap + 1e-12:
-            if sor.get("purpose") == "entry":
+            if sor.get("purpose") == "entry" or binding.startswith("symbol_cap"):      # D12: a new-risk parent over the symbol cap is reduced to fit (risk-reducing purposes never meet it)
                 qty, verdict = cap, "REDUCE"
             else:
                 verdict = "STRETCH"
                 self.counts["parents_stretch"] += 1
         why = schedule_refusal(None, purpose=sor.get("purpose", ""), notional_usd=(qty * mid if mid else None), participation_qty=cap, requested_qty=qty,
-                               entry_min_usd=chk.get("entry_min_usd", 20000.0)) if qty > 0 else "PARTICIPATION_NOTHING_LEFT"
+                               entry_min_usd=chk.get("entry_min_usd", 20000.0)) if qty > 0 else (binding or "participation").upper() + "_NOTHING_LEFT"
         rec = {"event": "parent_start", "requested_qty": sp["qty"], "admitted_qty": qty if not why else 0.0, "verdict": "DECLINE" if why else verdict, "why": why or "", "ts": now, **chk}
         if why:
             self.counts["parents_declined"] += 1
