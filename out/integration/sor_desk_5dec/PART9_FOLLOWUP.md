@@ -158,3 +158,7 @@ The owner answered item 7 No. Item 1 is explained anyway:
 ## Added in this order
 - **Files:** `part9_followup/` with six read-only readers (`plan_resid.py`, `marks.py`, `fail_iocs.py`, `fail_obs.py`, `rec_books.py`, `rec_lag.py`) and their text outputs (aggregates only, no order ids).
 - **Source files, classes and functions:** none.
+
+## Update (coordinator, 5 Dec, later)
+- **D12:** the c-calibration session is building it, with the owner's full definition from the coordinator chat. This session does NOT build it (one code writer).
+- **Simulated reset:** the four 3 Dec desk arms with a labelled simulated operator reset (300 s after flat) are already running on Tokyo in `~/cmft_sor_20261205e`: c-calibration's runs, on the owner's order in the coordinator chat. They differ from the "No" given to item 7 in this chat, which was about one more dyn_cap run from this session. No run was started here.
