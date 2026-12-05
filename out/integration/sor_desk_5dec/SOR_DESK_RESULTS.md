@@ -179,6 +179,10 @@ OKX spot: what is missing (listed, not built): no capabilities row ("OKX", "SPOT
 | ems/layer.py | `_open_parent`: caps `symbol_cap_long` / `symbol_cap_short` (replacing `symbol_cap` and `venue_cap` at admission); start-check key `symbol_cap_usd`; decline reason `<BINDING>_NOTHING_LEFT` | D12 answer: one USD cap per underlying, per side, at admission |
 | session.py | profile key `sor.symbol_cap_usd` (USD per underlying), read only with `sor.parent.admission_limits`; start refusal without it | D12 answer |
 | profiles/perp_perp_maker_taker_v1_22.yaml | `sor.symbol_cap_usd: {SOL: 500000.0}`, ASSUMED | D12 answer: the cap is a profile value (v1_22 is TEST) |
+| metrics.py | `pair_economics` takes `taker leg` primaries; row field `primary_liquidity` (taker rows only) | open item 8 |
+| config.py / session.py | keys `oms.session_limits.margin_warning.resting_live_only` and `.beyond_tiers_reason`; reason `<VENUE>:cap_beyond_tier_table` | open items 5 and 6 |
+| venue_semantics_perp.py / testnet.py | table row `(OKX, canceled, stp_32)` → `stp_cancel`; `_row_state` flag `stp_expired` for cancelSource 32 | D9: OKX self-trade expiries |
+| profiles/perp_perp_maker_taker_v1_22.yaml | `operations.economics_open_basis: true` (existing P8 switch); the two margin_warning keys | open items 4, 5, 6 |
 | config_schema.py | `SCHEMA["sor"]` gains `self_cross_preference` and `symbol_cap_usd` | the D9 switch (MISSED in core b0b4c3e: a profile setting it was refused at start) and the D12 cap; found by the gates8 smokes |
 
 ## Part 9: gates (once, on a frozen tree = core 5bb183f + outer 7bc4f68 + this diff)
@@ -589,10 +593,10 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 2b. ~~The D12 reading: the order's "summed symbol cap" was built as each leg's venue cap (fix section above).~~ Replaced by the owner's D12 answer, 5 Dec (built): the venue cap left admission and is a per-increment check only. Cut (i)'s D12 row below (REDUCE to 1,500, binding `venue_cap`) was made under the superseded reading.
 2c. The 500k parent: partly answered. With D4 it fills 91.6–97.6% in the hour, but only as a taker: 0 maker fills, a hand-computed pair net of about −5.9 to −6.3 bps against −2.7 to −3.6 bps passive. Whether to pay that, or to run longer passive, is the owner's call.
 3. A fresh OKX funding download for 3 Dec (no downloads without a yes).
-4. The dyn_cap plan/equity residual (open check).
-5. The pre-existing margin-warning resting sum still counts CREATED children of closed plans (see the fix section; identity-relevant, not changed).
-6. The parent cut (ii) zero-evaluation oddity. Still open: the D4 rerun's cut (ii) again shows every strategy reject counter at 0.
-8. The pair-economics report skips IOC primaries (`metrics.pair_economics` keeps only primaries whose reason is `maker leg`), so the D4 rows have no pair rows. The D4 pair figures below are computed by hand from the fills. A report fix is not in this order.
+4. ~~The dyn_cap plan/equity residual (open check).~~ Explained (PART9_FOLLOWUP item 1); v1_22 turns on `operations.economics_open_basis` (5 Dec).
+5. ~~The pre-existing margin-warning resting sum still counts CREATED children of closed plans.~~ Fixed behind `margin_warning.resting_live_only` (OFF; on in v1_22), 5 Dec.
+6. The parent cut (ii) zero-evaluation oddity. Explained (PART9_FOLLOWUP item 2: an ASSUMED cap past the ASSUMED tier table); its own reason `cap_beyond_tier_table` behind `margin_warning.beyond_tiers_reason` (OFF; on in v1_22), 5 Dec. Earlier note: Still open: the D4 rerun's cut (ii) again shows every strategy reject counter at 0.
+8. Fixed 5 Dec (`metrics.pair_economics` takes `taker leg` primaries). Earlier: the pair-economics report skips IOC primaries (`metrics.pair_economics` keeps only primaries whose reason is `maker leg`), so the D4 rows have no pair rows. The D4 pair figures below are computed by hand from the fills. A report fix is not in this order.
 7. Testnet: settled, the owner chose "Leave it NOT RUN".
 
 **Added for these rows:**
@@ -845,4 +849,60 @@ Searched with grep in core src for `admission_limits`, `start_check`, `net_ceili
 G1 / G3 not run (owner rule). Mechanics only; no P&L.
 
 **Rerun.** Not asked. Cut (i) of the 3 Dec USD 500k parent needs one under this answer (its D12 REDUCE to 1,500 was reading 2b; it would now PASS at admission, with the 1,500 venue cap binding per increment). Cut (ii): PASS under both readings if nothing was reserved at admission (positions were 0; reservations at that instant are not in the aggregates). Owner's call; a Tokyo run needs a yes.
+
+
+## Owner 5 Dec: "fix all these one by one" (items 4, 5, 6, 8, D9) and "go ahead with your recommendations" (cut (i), breaker, 2c, OKX funding, testnet)
+
+**Reuse notes: WRITTEN AFTER THE CODE (a breach of the owner's 5 Dec rule, stated).** Searched with grep in core src for `pair_economics`, `"maker leg"`, `_margin_warning_step`, `LIVE_ORDER_STATES`, `order_may_be_live`, `plan_net_pnl_matches_equity_pnl`, `open_basis`, `economics_open_basis`, `cancelSource`, `post_only_31`, `stp_cancel`, `_row_state`; read `PART9_FOLLOWUP.md` (items 1–2 there explain items 4 and 6 here).
+
+**Item 8: pair economics skip IOC primaries.**
+- EXISTS: `metrics.pair_economics` (one row per primary fill, linked to the hedge intent created at the fill).
+- CHANGE: it also takes primaries with reason `taker leg` (the D4 IOC slice: `IntentObserver.plan_opened` names a non-post-only child `taker leg`). Such rows carry `primary_liquidity: "taker"`; the metadata names how many. A maker-only run's rows and metadata are unchanged (v1_18 has no `taker leg` primary: checked in identity_baselines_3dec).
+- NEW: none (one row field, present only on taker rows).
+
+**Items 5 and 6: the margin-warning step (`session._margin_warning_step`).**
+- EXISTS: the stressed-headroom resting sum (`o.state in LIVE_ORDER_STATES`); `oms.order_may_be_live` (the one rule that leaves out a never-sent CREATED child of a CLOSED plan); `config.session_limits_from_profile`.
+- CHANGE:
+  - item 5: `oms.session_limits.margin_warning.resting_live_only` (bool, OFF): the resting sum uses `order_may_be_live`.
+  - item 6 (an ASSUMED input, not a defect: PART9_FOLLOWUP item 2): `margin_warning.beyond_tiers_reason` (bool, OFF): a hard cap whose notional is past the tier table stops new quotes as before, with its own reason `<VENUE>:cap_beyond_tier_table` instead of `free_margin`. The decision does not change.
+  - Both are written into the parsed limits only when true (identity), and are on in v1_22 (TEST).
+- NEW: none (two config keys).
+
+**Item 4: the plan/equity residual (explained in PART9_FOLLOWUP item 1: the cross-venue mark term of an open hedged book).**
+- EXISTS: `operations.economics_open_basis` (P8, owner 3 Dec; `economics.open_basis_term`, used by `runner.write_economic_artifacts`, which the replay calls): the check adds Σ venue position × (its closing mark − the mean mark) before the tolerance.
+- CHANGE: no code. v1_22 sets `operations.economics_open_basis: true`.
+- NEW: none.
+
+**D9 OKX: self-trade expiries were not recorded.**
+- Source: OKX v5 docs (my.okx.com/docs-v5/en/, read 5 Dec; www.okx.com timed out), the cancelSource list: "32 : Self trade prevention" (verbatim). `stpMode` (cancel_maker / cancel_taker / cancel_both) is documented on place-order; the docs do not say which `state` an STP cancel has (taken as `canceled`).
+- EXISTS: `venue_semantics_perp.map_stream_update` (OKX `canceled`, cancelSource handling for 31), the label `stp_cancel` (which `PrivateStreamRouter.deliver` already records as SELF_TRADE_EXPIRED), `OkxV5SwapDemoTransport._row_state`, `testnet.map_order_state` (`stp_expired`).
+- CHANGE: a table row `(OKX, canceled, stp_32)` → `stp_cancel` (any order type); `map_stream_update` returns it for cancelSource 32; `_row_state` sets `stp_expired` for a `canceled` row with cancelSource 32, so the REST reason carries `self_trade_expired: canceled`; the post-only-at-submit override keeps an STP cancel's reason. UNCONFIRMED live (no OKX order has self-traded).
+- NEW: none (one table row).
+
+**Recommendations, as the owner asked ("go ahead with your recommendations").**
+
+| Item | Recommendation | Done |
+|---|---|---|
+| Cut (i) rerun under the owner's D12 | run it | queued on Tokyo (`~/cmft_sor_20261205f`, core 71cd0c1 / outer 4c75f2a), waiting for the other session's hot-path timing job ("SERIAL, nothing else running") to end; rows when it finishes |
+| Breaker at desk size (item 2) | **keep the thresholds** (no recalibration). Every counted failure was a first hedge IOC that met the venue-truth book after a 0.3–1.1 s receive-lag gap in the recording (PART9_FOLLOWUP item 4); live, the same lag would make the same misses, and the breaker should stop them. Revisit only after a recording with the 4 Dec recorder fix shows whether the lag was ours | no change |
+| The USD 500k parent with D4 IOC (item 2c) | **keep `sor.parent.algo.behind_ioc` OFF by default** (−5.9 to −6.3 bps a pair, sim only with level 3 impact OFF, so live is worse). Use it only for a parent that must finish by a deadline | no change (it is OFF in every profile) |
+| OKX 3 Dec funding (item 3) | download it | DONE: `okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl`, 5 settlements 2 Dec 16:00 – 4 Dec 00:00 UTC, all OBSERVED with marks (public REST, my.okx.com); 2 Dec 16:00 equals the earlier file. Applying it to the folder c desk arms needs each arm's OKX position at 00:00 / 08:00 / 16:00 UTC: read on Tokyo after the timing job; if the outputs do not hold them, the arms stay INCOMPLETE (no rerun) |
+| Testnet STP drill | **leave NOT RUN.** The owner's earlier words stand ("Do not change the check, and do not try another profile"); the only profile that may send is v1_20, which has no `sor` block. Bybit's and OKX's self-trade codes therefore stay UNCONFIRMED live | no run |
+| Push / VM sync | not needed by any of the above; nothing pushed, ~/cmft not synced. Before a push, the VM ids under `out/integration/tokyo_vm/` must be redacted (the repo is public) | — |
+
+**Tests changed (not only added).**
+- `test_perp_venue_semantics.OkxPostOnlyCancelSourceTests.test_on_cancel_source_31_is_a_post_only_reject_and_nothing_else_is`: cancelSource 32 on a post-only was asserted UNMAPPED (fail closed, code unknown on 3 Dec); it is now asserted `stp_cancel` (D9). Still not a post-only reject.
+- `test_phase3.SorV122Profile.test_v1_22_is_v1_21_plus_the_sor_block`: v1_22 now also differs from v1_21 in `oms` (only the two margin_warning keys) and `operations` (only `economics_open_basis`); the test pins exactly those.
+- Added: `test_metrics.test_open_item_8_a_taker_primary_ioc_pairs_with_its_hedge`, `test_session_breaker.F02StressedHeadroom.test_open_items_5_and_6_live_resting_and_beyond_tier_reason`, `test_private_stream.test_d9_okx_cancel_source_32_is_a_self_trade_expiry`.
+
+**Gates9.** Gate tree = git archive of core f3f29f2 / outer 522851f (other sessions' commits) + only this diff, scratchpad sor_tree9.
+
+| Gate | Result | File |
+|---|---|---|
+| Tests (99 files) | first in the gate tree: 7 failed, 182 skipped (the archive lacks untracked files some tests read; `tests_gate_tree_pass1.out`); in the live tree (= the committed heads + this diff; no other session had uncommitted code): pass 1 2 failed (my new margin test changed a shared tier table, which broke 4 later tests in order; the OKX-32 and v1_22-pin tests above), fixed; **pass 2: 2893 passed, 2 failed = the two known `test_live_feed_a9` timing tests, which pass alone (33/33, `tests_rerun_timing.out`)** | `gates9/tests.out` |
+| v1_18 3h identity vs identity_baselines_3dec | **26/26 equal** | `gates9/runs/compare.log` |
+| G0 | **PASS** | `gates9/g0_hashes.txt` |
+| v1_22 30 min 29 Oct, items 4–6 on (profile), D9 switch on by override, USD 30k twap parent with D12 + D4 (not a gate) | rc 0; plan/equity check carries `open_basis` (0: flat); 0 fills in 30 min, so item 8 is shown by its unit test only (re-run of the report on folder d's real IOC fills on Tokyo is pending). The first smoke (`runs/smoke_pass1_old_profile/`) ran the committed v1_22 by mistake (a copy step skipped) | `gates9/runs/v122_items_30m*` |
+
+G1 / G3 not run (owner rule).
 

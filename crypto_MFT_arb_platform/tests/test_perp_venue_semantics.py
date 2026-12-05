@@ -167,8 +167,8 @@ class OkxPostOnlyCancelSourceTests(unittest.TestCase):
         from crypto_stat_arb.venue_semantics_perp import OKX, UnmappedVenueStatus, map_stream_update
         row = map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="31", okx_postonly_cancel_source=True)
         self.assertEqual((row.kind, row.label, row.terminal), (Kind.REJECT, "postonly_reject", True))
-        with self.assertRaises(UnmappedVenueStatus):
-            map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="32", okx_postonly_cancel_source=True)      # self-trade prevention: not a post-only reject
+        self.assertEqual(map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="32", okx_postonly_cancel_source=True).label,
+                         "stp_cancel")      # self-trade prevention: not a post-only reject. Was unmapped (code unknown, 3 Dec); D9 (owner 5 Dec): cancelSource 32 = self-trade prevention (v5 docs, read 5 Dec)
         self.assertEqual(map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="31", cancel_requested=True,
                                            okx_postonly_cancel_source=True).label, "cancel_confirmed")                          # ours: a normal cancel
 

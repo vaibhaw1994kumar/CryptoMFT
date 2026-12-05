@@ -1,0 +1,7 @@
+{
+  "venue": "OKX",
+  "records": 5,
+  "without_mark": 0,
+  "skipped_no_realized_rate": 0,
+  "output": "../out/integration/sor_desk_5dec/okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl"
+}

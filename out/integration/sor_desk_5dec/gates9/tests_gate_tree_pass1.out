@@ -1,0 +1,1139 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  2%]
+.......................................ss............................... [  4%]
+........F............................................................... [  7%]
+..................................................uuuuu..uuuuu.......... [  9%]
+........................................................................ [ 12%]
+..................s...................................................s. [ 14%]
+.............uuuu....................................................... [ 16%]
+.......................................uuu.............................. [ 19%]
+............................sss........................x.s.............. [ 21%]
+.....ss....................................sss.x......x..............s.. [ 24%]
+........................................................................ [ 26%]
+.............................................s.sss...................... [ 29%]
+...........x......ss......s....sx......s...s....x..................x...u [ 31%]
+u.........................................................uu........s... [ 33%]
+...............u.u...........uuu..............uuu.....uuu....uu......... [ 35%]
+.....................................uuuuuuuuu....uuu.uuu.uuuuu..uu..... [ 37%]
+.....uuu.......uu.....uuu............u..u........uu..................... [ 39%]
+...................................uuuu.uuuuuu.uuuuuuuu................. [ 41%]
+..........................................................uu.uu.uuuu.uu. [ 43%]
+uu.uu...............................................................s.ss [ 46%]
+sss.ssssss.sssss........................................................ [ 48%]
+................................................uuuuu..F................ [ 50%]
+........................................................................ [ 53%]
+.....................uuuu............................................... [ 55%]
+........................................................................ [ 58%]
+..................................s....................uuuu............. [ 60%]
+......uuuuuuuuuu........................................................ [ 62%]
+........................................................................ [ 65%]
+.......................................u.u.............................. [ 67%]
+........................................................................ [ 69%]
+....sF........s.u.uu......................................uuu........... [ 72%]
+............uuu..............u............u.........u.....u............. [ 74%]
+..........sssssssssssu.u.u.........u.....s.u............................ [ 76%]
+.......u................................................................ [ 79%]
+.........u........................Fu..................u......sssssssssss [ 81%]
+ssssss....sssssss..ssssss.sssss.ssssssssssssssssssssssssssssssss..s.Fs.. [ 84%]
+s........s....ss....................ssssssssssssssss.s.ss.ssss.....sssss [ 86%]
+s....s.....F.......F......................................sssss....uuu.. [ 88%]
+ss.sssss.....................s...............ssssss..................... [ 91%]
+...........................................................uuuu.uuu..... [ 93%]
+.....uu................................................................. [ 95%]
+.....................................................................sss [ 98%]
+.......x..............x..x..x..x...........x.                            [100%]
+=================================== FAILURES ===================================
+_______ ManifestOverrideIsSeparate.test_v1_2_runners_refuse_the_old_flag _______
+[gw3] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_data_checks.ManifestOverrideIsSeparate testMethod=test_v1_2_runners_refuse_the_old_flag>
+
+    def test_v1_2_runners_refuse_the_old_flag(self):
+        for name in ("qv2_march_run.py", "qv2_run.py"):
+>           src = (Path(__file__).resolve().parents[2] / "out" / "queue_v2" / name).read_text()
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_data_checks.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/pathlib.py:1028: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree9/out/queue_v2/qv2_march_run.py')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree9/out/queue_v2/qv2_march_run.py'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/pathlib.py:1014: FileNotFoundError
+_ OkxPostOnlyCancelSourceTests.test_on_cancel_source_31_is_a_post_only_reject_and_nothing_else_is _
+[gw5] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_perp_venue_semantics.OkxPostOnlyCancelSourceTests testMethod=test_on_cancel_source_31_is_a_post_only_reject_and_nothing_else_is>
+
+    def test_on_cancel_source_31_is_a_post_only_reject_and_nothing_else_is(self):
+        from crypto_stat_arb.venue_semantics_perp import OKX, UnmappedVenueStatus, map_stream_update
+        row = map_stream_update(OKX, "canceled", "", tif="post_only", cancel_source="31", okx_postonly_cancel_source=True)
+        self.assertEqual((row.kind, row.label, row.terminal), (Kind.REJECT, "postonly_reject", True))
+>       with self.assertRaises(UnmappedVenueStatus):
+E       AssertionError: UnmappedVenueStatus not raised
+
+tests/test_perp_venue_semantics.py:170: AssertionError
+_________ ArrivalStamp.test_a_processor_that_keeps_up_changes_nothing __________
+[gw3] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_processor_that_keeps_up_changes_nothing>
+
+    async def test_a_processor_that_keeps_up_changes_nothing(self):
+        on = await self.run_service(True, 0.0)
+        self.assertEqual(on["arrival"].get("backlog_resyncs"), 0, on)
+        self.assertEqual(on["connections"], 1, on)
+>       self.assertLess(on["max_age_ms"], 200.0, on)
+E       AssertionError: 235.875 not less than 200.0 : {'max_age_ms': 235.875, 'arrival': {'frames': 1700, 'max_backlog_frames': 236, 'max_arrival_to_processing_ns': 235714958, 'backlog_resyncs': 0, 'backlog_frames_discarded': 0}, 'stale': 0, 'stale_disconnects': 0, 'frames': 1700, 'connections': 1}
+
+tests/test_live_feed_a9.py:213: AssertionError
+_ A5MissingMarks.test_a_pause_that_ends_in_time_never_trips_and_the_timer_follows_the_pause _
+[gw5] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_session_breaker.A5MissingMarks testMethod=test_a_pause_that_ends_in_time_never_trips_and_the_timer_follows_the_pause>
+
+    def test_a_pause_that_ends_in_time_never_trips_and_the_timer_follows_the_pause(self):
+        s = margin_session()
+        s._limits = limits(missing_marks_kill_s=60.0)
+>       s._evaluate_margin(5 * S)
+
+tests/test_session_breaker.py:1002: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/session.py:2737: in _evaluate_margin
+    report = self.oms.evaluate_margin(
+src/crypto_stat_arb/oms.py:1062: in evaluate_margin
+    report = self.risk.evaluate_margin(
+src/crypto_stat_arb/risk.py:632: in evaluate_margin
+    row = self._tiered_margin_row(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.risk.RiskEngine object at 0x107f5eb10>
+venue = 'BINANCE'
+ledger = <crypto_stat_arb.ledger.Ledger object at 0x107f5c5f0>
+positions = [{'venue': 'BINANCE', 'instrument_id': 'BTC-USDT-PERP', 'quantity': '-0.1', 'average_price': '100', ...}]
+marks = {('BINANCE', 'BTC-USDT-PERP'): Decimal('100.0'), ('BYBIT', 'BTC-USDT-PERP'): Decimal('100.0')}
+instruments = <crypto_stat_arb.instruments.InstrumentMaster object at 0x10785cb00>
+reported = None
+account = AccountRiskSnapshot(venue='BINANCE', account_enabled=True, available_cash=Decimal('Infinity'), available_margin=Decima...idation_buffer_rate=Decimal('0.25'), venue_enabled=True, strategy_enabled=True, max_order_notional=Decimal('Infinity'))
+open_orders = {}, legacy_balance = Decimal('10000.00')
+
+    def _tiered_margin_row(
+        self, venue: str, *, ledger: Any, positions: list[dict[str, Any]],
+        marks: dict[tuple[str, str], Decimal], instruments: Any, reported: Any,
+        account: AccountRiskSnapshot, open_orders: dict[tuple[str, str], tuple[Decimal, Decimal]],
+        legacy_balance: Decimal,
+    ) -> VenueMarginState:
+        """Risk tiers, collateral haircuts and cross/isolated mode for one venue (margin.py)."""
+        from .funding import is_perpetual
+        from .margin import collateral_value
+    
+        config = self.margin_config.venues[venue]
+        alerts: list[str] = []
+        quote, contract_assets, prices = "USDT", {}, {}
+        for (v, instrument_id), mark in marks.items():
+            if v != venue or instruments is None:
+                continue
+            try:
+                spec = instruments.get(venue, instrument_id)
+            except (KeyError, ValueError):
+                continue
+            quote = spec.quote
+            if is_perpetual(spec.product_type):
+                contract_assets[instrument_id] = mark * spec.contract_multiplier
+            else:
+                prices[spec.base] = mark
+        for (v, asset), price in self.asset_prices.items():
+            if v in (venue, "*"):
+                prices.setdefault(asset, price)
+        economics = getattr(ledger, "economics", None)
+        if economics is not None and economics.has_opening_balances():
+            margin_balance, collateral_rows, collateral_alerts = collateral_value(
+                economics.balances(), venue, config, quote=quote, prices=prices, contract_assets=contract_assets,
+            )
+            alerts += collateral_alerts
+            basis = "ECONOMIC_LEDGER_COLLATERAL"
+        else:
+            margin_balance, collateral_rows, basis = legacy_balance, [], "ACCOUNT_EQUITY (no opening balances)"
+        reported_balance = reported.margin_balance if reported is not None else None
+        effective = min(margin_balance, reported_balance) if reported_balance is not None else margin_balance
+        if reported_balance is not None and margin_balance - reported_balance > config.reported_tolerance:
+            alerts.append("VENUE_MARGIN_BELOW_LOCAL")
+        reserved = abs(self.reserved_position.get(venue, Decimal("0")))
+        position_rows = []
+        gross = maintenance_total = initial_total = Decimal("0")
+        isolated_rows = []
+        breach_positions: list[str] = []
+        # Every tiered instrument counts, positioned or not: reserved legs and
+        # open orders consume initial margin before any position exists.
+        held = {str(row["instrument_id"]) for row in positions}
+        positions = list(positions) + [
+            {"instrument_id": instrument_id, "quantity": "0", "unrealized_pnl": "0",
+             "mark_price": str(marks.get((venue, instrument_id), Decimal("0")))}
+            for instrument_id in sorted(config.tiers) if instrument_id not in held
+        ]
+        for row in positions:
+            instrument_id = str(row["instrument_id"])
+            quantity = Decimal(str(row["quantity"]))
+            mark = marks.get((venue, instrument_id), Decimal(str(row["mark_price"])))
+            multiplier = Decimal("1")
+            if instruments is not None:
+                try:
+                    multiplier = instruments.get(venue, instrument_id).contract_multiplier
+                except (KeyError, ValueError):
+                    pass
+            schedule = config.tiers.get(instrument_id)
+            buys, sells = open_orders.get((venue, instrument_id), (Decimal("0"), Decimal("0")))
+            worst_quantity = max(abs(quantity + buys), abs(quantity - sells)) + reserved
+            notional = abs(quantity) * mark * multiplier
+            worst_notional = worst_quantity * mark * multiplier
+            gross += notional
+            if schedule is None:
+                if quantity:
+                    alerts.append(f"TIERS_MISSING:{instrument_id}")
+                maintenance = notional * account.maintenance_margin_rate
+                initial = worst_notional * account.initial_margin_rate
+                tier_index = None
+            else:
+>               found = schedule.tier(notional)
+                        ^^^^^^^^^^^^^
+E               AttributeError: 'types.SimpleNamespace' object has no attribute 'tier'
+
+src/crypto_stat_arb/risk.py:921: AttributeError
+_ LateFillAfterTrip.test_a_late_maker_fill_after_a_trip_is_held_escalated_at_5_s_by_the_session_timer_and_closed_net_flat _
+[gw5] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <crypto_stat_arb.oms.OMS object at 0x104b138c0>
+opportunity = Opportunity(opportunity_id='op-1', strategy_id='s-1', instrument_id='BTC-USDT-PERP', observed_ts_ns=2000000000, buy_ve...d-5c44-9e34-c38bb482a532'), eligibility_fingerprint='efb127510870632814e0bf2126874e618b73b26a6008736ff0bc5b50983cc8ee')
+books = {('BINANCE', 'BTC-USDT-PERP'): OrderBook(venue='BINANCE', instrument_id='BTC-USDT-PERP', bids={Decimal('59999.9'): Dec...p_confirmation_updates=3, reference_mid=Decimal('60060.05'), jump_streak=0, chained_delta=False, dropped_through=None)}
+dispatch_ts_ns = 2000000000, maker_venue = 'BYBIT', quote_side = None
+exit_cap = None, close_pair = False, primary_ioc_cap = None
+
+    def execute(
+        self,
+        opportunity: Opportunity,
+        books: dict[tuple[str, str], OrderBook],
+        dispatch_ts_ns: int | None = None,
+        maker_venue: str | None = None,
+        *,
+        quote_side: Side | None = None,
+        exit_cap: Decimal | None = None,
+        close_pair: bool = False,
+        primary_ioc_cap: Decimal | None = None,
+    ) -> ParentPlan:
+        """Admit and dispatch one arb package. `quote_side` (owner 13 Nov, CR-MQ part 2; only through `execute_quote`) makes it a market-making QUOTE: one post-only GTC child on that side, no hedge spec, no
+        eligibility alignment (there is one venue), one-leg risk reservation. None (every arb package) is the unchanged path.
+        `primary_ioc_cap` (owner 5 Dec D4, SOR parent slice behind schedule; fill-triggered only): the primary leg is a taker LIMIT IOC at this cap instead of a resting post-only order. Its hedge is the
+        unchanged fill-triggered hedge (registered on the same order, opened on any fill of it); an IOC that ends unfilled is terminal and the plan settles. None = the unchanged path."""
+        if primary_ioc_cap is not None and (quote_side is not None or close_pair or self.dispatch_policy != DispatchPolicy.FILL_TRIGGERED):
+            raise ValueError("primary_ioc_cap is for a fill-triggered arb package only (never a quote, an exit or a closing pair)")
+        pairing = None
+        if self.observer is not None:
+            pairing = self.observer.pairing()
+        if (pairing == "none") != (quote_side is not None):                  # a quote runs only under pairing none, an arb package never does: one OMS is one or the other
+            raise ValueError("a market-making quote needs the execution layer with pairing none, and an arb package is never sent under pairing none")
+        self._books.update(books)
+        parent_id = stable_id("parent", opportunity.opportunity_id)
+        if parent_id in self.plans:
+            return self.plans[parent_id]
+        if self.order_owner_guard is not None:
+            self.order_owner_guard()
+        if self.new_risk_guard is not None:
+            self.new_risk_guard()
+        close_alloc = None
+        if close_pair and self.close_reservation and quote_side is None and maker_venue in (opportunity.buy_venue, opportunity.sell_venue):
+            # F05: the closing quantity is capped at what the pairs can close, and reserved on them, before anything is built
+            close_side = Side.BUY if maker_venue == opportunity.buy_venue else Side.SELL
+            hedge_venue = opportunity.sell_venue if close_side == Side.BUY else opportunity.buy_venue
+            requested = opportunity.quantity
+            close_alloc, close_caps = self._close_allocate(maker_venue, hedge_venue, opportunity.instrument_id, close_side, requested)
+            total = sum((q for _, q in close_alloc), Decimal("0"))
+            if Decimal("0") < total < requested:
+                opportunity = replace(opportunity, quantity=self.instruments.round_quantity(maker_venue, opportunity.instrument_id, total, opportunity.observed_ts_ns))
+                close_alloc = self._trim_alloc(close_alloc, opportunity.quantity)
+        children = [
+            ChildOrder(
+                order_id=stable_id("child", parent_id, opportunity.buy_venue, "BUY"),
+                parent_id=parent_id,
+                opportunity_id=opportunity.opportunity_id,
+                venue=opportunity.buy_venue,
+                instrument_id=opportunity.instrument_id,
+                side=Side.BUY,
+                quantity=opportunity.quantity,
+                limit_price=opportunity.buy_price,
+            ),
+            ChildOrder(
+                order_id=stable_id("child", parent_id, opportunity.sell_venue, "SELL"),
+                parent_id=parent_id,
+                opportunity_id=opportunity.opportunity_id,
+                venue=opportunity.sell_venue,
+                instrument_id=opportunity.instrument_id,
+                side=Side.SELL,
+                quantity=opportunity.quantity,
+                limit_price=opportunity.sell_price,
+            ),
+        ]
+        fill_triggered = self.dispatch_policy == DispatchPolicy.FILL_TRIGGERED and quote_side is None
+        hedge_proto = None
+        if quote_side is not None:
+            children = [c for c in children if c.side == quote_side]
+            if exit_cap is None:
+                children[0].post_only, children[0].time_in_force = True, "GTC"
+            else:                                                            # an exit IOC for inventory (CR-MQ part 3): a reduce-only UNWIND child, IOC, priced at the strategy's cap (its worst price)
+                children[0].order_role, children[0].reduce_only, children[0].time_in_force, children[0].post_only = "UNWIND", True, "IOC", False
+            plan = ParentPlan(parent_id, opportunity, children)
+            self._quote_plans.add(parent_id)
+        elif fill_triggered:
+            if close_pair and maker_venue is None:
+                raise ValueError("close_pair needs a maker venue")
+            if maker_venue not in (opportunity.buy_venue, opportunity.sell_venue):
+                raise ValueError("FILL_TRIGGERED needs maker_venue to be one of the opportunity's venues")
+            maker_child = next(c for c in children if c.venue == maker_venue)
+            hedge_proto = next(c for c in children if c is not maker_child)
+            maker_child.post_only, maker_child.time_in_force = True, "GTC"       # a resting post-only order: priced as maker, and a quiet GTC order is resting, not unknown
+            if primary_ioc_cap is not None:                                      # D4: a slice behind schedule takes at the parent's price cap; the hedge below follows its fills as after a maker fill
+                maker_child.post_only, maker_child.time_in_force, maker_child.limit_price = False, "IOC", primary_ioc_cap
+            if close_pair:                                                       # Order 3 B: a CLOSING quote: reduce-only on the venue, and its hedge will be reduce-only too
+                maker_child.reduce_only = True
+                self._close_pair_plans.add(parent_id)
+            plan = ParentPlan(parent_id, opportunity, [maker_child])
+        else:
+            plan = ParentPlan(parent_id, opportunity, children)
+        self.plans[parent_id] = plan
+        now = opportunity.observed_ts_ns
+        self._transition(plan, PlanState.CREATED, now, event_type="PLAN_CREATED")
+        if close_alloc is not None:
+            reserved_total = sum((q for _, q in close_alloc), Decimal("0"))
+            if reserved_total <= 0:
+                self.close_stats["nothing_closable"] += 1
+                self.ledger.record("CLOSE_NOTHING_CLOSABLE", now, parent_id=parent_id, venue=maker_venue, requested=str(requested), **close_caps)
+                return self._close_without_exposure(plan, now, PlanState.REJECTED, "close_nothing_closable")
+            self._close_alloc[parent_id] = [[pid, q] for pid, q in close_alloc]
+            self.close_stats["reserved"] += 1
+            if reserved_total < requested:
+                self.close_stats["capped"] += 1
+            maker_child = plan.children[0]
+            maker_child.reduce_only = self._reduces_position(maker_child.venue, maker_child.instrument_id, maker_child.side, maker_child.quantity)      # (b): by the venue position, not by the role
+            self._count_reduce_only(maker_child.reduce_only)
+            self.ledger.record("CLOSE_RESERVED", now, parent_id=parent_id, maker_venue=maker_venue, requested=str(requested), reserved=str(reserved_total), capped=reserved_total < requested,
+                               allocations=[[pid, str(q)] for pid, q in close_alloc], maker_reduce_only=maker_child.reduce_only, **close_caps)
+            self._persist(plan, now, "CLOSE_RESERVED", allocations=[[pid, str(q)] for pid, q in close_alloc])
+        if parent_id in self._close_pair_plans:
+            maker_child = plan.children[0]
+            self.realism_counters["close_pair_quotes"] = self.realism_counters.get("close_pair_quotes", 0) + 1
+            self.ledger.record("CLOSE_PAIR_QUOTE", now, parent_id=parent_id, order_id=maker_child.order_id, venue=maker_child.venue, side=maker_child.side.value, quantity=str(maker_child.quantity),
+                               limit_price=str(maker_child.limit_price), position_before=str(self.ledger.positions.get((maker_child.venue, maker_child.instrument_id), Decimal("0"))))
+        if quote_side is not None:
+            self._persist(plan, now, "QUOTE_PLAN", side=quote_side.value)         # the marker survives a restart (_recover_hedge_state rebuilds it)
+        held = self._new_risk_hold(plan, opportunity, now) if exit_cap is None else None      # an exit reduces risk: no hold on new risk applies to it
+        if held is not None:
+            return held
+        if self.eligibility_policy is not None and quote_side is None:      # a quote has one venue: the two-book alignment of a package does not apply (the book gate still blocks quoting on an invalid book)
+            hidden = self.hidden_venues() if self.hidden_venues is not None else ()        # three-venue replay (owner 3 Dec): under book_gate_rule valid_pair the re-check leaves out the books the strategy did not see
+            decision = self.eligibility_policy.evaluate(books, now, **({"exclude": tuple(hidden)} if hidden else {}))
+            current_sources = (
+                books[(opportunity.buy_venue, opportunity.instrument_id)].last_event_id or "",
+                books[(opportunity.sell_venue, opportunity.instrument_id)].last_event_id or "",
+            )
+            route_reasons = list(decision.reasons)
+            if current_sources != opportunity.source_event_ids:
+                route_reasons.append("source_market_state_changed")
+            if opportunity.eligibility_fingerprint != decision.fingerprint:
+                route_reasons.append("eligibility_fingerprint_changed")
+            self.ledger.record(
+                "ROUTE_ELIGIBILITY",
+                now,
+                opportunity_id=opportunity.opportunity_id,
+                eligible=not route_reasons,
+                fingerprint=decision.fingerprint,
+                reasons=route_reasons,
+                source_event_ids=current_sources,
+            )
+            if route_reasons:
+                self.alignment_rejections += 1
+                return self._close_without_exposure(
+                    plan, now, PlanState.REJECTED, ";".join(route_reasons)
+                )
+        pretrade = self.risk.validate_pretrade(
+            opportunity=opportunity,
+            orders=tuple(children),
+            books=books,
+            instruments=self.instruments,
+            route_status=self.router.route_status,
+            now_ns=now,
+            plans=self.plans,
+            ledger=self.ledger,
+        )
+        self.ledger.record(
+            "PRE_TRADE_VALIDATION", now,
+            parent_id=plan.parent_id,
+            opportunity_id=opportunity.opportunity_id,
+            decision=pretrade.decision.value,
+            validation=pretrade.to_dict(),
+        )
+        self._persist(
+            plan, now, "PRE_TRADE_VALIDATION",
+            decision=pretrade.decision.value,
+            validation=pretrade.to_dict(),
+        )
+        if pretrade.decision == PreTradeDecision.REJECTED:
+            reason = ";".join(dict.fromkeys(
+                check.code for check in pretrade.failures
+            ))
+            self.ledger.record(
+                "PRE_TRADE_REJECTED", now,
+                parent_id=plan.parent_id,
+                opportunity_id=opportunity.opportunity_id,
+                validation_id=pretrade.validation_id,
+                failure_codes=[check.code for check in pretrade.failures],
+                dispatched_children=0,
+            )
+            return self._close_without_exposure(
+                plan, now, PlanState.REJECTED, reason
+            )
+        if self.observer is not None:
+            refusal = self.observer.admit(plan, now / 1e9)         # E0 step (c), gate 1 of 2: the layer's base ceiling, checked before anything is reserved or written
+            if refusal:
+                self.ledger.record(
+                    "LAYER_RISK_REFUSED", now, parent_id=parent_id, opportunity_id=opportunity.opportunity_id,
+                    reason=refusal, dispatched_children=0,
+                )
+                return self._close_without_exposure(plan, now, PlanState.REJECTED, refusal)
+        try:
+            for order in children:
+                self.instruments.validate_order(order, now)
+            self.risk.carried_residual_base = self.carried_residual_base()
+>           reserved = self.risk.reserve(opportunity, None if quote_side is None else quote_side.value.lower())
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/crypto_stat_arb/oms.py:3957: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/risk.py:1666: in reserve
+    return self._reserve_package(opportunity, only_side)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/crypto_stat_arb/risk.py:1724: in _reserve_package
+    increment, free = self._tiered_initial_increment(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.risk.RiskEngine object at 0x104b12f60>
+venue = 'BINANCE', instrument_id = 'BTC-USDT-PERP', delta = Decimal('0.01')
+price = Decimal('60000.0'), now_ns = 2000000000
+
+    def _tiered_initial_increment(
+        self, venue: str, instrument_id: str, delta: Decimal, price: Decimal, now_ns: int,
+    ) -> tuple[Decimal, Decimal]:
+        """(initial-margin increment for this leg at its tier, free margin now).
+    
+        Worst case: position plus open hedge/unwind orders plus reserved legs,
+        then this leg on top. Free margin is computed fresh from the ledger at
+        the leg's price (other marks: last evaluation).
+        """
+        schedule = self.margin_config.venues[venue].tiers.get(instrument_id)
+        if schedule is None:
+            raise ValueError(f"insufficient margin: {venue} (no risk tiers for {instrument_id})")
+        multiplier = self.instruments.get(venue, instrument_id).contract_multiplier
+        quantity = self.ledger.positions.get((venue, instrument_id), Decimal("0")) if self.ledger else Decimal("0")
+        buys, sells = self.margin_open_orders.get((venue, instrument_id), (Decimal("0"), Decimal("0")))
+        before = max(abs(quantity + buys), abs(quantity - sells)) + abs(self.reserved_position.get(venue, Decimal("0")))
+        after = before + abs(delta)
+        initial_before = schedule.initial(before * price * multiplier)
+        initial_after = schedule.initial(after * price * multiplier)
+        if initial_after is None:
+>           raise ValueError(f"insufficient margin: {venue} (exposure above the last risk tier for {instrument_id})")
+E           ValueError: insufficient margin: BINANCE (exposure above the last risk tier for BTC-USDT-PERP)
+
+src/crypto_stat_arb/risk.py:831: ValueError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_session_breaker.LateFillAfterTrip testMethod=test_a_late_maker_fill_after_a_trip_is_held_escalated_at_5_s_by_the_session_timer_and_closed_net_flat>
+
+    def test_a_late_maker_fill_after_a_trip_is_held_escalated_at_5_s_by_the_session_timer_and_closed_net_flat(self):
+        from crypto_stat_arb.hedge_lifecycle import HedgeState as H
+>       s = self.build()
+            ^^^^^^^^^^^^
+
+tests/test_session_breaker.py:1072: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_session_breaker.py:1049: in build
+    self.plan = s.oms.execute(o, s.books, dispatch_ts_ns=2 * S, maker_venue=B)        # an opportunity on the current books (the eligibility rule checks it)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/crypto_stat_arb/oms.py:3967: in execute
+    return self._close_without_exposure(
+src/crypto_stat_arb/oms.py:706: in _close_without_exposure
+    return self._release_and_close(plan, ts_ns)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/crypto_stat_arb/oms.py:2029: in _release_and_close
+    internal_report = self.risk.reconcile(
+src/crypto_stat_arb/risk.py:2096: in reconcile
+    margin_report = self.evaluate_margin(
+src/crypto_stat_arb/risk.py:632: in evaluate_margin
+    row = self._tiered_margin_row(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.risk.RiskEngine object at 0x104b12f60>
+venue = 'BINANCE'
+ledger = <crypto_stat_arb.ledger.Ledger object at 0x104b127e0>
+positions = [{'instrument_id': 'BTC-USDT-PERP', 'quantity': '0', 'unrealized_pnl': '0', 'mark_price': '0'}]
+marks = {}
+instruments = <crypto_stat_arb.instruments.InstrumentMaster object at 0x10785cb00>
+reported = None
+account = AccountRiskSnapshot(venue='BINANCE', account_enabled=True, available_cash=Decimal('Infinity'), available_margin=Decima...idation_buffer_rate=Decimal('0.25'), venue_enabled=True, strategy_enabled=True, max_order_notional=Decimal('Infinity'))
+open_orders = {}, legacy_balance = Decimal('0')
+
+    def _tiered_margin_row(
+        self, venue: str, *, ledger: Any, positions: list[dict[str, Any]],
+        marks: dict[tuple[str, str], Decimal], instruments: Any, reported: Any,
+        account: AccountRiskSnapshot, open_orders: dict[tuple[str, str], tuple[Decimal, Decimal]],
+        legacy_balance: Decimal,
+    ) -> VenueMarginState:
+        """Risk tiers, collateral haircuts and cross/isolated mode for one venue (margin.py)."""
+        from .funding import is_perpetual
+        from .margin import collateral_value
+    
+        config = self.margin_config.venues[venue]
+        alerts: list[str] = []
+        quote, contract_assets, prices = "USDT", {}, {}
+        for (v, instrument_id), mark in marks.items():
+            if v != venue or instruments is None:
+                continue
+            try:
+                spec = instruments.get(venue, instrument_id)
+            except (KeyError, ValueError):
+                continue
+            quote = spec.quote
+            if is_perpetual(spec.product_type):
+                contract_assets[instrument_id] = mark * spec.contract_multiplier
+            else:
+                prices[spec.base] = mark
+        for (v, asset), price in self.asset_prices.items():
+            if v in (venue, "*"):
+                prices.setdefault(asset, price)
+        economics = getattr(ledger, "economics", None)
+        if economics is not None and economics.has_opening_balances():
+            margin_balance, collateral_rows, collateral_alerts = collateral_value(
+                economics.balances(), venue, config, quote=quote, prices=prices, contract_assets=contract_assets,
+            )
+            alerts += collateral_alerts
+            basis = "ECONOMIC_LEDGER_COLLATERAL"
+        else:
+            margin_balance, collateral_rows, basis = legacy_balance, [], "ACCOUNT_EQUITY (no opening balances)"
+        reported_balance = reported.margin_balance if reported is not None else None
+        effective = min(margin_balance, reported_balance) if reported_balance is not None else margin_balance
+        if reported_balance is not None and margin_balance - reported_balance > config.reported_tolerance:
+            alerts.append("VENUE_MARGIN_BELOW_LOCAL")
+        reserved = abs(self.reserved_position.get(venue, Decimal("0")))
+        position_rows = []
+        gross = maintenance_total = initial_total = Decimal("0")
+        isolated_rows = []
+        breach_positions: list[str] = []
+        # Every tiered instrument counts, positioned or not: reserved legs and
+        # open orders consume initial margin before any position exists.
+        held = {str(row["instrument_id"]) for row in positions}
+        positions = list(positions) + [
+            {"instrument_id": instrument_id, "quantity": "0", "unrealized_pnl": "0",
+             "mark_price": str(marks.get((venue, instrument_id), Decimal("0")))}
+            for instrument_id in sorted(config.tiers) if instrument_id not in held
+        ]
+        for row in positions:
+            instrument_id = str(row["instrument_id"])
+            quantity = Decimal(str(row["quantity"]))
+            mark = marks.get((venue, instrument_id), Decimal(str(row["mark_price"])))
+            multiplier = Decimal("1")
+            if instruments is not None:
+                try:
+                    multiplier = instruments.get(venue, instrument_id).contract_multiplier
+                except (KeyError, ValueError):
+                    pass
+            schedule = config.tiers.get(instrument_id)
+            buys, sells = open_orders.get((venue, instrument_id), (Decimal("0"), Decimal("0")))
+            worst_quantity = max(abs(quantity + buys), abs(quantity - sells)) + reserved
+            notional = abs(quantity) * mark * multiplier
+            worst_notional = worst_quantity * mark * multiplier
+            gross += notional
+            if schedule is None:
+                if quantity:
+                    alerts.append(f"TIERS_MISSING:{instrument_id}")
+                maintenance = notional * account.maintenance_margin_rate
+                initial = worst_notional * account.initial_margin_rate
+                tier_index = None
+            else:
+>               found = schedule.tier(notional)
+                        ^^^^^^^^^^^^^
+E               AttributeError: 'types.SimpleNamespace' object has no attribute 'tier'
+
+src/crypto_stat_arb/risk.py:921: AttributeError
+_ LateFillAfterTrip.test_when_both_venues_refuse_the_unwind_the_plan_ends_in_the_alarm_with_the_exposure_stated _
+[gw5] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <crypto_stat_arb.oms.OMS object at 0x107c559d0>
+opportunity = Opportunity(opportunity_id='op-1', strategy_id='s-1', instrument_id='BTC-USDT-PERP', observed_ts_ns=2000000000, buy_ve...d-5c44-9e34-c38bb482a532'), eligibility_fingerprint='efb127510870632814e0bf2126874e618b73b26a6008736ff0bc5b50983cc8ee')
+books = {('BINANCE', 'BTC-USDT-PERP'): OrderBook(venue='BINANCE', instrument_id='BTC-USDT-PERP', bids={Decimal('59999.9'): Dec...p_confirmation_updates=3, reference_mid=Decimal('60060.05'), jump_streak=0, chained_delta=False, dropped_through=None)}
+dispatch_ts_ns = 2000000000, maker_venue = 'BYBIT', quote_side = None
+exit_cap = None, close_pair = False, primary_ioc_cap = None
+
+    def execute(
+        self,
+        opportunity: Opportunity,
+        books: dict[tuple[str, str], OrderBook],
+        dispatch_ts_ns: int | None = None,
+        maker_venue: str | None = None,
+        *,
+        quote_side: Side | None = None,
+        exit_cap: Decimal | None = None,
+        close_pair: bool = False,
+        primary_ioc_cap: Decimal | None = None,
+    ) -> ParentPlan:
+        """Admit and dispatch one arb package. `quote_side` (owner 13 Nov, CR-MQ part 2; only through `execute_quote`) makes it a market-making QUOTE: one post-only GTC child on that side, no hedge spec, no
+        eligibility alignment (there is one venue), one-leg risk reservation. None (every arb package) is the unchanged path.
+        `primary_ioc_cap` (owner 5 Dec D4, SOR parent slice behind schedule; fill-triggered only): the primary leg is a taker LIMIT IOC at this cap instead of a resting post-only order. Its hedge is the
+        unchanged fill-triggered hedge (registered on the same order, opened on any fill of it); an IOC that ends unfilled is terminal and the plan settles. None = the unchanged path."""
+        if primary_ioc_cap is not None and (quote_side is not None or close_pair or self.dispatch_policy != DispatchPolicy.FILL_TRIGGERED):
+            raise ValueError("primary_ioc_cap is for a fill-triggered arb package only (never a quote, an exit or a closing pair)")
+        pairing = None
+        if self.observer is not None:
+            pairing = self.observer.pairing()
+        if (pairing == "none") != (quote_side is not None):                  # a quote runs only under pairing none, an arb package never does: one OMS is one or the other
+            raise ValueError("a market-making quote needs the execution layer with pairing none, and an arb package is never sent under pairing none")
+        self._books.update(books)
+        parent_id = stable_id("parent", opportunity.opportunity_id)
+        if parent_id in self.plans:
+            return self.plans[parent_id]
+        if self.order_owner_guard is not None:
+            self.order_owner_guard()
+        if self.new_risk_guard is not None:
+            self.new_risk_guard()
+        close_alloc = None
+        if close_pair and self.close_reservation and quote_side is None and maker_venue in (opportunity.buy_venue, opportunity.sell_venue):
+            # F05: the closing quantity is capped at what the pairs can close, and reserved on them, before anything is built
+            close_side = Side.BUY if maker_venue == opportunity.buy_venue else Side.SELL
+            hedge_venue = opportunity.sell_venue if close_side == Side.BUY else opportunity.buy_venue
+            requested = opportunity.quantity
+            close_alloc, close_caps = self._close_allocate(maker_venue, hedge_venue, opportunity.instrument_id, close_side, requested)
+            total = sum((q for _, q in close_alloc), Decimal("0"))
+            if Decimal("0") < total < requested:
+                opportunity = replace(opportunity, quantity=self.instruments.round_quantity(maker_venue, opportunity.instrument_id, total, opportunity.observed_ts_ns))
+                close_alloc = self._trim_alloc(close_alloc, opportunity.quantity)
+        children = [
+            ChildOrder(
+                order_id=stable_id("child", parent_id, opportunity.buy_venue, "BUY"),
+                parent_id=parent_id,
+                opportunity_id=opportunity.opportunity_id,
+                venue=opportunity.buy_venue,
+                instrument_id=opportunity.instrument_id,
+                side=Side.BUY,
+                quantity=opportunity.quantity,
+                limit_price=opportunity.buy_price,
+            ),
+            ChildOrder(
+                order_id=stable_id("child", parent_id, opportunity.sell_venue, "SELL"),
+                parent_id=parent_id,
+                opportunity_id=opportunity.opportunity_id,
+                venue=opportunity.sell_venue,
+                instrument_id=opportunity.instrument_id,
+                side=Side.SELL,
+                quantity=opportunity.quantity,
+                limit_price=opportunity.sell_price,
+            ),
+        ]
+        fill_triggered = self.dispatch_policy == DispatchPolicy.FILL_TRIGGERED and quote_side is None
+        hedge_proto = None
+        if quote_side is not None:
+            children = [c for c in children if c.side == quote_side]
+            if exit_cap is None:
+                children[0].post_only, children[0].time_in_force = True, "GTC"
+            else:                                                            # an exit IOC for inventory (CR-MQ part 3): a reduce-only UNWIND child, IOC, priced at the strategy's cap (its worst price)
+                children[0].order_role, children[0].reduce_only, children[0].time_in_force, children[0].post_only = "UNWIND", True, "IOC", False
+            plan = ParentPlan(parent_id, opportunity, children)
+            self._quote_plans.add(parent_id)
+        elif fill_triggered:
+            if close_pair and maker_venue is None:
+                raise ValueError("close_pair needs a maker venue")
+            if maker_venue not in (opportunity.buy_venue, opportunity.sell_venue):
+                raise ValueError("FILL_TRIGGERED needs maker_venue to be one of the opportunity's venues")
+            maker_child = next(c for c in children if c.venue == maker_venue)
+            hedge_proto = next(c for c in children if c is not maker_child)
+            maker_child.post_only, maker_child.time_in_force = True, "GTC"       # a resting post-only order: priced as maker, and a quiet GTC order is resting, not unknown
+            if primary_ioc_cap is not None:                                      # D4: a slice behind schedule takes at the parent's price cap; the hedge below follows its fills as after a maker fill
+                maker_child.post_only, maker_child.time_in_force, maker_child.limit_price = False, "IOC", primary_ioc_cap
+            if close_pair:                                                       # Order 3 B: a CLOSING quote: reduce-only on the venue, and its hedge will be reduce-only too
+                maker_child.reduce_only = True
+                self._close_pair_plans.add(parent_id)
+            plan = ParentPlan(parent_id, opportunity, [maker_child])
+        else:
+            plan = ParentPlan(parent_id, opportunity, children)
+        self.plans[parent_id] = plan
+        now = opportunity.observed_ts_ns
+        self._transition(plan, PlanState.CREATED, now, event_type="PLAN_CREATED")
+        if close_alloc is not None:
+            reserved_total = sum((q for _, q in close_alloc), Decimal("0"))
+            if reserved_total <= 0:
+                self.close_stats["nothing_closable"] += 1
+                self.ledger.record("CLOSE_NOTHING_CLOSABLE", now, parent_id=parent_id, venue=maker_venue, requested=str(requested), **close_caps)
+                return self._close_without_exposure(plan, now, PlanState.REJECTED, "close_nothing_closable")
+            self._close_alloc[parent_id] = [[pid, q] for pid, q in close_alloc]
+            self.close_stats["reserved"] += 1
+            if reserved_total < requested:
+                self.close_stats["capped"] += 1
+            maker_child = plan.children[0]
+            maker_child.reduce_only = self._reduces_position(maker_child.venue, maker_child.instrument_id, maker_child.side, maker_child.quantity)      # (b): by the venue position, not by the role
+            self._count_reduce_only(maker_child.reduce_only)
+            self.ledger.record("CLOSE_RESERVED", now, parent_id=parent_id, maker_venue=maker_venue, requested=str(requested), reserved=str(reserved_total), capped=reserved_total < requested,
+                               allocations=[[pid, str(q)] for pid, q in close_alloc], maker_reduce_only=maker_child.reduce_only, **close_caps)
+            self._persist(plan, now, "CLOSE_RESERVED", allocations=[[pid, str(q)] for pid, q in close_alloc])
+        if parent_id in self._close_pair_plans:
+            maker_child = plan.children[0]
+            self.realism_counters["close_pair_quotes"] = self.realism_counters.get("close_pair_quotes", 0) + 1
+            self.ledger.record("CLOSE_PAIR_QUOTE", now, parent_id=parent_id, order_id=maker_child.order_id, venue=maker_child.venue, side=maker_child.side.value, quantity=str(maker_child.quantity),
+                               limit_price=str(maker_child.limit_price), position_before=str(self.ledger.positions.get((maker_child.venue, maker_child.instrument_id), Decimal("0"))))
+        if quote_side is not None:
+            self._persist(plan, now, "QUOTE_PLAN", side=quote_side.value)         # the marker survives a restart (_recover_hedge_state rebuilds it)
+        held = self._new_risk_hold(plan, opportunity, now) if exit_cap is None else None      # an exit reduces risk: no hold on new risk applies to it
+        if held is not None:
+            return held
+        if self.eligibility_policy is not None and quote_side is None:      # a quote has one venue: the two-book alignment of a package does not apply (the book gate still blocks quoting on an invalid book)
+            hidden = self.hidden_venues() if self.hidden_venues is not None else ()        # three-venue replay (owner 3 Dec): under book_gate_rule valid_pair the re-check leaves out the books the strategy did not see
+            decision = self.eligibility_policy.evaluate(books, now, **({"exclude": tuple(hidden)} if hidden else {}))
+            current_sources = (
+                books[(opportunity.buy_venue, opportunity.instrument_id)].last_event_id or "",
+                books[(opportunity.sell_venue, opportunity.instrument_id)].last_event_id or "",
+            )
+            route_reasons = list(decision.reasons)
+            if current_sources != opportunity.source_event_ids:
+                route_reasons.append("source_market_state_changed")
+            if opportunity.eligibility_fingerprint != decision.fingerprint:
+                route_reasons.append("eligibility_fingerprint_changed")
+            self.ledger.record(
+                "ROUTE_ELIGIBILITY",
+                now,
+                opportunity_id=opportunity.opportunity_id,
+                eligible=not route_reasons,
+                fingerprint=decision.fingerprint,
+                reasons=route_reasons,
+                source_event_ids=current_sources,
+            )
+            if route_reasons:
+                self.alignment_rejections += 1
+                return self._close_without_exposure(
+                    plan, now, PlanState.REJECTED, ";".join(route_reasons)
+                )
+        pretrade = self.risk.validate_pretrade(
+            opportunity=opportunity,
+            orders=tuple(children),
+            books=books,
+            instruments=self.instruments,
+            route_status=self.router.route_status,
+            now_ns=now,
+            plans=self.plans,
+            ledger=self.ledger,
+        )
+        self.ledger.record(
+            "PRE_TRADE_VALIDATION", now,
+            parent_id=plan.parent_id,
+            opportunity_id=opportunity.opportunity_id,
+            decision=pretrade.decision.value,
+            validation=pretrade.to_dict(),
+        )
+        self._persist(
+            plan, now, "PRE_TRADE_VALIDATION",
+            decision=pretrade.decision.value,
+            validation=pretrade.to_dict(),
+        )
+        if pretrade.decision == PreTradeDecision.REJECTED:
+            reason = ";".join(dict.fromkeys(
+                check.code for check in pretrade.failures
+            ))
+            self.ledger.record(
+                "PRE_TRADE_REJECTED", now,
+                parent_id=plan.parent_id,
+                opportunity_id=opportunity.opportunity_id,
+                validation_id=pretrade.validation_id,
+                failure_codes=[check.code for check in pretrade.failures],
+                dispatched_children=0,
+            )
+            return self._close_without_exposure(
+                plan, now, PlanState.REJECTED, reason
+            )
+        if self.observer is not None:
+            refusal = self.observer.admit(plan, now / 1e9)         # E0 step (c), gate 1 of 2: the layer's base ceiling, checked before anything is reserved or written
+            if refusal:
+                self.ledger.record(
+                    "LAYER_RISK_REFUSED", now, parent_id=parent_id, opportunity_id=opportunity.opportunity_id,
+                    reason=refusal, dispatched_children=0,
+                )
+                return self._close_without_exposure(plan, now, PlanState.REJECTED, refusal)
+        try:
+            for order in children:
+                self.instruments.validate_order(order, now)
+            self.risk.carried_residual_base = self.carried_residual_base()
+>           reserved = self.risk.reserve(opportunity, None if quote_side is None else quote_side.value.lower())
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/crypto_stat_arb/oms.py:3957: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/risk.py:1666: in reserve
+    return self._reserve_package(opportunity, only_side)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/crypto_stat_arb/risk.py:1724: in _reserve_package
+    increment, free = self._tiered_initial_increment(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.risk.RiskEngine object at 0x104e9bf80>
+venue = 'BINANCE', instrument_id = 'BTC-USDT-PERP', delta = Decimal('0.01')
+price = Decimal('60000.0'), now_ns = 2000000000
+
+    def _tiered_initial_increment(
+        self, venue: str, instrument_id: str, delta: Decimal, price: Decimal, now_ns: int,
+    ) -> tuple[Decimal, Decimal]:
+        """(initial-margin increment for this leg at its tier, free margin now).
+    
+        Worst case: position plus open hedge/unwind orders plus reserved legs,
+        then this leg on top. Free margin is computed fresh from the ledger at
+        the leg's price (other marks: last evaluation).
+        """
+        schedule = self.margin_config.venues[venue].tiers.get(instrument_id)
+        if schedule is None:
+            raise ValueError(f"insufficient margin: {venue} (no risk tiers for {instrument_id})")
+        multiplier = self.instruments.get(venue, instrument_id).contract_multiplier
+        quantity = self.ledger.positions.get((venue, instrument_id), Decimal("0")) if self.ledger else Decimal("0")
+        buys, sells = self.margin_open_orders.get((venue, instrument_id), (Decimal("0"), Decimal("0")))
+        before = max(abs(quantity + buys), abs(quantity - sells)) + abs(self.reserved_position.get(venue, Decimal("0")))
+        after = before + abs(delta)
+        initial_before = schedule.initial(before * price * multiplier)
+        initial_after = schedule.initial(after * price * multiplier)
+        if initial_after is None:
+>           raise ValueError(f"insufficient margin: {venue} (exposure above the last risk tier for {instrument_id})")
+E           ValueError: insufficient margin: BINANCE (exposure above the last risk tier for BTC-USDT-PERP)
+
+src/crypto_stat_arb/risk.py:831: ValueError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_session_breaker.LateFillAfterTrip testMethod=test_when_both_venues_refuse_the_unwind_the_plan_ends_in_the_alarm_with_the_exposure_stated>
+
+    def test_when_both_venues_refuse_the_unwind_the_plan_ends_in_the_alarm_with_the_exposure_stated(self):
+>       s = self.build(unwind_script=(("reject", "bybit 110007: insufficient margin"),) * 10)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_session_breaker.py:1096: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_session_breaker.py:1049: in build
+    self.plan = s.oms.execute(o, s.books, dispatch_ts_ns=2 * S, maker_venue=B)        # an opportunity on the current books (the eligibility rule checks it)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/crypto_stat_arb/oms.py:3967: in execute
+    return self._close_without_exposure(
+src/crypto_stat_arb/oms.py:706: in _close_without_exposure
+    return self._release_and_close(plan, ts_ns)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/crypto_stat_arb/oms.py:2029: in _release_and_close
+    internal_report = self.risk.reconcile(
+src/crypto_stat_arb/risk.py:2096: in reconcile
+    margin_report = self.evaluate_margin(
+src/crypto_stat_arb/risk.py:632: in evaluate_margin
+    row = self._tiered_margin_row(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.risk.RiskEngine object at 0x104e9bf80>
+venue = 'BINANCE'
+ledger = <crypto_stat_arb.ledger.Ledger object at 0x104e9b1a0>
+positions = [{'instrument_id': 'BTC-USDT-PERP', 'quantity': '0', 'unrealized_pnl': '0', 'mark_price': '0'}]
+marks = {}
+instruments = <crypto_stat_arb.instruments.InstrumentMaster object at 0x10785cb00>
+reported = None
+account = AccountRiskSnapshot(venue='BINANCE', account_enabled=True, available_cash=Decimal('Infinity'), available_margin=Decima...idation_buffer_rate=Decimal('0.25'), venue_enabled=True, strategy_enabled=True, max_order_notional=Decimal('Infinity'))
+open_orders = {}, legacy_balance = Decimal('0')
+
+    def _tiered_margin_row(
+        self, venue: str, *, ledger: Any, positions: list[dict[str, Any]],
+        marks: dict[tuple[str, str], Decimal], instruments: Any, reported: Any,
+        account: AccountRiskSnapshot, open_orders: dict[tuple[str, str], tuple[Decimal, Decimal]],
+        legacy_balance: Decimal,
+    ) -> VenueMarginState:
+        """Risk tiers, collateral haircuts and cross/isolated mode for one venue (margin.py)."""
+        from .funding import is_perpetual
+        from .margin import collateral_value
+    
+        config = self.margin_config.venues[venue]
+        alerts: list[str] = []
+        quote, contract_assets, prices = "USDT", {}, {}
+        for (v, instrument_id), mark in marks.items():
+            if v != venue or instruments is None:
+                continue
+            try:
+                spec = instruments.get(venue, instrument_id)
+            except (KeyError, ValueError):
+                continue
+            quote = spec.quote
+            if is_perpetual(spec.product_type):
+                contract_assets[instrument_id] = mark * spec.contract_multiplier
+            else:
+                prices[spec.base] = mark
+        for (v, asset), price in self.asset_prices.items():
+            if v in (venue, "*"):
+                prices.setdefault(asset, price)
+        economics = getattr(ledger, "economics", None)
+        if economics is not None and economics.has_opening_balances():
+            margin_balance, collateral_rows, collateral_alerts = collateral_value(
+                economics.balances(), venue, config, quote=quote, prices=prices, contract_assets=contract_assets,
+            )
+            alerts += collateral_alerts
+            basis = "ECONOMIC_LEDGER_COLLATERAL"
+        else:
+            margin_balance, collateral_rows, basis = legacy_balance, [], "ACCOUNT_EQUITY (no opening balances)"
+        reported_balance = reported.margin_balance if reported is not None else None
+        effective = min(margin_balance, reported_balance) if reported_balance is not None else margin_balance
+        if reported_balance is not None and margin_balance - reported_balance > config.reported_tolerance:
+            alerts.append("VENUE_MARGIN_BELOW_LOCAL")
+        reserved = abs(self.reserved_position.get(venue, Decimal("0")))
+        position_rows = []
+        gross = maintenance_total = initial_total = Decimal("0")
+        isolated_rows = []
+        breach_positions: list[str] = []
+        # Every tiered instrument counts, positioned or not: reserved legs and
+        # open orders consume initial margin before any position exists.
+        held = {str(row["instrument_id"]) for row in positions}
+        positions = list(positions) + [
+            {"instrument_id": instrument_id, "quantity": "0", "unrealized_pnl": "0",
+             "mark_price": str(marks.get((venue, instrument_id), Decimal("0")))}
+            for instrument_id in sorted(config.tiers) if instrument_id not in held
+        ]
+        for row in positions:
+            instrument_id = str(row["instrument_id"])
+            quantity = Decimal(str(row["quantity"]))
+            mark = marks.get((venue, instrument_id), Decimal(str(row["mark_price"])))
+            multiplier = Decimal("1")
+            if instruments is not None:
+                try:
+                    multiplier = instruments.get(venue, instrument_id).contract_multiplier
+                except (KeyError, ValueError):
+                    pass
+            schedule = config.tiers.get(instrument_id)
+            buys, sells = open_orders.get((venue, instrument_id), (Decimal("0"), Decimal("0")))
+            worst_quantity = max(abs(quantity + buys), abs(quantity - sells)) + reserved
+            notional = abs(quantity) * mark * multiplier
+            worst_notional = worst_quantity * mark * multiplier
+            gross += notional
+            if schedule is None:
+                if quantity:
+                    alerts.append(f"TIERS_MISSING:{instrument_id}")
+                maintenance = notional * account.maintenance_margin_rate
+                initial = worst_notional * account.initial_margin_rate
+                tier_index = None
+            else:
+>               found = schedule.tier(notional)
+                        ^^^^^^^^^^^^^
+E               AttributeError: 'types.SimpleNamespace' object has no attribute 'tier'
+
+src/crypto_stat_arb/risk.py:921: AttributeError
+_ Phase2Step7BookGateAndLossStop.test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back _
+[gw5] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_session_breaker.Phase2Step7BookGateAndLossStop testMethod=test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back>
+
+    def test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back(self):
+        s = self.loss_session()
+        s._limits_step(2 * S)
+        self.assertIsNotNone(s._loss_baseline)
+        s.books[(A, INSTR)].start_resync("stale")                                                  # the venue holding the long: no valid book
+        s._limits_step(3 * S)                                                                      # 3 s after its last update: the last mid stands in
+        self.assertEqual(s.limit_counters.get("loss_stop_last_mid_used"), 1)
+        self.assertIsNone(s._new_quote_stop(3 * S))
+        s._limits_step(6 * S + 1)                                                                  # more than 5 s: missing
+        self.assertEqual(s._new_quote_stop(6 * S + 1), "loss_stop_mid_missing")
+        self.assertEqual([(e["limit"], e["state"]) for e in events(s, "LIMIT_STATE") if e["limit"] == "loss_stop_mid"], [("loss_stop_mid", "ACTIVE")])
+        self.assertEqual(s.limit_counters.get("loss_stop_skipped_evaluations"), 1)
+        calls = s.strategies[0].calls
+>       s.on_event(snapshot(B, 6 * S + 2, seq=2), gate_allowed=True)
+
+tests/test_session_breaker.py:1147: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/session.py:736: in on_event
+    self._evaluate_margin(now)
+src/crypto_stat_arb/session.py:2737: in _evaluate_margin
+    report = self.oms.evaluate_margin(
+src/crypto_stat_arb/oms.py:1062: in evaluate_margin
+    report = self.risk.evaluate_margin(
+src/crypto_stat_arb/risk.py:632: in evaluate_margin
+    row = self._tiered_margin_row(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <crypto_stat_arb.risk.RiskEngine object at 0x107e4af30>
+venue = 'BINANCE'
+ledger = <crypto_stat_arb.ledger.Ledger object at 0x107e4bf80>
+positions = [{'venue': 'BINANCE', 'instrument_id': 'BTC-USDT-PERP', 'quantity': '10', 'average_price': '100', ...}]
+marks = {('BYBIT', 'BTC-USDT-PERP'): Decimal('100.0')}
+instruments = <crypto_stat_arb.instruments.InstrumentMaster object at 0x10785cb00>
+reported = None
+account = AccountRiskSnapshot(venue='BINANCE', account_enabled=True, available_cash=Decimal('Infinity'), available_margin=Decima...idation_buffer_rate=Decimal('0.25'), venue_enabled=True, strategy_enabled=True, max_order_notional=Decimal('Infinity'))
+open_orders = {}, legacy_balance = Decimal('10000')
+
+    def _tiered_margin_row(
+        self, venue: str, *, ledger: Any, positions: list[dict[str, Any]],
+        marks: dict[tuple[str, str], Decimal], instruments: Any, reported: Any,
+        account: AccountRiskSnapshot, open_orders: dict[tuple[str, str], tuple[Decimal, Decimal]],
+        legacy_balance: Decimal,
+    ) -> VenueMarginState:
+        """Risk tiers, collateral haircuts and cross/isolated mode for one venue (margin.py)."""
+        from .funding import is_perpetual
+        from .margin import collateral_value
+    
+        config = self.margin_config.venues[venue]
+        alerts: list[str] = []
+        quote, contract_assets, prices = "USDT", {}, {}
+        for (v, instrument_id), mark in marks.items():
+            if v != venue or instruments is None:
+                continue
+            try:
+                spec = instruments.get(venue, instrument_id)
+            except (KeyError, ValueError):
+                continue
+            quote = spec.quote
+            if is_perpetual(spec.product_type):
+                contract_assets[instrument_id] = mark * spec.contract_multiplier
+            else:
+                prices[spec.base] = mark
+        for (v, asset), price in self.asset_prices.items():
+            if v in (venue, "*"):
+                prices.setdefault(asset, price)
+        economics = getattr(ledger, "economics", None)
+        if economics is not None and economics.has_opening_balances():
+            margin_balance, collateral_rows, collateral_alerts = collateral_value(
+                economics.balances(), venue, config, quote=quote, prices=prices, contract_assets=contract_assets,
+            )
+            alerts += collateral_alerts
+            basis = "ECONOMIC_LEDGER_COLLATERAL"
+        else:
+            margin_balance, collateral_rows, basis = legacy_balance, [], "ACCOUNT_EQUITY (no opening balances)"
+        reported_balance = reported.margin_balance if reported is not None else None
+        effective = min(margin_balance, reported_balance) if reported_balance is not None else margin_balance
+        if reported_balance is not None and margin_balance - reported_balance > config.reported_tolerance:
+            alerts.append("VENUE_MARGIN_BELOW_LOCAL")
+        reserved = abs(self.reserved_position.get(venue, Decimal("0")))
+        position_rows = []
+        gross = maintenance_total = initial_total = Decimal("0")
+        isolated_rows = []
+        breach_positions: list[str] = []
+        # Every tiered instrument counts, positioned or not: reserved legs and
+        # open orders consume initial margin before any position exists.
+        held = {str(row["instrument_id"]) for row in positions}
+        positions = list(positions) + [
+            {"instrument_id": instrument_id, "quantity": "0", "unrealized_pnl": "0",
+             "mark_price": str(marks.get((venue, instrument_id), Decimal("0")))}
+            for instrument_id in sorted(config.tiers) if instrument_id not in held
+        ]
+        for row in positions:
+            instrument_id = str(row["instrument_id"])
+            quantity = Decimal(str(row["quantity"]))
+            mark = marks.get((venue, instrument_id), Decimal(str(row["mark_price"])))
+            multiplier = Decimal("1")
+            if instruments is not None:
+                try:
+                    multiplier = instruments.get(venue, instrument_id).contract_multiplier
+                except (KeyError, ValueError):
+                    pass
+            schedule = config.tiers.get(instrument_id)
+            buys, sells = open_orders.get((venue, instrument_id), (Decimal("0"), Decimal("0")))
+            worst_quantity = max(abs(quantity + buys), abs(quantity - sells)) + reserved
+            notional = abs(quantity) * mark * multiplier
+            worst_notional = worst_quantity * mark * multiplier
+            gross += notional
+            if schedule is None:
+                if quantity:
+                    alerts.append(f"TIERS_MISSING:{instrument_id}")
+                maintenance = notional * account.maintenance_margin_rate
+                initial = worst_notional * account.initial_margin_rate
+                tier_index = None
+            else:
+>               found = schedule.tier(notional)
+                        ^^^^^^^^^^^^^
+E               AttributeError: 'types.SimpleNamespace' object has no attribute 'tier'
+
+src/crypto_stat_arb/risk.py:921: AttributeError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/706343286242/scratchpad/sor_tree9/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+tests/test_integration_scenarios.py: 4 warnings
+tests/test_order_state_parity.py: 1 warning
+tests/test_requote.py: 9 warnings
+  /private/tmp/claude-501/s/706343286242/scratchpad/sor_tree9/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_depth_only_with_trade_confirm_does_not_fill
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_target_depth_only_never_fills_in_the_legacy_setting_either
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_today_the_legacy_setting_fills_from_depth_alone
+tests/test_integration_scenarios.py::S07PostOnlyRejectedAtArrival::test_scenario
+tests/test_order_state_parity.py::test_a_reject_notice_is_counted_once_and_does_not_double_book
+tests/test_r12_breaker.py::CeilingTests::test_one_x_ceiling_with_a_separate_headroom_and_the_profile_carries_the_decisions
+tests/test_r12_breaker.py::CancelOnTripTests::test_an_order_that_lands_after_the_trip_is_cancelled_at_placement
+tests/test_r12_breaker.py::CancelOnTripTests::test_reset_rearms_and_no_trip_means_no_cancels
+tests/test_r12_breaker.py::CancelOnTripTests::test_trip_cancels_the_resting_order_after_one_cancel_latency_even_without_a_lifetime
+  /private/tmp/claude-501/s/706343286242/scratchpad/sor_tree9/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:223: RuntimeWarning: Degrees of freedom <= 0 for slice
+    ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:181: RuntimeWarning: invalid value encountered in divide
+    arrmean = um.true_divide(arrmean, div, out=arrmean,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:215: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+tests/test_queue_v2_cohort_executor.py::Executor::test_the_guides_worked_example_through_the_executor
+  <string>:48: RuntimeWarning: cohort_age='hazard' uses cohort_hazard_theta=1.0, SPOT_CALIBRATED (spot data 04-19..04-22); no perp fit exists yet: not a perp fit, keep it out of the perp sensitivity range
+
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_batch_api_uses_same_engine
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_context_exposes_backtest_api_and_non_backtest_modes_fail_closed
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_sdk_runs_attached_latency_depth_and_fill_backtester
+  /private/tmp/claude-501/s/706343286242/scratchpad/sor_tree9/crypto_MFT_arb_platform/src/new_backtest/backtester.py:3047: RuntimeWarning: common-timestamp valuation unavailable (history_too_shallow); ending_equity falls back to each venue's last mark and is flagged
+    res = self._build_result(feed, coverage, virtual_clock.real_time() - wall_start)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_data_checks.py::ManifestOverrideIsSeparate::test_v1_2_runners_refuse_the_old_flag
+FAILED tests/test_perp_venue_semantics.py::OkxPostOnlyCancelSourceTests::test_on_cancel_source_31_is_a_post_only_reject_and_nothing_else_is
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing
+FAILED tests/test_session_breaker.py::A5MissingMarks::test_a_pause_that_ends_in_time_never_trips_and_the_timer_follows_the_pause
+FAILED tests/test_session_breaker.py::LateFillAfterTrip::test_a_late_maker_fill_after_a_trip_is_held_escalated_at_5_s_by_the_session_timer_and_closed_net_flat
+FAILED tests/test_session_breaker.py::LateFillAfterTrip::test_when_both_venues_refuse_the_unwind_the_plan_ends_in_the_alarm_with_the_exposure_stated
+FAILED tests/test_session_breaker.py::Phase2Step7BookGateAndLossStop::test_a_held_venue_uses_its_last_mid_for_five_seconds_then_new_entries_stop_until_it_is_back
+7 failed, 2708 passed, 182 skipped, 13 xfailed, 48 warnings, 159 subtests passed in 55.31s
+tests rc=1

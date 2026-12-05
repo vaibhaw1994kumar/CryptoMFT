@@ -191,6 +191,19 @@ class DistributionStatsAndPairEconomics(unittest.TestCase):
         self.assertEqual(r["metadata"]["coverage"], {"rows_total": 1, "rows_kept": 1, "share_kept": 1.0})
         self.assertEqual(r["summary"]["pair_net_bps"]["n"], 1)
 
+    def test_open_item_8_a_taker_primary_ioc_pairs_with_its_hedge(self):
+        """SOR open item 8 (owner 5 Dec): the D4 IOC primary (reason "taker leg") is paired with its hedge like a maker fill and marked primary_liquidity taker; a maker row has no such field."""
+        j, _ = self._journal("buy", hedge_created=100.0)
+        j[0] = {**j[0], "reason": "taker leg"}
+        fills = [self._fill("m1", "BYBIT", "buy", 1.0, 72.78, 100.0, 0.02329), self._fill("h1", "BINANCE", "sell", 1.0, 72.77, 100.005, 0.01237)]
+        r = metrics.pair_economics(fills, j, reps=50)
+        (row,) = r["rows"]
+        self.assertEqual((row["primary_liquidity"], row["fully_hedged"]), ("taker", True))
+        self.assertAlmostEqual(row["pair_net_bps"], (72.77 - 72.78) / 72.78 * 1e4 - (0.02329 + 0.01237) / 72.78 * 1e4)
+        self.assertIn("1 rows are TAKER primary fills", r["metadata"]["notes"] + str(r["metadata"]))
+        (maker,) = metrics.pair_economics(fills, self._journal("buy")[0])["rows"]
+        self.assertNotIn("primary_liquidity", maker)
+
     def test_a_maker_sell_is_the_mirror_image(self):
         j, _ = self._journal("sell")
         fills = [self._fill("m1", "BYBIT", "sell", 1.0, 100.00, 100.0, 0.0), self._fill("h1", "BINANCE", "buy", 1.0, 99.97, 100.02, 0.0)]

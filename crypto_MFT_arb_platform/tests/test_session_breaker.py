@@ -951,6 +951,37 @@ class F02StressedHeadroom(A4MarginWarningStop):
             session_limits_from_profile({"oms": {"session_limits": {"margin_warning": {"free_margin_multiple": 10.0, "stressed_move_bps": 0}}}})
         self.assertNotIn("stressed_headroom_need_usdt", self.warn_session(1000).limits_report())
 
+    def test_open_items_5_and_6_live_resting_and_beyond_tier_reason(self):
+        """SOR open items 5 and 6 (owner 5 Dec "fix all these"): margin_warning.resting_live_only leaves a never-sent CREATED child of a CLOSED plan out of the stressed resting sum
+        (oms.order_may_be_live); margin_warning.beyond_tiers_reason names a hard cap past the tier table cap_beyond_tier_table (the same stop). Both OFF = as before; both parse as bools."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.config import session_limits_from_profile
+        from crypto_stat_arb.models import OrderState, PlanState
+        ghost = SimpleNamespace(state=PlanState.CLOSED, children=[SimpleNamespace(order_role="PRIMARY", post_only=True, state=OrderState.CREATED, quantity=Decimal("5"), filled_quantity=Decimal("0"))])
+        def run(**flags):
+            s = session(session_limits=limits(margin_warning={"free_margin_multiple": 1.0, "resume_hysteresis_s": 5.0, "stressed_move_bps": 190.0, **flags}))
+            with_books(s)
+            s.oms.plans["ghost"] = ghost
+            cap = Decimal(str(s._gate_limits().venue_cap))
+            notional = cap * Decimal("100")
+            need = s.margin_config.venues[A].tiers[INSTR].initial(notional) + notional * Decimal("190") / Decimal("10000")
+            s._margin_warning_step(self.report("HEALTHY", available=str(need)), {(A, INSTR): Decimal("100")}, 10 * S)
+            return s
+        self.assertEqual(run()._new_quote_stop(10 * S), "margin_warning")                         # OFF: the ghost's 5 SOL count as a resting quote
+        self.assertIsNone(run(resting_live_only=True)._new_quote_stop(10 * S))                     # ON: it was never sent
+        for flags, reason in (({}, "free_margin"), ({"beyond_tiers_reason": True}, "cap_beyond_tier_table")):
+            s = session(session_limits=limits(margin_warning={"free_margin_multiple": 10.0, "resume_hysteresis_s": 5.0, **flags}))
+            with_books(s)
+            with mock.patch.dict(s.margin_config.venues[A].tiers, {INSTR: SimpleNamespace(initial=lambda _n: None)}):    # the cap's notional is past the table (the config is shared: restored)
+                s._margin_warning_step(self.report("HEALTHY", available="1000000"), {(A, INSTR): Decimal("100")}, 10 * S)
+            self.assertEqual(s._new_quote_stop(10 * S), "margin_warning")                         # the same decision
+            self.assertEqual(s.limit_events[0]["venues"], f"{A}:{reason}")
+        base = {"free_margin_multiple": 10.0}
+        self.assertEqual(session_limits_from_profile({"oms": {"session_limits": {"margin_warning": {**base, "resting_live_only": True, "beyond_tiers_reason": False}}}})["margin_warning"],
+                         {"free_margin_multiple": 10.0, "resume_hysteresis_s": 5.0, "resting_live_only": True})
+        with self.assertRaises(ValueError):
+            session_limits_from_profile({"oms": {"session_limits": {"margin_warning": {**base, "resting_live_only": "yes"}}}})
+
 
 class A5MissingMarks(unittest.TestCase):
     def test_a_pause_longer_than_sixty_seconds_trips_a_latched_kill_switch_once(self):

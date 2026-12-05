@@ -233,6 +233,24 @@ class VenueFee(StreamBase):
         (ev,) = map_order_state("CANCELLED", Decimal("0"), Decimal("0"), {"native_status": "CANCELED"}, submit=False)
         self.assertNotIn("reason", ev)                                                                                  # any other cancel: unchanged
 
+    def test_d9_okx_cancel_source_32_is_a_self_trade_expiry(self):
+        """D9 (owner 5 Dec), OKX: cancelSource 32 "Self trade prevention" (v5 docs, my.okx.com order channel, read 5 Dec; UNCONFIRMED live) maps to stp_cancel on the stream for any order type,
+        and the REST reader flags it so the terminal reason carries self_trade_expired. Other cancel sources are unchanged (a post-only with source 31 or none keeps its old handling)."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.venue_semantics_perp import OKX, UnmappedVenueStatus, map_stream_update
+        from crypto_stat_arb.testnet import OkxV5SwapDemoTransport, map_order_state
+        for tif in ("post_only", "ioc", "limit"):
+            self.assertEqual(map_stream_update(OKX, "canceled", tif=tif, cancel_source="32").label, "stp_cancel")
+        self.assertEqual(map_stream_update(OKX, "canceled", tif="limit", cancel_source="1").label, "cancel_confirmed")
+        with self.assertRaises(UnmappedVenueStatus):
+            map_stream_update(OKX, "canceled", tif="post_only", cancel_source="31")                 # switch OFF: as before
+        fake = SimpleNamespace(to_base=lambda _i, x: Decimal(str(x)), STATUS=OkxV5SwapDemoTransport.STATUS)
+        kind, ex, avg, common = OkxV5SwapDemoTransport._row_state(fake, {"state": "canceled", "accFillSz": "0", "avgPx": "", "ordId": "1", "cancelSource": "32"}, "SOL-USDT-PERP")
+        (ev,) = map_order_state(kind, ex, avg, common, submit=False)
+        self.assertEqual(ev["reason"], "self_trade_expired: canceled")
+        _k, _e, _a, plain = OkxV5SwapDemoTransport._row_state(fake, {"state": "canceled", "accFillSz": "0", "ordId": "1", "cancelSource": "1"}, "SOL-USDT-PERP")
+        self.assertNotIn("stp_expired", plain)
+
     def test_binance_stream_commission_is_not_used(self):
         self.build()
         (row,) = parse_binance(binance_order("c", "FILLED", "0.01", 9, last="0.01"))
