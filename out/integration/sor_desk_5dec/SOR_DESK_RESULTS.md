@@ -2,6 +2,14 @@
 
 Status 5 Dec: parts 1-8 built. Part 9 gates PASS and the batch is committed locally (core 9aa3c96, outer: this commit; not pushed).
 
+**Part 9 update (5 Dec, later):**
+- The owner answered: v1_22 = v1_21 + `sor`, and the Tokyo runs.
+- The fixes found by the runs are committed (core 1a5d1d4, then 05bcfb2).
+- The desk-size runs and the USD 500k parent ran on Tokyo on core 05bcfb2 / outer 01de532. Rows and final status are at the end of this file.
+- Testnet: the coordinator is running the self-trade drill on the owner's "yes go ahead" (5 Dec). The three-venue session start is NOT RUN.
+
+The status as first written (kept):
+
 Part 9 desk runs and testnet: NOT DONE. They wait on the owner:
 - the v1_22 number and its base;
 - a VM run, because the 3 Dec three-venue recording rec3v exists only on the Tokyo VM;
@@ -11,15 +19,15 @@ Addition A applied: `ems/algos.py` WITHDRAWN (never created). New files: none.
 
 | Part | Status | Reuse note | Functions touched | New files |
 |---|---|---|---|---|
-| 1 parent order | built, unit-tested (part 9 not run) | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
-| 2 maker-and-hedge executor | built, unit-tested (part 9 not run) | below | ems/venue_selector.py: hedge_schedule mode parent, schedule_refusal start checks, split_hedge walk_cost; ems/config.py SPLIT_KEYS walk_cost; ems/layer.py split_policy_fields, IntentObserver admit / _parent_refusal (new) / plan_opened; hedge_lifecycle.HedgePolicy.split_walk_cost; execution.ResidualPolicy parent_max_residual_base / parent_hedge_deadline_ns; oms.py enforce_residual_limits + _check_parent_residuals (new), new-risk hold; session.py _sor_step (new), _sor_purpose_of (new), book/tick/trade hooks; config.py / config_schema.py / profiles.py `sor` block | none |
-| 3 spot and borrowing | built, unit-tested (part 9 not run) | below (written AFTER the code: see note) | ems/venue_selector.py COST_TERMS borrow_bps + OPTIONAL_COST_TERMS, route_score; session.py route_inputs costs, _route_financing_bps (new), _sor_inventory_refusal (new) | none |
-| 4 margin and capital | built, unit-tested (part 9 not run) | below (written AFTER the code: see note) | margin.py initial_margin_use, margin_room_base, venue_budget_drift (new); session.py _margin_warning_step, _sor_margin_step (new), _sor_bracket_refusal (new), start check; ems/layer.py IntentObserver.child_caps; paper_live.py hands the account readers | none |
-| 5 self-trade prevention | built, unit-tested (part 9 not run) | below | capabilities.py STP_NATIVE, STP_FIELD, stp_mode (new); testnet.py VenueTestnetTransport.stp_by_purpose + _stp_fields (new) on the Binance spot / futures, Bybit and OKX payloads, build_testnet_adapters(stp_by_purpose), the testnet factory reads sor.stp; order_state_machine.py State.EXPIRED_STP (terminal), Kind.STP_EXPIRE, resolve | none |
-| 6 private streams, testnet | built, unit-tested (part 9 not run); three-venue start EXISTS (operations.testnet_three_venues) | below | private_stream.py AccountMsg (new FUNCTION returning a row; first written as a class, replaced: addition A), parse_bybit / parse_binance / parse_okx account rows, PrivateStreamRouter forward_account, _apply_account (new), clear_liquidation_alarm (new), blocks_new_risk, report, _StreamClient.forward_account + the Bybit / OKX subscriptions; paper_live.py reads sor.private_account_events | none |
-| 7 TWAP and VWAP | built, unit-tested (part 9 not run); Ariel's section 7 NOT READ (not available) | below | ems/venue_selector.py hedge_schedule modes twap, vwap (expiry_s, volume_profile); SCHEDULE_MODES | none |
+| 1 parent order | built, unit-tested; **DONE (mechanics)** on 3 Dec: USD 500k parent, D12 REDUCE/PASS, D11 hold, D7 expiry; completion NOT PROVEN (1.8–7.1% filled) | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
+| 2 maker-and-hedge executor | built, unit-tested; **DONE (mechanics)** on 3 Dec (dynamic role: OKX maker filled; split: Binance + OKX hedges); IOC_CAPPED NOT BUILT at the run (owner yes 5 Dec, build follows) | below | ems/venue_selector.py: hedge_schedule mode parent, schedule_refusal start checks, split_hedge walk_cost; ems/config.py SPLIT_KEYS walk_cost; ems/layer.py split_policy_fields, IntentObserver admit / _parent_refusal (new) / plan_opened; hedge_lifecycle.HedgePolicy.split_walk_cost; execution.ResidualPolicy parent_max_residual_base / parent_hedge_deadline_ns; oms.py enforce_residual_limits + _check_parent_residuals (new), new-risk hold; session.py _sor_step (new), _sor_purpose_of (new), book/tick/trade hooks; config.py / config_schema.py / profiles.py `sor` block | none |
+| 3 spot and borrowing | built, unit-tested; **NOT PROVEN** on a day (3 Dec is perp-only: no spot leg, no borrow) | below (written AFTER the code: see note) | ems/venue_selector.py COST_TERMS borrow_bps + OPTIONAL_COST_TERMS, route_score; session.py route_inputs costs, _route_financing_bps (new), _sor_inventory_refusal (new) | none |
+| 4 margin and capital | built, unit-tested; **DONE (mechanics)** on 3 Dec (`margin_room` bound 98 parent slices at the lifted cap; capital ASSUMED) | below (written AFTER the code: see note) | margin.py initial_margin_use, margin_room_base, venue_budget_drift (new); session.py _margin_warning_step, _sor_margin_step (new), _sor_bracket_refusal (new), start check; ems/layer.py IntentObserver.child_caps; paper_live.py hands the account readers | none |
+| 5 self-trade prevention | built, unit-tested; testnet drill being run by the coordinator (owner yes 5 Dec), result row to follow; **NOT PROVEN** until then | below | capabilities.py STP_NATIVE, STP_FIELD, stp_mode (new); testnet.py VenueTestnetTransport.stp_by_purpose + _stp_fields (new) on the Binance spot / futures, Bybit and OKX payloads, build_testnet_adapters(stp_by_purpose), the testnet factory reads sor.stp; order_state_machine.py State.EXPIRED_STP (terminal), Kind.STP_EXPIRE, resolve | none |
+| 6 private streams, testnet | built, unit-tested; three-venue start EXISTS (operations.testnet_three_venues) but **NOT RUN** | below | private_stream.py AccountMsg (new FUNCTION returning a row; first written as a class, replaced: addition A), parse_bybit / parse_binance / parse_okx account rows, PrivateStreamRouter forward_account, _apply_account (new), clear_liquidation_alarm (new), blocks_new_risk, report, _StreamClient.forward_account + the Bybit / OKX subscriptions; paper_live.py reads sor.private_account_events | none |
+| 7 TWAP and VWAP | built, unit-tested; Ariel's guidance read in place 5 Dec (see "Source documents read") and the part 7 fix built (owner yes); TWAP **DONE (mechanics)** on 3 Dec; VWAP **NOT RUN** on a day (no earlier-day profile) | below | ems/venue_selector.py hedge_schedule modes twap, vwap (expiry_s, volume_profile); SCHEDULE_MODES | none |
 | 8 paperwork | DONE (paper only): `PART8_PAPERWORK.md` | n/a (no code) | none | none |
-| 9 gates and runs | **gates DONE**; desk run, USD 500k parent and testnet **NOT DONE** (wait on the owner) | n/a | gates found 2 issues, both fixed before the commit (below) | none |
+| 9 gates and runs | **gates DONE** (gates–gates4); desk run **DONE** (four arms; breaker tripped in all, dyn_cap ledger FAIL, split_cap funding INCOMPLETE); USD 500k parent **DONE (mechanics)**; testnet STP pending (coordinator); three-venue start **NOT RUN** | n/a | gates found 2 issues, both fixed before the commit (below) | none |
 
 ## Part 1 reuse note (written before code)
 1. Exists: `ems/intent.ExecutionIntent` (role, side, qty, venues, worst_price, deadline_ts, as_record), `ems/layer.ExecutionLayer.open_intent / open_primary_group / _create` and the journal, `ExecutionLayer.retarget`, `ems/risk_gate.GateChild / evaluate` (role in RISK_REDUCING_ROLES), `execution.ExecutionRouter._request_tier` over the `rate_limits` tiers, `ems/risk.ReservationBook` (reserve / consume / release per intent id).
@@ -189,7 +197,7 @@ A third first-pass failure, `test_live_feed_a9 ... rotation_no_longer_blocks`, i
 
 ## Open items carried to the rows
 
-- Ariel's section 7 was not read (not available); part 7 is built to requirements_checklist row SCHEDULED.
+- Ariel's section 7 was not available when part 7 was built (built to requirements_checklist row SCHEDULED); the guidance was read in place later on 5 Dec ("Source documents read").
 - The part 3 and 4 reuse notes were written after the code.
 - The account-stream field names are UNVERIFIED.
 - There is no OKX STP stream mapping.
