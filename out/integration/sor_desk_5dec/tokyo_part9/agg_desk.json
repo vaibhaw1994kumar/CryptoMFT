@@ -1,0 +1,2303 @@
+[
+ {
+  "dir": "out_dyn_asrun",
+  "orders_by_venue_kind_band": {
+   "BINANCE:maker": {
+    "10k-20k": 14,
+    "1k-10k": 33,
+    "20k-50k": 12,
+    "<1k": 7
+   },
+   "BINANCE:taker": {
+    "1k-10k": 7,
+    "<1k": 69
+   },
+   "BYBIT:maker": {
+    "1k-10k": 92,
+    "20k-50k": 12,
+    "10k-20k": 7,
+    "<1k": 26
+   },
+   "OKX:maker": {
+    "10k-20k": 6,
+    "<1k": 2
+   }
+  },
+  "fills_by_venue_kind": {
+   "BINANCE:taker": {
+    "n": 74,
+    "base": 512.51,
+    "usd": 34086.1004,
+    "fee": 5.7946
+   },
+   "BYBIT:maker": {
+    "n": 74,
+    "base": 512.5481,
+    "usd": 34085.2302,
+    "fee": 3.4085
+   }
+  },
+  "filled_orders_by_band_usd": {
+   "BINANCE:taker": {
+    "1k-10k": 7,
+    "<1k": 67
+   },
+   "BYBIT:maker": {
+    "1k-10k": 8,
+    "<1k": 13
+   }
+  },
+  "routing_and_parent_events": {
+   "CHILD_REPORT_OBSERVED": 638,
+   "OPPORTUNITY": 134,
+   "PLAN_CLOSED": 120,
+   "PLAN_STATE_TRANSITION": 972,
+   "ROUTE_ELIGIBILITY": 120
+  },
+  "parent_rows": [],
+  "breaker": {
+   "tripped": true,
+   "trip_count": 1,
+   "state": "TRIPPED",
+   "pause_count": 0
+  },
+  "signals_blocked_by_breaker": 1756066,
+  "dust": {
+   "mode": "next_hedge",
+   "carried_events": 5,
+   "bound_episodes": 0,
+   "bound_signals_blocked": 0
+  },
+  "stop_quoting_other": {
+   "signals_blocked_by_breaker": 1756066,
+   "close_reservation": "{\"reserved\": 70, \"capped\": 0, \"nothing_closable\": 0, \"released\": 70, \"reduce_only_by_position\": 121, \"not_reduce_only_by_position\": 0, \"open_reservations\": {}, \"beyond_flat\": 0}",
+   "feed_health": "{\"label\": \"OBSERVATION unless an action below is not 'none'\", \"actions\": {\"block_new_quotes_on\": \"DEGRADED\", \"withdraw_quotes_on\": \"DEGRADED\", \"withdraw_quotes_scope\": \"hedge_venue\", \"unsafe\": \"cancel_quotes_and_pause\", \"own_lag\": \"no_new_quotes\"}, \"feed_delayed_ms\": 1000.0, \"counters\": {\"quotes_wit",
+   "session_limits": "{\"config\": {\"clip_base\": 735.0, \"order_rate\": {\"per_s\": 2.0, \"burst\": 5}, \"daily_loss_stop\": {\"usdt_per_sol_of_clip\": -5.0, \"limit_usdt\": -3675.0}, \"clock_offset\": {\"max_uncertainty_ms\": 5.0, \"max_age_s\": 900.0, \"max_offset_ms\": 5.0, \"source\": \"chrony\", \"monotonic_clock\": {\"step_threshold_ms\": 50.0}",
+   "no_requote": "{\"withdrawn_by_validity\": 99, \"requote_blocked_after_withdraw\": 32}",
+   "amend_guard": null,
+   "reprice_counters": "{\"hold_no_target_but_valid\": 2304, \"hold_inside_band\": 11162, \"amend_requests\": 91, \"amends_confirmed\": 91, \"hold_min_interval\": 871, \"hold_stale_hedge_touch\": 30, \"cancels_max_age\": 3, \"amend_skipped_order_rate\": 194, \"amend_refused_in_flight_or_same_price\": 3}",
+   "amend_refusals": "{\"amend_replaced_reports\": 91}",
+   "margin_price_paused_at_end": false,
+   "signals_blocked_by_margin_price": 0,
+   "quotes_skipped_rate_limit": 0,
+   "quotes_withdrawn": 105,
+   "risk_gate_refusals_by_reason": "{}",
+   "kill_switch": false,
+   "kill_switch_reason": "",
+   "strategy_reject_counts": "{\"not_ready\": 0, \"stale\": 0, \"crossed\": 0, \"wide_spread\": 0, \"toxic\": 0, \"no_edge\": 8636835, \"stale_touch\": 0, \"no_depth\": 330, \"inventory\": 0, \"clip_too_small\": 120, \"throttled\": 0, \"maker_limit\": 5243, \"low_fill_prob\": 0, \"high_adverse_prob\": 0, \"slow_ttf\": 0, \"cross_venue_skew\": 14331, \"funding_w",
+   "oms_new_risk_held": "{\"new_risk_held_residual_breach\": 0}"
+  },
+  "strategy_rejects_nonzero": {
+   "no_edge": 8636835,
+   "no_depth": 330,
+   "clip_too_small": 120,
+   "maker_limit": 5243,
+   "cross_venue_skew": 14331,
+   "funding_window_not_evaluable": 2,
+   "funding_term_unavailable": 4,
+   "funding_window": 3538,
+   "hole_beyond_size": 163,
+   "participation_size_capped": 151,
+   "tick_rounding_joined_touch": 193,
+   "participation": 14
+  },
+  "risk_gate_refusals": {},
+  "session_limits_config": {
+   "clip_base": 735.0,
+   "order_rate": {
+    "per_s": 2.0,
+    "burst": 5
+   },
+   "daily_loss_stop": {
+    "usdt_per_sol_of_clip": -5.0,
+    "limit_usdt": -3675.0
+   },
+   "clock_offset": {
+    "max_uncertainty_ms": 5.0,
+    "max_age_s": 900.0,
+    "max_offset_ms": 5.0,
+    "source": "chrony",
+    "monotonic_clock": {
+     "step_threshold_ms": 50.0
+    }
+   },
+   "margin_warning": {
+    "free_margin_multiple": 10.0,
+    "resume_hysteresis_s": 5.0,
+    "stressed_move_bps": 190.0
+   },
+   "missing_marks_kill_s": 60.0,
+   "tier_table": "read_at_start",
+   "feed_arrival_stamp": true,
+   "account_tier_check": true,
+   "verify_account": {
+    "enabled": true,
+    "margin_mode": "cross",
+    "leverage": 10
+   }
+  },
+  "session_limits_state": {
+   "order_rate": {
+    "BINANCE": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 66,
+     "skipped": 0,
+     "tokens_now": 3.0
+    },
+    "BYBIT": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 140,
+     "skipped": 208,
+     "tokens_now": 0.06831
+    },
+    "OKX": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 8,
+     "skipped": 0,
+     "tokens_now": 4.0
+    }
+   },
+   "counters": {
+    "clock_not_evaluable": 2505408,
+    "order_rate:BYBIT_episodes": 7,
+    "order_rate_skipped_amend": 194,
+    "order_rate_skipped_quote": 14
+   },
+   "stop_quoting_reasons": {},
+   "signals_blocked_by_limits": 0,
+   "daily_loss": {
+    "limit_usdt": -3675.0,
+    "min_pnl_usdt": "-14.71014172376431865749000",
+    "min_pnl_at": {
+     "ts_ns": 1796290752665837712,
+     "mids": {
+      "BINANCE": "65.6850",
+      "BYBIT": "65.600",
+      "OKX": "65.595"
+     },
+     "positions": {
+      "BINANCE": "-196.44",
+      "BYBIT": "196.448068591525"
+     }
+    }
+   },
+   "kills": {},
+   "stressed_headroom_need_usdt": {
+    "BINANCE": "7015.23000000000",
+    "BYBIT": "7014.298500",
+    "OKX": "7013.16000"
+   },
+   "stressed_move_bps": 190.0,
+   "stressed_label": "ASSUMED",
+   "clock_gate": {
+    "replay": true,
+    "measurement": null,
+    "offset_limit": {
+     "max_offset_ms": 5.0,
+     "max_offset_label": "ASSUMED (owner to set)",
+     "offset_checked": "the residual after the host-offset correction",
+     "evaluations": {
+      "not_evaluable": {
+       "n": 2505408,
+       "max_abs_offset_ms": null,
+       "max_uncertainty_ms": null
+      }
+     },
+     "last": {
+      "state": "not_evaluable",
+      "offset_ms": null,
+      "uncertainty_ms": null
+     },
+     "invalid_reason": null
+    }
+   },
+   "state_changes": [
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796291402257686480,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796291409474902321,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292373808400014,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292383141187494,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292736134112090,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292769333726542,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292790513103248,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292801971941774,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292802086349749,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292809153775671,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292962017651635,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292962275634637,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292962293011197,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    }
+   ]
+  },
+  "limits_that_bound_keys": [
+   "rate_limiter",
+   "risk_engine_refusals",
+   "layer_gate",
+   "residual_breaches",
+   "oms_realism_counters"
+  ],
+  "limits_that_bound_nonrate": {
+   "risk_engine_refusals": "{}",
+   "layer_gate": "{}",
+   "residual_breaches": "null",
+   "oms_realism_counters": "{\"unknown_state_orders\": 167, \"venue_queries\": 0, \"resolved_by_query\": 0, \"unresolved_after_queries\": 0, \"close_deferrals\": 0, \"rejected_cancels_requeried\": 0, \"unexpected_order_transitions\": 0, \"late_evidence_after_timeout\": 0, \"new_risk_held_residual_breach\": 0, \"residual_breach_kill_escalations\": 0, \"resting_fill_reports\": 0, \"ambiguous_dispatch_errors\": 0, \"amend_replaced_reports\": 91, \"hedge_"
+  },
+  "ledger_event_type_counts": {
+   "AMEND_CONFIRMED": 91,
+   "AMEND_REQUESTED": 91,
+   "BREAKER_FLATTEN_DUST": 1,
+   "BREAKER_STATE_TRANSITION": 1,
+   "BREAKER_TRIP": 1,
+   "CHILD_DISPATCH_COMPLETED": 196,
+   "CHILD_DISPATCH_IN_FLIGHT": 196,
+   "CHILD_DISPATCH_STARTED": 196,
+   "CHILD_REPORT_OBSERVED": 638,
+   "CLOSE_PAIR_QUOTE": 70,
+   "CLOSE_RESERVATION_RELEASED": 70,
+   "CLOSE_RESERVED": 70,
+   "DUST_AGE_REACHED": 1,
+   "DYNAMIC_ROUTE_DECISION": 134,
+   "FEED_CONTROL_STATE_TRANSITION": 12823,
+   "FEED_CONTROL_VENUE_CANCEL": 6411,
+   "FEED_HEALTH_STATE": 44155,
+   "FILL": 148,
+   "FUNDING": 4,
+   "HEDGE_CAP_SIZE_AWARE": 76,
+   "HEDGE_CHAIN_OPENED": 74,
+   "HEDGE_DUST_ALARM": 1,
+   "HEDGE_DUST_CARRIED": 5,
+   "HEDGE_DUST_INCLUDED": 5,
+   "HEDGE_STATE": 302,
+   "HEDGE_SUBMIT": 76,
+   "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 59,
+   "LEGGING_LIMIT_BOUND": 28,
+   "LEGGING_LIMIT_CLEARED": 28,
+   "LIMIT_STATE": 13,
+   "MARGIN_STATE_TRANSITION": 171,
+   "OPPORTUNITY": 134,
+   "ORDER_LIFECYCLE": 1727,
+   "ORDER_LIFETIME_EXPIRED": 2,
+   "ORDER_REJECT_CLASSIFIED": 4,
+   "ORDER_REPORT_DEADLINE_SET": 298,
+   "ORDER_STATE_UPDATE_APPLIED": 1327,
+   "PACKAGE_DISPATCH_COMPLETED": 120,
+   "PACKAGE_DISPATCH_STARTED": 120,
+   "PACKAGE_DISPATCH_THROTTLED": 120,
+   "PACKAGE_RISK_RELEASED": 120,
+   "PACKAGE_RISK_RESERVED": 120,
+   "PLAN_CLOSED": 120,
+   "PLAN_STATE_TRANSITION": 972,
+   "PRE_TRADE_VALIDATION": 120,
+   "QUOTE_URGENT_CANCEL": 56,
+   "QUOTE_WITHDRAWN": 105,
+   "RMS_INTERNAL_RECONCILIATION": 120,
+   "ROUTE_ELIGIBILITY": 120,
+   "TIME_INTEGRITY_BLOCK": 157195,
+   "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 107
+  },
+  "econ": {
+   "status": "RECONCILED",
+   "opening_equity": "900000.0",
+   "closing_equity": "900003.5576568989912347325948",
+   "fees_at_fill_time": "-9.203160088501807300000000",
+   "funding": "-0.42293815687133296740525",
+   "inventory_revaluation": "0.0",
+   "trading_pnl": "13.183755144364375000000000",
+   "identity_residual": "0E-22"
+  },
+  "econ_all_keys": [
+   "borrow_accrual",
+   "borrow_cost_at_accrual_time",
+   "borrow_forced_close",
+   "closing_equity",
+   "deposits",
+   "fees_at_fill_time",
+   "funding",
+   "identity_residual",
+   "inventory_revaluation",
+   "liquidation",
+   "opening_equity",
+   "rebates_at_fill_time",
+   "strategy_equity_pnl",
+   "trading_pnl",
+   "transfer_fees",
+   "transfer_flow",
+   "transfer_valuation",
+   "transfers",
+   "valuation_adjustments",
+   "withdrawals"
+  ],
+  "end_positions": {},
+  "gate": {
+   "decision": "PASS",
+   "funding": "COMPLETE",
+   "failures": []
+  },
+  "pair": {
+   "pair_gross_bps": {
+    "n": 74,
+    "mean": 3.591616703758838,
+    "median": 4.43000590667471,
+    "p5": 0.0,
+    "p95": 6.115272894051681
+   },
+   "pair_net_bps": {
+    "n": 69,
+    "mean": 0.8667740463926182,
+    "median": 1.729252805670575,
+    "p5": -2.6999999999999997,
+    "p95": 3.41631249044367
+   },
+   "unhedged_interval_s": {
+    "n": 69,
+    "mean": 0.012815876283507416,
+    "median": 0.00433802604675293,
+    "p5": 0.0012958049774169922,
+    "p95": 0.01779503822326656
+   }
+  },
+  "participation_max_own_over_public": 0.004960516408298588,
+  "run": {
+   "data_span_s": 80690.549841124,
+   "wall_s": 26871.099159958074,
+   "speed_x": 3.002874923753208
+  },
+  "stderr_tail": [
+   "ROUTING_TEST_MODE: dynamic_role on TEST profile perp_perp_maker_taker_v1_22: mechanics only, inputs ASSUMED",
+   "session economics: reconciliation RECONCILED, gate failures 0"
+  ]
+ },
+ {
+  "dir": "out_dyn_cap",
+  "orders_by_venue_kind_band": {
+   "BINANCE:maker": {
+    "20k-50k": 1,
+    "10k-20k": 4,
+    "1k-10k": 10
+   },
+   "BINANCE:taker": {
+    "<1k": 115,
+    "1k-10k": 32,
+    "20k-50k": 1,
+    "10k-20k": 1
+   },
+   "BYBIT:maker": {
+    "1k-10k": 229,
+    "10k-20k": 54,
+    "<1k": 54,
+    "20k-50k": 45
+   },
+   "BYBIT:taker": {
+    "1k-10k": 1
+   },
+   "OKX:maker": {
+    "1k-10k": 76,
+    "<1k": 22,
+    "10k-20k": 59,
+    "20k-50k": 45
+   }
+  },
+  "fills_by_venue_kind": {
+   "BINANCE:taker": {
+    "n": 141,
+    "base": 2347.29,
+    "usd": 157520.7189,
+    "fee": 26.7785
+   },
+   "BYBIT:maker": {
+    "n": 136,
+    "base": 2328.3374,
+    "usd": 156239.9803,
+    "fee": 0.0
+   },
+   "BYBIT:taker": {
+    "n": 1,
+    "base": 17.4,
+    "usd": 1137.612,
+    "fee": 0.3413
+   },
+   "OKX:maker": {
+    "n": 5,
+    "base": 36.4,
+    "usd": 2412.4656,
+    "fee": 0.0
+   }
+  },
+  "filled_orders_by_band_usd": {
+   "BINANCE:taker": {
+    "<1k": 109,
+    "1k-10k": 30,
+    "20k-50k": 1,
+    "10k-20k": 1
+   },
+   "BYBIT:maker": {
+    "1k-10k": 22,
+    "<1k": 16,
+    "10k-20k": 3,
+    "20k-50k": 1
+   },
+   "BYBIT:taker": {
+    "1k-10k": 1
+   },
+   "OKX:maker": {
+    "<1k": 3,
+    "1k-10k": 1
+   }
+  },
+  "routing_and_parent_events": {
+   "CHILD_REPORT_OBSERVED": 1607,
+   "OPPORTUNITY": 362,
+   "PLAN_CLOSED": 317,
+   "PLAN_STATE_TRANSITION": 2556,
+   "ROUTE_ELIGIBILITY": 317
+  },
+  "parent_rows": [],
+  "breaker": {
+   "tripped": true,
+   "trip_count": 1,
+   "state": "TRIPPED",
+   "pause_count": 0
+  },
+  "signals_blocked_by_breaker": 1809498,
+  "dust": {
+   "mode": "next_hedge",
+   "carried_events": 13,
+   "bound_episodes": 0,
+   "bound_signals_blocked": 0
+  },
+  "stop_quoting_other": {
+   "signals_blocked_by_breaker": 1809498,
+   "close_reservation": "{\"reserved\": 94, \"capped\": 0, \"nothing_closable\": 0, \"released\": 94, \"reduce_only_by_position\": 129, \"not_reduce_only_by_position\": 0, \"open_reservations\": {}, \"beyond_flat\": 0}",
+   "feed_health": "{\"label\": \"OBSERVATION unless an action below is not 'none'\", \"actions\": {\"block_new_quotes_on\": \"DEGRADED\", \"withdraw_quotes_on\": \"DEGRADED\", \"withdraw_quotes_scope\": \"hedge_venue\", \"unsafe\": \"cancel_quotes_and_pause\", \"own_lag\": \"no_new_quotes\"}, \"feed_delayed_ms\": 1000.0, \"counters\": {\"quotes_wit",
+   "session_limits": "{\"config\": {\"clip_base\": 735.0, \"order_rate\": {\"per_s\": 2.0, \"burst\": 5}, \"daily_loss_stop\": {\"usdt_per_sol_of_clip\": -5.0, \"limit_usdt\": -3675.0}, \"clock_offset\": {\"max_uncertainty_ms\": 5.0, \"max_age_s\": 900.0, \"max_offset_ms\": 5.0, \"source\": \"chrony\", \"monotonic_clock\": {\"step_threshold_ms\": 50.0}",
+   "no_requote": "{\"withdrawn_by_validity\": 183, \"requote_blocked_after_withdraw\": 96}",
+   "amend_guard": null,
+   "reprice_counters": "{\"hold_no_target_but_valid\": 26061, \"hold_inside_band\": 54526, \"hold_stale_hedge_touch\": 542, \"amend_requests\": 282, \"amends_confirmed\": 279, \"cancels_max_age\": 36, \"hold_min_interval\": 3267, \"amend_refused_in_flight_or_same_price\": 4, \"amend_skipped_order_rate\": 573}",
+   "amend_refusals": "{\"amend_replaced_reports\": 281}",
+   "margin_price_paused_at_end": false,
+   "signals_blocked_by_margin_price": 0,
+   "quotes_skipped_rate_limit": 0,
+   "quotes_withdrawn": 244,
+   "risk_gate_refusals_by_reason": "{}",
+   "kill_switch": false,
+   "kill_switch_reason": "",
+   "strategy_reject_counts": "{\"not_ready\": 0, \"stale\": 0, \"crossed\": 0, \"wide_spread\": 0, \"toxic\": 0, \"no_edge\": 8396865, \"stale_touch\": 1, \"no_depth\": 396, \"inventory\": 0, \"clip_too_small\": 201, \"throttled\": 0, \"maker_limit\": 49645, \"low_fill_prob\": 0, \"high_adverse_prob\": 0, \"slow_ttf\": 0, \"cross_venue_skew\": 14191, \"funding_",
+   "oms_new_risk_held": "{\"new_risk_held_residual_breach\": 0}"
+  },
+  "strategy_rejects_nonzero": {
+   "no_edge": 8396865,
+   "stale_touch": 1,
+   "no_depth": 396,
+   "clip_too_small": 201,
+   "maker_limit": 49645,
+   "cross_venue_skew": 14191,
+   "funding_window_not_evaluable": 2,
+   "funding_term_unavailable": 4,
+   "hole_beyond_size": 530,
+   "participation_size_capped": 415,
+   "tick_rounding_joined_touch": 468,
+   "participation": 37,
+   "funding_window": 3538,
+   "hole_transient_counted": 1
+  },
+  "risk_gate_refusals": {},
+  "session_limits_config": {
+   "clip_base": 735.0,
+   "order_rate": {
+    "per_s": 2.0,
+    "burst": 5
+   },
+   "daily_loss_stop": {
+    "usdt_per_sol_of_clip": -5.0,
+    "limit_usdt": -3675.0
+   },
+   "clock_offset": {
+    "max_uncertainty_ms": 5.0,
+    "max_age_s": 900.0,
+    "max_offset_ms": 5.0,
+    "source": "chrony",
+    "monotonic_clock": {
+     "step_threshold_ms": 50.0
+    }
+   },
+   "margin_warning": {
+    "free_margin_multiple": 10.0,
+    "resume_hysteresis_s": 5.0,
+    "stressed_move_bps": 190.0
+   },
+   "missing_marks_kill_s": 60.0,
+   "tier_table": "read_at_start",
+   "feed_arrival_stamp": true,
+   "account_tier_check": true,
+   "verify_account": {
+    "enabled": true,
+    "margin_mode": "cross",
+    "leverage": 10
+   }
+  },
+  "session_limits_state": {
+   "order_rate": {
+    "BINANCE": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 15,
+     "skipped": 0,
+     "tokens_now": 4.0
+    },
+    "BYBIT": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 386,
+     "skipped": 618,
+     "tokens_now": 4.0
+    },
+    "OKX": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 202,
+     "skipped": 0,
+     "tokens_now": 4.0
+    }
+   },
+   "counters": {
+    "clock_not_evaluable": 2469542,
+    "order_rate:BYBIT_episodes": 21,
+    "order_rate_skipped_amend": 573,
+    "order_rate_skipped_quote": 45
+   },
+   "stop_quoting_reasons": {},
+   "signals_blocked_by_limits": 0,
+   "daily_loss": {
+    "limit_usdt": -3675.0,
+    "min_pnl_usdt": "-53.33677431228715000000000",
+    "min_pnl_at": {
+     "ts_ns": 1796278666736028868,
+     "mids": {
+      "BINANCE": "67.0550",
+      "BYBIT": "66.975",
+      "OKX": "66.985"
+     },
+     "positions": {
+      "BINANCE": "-823.90",
+      "BYBIT": "821.537435998306",
+      "OKX": "2.37"
+     }
+    }
+   },
+   "kills": {},
+   "stressed_headroom_need_usdt": {
+    "BINANCE": "7015.23000000000",
+    "BYBIT": "7014.298500",
+    "OKX": "7013.16000"
+   },
+   "stressed_move_bps": 190.0,
+   "stressed_label": "ASSUMED",
+   "clock_gate": {
+    "replay": true,
+    "measurement": null,
+    "offset_limit": {
+     "max_offset_ms": 5.0,
+     "max_offset_label": "ASSUMED (owner to set)",
+     "offset_checked": "the residual after the host-offset correction",
+     "evaluations": {
+      "not_evaluable": {
+       "n": 2469542,
+       "max_abs_offset_ms": null,
+       "max_uncertainty_ms": null
+      }
+     },
+     "last": {
+      "state": "not_evaluable",
+      "offset_ms": null,
+      "uncertainty_ms": null
+     },
+     "invalid_reason": null
+    }
+   },
+   "state_changes": [
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796285030633177767,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796285031130987790,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796286752053340303,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796286764233495625,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287401614286343,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287479542077773,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287479845005951,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287481793955719,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287498014750695,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287498493028984,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287500434313145,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287501419772578,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287597148983124,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287597610817092,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287597610817092,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287598112006255,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287598112006255,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287598610265496,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287735211544029,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287735673148818,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287748213267878,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287748710327736,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287748710327736,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287749213982806,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287749213982806,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287770972994539,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287886568970300,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287887073002417,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287887073002417,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287887573703164,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287887573703164,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287889015149802,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796288542393225899,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796288675533228046,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796288924484425346,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796288935608165163,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796289570793207575,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796289863921761481,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796291019987396007,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796291094012789296,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796291190511983904,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796291368061555768,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    }
+   ]
+  },
+  "limits_that_bound_keys": [
+   "rate_limiter",
+   "risk_engine_refusals",
+   "layer_gate",
+   "residual_breaches",
+   "oms_realism_counters"
+  ],
+  "limits_that_bound_nonrate": {
+   "risk_engine_refusals": "{}",
+   "layer_gate": "{}",
+   "residual_breaches": "null",
+   "oms_realism_counters": "{\"unknown_state_orders\": 432, \"venue_queries\": 1, \"resolved_by_query\": 1, \"unresolved_after_queries\": 0, \"close_deferrals\": 2, \"rejected_cancels_requeried\": 1, \"unexpected_order_transitions\": 0, \"late_evidence_after_timeout\": 0, \"new_risk_held_residual_breach\": 0, \"residual_breach_kill_escalations\": 0, \"resting_fill_reports\": 0, \"ambiguous_dispatch_errors\": 0, \"amend_replaced_reports\": 281, \"rejec"
+  },
+  "ledger_event_type_counts": {
+   "AMEND_CONFIRMED": 281,
+   "AMEND_REJECTED": 1,
+   "AMEND_REQUESTED": 282,
+   "BREAKER_FLATTEN_DUST": 1,
+   "BREAKER_STATE_TRANSITION": 1,
+   "BREAKER_TRIP": 1,
+   "CANCEL_REJECTED_ORDER_REQUERIED": 1,
+   "CHILD_DISPATCH_COMPLETED": 465,
+   "CHILD_DISPATCH_IN_FLIGHT": 465,
+   "CHILD_DISPATCH_STARTED": 465,
+   "CHILD_REPORT_OBSERVED": 1607,
+   "CLOSE_PAIR_QUOTE": 94,
+   "CLOSE_RESERVATION_RELEASED": 94,
+   "CLOSE_RESERVED": 94,
+   "DUST_AGE_REACHED": 1,
+   "DYNAMIC_ROUTE_DECISION": 362,
+   "FEED_CONTROL_STATE_TRANSITION": 12823,
+   "FEED_CONTROL_VENUE_CANCEL": 6411,
+   "FEED_HEALTH_STATE": 44155,
+   "FILL": 283,
+   "FUNDING": 5,
+   "HEDGE_CAP_SIZE_AWARE": 148,
+   "HEDGE_CHAINS_ESCALATED": 1,
+   "HEDGE_CHAIN_OPENED": 141,
+   "HEDGE_DISPATCH_HELD": 5,
+   "HEDGE_DUST_ALARM": 1,
+   "HEDGE_DUST_CARRIED": 13,
+   "HEDGE_DUST_CLEARED": 1,
+   "HEDGE_DUST_INCLUDED": 14,
+   "HEDGE_STATE": 587,
+   "HEDGE_SUBMIT": 148,
+   "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 111,
+   "LEGGING_CONTROL_OVERRIDE": 5,
+   "LEGGING_LIMIT_BOUND": 63,
+   "LEGGING_LIMIT_CLEARED": 63,
+   "LIMIT_STATE": 42,
+   "MARGIN_STATE_TRANSITION": 781,
+   "OPPORTUNITY": 362,
+   "ORDER_LIFECYCLE": 4524,
+   "ORDER_LIFETIME_EXPIRED": 12,
+   "ORDER_REJECT_CLASSIFIED": 10,
+   "ORDER_REPORT_DEADLINE_SET": 844,
+   "ORDER_STATE_UPDATE_APPLIED": 3475,
+   "PACKAGE_DISPATCH_COMPLETED": 317,
+   "PACKAGE_DISPATCH_STARTED": 317,
+   "PACKAGE_DISPATCH_THROTTLED": 317,
+   "PACKAGE_RISK_RELEASED": 317,
+   "PACKAGE_RISK_RESERVED": 317,
+   "PLAN_CLOSED": 317,
+   "PLAN_CLOSE_DEFERRED": 2,
+   "PLAN_STATE_TRANSITION": 2556,
+   "PRE_TRADE_VALIDATION": 317,
+   "QUOTE_URGENT_CANCEL": 139,
+   "QUOTE_WITHDRAWN": 244,
+   "RESIDUAL_DETECTED": 2,
+   "RESIDUAL_LIMIT_BREACH": 1,
+   "RMS_INTERNAL_RECONCILIATION": 317,
+   "ROUTE_ELIGIBILITY": 317,
+   "TIME_INTEGRITY_BLOCK": 157195,
+   "UNWIND_INTENT": 2,
+   "UNWIND_IN_FLIGHT": 2,
+   "UNWIND_ON_FLAT_VENUE_ALARM": 1,
+   "UNWIND_VENUE_SKIPPED": 1,
+   "VENUE_ORDER_QUERY": 1,
+   "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 256
+  },
+  "econ": {
+   "status": "FAIL",
+   "opening_equity": "900000.0",
+   "closing_equity": "900017.6612717532181743972353",
+   "fees_at_fill_time": "-27.119805813000000000000000",
+   "funding": "-2.32935705370559560276466",
+   "inventory_revaluation": "0.0",
+   "trading_pnl": "47.11043461992377000000000",
+   "identity_residual": "0E-22"
+  },
+  "econ_all_keys": [
+   "borrow_accrual",
+   "borrow_cost_at_accrual_time",
+   "borrow_forced_close",
+   "closing_equity",
+   "deposits",
+   "fees_at_fill_time",
+   "funding",
+   "identity_residual",
+   "inventory_revaluation",
+   "liquidation",
+   "opening_equity",
+   "rebates_at_fill_time",
+   "strategy_equity_pnl",
+   "trading_pnl",
+   "transfer_fees",
+   "transfer_flow",
+   "transfer_valuation",
+   "transfers",
+   "valuation_adjustments",
+   "withdrawals"
+  ],
+  "end_positions": {},
+  "gate": {
+   "decision": "FAIL",
+   "funding": "INCOMPLETE",
+   "failures": [
+    "plan_net_pnl_matches_equity_pnl: plans 22.90180487361867000000000000 vs equity excluding funding/borrow/buy-ins/liquidations 19.99062880692376999999996 (difference 2.91117606669490000000004000, tolerance 1: plans mark residuals at close-time mids)",
+    "INCOMPLETE FUNDING_DATA: OKX:FUNDING_RATE_MISSING@1796256000000000000; OKX:FUNDING_RATE_MISSING@1796284800000000000; OKX:FUNDING_RATE_MISSING@1796313600000000000"
+   ]
+  },
+  "pair": {
+   "pair_gross_bps": {
+    "n": 140,
+    "mean": 2.4364141396443615,
+    "median": 2.969121140141927,
+    "p5": -1.4882870320661246,
+    "p95": 4.585087771309911
+   },
+   "pair_net_bps": {
+    "n": 132,
+    "mean": 0.6802937037237521,
+    "median": 1.2686163895481026,
+    "p5": -3.196879701494927,
+    "p95": 2.885832187070325
+   },
+   "unhedged_interval_s": {
+    "n": 132,
+    "mean": 0.018600991277983696,
+    "median": 0.004489421844482422,
+    "p5": 0.0013040900230407715,
+    "p95": 0.1280330419540379
+   }
+  },
+  "participation_max_own_over_public": 0.02164528860384787,
+  "run": {
+   "data_span_s": 80690.549841124,
+   "wall_s": 31371.895220552105,
+   "speed_x": 2.572064877618954
+  },
+  "stderr_tail": [
+   "ROUTING_TEST_MODE: dynamic_role on TEST profile perp_perp_maker_taker_v1_22: mechanics only, inputs ASSUMED",
+   "session economics: reconciliation FAIL, gate failures 2"
+  ]
+ },
+ {
+  "dir": "out_split_asrun",
+  "orders_by_venue_kind_band": {
+   "BINANCE:taker": {
+    "1k-10k": 7,
+    "<1k": 68
+   },
+   "BYBIT:maker": {
+    "1k-10k": 99,
+    "20k-50k": 12,
+    "10k-20k": 7,
+    "<1k": 35
+   }
+  },
+  "fills_by_venue_kind": {
+   "BINANCE:taker": {
+    "n": 72,
+    "base": 506.0,
+    "usd": 33642.1024,
+    "fee": 5.7192
+   },
+   "BYBIT:maker": {
+    "n": 72,
+    "base": 506.0,
+    "usd": 33638.796,
+    "fee": 3.3639
+   }
+  },
+  "filled_orders_by_band_usd": {
+   "BINANCE:taker": {
+    "1k-10k": 7,
+    "<1k": 65
+   },
+   "BYBIT:maker": {
+    "1k-10k": 7,
+    "<1k": 15
+   }
+  },
+  "routing_and_parent_events": {
+   "CHILD_REPORT_OBSERVED": 517,
+   "OPPORTUNITY": 121,
+   "PLAN_CLOSED": 108,
+   "PLAN_STATE_TRANSITION": 876,
+   "ROUTE_ELIGIBILITY": 108
+  },
+  "parent_rows": [],
+  "breaker": {
+   "tripped": true,
+   "trip_count": 1,
+   "state": "TRIPPED",
+   "pause_count": 0
+  },
+  "signals_blocked_by_breaker": 1755603,
+  "dust": {
+   "mode": null,
+   "carried_events": null,
+   "bound_episodes": null,
+   "bound_signals_blocked": null
+  },
+  "stop_quoting_other": {
+   "signals_blocked_by_breaker": 1755603,
+   "feed_health": "{\"label\": \"OBSERVATION unless an action below is not 'none'\", \"actions\": {\"block_new_quotes_on\": \"DEGRADED\", \"withdraw_quotes_on\": \"DEGRADED\", \"withdraw_quotes_scope\": \"hedge_venue\", \"unsafe\": \"cancel_quotes_and_pause\", \"own_lag\": \"no_new_quotes\"}, \"feed_delayed_ms\": 1000.0, \"counters\": {\"quotes_wit",
+   "session_limits": "{\"config\": {\"clip_base\": 735.0, \"order_rate\": {\"per_s\": 2.0, \"burst\": 5}, \"daily_loss_stop\": {\"usdt_per_sol_of_clip\": -5.0, \"limit_usdt\": -3675.0}, \"clock_offset\": {\"max_uncertainty_ms\": 5.0, \"max_age_s\": 900.0, \"max_offset_ms\": 5.0, \"source\": \"chrony\", \"monotonic_clock\": {\"step_threshold_ms\": 50.0}",
+   "no_requote": "{\"withdrawn_by_validity\": 92, \"requote_blocked_after_withdraw\": 39}",
+   "amend_guard": null,
+   "reprice_counters": "{\"hold_no_target_but_valid\": 1071, \"hold_inside_band\": 1711, \"amend_requests\": 45, \"amends_confirmed\": 45, \"hold_min_interval\": 333, \"amend_skipped_order_rate\": 194, \"amend_refused_in_flight_or_same_price\": 1}",
+   "amend_refusals": "{\"amend_replaced_reports\": 45}",
+   "margin_price_paused_at_end": false,
+   "signals_blocked_by_margin_price": 0,
+   "quotes_skipped_rate_limit": 0,
+   "quotes_withdrawn": 101,
+   "risk_gate_refusals_by_reason": "{}",
+   "kill_switch": false,
+   "kill_switch_reason": "",
+   "strategy_reject_counts": "{\"not_ready\": 0, \"stale\": 0, \"crossed\": 0, \"wide_spread\": 0, \"toxic\": 0, \"no_edge\": 3113997, \"stale_touch\": 0, \"no_depth\": 23, \"inventory\": 0, \"clip_too_small\": 25, \"throttled\": 0, \"maker_limit\": 1918, \"low_fill_prob\": 0, \"high_adverse_prob\": 0, \"slow_ttf\": 0, \"cross_venue_skew\": 33965, \"funding_win",
+   "oms_new_risk_held": "{\"new_risk_held_residual_breach\": 0}"
+  },
+  "strategy_rejects_nonzero": {
+   "no_edge": 3113997,
+   "no_depth": 23,
+   "clip_too_small": 25,
+   "maker_limit": 1918,
+   "cross_venue_skew": 33965,
+   "funding_window_not_evaluable": 2,
+   "funding_term_unavailable": 2,
+   "funding_window": 3538,
+   "hole_beyond_size": 142,
+   "participation_size_capped": 133,
+   "tick_rounding_joined_touch": 160,
+   "participation": 20
+  },
+  "risk_gate_refusals": {},
+  "session_limits_config": {
+   "clip_base": 735.0,
+   "order_rate": {
+    "per_s": 2.0,
+    "burst": 5
+   },
+   "daily_loss_stop": {
+    "usdt_per_sol_of_clip": -5.0,
+    "limit_usdt": -3675.0
+   },
+   "clock_offset": {
+    "max_uncertainty_ms": 5.0,
+    "max_age_s": 900.0,
+    "max_offset_ms": 5.0,
+    "source": "chrony",
+    "monotonic_clock": {
+     "step_threshold_ms": 50.0
+    }
+   },
+   "margin_warning": {
+    "free_margin_multiple": 10.0,
+    "resume_hysteresis_s": 5.0,
+    "stressed_move_bps": 190.0
+   },
+   "missing_marks_kill_s": 60.0,
+   "tier_table": "read_at_start",
+   "feed_arrival_stamp": true,
+   "account_tier_check": true,
+   "verify_account": {
+    "enabled": true,
+    "margin_mode": "cross",
+    "leverage": 10
+   }
+  },
+  "session_limits_state": {
+   "order_rate": {
+    "BYBIT": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 154,
+     "skipped": 207,
+     "tokens_now": 3.079798
+    }
+   },
+   "counters": {
+    "clock_not_evaluable": 2505505,
+    "order_rate:BYBIT_episodes": 6,
+    "order_rate_skipped_amend": 194,
+    "order_rate_skipped_quote": 13
+   },
+   "stop_quoting_reasons": {},
+   "signals_blocked_by_limits": 0,
+   "daily_loss": {
+    "limit_usdt": -3675.0,
+    "min_pnl_usdt": "-14.09734849020000000",
+    "min_pnl_at": {
+     "ts_ns": 1796290752665837712,
+     "mids": {
+      "BINANCE": "65.6850",
+      "BYBIT": "65.600",
+      "OKX": "65.595"
+     },
+     "positions": {
+      "BINANCE": "-188.5",
+      "BYBIT": "188.5"
+     }
+    }
+   },
+   "kills": {},
+   "stressed_headroom_need_usdt": {
+    "BINANCE": "7015.23000000000",
+    "BYBIT": "7014.298500",
+    "OKX": "7013.16000"
+   },
+   "stressed_move_bps": 190.0,
+   "stressed_label": "ASSUMED",
+   "clock_gate": {
+    "replay": true,
+    "measurement": null,
+    "offset_limit": {
+     "max_offset_ms": 5.0,
+     "max_offset_label": "ASSUMED (owner to set)",
+     "offset_checked": "the residual after the host-offset correction",
+     "evaluations": {
+      "not_evaluable": {
+       "n": 2505505,
+       "max_abs_offset_ms": null,
+       "max_uncertainty_ms": null
+      }
+     },
+     "last": {
+      "state": "not_evaluable",
+      "offset_ms": null,
+      "uncertainty_ms": null
+     },
+     "invalid_reason": null
+    }
+   },
+   "state_changes": [
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796291402257686480,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796291409474902321,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292373808400014,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292383141187494,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292736134112090,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292769333726542,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292790513103248,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292801971941774,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292802086349749,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292809153775671,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796292962017651635,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796292962293011197,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    }
+   ]
+  },
+  "limits_that_bound_keys": [
+   "rate_limiter",
+   "risk_engine_refusals",
+   "layer_gate",
+   "residual_breaches",
+   "oms_realism_counters"
+  ],
+  "limits_that_bound_nonrate": {
+   "risk_engine_refusals": "{}",
+   "layer_gate": "{}",
+   "residual_breaches": "null",
+   "oms_realism_counters": "{\"unknown_state_orders\": 120, \"venue_queries\": 0, \"resolved_by_query\": 0, \"unresolved_after_queries\": 0, \"close_deferrals\": 0, \"rejected_cancels_requeried\": 0, \"unexpected_order_transitions\": 0, \"late_evidence_after_timeout\": 0, \"new_risk_held_residual_breach\": 0, \"residual_breach_kill_escalations\": 0, \"resting_fill_reports\": 0, \"ambiguous_dispatch_errors\": 0, \"amend_replaced_reports\": 45, \"reject"
+  },
+  "ledger_event_type_counts": {
+   "AMEND_CONFIRMED": 45,
+   "AMEND_REQUESTED": 45,
+   "BREAKER_STATE_TRANSITION": 1,
+   "BREAKER_TRIP": 1,
+   "CHILD_DISPATCH_COMPLETED": 183,
+   "CHILD_DISPATCH_IN_FLIGHT": 183,
+   "CHILD_DISPATCH_STARTED": 183,
+   "CHILD_REPORT_OBSERVED": 517,
+   "CLOSE_PAIR_QUOTE": 69,
+   "FEED_CONTROL_STATE_TRANSITION": 12823,
+   "FEED_CONTROL_VENUE_CANCEL": 6411,
+   "FEED_HEALTH_STATE": 44155,
+   "FILL": 144,
+   "FUNDING": 4,
+   "HEDGE_CAP_SIZE_AWARE": 75,
+   "HEDGE_CHAIN_OPENED": 72,
+   "HEDGE_LOT_RESIDUAL": 1,
+   "HEDGE_SPLIT": 19,
+   "HEDGE_STATE": 297,
+   "HEDGE_SUBMIT": 75,
+   "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 40,
+   "LEGGING_LIMIT_BOUND": 30,
+   "LEGGING_LIMIT_CLEARED": 30,
+   "LIMIT_STATE": 12,
+   "MARGIN_STATE_TRANSITION": 149,
+   "OPPORTUNITY": 121,
+   "ORDER_LIFECYCLE": 1368,
+   "ORDER_REJECT_CLASSIFIED": 5,
+   "ORDER_REPORT_DEADLINE_SET": 231,
+   "ORDER_STATE_UPDATE_APPLIED": 1038,
+   "PACKAGE_DISPATCH_COMPLETED": 108,
+   "PACKAGE_DISPATCH_STARTED": 108,
+   "PACKAGE_DISPATCH_THROTTLED": 108,
+   "PACKAGE_RISK_RELEASED": 108,
+   "PACKAGE_RISK_RESERVED": 108,
+   "PLAN_CLOSED": 108,
+   "PLAN_STATE_TRANSITION": 876,
+   "PRE_TRADE_VALIDATION": 108,
+   "QUOTE_URGENT_CANCEL": 40,
+   "QUOTE_WITHDRAWN": 101,
+   "RMS_INTERNAL_RECONCILIATION": 108,
+   "ROUTE_ELIGIBILITY": 108,
+   "TIME_INTEGRITY_BLOCK": 157195,
+   "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 101
+  },
+  "econ": {
+   "status": "RECONCILED",
+   "opening_equity": "900000.0",
+   "closing_equity": "900003.7088961319825299600000",
+   "fees_at_fill_time": "-9.083037008000000000000000",
+   "funding": "-0.38166686001747004000000",
+   "inventory_revaluation": "0.0",
+   "trading_pnl": "13.173600000000000000000000",
+   "identity_residual": "0E-22"
+  },
+  "econ_all_keys": [
+   "borrow_accrual",
+   "borrow_cost_at_accrual_time",
+   "borrow_forced_close",
+   "closing_equity",
+   "deposits",
+   "fees_at_fill_time",
+   "funding",
+   "identity_residual",
+   "inventory_revaluation",
+   "liquidation",
+   "opening_equity",
+   "rebates_at_fill_time",
+   "strategy_equity_pnl",
+   "trading_pnl",
+   "transfer_fees",
+   "transfer_flow",
+   "transfer_valuation",
+   "transfers",
+   "valuation_adjustments",
+   "withdrawals"
+  ],
+  "end_positions": {},
+  "gate": {
+   "decision": "PASS",
+   "funding": "COMPLETE",
+   "failures": []
+  },
+  "pair": {
+   "pair_gross_bps": {
+    "n": 72,
+    "mean": 3.5923041554555075,
+    "median": 4.423473901504149,
+    "p5": 0.0,
+    "p95": 6.115272894051681
+   },
+   "pair_net_bps": {
+    "n": 71,
+    "mean": 0.8569690695843684,
+    "median": 1.7227219109408929,
+    "p5": -2.6999999999999993,
+    "p95": 3.41631249044367
+   },
+   "unhedged_interval_s": {
+    "n": 71,
+    "mean": 0.015971187134863625,
+    "median": 0.00450444221496582,
+    "p5": 0.0013973712921142578,
+    "p95": 0.016968369483947754
+   }
+  },
+  "participation_max_own_over_public": 0.004960516408298588,
+  "run": {
+   "data_span_s": 80690.549841124,
+   "wall_s": 17635.290430178866,
+   "speed_x": 4.575515790941561
+  },
+  "stderr_tail": [
+   "ROUTING_TEST_MODE: split on TEST profile perp_perp_maker_taker_v1_22: mechanics only, inputs ASSUMED",
+   "session economics: reconciliation RECONCILED, gate failures 0"
+  ]
+ },
+ {
+  "dir": "out_split_cap",
+  "orders_by_venue_kind_band": {
+   "BINANCE:taker": {
+    "<1k": 123,
+    "1k-10k": 25,
+    "20k-50k": 1
+   },
+   "BYBIT:maker": {
+    "1k-10k": 218,
+    "10k-20k": 58,
+    "<1k": 46,
+    "20k-50k": 60
+   },
+   "BYBIT:taker": {
+    "1k-10k": 1
+   },
+   "OKX:taker": {
+    "1k-10k": 3,
+    "<1k": 7
+   }
+  },
+  "fills_by_venue_kind": {
+   "BINANCE:taker": {
+    "n": 142,
+    "base": 1581.62,
+    "usd": 106058.3541,
+    "fee": 18.0299
+   },
+   "BYBIT:maker": {
+    "n": 152,
+    "base": 1807.5374,
+    "usd": 121178.7743,
+    "fee": 0.0
+   },
+   "BYBIT:taker": {
+    "n": 1,
+    "base": 17.5,
+    "usd": 1144.15,
+    "fee": 0.3432
+   },
+   "OKX:taker": {
+    "n": 10,
+    "base": 208.41,
+    "usd": 13989.6698,
+    "fee": 2.0985
+   }
+  },
+  "filled_orders_by_band_usd": {
+   "BINANCE:taker": {
+    "<1k": 118,
+    "1k-10k": 23,
+    "20k-50k": 1
+   },
+   "BYBIT:maker": {
+    "1k-10k": 18,
+    "<1k": 14,
+    "10k-20k": 2,
+    "20k-50k": 1
+   },
+   "BYBIT:taker": {
+    "1k-10k": 1
+   },
+   "OKX:taker": {
+    "1k-10k": 3,
+    "<1k": 7
+   }
+  },
+  "routing_and_parent_events": {
+   "CHILD_REPORT_OBSERVED": 1210,
+   "OPPORTUNITY": 262,
+   "PLAN_CLOSED": 214,
+   "PLAN_STATE_TRANSITION": 1725,
+   "ROUTE_ELIGIBILITY": 214
+  },
+  "parent_rows": [],
+  "breaker": {
+   "tripped": true,
+   "trip_count": 1,
+   "state": "TRIPPED",
+   "pause_count": 0
+  },
+  "signals_blocked_by_breaker": 1809499,
+  "dust": {
+   "mode": null,
+   "carried_events": null,
+   "bound_episodes": null,
+   "bound_signals_blocked": null
+  },
+  "stop_quoting_other": {
+   "signals_blocked_by_breaker": 1809499,
+   "feed_health": "{\"label\": \"OBSERVATION unless an action below is not 'none'\", \"actions\": {\"block_new_quotes_on\": \"DEGRADED\", \"withdraw_quotes_on\": \"DEGRADED\", \"withdraw_quotes_scope\": \"hedge_venue\", \"unsafe\": \"cancel_quotes_and_pause\", \"own_lag\": \"no_new_quotes\"}, \"feed_delayed_ms\": 1000.0, \"counters\": {\"quotes_wit",
+   "session_limits": "{\"config\": {\"clip_base\": 735.0, \"order_rate\": {\"per_s\": 2.0, \"burst\": 5}, \"daily_loss_stop\": {\"usdt_per_sol_of_clip\": -5.0, \"limit_usdt\": -3675.0}, \"clock_offset\": {\"max_uncertainty_ms\": 5.0, \"max_age_s\": 900.0, \"max_offset_ms\": 5.0, \"source\": \"chrony\", \"monotonic_clock\": {\"step_threshold_ms\": 50.0}",
+   "no_requote": "{\"withdrawn_by_validity\": 132, \"requote_blocked_after_withdraw\": 149}",
+   "amend_guard": null,
+   "reprice_counters": "{\"hold_inside_band\": 23879, \"amend_requests\": 168, \"amends_confirmed\": 162, \"hold_min_interval\": 2261, \"hold_no_target_but_valid\": 6738, \"amend_refused_in_flight_or_same_price\": 5, \"hold_stale_hedge_touch\": 16, \"amend_skipped_order_rate\": 376}",
+   "amend_refusals": "{\"amend_replaced_reports\": 167}",
+   "margin_price_paused_at_end": false,
+   "signals_blocked_by_margin_price": 0,
+   "quotes_skipped_rate_limit": 0,
+   "quotes_withdrawn": 195,
+   "risk_gate_refusals_by_reason": "{}",
+   "kill_switch": false,
+   "kill_switch_reason": "",
+   "strategy_reject_counts": "{\"not_ready\": 0, \"stale\": 0, \"crossed\": 0, \"wide_spread\": 0, \"toxic\": 0, \"no_edge\": 3061579, \"stale_touch\": 1, \"no_depth\": 82, \"inventory\": 0, \"clip_too_small\": 198, \"throttled\": 0, \"maker_limit\": 16977, \"low_fill_prob\": 0, \"high_adverse_prob\": 0, \"slow_ttf\": 0, \"cross_venue_skew\": 33659, \"funding_w",
+   "oms_new_risk_held": "{\"new_risk_held_residual_breach\": 0}"
+  },
+  "strategy_rejects_nonzero": {
+   "no_edge": 3061579,
+   "stale_touch": 1,
+   "no_depth": 82,
+   "clip_too_small": 198,
+   "maker_limit": 16977,
+   "cross_venue_skew": 33659,
+   "funding_window_not_evaluable": 2,
+   "funding_term_unavailable": 2,
+   "funding_window": 3538,
+   "hole_beyond_size": 484,
+   "participation_size_capped": 383,
+   "tick_rounding_joined_touch": 411,
+   "participation": 29,
+   "hole_transient_counted": 1
+  },
+  "risk_gate_refusals": {},
+  "session_limits_config": {
+   "clip_base": 735.0,
+   "order_rate": {
+    "per_s": 2.0,
+    "burst": 5
+   },
+   "daily_loss_stop": {
+    "usdt_per_sol_of_clip": -5.0,
+    "limit_usdt": -3675.0
+   },
+   "clock_offset": {
+    "max_uncertainty_ms": 5.0,
+    "max_age_s": 900.0,
+    "max_offset_ms": 5.0,
+    "source": "chrony",
+    "monotonic_clock": {
+     "step_threshold_ms": 50.0
+    }
+   },
+   "margin_warning": {
+    "free_margin_multiple": 10.0,
+    "resume_hysteresis_s": 5.0,
+    "stressed_move_bps": 190.0
+   },
+   "missing_marks_kill_s": 60.0,
+   "tier_table": "read_at_start",
+   "feed_arrival_stamp": true,
+   "account_tier_check": true,
+   "verify_account": {
+    "enabled": true,
+    "margin_mode": "cross",
+    "leverage": 10
+   }
+  },
+  "session_limits_state": {
+   "order_rate": {
+    "BYBIT": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 387,
+     "skipped": 424,
+     "tokens_now": 4.0
+    }
+   },
+   "counters": {
+    "clock_not_evaluable": 2469542,
+    "order_rate:BYBIT_episodes": 16,
+    "order_rate_skipped_amend": 376,
+    "order_rate_skipped_quote": 48
+   },
+   "stop_quoting_reasons": {},
+   "signals_blocked_by_limits": 0,
+   "daily_loss": {
+    "limit_usdt": -3675.0,
+    "min_pnl_usdt": "-44.592760725687150",
+    "min_pnl_at": {
+     "ts_ns": 1796278666736028868,
+     "mids": {
+      "BINANCE": "67.0550",
+      "BYBIT": "66.975",
+      "OKX": "66.985"
+     },
+     "positions": {
+      "BINANCE": "-689.43",
+      "BYBIT": "784.537435998306",
+      "OKX": "-95.10"
+     }
+    }
+   },
+   "kills": {},
+   "stressed_headroom_need_usdt": {
+    "BINANCE": "7219.60703400000",
+    "BYBIT": "7218.6483963",
+    "OKX": "7217.476728"
+   },
+   "stressed_move_bps": 190.0,
+   "stressed_label": "ASSUMED",
+   "clock_gate": {
+    "replay": true,
+    "measurement": null,
+    "offset_limit": {
+     "max_offset_ms": 5.0,
+     "max_offset_label": "ASSUMED (owner to set)",
+     "offset_checked": "the residual after the host-offset correction",
+     "evaluations": {
+      "not_evaluable": {
+       "n": 2469542,
+       "max_abs_offset_ms": null,
+       "max_uncertainty_ms": null
+      }
+     },
+     "last": {
+      "state": "not_evaluable",
+      "offset_ms": null,
+      "uncertainty_ms": null
+     },
+     "invalid_reason": null
+    }
+   },
+   "state_changes": [
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796285030633177767,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796285031130987790,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796286752053340303,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796286764233495625,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287401614286343,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287479542077773,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287479845005951,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287481793955719,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287597148983124,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287597610817092,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287597610817092,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287598112006255,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287598112006255,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287598610265496,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287735211544029,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287735673148818,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287886568970300,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287887073002417,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287887073002417,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287887573703164,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796287887573703164,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796287889015149802,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796288542393225899,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796288675533228046,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796288924484425346,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796288938133236764,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796289570793207575,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "quote"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796289863921761481,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796291019987396007,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796291094047076826,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "ACTIVE",
+     "ts_ns": 1796291190511983904,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5,
+     "kind": "amend"
+    },
+    {
+     "limit": "order_rate:BYBIT",
+     "state": "CLEARED",
+     "ts_ns": 1796291368061555768,
+     "venue": "BYBIT",
+     "per_s": 2.0,
+     "burst": 5
+    }
+   ]
+  },
+  "limits_that_bound_keys": [
+   "rate_limiter",
+   "risk_engine_refusals",
+   "layer_gate",
+   "residual_breaches",
+   "oms_realism_counters"
+  ],
+  "limits_that_bound_nonrate": {
+   "risk_engine_refusals": "{}",
+   "layer_gate": "{\"split_hedge_reservation_refusals\": 1}",
+   "residual_breaches": "null",
+   "oms_realism_counters": "{\"unknown_state_orders\": 328, \"venue_queries\": 0, \"resolved_by_query\": 0, \"unresolved_after_queries\": 0, \"close_deferrals\": 1, \"rejected_cancels_requeried\": 2, \"unexpected_order_transitions\": 0, \"late_evidence_after_timeout\": 0, \"new_risk_held_residual_breach\": 0, \"residual_breach_kill_escalations\": 0, \"resting_fill_reports\": 0, \"ambiguous_dispatch_errors\": 0, \"amend_replaced_reports\": 167, \"hedge"
+  },
+  "ledger_event_type_counts": {
+   "AMEND_CONFIRMED": 167,
+   "AMEND_REJECTED": 1,
+   "AMEND_REQUESTED": 168,
+   "BREAKER_FLATTEN_DUST": 1,
+   "BREAKER_STATE_TRANSITION": 1,
+   "BREAKER_TRIP": 1,
+   "CANCEL_REJECTED_ORDER_REQUERIED": 2,
+   "CHILD_DISPATCH_COMPLETED": 372,
+   "CHILD_DISPATCH_IN_FLIGHT": 372,
+   "CHILD_DISPATCH_STARTED": 372,
+   "CHILD_REPORT_OBSERVED": 1210,
+   "CLOSE_PAIR_QUOTE": 84,
+   "FEED_CONTROL_STATE_TRANSITION": 12823,
+   "FEED_CONTROL_VENUE_CANCEL": 6411,
+   "FEED_HEALTH_STATE": 44155,
+   "FILL": 305,
+   "FUNDING": 4,
+   "HEDGE_CAP_SIZE_AWARE": 159,
+   "HEDGE_CHAINS_ESCALATED": 1,
+   "HEDGE_CHAIN_OPENED": 153,
+   "HEDGE_DISPATCH_HELD": 5,
+   "HEDGE_LOT_RESIDUAL": 9,
+   "HEDGE_LOT_RESIDUAL_ALARM": 1,
+   "HEDGE_SPLIT": 127,
+   "HEDGE_STATE": 596,
+   "HEDGE_SUBMIT": 159,
+   "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 16,
+   "LAYER_RISK_REFUSED": 1,
+   "LEGGING_CONTROL_OVERRIDE": 5,
+   "LEGGING_LIMIT_BOUND": 52,
+   "LEGGING_LIMIT_CLEARED": 52,
+   "LIMIT_STATE": 32,
+   "MARGIN_STATE_TRANSITION": 473,
+   "OPPORTUNITY": 262,
+   "ORDER_LIFECYCLE": 3226,
+   "ORDER_LIFETIME_EXPIRED": 2,
+   "ORDER_REJECT_CLASSIFIED": 8,
+   "ORDER_REPORT_DEADLINE_SET": 592,
+   "ORDER_STATE_UPDATE_APPLIED": 2483,
+   "PACKAGE_DISPATCH_COMPLETED": 213,
+   "PACKAGE_DISPATCH_STARTED": 213,
+   "PACKAGE_DISPATCH_THROTTLED": 213,
+   "PACKAGE_RISK_RELEASED": 214,
+   "PACKAGE_RISK_RESERVED": 214,
+   "PLAN_CLOSED": 214,
+   "PLAN_CLOSE_DEFERRED": 1,
+   "PLAN_STATE_TRANSITION": 1725,
+   "PRE_TRADE_VALIDATION": 214,
+   "QUOTE_URGENT_CANCEL": 110,
+   "QUOTE_WITHDRAWN": 195,
+   "RESIDUAL_DETECTED": 2,
+   "RESIDUAL_LIMIT_BREACH": 1,
+   "RESIDUAL_WITHIN_APPROVED_BOUND": 1,
+   "RMS_INTERNAL_RECONCILIATION": 214,
+   "ROUTE_ELIGIBILITY": 214,
+   "TIME_INTEGRITY_BLOCK": 157195,
+   "UNWIND_INTENT": 1,
+   "UNWIND_IN_FLIGHT": 1,
+   "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 197
+  },
+  "econ": {
+   "status": "INCOMPLETE",
+   "opening_equity": "900000.0",
+   "closing_equity": "900018.6589330670791278352353",
+   "fees_at_fill_time": "-20.471615667",
+   "funding": "0.27481411415535783523534",
+   "inventory_revaluation": "0.0",
+   "trading_pnl": "38.855734619923770",
+   "identity_residual": "0E-22"
+  },
+  "econ_all_keys": [
+   "borrow_accrual",
+   "borrow_cost_at_accrual_time",
+   "borrow_forced_close",
+   "closing_equity",
+   "deposits",
+   "fees_at_fill_time",
+   "funding",
+   "identity_residual",
+   "inventory_revaluation",
+   "liquidation",
+   "opening_equity",
+   "rebates_at_fill_time",
+   "strategy_equity_pnl",
+   "trading_pnl",
+   "transfer_fees",
+   "transfer_flow",
+   "transfer_valuation",
+   "transfers",
+   "valuation_adjustments",
+   "withdrawals"
+  ],
+  "end_positions": {},
+  "gate": {
+   "decision": "FAIL",
+   "funding": "INCOMPLETE",
+   "failures": [
+    "INCOMPLETE FUNDING_DATA: OKX:FUNDING_RATE_MISSING@1796284800000000000; OKX:FUNDING_RATE_MISSING@1796313600000000000"
+   ]
+  },
+  "pair": {
+   "pair_gross_bps": {
+    "n": 151,
+    "mean": 2.3562209668753837,
+    "median": 2.969121140141927,
+    "p5": -0.7436049970249038,
+    "p95": 4.585052728106547
+   },
+   "pair_net_bps": {
+    "n": 142,
+    "mean": 0.6075686343459225,
+    "median": 1.2686163895481024,
+    "p5": -3.1126093099332772,
+    "p95": 2.885832187070325
+   },
+   "unhedged_interval_s": {
+    "n": 142,
+    "mean": 0.015850522148777062,
+    "median": 0.0043174028396606445,
+    "p5": 0.001243901252746582,
+    "p95": 0.021344888210296623
+   }
+  },
+  "participation_max_own_over_public": 0.014731684086522857,
+  "run": {
+   "data_span_s": 80690.549841124,
+   "wall_s": 18972.13063393091,
+   "speed_x": 4.253109542520866
+  },
+  "stderr_tail": [
+   "ROUTING_TEST_MODE: split on TEST profile perp_perp_maker_taker_v1_22: mechanics only, inputs ASSUMED",
+   "session economics: reconciliation INCOMPLETE, gate failures 1"
+  ]
+ }
+]

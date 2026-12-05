@@ -445,3 +445,97 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 **Not explained.** In cut (ii) the arb strategy recorded no evaluations at all (all reject counters 0, 0 signals). In cut (i) it evaluated normally (no_edge 587,710). It does not change a parent row; it is listed as an open check.
 
 **Superseded.** The first cut on core 1a5d1d4 is in `~/cmft_sor_20261205b/out_parent_dyn*`; it is the evidence of the defect, and the fix section above has the details.
+
+## Part 9 rows: desk-size full-day runs on 3 Dec (rec3v), four arms
+
+**Run setup.** Tokyo VM, frozen folder `~/cmft_sor_20261205c`, code core 05bcfb2 / outer 01de532 (git-archive, sha256 checked; `~/cmft` and the recorders untouched). The wrapper, the observation runner and the two readers are copied to `tokyo_part9/` (sha256 equal to the VM copies). The aggregates are in `tokyo_part9/agg_desk.json`: aggregates only, no order ids. The raw outputs stay on the VM, gzipped.
+- Data: the whole recording, 2 Dec 19:47 → 3 Dec 18:12 UTC (80,690 s).
+- Wall time 4.9–8.7 h per arm, at most four arms at once; free disk never under 12 GB.
+- The first start of these arms ran on core 1a5d1d4. It was stopped (my own PIDs) because of the margin pending-count defect fixed in 05bcfb2; `~/cmft_sor_20261205b/STOPPED.txt` records it.
+
+**Labels.** EXPLORATORY. Profile v1_22 (= v1_21 + `sor`), size 735 SOL (~USD 50k per clip), one day (3 Dec).
+- As-run fees: the profile presets, plus `okx_perp_regular`.
+- Capital-plan fees: `bybit_perp_supreme_vip`, `binance_perp_vip9`, `okx_perp_vip9`.
+- Fees observed on fills:
+  - Bybit maker 1.0 bps as-run, 0 at the capital plan;
+  - Binance taker 1.7 bps;
+  - OKX taker 1.5 bps;
+  - Bybit taker 3.0 bps.
+
+**ASSUMED inputs, not v1_22 itself (old → new):**
+- `arb.max_venue_imbalance_base` 5 → 1,500 SOL.
+- Capital: Bybit 1k → 300k, Binance 1k → 400k, OKX 1k → 200k (the `sor.venue_budgets` 40/30/20 renormalised without the reserve).
+- OKX margin: a copy of Binance's tiers.
+- Split arms only, as in `perp_perp_test_routing_split`: `arb.close_reservation` true → false and `hedge_faults.dust_carry` next_hedge → off, because split refuses both (D4).
+- `--size` 735 is fixed, so the child-size bands below show only what the caps and the book did to that clip. The bands were not swept.
+
+| Row | dyn_asrun | dyn_cap | split_asrun | split_cap | State |
+|---|---|---|---|---|---|
+| Ran full day, rc 0 | yes | yes | yes | yes | DONE |
+| Ledger | RECONCILED, residual 0, gate PASS, funding COMPLETE | **FAIL**: gate 2 failures (below) | RECONCILED, gate PASS, funding COMPLETE | **INCOMPLETE**: gate 1 failure (OKX funding) | see below |
+| Flat at end | yes | yes | yes | yes | DONE |
+| Maker orders sent (venue: count) | Bybit 137, Binance 66, OKX 8 | Bybit 382, OKX 202, Binance 15 | Bybit 153 | Bybit 382 | DONE |
+| Child orders of USD 10k–50k sent (limit × qty) | 51 (Bybit 19, Binance 26, OKX 6) | 208 maker + 2 hedges | 19 | 118 maker + 1 hedge | DONE (sent) |
+| Child orders of USD 10k–50k that **filled** (filled notional per order) | 0 | 4 Bybit maker, 2 Binance hedges | 0 | 3 Bybit maker, 1 Binance hedge | NOT PROVEN (few; queue model `SPOT_PRIOR_PERP_UNVALIDATED`) |
+| Maker fills (venue: n, SOL) | Bybit 74, 512.5 | Bybit 136, 2,328.3; **OKX 5, 36.4** | Bybit 72, 506.0 | Bybit 152, 1,807.5 | EXPLORATORY |
+| Hedge fills (venue: n, SOL) | Binance 74, 512.5 | Binance 141, 2,347.3; Bybit 1, 17.4 | Binance 72, 506.0 | Binance 142, 1,581.6; **OKX 10, 208.4**; Bybit 1, 17.5 | EXPLORATORY |
+| Dynamic role (maker on a venue other than Bybit) | sent on Binance and OKX, no fill there | **OKX maker filled 5×** | n/a | n/a | DONE (mechanics) |
+| Split hedge (hedge on more than one venue) | n/a | n/a | all on Binance (walk cost chose it every time) | **Binance + OKX**; 1 `split_hedge_reservation_refusals` | DONE (mechanics) |
+| Pair net bps, mean (n) | 0.87 (69) | 0.68 (132) | 0.86 (71) | 0.61 (142) | EXPLORATORY |
+| Unhedged interval median / p95 | 4.3 / 18 ms | 4.5 / 128 ms | 4.5 / 17 ms | 4.3 / 21 ms | EXPLORATORY |
+| Equity change, USDT (trading / fees / funding) | +3.56 (+13.18 / −9.20 / −0.42) | +17.66 (+47.11 / −27.12 / −2.33) | +3.71 (+13.17 / −9.08 / −0.38) | +18.66 (+38.86 / −20.47 / +0.27) | EXPLORATORY |
+| Max own/public participation | 0.5% | 2.2% | 0.5% | 1.5% | report |
+| Breaker | **TRIPPED** 3 Dec 10:16:02 | **TRIPPED** 09:49:29, 17.49 SOL pending | **TRIPPED** 10:16:09 | **TRIPPED** 09:49:29, 17.51 SOL pending | finding (below) |
+
+**The breaker tripped once in every arm and was never reset.**
+- Cause: `failure_rate: 2/20 = 10.00% > 5.00% in the last 20 hedges`. The breaker is `manual_reset_only`, and no operator reset is simulated.
+- About 8 h of the day (from 09:49 or 10:16 to 18:12 UTC) has no trading; 1.76–1.81 M signals were blocked by the breaker.
+- Both trip times are fast moves:
+  - At 09:49:29 a 17.5 SOL Bybit buy's Binance hedge had not filled when the breaker tripped (capital-plan arms).
+  - At 10:16:02 a burst of size-aware hedge-cap decisions came in (as-run arms).
+- This is the v1_18+ breaker doing its job on desk-size clips, not a defect. The equity and pair rows cover about 14 h of trading, not 22.4 h.
+- A run with a labelled simulated operator reset (the existing `simulated_operator_resets` path) would show the rest of the day. That is the owner's call; it was not run.
+
+**Ledger failures, reported and not tuned:**
+- **OKX funding missing (dyn_cap, split_cap).**
+  - `okx_SOL-USDT-SWAP_funding.jsonl` (the 3 Dec download, 274 rows) ends at the 2 Dec 16:00 UTC settlement. The 3 Dec 00:00 / 08:00 / 16:00 OKX settlements are not in it.
+  - The as-run arms held no OKX position at those times, so their funding is COMPLETE.
+  - This is a data gap. A new download needs the owner's yes (CLAUDE.md: no downloads).
+- **dyn_cap plan P&L vs equity P&L:** 22.90 vs 19.99 USDT, a difference of 2.91 against a tolerance of 1 (`plans mark residuals at close-time mids`).
+  - Cause NOT CHECKED.
+  - Candidates: the 17.49 SOL left pending at the trip and the 13 dust-carry events (dust carry is on in dyn arms only). split_cap had the same pending trip with dust carry off, and it has no such failure.
+  - This is an open check, NOT EXPLAINED.
+
+**NOT RUN on a day:**
+- VWAP: no earlier day of three-venue volume to build a profile from.
+- The IOC_CAPPED tactic: NOT BUILT; its shape waits for the owner.
+- A sweep of child sizes: `--size` fixed at 735.
+
+## Part 9: final status (replaces "Part 9: runs NOT DONE, and why" above)
+
+| Item | State | Where |
+|---|---|---|
+| Gates (tests, v1_18 3h identity 26/26, G0) on every committed batch | DONE | `gates/`, `gates2/`, `gates3/`, `gates4/` |
+| v1_22 = v1_21 + `sor` (owner) | DONE | profile, gates2 |
+| Desk-size run, dynamic role, as-run and capital-plan fees | DONE (mechanics); P&L EXPLORATORY; dyn_cap ledger FAIL (one residual NOT EXPLAINED, OKX funding missing) | rows above |
+| Desk-size run, split, as-run and capital-plan fees | DONE (mechanics); split_cap funding INCOMPLETE (OKX file) | rows above |
+| Children of USD 10k–50k actually filled | NOT PROVEN (4–6 per capital-plan arm, 0 at as-run fees) | rows above |
+| USD 500k SOL parent on 3 Dec | DONE (mechanics: D12, D11, D7, schedule); completion NOT PROVEN (1.8–7.1% filled) | parent rows above |
+| Full day after the breaker trip | NOT RUN (manual reset only; a simulated reset needs the owner's call) | rows above |
+| VWAP on a day | NOT RUN (no earlier-day profile) | |
+| IOC_CAPPED tactic | NOT BUILT (shape (a)/(b) waits for the owner) | part 7 note |
+| Testnet: one STP order per venue + one three-venue session start | **NOT DONE**: the owner's yes for keys was blocked by the classifier, and the coordinator asked that `run_stp.sh` not run without the owner allowing it in this session | |
+| Local commit, never pushed | DONE | hashes in the report |
+
+**Open items for the owner:**
+1. IOC_CAPPED shape (a) or (b).
+2. Whether to run a labelled simulated breaker reset for the rest of 3 Dec.
+3. A fresh OKX funding download for 3 Dec (no downloads without a yes).
+4. The dyn_cap plan/equity residual (open check).
+5. The pre-existing margin-warning resting sum still counts CREATED children of closed plans (see the fix section; identity-relevant, not changed).
+6. The parent cut (ii) zero-evaluation oddity.
+7. Testnet.
+
+**Added for these rows:**
+- Files: `tokyo_part9/` (copies of the short-lived run wrapper, the observation runner and two readers; results only, no reusable logic) and `tokyo_part9/agg_*.json` (aggregates).
+- Source files, classes and functions: none.
