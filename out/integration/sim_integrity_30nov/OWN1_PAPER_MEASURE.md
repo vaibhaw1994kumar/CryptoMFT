@@ -1,6 +1,6 @@
 # OWN-1: paper wiring and the on-against-off measurement (owner, 5 Dec: "wire OWN-1 for paper and run the measurement")
 
-**Status:** the paper wiring is built, its gates passed and it is committed locally (hashes in the commit messages; not pushed). The measurement is below once run.
+**Status:** the paper wiring is built, its gates passed and it is committed locally (hashes in the commit messages; not pushed). The measurement ran 5 Dec (below).
 
 ## Reuse note (written BEFORE the code; owner rule 5 Dec)
 
@@ -73,3 +73,36 @@
 - **New files:** none.
 - **New classes:** none.
 - **New functions:** `simulation/queue_adapter.own_take_decision_books`. It is the one OWN-1 decision-book provider, shared by the replay and paper, and it replaces the replay-only `_own_withheld` body (no second copy).
+
+## Measurement results (5–6 Dec, Mac; `own1_paper/measure/`)
+**Setup:**
+- **Profile and day:** v1_20, the full 29 Oct day, the 20k rung (204.1 SOL, gross 408.2, capital 12,000 per venue, pair close on).
+- **Runs:** OWN-1 off (absent), then on (`--set own_take_decisions=true`), one after the other.
+- **Code:** frozen at core 1188c67 / outer 8f081f6. The Part 3 live-path fix (f3f29f2) does not change a replay: the replay builds its own trackers, and v1_20's `venue_state` block is `depth_quality` alone.
+- **Labels:** MECHANICS ONLY (29 Oct is REJECTED for economics), EXPLORATORY, singapore latency, profile fees.
+- **Files:** `summary.json`, both run folders and logs.
+
+| | OWN-1 off | OWN-1 on |
+|---|---|---|
+| Evaluations | 2,099,136 | 2,099,136 |
+| Signals | 109 | 109 |
+| Maker fills (BYBIT: trade / confirmed cross before / after) | 85 (61 / 5 / 19) | identical |
+| Hedge orders (BINANCE): filled / cancelled | 85 / 8 | identical |
+| Position at end | BYBIT +408.1 / BINANCE −408.1 (the gross cap) | identical |
+| Reject counts | (14 reasons; `hole_beyond_size` 10,227, `no_edge` 2,596,513, …) | **identical, every reason** |
+| C3 refusals (`hedge_depth_*_at_cap`) | 0 | 0 |
+| **Decisions that read a NON-ZERO withheld depth** | not counted (off) | **0 of 6,384,631** |
+| Withheld queries / cache hits | | 219,765,730 / 215,477,083 (98.1%) |
+| Wall time | 2,792 s | 3,396 s (+21.6%) |
+
+**Every output file is byte-identical** between off and on, except `session_manifest.json` and `session_run_record.json` (the counters, the case label, the wall time).
+
+**What it means:**
+- **On this day, at this size, OWN-1 changed nothing:** no decision ever saw one of our own takes still withheld. Sizing, C3, the edge, the hedge cap and the unwind all read the same depth as with it off.
+- **Its cost is real:** about 600 s more wall time over the day, or about 95 µs per evaluation on the Mac. The 220 million withheld queries are 34 per decision.
+- **Why zero: NOT VERIFIED.** There are two readings, and a trace would tell them apart:
+  - **(a) Released in time:** every take is released before the next decision reads it, under the adapter's `reflected` rule (a public print through the price, or the level shrinking by the take).
+  - **(b) A frame mismatch:** with `hedge_arrival_book: truth` (v1_20), the hedge walks the exchange-time truth book, while the query reads the receive-time book. A take recorded against one book may count as released at once on the other.
+
+  The first hedge fill is about 10.6 h into the recording, so a trace means replaying most of the day with the adapter's takes logged at each decision (about 1 h on the Mac, or less on the VM).
+- **The edge's hedge VWAP against the hedge fill VWAP:** not changed by OWN-1, because the decisions are identical. The mismatch OWN-1 was meant to remove does not come from withheld takes on this day.

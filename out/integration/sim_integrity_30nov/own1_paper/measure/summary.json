@@ -1,0 +1,77 @@
+{
+ "own1-off": {
+  "wall_s": 2792.2,
+  "evaluations": 2099136,
+  "signals": 109,
+  "rejects": {
+   "no_edge": 2596513,
+   "stale_touch": 173,
+   "no_depth": 1102,
+   "clip_too_small": 12914,
+   "maker_limit": 5371,
+   "cross_venue_skew": 42066,
+   "funding_window_not_evaluable": 14,
+   "funding_term_unavailable": 14,
+   "hole_beyond_size": 10227,
+   "participation_size_capped": 184,
+   "tick_rounding_joined_touch": 108,
+   "funding_window": 2897,
+   "participation": 87,
+   "hole_transient_counted": 9
+  },
+  "fills_by_source": {
+   "BYBIT": {
+    "trade_confirmed_cross_before": 5,
+    "trade": 61,
+    "trade_confirmed_cross_after": 19
+   },
+   "BINANCE": {}
+  },
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "408.100000000000",
+   "BINANCE:SOL-USDT-PERP": "-408.10"
+  },
+  "own_take_decisions_counts": null,
+  "equity_at_book_mids": "9.88949332800000000000000"
+ },
+ "own1-on": {
+  "wall_s": 3395.8,
+  "evaluations": 2099136,
+  "signals": 109,
+  "rejects": {
+   "no_edge": 2596513,
+   "stale_touch": 173,
+   "no_depth": 1102,
+   "clip_too_small": 12914,
+   "maker_limit": 5371,
+   "cross_venue_skew": 42066,
+   "funding_window_not_evaluable": 14,
+   "funding_term_unavailable": 14,
+   "hole_beyond_size": 10227,
+   "participation_size_capped": 184,
+   "tick_rounding_joined_touch": 108,
+   "funding_window": 2897,
+   "participation": 87,
+   "hole_transient_counted": 9
+  },
+  "fills_by_source": {
+   "BYBIT": {
+    "trade_confirmed_cross_before": 5,
+    "trade": 61,
+    "trade_confirmed_cross_after": 19
+   },
+   "BINANCE": {}
+  },
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "408.100000000000",
+   "BINANCE:SOL-USDT-PERP": "-408.10"
+  },
+  "own_take_decisions_counts": {
+   "decisions": 6384631,
+   "decisions_nonzero": 0,
+   "queries": 219765730,
+   "cache_hits": 215477083
+  },
+  "equity_at_book_mids": "9.88949332800000000000000"
+ }
+}

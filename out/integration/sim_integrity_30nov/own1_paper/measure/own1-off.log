@@ -1,0 +1,17 @@
+session economics: reconciliation FAIL, gate failures 2
+{
+ "profile": "perp_perp_maker_taker_v1_20",
+ "wall_s": 2792.2,
+ "events": {
+  "book": 2191597,
+  "trade": 2732060
+ },
+ "signals": 103,
+ "orders": 221,
+ "fills": 170,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "408.100000000000",
+  "BINANCE:SOL-USDT-PERP": "-408.10"
+ },
+ "ledger_events": 55486
+}
