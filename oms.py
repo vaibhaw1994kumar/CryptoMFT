@@ -3765,9 +3765,14 @@ class OMS:
         quote_side: Side | None = None,
         exit_cap: Decimal | None = None,
         close_pair: bool = False,
+        primary_ioc_cap: Decimal | None = None,
     ) -> ParentPlan:
         """Admit and dispatch one arb package. `quote_side` (owner 13 Nov, CR-MQ part 2; only through `execute_quote`) makes it a market-making QUOTE: one post-only GTC child on that side, no hedge spec, no
-        eligibility alignment (there is one venue), one-leg risk reservation. None (every arb package) is the unchanged path."""
+        eligibility alignment (there is one venue), one-leg risk reservation. None (every arb package) is the unchanged path.
+        `primary_ioc_cap` (owner 5 Dec D4, SOR parent slice behind schedule; fill-triggered only): the primary leg is a taker LIMIT IOC at this cap instead of a resting post-only order. Its hedge is the
+        unchanged fill-triggered hedge (registered on the same order, opened on any fill of it); an IOC that ends unfilled is terminal and the plan settles. None = the unchanged path."""
+        if primary_ioc_cap is not None and (quote_side is not None or close_pair or self.dispatch_policy != DispatchPolicy.FILL_TRIGGERED):
+            raise ValueError("primary_ioc_cap is for a fill-triggered arb package only (never a quote, an exit or a closing pair)")
         pairing = None
         if self.observer is not None:
             pairing = self.observer.pairing()
@@ -3832,6 +3837,8 @@ class OMS:
             maker_child = next(c for c in children if c.venue == maker_venue)
             hedge_proto = next(c for c in children if c is not maker_child)
             maker_child.post_only, maker_child.time_in_force = True, "GTC"       # a resting post-only order: priced as maker, and a quiet GTC order is resting, not unknown
+            if primary_ioc_cap is not None:                                      # D4: a slice behind schedule takes at the parent's price cap; the hedge below follows its fills as after a maker fill
+                maker_child.post_only, maker_child.time_in_force, maker_child.limit_price = False, "IOC", primary_ioc_cap
             if close_pair:                                                       # Order 3 B: a CLOSING quote: reduce-only on the venue, and its hedge will be reduce-only too
                 maker_child.reduce_only = True
                 self._close_pair_plans.add(parent_id)
@@ -4000,7 +4007,7 @@ class OMS:
         if fill_triggered:
             self._hedge_register(plan, hedge_proto, plan.children[0], opportunity, package_dispatch_ts)
         for leg_index, order in enumerate(list(plan.children)):
-            if self._dispatch_leg(plan, order, leg_index, opportunity, books, dispatch_base, now, maker_leg=fill_triggered or (quote_side is not None and exit_cap is None)):
+            if self._dispatch_leg(plan, order, leg_index, opportunity, books, dispatch_base, now, maker_leg=(fill_triggered and primary_ioc_cap is None) or (quote_side is not None and exit_cap is None)):
                 package_throttled = True
 
         package_completed_ts = self._next_execution_ts(now)

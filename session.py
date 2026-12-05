@@ -452,6 +452,8 @@ class TradingSession:
                 name = str(algo.get("name", ""))
                 if name not in ("twap", "vwap"):
                     raise ValueError(f"sor.parent.algo.name must be twap or vwap, got {name!r}")
+                if not isinstance(algo.get("behind_ioc", False), bool):
+                    raise ValueError("sor.parent.algo.behind_ioc must be true or false (owner 5 Dec D4: a slice more than one behind takes as an IOC at the parent's price cap)")
                 if name == "twap" and not int(algo.get("slices", 0)) >= 1:
                     raise ValueError("sor.parent.algo twap needs slices >= 1")
                 if name == "vwap":
@@ -886,7 +888,7 @@ class TradingSession:
 
     def _dispatch(
         self, strategy: Any, opportunity: Opportunity, now: int,
-        wall_decision: int, event: MarketEvent | None = None,
+        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None,
     ):
         self.opportunities += 1
         strategy_id = opportunity.strategy_id
@@ -930,7 +932,8 @@ class TradingSession:
         close_ids = getattr(strategy, "close_pair_ids", None)
         plan = (self.oms.execute(opportunity, self.books, dispatch_ts_ns=dispatch_ts, maker_venue=maker_venue, close_pair=True)
                 if close_ids and opportunity.opportunity_id in close_ids and maker_venue is not None          # Order 3 B: a closing quote: reduce-only quote and hedge (every other call is the unchanged one)
-                else self.oms.execute(opportunity, self.books, dispatch_ts_ns=dispatch_ts, maker_venue=maker_venue))
+                else self.oms.execute(opportunity, self.books, dispatch_ts_ns=dispatch_ts, maker_venue=maker_venue,
+                                      **({"primary_ioc_cap": primary_ioc_cap} if primary_ioc_cap is not None else {})))      # D4 (owner 5 Dec): only a SOR slice behind schedule passes a cap
         if hasattr(strategy, "on_plan_closed"):
             self._tracked_plans[plan.parent_id] = strategy
         wall_routed = self.wall_ns()
@@ -2379,10 +2382,18 @@ class TradingSession:
                           buy_price=mb.best_bid if buy else hb.best_ask, sell_price=hb.best_bid if buy else mb.best_ask,
                           quantity=Decimal(str(round(size / lot) * lot)).quantize(Decimal(str(lot))), gross_edge_bps=Decimal("0"), estimated_net_edge_bps=Decimal("0"),
                           source_event_ids=(mb.last_event_id or "", hb.last_event_id or ""))
-        tactic = "PASSIVE" if u == "on_schedule" else "PASSIVE_IOC_CAPPED_NOT_BUILT"      # behind: IOC_CAPPED waits for the owner's answer on the OMS dispatch shape (results row D4)
-        plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns())
+        cap = None
+        if u == "on_schedule":
+            tactic = "PASSIVE"
+        elif a.get("behind_ioc"):                                          # D4 (owner 5 Dec, option a): behind takes as an IOC at the parent's price cap, on the maker venue's grid (never loosened)
+            from .ems.layer import limit_on_grid
+            cap = limit_on_grid(it.side, Decimal(str(it.worst_price)), self.cfg.instruments.get(mv, self.cfg.instrument_id).tick_size)
+            tactic = "IOC_CAPPED"
+        else:
+            tactic = "PASSIVE_IOC_CAPPED_NOT_BUILT"                       # behind_ioc off: behind still rests post-only (the run before the owner's D4 answer)
+        plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap)
         self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
-                           plan_state=plan.state.value if plan is not None else "", **rec)
+                           plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **rec)
 
     def _check_split_venues(self, cfg) -> None:
         """D4: refused at start unless every split venue is a venue of this session (its book and trades come in, it holds capital) with an instrument record (and a margin section when margin is
