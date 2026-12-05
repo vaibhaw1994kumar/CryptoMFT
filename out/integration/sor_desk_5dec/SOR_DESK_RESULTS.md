@@ -160,3 +160,70 @@ A third first-pass failure, `test_live_feed_a9 ... rotation_no_longer_blocks`, i
 - The account-stream field names are UNVERIFIED.
 - There is no OKX STP stream mapping.
 - The 20k-50k walk is INFERRED, not measured (PART8_PAPERWORK.md 1b).
+
+## Source documents read 5 Dec (after the commit): differences from what was built
+
+The sources were Ariel Silahian's "SOR architecture guidance" v0.1 (19 Nov) and the "EMS functionality" report (9 Nov). Both were read in place in the owner's Downloads folder; nothing was copied into the repo. Where a document differs from the order, the order wins.
+
+The owner answered the part 9 profile: **"Yes, v1_22"** = v1_21 + the SOR order's new switches ON. That base is v1_21; I had proposed v1_19, and the owner's answer wins.
+
+### Ariel's guidance vs what is built
+
+| # | Ariel says | Built | Who wins / what to do |
+|---|---|---|---|
+| D1 | §4, §9: algo layer and router layer are separate classes; a child manager owns child state | Functions in existing modules: `venue_selector` holds the algo and router functions, `layer.py` and `oms.py` hold child state. No new class. | Order (addition A: no new class). Unchanged. |
+| D2 | §7: BTC, USD 500k, children 20k-100k | SOL, children 10k-50k (the order's numbers) | Order |
+| D3 | §7.1 TWAP: 12 x 5 min; each slice's time varies up to ±20% and its size up to ±10% | Equal slices, no variation | **Gap in part 7** (the order cites §7). Proposed below. |
+| D4 | §7.1 / §4.2: urgency "on schedule" → post-only; more than 1 slice "behind" → price-capped IOC to the limit; "ahead" → pause | Not built. `ExecutionIntent.urgency` and the PASSIVE / IOC_CAPPED tactics exist. | **Gap in part 7.** Proposed below. |
+| D5 | §7.2: the VWAP profile is built from each venue's own trades, summed over the allowed venues, in 5-min buckets by time of day; buckets around funding times are measured separately | `vwap` takes a profile the caller passes; nothing builds it | **Gap in part 7.** Proposed below. |
+| D6 | §7.2: per bucket, send = min(target, 5% of LIVE traded volume); fall behind, never exceed | Not built. The order's child cap is 10% of printed volume per child (item 2). | **Gap.** Proposed: the VWAP bucket uses 5% of live volume (§7.2, which item 7 cites), and the item 2 child caps still apply (the smaller wins). |
+| D7 | §7.3 at expiry: cancel the resting children, WAIT for final states, then report confirmed fills + remainder; two-leg: hedge the unhedged fill now; one-leg: fills stand | `_sor_step` cancels the resting increments and writes PARENT_EXPIRED at once, with the working quantity. The fill-triggered hedge path still hedges late fills. | **Gap:** the report comes before the final states. Proposed below. |
+| D8 | §4.3: final states FILLED, CANCELED, EXPIRED, REJECTED; an IOC remainder → EXPIRED | EXPIRED_STP for self-trade only; an IOC remainder stays CANCELLED | Order ("self-trade expiry is a final state") is met. Renaming the IOC remainder would change v1_18 bytes: not done. |
+| D9 | §4.2: the router reads our own resting orders so a taking order cannot trade against our quote | Venue STP mode only (part 5); no router-side check | NOT DONE; listed. |
+| D10 | §6: analytics tables per exchange, symbol, size band and **tactic**; the router reads the tables | Part 8 paperwork, no tactic dimension (no own orders) | Order (item 8: paperwork, no code) |
+| D11 | §3: the OMS reserves the parent's capacity at admission | The parent reserves nothing; each increment reserves for itself | **Difference, owner to decide.** Reserving 500k up front blocks capacity for the whole window. |
+| D12 | §3: admission checks the symbol cap summed across exchanges, and gross exposure | Those limits apply per increment (existing risk.py), not at parent admission | Listed; NOT DONE at admission |
+| D13 | §3: the OMS writes the algo name + parameters on the parent | No `algo` field | Proposed: one more ExecutionIntent field `algo` (a field, not a class) |
+| D14 | §8: an MM quote is a standing maker parent, amended in place | `retarget` amends a parent in place; the session's CR-MQ quote path is not wired to a parent | NOT PROVEN |
+| D15 | §4.3: client order ids ≤36 characters on Binance, journaled before send | Existing ids, not rechecked in this order | Unchanged |
+
+### EMS functionality report vs what is built
+
+| # | Report says | Built |
+|---|---|---|
+| E1 | §2: do not set reduce-only because an order is called a hedge | Purpose `hedge` counts as risk-reducing for the gate permission and the rate tier only; the venue reduce-only flag is unchanged (F05 b). Consistent. |
+| E2 | §2 emergency hierarchy: alerts show the confirmed residual, pending hedge commitments, oldest exposure age and the reason execution is blocked | PARENT_RESIDUAL_BREACH carries the residual, the bound and the kind. It lacks the pending hedge quantity and the oldest age value. **Gap: add the two fields.** |
+| E3 | §1: batch small fills only within an approved maximum delay and residual budget | Per-parent residual bound + hedge deadline (part 2). Consistent. |
+| E4 | §1: thin book → pause new maker exposure if hedge capacity is short | Depth (10% inside the cap) and margin-room child caps, plus the IM pause. Consistent. |
+| E5 | §6: acceptance cases (amend/cancel races, IOC partial, restart, ...) | Covered by earlier orders' tests; nothing new here |
+
+### Proposed part 7 completion (reuse note; NOT BUILT, waits for the coordinator's go)
+
+1. **EXISTS:**
+   - `ems/venue_selector.hedge_schedule` modes twap / vwap (static pieces);
+   - `ExecutionIntent.urgency` (field, default "normal");
+   - the tactics PASSIVE / IOC_CAPPED (`ems/config.SECTION_TACTIC`, `layer` tactic choice);
+   - `session._sor_step` (the parent's open and expiry);
+   - `session.on_trade` (volume accumulated while the parent waits).
+   - Searched with grep for `urgency`, `tactic_hint`, `volume_profile`, `bucket` in core src.
+2. **CHANGE:**
+   - (a) `hedge_schedule` twap takes `jitter_seed` and varies each slice's time by up to ±20% and its size by up to ±10%. The seed makes it deterministic, so replay and live decide the same; the sum stays exact and the last slice stays inside the expiry.
+   - (b) `_sor_step` drives an algo parent: at each slice it opens one increment with urgency on_schedule (PASSIVE) or behind (IOC_CAPPED, capped at the parent's price limit), and pauses when ahead.
+   - (c) VWAP send = min(target, 0.05 × live printed volume of the bucket on the allowed venues), so the parent falls behind and never exceeds the cap.
+   - (d) Expiry writes PARENT_EXPIRY_PENDING at the cancel and PARENT_EXPIRED only when no increment is live, with the confirmed fills and remainder.
+   - (e) PARENT_RESIDUAL_BREACH gains `pending_hedge_base` and `oldest_age_s` (E2).
+   - (f) ExecutionIntent gains the field `algo` (D13).
+3. **NEW functions** (in existing modules; no new file or class):
+   - `venue_selector.schedule_urgency(schedule, elapsed_s, done_qty)` → on_schedule | behind | ahead. Nothing compares progress with a schedule today.
+   - `venue_selector.volume_profile(trades, bucket_s=300, funding_times=())`: per-bucket shares by time of day from EARLIER days' prints, with funding buckets kept apart. Nothing builds a profile in src; the calibration scripts are in out/ and may not be imported.
+4. **Not changed:**
+   - the OMS hedge path (HEDGE_POLICY_SCHEDULES);
+   - every profile up to v1_21;
+   - D8 (the IOC remainder naming);
+   - D11 (parent reservation), which waits for the owner.
+5. **Tests:**
+   - jitter bounds and exact sum;
+   - urgency thresholds (more than one slice behind);
+   - the VWAP cap binds;
+   - the expiry report waits for final states;
+   - v1_18 identity.
