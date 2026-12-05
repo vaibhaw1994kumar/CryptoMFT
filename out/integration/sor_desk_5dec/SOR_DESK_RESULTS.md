@@ -480,20 +480,45 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 | Maker fills (venue: n, SOL) | Bybit 74, 512.5 | Bybit 136, 2,328.3; **OKX 5, 36.4** | Bybit 72, 506.0 | Bybit 152, 1,807.5 | EXPLORATORY |
 | Hedge fills (venue: n, SOL) | Binance 74, 512.5 | Binance 141, 2,347.3; Bybit 1, 17.4 | Binance 72, 506.0 | Binance 142, 1,581.6; **OKX 10, 208.4**; Bybit 1, 17.5 | EXPLORATORY |
 | Dynamic role (maker on a venue other than Bybit) | sent on Binance and OKX, no fill there | **OKX maker filled 5×** | n/a | n/a | DONE (mechanics) |
-| Split hedge (hedge on more than one venue) | n/a | n/a | all on Binance (walk cost chose it every time) | **Binance + OKX**; 1 `split_hedge_reservation_refusals` | DONE (mechanics) |
+| Split hedge (hedge on more than one venue) | n/a | n/a | all on Binance (19 `HEDGE_SPLIT` events, but no OKX hedge order sent; why NOT CHECKED) | **Binance + OKX**; 1 `split_hedge_reservation_refusals` | DONE (mechanics) |
 | Pair net bps, mean (n) | 0.87 (69) | 0.68 (132) | 0.86 (71) | 0.61 (142) | EXPLORATORY |
 | Unhedged interval median / p95 | 4.3 / 18 ms | 4.5 / 128 ms | 4.5 / 17 ms | 4.3 / 21 ms | EXPLORATORY |
-| Equity change, USDT (trading / fees / funding) | +3.56 (+13.18 / −9.20 / −0.42) | +17.66 (+47.11 / −27.12 / −2.33) | +3.71 (+13.17 / −9.08 / −0.38) | +18.66 (+38.86 / −20.47 / +0.27) | EXPLORATORY |
+| Equity change, USDT (trading / fees / funding) | +3.56 (+13.18 / −9.20 / −0.42) | +17.66 (+47.11 / −27.12 / −2.33); **funding incomplete: 3 OKX settlements missing** | +3.71 (+13.17 / −9.08 / −0.38) | +18.66 (+38.86 / −20.47 / +0.27); **funding incomplete: 2 OKX settlements missing** | EXPLORATORY |
 | Max own/public participation | 0.5% | 2.2% | 0.5% | 1.5% | report |
-| Breaker | **TRIPPED** 3 Dec 10:16:02 | **TRIPPED** 09:49:29, 17.49 SOL pending | **TRIPPED** 10:16:09 | **TRIPPED** 09:49:29, 17.51 SOL pending | finding (below) |
+| Breaker | **TRIPPED** 3 Dec 10:16:02 (window filled) | **TRIPPED** 09:49:29, 17.49 SOL pending | **TRIPPED** 10:16:09 (window filled) | **TRIPPED** 09:49:29, 17.51 SOL pending | finding (below) |
 
 **The breaker tripped once in every arm and was never reset.**
 - Cause: `failure_rate: 2/20 = 10.00% > 5.00% in the last 20 hedges`. The breaker is `manual_reset_only`, and no operator reset is simulated.
 - About 8 h of the day (from 09:49 or 10:16 to 18:12 UTC) has no trading; 1.76–1.81 M signals were blocked by the breaker.
-- Both trip times are fast moves:
-  - At 09:49:29 a 17.5 SOL Bybit buy's Binance hedge had not filled when the breaker tripped (capital-plan arms).
-  - At 10:16:02 a burst of size-aware hedge-cap decisions came in (as-run arms).
-- This is the v1_18+ breaker doing its job on desk-size clips, not a defect. The equity and pair rows cover about 14 h of trading, not 22.4 h.
+- The equity and pair rows cover about 14 h of trading, not 22.4 h.
+
+**Which hedges the breaker counted.** Checked from `session_safety_events` HEDGE_STATE, using the session's own counting rule: a chain's first outcome, once per maker order (`count_per_maker_order` true, from v1_19).
+
+| Arm | Outcomes counted all day | Failures all day | Failures in the last 20 before the trip |
+|---|---|---|---|
+| dyn_asrun | 20 | 2 | 2 |
+| dyn_cap | 43 | 3 | 2 |
+| split_asrun | 20 | 2 | 2 |
+| split_cap | 33 | 2 | 2 |
+
+- **Every counted failure is a REJECTED first hedge IOC, `IOC found nothing inside its cap`, with `retries` 0 at that point.**
+  - In the as-run arms:
+    - 07:08:16, 2.9 SOL;
+    - 09:49:29, 6.2 SOL.
+    Both were hedged on the retry.
+  - In the capital-plan arms:
+    - 09:24:24, 0.1 SOL, the first failure of a maker order with 9 hedge chains, counted once. It was hedged on the retry.
+    - 09:49:29, 17.49 / 17.5 SOL. The retry was ESCALATED and the position was unwound.
+- **No lot-rounding dust was counted.** The sub-lot shortfalls in the pair rows (for example 1.2 → 1.19) end as HEDGED or RECONCILED, which counts as success.
+- **The trip time is when the window filled.**
+  - The window needs 20 outcomes.
+  - In the as-run arms the 20th counted outcome arrived at 10:16:02, 27 min after the second failure. That is the trip.
+  - In the capital-plan arms the window was already full, so the trip came at the second failure itself.
+- **Reading.** At desk size there are only 20–43 counted outcomes (maker orders) in 14 h. So 2 first-IOC cap rejects that hedged on the retry are enough to stop the day; one was an actual unwind.
+  - The breaker follows its rules ("a retry that later succeeds is still the failure it was"). It is not a code defect.
+  - Its thresholds are `DECISION_PENDING_CALIBRATION` (owner 1 Nov) and were set for small clips.
+  - Whether a cap reject that hedges on the retry should count at desk size is the owner's call. Nothing was changed.
+- **Not checked:** the price path at 09:49:29. The rows say only that the first IOC found nothing inside its cap.
 - A run with a labelled simulated operator reset (the existing `simulated_operator_resets` path) would show the rest of the day. That is the owner's call; it was not run.
 
 **Ledger failures, reported and not tuned:**
@@ -529,7 +554,9 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 
 **Open items for the owner:**
 1. IOC_CAPPED shape (a) or (b).
-2. Whether to run a labelled simulated breaker reset for the rest of 3 Dec.
+2. The breaker at desk size: 2 first-IOC cap rejects that hedged on the retry stop the day, because there are only 20–43 counted outcomes. Choices: keep, recalibrate, or run a labelled simulated reset for the rest of 3 Dec.
+2b. The D12 reading: the order's "summed symbol cap" was built as each leg's venue cap (fix section above).
+2c. The 500k parent: a longer duration, or a different cut, since 1.8–7.1% filled in an hour.
 3. A fresh OKX funding download for 3 Dec (no downloads without a yes).
 4. The dyn_cap plan/equity residual (open check).
 5. The pre-existing margin-warning resting sum still counts CREATED children of closed plans (see the fix section; identity-relevant, not changed).
