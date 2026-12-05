@@ -2014,3 +2014,17 @@ class SorPart7TwapVwap(unittest.TestCase):
         self.assertAlmostEqual(sum(q for _, q in hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[1, 1, 1])), 1.0)
         with self.assertRaises(ValueError):
             hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[0.0])
+
+
+class SorV122Profile(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec): "v1_21 + sor (Recommended)": v1_22 equals v1_21 except its name, description and the one sor block; no parent is written in the profile."""
+
+    def test_v1_22_is_v1_21_plus_the_sor_block(self):
+        from crypto_stat_arb.config import PROFILE_LIFECYCLE, TEST
+        from new_backtest.profiles import load_profile
+        a, b = dict(load_profile("perp_perp_maker_taker_v1_21")), dict(load_profile("perp_perp_maker_taker_v1_22"))
+        self.assertEqual(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k) and not k.startswith("_")), ["description", "name", "sor"])
+        self.assertNotIn("sor", a)
+        self.assertNotIn("parent", b["sor"])
+        self.assertEqual((b["sor"]["margin"]["plan"], b["sor"]["margin"]["pause"]), (0.5, 0.6))
+        self.assertEqual(PROFILE_LIFECYCLE["perp_perp_maker_taker_v1_22"], TEST)

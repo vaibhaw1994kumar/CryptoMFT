@@ -1696,6 +1696,83 @@ def step_v3(out_dir: Path, profile_name: str, keys: str, wait_s: float, pairs=No
     return report
 
 
+
+def step_stp(out_dir: Path, profile_name: str, keys: str) -> dict:
+    """SOR AND DESK ORDER part 9 (owner 5 Dec: "Yes, use the keys"): ONE three-venue testnet session from the testnet factory (build_three: operations.testnet_three_venues ON; the profile's
+    sor.stp reaches each transport as stp_by_purpose), then ONE self-trade-prevention case per venue: a post-only BUY one tick inside the spread (alone at the best bid), then an IOC SELL at that
+    price for that quantity, both with purpose "entry" (new risk: the venue's cancel-TAKER mode; Binance USD-M carries the field on the IOC only, GTX is sent without it). PREVENTED = the IOC did
+    not fill and our resting bid is still open (without STP the two would have traded with each other). Flat start (preflight) and flat end (cancel, reduce-only flatten). Aggregates only."""
+    if keys != "env":
+        raise SystemExit("STP reads the testnet and OKX demo keys from the environment only (--keys env)")
+    import uuid
+    report: dict = {"label": "TESTNET self-trade prevention + three-venue session start (SOR AND DESK ORDER part 9, owner 5 Dec); Bybit testnet, Binance futures testnet, OKX demo; "
+                             "aggregates only, no order ids", "profile": profile_name, "venues": {}}
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            app, session, adapters = build_three(Path(tmp), profile_name, "BYBIT", "BINANCE")
+            report["start"] = {"venues": sorted(adapters), "three_venue_session_started": len(adapters) == 3,
+                               "stp_by_purpose_on_transport": {v: getattr(a.transport, "stp_by_purpose", None) is not None for v, a in adapters.items()}}
+            drill = DrillV3(app, session, adapters)
+            drill.drill_orders = {v: [] for v in adapters}
+            report["preflight"] = preflight(drill, session)
+        except BaseException as exc:
+            report.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
+            (out_dir / "testnet_stp_drill.json").write_text(json.dumps(report, indent=1, default=str))
+            return report
+
+        def oid(venue: str, tag: str) -> str:
+            drill.n += 1
+            return str(uuid.uuid4()) if venue == "OKX" else f"drill-stp-{tag}-{drill.n}-{int(time.time())}"
+
+        for venue in V3_VENUES:
+            row: dict = {}
+            try:
+                for v in V3_VENUES:
+                    drill.refresh(v)
+                book = session.books[(venue, drill.inst)]
+                bid, ask = Decimal(str(book.best_bid)), Decimal(str(book.best_ask))
+                row["spread_ticks"] = int((ask - bid) / TICK)
+                if ask - bid < 2 * TICK:
+                    row.update(result="NOT RUN", why="spread is one tick: our bid cannot be alone at the best price")
+                    report["venues"][venue] = row
+                    continue
+                price = bid + TICK
+                qty = drill.size(venue, price)
+                pos0 = Decimal(drill.snapshot(venue)["position"])
+                maker = oid(venue, "mk")
+                drill.drill_orders[venue].append(maker)
+                mk = drill.adapters[venue].transport({"action": "SUBMIT", "order_id": maker, "instrument_id": drill.inst, "side": "BUY", "order_type": "LIMIT", "time_in_force": "GTC",
+                                                      "quantity": str(qty), "price": str(price), "reduce_only": False, "post_only": True, "purpose": "entry"})
+                row["maker_events"] = [n.get("event_type") for n in mk]
+                drill.settle(1.0)
+                row["maker_resting_before"] = drill.snapshot(venue)["open_drill_orders"]
+                taker = oid(venue, "tk")
+                drill.drill_orders[venue].append(taker)
+                tk = drill.adapters[venue].transport({"action": "SUBMIT", "order_id": taker, "instrument_id": drill.inst, "side": "SELL", "order_type": "LIMIT", "time_in_force": "IOC",
+                                                      "quantity": str(qty), "price": str(price), "reduce_only": False, "post_only": False, "purpose": "entry"})
+                row["taker_events"] = [n.get("event_type") for n in tk]
+                row["taker_reasons"] = [str(n.get("reason", ""))[:100] for n in tk if n.get("reason")]
+                drill.settle(1.5)
+                snap = drill.snapshot(venue)
+                row.update(maker_resting_after=snap["open_drill_orders"], position_change=str(Decimal(snap["position"]) - pos0), quantity=str(qty))
+                filled = "FILLED" in row["taker_events"] or "PARTIALLY_FILLED" in row["taker_events"] or Decimal(snap["position"]) != pos0
+                if row["maker_resting_before"] == 1 and snap["open_drill_orders"] == 1 and not filled:
+                    row["result"] = "PREVENTED"          # the IOC met only our own bid and did not trade: the venue applied the STP mode
+                elif snap["open_drill_orders"] == 0 and Decimal(snap["position"]) == pos0:
+                    row["result"] = "SELF_TRADED"        # both legs gone, position unchanged: the two orders traded with each other (no STP)
+                else:
+                    row["result"] = "UNCLEAR"
+                drill.adapters[venue].transport({"action": "CANCEL", "order_id": maker, "instrument_id": drill.inst})
+                drill.settle(1.0)
+            except BaseException as exc:
+                row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
+            report["venues"][venue] = row
+            (out_dir / "testnet_stp_drill.json").write_text(json.dumps(report, indent=1, default=str))
+        report["cleanup"] = drill.flatten()
+        report["end"] = venue_state(drill)
+    (out_dir / "testnet_stp_drill.json").write_text(json.dumps(report, indent=1, default=str))
+    return report
+
 # Proof 5b (client proof order, owner 4 Dec: "yes, go ahead with your recommendations", "start it here"): forced cases, one each, on all three venues. Each venue is the maker once and the hedge once.
 # Plan and pass rules, written before any run: out/integration/client_proof/proof_5b/PROOF_5B_PLAN.md. Aggregates only; no order ids, no raw responses in the report.
 P5B_PAIRS = (("BYBIT", "BINANCE"), ("BINANCE", "OKX"), ("OKX", "BYBIT"))
@@ -2129,6 +2206,10 @@ def main() -> int:
         pairs = parse_p5b_pairs(sys.argv[sys.argv.index("--p5b-pairs") + 1]) if "--p5b-pairs" in sys.argv else None
         report = step_p5b(out_dir, profile_name, keys, wait_s, venues, cases, pairs)
         print(json.dumps({k: {n: {x: r.get(x) for x in r if x.endswith("result") or x == "error"} for n, r in rows.items()} for k, rows in report["pairs"].items()}, indent=1, default=str))
+        return 0
+    if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "STP":        # SOR AND DESK ORDER part 9 (owner 5 Dec): self-trade prevention per venue + the three-venue start
+        report = step_stp(out_dir, profile_name, keys)
+        print(json.dumps({"start": report.get("start"), **{v: r.get("result") for v, r in report.get("venues", {}).items()}, "error": report.get("error")}, indent=1, default=str))
         return 0
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "V3":         # EMS and routing order 4 Dec, step 12: the three-venue testnet drill, its own path
         pairs = tuple(tuple(p.split("-")) for p in sys.argv[sys.argv.index("--v3-pairs") + 1].split(",")) if "--v3-pairs" in sys.argv else None   # e.g. BINANCE-OKX

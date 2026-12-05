@@ -76,11 +76,20 @@ OKX spot: what is missing (listed, not built): no capabilities row ("OKX", "SPOT
 
 **New source files: none.** `ems/algos.py` was withdrawn by the addition and never created.
 
-**New classes: none.** One new row shape is disclosed so the owner can decide:
-- `private_stream.AccountMsg` was first written as a `@dataclass` (a new class) before addition A was applied to it.
-- It is now a FUNCTION with a CamelCase name that returns a `types.SimpleNamespace(venue, kind, instrument, size, venue_ts_ns, detail)`.
-- That is a new row shape in all but name. No existing row type (`StreamOrderMsg` is order-only) carries account facts.
-- The owner may prefer a class (a yes needed), a plain dict, or extending `StreamOrderMsg`. Nothing else depends on the shape: the parsers, `_apply_account` and one test.
+**New classes: one, with the owner's yes.**
+- `private_stream.AccountMsg` is a frozen dataclass: (venue, kind, instrument, size, venue_ts_ns, detail).
+- Owner, 5 Dec, relayed word for word: "Allow a small class".
+- History: it was first written as a dataclass, then rewritten as a function returning a SimpleNamespace under addition A, then restored as a dataclass after the yes.
+
+**New profile file:** `profiles/perp_perp_maker_taker_v1_22.yaml`.
+- It is v1_21 + the one `sor` block. Owner 5 Dec: "v1_21 + sor (Recommended)".
+- Core `config.PROFILE_LIFECYCLE` gets the row `perp_perp_maker_taker_v1_22: TEST`.
+- Test: `test_phase3::SorV122Profile`, which checks that only name, description and sor differ from v1_21 and that no parent is written.
+
+**New function in an existing script:** `scripts/testnet_amend_drill.py` `step_stp` (`--steps STP`). Reuse note:
+- EXISTS: `build_three` / `step_v3` (the three-venue testnet session, 4 Dec step 12), `preflight`, `venue_state`, `Drill.flatten`. Searched by grep for "stp", "purpose" and "self" in the drill script.
+- CHANGE: none to those.
+- NEW: `step_stp`. No drill step sends an order with a purpose, and without a purpose no STP field is sent.
 
 **New functions (each in an existing module):**
 
@@ -227,3 +236,18 @@ The owner answered the part 9 profile: **"Yes, v1_22"** = v1_21 + the SOR order'
    - the VWAP cap binds;
    - the expiry report waits for final states;
    - v1_18 identity.
+
+## Part 9: second gate pass (AccountMsg dataclass, v1_22, the STP drill step), on a frozen tree = core 9aa3c96 + outer 9643ae6 + this batch
+
+| Gate | Result | File |
+|---|---|---|
+| Touched + related tests (98 files) | **2800 passed, 0 failed** | `gates2/touched_and_related_tests.txt` |
+| v1_18 3h identity | **26/26 equal** | `gates2/runs/compare_v118_off_3h.json` |
+| G0 | **PASS** (31 pass, 0 fail) | `gates2/g0_hashes.txt` |
+| v1_22 start check, 29 Oct, two venues (not a gate) | starts and runs (rc 0) | `gates2/runs/` logs |
+
+**The v1_22 start check against v1_21, 180 min each:**
+- The same decisions: 1 signal, 1 order, 0 fills, and every ledger event count equal.
+- One exception: v1_22 adds 2 VENUE_BUDGET_DRIFT records. Both venues hold 1,000 USDT, so each has a 50% share, while the 40/30 budget renormalises to 57/43. That is a drift of 7 points, over the 5-point threshold.
+- That is the report-only rule working, with no hold.
+- On a two-venue replay the margin step runs with the sor block on, and route financing has no route records to fill.
