@@ -340,3 +340,67 @@ The owner (5 Dec, through the coordinator) said: part 7 fix "Yes, build it (Reco
 **D4 "behind → IOC_CAPPED": NOT BUILT.** No OMS path sends a taker primary that carries a hedge; `exit_cap` exists only for pairing-none market-making exits. The question went to the coordinator: (a) a `primary_ioc_cap` argument on `oms.execute`, or (b) no IOC. Until it is answered, "behind" rests post-only at the touch with the caught-up size. The record's tactic says `PASSIVE_IOC_CAPPED_NOT_BUILT`.
 
 **D9:** "Venue STP enough (owner 5 Dec)". No router-side self-match check.
+
+## Parent-hold fix after the first Tokyo parent cut (5 Dec): reuse note (WRITTEN AFTER THE CODE: a fix of this order's own D11/D12/D7 build, found by the part 9 run; stated as a miss)
+
+**What the run showed.** Folder `~/cmft_sor_20261205b`, code core 1a5d1d4 / outer c83c78b. Both cuts of the USD 500k parent, 90 min of 3 Dec (rec3v), were EXPLORATORY and are now superseded.
+
+- **Cut (i), venue cap 1,500 SOL:**
+  - The parent was admitted whole: 6,879.6 SOL, verdict PASS.
+  - Every one of its 28 sends was refused with `candidate_reservation:BYBIT:net_ceiling` (LAYER_RISK_REFUSED).
+  - 0 fills.
+  - The 28 refused children stayed CREATED.
+  - `margin_room` was 0 in 712 of 724 slice checks: the CREATED children counted as pending fills.
+  - D7 reported `final_states_confirmed: false` with 28 "live" orders.
+- **Cut (ii), venue cap 8,000:**
+  - 242 sends, 4 refused, 682 orders cancelled.
+  - 0 fills.
+  - D7 was unconfirmed because of the 4 CREATED orders.
+
+**Causes (all in this order's own build):**
+1. The D11 own-hold step-aside covered only `_risk_gate`. The dynamic_role candidate check and the split check in `open_primary_group` called `headroom_breach` without it. In dynamic_role, the parent's hold therefore refused its own increments.
+2. D11 booked a hedged parent's whole remainder as a net buy on a pseudo-venue PARENT, while D12 skipped the net cap for a hedged parent (|1 + hedge_ratio| = 0). Nothing bounded a hedged parent by the venue caps, so the hold was larger than the net ceiling.
+3. A child refused before sending keeps CREATED. This is pre-existing and deliberate, kept for identity: `OMS.live_quotes` already skips it. My D7 live count and the part 4 margin room's pending fills did not skip it.
+
+**Reuse note**
+- EXISTS:
+  - `ems/layer.py` `ExecutionLayer._risk_gate` / `open_primary_group` / `_parent_hold_sync` / `_open_parent` (D11, D12);
+  - `ems/risk.py` `ReservationBook.headroom_breach` (the venue cap and net ceiling, unchanged);
+  - `oms.py` `OMS.live_quotes` (the CREATED-of-CLOSED rule, inline);
+  - `session.py` `_sor_expiry_report` / `_sor_margin_step`.
+  - Searched: `grep -n candidate_reservation|net_ceiling|LIVE_ORDER_STATES|live_quotes`.
+- CHANGE:
+  1. One context manager lowers the parent's own hold legs. It is used at all three checks: the gate, the candidate venues and the split venues. Before, the lower/restore code was inline in `_risk_gate`; it is not copied.
+  2. The D11 hold is booked per leg: the parent's side on its maker venue and, if hedged, the opposite side × |hedge_ratio| on its hedge venue. Keys are `parent-hold:<id>` and `parent-hold:<id>:hedge`.
+  3. D12 adds the per-leg venue-cap room, `venue_cap`, to the same minimum. The net symbol cap stays for an unhedged parent.
+  4. The session hands the parent its algo venues (`hold_venues`, popped and never stored on the intent).
+  5. The CREATED-of-CLOSED rule moves out of `live_quotes` into one function, used by `live_quotes` (same result), D7 and the SOR margin room.
+- NEW:
+  - `oms.order_may_be_live(plan, order)`, a module function: the existing inline rule, named so three callers share it.
+  - `ExecutionLayer._own_hold_aside(own_parent)`, a context manager method.
+  - The attribute `ExecutionLayer._parent_hold_legs`.
+  - No new file, no new class.
+- Deviation (my reading, not an owner decision): the owner's D12 words "the summed symbol cap across venues" are now applied as each leg's venue cap. The first build read them as the net ceiling only, and that let a hedged parent through unbounded. Sent to the coordinator.
+- Not changed, pre-existing: the margin-warning step's pending notional (`session.py`, `_margin_step` resting sum) also counts CREATED children of closed plans. It is not touched here (v1_18 identity). Listed as a follow-up.
+- Zero fills in cut (ii) is a finding, not tuned:
+  - The children rested at the Bybit touch, or deeper after the S0 reprice, behind about 2,000 to 3,400 SOL of queue.
+  - Each ended within the 15 s MANDATORY lifetime: 160 reprice max_age withdrawals and 90 lifetime expiries. Each new child joined the back of the queue.
+  - `resend_s` and the max age were left as they are.
+
+**Gates for the fix** (`gates4/`; one frozen tree = core 1a5d1d4 + outer c83c78b + this diff; every switch OFF):
+- Touched and related tests, the same 98 files as gates3: **2841 passed, 0 failed**, 2 skipped, 13 xfailed.
+  - New test `test_d11_hedged_hold_is_per_leg_and_steps_aside_on_the_candidate_path`.
+  - D12 test: the per-leg venue cap case.
+  - D7 test: the refused-before-send case.
+- v1_18 3-hour identity against `identity_baselines_3dec`: **True, 26/26**.
+- G0: **PASS** (31 / 0).
+- v1_22 30-minute start check: rc 0.
+- G1 and G3 not run (owner rule).
+
+**Added for this fix:**
+- `oms.order_may_be_live` (function): the existing CREATED-of-CLOSED rule, named for its three callers.
+- `ExecutionLayer._own_hold_aside` (method): the own-hold step-aside at all three checks.
+- `ExecutionLayer._parent_hold_legs` (attribute): the per-leg hold.
+- Files: none. Classes: none.
+
+The part 9 parent rows will come from a rerun on the fixed heads in a new frozen folder. The superseded first cut stays on the VM folder as evidence of the defect.

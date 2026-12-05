@@ -2119,6 +2119,27 @@ class SorPart7Fix(unittest.TestCase):
         obs.layer.finalize(5002.0)
         self.assertEqual(obs.layer.leaked_reservations(), [])
 
+    def test_d11_hedged_hold_is_per_leg_and_steps_aside_on_the_candidate_path(self):
+        """5 Dec Tokyo parent cut: a hedged parent's hold is booked per leg (venue room on both venues, ~0 net), and the dynamic_role candidate check of its own increment does not see it."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import Role, RiskRefused
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=2000.0), {})
+        p = self._parent(obs, qty=900.0, sor={"reserve_at_admission": True, "hedge_ratio": -1.0, "hold_venues": {"maker": "BYBIT", "hedge": "BINANCE"}})
+        held = obs.layer.reservations.held
+        key = "parent-hold:" + p.intent_id
+        self.assertEqual((held[key].venue, held[key].side, held[key].remaining), ("BYBIT", "buy", 900.0))
+        self.assertEqual((held[key + ":hedge"].venue, held[key + ":hedge"].side, held[key + ":hedge"].remaining), ("BINANCE", "sell", 900.0))
+        self.assertNotIn("hold_venues", p.as_record())
+        spec = {"qty": 500.0, "side": "buy", "venues": ("BYBIT",), "worst_price": 201.0, "candidates": {"BYBIT": "buy"}, "sor": {"parent_order": p.intent_id}}
+        inc = obs.layer.open_primary_group([spec], now=2.0, signal_id=1)[0]               # its own increment, candidate path: 900 held + 500 > 1000 on BYBIT if the hold did not step aside
+        self.assertEqual((held[key].remaining, held[key + ":hedge"].remaining), (400.0, 400.0))
+        with self.assertRaisesRegex(RiskRefused, "venue_cap:BINANCE"):                    # a foreign sell of 700 on BINANCE: 400 held + 700 > 1000
+            obs.layer.open_intent(role=Role.PRIMARY, side="sell", qty=700.0, venues=("BINANCE",), worst_price=199.0, now=2.0, signal_id=9)
+        self.assertIsNotNone(obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=100.0, venues=("OKX",), worst_price=201.0, now=2.0, signal_id=8))   # OKX: no hold there
+        obs.layer.settle(inc, 3.0, "cancelled")
+        obs.layer.parent_expired(p.intent_id, 5001.0)
+        self.assertFalse(any(k.startswith("parent-hold:") for k in held))
+
     def test_d11_off_makes_no_hold(self):
         obs = self._obs("enforce")
         self._parent(obs)
@@ -2134,9 +2155,14 @@ class SorPart7Fix(unittest.TestCase):
         self.assertAlmostEqual(p.qty, 100.0)                                              # symbol cap: 500 - (100 + 300) = 100 (unhedged parent)
         rec = [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]
         self.assertEqual((rec["verdict"], rec["binding_cap"]), ("REDUCE", "symbol_cap"))
-        obs2 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 400.0})
+        obs2 = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=500.0), {"BYBIT": 400.0})
         hedged = self._parent(obs2, qty=5000.0, sor={"admission_limits": True, "hedge_ratio": -1.0, "start_check": {**big, "gross_limit_usd": 1_000_000.0, "gross_now_usd": 80_000.0}})
-        self.assertAlmostEqual(hedged.qty, 2300.0)                                        # hedged: no symbol cap; gross (1,000,000 - 80,000) / (200 x 2) = 2300
+        self.assertAlmostEqual(hedged.qty, 2300.0)                                        # hedged: no net symbol cap; gross (1,000,000 - 80,000) / (200 x 2) = 2300
+        obs2b = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 400.0, "BINANCE": -700.0})
+        hv = {"maker": "BYBIT", "hedge": "BINANCE"}
+        hedged = self._parent(obs2b, qty=5000.0, sor={"admission_limits": True, "hedge_ratio": -1.0, "hold_venues": hv, "start_check": {**big, "gross_limit_usd": 1_000_000.0, "gross_now_usd": 0.0}})
+        self.assertAlmostEqual(hedged.qty, 300.0)                                         # per leg venue cap: BYBIT buy room 600, BINANCE sell room 1000 - 700 = 300 (5 Dec Tokyo parent cut)
+        self.assertEqual([r for r in obs2b.layer.journal if r.get("event") == "parent_start"][-1]["binding_cap"], "venue_cap")
         obs3 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=450.0), {"BYBIT": 400.0})
         with self.assertRaisesRegex(RiskRefused, "BELOW_BUSINESS_MINIMUM"):                # entry reduced to 50 x 200 = USD 10k < 20k: declined
             self._parent(obs3, qty=5000.0, sor={"admission_limits": True, "start_check": big})
@@ -2172,7 +2198,7 @@ class SorPart7Fix(unittest.TestCase):
         orders = [SimpleNamespace(state=st) for st in live_states]
         parent = SimpleNamespace(terminal=False, filled_qty=40.0, qty=150.0)
         layer = SimpleNamespace(intents={"PAR": parent}, parent_status=lambda pid: {"parent_id": pid, "filled": 40.0, "remaining": 110.0})
-        return recs, SimpleNamespace(intent_observer=SimpleNamespace(layer=layer), _sor_parent_id="PAR", oms=SimpleNamespace(parent_of_plan={"pl": "PAR"}, plans={"pl": SimpleNamespace(children=orders)}),
+        return recs, SimpleNamespace(intent_observer=SimpleNamespace(layer=layer), _sor_parent_id="PAR", oms=SimpleNamespace(parent_of_plan={"pl": "PAR"}, plans={"pl": SimpleNamespace(children=orders, state=None)}),
                                      _sor_expiring_since=0, _sor_parent_cfg={"expiry_wait_s": wait_s}, _sor_parent_state="expiring",
                                      ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))))
 
@@ -2195,6 +2221,11 @@ class SorPart7Fix(unittest.TestCase):
         recs, fake = self._expiry_fake([live])
         TradingSession._sor_expiry_report(fake, 1_000_000_000, final=True)                # end of session: reported, unconfirmed
         self.assertFalse(recs[0][1]["final_states_confirmed"])
+        from crypto_stat_arb.models import PlanState
+        recs, fake = self._expiry_fake([OrderState.CREATED])                               # a child refused before sending (its plan CLOSED) is not live (5 Dec Tokyo parent cut)
+        fake.oms.plans["pl"].state = PlanState.CLOSED
+        TradingSession._sor_expiry_report(fake, 1_000_000_000, final=False)
+        self.assertEqual((recs[0][1]["final_states_confirmed"], recs[0][1]["live_orders"]), (True, 0))
 
     def test_algo_slice_sends_what_is_due_and_pauses_when_ahead(self):
         from crypto_stat_arb.session import TradingSession
