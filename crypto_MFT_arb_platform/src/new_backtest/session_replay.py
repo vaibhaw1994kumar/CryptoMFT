@@ -631,13 +631,21 @@ class SessionReplay:
         # OWN-1 (owner 2 Dec; switch own_take_decisions, OFF and absent in every profile): the strategy's decisions read the views, and the OMS's hedge cap and residual unwind read the core books,
         # NET of our own withheld takes (adapter.withheld: the execution rule, read on a copy, pure). The execution walk, the maker fill engine, PostOnly, the gate and valuation keep the public books.
         self.own_take_decisions = bool(getattr(config, "own_take_decisions", False))
-        self._own_cache: dict = {}
+        self._own_stats: dict = {}
+        self._own_net_views = self._own_net_core = None
         if self.own_take_decisions:
             if config.own_impact == "refill" or not all(a.consume_liquidity for a in self.adapters.values()):
                 raise ValueError("own_take_decisions needs the adapters' own withheld takes (consume_liquidity on); own_impact 'refill' keeps them in a ledger instead and is refused in this build")
+            from crypto_stat_arb.simulation.queue_adapter import own_take_decision_books
+            self._own_net_views, self._own_net_core = own_take_decision_books(          # the ONE provider, shared with paper (owner 5 Dec)
+                self.adapters, self.session.books, self.instrument_id, {n: self.ticks[v] for v, n in self.names.items()},
+                walk_book_of=lambda name: (self.raw_books or {}).get((name, self.instrument_id)) or self.session.books[(name, self.instrument_id)],
+                dp_of=lambda name, frame: self._shift_dp(self._feed_venue(name)) if (frame == "view" or self.raw_books is not None) else Decimal(0),
+                stats=self._own_stats)
             self.session.oms.net_book = self._net_core_book
             self.config_notes["own_take_decisions"] = ("ON (OWN-1): sizing, C3, the edge, the hedge cap and the residual unwind read the books net of our own withheld takes, by the adapter's own rule ("
                                                        + self.own_take_release + "), read without changing it; execution, the maker fill engine, PostOnly, the gate and valuation read the public books")
+            self.config_notes["own_take_decisions_counts"] = self._own_stats     # observation only (owner 5 Dec measurement): decisions, decisions_nonzero, queries, cache_hits
         self.impact = None
         self.raw_books = None                                              # A5 (impact.one_market_state): raw copies of the core books for the venue's fill walk; None = the core books are raw
         self.impact_timing = {"exchange_time": 0, "receive_time_fallback": 0}
@@ -1364,21 +1372,6 @@ class SessionReplay:
             out.append(row)
         return out
 
-    def _own_withheld(self, name: str, side, dp) -> dict:
-        """OWN-1: the adapter's withheld takes on the book it walks (the raw copy under A5, else the core book), moved by `dp`; cached on the adapter's take version and the book's state."""
-        from crypto_stat_arb.simulation.queue_adapter import withheld_in_frame
-        key = (name, self.instrument_id)
-        walk_book = (self.raw_books or {}).get(key) or self.session.books[key]
-        adapter = self.adapters[name]
-        side_key = side if isinstance(side, str) else ("ask" if side.value == "BUY" else "bid")
-        ck = (name, side_key, dp, adapter._take_version, walk_book.sequence, getattr(walk_book, "last_event_id", None), walk_book.stats.snapshots, walk_book.stats.resyncs, len(walk_book.bids), len(walk_book.asks))
-        hit = self._own_cache.get((name, side_key, dp))
-        if hit is not None and hit[0] == ck:
-            return hit[1]
-        out = withheld_in_frame(adapter, walk_book, side, dp)
-        self._own_cache[(name, side_key, dp)] = (ck, out)
-        return out
-
     def _shift_dp(self, venue: str):
         return Decimal(repr(round(self._impact_dp.get(venue, 0.0), 12))) if self.impact is not None else Decimal(0)
 
@@ -1386,18 +1379,11 @@ class SessionReplay:
         """The books the strategy decides on: the views, or (OWN-1 on) read-only views of them net of our withheld takes (the shifted frame under Level 3)."""
         if not self.own_take_decisions:
             return self.views
-        from crypto_stat_arb.simulation.order_book import NetView
-        return {v: NetView(view, (lambda side, v=v: self._own_withheld(self.names[v], side, self._shift_dp(v))), self.ticks[v]) for v, view in self.views.items()}
+        return self._own_net_views(self.views, self.names.get)
 
     def _net_core_book(self, book):
         """OWN-1: the OMS's core book net of our withheld takes (the core books carry the shift only under A5's one market state)."""
-        from crypto_stat_arb.orderbook import NetBook
-        name = book.venue
-        if name not in self.adapters:
-            return book
-        fv = self._feed_venue(name)
-        dp = self._shift_dp(fv) if self.raw_books is not None else Decimal(0)
-        return NetBook(book, lambda side: self._own_withheld(name, side, dp))
+        return self._own_net_core(book)
 
     def _level3_state(self) -> dict:
         """The Level-3 state every P&L figure of the run carries when the overlay was on (owner 2 Dec): what moved later prices and how; no with-versus-without difference is claimed."""
@@ -2281,8 +2267,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     cfg = apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir="")
     if cfg.runtime != "session":
         raise ValueError(f"profile {profile_name} does not select the session runtime")
-    if getattr(cfg, "own_take_decisions", False):           # OWN-1 (owner 2 Dec): built for the replay only; a paper session would silently read public depth, so it is refused
-        raise ValueError("own_take_decisions is not wired for paper sessions in this build (replay only)")
+    own_take = bool(getattr(cfg, "own_take_decisions", False))        # OWN-1 for paper (owner 5 Dec): the simulated venue is wired below; a real venue gets nothing (its feed shows our takes)
     if getattr(cfg, "own_take_refresh", "on_read") != "on_read":       # the A2 refresh gap (owner 2 Dec): set on the replay's adapters only in this build
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     # Sprint 2b (owner 4 Dec, option A): the replay-fidelity rules (W12 items 2 and 5: truth books from the recording, the cancel time basis, the equal-time policy, the exact markout resolution)
@@ -2336,9 +2321,18 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
         if getattr(cfg, "arb_ticks_from_dataset", False):             # owner 3 Dec (v1_18 re-pin): the paper strategy rounds with the instruments' tick (the venue's dated grid), as the replay does
             arb_cfg = replace(cfg.arb, venue_ticks={v: float(paper.cfg.instruments.get(names[v], paper.cfg.instrument_id).tick_size) for v in venues})
         strategy = CrossVenueArbStrategy(cfg.pair, venue_specs, arb_cfg)
+        views_of = lambda: {v: paper._views[names[v]] for v in venues}
+        view_books = views_of
+        simulated = {n: a for n, a in (getattr(session.router, "adapters", None) or {}).items() if hasattr(a, "withheld")}
+        if own_take and simulated:                                    # OWN-1 (owner 5 Dec): the same provider as the replay; the paper's simulated venue has no Level 3 and no A5 copy
+            from crypto_stat_arb.simulation.queue_adapter import own_take_decision_books
+            ticks = {n: paper.cfg.instruments.get(n, paper.cfg.instrument_id).tick_size for n in simulated}
+            net_views, net_core = own_take_decision_books(simulated, session.books, paper.cfg.instrument_id, ticks)
+            session.oms.net_book = net_core
+            view_books = lambda: net_views(views_of(), names.get)
         return [ArbSessionStrategy(strategy, ledger=session.ledger, oms=session.oms, states={v: paper._states[names[v]] for v in venues}, instruments=paper.cfg.instruments,
                                    instrument_id=paper.cfg.instrument_id, venue_names=names, eligibility_policy=session.alignment_policy,
-                                   view_books=lambda: {v: paper._views[names[v]] for v in venues})]
+                                   view_books=view_books)]
 
     from crypto_stat_arb.config import amend_guard_from_profile
     guard = amend_guard_from_profile(profile)

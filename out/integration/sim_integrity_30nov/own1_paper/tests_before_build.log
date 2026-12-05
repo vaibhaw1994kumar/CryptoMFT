@@ -1,0 +1,50 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ OwnTakeDecisionsPaper.test_paper_wires_the_simulated_venue_and_not_a_real_one _
+
+self = <test_impact_model.OwnTakeDecisionsPaper testMethod=test_paper_wires_the_simulated_venue_and_not_a_real_one>
+
+    def test_paper_wires_the_simulated_venue_and_not_a_real_one(self):
+        from crypto_stat_arb.orderbook import NetBook
+        from crypto_stat_arb.simulation.order_book import NetView
+        from new_backtest.session_replay import live_paper_setup
+>       setup = live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["own_take_decisions=true"], case_label="own1-paper-test")      # no longer refused
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:2219: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+profile_name = 'perp_perp_maker_taker_v1_18'
+overrides = ['own_take_decisions=true'], case_label = 'own1-paper-test'
+
+    def live_paper_setup(profile_name: str, overrides=None, case_label: str | None = None) -> dict:
+        """Phase D, D7d (owner 9 Nov): what `live-paper --strategy-setup new_backtest.session_replay:live_paper_setup --strategy-profile NAME` needs to run the PROFILE's strategy in a paper session: the same
+        `ArbSessionStrategy` over `CrossVenueArbStrategy` the session replay builds, the profile's maker settings for the queue simulator, and the session rules the replay passes to `TradingSession`
+        (fill-triggered dispatch, the maker venue, the hedge policy, the timing latency model, the maker order lifetime). Returns {"session_kwargs", "queue_simulation", "strategy_builder"}.
+        The live feed supplies books and time; nothing here reads a dataset (the run-specific fields given to apply_profile are placeholders; the tick sizes come from the live config file, which `out/integration/paper_live/make_config.py` builds with the dated March ticks)."""
+        from dataclasses import asdict
+    
+        from .profiles import apply_overrides, apply_profile, load_profile
+    
+        profile = apply_overrides(load_profile(profile_name), overrides, case_label)        # A2 (owner 21 Nov): a labelled paper case; no overrides = the profile as written
+        cfg = apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir="")
+        if cfg.runtime != "session":
+            raise ValueError(f"profile {profile_name} does not select the session runtime")
+        if getattr(cfg, "own_take_decisions", False):           # OWN-1 (owner 2 Dec): built for the replay only; a paper session would silently read public depth, so it is refused
+>           raise ValueError("own_take_decisions is not wired for paper sessions in this build (replay only)")
+E           ValueError: own_take_decisions is not wired for paper sessions in this build (replay only)
+
+src/new_backtest/session_replay.py:2285: ValueError
+_ OwnTakeDecisionsPaper.test_the_shared_helper_nets_the_views_and_the_core_book_and_counts_decisions _
+
+self = <test_impact_model.OwnTakeDecisionsPaper testMethod=test_the_shared_helper_nets_the_views_and_the_core_book_and_counts_decisions>
+
+    def test_the_shared_helper_nets_the_views_and_the_core_book_and_counts_decisions(self):
+>       from crypto_stat_arb.simulation.queue_adapter import own_take_decision_books
+E       ImportError: cannot import name 'own_take_decision_books' from 'crypto_stat_arb.simulation.queue_adapter' (/Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/queue_adapter.py)
+
+tests/test_impact_model.py:2184: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::OwnTakeDecisionsPaper::test_paper_wires_the_simulated_venue_and_not_a_real_one
+FAILED tests/test_impact_model.py::OwnTakeDecisionsPaper::test_the_shared_helper_nets_the_views_and_the_core_book_and_counts_decisions
+2 failed, 137 deselected in 1.19s

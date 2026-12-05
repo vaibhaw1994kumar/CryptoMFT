@@ -2170,3 +2170,65 @@ class TierOutputsInTheReplay(unittest.TestCase):
         tiers = on.impact.tier_summary()
         self.assertGreaterEqual(tiers["tier_1"]["orders"], 1)
         self.assertGreaterEqual(tiers["tier_2"]["orders"], 1)
+
+
+class OwnTakeDecisionsPaper(unittest.TestCase):
+    """OWN-1 for paper (owner 5 Dec: "wire OWN-1 for paper and run the measurement"). One core function, queue_adapter.own_take_decision_books, gives the decisions' net views and the OMS's net
+    book for the replay and for paper alike. A paper session on the simulated venue (QueueAwareVenueAdapter) is wired; one on real venue adapters is not (the public feed shows our takes)."""
+    start = OwnTakeDecisions.start
+    setUp, build, delta = Level3ConsumptionFrame.setUp, Level3ConsumptionFrame.build, Level3ConsumptionFrame.delta
+    sell30 = OwnTakeClearingRule.sell30
+    view = OwnTakeDecisions.view
+
+    def test_the_shared_helper_nets_the_views_and_the_core_book_and_counts_decisions(self):
+        from crypto_stat_arb.simulation.queue_adapter import own_take_decision_books
+        a, book = self.start()
+        stats = {}
+        net_views, net_core = own_take_decision_books({self.tq.VENUE: a}, {(self.tq.VENUE, self.tq.INSTR): book}, self.tq.INSTR, {self.tq.VENUE: 0.01}, stats=stats)
+        v = net_views({"bybit": self.view()}, {"bybit": self.tq.VENUE}.get)
+        self.assertAlmostEqual(v["bybit"].best_bid_size, 20.0)                                  # 50 shown less our 30
+        self.assertEqual(net_core(book).bids[Decimal("100.00")], Decimal("20"))
+        self.assertEqual((stats["decisions"], stats["decisions_nonzero"]), (1, 1))
+        a.release_traded_through(Decimal("99.99"), self.Side.SELL)
+        v = net_views({"bybit": self.view()}, {"bybit": self.tq.VENUE}.get)
+        self.assertAlmostEqual(v["bybit"].best_bid_size, 50.0)
+        self.assertEqual((stats["decisions"], stats["decisions_nonzero"]), (2, 1))
+        other = self.tq.core_book([["50.00", "1"]], [["50.10", "1"]])
+        other.venue = "OKX"
+        self.assertIs(net_core(other), other)                                                  # a venue with no simulated adapter: the public book
+
+    def paper(self, real: bool):
+        from types import SimpleNamespace
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.session import ExecutionMode, TradingSession
+        from crypto_stat_arb.simulation.queue_adapter import build_queue_simulation
+        from new_backtest.profiles import load_profile
+        raw, _ = raw_config_from_profile(load_profile("perp_perp_maker_taker_v1_18"), pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01},
+                                         quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        cfg = config_from_raw(raw)[0]
+        adapters, views, states, _ex = build_queue_simulation(cfg)
+        session = TradingSession(cfg, execution_mode=ExecutionMode.INTERNAL_SIMULATION, adapters=adapters, strategies=[])
+        if real:
+            session.router.adapters = {k: SimpleNamespace(venue=k) for k in adapters}                # stand-ins for real venue adapters: no withheld()
+        return SimpleNamespace(session=session, _views=views, _states=states, cfg=cfg)
+
+    def test_paper_wires_the_simulated_venue_and_not_a_real_one(self):
+        from crypto_stat_arb.orderbook import NetBook
+        from crypto_stat_arb.simulation.order_book import NetView
+        from new_backtest.session_replay import live_paper_setup
+        setup = live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["own_take_decisions=true"], case_label="own1-paper-test")      # no longer refused
+        p = self.paper(real=False)
+        (strategy,) = setup["strategy_builder"](p)
+        self.assertTrue(all(isinstance(v, NetView) for v in strategy.view_books().values()))
+        self.assertIsNotNone(p.session.oms.net_book)
+        name, book = next(iter(p.session.books.items()))
+        self.assertIsInstance(p.session.oms.net_book(book), NetBook)
+        r = self.paper(real=True)
+        (strategy,) = setup["strategy_builder"](r)
+        self.assertFalse(any(isinstance(v, NetView) for v in strategy.view_books().values()))      # a real venue: the public feed already shows our takes
+        self.assertIsNone(r.session.oms.net_book)
+        off = live_paper_setup("perp_perp_maker_taker_v1_18")
+        q = self.paper(real=False)
+        (strategy,) = off["strategy_builder"](q)
+        self.assertIsNone(q.session.oms.net_book)
+        self.assertFalse(any(isinstance(v, NetView) for v in strategy.view_books().values()))      # switch absent: today

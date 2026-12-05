@@ -1,0 +1,134 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  5%]
+........................................................................ [ 11%]
+........................................................................ [ 16%]
+..........................uu.......................................x.... [ 22%]
+.............................uu................................uuu...... [ 27%]
+...............uuu..........u.uu........................................ [ 32%]
+........................................................................ [ 37%]
+..............uu.uu.uu.uu...uu.........uu.uu............................ [ 42%]
+.................................................F....x................. [ 48%]
+.......................x................................................ [ 53%]
+.......................uuuu...................uuuuuuuuuu................ [ 58%]
+.....................................................................uu. [ 63%]
+........................................................................ [ 69%]
+........................................................................ [ 74%]
+.............................uuuu.uuuuuu.uuuuuuuu....................... [ 78%]
+........................................................................ [ 84%]
+......................................F.............................uuu. [ 89%]
+........................................................................ [ 95%]
+.............................................................            [100%]
+=================================== FAILURES ===================================
+___ RecorderIoThread.test_d_a_close_worker_failure_under_the_thread_is_loud ____
+[gw2] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.RecorderIoThread testMethod=test_d_a_close_worker_failure_under_the_thread_is_loud>
+
+    def test_d_a_close_worker_failure_under_the_thread_is_loud(self):
+        from crypto_stat_arb.live_feed import PersistenceFailure
+    
+        def prepare(rec):
+            def broken(*a, **k):
+                raise OSError("disk full (injected)")
+            rec._write_part_manifest = broken
+>       with tempfile.TemporaryDirectory() as d:
+
+tests/test_live_feed_a9.py:637: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:919: in __exit__
+    self.cleanup()
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:923: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:903: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:769: in rmtree
+    _rmtree_safe_fd(fd, path, onexc)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:674: in _rmtree_safe_fd
+    _rmtree_safe_fd(dirfd, fullname, onexc)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:680: in _rmtree_safe_fd
+    onexc(os.rmdir, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+topfd = 16
+path = '/var/folders/x0/0vzkg7r50834skgzjf188hfw0000gn/T/tmpq8hydcuh/golden'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x104c9d300>
+
+    def _rmtree_safe_fd(topfd, path, onexc):
+        try:
+            with os.scandir(topfd) as scandir_it:
+                entries = list(scandir_it)
+        except OSError as err:
+            err.filename = path
+            onexc(os.scandir, path, err)
+            return
+        for entry in entries:
+            fullname = os.path.join(path, entry.name)
+            try:
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except OSError:
+                is_dir = False
+            else:
+                if is_dir:
+                    try:
+                        orig_st = entry.stat(follow_symlinks=False)
+                        is_dir = stat.S_ISDIR(orig_st.st_mode)
+                    except OSError as err:
+                        onexc(os.lstat, fullname, err)
+                        continue
+            if is_dir:
+                try:
+                    dirfd = os.open(entry.name, os.O_RDONLY, dir_fd=topfd)
+                    dirfd_closed = False
+                except OSError as err:
+                    onexc(os.open, fullname, err)
+                else:
+                    try:
+                        if os.path.samestat(orig_st, os.fstat(dirfd)):
+                            _rmtree_safe_fd(dirfd, fullname, onexc)
+                            try:
+                                os.close(dirfd)
+                                dirfd_closed = True
+>                               os.rmdir(entry.name, dir_fd=topfd)
+E                               OSError: [Errno 66] Directory not empty: 'part-000007'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:678: OSError
+------------------------------ Captured log call -------------------------------
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 1: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 2: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 3: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 4: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 5: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 6: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 7: disk full (injected)
+_________ ArrivalStamp.test_a_processor_that_keeps_up_changes_nothing __________
+[gw7] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_processor_that_keeps_up_changes_nothing>
+
+    async def test_a_processor_that_keeps_up_changes_nothing(self):
+        on = await self.run_service(True, 0.0)
+        self.assertEqual(on["arrival"].get("backlog_resyncs"), 0, on)
+        self.assertEqual(on["connections"], 1, on)
+>       self.assertLess(on["max_age_ms"], 200.0, on)
+E       AssertionError: 334.534 not less than 200.0 : {'max_age_ms': 334.534, 'arrival': {'frames': 1700, 'max_backlog_frames': 327, 'max_arrival_to_processing_ns': 334270542, 'backlog_resyncs': 0, 'backlog_frames_discarded': 0}, 'stale': 0, 'stale_disconnects': 0, 'frames': 1700, 'connections': 1}
+
+tests/test_live_feed_a9.py:213: AssertionError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_session_limits_startup.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::RecorderIoThread::test_d_a_close_worker_failure_under_the_thread_is_loud
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing
+2 failed, 1288 passed, 3 xfailed, 8 warnings, 64 subtests passed in 53.15s
