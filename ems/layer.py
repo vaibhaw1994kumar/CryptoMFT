@@ -295,6 +295,7 @@ class ExecutionLayer:
         self.split_holds: dict[str, str] = {}               # D4: primary intent id -> the key of its split-hedge reservation (every split venue), released when the plan closes
         self.parent_holds: dict[str, str] = {}              # owner 5 Dec D11: parent intent id -> the key of its capacity hold ("parent-hold:<id>"); empty unless sor.parent.reserve_at_admission
         self._parent_hold_legs: dict[str, list[tuple[str, str, str, float]]] = {}   # D11: parent id -> its hold legs (key, venue, side, ratio): the maker leg (ratio 1) and, hedged, the hedge leg (|hedge_ratio|)
+        self._parent_hold_view: dict[str, list[dict]] = {}   # owner 5 Dec B: parent id -> per hold leg {venue, side, wanted, held} at its last sync (kept after release, for the parent's records)
         self._last_now: float | None = None                 # the latest time a fill or an expiry was seen (the hold is released once the parent's deadline is past)
         self.violations: list[dict] = []
         self.refusals: list[dict] = []
@@ -579,8 +580,8 @@ class ExecutionLayer:
                     self.counts["split_hedge_reservations_made"] += 1
             out.append(it)
         self.counts["reservations_made"] += len(out)
-        for po in {it.parent_order for it in out if it.parent_order}:
-            self._parent_hold_sync(po)
+        if self.parent_holds:                                             # owner 5 Dec B: any reservation change moves every venue room: every parent hold is re-set
+            self._parent_holds_sync_all()
         return out
 
     def _parent_working(self, parent_id: str) -> float:
@@ -604,12 +605,23 @@ class ExecutionLayer:
             self.counts["parent_holds_released"] += 1
             return
         left = max(0.0, p.qty - p.filled_qty - self._parent_working(parent_id))
-        for k, venue, side, ratio in legs:
+        rooms = self.leg_venue_rooms([(venue, side, ratio) for _k, venue, side, ratio in legs], own_parent=parent_id)     # owner 5 Dec B: each leg held at most at its venue room
+        view = []
+        for i, (k, venue, side, ratio) in enumerate(legs):
+            want = left * ratio
+            held = want if rooms is None else min(want, rooms[i] * ratio)
+            view.append({"venue": venue, "side": side, "wanted": round(want, 9), "held": round(held, 9)})
             r = self.reservations.held.get(k)
             if r is None:
-                self.reservations.reserve(k, venue, side, left * ratio)
+                self.reservations.reserve(k, venue, side, held)
             else:
-                r.remaining = left * ratio
+                r.remaining = held
+        self._parent_hold_view[parent_id] = view
+
+    def _parent_holds_sync_all(self) -> None:
+        """Owner 5 Dec B: a capped hold depends on every venue room, which any reserve, fill or release moves: re-set every open parent hold (an uncapped hold is unchanged by a re-set)."""
+        for pid in list(self.parent_holds):
+            self._parent_hold_sync(pid)
 
     def parent_expired(self, parent_id: str, now: float) -> None:
         """The session's expiry of a parent: its hold (D11) is released at once; the parent's increments end as their orders end."""
@@ -685,11 +697,28 @@ class ExecutionLayer:
             self.counts["parent_holds_made"] += 1
         return it
 
+    def leg_venue_rooms(self, legs: list[tuple[str, str, float]], own_parent: str = "") -> list[float] | None:
+        """Owner 5 Dec ("Fix only, no rerun", the cut (i) slice clip; and B, "cap the hold at each venue's room"): the ONE venue-room computation. Each leg's room under the venue cap, in parent units:
+        `legs` = (venue, side, ratio); a buy leg's room is cap - (base + buy reservations), a sell leg's cap + (base - sell reservations), each / its ratio. The per-leg loop 71cd0c1 removed from
+        _open_parent, moved here as it was. The parent's own hold (D11) is set aside, as for every check of its own increment. The slice clip takes the min; the hold takes each leg's own.
+        None = no limits or positions wired (nothing to clip)."""
+        if self._limits_fn is None or self._base_fn is None or not legs:
+            return None
+        with self._own_hold_aside(own_parent):
+            lim, base = self._limits_fn(), self._base_fn()
+            buys, sells = self.reservations.totals()
+            rooms = []
+            for v, sd, ratio in legs:
+                room = lim.venue_cap - (base.get(v, 0.0) + buys.get(v, 0.0)) if sd == "buy" else lim.venue_cap + (base.get(v, 0.0) - sells.get(v, 0.0))
+                rooms.append(max(0.0, room) / ratio)
+        return rooms
+
     def parent_status(self, parent_id: str) -> dict:
         """What the OMS and the desk see of a parent: its state and fills (owner 5 Dec part 1); the increments are the layer's."""
         p = self.intents[parent_id]
         return {"parent_id": parent_id, "purpose": p.purpose, "state": p.state.value, "target": p.qty, "filled": p.filled_qty, "working": self._parent_working(parent_id),
-                "remaining": max(0.0, p.qty - p.filled_qty), "expiry": p.deadline_ts}
+                "remaining": max(0.0, p.qty - p.filled_qty), "expiry": p.deadline_ts,
+                **({"hold_legs": self._parent_hold_view[parent_id]} if parent_id in self._parent_hold_view else {})}      # owner 5 Dec B: the capped hold per leg (a parent with a hold only)
 
     def _move(self, it: ExecutionIntent, to: IntentState, now: float | None, why: str) -> None:
         if it.state == to:
@@ -875,8 +904,8 @@ class ExecutionLayer:
         self._move(intent, to, now, "fill")
         if to == IntentState.DONE:
             self.reservations.release(intent.intent_id)
-        if self.parent_holds:                                             # D11: the hold follows the parent's fills (an increment's fill reached the parent above)
-            self._parent_hold_sync(intent.intent_id if intent.is_parent else intent.parent_order)
+        if self.parent_holds:                                             # D11: the hold follows the parent's fills; B: any fill moves a venue room, so every parent hold is re-set
+            self._parent_holds_sync_all()
 
     def escalate(self, intent: ExecutionIntent | None, now: float, why: str) -> None:
         if intent is not None and not intent.terminal and intent.state != IntentState.ESCALATED:
@@ -901,8 +930,8 @@ class ExecutionLayer:
             self._move(intent, IntentState.WORKING, now, "settle")
         self._move(intent, IntentState.DONE if done else IntentState.FAILED, now, why or "settled")
         self.reservations.release(intent.intent_id)
-        if self.parent_holds:                                             # D11: an increment closed (the hold grows back) or the parent ended (released)
-            self._parent_hold_sync(intent.intent_id if intent.is_parent else intent.parent_order)
+        if self.parent_holds:                                             # D11: an increment closed (the hold grows back) or the parent ended (released); B: every parent hold is re-set
+            self._parent_holds_sync_all()
         if self.reservations.candidates_of(intent.intent_id):
             self.counts["candidate_releases_unfilled"] += 1
             self.reservations.release_candidates(intent.intent_id)            # Phase 3 D1: no fill, no route taken: every candidate is released

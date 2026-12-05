@@ -441,6 +441,8 @@ class TradingSession:
         self._sor_volume, self._sor_first_ns, self._sor_parent_id = 0.0, None, ""
         self._sor_algo: dict | None = None             # owner 5 Dec part 7 fix: sor.parent.algo with its maker and hedge venue (None = no algo)
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
+        self._sor_room_out = False                     # owner 5 Dec ("Fix only, no rerun"): the venue-cap room clipped the slice to nothing and that was recorded once (cleared when the room is back)
+        self._dispatch_stop = ""                       # why the last _dispatch call returned no plan ("" = it returned one); read only by the parent slice's record
         if not isinstance((getattr(cfg, "sor", None) or {}).get("self_cross_preference", False), bool):
             raise ValueError("sor.self_cross_preference must be true or false (owner 5 Dec D9: prefer a price that does not cross our own resting quote; absent = false)")
         if self._sor_parent_cfg:
@@ -916,26 +918,34 @@ class TradingSession:
                 + self.latency_model.draw(opportunity.buy_venue, "risk")
             )
         maker_venue = None
+        self._dispatch_stop = ""                         # owner 5 Dec ("Fix only, no rerun"): each None return below names its stop here (read by the parent slice's record only)
         if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED and self._dynamic_role:
             maker_venue = self._dynamic_route(strategy, opportunity, now)        # Phase 3 D3 (owner 25 Nov): the strategy's priced roles, checked; None = no route now (on record)
-            if maker_venue is None or self._route_not_mapped(opportunity, maker_venue, now):
+            if maker_venue is None:
+                return None                              # _dynamic_route named the stop
+            if self._route_not_mapped(opportunity, maker_venue, now):
+                self._dispatch_stop = "route_not_mapped"
                 return None
         elif self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED:
             maker_venue = next((v for v in self.maker_venues if v in (opportunity.buy_venue, opportunity.sell_venue)), None)
             if maker_venue is None:
                 raise ValueError(f"FILL_TRIGGERED needs a maker venue: none of maker_venues {self.maker_venues} is a venue of the opportunity ({opportunity.buy_venue}, {opportunity.sell_venue})")
             if self._route_not_mapped(opportunity, maker_venue, now):
+                self._dispatch_stop = "route_not_mapped"
                 return None
         if self.risk_gate_mode != "off" and not self._risk_gate_allows(opportunity, maker_venue, now):
-            return None
+            return None                                  # _risk_gate_allows named the stop
         if maker_venue is not None and not self.oms.router.quote_has_room(maker_venue, opportunity.instrument_id, now):
             self.quotes_skipped_rate_limit += 1          # owner 12 Nov (the 2f finding): the quote share of the rate-limit window is used up: this quote is SKIPPED (no plan, nothing queued, nothing retried); hedges, unwinds, flattens and cancels keep the whole window
             if self.quotes_skipped_rate_limit <= 200:
                 self.ledger.record("QUOTE_SKIPPED_RATE_LIMIT", now, opportunity_id=opportunity.opportunity_id, venue=maker_venue)
+            self._dispatch_stop = "quote_rate_limit"
             return None
         if maker_venue is not None and not self._order_rate_ok(maker_venue, now, "quote"):
+            self._dispatch_stop = "order_rate"
             return None                                  # owner 16 Nov (A1): the per-venue order rate is used up: this quote is SKIPPED (counted, never queued); hedges, unwinds, flattens and cancels never pass this test
         if self.private_stream is not None and self._private_stream_blocks((opportunity.buy_venue, opportunity.sell_venue), now, opportunity.opportunity_id):
+            self._dispatch_stop = "private_stream"
             return None                                  # owner 23 Nov: a venue's private stream is down or its gap is open: no new package (both legs' venues must be heard)
         close_ids = getattr(strategy, "close_pair_ids", None)
         plan = (self.oms.execute(opportunity, self.books, dispatch_ts_ns=dispatch_ts, maker_venue=maker_venue, close_pair=True)
@@ -2134,6 +2144,8 @@ class TradingSession:
         enforced = self.risk_gate_mode == "enforce"
         self.ledger.record("RISK_GATE_REFUSED" if enforced else "RISK_GATE_WOULD_REFUSE", now_ns, opportunity_id=opportunity.opportunity_id, reason=decision.reason, detail=decision.detail,
                            venue=venue, side=child.side, quantity=child.qty)
+        if enforced:
+            self._dispatch_stop = f"risk_gate:{decision.reason}"
         return not enforced
 
     def gate_child(self, child: GateChild):
@@ -2368,10 +2380,22 @@ class TradingSession:
         caps = {**obs.child_caps, **({"child_ceiling": it.child_ceiling} if it.child_ceiling else {})}
         if obs.live_cap is not None:
             caps["live_volume"] = obs.live_cap["share"] * obs.live_cap["volume"] - obs.live_cap["sent"]
+        hr = abs(float(self._sor_parent_cfg.get("hedge_ratio", 0.0) or 0.0))      # owner 5 Dec ("Fix only, no rerun"): the slice fits under the venue cap on both legs (cut (i): 595 slices asked for the whole gap)
+        legs = [(a["maker_venue"], it.side, 1.0)] + ([(a["hedge_venue"], "sell" if it.side == "buy" else "buy", hr)] if hr > 1e-9 else [])
+        rooms = obs.layer.leg_venue_rooms(legs, own_parent=it.intent_id)
+        room = min(rooms) if rooms is not None else None
+        if room is not None:
+            caps["venue_cap_room"] = room
         lot = float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step)
         binding = min(caps, key=caps.get) if caps and min(caps.values()) < size else ""
         size = math.floor(max(0.0, min([size, *caps.values()])) / lot + 1e-9) * lot
         rec = {"parent_order": it.intent_id, "slice": k, "urgency": u, "due": round(due, 9), "filled": round(it.filled_qty, 9), "size": round(size, 9), "binding_cap": binding}
+        if u != "ahead" and size <= 0 and binding == "venue_cap_room":       # nothing left under the venue cap: recorded ONCE, then no row and no send until the room is back
+            if not self._sor_room_out:
+                self._sor_room_out = True
+                self.ledger.record("PARENT_SLICE", now, sent=False, why="VENUE_CAP_NOTHING_LEFT", room=round(room, 9), legs=[list(l) for l in legs], **rec)
+            return
+        self._sor_room_out = False
         if u == "ahead" or size <= 0:
             self.ledger.record("PARENT_SLICE", now, sent=False, why="ahead: pause" if u == "ahead" else "nothing due after fills, working and caps", **rec)
             return
@@ -2417,8 +2441,10 @@ class TradingSession:
         else:
             tactic = "PASSIVE_IOC_CAPPED_NOT_BUILT"                       # behind_ioc off: behind still rests post-only (the run before the owner's D4 answer)
         plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap)
+        refused = self._dispatch_stop if plan is None else (                 # owner 5 Dec: the stop that refused this slice (the _dispatch stop, or the OMS / layer rejection of its plan)
+            "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")
         self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
-                           plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **rec)
+                           plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **rec)
 
     def _check_split_venues(self, cfg) -> None:
         """D4: refused at start unless every split venue is a venue of this session (its book and trades come in, it holds capital) with an instrument record (and a margin section when margin is
@@ -2486,6 +2512,7 @@ class TradingSession:
             count("refused_no_maker_venue_from_strategy")
             self.ledger.record("DYNAMIC_ROUTE_DECISION", now, opportunity_id=opportunity.opportunity_id, action="NO_ROUTE", reason=NO_MAKER_VENUE_REASON, maker_model=DYNAMIC_LABEL,
                                inputs={"schema": DYNAMIC_DECISION_SCHEMA, "chosen": None, "venues": list(venues)})
+            self._dispatch_stop = "route:NO_ROUTE:no maker venue from the strategy"
             return None
         other = venues[1] if chosen == venues[0] else venues[0]
         fixed = layer._routing                                         # the fixed pair (the profile's first maker venue rests): the only fallback
@@ -2505,6 +2532,8 @@ class TradingSession:
                            fixed=list(fixed) if fixed else None, failure=decision["failure"] or None, fixed_reasons=decision.get("fixed_reasons"), best=decision.get("best"),
                            maker_model=DYNAMIC_LABEL, inputs={"schema": DYNAMIC_DECISION_SCHEMA, "chosen": chosen, "other": other, "fixed": list(fixed) if fixed else None,
                                                               "venues": list(venues), "mine": mine, "fixed_inputs": fixed_inputs})
+        if decision["action"] != "ROUTE":
+            self._dispatch_stop = f"route:{decision['action']}:{decision['reason']}" + (f":{decision['failure']}" if decision.get("failure") else "")
         return chosen if decision["action"] == "ROUTE" else None
 
     # ---- private order streams (owner 23 Nov; private_stream.py) --------------------------------------------------------------------------------------------------------------
