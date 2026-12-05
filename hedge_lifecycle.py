@@ -123,6 +123,7 @@ class HedgePolicy:
     # settled by settle_split_hedge, see OMS._hedge_split_*. split_groups: ((venue, group), ...), the profile's correlation_groups (empty: only the same-cause rule).
     split_venues: tuple = ()
     split_groups: tuple = ()
+    split_walk_cost: bool = False            # SOR AND DESK ORDER (owner 5 Dec) part 2: split.walk_cost true = the leftover goes to venues in book-walk order at the child's size (split_hedge walk_cost); false = touch order
     split_max_notional: tuple = ()           # EMS 4 Dec step 11: ((venue, USDT), ...), each split venue's notional limit for one hedge order (hedge_venues[].max_notional); empty = no limit, as before
 
 

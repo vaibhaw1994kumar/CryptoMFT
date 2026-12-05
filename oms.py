@@ -24,7 +24,7 @@ from .models import (
 )
 from .orderbook import BookState, OrderBook
 from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
-from .ems.venue_selector import SCHEDULE_MODES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
+from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
 from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge          # D4: the split hedge's pieces and its one parent residual (pure)
 from .hedge_lifecycle import HedgeLifecycle, HedgePolicy, HedgeState
 from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, OKX as _MKT_OKX, classify_reject
@@ -321,6 +321,9 @@ class OMS:
         self._no_venue_since: dict[str, int] = {}
         self._no_venue_alarmed: set[str] = set()
         self._flat_venue_alarmed: set[str] = set()                         # Part 1.1: plans whose unwind went to a venue other than the maker venue (alarm recorded once)
+        self.parent_of_plan: dict[str, str] = {}                            # SOR AND DESK ORDER (owner 5 Dec) part 2: plan parent_id -> its parent order (a parent's increments only; empty today)
+        self._parent_residual_breach: dict[str, str] = {}                  # parent order -> breach kind, while it lasts (holds new risk)
+        self.purpose_of = None                                             # SOR AND DESK ORDER (owner 5 Dec) part 1: (plan, order) -> the parent order's purpose for this child; None (every session today) = no purpose on any request
         self.exposure_open_not_flattened: dict[str, dict[str, object]] = {}
         self._late_fill_alerted: set[str] = set()
         self._residual_breach_since: dict[str, int] = {}
@@ -337,8 +340,8 @@ class OMS:
         # 9B (owner 25 Nov; HedgePolicy.schedule, "fast" by default: the structures below stay empty and no rule reads them). _hedge_sched: plan -> the pieces of its maker fills' hedges not yet opened,
         # [due_ns, qty, start_ns] each. A piece is NOT requested until it opens (spec["requested_qty"] grows then), so a restart sees it as never sent: the plan's residual then goes to the ordinary unwind.
         self.sched_on = self.hedge_policy.schedule != "fast"
-        if self.hedge_policy.schedule not in SCHEDULE_MODES:
-            raise ValueError(f"hedge schedule must be one of {SCHEDULE_MODES}, got {self.hedge_policy.schedule!r}")
+        if self.hedge_policy.schedule not in HEDGE_POLICY_SCHEDULES:
+            raise ValueError(f"hedge schedule must be one of {HEDGE_POLICY_SCHEDULES}, got {self.hedge_policy.schedule!r}")
         if self.sched_on:
             if self.hedge_policy.schedule_round_trip_s is None or not self.hedge_policy.schedule_round_trip_s > 0:
                 raise ValueError("hedge schedule needs schedule_round_trip_s > 0 (the refusal checks the last piece's send plus one round trip against the limits)")
@@ -1906,6 +1909,7 @@ class OMS:
                     created_ts_ns=attempt_ts,
                     idempotency_key=stable_id("unwind-submit", order_id),
                     risk_reducing=True,
+                    purpose=self.purpose_of(plan, order) if self.purpose_of is not None else "",
                 ), books)
             except ValueError as exc:
                 # The unwind price/quantity failed the venue's order-API
@@ -2239,6 +2243,8 @@ class OMS:
                 continue
             self._residual_next_check[plan.parent_id] = now_ns + interval_ns
             affected.append(self._finalize_plan(plan, now_ns, self._books))
+        if self.parent_of_plan and (self.residual_policy.parent_max_residual_base is not None or self.residual_policy.parent_hedge_deadline_ns is not None):
+            self._check_parent_residuals(now_ns)
         for parent_id in list(self._reconciliation_retry):
             plan = self.plans.get(parent_id)
             if plan is None or plan.state == PlanState.CLOSED:
@@ -2248,6 +2254,32 @@ class OMS:
                 continue
             affected.append(self._finalize_plan(plan, now_ns, self._books))
         return tuple(affected)
+
+    def _check_parent_residuals(self, now_ns: int) -> None:
+        """SOR AND DESK ORDER (owner 5 Dec) part 2: ONE residual ledger per parent order: the sum of its plans' open residuals against parent_max_residual_base, and the oldest of them against
+        parent_hedge_deadline_ns. A breach holds new risk until it clears (NEW_RISK_HELD_RESIDUAL_BREACH, as a plan's breach); each plan's own unwind keeps running."""
+        pol, open_res, oldest = self.residual_policy, {}, {}
+        for pid, porder in self.parent_of_plan.items():
+            plan = self.plans.get(pid)
+            if plan is None or plan.state != PlanState.HEDGE_UNWIND or plan.residual_base == 0:
+                continue
+            open_res[porder] = open_res.get(porder, Decimal("0")) + abs(plan.residual_base)
+            t0 = plan.residual_since_ts_ns if plan.residual_since_ts_ns is not None else now_ns
+            oldest[porder] = min(oldest.get(porder, t0), t0)
+        for porder in set(self.parent_of_plan.values()):
+            kind = ""
+            if pol.parent_max_residual_base is not None and open_res.get(porder, Decimal("0")) > pol.parent_max_residual_base:
+                kind = "PARENT_MAX_RESIDUAL"
+            elif pol.parent_hedge_deadline_ns is not None and porder in oldest and now_ns - oldest[porder] > pol.parent_hedge_deadline_ns:
+                kind = "PARENT_HEDGE_DEADLINE"
+            was = self._parent_residual_breach.get(porder)
+            if kind and was != kind:
+                self._parent_residual_breach[porder] = kind
+                self.ledger.record("PARENT_RESIDUAL_BREACH", now_ns, parent_order=porder, kind=kind, residual_base=str(open_res.get(porder, Decimal("0"))),
+                                   max_residual_base=str(pol.parent_max_residual_base), hedge_deadline_ns=pol.parent_hedge_deadline_ns)
+            elif not kind and was:
+                del self._parent_residual_breach[porder]
+                self.ledger.record("PARENT_RESIDUAL_CLEARED", now_ns, parent_order=porder, kind=was)
 
     def _revalidate_queued(self, pending: PendingRoute, now_ns: int) -> str | None:
         """EMS01: a request queued for a rate limit is released against the market as it is NOW, not the book captured when it was queued. Returns why the request is no
@@ -3671,12 +3703,13 @@ class OMS:
                 account_problems=sorted(self._restart_account_problems),
             )
             return self._close_without_exposure(plan, now, PlanState.REJECTED, "restart_reconciliation_pending")
-        if self.residual_policy.hold_new_risk_on_breach and self._residual_breach_since:
+        if self.residual_policy.hold_new_risk_on_breach and (self._residual_breach_since or self._parent_residual_breach):
             self.realism_counters["new_risk_held_residual_breach"] += 1
             self.ledger.record(
                 "NEW_RISK_HELD_RESIDUAL_BREACH", now,
                 parent_id=parent_id, opportunity_id=opportunity.opportunity_id,
                 breached_parent_ids=sorted(self._residual_breach_since),
+                **({"breached_parent_orders": sorted(self._parent_residual_breach)} if self._parent_residual_breach else {}),
             )
             return self._close_without_exposure(
                 plan, now, PlanState.REJECTED, "residual_breach_hold"
@@ -4091,6 +4124,7 @@ class OMS:
             created_ts_ns=dispatch_started_ts,
             idempotency_key=stable_id("submit", order.order_id),
             risk_reducing=risk_reducing,
+            purpose=self.purpose_of(plan, order) if self.purpose_of is not None else "",
         )
         try:
             routing = self.route_strategy_order(instruction, books)
@@ -4737,7 +4771,8 @@ class OMS:
             takers.append(TakerVenue(v, ok, float(inst.taker_fee_bps or 0), tuple((float(p), float(q)) for p, q in levels), cap.get(v, float("inf"))))
             rules[v] = (float(inst.quantity_step), float(inst.min_quantity), float(inst.min_notional or 0))
             instruments[v] = i
-        res = split_hedge(maker.venue if maker is not None else "", maker.instrument_id if maker is not None else "", side.value.lower(), float(qty), takers, instruments, rules)
+        res = split_hedge(maker.venue if maker is not None else "", maker.instrument_id if maker is not None else "", side.value.lower(), float(qty), takers, instruments, rules,
+                          walk_cost=self.hedge_policy.split_walk_cost)
         pieces: dict[str, Decimal] = {}
         for v, q in res["pieces"].items():
             step = self.instruments.get(v, instruments[v], ts_ns).quantity_step

@@ -35,6 +35,7 @@ an error text; a listenKey is never logged. Reports carry aggregates only.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 import asyncio
 import hashlib
 import hmac
@@ -87,6 +88,13 @@ class StreamOrderMsg:
     cancel_source: str = ""     # B3 (3 Dec): OKX cancelSource as sent ("" for the other venues); read only with the router's okx_postonly_cancel_source switch
 
 
+def AccountMsg(venue: str, kind: str, instrument: str, size: Decimal, venue_ts_ns: int, detail: str = "") -> SimpleNamespace:
+    """SOR AND DESK ORDER (owner 5 Dec) part 6: one account fact from a private stream (a row, not a new class: addition A): kind position | balance | liquidation | margin_call.
+    `instrument` is the venue symbol (position, liquidation) or the asset (balance); `size` the signed position, the wallet balance, or the liquidated quantity; `detail` a label, never an
+    order id. Field names UNVERIFIED on testnet (venues' docs as remembered, not read 5 Dec)."""
+    return SimpleNamespace(venue=venue, kind=kind, instrument=instrument, size=size, venue_ts_ns=venue_ts_ns, detail=detail)
+
+
 def _dec(value: Any) -> Decimal:
     try:
         return Decimal(str(value)) if value not in (None, "") else Decimal("0")
@@ -107,8 +115,20 @@ def parse_bybit(msg: dict) -> list[tuple]:
         return [("control", str(msg.get("op")), bool(msg.get("success", True)), str(msg.get("ret_msg") or "")[:120])]
     topic = str(msg.get("topic") or "")
     rows: list[tuple] = []
+    if topic.startswith("position"):                                       # part 6: position.linear (size, side)
+        for d in msg.get("data") or []:
+            sign = Decimal("-1") if str(d.get("side")) == "Sell" else Decimal("1")
+            rows.append(("account", AccountMsg(BYBIT, "position", str(d.get("symbol") or ""), sign * _dec(d.get("size")), _ms_ns(d.get("updatedTime")), str(d.get("liqPrice") or ""))))
+        return rows
+    if topic.startswith("wallet"):                                         # part 6: wallet (per coin walletBalance)
+        for d in msg.get("data") or []:
+            for c in d.get("coin") or []:
+                rows.append(("account", AccountMsg(BYBIT, "balance", str(c.get("coin") or ""), _dec(c.get("walletBalance")), _ms_ns(msg.get("creationTime")))))
+        return rows
     if topic.startswith("order"):
         for d in msg.get("data") or []:
+            if str(d.get("createType") or "") in ("CreateByLiq", "CreateByAdl_PassThroughTrade", "CreateByTakeOver_PassThroughTrade"):       # part 6: a venue liquidation / ADL order
+                rows.append(("account", AccountMsg(BYBIT, "liquidation", str(d.get("symbol") or ""), _dec(d.get("qty")), _ms_ns(d.get("updatedTime")), str(d.get("createType")))))
             if str(d.get("category", "linear")) != "linear":
                 rows.append(("ignored", "category"))
                 continue
@@ -129,9 +149,18 @@ def parse_binance(msg: dict) -> list[tuple]:
     event = str(msg.get("e") or "")
     if event == "listenKeyExpired":
         return [("listen_key_expired",)]
+    if event == "ACCOUNT_UPDATE":                                           # part 6: a.B balances (a, wb), a.P positions (s, pa)
+        a, ts = msg.get("a") or {}, _ms_ns(msg.get("T")) or _ms_ns(msg.get("E"))
+        return ([("account", AccountMsg(BINANCE, "balance", str(b.get("a") or ""), _dec(b.get("wb")), ts, str(a.get("m") or ""))) for b in a.get("B") or []]
+                + [("account", AccountMsg(BINANCE, "position", str(q.get("s") or ""), _dec(q.get("pa")), ts, str(a.get("m") or ""))) for q in a.get("P") or []]) or [("ignored", event)]
+    if event == "MARGIN_CALL":
+        return [("account", AccountMsg(BINANCE, "margin_call", str(q.get("s") or ""), _dec(q.get("pa")), _ms_ns(msg.get("E")))) for q in msg.get("p") or []]
     if event != "ORDER_TRADE_UPDATE":
         return [("ignored", event or "no_event")]
     o = msg.get("o") or {}
+    if str(o.get("o") or "") == "LIQUIDATION" or str(o.get("c") or "").startswith(("autoclose-", "adl_autoclose")):     # part 6: a venue liquidation / ADL order
+        return [("account", AccountMsg(BINANCE, "liquidation", str(o.get("s") or ""), _dec(o.get("q")), _ms_ns(o.get("T")) or _ms_ns(msg.get("E")),
+                                          "LIQUIDATION" if str(o.get("o") or "") == "LIQUIDATION" else str(o.get("c") or "").split("-")[0]))]   # a label, never the order id
     liquidity = ""
     if _dec(o.get("l")) > 0 and "m" in o:
         liquidity = "MAKER" if o["m"] in (True, "true") else "TAKER"
@@ -155,11 +184,26 @@ def parse_okx(msg: dict, contract_values: dict[str, Decimal]) -> list[tuple]:
             return [("control", "error", False, f"{msg.get('code')}: {str(msg.get('msg') or '')[:80]}")]
         return [("ignored", event or "no_event")]
     arg = msg.get("arg") or {}
-    if str(arg.get("channel")) != "orders":
-        return [("ignored", str(arg.get("channel") or "no_channel"))]
+    channel = str(arg.get("channel") or "")
+    if channel in ("positions", "account", "liquidation-warning"):         # part 6: pos in contracts (converted), account details (ccy, eq), the venue's liquidation warning
+        out: list[tuple] = []
+        for d in msg.get("data") or []:
+            if channel == "account":
+                out += [("account", AccountMsg(OKX, "balance", str(c.get("ccy") or ""), _dec(c.get("eq")), _ms_ns(d.get("uTime")))) for c in d.get("details") or []]
+                continue
+            inst = str(d.get("instId") or "")
+            value = contract_values.get(inst)
+            size = _dec(okx_contracts_to_base(str(_dec(d.get("pos"))), value)) if value is not None else Decimal("0")
+            out.append(("account", AccountMsg(OKX, "position" if channel == "positions" else "margin_call", inst, size, _ms_ns(d.get("uTime")), str(d.get("liqPx") or ""))))
+        return out
+    if channel != "orders":
+        return [("ignored", channel or "no_channel")]
     rows: list[tuple] = []
     for d in msg.get("data") or []:
         inst = str(d.get("instId") or "")
+        if str(d.get("category") or "") in ("full_liquidation", "partial_liquidation", "adl"):       # part 6: a venue liquidation / ADL order
+            rows.append(("account", AccountMsg(OKX, "liquidation", inst, _dec(d.get("sz")), _ms_ns(d.get("uTime")), str(d.get("category")))))
+            continue
         value = contract_values.get(inst)
         if value is None:
             rows.append(("ignored", "okx_instrument_without_contract_value"))
@@ -188,8 +232,13 @@ def _event_type(kind: Kind, terminal: bool) -> ExecutionEventType:
 class PrivateStreamRouter:
     """The OMS side of the private streams: one per session, venues by the OMS's venue names (BYBIT, BINANCE). Not thread-safe by design: the stream tasks run on the session's event loop."""
 
-    def __init__(self, oms, venues: tuple[str, ...], *, okx_contract_values: dict[str, Decimal] | None = None, okx_postonly_cancel_source: bool = False) -> None:
+    def __init__(self, oms, venues: tuple[str, ...], *, okx_contract_values: dict[str, Decimal] | None = None, okx_postonly_cancel_source: bool = False,
+                 forward_account: bool = False) -> None:
         self.oms = oms
+        self.forward_account = forward_account                       # SOR part 6 (sor.private_account_events): OFF = account rows ignored, as before
+        self.positions: dict[tuple[str, str], Decimal] = {}          # (venue, symbol) -> last streamed position
+        self.balances: dict[tuple[str, str], Decimal] = {}           # (venue, asset) -> last streamed wallet balance
+        self.liquidation_alarms: dict[str, int] = {}                 # venue -> first liquidation seen (latched until clear_liquidation_alarm)
         self.okx_postonly_cancel_source = okx_postonly_cancel_source     # B3 (15 Oct gap order, OMS04): OFF = an OKX post-only cancelled by the venue stays unmapped (fail closed), as before
         self.venues = tuple(venues)
         self.okx_contract_values = {k: Decimal(str(v)) for k, v in (okx_contract_values or {}).items()}     # K3: instId -> ctVal (OKX sizes are contracts); empty = no OKX instrument is read
@@ -260,9 +309,37 @@ class PrivateStreamRouter:
                 applied += self._apply_order(venue, row[1], now_ns)
             elif row[0] == "liquidity":
                 self._liquidity[(venue, row[1])] = row[2]
+            elif row[0] == "account":
+                self._apply_account(venue, row[1], now_ns)
             elif row[0] == "ignored":
                 self._count("ignored")
         return applied
+
+    def _apply_account(self, venue: str, m: SimpleNamespace, now_ns: int) -> None:
+        """Part 6: forward position, balance and liquidation facts. A liquidation (or ADL) is LIQUIDATION_ALARM and blocks new risk on EVERY venue (the pair is broken wherever it happens:
+        ASSUMED) until the operator clears it; a margin call is an alarm record only."""
+        if not self.forward_account:
+            self._count("ignored")
+            return
+        self._count("account_" + m.kind)
+        if m.kind == "position":
+            self.positions[(venue, m.instrument)] = m.size
+            self._record("PRIVATE_STREAM_POSITION", now_ns, venue=venue, instrument=m.instrument, size=str(m.size), venue_ts_ns=m.venue_ts_ns)
+        elif m.kind == "balance":
+            self.balances[(venue, m.instrument)] = m.size
+            self._record("PRIVATE_STREAM_BALANCE", now_ns, venue=venue, asset=m.instrument, balance=str(m.size), venue_ts_ns=m.venue_ts_ns)
+        elif m.kind == "margin_call":
+            self._record("MARGIN_CALL_ALARM", now_ns, venue=venue, instrument=m.instrument, size=str(m.size), alarm=True)
+        elif m.kind == "liquidation":
+            first = venue not in self.liquidation_alarms
+            self.liquidation_alarms.setdefault(venue, now_ns)
+            self.oms.ledger.record("LIQUIDATION_ALARM", now_ns, venue=venue, instrument=m.instrument, size=str(m.size), kind=m.detail, alarm=True, new_risk_blocked=True, first=first)
+
+    def clear_liquidation_alarm(self, now_ns: int, operator: str) -> None:
+        """Part 6: the operator's reset of the liquidation block."""
+        if self.liquidation_alarms:
+            self.oms.ledger.record("LIQUIDATION_ALARM_CLEARED", now_ns, venues=sorted(self.liquidation_alarms), operator=operator)
+            self.liquidation_alarms.clear()
 
     def _doorbell(self, plan, order, venue: str, why: str, now_ns: int, status: str) -> int:
         """Not applied: every live order of the plan on that venue is owed an immediate REST query (the query path decides). A closed plan: on record with an alarm, nothing to query."""
@@ -349,11 +426,12 @@ class PrivateStreamRouter:
                 self._record("PRIVATE_STREAM_GAP_CLOSED", now_ns, venue=venue, new_risk_blocked=False)
 
     def blocks_new_risk(self, venue: str) -> bool:
-        return venue in self.state and self.state[venue] != "UP"
+        return (venue in self.state and self.state[venue] != "UP") or bool(self.liquidation_alarms)
 
     def report(self) -> dict[str, Any]:
         """Aggregates only (no order ids)."""
-        return {"state": dict(self.state), "counters": dict(sorted(self.counters.items())), "gap_owed": {v: len(s) for v, s in self.gap_owed.items()}, "held": len(self._held)}
+        return {"state": dict(self.state), "counters": dict(sorted(self.counters.items())), "gap_owed": {v: len(s) for v, s in self.gap_owed.items()}, "held": len(self._held),
+                **({"liquidation_alarms": sorted(self.liquidation_alarms)} if self.forward_account else {})}
 
 
 # ---- async clients (testnet only) ---------------------------------------------------------------------------------------
@@ -364,6 +442,7 @@ def _default_connector(venue: str, url: str):
 
 class _StreamClient:
     """Connect, log in, pump messages into `sink` (a TradingSession: on_private_stream_message / private_stream_up / private_stream_down), reconnect with backoff 1, 2, 4 ... 30 s until `stop` is set."""
+    forward_account = False          # SOR part 6 (sor.private_account_events): True = also subscribe position / balance / liquidation channels (Bybit, OKX; Binance's user-data stream carries them)
 
     BACKOFF_S = (1.0, 2.0, 4.0, 8.0, 16.0, 30.0)
 
@@ -453,7 +532,7 @@ class BybitPrivateStream(_StreamClient):
         await ws.send(json.dumps({"op": "auth", "args": [key, expires, signature]}))
         del key, secret, signature
         await self._await_op(ws, "auth")
-        await ws.send(json.dumps({"op": "subscribe", "args": list(self.TOPICS)}))
+        await ws.send(json.dumps({"op": "subscribe", "args": list(self.TOPICS) + (["position.linear", "wallet"] if self.forward_account else [])}))      # part 6 (OFF)
         await self._await_op(ws, "subscribe")
 
     async def _session(self, ws, stop: asyncio.Event, sink) -> None:
@@ -571,7 +650,9 @@ class OkxPrivateStream(_StreamClient):
         await ws.send(json.dumps({"op": "login", "args": [{"apiKey": key, "passphrase": passphrase, "timestamp": timestamp, "sign": sign}]}))
         del key, secret, passphrase, sign
         await self._await_event(ws, "login")
-        await ws.send(json.dumps({"op": "subscribe", "args": [{"channel": "orders", "instType": "SWAP", "instId": self.inst_id}]}))
+        await ws.send(json.dumps({"op": "subscribe", "args": [{"channel": "orders", "instType": "SWAP", "instId": self.inst_id}]
+                                  + ([{"channel": "positions", "instType": "SWAP", "instId": self.inst_id}, {"channel": "account"},
+                                      {"channel": "liquidation-warning", "instType": "SWAP"}] if self.forward_account else [])}))      # part 6 (OFF)
         await self._await_event(ws, "subscribe")
 
     async def _session(self, ws, stop: asyncio.Event, sink) -> None:

@@ -215,6 +215,28 @@ VENUES: dict[tuple[str, str], VenueCapabilities] = {
     ),
 }
 
+# SOR AND DESK ORDER (owner 5 Dec) part 5: the self-trade prevention mode of an order, chosen by its PURPOSE (ems.intent.PURPOSE_REDUCES_RISK). Rule (ASSUMED, the owner may change it per purpose
+# in the profile's sor.stp): a risk-reducing order (hedge, exit, residual, client hedge) expires OUR resting order it would trade with (the maker side), so the reducing order goes through; a new-risk
+# order (entry, rebalance, triangle) is itself expired (the taker side), so the resting order keeps its queue place. The venue's own name for each side, and the payload field that carries it:
+STP_NATIVE = {"BINANCE": {"maker": "EXPIRE_MAKER", "taker": "EXPIRE_TAKER", "both": "EXPIRE_BOTH"},
+              "BYBIT": {"maker": "CancelMaker", "taker": "CancelTaker", "both": "CancelBoth"},
+              "OKX": {"maker": "cancel_maker", "taker": "cancel_taker", "both": "cancel_both"}}
+STP_FIELD = {"BINANCE": "selfTradePreventionMode", "BYBIT": "smpType", "OKX": "stpMode"}
+
+
+def stp_mode(venue: str, product: str, purpose: str, by_purpose: dict | None = None) -> str | None:
+    """The venue-native STP mode for an order of `purpose` (None: no purpose, no mode). `by_purpose` {purpose: maker | taker | both} overrides the rule. The mode must be one the venue
+    lists (VenueCapabilities.self_trade_prevention), else ValueError (never sent unknown)."""
+    if not purpose:
+        return None
+    from .ems.intent import purpose_reduces_risk
+    side = (by_purpose or {}).get(purpose) or ("maker" if purpose_reduces_risk(purpose, False) else "taker")
+    native = STP_NATIVE[venue][side]
+    if native not in VENUES[(venue, product)].self_trade_prevention:
+        raise ValueError(f"{venue} {product} does not list self-trade prevention mode {native!r}")
+    return native
+
+
 # What each of our adapters implements (from crypto_stat_arb.testnet / execution). (e), owner 17 Nov: the two perpetual transports amend IN PLACE (Bybit amend-order, Binance modify-order):
 # replace True; the spot transports refuse an amend: replace False.
 INTERNAL = AdapterCapabilities("internal simulation / paper", ("LIMIT", "MARKET"), ("GTC", "IOC", "FOK"),

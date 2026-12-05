@@ -44,6 +44,10 @@ RISK_REDUCING = "RISK_REDUCING"
 CANCEL = "CANCEL"
 POLLING = "POLLING"
 TIERS = (NEW_RISK, RISK_REDUCING, CANCEL, POLLING)
+# SOR AND DESK ORDER (owner 5 Dec) part 1: a request's purpose sets its tier (the same "reduces risk" rule as the risk gate, ems.intent.PURPOSE_REDUCES_RISK); read by ExecutionRouter._request_tier
+# only when the request carries a purpose (none does today)
+from .ems.intent import PURPOSE_REDUCES_RISK as _PURPOSE_REDUCES_RISK    # noqa: E402
+PURPOSE_TIER = {p: (RISK_REDUCING if r else NEW_RISK) for p, r in _PURPOSE_REDUCES_RISK.items()}
 
 SUBMIT, CANCEL_ACTION, REPLACE, QUERY = "SUBMIT", "CANCEL", "REPLACE", "QUERY"
 POLL = "POLL"                       # A2 (3 Dec): one public REST poll (instrument status, server time); spends IP weight only

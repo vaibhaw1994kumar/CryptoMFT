@@ -121,6 +121,7 @@ SCHEMA: dict[str, Any] = {
                      "unwind_price_slippage_bps": ANY, "unwind_urgency": ANY, "kill_after_ms": ANY,
                      "unwind_no_venue_alarm": ANY, "aggressive_unwind_band_bps": ANY, "exhausted_flatten": ANY, "events_on_change": ANY, "unwind_maker_venue_first": ANY, "decision_status": ANY, "decision_notes": ANY},
     },
+    "sor": {"parent": ANY, "parent_max_residual_base": ANY, "parent_hedge_deadline_s": ANY, "margin": ANY, "venue_budgets": ANY, "stp": ANY, "private_account_events": ANY, "route_financing": ANY},   # SOR AND DESK ORDER (owner 5 Dec)
     "operations": {"alerts_outbound": ANY, "operator_control": ANY, "monitor_session_state": ANY, "economics_open_basis": ANY, "persist_stops": ANY, "lot_residual_alarm_blocks": ANY, "okx_account_tiers": ANY, "fee_normaliser": ANY, "economics_plan_tolerance": ANY, "venue_max_size_from": ANY, "testnet_three_venues": ANY, "paper_events_from_recording": ANY},   # P10 / P8 (owner 3 Dec)
     "book_sanity": {"max_mid_jump_bps": ANY, "max_spread_bps": ANY, "jump_confirmation_updates": ANY},
     "time": {"max_event_latency_ms": ANY, "max_feed_age_ms": ANY, "max_cross_venue_skew_ms": ANY,

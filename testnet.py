@@ -273,8 +273,16 @@ def map_order_state(
 
 class VenueTestnetTransport:
     venue = ""
+    stp_by_purpose: dict | None = None   # SOR AND DESK ORDER (owner 5 Dec) part 5: None (OFF, every session today) | {} or {purpose: maker|taker|both}: a request with a purpose carries its STP mode
     fee_normaliser = False          # close-out order (owner 3 Dec): 15 Oct item 4's fee normaliser in the account snapshots, OFF (set by build_testnet_adapters)
     ALLOWED_HOSTS = TESTNET_HOSTS          # K3: the OKX demo transport alone overrides it (OKX_DEMO_REST_HOSTS)
+
+    def _stp_fields(self, request, product: str) -> dict:
+        """Part 5: {venue field: mode} for a request with a purpose when the switch is on; {} otherwise (the payload as before)."""
+        if self.stp_by_purpose is None or not request.get("purpose"):
+            return {}
+        from .capabilities import STP_FIELD, stp_mode
+        return {STP_FIELD[self.venue]: stp_mode(self.venue, product, request["purpose"], self.stp_by_purpose)}
 
     def __init__(
         self, *, base_url: str, symbols: dict[str, str], http: HttpCall = urllib_http,
@@ -610,6 +618,7 @@ class BinanceSpotTestnetTransport(VenueTestnetTransport):
                 type="LIMIT", timeInForce=request["time_in_force"],
                 price=decimal_text(request["price"]),
             )
+        params.update(self._stp_fields(request, "SPOT"))
         status, payload = self._signed("POST", "/api/v3/order", params, key, secret)
         if status != 200:
             return ({
@@ -721,6 +730,7 @@ class BybitV5TestnetTransport(VenueTestnetTransport):
             body["price"] = decimal_text(request["price"])
             body["timeInForce"] = "PostOnly" if request.get("post_only") else request["time_in_force"]
         body.update(self._order_extras(request))
+        body.update(self._stp_fields(request, "SPOT" if self.category == "spot" else "PERP"))
         payload = self._signed("POST", "/v5/order/create", key, secret, body=body)
         if payload.get("retCode") != 0:
             return ({
@@ -888,6 +898,8 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
                 type="LIMIT", price=decimal_text(request["price"]),
                 timeInForce="GTX" if request.get("post_only") else request["time_in_force"],
             )
+        if not request.get("post_only"):                 # part 5: Binance USD-M applies STP with IOC, GTC or GTD only (capabilities note); a GTX order is sent without the field (ASSUMED harmless)
+            params.update(self._stp_fields(request, "PERP"))
         status, payload = self._signed("POST", self.ORDER_PATH, params, key, secret)
         if status != 200:
             return ({"event_type": "REJECTED",
@@ -1504,6 +1516,7 @@ class OkxV5SwapDemoTransport(VenueTestnetTransport):
             body["px"] = decimal_text(price)
         if request.get("reduce_only"):
             body["reduceOnly"] = True                   # net mode only (verified at start-up)
+        body.update(self._stp_fields(request, "PERP"))  # SOR part 5 (OFF unless sor.stp)
         _status, payload = self._request("POST", "/api/v5/trade/order", key, secret, body=body)
         rows = payload.get("data") if isinstance(payload.get("data"), list) else []
         row = rows[0] if rows else {}
@@ -1783,6 +1796,7 @@ def build_testnet_adapters(
     instrument_rules: dict[str, dict[str, dict[str, Any]]] | None = None,
     okx_account_tiers: bool = False,
     fee_normaliser: bool = False,
+    stp_by_purpose: dict | None = None,
 ) -> dict[str, TestnetVenueAdapter]:
     """One credentialed testnet adapter per venue (fails closed on gaps).
 
@@ -1807,6 +1821,8 @@ def build_testnet_adapters(
                 kwargs["account_tiers_in_rules"] = True                   # owner 3 Dec (coordinator decision 2, OFF)
         transport = transport_cls(**kwargs)
         transport.fee_normaliser = bool(fee_normaliser)               # close-out order (owner 3 Dec): operations.fee_normaliser, OFF
+        if stp_by_purpose is not None:
+            transport.stp_by_purpose = dict(stp_by_purpose)            # SOR part 5: sor.stp, OFF when absent
         credentialed = CredentialedTestnetTransport(broker, credential_id, venue, transport)
         if verify_accounts and market == "linear":
             instrument_id = next(iter(symbols[venue]))
@@ -1978,4 +1994,5 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
     return build_testnet_adapters(broker, {v: f"testnet-{v.lower()}" for v in venues}, symbols, http=http, clock_ns=clock_ns, markets=markets_for(cfg),
                                   verify_accounts=verify_accounts, **testnet_adapter_options(venues, symbols, margin_mode, http=http,
                                                                                                    okx_account_tiers=bool((getattr(cfg, "operations", {}) or {}).get("okx_account_tiers"))),
-                                  fee_normaliser=bool((getattr(cfg, "operations", {}) or {}).get("fee_normaliser")))     # step 6: without OKX exactly today's margin_modes
+                                  fee_normaliser=bool((getattr(cfg, "operations", {}) or {}).get("fee_normaliser")),
+                                  stp_by_purpose=(None if "stp" not in (getattr(cfg, "sor", None) or {}) else dict(cfg.sor["stp"] or {})))       # SOR part 5 (OFF when absent)     # step 6: without OKX exactly today's margin_modes

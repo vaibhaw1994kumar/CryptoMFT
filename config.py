@@ -65,6 +65,8 @@ class AppConfig:
     # P10 / P8 (owner 3 Dec): the profile's `operations` block (alerts_outbound, operator_control, monitor_session_state, economics_open_basis; persist_stops and
     # lot_residual_alarm_blocks go to the residual policy). Empty (every profile today) = nothing changes.
     operations: dict[str, Any] = field(default_factory=dict)
+    # SOR AND DESK ORDER (owner 5 Dec): the profile's `sor` block (parent order, parent residual, margin plan, venue budgets, self-trade prevention). Empty (every profile today) = nothing is built.
+    sor: dict[str, Any] = field(default_factory=dict)
     # Part 3 item 2 (owner 2 Dec): `venue_state.depth_quality` in the core config, so a paper or live session builds the depth-quality tracker (VenueState) and wires the feed gap hook exactly as the
     # replay does (build_live_views; TradingSession.attach_depth_quality). False (absent, every profile): nothing is built.
     depth_quality: bool = False
@@ -236,6 +238,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
         hedge_venues=_hedge_venues(raw),
         okx_postonly_cancel_source=bool(((raw.get("oms") or {}).get("private_stream") or {}).get("okx_postonly_cancel_source", False)),
         operations=dict(raw.get("operations") or {}),
+        sor=dict(raw.get("sor") or {}),
         depth_quality=bool((raw.get("venue_state") or {}).get("depth_quality", False)),
         quantity=d(raw["strategy"]["quantity"]),
         entry_bps=d(raw["strategy"]["entry_bps"]),
@@ -369,6 +372,8 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             unwind_no_venue_alarm=bool(residual_config.get("unwind_no_venue_alarm", False)),      # owner 30 Nov H04 R1/R2 (2 Dec, OFF)
             aggressive_unwind_band_bps=d(residual_config["aggressive_unwind_band_bps"]) if residual_config.get("aggressive_unwind_band_bps") is not None else None,   # owner 3 Dec item 2
             exhausted_flatten=bool(residual_config.get("exhausted_flatten", False)),
+            parent_max_residual_base=(d((raw.get("sor") or {})["parent_max_residual_base"]) if (raw.get("sor") or {}).get("parent_max_residual_base") is not None else None),    # SOR part 2 (OFF)
+            parent_hedge_deadline_ns=(int(float((raw.get("sor") or {})["parent_hedge_deadline_s"]) * 1e9) if (raw.get("sor") or {}).get("parent_hedge_deadline_s") is not None else None),
             unwind_maker_venue_first=bool(residual_config.get("unwind_maker_venue_first", False)),                         # REMAINING ORDER 4 Dec, Part 1.1 (OFF)                                       # owner 3 Dec item 3
             events_on_change=bool(residual_config.get("events_on_change", False)),                                         # coordinator queue item 4 (owner 3 Dec)
             persist_stops=bool((raw.get("operations") or {}).get("persist_stops", False)),                                 # P10 fixes 3/5 (owner 3 Dec)
@@ -1124,7 +1129,8 @@ def raw_config_from_profile(
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {}),
                 **({"private_stream": {"okx_postonly_cancel_source": bool((profile.get("oms") or {})["okx_postonly_cancel_source"])}}
                    if "okx_postonly_cancel_source" in (profile.get("oms") or {}) else {})},          # queue item 5 (owner 3 Dec, B3): only when the profile sets it (identity)
-        **({"operations": dict(profile["operations"])} if profile.get("operations") else {}),     # P10 / P8 (owner 3 Dec): only when the profile sets it (identity)
+        **({"operations": dict(profile["operations"])} if profile.get("operations") else {}),
+        **({"sor": dict(profile["sor"])} if profile.get("sor") else {}),       # SOR AND DESK ORDER (owner 5 Dec): only when the profile sets it (identity)     # P10 / P8 (owner 3 Dec): only when the profile sets it (identity)
         **({"venue_state": {"depth_quality": True}} if (profile.get("venue_state") or {}).get("depth_quality") else {}),       # Part 3 item 2: only when the profile sets it (identity)      # owner 13 Nov: oms.rate_limits (quote_share, quote_min_free) from the profile; absent = the core defaults, so every older profile is unchanged
         "instruments": [{"instrument_id": instrument_id, "venue": n, "symbol": f"{base}-{quote}-SWAP" if n == "OKX" else pair, "base": base, "quote": quote, "tick_size": str(ticks[v]), "quantity_step": str(quantity_steps[v]),      # EMS 4 Dec step 12: OKX's symbol is its own instId (the testnet factory verifies it against OKX's listing)
                          "min_quantity": str(quantity_steps[v]), "min_notional": str((min_notional_by_venue or {}).get(v, "1")), "taker_fee_bps": str(taker[n]), "product_type": "PERP", "leverage": "10", "contract_type": "LINEAR",

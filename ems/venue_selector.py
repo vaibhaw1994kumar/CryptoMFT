@@ -415,8 +415,10 @@ COST_TERMS = (
     ("capital_bps", "pair", "cost of the margin the route ties up"),
     ("tail_risk_bps", "pair", "CVaR penalty of the unhedged interval"),
     ("residual_risk_bps", "pair", "penalty for the residual the route can leave (lot remainders, dust)"),
+    ("borrow_bps", "pair", "SOR AND DESK ORDER (owner 5 Dec) part 3: borrow interest over the holding time for a short spot leg (crypto_stat_arb.borrow lines), counted once for the pair"),
 )
 COST_TERM_NAMES = tuple(t[0] for t in COST_TERMS)
+OPTIONAL_COST_TERMS = ("borrow_bps",)       # listed as not evaluable only when the caller names it (sor.route_financing); absent = the route record as before
 
 
 @dataclass(frozen=True)
@@ -434,7 +436,7 @@ def route_score(cost: RouteCost) -> dict:
     if unknown:
         raise ValueError(f"unknown cost terms {sorted(unknown)}; the terms are {COST_TERM_NAMES}")
     parts = {k: float(cost.terms[k]) for k in COST_TERM_NAMES if cost.terms.get(k) is not None}
-    return {"total_bps": sum(parts.values()), "parts": parts, "not_evaluable": [k for k in COST_TERM_NAMES if cost.terms.get(k) is None]}
+    return {"total_bps": sum(parts.values()), "parts": parts, "not_evaluable": [k for k in COST_TERM_NAMES if cost.terms.get(k) is None and (k in cost.terms or k not in OPTIONAL_COST_TERMS)]}
 
 
 def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: tuple[str, str], not_evaluable_passes: tuple = ()) -> dict:
@@ -596,7 +598,7 @@ def _fit_split_to_rules(pieces: dict[str, float], order: list[str], rules: dict[
 
 
 def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: float, venues: list[TakerVenue], instruments: dict[str, str] | None = None,
-                rules: dict[str, tuple[float, float, float]] | None = None) -> dict:
+                rules: dict[str, tuple[float, float, float]] | None = None, *, walk_cost: bool = False) -> dict:
     """D4: the pieces of one hedge across the hedge venues, by the split_taker rule (the next unit from the venue where it is cheapest after the taker fee, within each venue's notional limit).
     The resting venue's own contract is never a hedge venue (the pair would net on one book). Returns {"pieces": {venue: qty}, "unplaced": qty no venue could take, "excluded": [...]}.
     `rules` {venue: (lot, min_qty, min_notional)} (the OMS passes them): every piece is put on its venue's lot and minimums (_fit_split_to_rules); what the books could not place goes to the cheapest venue
@@ -612,6 +614,9 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
         sign = 1.0 if side == "buy" else -1.0
         touch = {v.venue: (v.levels[0][0] if v.levels else float("nan")) for v in usable}
         order = sorted((v.venue for v in usable if v.levels), key=lambda n: (sign * touch[n] * (1.0 + sign * next(u.taker_bps for u in usable if u.venue == n) / 1e4), n))
+        if walk_cost:                                                     # SOR AND DESK ORDER (owner 5 Dec) part 2: the venue order is the book walk at the child's size (split_taker's own walk, fee in), not the touch
+            walk = {n: a[0] for n, a in res.alternatives.items() if a[1] > 1e-12 and a[0] == a[0]}
+            order = sorted(order, key=lambda n: (0 if n in walk else 1, sign * walk.get(n, 0.0), n))
         pieces, unplaced = _fit_split_to_rules(pieces, order, rules, touch, unplaced, {v.venue: v.max_notional for v in usable if math.isfinite(v.max_notional)})
     return {"pieces": pieces, "unplaced": unplaced, "excluded": excluded, "reason": "SPLIT" if len(pieces) > 1 else "ONE_VENUE",
             "average_effective_price": res.average_effective_price}
@@ -699,7 +704,12 @@ def reproduce_route_decision(record: dict) -> dict:
 
 # ---- Phase 3 C5 (owner decisions 4 and 6, 21 Nov): the hedge schedule, PURE, beside the split functions. Nothing in a session calls it: the session runtime runs `fast` only (scheduled slices in the
 # OMS are NOT APPROVED). The harness (new_backtest.hedge_schedule_study) evaluates schedules with it. The parameters are the caller's arguments, not profile keys (no number is invented in a profile).
-SCHEDULE_MODES = ("fast", "capped_chunks", "slices")
+HEDGE_POLICY_SCHEDULES = ("fast", "capped_chunks", "slices")      # the modes the OMS hedge path runs (unchanged); parent / twap / vwap (SOR 5 Dec) are called by the parent code only
+SCHEDULE_MODES = HEDGE_POLICY_SCHEDULES + ("parent", "twap", "vwap")
+# SOR AND DESK ORDER (owner 5 Dec) part 2: mode `parent` cuts a PARENT order into increments. Each increment is the smallest of the child caps (owner: child band, venue max, margin room, 10% of printed
+# volume, 10% of depth inside the price cap); the two market caps are passed raw and taken at CHILD_MARKET_SHARE. Keys of `child_caps`:
+PARENT_CHILD_CAPS = ("band", "venue_max", "margin_room", "printed_volume", "depth_in_cap")
+CHILD_MARKET_SHARE = {"printed_volume": 0.10, "depth_in_cap": 0.10}
 
 
 def _lot_split(total: float, weights: list[float], lot: float) -> list[float]:
@@ -717,11 +727,18 @@ def _lot_split(total: float, weights: list[float], lot: float) -> list[float]:
 
 
 def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: float = 0.0, chunk_qty: float | None = None, chunk_interval_s: float = 0.0,
-                   slices: int | None = None, horizon_s: float | None = None, kappa_h: float = 0.0) -> list[tuple[float, float]]:
+                   slices: int | None = None, horizon_s: float | None = None, kappa_h: float = 0.0, child_caps: dict | None = None,
+                   expiry_s: float | None = None, volume_profile: list[float] | tuple[float, ...] | None = None) -> list[tuple[float, float]]:
     """[(offset_s, qty)] for one hedge of `quantity` (lot multiples that sum exactly to it; a piece below `min_qty` is merged into the NEXT piece, the last into the previous one).
     fast: [(0, quantity)], today's single hedge. capped_chunks: pieces of `chunk_qty` (the last takes the rest), one every `chunk_interval_s`. slices: `slices` pieces over `horizon_s`, piece i at
     i * horizon_s / slices, sized from the trajectory x_i = Q sinh(kappa_h (1 - i/N)) / sinh(kappa_h) (linear, x_i = Q (1 - i/N), at kappa_h 0): an AC-SHAPED trajectory with kappa_h set by the
-    caller, not Almgren-Chriss fitted from risk aversion, volatility and impact. Pure."""
+    caller, not Almgren-Chriss fitted from risk aversion, volatility and impact. Pure.
+    parent (owner 5 Dec part 2): increments of the child size = min over `child_caps` (PARENT_CHILD_CAPS; printed_volume and depth_in_cap at CHILD_MARKET_SHARE), floored to the lot, one every
+    `chunk_interval_s`, while the send time is inside `horizon_s` (the parent's time to expiry). Unlike the other modes the pieces may sum to LESS than `quantity`: what does not fit before the
+    expiry is the parent's remainder (reported, never sent). A child size below `min_qty` (the child band's floor) gives no piece: [].
+    twap / vwap (owner 5 Dec part 7; built to requirements_checklist row SCHEDULED, Ariel's section 7 not read): over min(horizon_s, expiry_s), so a schedule never runs past the signal's expiry;
+    twap = `slices` equal pieces, piece i at i * H / slices; vwap = one piece per bucket of `volume_profile` (the expected volume per bucket, from EARLIER data only: the caller's), sized in
+    proportion to it, bucket i at i * H / len(profile). The pieces sum exactly to `quantity`; what is unfilled at the deadline is the caller's IOC_CAPPED remainder."""
     if mode not in SCHEDULE_MODES:
         raise ValueError(f"schedule mode must be one of {SCHEDULE_MODES}, not {mode!r}")
     if not quantity > 0 or not lot > 0:
@@ -729,13 +746,46 @@ def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: 
     if mode == "fast":
         _lot_split(quantity, [1.0], lot)
         return [(0.0, quantity)]
-    if mode == "capped_chunks":
+    if mode == "parent":
+        caps = dict(child_caps or {})
+        if not caps or set(caps) - set(PARENT_CHILD_CAPS) or horizon_s is None or horizon_s < 0 or chunk_interval_s <= 0:
+            raise ValueError(f"parent needs child_caps (keys of {PARENT_CHILD_CAPS}), horizon_s >= 0 and chunk_interval_s > 0")
+        size = min(float(v) * CHILD_MARKET_SHARE.get(k, 1.0) for k, v in caps.items())
+        size = math.floor(min(size, quantity) / lot + 1e-9) * lot
+        if size <= 0 or size < min_qty - 1e-12:
+            return []
+        out, left, t = [], quantity, 0.0
+        while left >= size - 1e-12 and t <= horizon_s + 1e-12:
+            out.append((t, round(size / lot) * lot))
+            left -= size
+            t += chunk_interval_s
+        last = math.floor(left / lot + 1e-9) * lot                    # the last part-size increment, if it is still inside the band floor and the horizon
+        if last > 1e-12 and last >= min_qty - 1e-12 and t <= horizon_s + 1e-12:
+            out.append((t, round(last / lot) * lot))
+        return out
+    if mode in ("twap", "vwap"):
+        if horizon_s is None or horizon_s < 0 or (expiry_s is not None and expiry_s < 0):
+            raise ValueError(f"{mode} needs horizon_s >= 0 (and expiry_s >= 0 when given)")
+        h = horizon_s if expiry_s is None else min(horizon_s, expiry_s)
+        if mode == "twap":
+            if not slices or slices < 1:
+                raise ValueError("twap needs slices >= 1")
+            weights, n = [1.0] * slices, slices
+        else:
+            prof = [float(x) for x in (volume_profile or ())]
+            if not prof or any(x < 0 for x in prof) or sum(prof) <= 0:
+                raise ValueError("vwap needs a volume_profile of non-negative numbers with a positive sum")
+            weights, n = prof, len(prof)
+        offsets = [i * h / n for i in range(n)]
+        keep = [i for i, w in enumerate(weights) if w > 0]            # an empty bucket gets no piece
+        weights, offsets = [weights[i] for i in keep], [offsets[i] for i in keep]
+    elif mode == "capped_chunks":
         if chunk_qty is None or not chunk_qty > 0 or chunk_interval_s < 0:
             raise ValueError("capped_chunks needs chunk_qty > 0 and chunk_interval_s >= 0")
         n = max(1, math.ceil(quantity / chunk_qty - 1e-12))
         weights = [min(chunk_qty, quantity - i * chunk_qty) for i in range(n)]
         offsets = [i * chunk_interval_s for i in range(n)]
-    else:
+    elif mode == "slices":
         if not slices or slices < 1 or horizon_s is None or horizon_s < 0 or kappa_h < 0:
             raise ValueError("slices needs slices >= 1, horizon_s >= 0 and kappa_h >= 0")
         traj = [(1 - i / slices) if kappa_h == 0 else math.sinh(kappa_h * (1 - i / slices)) / math.sinh(kappa_h) for i in range(slices + 1)]
@@ -760,9 +810,22 @@ def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: 
     return [(float(o), round(q / lot) * lot) for o, q in merged]
 
 
-def schedule_refusal(schedule: list[tuple[float, float]], *, round_trip_s: float, residual_clock_s: float, breaker_net_exposure_s: float | None) -> str | None:
+def schedule_refusal(schedule: list[tuple[float, float]] | None, *, round_trip_s: float | None = None, residual_clock_s: float | None = None, breaker_net_exposure_s: float | None = None,
+                     purpose: str = "", notional_usd: float | None = None, participation_qty: float | None = None, requested_qty: float | None = None,
+                     entry_min_usd: float = 20000.0) -> str | None:
     """Why a schedule must not start (checked before the first send), or None: the last piece's send time plus one round trip must fit inside the shorter of the shared residual clock and the breaker's
-    net-exposure limit (both act on the same exposure; at 5 s each in v1_18). Pure."""
+    net-exposure limit (both act on the same exposure; at 5 s each in v1_18). Pure.
+    SOR AND DESK ORDER (owner 5 Dec) part 1-2, the start checks of a PARENT order (only when `purpose` is given; `schedule` may then be None): an ENTRY parent under the USD business minimum
+    (`entry_min_usd`, 20k) is declined, and so is an ENTRY parent larger than `participation_qty` (5% of the volume forecast to expiry: the caller reduces it to that first, ExecutionLayer._open_parent).
+    Hedge, exit, residual (any purpose but entry) are NEVER declined for size."""
+    if purpose:
+        if purpose == "entry":
+            if notional_usd is not None and notional_usd < entry_min_usd - 1e-9:
+                return f"BELOW_BUSINESS_MINIMUM: USD {notional_usd:,.0f} < {entry_min_usd:,.0f} (entry parents only)"
+            if participation_qty is not None and requested_qty is not None and requested_qty > participation_qty + 1e-12:
+                return f"PARTICIPATION_INFEASIBLE: {requested_qty:g} > {participation_qty:g} (participation cap to expiry)"
+        if schedule is None:
+            return None
     limit = residual_clock_s if breaker_net_exposure_s is None else min(residual_clock_s, breaker_net_exposure_s)
     finish = max(o for o, _ in schedule) + round_trip_s
     if finish > limit:

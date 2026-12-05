@@ -18,7 +18,7 @@ ROUTING_MODES = ("fixed", "shadow", "dynamic_role", "split")
 # correlation_groups {venue: group}. The session runtime's OMS runs it (OMS._hedge_split_*); every other runtime refuses it (a replay: session_replay; the old loop: the layer). Refused with a non-fast hedge
 # schedule (9B): one switch at a time. The rest of the load checks (dust carry, close reservation, the cap rule, two usable venues for every resting venue) are where those settings are known
 # (ems.layer.hedge_policy_fields, the OMS, the session start).
-SPLIT_KEYS = ("hedge_venues", "correlation_groups")
+SPLIT_KEYS = ("hedge_venues", "correlation_groups", "walk_cost")      # walk_cost: SOR AND DESK ORDER (owner 5 Dec) part 2, absent/false = the touch order (today); true = the book walk at the child's size
 RUNTIME_REFUSED_SPLIT = "execution.routing.mode split: only the session runtime's OMS runs a split hedge (D4); this runtime refuses it"
 # Phase 3 D3 (owner 25 Nov: "GO" for dynamic_role, overriding decision 7): dynamic_role is accepted ONLY when the config also carries the maker model's label, so it can never be read without it. The resting
 # venue of each package is the one the strategy priced (ArbConfig.maker_venues empty: the edge formula of each direction), checked by the B1 eligibility of that route, with candidate reservations on both
@@ -71,6 +71,8 @@ def _validate_split(routing: dict, hedge: dict) -> None:
     block = routing.get("split")
     if not isinstance(block, dict) or set(block) - set(SPLIT_KEYS) or "hedge_venues" not in block:
         raise ExecutionConfigError(f"execution.routing.mode split needs an explicit execution.routing.split block with hedge_venues (keys {SPLIT_KEYS})")
+    if "walk_cost" in block and not isinstance(block["walk_cost"], bool):
+        raise ExecutionConfigError("execution.routing.split.walk_cost must be true or false")
     hv = block["hedge_venues"]
     if not isinstance(hv, list) or len(hv) < 2 or not all(isinstance(e, dict) and {"venue", "instrument"} <= set(e) <= {"venue", "instrument", "max_notional"}
                                                           and all(isinstance(e[k], str) and e[k] for k in ("venue", "instrument")) for e in hv):

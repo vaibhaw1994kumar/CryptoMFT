@@ -466,3 +466,52 @@ def apply_account_tiers(config: MarginConfig, tiers: dict[str, TierSchedule], in
     for venue, vc in config.venues.items():
         venues[venue] = _replace(vc, tiers={**vc.tiers, instrument_id: tiers[venue]}) if venue in tiers else vc
     return _replace(config, venues=venues)
+
+
+# ── SOR AND DESK ORDER (owner 5 Dec) part 4: plan at 50% initial-margin use including pending fills, pause new risk above 60%, venue budgets (40/30/20/10, ASSUMED) and their drift ─────────────
+def initial_margin_use(schedule: TierSchedule | None, gross_notional: Decimal, pending_notional: Decimal, margin_balance: Decimal) -> Decimal | None:
+    """Initial margin of the position PLUS every pending fill (the resting maker quotes filling), on the tier of the combined notional, over the venue's margin balance. None = not evaluable
+    (no tier table, a notional past the last tier, or no positive balance)."""
+    if schedule is None or margin_balance <= 0:
+        return None
+    im = schedule.initial(gross_notional + pending_notional)
+    return None if im is None else im / margin_balance
+
+
+def margin_room_base(schedule: TierSchedule | None, gross_notional: Decimal, pending_notional: Decimal, margin_balance: Decimal, mark: Decimal, plan: Decimal,
+                     step: Decimal = Decimal("0.01")) -> Decimal | None:
+    """The largest base quantity a new child may add (on top of position and pending fills) with initial-margin use still at or below `plan`. Found on the tier table by bisection on `step`
+    (tiers are stepwise, so no closed form). None = not evaluable."""
+    if schedule is None or margin_balance <= 0 or mark <= 0:
+        return None
+    fits = lambda q: (u := initial_margin_use(schedule, gross_notional, pending_notional + q * mark, margin_balance)) is not None and u <= plan
+    if not fits(Decimal("0")):
+        return Decimal("0")
+    lo, hi = Decimal("0"), step
+    while fits(hi):
+        lo, hi = hi, hi * 2
+        if hi * mark > Decimal("1e12"):
+            return lo
+    while hi - lo > step:
+        mid = ((lo + hi) / 2 / step).to_integral_value() * step
+        if mid in (lo, hi):
+            break
+        lo, hi = (mid, hi) if fits(mid) else (lo, mid)
+    return lo
+
+
+def venue_budget_drift(nav_by_venue: dict[str, Decimal], budgets: dict[str, float], points: float = 5.0) -> dict[str, dict]:
+    """Each venue's share of the NAV on the session's venues against its budget share, renormalised over the venues present (a budget row with no venue, e.g. a reserve, is left out: ASSUMED).
+    Returns {venue: {share, target, drift_points}} for the venues more than `points` NAV points off target. Report only: a hedge never waits for a transfer."""
+    total = sum((v for v in nav_by_venue.values() if v > 0), Decimal("0"))
+    present = {v: float(budgets[v]) for v in nav_by_venue if v in budgets}
+    norm = sum(present.values())
+    if total <= 0 or norm <= 0:
+        return {}
+    out = {}
+    for v, b in present.items():
+        share = float(max(nav_by_venue[v], Decimal("0")) / total) * 100.0
+        target = b / norm * 100.0
+        if abs(share - target) > points + 1e-9:
+            out[v] = {"share": round(share, 4), "target": round(target, 4), "drift_points": round(share - target, 4)}
+    return out

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .intent import purpose_reduces_risk
+
 RISK_REDUCING_ROLES = ("HEDGE", "UNWIND", "FLATTEN")
 REASONS = ("NO_PRICE_CAP", "WORST_PRICE_NOT_ALLOWED", "BAND_VIOLATED", "BREAKER_PAUSED", "BREAKER_TRIPPED", "SECOND_HEDGE_CHILD", "UNKNOWN_HEDGE_PENDING",
            "NET_CEILING", "VENUE_CAP", "MARGIN_UTILISATION", "RATE_LIMIT")
@@ -28,6 +30,7 @@ class GateChild:
     intent_id: str
     limit_price: float | None = None
     worst_price: float | None = None
+    purpose: str = ""                  # SOR AND DESK ORDER (owner 5 Dec) part 1: set = the purpose decides whether the child reduces risk (ems.intent.PURPOSE_REDUCES_RISK); "" = the role, as before
 
 
 @dataclass(frozen=True)
@@ -80,7 +83,7 @@ def reachable_exposure(child_side: str, child_qty: float, venue: str, view: Expo
 
 
 def evaluate(child: GateChild, ctx: GateContext) -> GateDecision:
-    reducing = child.role in RISK_REDUCING_ROLES
+    reducing = purpose_reduces_risk(child.purpose, child.role in RISK_REDUCING_ROLES)
     lim = ctx.limits
     # 1 price cap
     if child.tactic == "MARKET_BANDED":

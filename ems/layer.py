@@ -26,7 +26,7 @@ from .config import ExecutionConfig
 from .intent import ExecutionIntent, IntentError, IntentState, RiskRefused, Role
 from .risk import ReservationBook, RiskLimits
 from .tactics import get_tactic
-from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record
+from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record, schedule_refusal
 
 JOURNAL_MAX = 200_000
 ROUTE_RECORDS_MAX = JOURNAL_MAX              # Phase 3 Part 4 (owner decision 3): no silent cap: past it a record is counted as dropped and the file ends with a TRUNCATED marker
@@ -84,7 +84,8 @@ def split_policy_fields(routing: dict | None, hedge_cfg: dict) -> dict:
     block = routing["split"]
     caps = tuple((str(e["venue"]), float(e["max_notional"])) for e in block["hedge_venues"] if "max_notional" in e)
     return {"split_venues": tuple((str(e["venue"]), str(e["instrument"])) for e in block["hedge_venues"]),
-            "split_groups": tuple(sorted((str(v), str(g)) for v, g in (block.get("correlation_groups") or {}).items())), **({"split_max_notional": caps} if caps else {})}
+            "split_groups": tuple(sorted((str(v), str(g)) for v, g in (block.get("correlation_groups") or {}).items())), **({"split_max_notional": caps} if caps else {}),
+            **({"split_walk_cost": True} if block.get("walk_cost") is True else {})}
 
 
 def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exposure_s=_NOT_GIVEN, routing: dict | None = None) -> dict:
@@ -437,14 +438,14 @@ class ExecutionLayer:
     # ── intents ──────────────────────────────────────────────────────────────
     def _create(self, *, role: str, side: str, qty: float, venues: tuple[str, ...], worst_price: float | None, now: float,
                 signal_id: int, parent: ExecutionIntent | None, parent_filled_qty: float, urgency: str, deadline_ts: float | None,
-                reason: str, tactic_hint: str, dust_included: float = 0.0, estimate: dict | None = None) -> ExecutionIntent:
+                reason: str, tactic_hint: str, dust_included: float = 0.0, estimate: dict | None = None, sor: dict | None = None) -> ExecutionIntent:
         kind = _KIND[role]
         self._serial[(signal_id, kind)] += 1
         iid = f"sig{signal_id}-{kind}{self._serial[(signal_id, kind)]}"
         it = ExecutionIntent(intent_id=iid, role=role, instrument=self.instrument, side=side, qty=qty, venues=tuple(venues),
                              worst_price=worst_price, urgency=urgency, deadline_ts=deadline_ts, tactic_hint=tactic_hint, reason=reason,
                              parent_id=parent.intent_id if parent is not None else "", parent_filled_qty=parent_filled_qty,
-                             signal_id=signal_id, created_ts=now, dust_included=dust_included, estimate=estimate)
+                             signal_id=signal_id, created_ts=now, dust_included=dust_included, estimate=estimate, **(sor or {}))
         self.intents[iid] = it
         self._by_signal.setdefault(signal_id, []).append(iid)
         if self.journal.room():
@@ -470,15 +471,16 @@ class ExecutionLayer:
 
     def open_intent(self, *, role: str, side: str, qty: float, venues: tuple[str, ...], worst_price: float | None, now: float,
                     signal_id: int, parent: ExecutionIntent | None = None, parent_filled_qty: float = 0.0, urgency: str = "normal",
-                    deadline_ts: float | None = None, reason: str = "", tactic_hint: str = "", dust_included: float = 0.0, dust_only: bool = False) -> ExecutionIntent:
+                    deadline_ts: float | None = None, reason: str = "", tactic_hint: str = "", dust_included: float = 0.0, dust_only: bool = False,
+                    sor: dict | None = None) -> ExecutionIntent:
         if role == Role.PRIMARY:
             return self.open_primary_group([dict(side=side, qty=qty, venues=venues, worst_price=worst_price, urgency=urgency,
-                                                 deadline_ts=deadline_ts, reason=reason, tactic_hint=tactic_hint)],
+                                                 deadline_ts=deadline_ts, reason=reason, tactic_hint=tactic_hint, **({"sor": sor} if sor else {}))],
                                            now=now, signal_id=signal_id)[0]
         self._validate_open(role, qty, worst_price, signal_id, parent, parent_filled_qty, dust_only)
         it = self._create(role=role, side=side, qty=qty, venues=venues, worst_price=worst_price, now=now, signal_id=signal_id,
                           parent=parent, parent_filled_qty=parent_filled_qty, urgency=urgency, deadline_ts=deadline_ts,
-                          reason=reason, tactic_hint=tactic_hint, dust_included=dust_included)
+                          reason=reason, tactic_hint=tactic_hint, dust_included=dust_included, sor=sor)
         return it
 
     def open_primary_group(self, specs: list[dict], *, now: float, signal_id: int, gated: bool = False) -> list[ExecutionIntent]:
@@ -486,6 +488,18 @@ class ExecutionLayer:
         them — all or none, in one call (4h.2). A refusal leaves the layer exactly as it was."""
         for sp in specs:
             self._validate_open(Role.PRIMARY, sp["qty"], sp["worst_price"], signal_id, None, 0.0)
+        if any((sp.get("sor") or {}).get("is_parent") for sp in specs):
+            return [self._open_parent(sp, now=now, signal_id=signal_id) for sp in specs]
+        for sp in specs:                                                   # owner 5 Dec part 1: an increment needs its parent open and inside the parent's remaining target
+            po = (sp.get("sor") or {}).get("parent_order")
+            if po:
+                parent = self.intents.get(po)
+                if parent is None or not parent.is_parent or parent.terminal:
+                    raise IntentError(f"increment of {po!r}: no open parent order")
+                if parent.deadline_ts is not None and now > parent.deadline_ts:
+                    raise RiskRefused(f"PARENT_EXPIRED: {po} expired at {parent.deadline_ts}")
+                if sp["side"] != parent.side or sp["qty"] > parent.qty - parent.filled_qty - self._parent_working(po) + 1e-9:
+                    raise IntentError(f"increment of {po}: side or size outside the parent's remaining target")
         legs = [(sp["venues"][0], sp["side"], sp["qty"]) for sp in specs]
         if not gated:                                                     # `gated`: the caller already ran this check (IntentObserver.admit) and must not count it twice
             self._risk_gate(legs, signal_id)                              # may raise; nothing has been written yet
@@ -511,7 +525,13 @@ class ExecutionLayer:
         for sp in specs:
             it = self._create(role=Role.PRIMARY, side=sp["side"], qty=sp["qty"], venues=sp["venues"], worst_price=sp["worst_price"],
                               now=now, signal_id=signal_id, parent=None, parent_filled_qty=0.0, urgency=sp.get("urgency", "normal"),
-                              deadline_ts=sp.get("deadline_ts"), reason=sp.get("reason", ""), tactic_hint=sp.get("tactic_hint", ""), estimate=sp.get("estimate"))
+                              deadline_ts=sp.get("deadline_ts"), reason=sp.get("reason", ""), tactic_hint=sp.get("tactic_hint", ""), estimate=sp.get("estimate"),
+                              sor=sp.get("sor"))
+            if it.parent_order:
+                parent = self.intents[it.parent_order]
+                if parent.state == IntentState.ACCEPTED:
+                    self._move(parent, IntentState.WORKING, now, "first increment")
+                self.counts["parent_increments"] += 1
             cand = sp.get("candidates")
             if cand and self._limits_fn is not None:
                 why, _ = self.reservations.reserve_candidates(it.intent_id, cand, sp["qty"], sorted(cand), self._limits_fn(), self._base_fn())
@@ -535,6 +555,51 @@ class ExecutionLayer:
         self.counts["reservations_made"] += len(out)
         return out
 
+    def _parent_working(self, parent_id: str) -> float:
+        """The unfilled quantity of a parent's increments that are still open (they may still fill)."""
+        return sum(i.qty - i.filled_qty for i in self.intents.values() if i.parent_order == parent_id and not i.terminal)
+
+    def _open_parent(self, sp: dict, *, now: float, signal_id: int) -> ExecutionIntent:
+        """SOR AND DESK ORDER (owner 5 Dec) part 1: open a parent order. It reserves nothing and sends nothing (each increment reserves for itself). The start checks (schedule_refusal): the USD business
+        minimum (ENTRY only) and participation to expiry: an ENTRY parent larger than the participation quantity is REDUCED to it, then declined if it is under the minimum; any other purpose is never
+        declined for size (a parent larger than the participation quantity is admitted whole and counted parents_stretch)."""
+        sor = dict(sp["sor"])
+        chk = sor.pop("start_check", {}) or {}                           # {"mid", "participation_qty", "entry_min_usd"}: the caller's inputs (the volume forecast is the caller's, ASSUMED)
+        qty, mid, cap = sp["qty"], chk.get("mid"), chk.get("participation_qty")
+        verdict = "PASS"
+        if cap is not None and qty > cap + 1e-12:
+            if sor.get("purpose") == "entry":
+                qty, verdict = cap, "REDUCE"
+            else:
+                verdict = "STRETCH"
+                self.counts["parents_stretch"] += 1
+        why = schedule_refusal(None, purpose=sor.get("purpose", ""), notional_usd=(qty * mid if mid else None), participation_qty=cap, requested_qty=qty,
+                               entry_min_usd=chk.get("entry_min_usd", 20000.0)) if qty > 0 else "PARTICIPATION_NOTHING_LEFT"
+        rec = {"event": "parent_start", "requested_qty": sp["qty"], "admitted_qty": qty if not why else 0.0, "verdict": "DECLINE" if why else verdict, "why": why or "", "ts": now, **chk}
+        if why:
+            self.counts["parents_declined"] += 1
+            if self.journal.room():
+                self.journal.append({"seq": len(self.journal), **rec})
+            raise RiskRefused(why)
+        sor["is_parent"] = True
+        if mid and not sor.get("target_usd"):
+            sor["target_usd"] = qty * mid
+        it = self._create(role=Role.PRIMARY, side=sp["side"], qty=qty, venues=sp["venues"], worst_price=sp["worst_price"], now=now, signal_id=signal_id, parent=None,
+                          parent_filled_qty=0.0, urgency=sp.get("urgency", "normal"), deadline_ts=sp.get("deadline_ts"), reason=sp.get("reason", ""),
+                          tactic_hint=sp.get("tactic_hint", ""), sor=sor)
+        if self.journal.room():
+            self.journal.append({"seq": len(self.journal), **rec, "intent_id": it.intent_id})
+        if verdict != "STRETCH":
+            self.counts["parents_" + verdict.lower()] += 1
+        self.counts["parents_opened"] += 1
+        return it
+
+    def parent_status(self, parent_id: str) -> dict:
+        """What the OMS and the desk see of a parent: its state and fills (owner 5 Dec part 1); the increments are the layer's."""
+        p = self.intents[parent_id]
+        return {"parent_id": parent_id, "purpose": p.purpose, "state": p.state.value, "target": p.qty, "filled": p.filled_qty, "working": self._parent_working(parent_id),
+                "remaining": max(0.0, p.qty - p.filled_qty), "expiry": p.deadline_ts}
+
     def _move(self, it: ExecutionIntent, to: IntentState, now: float | None, why: str) -> None:
         if it.state == to:
             return
@@ -548,7 +613,17 @@ class ExecutionLayer:
                  touch: float | None = None, max_walk_bps: float | None = None) -> None:
         """A retry or a repeated unwind attempt re-prices the cap from the then-current book (cap rule `touch_slack`, and the
         unwind band): the cap moves with the touch, never past what the cap rule allows (4h.3). A fixed cap (phase 1:
-        conditional break-even) refuses retargeting. The retry covers the unfilled remainder only."""
+        conditional break-even) refuses retargeting. The retry covers the unfilled remainder only.
+        Owner 5 Dec part 1: on a PARENT order it is the amend in place: the new target qty (not below what is filled) and price cap, same parent id (a market-making quote is one standing parent)."""
+        if intent.is_parent:
+            if qty < intent.filled_qty - 1e-9 or intent.terminal:
+                raise IntentError(f"parent {intent.intent_id}: amend to {qty} below its filled {intent.filled_qty} or after it ended")
+            old, old_q = intent.worst_price, intent.qty
+            intent.worst_price, intent.qty = worst_price, qty
+            self.counts["parent_amends"] += 1
+            if self.journal.room():
+                self.journal.append({"seq": len(self.journal), "event": "retarget", "intent_id": intent.intent_id, "from": old, "to": worst_price, "qty_from": old_q, "qty_to": qty, "reason": reason})
+            return
         cap_rule = self.cfg.hedge.get("cap", "touch_slack")
         if intent.role == Role.HEDGE and cap_rule not in ("touch_slack", "size_aware"):      # size_aware re-prices from the then-current book at every attempt, like touch_slack
             raise IntentError(f"hedge intent {intent.intent_id}: cap rule {self.cfg.hedge.get('cap')!r} is fixed for the intent")
@@ -690,6 +765,8 @@ class ExecutionLayer:
             self.counts["overfills"] += 1
             self.counts["overfill_qty"] += max(0.0, min(qty, intent.filled_qty + qty - intent.qty))
         intent.filled_qty += qty
+        if intent.parent_order and intent.parent_order in self.intents:     # owner 5 Dec part 1: an increment's fill is the parent's fill
+            self.note_filled(self.intents[intent.parent_order], qty, now)
         if self.reservations.candidates_of(intent.intent_id):            # Phase 3 D1: the first fill decides: the chosen venue is checked again NOW, keeps its reservation, the others are released
             chosen = intent.venues[0]
             why = self.reservations.revalidate_candidate(intent.intent_id, chosen, self._limits_fn(), self._base_fn()) if self._limits_fn is not None else "not_evaluated"
@@ -774,6 +851,7 @@ class ExecutionLayer:
                 "violations": list(self.violations), "risk_refusals": list(self.refusals),
                 "reservations_open": len(self.reservations.held), "reservations_released": self.reservations.released, **({"split_hedge_holds_open": len(self.split_holds)} if self.split_holds else {}),
                 "reservations_leaked": self.leaked_reservations(),
+                **({"parents": [self.parent_status(i.intent_id) for i in self.intents.values() if i.is_parent]} if any(i.is_parent for i in self.intents.values()) else {}),
                 **({"routing": {"mode": "shadow", "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL", "route_records": len(self.route_records),
                                 "route_chain_head": self._route_prev, "best_differs_from_fixed": self.route_best_differs, "route_record_errors": self.route_record_errors,
                                 "route_records_dropped": self.route_records_dropped, "truncated": self.route_records_dropped > 0, "record_file": "session_route_decisions.jsonl",
@@ -810,6 +888,10 @@ class IntentObserver:
         self._filled: dict[str, float] = {}
         self._closed: set[str] = set()
         self._admitted: set[str] = set()                # plans whose layer gate ran in admit()
+        self.parent_mode = False                        # SOR AND DESK ORDER (owner 5 Dec) part 2: True = every package must be an increment of the open parent (none open yet: refused)
+        self.parent_order = ""                          # SOR AND DESK ORDER (owner 5 Dec) part 2: the open parent order this session works ("" = none, every session today)
+        self.child_caps: dict[str, float] = {}          # owner 5 Dec part 2/4: caps on one increment (base) the session keeps current (margin_room at the 50% plan); empty = none
+        self.plan_parent: dict[str, str] = {}           # plan parent_id -> parent order (the OMS's parent_of_plan, shared by the session)
 
     def pairing(self) -> str:
         """The layer's execution.pairing: the OMS reads it once, to admit a market-making quote only under pairing none (execute_quote)."""
@@ -840,7 +922,14 @@ class IntentObserver:
 
     def admit(self, plan, now: float) -> str | None:
         """E0 step (c), gate 1 of 2, BEFORE the OMS reserves anything: the layer's base-ceiling check for the package's legs. Returns the refusal reason in `enforce` (the OMS then rejects the plan with
-        nothing reserved and nothing written), None otherwise (`count` only counts what would have been refused). Pure: it writes nothing but the layer's counters."""
+        nothing reserved and nothing written), None otherwise (`count` only counts what would have been refused). Pure: it writes nothing but the layer's counters.
+        Owner 5 Dec part 2: with a parent order open, a package is one increment of it: refused (whatever the gate mode) when its resting leg is on the other side, larger than what is left of the
+        parent, or after the parent's expiry."""
+        if self.parent_mode:
+            why = self._parent_refusal(plan, now)
+            if why:
+                self.counts["parent_" + why.split(":")[0].lower()] += 1
+                return why
         if self.layer.cfg.risk_reservation == "off":
             return None
         sid = self._signal.setdefault(plan.parent_id, len(self._signal) + 1)
@@ -851,6 +940,28 @@ class IntentObserver:
             return str(exc)
         self._admitted.add(plan.parent_id)
         return None
+
+    def _parent_refusal(self, plan, now: float) -> str:
+        if not self.parent_order:
+            return "PARENT_NOT_OPEN: no parent order is open (waiting for its start, or declined, or expired)"
+        p = self.layer.intents[self.parent_order]
+        rest = next((c for c in plan.children if c.post_only), None) or (plan.children[0] if plan.children else None)
+        if rest is None:
+            return ""
+        if p.terminal:
+            return "PARENT_DONE: the parent order has ended"
+        if p.deadline_ts is not None and now > p.deadline_ts:
+            return f"PARENT_EXPIRED: at {p.deadline_ts}"
+        if rest.side.value.lower() != p.side:
+            return "PARENT_OTHER_DIRECTION: the resting leg is on the other side of the parent"
+        caps = {**self.child_caps, **({"child_ceiling": p.child_ceiling} if p.child_ceiling else {})}
+        for name, cap in sorted(caps.items()):
+            if float(rest.quantity) > cap + 1e-9:
+                return f"PARENT_CHILD_CAP: increment {float(rest.quantity):g} > {name} {cap:g}"
+        left = p.qty - p.filled_qty - self.layer._parent_working(p.intent_id)
+        if float(rest.quantity) > left + 1e-9:
+            return f"PARENT_REMAINING: increment {float(rest.quantity):g} > {left:g} left"
+        return ""
 
     def route_venue(self, plan, order, passive: bool, now: float) -> str:
         """E0 step (d): the venue the layer decides for this order (the OMS builds the router's instruction from it, and the router may not send anywhere else)."""
@@ -912,6 +1023,11 @@ class IntentObserver:
                     hedge_side = "sell" if c.side.value.lower() == "buy" else "buy"
                     sp["split_hedge"] = {e["venue"]: hedge_side for e in self.layer.cfg.routing["split"]["hedge_venues"]
                                          if not (e["venue"] == c.venue and e["instrument"] == c.instrument_id)}
+        if self.parent_order:                                               # owner 5 Dec part 2: the resting leg is an increment of the parent; its fills roll up into it
+            for c, sp in zip(plan.children, specs):
+                if c.post_only or len(plan.children) == 1:
+                    sp["sor"] = {"parent_order": self.parent_order, "purpose": self.layer.intents[self.parent_order].purpose}
+            self.plan_parent[plan.parent_id] = self.parent_order
         est = self.estimate_fn(plan) if self.estimate_fn is not None else None
         if est is not None:
             for c, sp in zip(plan.children, specs):

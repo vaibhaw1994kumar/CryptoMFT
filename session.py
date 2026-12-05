@@ -431,6 +431,23 @@ class TradingSession:
                 if layer_cfg.routing_mode == "shadow":
                     self.intent_observer.layer.set_route_inputs_provider(self.route_inputs)      # Phase 3 B4: shadow route records read this session's own state (one rule for replay, paper and live)
             self.intent_observer.layer.set_risk(self._layer_limits, self._base_by_venue)       # E0 step (c): the layer's reservation gate reads the session's own limits and positions (one rule, not a second mapping)
+        # SOR AND DESK ORDER (owner 5 Dec) part 2: one desk PARENT order (profile sor.parent). Every package is an increment of it (IntentObserver._parent_refusal); its fills roll up into the parent;
+        # the purpose goes on every request (rate tier); one residual ledger per parent (ResidualPolicy.parent_*). It opens once `lookback_s` of public prints has been seen: the volume forecast to
+        # expiry is that printed rate times `duration_s` (ASSUMED), and the start check takes `participation` (5%) of it. At expiry the resting increments are cancelled (their fills are hedged by the
+        # fill-triggered path, as always) and the remainder is reported (PARENT_EXPIRED). Absent (every profile): nothing here runs.
+        self._sor_parent_cfg = dict((getattr(cfg, "sor", None) or {}).get("parent") or {})
+        self._sor_parent_state = ""                    # "" (off) | waiting | open | declined | expired
+        self._sor_volume, self._sor_first_ns, self._sor_parent_id = 0.0, None, ""
+        if self._sor_parent_cfg:
+            if self.intent_observer is None or self.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
+                raise ValueError("sor.parent needs the execution layer (intent_journal) and fill-triggered dispatch (each maker fill hedged at once)")
+            missing = {"side", "target_usd", "purpose", "duration_s", "lookback_s", "cost_band_bps"} - set(self._sor_parent_cfg)
+            if missing:
+                raise ValueError(f"sor.parent needs {sorted(missing)}")
+            self.intent_observer.parent_mode = True
+            self.oms.parent_of_plan = self.intent_observer.plan_parent                     # one dict: the observer writes it, the OMS's parent residual ledger reads it
+            self.oms.purpose_of = self._sor_purpose_of
+            self._sor_parent_state = "waiting"
         n_venue = n_venue_start_problems(tuple(cfg.venues), route_map=self._route_map, book_gate_rule=book_gate_rule, strategies_given=strategies is not None, maker_venues=self.maker_venues)
         if n_venue:                                                            # step 8: the route map is known only once the execution layer is built
             raise ValueError(PHASE2_NOT_COMPLETE + f" (strategy.venues: {list(cfg.venues)}; missing: {'; '.join(n_venue)})")
@@ -450,6 +467,9 @@ class TradingSession:
         self.amend_guard_state: dict[str, Any] | None = None
         self._apply_amend_guard(amend_guard, execution_mode)
         self._init_limits(session_limits, live_data, clock_measurement)
+        if (getattr(cfg, "sor", None) or {}).get("margin") and not (session_limits or {}).get("margin_warning"):
+            raise ValueError("sor.margin runs inside the margin-warning step: it needs session_limits.margin_warning (its stop, resume and hysteresis)")
+        self.account_tier_readers = None            # SOR part 4: the account readers a paper or testnet session hands in (the parent re-reads the leverage brackets through them); None in a replay
         self.ledger.journal = self.financing_journal
         # Margin is evaluated during the session, not only at the end (ECO04):
         # on market-data time every ``evaluate_interval_ms`` and after any fill
@@ -688,6 +708,8 @@ class TradingSession:
         self._notify_closed_plans()
         self._pump_quote_callbacks(now)
         self._breaker_step(now)
+        if self._sor_parent_state in ("waiting", "open"):
+            self._sor_step(now)
         if self._limits is not None:
             self._limits_step(now)
         if gate_allowed is None:
@@ -833,6 +855,9 @@ class TradingSession:
             now = int(self.clock_ns())
         if self.feed_health is not None:
             self.feed_health_trade(trade, now)
+        if self._sor_parent_state == "waiting":                          # SOR part 2: the parent's volume forecast (public prints on every venue of the session)
+            self._sor_first_ns = now if self._sor_first_ns is None else self._sor_first_ns
+            self._sor_volume += float(trade.quantity)
         self.oms.advance_time(now, self.books)
         produced = self.oms.on_trade(trade.venue, trade, now)
         if produced:
@@ -1425,6 +1450,8 @@ class TradingSession:
         self._price_pause_since: int | None = None
         self._margin_warn_active = False
         self._margin_warn_ok_since: int | None = None
+        self._sor_im_use: dict[str, str | None] = {}            # SOR part 4: each venue's initial-margin use incl. pending fills at the last check
+        self._sor_drifting: set[str] = set()                      # SOR part 4: venues off their budget by more than drift_points
         self._stressed_need: dict[str, str | None] = {}         # Phase 2 F02 c: the stressed headroom each venue needed at the last check (USDT)
         self.clock_gate: ClockGate | None = None
         if limits is None:
@@ -1628,8 +1655,13 @@ class TradingSession:
             return
         bad: list[str] = []
         cap = Decimal(str(self._gate_limits().venue_cap))
+        sor_m = (getattr(self.cfg, "sor", None) or {}).get("margin")         # SOR AND DESK ORDER (owner 5 Dec) part 4 (OFF when absent)
+        if sor_m:
+            self._sor_margin_step(report, marks, now, sor_m, bad)
         for row in report.venues:
             if not row.margin_enabled:
+                continue
+            if sor_m and f"{row.venue}:im_use_pause" in bad:
                 continue
             if row.state.value == "WARNING" and not row.details.get("price_missing"):
                 bad.append(f"{row.venue}:WARNING")
@@ -1668,6 +1700,43 @@ class TradingSession:
                 self._margin_warn_active = False
                 self._margin_warn_ok_since = None
                 self._limit_edge("margin_warning", False, now, reason="recovered")
+
+    def _sor_margin_step(self, report: Any, marks: dict, now: int, m: dict, bad: list[str]) -> None:
+        """SOR part 4, inside the margin-warning step: per venue the initial-margin use INCLUDING the pending fills (every resting maker quote filling); above `pause` (0.6) new risk stops through
+        the margin-warning stop (the same stop, resume and hysteresis); the room a new child has at `plan` (0.5) is handed to the parent's child caps (margin_room). Venue budgets: a venue more
+        than `drift_points` (5) NAV points off its budget is recorded once per crossing (report only; a hedge never waits for a transfer)."""
+        from .margin import initial_margin_use, margin_room_base, venue_budget_drift
+        plan, pause = Decimal(str(m.get("plan", 0.5))), Decimal(str(m.get("pause", 0.6)))
+        resting: dict[str, Decimal] = {}
+        for p in self.oms.plans.values():
+            for o in p.children:
+                if o.order_role == "PRIMARY" and o.post_only and o.state in LIVE_ORDER_STATES:
+                    resting[o.venue] = resting.get(o.venue, Decimal("0")) + (o.quantity - o.filled_quantity)
+        rooms, nav = {}, {}
+        for row in report.venues:
+            nav[row.venue] = row.effective_margin_balance
+            vc = self.margin_config.venues.get(row.venue) if self.margin_config is not None else None
+            mark = marks.get((row.venue, self.cfg.instrument_id))
+            if not row.margin_enabled or vc is None or mark is None:
+                continue
+            schedule = vc.tiers.get(self.cfg.instrument_id)
+            use = initial_margin_use(schedule, row.gross_notional, resting.get(row.venue, Decimal("0")) * mark, row.effective_margin_balance)
+            self._sor_im_use[row.venue] = None if use is None else str(use)
+            if use is None or use > pause:
+                bad.append(f"{row.venue}:im_use_pause")
+            room = margin_room_base(schedule, row.gross_notional, resting.get(row.venue, Decimal("0")) * mark, row.effective_margin_balance, mark, plan)
+            rooms[row.venue] = None if room is None else float(room)
+        if self.intent_observer is not None:
+            known = [r for r in rooms.values() if r is not None]
+            self.intent_observer.child_caps["margin_room"] = min(known) if known and len(known) == len(rooms) else 0.0      # not evaluable on a venue: no room (fail closed)
+        budgets = m.get("venue_budgets") or (getattr(self.cfg, "sor", None) or {}).get("venue_budgets")
+        if budgets:
+            drift = venue_budget_drift(nav, budgets, float(m.get("drift_points", 5.0)))
+            for v in sorted(set(drift) - set(self._sor_drifting)):
+                self.ledger.record("VENUE_BUDGET_DRIFT", now, venue=v, **{k: str(x) for k, x in drift[v].items()})
+            for v in sorted(set(self._sor_drifting) - set(drift)):
+                self.ledger.record("VENUE_BUDGET_DRIFT_CLEARED", now, venue=v)
+            self._sor_drifting = set(drift)
 
     def limits_report(self) -> dict[str, Any]:
         """Every limit of Order 3, whether it bound, and why quoting stopped (aggregates only)."""
@@ -1953,14 +2022,46 @@ class TradingSession:
                     filled, vwap = hb.walk(Side.BUY if hedge_side == "buy" else Side.SELL, q, limit)
                     if filled >= q and start > 0:
                         slip = float((vwap - start) / start * 10_000) * (1 if hedge_side == "buy" else -1) + 0.0      # >= 0: what the walk costs against the touch (+ 0.0: no -0.0)
+                fin = self._route_financing_bps(rv, hv, rest_side, inst, now_ns) if (getattr(self.cfg, "sor", None) or {}).get("route_financing") else None
                 costs.append(RouteCost(rv, hv, {"maker_bps": bps(fees.raw_rate_bps(rv, inst, Liquidity.MAKER, now_ns)), "hedge_taker_bps": bps(fees.raw_rate_bps(hv, inst, Liquidity.TAKER, now_ns)),
-                                                "hedge_slippage_bps": slip, "adverse_bps": None, "miss_cost_bps": None, "latency_drift_bps": None, "funding_bps": None, "capital_bps": None,
-                                                "tail_risk_bps": None, "residual_risk_bps": None},
+                                                "hedge_slippage_bps": slip, "adverse_bps": None, "miss_cost_bps": None, "latency_drift_bps": None, "funding_bps": fin["funding_bps"] if fin else None,
+                                                "capital_bps": None, "tail_risk_bps": None, "residual_risk_bps": None, **({"borrow_bps": fin["borrow_bps"]} if fin else {})},
                                        {"maker_bps": "fee schedule (configured rate)", "hedge_taker_bps": "fee schedule (configured rate)",
-                                        "hedge_slippage_bps": "VWAP walk of the hedge venue's book for the size against its touch (None: too thin or no book)"}))
+                                        "hedge_slippage_bps": "VWAP walk of the hedge venue's book for the size against its touch (None: too thin or no book)", **(fin["sources"] if fin else {})}))
         context = {"rest_side": rest_side, "qty": float(q), "execution_mode": self.execution_mode.value,
                    "not_evaluable_label": "account, position mode and margin reservation have no reader for a counterfactual route here: passed and listed (not_evaluable_passes)"}
         return {"states": states, "costs": costs, "not_evaluable_passes": self.ROUTE_NOT_EVALUABLE_PASSES, "context": context}
+
+    def _route_financing_bps(self, rv: str, hv: str, rest_side: str, inst: str, now_ns: int) -> dict:
+        """SOR AND DESK ORDER (owner 5 Dec) part 3 (switch sor.route_financing, OFF): the funding and borrow terms of the route (rest rv, hedge hv) over `holding_s` (ASSUMED, profile).
+        Funding: the last rate known at now_ns per venue (a predicted rate published by now, else the last SETTLED rate at or before now: never a later settlement), long pays +rate, short pays
+        -rate, scaled by holding / the venue's funding interval; None when a venue has no rate or no schedule. Borrow: a SPOT sell leg pays its borrow line's rate per interval over the holding
+        (the whole leg counted as borrowed: conservative, inventory not netted); 0 when no leg sells spot; None when a spot sell leg has no borrow line."""
+        hold_s = float((self.cfg.sor.get("route_financing") or {}).get("holding_s", 3600.0)) if isinstance(self.cfg.sor.get("route_financing"), dict) else 3600.0
+        long_v, short_v = (rv, hv) if rest_side == "buy" else (hv, rv)
+
+        def rate(v):
+            spec = self.funding.specs.get((v, inst))
+            if spec is None or spec.interval_ns <= 0:
+                return None
+            pred = self.funding.rates.predicted.get((v, inst))
+            if pred is not None and (pred.asof_ns or 0) <= now_ns:
+                return float(pred.rate), spec.interval_ns
+            past = [r for (rv_, ri, ts), r in self.funding.rates.realized.items() if rv_ == v and ri == inst and ts <= now_ns]
+            return (float(max(past, key=lambda r: r.funding_ts_ns).rate), spec.interval_ns) if past else None
+
+        rl, rs = rate(long_v), rate(short_v)
+        funding = None if rl is None or rs is None else (rl[0] * hold_s * 1e9 / rl[1] - rs[0] * hold_s * 1e9 / rs[1]) * 1e4
+        borrow, src = 0.0, "no leg sells spot"
+        sell_v = short_v
+        spec = self.cfg.instruments.get(sell_v, inst, now_ns)
+        if getattr(spec, "product_type", "") == "SPOT":
+            asset = self.ledger.asset_resolver(sell_v, inst)[0]
+            line = self.borrow.lines.get((sell_v, asset))
+            borrow = None if line is None else float(line.rate_at(now_ns)) * hold_s * 1e9 / line.interval_ns * 1e4
+            src = f"borrow line {sell_v}/{asset}" if line is not None else f"no borrow line {sell_v}/{asset}"
+        return {"funding_bps": funding, "borrow_bps": borrow,
+                "sources": {"funding_bps": f"last known funding rate at decision time, long {long_v} short {short_v}, over {hold_s:g} s (ASSUMED holding)", "borrow_bps": src}}
 
     def _layer_limits(self):
         """The limits of the layer's reservation gate: the session's own gate limits, so the base ceiling is one rule (E0 step (c))."""
@@ -2051,6 +2152,8 @@ class TradingSession:
             self.private_stream.step(now_ns)             # a reconnect gap closes once every owed query has answered
         self._notify_closed_plans()
         self._breaker_step(now_ns)
+        if self._sor_parent_state in ("waiting", "open"):
+            self._sor_step(now_ns)
         if self._limits is not None:
             self._limits_step(now_ns)
         if self.feed_health is not None:
@@ -2058,6 +2161,96 @@ class TradingSession:
         if self.flattening:
             self.flatten_strategies(now_ns)
         return steps
+
+    def _sor_bracket_refusal(self, venues: tuple, now: int) -> str:
+        """SOR part 4: before a parent is admitted the leverage brackets are read again from the accounts (margin.read_account_tiers) and compared with the table the margin engine uses; a
+        difference declines the parent (BRACKETS_CHANGED). No reader (a replay, a paper session without keys): recorded as not re-read, the parent goes on with the configured table."""
+        if self.account_tier_readers is None:
+            self.ledger.record("PARENT_BRACKETS_NOT_REREAD", now, reason="no account reader (replay or paper without keys): the configured tier table is used")
+            return ""
+        from .margin import read_account_tiers
+        try:
+            tiers = read_account_tiers(self.account_tier_readers, tuple(venues), self.cfg.instrument_id)
+        except Exception as exc:                                          # AccountTierReadError and transport errors: fail closed
+            return f"BRACKETS_UNREADABLE: {type(exc).__name__}: {exc}"[:300]
+        key = lambda sched: None if sched is None else [(t.max_notional, t.initial_rate, t.maintenance_rate) for t in sched.tiers]
+        changed = sorted(v for v, t in tiers.items() if self.margin_config is None or v not in self.margin_config.venues
+                         or key(self.margin_config.venues[v].tiers.get(self.cfg.instrument_id)) != key(t))
+        self.ledger.record("PARENT_BRACKETS_REREAD", now, venues=sorted(tiers), changed=changed)
+        return f"BRACKETS_CHANGED: {changed}" if changed else ""
+
+    def _sor_inventory_refusal(self, inv: dict, qty: float, now: int) -> str:
+        """SOR part 3: the parent's inventory or loan dependency, checked through the existing engines before the parent opens: kind inventory = the venue holds the base (risk.held_base);
+        kind borrow = the borrow engine confirms the line (BorrowEngine.require: eligible, authorized, not recalled, inside its limit). "" = confirmed."""
+        venue, need = str(inv["venue"]), Decimal(str(inv.get("qty", qty)))
+        if inv.get("kind") == "inventory":
+            held = self.risk.held_base(venue)
+            return "" if held >= need else f"NO_CONFIRMED_INVENTORY: {venue} holds {held}, the parent needs {need}"
+        if inv.get("kind") == "borrow":
+            try:
+                self.borrow.require(venue, str(inv["asset"]), need, reserved=self.risk.reserved_borrow.get(venue, Decimal("0")))
+            except ValueError as exc:
+                return f"NO_CONFIRMED_BORROW: {exc}"
+            return ""
+        return f"UNKNOWN_INVENTORY_KIND: {inv.get('kind')!r}"
+
+    def _sor_purpose_of(self, plan, order) -> str:
+        if plan.parent_id not in self.oms.parent_of_plan:
+            return ""
+        return {"PRIMARY": self._sor_parent_cfg["purpose"], "HEDGE": "hedge"}.get(str(order.order_role).upper(), "residual")
+
+    def _sor_step(self, now: int) -> None:
+        """SOR part 2: open the parent after the lookback, expire it at its deadline. Called on every book event and tick."""
+        c, layer = self._sor_parent_cfg, self.intent_observer.layer
+        if self._sor_parent_state == "waiting":
+            if self._sor_first_ns is None or now - self._sor_first_ns < float(c["lookback_s"]) * 1e9:
+                return
+            venues = tuple(c.get("venues") or self.cfg.venues)
+            mids = [float((b.best_bid + b.best_ask) / 2) for v in venues for (bv, _i), b in self.books.items() if bv == v and b.bids and b.asks]
+            if not mids:
+                return
+            mid = sum(mids) / len(mids)
+            forecast = self._sor_volume / float(c["lookback_s"]) * float(c["duration_s"])
+            band = float(c["cost_band_bps"]) / 1e4
+            side = str(c["side"]).lower()
+            start = {"mid": mid, "participation_qty": float(c.get("participation", 0.05)) * forecast, "entry_min_usd": float(c.get("entry_min_usd", 20000.0)),
+                     "forecast_qty": forecast, "lookback_volume": self._sor_volume}
+            from .ems.intent import RiskRefused, Role
+            why = self._sor_bracket_refusal(venues, now)            # part 4: re-read the leverage brackets before the parent is admitted
+            if why:
+                self._sor_parent_state = "declined"
+                self.ledger.record("PARENT_DECLINED", now, reason=why, **{k: str(v) for k, v in start.items()})
+                return
+            inv = c.get("inventory")
+            why = self._sor_inventory_refusal(inv, float(c["target_usd"]) / mid, now) if inv else ""
+            if why:                                                     # part 3: a short spot sale needs confirmed inventory or a confirmed borrow BEFORE any quote goes out
+                self._sor_parent_state = "declined"
+                self.ledger.record("PARENT_DECLINED", now, reason=why, **{k: str(v) for k, v in start.items()})
+                return
+            try:
+                it = layer.open_intent(role=Role.PRIMARY, side=side, qty=float(c["target_usd"]) / mid, venues=venues, worst_price=mid * (1 + band if side == "buy" else 1 - band),
+                                       now=now / 1e9, signal_id=0, deadline_ts=now / 1e9 + float(c["duration_s"]), reason="desk parent order",
+                                       sor={"is_parent": True, "purpose": c["purpose"], "underlying": c.get("underlying", ""), "product": c.get("product", "linear_perp"),
+                                            "hedge_ratio": float(c.get("hedge_ratio", -1.0)), "strategy_id": c.get("strategy_id", ""), "target_usd": float(c["target_usd"]),
+                                            "cost_band_bps": float(c["cost_band_bps"]), "child_ceiling": c.get("child_ceiling"),
+                                            "residual_max_base": c.get("residual_max_base"), "residual_deadline_s": c.get("residual_deadline_s"), "start_check": start})
+            except RiskRefused as exc:
+                self._sor_parent_state = "declined"
+                self.ledger.record("PARENT_DECLINED", now, reason=str(exc), **{k: str(v) for k, v in start.items()})
+                return
+            self._sor_parent_id = self.intent_observer.parent_order = it.intent_id
+            self._sor_parent_state = "open"
+            self.ledger.record("PARENT_OPENED", now, parent_order=it.intent_id, purpose=it.purpose, side=side, qty=str(it.qty), target_usd=str(c["target_usd"]),
+                               expiry_ns=int(it.deadline_ts * 1e9), **{k: str(v) for k, v in start.items()})
+        elif self._sor_parent_state == "open":
+            it = layer.intents[self._sor_parent_id]
+            if now / 1e9 <= it.deadline_ts and not it.terminal:
+                return
+            plans = self.oms.parent_of_plan
+            cancelled = self.oms._cancel_orders("parent order expiry", now, venue=None, preserve_risk_reducing=True, ledger_event="PARENT_EXPIRY_CANCEL",
+                                                keep=lambda plan, order: not (plan.parent_id in plans and order.post_only))
+            self._sor_parent_state = "expired"
+            self.ledger.record("PARENT_EXPIRED" if not it.terminal else "PARENT_ENDED", now, cancelled=cancelled, **{k: (str(v) if not isinstance(v, str) else v) for k, v in layer.parent_status(it.intent_id).items()})
 
     def _check_split_venues(self, cfg) -> None:
         """D4: refused at start unless every split venue is a venue of this session (its book and trades come in, it holds capital) with an instrument record (and a margin section when margin is

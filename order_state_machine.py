@@ -50,24 +50,26 @@ class State(StrEnum):
     CANCEL_REQUESTED = "cancel_requested"
     CANCELLED = "cancelled"
     UNKNOWN = "unknown"
+    EXPIRED_STP = "expired_stp"        # SOR AND DESK ORDER (owner 5 Dec) part 5: the venue expired the order to prevent a self-trade (Binance EXPIRED_IN_MATCH, Bybit EC_SelfMatchPrevention): FINAL
 
 
-TERMINAL = frozenset({State.FILLED, State.REJECTED, State.CANCELLED})
+TERMINAL = frozenset({State.FILLED, State.REJECTED, State.CANCELLED, State.EXPIRED_STP})
 
 ALLOWED_TRANSITIONS: dict[State, frozenset[State]] = {
-    State.SUBMITTED: frozenset({State.ACKNOWLEDGED, State.RESTING, State.REJECTED, State.UNKNOWN,
+    State.SUBMITTED: frozenset({State.ACKNOWLEDGED, State.RESTING, State.REJECTED, State.UNKNOWN, State.EXPIRED_STP,     # part 5: an IOC/GTC expired in the match
                                 State.PARTIALLY_FILLED, State.FILLED,         # a fill report may overtake the ack
                                 State.CANCEL_REQUESTED}),                     # R5: a cancel sent while the submit is still in flight
-    State.ACKNOWLEDGED: frozenset({State.RESTING, State.PARTIALLY_FILLED, State.FILLED, State.CANCEL_REQUESTED}),
-    State.RESTING: frozenset({State.PARTIALLY_FILLED, State.FILLED, State.CANCEL_REQUESTED}),
-    State.PARTIALLY_FILLED: frozenset({State.PARTIALLY_FILLED, State.FILLED, State.CANCEL_REQUESTED}),
+    State.ACKNOWLEDGED: frozenset({State.RESTING, State.PARTIALLY_FILLED, State.FILLED, State.CANCEL_REQUESTED, State.EXPIRED_STP}),
+    State.RESTING: frozenset({State.PARTIALLY_FILLED, State.FILLED, State.CANCEL_REQUESTED, State.EXPIRED_STP}),
+    State.PARTIALLY_FILLED: frozenset({State.PARTIALLY_FILLED, State.FILLED, State.CANCEL_REQUESTED, State.EXPIRED_STP}),
     State.CANCEL_REQUESTED: frozenset({State.CANCELLED, State.FILLED, State.PARTIALLY_FILLED,      # late fill: keep and book once
-                                       State.REJECTED}),                    # R5: the submit was refused while the cancel was in flight
+                                       State.REJECTED, State.EXPIRED_STP}),  # R5: the submit was refused while the cancel was in flight
     State.UNKNOWN: frozenset({State.ACKNOWLEDGED, State.RESTING, State.PARTIALLY_FILLED, State.FILLED, State.REJECTED,
-                              State.CANCEL_REQUESTED, State.CANCELLED}),
+                              State.CANCEL_REQUESTED, State.CANCELLED, State.EXPIRED_STP}),
     State.FILLED: frozenset(),
     State.REJECTED: frozenset(),
     State.CANCELLED: frozenset({State.FILLED}),       # a late fill report completing a cancelled order
+    State.EXPIRED_STP: frozenset({State.FILLED}),     # part 5: as a cancel, a late fill report may complete it
 }
 
 
@@ -80,9 +82,10 @@ class Kind(StrEnum):
     CANCEL_CONFIRM = "cancel_confirm"
     TIMEOUT = "timeout"
     RECONCILE = "reconcile"            # a venue query answered: cum and `terminal` describe what the venue holds
+    STP_EXPIRE = "stp_expire"          # part 5: the venue's self-trade expiry (carries the cumulative filled before it)
 
 
-CUM_KINDS = (Kind.FILL, Kind.RECONCILE, Kind.CANCEL_CONFIRM)     # events that carry a cumulative filled quantity
+CUM_KINDS = (Kind.FILL, Kind.RECONCILE, Kind.CANCEL_CONFIRM, Kind.STP_EXPIRE)     # events that carry a cumulative filled quantity
 
 
 @dataclass(frozen=True)
@@ -111,6 +114,8 @@ def resolve(events: Iterable[Event]) -> State:
     rec_terminal = {e.terminal for e in ev if e.kind == Kind.RECONCILE and e.terminal}
     if cum >= 1.0 - EPS or "filled" in rec_terminal:
         return State.FILLED
+    if Kind.STP_EXPIRE in kinds or "expired_stp" in rec_terminal:
+        return State.EXPIRED_STP
     if Kind.CANCEL_CONFIRM in kinds or "cancelled" in rec_terminal:
         return State.CANCELLED
     if Kind.REJECT in kinds or "rejected" in rec_terminal:

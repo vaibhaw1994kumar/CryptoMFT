@@ -91,6 +91,11 @@ class ResidualPolicy:
     # book, below its minimum, or the order refused), and then with UNWIND_ON_FLAT_VENUE_ALARM (a record, once per plan; it does not hold new risk: ASSUMED). An unfilled maker-venue unwind is retried
     # there, not sent to the other venue. The reduce-only flag is unchanged (F05 b). No effect on a flatten plan (it already closes where the position is). False (default) = the configured order.
     unwind_maker_venue_first: bool = False
+    # SOR AND DESK ORDER (owner 5 Dec) part 2: the residual rule from one quote to one PARENT order. The OMS sums the open residual of every plan of one parent order (OMS.parent_of_plan, set by the
+    # session for a parent's increments only): above parent_max_residual_base, or a residual older than parent_hedge_deadline_ns, is a PARENT_RESIDUAL_BREACH (a record once per parent and breach kind,
+    # and new risk is held while it lasts, like a plan's residual breach). None (default) = no parent rule (today).
+    parent_max_residual_base: Decimal | None = None
+    parent_hedge_deadline_ns: int | None = None
     # labels read from the config (oms.residual.decision_status / decision_notes); the config file is a release artifact, so they are part of the release identity
     decision_status: dict = field(default_factory=dict, compare=False)
     decision_notes: dict = field(default_factory=dict, compare=False)
@@ -189,6 +194,7 @@ class CanonicalOrderRequest:
     post_only: bool
     reduce_only: bool
     created_ts_ns: int
+    purpose: str = ""          # SOR AND DESK ORDER (owner 5 Dec) part 1: the parent order's purpose (ems.intent.PURPOSES); "" on every request today, and then not in to_dict
 
     @classmethod
     def create(
@@ -210,6 +216,7 @@ class CanonicalOrderRequest:
         created_ts_ns: int,
         target_order_id: str | None = None,
         idempotency_key: str | None = None,
+        purpose: str = "",
     ) -> "CanonicalOrderRequest":
         request_id = stable_id(
             "order-request", action, order_id, target_order_id or "", created_ts_ns
@@ -233,10 +240,13 @@ class CanonicalOrderRequest:
             post_only=post_only,
             reduce_only=reduce_only,
             created_ts_ns=created_ts_ns,
+            purpose=purpose,
         )
 
     def to_dict(self) -> dict[str, Any]:
         row = asdict(self)
+        if not row["purpose"]:
+            del row["purpose"]                # owner 5 Dec part 1: no purpose = the record as before
         for key, value in tuple(row.items()):
             if isinstance(value, (Decimal, StrEnum)):
                 row[key] = str(value)
@@ -343,6 +353,7 @@ class RoutingInstruction:
     route_override: str | None = None
     idempotency_key: str = ""
     risk_reducing: bool = False
+    purpose: str = ""                     # SOR AND DESK ORDER (owner 5 Dec) part 1: the parent order's purpose, copied onto the request (it sets the rate tier); "" today
 
 
 @dataclass(slots=True)
@@ -1283,6 +1294,7 @@ class StrategyDirectedRouter:
             idempotency_key=instruction.idempotency_key or stable_id(
                 "route-submit", route_id, selected
             ),
+            purpose=instruction.purpose,
         )
         self._validate(request)
         if instruction.risk_reducing:
@@ -1825,6 +1837,9 @@ class StrategyDirectedRouter:
     def _request_tier(self, request: CanonicalOrderRequest) -> str:
         """A request carries no risk flag of its own: a reduce-only order is risk-reducing, and so is a request the strategy's instruction marked risk-reducing (a hedge: it was admitted in the risk-reducing tier at routing and must be
         sent in that tier too; owner 12 Nov, the rate-limit pressure test found a hedge refused at send time as new risk)."""
+        if request.purpose:                   # SOR AND DESK ORDER (owner 5 Dec) part 1: the purpose sets the tier (rate_limits.PURPOSE_TIER); none today
+            from .rate_limits import PURPOSE_TIER
+            return PURPOSE_TIER[request.purpose]
         return "RISK_REDUCING" if (request.reduce_only or request.request_id in self._risk_reducing_requests) else "NEW_RISK"
 
     def quote_has_room(self, venue: str, instrument_id: str, ts_ns: int) -> bool:
