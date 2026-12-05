@@ -441,6 +441,8 @@ class TradingSession:
         self._sor_volume, self._sor_first_ns, self._sor_parent_id = 0.0, None, ""
         self._sor_algo: dict | None = None             # owner 5 Dec part 7 fix: sor.parent.algo with its maker and hedge venue (None = no algo)
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
+        if not isinstance((getattr(cfg, "sor", None) or {}).get("self_cross_preference", False), bool):
+            raise ValueError("sor.self_cross_preference must be true or false (owner 5 Dec D9: prefer a price that does not cross our own resting quote; absent = false)")
         if self._sor_parent_cfg:
             if self.intent_observer is None or self.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
                 raise ValueError("sor.parent needs the execution layer (intent_journal) and fill-triggered dispatch (each maker fill hedged at once)")
@@ -2387,8 +2389,20 @@ class TradingSession:
             tactic = "PASSIVE"
         elif a.get("behind_ioc"):                                          # D4 (owner 5 Dec, option a): behind takes as an IOC at the parent's price cap, on the maker venue's grid (never loosened)
             from .ems.layer import limit_on_grid
-            cap = limit_on_grid(it.side, Decimal(str(it.worst_price)), self.cfg.instruments.get(mv, self.cfg.instrument_id).tick_size)
+            tick = self.cfg.instruments.get(mv, self.cfg.instrument_id).tick_size
+            cap = limit_on_grid(it.side, Decimal(str(it.worst_price)), tick)
             tactic = "IOC_CAPPED"
+            if (getattr(self.cfg, "sor", None) or {}).get("self_cross_preference"):   # D9 (owner 5 Dec): prefer a price that does not reach our own resting quote on the other side; preference, never a refusal
+                own = [o.limit_price for pl in self.oms.plans.values() for o in pl.children
+                       if o.venue == mv and o.limit_price is not None and str(o.time_in_force).upper() != "IOC" and o.side.value.lower() != it.side and order_may_be_live(pl, o)]
+                if own:
+                    mine = min(own) if buy else max(own)
+                    if (buy and cap >= mine) or (not buy and cap <= mine):
+                        to = mine - Decimal(str(tick)) if buy else mine + Decimal(str(tick))
+                        self.oms.realism_counters["self_cross_preference"] = self.oms.realism_counters.get("self_cross_preference", 0) + 1
+                        self.ledger.record("SELF_CROSS_PREFERENCE", now, parent_order=it.intent_id, venue=mv, side=it.side, own_price=str(mine), from_cap=str(cap), to_cap=str(to),
+                                           note="the cap moved one tick inside our own resting quote; still sent (no other venue for a parent slice); the venue's STP mode is the backstop")
+                        cap = to
         else:
             tactic = "PASSIVE_IOC_CAPPED_NOT_BUILT"                       # behind_ioc off: behind still rests post-only (the run before the owner's D4 answer)
         plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap)

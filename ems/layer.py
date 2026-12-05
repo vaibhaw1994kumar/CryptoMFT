@@ -24,7 +24,7 @@ from typing import Callable, NamedTuple
 
 from ..hedge_lifecycle import touch_slack_price
 from .config import ExecutionConfig
-from .intent import ExecutionIntent, IntentError, IntentState, RiskRefused, Role
+from .intent import ExecutionIntent, IntentError, IntentState, RiskRefused, Role, purpose_reduces_risk
 from .risk import ReservationBook, RiskLimits
 from .tactics import get_tactic
 from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record, schedule_refusal, schedule_urgency
@@ -419,7 +419,7 @@ class ExecutionLayer:
     def set_risk(self, limits_fn: Callable[[], RiskLimits], base_fn: Callable[[], dict[str, float]]) -> None:
         self._limits_fn, self._base_fn = limits_fn, base_fn
 
-    def _risk_gate(self, legs: list[tuple[str, str, float]], signal_id: int, own_parent: str = "") -> None:
+    def _risk_gate(self, legs: list[tuple[str, str, float]], signal_id: int, own_parent: str = "", reducing: bool = False) -> None:
         """Check ONLY (pure). Raises RiskRefused in `enforce`; in `count` it records what would have been refused. E0 step (c): this is gate 1 of the two atomic gates (the layer's base ceiling over filled +
         reserved exposure); the core's notional / margin / residual reservation (`risk.reserve`) is gate 2. Both are decided before anything is written; the layer's check runs first."""
         if self.cfg.pairing == "none":                                    # a market-making quote (owner 13 Nov): the per-pair inventory cap, beside the other reservations; there is no arb ceiling
@@ -429,7 +429,7 @@ class ExecutionLayer:
         elif self.cfg.risk_reservation == "off" or self._limits_fn is None or self._base_fn is None:
             return
         else:
-            with self._own_hold_aside(own_parent):
+            with self._own_hold_aside(own_parent, every=reducing):
                 why = self.reservations.headroom_breach(self._limits_fn(), legs, self._base_fn())
         if not why:
             return
@@ -441,10 +441,12 @@ class ExecutionLayer:
             raise RiskRefused(f"signal {signal_id}: {why}")
 
     @contextmanager
-    def _own_hold_aside(self, own_parent: str):
+    def _own_hold_aside(self, own_parent: str, every: bool = False):
         """Owner 5 Dec D11: a parent's hold is its own future increments, so it never blocks one of them (it blocks every OTHER intent). Every check of the parent's own increment (the layer's gate, the
-        dynamic_role candidate venues, the split hedge venues) runs inside this: each hold leg is lowered to 0 for the check and restored after, whatever the check raises."""
-        held = [r for key, _v, _s, _k in self._parent_hold_legs.get(own_parent, []) if (r := self.reservations.held.get(key)) is not None] if own_parent else []
+        dynamic_role candidate venues, the split hedge venues) runs inside this: each hold leg is lowered to 0 for the check and restored after, whatever the check raises.
+        `every` (owner 5 Dec, D11 answer: "Never blocks a hedge, exit or residual order of any parent"): a risk-reducing primary sets EVERY parent's hold aside, not only its own parent's."""
+        legs = [leg for p_legs in self._parent_hold_legs.values() for leg in p_legs] if every else (self._parent_hold_legs.get(own_parent, []) if own_parent else [])
+        held = [r for key, _v, _s, _k in legs if (r := self.reservations.held.get(key)) is not None]
         lowered = [r.remaining for r in held]
         for r in held:
             r.remaining = 0.0
@@ -521,11 +523,13 @@ class ExecutionLayer:
                     raise IntentError(f"increment of {po}: side or size outside the parent's remaining target")
         legs = [(sp["venues"][0], sp["side"], sp["qty"]) for sp in specs]
         own = next(((sp.get("sor") or {}).get("parent_order", "") for sp in specs), "")
+        reducing = bool(self._parent_hold_legs) and any(                  # D11 (owner 5 Dec): a hedge, exit or residual primary (its purpose, else its parent's) is never blocked by any parent's hold
+            purpose_reduces_risk((sp.get("sor") or {}).get("purpose") or getattr(self.intents.get((sp.get("sor") or {}).get("parent_order", "")), "purpose", ""), False) for sp in specs)
         if not gated:                                                     # `gated`: the caller already ran this check (IntentObserver.admit) and must not count it twice
-            self._risk_gate(legs, signal_id, own_parent=own)              # may raise; nothing written yet
+            self._risk_gate(legs, signal_id, own_parent=own, reducing=reducing)   # may raise; nothing written yet
         for sp in specs:                                                   # Phase 3 D1 (owner 25 Nov, dynamic_role only): every candidate venue must fit, checked before anything is written
             if sp.get("candidates") and self.cfg.risk_reservation != "off" and self._limits_fn is not None:
-                with self._own_hold_aside(own):                           # D11: the parent's own hold steps aside here too (the 5 Dec Tokyo parent cut: it refused every slice of its own parent)
+                with self._own_hold_aside(own, every=reducing):           # D11: the parent's own hold steps aside here too (the 5 Dec Tokyo parent cut: it refused every slice of its own parent)
                     breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["candidates"].items()}
                 bad = {v: w for v, w in breaches.items() if w}
                 if bad:
@@ -535,7 +539,7 @@ class ExecutionLayer:
         split_ok: dict[int, bool] = {}
         for i, sp in enumerate(specs):                                     # D4 (split only): the hedge leg must fit at its FULL size on EVERY split venue, all or none, checked before anything is written
             if sp.get("split_hedge") and self.cfg.risk_reservation != "off" and self._limits_fn is not None:
-                with self._own_hold_aside(own):
+                with self._own_hold_aside(own, every=reducing):
                     breaches = {v: self.reservations.headroom_breach(self._limits_fn(), [(v, sd, sp["qty"])], self._base_fn()) for v, sd in sp["split_hedge"].items()}
                 bad = {v: w for v, w in breaches.items() if w}
                 split_ok[i] = not bad
@@ -1034,8 +1038,11 @@ class IntentObserver:
             return None
         sid = self._signal.setdefault(plan.parent_id, len(self._signal) + 1)
         legs = [(c.venue, c.side.value.lower(), float(c.quantity)) for c in plan.children]
+        p = self.layer.intents.get(self.parent_order) if self.parent_mode and self.parent_order else None
+        reducing = bool(self.layer._parent_hold_legs) and (any(getattr(c, "reduce_only", False) for c in plan.children)        # D11 (owner 5 Dec): a closing package (reduce-only legs) or an
+                                                           or (p is not None and purpose_reduces_risk(p.purpose, False)))   # increment of a hedge / exit / residual parent: no parent's hold blocks it
         try:
-            self.layer._risk_gate(legs, sid, own_parent=self.parent_order if self.parent_mode else "")
+            self.layer._risk_gate(legs, sid, own_parent=self.parent_order if self.parent_mode else "", reducing=reducing)
         except RiskRefused as exc:
             return str(exc)
         self._admitted.add(plan.parent_id)

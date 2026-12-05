@@ -405,6 +405,7 @@ class OMS:
         self._flatten_shadow: set[str] = set()                              # owner 13 Nov: breaker flatten plans whose inherited exposure is already carried by other plans: only their OWN fills count toward the residual
         self._unwind_dust: dict[str, dict[str, Any]] = {}                   # owner 13 Nov: plans whose unwind remainder is below every venue's minimum: DUST, recorded once, never retried
         self._unwind_skip: dict[tuple[str, str], dict[str, Any]] = {}      # (plan, venue) -> the unavailable-venue state: reason, next retry time, delay (1 s doubling to 30 s)
+        self.self_trade_expired: set[str] = set()                          # SOR AND DESK ORDER (owner 5 Dec, D9 answer): orders a venue expired to prevent a self-trade, recorded once each (SELF_TRADE_EXPIRED)
         self._close_pair_plans: set[str] = set()                           # Order 3 B: plans whose maker quote CLOSES an open pair (reduce-only quote, reduce-only hedge); empty = off, byte-identical
         # F05 (owner 20 Nov; arb.close_reservation, OFF by default: the strategy shim sets it, and with it off nothing below is read or written). A PAIR is an entry plan (an arb package with a hedge leg); its
         # pair id is its parent id. A closing plan reserves quantity on named pairs (oldest first, ASSUMED) at its creation; the reservation holds until the closing plan is closed, then the unused part is
@@ -3174,6 +3175,10 @@ class OMS:
         if update.liquidity:
             self._order_liquidity[order.order_id] = update.liquidity
         order.reject_reason = str(winner.get("reason") or "") or None
+        if order.reject_reason and "self_trade_expired" in order.reject_reason and order.order_id not in self.self_trade_expired:     # D9 (owner 5 Dec): each venue self-trade expiry, once
+            self.self_trade_expired.add(order.order_id)
+            self.realism_counters["self_trade_expired"] = self.realism_counters.get("self_trade_expired", 0) + 1
+            self.ledger.record("SELF_TRADE_EXPIRED", update.observed_ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, source="venue_report", reason=order.reject_reason)
         if order.state == OrderState.REJECTED:
             self._classify_reject(plan, order, update.observed_ts_ns)
 

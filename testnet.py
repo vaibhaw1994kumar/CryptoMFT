@@ -248,10 +248,13 @@ def map_order_state(
         event = {"event_type": "FILLED", **fill, **common}
         return (ack, event) if submit else (event,)
     if kind == "CANCELLED":
+        # SOR AND DESK ORDER (owner 5 Dec, D9 answer): the venue's self-trade expiry is recorded. Binance: native status EXPIRED_IN_MATCH (docs); Bybit: rejectReason EC_SelfMatchPrevention (docs,
+        # UNCONFIRMED on a live response; the reader sets common["stp_expired"]). The reason carries "self_trade_expired"; the OMS writes SELF_TRADE_EXPIRED once per order. OKX: not known, NOT RECORDED.
+        stp = "self_trade_expired: " + str(common.get("native_status") or "") if (common.get("stp_expired") or common.get("native_status") == "EXPIRED_IN_MATCH") else ""
         if executed > 0:
             cancelled = {
                 "event_type": "CANCELLED", **fill, **common,
-                "reason": "remainder cancelled by venue",
+                "reason": "remainder cancelled by venue" + (f" ({stp})" if stp else ""),
             }
             if submit:
                 return (ack, {"event_type": "PARTIAL", **fill, **common}, cancelled)
@@ -260,8 +263,8 @@ def map_order_state(
             # Owner 24 Nov (stream drill finding 1): an IOC/FOK that the venue ended at the submit with nothing filled found no liquidity inside its price: the engine's `ioc_expired_unfilled`
             # (venue_semantics_perp: label ioc_unfilled, retryable), so a hedge is retried within its budget instead of going straight to the unwind. Any other order ended at the submit with no fill (a
             # post-only refused, a GTC expired) keeps the old text: unclassified, not retried.
-            return ({"event_type": "REJECTED", "reason": "ioc_expired_unfilled: expired without fill" if ioc else "expired without fill", **common},)
-        return ({"event_type": "CANCELLED", **fill, **common},)
+            return ({"event_type": "REJECTED", "reason": ("ioc_expired_unfilled: expired without fill" if ioc else "expired without fill") + (f" ({stp})" if stp else ""), **common},)
+        return ({"event_type": "CANCELLED", **fill, **common, **({"reason": stp} if stp else {})},)
     if kind == "REJECTED":
         return ({
             "event_type": "REJECTED",
@@ -712,6 +715,7 @@ class BybitV5TestnetTransport(VenueTestnetTransport):
                 common: dict[str, Any] = {
                     "venue_order_id": str(row.get("orderId", "")),
                     "native_status": native_status,
+                    **({"stp_expired": True} if row.get("rejectReason") == "EC_SelfMatchPrevention" else {}),   # D9 (owner 5 Dec): Bybit's self-match expiry (docs; UNCONFIRMED live)
                 }
                 if row.get("updatedTime"):
                     common["event_ts_ns"] = int(row["updatedTime"]) * 1_000_000

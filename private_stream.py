@@ -390,6 +390,11 @@ class PrivateStreamRouter:
         except ValueError:
             return self._doorbell(plan, order, venue, "reducer_refused", now_ns, msg.status)
         self._count("applied")
+        if mapped.label == "stp_cancel" and order.order_id not in self.oms.self_trade_expired:     # D9 (owner 5 Dec): the venue's self-trade expiry (venue_semantics_perp label stp_cancel), once per order
+            self.oms.self_trade_expired.add(order.order_id)
+            self.oms.realism_counters["self_trade_expired"] = self.oms.realism_counters.get("self_trade_expired", 0) + 1
+            self._count("self_trade_expired")
+            self._record("SELF_TRADE_EXPIRED", now_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=venue, source="private_stream", native_status=msg.status)
         if order.filled_quantity > before:
             self._count("fills_first_seen_on_stream")
             self.first_fill_seen_ns.setdefault(order.order_id, now_ns)
