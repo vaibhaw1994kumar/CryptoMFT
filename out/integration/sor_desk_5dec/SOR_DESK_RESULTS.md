@@ -6,6 +6,7 @@ Status 5 Dec: parts 1-8 built. Part 9 gates PASS and the batch is committed loca
 - The owner answered: v1_22 = v1_21 + `sor`, and the Tokyo runs.
 - The fixes found by the runs are committed (core 1a5d1d4, then 05bcfb2).
 - The desk-size runs and the USD 500k parent ran on Tokyo on core 05bcfb2 / outer 01de532. Rows and final status are at the end of this file.
+- D4 (owner option (a), "Yes, build the IOC") is built and committed (core f117834 / outer 38f788e). The USD 500k parent was rerun with it ON: **91.6% filled in cut (i), 97.6% in cut (ii)**, against 7.1% and 1.8% passive. All of the fill came from taker IOCs. EXPLORATORY; rows at the end of this file.
 - Testnet: **NOT RUN.**
   - The coordinator ran `run_stp.sh` on the owner's "yes go ahead". It was refused at start, and no order was sent.
   - The refusal is the profile lifecycle check: v1_22 is TEST, and a session that sends orders starts only from the CANDIDATE profile.
@@ -22,15 +23,15 @@ Addition A applied: `ems/algos.py` WITHDRAWN (never created). New files: none.
 
 | Part | Status | Reuse note | Functions touched | New files |
 |---|---|---|---|---|
-| 1 parent order | built, unit-tested; **DONE (mechanics)** on 3 Dec: USD 500k parent, D12 REDUCE/PASS, D11 hold, D7 expiry; completion NOT PROVEN (1.8–7.1% filled) | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
-| 2 maker-and-hedge executor | built, unit-tested; **DONE (mechanics)** on 3 Dec (dynamic role: OKX maker filled; split: Binance + OKX hedges); IOC_CAPPED NOT BUILT at the run (owner yes 5 Dec, build follows) | below | ems/venue_selector.py: hedge_schedule mode parent, schedule_refusal start checks, split_hedge walk_cost; ems/config.py SPLIT_KEYS walk_cost; ems/layer.py split_policy_fields, IntentObserver admit / _parent_refusal (new) / plan_opened; hedge_lifecycle.HedgePolicy.split_walk_cost; execution.ResidualPolicy parent_max_residual_base / parent_hedge_deadline_ns; oms.py enforce_residual_limits + _check_parent_residuals (new), new-risk hold; session.py _sor_step (new), _sor_purpose_of (new), book/tick/trade hooks; config.py / config_schema.py / profiles.py `sor` block | none |
+| 1 parent order | built, unit-tested; **DONE (mechanics)** on 3 Dec: USD 500k parent, D12 REDUCE/PASS, D11 hold, D7 expiry; completion NOT PROVEN (1.8–7.1% filled passive); rerun with D4 IOC (core f117834): 91.6% / 97.6% filled, all by taker IOCs, sim only (level 3 price impact OFF), completion NOT PROVEN live | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
+| 2 maker-and-hedge executor | built, unit-tested; **DONE (mechanics)** on 3 Dec (dynamic role: OKX maker filled; split: Binance + OKX hedges); IOC_CAPPED **BUILT** (owner option (a), core f117834: `OMS.execute(primary_ioc_cap)`, switch `sor.parent.algo.behind_ioc`, OFF) and **DONE (mechanics)** on the USD 500k parent rerun (rows at the end) | below | ems/venue_selector.py: hedge_schedule mode parent, schedule_refusal start checks, split_hedge walk_cost; ems/config.py SPLIT_KEYS walk_cost; ems/layer.py split_policy_fields, IntentObserver admit / _parent_refusal (new) / plan_opened; hedge_lifecycle.HedgePolicy.split_walk_cost; execution.ResidualPolicy parent_max_residual_base / parent_hedge_deadline_ns; oms.py enforce_residual_limits + _check_parent_residuals (new), new-risk hold; session.py _sor_step (new), _sor_purpose_of (new), book/tick/trade hooks; config.py / config_schema.py / profiles.py `sor` block | none |
 | 3 spot and borrowing | built, unit-tested; **NOT PROVEN** on a day (3 Dec is perp-only: no spot leg, no borrow) | below (written AFTER the code: see note) | ems/venue_selector.py COST_TERMS borrow_bps + OPTIONAL_COST_TERMS, route_score; session.py route_inputs costs, _route_financing_bps (new), _sor_inventory_refusal (new) | none |
 | 4 margin and capital | built, unit-tested; **DONE (mechanics)** on 3 Dec (`margin_room` bound 98 parent slices at the lifted cap; capital ASSUMED) | below (written AFTER the code: see note) | margin.py initial_margin_use, margin_room_base, venue_budget_drift (new); session.py _margin_warning_step, _sor_margin_step (new), _sor_bracket_refusal (new), start check; ems/layer.py IntentObserver.child_caps; paper_live.py hands the account readers | none |
 | 5 self-trade prevention | built, unit-tested; testnet per-venue STP check **NOT RUN** (refused at start by the profile lifecycle check: v1_22 is TEST; no order sent; owner: "Leave it NOT RUN"); **NOT PROVEN** on a venue | below | capabilities.py STP_NATIVE, STP_FIELD, stp_mode (new); testnet.py VenueTestnetTransport.stp_by_purpose + _stp_fields (new) on the Binance spot / futures, Bybit and OKX payloads, build_testnet_adapters(stp_by_purpose), the testnet factory reads sor.stp; order_state_machine.py State.EXPIRED_STP (terminal), Kind.STP_EXPIRE, resolve | none |
 | 6 private streams, testnet | built, unit-tested; three-venue start EXISTS (operations.testnet_three_venues) but **NOT RUN** (the same lifecycle refusal; owner: "Leave it NOT RUN") | below | private_stream.py AccountMsg (new FUNCTION returning a row; first written as a class, replaced: addition A), parse_bybit / parse_binance / parse_okx account rows, PrivateStreamRouter forward_account, _apply_account (new), clear_liquidation_alarm (new), blocks_new_risk, report, _StreamClient.forward_account + the Bybit / OKX subscriptions; paper_live.py reads sor.private_account_events | none |
 | 7 TWAP and VWAP | built, unit-tested; Ariel's guidance read in place 5 Dec (see "Source documents read") and the part 7 fix built (owner yes); TWAP **DONE (mechanics)** on 3 Dec; VWAP **NOT RUN** on a day (no earlier-day profile) | below | ems/venue_selector.py hedge_schedule modes twap, vwap (expiry_s, volume_profile); SCHEDULE_MODES | none |
 | 8 paperwork | DONE (paper only): `PART8_PAPERWORK.md` | n/a (no code) | none | none |
-| 9 gates and runs | **gates DONE** (gates–gates4); desk run **DONE** (four arms; breaker tripped in all, dyn_cap ledger FAIL, split_cap funding INCOMPLETE); USD 500k parent **DONE (mechanics)**; testnet STP and three-venue start **NOT RUN** (lifecycle check refuses v1_22 for sends; owner: "Leave it NOT RUN") | n/a | gates found 2 issues, both fixed before the commit (below) | none |
+| 9 gates and runs | **gates DONE** (gates–gates4); desk run **DONE** (four arms; breaker tripped in all, dyn_cap ledger FAIL, split_cap funding INCOMPLETE); USD 500k parent **DONE (mechanics)**, rerun with D4 IOC **DONE** (gates5: tests, v1_18 3h 26/26, G0 PASS); testnet STP and three-venue start **NOT RUN** (lifecycle check refuses v1_22 for sends; owner: "Leave it NOT RUN") | n/a | gates found 2 issues, both fixed before the commit (below) | none |
 
 ## Part 1 reuse note (written before code)
 1. Exists: `ems/intent.ExecutionIntent` (role, side, qty, venues, worst_price, deadline_ts, as_record), `ems/layer.ExecutionLayer.open_intent / open_primary_group / _create` and the journal, `ExecutionLayer.retarget`, `ems/risk_gate.GateChild / evaluate` (role in RISK_REDUCING_ROLES), `execution.ExecutionRouter._request_tier` over the `rate_limits` tiers, `ems/risk.ReservationBook` (reserve / consume / release per intent id).
@@ -452,6 +453,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 - A USD 500k buy does not complete in an hour as a passive TWAP under the 15 s mandatory child lifetime: 1.8–7.1% filled.
 - Every child is withdrawn within 15 s (reprice max_age or lifetime) and joins the back of a 2,000–3,400 SOL queue.
 - Completing it needs the IOC_CAPPED tactic (D4, waiting for the owner's answer on its shape) or a longer duration. Nothing was tuned to get fills.
+- **Superseded in part (5 Dec, later):** D4 was built (owner option (a), core f117834) and the parent rerun with it. See "Part 9 rows: the USD 500k parent rerun with D4 IOC" at the end of this file.
 
 **Not explained.** In cut (ii) the arb strategy recorded no evaluations at all (all reject counters 0, 0 signals). In cut (i) it evaluated normally (no_edge 587,710). It does not change a parent row; it is listed as an open check.
 
@@ -544,7 +546,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 
 **NOT RUN on a day:**
 - VWAP: no earlier day of three-venue volume to build a profile from.
-- The IOC_CAPPED tactic: NOT BUILT; its shape waits for the owner.
+- The IOC_CAPPED tactic: NOT BUILT at these runs. It was built later (core f117834) and run on the USD 500k parent only; the four desk arms were NOT rerun with it.
 - A sweep of child sizes: `--size` fixed at 735.
 
 ## Part 9: final status (replaces "Part 9: runs NOT DONE, and why" above)
@@ -556,22 +558,24 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 | Desk-size run, dynamic role, as-run and capital-plan fees | DONE (mechanics); P&L EXPLORATORY; dyn_cap ledger FAIL (one residual NOT EXPLAINED, OKX funding missing) | rows above |
 | Desk-size run, split, as-run and capital-plan fees | DONE (mechanics); split_cap funding INCOMPLETE (OKX file) | rows above |
 | Children of USD 10k–50k actually filled | NOT PROVEN (4–6 per capital-plan arm, 0 at as-run fees) | rows above |
-| USD 500k SOL parent on 3 Dec | DONE (mechanics: D12, D11, D7, schedule); completion NOT PROVEN (1.8–7.1% filled) | parent rows above |
+| USD 500k SOL parent on 3 Dec | DONE (mechanics: D12, D11, D7, schedule); passive: 1.8–7.1% filled | parent rows above |
+| USD 500k SOL parent rerun with D4 IOC ON | DONE (mechanics, sim): 91.6% (cut i) / 97.6% (cut ii) filled, all by taker IOCs, every fill hedged, ledger RECONCILED, breaker not tripped; completion NOT PROVEN live (level 3 price impact OFF, so the fill prices are optimistic) | D4 rerun rows below |
 | Full day after the breaker trip | NOT RUN (manual reset only; a simulated reset needs the owner's call) | rows above |
 | VWAP on a day | NOT RUN (no earlier-day profile) | |
-| IOC_CAPPED tactic | NOT BUILT (shape (a)/(b) waits for the owner) | part 7 note |
+| IOC_CAPPED tactic | BUILT: owner chose (a); core f117834 / outer 38f788e; switch `sor.parent.algo.behind_ioc`, OFF; gates5 PASS | D4 note below |
 | Testnet: one STP order per venue + one three-venue session start | **NOT RUN**: `run_stp.sh` (run by the coordinator on the owner's yes) was refused at start by the profile lifecycle check (v1_22 is TEST; sends start only from the CANDIDATE), with no order sent; the owner chose "Leave it NOT RUN" | coordinator's `testnet_stp_drill.json` (result ERROR, refusal) |
 | Local commit, never pushed | DONE | hashes in the report |
 
 **Open items for the owner:**
-1. IOC_CAPPED shape (a) or (b).
+1. ~~IOC_CAPPED shape (a) or (b).~~ Settled: the owner chose (a); built (core f117834) and run on the 500k parent.
 2. The breaker at desk size: 2 first-IOC cap rejects that hedged on the retry stop the day, because there are only 20–43 counted outcomes. Choices: keep, recalibrate, or run a labelled simulated reset for the rest of 3 Dec.
 2b. The D12 reading: the order's "summed symbol cap" was built as each leg's venue cap (fix section above).
-2c. The 500k parent: a longer duration, or a different cut, since 1.8–7.1% filled in an hour.
+2c. The 500k parent: partly answered. With D4 it fills 91.6–97.6% in the hour, but only as a taker: 0 maker fills, a hand-computed pair net of about −5.9 to −6.3 bps against −2.7 to −3.6 bps passive. Whether to pay that, or to run longer passive, is the owner's call.
 3. A fresh OKX funding download for 3 Dec (no downloads without a yes).
 4. The dyn_cap plan/equity residual (open check).
 5. The pre-existing margin-warning resting sum still counts CREATED children of closed plans (see the fix section; identity-relevant, not changed).
-6. The parent cut (ii) zero-evaluation oddity.
+6. The parent cut (ii) zero-evaluation oddity. Still open: the D4 rerun's cut (ii) again shows every strategy reject counter at 0.
+8. The pair-economics report skips IOC primaries (`metrics.pair_economics` keeps only primaries whose reason is `maker leg`), so the D4 rows have no pair rows. The D4 pair figures below are computed by hand from the fills. A report fix is not in this order.
 7. Testnet: settled, the owner chose "Leave it NOT RUN".
 
 **Added for these rows:**
@@ -644,3 +648,51 @@ The owner chose option (a), relayed by the coordinator. A slice more than one be
 - Test class `PrimaryIocCapD4` and 2 test methods, plus the helper `_behind_fake` (tests only).
 - Files `gates5/smoke_listen.py` (a short-lived run wrapper, results only).
 - Source functions, classes and files: none.
+
+## Part 9 rows: the USD 500k parent rerun with D4 IOC (5 Dec)
+
+**Run setup.**
+- Tokyo VM, new frozen folder `~/cmft_sor_20261205d`, code **core f117834 / outer 38f788e** (git-archive, sha256 checked; `~/cmft` and the recorders untouched).
+- The same two cuts as folder c, with one change: `sor.parent.algo.behind_ioc` true.
+- Window: the parent opened at 19:47:34 UTC on 2 Dec in the run's clock and expired 3,600 s later; the data cut is 90 min (rec3v, called "3 Dec" in the rows above). No funding settlement falls inside it, so funding 0 is complete, not missing.
+- Both runs ended rc 0 (12:58:56 and 13:09:26 UTC, 5 Dec).
+
+**Labels.** EXPLORATORY. Profile v1_22 dynamic_role (TEST), size 735 SOL, as-run fees.
+- ASSUMED limits as in folder c: per-venue cap 1,500 SOL in cut (i), lifted to 8,000 in cut (ii); capital Bybit 300k / Binance 400k / OKX 200k.
+- **Sim only.** The level 3 price shift is OFF in v1_22. Only `own_impact: overlay` removes our own taken depth, so about USD 488k of taker buying never moves later prices. The fill share and the fill prices are optimistic.
+
+| Row | Cut (i): cap 1,500 | Cut (ii): cap 8,000 (lifted, ASSUMED) | Folder c (passive, before D4) | State |
+|---|---|---|---|---|
+| D12 admission | REDUCE 6,879.6 → 1,500.0 | PASS 6,879.6 | the same | DONE |
+| Slice sends | 236 checks: 205 PASSIVE (on schedule), **29 IOC_CAPPED** (behind), 2 not sent | 255 checks: 219 PASSIVE, **31 IOC_CAPPED**, 5 not sent; `margin_room` bound 11 | 22 on schedule / 223 behind, all resting | DONE |
+| IOC cap | 72.78 (mid 72.678 × 1.0015, a buy rounded down on the grid) | 72.78 | n/a | DONE |
+| IOC outcomes | 9 filled in full; 20 expired unfilled (the ask was above the cap: 6 in a row near t+604–639 s, 14 near t+2415–2485 s) | 9 filled in full, 1 partial (1,054.7 of 1,218.1, the rest cancelled; only the fill was hedged); 21 expired unfilled | n/a | DONE (the cap held: no buy above 72.78) |
+| Maker fills | **0** from 545 resting Bybit orders | **0** from 624 | 1 / 3 | NOT PROVEN (queue model) |
+| **Filled** | **1,374.3 of 1,500 SOL (91.6%)**, USD 99,917 | **6,716.2 of 6,879.6 SOL (97.6%)**, USD 488,275 (97.7% of USD 500k) | **106.5 (7.1%)** / **127.1 (1.8%)** | DONE (mechanics, sim); NOT PROVEN live |
+| Hedges | 9 Binance taker IOCs, every IOC fill hedged in full, 1.4–6.0 ms after the fill | 10, 1.4–7.7 ms | 1 / 3 | DONE |
+| **Taker fees, Bybit primary** | USD 31.97 on 99,917 = **3.20 bps** | USD 156.25 on 488,275 = **3.20 bps** | maker | as-run fees |
+| **Taker fees, Binance hedge** | USD 16.98 on 99,907 = **1.70 bps** | USD 83.00 on 488,206 = **1.70 bps** | taker | as-run fees |
+| Pair cost (hand-computed from fills; see open item 8) | gross −9.78 USD (−0.98 bps), fees −48.96 (−4.90 bps), **net −58.73 USD (−5.88 bps)** | gross −69.45 (−1.42 bps), fees −239.24 (−4.90 bps), **net −308.70 (−6.32 bps)** | net −2.7 / −3.6 bps (report) | EXPLORATORY |
+| Equity change, USDT | −58.73 (trading −9.78, fees −48.96, funding 0) | −308.70 (−69.45 / −239.24 / 0) | | EXPLORATORY |
+| End positions | Bybit +1,374.3 / Binance −1,374.3 (an open, hedged entry). Both legs are marked at one end price (72.365 implied), so they cancel. Per-venue equity P&L −497.50 / +438.77 | +6,716.2 / −6,716.2; −2,413.88 / +2,105.18 | flat | as designed (entry parent) |
+| D7 expiry | PARENT_EXPIRED, `final_states_confirmed`, 0 live, 0.02 s; remainder 125.7 | the same, 0.05 s; remainder 163.4 | remainder 1,393.5 / 6,752.5 | DONE |
+| Ledger | RECONCILED, identity residual 0, gate PASS, funding COMPLETE (0 settlements in the window) | the same | the same | DONE |
+| Breaker | not tripped, 0 pauses. An unfilled IOC opens no hedge chain, so it is not a counted outcome | the same | not tripped | DONE |
+
+**Reading.**
+- With D4 the parent nearly completes in the hour: 91.6% and 97.6%, against 7.1% and 1.8% passive.
+- **All of it was taker.** The passive slices filled nothing this time (folder c had 1 and 3 maker fills; why none here is NOT CHECKED). So the parent fell behind its schedule, and the behind slices took at the cap.
+- The cost is both taker fees, 4.90 bps together, plus about 1–1.4 bps of crossing between the venues: a net of about −5.9 to −6.3 bps per pair, against −2.7 to −3.6 bps for the few passive fills.
+- The price cap did its job: 41 IOCs found nothing at or below 72.78 and ended with no hedge and no breaker count.
+- The fill prices assume no impact beyond our own taken depth (level 3 OFF). Do not read 97.6% as a live completion rate.
+- Cut (ii) again shows every strategy reject counter at 0 (open item 6).
+
+**Files** (`tokyo_part9_d4/`):
+- `run_sor.sh`: the folder-d run wrapper copy (`behind_ioc` true).
+- `heads.txt`, `manifest.sha256`: the code identity.
+- `agg_parent_ioc.json`: the `agg_sor.py` aggregates.
+- `agg_ioc_timeline.txt`, from `agg_ioc2.py`: per-IOC time, size, fill, price and hedge lag, with no ids.
+
+**Added for these rows:**
+- Files: `tokyo_part9_d4/` (results and short-lived reader copies only).
+- Source files, classes and functions: none.

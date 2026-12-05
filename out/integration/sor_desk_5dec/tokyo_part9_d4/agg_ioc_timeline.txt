@@ -1,0 +1,88 @@
+===== out_parent_dyn
+ end position by venue from fills {'BYBIT': 1374.3, 'BINANCE': -1374.3}
+ IOC fill t+318s qty 118.8 px 72.72 | hedge qty 118.8 px 72.7 lag_ms 1.70
+ IOC fill t+644s qty 245.6 px 72.77 | hedge qty 245.6 px 72.76 lag_ms 4.23
+ IOC fill t+1145s qty 126.5 px 72.56 | hedge qty 126.5 px 72.56 lag_ms 2.55
+ IOC fill t+1448s qty 119.2 px 72.67 | hedge qty 119.2 px 72.66 lag_ms 4.03
+ IOC fill t+1791s qty 134.9 px 72.64 | hedge qty 134.9 px 72.63 lag_ms 2.36
+ IOC fill t+2055s qty 122.0 px 72.68 | hedge qty 122.0 px 72.67 lag_ms 1.38
+ IOC fill t+2491s qty 265.6 px 72.78 | hedge qty 265.6 px 72.78 lag_ms 3.05
+ IOC fill t+3057s qty 118.3 px 72.73 | hedge qty 118.3 px 72.72 lag_ms 5.98
+ IOC fill t+3343s qty 123.4 px 72.64 | hedge qty 123.4 px 72.64 lag_ms 1.41
+ IOC orders 29 limits ['72.78'] filled n 9
+  t+318s q 118.8 filled 118.8 avg 72.72 
+  t+604s q 125.1 filled 0 avg 0 IOC expired unfilled
+  t+619s q 245.6 filled 0 avg 0 IOC expired unfilled
+  t+624s q 245.6 filled 0 avg 0 IOC expired unfilled
+  t+629s q 245.6 filled 0 avg 0 IOC expired unfilled
+  t+634s q 245.6 filled 0 avg 0 IOC expired unfilled
+  t+639s q 245.6 filled 0 avg 0 IOC expired unfilled
+  t+644s q 245.6 filled 245.6 avg 72.77 
+  t+1145s q 126.5 filled 126.5 avg 72.56 
+  t+1448s q 119.2 filled 119.2 avg 72.67 
+  t+1791s q 134.9 filled 134.9 avg 72.64 
+  t+2055s q 122.0 filled 122.0 avg 72.68 
+  t+2415s q 137.5 filled 0 avg 0 IOC expired unfilled
+  t+2420s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2430s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2435s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2440s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2445s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2450s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2455s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2460s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2465s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2470s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2475s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2480s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2485s q 265.6 filled 0 avg 0 IOC expired unfilled
+  t+2491s q 265.6 filled 265.6 avg 72.78 
+  t+3057s q 118.3 filled 118.3 avg 72.73 
+  t+3343s q 123.4 filled 123.4 avg 72.64 
+===== out_parent_dyn_lifted
+ end position by venue from fills {'BYBIT': 6716.2, 'BINANCE': -6716.2}
+ IOC fill t+318s qty 544.9 px 72.72 | hedge qty 544.9 px 72.7 lag_ms 1.70
+ IOC fill t+644s qty 1126.2 px 72.77268513585508790623335109 | hedge qty 1126.20 px 72.75710628662759722962173681 lag_ms 4.23
+ IOC fill t+1145s qty 580.3 px 72.56 | hedge qty 580.3 px 72.56 lag_ms 2.55
+ IOC fill t+1448s qty 546.7 px 72.67 | hedge qty 546.7 px 72.66 lag_ms 4.03
+ IOC fill t+1791s qty 618.8 px 72.64 | hedge qty 618.80 px 72.62567404654169360051712993 lag_ms 2.36
+ IOC fill t+2055s qty 559.6 px 72.68 | hedge qty 559.60 px 72.66616708363116511794138670 lag_ms 1.38
+ IOC fill t+2492s qty 1054.7 px 72.78 | hedge qty 1054.70 px 72.77328064852564710344173699 lag_ms 3.05
+ IOC fill t+2709s qty 576.6 px 72.69 | hedge qty 576.6 px 72.67885189039195282691640652 lag_ms 5.98
+ IOC fill t+3057s qty 542.3 px 72.73 | hedge qty 542.3 px 72.72 lag_ms 1.41
+ IOC fill t+3343s qty 566.1 px 72.64 | hedge qty 566.1 px 72.64 lag_ms 7.74
+ IOC orders 31 limits ['72.78'] filled n 10
+  t+318s q 544.9 filled 544.9 avg 72.72 
+  t+604s q 573.6 filled 0 avg 0 IOC expired unfilled
+  t+619s q 1126.2 filled 0 avg 0 IOC expired unfilled
+  t+624s q 1126.2 filled 0 avg 0 IOC expired unfilled
+  t+629s q 1126.2 filled 0 avg 0 IOC expired unfilled
+  t+634s q 1126.2 filled 0 avg 0 IOC expired unfilled
+  t+639s q 1126.2 filled 0 avg 0 IOC expired unfilled
+  t+644s q 1126.2 filled 1126.2 avg 72.77268513585508790623335109 
+  t+1145s q 580.3 filled 580.3 avg 72.56 
+  t+1448s q 546.7 filled 546.7 avg 72.67 
+  t+1791s q 618.8 filled 618.8 avg 72.64 
+  t+2055s q 559.6 filled 559.6 avg 72.68 
+  t+2415s q 630.6 filled 0 avg 0 IOC expired unfilled
+  t+2422s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2427s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2432s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2437s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2442s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2447s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2452s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2457s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2462s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2467s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2472s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2477s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2482s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2487s q 1218.1 filled 0 avg 0 IOC expired unfilled
+  t+2492s q 1218.1 filled 1054.7 avg 72.78 IOC remainder cancelled
+  t+2709s q 576.6 filled 576.6 avg 72.69 
+  t+3057s q 542.3 filled 542.3 avg 72.73 
+  t+3343s q 566.1 filled 566.1 avg 72.64 
+core f117834 outer 38f788e
+rc=0 Sat Dec  5 13:09:26 UTC 2026
+rc=0 Sat Dec  5 12:58:56 UTC 2026
