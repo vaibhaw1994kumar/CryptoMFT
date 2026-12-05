@@ -11,6 +11,18 @@ Before writing any new file:
 3. If nothing fits, say so and ask the owner before creating a new source file.
 4. If two modules do the same job, say so. Do not add a third.
 
+**How to show it (owner, 5 Dec 2026; every order, every session):**
+1. Before writing code for any item, write a reuse note in that order's results file:
+   - EXISTS: the file and function that already does this job, or the nearest one (and how you searched).
+   - CHANGE: what you will change in it.
+   - NEW: any new function, class or file, and why nothing existing fits.
+
+   No note, no code.
+2. A new source file or a new class needs the owner's yes before it is written. A new function inside an existing module does not, but it goes in the note.
+3. Never write a second function for a job an existing function does. If two already exist, say so in the note and use one; do not add a third.
+4. Every results file ends with a section "Added in this order": new files, new classes and new functions, each with a one-line reason. Write "none" where nothing was added.
+5. If an order names a new file and you find an existing module that fits, stop and tell the owner. The existing module wins.
+
 - No logic in `out/`. It holds results and short-lived run wrappers. Anything reusable goes into `src/new_backtest/`.
 - No new copies of a runner. Do not make a `*_v2`, `*_new` or `*_final` file; change the original.
 - Run settings belong in `crypto_MFT_arb_platform/profiles/*.yaml`, not in environment variables or hard-coded in a runner.
@@ -101,7 +113,7 @@ Key docs: `docs/strategy_contract.md` (the strategy rules), `docs/economic_ledge
 - One session edits the code at a time. Check for running jobs first, and stop only your own PIDs; never `pkill` by pattern.
 - No push or branch switch without the owner's go-ahead. **Never push to GitHub** (owner, 2 Dec 2026: "don't push to github"; the repo is public).
 - **Standing go-ahead for local commits (owner, 2 Dec 2026: "make that yes as default in each session, decide automatically").** Each session may commit its own finished batch locally, in both repos, by file, as soon as that batch's gates pass: the targeted tests, the v1_18 3-hour identity (26/26) and G0, plus G1/G3 when the owner's current gate rule asks for them. State the commit hashes and what was and wasn't run in the report. Do not commit another session's files, uncommitted work that failed a gate, frozen profiles, or snap folders.
-  - **Still needs the owner's yes each time:** any push or PR; a branch switch; a VM sync or VM run (the coordinator syncs the VM after commits); creating a new source file (extend, don't create); deleting or overwriting results (move to `discarded/`); anything that uses keys, testnet or demo accounts, or real orders; changing a pinned or frozen profile; design choices the owner has not decided.
+  - **Still needs the owner's yes each time:** any push or PR; a branch switch; a VM sync or VM run (the coordinator syncs the VM after commits); creating a new source file or a new class (extend, don't create); deleting or overwriting results (move to `discarded/`); anything that uses keys, testnet or demo accounts, or real orders; changing a pinned or frozen profile; design choices the owner has not decided.
   - A failing gate means no commit: report it.
 - Back up before editing, to `crypto_MFT_arb_platform/_backups/<task>_<timestamp>/`.
 - No writes to `data/`, no downloads, and nothing applied to the VM without asking.
