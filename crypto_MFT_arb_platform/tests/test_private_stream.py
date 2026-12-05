@@ -216,6 +216,23 @@ class VenueFee(StreamBase):
         self.stream("Filled", "0.01", 20, fee=str(modelled * 2))
         self.assertEqual((self.maker.fee, self.booked_fee()), (modelled, modelled))
 
+    def test_d9_a_venue_self_trade_expiry_is_recorded_once(self):
+        """Owner 5 Dec D9 answer: each self-trade expiry is recorded (Bybit EC_SelfMatchPrevention: venue_semantics_perp label stp_cancel); a repeat of the same report is not counted twice."""
+        self.build()
+        self.stream("Cancelled", "0", 20, reason="EC_SelfMatchPrevention")
+        self.stream("Cancelled", "0", 21, reason="EC_SelfMatchPrevention")
+        rows = [e for e in self.ledger.events if e["event_type"] == "SELF_TRADE_EXPIRED"]
+        self.assertEqual((len(rows), rows[0]["source"], self.oms.realism_counters["self_trade_expired"]), (1, "private_stream", 1))
+
+    def test_d9_rest_report_of_a_self_trade_expiry_carries_the_reason(self):
+        from crypto_stat_arb.testnet import map_order_state
+        (ev,) = map_order_state("CANCELLED", Decimal("0"), Decimal("0"), {"native_status": "EXPIRED_IN_MATCH"}, submit=False)
+        self.assertEqual(ev["reason"], "self_trade_expired: EXPIRED_IN_MATCH")
+        (ev,) = map_order_state("CANCELLED", Decimal("0"), Decimal("0"), {"native_status": "EXPIRED_IN_MATCH"}, submit=True, ioc=True)
+        self.assertTrue(ev["reason"].startswith("ioc_expired_unfilled") and "self_trade_expired" in ev["reason"])      # the classifier's prefix is kept
+        (ev,) = map_order_state("CANCELLED", Decimal("0"), Decimal("0"), {"native_status": "CANCELED"}, submit=False)
+        self.assertNotIn("reason", ev)                                                                                  # any other cancel: unchanged
+
     def test_binance_stream_commission_is_not_used(self):
         self.build()
         (row,) = parse_binance(binance_order("c", "FILLED", "0.01", 9, last="0.01"))

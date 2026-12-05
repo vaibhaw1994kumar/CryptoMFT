@@ -753,3 +753,31 @@ They replace the earlier relays "At admission", "Check at admission" and "Venue 
     - The OMS writes `SELF_TRADE_EXPIRED` once per order, with a counter in the realism counters.
     - OKX: NOT RECORDED. Its STP cancel code is not known from a response; listed.
 - NEW: no function, class or file. Two config keys: `sor.self_cross_preference` (bool, absent = false) and the counter names.
+
+**Built as the note says (D11, D9).**
+- D11 (d), `ems/layer.py`:
+  - `_own_hold_aside(own_parent, every=False)`;
+  - `_risk_gate(..., reducing=False)`;
+  - `open_primary_group` sets `reducing` when a spec's purpose, or else its parent's, reduces risk;
+  - `IntentObserver.admit` sets it for a reduce-only (closing) package or for an increment of a reducing parent.
+  - The candidate and split checks use the same step-aside.
+  - Only when a hold exists (`sor.parent.reserve_at_admission`).
+- D9 price preference, `session.py`:
+  - `_sor_slice`'s IOC branch, under `sor.self_cross_preference` (a bool check at start; absent = false). The cap steps one tick inside our lowest resting sell (for a buy) or highest resting buy (for a sell) on the maker venue, when the cap would reach it.
+  - It writes `SELF_CROSS_PREFERENCE` (own price, from cap, to cap) and adds to the OMS realism counter `self_cross_preference`. The slice is still sent.
+- D9 self-trade expiries:
+  - `testnet.map_order_state`: a cancel's reason carries `self_trade_expired: <native>` for Binance `EXPIRED_IN_MATCH` or a Bybit row flagged by the query reader (`rejectReason` `EC_SelfMatchPrevention`). The IOC-at-submit reject keeps its `ioc_expired_unfilled` prefix.
+  - `OMS` (terminal update) and `PrivateStreamRouter.deliver` (the existing `venue_semantics_perp` label `stp_cancel`) write `SELF_TRADE_EXPIRED` once per order, using the new OMS attribute `self_trade_expired` (a set), and add to the realism counter `self_trade_expired` (the stream router also counts it).
+  - OKX: NOT RECORDED.
+- Tests (one per item):
+  - `test_phase3`:
+    - `test_d11_answer_a_declined_parent_leaves_no_hold`;
+    - `..._b_reduced_parent_holds_the_reduced_quantity`;
+    - `..._c_session_end_releases_the_unused_part`;
+    - `..._d_no_hold_blocks_a_risk_reducing_order_of_any_parent`. It fails on the old code; (a)–(c) already held.
+    - `test_d9_ioc_cap_steps_inside_our_own_resting_quote_and_is_still_sent`.
+    - The D4 fixture now takes `sor`, `plans` and `counters`.
+  - `test_private_stream`:
+    - `test_d9_a_venue_self_trade_expiry_is_recorded_once`;
+    - `test_d9_rest_report_of_a_self_trade_expiry_carries_the_reason`.
+- What a rerun would show: nothing in the 3 Dec parent runs. There was one parent, so no other parent's hold, and no reduce-only package went through a hold. Every resting order of ours on Bybit was a buy (on the parent's side), so the IOC buys could not reach one of ours. No testnet run, so no STP expiry. No rerun is proposed.

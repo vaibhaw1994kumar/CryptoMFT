@@ -2146,6 +2146,54 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual(obs.layer.parent_holds, {})
         self.assertFalse(any(k.startswith("parent-hold:") for k in obs.layer.reservations.held))
 
+    def test_d11_answer_a_declined_parent_leaves_no_hold(self):
+        """Owner 5 Dec D11 answer: released at decline (nothing is ever held for a declined parent)."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import RiskRefused
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=1000.0), {})
+        with self.assertRaises(RiskRefused):                                              # USD 10 x 200 = 2,000 < the 20,000 entry minimum: DECLINE
+            self._parent(obs, qty=10.0, sor={"reserve_at_admission": True, "start_check": {"mid": 200.0, "entry_min_usd": 20_000.0}})
+        self.assertEqual(obs.layer.parent_holds, {})
+        self.assertFalse(any(k.startswith("parent-hold:") for k in obs.layer.reservations.held))
+
+    def test_d11_answer_b_reduced_parent_holds_the_reduced_quantity(self):
+        """Owner 5 Dec D11 answer: released at reduce: the hold is the admitted (reduced) quantity, not the asked one."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 100.0, "BINANCE": 300.0})
+        p = self._parent(obs, qty=5000.0, sor={"reserve_at_admission": True, "admission_limits": True,
+                                               "start_check": {"mid": 200.0, "participation_qty": 10_000.0, "entry_min_usd": 20_000.0, "gross_limit_usd": 1e9, "gross_now_usd": 0.0}})
+        self.assertAlmostEqual(p.qty, 100.0)
+        self.assertAlmostEqual(obs.layer.reservations.held["parent-hold:" + p.intent_id].remaining, 100.0)
+
+    def test_d11_answer_c_session_end_releases_the_unused_part(self):
+        """Owner 5 Dec D11 answer: the unused part is released when the parent stops: here the session ends before the parent's expiry (ExecutionLayer.finalize settles the parent)."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=1000.0), {})
+        p = self._parent(obs, qty=150.0, sor={"reserve_at_admission": True})
+        self.assertIn("parent-hold:" + p.intent_id, obs.layer.reservations.held)
+        obs.layer.finalize(100.0)                                                          # before the deadline (5000)
+        self.assertTrue(p.terminal)
+        self.assertFalse(any(k.startswith("parent-hold:") for k in obs.layer.reservations.held))
+        self.assertEqual(obs.layer.counts["parent_holds_released"], 1)
+
+    def test_d11_answer_d_no_hold_blocks_a_risk_reducing_order_of_any_parent(self):
+        """Owner 5 Dec D11 answer: "Never blocks a hedge, exit or residual order of any parent." Another parent's hold blocks a new-risk primary, never an exit / residual primary or a closing
+        (reduce-only) package. Hedges and unwinds never reach the reservation check at all."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import Role, RiskRefused
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=160.0), {})
+        self._parent(obs, qty=150.0, sor={"reserve_at_admission": True})                  # 150 held: a buy of 20 elsewhere breaks the 160 net ceiling
+        with self.assertRaises(RiskRefused):
+            obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=20.0, venues=("OKX",), worst_price=201.0, now=2.0, signal_id=9, sor={"purpose": "entry"})
+        for i, purpose in enumerate(("exit", "residual", "hedge")):
+            self.assertIsNotNone(obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=20.0, venues=("OKX",), worst_price=201.0, now=2.0, signal_id=10 + i, sor={"purpose": purpose}))
+            obs.layer.settle(obs.layer.intents[f"sig{10 + i}-P1"], 2.5, "done")
+        obs.parent_mode = False                                                            # a package outside the parent: refused as new risk, admitted when it closes (reduce-only)
+        pkg = self._pkg("BUY", 20.0, venue="OKX")
+        self.assertIn("net_ceiling", obs.admit(pkg, 3.0))
+        pkg.children[0].reduce_only = True
+        self.assertIsNone(obs.admit(pkg, 3.0))
+
     def test_d12_caps_in_the_same_minimum(self):
         from crypto_stat_arb.ems.risk import RiskLimits
         from crypto_stat_arb.ems.intent import RiskRefused
@@ -2251,7 +2299,7 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual(len(sent), 2)
         self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["urgency"]), (False, "ahead"))
 
-    def _behind_fake(self, algo):
+    def _behind_fake(self, algo, sor=None, plans=None, counters=None):
         from crypto_stat_arb.session import TradingSession
         sent, recs = [], []
         obs = self._obs()
@@ -2260,10 +2308,10 @@ class SorPart7Fix(unittest.TestCase):
         obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
         book = lambda bid, ask: SimpleNamespace(bids=[1], asks=[1], best_bid=D(bid), best_ask=D(ask), last_event_id="e")
         fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", **algo}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
-                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01")))),
+                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01"))), sor=sor or {}),
                                books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
                                _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((opp, primary_ioc_cap)) or SimpleNamespace(state=SimpleNamespace(value="WORKING")),
-                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None))
+                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans=plans or {}, realism_counters=counters if counters is not None else {}))
         TradingSession._sor_slice(fake, p, 700_000_000_000)                               # 700 s: 150 due, 0 filled: more than one slice behind
         return sent, recs
 
@@ -2277,6 +2325,24 @@ class SorPart7Fix(unittest.TestCase):
         sent, recs = self._behind_fake({})
         self.assertIsNone(sent[0][1])
         self.assertEqual((recs[-1][1]["tactic"], "ioc_cap" in recs[-1][1]), ("PASSIVE_IOC_CAPPED_NOT_BUILT", False))
+
+    def test_d9_ioc_cap_steps_inside_our_own_resting_quote_and_is_still_sent(self):
+        """Owner 5 Dec D9 answer: the router prefers a price that does not cross our own resting quote; preference, not refusal; each change recorded. A resting sell of ours at 200.02 on the
+        maker venue: the buy IOC's cap 200.03 would reach it, so it moves one tick inside (200.01), is still sent, and SELF_CROSS_PREFERENCE is written. Off (absent): the cap stays."""
+        from crypto_stat_arb.oms import OrderState, PlanState
+        own = SimpleNamespace(venue="BYBIT", limit_price=D("200.02"), time_in_force="GTC", side=SimpleNamespace(value="SELL"), state=OrderState.ACKNOWLEDGED)
+        plans = {"pl": SimpleNamespace(children=[own], state=PlanState.DISPATCHED)}
+        counters = {}
+        sent, recs = self._behind_fake({"behind_ioc": True}, sor={"self_cross_preference": True}, plans=plans, counters=counters)
+        self.assertEqual(sent[0][1], D("200.01"))
+        ((_name, kw),) = [r for r in recs if r[0] == "SELF_CROSS_PREFERENCE"]
+        self.assertEqual((kw["own_price"], kw["from_cap"], kw["to_cap"], counters["self_cross_preference"]), ("200.02", "200.03", "200.01", 1))
+        self.assertEqual(recs[-1][1]["ioc_cap"], "200.01")
+        sent, recs = self._behind_fake({"behind_ioc": True}, plans=plans)                                 # switch absent: the cap is the parent's
+        self.assertEqual((sent[0][1], [r for r in recs if r[0] == "SELF_CROSS_PREFERENCE"]), (D("200.03"), []))
+        own.limit_price = D("200.05")                                                                     # our sell is beyond the cap: nothing to avoid
+        sent, recs = self._behind_fake({"behind_ioc": True}, sor={"self_cross_preference": True}, plans=plans)
+        self.assertEqual(sent[0][1], D("200.03"))
 
 
 class SorV122Profile(unittest.TestCase):
