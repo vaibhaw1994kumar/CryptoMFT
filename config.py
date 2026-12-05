@@ -835,6 +835,7 @@ CANDIDATE, FROZEN_BASELINE, ARCHIVED, OUT_OF_SCOPE, TEST = "CANDIDATE", "FROZEN_
 PROFILE_LIFECYCLE: dict[str, str] = {
     "perp_perp_test_routing_dynamic_role": TEST,                  # owner 3 Dec (client proof 5a iii): v1_19 + routing mode dynamic_role; mechanics only, inputs ASSUMED; two venues as written (three venues by run-time overrides, start rule option A, owner 3 Dec)
     "perp_perp_test_routing_split": TEST,                         # owner 3 Dec (client proof 5a iii, option A): v1_19 + three venues + split hedge over BINANCE and OKX, close_reservation off; mechanics only, inputs ASSUMED
+    "perp_perp_maker_taker_v1_22": TEST,                          # owner 5 Dec (SOR AND DESK ORDER): "v1_21 + sor (Recommended)"; the sor block ON, sor.parent a run input; replay and testnet drills only, never the candidate
     "perp_perp_maker_taker_v1_21": TEST,                          # owner 4 Dec (recorder stall): v1_20 + feed_health.recorder_close_worker ("Yes, turn it on") + recorder_io_thread (the VM paper test, acceptance g); live recorder only, a replay equals v1_20; TEST until the owner gives it another lifecycle
     "perp_perp_maker_taker_v1_20": CANDIDATE,                     # owner 4 Dec (EMS and routing order, decision 2: "yes"): v1_20 becomes the CANDIDATE; v1_19 ARCHIVED; not frozen or pinned until the owner says
     "perp_perp_maker_taker_v1_19": ARCHIVED,                      # owner 3 Dec CANDIDATE, ARCHIVED 4 Dec by v1_20

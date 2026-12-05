@@ -35,7 +35,6 @@ an error text; a listenKey is never logged. Reports carry aggregates only.
 """
 from __future__ import annotations
 
-from types import SimpleNamespace
 import asyncio
 import hashlib
 import hmac
@@ -88,11 +87,17 @@ class StreamOrderMsg:
     cancel_source: str = ""     # B3 (3 Dec): OKX cancelSource as sent ("" for the other venues); read only with the router's okx_postonly_cancel_source switch
 
 
-def AccountMsg(venue: str, kind: str, instrument: str, size: Decimal, venue_ts_ns: int, detail: str = "") -> SimpleNamespace:
-    """SOR AND DESK ORDER (owner 5 Dec) part 6: one account fact from a private stream (a row, not a new class: addition A): kind position | balance | liquidation | margin_call.
+@dataclass(frozen=True)
+class AccountMsg:
+    """SOR AND DESK ORDER (owner 5 Dec) part 6: one account fact from a private stream (owner 5 Dec: "Allow a small class"): kind position | balance | liquidation | margin_call.
     `instrument` is the venue symbol (position, liquidation) or the asset (balance); `size` the signed position, the wallet balance, or the liquidated quantity; `detail` a label, never an
     order id. Field names UNVERIFIED on testnet (venues' docs as remembered, not read 5 Dec)."""
-    return SimpleNamespace(venue=venue, kind=kind, instrument=instrument, size=size, venue_ts_ns=venue_ts_ns, detail=detail)
+    venue: str
+    kind: str
+    instrument: str
+    size: Decimal
+    venue_ts_ns: int
+    detail: str = ""
 
 
 def _dec(value: Any) -> Decimal:
@@ -315,7 +320,7 @@ class PrivateStreamRouter:
                 self._count("ignored")
         return applied
 
-    def _apply_account(self, venue: str, m: SimpleNamespace, now_ns: int) -> None:
+    def _apply_account(self, venue: str, m: AccountMsg, now_ns: int) -> None:
         """Part 6: forward position, balance and liquidation facts. A liquidation (or ADL) is LIQUIDATION_ALARM and blocks new risk on EVERY venue (the pair is broken wherever it happens:
         ASSUMED) until the operator clears it; a margin call is an alarm record only."""
         if not self.forward_account:
