@@ -1,6 +1,6 @@
 # Part 9 follow-up (owner, 5 Dec, revised): cheap checks first, one run only
 
-**Status.** Items 1–5 are done (read-only on existing files). Items 6 and 7 are the owner's. Item 8 (the one run) is NOT RUN: it waits for item 7.
+**Status.** Items 1–5 are done (read-only on existing files; outer `a32e9cd`). **Owner's answers in this chat:** item 6 "Yes, rebuild D12"; item 7 **No**. So item 8 is **NOT RUN**.
 
 **Reuse note** (owner rule, 5 Dec). Items 1–5 are reading only.
 - **EXISTS:** the run outputs on the Tokyo VM (`~/cmft_sor_20261205c`, `~/cmft_sor_20261205d`) and the 3 Dec recording (`~/cmft_okx_rec_20261202c/rec3v`).
@@ -143,15 +143,15 @@ From the existing rows (`SOR_DESK_RESULTS.md`, "Part 9 rows: the USD 500k parent
 
 **Today (core 05bcfb2):** D12 applies each leg's venue cap, `venue_cap`, on top of the net symbol cap for an unhedged parent (the deviation stated in the fix section).
 
-**NOT BUILT yet.** It is a code change in `ems/layer.py` (`open_primary_group` / `_risk_gate` admission minimum, D12). It is queued after the owner confirms, with a reuse note before the code.
+**Owner: "Yes, rebuild D12".** The reuse note already in `SOR_DESK_RESULTS.md` ("Owner's D12 answer 5 Dec") follows the desk's verbatim definition: one USD cap per underlying in the profile; long and short sides summed across all venues; hedge, exit and residual parents never blocked. **NOT BUILT yet.** The SOR order's code belongs to the c-calibration session, so it was asked who builds it, to keep one writer in `ems/layer.py`.
 
 ## 7. Labelled simulated reset (owner decision)
 
-The existing path, `CircuitBreakerConfig.simulated_operator_reset_s` and `CircuitBreaker.maybe_simulated_operator_reset`, needs one constructor line in `session_replay.profile_safety_values`; that reuse note is already written. Waiting for yes or no.
+The existing path, `CircuitBreakerConfig.simulated_operator_reset_s` and `CircuitBreaker.maybe_simulated_operator_reset`, needs one constructor line in `session_replay.profile_safety_values`; that reuse note is already written. **Owner: No.** The day after the trip stays NOT RUN.
 
 ## 8. The one run: NOT RUN
 
-It waits for item 7. Item 1 is now explained:
+The owner answered item 7 No. Item 1 is explained anyway:
 - the residual is a valuation term of the open hedged inventory;
 - the run itself would show it again unless the check changes.
 
