@@ -32,3 +32,15 @@
   - It cannot change. `reconcile_account_after_restart` is called only from `paper_live.py` (the start-up reconciliation of a live, paper or testnet session), and no replay path calls it.
   - The gate script is kept in `gates/run_gates.sh` if it is wanted later.
 - **Not run:** G1, G3 (owner rule).
+
+## Reuse note (owner rule of 5 Dec, added after the fix)
+
+- **EXISTS:** core `oms.py` `OMS.reconcile_account_after_restart`, the one start-up reconciliation. Found from the `execution_for_unknown_order` problem in the stage F summary, then by grep. `paper_live.py` `_reconcile_after_restart` is its only caller.
+- **CHANGE:** the existing check gets its own per-venue loop inside that function (one line).
+- **NEW:** none in source. One test method in the existing `ExchangeSideRestartReconciliationTests`.
+
+## Added in this order
+
+- New files: none (this results folder only).
+- New classes: none.
+- New functions: none in source. One test method: `test_an_execution_for_an_unknown_order_holds_new_risk_on_its_own_venue_whatever_the_other_strays`, which pins the per-venue check.
