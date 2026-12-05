@@ -1033,3 +1033,33 @@ class F04bAmendFaultsThroughTheRealOrderPath(unittest.TestCase):
             for n in (1, 2):                                                                    # the venue reports Filled twice
                 self.oms.ingest_order_update(stream_update(self.plan, self.maker, n, ExecutionEventType.FILLED, str(self.fake.orders[link]["cum"]), self.t + n, price=str(self.fake.orders[link]["price"])))
             self.contract(venue)
+
+
+class SorPart5SelfTradePrevention(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec) part 5: an STP mode on every order, chosen by its purpose, read from capabilities.py; the self-trade expiry is a final state."""
+
+    def test_mode_by_purpose_and_venue(self):
+        from crypto_stat_arb.capabilities import stp_mode
+        self.assertEqual([stp_mode(v, "PERP", "hedge") for v in ("BINANCE", "BYBIT", "OKX")], ["EXPIRE_MAKER", "CancelMaker", "cancel_maker"])
+        self.assertEqual([stp_mode(v, "PERP", "entry") for v in ("BINANCE", "BYBIT", "OKX")], ["EXPIRE_TAKER", "CancelTaker", "cancel_taker"])
+        self.assertEqual(stp_mode("BYBIT", "PERP", "entry", {"entry": "both"}), "CancelBoth")
+        self.assertIsNone(stp_mode("BYBIT", "PERP", ""))
+
+    def test_payload_field_only_with_the_switch_and_a_purpose(self):
+        def sent(stp, **req):
+            http = FakeHttp([(200, {"orderId": 9, "status": "NEW", "executedQty": "0"})])
+            t = BinanceFuturesTestnetTransport(symbols={PERP: "BTCUSDT"}, http=http, clock_ms=lambda: 1_700_000_000_000)
+            t.stp_by_purpose = stp
+            t(perp_request(**req), SECRET)
+            return parse_qs(urlparse(http.calls[0][1]).query.rsplit("&signature=", 1)[0]).get("selfTradePreventionMode")
+        self.assertIsNone(sent(None, purpose="hedge"))                     # switch off: the payload as before
+        self.assertIsNone(sent({}))                                         # no purpose: no field
+        self.assertEqual(sent({}, purpose="hedge"), ["EXPIRE_MAKER"])
+        self.assertEqual(sent({}, purpose="entry"), ["EXPIRE_TAKER"])
+        self.assertIsNone(sent({}, purpose="entry", post_only=True, time_in_force="GTC"))     # GTX: Binance applies STP to IOC/GTC/GTD only
+
+    def test_self_trade_expiry_is_final(self):
+        from crypto_stat_arb.order_state_machine import TERMINAL, Event, Kind, State, replay
+        r = replay([Event(Kind.SUBMIT, 0, 0), Event(Kind.ACK, 1, 1), Event(Kind.FILL, 2, 2, cum=0.4), Event(Kind.STP_EXPIRE, 3, 3, cum=0.4)])
+        self.assertEqual((r.state, r.booked, r.violations), (State.EXPIRED_STP, 0.4, []))
+        self.assertIn(State.EXPIRED_STP, TERMINAL)

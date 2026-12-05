@@ -150,7 +150,9 @@ def test_every_disagreement_refers_to_a_real_scenario():
 def test_terminal_states_have_no_exits_except_a_late_fill_completing_a_cancel():
     assert ALLOWED_TRANSITIONS[State.FILLED] == frozenset() and ALLOWED_TRANSITIONS[State.REJECTED] == frozenset()
     assert ALLOWED_TRANSITIONS[State.CANCELLED] == frozenset({State.FILLED})
-    assert TERMINAL == {State.FILLED, State.REJECTED, State.CANCELLED}
+    # SOR AND DESK ORDER (owner 5 Dec) part 5: the self-trade expiry is a final state of its own, closed as a cancel is (only a late fill report completes it)
+    assert ALLOWED_TRANSITIONS[State.EXPIRED_STP] == frozenset({State.FILLED})
+    assert TERMINAL == {State.FILLED, State.REJECTED, State.CANCELLED, State.EXPIRED_STP}
 
 
 def test_no_state_transitions_to_a_state_the_table_does_not_know():

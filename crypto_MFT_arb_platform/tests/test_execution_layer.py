@@ -613,3 +613,62 @@ class PreTradeEstimateRecordShape(unittest.TestCase):
         self.assertEqual(with_est.as_record()["estimate"], est)
         recs = [r for r in layer.journal if r["event"] == "intent"]
         self.assertEqual(["estimate" in r for r in recs], [False, True])
+
+
+class ParentOrderPart1(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec) part 1: the parent order is an ExecutionIntent with parent fields; purpose sets the gate permission and the rate tier."""
+
+    def _parent(self, xl, qty, purpose="entry", mid=200.0, cap=None, deadline=100.0):
+        return xl.open_intent(role=Role.PRIMARY, side="buy", qty=qty, venues=(BYBIT, BINANCE), worst_price=201.0, now=1.0, signal_id=900, deadline_ts=deadline,
+                              sor={"is_parent": True, "purpose": purpose, "underlying": "SOL", "product": "linear_perp", "hedge_ratio": -1.0,
+                                   "start_check": {"mid": mid, "participation_qty": cap, "entry_min_usd": 20000.0}})
+
+    def test_no_parent_field_on_a_plain_intent(self):
+        rec = primary(layer()).as_record()
+        self.assertFalse({"purpose", "is_parent", "parent_order", "signed_target"} & set(rec))
+
+    def test_entry_minimum_and_participation_pass_reduce_decline(self):
+        from crypto_stat_arb.ems.intent import RiskRefused
+        xl = layer()
+        with self.assertRaisesRegex(RiskRefused, "BELOW_BUSINESS_MINIMUM"):
+            self._parent(xl, 50.0)                                        # USD 10k entry
+        p = self._parent(xl, 500.0, cap=300.0)                           # USD 100k, 5% cap 300: reduced
+        self.assertEqual((p.qty, p.is_parent, p.as_record()["signed_target"]), (300.0, True, 300.0))
+        with self.assertRaisesRegex(RiskRefused, "BELOW_BUSINESS_MINIMUM"):
+            self._parent(xl, 500.0, cap=60.0)                            # reduced to USD 12k: declined
+        h = self._parent(xl, 500.0, purpose="hedge", cap=60.0)           # a hedge is never declined for size
+        e = self._parent(xl, 10.0, purpose="exit")                       # nor an exit under the minimum
+        self.assertEqual((h.qty, e.qty), (500.0, 10.0))
+        self.assertEqual((xl.counts["parents_reduce"], xl.counts["parents_declined"], xl.counts["parents_stretch"]), (1, 2, 1))
+
+    def test_increments_roll_up_expiry_and_amend_in_place(self):
+        from crypto_stat_arb.ems.intent import RiskRefused
+        xl = layer()
+        p = self._parent(xl, 200.0)
+        c1 = xl.open_intent(role=Role.PRIMARY, side="buy", qty=120.0, venues=(BYBIT,), worst_price=201.0, now=2.0, signal_id=1, sor={"parent_order": p.intent_id, "purpose": "entry"})
+        with self.assertRaises(IntentError):                             # 120 working + 100 > the 200 target
+            xl.open_intent(role=Role.PRIMARY, side="buy", qty=100.0, venues=(BYBIT,), worst_price=201.0, now=2.0, signal_id=2, sor={"parent_order": p.intent_id})
+        xl.child_sent(c1, 11, 11, "PASSIVE", 2.5)
+        xl.note_filled(c1, 120.0, 3.0)
+        st = xl.parent_status(p.intent_id)
+        self.assertEqual((st["filled"], st["remaining"], st["state"]), (120.0, 80.0, "partially_done"))
+        xl.retarget(p, 202.0, qty=150.0, reason="amend")                  # one standing parent, amended in place
+        self.assertEqual((p.qty, p.worst_price, xl.parent_status(p.intent_id)["remaining"]), (150.0, 202.0, 30.0))
+        with self.assertRaisesRegex(RiskRefused, "PARENT_EXPIRED"):
+            xl.open_intent(role=Role.PRIMARY, side="buy", qty=10.0, venues=(BYBIT,), worst_price=201.0, now=101.0, signal_id=3, sor={"parent_order": p.intent_id})
+        self.assertEqual([r["parent_id"] for r in xl.report()["parents"]], [p.intent_id])
+
+    def test_purpose_sets_gate_permission_and_rate_tier(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.ems.risk_gate import ExposureView, GateChild, GateContext, GateLimits, evaluate
+        from crypto_stat_arb.execution import CanonicalOrderRequest, OrderAction, StrategyDirectedRouter
+        from crypto_stat_arb.models import Side
+        ctx = GateContext("PAUSED", ExposureView(), GateLimits(net_ceiling=10, fill_headroom=0, venue_cap=10))
+        g = lambda role, purpose: evaluate(GateChild(role, "PASSIVE", "BYBIT", "buy", 1.0, "i", limit_price=1.0, purpose=purpose), ctx)
+        self.assertEqual([g("PRIMARY", "").allowed, g("PRIMARY", "exit").allowed, g("HEDGE", "").allowed, g("HEDGE", "entry").allowed], [False, True, True, False])
+        req = lambda purpose: CanonicalOrderRequest.create(action=OrderAction.SUBMIT, order_id="o", parent_opportunity_id="p", instrument_id="SOLUSDT", venue="BYBIT",
+                                                            side=Side.BUY, price=None, quantity=1, created_ts_ns=1, purpose=purpose)
+        tier = lambda r: StrategyDirectedRouter._request_tier(SimpleNamespace(_risk_reducing_requests=set()), r)
+        self.assertEqual([tier(req("")), tier(req("entry")), tier(req("residual")), tier(req("rebalance"))], ["NEW_RISK", "NEW_RISK", "RISK_REDUCING", "NEW_RISK"])
+        self.assertNotIn("purpose", req("").to_dict())
+        self.assertEqual(req("hedge").to_dict()["purpose"], "hedge")

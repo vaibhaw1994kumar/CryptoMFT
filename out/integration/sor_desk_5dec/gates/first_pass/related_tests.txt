@@ -1,0 +1,107 @@
+........................................................................ [  5%]
+........................................................................ [ 10%]
+........................................................................ [ 16%]
+........................................................................ [ 21%]
+........................................................................ [ 26%]
+...................................................................... [ 32%]
+.......................x........................xx...................... [ 37%]
+.......................................x...x......s..s...x.........x.... [ 42%]
+................................................................... [ 47%]
+................................................................ [ 52%]
+............................................................... [ 57%]
+..........................................F............................. [ 62%]
+........................................................................ [ 68%]
+................................................................... [ 73%]
+...................................................................... [ 78%]
+........................................................................ [ 83%]
+........................................................................ [ 89%]
+........................................................................ [ 94%]
+...................................................................... [ 99%]
+..                                                                       [100%]
+=================================== FAILURES ===================================
+__________ ScheduledHedgeSlices.test_refusals (why='must be one of') ___________
+ValueError: hedge schedule needs schedule_round_trip_s > 0 (the refusal checks the last piece's send plus one round trip against the limits)
+
+During handling of the above exception, another exception occurred:
+
+self = <test_fill_triggered.ScheduledHedgeSlices testMethod=test_refusals>
+
+    def test_refusals(self):
+        from crypto_stat_arb.execution import StrategyDirectedRouter as R
+        for policy, why in ((HedgePolicy(schedule="twap"), "must be one of"), (HedgePolicy(schedule="slices", schedule_slices=3, schedule_horizon_s=1.0), "schedule_round_trip_s"),
+                            (HedgePolicy(schedule="slices", schedule_slices=3, schedule_horizon_s=1.0, schedule_round_trip_s=0.05, dust_carry="next_hedge"), "dust_carry next_hedge is not built")):
+>           with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+E           AssertionError: "must be one of" does not match "hedge schedule needs schedule_round_trip_s > 0 (the refusal checks the last piece's send plus one round trip against the limits)"
+
+tests/test_fill_triggered.py:1065: AssertionError
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 7.473500001651701 not less than or equal to 5.0 : [7.473500001651701, 1.8137500010197982, 1.2413750009727664, 1.1776669998653233, 1.1077910021413118, 1.2307920042076148, 1.211000002513174, 1.1328749969834462, 1.291499997023493, 1.1612919988692738, 1.2841249990742654, 1.131541997892782]
+
+tests/test_live_feed_a9.py:501: AssertionError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+tests/test_integration_scenarios.py: 4 warnings
+tests/test_requote.py: 9 warnings
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_depth_only_with_trade_confirm_does_not_fill
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_target_depth_only_never_fills_in_the_legacy_setting_either
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_today_the_legacy_setting_fills_from_depth_alone
+tests/test_integration_scenarios.py::S07PostOnlyRejectedAtArrival::test_scenario
+tests/test_r12_breaker.py::CeilingTests::test_one_x_ceiling_with_a_separate_headroom_and_the_profile_carries_the_decisions
+tests/test_r12_breaker.py::CancelOnTripTests::test_an_order_that_lands_after_the_trip_is_cancelled_at_placement
+tests/test_r12_breaker.py::CancelOnTripTests::test_reset_rearms_and_no_trip_means_no_cancels
+tests/test_r12_breaker.py::CancelOnTripTests::test_trip_cancels_the_resting_order_after_one_cancel_latency_even_without_a_lifetime
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:223: RuntimeWarning: Degrees of freedom <= 0 for slice
+    ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:181: RuntimeWarning: invalid value encountered in divide
+    arrmean = um.true_divide(arrmean, div, out=arrmean,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:215: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_batch_api_uses_same_engine
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_context_exposes_backtest_api_and_non_backtest_modes_fail_closed
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_sdk_runs_attached_latency_depth_and_fill_backtester
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/new_backtest/backtester.py:3047: RuntimeWarning: common-timestamp valuation unavailable (history_too_shallow); ending_equity falls back to each venue's last mark and is flagged
+    res = self._build_result(feed, coverage, virtual_clock.real_time() - wall_start)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SUBFAILED(why='must be one of') tests/test_fill_triggered.py::ScheduledHedgeSlices::test_refusals
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+2 failed, 1327 passed, 2 skipped, 7 xfailed, 40 warnings, 32 subtests passed in 149.81s (0:02:29)
+EXIT 1

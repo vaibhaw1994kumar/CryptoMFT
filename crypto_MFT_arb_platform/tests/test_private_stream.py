@@ -445,3 +445,38 @@ class AsyncClients(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SorPart6AccountEvents(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec) part 6: position, balance and liquidation facts forwarded (switch sor.private_account_events); a liquidation is an alarm and blocks new risk."""
+
+    def test_parsers_return_account_rows(self):
+        from crypto_stat_arb.private_stream import AccountMsg, parse_binance, parse_bybit, parse_okx
+        by = parse_bybit({"topic": "position.linear", "data": [{"symbol": "SOLUSDT", "side": "Sell", "size": "1.5", "updatedTime": "1000"}]})
+        self.assertEqual([(r[0], r[1].kind, r[1].instrument, r[1].size, r[1].venue_ts_ns) for r in by], [("account", "position", "SOLUSDT", Decimal("-1.5"), 1_000_000_000)])
+        liq = parse_bybit({"topic": "order", "data": [{"category": "linear", "createType": "CreateByLiq", "symbol": "SOLUSDT", "qty": "2", "orderLinkId": "", "orderStatus": "Filled"}]})
+        self.assertEqual(liq[0][1].kind, "liquidation")
+        bn = parse_binance({"e": "ACCOUNT_UPDATE", "T": 5, "a": {"m": "ORDER", "B": [{"a": "USDT", "wb": "100"}], "P": [{"s": "SOLUSDT", "pa": "-0.3"}]}})
+        self.assertEqual([(r[1].kind, r[1].size) for r in bn], [("balance", Decimal("100")), ("position", Decimal("-0.3"))])
+        self.assertEqual(parse_binance({"e": "ORDER_TRADE_UPDATE", "o": {"o": "LIQUIDATION", "s": "SOLUSDT", "q": "1", "c": "autoclose-1"}})[0][1].kind, "liquidation")
+        ok = parse_okx({"arg": {"channel": "positions"}, "data": [{"instId": "SOL-USDT-SWAP", "pos": "3", "uTime": "1"}]}, {"SOL-USDT-SWAP": Decimal("1")})
+        self.assertEqual((ok[0][1].kind, ok[0][1].size), ("position", Decimal("3")))
+        self.assertEqual(parse_okx({"arg": {"channel": "orders"}, "data": [{"instId": "SOL-USDT-SWAP", "category": "full_liquidation", "sz": "3"}]}, {})[0][1].kind, "liquidation")
+
+    def test_forwarded_only_with_the_switch_and_a_liquidation_blocks_every_venue(self):
+        from types import SimpleNamespace
+        recs = []
+        oms = SimpleNamespace(ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append(name)), plans={})
+        off = PrivateStreamRouter(oms, ("BYBIT", "BINANCE"))
+        off.state = {"BYBIT": "UP", "BINANCE": "UP"}
+        liq = {"e": "ORDER_TRADE_UPDATE", "o": {"o": "LIQUIDATION", "s": "SOLUSDT", "q": "1", "c": "autoclose-1"}}
+        off.deliver("BINANCE", liq, 1)
+        self.assertEqual((recs, off.blocks_new_risk("BYBIT")), ([], False))           # OFF: ignored, as before
+        on = PrivateStreamRouter(oms, ("BYBIT", "BINANCE"), forward_account=True)
+        on.state = {"BYBIT": "UP", "BINANCE": "UP"}
+        on.deliver("BINANCE", {"e": "ACCOUNT_UPDATE", "T": 5, "a": {"B": [{"a": "USDT", "wb": "100"}], "P": []}}, 2)
+        on.deliver("BINANCE", liq, 3)
+        self.assertEqual(recs, ["PRIVATE_STREAM_BALANCE", "LIQUIDATION_ALARM"])
+        self.assertTrue(on.blocks_new_risk("BYBIT") and on.blocks_new_risk("BINANCE"))
+        on.clear_liquidation_alarm(4, "operator")
+        self.assertFalse(on.blocks_new_risk("BYBIT"))

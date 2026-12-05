@@ -1819,3 +1819,198 @@ class RoutingModesForTestProfiles(unittest.TestCase):
                 sr.SessionReplay(self.cfg("split"), {"name": self.NAME})
             except Exception as exc:                                          # the bare test config fails later (it has no venues); what matters is that it is not the refusal
                 self.assertNotIn("refused in a replay", str(exc))
+
+
+class SorPart2ParentExecutor(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec) part 2: the parent is worked by the existing schedule, split and residual rules (no new component)."""
+
+    def test_parent_schedule_child_size_is_the_smallest_cap_and_stops_at_expiry(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        caps = {"band": 250.0, "venue_max": 1000.0, "margin_room": 900.0, "printed_volume": 1500.0, "depth_in_cap": 4000.0}   # 10% of prints = 150 binds
+        self.assertEqual(hedge_schedule(500.0, "parent", lot=0.1, child_caps=caps, chunk_interval_s=10.0, horizon_s=100.0), [(0.0, 150.0), (10.0, 150.0), (20.0, 150.0), (30.0, 50.0)])
+        self.assertEqual(hedge_schedule(500.0, "parent", lot=0.1, child_caps=caps, chunk_interval_s=10.0, horizon_s=15.0), [(0.0, 150.0), (10.0, 150.0)])   # 200 left at expiry: the remainder
+        self.assertEqual(hedge_schedule(500.0, "parent", lot=0.1, min_qty=200.0, child_caps=caps, chunk_interval_s=10.0, horizon_s=100.0), [])          # below the band floor: no child
+        with self.assertRaises(ValueError):
+            hedge_schedule(500.0, "parent", lot=0.1, child_caps={"foo": 1.0}, chunk_interval_s=1.0, horizon_s=1.0)
+
+    def test_start_checks_entry_only(self):
+        from crypto_stat_arb.ems.venue_selector import schedule_refusal
+        self.assertIn("BELOW_BUSINESS_MINIMUM", schedule_refusal(None, purpose="entry", notional_usd=19_999.0))
+        self.assertIn("PARTICIPATION_INFEASIBLE", schedule_refusal(None, purpose="entry", notional_usd=1e6, participation_qty=10.0, requested_qty=11.0))
+        for p in ("hedge", "exit", "residual"):
+            self.assertIsNone(schedule_refusal(None, purpose=p, notional_usd=1.0, participation_qty=10.0, requested_qty=1e9))
+        self.assertIsNone(schedule_refusal(None, purpose="entry", notional_usd=20_000.0, participation_qty=10.0, requested_qty=10.0))
+        self.assertIsNotNone(schedule_refusal([(0.0, 1.0), (9.0, 1.0)], round_trip_s=1.0, residual_clock_s=5.0, breaker_net_exposure_s=None))   # the old rule unchanged
+
+    def test_split_walk_cost_orders_by_the_walk_not_the_touch(self):
+        from crypto_stat_arb.ems.venue_selector import TakerVenue, split_hedge
+        # buy 5: A has the best touch (1 at 100, 1 at 103), B 2 at 100.5. The books place 4 (A 2, B 2); the 1 they cannot place goes to the first venue of the order:
+        # the touch says A (100), the book walk at the child's size says B (A alone averages 101.5, B 100.5)
+        a = TakerVenue("A", True, 0.0, ((100.0, 1.0), (103.0, 1.0)))
+        b = TakerVenue("B", True, 0.0, ((100.5, 2.0),))
+        rules = {"A": (1.0, 1.0, 0.0), "B": (1.0, 1.0, 0.0)}
+        touch = split_hedge("M", "X", "buy", 5.0, [a, b], {"A": "X", "B": "X"}, rules)
+        walk = split_hedge("M", "X", "buy", 5.0, [a, b], {"A": "X", "B": "X"}, rules, walk_cost=True)
+        self.assertEqual((touch["pieces"], walk["pieces"]), ({"A": 3.0, "B": 2.0}, {"A": 2.0, "B": 3.0}))
+
+    def test_one_residual_ledger_per_parent(self):
+        from crypto_stat_arb.oms import OMS
+        from crypto_stat_arb.models import PlanState
+        recs = []
+        plan = lambda pid, res, since: SimpleNamespace(parent_id=pid, state=PlanState.HEDGE_UNWIND, residual_base=D(res), residual_since_ts_ns=since)
+        fake = SimpleNamespace(residual_policy=SimpleNamespace(parent_max_residual_base=D("1.0"), parent_hedge_deadline_ns=5_000_000_000),
+                               parent_of_plan={"p1": "PAR", "p2": "PAR", "p3": "OTHER"}, plans={"p1": plan("p1", "0.6", 0), "p2": plan("p2", "-0.6", 0), "p3": plan("p3", "0.9", 0)},
+                               _parent_residual_breach={}, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw.get("parent_order"), kw.get("kind")))))
+        OMS._check_parent_residuals(fake, 1_000_000_000)                    # PAR: 0.6 + 0.6 = 1.2 > 1.0 (each plan alone is under it)
+        self.assertEqual(recs, [("PARENT_RESIDUAL_BREACH", "PAR", "PARENT_MAX_RESIDUAL")])
+        fake.plans["p2"].residual_base = D("0")
+        OMS._check_parent_residuals(fake, 6_000_000_000)                    # PAR clears the size rule, OTHER and PAR are past the 5 s hedge deadline
+        self.assertEqual(sorted(fake._parent_residual_breach.items()), [("OTHER", "PARENT_HEDGE_DEADLINE"), ("PAR", "PARENT_HEDGE_DEADLINE")])
+
+    def test_observer_refuses_packages_outside_the_parent(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        from crypto_stat_arb.ems.layer import ExecutionLayer, IntentObserver
+        from crypto_stat_arb.ems.intent import Role
+        obs = IntentObserver(ExecutionLayer(ExecutionConfig(risk_reservation="off"), instrument="SOLUSDT"))
+        obs.parent_mode = True
+        leg = lambda side, q: SimpleNamespace(post_only=True, side=SimpleNamespace(value=side), quantity=q, venue="BYBIT", instrument_id="SOLUSDT", limit_price=200, order_id=f"o-{side}-{q}", intent_id="")
+        pkg = lambda side, q: SimpleNamespace(parent_id=f"plan-{side}-{q}", children=[leg(side, q)], opportunity=None)
+        self.assertTrue(obs.admit(pkg("BUY", 1.0), 1.0).startswith("PARENT_NOT_OPEN"))
+        p = obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=150.0, venues=("BYBIT",), worst_price=201.0, now=1.0, signal_id=0, deadline_ts=50.0,
+                                  sor={"is_parent": True, "purpose": "entry", "start_check": {"mid": 200.0}})
+        obs.parent_order = p.intent_id
+        self.assertTrue(obs.admit(pkg("SELL", 1.0), 2.0).startswith("PARENT_OTHER_DIRECTION"))
+        self.assertTrue(obs.admit(pkg("BUY", 151.0), 2.0).startswith("PARENT_REMAINING"))
+        self.assertIsNone(obs.admit(pkg("BUY", 100.0), 2.0))
+        self.assertIsNone(obs.plan_opened(pkg("BUY", 100.0), 2.0))
+        self.assertEqual(obs.plan_parent, {"plan-BUY-100.0": p.intent_id})
+        self.assertTrue(obs.admit(pkg("BUY", 60.0), 3.0).startswith("PARENT_REMAINING"))           # 100 working: 50 left
+        self.assertTrue(obs.admit(pkg("BUY", 10.0), 51.0).startswith("PARENT_EXPIRED"))
+
+
+class SorPart3SpotBorrow(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec) part 3: borrow interest and funding in the existing route cost terms; the parent's inventory or loan confirmed through the existing engines."""
+
+    def _fake(self, product="LINEAR_PERP", predicted=None, realized=(), borrow_line=None):
+        from crypto_stat_arb.funding import FundingRate
+        spec = SimpleNamespace(interval_ns=8 * 3600 * 10**9)
+        rates = SimpleNamespace(predicted=predicted or {}, realized={(r.venue, r.instrument_id, r.funding_ts_ns): r for r in realized})
+        return SimpleNamespace(cfg=SimpleNamespace(sor={"route_financing": {"holding_s": 8 * 3600}}, instruments=SimpleNamespace(get=lambda v, i, t: SimpleNamespace(product_type=product))),
+                               funding=SimpleNamespace(specs={("A", "SOL"): spec, ("B", "SOL"): spec}, rates=rates),
+                               borrow=SimpleNamespace(lines={("B", "SOL"): borrow_line} if borrow_line else {}), ledger=SimpleNamespace(asset_resolver=lambda v, i: ("SOL", "USDT")))
+
+    def test_funding_uses_only_rates_known_at_the_decision(self):
+        from crypto_stat_arb.funding import FundingRate
+        from crypto_stat_arb.session import TradingSession
+        past = FundingRate("A", "SOL", 100, D("0.0001"))
+        future = FundingRate("A", "SOL", 10**12, D("0.01"))                    # settles after the decision: never read
+        b = FundingRate("B", "SOL", 50, D("-0.0002"))
+        f = TradingSession._route_financing_bps(self._fake(realized=(past, future, b)), "A", "B", "buy", "SOL", 10**9)
+        self.assertAlmostEqual(f["funding_bps"], (0.0001 - (-0.0002)) * 1e4)    # long A pays +1 bp, short B pays -(-2) bp, over one interval
+        self.assertEqual(f["borrow_bps"], 0.0)                                   # perp legs: no borrow
+        self.assertIsNone(TradingSession._route_financing_bps(self._fake(realized=(past,)), "A", "B", "buy", "SOL", 10**9)["funding_bps"])   # B has no rate yet
+
+    def test_spot_short_leg_pays_its_borrow_line(self):
+        from crypto_stat_arb.session import TradingSession
+        line = SimpleNamespace(rate_at=lambda t: D("0.00001"), interval_ns=3600 * 10**9)
+        f = TradingSession._route_financing_bps(self._fake(product="SPOT", borrow_line=line), "A", "B", "buy", "SOL", 10**9)
+        self.assertAlmostEqual(f["borrow_bps"], 0.00001 * 8 * 1e4)              # 8 h at 0.1 bp per hour
+        self.assertIsNone(TradingSession._route_financing_bps(self._fake(product="SPOT"), "A", "B", "buy", "SOL", 10**9)["borrow_bps"])
+
+    def test_borrow_term_listed_only_when_given(self):
+        from crypto_stat_arb.ems.venue_selector import RouteCost, route_score
+        self.assertNotIn("borrow_bps", route_score(RouteCost("A", "B", {"maker_bps": 1.0}))["not_evaluable"])
+        self.assertIn("borrow_bps", route_score(RouteCost("A", "B", {"maker_bps": 1.0, "borrow_bps": None}))["not_evaluable"])
+        self.assertEqual(route_score(RouteCost("A", "B", {"maker_bps": 1.0, "borrow_bps": 0.5}))["total_bps"], 1.5)
+
+    def test_parent_inventory_or_borrow_must_be_confirmed(self):
+        from crypto_stat_arb.borrow import BorrowUnavailable
+        from crypto_stat_arb.session import TradingSession
+
+        def require(v, a, q, reserved):
+            if q > 5:
+                raise BorrowUnavailable(v, a, "LIMIT_EXHAUSTED")
+        fake = SimpleNamespace(risk=SimpleNamespace(held_base=lambda v: D("3"), reserved_borrow={}), borrow=SimpleNamespace(require=require))
+        r = lambda inv, q: TradingSession._sor_inventory_refusal(fake, inv, q, 0)
+        self.assertEqual(r({"kind": "inventory", "venue": "B"}, 3.0), "")
+        self.assertTrue(r({"kind": "inventory", "venue": "B"}, 4.0).startswith("NO_CONFIRMED_INVENTORY"))
+        self.assertEqual(r({"kind": "borrow", "venue": "B", "asset": "SOL"}, 5.0), "")
+        self.assertTrue(r({"kind": "borrow", "venue": "B", "asset": "SOL"}, 6.0).startswith("NO_CONFIRMED_BORROW"))
+
+
+class SorPart4MarginCapital(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec) part 4: plan at 50% initial-margin use incl. pending fills, pause above 60%, brackets re-read before a parent, venue budget drift (report only)."""
+
+    def _sched(self):
+        from crypto_stat_arb.margin import RiskTier, TierSchedule
+        return TierSchedule((RiskTier(D("100000"), D("0.005"), D("0.1")), RiskTier(D("1000000"), D("0.01"), D("0.2"))))
+
+    def test_im_use_counts_pending_fills_and_the_room_stops_at_the_plan(self):
+        from crypto_stat_arb.margin import initial_margin_use, margin_room_base
+        s = self._sched()
+        self.assertEqual(initial_margin_use(s, D("50000"), D("0"), D("10000")), D("0.5"))                  # 10% of 50k / 10k
+        self.assertEqual(initial_margin_use(s, D("50000"), D("50000"), D("10000")), D("1"))                # the resting quotes filling double it
+        self.assertIsNone(initial_margin_use(s, D("2000000"), D("0"), D("10000")))                         # past the last tier: not evaluable
+        room = margin_room_base(s, D("20000"), D("0"), D("10000"), D("200"), D("0.5"))                     # 10% tier: 50k notional allowed, 30k left = 150 base
+        self.assertEqual(room, D("150"))
+        self.assertEqual(margin_room_base(s, D("60000"), D("0"), D("10000"), D("200"), D("0.5")), D("0"))  # already above the plan
+
+    def test_budget_drift_report(self):
+        from crypto_stat_arb.margin import venue_budget_drift
+        budgets = {"BINANCE": 0.4, "BYBIT": 0.3, "OKX": 0.2, "RESERVE": 0.1}                             # the reserve row has no venue: renormalised over the three
+        nav = {"BINANCE": D("44"), "BYBIT": D("33"), "OKX": D("23")}
+        self.assertEqual(venue_budget_drift(nav, budgets), {})
+        drift = venue_budget_drift({"BINANCE": D("50"), "BYBIT": D("30"), "OKX": D("20")}, budgets)     # targets 44.4 / 33.3 / 22.2: only Binance is more than 5 points off
+        self.assertEqual(sorted(drift), ["BINANCE"])
+        self.assertAlmostEqual(drift["BINANCE"]["drift_points"], 50 - 400 / 9, places=3)
+
+    def test_brackets_reread_before_a_parent(self):
+        from crypto_stat_arb.session import TradingSession
+        recs = []
+        s = self._sched()
+        fake = SimpleNamespace(account_tier_readers=None, ledger=SimpleNamespace(record=lambda n, t, **kw: recs.append((n, kw))), cfg=SimpleNamespace(instrument_id="SOLUSDT"),
+                               margin_config=SimpleNamespace(venues={"BYBIT": SimpleNamespace(tiers={"SOLUSDT": s})}))
+        self.assertEqual(TradingSession._sor_bracket_refusal(fake, ("BYBIT",), 1), "")
+        self.assertEqual(recs[-1][0], "PARENT_BRACKETS_NOT_REREAD")
+        import crypto_stat_arb.margin as m
+        orig = m.read_account_tiers
+        try:
+            fake.account_tier_readers = {"BYBIT": object()}
+            m.read_account_tiers = lambda r, v, i: {"BYBIT": s}
+            self.assertEqual(TradingSession._sor_bracket_refusal(fake, ("BYBIT",), 1), "")
+            from crypto_stat_arb.margin import RiskTier, TierSchedule
+            m.read_account_tiers = lambda r, v, i: {"BYBIT": TierSchedule((RiskTier(D("50000"), D("0.005"), D("0.1")),))}
+            self.assertTrue(TradingSession._sor_bracket_refusal(fake, ("BYBIT",), 1).startswith("BRACKETS_CHANGED"))
+        finally:
+            m.read_account_tiers = orig
+
+    def test_margin_room_caps_an_increment(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        from crypto_stat_arb.ems.layer import ExecutionLayer, IntentObserver
+        from crypto_stat_arb.ems.intent import Role
+        obs = IntentObserver(ExecutionLayer(ExecutionConfig(risk_reservation="off"), instrument="SOLUSDT"))
+        obs.parent_mode = True
+        p = obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=500.0, venues=("BYBIT",), worst_price=201.0, now=1.0, signal_id=0, sor={"is_parent": True, "purpose": "entry"})
+        obs.parent_order = p.intent_id
+        obs.child_caps["margin_room"] = 40.0
+        leg = SimpleNamespace(post_only=True, side=SimpleNamespace(value="BUY"), quantity=50.0, venue="BYBIT", instrument_id="SOLUSDT", limit_price=200, order_id="o", intent_id="")
+        self.assertTrue(obs.admit(SimpleNamespace(parent_id="x", children=[leg], opportunity=None), 2.0).startswith("PARENT_CHILD_CAP: increment 50 > margin_room 40"))
+
+
+class SorPart7TwapVwap(unittest.TestCase):
+    """SOR AND DESK ORDER (owner 5 Dec) part 7: twap and vwap as two more modes of hedge_schedule; never past the signal's expiry."""
+
+    def test_twap_equal_pieces_inside_the_expiry(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        self.assertEqual(hedge_schedule(1.0, "twap", lot=0.01, slices=4, horizon_s=60.0), [(0.0, 0.25), (15.0, 0.25), (30.0, 0.25), (45.0, 0.25)])
+        sched = hedge_schedule(1.0, "twap", lot=0.01, slices=4, horizon_s=60.0, expiry_s=20.0)          # the signal expires at 20 s: the whole schedule fits inside it
+        self.assertEqual(sched, [(0.0, 0.25), (5.0, 0.25), (10.0, 0.25), (15.0, 0.25)])
+        self.assertTrue(max(o for o, _ in sched) < 20.0)
+
+    def test_vwap_follows_the_profile_and_sums_exactly(self):
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        sched = hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[1.0, 0.0, 3.0])
+        self.assertEqual(sched, [(0.0, 0.25), (20.0, 0.75)])                                              # the empty bucket gets no piece
+        self.assertAlmostEqual(sum(q for _, q in hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[1, 1, 1])), 1.0)
+        with self.assertRaises(ValueError):
+            hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[0.0])
