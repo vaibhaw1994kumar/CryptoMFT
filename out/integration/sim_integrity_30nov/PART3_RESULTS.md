@@ -134,8 +134,54 @@
 - **G0:** **PASS 31/31**.
 - **Not run:** G1 (deferred to the end of the group) and G3 (before a push only).
 
-### Hot-path cost
-Pending: the 3-hour runs are queued after the OWN-1 measurement (`part3/livepath/hotpath/run_hotpath.sh`). This section is filled in when they finish.
+### Hot-path cost (Tokyo VM, owner 5 Dec: "yes, run the hot-path timing on the Tokyo VM")
+**Setup:**
+- **Host:** the PRODUCTION host (Tokyo VM, owner-named 25 Nov): Xeon Platinum 8259CL, 8 vCPU, venv Python 3.12.16. Nothing else was running (load 0.07 at the start, 1.00 during the runs).
+- **Code:** a frozen copy of committed outer `522851f` / core `f3f29f2` in a new folder, `~/cmft_hotpath_20261205T172850`; 822 files hash-checked. `~/cmft`, the recorders and `~/data` were not touched.
+- **Data:** the first 3 hours of the 29 Oct recording at the 20k rung (204.1 SOL, gross 408.2, capital 12,000 per venue, pair close on).
+- **Runs:**
+  - **ON** = v1_20: `depth_quality` and `hole_policy: size_to_gap`;
+  - **OFF** = v1_18: no tracker.
+- **Method:** timers wrapped around the tracker and the hole rule (`hotpath/measure_hotpath.py`). The timer's own cost is 0.2 µs a call, not subtracted.
+- **Labels:** timings only. The window had 0 signals and 0 fills.
+- **Files:** `part3/livepath/hotpath/tokyo_vm/` (`SUMMARY.txt`, both JSON files, logs, `host.txt`, `HEADS.txt`, the runner).
+
+**Reading the table:**
+- **Timers nest:** `on_book` ⊃ `_dq_book` ⊃ `_dq_scan`, and `_hole_size` ⊃ `gap_depth` ⊃ `_dq_scan`. Never sum the totals.
+- **Percentiles** are upper bounds of quarter-octave buckets (about 19% coarse).
+
+| timer | calls | mean µs | p50 µs ≤ | p99 µs ≤ | p99.9 µs ≤ | max µs | total s |
+|---|---|---|---|---|---|---|---|
+| ON `VenueState.on_book` (per book event) | 395,948 | 311.8 | 78 | 1,483 | 1,763 | 6,964 | 123.5 |
+| ON its depth-quality part `_dq_book` | 395,948 | 286.8 | 55 | 1,483 | 1,763 | 6,674 | 113.6 |
+| ON one gap scan `_dq_scan` (one side) | 734,096 | 270.5 | 312 | 441 | 623 | 4,287 | 198.6 |
+| ON `_dq_update_medians` (at most 1/s per venue) | 20,157 | 334.3 | 524 | 623 | 1,049 | 5,791 | 6.7 |
+| ON `_dq_baselines` | 20,423 | 558.8 | 524 | 1,247 | 1,763 | 2,074 | 11.4 |
+| ON the hole rule `_hole_size` (per decision evaluation) | 388,354 | 372.7 | 371 | 524 | 741 | 4,378 | 144.8 |
+| ON its reader `gap_depth` (one full scan each) | 388,354 | 366.9 | 371 | 524 | 741 | 4,368 | 142.5 |
+| **OFF** `VenueState.on_book` | 395,948 | 22.0 | 7 | 156 | 220 | 2,284 | 8.7 |
+
+**What it means:**
+1. **Per book event, the tracker adds about 290 µs on average** (311.8 against 22.0). The cost comes in bursts:
+   - 43.7% of book events (172,871 of 395,948) run a gap evaluation (one scan per side, about 541 µs together), because the scan runs at most every 0.1 s per venue;
+   - the other events cost about the same as OFF;
+   - **p99 rises from ≤ 156 µs to ≤ 1.48 ms**, and 21,738 events (5.5%) take over 1 ms, against 1 event with OFF.
+2. **Per decision evaluation, the hole rule adds about 373 µs** (p99 ≤ 524 µs; 152 calls over 1 ms).
+   - It runs on every maker-taker evaluation (388,354 in 3 h), not only when a signal fires.
+   - It calls `gap_depth`, which **rescans the book from the touch every time**. It does not reuse the tracker's own scan, which is at most 0.1 s old.
+3. **Together:** 258 s of the ON run's 806.5 s wall time is the tracker plus the hole rule. The OFF run takes 479.3 s in all.
+   - On the live path, a book event that triggers both an evaluation and a decision pays roughly 0.5–1.9 ms before an order can leave.
+   - Compare the A2 finding of about 1.95 ms host processing per event on this VM. **This is material for the candidate's latency.**
+4. **Not measured:**
+   - the queue simulator's own cost (paper only);
+   - the cost with a third venue;
+   - the Bybit 50-level against Binance 1000-level split. The scan reads up to `dq_gap_scan_levels` (200) levels, so the deep Binance book is the likely heavy side; it is not split out per venue.
+
+**A possible fix (NOT built; it needs the owner's yes, and it changes no decision):**
+- `gap_depth` would reuse a scan made on the same book state (keyed on the book's sequence and side, as OWN-1's cache does), so a decision does not rescan a book the tracker has just scanned.
+- The 0.1 s evaluation's scan could also stop at the band the hole rule reads (`dq_gap_within_bps`), not 200 levels. **That one may change a record** (`count_within_bps` beyond the band), so it needs its own check.
+
+**Also:** the Mac runs of the same wrapper (`hotpath/run_hotpath.sh`) are still queued behind the OWN-1 measurement. They are NOT_REPRESENTATIVE (not the production host) and will only be added as a cross-check.
 
 ### Added in this order (live-path gap)
 - **New files in `src/`:** none.
@@ -144,4 +190,7 @@ Pending: the 3-hour runs are queued after the OWN-1 measurement (`part3/livepath
 - **New field:** `AppConfig.venue_state`. It is the profile's `venue_state` block, which `build_live_views` builds each `VenueStateConfig` from, as the replay does.
 - **Schema:** the 27 other `VenueStateConfig` field names under `venue_state`, so a profile's block is not refused at start.
 - **Tests:** 5 new test methods in the existing `Part3HolePolicy` class (no new test class).
-- **Run wrapper (`out/`, short-lived, no logic for `src/`):** `part3/livepath/hotpath/measure_hotpath.py` and `run_hotpath.sh`. They put timers around the tracker for the hot-path measurement.
+- **Run wrappers (`out/`, short-lived, no logic for `src/`):**
+  - `part3/livepath/hotpath/measure_hotpath.py` puts the timers around the tracker;
+  - `run_hotpath.sh` runs it on the Mac, `tokyo_vm/run_hotpath_vm.sh` on the VM;
+  - `hp_summary.py` makes the table.

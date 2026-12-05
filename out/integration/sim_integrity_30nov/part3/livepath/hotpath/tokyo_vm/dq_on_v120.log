@@ -1,0 +1,15 @@
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_20",
+ "wall_s": 796.7,
+ "events": {
+  "book": 395948,
+  "trade": 201758
+ },
+ "signals": 0,
+ "orders": 0,
+ "fills": 0,
+ "positions": {},
+ "ledger_events": 580
+}
+{"VenueState.on_book": [395948, 311.827, 123.467], "VenueState._dq_book": [395948, 286.815, 113.564], "VenueState._dq_scan": [734096, 270.464, 198.547], "VenueState._dq_update_medians": [20157, 334.266, 6.738], "VenueState._dq_baselines": [20423, 558.834, 11.413], "VenueState.gap_depth": [388354, 366.865, 142.474], "VenueState.depth_quality": [0, null, 0.0], "CrossVenueArbStrategy._hole_size": [388354, 372.734, 144.753], "timer_overhead_noop": [200000, 0.16, 0.032]}

@@ -1,0 +1,16 @@
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_18 is ARCHIVED (not the candidate); its results are never candidate evidence
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_18",
+ "wall_s": 469.5,
+ "events": {
+  "book": 395948,
+  "trade": 201758
+ },
+ "signals": 0,
+ "orders": 0,
+ "fills": 0,
+ "positions": {},
+ "ledger_events": 580
+}
+{"VenueState.on_book": [395948, 21.996, 8.709], "VenueState._dq_book": [0, null, 0.0], "VenueState._dq_scan": [0, null, 0.0], "VenueState._dq_update_medians": [0, null, 0.0], "VenueState._dq_baselines": [0, null, 0.0], "VenueState.gap_depth": [0, null, 0.0], "VenueState.depth_quality": [0, null, 0.0], "CrossVenueArbStrategy._hole_size": [0, null, 0.0], "timer_overhead_noop": [200000, 0.16, 0.032]}

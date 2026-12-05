@@ -1,0 +1,17 @@
+wall: on 806.5 s (exit 0), off 479.3 s (exit 0)
+| timer | calls | mean us | p50 us <= | p99 us <= | p99.9 us <= | max us | total s |
+|---|---|---|---|---|---|---|---|
+| ON VenueState.on_book | 395,948 | 311.8 | 77.936 | 1482.91 | 1763.488 | 6,964 | 123.47 |
+| ON VenueState._dq_book | 395,948 | 286.8 | 55.109 | 1482.91 | 1763.488 | 6,674 | 113.56 |
+| ON VenueState._dq_scan | 734,096 | 270.5 | 311.744 | 440.872 | 623.487 | 4,287 | 198.55 |
+| ON VenueState._dq_update_medians | 20,157 | 334.3 | 524.288 | 623.487 | 1048.576 | 5,791 | 6.74 |
+| ON VenueState._dq_baselines | 20,423 | 558.8 | 524.288 | 1246.974 | 1763.488 | 2,074 | 11.41 |
+| ON VenueState.gap_depth | 388,354 | 366.9 | 370.728 | 524.288 | 741.455 | 4,368 | 142.47 |
+| ON VenueState.depth_quality | 0 | | | | | | |
+| ON CrossVenueArbStrategy._hole_size | 388,354 | 372.7 | 370.728 | 524.288 | 741.455 | 4,378 | 144.75 |
+| OFF VenueState.on_book | 395,948 | 22.0 | 6.889 | 155.872 | 220.436 | 2,284 | 8.71 |
+| timer overhead (no-op) | 200,000 | 0.2 | 0.152 | 0.181 | 0.304 | 46 | 0.03 |
+added per book event (on mean - off mean): 289.8 us; dq part mean 286.8 us
+events with a gap-scan evaluation (on_book only): 172,871 of 395,948 = 43.7%; cost of one evaluation (2 sides) ~ 541 us
+on_book over 1 ms: on 21,738, off 1; over 100 us: on 193,753, off 45,943
+tracker CPU share of the run: on_book total 123.5 s of 806.5 s wall; dq part 113.6 s
