@@ -404,3 +404,44 @@ The owner (5 Dec, through the coordinator) said: part 7 fix "Yes, build it (Reco
 - Files: none. Classes: none.
 
 The part 9 parent rows will come from a rerun on the fixed heads in a new frozen folder. The superseded first cut stays on the VM folder as evidence of the defect.
+
+## Part 9 rows: the USD 500k SOL parent on 3 Dec (rec3v)
+
+**Run setup.** Tokyo VM, frozen folder `~/cmft_sor_20261205c`, code core 05bcfb2 / outer 01de532 (git-archive, sha256 checked; `~/cmft` and the recorders untouched).
+
+**Labels.** EXPLORATORY. v1_22 dynamic_role, size 735 SOL, as-run fees.
+
+**Parent settings:**
+- buy, entry, hedge_ratio −1, duration 3600 s, lookback 900 s, cost band 15 bps;
+- TWAP 12 slices, jitter seed 7;
+- D11 and D12 ON;
+- 90-minute cut from the start of the recording.
+
+**ASSUMED inputs, not v1_22 itself:**
+- per-venue cap (`arb.max_venue_imbalance_base`) 1,500 SOL: old value 5, `--gross` default;
+- cut (ii) lifts it to 8,000 SOL;
+- capital: Bybit 300k, Binance 400k, OKX 200k (old: 1k each);
+- OKX margin = a copy of Binance's tiers;
+- tiers end at 500k notional.
+
+| Row | Cut (i): cap 1,500 | Cut (ii): cap 8,000 (lifted, ASSUMED) | State |
+|---|---|---|---|
+| D12 admission | requested 6,879.6 SOL → **REDUCE to 1,500.0** (binding `venue_cap`; participation 38,913, gross not binding) | 6,879.6 **PASS** (venue cap 8,000) | DONE (mechanics) |
+| D11 hold | per leg (Bybit buy, Binance sell); no own-slice refusal; `reservations_leaked` [] | the same | DONE (mechanics) |
+| TWAP schedule | 12 slices, first 120.5 / 118.8 / 125.1 SOL (jitter), total 1,500 | first 552.6 / 544.9 / 573.6, total 6,879.6 | DONE |
+| Slice sends | 243 sends from 245 slice checks (22 on schedule, 223 behind) (the IOC_CAPPED tactic is NOT BUILT, so a behind slice still rests passive: `PASSIVE_IOC_CAPPED_NOT_BUILT`) | 243 sends from 244 slice checks (22 on schedule, 222 behind); `margin_room` bound in 98 (the 500k-notional last tier, ASSUMED) | DONE; IOC NOT BUILT |
+| Fills | **106.5 SOL of 1,500 (7.1%)**: 1 maker fill on Bybit, hedged on Binance in 1.7 ms | **127.1 SOL of 6,879.6 (1.8%)**: 3 maker fills, hedges 1.8–4.1 ms | NOT PROVEN (no own fills on mainnet; queue model `SPOT_PRIOR_PERP_UNVALIDATED`) |
+| Pair economics | net −2.7 bps (gross 0.0), fees −2.09 USD, trading P&L 0 | net mean −3.6 bps (gross −0.9), fees −2.49, trading P&L −0.21 | EXPLORATORY |
+| D7 expiry | PARENT_EXPIRED, `final_states_confirmed` true, 0 live, waited 0.05 s; remainder 1,393.5 | the same; remainder 6,752.5 | DONE |
+| Ledger | RECONCILED, identity residual 0, gate PASS, funding COMPLETE, flat at end, breaker not tripped | the same | DONE |
+| Max own/public participation | 5.9% | 5.9% | report |
+
+**Reading.**
+- The admission, hold, schedule and expiry mechanics work on a real day.
+- A USD 500k buy does not complete in an hour as a passive TWAP under the 15 s mandatory child lifetime: 1.8–7.1% filled.
+- Every child is withdrawn within 15 s (reprice max_age or lifetime) and joins the back of a 2,000–3,400 SOL queue.
+- Completing it needs the IOC_CAPPED tactic (D4, waiting for the owner's answer on its shape) or a longer duration. Nothing was tuned to get fills.
+
+**Not explained.** In cut (ii) the arb strategy recorded no evaluations at all (all reject counters 0, 0 signals). In cut (i) it evaluated normally (no_edge 587,710). It does not change a parent row; it is listed as an open check.
+
+**Superseded.** The first cut on core 1a5d1d4 is in `~/cmft_sor_20261205b/out_parent_dyn*`; it is the evidence of the defect, and the fix section above has the details.
