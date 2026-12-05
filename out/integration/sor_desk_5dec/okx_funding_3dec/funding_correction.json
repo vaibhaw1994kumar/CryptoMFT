@@ -1,0 +1,106 @@
+{
+ "dyn_asrun": {
+  "rows": [
+   {
+    "funding_ts_ns": 1796256000000000000,
+    "position": "0",
+    "rate": "0.0000333146110499",
+    "mark": "70.49",
+    "amount_usdt": "0.000000"
+   },
+   {
+    "funding_ts_ns": 1796284800000000000,
+    "position": "0",
+    "rate": "-0.000073502997913",
+    "mark": "67.02",
+    "amount_usdt": "-0.000000"
+   },
+   {
+    "funding_ts_ns": 1796313600000000000,
+    "position": "0",
+    "rate": "-0.0001353590238843",
+    "mark": "68.09",
+    "amount_usdt": "-0.000000"
+   }
+  ],
+  "okx_funding_usdt": "0.000000"
+ },
+ "dyn_cap": {
+  "rows": [
+   {
+    "funding_ts_ns": 1796256000000000000,
+    "position": "1.98",
+    "rate": "0.0000333146110499",
+    "mark": "70.49",
+    "amount_usdt": "-0.004650"
+   },
+   {
+    "funding_ts_ns": 1796284800000000000,
+    "position": "10.51",
+    "rate": "-0.000073502997913",
+    "mark": "67.02",
+    "amount_usdt": "0.051774"
+   },
+   {
+    "funding_ts_ns": 1796313600000000000,
+    "position": "36.40",
+    "rate": "-0.0001353590238843",
+    "mark": "68.09",
+    "amount_usdt": "0.335484"
+   }
+  ],
+  "okx_funding_usdt": "0.382608"
+ },
+ "split_asrun": {
+  "rows": [
+   {
+    "funding_ts_ns": 1796256000000000000,
+    "position": "0",
+    "rate": "0.0000333146110499",
+    "mark": "70.49",
+    "amount_usdt": "0.000000"
+   },
+   {
+    "funding_ts_ns": 1796284800000000000,
+    "position": "0",
+    "rate": "-0.000073502997913",
+    "mark": "67.02",
+    "amount_usdt": "-0.000000"
+   },
+   {
+    "funding_ts_ns": 1796313600000000000,
+    "position": "0",
+    "rate": "-0.0001353590238843",
+    "mark": "68.09",
+    "amount_usdt": "-0.000000"
+   }
+  ],
+  "okx_funding_usdt": "0.000000"
+ },
+ "split_cap": {
+  "rows": [
+   {
+    "funding_ts_ns": 1796256000000000000,
+    "position": "0",
+    "rate": "0.0000333146110499",
+    "mark": "70.49",
+    "amount_usdt": "0.000000"
+   },
+   {
+    "funding_ts_ns": 1796284800000000000,
+    "position": "-208.41",
+    "rate": "-0.000073502997913",
+    "mark": "67.02",
+    "amount_usdt": "-1.026663"
+   },
+   {
+    "funding_ts_ns": 1796313600000000000,
+    "position": "-208.41",
+    "rate": "-0.0001353590238843",
+    "mark": "68.09",
+    "amount_usdt": "-1.920831"
+   }
+  ],
+  "okx_funding_usdt": "-2.947494"
+ }
+}

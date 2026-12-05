@@ -517,7 +517,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 | Split hedge (hedge on more than one venue) | n/a | n/a | all on Binance (19 `HEDGE_SPLIT` events, but no OKX hedge order sent; why NOT CHECKED) | **Binance + OKX**; 1 `split_hedge_reservation_refusals` | DONE (mechanics) |
 | Pair net bps, mean (n) | 0.87 (69) | 0.68 (132) | 0.86 (71) | 0.61 (142) | EXPLORATORY |
 | Unhedged interval median / p95 | 4.3 / 18 ms | 4.5 / 128 ms | 4.5 / 17 ms | 4.3 / 21 ms | EXPLORATORY |
-| Equity change, USDT (trading / fees / funding) | +3.56 (+13.18 / −9.20 / −0.42) | +17.66 (+47.11 / −27.12 / −2.33); **funding incomplete: 3 OKX settlements missing** | +3.71 (+13.17 / −9.08 / −0.38) | +18.66 (+38.86 / −20.47 / +0.27); **funding incomplete: 2 OKX settlements missing** | EXPLORATORY |
+| Equity change, USDT (trading / fees / funding) | +3.56 (+13.18 / −9.20 / −0.42) | +17.66 (+47.11 / −27.12 / −2.33); **funding incomplete: 3 OKX settlements missing** → corrected by hand 5 Dec: OKX +0.38, funding −1.95, equity change **+18.04** (section "Item 8 check and the OKX funding correction") | +3.71 (+13.17 / −9.08 / −0.38) | +18.66 (+38.86 / −20.47 / +0.27); **funding incomplete: 2 OKX settlements missing** → corrected by hand 5 Dec: OKX −2.95, funding −2.68, equity change **+15.71** | EXPLORATORY |
 | Max own/public participation | 0.5% | 2.2% | 0.5% | 1.5% | report |
 | Breaker | **TRIPPED** 3 Dec 10:16:02 (window filled) | **TRIPPED** 09:49:29, 17.49 SOL pending | **TRIPPED** 10:16:09 (window filled) | **TRIPPED** 09:49:29, 17.51 SOL pending | finding (below) |
 
@@ -905,4 +905,29 @@ G1 / G3 not run (owner rule). Mechanics only; no P&L.
 | v1_22 30 min 29 Oct, items 4–6 on (profile), D9 switch on by override, USD 30k twap parent with D12 + D4 (not a gate) | rc 0; plan/equity check carries `open_basis` (0: flat); 0 fills in 30 min, so item 8 is shown by its unit test only (re-run of the report on folder d's real IOC fills on Tokyo is pending). The first smoke (`runs/smoke_pass1_old_profile/`) ran the committed v1_22 by mistake (a copy step skipped) | `gates9/runs/v122_items_30m*` |
 
 G1 / G3 not run (owner rule).
+
+## Item 8 check and the OKX funding correction (5 Dec, Tokyo, after the hot-path timing job)
+
+**Item 8 on real IOC fills.** The committed `metrics.pair_economics` (core ef880d3, copied beside a short-lived reader, `tokyo_part9_item8/`) over folder d's existing outputs (`~/cmft_sor_20261205d`, no rerun):
+
+| Run | Rows (all taker primaries) | Fully hedged | Qty SOL | Net USDT | Net bps (notional-weighted) | Hedge fill delay |
+|---|---|---|---|---|---|---|
+| cut (i) `out_parent_dyn` | 9 | 9 | 1,374.3 | **−58.73** | **−5.878** | 1.4–6.0 ms |
+| cut (ii) `out_parent_dyn_lifted` | 10 | 10 | 6,716.2 | **−308.70** | **−6.322** | 1.4–7.7 ms |
+
+Both equal the hand-computed figures in the D4 rerun rows (−58.73 / −5.88 bps and −308.70 / −6.32 bps). EXPLORATORY; level 3 impact OFF (sim only).
+
+**OKX funding correction (folder c desk arms).**
+- Rates: `okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl` (downloaded 5 Dec, OBSERVED, settlement mark = OKX mark candle open).
+- Positions: each arm's `funding_report.json` flags `FUNDING_RATE_MISSING` record the OKX position at each missing settlement (read on Tokyo, aggregates only).
+- Amount to us = −position × rate × mark (`okx_funding_3dec/funding_correction.py`, `.json`).
+
+| Arm | OKX position at 3 Dec 00:00 / 08:00 / 16:00 UTC | Rates | OKX funding USDT | Funding as run → corrected | Equity change as run → corrected |
+|---|---|---|---|---|---|
+| dyn_asrun | 0 / 0 / 0 | +0.0000333 / −0.0000735 / −0.0001354 | 0 | −0.42 (already COMPLETE) | +3.56 |
+| dyn_cap | +1.98 / +10.51 / +36.40 | same | **+0.383** | −2.33 → **−1.95** | +17.66 → **+18.04** |
+| split_asrun | 0 / 0 / 0 | same | 0 | −0.38 (already COMPLETE) | +3.71 |
+| split_cap | 0 / −208.41 / −208.41 | same | **−2.947** | +0.27 → **−2.68** | +18.66 → **+15.71** |
+
+The as-run arms held no OKX position at any settlement, so they were complete. The capital-plan arms are corrected by hand, not by a rerun: their economics files still say INCOMPLETE. The funding settlement after 16:00 (4 Dec 00:00) is after the data ends. EXPLORATORY, v1_22, size 735 SOL, ASSUMED limits and capital.
 

@@ -1,0 +1,2 @@
+{"run": "out_parent_dyn", "rows": 9, "taker_rows": 9, "fully_hedged": 9, "qty": 1374.3, "net_usdt": -58.73, "net_bps_notional_weighted": -5.878, "gross_usdt": -9.78, "hedge_delay_s_range": [0.0014, 0.006]}
+{"run": "out_parent_dyn_lifted", "rows": 10, "taker_rows": 10, "fully_hedged": 10, "qty": 6716.2, "net_usdt": -308.7, "net_bps_notional_weighted": -6.322, "gross_usdt": -69.45, "hedge_delay_s_range": [0.0014, 0.0077]}
