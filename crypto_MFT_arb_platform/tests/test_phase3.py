@@ -2237,7 +2237,7 @@ class SorPart7Fix(unittest.TestCase):
         fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE"}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
                                cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1")))),
                                books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
-                               _dispatch=lambda strat, opp, now, wall: sent.append((strat.maker_venue_of(opp.opportunity_id), opp)) or SimpleNamespace(state=SimpleNamespace(value="WORKING")),
+                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((strat.maker_venue_of(opp.opportunity_id), opp)) or SimpleNamespace(state=SimpleNamespace(value="WORKING")),
                                wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None))
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         mv, opp = sent[0]
@@ -2250,6 +2250,33 @@ class SorPart7Fix(unittest.TestCase):
         TradingSession._sor_slice(fake, p, 300_000_000_000)
         self.assertEqual(len(sent), 2)
         self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["urgency"]), (False, "ahead"))
+
+    def _behind_fake(self, algo):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs = [], []
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0)
+        p.worst_price = 200.0345                                                          # the parent's price cap (mid x (1 + band) at admission)
+        obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+        book = lambda bid, ask: SimpleNamespace(bids=[1], asks=[1], best_bid=D(bid), best_ask=D(ask), last_event_id="e")
+        fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", **algo}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01")))),
+                               books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
+                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((opp, primary_ioc_cap)) or SimpleNamespace(state=SimpleNamespace(value="WORKING")),
+                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None))
+        TradingSession._sor_slice(fake, p, 700_000_000_000)                               # 700 s: 150 due, 0 filled: more than one slice behind
+        return sent, recs
+
+    def test_d4_behind_slice_takes_as_ioc_at_the_parent_cap_when_switched_on(self):
+        sent, recs = self._behind_fake({"behind_ioc": True})
+        ((opp, cap),) = sent
+        self.assertEqual((cap, opp.quantity), (D("200.03"), D("150.0")))                  # the cap on the grid, never loosened (a buy rounds down)
+        self.assertEqual((recs[-1][1]["urgency"], recs[-1][1]["tactic"], recs[-1][1]["ioc_cap"]), ("behind", "IOC_CAPPED", "200.03"))
+
+    def test_d4_off_behind_still_rests_and_records_not_built(self):
+        sent, recs = self._behind_fake({})
+        self.assertIsNone(sent[0][1])
+        self.assertEqual((recs[-1][1]["tactic"], "ioc_cap" in recs[-1][1]), ("PASSIVE_IOC_CAPPED_NOT_BUILT", False))
 
 
 class SorV122Profile(unittest.TestCase):

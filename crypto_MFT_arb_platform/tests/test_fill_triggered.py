@@ -84,7 +84,7 @@ def maker_update(plan, maker, n, state, cum, ts, uid=None):
 
 
 class Base(unittest.TestCase):
-    def build(self, hedge=(), *, policy=None, query=None, store=None, qty="0.01", bybit=("ack",), binance_price="60000"):
+    def build(self, hedge=(), *, policy=None, query=None, store=None, qty="0.01", bybit=("ack",), binance_price="60000", **execute_kw):
         self.ledger = Ledger()
         self.bybit = Venue("BYBIT", bybit, price="60060")
         self.binance = Venue("BINANCE", hedge, price=binance_price, query=query)
@@ -92,7 +92,7 @@ class Base(unittest.TestCase):
         self.oms = OMS(instrument_master(), risk(), self.ledger,
                        router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": self.bybit, "BINANCE": self.binance}),
                        dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=policy, plan_store=store)
-        self.plan = self.oms.execute(opportunity(qty), self.books, maker_venue="BYBIT")
+        self.plan = self.oms.execute(opportunity(qty), self.books, maker_venue="BYBIT", **execute_kw)
         self.maker = self.plan.children[0]
         self.n = 0
         return self
@@ -179,6 +179,47 @@ class FillTriggeredBasics(Base):
         again = self.oms.execute(opportunity(), self.books, maker_venue="BYBIT")     # the same opportunity again: the same plan, nothing new
         self.assertIs(again, self.plan)
         self.assertEqual((len(self.bybit.submits), len(self.binance.submits)), (1, 1))
+
+
+class PrimaryIocCapD4(Base):
+    """Owner 5 Dec D4 (option a): `primary_ioc_cap` on OMS.execute sends the primary leg as a taker LIMIT IOC at the cap; the fill-triggered hedge follows its fills exactly as after a maker fill."""
+    CAP = Decimal("60050.0")
+
+    def test_the_primary_is_a_taker_ioc_at_the_cap(self):
+        self.build(bybit=("ioc_nofill",), primary_ioc_cap=self.CAP)
+        (req,) = self.bybit.submits
+        self.assertEqual((req.post_only, req.time_in_force.value, req.price), (False, "IOC", self.CAP))
+        self.assertEqual((self.maker.post_only, self.maker.time_in_force, self.maker.limit_price), (False, "IOC", self.CAP))
+
+    def test_an_ioc_fill_is_hedged_like_a_maker_fill(self):
+        self.build(bybit=(("fill", None),), hedge=[("fill", None)], primary_ioc_cap=self.CAP)
+        (chain,) = self.chains
+        (hedge,) = self.hedge_children()
+        self.assertEqual((hedge.venue, hedge.quantity, hedge.state), ("BINANCE", Decimal("0.01"), OrderState.FILLED))
+        self.assertEqual(chain.state, H.RECONCILED)
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    def test_a_partial_ioc_fill_hedges_only_what_filled(self):
+        self.build(bybit=(("ioc_partial", "0.004"),), hedge=[("fill", None)], primary_ioc_cap=self.CAP)
+        self.assertEqual([r.quantity for r in self.binance.submits], [Decimal("0.004")])
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    def test_an_unfilled_ioc_closes_the_plan_with_no_hedge(self):
+        self.build(bybit=("ioc_nofill",), primary_ioc_cap=self.CAP)
+        self.assertEqual((self.binance.submits, self.chains), ([], []))
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+
+    def test_refused_outside_a_fill_triggered_arb_package(self):
+        oms = OMS(instrument_master(), risk(), Ledger(), router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": Venue("BYBIT"), "BINANCE": Venue("BINANCE")}))
+        with self.assertRaises(ValueError):
+            oms.execute(opportunity(), books(), primary_ioc_cap=self.CAP)                  # deterministic dispatch
+        self.build()
+        with self.assertRaises(ValueError):
+            self.oms.execute(replace(opportunity(), opportunity_id="close-1"), self.books, maker_venue="BYBIT", close_pair=True, primary_ioc_cap=self.CAP)
+
+    def test_absent_is_the_unchanged_resting_maker(self):
+        self.build()
+        self.assertEqual((self.bybit.submits[0].post_only, self.bybit.submits[0].time_in_force.value), (True, "GTC"))
 
 
 class CarriedOverFromTheOpportunityTests(Base):

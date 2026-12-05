@@ -6,7 +6,10 @@ Status 5 Dec: parts 1-8 built. Part 9 gates PASS and the batch is committed loca
 - The owner answered: v1_22 = v1_21 + `sor`, and the Tokyo runs.
 - The fixes found by the runs are committed (core 1a5d1d4, then 05bcfb2).
 - The desk-size runs and the USD 500k parent ran on Tokyo on core 05bcfb2 / outer 01de532. Rows and final status are at the end of this file.
-- Testnet: the coordinator is running the self-trade drill on the owner's "yes go ahead" (5 Dec). The three-venue session start is NOT RUN.
+- Testnet: **NOT RUN.**
+  - The coordinator ran `run_stp.sh` on the owner's "yes go ahead". It was refused at start, and no order was sent.
+  - The refusal is the profile lifecycle check: v1_22 is TEST, and a session that sends orders starts only from the CANDIDATE profile.
+  - The owner then chose "Leave it NOT RUN". The check was not changed, and no other profile was tried.
 
 The status as first written (kept):
 
@@ -23,11 +26,11 @@ Addition A applied: `ems/algos.py` WITHDRAWN (never created). New files: none.
 | 2 maker-and-hedge executor | built, unit-tested; **DONE (mechanics)** on 3 Dec (dynamic role: OKX maker filled; split: Binance + OKX hedges); IOC_CAPPED NOT BUILT at the run (owner yes 5 Dec, build follows) | below | ems/venue_selector.py: hedge_schedule mode parent, schedule_refusal start checks, split_hedge walk_cost; ems/config.py SPLIT_KEYS walk_cost; ems/layer.py split_policy_fields, IntentObserver admit / _parent_refusal (new) / plan_opened; hedge_lifecycle.HedgePolicy.split_walk_cost; execution.ResidualPolicy parent_max_residual_base / parent_hedge_deadline_ns; oms.py enforce_residual_limits + _check_parent_residuals (new), new-risk hold; session.py _sor_step (new), _sor_purpose_of (new), book/tick/trade hooks; config.py / config_schema.py / profiles.py `sor` block | none |
 | 3 spot and borrowing | built, unit-tested; **NOT PROVEN** on a day (3 Dec is perp-only: no spot leg, no borrow) | below (written AFTER the code: see note) | ems/venue_selector.py COST_TERMS borrow_bps + OPTIONAL_COST_TERMS, route_score; session.py route_inputs costs, _route_financing_bps (new), _sor_inventory_refusal (new) | none |
 | 4 margin and capital | built, unit-tested; **DONE (mechanics)** on 3 Dec (`margin_room` bound 98 parent slices at the lifted cap; capital ASSUMED) | below (written AFTER the code: see note) | margin.py initial_margin_use, margin_room_base, venue_budget_drift (new); session.py _margin_warning_step, _sor_margin_step (new), _sor_bracket_refusal (new), start check; ems/layer.py IntentObserver.child_caps; paper_live.py hands the account readers | none |
-| 5 self-trade prevention | built, unit-tested; testnet drill being run by the coordinator (owner yes 5 Dec), result row to follow; **NOT PROVEN** until then | below | capabilities.py STP_NATIVE, STP_FIELD, stp_mode (new); testnet.py VenueTestnetTransport.stp_by_purpose + _stp_fields (new) on the Binance spot / futures, Bybit and OKX payloads, build_testnet_adapters(stp_by_purpose), the testnet factory reads sor.stp; order_state_machine.py State.EXPIRED_STP (terminal), Kind.STP_EXPIRE, resolve | none |
-| 6 private streams, testnet | built, unit-tested; three-venue start EXISTS (operations.testnet_three_venues) but **NOT RUN** | below | private_stream.py AccountMsg (new FUNCTION returning a row; first written as a class, replaced: addition A), parse_bybit / parse_binance / parse_okx account rows, PrivateStreamRouter forward_account, _apply_account (new), clear_liquidation_alarm (new), blocks_new_risk, report, _StreamClient.forward_account + the Bybit / OKX subscriptions; paper_live.py reads sor.private_account_events | none |
+| 5 self-trade prevention | built, unit-tested; testnet per-venue STP check **NOT RUN** (refused at start by the profile lifecycle check: v1_22 is TEST; no order sent; owner: "Leave it NOT RUN"); **NOT PROVEN** on a venue | below | capabilities.py STP_NATIVE, STP_FIELD, stp_mode (new); testnet.py VenueTestnetTransport.stp_by_purpose + _stp_fields (new) on the Binance spot / futures, Bybit and OKX payloads, build_testnet_adapters(stp_by_purpose), the testnet factory reads sor.stp; order_state_machine.py State.EXPIRED_STP (terminal), Kind.STP_EXPIRE, resolve | none |
+| 6 private streams, testnet | built, unit-tested; three-venue start EXISTS (operations.testnet_three_venues) but **NOT RUN** (the same lifecycle refusal; owner: "Leave it NOT RUN") | below | private_stream.py AccountMsg (new FUNCTION returning a row; first written as a class, replaced: addition A), parse_bybit / parse_binance / parse_okx account rows, PrivateStreamRouter forward_account, _apply_account (new), clear_liquidation_alarm (new), blocks_new_risk, report, _StreamClient.forward_account + the Bybit / OKX subscriptions; paper_live.py reads sor.private_account_events | none |
 | 7 TWAP and VWAP | built, unit-tested; Ariel's guidance read in place 5 Dec (see "Source documents read") and the part 7 fix built (owner yes); TWAP **DONE (mechanics)** on 3 Dec; VWAP **NOT RUN** on a day (no earlier-day profile) | below | ems/venue_selector.py hedge_schedule modes twap, vwap (expiry_s, volume_profile); SCHEDULE_MODES | none |
 | 8 paperwork | DONE (paper only): `PART8_PAPERWORK.md` | n/a (no code) | none | none |
-| 9 gates and runs | **gates DONE** (gates–gates4); desk run **DONE** (four arms; breaker tripped in all, dyn_cap ledger FAIL, split_cap funding INCOMPLETE); USD 500k parent **DONE (mechanics)**; testnet STP pending (coordinator); three-venue start **NOT RUN** | n/a | gates found 2 issues, both fixed before the commit (below) | none |
+| 9 gates and runs | **gates DONE** (gates–gates4); desk run **DONE** (four arms; breaker tripped in all, dyn_cap ledger FAIL, split_cap funding INCOMPLETE); USD 500k parent **DONE (mechanics)**; testnet STP and three-venue start **NOT RUN** (lifecycle check refuses v1_22 for sends; owner: "Leave it NOT RUN") | n/a | gates found 2 issues, both fixed before the commit (below) | none |
 
 ## Part 1 reuse note (written before code)
 1. Exists: `ems/intent.ExecutionIntent` (role, side, qty, venues, worst_price, deadline_ts, as_record), `ems/layer.ExecutionLayer.open_intent / open_primary_group / _create` and the journal, `ExecutionLayer.retarget`, `ems/risk_gate.GateChild / evaluate` (role in RISK_REDUCING_ROLES), `execution.ExecutionRouter._request_tier` over the `rate_limits` tiers, `ems/risk.ReservationBook` (reserve / consume / release per intent id).
@@ -557,7 +560,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 | Full day after the breaker trip | NOT RUN (manual reset only; a simulated reset needs the owner's call) | rows above |
 | VWAP on a day | NOT RUN (no earlier-day profile) | |
 | IOC_CAPPED tactic | NOT BUILT (shape (a)/(b) waits for the owner) | part 7 note |
-| Testnet: one STP order per venue + one three-venue session start | **NOT DONE**: the owner's yes for keys was blocked by the classifier, and the coordinator asked that `run_stp.sh` not run without the owner allowing it in this session | |
+| Testnet: one STP order per venue + one three-venue session start | **NOT RUN**: `run_stp.sh` (run by the coordinator on the owner's yes) was refused at start by the profile lifecycle check (v1_22 is TEST; sends start only from the CANDIDATE), with no order sent; the owner chose "Leave it NOT RUN" | coordinator's `testnet_stp_drill.json` (result ERROR, refusal) |
 | Local commit, never pushed | DONE | hashes in the report |
 
 **Open items for the owner:**
@@ -569,8 +572,75 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 4. The dyn_cap plan/equity residual (open check).
 5. The pre-existing margin-warning resting sum still counts CREATED children of closed plans (see the fix section; identity-relevant, not changed).
 6. The parent cut (ii) zero-evaluation oddity.
-7. Testnet.
+7. Testnet: settled, the owner chose "Leave it NOT RUN".
 
 **Added for these rows:**
 - Files: `tokyo_part9/` (copies of the short-lived run wrapper, the observation runner and two readers; results only, no reusable logic) and `tokyo_part9/agg_*.json` (aggregates).
 - Source files, classes and functions: none.
+
+## Owner answer D4 (5 Dec, "Yes, build the IOC"): reuse note (written BEFORE the code)
+
+The owner chose option (a), relayed by the coordinator. A slice more than one behind sends its primary leg as an IOC at the parent's price cap, and the fill-triggered hedge follows any fill exactly as it does after a maker fill. It sits behind the `sor` switch, OFF; when absent, the run is byte-identical.
+
+- **EXISTS** (searched `oms.py`, `session.py`, `ems/layer.py` for `execute`, `exit_cap`, `IOC`, `maker_order_id`, `limit_on_grid`, `_sor_slice`):
+  - `OMS.execute` (one package entry) builds the fill-triggered maker child and the hedge prototype. `_dispatch_leg(maker_leg=...)` already sends a non-maker leg as a LIMIT IOC taker.
+  - `_hedge_register` keys the hedge on `maker_order_id`, and `_fill_triggered_react` opens a chain on ANY fill of that order. So an IOC primary's fill is hedged by the same code; an unfilled IOC ends terminal, and `_fill_triggered_settled` closes the plan.
+  - `exit_cap` is the existing precedent: a priced IOC child on `execute` for the pairing-none exit.
+  - `ems/layer.limit_on_grid` is the one rounding of IOC limits (a buy rounds down, a sell rounds up).
+  - `TradingSession._sor_slice` already computes the urgency `behind`, and records `PASSIVE_IOC_CAPPED_NOT_BUILT`.
+  - `ParentIntent.worst_price` is the parent's price cap, set at admission as mid × (1 ± cost band).
+  - `TradingSession._dispatch` is the one path to `oms.execute` that every session guard applies to.
+- **CHANGE:**
+  - `OMS.execute` gains one keyword argument, `primary_ioc_cap: Decimal | None = None`. It is fill-triggered only, never with a quote or `close_pair`.
+    - The maker child becomes post_only False, IOC, limit = the cap.
+    - It is dispatched with `maker_leg` False, so it goes out as a taker IOC.
+    - The hedge prototype and registration are unchanged.
+  - `TradingSession._dispatch` gains the same keyword argument and passes it to `oms.execute` only when it is set, so every other call stays identical.
+  - `TradingSession._sor_slice`: when `sor.parent.algo.behind_ioc` is true and the urgency is `behind`, the slice passes `limit_on_grid(side, worst_price, tick of the maker venue)` and records tactic `IOC_CAPPED` and `ioc_cap`.
+  - The session's algo check refuses a `behind_ioc` that is not a bool.
+- **NEW:** no function, no class, no file. The new keyword arguments and the config key `sor.parent.algo.behind_ioc` (absent = false) are listed in "Added for D4".
+
+**Built as the note says** (core f117834).
+- Core:
+  - `oms.py`: `OMS.execute(primary_ioc_cap=...)`, refused outside a fill-triggered arb package.
+  - `session.py`: `_dispatch(primary_ioc_cap=...)`, the `_sor_slice` behind branch, and the `behind_ioc` bool check.
+- Tests:
+  - `test_fill_triggered.PrimaryIocCapD4`, 6 tests:
+    - taker IOC at the cap;
+    - a fill hedged as after a maker fill;
+    - a partial fill hedges only what filled;
+    - an unfilled IOC closes the plan with no hedge;
+    - refused for deterministic dispatch and for `close_pair`;
+    - absent = the resting maker.
+  - `test_phase3.SorPart7Fix`:
+    - behind with the switch ON passes the cap on the grid (a buy rounds down) and records `IOC_CAPPED` / `ioc_cap`;
+    - with the switch OFF it records `PASSIVE_IOC_CAPPED_NOT_BUILT` and no cap.
+    - The existing slice test's fake `_dispatch` takes the new keyword.
+
+**Gates for D4** (`gates5/`; one frozen tree = core 05bcfb2 + outer ae90ea8 + this diff; every switch OFF):
+- Touched and related tests, the gates4 list of 98 files (every test file that imports `oms` / `session`): **2847 passed, 2 failed**, 2 skipped, 13 xfailed.
+  - The 2 failures are the known `test_live_feed_a9` timing tests (`ArrivalStamp...keeps_up`, `RecorderCloseWorker...rotation_no_longer_blocks`) under parallel load, with the 3 h replay running at the same time. Both **pass alone** (`gates5/tests_rerun_timing.out`).
+- v1_18 3-hour identity against `identity_baselines_3dec`: **True, 26/26**.
+- G0: **PASS** (31 / 0).
+- Switches OFF byte-identical: yes. `behind_ioc` is absent from every profile, and the identity above is on the final code.
+- G1 and G3 not run (owner rule).
+
+**Mechanics smoke** (not a gate; 30 min of 29 Oct, two venues, v1_22).
+- The gate script's own smoke asked for a USD 3,000 parent. It was correctly **declined**: `BELOW_BUSINESS_MINIMUM: USD 3,000 < 20,000`.
+- Rerun at USD 20,000 with `behind_ioc` ON. ASSUMED lifts as on Tokyo: imbalance 1,500, capital Bybit 300k / Binance 400k. Rows in `gates5/runs/v122_d4_ioc_20k_parent_events.jsonl`, from the listener wrapper `gates5/smoke_listen.py`.
+  - TWAP 4 slices over 600 s.
+  - 81 slice sends: 49 PASSIVE (on schedule) and **32 IOC_CAPPED** (behind, cap 100.40 = mid 100.255 × 1.0015 on the grid).
+  - **2 IOC primaries filled**: 49.9 SOL @ 100.23 and 49.8 SOL @ 100.29.
+    - Bybit taker, fee about **3.2 bps**.
+  - Each was hedged by the fill-triggered Binance IOC: 49.9 @ 100.23 and 49.8 @ 100.27.
+    - Binance taker, fee about **1.7 bps**.
+  - The other 30 IOCs found nothing inside the cap and closed with no hedge.
+  - Positions +99.7 / −99.7. Parent filled 99.7 of 199.5 (D7 confirmed). Ledger RECONCILED.
+  - EXPLORATORY, mechanics only.
+
+**Added for D4:**
+- Keyword argument `primary_ioc_cap` on `OMS.execute` and on `TradingSession._dispatch` (existing functions).
+- Config key `sor.parent.algo.behind_ioc` (bool, absent = false).
+- Test class `PrimaryIocCapD4` and 2 test methods, plus the helper `_behind_fake` (tests only).
+- Files `gates5/smoke_listen.py` (a short-lived run wrapper, results only).
+- Source functions, classes and files: none.
