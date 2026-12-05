@@ -23,7 +23,7 @@ Addition A applied: `ems/algos.py` WITHDRAWN (never created). New files: none.
 
 | Part | Status | Reuse note | Functions touched | New files |
 |---|---|---|---|---|
-| 1 parent order | built, unit-tested; owner's D11 answer **built** (core b0b4c3e: no parent hold blocks a risk-reducing primary; decline / reduce / session end already released, one test each); D12 answer **HELD** (three readings, waiting for the owner); **DONE (mechanics)** on 3 Dec: USD 500k parent, D12 REDUCE/PASS, D11 hold, D7 expiry; completion NOT PROVEN (1.8–7.1% filled passive); rerun with D4 IOC (core f117834): 91.6% / 97.6% filled, all by taker IOCs, sim only (level 3 price impact OFF), completion NOT PROVEN live | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
+| 1 parent order | built, unit-tested; owner's D11 answer **built** (core b0b4c3e: no parent hold blocks a risk-reducing primary; decline / reduce / session end already released, one test each); owner's D12 answer (5 Dec: one USD symbol cap per underlying, each side long / short at or under it at admission) **built** (rows in its own section; `sor.symbol_cap_usd` in v1_22, SOL USD 500k ASSUMED; the per-leg venue-cap admission reading 2b is replaced); **DONE (mechanics)** on 3 Dec: USD 500k parent, D12 REDUCE/PASS, D11 hold, D7 expiry; completion NOT PROVEN (1.8–7.1% filled passive); rerun with D4 IOC (core f117834): 91.6% / 97.6% filled, all by taker IOCs, sim only (level 3 price impact OFF), completion NOT PROVEN live | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
 | 2 maker-and-hedge executor | built, unit-tested; **DONE (mechanics)** on 3 Dec (dynamic role: OKX maker filled; split: Binance + OKX hedges); IOC_CAPPED **BUILT** (owner option (a), core f117834: `OMS.execute(primary_ioc_cap)`, switch `sor.parent.algo.behind_ioc`, OFF) and **DONE (mechanics)** on the USD 500k parent rerun (rows at the end) | below | ems/venue_selector.py: hedge_schedule mode parent, schedule_refusal start checks, split_hedge walk_cost; ems/config.py SPLIT_KEYS walk_cost; ems/layer.py split_policy_fields, IntentObserver admit / _parent_refusal (new) / plan_opened; hedge_lifecycle.HedgePolicy.split_walk_cost; execution.ResidualPolicy parent_max_residual_base / parent_hedge_deadline_ns; oms.py enforce_residual_limits + _check_parent_residuals (new), new-risk hold; session.py _sor_step (new), _sor_purpose_of (new), book/tick/trade hooks; config.py / config_schema.py / profiles.py `sor` block | none |
 | 3 spot and borrowing | built, unit-tested; **NOT PROVEN** on a day (3 Dec is perp-only: no spot leg, no borrow) | below (written AFTER the code: see note) | ems/venue_selector.py COST_TERMS borrow_bps + OPTIONAL_COST_TERMS, route_score; session.py route_inputs costs, _route_financing_bps (new), _sor_inventory_refusal (new) | none |
 | 4 margin and capital | built, unit-tested; **DONE (mechanics)** on 3 Dec (`margin_room` bound 98 parent slices at the lifted cap; capital ASSUMED) | below (written AFTER the code: see note) | margin.py initial_margin_use, margin_room_base, venue_budget_drift (new); session.py _margin_warning_step, _sor_margin_step (new), _sor_bracket_refusal (new), start check; ems/layer.py IntentObserver.child_caps; paper_live.py hands the account readers | none |
@@ -164,7 +164,7 @@ OKX spot: what is missing (listed, not built): no capabilities row ("OKX", "SPOT
 - The part 3 and 4 reuse notes were written AFTER the code, as stated in each.
 - No backup was taken to `_backups/sor_desk_*` before editing. Git holds every original (all changes are uncommitted diffs on core 5bb183f / outer 7bc4f68).
 
-**Added later (5 Dec): D4, the simulated breaker reset, and the owner's answers D11 and D9.** New files: none. New classes: none. New functions: none. Each row is an argument, attribute or key on something that exists; reuse notes are in their own sections below.
+**Added later (5 Dec): D4, the simulated breaker reset, and the owner's answers D11, D9 and D12.** New files: none. New classes: none. New functions: none. Each row is an argument, attribute or key on something that exists; reuse notes are in their own sections below.
 
 | Module | Added | Why |
 |---|---|---|
@@ -176,6 +176,10 @@ OKX spot: what is missing (listed, not built): no capabilities row ("OKX", "SPOT
 | oms.py | attribute `OMS.self_trade_expired` (a set); realism counters `self_cross_preference`, `self_trade_expired`; ledger rows `SELF_CROSS_PREFERENCE`, `SELF_TRADE_EXPIRED` | D9: each preference change and each venue self-trade expiry, recorded once |
 | testnet.py | the cancel reason `self_trade_expired: <native>` (Binance EXPIRED_IN_MATCH; Bybit rejectReason EC_SelfMatchPrevention, UNCONFIRMED live) | D9 |
 | private_stream.py | `SELF_TRADE_EXPIRED` on the existing label `stp_cancel`; stream counter `self_trade_expired` | D9 |
+| ems/layer.py | `_open_parent`: caps `symbol_cap_long` / `symbol_cap_short` (replacing `symbol_cap` and `venue_cap` at admission); start-check key `symbol_cap_usd`; decline reason `<BINDING>_NOTHING_LEFT` | D12 answer: one USD cap per underlying, per side, at admission |
+| session.py | profile key `sor.symbol_cap_usd` (USD per underlying), read only with `sor.parent.admission_limits`; start refusal without it | D12 answer |
+| profiles/perp_perp_maker_taker_v1_22.yaml | `sor.symbol_cap_usd: {SOL: 500000.0}`, ASSUMED | D12 answer: the cap is a profile value (v1_22 is TEST) |
+| config_schema.py | `SCHEMA["sor"]` gains `self_cross_preference` and `symbol_cap_usd` | the D9 switch (MISSED in core b0b4c3e: a profile setting it was refused at start) and the D12 cap; found by the gates8 smokes |
 
 ## Part 9: gates (once, on a frozen tree = core 5bb183f + outer 7bc4f68 + this diff)
 
@@ -405,7 +409,7 @@ The owner (5 Dec, through the coordinator) said: part 7 fix "Yes, build it (Reco
   - `ExecutionLayer._own_hold_aside(own_parent)`, a context manager method.
   - The attribute `ExecutionLayer._parent_hold_legs`.
   - No new file, no new class.
-- Deviation (my reading, not an owner decision): the owner's D12 words "the summed symbol cap across venues" are now applied as each leg's venue cap. The first build read them as the net ceiling only, and that let a hedged parent through unbounded. Sent to the coordinator.
+- Superseded by the owner's D12 answer, 5 Dec (own section at the end). Deviation at the time (my reading, not an owner decision): the owner's D12 words "the summed symbol cap across venues" are now applied as each leg's venue cap. The first build read them as the net ceiling only, and that let a hedged parent through unbounded. Sent to the coordinator.
 - Not changed, pre-existing: the margin-warning step's pending notional (`session.py`, `_margin_step` resting sum) also counts CREATED children of closed plans. It is not touched here (v1_18 identity). Listed as a follow-up.
 - Zero fills in cut (ii) is a finding, not tuned:
   - The children rested at the Bybit touch, or deeper after the S0 reprice, behind about 2,000 to 3,400 SOL of queue.
@@ -451,7 +455,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 
 | Row | Cut (i): cap 1,500 | Cut (ii): cap 8,000 (lifted, ASSUMED) | State |
 |---|---|---|---|
-| D12 admission | requested 6,879.6 SOL → **REDUCE to 1,500.0** (binding `venue_cap`; participation 38,913, gross not binding) | 6,879.6 **PASS** (venue cap 8,000) | DONE (mechanics) |
+| D12 admission | requested 6,879.6 SOL → **REDUCE to 1,500.0** (binding `venue_cap`; participation 38,913, gross not binding). Built under reading 2b, SUPERSEDED: under the owner's D12 answer it would PASS at admission (USD 500k at the admission mid) and the 1,500 venue cap would bind per increment | 6,879.6 **PASS** (venue cap 8,000) | DONE (mechanics) |
 | D11 hold | per leg (Bybit buy, Binance sell); no own-slice refusal; `reservations_leaked` [] | the same | DONE (mechanics) |
 | TWAP schedule | 12 slices, first 120.5 / 118.8 / 125.1 SOL (jitter), total 1,500 | first 552.6 / 544.9 / 573.6, total 6,879.6 | DONE |
 | Slice sends | 243 sends from 245 slice checks (22 on schedule, 223 behind) (the IOC_CAPPED tactic is NOT BUILT, so a behind slice still rests passive: `PASSIVE_IOC_CAPPED_NOT_BUILT`) | 243 sends from 244 slice checks (22 on schedule, 222 behind); `margin_room` bound in 98 (the 500k-notional last tier, ASSUMED) | DONE; IOC NOT BUILT |
@@ -573,7 +577,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 | Children of USD 10k–50k actually filled | NOT PROVEN (4–6 per capital-plan arm, 0 at as-run fees) | rows above |
 | USD 500k SOL parent on 3 Dec | DONE (mechanics: D12, D11, D7, schedule); passive: 1.8–7.1% filled | parent rows above |
 | USD 500k SOL parent rerun with D4 IOC ON | DONE (mechanics, sim): 91.6% (cut i) / 97.6% (cut ii) filled, all by taker IOCs, every fill hedged, ledger RECONCILED, breaker not tripped; completion NOT PROVEN live (level 3 price impact OFF, so the fill prices are optimistic) | D4 rerun rows below |
-| Full day after the breaker trip | NOT RUN (manual reset only; a simulated reset needs the owner's call) | rows above |
+| Full day after the breaker trip (simulated operator reset) | STOPPED by the owner (5 Dec) about 3 h in, after the dynamic-role arms had replayed to about 07:35 and the split arms to about 09:49-10:23 of 3 Dec; no result; partial outputs kept on the VM (Tokyo `~/cmft_sor_20261205e`, STOPPED.txt beside them; stopped by the coordinator at 17:06:32 UTC by PID). The four arms ran core f117834 / outer 70f06a2 with `breaker.simulated_operator_reset_s=300` (ASSUMED) by override; the replay wiring stays committed (absent = None, byte-identical) | rows above |
 | VWAP on a day | NOT RUN (no earlier-day profile) | |
 | IOC_CAPPED tactic | BUILT: owner chose (a); core f117834 / outer 38f788e; switch `sor.parent.algo.behind_ioc`, OFF; gates5 PASS | D4 note below |
 | Testnet: one STP order per venue + one three-venue session start | **NOT RUN**: `run_stp.sh` (run by the coordinator on the owner's yes) was refused at start by the profile lifecycle check (v1_22 is TEST; sends start only from the CANDIDATE), with no order sent; the owner chose "Leave it NOT RUN" | coordinator's `testnet_stp_drill.json` (result ERROR, refusal) |
@@ -581,8 +585,8 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 
 **Open items for the owner:**
 1. ~~IOC_CAPPED shape (a) or (b).~~ Settled: the owner chose (a); built (core f117834) and run on the 500k parent.
-2. The breaker at desk size: 2 first-IOC cap rejects that hedged on the retry stop the day, because there are only 20–43 counted outcomes. Choices: keep, recalibrate, or run a labelled simulated reset for the rest of 3 Dec.
-2b. The D12 reading: the order's "summed symbol cap" was built as each leg's venue cap (fix section above).
+2. The breaker at desk size: 2 first-IOC cap rejects that hedged on the retry stop the day, because there are only 20–43 counted outcomes. Choices: keep, recalibrate, or run a labelled simulated reset for the rest of 3 Dec. The owner ordered the labelled simulated reset (5 Dec), then stopped it ("Stop them", 5 Dec) about 3 h in: no result.
+2b. ~~The D12 reading: the order's "summed symbol cap" was built as each leg's venue cap (fix section above).~~ Replaced by the owner's D12 answer, 5 Dec (built): the venue cap left admission and is a per-increment check only. Cut (i)'s D12 row below (REDUCE to 1,500, binding `venue_cap`) was made under the superseded reading.
 2c. The 500k parent: partly answered. With D4 it fills 91.6–97.6% in the hour, but only as a taker: 0 maker fills, a hand-computed pair net of about −5.9 to −6.3 bps against −2.7 to −3.6 bps passive. Whether to pay that, or to run longer passive, is the owner's call.
 3. A fresh OKX funding download for 3 Dec (no downloads without a yes).
 4. The dyn_cap plan/equity residual (open check).
@@ -676,7 +680,7 @@ The owner chose option (a), relayed by the coordinator. A slice more than one be
 
 | Row | Cut (i): cap 1,500 | Cut (ii): cap 8,000 (lifted, ASSUMED) | Folder c (passive, before D4) | State |
 |---|---|---|---|---|
-| D12 admission | REDUCE 6,879.6 → 1,500.0 | PASS 6,879.6 | the same | DONE |
+| D12 admission | REDUCE 6,879.6 → 1,500.0 (reading 2b, SUPERSEDED by the owner's D12 answer: it would PASS; a rerun is needed for cut (i) under it) | PASS 6,879.6 | the same | DONE (under reading 2b) |
 | Slice sends | 236 checks: 205 PASSIVE (on schedule), **29 IOC_CAPPED** (behind), 2 not sent | 255 checks: 219 PASSIVE, **31 IOC_CAPPED**, 5 not sent; `margin_room` bound 11 | 22 on schedule / 223 behind, all resting | DONE |
 | IOC cap | 72.78 (mid 72.678 × 1.0015, a buy rounded down on the grid) | 72.78 | n/a | DONE |
 | IOC outcomes | 9 filled in full; 20 expired unfilled (the ask was above the cap: 6 in a row near t+604–639 s, 14 near t+2415–2485 s) | 9 filled in full, 1 partial (1,054.7 of 1,218.1, the rest cancelled; only the fill was hedged); 21 expired unfilled | n/a | DONE (the cap held: no buy above 72.78) |
@@ -794,3 +798,51 @@ They replace the earlier relays "At admission", "Check at admission" and "Venue 
     - `test_d9_a_venue_self_trade_expiry_is_recorded_once`;
     - `test_d9_rest_report_of_a_self_trade_expiry_carries_the_reason`.
 - What a rerun would show: nothing in the 3 Dec parent runs. There was one parent, so no other parent's hold, and no reduce-only package went through a hold. Every resting order of ours on Bybit was a buy (on the parent's side), so the IOC buys could not reach one of ours. No testnet run, so no STP expiry. No rerun is proposed.
+
+## Owner's D12 answer 5 Dec (verbatim, through the coordinator): reuse note (written BEFORE the code)
+
+"D12 ANSWER (5 Dec): the desk's definition, per leg. 1. One symbol cap per underlying, in USD, set in the profile. SOL: USD 500k (desk schedule, USD 1m stage, ASSUMED). It does NOT scale with the number of venues. 2. At admission, check each side separately: long side = long positions on all venues + long reservations + the new parent's long leg; short side = the same for shorts. Each side must be at or under the cap. A parent over it is reduced to fit, or declined if the reduced size is under the business minimum. 3. Hedge, exit and residual orders are never blocked by this cap. 4. The gross USD limit and the per-increment checks stay as they are. 5. The cap is a new profile value, not a new kind of check: put it in the existing admission check. Do not reuse arb.max_position_base." It replaces readings A, B and C.
+
+Searched with grep in core src for `admission_limits`, `start_check`, `net_ceiling`, `venue_cap`, `reservations.totals`, `_base_by_venue`, `purpose_reduces_risk`, `instrument_id`, `underlying`.
+
+- EXISTS:
+  - `ems/layer.py` `ExecutionLayer._open_parent`: the one admission minimum (participation, and under `sor.parent.admission_limits` the earlier D12 caps and the gross cap), REDUCE for entry / STRETCH for other purposes, DECLINE through `schedule_refusal` (USD 20k, ENTRY only).
+  - `ReservationBook.totals()` (buy and sell reservations by venue, the D11 parent holds included) and `_base_fn` (signed base per venue).
+  - `session._sor_step` builds `start_check` (mid = mean mid over the parent's venues at admission, gross limit and gross now).
+  - `ems/intent.purpose_reduces_risk`.
+- CHANGE:
+  - `_open_parent`, under `admission_limits`: the two earlier D12 caps leave admission. The net `symbol_cap` (net ceiling, from `arb.max_position_base`) and the per-leg `venue_cap` (open item 2b) are removed from admission; both stay only as the per-increment checks (`headroom_breach`: venue cap and net ceiling, unchanged).
+  - In their place, two caps in the same minimum: `symbol_cap_long` = (cap / mid − long positions − long reservations) / the parent's long-leg ratio, and `symbol_cap_short` the same for shorts. Long positions = the sum over venues of max(0, base on the venue); short positions = the sum of max(0, −base). A hedged book (+1,000 Bybit, −1,000 Binance) therefore has 1,000 on each side, not 0 net. Long reservations = the sum of the buy reservations over venues, short = the sells (D11 holds included). A buy parent has a long leg of 1 and, when hedged, a short leg of |hedge_ratio|; a sell parent the reverse. Each room is floored at 0.
+  - USD to base: the cap is converted at the admission mid in `start_check` (the mean mid over the parent's venues, the same mid that sizes the parent from `target_usd`); positions and reservations are already in base. Equivalent to valuing both at that mid.
+  - Purposes: hedge, exit, residual and client_hedge (`purpose_reduces_risk`) skip the symbol cap entirely, so it never stretches or refuses them. A new-risk parent over the symbol cap is REDUCED: entry as before; rebalance and triangle (my reading, no run uses them) are also reduced when a symbol-cap side binds, not stretched, and declined only when the reduced size is 0, because the business minimum is ENTRY only in `schedule_refusal` today. A reduced size of 0 declines as `<BINDING>_NOTHING_LEFT` (`PARTICIPATION_NOTHING_LEFT` unchanged when participation binds). client_hedge skipping the cap is also my reading (the owner named hedge, exit and residual; `purpose_reduces_risk` counts client_hedge with them).
+  - Gross USD limit: unchanged.
+  - `session._sor_step` passes `symbol_cap_usd` in `start_check`, looked up for the parent's underlying (`sor.parent.underlying`, else the instrument id's first part: `SOL-USDT-PERP` → `SOL`). At session start, `admission_limits` without a positive cap for that underlying is refused (a missing cap would silently be no cap); `_open_parent` refuses the same (ValueError) when it is called with `admission_limits` and no cap.
+  - Profile: v1_22 (TEST, not frozen or pinned) gains `sor.symbol_cap_usd: {SOL: 500000.0}`, ASSUMED. `sor.parent` stays a run input, so `admission_limits` stays absent and every decision is identical (the profile's hash in a run manifest changes).
+- Consequence, stated (the owner's definition gives it; not fixed): with the venue cap gone from admission, a parent larger than one venue's cap is admitted whole. With D11 on, its hold (for example 6,879.6 buy on Bybit) sits above that venue's cap; `ReservationBook.reserve` accepts it. Its own increments step the hold aside and meet the venue cap per increment; every OTHER new-risk primary on that venue is refused per increment while the hold stands.
+- Rerun: cut (i) of the 3 Dec USD 500k parent was REDUCED to 1,500 by the per-leg venue cap (reading 2b). Under this answer it PASSES at admission (6,879.6 SOL at the admission mid = USD 500k, flat book), and the 1,500 venue cap binds only per increment. Its D12 row and the 91.6%-of-1,500 figure are therefore under the superseded reading. Cut (ii) passes either way.
+- NEW: no function, class or file. One profile key, `sor.symbol_cap_usd` (USD per underlying).
+- Tests: long side over the cap reduces; reduced below USD 20k declines (ENTRY); hedge / exit / residual parents are never refused or stretched by it; the cap does not scale with the venue count (longs on three venues summed against one cap); reservations are counted by side; switch absent = today; start refusal without a cap. a hedged book counts on both sides; USD 500k at flat passes (boundary); a parent above the venue cap with D11 on is admitted, its own increment passes, a foreign entry on that venue is refused per increment. The earlier D12 test (net and per-leg venue caps) and the D11 (b) test are rewritten for the new caps.
+
+**Built as the note says (D12).**
+- `ems/layer.py` `_open_parent`, under `admission_limits`: `symbol_cap_long` / `symbol_cap_short` in the one minimum with participation and gross; the net `symbol_cap` and the per-leg `venue_cap` are gone from admission (per increment only, `headroom_breach` unchanged). Longs and shorts are summed per venue (max(0, base) / max(0, −base)) plus buy / sell reservations (D11 holds included); the cap is converted at the admission mid. Risk-reducing purposes skip it. A symbol-cap side that binds REDUCES any new-risk parent; the ENTRY USD 20k minimum declines; a room of 0 declines as `SYMBOL_CAP_LONG_NOTHING_LEFT` / `..._SHORT_...`. `admission_limits` without `symbol_cap_usd` in the start check raises.
+- `session.py`: the start refusal without `sor.symbol_cap_usd.<underlying>` > 0 (underlying = `sor.parent.underlying`, else the instrument id's first part: `SOL-USDT-PERP` → `SOL`); `_sor_step` passes the cap in `start_check`.
+- `config_schema.py`: `sor.symbol_cap_usd` and `sor.self_cross_preference` (see the D9 miss below).
+- v1_22: `sor.symbol_cap_usd: {SOL: 500000.0}` (ASSUMED). `admission_limits` stays a run input (absent), so decisions are identical; the profile's hash changes.
+- Tests (`test_phase3`): `test_d12_answer_long_side_over_the_cap_reduces` (also gross as before: 2,300), `..._reduced_below_the_minimum_declines_and_the_cap_does_not_scale_with_venues`, `..._hedged_book_counts_on_both_sides_and_reservations_by_side`, `..._usd_500k_at_flat_passes`, `..._hedge_exit_residual_parents_never_meet_the_cap`, `..._parent_above_a_venue_cap_is_admitted_and_its_hold_blocks_others_per_increment`, `..._switch_absent_is_today_and_no_cap_is_refused`, `test_d12_and_d9_keys_pass_the_config_schema`. `test_d12_caps_in_the_same_minimum` (reading 2b) is replaced; the D11 (b) test now gives the cap.
+- **D9 miss, fixed here.** Core b0b4c3e added the switch `sor.self_cross_preference` but not to `config_schema.SCHEMA`, so a profile or override setting it was refused at start ("unknown config key"). The unit tests used fakes and did not see it. Found when the first gates8 pass refused all three v1_22 smokes on `sor.symbol_cap_usd`; both keys are added, with a schema test.
+
+**Gates8 (frozen tree = core b0b4c3e / outer 95cbaac + this diff, scratchpad sor_tree8).**
+
+| Gate | Pass 1 (`gates8/pass1_schema_miss/`) | Pass 2 (after the schema fix) |
+|---|---|---|
+| Tests (gates7 list, 98 files, live tree) | 2863 passed, 0 failed | **2864 passed, 0 failed** (2 skipped, 13 xfailed) |
+| v1_18 3h identity vs identity_baselines_3dec | 26/26 equal | **26/26 equal** |
+| G0 | PASS | **PASS** |
+| v1_22 30 min 29 Oct, USD 30k twap parent, D11 + D12 on, profile cap USD 500k (not a gate) | refused at start (schema) | rc 0: **PASS**, binding participation; caps long = short = 4,987.3 SOL (USD 500k at mid 100.255) |
+| the same, cap USD 25k by override | refused at start (schema) | rc 0: **REDUCE** 299.24 → 249.36 SOL, binding `symbol_cap_long` |
+| the same, `sor.symbol_cap_usd={}` | refused at start (schema) | refused at start: "needs sor.symbol_cap_usd.SOL > 0" (expected) |
+
+G1 / G3 not run (owner rule). Mechanics only; no P&L.
+
+**Rerun.** Not asked. Cut (i) of the 3 Dec USD 500k parent needs one under this answer (its D12 REDUCE to 1,500 was reading 2b; it would now PASS at admission, with the 1,500 venue cap binding per increment). Cut (ii): PASS under both readings if nothing was reserved at admission (positions were 0; reservations at that instant are not in the aggregates). Owner's call; a Tokyo run needs a yes.
+

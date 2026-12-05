@@ -2161,7 +2161,8 @@ class SorPart7Fix(unittest.TestCase):
         from crypto_stat_arb.ems.risk import RiskLimits
         obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 100.0, "BINANCE": 300.0})
         p = self._parent(obs, qty=5000.0, sor={"reserve_at_admission": True, "admission_limits": True,
-                                               "start_check": {"mid": 200.0, "participation_qty": 10_000.0, "entry_min_usd": 20_000.0, "gross_limit_usd": 1e9, "gross_now_usd": 0.0}})
+                                               "start_check": {"mid": 200.0, "participation_qty": 10_000.0, "entry_min_usd": 20_000.0, "gross_limit_usd": 1e9, "gross_now_usd": 0.0,
+                                                               "symbol_cap_usd": 100_000.0}})
         self.assertAlmostEqual(p.qty, 100.0)
         self.assertAlmostEqual(obs.layer.reservations.held["parent-hold:" + p.intent_id].remaining, 100.0)
 
@@ -2194,32 +2195,102 @@ class SorPart7Fix(unittest.TestCase):
         pkg.children[0].reduce_only = True
         self.assertIsNone(obs.admit(pkg, 3.0))
 
-    def test_d12_caps_in_the_same_minimum(self):
+    _D12 = {"mid": 200.0, "participation_qty": 10_000.0, "entry_min_usd": 20_000.0, "gross_limit_usd": 1e9, "gross_now_usd": 0.0}
+
+    def _d12(self, base, cap_usd, qty=5000.0, side="buy", **sor):
         from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=1e6), base)
+        p = self._parent(obs, qty=qty, side=side, sor={"admission_limits": True, "start_check": {**self._D12, "symbol_cap_usd": cap_usd}, **sor})
+        return obs, p, [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]
+
+    def test_d12_answer_long_side_over_the_cap_reduces(self):
+        """Owner's D12 answer 5 Dec: long side = longs on all venues + long reservations + the parent's long leg, at or under the USD cap (converted at the admission mid)."""
+        obs, p, rec = self._d12({"BYBIT": 100.0, "BINANCE": 300.0}, 100_000.0)            # cap 500 base; longs 400; room 100
+        self.assertAlmostEqual(p.qty, 100.0)
+        self.assertEqual((rec["verdict"], rec["binding_cap"]), ("REDUCE", "symbol_cap_long"))
+        self.assertNotIn("venue_cap", rec["caps"])                                         # the per-leg venue cap (reading 2b) left admission; per increment only
+        self.assertNotIn("symbol_cap", rec["caps"])                                        # and so did the net ceiling (arb.max_position_base)
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=1e6), {"BYBIT": 400.0})
+        hedged = self._parent(obs, qty=5000.0, sor={"admission_limits": True, "hedge_ratio": -1.0,
+                                                    "start_check": {**self._D12, "gross_limit_usd": 1_000_000.0, "gross_now_usd": 80_000.0, "symbol_cap_usd": 1e9}})
+        self.assertAlmostEqual(hedged.qty, 2300.0)                                         # the gross limit as before: (1,000,000 - 80,000) / (200 x 2)
+
+    def test_d12_answer_reduced_below_the_minimum_declines_and_the_cap_does_not_scale_with_venues(self):
         from crypto_stat_arb.ems.intent import RiskRefused
+        with self.assertRaisesRegex(RiskRefused, "BELOW_BUSINESS_MINIMUM"):                # three venues x 150 long = 450 of 500: room 50 x 200 = USD 10k < 20k
+            self._d12({"BYBIT": 150.0, "BINANCE": 150.0, "OKX": 150.0}, 100_000.0)
+        _, p, _ = self._d12({"BYBIT": 100.0, "BINANCE": 100.0, "OKX": 100.0}, 200_000.0)  # one cap of 1,000 base, not 3 x 1,000
+        self.assertAlmostEqual(p.qty, 700.0)
+        with self.assertRaisesRegex(RiskRefused, "SYMBOL_CAP_LONG_NOTHING_LEFT"):
+            self._d12({"BYBIT": 600.0}, 100_000.0)
+
+    def test_d12_answer_hedged_book_counts_on_both_sides_and_reservations_by_side(self):
+        _, p, rec = self._d12({"BYBIT": 1000.0, "BINANCE": -1000.0}, 300_000.0, hedge_ratio=-1.0)    # cap 1,500; long 1,000 and short 1,000: each side room 500
+        self.assertAlmostEqual(p.qty, 500.0)
+        self.assertEqual(set(rec["caps"]) >= {"symbol_cap_long", "symbol_cap_short"}, True)
+        _, p, rec = self._d12({"BYBIT": 1000.0, "BINANCE": -1200.0}, 300_000.0, side="sell")         # unhedged sell: the short side alone, room 300
+        self.assertAlmostEqual(p.qty, 300.0)
+        self.assertEqual(rec["binding_cap"], "symbol_cap_short")
+        self.assertNotIn("symbol_cap_long", rec["caps"])
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=1e6), {})
+        obs.layer.reservations.reserve("other", "BYBIT", "buy", 200.0)                     # a long reservation counts on the long side only
+        buy = self._parent(obs, qty=5000.0, sor={"admission_limits": True, "start_check": {**self._D12, "symbol_cap_usd": 100_000.0}})
+        self.assertAlmostEqual(buy.qty, 300.0)
+        obs2 = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=1e6), {})
+        obs2.layer.reservations.reserve("other", "BYBIT", "buy", 200.0)
+        sell = self._parent(obs2, qty=5000.0, side="sell", sor={"admission_limits": True, "start_check": {**self._D12, "symbol_cap_usd": 100_000.0}})
+        self.assertAlmostEqual(sell.qty, 500.0)
+
+    def test_d12_answer_usd_500k_at_flat_passes(self):
+        mid = 72.68
+        q = 500_000.0 / mid                                                                # the session sizes the parent as target_usd / mid
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=1e6), {})
+        p = self._parent(obs, qty=q, sor={"admission_limits": True, "hedge_ratio": -1.0,
+                                          "start_check": {"mid": mid, "participation_qty": 1e9, "entry_min_usd": 20_000.0, "symbol_cap_usd": 500_000.0}})
+        self.assertEqual(p.qty, q)
+        self.assertEqual([r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]["verdict"], "PASS")
+
+    def test_d12_answer_hedge_exit_residual_parents_never_meet_the_cap(self):
+        for purpose in ("hedge", "exit", "residual"):
+            obs, p, rec = self._d12({"BYBIT": 600.0}, 100_000.0, purpose=purpose)          # long side already over the cap
+            self.assertEqual((p.qty, rec["verdict"], obs.layer.counts["parents_stretch"]), (5000.0, "PASS", 0))
+            self.assertFalse(any(k.startswith("symbol_cap") for k in rec["caps"]))
+
+    def test_d12_answer_parent_above_a_venue_cap_is_admitted_and_its_hold_blocks_others_per_increment(self):
+        """The venue cap left admission: a parent above one venue's cap is admitted whole (USD cap binding nothing here); with D11 its hold sits above that venue's cap. Its own increment passes;
+        a foreign new-risk primary on that venue is refused per increment."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.intent import Role, RiskRefused
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=1e6), {})
+        p = self._parent(obs, qty=3000.0, sor={"admission_limits": True, "reserve_at_admission": True, "hedge_ratio": -1.0, "hold_venues": {"maker": "BYBIT", "hedge": "BINANCE"},
+                                               "start_check": {**self._D12, "symbol_cap_usd": 1_000_000.0}})
+        self.assertEqual(p.qty, 3000.0)
+        self.assertEqual(obs.layer.reservations.held["parent-hold:" + p.intent_id].remaining, 3000.0)
+        spec = {"qty": 500.0, "side": "buy", "venues": ("BYBIT",), "worst_price": 201.0, "candidates": {"BYBIT": "buy"}, "sor": {"parent_order": p.intent_id}}
+        self.assertEqual(len(obs.layer.open_primary_group([spec], now=2.0, signal_id=1)), 1)
+        with self.assertRaisesRegex(RiskRefused, "venue_cap:BYBIT"):
+            obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=100.0, venues=("BYBIT",), worst_price=201.0, now=2.0, signal_id=9, sor={"purpose": "entry"})
+
+    def test_d12_and_d9_keys_pass_the_config_schema(self):
+        """gates8 smokes: the v1_22 start was refused because the schema did not know sor.symbol_cap_usd (and sor.self_cross_preference, D9)."""
+        import json as _json, yaml
+        from crypto_stat_arb.config_schema import validate_config_keys
+        root = Path(__file__).resolve().parents[1]
+        raw = _json.loads((root / "config" / "research.json").read_text())
+        raw["sor"] = {**dict(yaml.safe_load((root / "profiles" / "perp_perp_maker_taker_v1_22.yaml").read_text())["sor"]), "self_cross_preference": True}
+        self.assertEqual(raw["sor"]["symbol_cap_usd"], {"SOL": 500000.0})
+        validate_config_keys(raw)
+
+    def test_d12_answer_switch_absent_is_today_and_no_cap_is_refused(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
         obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 100.0, "BINANCE": 300.0})
-        big = {"mid": 200.0, "participation_qty": 10_000.0, "entry_min_usd": 20_000.0}
-        p = self._parent(obs, qty=5000.0, sor={"admission_limits": True, "start_check": {**big, "gross_limit_usd": 1e9, "gross_now_usd": 0.0}})
-        self.assertAlmostEqual(p.qty, 100.0)                                              # symbol cap: 500 - (100 + 300) = 100 (unhedged parent)
-        rec = [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]
-        self.assertEqual((rec["verdict"], rec["binding_cap"]), ("REDUCE", "symbol_cap"))
-        obs2 = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=500.0), {"BYBIT": 400.0})
-        hedged = self._parent(obs2, qty=5000.0, sor={"admission_limits": True, "hedge_ratio": -1.0, "start_check": {**big, "gross_limit_usd": 1_000_000.0, "gross_now_usd": 80_000.0}})
-        self.assertAlmostEqual(hedged.qty, 2300.0)                                        # hedged: no net symbol cap; gross (1,000,000 - 80,000) / (200 x 2) = 2300
-        obs2b = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 400.0, "BINANCE": -700.0})
-        hv = {"maker": "BYBIT", "hedge": "BINANCE"}
-        hedged = self._parent(obs2b, qty=5000.0, sor={"admission_limits": True, "hedge_ratio": -1.0, "hold_venues": hv, "start_check": {**big, "gross_limit_usd": 1_000_000.0, "gross_now_usd": 0.0}})
-        self.assertAlmostEqual(hedged.qty, 300.0)                                         # per leg venue cap: BYBIT buy room 600, BINANCE sell room 1000 - 700 = 300 (5 Dec Tokyo parent cut)
-        self.assertEqual([r for r in obs2b.layer.journal if r.get("event") == "parent_start"][-1]["binding_cap"], "venue_cap")
-        obs3 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=450.0), {"BYBIT": 400.0})
-        with self.assertRaisesRegex(RiskRefused, "BELOW_BUSINESS_MINIMUM"):                # entry reduced to 50 x 200 = USD 10k < 20k: declined
-            self._parent(obs3, qty=5000.0, sor={"admission_limits": True, "start_check": big})
-        obs4 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=450.0), {"BYBIT": 400.0})
-        h = self._parent(obs4, qty=5000.0, sor={"admission_limits": True, "purpose": "hedge", "start_check": big})
-        self.assertEqual(h.qty, 5000.0)                                                   # hedge: never refused for size (STRETCH)
-        self.assertEqual(obs4.layer.counts["parents_stretch"], 1)
-        obs5 = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=500.0), {"BYBIT": 100.0, "BINANCE": 300.0})
-        self.assertEqual(self._parent(obs5, qty=5000.0, sor={"start_check": big}).qty, 5000.0)   # switch OFF: participation only, as before
+        p = self._parent(obs, qty=5000.0, sor={"start_check": {**self._D12, "symbol_cap_usd": 1.0}})
+        self.assertEqual(p.qty, 5000.0)                                                    # switch OFF: participation only, as before; the cap is not read
+        with self.assertRaisesRegex(ValueError, "symbol cap"):
+            self._parent(self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=1e6), {}), qty=5000.0, sor={"admission_limits": True, "start_check": self._D12})
 
     def test_e2_breach_carries_this_parents_alert_fields(self):
         from crypto_stat_arb.oms import OMS

@@ -440,3 +440,4 @@ sor:                                     # SOR AND DESK ORDER (owner 5 Dec), v1_
   stp: {}                                # part 5: STP mode by purpose (default rule); read by the testnet payloads only
   private_account_events: true           # part 6: forward position / balance / liquidation rows (live only)
   route_financing: {holding_s: 3600.0}   # part 3: funding (rate known at the decision) and borrow over 1 h (ASSUMED) in the route cost
+  symbol_cap_usd: {SOL: 500000.0}       # owner 5 Dec D12 answer: one USD cap per underlying, each side (long / short, all venues + reservations + the new parent's leg) at or under it at parent admission; desk schedule USD 1m stage, ASSUMED; read only with sor.parent.admission_limits (absent here)
