@@ -1462,3 +1462,41 @@ The four small fixes the user approved:
   - Full G1 / G3: not run (owner's 1 Dec rule).
 - **Core commit:** a7d630a.
 - **Added in this order:** none. No new file, class or function; the two changes sit in `session._sor_route_children` and `venue_selector.route_slice`. In tests, one helper (`_qty_route_inputs`) and two tests in `tests/test_phase3.py`.
+- **Commits:** core a7d630a, outer baa9527. Both pushed; 0 ahead on both branches.
+
+### R rerun on rec3v after the fix: run note (6 Dec, Tokyo `~/cmft_sor_r_20261206T074429`)
+
+- **Code:** frozen outer baa9527 / core a7d630a. The same 818 files as the first R run, rebuilt from the new heads; sha256 check OK.
+- **What changed against the first R run (outer 61b1b1e / core f795d18):**
+  - On the replay path: only the fix (`session._sor_route_children`, `venue_selector.route_slice`).
+  - Everything else is off this path:
+    - notes and profile comments;
+    - the paper-only valid_pair wiring;
+    - v1_20 keys that v1_22 already had through v1_21 (no v1_21 or v1_22 key changed);
+    - `scripts/load_test.py`.
+- **Inputs:** the same `run_r.sh` (arm `r_per_slice`, 90 min), the same `run_obs_ems.py` (sha 35e8604…), the same three funding files. `inputs.sha256` is in the folder.
+- **Started:** 07:45 UTC. Tokyo load was ~15 on 8 cores (the EMS funding, cost-shadow and cancel-sweep runs share the host).
+
+### R rerun on rec3v after the fix: results (6 Dec, Tokyo `~/cmft_sor_r_20261206T074429`, frozen outer baa9527 / core a7d630a)
+
+- **Run:** rc 0 at 08:10 UTC. Ledger RECONCILED, economics gate PASS (0 failures), funding COMPLETE.
+- Aggregates: `tokyo_r/agg_r_per_slice_fix.txt`. No ids.
+
+| Row | First R run (f795d18) | After the fix (a7d630a) |
+|---|---|---|
+| Parent filled | 1,118.5 of 6,879.6 SOL (16.3%) | **1,500.0 of 6,879.6 SOL (21.8%)**, 0 live orders at expiry |
+| Route decisions | 642, of which **599 NONE no eligible route** | **62**: SEND cheapest-eligible-with-room 58 (all BYBIT→BINANCE, PASSIVE); SEND taker one venue 2; SEND split taker 1 (two children); **NONE venue cap nothing left 1**, then the latch |
+| Ineligible reasons | 599 INVENTORY_NOT_AVAILABLE, ~60 LOT_TICK_NOTIONAL_INVALID per leg | none on inventory or lot; 1 decision had no route with room (the cap) |
+| Fills | 2 IOCs: BYBIT 544.9, OKX 573.6 | 4 IOCs: **BYBIT 921.5, OKX 578.5**, hedged on BINANCE sell 1,500.0. **None of the 57 post-only children filled** |
+| Positions at end | BYBIT +544.9, OKX +573.6, BINANCE −1,118.5 | BYBIT +921.5, OKX +578.5, BINANCE −1,500.0 (net 0) |
+| Pair economics | 2 pairs; gross −1.38, net −7.17 bps; −58.28 USDT on 81,372 | **4 pairs; gross −1.34, net −7.14 bps; −79.10 USDT on 109,118 USDT notional**; unhedged ~3 ms. EXPLORATORY |
+
+**Reading.**
+- **Both defects are gone.** No route was refused on inventory or lot. Each candidate was evaluated at its own size (the record's `eligibility_qty`).
+- **The gain is exactly what the single hedge venue allows: +381.5 SOL.** That is BINANCE's room left after the first run's 1,118.5, as predicted. The parent stopped at BINANCE's 1,500 cap: `VENUE_CAP_NOTHING_LEFT`, then the latch. Neither rest venue was at its cap (BYBIT 921.5, OKX 578.5).
+- **Everything filled was taker.** That covers the four IOCs from the behind slices, and the router split one of them across BYBIT and OKX. The 57 post-only BYBIT children (on schedule) got no fill in 3,600 s, as in the first run (41 of 41). This is the queue model's result on this day (`SPOT_PRIOR_PERP_UNVALIDATED`). It was not examined here; why the passive children never fill is an open question.
+- **Cost:** about −7.1 bps net per taker pair, which matches cut (ii)'s ~6.3 bps per taker pair in size. EXPLORATORY: one run, sim only, level 3 impact OFF, as-run fees, 90-minute cut of the 3 Dec three-venue day.
+- **Still no fixed-pair control** (owner's cut (i) ruling).
+- **What would move it further is an owner decision:**
+  - a second hedge venue (split hedging, today not combined with `per_slice`); or
+  - a larger venue cap.
