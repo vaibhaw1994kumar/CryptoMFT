@@ -304,6 +304,8 @@ STALE's P&L is identical to BASE's, digit for digit. All three arms ran in paral
 - Fix (later the same day): one copied key in `new_backtest/session_replay.py` `write_evidence`, so the replay writes `stale_quote_rule` when the rule is on.
 - New test method `RunRecordInterlockAndCompare.test_the_stale_quote_rule_block_reaches_the_limits_file_only_when_the_rule_is_on` in `tests/test_session_replay.py`: checks the off and on cases. It fails without the fix.
 - `gates/run_gates.sh`: gate wrapper in `out/`.
+- `run_stale_rerun.sh`, `run_base29_rerun.sh`: run wrappers (in `out/`) for the STALE rerun and the 29 Oct BASE on the newer code.
+- `compare_29oct_rerun.json`: reader output for the 29 Oct rerun.
 - No source files and no classes. No profile change. Core is unchanged.
 
 ### Fix: gates (Mac, working copy, 6 Dec)
@@ -353,3 +355,50 @@ STALE's P&L is identical to BASE's, digit for digit. All three arms ran in paral
 - **29 Oct BASE on the newer code** (user: "the decision-identity check against BASE on the newer code"): `run_base29_rerun.sh` (sha256 `0621bcbf…`).
   - Same stage and same 29 Oct arguments, without the stale-rule override.
   - It waits for the paper hour's `done.txt`, then runs at nice 10. Outputs: `out_base29oct/`.
+
+### 29 Oct rerun results: STALE and BASE on the newer code (EXPLORATORY, 29 Oct, one day)
+
+- **Setup:** `perp_perp_maker_taker_v1_20` at its own size and fee presets. 29 Oct 09:56 to 30 Oct 00:00 UTC, Binance and Bybit, settled funding (2 settlements).
+- **Labels:** recorder quality REJECTED, host clock UNKNOWN, simulated fills only.
+- **Code:** outer 305a8bc and core 2645af8, which include the fix.
+- **Runs:** both ended with rc 0.
+  - `stale29oct` ended at 19:47:36 UTC (2 h 44 m wall time).
+  - `base29oct` started 18:14:48 and ended at 20:27:52 UTC (2 h 13 m wall time).
+  - Peak RSS 346 MB each.
+- **Reader output:** `compare_29oct_rerun.json` (aggregates only, no venue order ids). BASE is `out_base29oct`; the arms are `out_stale29oct` and the first run's `out_29oct_base` and `out_29oct_stale`.
+
+**Decision-identity checks:**
+
+| Check | Result |
+|---|---|
+| BASE on the newer code against the first BASE (31295eb / 68a0ed1) | **identical**: no differing row in signals, orders or fills; same P&L to the last digit |
+| STALE rerun against the first STALE | **identical** (reader run with the first STALE as its base): no differing row |
+| STALE rerun against BASE on the newer code | differ, at the same rows as in the first run: orders row 35 (the sig18 withdrawal label, 20:54:41.026), fills row 21 (STALE's sig34 fill at 21:05:30.180 against BASE's fill at 21:06:22), signals row 35 (BASE's extra signals after STALE's trip) |
+
+So the newer heads and the fix changed no decision on 29 Oct. The table and the "where the arms part" analysis in "29 Oct results" above stand unchanged.
+
+**The run's own `stale_quote_rule` block** (`session_limits_and_stops.json`, `stop_quoting`):
+
+`mode entry_checks`, `withdrawn_by_reason {stale_rule:cross_venue_skew: 4}`, `withdrawn 4`. BASE has no block, as expected with the rule off.
+
+- **Four withdrawals sent, not three.** The rule sent four withdrawals, all for cross-venue skew: 20:54:40.996, 21:02:00.272, 21:03:23.118 and 21:05:29.901 UTC.
+  - The first three ended as cancels with `quote_withdrawn:stale_rule:cross_venue_skew`. These are the 3 counted from end reasons in the first run.
+  - The fourth is sig34 (row 4 of "where the arms part"). A trade filled it at 21:05:30.180 while the withdrawal was in flight. Its quote record has end state `filled`, and the stale-rule reason is only in `end_reason_detail`.
+- **What the two counts mean:** the block counts withdrawals sent; the order end reasons count withdrawals that ended in a cancel. The hand count in the first run's table ("3") is right for cancels.
+
+**P&L, USDT (EXPLORATORY, 29 Oct, one day, v1_20 at the profile's own size, fees at fill time, settled funding):**
+
+| | BASE (newer code) | STALE rerun | STALE − BASE |
+|---|---|---|---|
+| Trading P&L | +0.0320 | +0.0120 | −0.0200 |
+| Fees at fill time | −0.1157 | −0.1157 | 0.0000 |
+| Funding | +0.0043 | +0.0043 | 0 |
+| **Strategy equity P&L** | **−0.0794** | **−0.0994** | **−0.0200** |
+| Breaker trip | 21:06:22 | 21:05:30 | 52 s earlier |
+| Economics gate | PASS | PASS | |
+
+These match the first run.
+
+**Load caveat:** both runs overlapped other work. STALE overlapped the fill-parity paper hour from 17:03 to 18:05, and BASE ran while the recd4 STALE rerun was still going (load about 4 to 9). This affects wall time only. Every decision matched the first runs, which were made on a different host load.
+
+**Still running:** the recd4 (3 Dec) STALE rerun, at part 2,607 of 2,789 at 20:31 UTC. Its result goes in a later section.
