@@ -960,10 +960,13 @@ def parent_jitter_seed(parent_id: str) -> int:
     return int.from_bytes(hashlib.sha256(str(parent_id).encode()).digest()[:8], "big")
 
 
-def volume_profile(trades, bucket_s: float = 300.0, funding_times_s=()) -> dict:
+def volume_profile(trades, bucket_s: float = 300.0, funding_times_s=(), *, sessions=None, instrument_id: str | None = None) -> dict:
     """Owner 5 Dec part 7 fix (Ariel 7.2): the VWAP profile from EARLIER days' public prints, summed over the venues the caller passes (an iterable of (ts_s, qty), UTC epoch seconds).
     Returns {"bucket_s", "shares": one share per bucket of the UTC day (sum 1), "funding_buckets": the indices holding a funding time, "days": the number of days seen}. A funding bucket is
-    measured from its own prints only (never pooled with its neighbours); it is flagged so the caller can treat it apart. Pure; raises when there is no volume."""
+    measured from its own prints only (never pooled with its neighbours); it is flagged so the caller can treat it apart. Pure; raises when there is no volume.
+    Build instructions of 7 Dec, Step 1g (the runtime load): with `sessions` (recorded session folders) and `instrument_id` it also reads the TRADE rows of that instrument from each folder's
+    part-*/trades.jsonl(.gz) itself (it then reads files: not pure), the funding times default to 00:00, 08:00 and 16:00 UTC of each day seen (ASSUMED 8-hour funding), and the result also
+    carries day_first / day_last (UTC day numbers), prints and prints_per_venue, so the caller can refuse a profile that holds its own day. Without `sessions` nothing changes."""
     if not bucket_s > 0 or 86400 % bucket_s:
         raise ValueError("bucket_s must be > 0 and divide one day")
     n = int(86400 // bucket_s)
@@ -973,11 +976,36 @@ def volume_profile(trades, bucket_s: float = 300.0, funding_times_s=()) -> dict:
             raise ValueError("a print quantity cannot be negative")
         vol[int((ts % 86400) // bucket_s)] += float(qty)
         days.add(int(ts // 86400))
+    per_venue: dict[str, int] = {}
+    if sessions is not None:
+        if not instrument_id:
+            raise ValueError("volume_profile(sessions=...) needs instrument_id")
+        import gzip
+        from pathlib import Path
+        for folder in sessions:
+            files = [f for part in sorted(Path(folder).glob("part-*")) for f in (part / "trades.jsonl", part / "trades.jsonl.gz") if f.exists()]
+            if not files:
+                raise ValueError(f"volume_profile: no part-*/trades.jsonl(.gz) under {folder}")
+            for f in files:
+                with (gzip.open(f, "rt") if f.suffix == ".gz" else f.open()) as fh:
+                    for line in fh:
+                        row = _json.loads(line)
+                        if row.get("event_type") != "TRADE" or row.get("instrument_id") != instrument_id:
+                            continue
+                        ts, qty = int(row["exchange_ts_ns"]) / 1e9, float(row["quantity"] if "quantity" in row else row["qty"])
+                        if qty < 0:
+                            raise ValueError("a print quantity cannot be negative")
+                        vol[int((ts % 86400) // bucket_s)] += qty
+                        days.add(int(ts // 86400))
+                        per_venue[str(row.get("venue", "")).upper()] = per_venue.get(str(row.get("venue", "")).upper(), 0) + 1
+        if not funding_times_s:
+            funding_times_s = [d * 86400 + h * 3600 for d in days for h in (0, 8, 16)]
     total = sum(vol)
     if total <= 0:
         raise ValueError("volume_profile needs prints with a positive total")
     funding = sorted({int((t % 86400) // bucket_s) for t in funding_times_s})
-    return {"bucket_s": bucket_s, "shares": [v / total for v in vol], "funding_buckets": funding, "days": len(days)}
+    return {"bucket_s": bucket_s, "shares": [v / total for v in vol], "funding_buckets": funding, "days": len(days),
+            **({"day_first": min(days), "day_last": max(days), "prints": sum(per_venue.values()), "prints_per_venue": dict(sorted(per_venue.items()))} if sessions is not None else {})}
 
 
 def schedule_refusal(schedule: list[tuple[float, float]] | None, *, round_trip_s: float | None = None, residual_clock_s: float | None = None, breaker_net_exposure_s: float | None = None,

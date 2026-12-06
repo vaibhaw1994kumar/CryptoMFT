@@ -439,6 +439,7 @@ class TradingSession:
         self._sor_parent_cfg = dict((getattr(cfg, "sor", None) or {}).get("parent") or {})
         self._sor_parent_state = ""                    # "" (off) | waiting | open | declined | expired
         self._sor_volume, self._sor_first_ns, self._sor_parent_id = 0.0, None, ""
+        self._sor_amended, self._sor_profile = False, None      # Step 1g (7 Dec): sor.parent.amend applied once; the VWAP profile loaded from sor.parent.algo.profile_sessions (days, prints)
         self._sor_prints: deque = deque()              # Step 1a (sor.parent.child_caps): (ns, quantity) of the prints inside the printed-volume window
         self._sor_algo: dict | None = None             # owner 5 Dec part 7 fix: sor.parent.algo with its maker and hedge venue (None = no algo)
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
@@ -455,6 +456,10 @@ class TradingSession:
                 raise ValueError(f"sor.parent needs {sorted(missing)}")
             if float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != -1.0:     # owner 6 Dec (rethink): every increment is a hedged pair (one for one); a one-leg parent is not built
                 raise ValueError("sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair (the OMS hedges each fill one for one); a one-leg parent is not built")
+            amend = self._sor_parent_cfg.get("amend")                   # Step 1g (7 Dec; absent = off): one change of the parent's target, at_s seconds after it opened (ExecutionLayer.retarget)
+            if amend is not None and not (isinstance(amend, dict) and set(amend) == {"at_s", "target_usd"} and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in amend.values())
+                                          and amend["at_s"] >= 0 and amend["target_usd"] > 0):
+                raise ValueError("sor.parent.amend must be {at_s: >= 0, target_usd: > 0}: one change of the parent's target, applied once; absent = off")
             algo = self._sor_parent_cfg.get("algo")                     # owner 5 Dec part 7 fix: the parent sends its own slices (absent = the part 2 path: strategy packages are the increments)
             if algo is not None:
                 name = str(algo.get("name", ""))
@@ -464,6 +469,15 @@ class TradingSession:
                     raise ValueError("sor.parent.algo.behind_ioc must be true or false (owner 5 Dec D4: a slice more than one behind takes as an IOC at the parent's price cap)")
                 if name == "twap" and not int(algo.get("slices", 0)) >= 1:
                     raise ValueError("sor.parent.algo twap needs slices >= 1")
+                if name == "vwap" and algo.get("profile_sessions") is not None:
+                    # Build instructions of 7 Dec, Step 1g: the VWAP profile is loaded here from recorded EARLIER days (venue_selector.volume_profile reads them); the parent's open refuses a
+                    # profile that holds its own day (look-ahead). Absent = profile_shares given in the configuration, as before.
+                    if algo.get("profile_shares"):
+                        raise ValueError("sor.parent.algo: give profile_shares or profile_sessions, not both")
+                    from .ems.venue_selector import volume_profile
+                    prof = volume_profile((), float(algo.get("bucket_s", 300.0)), sessions=list(algo["profile_sessions"]), instrument_id=cfg.instrument_id)
+                    algo = {**algo, "profile_shares": prof["shares"]}
+                    self._sor_profile = {k: prof[k] for k in ("days", "day_first", "day_last", "prints", "prints_per_venue", "funding_buckets")}
                 if name == "vwap":
                     shares, bs = algo.get("profile_shares"), float(algo.get("bucket_s", 300.0))
                     if not shares or len(shares) != int(86400 // bs) or sum(float(x) for x in shares) <= 0:
@@ -2383,6 +2397,13 @@ class TradingSession:
             side = str(c["side"]).lower()
             start = {"mid": mid, "participation_qty": float(c.get("participation", 0.05)) * forecast, "entry_min_usd": float(c.get("entry_min_usd", 20000.0)),
                      "forecast_qty": forecast, "lookback_volume": self._sor_volume}
+            prof = getattr(self, "_sor_profile", None)                  # Step 1g: a loaded VWAP profile must come from EARLIER days only
+            if prof:
+                if prof["day_last"] >= int(now / 1e9 // 86400):
+                    self._sor_parent_state = "declined"
+                    self.ledger.record("PARENT_DECLINED", now, reason=f"VWAP profile look-ahead: it holds prints of UTC day {prof['day_last']}, the parent opens on day {int(now / 1e9 // 86400)}", **{k: str(v) for k, v in start.items()})
+                    return
+                self.ledger.record("PARENT_PROFILE_LOADED", now, **prof)
             if c.get("admission_limits"):                               # owner 5 Dec D12: the gross limit (the core risk engine's) and the gross notional now, at the mean mid
                 start["gross_limit_usd"] = float(self.oms.risk.limits.max_gross_notional)
                 start["gross_now_usd"] = sum(abs(b) for b in self._base_by_venue().values()) * mid
@@ -2451,6 +2472,43 @@ class TradingSession:
                                    first=[[round(o, 3), q] for o, q in sched[:3]], last=[[round(o, 3), q] for o, q in sched[-1:]], total=sum(q for _o, q in sched))
         elif self._sor_parent_state == "open":
             it = layer.intents[self._sor_parent_id]
+            am = c.get("amend")
+            if am and not self._sor_amended and not it.terminal and now / 1e9 - it.created_ts >= float(am["at_s"]):
+                # Build instructions of 7 Dec, Step 1g: the desk changes the parent's target once. Only a REDUCTION is applied: ExecutionLayer.retarget runs none of the admission checks a new
+                # parent passes (venue room, gross and symbol limits, participation, brackets), so an increase is refused and recorded. The slices not yet due are rescaled to end at the new
+                # quantity; slices already due are kept, capped at it.
+                self._sor_amended = True
+                venues, obs = tuple(c.get("venues") or self.cfg.venues), self.intent_observer
+                mids = [float((b.best_bid + b.best_ask) / 2) for v in venues for (bv, _i), b in self.books.items() if bv == v and b.bids and b.asks]
+                lot = (float(self.cfg.instruments.get(self._sor_algo["maker_venue"], self.cfg.instrument_id).quantity_step) if self._sor_algo
+                       else max(float(self.cfg.instruments.get(v, self.cfg.instrument_id).quantity_step) for v in venues))
+                mid = sum(mids) / len(mids) if mids else None
+                new_q = round(math.floor(float(am["target_usd"]) / mid / lot + 1e-9) * lot, 12) if mid else None
+                why = ("no two-sided book to convert the new target" if new_q is None
+                       else f"an increase ({it.qty} to {new_q}) needs the admission checks of a new parent: not applied" if new_q > it.qty + 1e-9
+                       else f"the new target {new_q} is below the {it.filled_qty} already filled" if new_q < it.filled_qty - 1e-9 else "")
+                if why:
+                    self.ledger.record("PARENT_AMEND_REFUSED", now, parent_order=it.intent_id, reason=why, target_usd=str(float(am["target_usd"])))
+                else:
+                    old_q, rescaled = it.qty, 0
+                    layer.retarget(it, it.worst_price, qty=new_q, reason="parent amend (sor.parent.amend)")
+                    if obs.schedule:
+                        elapsed = now / 1e9 - obs.schedule_t0
+                        k = sum(1 for o, _q in obs.schedule if o <= elapsed + 1e-9)
+                        due, rest = sum(q for _o, q in obs.schedule[:k]), sum(q for _o, q in obs.schedule[k:])
+                        factor = max(0.0, new_q - due) / rest if rest > 1e-12 else 0.0
+                        cum_old = cum_new = 0.0
+                        out = []
+                        for i, (o, q) in enumerate(obs.schedule):
+                            cum_old += q
+                            target = min(cum_old, new_q) if i < k else min(due, new_q) + (cum_old - due) * factor
+                            target = new_q if i == len(obs.schedule) - 1 else round(math.floor(target / lot + 1e-9) * lot, 12)
+                            piece = round(max(0.0, target - cum_new), 12)
+                            rescaled += int(i >= k and abs(piece - q) > 1e-12)
+                            out.append((o, piece))
+                            cum_new += piece
+                        obs.schedule = out
+                    self.ledger.record("PARENT_AMENDED", now, parent_order=it.intent_id, qty_from=str(old_q), qty_to=str(new_q), mid=str(mid), target_usd=str(float(am["target_usd"])), slices_rescaled=rescaled)
             if now / 1e9 <= it.deadline_ts and not it.terminal:
                 if self._sor_algo:
                     self._sor_slice(it, now)
