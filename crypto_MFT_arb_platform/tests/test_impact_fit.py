@@ -471,5 +471,36 @@ def synthetic_window():
     return {"bybit": venue(), "binance": venue()}, 60.0 / 3600
 
 
+class CrossVenueClose(unittest.TestCase):
+    """Owner 6 Dec (cross-venue "falsify and rethink"): impact_fit.cross_venue_close on a synthetic grid where Bybit copies Binance's mid 0.3 s late, with uninformative trades and depth."""
+
+    def test_the_lagging_venue_closes_the_gap_and_noise_predictors_do_not_survive(self):
+        from new_backtest.impact_fit import cross_venue_close
+        rng = np.random.default_rng(7)
+        n, lag = 72_000, 3                                              # 2 h of 100 ms grid points; Bybit = Binance three points (0.3 s) earlier
+        t = 1_000.0 + 0.1 * np.arange(n)
+        bn = 150.0 * np.exp(np.cumsum(rng.normal(0, 2e-5, n)))
+        by = np.r_[np.full(lag, bn[0]), bn[:-lag]]
+        arrays = {}
+        for v, mid in (("bybit", by), ("binance", bn)):
+            m = 4 * n
+            arrays.update({f"{v}_t": t, f"{v}_mid": mid, f"{v}_dbid": rng.uniform(50, 150, (n, 3)), f"{v}_dask": rng.uniform(50, 150, (n, 3)),
+                           f"{v}_tr_t": np.sort(rng.uniform(t[0], t[-1], m)), f"{v}_tr_v": rng.exponential(1.0, m), f"{v}_tr_s": rng.choice([-1, 1], m)})
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "grid.npz"
+            np.savez(path, **arrays)
+            r = cross_venue_close({"synthetic": str(path)}, out_path=Path(d) / "out.json", reps=200, deltas=(1.0,))
+            self.assertTrue((Path(d) / "out.json").is_file())
+        row = r["windows"]["synthetic"]["1s"]
+        h2 = row["H2_which_venue_closes"]
+        self.assertEqual(h2["verdict"], "BYBIT CLOSES")
+        self.assertGreater(h2["bybit_closing_share"], 0.8)
+        self.assertLess(h2["alpha_bybit"], 0.0)
+        self.assertFalse(row["H1_trade_flow"]["survives"])               # random trades carry no information
+        self.assertFalse(row["H3_book_flow"]["survives"])                # random depth carries none either
+        self.assertGreater(row["H4_lagged_transfer"]["bybit_next_on_binance_now"], 0.0)          # Bybit follows Binance
+        self.assertIn("predictive", row["timing"])
+
+
 if __name__ == "__main__":
     unittest.main()

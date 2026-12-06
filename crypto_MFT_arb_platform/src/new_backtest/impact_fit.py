@@ -568,6 +568,118 @@ def cross_venue(npz_dir, out_path=None, shortfall_rows=None, e3_dir=None):
     return report
 
 
+CVC_DELTAS = (0.1, 1.0, 5.0)        # bins of the 6 Dec cross-venue test (out/integration/cross_venue_6dec/CROSS_VENUE_RULES.md); 1 s is the headline
+CVC_MIN_R2_GAIN = 0.005              # a predictor survives only with at least this R2 gain over the simpler model (rules file, fixed before any number)
+
+
+def cross_venue_close(npz_paths: dict, out_path=None, reps: int = CV_REPS, deltas=CVC_DELTAS, clock: str = "receive"):
+    """Owner 6 Dec ("falsify and rethink"): the four hypotheses of out/integration/cross_venue_6dec/CROSS_VENUE_RULES.md on each window's 100 ms grid (`impact_prep`), non-overlapping bins of `deltas` s.
+      H1 the design (Makarov and Schoar): next deviation change on the deviation and venue-specific trade flow; survives if the flow interval excludes 0 and R2 gains >= CVC_MIN_R2_GAIN.
+      H2 which venue closes the gap: each venue's next return on the deviation, with both venues' current returns as controls; Bybit's closing share s_Y = -a_Y / (-a_Y + a_B) with its interval from
+         the SAME bootstrap draws of both regressions (ols_block draws each regression on its own, so it cannot give this interval).
+      H3 book flow (a PROXY of Cont, Kukanov and Stoikov's order-flow imbalance from the grid's depth within 2 bps): added to H1's model; same survival rule.
+      H4 lagged cross-venue transfer: each venue's next return on the other's current return, own current return as control (Tier 3's 0.780 / 0.222 are contemporaneous co-movement).
+    npz_paths: {window name: npz path}. Block bootstrap of 10-minute blocks by per-block sums (exactly the OLS of the resampled rows). EXPLORATORY, PROXY (public data); nothing reads it at run time.
+    clock "receive" (the grid's mids at our receive time) | "exchange_trades" (rules ADDENDUM 1: each venue's last trade price at the VENUE's time `tr_xt`, flows on that clock; H3 is not run)."""
+    if clock not in ("receive", "exchange_trades"):
+        raise ValueError(f"clock must be receive or exchange_trades, not {clock!r}")
+    rng = np.random.default_rng(SEED)
+
+    def fit(X, Ys, blocks):
+        A = np.c_[np.ones(len(blocks)), X]
+        ub, inv = np.unique(blocks, return_inverse=True)
+        k = A.shape[1]
+        AtA = np.zeros((len(ub), k, k)); np.add.at(AtA, inv, A[:, :, None] * A[:, None, :])
+        AtY = [np.zeros((len(ub), k)) for _ in Ys]
+        for j, y in enumerate(Ys):
+            np.add.at(AtY[j], inv, A * y[:, None])
+        point = [np.linalg.solve(AtA.sum(0), m.sum(0)) for m in AtY]
+        draws = [[] for _ in Ys]
+        for _ in range(reps):
+            c = np.bincount(rng.integers(0, len(ub), len(ub)), minlength=len(ub)).astype(float)
+            M = np.tensordot(c, AtA, 1)
+            for j, m in enumerate(AtY):
+                draws[j].append(np.linalg.solve(M, c @ m))
+        r2 = [float(1 - ((y - A @ p) ** 2).sum() / ((y - y.mean()) ** 2).sum()) for y, p in zip(Ys, point)]
+        return point, [np.array(d) for d in draws], r2
+
+    def ci(x):
+        return [float(np.percentile(x, 2.5)), float(np.percentile(x, 97.5))]
+
+    report = {"label": "EXPLORATORY DEBUGGING (impact_fit.DATE_REGISTER), PROXY (public prints and books), SOL perps, receive time of the recording host", "rules": "out/integration/cross_venue_6dec/CROSS_VENUE_RULES.md",
+              "min_r2_gain": CVC_MIN_R2_GAIN, "reps": reps, "clock": clock, "windows": {}}
+    for name, path in npz_paths.items():
+        z = np.load(path)
+        if clock == "receive":
+            win = {v: {k: z[f"{v}_{k}"] for k in ("t", "mid", "tr_t", "tr_v", "tr_s")} for v in ("bybit", "binance")}
+            d2 = {v: z[f"{v}_dbid"][:, 0] - z[f"{v}_dask"][:, 0] for v in ("bybit", "binance")}            # depth within 2 bps: bid minus ask
+            vc = {v: z[f"{v}_vcode"] for v in ("bybit", "binance")} if "bybit_vcode" in z.files else None
+        else:
+            win = {}
+            for v in ("bybit", "binance"):
+                o = np.argsort(z[f"{v}_tr_xt"], kind="stable")
+                xt = z[f"{v}_tr_xt"][o]
+                win[v] = {"t": xt, "mid": z[f"{v}_tr_p"][o], "tr_t": xt, "tr_v": z[f"{v}_tr_v"][o], "tr_s": z[f"{v}_tr_s"][o]}
+            d2, vc = None, None
+        w = {"grid_points": {v: int(len(win[v]["t"])) for v in win}, "validity_codes": vc is not None}
+        for delta in deltas:
+            b = _cv_bins(win, delta)
+            edges = np.r_[b["edges"], b["edges"][-1] + delta]
+            book = {}
+            for v in ("bybit", "binance"):
+                idx = np.clip(np.searchsorted(win[v]["t"], edges, side="right") - 1, 0, len(win[v]["t"]) - 1)
+                book[v] = np.diff(d2[v][idx]) if d2 is not None else np.zeros(len(edges) - 1)
+            rY, rB, fY, fB = b["r_bybit"], b["r_binance"], b["f_bybit"], b["f_binance"]
+            dev = (b["mid_bybit"] - b["mid_binance"]) / ((b["mid_bybit"] + b["mid_binance"]) / 2) * 1e4
+            ok = np.isfinite(rY) & np.isfinite(rB) & np.isfinite(dev) & np.isfinite(book["bybit"]) & np.isfinite(book["binance"])
+            n = len(rY)
+            # PREDICTIVE timing: bin c = x - 1 has ended at edge x. Known at edge x: the deviation dev[x] (mids at edge x) and bin c's flows and returns. Predicted: bin x's change
+            # (dev[x + 1] - dev[x], and each venue's return over bin x). (The 14 Nov `deviation_next_change_on_level_and_flow` pairs a bin's change with the SAME bin's flow: contemporaneous.)
+            cur = np.arange(n - 2)
+            use = ok[cur] & ok[cur + 1] & ok[cur + 2]
+            c = cur[use]; x = c + 1
+            blocks = np.floor((b["edges"][x] - b["edges"][0]) / BLOCK_S).astype(int)
+            dnow = dev[x]
+            ddev = dev[x + 1] - dev[x]
+            fs, bs = (fY[c] - fB[c]) / 2, (book["bybit"][c] - book["binance"][c]) / 2
+            row = {"bins_used": int(len(c)), "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x"}
+            (p0,), _, (r2_0,) = fit(dnow[:, None], [ddev], blocks)
+            (p1,), (d1,), (r2_1,) = fit(np.c_[dnow, fs], [ddev], blocks)
+            flow_ci = ci(d1[:, 2])
+            row["H1_trade_flow"] = {"flow_coef": float(p1[2]), "flow_ci95": flow_ci, "r2_level_only": r2_0, "r2_with_flow": r2_1, "r2_gain": r2_1 - r2_0,
+                                    "survives": bool((flow_ci[0] > 0 or flow_ci[1] < 0) and r2_1 - r2_0 >= CVC_MIN_R2_GAIN)}
+            if d2 is not None:
+                (p3,), (d3,), (r2_3,) = fit(np.c_[dnow, fs, bs], [ddev], blocks)
+                book_ci = ci(d3[:, 3])
+                row["H3_book_flow"] = {"book_coef": float(p3[3]), "book_ci95": book_ci, "r2_h1_model": r2_1, "r2_with_book": r2_3, "r2_gain": r2_3 - r2_1,
+                                       "survives": bool((book_ci[0] > 0 or book_ci[1] < 0) and r2_3 - r2_1 >= CVC_MIN_R2_GAIN)}
+            else:
+                row["H3_book_flow"] = "NOT RUN on the exchange-time clock (the grid's depth has no exchange time)"
+            (pY, pB), (dY, dB), (r2Y, r2B) = fit(np.c_[dnow, rY[c], rB[c]], [rY[x], rB[x]], blocks)
+            aY, aB = dY[:, 1], dB[:, 1]
+            share = -aY / (-aY + aB)
+            s_point = float(-pY[1] / (-pY[1] + pB[1]))
+            s_ci = ci(share)
+            row["H2_which_venue_closes"] = {"alpha_bybit": float(pY[1]), "alpha_bybit_ci95": ci(aY), "alpha_binance": float(pB[1]), "alpha_binance_ci95": ci(aB), "r2_bybit": r2Y, "r2_binance": r2B,
+                                            "bybit_closing_share": s_point, "bybit_closing_share_ci95": s_ci,
+                                            "verdict": "BYBIT CLOSES" if s_ci[0] > 0.5 else ("BINANCE CLOSES" if s_ci[1] < 0.5 else "BOTH")}
+            (qB, qY), (eB, eY), _ = fit(np.c_[rY[c], rB[c]], [rB[x], rY[x]], blocks)
+            row["H4_lagged_transfer"] = {"binance_next_on_bybit_now": float(qB[1]), "ci95": ci(eB[:, 1]), "bybit_next_on_binance_now": float(qY[2]), "ci95_bybit_on_binance": ci(eY[:, 2]),
+                                         "contemporaneous_tier3_reference": {"bybit_to_binance": 0.7802984948455265, "binance_to_bybit": 0.22169592306966163}}
+            if vc is not None:
+                valid = {}
+                for v in ("bybit", "binance"):
+                    idx = np.clip(np.searchsorted(win[v]["t"], edges, side="right") - 1, 0, len(win[v]["t"]) - 1)
+                    valid[v] = vc[v][idx] == 0
+                vb = valid["bybit"] & valid["binance"]
+                row["bins_with_both_books_valid_at_every_edge_used"] = int((vb[c] & vb[x] & vb[x + 1]).sum())
+            w[f"{delta:g}s"] = row
+        report["windows"][name] = w
+    if out_path is not None:
+        write_new_text(out_path, json.dumps(report, indent=1))
+    return report
+
+
 def _arb_delay_drift(npz_dir, report, shortfall_rows, E):
     rows = [json.loads(line) for line in open(shortfall_rows)]
     sig_ts = {}

@@ -1,0 +1,28 @@
+....s..................................                                  [100%]
+=============================== warnings summary ===============================
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:223: RuntimeWarning: Degrees of freedom <= 0 for slice
+    ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:181: RuntimeWarning: invalid value encountered in divide
+    arrmean = um.true_divide(arrmean, div, out=arrmean,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:215: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+38 passed, 1 skipped, 15 warnings in 1.26s

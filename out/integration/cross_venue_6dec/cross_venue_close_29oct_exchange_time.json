@@ -1,0 +1,172 @@
+{
+ "label": "EXPLORATORY DEBUGGING (impact_fit.DATE_REGISTER), PROXY (public prints and books), SOL perps, receive time of the recording host",
+ "rules": "out/integration/cross_venue_6dec/CROSS_VENUE_RULES.md",
+ "min_r2_gain": 0.005,
+ "reps": 1000,
+ "clock": "exchange_trades",
+ "windows": {
+  "capture_2026-10-29": {
+   "grid_points": {
+    "bybit": 544531,
+    "binance": 2187529
+   },
+   "validity_codes": false,
+   "0.1s": {
+    "bins_used": 505858,
+    "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x",
+    "H1_trade_flow": {
+     "flow_coef": -0.00012853974802995365,
+     "flow_ci95": [
+      -0.00020563100321868556,
+      -7.800336390228095e-05
+     ],
+     "r2_level_only": 0.039268401027811706,
+     "r2_with_flow": 0.04371101423304802,
+     "r2_gain": 0.004442613205236312,
+     "survives": false
+    },
+    "H3_book_flow": "NOT RUN on the exchange-time clock (the grid's depth has no exchange time)",
+    "H2_which_venue_closes": {
+     "alpha_bybit": -0.029086727141487963,
+     "alpha_bybit_ci95": [
+      -0.036873241421543884,
+      -0.023686548480603482
+     ],
+     "alpha_binance": 0.031115033415035662,
+     "alpha_binance_ci95": [
+      0.026657379531561037,
+      0.03811163693548401
+     ],
+     "r2_bybit": 0.06078860535754349,
+     "r2_binance": 0.016487158713915595,
+     "bybit_closing_share": 0.48315409503976786,
+     "bybit_closing_share_ci95": [
+      0.44387207016182895,
+      0.5228160139048033
+     ],
+     "verdict": "BOTH"
+    },
+    "H4_lagged_transfer": {
+     "binance_next_on_bybit_now": 0.10459149370245209,
+     "ci95": [
+      0.09132454231752425,
+      0.11695790417405598
+     ],
+     "bybit_next_on_binance_now": 0.21108144079453658,
+     "ci95_bybit_on_binance": [
+      0.15654060489249066,
+      0.26121342349551924
+     ],
+     "contemporaneous_tier3_reference": {
+      "bybit_to_binance": 0.7802984948455265,
+      "binance_to_bybit": 0.22169592306966163
+     }
+    }
+   },
+   "1s": {
+    "bins_used": 50584,
+    "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x",
+    "H1_trade_flow": {
+     "flow_coef": -2.2521493982789278e-05,
+     "flow_ci95": [
+      -4.33782634540252e-05,
+      -8.376667928579556e-06
+     ],
+     "r2_level_only": 0.11954300512227056,
+     "r2_with_flow": 0.11998785994900663,
+     "r2_gain": 0.000444854826736063,
+     "survives": false
+    },
+    "H3_book_flow": "NOT RUN on the exchange-time clock (the grid's depth has no exchange time)",
+    "H2_which_venue_closes": {
+     "alpha_bybit": -0.08779655949125033,
+     "alpha_bybit_ci95": [
+      -0.11546141974076096,
+      -0.0695740787216519
+     ],
+     "alpha_binance": 0.0757433629765895,
+     "alpha_binance_ci95": [
+      0.058999842210256115,
+      0.09821212239614681
+     ],
+     "r2_bybit": 0.023589394205651648,
+     "r2_binance": 0.022230290887540582,
+     "bybit_closing_share": 0.5368509301361296,
+     "bybit_closing_share_ci95": [
+      0.4658226786943294,
+      0.6063747511680209
+     ],
+     "verdict": "BOTH"
+    },
+    "H4_lagged_transfer": {
+     "binance_next_on_bybit_now": 0.2202400999895442,
+     "ci95": [
+      0.19741412877041423,
+      0.2445703807490371
+     ],
+     "bybit_next_on_binance_now": 0.21792880404371898,
+     "ci95_bybit_on_binance": [
+      0.19329005114459183,
+      0.2425709523850404
+     ],
+     "contemporaneous_tier3_reference": {
+      "bybit_to_binance": 0.7802984948455265,
+      "binance_to_bybit": 0.22169592306966163
+     }
+    }
+   },
+   "5s": {
+    "bins_used": 10115,
+    "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x",
+    "H1_trade_flow": {
+     "flow_coef": -9.132038996057489e-06,
+     "flow_ci95": [
+      -2.4465061570048864e-05,
+      3.8479962371468e-06
+     ],
+     "r2_level_only": 0.169353665591078,
+     "r2_with_flow": 0.169633755534218,
+     "r2_gain": 0.0002800899431399939,
+     "survives": false
+    },
+    "H3_book_flow": "NOT RUN on the exchange-time clock (the grid's depth has no exchange time)",
+    "H2_which_venue_closes": {
+     "alpha_bybit": -0.15026332320612676,
+     "alpha_bybit_ci95": [
+      -0.2277307479924379,
+      -0.0782672585385432
+     ],
+     "alpha_binance": 0.07369165535483639,
+     "alpha_binance_ci95": [
+      0.017945784751799997,
+      0.14236335673784867
+     ],
+     "r2_bybit": 0.01351311416284584,
+     "r2_binance": 0.007623129491033276,
+     "bybit_closing_share": 0.6709532611047686,
+     "bybit_closing_share_ci95": [
+      0.39139924232509743,
+      0.9169560560532234
+     ],
+     "verdict": "BOTH"
+    },
+    "H4_lagged_transfer": {
+     "binance_next_on_bybit_now": 0.21367108745012214,
+     "ci95": [
+      0.16247888759389512,
+      0.26521065001376715
+     ],
+     "bybit_next_on_binance_now": 0.29897134153722305,
+     "ci95_bybit_on_binance": [
+      0.23314588964446042,
+      0.3600179997088458
+     ],
+     "contemporaneous_tier3_reference": {
+      "bybit_to_binance": 0.7802984948455265,
+      "binance_to_bybit": 0.22169592306966163
+     }
+    }
+   }
+  }
+ }
+}

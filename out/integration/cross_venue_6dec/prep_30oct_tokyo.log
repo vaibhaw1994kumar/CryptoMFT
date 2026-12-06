@@ -1,0 +1,8 @@
+1000000 events 561 s
+2000000 events 1343 s
+3000000 events 2155 s
+4000000 events 3225 s
+5000000 events 4004 s
+6000000 events 4637 s
+7000000 events 5363 s
+saved /home/ec2-user/cmft_xv_20261206/data_capture_2026-10-30.npz

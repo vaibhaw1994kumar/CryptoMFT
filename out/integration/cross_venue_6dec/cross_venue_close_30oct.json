@@ -1,0 +1,205 @@
+{
+ "label": "EXPLORATORY DEBUGGING (impact_fit.DATE_REGISTER), PROXY (public prints and books), SOL perps, receive time of the recording host",
+ "rules": "out/integration/cross_venue_6dec/CROSS_VENUE_RULES.md",
+ "min_r2_gain": 0.005,
+ "reps": 1000,
+ "clock": "receive",
+ "windows": {
+  "capture_2026-10-30": {
+   "grid_points": {
+    "bybit": 863943,
+    "binance": 863939
+   },
+   "validity_codes": true,
+   "0.1s": {
+    "bins_used": 863935,
+    "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x",
+    "H1_trade_flow": {
+     "flow_coef": 8.934716920855561e-05,
+     "flow_ci95": [
+      4.308330385500515e-05,
+      0.00019581905767495448
+     ],
+     "r2_level_only": 0.007298046657623236,
+     "r2_with_flow": 0.008202059450947652,
+     "r2_gain": 0.0009040127933244158,
+     "survives": false
+    },
+    "H3_book_flow": {
+     "book_coef": 2.035360354773332e-05,
+     "book_ci95": [
+      1.3707239882141902e-05,
+      2.8181275433918173e-05
+     ],
+     "r2_h1_model": 0.008202059450947652,
+     "r2_with_book": 0.008817730256960865,
+     "r2_gain": 0.0006156708060132132,
+     "survives": false
+    },
+    "H2_which_venue_closes": {
+     "alpha_bybit": -0.0018663463339653429,
+     "alpha_bybit_ci95": [
+      -0.005319997418524268,
+      -0.000569975908398161
+     ],
+     "alpha_binance": 0.009317822215996757,
+     "alpha_binance_ci95": [
+      0.003932214901045512,
+      0.024626603461902253
+     ],
+     "r2_bybit": 0.003656624931706487,
+     "r2_binance": 0.08422825687217528,
+     "bybit_closing_share": 0.16687394558012697,
+     "bybit_closing_share_ci95": [
+      0.11391173045913419,
+      0.20335479665920086
+     ],
+     "verdict": "BINANCE CLOSES"
+    },
+    "H4_lagged_transfer": {
+     "binance_next_on_bybit_now": 0.29457000513407006,
+     "ci95": [
+      0.23416325966331505,
+      0.3565840093132784
+     ],
+     "bybit_next_on_binance_now": 0.030609971670963427,
+     "ci95_bybit_on_binance": [
+      0.025033322149220872,
+      0.036233857873954355
+     ],
+     "contemporaneous_tier3_reference": {
+      "bybit_to_binance": 0.7802984948455265,
+      "binance_to_bybit": 0.22169592306966163
+     }
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 861833
+   },
+   "1s": {
+    "bins_used": 86391,
+    "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x",
+    "H1_trade_flow": {
+     "flow_coef": 8.860981049725006e-05,
+     "flow_ci95": [
+      2.7215012324622676e-05,
+      0.0001455297476779018
+     ],
+     "r2_level_only": 0.035348166098010614,
+     "r2_with_flow": 0.03754347530384938,
+     "r2_gain": 0.002195309205838769,
+     "survives": false
+    },
+    "H3_book_flow": {
+     "book_coef": 5.403762714142652e-05,
+     "book_ci95": [
+      3.340800759380646e-05,
+      8.35551418849256e-05
+     ],
+     "r2_h1_model": 0.03754347530384938,
+     "r2_with_book": 0.043194175908683796,
+     "r2_gain": 0.005650700604834413,
+     "survives": true
+    },
+    "H2_which_venue_closes": {
+     "alpha_bybit": -0.011599892918877903,
+     "alpha_bybit_ci95": [
+      -0.03562837198211053,
+      -0.003235244131591054
+     ],
+     "alpha_binance": 0.04334324164780514,
+     "alpha_binance_ci95": [
+      0.015022229131984028,
+      0.13170708719234908
+     ],
+     "r2_bybit": 0.0034214311385306617,
+     "r2_binance": 0.043590463244919886,
+     "bybit_closing_share": 0.21112543014449633,
+     "bybit_closing_share_ci95": [
+      0.15722566390980572,
+      0.3186976273987689
+     ],
+     "verdict": "BINANCE CLOSES"
+    },
+    "H4_lagged_transfer": {
+     "binance_next_on_bybit_now": 0.2649232352425679,
+     "ci95": [
+      0.21196428620444324,
+      0.39063204926221573
+     ],
+     "bybit_next_on_binance_now": 0.051577116283176835,
+     "ci95_bybit_on_binance": [
+      0.005552983978367114,
+      0.0821304631679351
+     ],
+     "contemporaneous_tier3_reference": {
+      "bybit_to_binance": 0.7802984948455265,
+      "binance_to_bybit": 0.22169592306966163
+     }
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 86128
+   },
+   "5s": {
+    "bins_used": 17276,
+    "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x",
+    "H1_trade_flow": {
+     "flow_coef": 6.30925993410536e-05,
+     "flow_ci95": [
+      -1.3432692941473444e-05,
+      0.00014079575813215862
+     ],
+     "r2_level_only": 0.09533907853713797,
+     "r2_with_flow": 0.09745251999356386,
+     "r2_gain": 0.0021134414564258908,
+     "survives": false
+    },
+    "H3_book_flow": {
+     "book_coef": 4.056852070185667e-05,
+     "book_ci95": [
+      1.3045802856938849e-05,
+      8.751645578807301e-05
+     ],
+     "r2_h1_model": 0.09745251999356386,
+     "r2_with_book": 0.10021249899275042,
+     "r2_gain": 0.002759978999186563,
+     "survives": false
+    },
+    "H2_which_venue_closes": {
+     "alpha_bybit": -0.059043117515410255,
+     "alpha_bybit_ci95": [
+      -0.203317031066824,
+      -0.004640740806911053
+     ],
+     "alpha_binance": 0.11743987510481929,
+     "alpha_binance_ci95": [
+      0.050765586292381856,
+      0.3238958914738191
+     ],
+     "r2_bybit": 0.005848033278224918,
+     "r2_binance": 0.031666633920368836,
+     "bybit_closing_share": 0.3345541496027554,
+     "bybit_closing_share_ci95": [
+      0.07597589114858953,
+      0.5389752483353493
+     ],
+     "verdict": "BOTH"
+    },
+    "H4_lagged_transfer": {
+     "binance_next_on_bybit_now": 0.2820765328506607,
+     "ci95": [
+      0.19763796420763508,
+      0.4423653054550119
+     ],
+     "bybit_next_on_binance_now": -0.07004036903588767,
+     "ci95_bybit_on_binance": [
+      -0.12937625265410607,
+      0.06358760799375614
+     ],
+     "contemporaneous_tier3_reference": {
+      "bybit_to_binance": 0.7802984948455265,
+      "binance_to_bybit": 0.22169592306966163
+     }
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 17213
+   }
+  }
+ }
+}
