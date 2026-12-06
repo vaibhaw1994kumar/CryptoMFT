@@ -1434,7 +1434,7 @@ class TradingSession:
         elif kind == "BREAKER_RESET":
             self.oms.plan_store.save_stop("breaker", False, int(row["ts_ns"]), {"operator_id": row.get("operator_id", "")})
 
-    OPERATOR_ACTIONS = ("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm", "clear_liquidation_alarm")
+    OPERATOR_ACTIONS = ("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm", "clear_liquidation_alarm", "activate_kill_switch", "flatten")
 
     def operator_action(self, action: str, *, operator_id: str, reason: str, now_ns: int, parent_id: str | None = None) -> dict[str, Any]:
         """P10 fix 2 + the coordinator's rules (owner 3 Dec): one of the operator resets (three, and since Step 1d of 7 Dec the liquidation alarm's clear), recorded with who / when / why (OPERATOR_ACTION) and REFUSED while its trigger still
@@ -1465,6 +1465,20 @@ class TradingSession:
                     result, why = "refused", f"{type(exc).__name__}: {exc}"
                 if result == "done" and self.oms.risk.kill_switch:
                     result, why = "refused", "the kill switch stayed active after the reset attempt"
+        elif action == "activate_kill_switch":
+            # Build instructions of 7 Dec, Step 9b (the kill runbook's command): the operator latches the existing kill switch on a running session. Before this the only outside stop was a
+            # signal, which also ends the process. Recovery is the existing reset_kill_switch, with its reconciliation.
+            if self.oms.risk.kill_switch:
+                result, why = "refused", "the kill switch is already active"
+            else:
+                self.oms.activate_kill_switch(reason=f"operator {operator_id}: {reason}", now_ns=now_ns, operator_id=operator_id, source="OPERATOR")
+        elif action == "flatten":
+            # Step 9b (the flatten runbook's command): the session's own flatten (entries stopped, every strategy asked to close its stance), with the session left running. Entries stay
+            # stopped for the rest of the session: quoting again needs a restart.
+            if self.flattening:
+                result, why = "refused", "the session is already flattening"
+            else:
+                why = f"{self.enter_flatten(now_ns)} closing order(s) sent; entries stay stopped until the session is restarted"
         elif action == "clear_liquidation_alarm":
             # Build instructions of 7 Dec, Step 1d: the liquidation block of the private stream (PrivateStreamRouter.clear_liquidation_alarm) gets its operator command. Refused while the
             # instrument's net position is open, the breaker reset's rule (ASSUMED, build session 7 Dec: a liquidation leaves the pair one-legged, so the operator flattens first).

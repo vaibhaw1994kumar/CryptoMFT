@@ -404,7 +404,7 @@ def main() -> None:
     sdk_backtest.add_argument("--no-deltas", action="store_true")
     sdk_backtest.add_argument("--no-toxic-gate", action="store_true")
     operator_reset = sub.add_parser("operator-reset", help="P10 (owner 3 Dec): ask a running paper/live session (operations.operator_control on) for a reset; writes <run_dir>/control/<stamp>_<action>.json")
-    operator_reset.add_argument("action", choices=("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm", "clear_liquidation_alarm"))
+    operator_reset.add_argument("action", choices=("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm", "clear_liquidation_alarm", "activate_kill_switch", "flatten"))
     operator_reset.add_argument("run_dir", type=Path, help="the session's paper output folder (<session_dir>/paper)")
     operator_reset.add_argument("--operator", required=True)
     operator_reset.add_argument("--reason", required=True)
