@@ -5,6 +5,7 @@
 #   r_fix          R (router per_slice), parent child rules (default), behind_ioc on, jitter seed 7 (fixed for comparability), venue cap 8000 SOL
 #   fixed_ctl      the control: the same parent on the fixed pair (BYBIT rests, BINANCE hedges), no router (mode 1 benchmark)
 #   r_fix_sweepoff r_fix with oms.session_limits.cancel_sweep_live_only false (the cancel-sweep OFF/ON pair: r_fix is ON, as v1_22)
+#   r_capctl       r_fix with sor.parent.algo.child_rules strategy (children keep the arb's quote rules and the 15 s maker lifetime, as before the fix): separates the fix from the cap
 #   vwap           R with algo vwap: profile_shares from EARLIER days (29 + 30 Oct, BYBIT + BINANCE prints; OKX missing), bucket 300 s
 # Parent: USD 500k buy, entry, hedge -1, 3600 s, lookback 900 s, D11 hold and D12 caps ON. 90-minute cut.
 # Venue cap (arb.max_venue_imbalance_base) 8000 SOL: ASSUMED, a stand-in for the desk's USD 500k symbol cap (D12) plus margin headroom; it was 1500 (ASSUMED) in the R rerun, which stopped there.
@@ -30,9 +31,11 @@ RMAP=(--set 'arb.maker_venues=["bybit","okx"]' --set 'execution.routing={"mode":
 PARQ() { echo "sor.parent={\"side\":\"buy\",\"target_usd\":500000,\"purpose\":\"entry\",\"duration_s\":3600,\"lookback_s\":900,\"cost_band_bps\":15,\"hedge_ratio\":-1.0,\"algo\":$1,\"reserve_at_admission\":true,\"admission_limits\":true}"; }
 TWAP_R='{"name":"twap","slices":12,"jitter_seed":7,"behind_ioc":true,"router":"per_slice"}'
 TWAP_F='{"name":"twap","slices":12,"jitter_seed":7,"behind_ioc":true}'
+TWAP_RS='{"name":"twap","slices":12,"jitter_seed":7,"behind_ioc":true,"router":"per_slice","child_rules":"strategy"}'
 case $ARM in
   r_fix)          X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "$TWAP_R")") ;;
   fixed_ctl)      X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "$TWAP_F")") ;;
+  r_capctl)       X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "$TWAP_RS")") ;;    # cap-only control (user 6 Dec): r_fix with child_rules strategy = the code before the fix, cap 8000
   r_fix_sweepoff) X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "$TWAP_R")" --set oms.session_limits.cancel_sweep_live_only=false) ;;
   vwap)           SH=$($PY -c "import json; p=json.load(open('$D/vwap_profile_29_30oct.json')); print(json.dumps(p['shares']))")
                   X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "{\"name\":\"vwap\",\"bucket_s\":300,\"profile_shares\":$SH,\"behind_ioc\":true,\"router\":\"per_slice\"}")") ;;

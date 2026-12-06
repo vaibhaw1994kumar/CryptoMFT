@@ -2,6 +2,7 @@
 
 **Reading as of 6 Dec, after the open-items fixes (core e26fce7 + 22e6d9b; runs on the Singapore VM; details in "Results of the open-items reruns" at the end).** EXPLORATORY; simulation only, no price impact. Base: v1_22, rec3v 90 min, USD 500k buy, TWAP 12, venue cap 8,000 SOL ASSUMED.
 - **Parent children now fill passively.** 95% of the parent filled in the hour, 59–71% of the bought leg as maker. Before the fix, R filled 21.8%, all taker.
+  - The cap-only control separates the two effects. Lifting the cap alone gives 91.6% filled, 0 maker, −6.35 bps. The fix on the same cap gives 95.2%, 68% maker, **−5.25 bps**. So the cap gives the fill, and the fix gives the maker share and saves 1.1 bps per pair.
 - **R against the fixed-pair control: same cost.** R −5.25 bps and the control −5.29 bps net per pair; R had 68% maker and the control 59%. The router gave no cost gain on this day.
 - **VWAP** (profile from 29–30 Oct, OKX missing): 88.4% filled, −4.56 bps. It filled less because the profile back-loads the hour, so it is not comparable at equal fill.
 - **Cancel sweep OFF against ON:** byte-identical; the guarded case was not hit.
@@ -1728,3 +1729,19 @@ All four arms: rc=0, reconciliation RECONCILED, 0 gate failures, about 10 minute
    - Both runs had 8 feed-control venue cancels, 3 cancels before close and 1 expiry cancel, with no stop and no breaker trip.
    - The guarded case (a sweep over a never-sent child) was not exercised. As on the 29 Oct full day: safe, not proven by a hit.
 6. Remaining at expiry: TWAP 333–345 SOL (the last slice still working), VWAP 798 SOL. All arms ended `partially_done`, with the D11 hold kept on the remainder.
+
+### Cap-only control (user 6 Dec: "run the cap-only control to separate the fix's effect")
+- Arm `r_capctl` = `r_fix` with `sor.parent.algo.child_rules strategy`: children keep the arb's quote rules and the 15 s maker lifetime, as before the fix. Same cap (8,000 SOL), same code, same cut.
+- Singapore VM, 11:20–11:29 UTC, rc=0, RECONCILED, 0 gate failures. Aggregates: `sg_fix/agg_parent_capctl.txt`.
+
+| Arm | Child rules | Cap | Filled | Maker | Pair net |
+|---|---|---|---|---|---|
+| R rerun before the fix (Tokyo, outer f093e0e) | strategy (the only behaviour then) | 1,500 | 21.8% | 0 | −7.14 bps |
+| `r_capctl` | strategy | 8,000 | 6,303.0 SOL (**91.6%**) | **0** | **−6.35 bps** (−291.1 USDT) |
+| `r_fix` | parent (the fix) | 8,000 | 6,547.0 SOL (**95.2%**) | 4,472.3 (68%) | **−5.25 bps** (−248.8 USDT) |
+
+**Reading.**
+- **The cap gives the fill.** Raising the cap alone lifts the fill from 21.8% to 91.6%. It does so entirely by taker IOCs (12 slices behind, 9 Bybit + 3 OKX), at −6.35 bps: the same "taker-completed parent costs about 6.3 bps" as cut (ii).
+- **The fix gives the maker share and the cost.** On the same cap, the fix takes the maker share from 0 to 68%, adds 3.6 points of fill, and saves **1.1 bps per pair** (−6.35 → −5.25), or about 42 USDT on this USD 500k parent.
+- Without the fix, 220 passive children were sent and **none filled**: 152 were withdrawn by the arb's `reprice:max_age`, the rest by its other rules and the 15 s lifetime. This is the defect diagnosed earlier, now measured.
+- The 21.8% row is a different run (Tokyo, earlier code a7d630a), so it is not a strict control; the two 8,000 rows differ only in the one switch. EXPLORATORY, same base as the table above.
