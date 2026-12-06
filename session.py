@@ -451,6 +451,8 @@ class TradingSession:
             missing = {"side", "target_usd", "purpose", "duration_s", "lookback_s", "cost_band_bps"} - set(self._sor_parent_cfg)
             if missing:
                 raise ValueError(f"sor.parent needs {sorted(missing)}")
+            if float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != -1.0:     # owner 6 Dec (rethink): every increment is a hedged pair (one for one); a one-leg parent is not built
+                raise ValueError("sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair (the OMS hedges each fill one for one); a one-leg parent is not built")
             algo = self._sor_parent_cfg.get("algo")                     # owner 5 Dec part 7 fix: the parent sends its own slices (absent = the part 2 path: strategy packages are the increments)
             if algo is not None:
                 name = str(algo.get("name", ""))
@@ -2312,8 +2314,9 @@ class TradingSession:
                 else:
                     bs = float(a.get("bucket_s", 300.0))
                     shares = [float(x) for x in a["profile_shares"]]
-                    i0, n = int((now / 1e9 % 86400) // bs), max(1, int(-(-h // bs)))
-                    sched = hedge_schedule(q, "vwap", lot=lot, horizon_s=h, expiry_s=h, volume_profile=[shares[(i0 + k) % len(shares)] for k in range(n)])
+                    phase = (now / 1e9) % bs                                       # owner 6 Dec (rethink): pieces on the UTC buckets the profile and the live cap use
+                    i0, n = int((now / 1e9 % 86400) // bs), max(1, math.ceil((phase + h) / bs - 1e-9))
+                    sched = hedge_schedule(q, "vwap", lot=lot, horizon_s=h, expiry_s=h, volume_profile=[shares[(i0 + k) % len(shares)] for k in range(n)], bucket_s=bs, phase_s=phase)
                     self.intent_observer.live_cap = {"share": float(a.get("live_share", 0.05)), "bucket_s": bs, "bucket": int(now / 1e9 // bs), "volume": 0.0, "sent": 0.0}
                 self.intent_observer.schedule, self.intent_observer.schedule_t0 = sched, now / 1e9
                 self.ledger.record("PARENT_SCHEDULE", now, parent_order=it.intent_id, algo=a["name"], slices=len(sched), maker_venue=a["maker_venue"], hedge_venue=a["hedge_venue"],
@@ -2382,7 +2385,7 @@ class TradingSession:
         caps = {**obs.child_caps, **({"child_ceiling": it.child_ceiling} if it.child_ceiling else {})}
         if obs.live_cap is not None:
             caps["live_volume"] = obs.live_cap["share"] * obs.live_cap["volume"] - obs.live_cap["sent"]
-        hr = abs(float(self._sor_parent_cfg.get("hedge_ratio", 0.0) or 0.0))      # owner 5 Dec ("Fix only, no rerun"): the slice fits under the venue cap on both legs (cut (i): 595 slices asked for the whole gap)
+        hr = abs(float(getattr(it, "hedge_ratio", 0.0) or 0.0))                  # owner 6 Dec (rethink): the parent's own hedge ratio (set once by _sor_step, default -1.0), as D11 / D12 read it; owner 5 Dec ("Fix only, no rerun"): the slice fits under the venue cap on both legs (cut (i): 595 slices asked for the whole gap)
         legs = [(a["maker_venue"], it.side, 1.0)] + ([(a["hedge_venue"], "sell" if it.side == "buy" else "buy", hr)] if hr > 1e-9 else [])
         rooms = obs.layer.leg_venue_rooms(legs, own_parent=it.intent_id)
         room = min(rooms) if rooms is not None else None
@@ -2441,7 +2444,7 @@ class TradingSession:
                                            note="the cap moved one tick inside our own resting quote; still sent (no other venue for a parent slice); the venue's STP mode is the backstop")
                         cap = to
         else:
-            tactic = "PASSIVE_IOC_CAPPED_NOT_BUILT"                       # behind_ioc off: behind still rests post-only (the run before the owner's D4 answer)
+            tactic = "PASSIVE_BEHIND_IOC_OFF"                             # behind_ioc off: behind still rests post-only (the IOC is built; switched off). Before 6 Dec: PASSIVE_IOC_CAPPED_NOT_BUILT
         plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap)
         refused = self._dispatch_stop if plan is None else (                 # owner 5 Dec: the stop that refused this slice (the _dispatch stop, or the OMS / layer rejection of its plan)
             "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")

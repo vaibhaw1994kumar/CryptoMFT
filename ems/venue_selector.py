@@ -729,7 +729,7 @@ def _lot_split(total: float, weights: list[float], lot: float) -> list[float]:
 def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: float = 0.0, chunk_qty: float | None = None, chunk_interval_s: float = 0.0,
                    slices: int | None = None, horizon_s: float | None = None, kappa_h: float = 0.0, child_caps: dict | None = None,
                    expiry_s: float | None = None, volume_profile: list[float] | tuple[float, ...] | None = None, jitter_seed: int | None = None,
-                   time_jitter: float = 0.2, size_jitter: float = 0.1) -> list[tuple[float, float]]:
+                   time_jitter: float = 0.2, size_jitter: float = 0.1, bucket_s: float | None = None, phase_s: float = 0.0) -> list[tuple[float, float]]:
     """[(offset_s, qty)] for one hedge of `quantity` (lot multiples that sum exactly to it; a piece below `min_qty` is merged into the NEXT piece, the last into the previous one).
     fast: [(0, quantity)], today's single hedge. capped_chunks: pieces of `chunk_qty` (the last takes the rest), one every `chunk_interval_s`. slices: `slices` pieces over `horizon_s`, piece i at
     i * horizon_s / slices, sized from the trajectory x_i = Q sinh(kappa_h (1 - i/N)) / sinh(kappa_h) (linear, x_i = Q (1 - i/N), at kappa_h 0): an AC-SHAPED trajectory with kappa_h set by the
@@ -741,7 +741,10 @@ def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: 
     twap = `slices` equal pieces, piece i at i * H / slices; vwap = one piece per bucket of `volume_profile` (the expected volume per bucket, from EARLIER data only: the caller's), sized in
     proportion to it, bucket i at i * H / len(profile). The pieces sum exactly to `quantity`; what is unfilled at the deadline is the caller's IOC_CAPPED remainder.
     twap with `jitter_seed` (owner 5 Dec part 7 fix, Ariel 7.1): each slice's time moves by up to +-`time_jitter` of one slice interval and its size by up to +-`size_jitter`, drawn from a LOCAL
-    random.Random(jitter_seed) (never the module's random: no other seeded path moves), so replay and live draw the same schedule. Offsets stay in [0, H) and in order; the sum stays exact."""
+    random.Random(jitter_seed) (never the module's random: no other seeded path moves), so replay and live draw the same schedule. Offsets stay in [0, H) and in order; the sum stays exact.
+    vwap with `bucket_s` (owner 6 Dec rethink, Ariel 7.2): the profile's buckets are UTC clock buckets and the window starts `phase_s` into the first one; piece i starts at that bucket's start
+    (max(0, i * bucket_s - phase_s)) and is weighted by the part of the bucket inside the window, so the schedule, the profile and the live-volume cap use the same buckets. The profile must hold
+    exactly the buckets the window touches. Absent: bucket i at i * H / len(profile), as before."""
     if mode not in SCHEDULE_MODES:
         raise ValueError(f"schedule mode must be one of {SCHEDULE_MODES}, not {mode!r}")
     if not quantity > 0 or not lot > 0:
@@ -785,13 +788,25 @@ def hedge_schedule(quantity: float, mode: str = "fast", *, lot: float, min_qty: 
                 weights = [1.0 + size_jitter * (c / top if top > 1.0 else c) for c in cs]
                 step = h / n
                 offsets = [min(max(0.0, (i + time_jitter * a) * step), max(0.0, h - 1e-9)) if i else 0.0 for i, (a, _b) in enumerate(draws)]
+            else:
+                offsets = [i * h / n for i in range(n)]
         else:
             prof = [float(x) for x in (volume_profile or ())]
             if not prof or any(x < 0 for x in prof) or sum(prof) <= 0:
                 raise ValueError("vwap needs a volume_profile of non-negative numbers with a positive sum")
-            weights, n = prof, len(prof)
-        if mode != "twap" or jitter_seed is None:
-            offsets = [i * h / n for i in range(n)]
+            n = len(prof)
+            if bucket_s is None:
+                weights, offsets = prof, [i * h / n for i in range(n)]
+            else:
+                if not bucket_s > 0 or not 0.0 <= phase_s < bucket_s:
+                    raise ValueError("vwap bucket_s must be > 0 and 0 <= phase_s < bucket_s")
+                need = max(1, math.ceil((phase_s + h) / bucket_s - 1e-9))
+                if n != need:
+                    raise ValueError(f"vwap with bucket_s needs one share per bucket the window touches: {need}, got {n}")
+                offsets = [max(0.0, i * bucket_s - phase_s) for i in range(n)]
+                weights = [w * max(0.0, min(h, (i + 1) * bucket_s - phase_s) - offsets[i]) / bucket_s for i, w in enumerate(prof)]
+                if sum(weights) <= 0:
+                    raise ValueError("vwap needs a positive expected volume inside the window")
         keep = [i for i, w in enumerate(weights) if w > 0]            # an empty bucket gets no piece
         weights, offsets = [weights[i] for i in keep], [offsets[i] for i in keep]
     elif mode == "capped_chunks":
