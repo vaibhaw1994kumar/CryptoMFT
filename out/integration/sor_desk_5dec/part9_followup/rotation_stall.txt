@@ -1,0 +1,22 @@
+parts started on 3 Dec: 4276; with a prev-part last stamp: 4276
+receive gap across the rotation (ms): p50 3.9 p90 19.4 p99 38.6 max 91.329253
+largest receive gap in [0,2 s) after a rotation (ms; the block): p10 682.5 p50 754.1 p90 803.5 p99 867.6 max 1060.0; sum 3197.9 s over 17.95 h (4.95% of the time with no frame received)
+all three venues delayed > 100 ms: in [0,2 s) after a rotation 4276 of 4276 parts; in [5,7 s) 25 of 4276
+all three venues delayed > 250 ms: in [0,2 s) after a rotation 4276 of 4276 parts; in [5,7 s) 5 of 4276
+all three venues delayed > 500 ms: in [0,2 s) after a rotation 4231 of 4276 parts; in [5,7 s) 0 of 4276
+worst 15 rotations (UTC start, gap ms, min over venues of the max delay in [0,2 s) ms):
+  12:09:29.391  gap 0.6  min-venue delay 3372.8  block 781.5
+  12:09:32.140  gap 3.3  min-venue delay 2870.7  block 747.8
+  12:10:24.691  gap 0.4  min-venue delay 2417.0  block 761.0
+  09:39:25.267  gap 0.4  min-venue delay 2002.0  block 758.3
+  09:39:36.497  gap 0.8  min-venue delay 1938.3  block 718.8
+  09:39:33.743  gap 0.9  min-venue delay 1785.1  block 735.9
+  12:09:26.693  gap 0.5  min-venue delay 1776.6  block 751.4
+  05:20:57.150  gap 0.3  min-venue delay 1619.3  block 722.3
+  15:58:47.922  gap 9.1  min-venue delay 1394.6  block 790.2
+  12:10:04.494  gap 9.0  min-venue delay 1379.3  block 766.7
+  09:52:15.773  gap 3.6  min-venue delay 1305.5  block 819.7
+  09:39:22.508  gap 1.2  min-venue delay 1191.7  block 745.0
+  12:10:27.472  gap 0.5  min-venue delay 1158.6  block 786.6
+  13:44:55.957  gap 1.1  min-venue delay 1157.4  block 746.7
+  09:51:39.843  gap 0.5  min-venue delay 1093.0  block 782.1

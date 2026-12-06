@@ -1,0 +1,617 @@
+== 07:08:16.546 +-3.0s, by RECEIVE time. part rotations at (s from T): []
+  frames per 250 ms, all venues: 119 33 27 24 25 120 43 194 191 107 94 91 64 68 32 49 43 33 30 27 94 66 39 58 0
+  BINANCE  depthUpdate     -3.00s n    3 send->us med     5.2 max    15.0 | exch internal med    1.0 max    9.0
+  BINANCE  depthUpdate     -2.75s n    2 send->us med     2.1 max     2.1 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -2.50s n    3 send->us med     3.1 max    10.3 | exch internal med    2.0 max    3.0
+  BINANCE  depthUpdate     -2.25s n    2 send->us med     2.2 max     2.4 | exch internal med    2.0 max    3.0
+  BINANCE  depthUpdate     -2.00s n    2 send->us med     2.2 max     2.3 | exch internal med    7.5 max    8.0
+  BINANCE  depthUpdate     -1.75s n    3 send->us med     4.4 max    19.8 | exch internal med    3.0 max    3.0
+  BINANCE  depthUpdate     -1.50s n    2 send->us med     2.7 max     3.0 | exch internal med    2.0 max    3.0
+  BINANCE  depthUpdate     -1.25s n    2 send->us med    57.9 max   113.3 | exch internal med    6.0 max   11.0
+  BINANCE  depthUpdate     -1.00s n    1 send->us med   164.1 max   164.1 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -0.75s n    2 send->us med   209.4 max   230.9 | exch internal med    1.5 max    2.0
+  BINANCE  depthUpdate     -0.50s n    2 send->us med   279.7 max   302.4 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -0.25s n    2 send->us med   363.5 max   376.4 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +0.00s n    2 send->us med   412.3 max   413.3 | exch internal med    1.5 max    2.0
+  BINANCE  depthUpdate     +0.25s n    2 send->us med   442.5 max   450.3 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +0.50s n    4 send->us med   396.7 max   437.1 | exch internal med    1.5 max    3.0
+  BINANCE  depthUpdate     +0.75s n    3 send->us med   285.2 max   324.1 | exch internal med    3.0 max    4.0
+  BINANCE  depthUpdate     +1.00s n    3 send->us med   189.9 max   221.1 | exch internal med    5.0 max    8.0
+  BINANCE  depthUpdate     +1.25s n    4 send->us med    71.6 max   140.8 | exch internal med    2.5 max    4.0
+  BINANCE  depthUpdate     +1.50s n    3 send->us med     2.8 max     8.2 | exch internal med    2.0 max    4.0
+  BINANCE  depthUpdate     +1.75s n    2 send->us med     2.2 max     2.5 | exch internal med    3.0 max    5.0
+  BINANCE  depthUpdate     +2.00s n    2 send->us med    15.1 max    19.2 | exch internal med    1.5 max    2.0
+  BINANCE  depthUpdate     +2.25s n    3 send->us med     2.6 max    10.2 | exch internal med    1.0 max    5.0
+  BINANCE  depthUpdate     +2.50s n    2 send->us med     2.7 max     2.9 | exch internal med    1.5 max    2.0
+  BINANCE  depthUpdate     +2.75s n    3 send->us med     2.9 max    10.2 | exch internal med    1.0 max    1.0
+  BINANCE  markPriceUpdate  -2.50s n    1 send->us med    58.1 max    58.1 | exch internal med -3106000.0 max -3106000.0
+  BINANCE  markPriceUpdate  -1.50s n    1 send->us med    72.7 max    72.7 | exch internal med -3104996.0 max -3104996.0
+  BINANCE  markPriceUpdate  -0.50s n    1 send->us med    65.0 max    65.0 | exch internal med -3104000.0 max -3104000.0
+  BINANCE  markPriceUpdate  +0.50s n    1 send->us med    79.1 max    79.1 | exch internal med -3102999.0 max -3102999.0
+  BINANCE  markPriceUpdate  +1.50s n    1 send->us med    57.5 max    57.5 | exch internal med -3102000.0 max -3102000.0
+  BINANCE  markPriceUpdate  +2.50s n    1 send->us med    73.1 max    73.1 | exch internal med -3101000.0 max -3101000.0
+  BINANCE  trade           -3.00s n   91 send->us med   750.9 max   882.5 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -2.75s n    7 send->us med     4.0 max     5.7 | exch internal med    0.0 max    0.0
+  BINANCE  trade           -2.50s n    5 send->us med     3.1 max     5.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -2.25s n    2 send->us med     2.0 max     2.1 | exch internal med    1.0 max    1.0
+  BINANCE  trade           -1.75s n   91 send->us med    21.2 max    55.9 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -1.50s n   15 send->us med     8.3 max    64.7 | exch internal med    0.0 max    0.0
+  BINANCE  trade           -1.25s n  111 send->us med   113.8 max   186.5 | exch internal med    6.0 max    7.0
+  BINANCE  trade           -1.00s n  146 send->us med   226.2 max   280.9 | exch internal med   14.0 max   16.0
+  BINANCE  trade           -0.75s n   75 send->us med   215.7 max   242.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -0.50s n   68 send->us med   295.4 max   327.9 | exch internal med    1.0 max    1.0
+  BINANCE  trade           -0.25s n   52 send->us med   327.1 max   338.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.00s n   40 send->us med   375.3 max   382.5 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.25s n   40 send->us med   389.2 max   402.8 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.50s n    9 send->us med   292.5 max   341.9 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.75s n   16 send->us med   120.4 max   248.0 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.00s n   14 send->us med   119.6 max   128.1 | exch internal med    0.0 max    0.0
+  BINANCE  trade           +1.25s n    4 send->us med     4.3 max    10.5 | exch internal med    0.0 max    0.0
+  BINANCE  trade           +1.50s n    4 send->us med     3.0 max     3.2 | exch internal med    0.0 max    0.0
+  BINANCE  trade           +1.75s n    5 send->us med     3.0 max     3.4 | exch internal med    0.0 max    0.0
+  BINANCE  trade           +2.00s n   61 send->us med    20.3 max    32.4 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.25s n   34 send->us med    36.3 max    51.0 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.50s n   16 send->us med     4.9 max    18.5 | exch internal med    0.0 max    0.0
+  BINANCE  trade           +2.75s n   33 send->us med    17.6 max    26.6 | exch internal med    0.0 max    0.0
+  BYBIT    orderbook       -3.00s n   13 send->us med     4.4 max    13.7
+  BYBIT    orderbook       -2.75s n   12 send->us med     4.0 max     4.8
+  BYBIT    orderbook       -2.50s n   12 send->us med     4.0 max     6.4
+  BYBIT    orderbook       -2.25s n   12 send->us med     4.3 max     7.1
+  BYBIT    orderbook       -2.00s n   13 send->us med     4.2 max     5.0
+  BYBIT    orderbook       -1.75s n   11 send->us med     4.3 max    19.5
+  BYBIT    orderbook       -1.50s n   14 send->us med     4.4 max    17.9
+  BYBIT    orderbook       -1.25s n   12 send->us med    10.7 max    24.2
+  BYBIT    orderbook       -1.00s n   13 send->us med     5.6 max    19.0
+  BYBIT    orderbook       -0.75s n   12 send->us med     5.1 max    17.3
+  BYBIT    orderbook       -0.50s n   13 send->us med     4.3 max    19.7
+  BYBIT    orderbook       -0.25s n   12 send->us med     4.1 max    16.3
+  BYBIT    orderbook       +0.00s n   12 send->us med     4.1 max     7.3
+  BYBIT    orderbook       +0.25s n   13 send->us med     4.0 max    14.3
+  BYBIT    orderbook       +0.50s n   12 send->us med     3.9 max     6.2
+  BYBIT    orderbook       +0.75s n   13 send->us med     4.1 max    19.4
+  BYBIT    orderbook       +1.00s n   13 send->us med     4.2 max     6.3
+  BYBIT    orderbook       +1.25s n   12 send->us med     3.9 max     4.4
+  BYBIT    orderbook       +1.50s n   13 send->us med     4.0 max     9.3
+  BYBIT    orderbook       +1.75s n   12 send->us med     4.2 max     5.8
+  BYBIT    orderbook       +2.00s n   12 send->us med     4.1 max     7.6
+  BYBIT    orderbook       +2.25s n   12 send->us med     3.9 max    18.0
+  BYBIT    orderbook       +2.50s n   13 send->us med     3.9 max     5.9
+  BYBIT    orderbook       +2.75s n   12 send->us med     4.3 max     8.2
+  BYBIT    publicTrade     -3.00s n    1 send->us med    11.8 max    11.8 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -2.50s n    1 send->us med     5.2 max     5.2 | exch internal med    1.0 max    1.0
+  BYBIT    publicTrade     -2.25s n    1 send->us med     5.5 max     5.5 | exch internal med    1.0 max    1.0
+  BYBIT    publicTrade     -2.00s n    2 send->us med     5.5 max     5.8 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.75s n    4 send->us med     6.3 max    11.5 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     -1.50s n    1 send->us med     5.0 max     5.0 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.25s n   31 send->us med    57.3 max   103.5 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     -1.00s n   11 send->us med    25.1 max    38.2 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     -0.75s n    4 send->us med    16.9 max    27.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -0.50s n    2 send->us med     5.3 max     5.4 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -0.25s n    3 send->us med     7.4 max    12.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +0.00s n    1 send->us med     7.3 max     7.3 | exch internal med    1.0 max    1.0
+  BYBIT    publicTrade     +0.25s n    1 send->us med     5.5 max     5.5 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +0.75s n    4 send->us med     5.4 max    11.1 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.00s n    6 send->us med     8.9 max    11.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.25s n    1 send->us med     4.6 max     4.6 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.50s n    2 send->us med     4.8 max     5.1 | exch internal med    1.5 max    2.0
+  BYBIT    publicTrade     +2.00s n    5 send->us med     5.5 max    14.1 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.25s n    3 send->us med     5.2 max    19.7 | exch internal med    2.0 max    2.0
+  BYBIT    tickers         -3.00s n    2 send->us med     4.2 max     4.6
+  BYBIT    tickers         -2.75s n    2 send->us med     5.3 max     7.5
+  BYBIT    tickers         -2.50s n    2 send->us med     3.8 max     3.8
+  BYBIT    tickers         -2.25s n    3 send->us med     3.0 max     3.3
+  BYBIT    tickers         -2.00s n    2 send->us med     3.1 max     3.3
+  BYBIT    tickers         -1.75s n    3 send->us med     5.5 max     7.7
+  BYBIT    tickers         -1.50s n    2 send->us med     3.5 max     4.0
+  BYBIT    tickers         -1.25s n    2 send->us med    29.5 max    50.9
+  BYBIT    tickers         -1.00s n    3 send->us med    44.6 max    62.8
+  BYBIT    tickers         -0.75s n    3 send->us med    10.0 max    29.8
+  BYBIT    tickers         -0.50s n    2 send->us med    29.3 max    34.6
+  BYBIT    tickers         -0.25s n    3 send->us med    22.9 max    27.6
+  BYBIT    tickers         +0.00s n    2 send->us med    15.2 max    19.1
+  BYBIT    tickers         +0.25s n    3 send->us med    11.3 max    12.1
+  BYBIT    tickers         +0.50s n    2 send->us med     8.0 max    12.7
+  BYBIT    tickers         +0.75s n    3 send->us med     7.4 max    22.0
+  BYBIT    tickers         +1.00s n    2 send->us med     3.8 max     3.9
+  BYBIT    tickers         +1.25s n    3 send->us med     3.1 max     3.2
+  BYBIT    tickers         +1.50s n    2 send->us med     3.5 max     3.6
+  BYBIT    tickers         +1.75s n    3 send->us med     5.8 max     6.4
+  BYBIT    tickers         +2.00s n    2 send->us med    22.4 max    32.3
+  BYBIT    tickers         +2.25s n    3 send->us med     6.2 max     9.7
+  BYBIT    tickers         +2.50s n    2 send->us med     4.9 max     6.4
+  BYBIT    tickers         +2.75s n    3 send->us med     3.9 max     4.0
+  OKX      books           -3.00s n    2 send->us med    10.3 max    12.3
+  OKX      books           -2.75s n    3 send->us med     9.5 max    11.0
+  OKX      books           -2.50s n    2 send->us med     7.9 max     9.3
+  OKX      books           -2.25s n    3 send->us med     7.1 max     8.0
+  OKX      books           -2.00s n    2 send->us med     7.9 max     8.0
+  OKX      books           -1.75s n    3 send->us med     8.9 max    12.2
+  OKX      books           -1.50s n    2 send->us med    10.8 max    11.1
+  OKX      books           -1.25s n    3 send->us med    14.4 max    35.7
+  OKX      books           -1.00s n    2 send->us med    66.1 max   116.1
+  OKX      books           -0.75s n    3 send->us med    12.1 max    23.8
+  OKX      books           -0.50s n    2 send->us med    11.8 max    12.2
+  OKX      books           -0.25s n    3 send->us med    11.5 max    14.3
+  OKX      books           +0.00s n    2 send->us med     9.9 max    10.5
+  OKX      books           +0.25s n    3 send->us med    10.3 max    13.9
+  OKX      books           +0.50s n    2 send->us med    65.6 max   115.5
+  OKX      books           +0.75s n    3 send->us med    10.4 max    10.6
+  OKX      books           +1.00s n    2 send->us med    10.7 max    12.4
+  OKX      books           +1.25s n    3 send->us med     9.5 max    10.0
+  OKX      books           +1.50s n    2 send->us med    62.9 max   112.9
+  OKX      books           +1.75s n    3 send->us med     9.4 max    10.4
+  OKX      books           +2.00s n    2 send->us med    10.9 max    11.1
+  OKX      books           +2.25s n    3 send->us med     9.5 max    14.1
+  OKX      books           +2.50s n    2 send->us med    10.0 max    11.4
+  OKX      books           +2.75s n    2 send->us med     9.1 max     9.9
+  OKX      index-tickers   -3.00s n    2 send->us med    57.4 max    93.6
+  OKX      index-tickers   -2.75s n    1 send->us med    68.7 max    68.7
+  OKX      index-tickers   -1.75s n    1 send->us med    46.5 max    46.5
+  OKX      index-tickers   -1.50s n    1 send->us med    43.2 max    43.2
+  OKX      index-tickers   -1.25s n    2 send->us med   110.6 max   132.3
+  OKX      index-tickers   -1.00s n    2 send->us med    83.4 max    85.1
+  OKX      index-tickers   -0.75s n    3 send->us med    73.5 max    83.3
+  OKX      index-tickers   -0.25s n    4 send->us med   100.5 max   222.1
+  OKX      index-tickers   +0.00s n    2 send->us med    57.0 max    68.8
+  OKX      index-tickers   +0.25s n    2 send->us med    40.6 max    47.8
+  OKX      index-tickers   +0.50s n    1 send->us med    14.8 max    14.8
+  OKX      index-tickers   +0.75s n    2 send->us med    36.1 max    46.8
+  OKX      index-tickers   +1.00s n    1 send->us med    51.9 max    51.9
+  OKX      index-tickers   +1.25s n    1 send->us med    37.0 max    37.0
+  OKX      index-tickers   +1.50s n    1 send->us med    25.7 max    25.7
+  OKX      index-tickers   +2.00s n    3 send->us med    51.8 max    70.8
+  OKX      index-tickers   +2.25s n    1 send->us med    67.8 max    67.8
+  OKX      index-tickers   +2.50s n    1 send->us med    16.1 max    16.1
+  OKX      index-tickers   +2.75s n    2 send->us med    80.6 max   112.1
+  OKX      mark-price      -3.00s n    2 send->us med    20.4 max    22.3
+  OKX      mark-price      -2.75s n    1 send->us med    19.8 max    19.8
+  OKX      mark-price      -2.50s n    1 send->us med    19.4 max    19.4
+  OKX      mark-price      -2.25s n    1 send->us med    20.2 max    20.2
+  OKX      mark-price      -2.00s n    2 send->us med    17.8 max    18.4
+  OKX      mark-price      -1.75s n    1 send->us med    18.0 max    18.0
+  OKX      mark-price      -1.50s n    1 send->us med    18.0 max    18.0
+  OKX      mark-price      -1.25s n    1 send->us med    28.0 max    28.0
+  OKX      mark-price      -1.00s n    2 send->us med    21.5 max    22.2
+  OKX      mark-price      -0.75s n    1 send->us med    20.8 max    20.8
+  OKX      mark-price      -0.50s n    1 send->us med    20.4 max    20.4
+  OKX      mark-price      -0.25s n    1 send->us med    25.0 max    25.0
+  OKX      mark-price      +0.00s n    1 send->us med    17.8 max    17.8
+  OKX      mark-price      +0.25s n    2 send->us med    24.2 max    29.3
+  OKX      mark-price      +0.50s n    1 send->us med    19.2 max    19.2
+  OKX      mark-price      +0.75s n    1 send->us med    18.6 max    18.6
+  OKX      mark-price      +1.00s n    1 send->us med    18.8 max    18.8
+  OKX      mark-price      +1.25s n    2 send->us med    21.6 max    23.9
+  OKX      mark-price      +1.50s n    1 send->us med    17.6 max    17.6
+  OKX      mark-price      +1.75s n    1 send->us med    17.9 max    17.9
+  OKX      mark-price      +2.00s n    1 send->us med    18.2 max    18.2
+  OKX      mark-price      +2.25s n    2 send->us med    20.5 max    21.7
+  OKX      mark-price      +2.50s n    1 send->us med    19.7 max    19.7
+  OKX      mark-price      +2.75s n    1 send->us med    17.6 max    17.6
+  OKX      trades          -3.00s n    3 send->us med    18.5 max    30.0
+  OKX      trades          -2.75s n    5 send->us med    10.9 max    11.6
+  OKX      trades          -2.00s n    2 send->us med    13.7 max    16.1
+  OKX      trades          -1.75s n    3 send->us med    15.2 max    15.8
+  OKX      trades          -1.50s n    4 send->us med    29.6 max    32.3
+  OKX      trades          -1.25s n   30 send->us med    48.6 max    74.0
+  OKX      trades          -1.00s n   11 send->us med    24.7 max    30.1
+  OKX      trades          -0.75s n    4 send->us med    14.5 max    34.9
+  OKX      trades          -0.50s n    3 send->us med    13.0 max    13.1
+  OKX      trades          -0.25s n   11 send->us med    14.2 max    29.0
+  OKX      trades          +0.00s n    2 send->us med    11.9 max    12.0
+  OKX      trades          +0.25s n    2 send->us med    13.7 max    14.0
+  OKX      trades          +0.75s n    4 send->us med    11.8 max    12.3
+  OKX      trades          +1.00s n    1 send->us med    11.3 max    11.3
+  OKX      trades          +1.25s n    3 send->us med    12.8 max    13.9
+  OKX      trades          +1.50s n    1 send->us med    11.9 max    11.9
+  OKX      trades          +1.75s n    1 send->us med    12.6 max    12.6
+  OKX      trades          +2.00s n    6 send->us med    15.4 max    18.7
+  OKX      trades          +2.25s n    5 send->us med    17.7 max    23.9
+  OKX      trades          +2.50s n    1 send->us med    11.4 max    11.4
+  OKX      trades          +2.75s n    2 send->us med    12.5 max    12.5
+== 09:24:24.867 +-3.0s, by RECEIVE time. part rotations at (s from T): [-0.779]
+  frames per 250 ms, all venues: 30 122 55 43 57 209 172 136 111 0 0 72 185 170 134 48 50 48 99 35 36 36 78 46 0
+  BINANCE  depthUpdate     -3.00s n    2 send->us med     3.3 max     4.7 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -2.75s n    2 send->us med    36.3 max    55.1 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -2.50s n    2 send->us med   105.9 max   124.5 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -2.25s n    3 send->us med    94.4 max   115.1 | exch internal med    2.0 max    2.0
+  BINANCE  depthUpdate     -2.00s n    2 send->us med    54.1 max    56.7 | exch internal med    2.5 max    4.0
+  BINANCE  depthUpdate     -1.75s n    2 send->us med    85.7 max   130.1 | exch internal med    1.5 max    2.0
+  BINANCE  depthUpdate     -1.50s n    2 send->us med   193.8 max   213.3 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -1.25s n    1 send->us med   258.3 max   258.3 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -1.00s n    2 send->us med   309.5 max   327.9 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -0.25s n    5 send->us med   845.9 max  1049.9 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +0.00s n    1 send->us med   637.5 max   637.5 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +0.25s n    2 send->us med   739.1 max   773.7 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +0.50s n    2 send->us med   829.1 max   835.9 | exch internal med    2.0 max    3.0
+  BINANCE  depthUpdate     +0.75s n    2 send->us med   872.4 max   875.2 | exch internal med    3.0 max    3.0
+  BINANCE  depthUpdate     +1.00s n    2 send->us med   917.3 max   938.4 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +1.25s n    2 send->us med  1004.2 max  1006.9 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +1.50s n    2 send->us med  1017.4 max  1026.2 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +1.75s n    2 send->us med  1031.0 max  1031.1 | exch internal med    2.0 max    3.0
+  BINANCE  depthUpdate     +2.00s n    3 send->us med  1016.7 max  1033.4 | exch internal med    1.0 max    5.0
+  BINANCE  depthUpdate     +2.25s n    3 send->us med   990.1 max  1006.9 | exch internal med    2.0 max    2.0
+  BINANCE  depthUpdate     +2.50s n    3 send->us med   946.6 max   957.1 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +2.75s n    3 send->us med   902.5 max   925.6 | exch internal med    1.0 max    3.0
+  BINANCE  markPriceUpdate  -3.00s n    1 send->us med    64.8 max    64.8 | exch internal med -23738000.0 max -23738000.0
+  BINANCE  markPriceUpdate  -2.00s n    1 send->us med    64.6 max    64.6 | exch internal med -23736998.0 max -23736998.0
+  BINANCE  markPriceUpdate  -1.00s n    1 send->us med    58.4 max    58.4 | exch internal med -23736000.0 max -23736000.0
+  BINANCE  markPriceUpdate  +0.00s n    1 send->us med    85.3 max    85.3 | exch internal med -23735000.0 max -23735000.0
+  BINANCE  markPriceUpdate  +1.00s n    1 send->us med    59.3 max    59.3 | exch internal med -23734000.0 max -23734000.0
+  BINANCE  markPriceUpdate  +2.00s n    1 send->us med    74.3 max    74.3 | exch internal med -23733000.0 max -23733000.0
+  BINANCE  trade           -3.00s n    2 send->us med     8.7 max    15.0 | exch internal med    0.0 max    0.0
+  BINANCE  trade           -2.75s n   82 send->us med    60.3 max    89.5 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -2.50s n   26 send->us med    61.9 max    78.7 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -2.25s n   19 send->us med    11.9 max    23.4 | exch internal med    1.0 max    1.0
+  BINANCE  trade           -2.00s n   31 send->us med    17.0 max    25.0 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -1.75s n  120 send->us med    76.7 max   138.3 | exch internal med    1.0 max    2.0
+  BINANCE  trade           -1.50s n  139 send->us med   130.1 max   183.4 | exch internal med    1.0 max    1.0
+  BINANCE  trade           -1.25s n   91 send->us med   179.4 max   203.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -1.00s n   79 send->us med   207.9 max   232.8 | exch internal med    1.0 max    1.0
+  BINANCE  trade           -0.25s n    1 send->us med   996.0 max   996.0 | exch internal med    1.0 max    1.0
+  BINANCE  trade           +0.00s n  118 send->us med  1085.1 max  1163.0 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.25s n  141 send->us med   679.1 max   982.1 | exch internal med    1.0 max    1.0
+  BINANCE  trade           +0.50s n  105 send->us med   397.8 max   417.7 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.75s n   25 send->us med   395.4 max   418.3 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.00s n   23 send->us med   367.8 max   373.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.25s n   21 send->us med   247.6 max   267.4 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.50s n   66 send->us med   165.0 max   241.3 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.75s n    9 send->us med    99.9 max   145.0 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.00s n   11 send->us med     3.8 max    52.5 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.25s n    6 send->us med     3.3 max    17.7 | exch internal med    0.5 max    1.0
+  BINANCE  trade           +2.50s n   49 send->us med    16.4 max    43.9 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.75s n   14 send->us med     7.9 max    12.3 | exch internal med    0.0 max    0.0
+  BYBIT    orderbook       -3.00s n   13 send->us med     4.2 max     5.5
+  BYBIT    orderbook       -2.75s n   12 send->us med     6.0 max    26.6
+  BYBIT    orderbook       -2.50s n   13 send->us med     4.1 max     5.8
+  BYBIT    orderbook       -2.25s n   12 send->us med     4.3 max     5.9
+  BYBIT    orderbook       -2.00s n   12 send->us med     4.1 max     4.9
+  BYBIT    orderbook       -1.75s n   12 send->us med    31.1 max    75.9
+  BYBIT    orderbook       -1.50s n   13 send->us med     8.5 max    18.8
+  BYBIT    orderbook       -1.25s n   13 send->us med     7.7 max    23.1
+  BYBIT    orderbook       -1.00s n   10 send->us med     6.5 max    17.6
+  BYBIT    orderbook       -0.25s n   39 send->us med   406.0 max   776.5
+  BYBIT    orderbook       +0.00s n   13 send->us med    14.9 max    36.8
+  BYBIT    orderbook       +0.25s n   13 send->us med     5.2 max    20.1
+  BYBIT    orderbook       +0.50s n   13 send->us med     5.6 max    14.7
+  BYBIT    orderbook       +0.75s n   12 send->us med     4.2 max     9.3
+  BYBIT    orderbook       +1.00s n   13 send->us med     4.1 max     6.5
+  BYBIT    orderbook       +1.25s n   12 send->us med     4.3 max     6.3
+  BYBIT    orderbook       +1.50s n   12 send->us med     4.1 max    19.0
+  BYBIT    orderbook       +1.75s n   13 send->us med     4.3 max    12.1
+  BYBIT    orderbook       +2.00s n   13 send->us med     4.2 max     7.4
+  BYBIT    orderbook       +2.25s n   12 send->us med     4.2 max    17.1
+  BYBIT    orderbook       +2.50s n   13 send->us med     4.1 max    14.0
+  BYBIT    orderbook       +2.75s n   12 send->us med     4.1 max    18.9
+  BYBIT    publicTrade     -3.00s n    1 send->us med     5.1 max     5.1 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -2.75s n   12 send->us med    24.8 max    39.9 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     -2.50s n    3 send->us med     5.2 max     7.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -2.25s n    1 send->us med     7.5 max     7.5 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -2.00s n    1 send->us med     7.2 max     7.2 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.75s n   27 send->us med    23.6 max    47.7 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     -1.50s n    6 send->us med     7.4 max    21.2 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.25s n    3 send->us med     6.4 max    16.9 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.00s n    5 send->us med     5.1 max    10.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -0.25s n    1 send->us med   748.4 max   748.4 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +0.00s n   18 send->us med   215.2 max   577.6 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     +0.25s n    1 send->us med     7.6 max     7.6 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +0.50s n    1 send->us med    10.0 max    10.0 | exch internal med    1.0 max    1.0
+  BYBIT    publicTrade     +0.75s n    1 send->us med     5.2 max     5.2 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.00s n    1 send->us med     6.9 max     6.9 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.25s n    1 send->us med     5.3 max     5.3 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.50s n    5 send->us med    12.3 max    21.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.75s n    1 send->us med     4.7 max     4.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.00s n    1 send->us med     5.1 max     5.1 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.25s n    3 send->us med     5.2 max     5.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.50s n    1 send->us med     5.3 max     5.3 | exch internal med    1.0 max    1.0
+  BYBIT    publicTrade     +2.75s n    4 send->us med     5.5 max    15.3 | exch internal med    2.0 max    2.0
+  BYBIT    tickers         -3.00s n    3 send->us med     3.6 max     4.9
+  BYBIT    tickers         -2.75s n    2 send->us med    35.6 max    47.2
+  BYBIT    tickers         -2.50s n    3 send->us med     3.4 max    13.5
+  BYBIT    tickers         -2.25s n    2 send->us med     3.1 max     3.2
+  BYBIT    tickers         -2.00s n    3 send->us med     3.5 max     7.1
+  BYBIT    tickers         -1.75s n    2 send->us med    41.7 max    44.3
+  BYBIT    tickers         -1.50s n    3 send->us med    27.1 max    35.4
+  BYBIT    tickers         -1.25s n    2 send->us med    14.4 max    18.3
+  BYBIT    tickers         -1.00s n    2 send->us med    12.8 max    20.2
+  BYBIT    tickers         -0.25s n    8 send->us med   399.9 max   748.8
+  BYBIT    tickers         +0.00s n    2 send->us med    20.9 max    34.1
+  BYBIT    tickers         +0.25s n    3 send->us med    30.8 max    32.0
+  BYBIT    tickers         +0.50s n    3 send->us med     4.3 max     6.0
+  BYBIT    tickers         +0.75s n    2 send->us med     6.2 max     8.8
+  BYBIT    tickers         +1.00s n    3 send->us med     3.6 max     4.0
+  BYBIT    tickers         +1.25s n    2 send->us med     3.5 max     3.8
+  BYBIT    tickers         +1.50s n    3 send->us med     3.5 max     7.1
+  BYBIT    tickers         +1.75s n    2 send->us med     3.5 max     3.9
+  BYBIT    tickers         +2.00s n    3 send->us med     3.2 max     3.3
+  BYBIT    tickers         +2.25s n    2 send->us med     3.4 max     3.6
+  BYBIT    tickers         +2.50s n    3 send->us med     3.9 max     6.7
+  BYBIT    tickers         +2.75s n    2 send->us med     3.3 max     3.5
+  OKX      books           -3.00s n    2 send->us med     7.9 max     8.8
+  OKX      books           -2.75s n    3 send->us med    10.9 max    20.9
+  OKX      books           -2.50s n    2 send->us med    10.6 max    10.9
+  OKX      books           -2.25s n    3 send->us med     7.7 max     9.7
+  OKX      books           -2.00s n    2 send->us med    10.0 max    11.9
+  OKX      books           -1.75s n    3 send->us med    24.4 max    24.5
+  OKX      books           -1.50s n    2 send->us med    13.6 max    14.8
+  OKX      books           -1.25s n    3 send->us med    12.7 max    13.5
+  OKX      books           -1.00s n    2 send->us med    13.3 max    13.9
+  OKX      books           -0.25s n    8 send->us med   390.8 max   740.7
+  OKX      books           +0.00s n    2 send->us med    20.9 max    26.8
+  OKX      books           +0.25s n    3 send->us med    14.1 max    15.5
+  OKX      books           +0.50s n    2 send->us med    10.1 max    10.2
+  OKX      books           +0.75s n    3 send->us med     8.3 max     9.9
+  OKX      books           +1.00s n    2 send->us med     8.4 max     8.9
+  OKX      books           +1.25s n    3 send->us med    10.3 max    11.3
+  OKX      books           +1.50s n    2 send->us med    18.0 max    26.8
+  OKX      books           +1.75s n    3 send->us med     9.8 max    18.2
+  OKX      books           +2.00s n    2 send->us med     8.6 max     9.6
+  OKX      books           +2.25s n    3 send->us med     9.7 max    10.0
+  OKX      books           +2.50s n    2 send->us med     8.5 max     9.2
+  OKX      books           +2.75s n    3 send->us med     9.5 max    10.9
+  OKX      index-tickers   -3.00s n    3 send->us med    59.4 max    75.6
+  OKX      index-tickers   -2.75s n    2 send->us med    46.7 max    58.0
+  OKX      index-tickers   -2.50s n    2 send->us med    47.3 max    64.3
+  OKX      index-tickers   -2.00s n    2 send->us med    82.9 max    91.1
+  OKX      index-tickers   -1.75s n    2 send->us med    63.3 max    67.5
+  OKX      index-tickers   -1.50s n    2 send->us med    98.8 max   101.6
+  OKX      index-tickers   -1.25s n    2 send->us med    40.8 max    52.0
+  OKX      index-tickers   -1.00s n    2 send->us med    28.8 max    34.9
+  OKX      index-tickers   -0.25s n    5 send->us med   422.7 max   768.0
+  OKX      index-tickers   +0.00s n    3 send->us med    41.4 max   116.9
+  OKX      index-tickers   +0.25s n    1 send->us med    67.2 max    67.2
+  OKX      index-tickers   +0.50s n    2 send->us med    24.8 max    32.5
+  OKX      index-tickers   +0.75s n    2 send->us med    11.7 max    12.1
+  OKX      index-tickers   +1.00s n    2 send->us med    18.7 max    23.9
+  OKX      index-tickers   +1.25s n    1 send->us med    82.8 max    82.8
+  OKX      index-tickers   +1.50s n    2 send->us med    27.4 max    42.6
+  OKX      index-tickers   +1.75s n    1 send->us med    96.8 max    96.8
+  OKX      index-tickers   +2.25s n    1 send->us med    99.9 max    99.9
+  OKX      index-tickers   +2.50s n    1 send->us med    63.4 max    63.4
+  OKX      index-tickers   +2.75s n    2 send->us med    46.8 max    84.2
+  OKX      mark-price      -3.00s n    2 send->us med    15.5 max    16.1
+  OKX      mark-price      -2.75s n    1 send->us med    17.9 max    17.9
+  OKX      mark-price      -2.50s n    1 send->us med    17.1 max    17.1
+  OKX      mark-price      -2.25s n    1 send->us med    16.1 max    16.1
+  OKX      mark-price      -2.00s n    1 send->us med    17.9 max    17.9
+  OKX      mark-price      -1.75s n    2 send->us med    21.6 max    22.2
+  OKX      mark-price      -1.50s n    1 send->us med    17.7 max    17.7
+  OKX      mark-price      -1.25s n    1 send->us med    19.6 max    19.6
+  OKX      mark-price      -1.00s n    1 send->us med    19.5 max    19.5
+  OKX      mark-price      -0.25s n    4 send->us med   446.7 max   747.6
+  OKX      mark-price      +0.00s n    1 send->us med    32.5 max    32.5
+  OKX      mark-price      +0.25s n    2 send->us med    18.8 max    20.6
+  OKX      mark-price      +0.50s n    1 send->us med    17.8 max    17.8
+  OKX      mark-price      +0.75s n    1 send->us med    13.7 max    13.7
+  OKX      mark-price      +1.00s n    1 send->us med    14.4 max    14.4
+  OKX      mark-price      +1.25s n    2 send->us med    16.9 max    18.3
+  OKX      mark-price      +1.50s n    1 send->us med    15.8 max    15.8
+  OKX      mark-price      +1.75s n    1 send->us med    14.2 max    14.2
+  OKX      mark-price      +2.00s n    1 send->us med    14.5 max    14.5
+  OKX      mark-price      +2.25s n    2 send->us med    23.2 max    31.7
+  OKX      mark-price      +2.50s n    1 send->us med    14.5 max    14.5
+  OKX      mark-price      +2.75s n    1 send->us med    15.1 max    15.1
+  OKX      trades          -3.00s n    1 send->us med     8.0 max     8.0
+  OKX      trades          -2.75s n    6 send->us med    10.8 max    13.2
+  OKX      trades          -2.50s n    3 send->us med     6.0 max     6.2
+  OKX      trades          -2.25s n    2 send->us med     7.6 max     9.9
+  OKX      trades          -2.00s n    2 send->us med     5.9 max     6.2
+  OKX      trades          -1.75s n   39 send->us med    49.5 max    71.9
+  OKX      trades          -1.50s n    4 send->us med    20.2 max   102.4
+  OKX      trades          -1.25s n   20 send->us med    10.4 max    18.5
+  OKX      trades          -1.00s n    7 send->us med    13.5 max    21.2
+  OKX      trades          -0.25s n    1 send->us med   765.5 max   765.5
+  OKX      trades          +0.00s n   26 send->us med   239.4 max   718.1
+  OKX      trades          +0.25s n    4 send->us med     7.2 max     9.4
+  OKX      trades          +0.50s n    5 send->us med     5.2 max     8.7
+  OKX      trades          +1.00s n    2 send->us med     5.3 max     5.6
+  OKX      trades          +1.25s n    4 send->us med     5.8 max     9.5
+  OKX      trades          +1.50s n    6 send->us med     6.3 max    10.8
+  OKX      trades          +1.75s n    3 send->us med     7.0 max   126.3
+  OKX      trades          +2.00s n    1 send->us med     5.3 max     5.3
+  OKX      trades          +2.25s n    4 send->us med     4.8 max     5.5
+  OKX      trades          +2.50s n    5 send->us med     8.2 max    21.7
+  OKX      trades          +2.75s n    5 send->us med    15.1 max    15.6
+== 09:49:29.100 +-3.0s, by RECEIVE time. part rotations at (s from T): [-0.856]
+  frames per 250 ms, all venues: 32 112 47 73 170 188 99 118 85 0 0 92 159 220 258 230 232 125 120 92 85 113 69 60 0
+  BINANCE  depthUpdate     -3.00s n    2 send->us med     2.1 max     2.2 | exch internal med    3.0 max    4.0
+  BINANCE  depthUpdate     -2.75s n    3 send->us med     2.5 max     4.4 | exch internal med    4.0 max    7.0
+  BINANCE  depthUpdate     -2.50s n    2 send->us med    15.8 max    29.2 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -2.25s n    3 send->us med    20.8 max    32.9 | exch internal med    1.0 max    3.0
+  BINANCE  depthUpdate     -2.00s n    1 send->us med    62.7 max    62.7 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -1.75s n    2 send->us med   109.3 max   131.1 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -1.50s n    2 send->us med   212.2 max   235.2 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -1.25s n    1 send->us med   263.4 max   263.4 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -1.00s n    1 send->us med   301.8 max   301.8 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     -0.25s n    8 send->us med   778.1 max  1135.0 | exch internal med    1.0 max    2.0
+  BINANCE  depthUpdate     +0.00s n    3 send->us med   421.5 max   433.9 | exch internal med    1.0 max    2.0
+  BINANCE  depthUpdate     +0.25s n    1 send->us med   449.6 max   449.6 | exch internal med    4.0 max    4.0
+  BINANCE  depthUpdate     +0.50s n    2 send->us med   518.5 max   544.4 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +0.75s n    2 send->us med   606.4 max   635.4 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +1.00s n    1 send->us med   668.2 max   668.2 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +1.25s n    2 send->us med   750.1 max   785.7 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +1.50s n    2 send->us med   857.5 max   872.9 | exch internal med    1.5 max    2.0
+  BINANCE  depthUpdate     +1.75s n    2 send->us med   915.5 max   929.0 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +2.00s n    1 send->us med  1006.5 max  1006.5 | exch internal med    1.0 max    1.0
+  BINANCE  depthUpdate     +2.25s n    3 send->us med  1025.4 max  1029.1 | exch internal med    1.0 max    2.0
+  BINANCE  depthUpdate     +2.50s n    2 send->us med  1026.6 max  1031.4 | exch internal med    1.5 max    2.0
+  BINANCE  depthUpdate     +2.75s n    2 send->us med  1099.7 max  1110.4 | exch internal med    2.0 max    3.0
+  BINANCE  markPriceUpdate  -2.25s n    1 send->us med    74.5 max    74.5 | exch internal med -22233000.0 max -22233000.0
+  BINANCE  markPriceUpdate  -1.25s n    1 send->us med    75.4 max    75.4 | exch internal med -22232000.0 max -22232000.0
+  BINANCE  markPriceUpdate  -0.25s n    1 send->us med    95.4 max    95.4 | exch internal med -22231000.0 max -22231000.0
+  BINANCE  markPriceUpdate  +0.75s n    1 send->us med    84.3 max    84.3 | exch internal med -22230000.0 max -22230000.0
+  BINANCE  markPriceUpdate  +1.75s n    1 send->us med    64.4 max    64.4 | exch internal med -22229000.0 max -22229000.0
+  BINANCE  markPriceUpdate  +2.75s n    1 send->us med    65.3 max    65.3 | exch internal med -22228000.0 max -22228000.0
+  BINANCE  trade           -3.00s n    8 send->us med     4.5 max     5.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -2.75s n   85 send->us med    25.3 max    66.9 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -2.50s n   21 send->us med    25.8 max    36.6 | exch internal med    0.0 max    0.0
+  BINANCE  trade           -2.25s n   46 send->us med    17.3 max    53.0 | exch internal med    0.0 max    0.0
+  BINANCE  trade           -2.00s n  108 send->us med   167.9 max   216.9 | exch internal med    1.0 max    5.0
+  BINANCE  trade           -1.75s n  149 send->us med   262.9 max   317.1 | exch internal med    1.0 max    4.0
+  BINANCE  trade           -1.50s n   65 send->us med   152.7 max   173.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -1.25s n   66 send->us med   162.2 max   193.7 | exch internal med    1.0 max    1.0
+  BINANCE  trade           -1.00s n   60 send->us med   146.8 max   180.5 | exch internal med    0.0 max    1.0
+  BINANCE  trade           -0.25s n    8 send->us med  1025.4 max  1060.8 | exch internal med    1.0 max    1.0
+  BINANCE  trade           +0.00s n   43 send->us med  1118.0 max  1167.2 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.25s n  134 send->us med   926.8 max  1230.1 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +0.50s n  219 send->us med   731.3 max   821.7 | exch internal med    0.0 max    3.0
+  BINANCE  trade           +0.75s n  195 send->us med   849.0 max   875.2 | exch internal med    0.0 max    5.0
+  BINANCE  trade           +1.00s n  191 send->us med   738.9 max   803.2 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.25s n   97 send->us med   428.0 max   488.5 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.50s n   70 send->us med   454.0 max   471.7 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +1.75s n   57 send->us med   443.1 max   467.6 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.00s n   56 send->us med   484.9 max   505.6 | exch internal med    1.0 max    1.0
+  BINANCE  trade           +2.25s n   85 send->us med   462.8 max   490.2 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.50s n   43 send->us med   446.0 max   465.0 | exch internal med    0.0 max    1.0
+  BINANCE  trade           +2.75s n   25 send->us med   386.4 max   414.3 | exch internal med    0.0 max    0.0
+  BYBIT    orderbook       -3.00s n   12 send->us med     4.3 max     5.2
+  BYBIT    orderbook       -2.75s n   13 send->us med     4.6 max    13.8
+  BYBIT    orderbook       -2.50s n   12 send->us med     4.3 max    21.8
+  BYBIT    orderbook       -2.25s n   13 send->us med     4.4 max    11.5
+  BYBIT    orderbook       -2.00s n   12 send->us med    17.7 max    58.9
+  BYBIT    orderbook       -1.75s n   12 send->us med     7.2 max    20.9
+  BYBIT    orderbook       -1.50s n   13 send->us med     5.4 max    23.6
+  BYBIT    orderbook       -1.25s n   12 send->us med     6.1 max    18.3
+  BYBIT    orderbook       -1.00s n    7 send->us med     6.0 max    17.7
+  BYBIT    orderbook       -0.25s n   42 send->us med   413.9 max   813.5
+  BYBIT    orderbook       +0.00s n   14 send->us med    22.9 max    62.7
+  BYBIT    orderbook       +0.25s n   12 send->us med    10.2 max    27.9
+  BYBIT    orderbook       +0.50s n   13 send->us med     6.4 max    21.8
+  BYBIT    orderbook       +0.75s n   13 send->us med     9.7 max    31.0
+  BYBIT    orderbook       +1.00s n   12 send->us med    12.4 max    31.9
+  BYBIT    orderbook       +1.25s n   12 send->us med     4.4 max     6.4
+  BYBIT    orderbook       +1.50s n   13 send->us med     4.4 max    17.8
+  BYBIT    orderbook       +1.75s n   13 send->us med     6.1 max     9.5
+  BYBIT    orderbook       +2.00s n   12 send->us med     4.7 max    10.6
+  BYBIT    orderbook       +2.25s n   13 send->us med     4.9 max    18.3
+  BYBIT    orderbook       +2.50s n   12 send->us med     4.3 max    15.7
+  BYBIT    orderbook       +2.75s n   13 send->us med     4.6 max    25.5
+  BYBIT    publicTrade     -2.75s n    3 send->us med     5.1 max     8.0 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -2.25s n    1 send->us med    28.3 max    28.3 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -2.00s n   15 send->us med    43.4 max    53.0 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     -1.75s n    6 send->us med    14.3 max    27.1 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.50s n    4 send->us med    12.5 max    23.8 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.25s n   13 send->us med    11.3 max    22.5 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -1.00s n    1 send->us med    20.7 max    20.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     -0.25s n    4 send->us med   739.2 max   839.9 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +0.00s n   44 send->us med   247.7 max   611.0 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     +0.25s n   21 send->us med   275.4 max   284.5 | exch internal med    2.0 max    3.0
+  BYBIT    publicTrade     +0.50s n    9 send->us med    25.7 max    33.2 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +0.75s n    4 send->us med    21.3 max    28.7 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.00s n    4 send->us med    18.8 max    27.6 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.25s n    4 send->us med     7.5 max     8.6 | exch internal med    2.5 max    6.0
+  BYBIT    publicTrade     +1.50s n    6 send->us med     8.0 max    15.3 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +1.75s n    6 send->us med     6.8 max    24.5 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.00s n    5 send->us med     9.2 max    26.4 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.25s n    1 send->us med     4.6 max     4.6 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.50s n    2 send->us med     4.9 max     5.4 | exch internal med    2.0 max    2.0
+  BYBIT    publicTrade     +2.75s n    3 send->us med     5.5 max     5.5 | exch internal med    2.0 max    2.0
+  BYBIT    tickers         -3.00s n    3 send->us med     3.1 max     3.5
+  BYBIT    tickers         -2.75s n    2 send->us med     4.5 max     6.0
+  BYBIT    tickers         -2.50s n    3 send->us med     3.2 max     3.3
+  BYBIT    tickers         -2.25s n    2 send->us med     4.2 max     5.0
+  BYBIT    tickers         -2.00s n    3 send->us med     8.7 max    25.2
+  BYBIT    tickers         -1.75s n    2 send->us med    11.3 max    17.1
+  BYBIT    tickers         -1.50s n    3 send->us med     6.2 max    16.6
+  BYBIT    tickers         -1.25s n    2 send->us med     3.3 max     3.3
+  BYBIT    tickers         -1.00s n    2 send->us med     7.1 max     8.4
+  BYBIT    tickers         -0.25s n    8 send->us med   397.0 max   745.8
+  BYBIT    tickers         +0.00s n    3 send->us med    23.2 max    48.0
+  BYBIT    tickers         +0.25s n    2 send->us med    31.0 max    39.9
+  BYBIT    tickers         +0.50s n    3 send->us med     5.8 max     8.1
+  BYBIT    tickers         +0.75s n    2 send->us med    23.8 max    39.0
+  BYBIT    tickers         +1.00s n    3 send->us med    28.9 max    48.5
+  BYBIT    tickers         +1.25s n    2 send->us med     3.5 max     3.6
+  BYBIT    tickers         +1.50s n    3 send->us med     3.9 max     7.7
+  BYBIT    tickers         +1.75s n    2 send->us med     7.4 max    11.4
+  BYBIT    tickers         +2.00s n    3 send->us med     4.0 max    15.3
+  BYBIT    tickers         +2.25s n    2 send->us med     4.9 max     5.2
+  BYBIT    tickers         +2.50s n    3 send->us med     4.6 max     5.9
+  BYBIT    tickers         +2.75s n    2 send->us med    41.9 max    50.3
+  OKX      books           -3.00s n    3 send->us med     8.1 max    11.1
+  OKX      books           -2.75s n    2 send->us med     9.2 max     9.6
+  OKX      books           -2.50s n    3 send->us med    10.9 max    29.9
+  OKX      books           -2.25s n    2 send->us med    12.7 max    13.8
+  OKX      books           -2.00s n    3 send->us med    15.3 max    25.1
+  OKX      books           -1.75s n    2 send->us med    14.9 max    17.1
+  OKX      books           -1.50s n    3 send->us med    12.5 max    38.3
+  OKX      books           -1.25s n    2 send->us med    11.7 max    13.3
+  OKX      books           -1.00s n    2 send->us med    15.3 max    16.3
+  OKX      books           -0.25s n    7 send->us med   448.1 max   748.0
+  OKX      books           +0.00s n    4 send->us med   113.4 max   263.3
+  OKX      books           +0.25s n    2 send->us med    20.6 max    25.2
+  OKX      books           +0.50s n    3 send->us med    17.3 max    30.9
+  OKX      books           +0.75s n    2 send->us med    20.2 max    28.1
+  OKX      books           +1.00s n    3 send->us med    18.4 max   118.4
+  OKX      books           +1.25s n    2 send->us med     9.4 max     9.5
+  OKX      books           +1.50s n    3 send->us med    11.9 max    15.0
+  OKX      books           +1.75s n    2 send->us med    12.7 max    14.2
+  OKX      books           +2.00s n    3 send->us med    14.1 max    14.6
+  OKX      books           +2.25s n    2 send->us med    18.2 max    26.2
+  OKX      books           +2.50s n    3 send->us med     8.3 max    24.6
+  OKX      books           +2.75s n    2 send->us med    12.0 max    12.2
+  OKX      funding-rate    +0.75s n    1 send->us med    26.5 max    26.5
+  OKX      index-tickers   -3.00s n    1 send->us med     7.2 max     7.2
+  OKX      index-tickers   -2.75s n    1 send->us med    73.5 max    73.5
+  OKX      index-tickers   -2.50s n    2 send->us med    45.3 max    46.1
+  OKX      index-tickers   -2.25s n    2 send->us med    82.4 max    97.9
+  OKX      index-tickers   -2.00s n    2 send->us med    73.9 max    88.1
+  OKX      index-tickers   -1.75s n    2 send->us med    46.7 max    77.9
+  OKX      index-tickers   -1.50s n    2 send->us med    42.4 max    47.9
+  OKX      index-tickers   -1.25s n    3 send->us med   102.4 max   104.1
+  OKX      index-tickers   -0.25s n    6 send->us med   554.6 max   865.6
+  OKX      index-tickers   +0.00s n    3 send->us med   106.9 max   145.3
+  OKX      index-tickers   +0.25s n    3 send->us med    78.7 max    79.2
+  OKX      index-tickers   +0.50s n    2 send->us med    37.5 max    61.7
+  OKX      index-tickers   +0.75s n    3 send->us med    42.0 max    47.0
+  OKX      index-tickers   +1.00s n    1 send->us med    83.8 max    83.8
+  OKX      index-tickers   +1.25s n    2 send->us med    74.3 max    95.5
+  OKX      index-tickers   +1.50s n    2 send->us med    27.0 max    28.0
+  OKX      index-tickers   +1.75s n    2 send->us med    99.9 max   100.4
+  OKX      index-tickers   +2.00s n    2 send->us med    84.3 max   107.6
+  OKX      index-tickers   +2.25s n    2 send->us med    80.8 max    99.0
+  OKX      index-tickers   +2.50s n    2 send->us med    66.0 max    68.4
+  OKX      index-tickers   +2.75s n    2 send->us med    80.4 max    86.4
+  OKX      mark-price      -3.00s n    2 send->us med    15.6 max    16.1
+  OKX      mark-price      -2.75s n    1 send->us med    27.7 max    27.7
+  OKX      mark-price      -2.50s n    1 send->us med    14.5 max    14.5
+  OKX      mark-price      -2.25s n    1 send->us med    15.1 max    15.1
+  OKX      mark-price      -2.00s n    1 send->us med    31.1 max    31.1
+  OKX      mark-price      -1.75s n    2 send->us med    25.1 max    32.4
+  OKX      mark-price      -1.50s n    1 send->us med    20.5 max    20.5
+  OKX      mark-price      -1.25s n    1 send->us med     8.8 max     8.8
+  OKX      mark-price      -1.00s n    1 send->us med    20.4 max    20.4
+  OKX      mark-price      -0.25s n    4 send->us med   399.2 max   697.6
+  OKX      mark-price      +0.00s n    1 send->us med    41.7 max    41.7
+  OKX      mark-price      +0.25s n    2 send->us med    22.7 max    26.0
+  OKX      mark-price      +0.50s n    1 send->us med    17.6 max    17.6
+  OKX      mark-price      +0.75s n    1 send->us med    16.9 max    16.9
+  OKX      mark-price      +1.00s n    1 send->us med    18.1 max    18.1
+  OKX      mark-price      +1.25s n    2 send->us med    18.3 max    18.3
+  OKX      mark-price      +1.50s n    1 send->us med    15.5 max    15.5
+  OKX      mark-price      +1.75s n    1 send->us med    18.2 max    18.2
+  OKX      mark-price      +2.00s n    1 send->us med    15.9 max    15.9
+  OKX      mark-price      +2.25s n    2 send->us med    22.2 max    29.5
+  OKX      mark-price      +2.50s n    1 send->us med    15.4 max    15.4
+  OKX      mark-price      +2.75s n    1 send->us med    20.3 max    20.3
+  OKX      trades          -3.00s n    1 send->us med     4.5 max     4.5
+  OKX      trades          -2.75s n    2 send->us med     5.4 max     5.5
+  OKX      trades          -2.50s n    3 send->us med     5.1 max     6.8
+  OKX      trades          -2.25s n    2 send->us med     5.0 max     5.1
+  OKX      trades          -2.00s n   25 send->us med    89.6 max   124.2
+  OKX      trades          -1.75s n   11 send->us med    13.0 max    23.1
+  OKX      trades          -1.50s n    6 send->us med    11.6 max    30.7
+  OKX      trades          -1.25s n   17 send->us med     8.4 max    25.5
+  OKX      trades          -1.00s n   11 send->us med     7.1 max    22.8
+  OKX      trades          -0.25s n    4 send->us med   768.2 max   857.3
+  OKX      trades          +0.00s n   44 send->us med   330.9 max   755.1
+  OKX      trades          +0.25s n   43 send->us med   259.9 max   292.2
+  OKX      trades          +0.50s n    6 send->us med    22.4 max    28.1
+  OKX      trades          +0.75s n    6 send->us med     9.9 max    23.5
+  OKX      trades          +1.00s n   16 send->us med    34.1 max    49.9
+  OKX      trades          +1.25s n    2 send->us med     7.7 max     8.1
+  OKX      trades          +1.50s n   20 send->us med     8.6 max    23.6
+  OKX      trades          +1.75s n    6 send->us med     5.9 max     8.8
+  OKX      trades          +2.00s n    2 send->us med    17.3 max    23.6
+  OKX      trades          +2.25s n    3 send->us med     6.3 max     6.9
+  OKX      trades          +2.50s n    1 send->us med     4.4 max     4.4
+  OKX      trades          +2.75s n    9 send->us med     7.3 max    32.7

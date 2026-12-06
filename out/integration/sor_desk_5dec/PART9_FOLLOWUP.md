@@ -136,6 +136,38 @@
 
 **Not done.** A full level-by-level rebuild of both books for 5 s either side. Binance sends diffs after a snapshot taken hours earlier, so rebuilding means replaying hours of deltas, which is not a cheap check. The trades (aggressor, price, size) pin the touch at each moment.
 
+**Where the lag came from, traced 6 Dec (owner: "Then Feed lag").** These are read-only readers over the recorder's wire frames, which keep each exchange's own stamps: Binance `T` (match) and `E` (send), Bybit `cts` and `ts`, OKX `ts`. Outputs: `part9_followup/wire_lag.txt`, `rotation_stall.txt`.
+- **How our receive stamp is taken:** a reader task on the recorder's single asyncio loop stamps each frame when it takes it from the connection (`live_feed._ArrivalBox`). So a stall of our process delays every exchange at once, and an upstream delay shows on one exchange only.
+- **09:24:24 and 09:49:29: our recorder.**
+  - A part rotation came 0.78 s and 0.86 s before the failure.
+  - After it, no frame from any exchange was received for 500 ms.
+  - Then Binance, Bybit and OKX, on three separate connections, all lagged about 750 ms at the same instant.
+  - Each exchange's own internal delay stayed at 7 ms or less.
+  - Binance ran on to 1.0–1.2 s while its heavy trade stream drained.
+- **07:08:16: upstream, Binance only.**
+  - Binance's book lagged 450 ms and its trades up to 880 ms; Binance's internal delay (E − T) stayed at 16 ms or less.
+  - Bybit's book stayed at 24 ms or less and OKX's at 116 ms or less, so our loop was free.
+  - No rotation fell in the window.
+  - The delay is after Binance's send stamp: its gateway or the network path. Live trading would see this too.
+- **Every rotation on 3 Dec blocked the recorder** (`rotation_stall.py`, 4,276 parts from 00:00 to 17:57 UTC, from the head of each part's wire file):
+  - The block is the largest receive gap in the 2 s after a rotation: median **754 ms** (p10 683, p99 868, max 1,060).
+  - Rotations came about every 15 s, so **3,198 s (4.95%) of the 17.95 h had no frame received from any exchange.**
+  - In the 2 s after a rotation all three exchanges were delayed by more than 500 ms in 4,231 of 4,276 parts. In the window 5–7 s into each part, 0 were.
+  - Parts rotate by size (8 MB), so rotations bunch up in fast markets (12:09:26, :29, :32), which is when hedges matter. The worst delays came there: 1.1–3.4 s.
+- **What this means for 3 Dec results:**
+  - The replay decides on receive time, so about 5% of the day the strategy and the OMS read books about 0.75 s old, while hedges execute on the exchange-time truth book.
+  - The 3 Dec hedge failures, breaker counts, hedge success rates and pair P&L carry this recorder artifact. Do not rely on them as market facts.
+  - Two of the three breaker failures are rotation blocks; one (07:08) is a real Binance-side delay.
+  - The replay's recording-quality report does not see the blocks: sequence gaps 0 and stale intervals 0 on both venues in the 3 Dec cache runs.
+- **Live:**
+  - The block is our recorder's synchronous part close (code before 4 Dec), not an exchange property.
+  - The 4 Dec fixes, `feed_health.recorder_close_worker` and `recorder_io_thread`, are ON only in v1_21 (TEST). In the Singapore VM test (outer ba0d466) the loop block at a close fell from a 426 ms median (max 847) to 20 ms (max 221). That verdict was INCONCLUSIVE.
+  - **v1_20 (the CANDIDATE) has both OFF.** So a v1_20 paper or live session that records in-process would carry the same block.
+- **Not done (owner decisions):**
+  - Re-measure the 3 Dec hedge outcomes split by time since the last rotation, to separate the artifact from real misses. This is cheap: read only.
+  - Turn on the two recorder switches in v1_20, which changes the candidate profile.
+  - A report-only recording-quality line for receive blocks, which would be new code.
+
 ## 5. The USD 500k parent: reruns with the D4 IOC against before
 
 From the existing rows (`SOR_DESK_RESULTS.md`, "Part 9 rows: the USD 500k parent rerun with D4 IOC"). Tokyo VM, v1_22 dynamic_role, as-run fees, a 90-minute cut of 3 Dec, ASSUMED caps and capital.
