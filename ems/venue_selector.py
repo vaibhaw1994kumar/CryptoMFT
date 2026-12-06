@@ -473,6 +473,68 @@ def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: 
             "best_differs_from_fixed": best is not None and (best["rest"], best["hedge"]) != tuple(fixed), "routes": routes, "label": "COUNTERFACTUAL: the fixed route trades"}
 
 
+
+# SOR AND DESK ORDER, owner 6 Dec ("build R, the router step per slice"): Ariel 4.2, the algo hands over (urgency, size, price limit) and the router picks the venue (or a split), the size on each,
+# the price limit and the tactic. Candidates are fixed (rest, hedge) pairs of the route map (a venue never rests in one child and hedges in another: the children would offset).
+ROUTE_SLICE_SCHEMA = "route_slice/1"
+
+
+def route_slice(*, urgency: str, size: float, side: str, limit: float | None, behind_ioc: bool, candidates: list[dict], ranked: dict, takers: dict | None = None) -> dict:
+    """The router step of one parent slice. `candidates`: [{"rest", "hedge", "room" (None = no venue cap), "lot", "hedge_room" (optional: the hedge leg's own room; a hedge venue shared by
+    two routes spends one room across the children)}], rooms in parent units (layer.leg_venue_rooms); `ranked`: rank_routes(...) of this slice's route_inputs (only its "routes" are
+    read); `takers`: rest venue -> {"taker_bps", "levels": [[price, qty], ...] from the touch outward on the side a taker of `side` consumes} (read only for the behind IOC).
+    on_schedule, or behind with behind_ioc off: the cheapest eligible candidate (B2 total, ties by venue names) with room >= one lot, post-only, qty = min(size, room) on its lot.
+    behind with behind_ioc on: split_taker across the eligible candidates with room, levels up to `limit` (never beyond), each venue's room as its limit; one IOC_CAPPED child per venue.
+    Returns {"schema", "action" SEND|NONE, "reason", "children": [{"rest", "hedge", "qty", "tactic", "limit"}], "choices": [per candidate]}. Pure."""
+    by = {(r["rest"], r["hedge"]): r for r in ranked.get("routes", ())}
+    floor = lambda q, lot: math.floor(max(0.0, q) / lot + 1e-9) * lot
+    choices = []
+    for c in candidates:
+        r = by.get((c["rest"], c["hedge"]))
+        room = None if c.get("room") is None else float(c["room"])
+        choices.append({"rest": c["rest"], "hedge": c["hedge"], "eligible": bool(r and r["eligible"]), "reasons": list(r["reasons"]) if r else ["NO_RANKED_ROUTE"],
+                        "total_bps": r["score"]["total_bps"] if r and "score" in r else None, "room": room, "lot": float(c["lot"]),
+                        "has_room": room is None or floor(room, float(c["lot"])) >= float(c["lot"]) - 1e-12})
+    out = {"schema": ROUTE_SLICE_SCHEMA, "urgency": urgency, "choices": choices, "children": []}
+    eligible_ = [c for c in choices if c["eligible"]]
+    usable = [c for c in eligible_ if c["has_room"]]
+    if not eligible_:
+        return {**out, "action": "NONE", "reason": "NO_ELIGIBLE_ROUTE"}
+    if not usable:
+        return {**out, "action": "NONE", "reason": "VENUE_CAP_NOTHING_LEFT"}
+    cap = lambda c, q: q if c["room"] is None else min(q, c["room"])
+    if urgency == "behind" and behind_ioc:
+        if limit is None:
+            raise ValueError("a behind IOC needs the parent's price limit")
+        sign = 1.0 if side == "buy" else -1.0
+        venues = []
+        for c in usable:
+            t = (takers or {}).get(c["rest"])
+            if t is None:
+                continue
+            lv = tuple((float(p), float(q)) for p, q in t["levels"] if sign * (float(p) - float(limit)) <= 1e-12)
+            venues.append(TakerVenue(c["rest"], True, float(t["taker_bps"]), lv, float("inf") if c["room"] is None else c["room"] * float(limit)))
+        split = split_taker(side, float(size), venues) if venues else None
+        kids, hedge_left = [], {}
+        for c, cand in zip(usable, [next(x for x in candidates if (x["rest"], x["hedge"]) == (c["rest"], c["hedge"])) for c in usable]):
+            q = cap(c, (split.allocation if split else {}).get(c["rest"], 0.0))
+            if cand.get("hedge_room") is not None:
+                q = min(q, hedge_left.setdefault(c["hedge"], float(cand["hedge_room"])))
+            q = floor(q, c["lot"])
+            if q >= c["lot"] - 1e-12:
+                kids.append({"rest": c["rest"], "hedge": c["hedge"], "qty": round(q, 9), "tactic": "IOC_CAPPED", "limit": float(limit)})
+                if c["hedge"] in hedge_left:
+                    hedge_left[c["hedge"]] -= q
+        if not kids:
+            return {**out, "action": "NONE", "reason": "NO_DEPTH_WITHIN_LIMIT"}
+        return {**out, "action": "SEND", "reason": "SPLIT_TAKER" if len(kids) > 1 else "TAKER_ONE_VENUE", "children": kids, "unfilled": round(split.unfilled, 9) if split else float(size)}
+    best = min(usable, key=lambda c: (c["total_bps"] if c["total_bps"] is not None else float("inf"), c["rest"], c["hedge"]))
+    q = floor(cap(best, float(size)), best["lot"])
+    if q < best["lot"] - 1e-12:
+        return {**out, "action": "NONE", "reason": "SIZE_BELOW_LOT"}
+    return {**out, "action": "SEND", "reason": "CHEAPEST_ELIGIBLE_WITH_ROOM", "children": [{"rest": best["rest"], "hedge": best["hedge"], "qty": round(q, 9),
+                                                                                            "tactic": "PASSIVE" if urgency == "on_schedule" else "PASSIVE_BEHIND_IOC_OFF", "limit": None}]}
+
 # ── Phase 3 D2 (owner 23 Nov batch; fake venues only, read by no runtime). What a dynamic route may fall back to, and the per-order checks every hedge must pass.
 HEDGE_TIME_IN_FORCE = ("IOC",)
 

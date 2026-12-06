@@ -471,6 +471,19 @@ class TradingSession:
                 if mv not in cfg.venues or not hv:
                     raise ValueError(f"sor.parent.algo needs a maker venue of the session with a hedge venue (route map or the fixed pair), got {mv!r} -> {hv!r}")
                 self._sor_algo = {**dict(algo), "maker_venue": mv, "hedge_venue": hv}
+                router = algo.get("router")                             # owner 6 Dec ("build R"): absent / fixed = the fixed pair above; per_slice = the router picks each slice's route(s)
+                if router not in (None, "fixed", "per_slice"):
+                    raise ValueError(f"sor.parent.algo.router must be fixed or per_slice, got {router!r}")
+                if router == "per_slice":
+                    if self._dynamic_role:
+                        raise ValueError("sor.parent.algo.router per_slice is refused under execution.routing.mode dynamic_role (one decider per slice)")
+                    rests = [str(v).upper() for v in (algo.get("rest_venues") or self.maker_venues)]
+                    if not self._route_map or len(rests) < 2 or any(v not in self._route_map for v in rests):
+                        raise ValueError(f"sor.parent.algo.router per_slice needs the route map (execution.routing.hedge_venue_of, three or more venues) and at least two rest venues each mapped "
+                                         f"to a hedge venue, got rest venues {rests} and map {self._route_map}")
+                    if set(rests) & {self._route_map[v] for v in rests}:
+                        raise ValueError(f"sor.parent.algo.router per_slice: a venue may not be both a rest venue and a hedge venue (children would offset), got {rests} -> {self._route_map}")
+                    self._sor_algo["routes"] = [(v, self._route_map[v]) for v in rests]
             if self._sor_parent_cfg.get("admission_limits"):            # owner 5 Dec D12 answer: one USD symbol cap per underlying, set in the profile (sor.symbol_cap_usd); no cap = refused, never "no cap"
                 und = str(self._sor_parent_cfg.get("underlying") or str(cfg.instrument_id).split("-")[0]).upper()
                 caps_usd = {str(k).upper(): v for k, v in dict((getattr(cfg, "sor", None) or {}).get("symbol_cap_usd") or {}).items()}
@@ -900,7 +913,7 @@ class TradingSession:
 
     def _dispatch(
         self, strategy: Any, opportunity: Opportunity, now: int,
-        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None,
+        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None, rest_venue: str | None = None,
     ):
         self.opportunities += 1
         strategy_id = opportunity.strategy_id
@@ -929,7 +942,7 @@ class TradingSession:
                 self._dispatch_stop = "route_not_mapped"
                 return None
         elif self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED:
-            maker_venue = next((v for v in self.maker_venues if v in (opportunity.buy_venue, opportunity.sell_venue)), None)
+            maker_venue = rest_venue if rest_venue in (opportunity.buy_venue, opportunity.sell_venue) else next((v for v in self.maker_venues if v in (opportunity.buy_venue, opportunity.sell_venue)), None)   # rest_venue: the parent router's pick (owner 6 Dec R)
             if maker_venue is None:
                 raise ValueError(f"FILL_TRIGGERED needs a maker venue: none of maker_venues {self.maker_venues} is a venue of the opportunity ({opportunity.buy_venue}, {opportunity.sell_venue})")
             if self._route_not_mapped(opportunity, maker_venue, now):
@@ -2386,12 +2399,14 @@ class TradingSession:
         if obs.live_cap is not None:
             caps["live_volume"] = obs.live_cap["share"] * obs.live_cap["volume"] - obs.live_cap["sent"]
         hr = abs(float(getattr(it, "hedge_ratio", 0.0) or 0.0))                  # owner 6 Dec (rethink): the parent's own hedge ratio (set once by _sor_step, default -1.0), as D11 / D12 read it; owner 5 Dec ("Fix only, no rerun"): the slice fits under the venue cap on both legs (cut (i): 595 slices asked for the whole gap)
+        per_slice = a.get("router") == "per_slice"                               # owner 6 Dec R: the router clips each route to its own room (route_slice); absent = the fixed pair, as before
         legs = [(a["maker_venue"], it.side, 1.0)] + ([(a["hedge_venue"], "sell" if it.side == "buy" else "buy", hr)] if hr > 1e-9 else [])
-        rooms = obs.layer.leg_venue_rooms(legs, own_parent=it.intent_id)
+        rooms = obs.layer.leg_venue_rooms(legs, own_parent=it.intent_id) if not per_slice else None
         room = min(rooms) if rooms is not None else None
         if room is not None:
             caps["venue_cap_room"] = room
-        lot = float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step)
+        lot = (min(float(self.cfg.instruments.get(rv, self.cfg.instrument_id).quantity_step) for rv, _hv in a["routes"]) if per_slice
+               else float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step))
         binding = min(caps, key=caps.get) if caps and min(caps.values()) < size else ""
         size = math.floor(max(0.0, min([size, *caps.values()])) / lot + 1e-9) * lot
         rec = {"parent_order": it.intent_id, "slice": k, "urgency": u, "due": round(due, 9), "filled": round(it.filled_qty, 9), "size": round(size, 9), "binding_cap": binding}
@@ -2400,10 +2415,13 @@ class TradingSession:
                 self._sor_room_out = True
                 self.ledger.record("PARENT_SLICE", now, sent=False, why="VENUE_CAP_NOTHING_LEFT", room=round(room, 9), legs=[list(l) for l in legs], **rec)
             return
-        self._sor_room_out = False
+        if not per_slice:
+            self._sor_room_out = False
         if u == "ahead" or size <= 0:
             self.ledger.record("PARENT_SLICE", now, sent=False, why="ahead: pause" if u == "ahead" else "nothing due after fills, working and caps", **rec)
             return
+        if per_slice:
+            return TradingSession._sor_route_children(self, it, now, u, size, k, rec)
         mv, hv = a["maker_venue"], a["hedge_venue"]
         mb, hb = self.books.get((mv, self.cfg.instrument_id)), self.books.get((hv, self.cfg.instrument_id))
         if mb is None or hb is None or not (mb.bids and mb.asks and hb.bids and hb.asks):
@@ -2430,19 +2448,8 @@ class TradingSession:
         elif a.get("behind_ioc"):                                          # D4 (owner 5 Dec, option a): behind takes as an IOC at the parent's price cap, on the maker venue's grid (never loosened)
             from .ems.layer import limit_on_grid
             tick = self.cfg.instruments.get(mv, self.cfg.instrument_id).tick_size
-            cap = limit_on_grid(it.side, Decimal(str(it.worst_price)), tick)
+            cap = TradingSession._sor_self_cross_cap(self, it, mv, limit_on_grid(it.side, Decimal(str(it.worst_price)), tick), tick, now)
             tactic = "IOC_CAPPED"
-            if (getattr(self.cfg, "sor", None) or {}).get("self_cross_preference"):   # D9 (owner 5 Dec): prefer a price that does not reach our own resting quote on the other side; preference, never a refusal
-                own = [o.limit_price for pl in self.oms.plans.values() for o in pl.children
-                       if o.venue == mv and o.limit_price is not None and str(o.time_in_force).upper() != "IOC" and o.side.value.lower() != it.side and order_may_be_live(pl, o)]
-                if own:
-                    mine = min(own) if buy else max(own)
-                    if (buy and cap >= mine) or (not buy and cap <= mine):
-                        to = mine - Decimal(str(tick)) if buy else mine + Decimal(str(tick))
-                        self.oms.realism_counters["self_cross_preference"] = self.oms.realism_counters.get("self_cross_preference", 0) + 1
-                        self.ledger.record("SELF_CROSS_PREFERENCE", now, parent_order=it.intent_id, venue=mv, side=it.side, own_price=str(mine), from_cap=str(cap), to_cap=str(to),
-                                           note="the cap moved one tick inside our own resting quote; still sent (no other venue for a parent slice); the venue's STP mode is the backstop")
-                        cap = to
         else:
             tactic = "PASSIVE_BEHIND_IOC_OFF"                             # behind_ioc off: behind still rests post-only (the IOC is built; switched off). Before 6 Dec: PASSIVE_IOC_CAPPED_NOT_BUILT
         plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap)
@@ -2450,6 +2457,100 @@ class TradingSession:
             "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")
         self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
                            plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **rec)
+
+    def _sor_route_children(self, it, now: int, u: str, size: float, k: int, rec: dict) -> None:
+        """Owner 6 Dec ("build R, the router step per slice"; Ariel 4.2): the algo hands over (urgency, size, price limit); venue_selector.route_slice picks the route(s), size and tactic from this
+        slice's route_inputs (rank_routes: B1 eligibility, B2 cost), each route's room under the venue cap (leg_venue_rooms, both legs) and, for the behind IOC, each rest venue's taker fee and
+        book. One PARENT_ROUTE_DECISION row holds route_slice's inputs and result (rank_routes is rebuilt from route_inputs, so the record alone reproduces it); one PARENT_SLICE row per child.
+        Each child is a hedged pair on its route (rest venue -> mapped hedge venue), dispatched with rest_venue so the OMS rests it there."""
+        from types import SimpleNamespace
+        from .ems.layer import limit_on_grid
+        from .ems.venue_selector import _route_inputs_from_record, rank_routes, route_inputs_record, route_slice
+        from .fees import Liquidity
+        obs, a, inst = self.intent_observer, self._sor_algo, self.cfg.instrument_id
+        buy, other = it.side == "buy", ("sell" if it.side == "buy" else "buy")
+        hr = abs(float(getattr(it, "hedge_ratio", 0.0) or 0.0))
+        cands = []
+        for rv, hv in a["routes"]:
+            rooms = obs.layer.leg_venue_rooms([(rv, it.side, 1.0)] + ([(hv, other, hr)] if hr > 1e-9 else []), own_parent=it.intent_id)
+            cands.append({"rest": rv, "hedge": hv, "room": None if rooms is None else round(min(rooms), 9), "lot": float(self.cfg.instruments.get(rv, inst).quantity_step),
+                          **({"hedge_room": round(rooms[1], 9)} if rooms is not None and len(rooms) > 1 else {})})     # a hedge venue shared by two routes: one room across the children
+        inputs = route_inputs_record(self.route_inputs(role="rest", side=it.side, qty=size, now_ns=now))
+        states, costs, nep = _route_inputs_from_record(inputs)
+        behind_ioc = bool(a.get("behind_ioc"))
+        takers = None
+        if u == "behind" and behind_ioc:
+            takers = {}
+            for c in cands:
+                b = self.books.get((c["rest"], inst))
+                if b is None or not b.bids or not b.asks:
+                    continue
+                lv = sorted(b.asks.items())[:20] if buy else sorted(b.bids.items(), reverse=True)[:20]
+                takers[c["rest"]] = {"taker_bps": float(self.cfg.instruments.fee_schedule.raw_rate_bps(c["rest"], inst, Liquidity.TAKER, now)), "levels": [[float(p), float(q)] for p, q in lv]}
+        args = {"urgency": u, "size": round(size, 9), "side": it.side, "limit": float(it.worst_price) if (u == "behind" and behind_ioc) else None, "behind_ioc": behind_ioc,
+                "candidates": cands, "takers": takers}
+        decision = route_slice(**args, ranked=rank_routes(states, costs, fixed=tuple(a["routes"][0]), not_evaluable_passes=nep))
+        if decision["action"] == "NONE" and decision["reason"] == "VENUE_CAP_NOTHING_LEFT":
+            if self._sor_room_out:                                             # recorded once, then no row and no send until a route has room again (as the fixed path)
+                return
+            self._sor_room_out = True
+        else:
+            self._sor_room_out = False
+        self.ledger.record("PARENT_ROUTE_DECISION", now, parent_order=it.intent_id, slice=k, route_inputs=inputs, fixed=list(a["routes"][0]), **args,
+                           decision={x: decision[x] for x in ("schema", "action", "reason", "children", "choices")})
+        if decision["action"] == "NONE":
+            self.ledger.record("PARENT_SLICE", now, sent=False, why="router: " + decision["reason"], router="per_slice", **rec)
+            return
+        fingerprint = ""
+        if self.oms.eligibility_policy is not None:                        # the same two-book alignment a strategy signal carries (the OMS checks it again at send)
+            hidden = self.oms.hidden_venues() if self.oms.hidden_venues is not None else ()
+            elig = self.oms.eligibility_policy.evaluate(self.books, now, **({"exclude": tuple(hidden)} if hidden else {}))
+            if not elig.eligible:
+                self.ledger.record("PARENT_SLICE", now, sent=False, why="books not eligible: " + ",".join(elig.reasons), router="per_slice", **rec)
+                return
+            fingerprint = elig.fingerprint
+        lots = {c["rest"]: c["lot"] for c in cands}
+        for i, ch in enumerate(decision["children"]):
+            rv, hv = ch["rest"], ch["hedge"]
+            crec = {**rec, "size": ch["qty"], "router": "per_slice", "route_reason": decision["reason"], "child": i}
+            rb, hb = self.books.get((rv, inst)), self.books.get((hv, inst))
+            if rb is None or hb is None or not (rb.bids and rb.asks and hb.bids and hb.asks):
+                self.ledger.record("PARENT_SLICE", now, sent=False, why="no two-sided book on the rest or hedge venue", maker_venue=rv, hedge_venue=hv, **crec)
+                continue
+            lot = lots[rv]
+            self._sor_sends += 1
+            opp = Opportunity(opportunity_id=f"sor-{it.intent_id}-slice{k}-send{self._sor_sends}", strategy_id="sor_parent", instrument_id=inst, observed_ts_ns=now, eligibility_fingerprint=fingerprint,
+                              buy_venue=rv if buy else hv, sell_venue=hv if buy else rv,
+                              buy_price=rb.best_bid if buy else hb.best_ask, sell_price=hb.best_bid if buy else rb.best_ask,
+                              quantity=Decimal(str(round(ch["qty"] / lot) * lot)).quantize(Decimal(str(lot))), gross_edge_bps=Decimal("0"), estimated_net_edge_bps=Decimal("0"),
+                              source_event_ids=(rb.last_event_id or "", hb.last_event_id or ""))
+            cap = None
+            if ch["tactic"] == "IOC_CAPPED":                                   # the parent's price cap on THIS venue's grid (never loosened), then D9 against our own quotes on this venue
+                tick = self.cfg.instruments.get(rv, inst).tick_size
+                cap = TradingSession._sor_self_cross_cap(self, it, rv, limit_on_grid(it.side, Decimal(str(it.worst_price)), tick), tick, now)
+            plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid, v=rv: v), opp, now, self.wall_ns(), primary_ioc_cap=cap, rest_venue=rv)
+            refused = self._dispatch_stop if plan is None else (
+                "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")
+            self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=ch["tactic"], maker_venue=rv, hedge_venue=hv, plan_state=plan.state.value if plan is not None else "",
+                               **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **crec)
+
+    def _sor_self_cross_cap(self, it, venue: str, cap: Decimal, tick, now: int) -> Decimal:
+        """D9 (owner 5 Dec, switch sor.self_cross_preference): prefer a price that does not reach our own resting quote on the other side of `venue`; preference, never a refusal. Moved out of
+        _sor_slice unchanged (owner 6 Dec R) so the fixed path and the router path share it."""
+        if not (getattr(self.cfg, "sor", None) or {}).get("self_cross_preference"):
+            return cap
+        buy = it.side == "buy"
+        own = [o.limit_price for pl in self.oms.plans.values() for o in pl.children
+               if o.venue == venue and o.limit_price is not None and str(o.time_in_force).upper() != "IOC" and o.side.value.lower() != it.side and order_may_be_live(pl, o)]
+        if own:
+            mine = min(own) if buy else max(own)
+            if (buy and cap >= mine) or (not buy and cap <= mine):
+                to = mine - Decimal(str(tick)) if buy else mine + Decimal(str(tick))
+                self.oms.realism_counters["self_cross_preference"] = self.oms.realism_counters.get("self_cross_preference", 0) + 1
+                self.ledger.record("SELF_CROSS_PREFERENCE", now, parent_order=it.intent_id, venue=venue, side=it.side, own_price=str(mine), from_cap=str(cap), to_cap=str(to),
+                                   note="the cap moved one tick inside our own resting quote; still sent (no other venue for a parent slice); the venue's STP mode is the backstop")
+                return to
+        return cap
 
     def _check_split_venues(self, cfg) -> None:
         """D4: refused at start unless every split venue is a venue of this session (its book and trades come in, it holds capital) with an instrument record (and a margin section when margin is
