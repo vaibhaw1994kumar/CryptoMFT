@@ -204,6 +204,29 @@ That gives 6 proven, 17 run in simulation, 8 built and not run, 3 not built, 1 d
 | Incident replay risk state | NOT BUILT |
 | Regression failures | OPEN: no ruling found |
 
+## 4. Follow-up checks (user, 6 Dec 18:30 UTC: "check for this why there is no result?", "Compute p95 and p99??")
+
+Read-only checks. No code, test or profile changed. Nothing was started or stopped on a VM.
+
+**Why the Tokyo runs have no result (items 6 and 8).** Nothing failed. Tokyo was at load 10 on 8 CPUs at 18:34 UTC with ten replays running.
+- Feed burst: the queued job (`burst_6dec/run_burst_when_idle.sh`, launched 07:24 UTC) starts only when the 1-minute load is below 1.0 at three checks 60 s apart. It is still waiting. It gives up at 07:24 UTC on 7 Dec and writes NOT_IDLE.
+- Funding in the dynamic-role P&L: the as-run arm finished at 17:23 UTC, rc 0, after about 10 h on the loaded host. Read on the VM, not yet copied to this repository by its owning session: 134 dynamic-route decisions (equal to step 10), 134 signals, 16 fills, economics gate PASS, funding COMPLETE with 4 settlements booked, day P&L at mids +0.094 USDT, maximum drawdown 1.31 USDT on 3,000 opening capital, 78,979 equity samples (1,729 missing). EXPLORATORY, 1.0 SOL, fees ASSUMED, mechanics only.
+- The capital-plan funding arm and both cost-term shadow arms were still running after about 11 h.
+
+**Hedge-cost tail errors (item 11): computed.** From the stored per-order arrays `cost/t1/march_2024-03-13..15.npz` (HOLDOUT) and `03-08..12` (SELECT), error = predicted minus realised cost in bps. Check: the HOLDOUT mean absolute error reproduces the published 0.3702 (212,399 rows). No fit and no choice was made from these numbers.
+
+| Window | Prediction | MAE | abs p50 | abs p95 | abs p99 | abs p99.9 | max | signed p1 | signed p99 |
+|---|---|---|---|---|---|---|---|---|---|
+| HOLDOUT 03-13..15 | displayed book (Tier 1) | 0.370 | 0.121 | 1.559 | 3.100 | 7.106 | 21.12 | -2.491 | +2.240 |
+| HOLDOUT 03-13..15 | measured survival | 0.372 | 0.122 | 1.560 | 3.098 | 7.100 | 21.10 | -2.485 | +2.248 |
+| SELECT 03-08..12 | displayed book (Tier 1) | 0.291 | 0.076 | 1.262 | 2.633 | 6.394 | 69.71 | -2.052 | +1.901 |
+
+A negative signed error means the realised cost was above the prediction. By size (HOLDOUT, share of the displayed depth within 10 bps): p95 1.68 / 1.67 / 1.56 / 1.45 / 1.43 and p99 3.14 / 3.21 / 3.11 / 3.01 / 3.00 bps at 5 / 10 / 25 / 50 / 100%.
+
+Labels, as for the 0.37 figure: EXPLORATORY, PROXY. Hypothetical market-style orders on Bybit every 1 s, March 2024, 00:00-02:00 UTC only; the target is a walk of the same feed 0.1 s later; no fees; not hedges after maker fills. The numbers were computed with a one-off read of the arrays; the analysis code does not write them yet.
+
+**Data (items 7, 12, 13, 14).** One accepted day exists (3 Dec; `client_proof/data_checks/RECORDING_QUALITY_TABLE.md`). No recorder was running on Tokyo at 18:34 UTC, and the disk had 11 GB free against about 10 GB for a three-venue day. EMS01, the fresh-data reruns, the gap threshold and the walk-forward all wait on more accepted days, not on code.
+
 ## Reuse note
 - EXISTS: `out/integration/OPEN_ITEMS_29NOV_6DEC.md` (the open-items list by order) and `w12_phase3/REVIEW_VS_EMS_DOCS_21NOV.md` (the 21 Nov check against the review). Neither counts by document, and both belong to other sessions.
 - CHANGE: this file, rewritten after the second pass, and three rows of `EMS_SOR_REVIEW.html` (alerts, kill at every boundary, reconcile). None to any source, test or profile.
