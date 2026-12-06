@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execution Cost &amp; Liquidity Framework (v2)</title>
+<style>
+  :root {
+    --ink: #1d232a; --muted: #5b6672; --line: #d5dbe1; --soft: #f4f6f8;
+    --accent: #2a5d8f; --warn-bg: #fff6e5; --warn-line: #e0b252; --bad: #9b2c2c;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: #ffffff; color: var(--ink);
+         font: 14px/1.5 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 32px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 20px 0 6px; }
+  p, li { max-width: 78ch; }
+  .meta { color: var(--muted); margin: 0 0 16px; }
+  .box { background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .table-wrap { overflow-x: auto; margin: 8px 0 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  td.num { text-align: right; white-space: nowrap; }
+  code { font: 11.5px/1.4 Menlo, Consolas, monospace; background: var(--soft); padding: 0 3px; border-radius: 3px; word-break: break-word; }
+  .lbl { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; padding: 0 5px; border-radius: 3px; border: 1px solid var(--line); background: #fff; white-space: nowrap; }
+  .old { color: var(--bad); }
+  table.changes td:nth-child(1) { white-space: nowrap; }
+  table.changes { font-size: 11.5px; }
+  .small { font-size: 12px; color: var(--muted); }
+  @media print {
+    @page { size: A4; margin: 14mm 12mm; }
+    body { font-size: 10.5pt; }
+    main { max-width: none; padding: 0; }
+    h2 { break-after: avoid; }
+    h3 { break-after: avoid; }
+    tr, .box { break-inside: avoid; }
+    table { font-size: 8.5pt; }
+    table.changes { font-size: 8pt; }
+    code { font-size: 8pt; }
+    .table-wrap { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Execution Cost &amp; Liquidity Framework</h1>
+<p class="meta">Version 2 · 6 December 2026 · Cross-venue SOLUSDT perpetual arbitrage (Bybit maker, Binance hedge)</p>
+
+<div class="box warn">
+<p><strong>This version replaces version 1 of 17 November 2026.</strong> Version 1 exists as two prints: a 6-page PDF (the one the 18 November EMS Comprehensive Review cites as D3) and a 9-page PDF (the same text plus a "Supporting data" section). Both were made from the internal design report "Execution Cost &amp; Liquidity Plan" (14 November, status updated 17 November).</p>
+<p>Version 2 corrects the wording that the review found too strong (chiefly findings F09, F10 and F11, and section 16 and question 3). Every number now carries its label and its evidence file. Section 10 lists every change: old text, new text, and the reason.</p>
+<p>Labels: <span class="lbl">MEASURED</span> computed from recorded data, not fitted to our own fills. <span class="lbl">EXPLORATORY</span> a result from a replay or study, not a validated figure. <span class="lbl">ASSUMED</span> a setting with no data behind it. <span class="lbl">PROXY</span> a stand-in for the real quantity. <span class="lbl">OBSERVATIONAL</span> a relation seen in public data, not a proven effect of our own orders. <span class="lbl">NOT FOUND</span> no evidence file exists.</p>
+<p><strong>All P&amp;L and cost figures in this document are EXPLORATORY.</strong> None comes from our own live fills. Candidate profile: <code>perp_perp_maker_taker_v1_20</code> (outer repository ab87c17). Evidence paths are relative to <code>out/integration/</code> unless stated.</p>
+</div>
+
+<h2>1. Overview</h2>
+<p>The framework is a set of tools in the shared platform core. It records what each trade was expected to cost, what it did cost, and how the order books looked at the time. It covers the arbitrage between Bybit and Binance perpetual futures, from the quote to the hedge.</p>
+<p>It has four parts:</p>
+<ul>
+  <li><strong>Cost records.</strong> For each filled trade, a cost chain splits the gap between expected and realised edge into named terms. A separate report covers quotes that did not fill.</li>
+  <li><strong>Liquidity measures.</strong> For each venue and book side: depth before the first gap, how long a gap lasts, how much displayed size persists to the next update, and how much is withdrawn without trading.</li>
+  <li><strong>Cost tiers.</strong> One interface with three levels: a walk of the observed book, a fitted size curve, and a price-shift overlay for replays.</li>
+  <li><strong>Hedge controls.</strong> The hedge is a capped immediate-or-cancel order on Binance. Other tactics exist in code but are off in the candidate.</li>
+</ul>
+<p>The core code runs in replay, paper and live. Some pieces run only in replay: the routing evidence written into the intent journal, and the Tier 3 price shift. Every new behaviour has a switch. With the switches off, the pinned replays give byte-identical outputs. That shows a switch changes nothing when it is off. It does not show that the simulator is realistic or that the strategy makes money.</p>
+
+<h2>2. Cost records: two reports</h2>
+<p>The review (F09) said a five-part list that includes "quotes that never filled" cannot be a per-trade identity. It is right. Version 2 keeps two separate reports.</p>
+
+<h3>2.1 Filled trades: the cost chain (switch <code>cost_chain</code>, on in v1_20 as a record)</h3>
+<p>For each hedge child, the chain compares reference prices at fixed points: the signal (M0, H0), the maker fill (H1), the hedge intent (H2), the hedge child's first booked fill (H3), and the hedge's average fill (He). Each term is a difference between two of these points. All terms are in bps of the maker fill price; positive means a cost. Code: <code>crypto_stat_arb/metrics.py</code> <code>shortfall_split(..., chains=...)</code>. Output: <code>session_cost_chain.jsonl</code>.</p>
+<p>The terms add up to the shortfall because each one is a difference of adjacent reference prices: the sum telescopes. The column <code>residual_bps</code> checks only the arithmetic (about 1e-9). The sum being exact does not mean every term is measured. A term that was not observed is marked ESTIMATED and named in the <code>basis</code> field. There is no separate "unexplained" term yet; the review asks for one. Today, tick rounding, price improvement and the M0/P basis fall into <code>quote_price_rest_bps</code>.</p>
+
+<p><strong>Mapping of the five headings to the cost chain columns</strong> (a proposal; the code's cost dictionary still reads "framework heading: PENDING"):</p>
+<div class="table-wrap"><table>
+<tr><th>Framework heading</th><th>Cost chain column(s)</th><th>Interval</th><th>Notes</th></tr>
+<tr><td>Delay drift</td><td><code>delay_drift_bps</code> = <code>delay_size_basis_bps</code> + <code>delay_market_bps</code> (H0 → H1)</td><td>signal to maker fill</td><td>H1 is the hedge venue's book VWAP at the child's size at the maker fill.</td></tr>
+<tr><td>Hedge latency drift</td><td><code>notification_processing_drift_bps</code> (H1 → H2) + <code>routing_drift_bps</code> (H2 → H3); in the plain split, <code>hedge_latency_drift_bps</code></td><td>maker fill to the hedge's first booked fill</td><td>In a replay the delays come from the latency model (<code>singapore</code> preset, ASSUMED). One-way times from unsynchronised clocks are not presented as measured.</td></tr>
+<tr><td>Market impact</td><td><code>execution_walk_bps</code> (H3 → He)</td><td>hedge arrival to average fill</td><td>This is the walk of the book at arrival. It is not a causal impact estimate, and it does not include any later price move caused by our order. (Renamed from <code>hedge_impact_bps</code> on 3 Dec.)</td></tr>
+<tr><td>Fees</td><td><code>fee_diff_bps</code></td><td>fills</td><td>Actual fees minus the fees the signal assumed. The v1_20 rates are the public schedule (<code>PUBLIC_SCHEDULE_UNVERIFIED</code>), not the account's own rates.</td></tr>
+<tr><td>Opportunity</td><td>Not in the cost chain. See 2.2.</td><td>per parent</td><td>Unfilled quotes have no fill price, so they cannot be a term of a per-fill identity.</td></tr>
+<tr><td><em>No heading</em></td><td><code>quote_price_term_bps</code> = <code>quote_price_amend_bps</code> + <code>quote_price_rest_bps</code></td><td>signal to maker fill</td><td>The maker price change, including amends. Version 1 had no place for it.</td></tr>
+<tr><td><em>No heading</em></td><td><code>funding_bps</code></td><td>maker fill to end of run</td><td>Actual funding of the pair minus the funding the signal expected.</td></tr>
+<tr><td><em>No heading</em></td><td><code>believed_allowances_ex_funding_bps</code></td><td>signal</td><td>Safety buffer and expected adverse move that the believed net edge deducted.</td></tr>
+</table></div>
+<p>The pair ledger (switch <code>pair_ledger</code>, on in v1_20) is a third view. It books each entry pair with all four fees and funding, and its total equals the equity P&amp;L of the run (tested). It values open pairs at an executable closeout, not at the mid.</p>
+
+<h3>2.2 Unfilled quotes: the opportunity report (switch <code>opportunity_report</code>, on in v1_20 as a record)</h3>
+<p>One row per parent signal: the outcome (filled, partly filled, how the last quote ended, or refused and why), quotes, cancels, expiries, rejects by reason, the observed fill rate, and the capital tied up while quotes rested. The fill rate is descriptive; in a replay it comes from simulated fills. Code: <code>metrics.opportunity_cost</code>. Evidence: <code>phase4_15oct/batch1_P5_P7/BATCH1_RESULTS.md</code>.</p>
+
+<h3>2.3 What the first measurement showed</h3>
+<p>On simulated probe fills, delay drift was most of the shortfall. Label: <span class="lbl">EXPLORATORY</span> 1 SOL probe bids on Bybit, Bybit and Binance March 2024 data, TRAIN days 03-01..07, 2,035 fills. No hedge was sent and no fees were charged: the hedge was assumed at the Binance bid 45 ms after the fill. Shortfall 8.79 bps (7.69 to 9.85); delay drift 8.32 bps (7.23 to 9.35); hedge latency drift 0.46 bps (0.34 to 0.63). Intervals are block-bootstrap by day, 7 days. Evidence: <code>cost/probe_shortfall/probe_shortfall.md</code>.</p>
+<p>Because impact and fees are zero by construction in this probe, it cannot rank delay drift against them. It shows that the hedge venue moved a lot while our quote waited, in this sample. The earlier 24-fill figure (8.15 bps expected against 3.83 realised) is too small to use and is superseded (<code>cost/shortfall/SUPERSEDED.md</code>).</p>
+
+<h2>3. Liquidity measures</h2>
+<p>Code: <code>crypto_stat_arb/simulation/venue_state.py</code> (<code>VenueState</code>, depth-quality fields). Since 2 December the switch <code>venue_state.depth_quality</code> is in the core config and builds the same tracker in replay and paper. v1_20 turns it on, because the hole rule needs it. Every threshold is <span class="lbl">ASSUMED</span>. All measures use L2 data at the feed's own update rate (about 100 ms on several feeds), so they are approximate.</p>
+<div class="table-wrap"><table>
+<tr><th>Measure</th><th>What it computes</th><th>Used for a decision in v1_20?</th></tr>
+<tr><td>Depth to first gap</td><td>Size available before a near-empty stretch, and its distance. A tick is thin below 0.25 × the rolling median level size at that distance; a gap is 3 thin ticks or a jump over 3 bps.</td><td>Yes, through <code>arb.hole_policy size_to_gap</code>, read on the hedge venue: a gap at least 1 s old (ASSUMED) inside the size a new quote needs cuts that size; a cut below the minimum clip withholds the quote.</td></tr>
+<tr><td>Gap persistence</td><td>Age class of each gap: under 1 s, short, persistent, long.</td><td>Yes, through the same rule (the 1 s age).</td></tr>
+<tr><td>Depth persistence (called "survival" in code)</td><td>For the best 3 levels: size at the next update at the same price divided by size now, capped at 1. Median, mean and 10th percentile over the past 10 s. It uses only past updates. It is L2 depth persistence, not the survival of individual orders: a cancel followed by a new order of the same size looks like no change. Its unit is one feed update, so it cannot be compared between venues with different update rates.</td><td>No. The fill-range rule that would read it is off, and no caller passes it to the tactic choice.</td></tr>
+<tr><td>Cancel-to-trade</td><td>Depth decreases not explained by prints, divided by printed volume, best 5 levels, past 10 s.</td><td>No (recorded).</td></tr>
+<tr><td>Spike</td><td>Cancel-to-trade or depth persistence far outside its own rolling baseline (|z| ≥ 4).</td><td>No (recorded). Version 1 said spikes "often come just before a price move". No study of that was found.</td></tr>
+<tr><td>Data-fault check</td><td>A gap seen within 2 s of a sequence gap on the same feed is marked a feed fault, not a market gap.</td><td>Yes: the hole rule never treats a gap seen in a feed fault as a hole.</td></tr>
+</table></div>
+<p>The measures are written into the intent journal as routing evidence only in replay; paper and live do not install that evidence provider.</p>
+<p>What the study found (<span class="lbl">EXPLORATORY</span>, evidence <code>cost/G_RESULTS.md</code>): on the 29 October 2026 recording, 11.1% of Binance samples had depth persistence below 0.9, against 1.1% on Bybit. Version 1 called this "ten times more often". It is a per-update measure, and Binance's feed on that day updated about every 100 ms while the Bybit feed updated about every 20 ms. So the ratio does not show that one venue has ten times worse liquidity. The 29 October recording is catalogued REJECTED / CRITICAL; a waiver of 16 November allows it for mechanics and validation only.</p>
+
+<h2>4. Cost tiers</h2>
+<p>Code: <code>crypto_stat_arb/simulation/impact.py</code>. One interface, three levels. The default is level 0 (nothing built). v1_20 has no <code>impact</code> block, so Tiers 2 and 3 are off in the candidate.</p>
+
+<h3>Tier 1: walk of the observed book</h3>
+<p>The average price of filling our size level by level on the observed book, within the price cap. It is an exact calculation on the book as observed. It is not an exact prediction of the book our order will meet: the book can change while the order travels, and an immediate-or-cancel order has no guarantee of a full fill. The v1_20 hedge cap (<code>size_aware</code>) uses the level the size reaches on the book, plus a 5 bps floor, never more than 15 bps from the touch (both ASSUMED).</p>
+
+<h3>Tier 2: fitted size curve</h3>
+<p>Average cost per unit, in bps: cost = a + b × (Q ÷ D)^δ, where D is the displayed depth within 10 bps of the touch at the decision. The curve is concave per unit. Total cost is the per-unit cost times the size, so it grows like Q^(1+δ). With δ = 0.5, doubling the size makes the per-unit cost about 1.41 times larger and the total cost about 2.83 times larger, ignoring the intercept. The fit uses public trades with no trader identity, so it is labelled <span class="lbl">OBSERVATIONAL</span> (<code>OBSERVATIONAL_PUBLIC_FLOW</code> in code). It is not the proven effect of our own orders.</p>
+<p>The research behind the square-root shape (Donier and Bonart) used identified Bitcoin metaorders. Runs of same-side public trades on today's venues are not identified parent orders. That research motivates the model family; it does not calibrate our own impact.</p>
+<p>The fitted δ depends on the size range and the data set (see section 7). No refit schedule is part of the candidate.</p>
+
+<h3>Tier 3: price-shift overlay in replays</h3>
+<p>After each aggressive order of ours, the replay can shift later prices: a permanent part and a part that decays, plus a cross-venue part. The review (F11) noted that shifting prices while leaving the recorded depth, trades and fills untouched can create inconsistent liquidity or false round-trip profits. Tier 3 is refused in any profile and can be used only through an explicit command-line option, labelled <span class="lbl">MODELLED</span>. Its cross-venue coefficient is <span class="lbl">OBSERVATIONAL</span>: same-moment co-movement, not our causal effect. Tier 3 is not validated, and it is not used for any profit figure.</p>
+
+<h2>5. Hedge execution in the candidate</h2>
+<div class="table-wrap"><table>
+<tr><th>Capability</th><th>State in v1_20</th></tr>
+<tr><td>Hedge tactic</td><td>On: capped immediate-or-cancel (<code>IOC_CAPPED</code>), size-aware cap, 5 bps floor, 15 bps limit (ASSUMED). Unwind: market order within a band.</td></tr>
+<tr><td>Entry sizing to hedge depth</td><td>On: <code>arb.entry_size_rule hedge_cap</code> with <code>arb.entry_hedge_depth_check refuse_short</code>. Changes sizes against v1_19.</td></tr>
+<tr><td>Hole rule</td><td>On: <code>arb.hole_policy size_to_gap</code> (section 3).</td></tr>
+<tr><td>Fill-range rule and gap-aware tactic choice</td><td>Off (ASSUMED thresholds).</td></tr>
+<tr><td>Market vs limit split (Cont–Kukanov)</td><td>Off. The perp queue model is not validated (section 8).</td></tr>
+<tr><td>Time-sliced hedge (Almgren–Chriss)</td><td>Not in the session. A pure schedule function is designed (W9). The study found slicing did not pay at 100–1,000 SOL (section 7).</td></tr>
+<tr><td>Venue choice</td><td>Fixed pair: maker on Bybit, hedge on Binance. Routing runs in <code>shadow</code> mode: it records the alternative as a counterfactual and does not trade on it. Dynamic or split routing is off.</td></tr>
+<tr><td>Pre-trade estimate per order</td><td>On (<code>cost_records.estimate_at_decision</code>): fees, expected hedge move and walk, funding, failure cost (ASSUMED placeholders), safety buffer and edges, from the values the gate used. Impact, delay, fill probability and opportunity cost are marked missing by design.</td></tr>
+<tr><td>Cost of waiting</td><td>A study measured the adverse move after simulated fill moments (mean, p95, p99, CVaR). It feeds only the split, which is off.</td></tr>
+</table></div>
+
+<h2>6. Cross-venue measures</h2>
+<ul>
+  <li><strong>Built:</strong> a cross-venue divergence monitor and a dislocation monitor (<code>crypto_stat_arb/cross_venue.py</code>). The dislocation monitor tracks how long a price gap episode lasts against its own baseline. In v1_20 it only notifies; it blocks nothing. Its thresholds are ASSUMED.</li>
+  <li><strong>Built, off:</strong> the cross-venue coefficient inside Tier 3 (observational).</li>
+  <li><strong>Not found in code:</strong> a split of order flow into market-wide and venue-specific parts, and a prediction of which way a gap closes. Version 1 described both as working capabilities. They are design ideas from the plan (Makarov and Schoar). That research supports studying them; it is not a ready-made coefficient for today's Binance–Bybit SOL perpetuals.</li>
+</ul>
+
+<h2>7. Results and their labels</h2>
+<p>Common facts for the study figures (step G and its follow-ups, evidence <code>cost/G_RESULTS.md</code>, rules written before the numbers in <code>cost/G_RULES.md</code>): Bybit linear perpetual SOLUSDT, March 2024, only the 00:00–02:00 UTC window of each day. TRAIN 03-01..07, SELECT 03-08..12, HOLDOUT 03-13..15 read once. In March, Binance has best bid and ask only, no depth. Intervals are block-bootstrap with 10-minute blocks unless stated. The 29 October 2026 recording has full books on both venues but is catalogued REJECTED / CRITICAL (mechanics and validation only).</p>
+
+<h3>7.1 Tier 1 prediction error (T1)</h3>
+<p>Test: hypothetical market-style orders on Bybit, every 1 s, both sides, at random moments (not hedges after maker fills). Size = 5%, 10%, 25%, 50% or 100% of the displayed depth within 10 bps. Prediction at the decision; outcome = a walk of the book 0.1 s later against the touch at the decision. No fees. No profile (a study script).</p>
+<p>Caveat (owner, 15 November): on 100 ms feeds the book 0.1 s later is the same snapshot or the next one in 97% of samples, so a small error is partly by construction. On Bybit March the outcome is read after a median of 64 updates, so the March error does reflect book changes. The test does not cover other traders reacting to our order, our own impact, hidden liquidity or changes faster than the feed.</p>
+<div class="table-wrap"><table>
+<tr><th>Estimate (HOLDOUT, 212,399 orders)</th><th>Mean absolute error (bps)</th><th>Mean signed error (bps)</th></tr>
+<tr><td>Displayed book (Tier 1, used by default)</td><td class="num">0.370</td><td class="num">0.000</td></tr>
+<tr><td>Displayed book × measured depth persistence</td><td class="num">0.372</td><td class="num">+0.007</td></tr>
+<tr><td>Depth persistence × 0.8 (stress)</td><td class="num">0.665</td><td class="num">+0.463</td></tr>
+<tr><td>Depth persistence × 1.2, capped at 1</td><td colspan="2">Equal to the displayed-book row by construction (the cap makes it the displayed book). Not a sensitivity.</td></tr>
+</table></div>
+<p>The persistence discount was worse by +0.0013 bps (0.0011 to 0.0014). The statistic is the mean absolute error. Tail errors (p95, p99) were not computed: <span class="lbl">NOT FOUND</span>. A near-zero signed error can coexist with large tail errors. Evidence: <code>cost/t1/analysis_HOLDOUT.txt</code>.</p>
+<p>Binance, 29 October recording: mean absolute error 0.148 bps with the displayed book, 0.219 with the persistence discount. On the 100 ms Binance feed this error is mostly by construction (see the caveat).</p>
+<p>Decisions: between persistence × 0.8 and × 1.2, the "market-style allowed" answer (predicted cost at most 2 bps) changed for 5.2% of orders, and the depth-covers-the-order answer changed for 20%, all of them orders at full depth.</p>
+<p>What this supports: in this test, discounting by depth persistence did not improve on the displayed book, so the displayed book stays the default. It does not show that the estimate is accurate for real hedges.</p>
+
+<h3>7.2 Cost by size</h3>
+<div class="table-wrap"><table>
+<tr><th>Data</th><th>5%</th><th>10%</th><th>25%</th><th>50%</th><th>100%</th><th>Evidence</th></tr>
+<tr><td>Bybit, 10 March, one 2-hour window, 70,800 orders</td><td class="num">1.15</td><td class="num">1.78</td><td class="num">2.97</td><td class="num">4.18</td><td class="num">6.13</td><td><code>cost/t1/result_PARTIAL_03-10.json</code></td></tr>
+<tr><td>Bybit, HOLDOUT 13–15 March, 212,399 orders</td><td class="num">1.16</td><td class="num">1.76</td><td class="num">2.91</td><td class="num">4.22</td><td class="num">6.20</td><td><code>cost/G_RESULTS.md</code></td></tr>
+</table></div>
+<p class="small">Average realised cost in bps against the touch, no fees, size as a share of the displayed depth within 10 bps. EXPLORATORY, PROXY.</p>
+
+<h3>7.3 Fitted curve, cost = a + b × (size ÷ depth within 10 bps)^δ</h3>
+<div class="table-wrap"><table>
+<tr><th>Data</th><th>Size range</th><th>δ (95% interval)</th><th>b</th></tr>
+<tr><td>Bybit March, all 15 windows, 1,061,999 orders</td><td>up to 100% of depth</td><td>0.53 (0.52–0.53)</td><td>6.39</td></tr>
+<tr><td>Bybit, 29 October recording</td><td>up to 100%</td><td>0.76 (0.74–0.79)</td><td>5.72</td></tr>
+<tr><td>Binance, 29 October recording</td><td>up to 100%</td><td>0.80 (0.79–0.82)</td><td>5.55</td></tr>
+<tr><td>Bybit March, TRAIN + SELECT</td><td>25% to 400%</td><td>0.69 (0.68–0.70)</td><td>5.40</td></tr>
+<tr><td>Bybit / Binance, 29 October recording</td><td>25% to 400%</td><td>0.88 / 0.90</td><td></td></tr>
+</table></div>
+<p>EXPLORATORY, OBSERVATIONAL. The difference between 0.5 and 0.8 can come from changed markets, a different recording or estimation error; one recorded day does not prove a regime change. The exponent also depends on the size range fitted: the small-size δ should not be extrapolated.</p>
+
+<h3>7.4 Liquidity measures</h3>
+<div class="table-wrap"><table>
+<tr><th>Measure</th><th>Bybit March</th><th>Bybit, 29 Oct</th><th>Binance, 29 Oct</th></tr>
+<tr><td>Median depth persistence (per update)</td><td>0.97–0.99</td><td>0.982</td><td>0.966</td></tr>
+<tr><td>Samples with depth persistence below 0.9</td><td>not reported</td><td>1.1%</td><td>11.1%</td></tr>
+<tr><td>Gap flag at a 2 / 3 / 5 bps gap</td><td>see file (follow-up 1a)</td><td>0.25% / 0.16% / 0.02%</td><td>0.04% / 0.04% / 0.01%</td></tr>
+</table></div>
+<p class="small">EXPLORATORY. Per-update measures are not comparable across feeds with different update rates. The 3 bps gap threshold is ASSUMED.</p>
+
+<h3>7.5 Market vs limit hedge split (T5)</h3>
+<p>Version 1 showed savings of 0.176 / 0.105 / 0.021 bps at 1 / 10 / 100 SOL. Those came from a fill rule that counted every print on the depleting side, at any price. The study itself later marked them SUPERSEDED and an upper bound.</p>
+<p>Corrected rerun (price-aware fills) at simulated maker-fill moments, TRAIN 03-01..07 (2,035 fills) and SELECT 03-08..11 (692 fills), fees taker 1.7 bps and maker 0 (ASSUMED, v1_9 schedule), hedge arrival 0.045 s:</p>
+<div class="table-wrap"><table>
+<tr><th>Hedge size</th><th>Share rested</th><th>Net vs all-market at risk weight 0 (bps)</th><th>At risk weight 1 (bps)</th></tr>
+<tr><td>1 SOL</td><td>15%</td><td class="num">+0.093</td><td class="num">−0.053 (no effect)</td></tr>
+<tr><td>10 SOL</td><td>10%</td><td class="num">+0.062</td><td class="num">−0.050 (no effect)</td></tr>
+<tr><td>100 SOL</td><td>5%</td><td class="num">+0.018 (no effect)</td><td class="num">−0.046 (worse)</td></tr>
+</table></div>
+<p>EXPLORATORY. The perp queue model is not validated. After counting the risk of staying unhedged, resting part of the hedge did not beat the immediate hedge. On the 29 October recording at 100 and 500 SOL, time-slicing saved 0.005 to 0.05 bps and cost 0.33 to 0.75 bps in unhedged time (one REJECTED day).</p>
+
+<h3>7.6 Venue configuration (T2)</h3>
+<div class="table-wrap"><table>
+<tr><th>Configuration</th><th>Fully hedged fills</th><th>Net per fill, bps (95% interval)</th></tr>
+<tr><td>Quote on Bybit, hedge on Binance</td><td>68</td><td>−0.62 (−2.43 to −0.03)</td></tr>
+<tr><td>Quote on Binance, hedge on Bybit</td><td>24 of 41</td><td>−6.18 (−6.47 to −5.04)</td></tr>
+<tr><td>Venue chosen by depth alone</td><td>34</td><td>−4.69 (−6.47 to −2.43)</td></tr>
+</table></div>
+<p>EXPLORATORY. Replays with profile v1_9 on the 29 October recording only (REJECTED / CRITICAL), 100 SOL quotes, gross limit 500, participation limit off, 3 bursts. No train or holdout split was possible. Fees: Bybit taker 3.2 bps, Binance taker 1.7 bps (public schedule, ASSUMED). The only firm statement is the ordering: quoting on Bybit did better than quoting on Binance on this day. The higher Bybit taker fee is the likely main reason, so any venue rule must include fees.</p>
+
+<h3>7.7 Size and capacity</h3>
+<p>Version 1 said "strategy capacity is set by how much of our quotes the market fills, not by hedge cost". That came from a simulator run (v1_9, 29 October recording, 100 / 1,000 / 5,000 SOL quotes). With <code>maker.participation_cap</code> on, simulated maker fills are capped at the printed volume at our price, so hedge chunks stayed near 1 SOL whatever the quote size. Acceptance test 5 (P&amp;L per unit falls with size) was NOT MET. This describes the simulator setting, not the market. Capacity also depends on adverse selection, repeated hedge cost, exit liquidity, margin, capital and system limits, none of which this run tested. Evidence: <code>single_platform_plan.md</code> (step C large-size result).</p>
+
+<h3>7.8 Regression and identity</h3>
+<ul>
+  <li>17 November (step G): 3,732 tests passed; 92 failed and 1 error, all on the known list. Source: the plan report, section 0.1; the log file was not located. The known failures still need a relevance and severity review before release (review F17).</li>
+  <li>Identity gate today: with the new switches off, the v1_18 3-hour window gives 26 of 26 files equal to the pinned baseline (<code>identity_baselines_3dec/v118_off_3h</code>). This is a guard against unintended code changes. It does not test realism. The candidate v1_20 itself changes sizes and quote prices against v1_19, by design.</li>
+</ul>
+
+<h2>8. Built, off, and open</h2>
+<h3>Built</h3>
+<ul>
+  <li>Liquidity measures in <code>simulation/venue_state.py</code>, in replay and paper (section 3).</li>
+  <li>Three cost tiers in <code>simulation/impact.py</code>, with the Tier 2 label and total-cost scaling in code (section 4).</li>
+  <li>Phase 4 records: cost chain, opportunity report, pair ledger, quote record, markout views (0.05 to 30 s), funding counterfactual, pre-trade estimate per order. All on in v1_20. They record; they change no decision.</li>
+  <li>Incident capture: a window of recorded market data around a trigger, with each venue's book at the window start copied in, marked COMPLETE or INCOMPLETE.</li>
+</ul>
+<h3>Off in candidate v1_20</h3>
+<ul>
+  <li>Tier 2 curve and Tier 3 overlay; fill-range rule; gap-aware tactic choice; market vs limit split; dynamic and split routing; toxic-flow block; dislocation blocking; captured-depth refusal.</li>
+</ul>
+<h3>Open</h3>
+<ul>
+  <li><strong>Perp calibration.</strong> The maker queue model is a spot prior, unvalidated for perpetuals. The cancel model, fill-evidence rules, hedge move after our fills, residual and unwind settings, and failure cost are ASSUMED until we have our own perp fills (<code>client_proof/calibration/ASSUMED_NEEDS_OWN_FILLS.md</code>).</li>
+  <li><strong>Live calibration programme.</strong> The plan is written (<code>cost/PERP_QUEUE_VALIDATION_PLAN.md</code>). A one-hour testnet run on 15 November proved the plumbing on both venues (orders, amends, cancels, kill switch, flatten). It says nothing about mainnet fills. Mainnet probes wait for the owner's go or no-go, cost cap and venues.</li>
+  <li><strong>Unexplained term in the cost chain</strong> (review F09) and the framework headings in the code's cost dictionary.</li>
+  <li><strong>Tail errors</strong> for the Tier 1 estimate, and an independent check against later recorded books or real executions over the full size range (review section 16).</li>
+  <li><strong>Fresh data.</strong> The Bybit matching engine moved to Tokyo on 12 November 2026. The March 2024 and 29 October 2026 results pre-date that move.</li>
+</ul>
+
+<h2>9. Next steps (status of the version 1 list)</h2>
+<div class="table-wrap"><table>
+<tr><th>Version 1 item</th><th>Status on 6 December</th></tr>
+<tr><td>1. Large-size readiness</td><td>Study done on recorded data (fill range, own consumption and refill, tests to 1,000 SOL; <code>cost/LARGE_GAPS_RESULTS.md</code>). The fill-range rule is built and off. Refill time 3.5 s is ASSUMED.</td></tr>
+<tr><td>2. Execution-side book-risk signal</td><td>Designed (W3). Not built (the code marks it <code>W3_book_risk_not_built</code>).</td></tr>
+<tr><td>3. Live calibration programme</td><td>See section 8: plan written, testnet hour done, mainnet waits for the owner.</td></tr>
+<tr><td>4. Feed health and clock integrity</td><td>Built: feed health states with actions, arrival timestamps, clock checks. Thresholds ASSUMED.</td></tr>
+<tr><td>5. Execution diagnostics</td><td>Partly built: markout views, cost chain, opportunity report, pair ledger. Latency by order milestone is designed (W12).</td></tr>
+<tr><td>6. Incident capture and routing</td><td>Incident capture built (market data window). Replaying our own decisions in that window also needs our risk state at the window start; that is not claimed. Routing: three-venue router step built; not run on data without the owner's yes.</td></tr>
+</table></div>
+
+<h2>10. Change table</h2>
+<p>Old page references: "p6" is the 6-page print (review D3), "p9" the 9-page print. Review references are to "EMS and SOR: comprehensive review", 18 November 2026.</p>
+<div class="table-wrap"><table class="changes">
+<tr><th>#</th><th>Old text (version 1)</th><th>New text (version 2)</th><th>Reason / review item</th></tr>
+<tr><td>C1</td><td class="old">"Every arbitrage fill now carries a full cost breakdown, based on the industry-standard implementation shortfall method." (p6/p9 1)</td><td>For each hedge child, the cost chain compares reference prices at fixed points (section 2.1). On in v1_20 as a record.</td><td>F09; plain wording, no marketing words.</td></tr>
+<tr><td>C2</td><td class="old">Five-part table with "Opportunity: quotes that never filled" as a part of each fill's cost. (p6/p9 1–2)</td><td>Two reports: the cost chain for filled trades and a per-parent opportunity report (sections 2.1, 2.2). Mapping of headings to columns given; amend and funding terms added.</td><td>F09: unfilled opportunity cannot be a per-fill identity; amend-driven price changes need a place.</td></tr>
+<tr><td>C3</td><td class="old">"The parts always add up exactly to the gap between expected and realised edge, so nothing is hidden in a remainder." (p6/p9 2)</td><td>The terms add up because each is a difference of adjacent reference prices. Unobserved terms are marked ESTIMATED. There is no unexplained term yet; tick rounding, price improvement and basis fall into one "rest" term.</td><td>F09: include an explicit unexplained residual; exact arithmetic is not complete measurement.</td></tr>
+<tr><td>C4</td><td class="old">"The first analysis already pointed to the single largest cost driver, price movement while a quote waits…" (p6/p9 2)</td><td>On 2,035 simulated 1 SOL probe fills (TRAIN 03-01..07, no hedge, no fees), delay drift was 8.32 of 8.79 bps. Impact and fees were zero by construction, so it cannot rank them.</td><td>Review section 3 (24-fill sample), F01; label and evidence required.</td></tr>
+<tr><td>C5</td><td class="old">"Results are reported with confidence intervals by day, so decisions rest on solid statistics rather than single sessions." (p6/p9 2)</td><td>Intervals are block-bootstrap (10-minute blocks, or day blocks where stated), with the number of days given.</td><td>Review section 16: independent units are days; keep day counts.</td></tr>
+<tr><td>C6</td><td class="old">"Depth survival: What share of the displayed size is still there a moment later…" (p6/p9 2)</td><td>Depth persistence: size at the next update over size now, past 10 s window, past data only. L2 persistence, not order survival; per update, not comparable across feeds.</td><td>F10: causal cut-off; L2 is not individual-order survival.</td></tr>
+<tr><td>C7</td><td class="old">"Flicker spikes: Sudden bursts of quote withdrawal, which often come just before a price move." (p6/p9 2)</td><td>Spike: a measure far outside its baseline. Recorded only. No study of what follows a spike was found.</td><td>No evidence file; F01.</td></tr>
+<tr><td>C8</td><td class="old">"Binance's displayed book is withdrawn and replaced roughly ten times more often than Bybit's…" (p6/p9 3, 5)</td><td>On the 29 October recording, 11.1% of Binance samples had persistence below 0.9, against 1.1% on Bybit; per-update measure, feeds at different rates. Not evidence of ten times worse liquidity.</td><td>Review section 5 (cadence and normalisation); recording REJECTED.</td></tr>
+<tr><td>C9</td><td class="old">"The measures are stored with every decision and feed the hedge tactics, the venue choice and the market-making quote filters." (p6/p9 3)</td><td>Only the gap measures feed a decision in v1_20 (hole rule). Persistence and cancel-to-trade are recorded; routing evidence is written only in replay.</td><td>F01: state the enabled profile exactly (review question 1).</td></tr>
+<tr><td>C10</td><td class="old">"Exact book walk. For normal sizes, the cost is computed precisely from the live order book…" (p6/p9 3)</td><td>Walk of the observed book: an exact calculation on the book as observed, not an exact prediction of the book the order meets. An IOC has no full-fill guarantee.</td><td>Review section 5 (Tier 1).</td></tr>
+<tr><td>C11</td><td class="old">"The curve is concave, so doubling an order costs less than twice as much." (p6/p9 3)</td><td>Concave per unit. Total cost grows like Q^(1+δ): at δ = 0.5, doubling the size gives about 1.41× the per-unit cost and about 2.83× the total cost.</td><td>Review section 6 (labelled F10 there): per-unit concavity is not sublinear total cost.</td></tr>
+<tr><td>C12</td><td class="old">"This follows the well-established square-root behaviour of market impact, which has also been measured in crypto markets." (p6/p9 3)</td><td>The square-root research used identified metaorders. Our fit uses anonymous public trade runs and is labelled OBSERVATIONAL; it motivates the model, it does not calibrate our impact.</td><td>Review section 6 (E9).</td></tr>
+<tr><td>C13</td><td class="old">"The steepness δ is fitted from data … and is refitted regularly as market conditions change." (p6/p9 3)</td><td>δ depends on the data set and size range (table 7.3). Tier 2 is off in v1_20; no refit schedule is part of the candidate.</td><td>Review section 6; candidate state.</td></tr>
+<tr><td>C14</td><td class="old">"Our replays can now move later prices after each large order of ours … This keeps large-size backtests realistic." (p6/p9 3)</td><td>Tier 3 is refused in profiles, used only by explicit option, labelled MODELLED, not validated, not used for profit figures.</td><td>F11.</td></tr>
+<tr><td>C15</td><td class="old">"The model is calibrated without risking capital … which our own trading then confirms over time." (p6/p9 3)</td><td>The public-run fit is observational. Nothing is calibrated to our own perp fills yet; perp calibration is open (section 8).</td><td>F10, F12.</td></tr>
+<tr><td>C16</td><td class="old">"Tactic choice on live depth. For each hedge the platform chooses between a full market sweep, a capped IOC … or a resting order." (p6/p9 3)</td><td>v1_20 hedges with a capped IOC (size-aware cap, 5 / 15 bps ASSUMED). Gap-aware tactic choice and the fill-range rule are off.</td><td>F01: state what the candidate does.</td></tr>
+<tr><td>C17</td><td class="old">"Market vs limit split. An optimal-placement model decides how much of a hedge to send immediately…" (p6/p9 4)</td><td>Built, off. Perp queue model unvalidated. Corrected study: no gain after unhedged risk (7.5).</td><td>Review section 8 (Cont–Kukanov assumptions).</td></tr>
+<tr><td>C18</td><td class="old">"Cost of waiting measured, not assumed…" (p6/p9 4)</td><td>A study measured the move after simulated fill moments. It feeds only the split, which is off.</td><td>Candidate state; simulated, not our fills.</td></tr>
+<tr><td>C19</td><td class="old">"Speed control. For large hedges, the platform can compare one immediate sweep with a schedule of smaller slices…" (p6/p9 4)</td><td>Not in the session; schedule function designed (W9). The study found slicing did not pay at 100–1,000 SOL.</td><td>Candidate state.</td></tr>
+<tr><td>C20</td><td class="old">"Venue choice with fees built in. Venue selection considers executable depth at our size, fees and rebates, liquidity stability and feed health together." (p6/p9 4)</td><td>Fixed pair in v1_20. Routing runs in shadow mode and records the alternative as a counterfactual. Dynamic routing off.</td><td>Review section 14–15 (mode 1 first).</td></tr>
+<tr><td>C21</td><td class="old">"Full decision record. Every decision stores what it saw … Any trade can be explained afterwards." (p6/p9 4)</td><td>The pre-trade estimate is recorded per order (impact, delay, fill probability marked missing). Book evidence per decision is written only in replay.</td><td>F01; review section 17.</td></tr>
+<tr><td>C22</td><td class="old">Cross-venue intelligence: flow split, gap-closing speed setting the cost of waiting, gap prediction, cross-exchange impact. (p6/p9 4)</td><td>Built: divergence and dislocation monitors (notify only). Not found in code: the flow split and gap prediction; design ideas only. Cross-venue impact coefficient is observational and off.</td><td>Review section 6 (E11); no code found.</td></tr>
+<tr><td>C23</td><td class="old">"Every component was tested on historical replays … with a strict protocol. Settings were fitted on training days, chosen on separate selection days, and checked once on held-out days…" (p6/p9 4)</td><td>True for T1 and the first T5 run. The T5 correction did not reread HOLDOUT. T2 is one REJECTED day with no split. Windows were 2 hours a day.</td><td>Review section 16.</td></tr>
+<tr><td>C24</td><td class="old">"The full regression suite passed with no new failures…" (p6/p9 4–5)</td><td>3,732 passed; 92 failed and 1 error on the known list (17 November). The known failures still need a release disposition.</td><td>F17.</td></tr>
+<tr><td>C25</td><td class="old">"…and existing backtest results are reproduced exactly." (p6/p9 5)</td><td>With switches off, the pinned replays give identical outputs (today: v1_18 3-hour window, 26/26). This guards against unintended changes; it does not test realism.</td><td>F17; review section 17.</td></tr>
+<tr><td>C26</td><td class="old">"Across 212,399 simulated hedges on held-out days, the cost estimate was accurate to 0.37 bps on average, with no bias in either direction." (p6/p9 5)</td><td>Mean absolute error 0.370 bps of the displayed-book walk (Tier 1), on 212,399 hypothetical market-style orders (not hedges), Bybit only, March 2024 HOLDOUT 13–15, 00:00–02:00 UTC, 5–100% of the depth within 10 bps, no fees, no profile, target = the same feed 0.1 s later (partly by construction). Tail errors not computed. Evidence <code>cost/G_RESULTS.md</code>.</td><td>Review section 16 and question 3.</td></tr>
+<tr><td>C27</td><td class="old">"Cost grows with an exponent of about 0.5 on the historical sample and about 0.8 on the most recent data, which confirms the curve must be refitted as markets change." (p6/p9 5)</td><td>0.53 (March, to 100%) and 0.76–0.80 (one REJECTED day). The difference may be markets, data or estimation error; δ also depends on the size range.</td><td>Review section 6.</td></tr>
+<tr><td>C28</td><td class="old">"The displayed depth our orders meet is reliable on both, so the simpler, faster estimate is the right default." (p6/p9 5)</td><td>In the T1 test (hypothetical orders, not ours), the persistence discount did not beat the displayed book, so the displayed book stays the default.</td><td>Not our orders; F10.</td></tr>
+<tr><td>C29</td><td class="old">"Immediate hedging is confirmed as the most cost-efficient at current trade sizes. The market vs limit split is ready for larger sizes…" (p6/p9 5)</td><td>No tested alternative beat the immediate hedge after unhedged risk. The split is not ready: queue model unvalidated.</td><td>T5 correction; review section 8.</td></tr>
+<tr><td>C30</td><td class="old">"Quoting on Bybit and hedging on Binance is confirmed as the better configuration, with fees as the deciding factor." (p6/p9 5)</td><td>On one REJECTED day (3 bursts), quoting on Bybit did better; the higher Bybit taker fee is the likely main reason.</td><td>Single day; wide intervals.</td></tr>
+<tr><td>C31</td><td class="old">"Strategy capacity is set by how much of our quotes the market fills, not by hedge cost." (p6/p9 5)</td><td>A simulator setting (participation cap) held fills near 1 SOL; acceptance test 5 not met. Not a market finding.</td><td>Review section 15.</td></tr>
+<tr><td>C32</td><td class="old">"The testing also streamlined the design … which keeps the production logic lean and well understood." (p6/p9 5)</td><td>Removed after testing: the single survival discount, the cliff check as a hedge rule, and the depth-only venue rule. Their measures stay as records.</td><td>Plain wording.</td></tr>
+<tr><td>C33</td><td class="old">"Training days 1–6 March; selection days; held-out days 13–15 March" (p9 6)</td><td>TRAIN 03-01..07, SELECT 03-08..12, HOLDOUT 03-13..15, 00:00–02:00 UTC each day.</td><td>Wrong dates; windows not stated.</td></tr>
+<tr><td>C34</td><td class="old">"Golden backtests and profile hashes: Reproduced exactly with all new switches off" (p9 6)</td><td>Same as C25.</td><td>F17.</td></tr>
+<tr><td>C35</td><td class="old">Sensitivity table: "Displayed book (adopted) 0.370 / 0.000; … discounted by measured depth survival 0.372 / +0.007; … raised by 20% 0.370 / 0.000" (p9 6)</td><td>Columns named as mean absolute error and mean signed error; the ×1.2 row is equal to the displayed row by construction (capped at 1) and is not a sensitivity; caveat and labels added (7.1).</td><td>Review question 3; section 16.</td></tr>
+<tr><td>C36</td><td class="old">"Cost by size (Bybit, one selection day, 10 March)" (p9 6)</td><td>One 2-hour window, 70,800 orders, no fees; HOLDOUT row added; evidence files given (7.2).</td><td>Label and evidence.</td></tr>
+<tr><td>C37</td><td class="old">Liquidity table, Bybit column "1.1%", "0.97–0.99" and gap frequencies side by side (p9 7)</td><td>Split by data set: 0.97–0.99 is Bybit March; 1.1%, 0.982 and the gap frequencies are the 29 October recording (7.4).</td><td>Mixed data sets.</td></tr>
+<tr><td>C38</td><td class="old">Market vs limit table 0.176 / 0.105 / 0.021 bps (p9 7)</td><td>Superseded upper bound; corrected rerun shown (7.5).</td><td>The study's own correction.</td></tr>
+<tr><td>C39</td><td class="old">"Reliable cost estimates before every trade … accurate to a fraction of a basis point"; "Ready to scale … test larger trade sizes honestly"; "results carry over from research to production"; "proven on held-out data before it is enabled" (p6 5–6, p9 8)</td><td>Section removed. Sections 7 and 8 state what each result supports. v1_20 switches were turned on by owner decision with ASSUMED values, not after held-out proof.</td><td>F01, F10, F11; review section 16.</td></tr>
+<tr><td>C40</td><td class="old">"The seconds around any unusual event are preserved for exact replay…" (p6 6, p9 9)</td><td>Incident capture keeps the market data window, with each venue's book at the start. Replaying our decisions also needs our risk state at the window start; that is not claimed.</td><td>F16; review section 17.</td></tr>
+<tr><td>C41</td><td class="old">"Live calibration programme. A controlled programme of small orders on Binance and Bybit…" (p6 6, p9 8)</td><td>Plan written; testnet hour done 15 November (plumbing only); mainnet probes wait for the owner.</td><td>Status update.</td></tr>
+<tr><td>C42</td><td class="old">"Every component runs inside the shared core, so the backtest, paper trading and live trading use the same logic. All new behaviour is controlled by switches and validated on historical replays before it affects live trading." (p6/p9 1)</td><td>The core runs in all three modes, except replay-only routing evidence and Tier 3. Switch-off identity is checked; economic validation is not done.</td><td>F01; review section 16 (three evidence lanes).</td></tr>
+<tr><td>C43</td><td class="old">"…the relative ranking is the result: quoting on Bybit and hedging on Binance is clearly ahead." (p9 8)</td><td>"The only firm statement is the ordering on this day" (7.6).</td><td>Single day, 3 bursts.</td></tr>
+</table></div>
+
+<h2>11. Sources</h2>
+<ul class="small">
+  <li>Version 1: "Execution Cost &amp; Liquidity Framework", 17 November 2026, 6-page and 9-page prints. Source design report: "Execution Cost &amp; Liquidity Plan", 14 November 2026, status 17 November.</li>
+  <li>Review: "EMS and SOR: comprehensive review", 18 November 2026 (findings F01, F09, F10, F11, F12, F16, F17; sections 3, 5, 6, 16, 17; question 3).</li>
+  <li>Study results: <code>cost/G_RESULTS.md</code>, <code>cost/G_RULES.md</code>, <code>cost/t1/</code>, <code>cost/probe_shortfall/probe_shortfall.md</code>, <code>cost/LARGE_GAPS_RESULTS.md</code>, <code>single_platform_plan.md</code>.</li>
+  <li>Build results: <code>phase4_15oct/batch1_P5_P7/BATCH1_RESULTS.md</code>, <code>phase4_15oct/batch2_P3_P4_P9/BATCH2_RESULTS.md</code>, <code>w7/W7_RESULTS.md</code>, <code>client_proof/calibration/</code>.</li>
+  <li>Code (core repository): <code>simulation/venue_state.py</code>, <code>simulation/impact.py</code>, <code>metrics.py</code>, <code>cross_venue.py</code>, <code>ems/tactics/base.py</code>; profile <code>profiles/perp_perp_maker_taker_v1_20.yaml</code>.</li>
+  <li>Evidence map and reuse note for this reissue: <code>framework_reissue_6dec/REISSUE_NOTES.md</code>.</li>
+</ul>
+
+</main>
+</body>
+</html>
