@@ -229,6 +229,7 @@ class LivePaperSession:
             event_listener=self._on_event, pre_event_listener=self._before_event,
             trade_listener=self._on_trade,
             derivative_listener=self._on_derivative,
+            **({"min_valid_books": 2} if (session_kwargs or {}).get("book_gate_rule") == "valid_pair" else {}),      # owner 6 Dec (EMS order step 1): the gate paper acts on takes the rule
         )
         books: dict[tuple[str, str], OrderBook] = {
             (venue, self.cfg.instrument_id): book

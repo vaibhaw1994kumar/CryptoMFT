@@ -1885,8 +1885,10 @@ class LiveOrderBookService:
         derivative_listener: Callable[[Any], None] | None = None,
         pre_event_listener: Callable[[MarketEvent], None] | None = None,
         server_time_connection_factory: Callable[[str, float], Any] | None = None,
+        min_valid_books: int | None = None,
     ) -> None:
         self.pre_event_listener = pre_event_listener
+        self._min_valid_books = min_valid_books              # owner 6 Dec (EMS order step 1): the session's book_gate_rule valid_pair on this gate (2); None = every venue must be valid, as before
         self.server_time_connection_factory = server_time_connection_factory      # tests pass a fake; None = a real HTTPS connection (only used with okx_clock_probe_seconds)
         self.config, _ = load_config(config_path)
         self.event_listener = event_listener
@@ -1948,6 +1950,7 @@ class LiveOrderBookService:
             self.config.max_book_age_ns,
             cancel_callback or (lambda _reason, _now_ns: 0),
             venue_control_callback=venue_control_callback,
+            **({"min_valid_books": self._min_valid_books} if self._min_valid_books is not None else {}),
         )
         self.symbols = {
             venue: self.config.instruments.get(venue, self.config.instrument_id).symbol
