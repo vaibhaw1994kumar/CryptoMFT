@@ -689,6 +689,35 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
                 finally:
                     self.close(paper)
 
+    def test_valid_pair_reaches_the_paper_feed_gate_and_the_session(self):
+        """Owner 6 Dec (EMS and routing order, step 1 of "close these"): oms.book_gate_rule valid_pair was refused by live_paper_setup (replay only), so the normal paper / testnet command could
+        not start a three-venue session. Now the paper session starts; the live feed service's gate (the gate paper acts on) gets min_valid_books 2 and the session the rule; with one of three books
+        invalid the feed gate stays open and names that venue hidden. Without the key both are as before."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.book_gate import BookIntegrityGate
+        from crypto_stat_arb.orderbook import BookState
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay, live_paper_setup
+        for overrides, want in ((["oms.book_gate_rule=valid_pair"], 2), ([], None)):
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                profile = load_profile(self.CANDIDATE)
+                rep = SessionReplay(apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir=""), profile)
+                cfg_file = tmp / "cfg.json"
+                cfg_file.write_text(json.dumps(rep.raw_config))
+                setup = live_paper_setup(self.CANDIDATE, overrides=overrides, case_label="valid-pair-paper-test" if overrides else None)
+                paper = LivePaperSession(cfg_file, tmp / "out", "valid-pair", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
+                                         queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600)
+                try:
+                    self.assertEqual(paper.service.book_gate.min_valid_books, want)
+                    self.assertEqual(paper.session.book_gate_rule, "valid_pair" if want else "every_venue")
+                finally:
+                    self.close(paper)
+        book = lambda v, ok: SimpleNamespace(venue=v, state=BookState.VALID if ok else BookState.SYNCING, mark_stale_age=lambda *a: None, mark_stale=lambda *a: None)
+        gate = BookIntegrityGate(10**9, lambda *_a: 0, min_valid_books=2)                 # the rule the feed gate now carries (book_gate.py, unchanged)
+        self.assertTrue(gate.allow((book("BYBIT", True), book("BINANCE", True), book("OKX", False)), 1, {"BYBIT": 0, "BINANCE": 0, "OKX": 0}))
+        self.assertEqual(gate.hidden_venues, ("OKX",))
+
     def test_the_candidate_lists_rpi_as_applied_not_as_ignored(self):
         from new_backtest.session_replay import live_paper_setup
         life = live_paper_setup(self.CANDIDATE)["profile_lifecycle"]

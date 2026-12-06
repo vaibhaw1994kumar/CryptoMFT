@@ -45,3 +45,86 @@ The 61 recorded shadow route records of step 9 (rec3v, 3 Dec, three venues, 1.0 
 **Real rates: NOT READ.** The reader exists (`crypto_stat_arb.fees.verify_account_fee_rates`, each venue transport's `account_fee_rate`: Binance `/fapi/v1/commissionRate`, Bybit and OKX equivalents; the start-up check `oms.account_fee_check`). It needs production READ-ONLY keys; the VM holds testnet and demo keys only, whose rates are not the accounts' tiers. OKX's rates also depend on the OKX entity that holds the account (okx.com, my.okx.com or a local entity: the guide says local entities have their own schedules), an open owner decision. Needs: the owner's read-only production keys (or the owner runs the read) and the entity.
 
 **Limit of all of this:** nothing here says anything about OKX at the desk's order sizes. At 1.0 SOL no hedge walks the book, so the cost score is fees (slippage 0 in the records); OKX's value at size is extra depth for the split (step 11 shows the mechanism), which the route cost score does not measure yet.
+
+## Owner 6 Dec: "close these in simple steps" (the open items of this order)
+
+**The steps, in order.** "Owner" marks a step only the owner can close.
+
+1. **valid_pair through the normal paper/testnet factory** (P1, code). Built in this pass; reuse note below.
+2. **Funding in the dynamic-role full-day P&L** (P1, run).
+   - Rerun step 10's two runs (as-run and capital-plan fees) on rec3v with the 3 Dec settled funding files for Binance, Bybit and OKX, which already sit on Tokyo from the SOR order.
+   - Then rerun the economics gate.
+   - No code change.
+3. **Cost terms** (P1, run plus owner).
+   - The funding term already has a reader: `sor.route_financing` (SOR part 3, OFF). Turning it on in the shadow rerun makes 4 of the 10 terms measured.
+   - The other six terms (adverse, miss cost, latency drift, capital, tail risk, residual risk) have no reader on this path. Each needs a model the owner chooses: owner decision.
+4. **Three-venue equity curve** (run).
+   - The replay already writes one: the `equity_curve` switch, P1-P5, 3 Dec. Step 8's run did not set it.
+   - Turn it on in the rerun of step 2. No code change.
+5. **Feed burst, 10,000 events/s** (P0, owner, then a run).
+   - Owner: is 10,000/s a hard requirement, or is it replaced by the measured peak plus headroom?
+   - Before any optimisation, re-measure on an idle host. The 4 Dec figure ran at nice 10 beside 4 replays on 8 cores, and it counts frames, not events: one Bybit frame carries many level updates.
+6. **Production fee rates and the OKX entity** (P1, owner).
+   - This needs read-only production keys, which only the owner can supply, plus the owner's answer on which OKX legal entity holds the account. Not doable here.
+7. **EMS01 recorded evidence** (P0, run plus owner).
+   - Realistic SKIP and NO_ROUTE decisions need a day where the fixed pair goes unhealthy, such as a feed gap or an invalid book. rec3v produced none.
+   - The owner picks the day, or accepts the test-forced kinds.
+   - Split at a larger size is already on record: the SOR Part 9 `split_cap` arm on 3 Dec (735 SOL clips) hedged on Binance and OKX, 10 OKX hedges, 208.4 SOL; EXPLORATORY, `sor_desk_5dec/SOR_DESK_RESULTS.md`.
+   - Partial fills and venue failures under split: a `--hedge-faults stressed` split run, proposed and not run.
+
+### Step 1 reuse note (written BEFORE the code)
+
+**How I searched.** I grepped `valid_pair`, `book_gate_rule`, `BookIntegrityGate(` and `min_valid_books` in core and `new_backtest`. I read `live_paper_setup`, `profile_session_rules`, `LivePaperSession.__init__`, `LiveOrderBookService.__init__` and `TradingSession.on_event` (gate and hidden venues).
+
+- **EXISTS:**
+  - `book_gate.BookIntegrityGate(min_valid_books=)`: the valid_pair gate rule, already used by the replay session.
+  - `TradingSession(book_gate_rule=)`: hidden venues, the strategy's and the OMS's visible books.
+  - `profile_session_rules`: it already puts the profile's `book_gate_rule` into the paper session's arguments.
+  - The paper session's gate is NOT the session's own. `LivePaperSession` passes `gate_allowed` from the live feed service's `BookIntegrityGate`, which is built without `min_valid_books`, so every venue must be valid.
+- **CHANGE:**
+  1. `live_paper_setup`: drop the refusal ("valid_pair is not wired for paper sessions").
+  2. `LiveOrderBookService.__init__` gains one keyword, `min_valid_books=None`, passed to its `BookIntegrityGate`. None means today's gate.
+  3. `LivePaperSession.__init__` passes `min_valid_books=2` to the service when its session arguments carry `book_gate_rule: valid_pair`. Otherwise it passes nothing.
+- **NEW:** none: no function, class or file. One keyword argument on an existing constructor.
+- **Identity.** No profile sets `oms.book_gate_rule` in paper today (it was refused), so nothing that runs today changes.
+- **Proof.**
+  - Test: a paper session from `live_paper_setup` with `oms.book_gate_rule=valid_pair` starts; its feed gate has `min_valid_books` 2; its session has the rule; with one of three books invalid, the feed gate stays open and hides that venue.
+  - Without the key: the gate as today.
+- **Not proven by this step:** a three-venue testnet session through the normal command. That needs the keys and the owner's yes for a testnet run.
+
+### Step 1 build (owner 6 Dec)
+
+- **Core `live_feed.py`:** `LiveOrderBookService(min_valid_books=None)`, passed to its `BookIntegrityGate`. None means today's gate.
+- **Core `paper_live.py`:** `LivePaperSession` passes `min_valid_books=2` to the service when its session arguments carry `book_gate_rule: valid_pair`.
+- **Outer `session_replay.py`:** the `live_paper_setup` refusal is dropped.
+- **Outer `tests/test_paper_queue_sim.py`:** `test_valid_pair_reaches_the_paper_feed_gate_and_the_session`.
+  - Before the change it failed on the refusal; after, it passes.
+  - With the key: feed gate `min_valid_books` 2, session rule `valid_pair`, and one of three books invalid leaves the gate open with that venue hidden.
+  - Without the key: as before.
+- **Gates** (`gates_paper_valid_pair/`; tree: heads core f795d18 / outer ab87c17 plus this diff):
+  - tests (99 files): **2932 pass, 0 fail**;
+  - v1_18 3h identity: **26/26**;
+  - G0: **PASS 31/31**;
+  - G1/G3: not run.
+- **What this closes:** the factory gap. The normal paper / testnet command can now start a session whose profile sets valid_pair.
+- **What it does not:** a three-venue testnet session started through the normal command has not run. It needs the keys and the owner's yes for a testnet run. Turning valid_pair and three venues ON in v1_20 is still an owner decision.
+- **Added in this order:**
+  - New keyword: `LiveOrderBookService(min_valid_books=)`.
+  - New functions, classes, files: none.
+  - New results: `gates_paper_valid_pair/`.
+
+### Steps 2 and 4: run note (written BEFORE the run)
+
+- **What runs:** step 10's two dynamic-role runs, rerun with three changes and nothing else:
+  - `--funding-rates` with the 3 Dec settled files: Binance, Bybit, OKX history, and OKX 3 Dec (the corrected 3 Dec settlements, as in the SOR funding rerun `~/cmft_sor_funding_20261206T062102`).
+  - `--set equity_curve=true`, which writes `session_equity_curve.jsonl` and `session_equity_risk.json`; observe-only.
+  - A new case label.
+- Same frozen code as step 10 (core 10a51b7 / outer 3870e0b), copied from `~/cmft_ems_20261204/s1011/code` and `code_cap` into a new folder `~/cmft_ems_funding_<ts>`. Same profile (`perp_perp_test_routing_dynamic_role`), same `--set` lines, same recording (rec3v, full day).
+- Arms: `dyn3m_funding` (as-run fees) and `dyn3m_cap_funding` (capital-plan fees).
+- **Expected:**
+  - every decision and fill equal to step 10's run (134 / 311 decisions), because funding and the curve change no decision;
+  - P&L now including funding;
+  - the economics gate no longer failing on missing funding.
+  - Any decision difference is a finding.
+- **Labels:** EXPLORATORY, 1.0 SOL, fees ASSUMED as in step 10. Mechanics only for routing.
+- **Load:** Tokyo had 7 other runs going (load 9 on 8 cores) at launch, so the runs are niced.

@@ -2313,8 +2313,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # so with rpi_flag_any_case paper's feeder must mark such a print RPI, as the replay of the same profile does. Until 4 Dec paper ignored it and did not say so. The mark changes a fill only
     # where the maker block's exclude_rpi_trades is on (off in v1_19 and v1_20 today: there it changes nothing).
     feed_settings_applied = ["rpi_flag_any_case"] if getattr(cfg, "rpi_flag_any_case", False) else []
-    if book_gate_rule_from_profile(profile) == "valid_pair":           # step 7 (owner 2 Dec): the paper session takes its gate from the live feed service, which this build does not change
-        raise ValueError("oms.book_gate_rule valid_pair is not wired for paper sessions in this build (replay only)")
+    # step 7 valid_pair: refused here until 6 Dec (EMS and routing order, "close these" step 1). The rule reaches the paper session through profile_session_rules, and LivePaperSession gives the
+    # live feed service's gate (the gate a paper session acts on) min_valid_books 2 for it.
     venues = tuple(cfg.venues)
     names = {v: v.upper() for v in venues}
     fee_specs, _ = core_fee_specs(cfg.pair, cfg.bybit_fee_preset, cfg.binance_fee_preset)
