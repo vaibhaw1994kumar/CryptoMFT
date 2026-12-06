@@ -256,3 +256,34 @@ The owner answered item 7 No. Item 1 is explained anyway:
 ## Update (coordinator, 5 Dec, later)
 - **D12:** the c-calibration session is building it, with the owner's full definition from the coordinator chat. This session does NOT build it (one code writer).
 - **Simulated reset:** the four 3 Dec desk arms with a labelled simulated operator reset (300 s after flat) are already running on Tokyo in `~/cmft_sor_20261205e`: c-calibration's runs, on the owner's order in the coordinator chat. They differ from the "No" given to item 7 in this chat, which was about one more dyn_cap run from this session. No run was started here.
+
+## Funding rerun of the two capital-plan arms (user 6 Dec: "Yes, rerun on Tokyo")
+
+**Why.** The folder c arms dyn_cap and split_cap say funding INCOMPLETE in their economics files: they ran with an OKX funding file that ended at 2 Dec 16:00, so the 3 Dec 00:00 / 08:00 / 16:00 OKX settlements were missing. On 5 Dec they were corrected by hand (`okx_funding_3dec/funding_correction.json`: dyn_cap +0.383 USDT, split_cap −2.947 USDT). This rerun lets the run itself book them.
+
+**Reuse note (written BEFORE the run):**
+- **EXISTS:**
+  - `run_sor.sh` and the frozen code of folder c (core 05bcfb2 / outer 01de532, `sor_code.tgz`);
+  - the `--funding-rates` option (core `funding.py`, `FundingRateBook`);
+  - the OKX 3 Dec settled file `okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl` (outer 3c417d7, sha256 d67ed98b…).
+- **CHANGE:** none in code. `funding_rerun/run_sor_funding.sh` is `run_sor.sh` with:
+  - a new folder;
+  - one more `--funding-rates` (the 3 Dec OKX file, after the old one; their one shared row, 2 Dec 16:00, is equal);
+  - "FUNDING RERUN" added to the label.
+- **NEW:** none.
+
+**Run.**
+- Tokyo `~/cmft_sor_funding_20261206T062102`, a new folder.
+- Its inputs pass folder c's `manifest.sha256`; the extracted code has an empty diff against folder c's code.
+- Launched 6 Dec 06:21 UTC, both arms in parallel, 1440 minutes each. On 5 Dec each took about 8.7 h.
+- ~/cmft, the recorders and folder c are not touched.
+
+**What to check when done:**
+1. The funding report says COMPLETE, with no OKX FUNDING_RATE_MISSING.
+2. The OKX funding equals the hand figures.
+3. Fills and orders are identical to folder c. The strategy's funding-window rule reads the recording's derivative stream, not the rate files, so only the accounting should change.
+4. The equity change is +18.04 (dyn_cap) and +15.71 (split_cap).
+
+Result: PENDING.
+
+**Caveat that stays.** These 3 Dec arms still carry the recorder-stall artifact (item 4: 17 of 20 desk hedge misses decided at a rotation block end). The rerun fixes the funding label, not that. EXPLORATORY, v1_22, size 735 SOL, ASSUMED limits and capital.
