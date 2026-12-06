@@ -120,3 +120,7 @@ Owner: "write the heading mapping into COST_DICTIONARY". The mapping is the one 
 - New files: none in src/ (gate script and outputs under `out/integration/framework_reissue_6dec/gates/`).
 - New classes: none.
 - New functions: none. New module-level constants in `metrics.py`: `FRAMEWORK_HEADINGS`, `FRAMEWORK_HEADING_NONE`, `FRAMEWORK_HEADING_OF` (the mapping); `FRAMEWORK_HEADING_PENDING` removed (no other user). One test method renamed, one added.
+
+## Correction, 6 Dec (later): Tier 3 paragraph
+
+A side chat re-checked Tier 3 for the user and found the v2 paragraph out of date: it gave only the 18 Nov F11 objection. Checked here against `out/integration/sim_integrity_30nov/PARTA_RESULTS.md` (A1 FIXED, A7 DONE, the frame table) and `A5_RESULTS.md` (one market state). Section 4's Tier 3 paragraph now says what was fixed and what is still open; change row C44 added; PDF re-rendered. Tier 3 stays refused in profiles (owner "Keep both refusals"); no run was made.
