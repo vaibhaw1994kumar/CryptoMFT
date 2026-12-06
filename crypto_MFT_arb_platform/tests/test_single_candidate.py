@@ -322,6 +322,40 @@ class PaperAcceptsReplayFidelitySwitches(unittest.TestCase):
         self.assertEqual(sr.live_paper_setup(CANDIDATE)["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], self.NAMES + ["session_monotonic_clock"])
         self.assertIs(cfg.session_monotonic_clock, True)
 
+    def test_the_candidates_four_observe_switches_reach_a_paper_session(self):
+        """Owner 7 Dec ("Yes, all four"): v1_20 sets incident_capture.risk_state, incident_capture.rules.unwind_no_venue, operations.monitor_session_state and
+        operations.economics_open_basis. A paper session built from the candidate's own setup has the two providers set (the session's own methods), the rule on,
+        and the open-basis key in its config; a session built from v1_19's setup has none of them. No feed is started: wiring only."""
+        import json
+        import tempfile
+        from pathlib import Path
+        from crypto_stat_arb.live_feed import LiveFeedSettings
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from new_backtest.session_replay import SessionReplay
+
+        def build(name, tmp):
+            profile = P.load_profile(name)
+            rep = SessionReplay(P.apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir=""), profile)
+            cfg_file = Path(tmp) / f"{name}.json"
+            cfg_file.write_text(json.dumps(rep.raw_config))
+            setup = sr.live_paper_setup(name)
+            return LivePaperSession(cfg_file, Path(tmp) / name, "observe-switches", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
+                                    queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600,
+                                    incident_capture=setup["incident_capture"], profile_lifecycle=setup["profile_lifecycle"], session_writer=setup["session_writer"])
+        with tempfile.TemporaryDirectory() as tmp:
+            on, off = build(CANDIDATE, tmp), build("perp_perp_maker_taker_v1_19", tmp)
+            self.assertEqual(on.service.monitor_state_provider, on.session.monitor_state)
+            self.assertIsNone(off.service.monitor_state_provider)
+            self.assertEqual(on.service.incidents.risk_state, on.session.incident_risk_state)
+            self.assertIsNone(off.service.incidents.risk_state)
+            self.assertIs(on.service.incidents.policy["rules"]["unwind_no_venue"], True)
+            self.assertIs(off.service.incidents.policy["rules"]["unwind_no_venue"], False)
+            self.assertIs(on.session.cfg.operations.get("economics_open_basis"), True)
+            self.assertFalse((off.session.cfg.operations or {}).get("economics_open_basis"))
+            state = on.session.incident_risk_state(1)                       # the provider answers on a session that has not traded
+            self.assertEqual(state["open_orders"]["total"], 0)
+            self.assertEqual(set(state["positions_base"]), set(on.session.cfg.venues))
+
     def test_equity_curve_stays_refused_in_paper(self):
         with self.assertRaisesRegex(ValueError, "equity_curve is not wired for paper sessions"):
             sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["equity_curve=true"], case_label="paper_equity_curve")

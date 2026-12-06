@@ -212,7 +212,11 @@ class ProfileBlock(unittest.TestCase):
         rec = {k for k in b if k.startswith(("impact.", "split."))}                  # owner 6 Dec ("Tier 2 curve (record), Split evidence (record)"): two record-only blocks, in v1_21 only
         self.assertTrue(rec and not any(k.startswith(("impact.", "split.")) for k in a))
         changed -= rec
-        self.assertEqual(changed, {"name", "description", "operations.paper_events_from_recording", "operations.persist_stops", "operations.operator_control"})   # owner 6 Dec: v1_20 now sets the two recorder switches, the unwind rule, persist_stops and operator_control (the last two not set in v1_21)
+        self.assertEqual(changed, {"name", "description", "operations.paper_events_from_recording", "operations.persist_stops", "operations.operator_control",
+                                   "operations.monitor_session_state", "operations.economics_open_basis", "incident_capture.risk_state", "incident_capture.rules.unwind_no_venue"})   # owner 6 Dec: v1_20 now sets the two recorder switches, the unwind rule, persist_stops and operator_control (the last two not set in v1_21); owner 7 Dec ("Yes, all four"): v1_20 also sets the four observe-only switches, v1_21 does not
+        for key in ("operations.monitor_session_state", "operations.economics_open_basis", "incident_capture.risk_state", "incident_capture.rules.unwind_no_venue"):
+            self.assertIs(a[key], True, key)
+            self.assertNotIn(key, b, key)
         self.assertIs(a["oms.unwind_maker_venue_first"], True)
         self.assertIs(a["operations.persist_stops"], True)
         self.assertNotIn("operations.persist_stops", b)
