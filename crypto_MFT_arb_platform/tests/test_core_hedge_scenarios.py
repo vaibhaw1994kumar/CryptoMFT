@@ -763,6 +763,80 @@ class MakerLifetimeSilentFeed(unittest.TestCase):
         self.assertEqual((self.expired(), self.bybit.cancels), ([], 0))                  # a filled order is not cancelled
 
 
+class Step1cAPurposeOnEveryOrder(Scenario):
+    """Build instructions of 7 Dec, Step 1c. With oms.order_purpose every order the OMS sends carries a purpose from its kind: entry (opening maker or first leg), exit (closing maker),
+    hedge, residual (the unwind of a residual), emergency (a flatten plan's order). The purpose never moves the rate tier: the tier of every request equals the tier its flags give
+    without the switch (reduce-only or risk-reducing at routing = RISK_REDUCING, else NEW_RISK); where kind and flags disagree the label follows the flags."""
+
+    def _run(self, on):
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.build(hedge=[("reject", "-2019")], residual=ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, hedge_venue_priority=("BYBIT", "BINANCE"), order_purpose=on))
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)                      # maker BUY 2.0 fills; the hedge on BINANCE is rejected; the unwind sells on BYBIT
+        for k in range(1, 8):
+            self.oms.advance_time(int((5 + 0.2 * k) * S))
+        self.oms.open_flatten_plan("BYBIT", INSTR, Decimal("0.5"), 9 * S, "after a liquidation")      # a flatten plan: its order sells 0.5 on BYBIT
+        return [(r.venue, r.side.value, str(r.quantity), r.purpose) for r in self.bybit.submits + self.binance.submits]
+
+    def _old_tier(self, r):
+        return "RISK_REDUCING" if (r.reduce_only or r.request_id in self.oms.router._risk_reducing_requests) else "NEW_RISK"
+
+    def test_on_every_order_carries_the_purpose_of_its_kind_and_no_tier_moves(self):
+        rows = self._run(True)
+        self.assertEqual(rows, [("BYBIT", "BUY", "2.0", "entry"), ("BYBIT", "SELL", "2.0", "residual"), ("BYBIT", "SELL", "0.5", "emergency"), ("BINANCE", "SELL", "2.0", "hedge")])
+        reqs = self.bybit.submits + self.binance.submits
+        self.assertEqual([self.oms.router._request_tier(r) for r in reqs], [self._old_tier(r) for r in reqs])
+        self.assertEqual([self._old_tier(r) for r in reqs], ["NEW_RISK", "RISK_REDUCING", "RISK_REDUCING", "RISK_REDUCING"])
+        recorded = [e["request"].get("purpose") for e in self.oms.router.trace if e.get("record_type") == "ORDER_REQUEST" and e["request"]["action"] == "SUBMIT"]
+        self.assertEqual(sorted(recorded), ["emergency", "entry", "hedge", "residual"])               # the request record of the order trace carries it
+
+    def test_off_no_order_carries_a_purpose_as_before(self):
+        self.assertEqual([r[3] for r in self._run(False)], ["", "", "", ""])
+        requests = [e for e in self.oms.router.trace if e.get("record_type") == "ORDER_REQUEST"]
+        self.assertEqual((len(requests) >= 4, [e for e in requests if "purpose" in e["request"]]), (True, []))      # the record as before: no purpose key
+
+    def test_where_kind_and_flags_disagree_the_label_follows_the_flags(self):
+        """Both legs sent at once (DETERMINISTIC_SEQUENTIAL): the second leg has the HEDGE role but reduces no residual when it is sent, so its flags say NEW_RISK today.
+        Labelled `hedge` it would move to RISK_REDUCING; it is labelled `entry` and stays NEW_RISK."""
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.ledger = Ledger()
+        self.bybit, self.binance = Venue("BYBIT", ["ack"], price="100.0"), Venue("BINANCE", ["ack"], price="99.0")
+        inst = scenario_instruments()
+        self.oms = OMS(inst, risk(), self.ledger, router=StrategyDirectedRouter(inst, adapters={"BYBIT": self.bybit, "BINANCE": self.binance}),
+                       dispatch_policy=DispatchPolicy.DETERMINISTIC_SEQUENTIAL, residual_policy=ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, order_purpose=True))
+        opp = replace(opportunity("2.0"), buy_venue="BYBIT", sell_venue="BINANCE", buy_price=Decimal("100.0"), sell_price=Decimal("99.0"))
+        plan = self.oms.execute(opp, scenario_books())
+        reqs = self.bybit.submits + self.binance.submits
+        self.assertEqual(len(reqs), 2)
+        roles = {o.order_id: o.order_role for o in plan.children}
+        for r in reqs:
+            self.assertEqual(self.oms.router._request_tier(r), self._old_tier(r), roles[r.order_id])
+            self.assertEqual(r.purpose, "entry" if self._old_tier(r) == "NEW_RISK" else {"HEDGE": "hedge"}.get(roles[r.order_id], "residual"), roles[r.order_id])
+        self.assertIn("entry", [r.purpose for r in reqs])
+
+    def test_emergency_is_a_purpose_that_reduces_risk_and_is_never_a_parent_order(self):
+        from crypto_stat_arb.ems.intent import ExecutionIntent, IntentError, PURPOSES, PURPOSE_REDUCES_RISK, Role
+        from crypto_stat_arb.rate_limits import PURPOSE_TIER
+        self.assertIn("emergency", PURPOSES)
+        self.assertIs(PURPOSE_REDUCES_RISK["emergency"], True)
+        self.assertEqual(PURPOSE_TIER["emergency"], "RISK_REDUCING")
+        kw = dict(intent_id="p-1", role=Role.PRIMARY, instrument=INSTR, side="buy", qty=1.0, venues=("BYBIT",), worst_price=100.0, urgency="normal", deadline_ts=10.0, tactic_hint="", reason="t", created_ts=0.0)
+        with self.assertRaisesRegex(IntentError, "emergency"):
+            ExecutionIntent(**kw, is_parent=True, purpose="emergency")
+
+    def test_the_switch_reaches_the_policy_and_is_off_in_every_profile(self):
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            raw, _ = raw_config_from_profile(load_profile(name), **kw)
+            self.assertNotIn("order_purpose", raw["oms"]["residual"], name)
+            self.assertFalse(config_from_raw(raw)[0].residual_policy.order_purpose)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "order_purpose": True}), **kw)
+        self.assertIs(raw["oms"]["residual"]["order_purpose"], True)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.order_purpose)
+
+
 if __name__ == "__main__":
     unittest.main()
 
