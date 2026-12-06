@@ -149,10 +149,11 @@ DICTIONARY: dict[str, Metric] = {m.name: m for m in (
 
 
 # -- cost dictionary (Phase 4 P9, owner 3 Dec) ---------------------------------------------------------------------------------------------------------------------------------------------
-# Columns (owner): the review's five terms, the six shortfall_split terms (with the P3 parts), the estimate_at_decision fields; definition, unit, sign, timestamp; "framework heading" PENDING
-# (the owner will supply the Execution Cost & Liquidity Framework's five headings). Kept apart from DICTIONARY so metrics_report.json's definitions() is unchanged. Generated into
-# docs/metric_dictionary.md by cost_dictionary_markdown(); a test checks every emitted field is here.
-FRAMEWORK_HEADING_PENDING = "PENDING (the owner will supply the Execution Cost & Liquidity Framework's five headings)"
+# Columns (owner): the review's five terms, the six shortfall_split terms (with the P3 parts), the estimate_at_decision fields; definition, unit, sign, timestamp; "framework heading" from
+# FRAMEWORK_HEADING_OF (owner 6 Dec: the mapping of the Execution Cost & Liquidity Framework v2, section 2.1). Kept apart from DICTIONARY so metrics_report.json's definitions() is unchanged.
+# Generated into docs/metric_dictionary.md by cost_dictionary_markdown(); a test checks every emitted field is here and has a heading.
+FRAMEWORK_HEADINGS = ("Delay drift", "Hedge latency drift", "Market impact", "Fees", "Opportunity")
+FRAMEWORK_HEADING_NONE = "none"
 _BPS_P = "bps of the maker fill price P"
 _COST = "positive = cost to us (a larger shortfall)"
 COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
@@ -209,14 +210,37 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("inputs_label", "estimate_at_decision fields", "where each assumed input comes from", "mapping", "none", "signal"),
 )
 
+# Framework heading of each COST_DICTIONARY row (owner 6 Dec). Realised chain: H0 -> H1 = Delay drift; H1 -> H2 and H2 -> H3 = Hedge latency drift; H3 -> He = Market impact (the book walk at
+# arrival, not a causal impact); fee_diff = Fees. A pre-trade estimate field carries the heading of the realised term it forecasts. "none": the quote-price terms (amend and rest), funding,
+# believed allowances and the arithmetic residual, which no heading covers. Opportunity has no realised column here: its measure is the per-parent opportunity report.
+_DD, _HL, _MI, _FE, _OP = FRAMEWORK_HEADINGS
+FRAMEWORK_HEADING_OF: dict[str, str] = {
+    "M0-Ma": FRAMEWORK_HEADING_NONE, "H1-H0": _DD, "H2-H1": _HL, "H3-H2": _HL, "He-H3": _MI,
+    "delay_drift_bps": _DD, "hedge_latency_drift_bps": _HL, "execution_walk_bps": _MI, "fee_diff_bps": _FE,
+    "quote_price_term_bps": FRAMEWORK_HEADING_NONE, "believed_allowances_bps": FRAMEWORK_HEADING_NONE,
+    "delay_size_basis_bps": _DD, "delay_market_bps": _DD, "notification_processing_drift_bps": _HL, "routing_drift_bps": _HL,
+    "quote_price_amend_bps": FRAMEWORK_HEADING_NONE, "quote_price_rest_bps": FRAMEWORK_HEADING_NONE, "funding_bps": FRAMEWORK_HEADING_NONE,
+    "believed_allowances_ex_funding_bps": FRAMEWORK_HEADING_NONE, "residual_bps": FRAMEWORK_HEADING_NONE,
+    "fee_bps": _FE, "maker_fee_bps": _FE, "taker_fee_bps": _FE,
+    "expected_hedge_move_bps": _HL, "delay_estimate_s": _HL,
+    "expected_hedge_slippage_bps": _MI, "hedge_walk_bps": _MI, "impact_bps": _MI,
+    "p_fill": _OP, "opportunity_cost_bps": _OP,
+}
+for _name, *_rest in COST_DICTIONARY:
+    FRAMEWORK_HEADING_OF.setdefault(_name, FRAMEWORK_HEADING_NONE)
+del _name, _rest
+
 
 def cost_dictionary_markdown() -> str:
     """The cost dictionary as a markdown table (docs/metric_dictionary.md, section "Cost dictionary")."""
     lines = ["## Cost dictionary (Phase 4 P9, generated from crypto_stat_arb.metrics.COST_DICTIONARY)", "",
-             "Framework heading: " + FRAMEWORK_HEADING_PENDING + ". Fitted impact curves are labelled OBSERVATIONAL_PUBLIC_FLOW; total cost grows with size ^ (1 + delta).", "",
+             "Framework heading: the Execution Cost & Liquidity Framework v2 (6 Dec 2026), section 2.1, five headings: " + ", ".join(FRAMEWORK_HEADINGS) + ". Realised rows: H0 -> H1 is "
+             "Delay drift, H1 -> H3 Hedge latency drift, H3 -> He Market impact (the book walk at arrival, not a causal impact), fee_diff Fees. A pre-trade (estimate_at_decision) row carries the "
+             "heading of the realised term it forecasts. 'none': no heading covers the term (quote-price, funding, allowances, the arithmetic residual). Opportunity has no realised row here: its "
+             "measure is the per-parent opportunity report (session_opportunity_report.jsonl). Fitted impact curves are labelled OBSERVATIONAL_PUBLIC_FLOW; total cost grows with size ^ (1 + delta).", "",
              "| Name | Group | Definition | Unit | Sign | Timestamp | Framework heading |", "|---|---|---|---|---|---|---|"]
     for name, group, definition, unit, sign, ts in COST_DICTIONARY:
-        lines.append(f"| `{name}` | {group} | {definition} | {unit} | {sign} | {ts} | PENDING |")
+        lines.append(f"| `{name}` | {group} | {definition} | {unit} | {sign} | {ts} | {FRAMEWORK_HEADING_OF[name]} |")
     return "\n".join(lines) + "\n"
 
 
