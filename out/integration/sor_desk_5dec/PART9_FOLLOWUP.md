@@ -188,6 +188,30 @@
   - Turn on the two recorder switches in v1_20, which changes the candidate profile.
   - A report-only recording-quality line for receive blocks, which would be new code.
 
+**v1_20 gets the recorder fixes (owner 6 Dec: "Yes, turn them on").**
+
+**Reuse note (written BEFORE the change):**
+- **Searched:** grep for `recorder_close_worker`, `recorder_io_thread` and `perp_perp_maker_taker_v1_20` in core, `new_backtest`, `tests` and `profiles`.
+- **EXISTS:**
+  - the two switches `feed_health.recorder_close_worker` (core 0617b77) and `recorder_io_thread` (core 0af3916);
+  - `config.feed_health_from_profile`, which puts them in the block only when a profile sets them;
+  - `paper_live.LivePaperSession`, which turns the recorder's settings on from the block;
+  - v1_21, which sets both today;
+  - the test `test_feed_health::test_v1_21_is_v1_20_plus_the_two_recorder_switches...`, which pins v1_21 = v1_20 + four switches.
+- **CHANGE:**
+  - `profiles/perp_perp_maker_taker_v1_20.yaml`: the two lines in `feed_health`, plus a header line and the description.
+  - The pin test now says v1_21 = v1_20 + two switches (`oms.unwind_maker_venue_first`, `operations.paper_events_from_recording`), that v1_20 sets both recorder switches, and that v1_18 and v1_19 still do not.
+  - A comment line in v1_21's header. Its keys are unchanged.
+- **NEW:** none.
+- **Live only:** a replay has no recorder, so replays of v1_20 are unchanged.
+- **Behaviour a v1_20 live or paper session gains** (from the I/O thread's design and the Singapore VM test, outer ba0d466):
+  - file I/O moves off the feed loop;
+  - writer lag over 500 ms holds NEW quotes, never hedges, unwinds or cancels (47 evaluations held in 30 min on Singapore).
+- **v1_20 still does not set `operations.paper_events_from_recording`** (paper's event retention fix, which is in v1_21). It is a separate switch and was not asked for.
+- **Tests:** the pin test before the change fails on v1_20 as it should (`part9_followup/v120_switches_revert_check.log`); after it, the related files give 877 passed and 1 timing failure (`test_live_feed_a9`, under parallel load), which passes alone (6 passed; `v120_switches_related_tests.log`, `v120_switches_rerun_alone.log`).
+- **Gates** (frozen tree outer 7219626 / core b2a7990 + this diff, `part9_followup/v120_switches_gates/`): v1_18 3h identity 26/26, G0 PASS 31/31, and a 5-minute v1_20 replay smoke that exits 0, RECONCILED, 0 gate failures. G1/G3 were not run. No live or paper session was started, so the live effect is unmeasured here; it rests on the Singapore test of v1_21.
+- **Added in this order:** none.
+
 ## 5. The USD 500k parent: reruns with the D4 IOC against before
 
 From the existing rows (`SOR_DESK_RESULTS.md`, "Part 9 rows: the USD 500k parent rerun with D4 IOC"). Tokyo VM, v1_22 dynamic_role, as-run fees, a 90-minute cut of 3 Dec, ASSUMED caps and capital.

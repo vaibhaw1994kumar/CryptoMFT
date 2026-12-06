@@ -209,14 +209,16 @@ class ProfileBlock(unittest.TestCase):
             return out
         a, b = flat(load_profile("perp_perp_maker_taker_v1_20")), flat(load_profile("perp_perp_maker_taker_v1_21"))
         changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)} - {"_path", "_sha256"}
-        self.assertEqual(changed, {"name", "description", "feed_health.recorder_close_worker", "feed_health.recorder_io_thread", "oms.unwind_maker_venue_first", "operations.paper_events_from_recording"})
+        self.assertEqual(changed, {"name", "description", "oms.unwind_maker_venue_first", "operations.paper_events_from_recording"})   # owner 6 Dec: v1_20 now sets the two recorder switches too
+        self.assertIs(a["feed_health.recorder_close_worker"], True)
+        self.assertIs(a["feed_health.recorder_io_thread"], True)
         self.assertIs(b["oms.unwind_maker_venue_first"], True)
         self.assertIs(b["operations.paper_events_from_recording"], True)
         self.assertEqual(b["name"], "perp_perp_maker_taker_v1_21")             # the name the paper command and the lifecycle check read (a copy of v1_20 would run AS v1_20)
         cfg = feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_21"))
         self.assertIs(cfg["recorder_close_worker"], True)
         self.assertIs(cfg["recorder_io_thread"], True)
-        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_20"):
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_19"):
             old = feed_health_from_profile(load_profile(name))
             self.assertNotIn("recorder_close_worker", old, name)
             self.assertNotIn("recorder_io_thread", old, name)
@@ -227,7 +229,8 @@ class ProfileBlock(unittest.TestCase):
                 feed_health_from_profile({"feed_health": {**good, "recorder_io_thread": bad}})
         config = Path(__file__).resolve().parents[1] / "config/perp_research.json"
         settings = LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear")
-        for block, want in ((cfg, (True, True)), (feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_20")), (False, False)), (None, (False, False))):
+        for block, want in ((cfg, (True, True)), (feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_20")), (True, True)),
+                            (feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_19")), (False, False)), (None, (False, False))):
             with tempfile.TemporaryDirectory() as d:
                 paper = LivePaperSession(config, Path(d), "v1-21", settings, session_kwargs={"feed_health": block} if block else None)
                 rec = paper.service.recorder

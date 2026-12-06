@@ -1,4 +1,5 @@
 # perp_perp_maker_taker_v1_20 = perp_perp_maker_taker_v1_19 + the five switches of the EMS and routing order (owner 4 Dec, decision 2): arb.entry_size_rule hedge_cap, arb.edge_size final, arb.sizing_record true, arb.hole_policy size_to_gap, arb.respect_route_map true. Prerequisites the profile loader refuses without: arb.entry_hedge_depth_check refuse_short (hedge_cap; the less strict of its two values, chosen by the build session, owner may change) and venue_state.depth_quality true (hole_policy). arb.hole_persistence_s stays 1.0 (ASSUMED). The route map is read only with three venues (two-venue v1_20 has no execution.routing.hedge_venue_of: unchanged pairs). No tuning. v1_19 is unchanged.
+# 6 Dec 2026 (owner: "Yes, turn them on"): + feed_health.recorder_close_worker and recorder_io_thread (live recorder only; replays unchanged). Cause: the 3 Dec recording's part close blocked the feed loop ~754 ms at every rotation (out/integration/sor_desk_5dec/PART9_FOLLOWUP.md item 4).
 # perp_perp_maker_taker_v1_19 = perp_perp_maker_taker_v1_18 (as re-pinned 3 Dec, 81a7e92d) + the 15 Oct item 6 candidate (owner 3 Dec: "Yes, as proposed"; lifecycle: "v1_19 becomes CANDIDATE", v1_18 ARCHIVED):
 #   Phase 4 observation (no decision changes; the full 29 Oct day on the Tokyo VM with these on gave the same signals, orders and fills): quote_record, markout_views with markout_horizons_s
 #   0.05 / 0.1 / 0.25 / 0.5 / 1 / 5 / 30 s, opportunity_report, pair_ledger, cost_chain, arb.funding_counterfactual;
@@ -65,7 +66,7 @@ adverse_table:                           # S1 (owner 9 Nov): PINNED by sha256 li
 # numbers name their source; LEGACY_COMPAT switches exist only so legacy_v0 stays reachable. Values marked PROVISIONAL / PLACEHOLDER /
 # ASSUMED are not yet calibrated and are reported as such in every result (release_identity).
 name: perp_perp_maker_taker_v1_20
-description: "v1.20 = v1.19 + arb.entry_size_rule hedge_cap + arb.edge_size final + arb.sizing_record + arb.hole_policy size_to_gap + arb.respect_route_map (EMS and routing order, owner 4 Dec: yes and yes), with the two prerequisites the loader requires (arb.entry_hedge_depth_check refuse_short, venue_state.depth_quality true). The production CANDIDATE from 4 Dec (owner); v1.19 ARCHIVED. NOT FROZEN, NOT PINNED until the owner says. CHANGES SIZES AND QUOTE PRICES against v1.19. EXPLORATORY."
+description: "v1.20 = v1.19 + arb.entry_size_rule hedge_cap + arb.edge_size final + arb.sizing_record + arb.hole_policy size_to_gap + arb.respect_route_map (EMS and routing order, owner 4 Dec: yes and yes), with the two prerequisites the loader requires (arb.entry_hedge_depth_check refuse_short, venue_state.depth_quality true). The production CANDIDATE from 4 Dec (owner); v1.19 ARCHIVED. NOT FROZEN, NOT PINNED until the owner says. CHANGES SIZES AND QUOTE PRICES against v1.19. EXPLORATORY. 6 Dec (owner): + feed_health.recorder_close_worker + recorder_io_thread (live recorder only)."
 product: perp
 decision_status:                         # carried into every result's release_identity
   block_on_toxic: OFF_BY_HOLDOUT_GATE_SCORE_EXPLORATORY_SHA256_e1db1d0cf6c847ec8162ef891f7c4b27dbcedb38f45d7c8de18814c2897b256f   # v1_7 (owner 10 Nov): the toxic gate is off; two HOLDOUT day blocks only
@@ -238,6 +239,8 @@ feed_health:                             # W1 (owner 17 Nov). Every threshold is
   recover_s: 2.0                         # hysteresis: a state improves only after this long of observations that are all better (ASSUMED)
   feed_delayed_ms: 1000.0                # OWNER DECISION 16 Nov: the blocking FEED_DELAYED flag on at 1000 ms (time.max_feed_delay_ms); every earlier profile keeps it off
   recorder_health_block: true            # the live recorder writes a feed-health block into each part manifest (live only; a replay has no recorder)
+  recorder_close_worker: true            # owner 6 Dec ("Yes, turn them on"; feed-lag trace, PART9_FOLLOWUP item 4): the part close's slow work off the feed loop (live recorder only; a replay has no recorder)
+  recorder_io_thread: true               # owner 6 Dec: the recorder's file I/O in one thread; writer lag over 500 ms holds NEW quotes only (live recorder only)
   actions:                               # OWNER DECISIONS 16 Nov (queue item d). Hedges, unwinds and cancels are never held by any of these
     block_new_quotes_on: DEGRADED        # no new quotes while EITHER feed is DEGRADED or worse
     withdraw_quotes_on: DEGRADED         # at a transition to DEGRADED or worse ...

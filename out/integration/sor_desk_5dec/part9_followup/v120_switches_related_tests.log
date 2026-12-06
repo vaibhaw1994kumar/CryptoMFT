@@ -1,0 +1,44 @@
+bringing up nodes...
+bringing up nodes...
+
+..............................uuuuuuuuuu................................ [  7%]
+........................................................................ [ 15%]
+..............uuuu...................................................... [ 23%]
+........................................................................ [ 31%]
+........................................................................ [ 39%]
+.....uuu................................................................ [ 47%]
+........................................................................ [ 55%]
+...............F........................................................ [ 63%]
+........................................................................ [ 71%]
+....................................uuuuuuuuu....uuu.uuu.uuuuu..uu...... [ 77%]
+....uuu.......uu.....uuu.......uu....................................... [ 84%]
+........................................................................ [ 92%]
+...............................................................          [100%]
+=================================== FAILURES ===================================
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+[gw3] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 10.099042003275827 not less than or equal to 5.0 : [9.037084004376084, 6.512249994557351, 2.9002090159337968, 4.232208011671901, 8.193499990738928, 4.147749976255, 4.415000003064051, 7.114041014574468, 3.212000010535121, 4.1487920098006725, 10.099042003275827, 3.1622080132365227]
+
+tests/test_live_feed_a9.py:501: AssertionError
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_forward_testnet_calibration.py)
+    class TestnetVenueAdapter:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+1 failed, 877 passed, 4 warnings, 49 subtests passed in 93.71s (0:01:33)
