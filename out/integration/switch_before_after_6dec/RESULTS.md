@@ -87,7 +87,7 @@ recd4 runs 05:42–17:57 UTC, so the 08:00 and 16:00 settlements fall inside it,
 
 ## 29 Oct arms: BASE and STALE (user, 6 Dec: "start the 29 Oct BASE and STALE arms when the load on Tokyo is less")
 
-**Wrapper:** `run_29oct.sh` (this folder; sha256 `c98af5b6…` since the funding files were added, identical to the VM copy). It uses the same frozen stage and the same VM folder as recd4.
+**Wrapper:** `run_29oct.sh` (this folder; sha256 `eaeabb10…` since the `now` argument was added, identical to the VM copy). It uses the same frozen stage and the same VM folder as recd4.
 - **FUND is not run:** the 29 Oct Binance derivative stream is the same mark-price adapter, so FUND would hit the same fallback.
 
 **Recording arguments:** those of `out/integration/day1/run_day.py`.
@@ -114,6 +114,9 @@ recd4 runs 05:42–17:57 UTC, so the 08:00 and 16:00 settlements fall inside it,
 - Gate log: `gate_29oct.log`. First started 07:22 UTC, at load 14.5.
 - Restarted 08:07 UTC with the funding files, at load 16.1; the gate had not passed once by then (every check `ok=0`).
 - The first gate process (pid 1089780) was stopped by its pid. It never started an arm: its last log line, at 08:07:21, is `ok=0`.
+- **Threshold raised from 6.0 to 10.0** (user, 6 Dec: "raise the gate threshold to 10 and start them"). The second gate process (pid 1097565) was stopped by its pid at 09:37 UTC. It never started an arm; every check from 08:07 to 09:32 was `ok=0`, with load 13–16. It was relaunched with the new wrapper (sha256 `bb1988c1…`). The first check of the new gate, at 09:37:32, saw load 13.06, so `ok=0`.
+- **Gate skipped; arms started at 09:38:46 UTC** (user, 6 Dec: "Start them now"). The 10.0 gate process (pid 1110848) was stopped by its pid. The wrapper got a `now` argument that skips the gate and logs it (sha256 `eaeabb10…`), and `./run_29oct.sh now` started both arms at a 5-min load of 13.09 on 8 cores, about 1.6 times oversubscribed, with 27 GB RAM available. Both passed the start checks (no refusal in the `.err` files).
+- **Caveat:** the host was oversubscribed for the whole run. Wall time and speed are not comparable with other runs. The decisions are unaffected, because the replay is event-driven.
 
 **Start-check smoke:** STALE, 2 minutes of 29 Oct (`smoke_29oct/`), rc 0. Nothing was refused at start.
 
