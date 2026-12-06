@@ -126,7 +126,9 @@
 
 From the existing rows (`SOR_DESK_RESULTS.md`, "Part 9 rows: the USD 500k parent rerun with D4 IOC"). Tokyo VM, v1_22 dynamic_role, as-run fees, a 90-minute cut of 3 Dec, ASSUMED caps and capital.
 
-| | Cut (i): cap 1,500 SOL | Cut (ii): cap 8,000 SOL |
+> **Owner 6 Dec:** the cut (i) column is **no valid result** (owner: "fix only, no rerun"); it is kept as a run record only. Cut (ii) is the only figure: venue cap lifted to 8,000 SOL (ASSUMED), pre-D12 code, all taker, no price impact. See "Reading as of 6 Dec" at the top of `SOR_DESK_RESULTS.md`.
+
+| | Cut (i): cap 1,500 SOL (no valid result) | Cut (ii): cap 8,000 SOL |
 |---|---|---|
 | Passive, before D4 (folder c) | 106.5 of 1,500 SOL **(7.1%)**; net −2.7 bps | 127.1 of 6,879.6 SOL **(1.8%)**; net −3.6 bps |
 | With the D4 IOC (folder d) | 1,374.3 of 1,500 **(91.6%)**, USD 99,917 | 6,716.2 of 6,879.6 **(97.6%)**, USD 488,275 |

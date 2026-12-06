@@ -932,7 +932,7 @@ G1 / G3 not run (owner rule).
 | cut (i) `out_parent_dyn` | 9 | 9 | 1,374.3 | **−58.73** | **−5.878** | 1.4–6.0 ms |
 | cut (ii) `out_parent_dyn_lifted` | 10 | 10 | 6,716.2 | **−308.70** | **−6.322** | 1.4–7.7 ms |
 
-Both equal the hand-computed figures in the D4 rerun rows (−58.73 / −5.88 bps and −308.70 / −6.32 bps). EXPLORATORY; level 3 impact OFF (sim only).
+Both equal the hand-computed figures in the D4 rerun rows (−58.73 / −5.88 bps and −308.70 / −6.32 bps). The cut (i) row is a check of `pair_economics` only, not a cut (i) result: cut (i) has no valid result (owner 6 Dec). EXPLORATORY; level 3 impact OFF (sim only).
 
 **OKX funding correction (folder c desk arms).**
 - Rates: `okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl` (downloaded 5 Dec, OBSERVED, settlement mark = OKX mark candle open).
@@ -1139,6 +1139,7 @@ Test first (`tests/test_failure_injection.py`, `NeverSentChildCancelSweepTests`)
   - ON still cancels a sent order;
   - the switch parses, is OFF by default, and refuses a non-bool.
 - Before the code: 2 pass, 2 fail. After: 4 pass.
+- Added after the gate: `test_paper_queue_sim.LivePaperRunsTheProfileStrategy.test_the_candidate_cancel_sweep_switch_reaches_the_paper_oms`. A paper session built from v1_20 through `live_paper_setup` (the setup function that `live-paper` and `venue-testnet` load with `--strategy-setup`) has `oms.cancel_live_only` True; v1_19 has False. Run in the gate tree with `test_failure_injection.py`: 57 pass.
 
 **Gates11** (tree = committed heads core 1f3894b / outer 2cf9c14 + only this diff; untracked data linked read-only):
 - tests (the gates10 list of 99 files): **2916 passed, 2 skipped, 0 failed**;

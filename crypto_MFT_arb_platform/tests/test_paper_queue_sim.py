@@ -669,6 +669,26 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
             finally:
                 self.close(paper)
 
+    def test_the_candidate_cancel_sweep_switch_reaches_the_paper_oms(self):
+        """Owner 6 Dec (cancel sweep, live risk): a paper session built from the CANDIDATE through live_paper_setup (the same setup function the live-paper and venue-testnet commands
+        load with --strategy-setup) has the OMS cancel sweep on order_may_be_live; v1_19 (no key) keeps today's sweep."""
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay, live_paper_setup
+        for name, want in ((self.CANDIDATE, True), ("perp_perp_maker_taker_v1_19", False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                profile = load_profile(name)
+                rep = SessionReplay(apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir=""), profile)
+                cfg_file = tmp / "cfg.json"
+                cfg_file.write_text(json.dumps(rep.raw_config))
+                setup = live_paper_setup(name)
+                paper = LivePaperSession(cfg_file, tmp / "out", "sweep-switch", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
+                                         queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600)
+                try:
+                    self.assertIs(paper.session.oms.cancel_live_only, want, name)
+                finally:
+                    self.close(paper)
+
     def test_the_candidate_lists_rpi_as_applied_not_as_ignored(self):
         from new_backtest.session_replay import live_paper_setup
         life = live_paper_setup(self.CANDIDATE)["profile_lifecycle"]

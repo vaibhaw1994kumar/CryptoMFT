@@ -55,6 +55,7 @@ None of these turned up: private keys, API keys or secrets, tokens, the Tokyo VM
 - **27 replacements in 26 tracked files** (every file above). The markers are `[TOKYO_VM_INSTANCE_ID_REDACTED]`, `[TOKYO_VM_PRIVATE_HOST_REDACTED]` and `[SG_VM_HOST_REDACTED]`. Square brackets keep the XML well-formed: all 18 parse, and the three JSON files load.
 - The originals are kept in `crypto_MFT_arb_platform/_backups/vm_id_redaction_<ts>/`, which git ignores.
 - A check of the current files afterwards finds 0 VM ids or hosts.
+- No committed hash list names any of the 26 files (`*.sha256`, `*hashes*.txt`, `*manifest*.json`, `MANIFEST*` searched by file name), so no recorded hash is now wrong.
 - **The history still holds them.** The redaction changes the current files only. Commits b4242b1, 2f62ca0, 800d7b5, c494b1d and 7adf626 still carry the values, so pushing these branches as they stand would publish them. Removing them needs a history rewrite of the unpushed commits, or a fresh squashed branch. That is an owner decision; nothing was rewritten.
 
 ## For the owner, before any push
