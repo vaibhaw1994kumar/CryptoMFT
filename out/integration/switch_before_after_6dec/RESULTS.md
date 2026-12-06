@@ -87,23 +87,33 @@ recd4 runs 05:42–17:57 UTC, so the 08:00 and 16:00 settlements fall inside it,
 
 ## 29 Oct arms: BASE and STALE (user, 6 Dec: "start the 29 Oct BASE and STALE arms when the load on Tokyo is less")
 
-**Wrapper:** `run_29oct.sh` (this folder; sha256 `d74f7c8a…`, identical to the VM copy). It uses the same frozen stage and the same VM folder as recd4.
+**Wrapper:** `run_29oct.sh` (this folder; sha256 `c98af5b6…` since the funding files were added, identical to the VM copy). It uses the same frozen stage and the same VM folder as recd4.
 - **FUND is not run:** the 29 Oct Binance derivative stream is the same mark-price adapter, so FUND would hit the same fallback.
 
 **Recording arguments:** those of `out/integration/day1/run_day.py`.
 - The 29 Oct capture `e9b81728…`, 29 Oct 09:56 to 30 Oct 00:00 UTC, with derivative frames.
 - `--date 2026-10-29 --dataset mar2024` and run_day's labels, at the profile's own size.
 
-**Funding is NOT included.**
-- No settled-rate file for 29 Oct exists on the Mac or on the VM, and the 30 Oct files lack the 29 Oct 16:00 settlement.
-- A download needs the owner's yes.
-- Funding books cash and changes no decision (the 30 Oct C4 rerun of 29 Nov: no trading decision changed), and it is the same for both arms.
-- The economics gate will show funding data INCOMPLETE.
+**Funding: settled rates, downloaded on the VM** (user, 6 Dec: "yes, download the 29 Oct funding files on the VM").
+- Command: `crypto_stat_arb.cli funding-history` from the frozen stage, public endpoints, no keys, window 29 Oct 00:00 to 30 Oct 00:30 UTC.
+- Output: VM `funding/`, sha256 appended to `funding/SHA256.txt`. Nothing was written to `data/`.
+
+| File | sha256 | Settlements (UTC): rate |
+|---|---|---|
+| Binance `funding_BINANCE_SOLUSDT_20261029.jsonl` | `ac290e0d…` | 29 Oct 00:00 0.00010000; 08:00 0.00000791; **16:00 0.00010000**; **30 Oct 00:00 0.00010000** |
+| Bybit `funding_BYBIT_SOLUSDT_20261029.jsonl` | `9ff72958…` | 29 Oct 00:00 0.00005724; 08:00 −0.00001773; **16:00 0.0001**; **30 Oct 00:00 −0.00001194** |
+
+- Every record has a mark price: Binance from its funding history, Bybit from the 1-minute mark-price candle.
+- The settlements inside the recording are shown in bold.
+- **Cross-check:** the 30 Oct 00:00 rates equal those in the 30 Oct files fetched on 29 Nov (`out/integration/c4_30oct_fullday/funding_history/`).
+- Smoke with these files: BASE, 2 minutes (`smoke_29oct/base_funding`), rc 0, reconciliation RECONCILED.
 
 **Load gate (on the VM):**
 - Condition: the 5-min load average is ≤ 6.0 on 8 cores at two checks 5 minutes apart, with ≥ 8 GB RAM available and ≥ 8 GB disk free.
 - When it passes, both arms start in parallel at nice 10, with the 4 GB disk guard.
-- Gate log: `gate_29oct.log`. Started 07:22 UTC, at load 14.5.
+- Gate log: `gate_29oct.log`. First started 07:22 UTC, at load 14.5.
+- Restarted 08:07 UTC with the funding files, at load 16.1; the gate had not passed once by then (every check `ok=0`).
+- The first gate process (pid 1089780) was stopped by its pid. It never started an arm: its last log line, at 08:07:21, is `ok=0`.
 
 **Start-check smoke:** STALE, 2 minutes of 29 Oct (`smoke_29oct/`), rc 0. Nothing was refused at start.
 
