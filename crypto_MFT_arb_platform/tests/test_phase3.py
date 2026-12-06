@@ -239,6 +239,66 @@ class B4B5ShadowRouting(unittest.TestCase):
             self.assertTrue(eligible(st[("BYBIT", "rest")], not_evaluable_passes=got["not_evaluable_passes"])[0])
             self.assertIsNone(st[("BYBIT", "rest")].account_confirmed)                         # no reader: NOT_EVALUABLE, passed only because it is listed
 
+    def test_step1b_the_three_passed_checks_and_the_pair_owner_are_evaluated_and_a_missing_input_refuses(self):
+        """Build instructions of 7 Dec, Step 1b (switch sor.route_checks). The replay ends +1.0 on BYBIT and -1.0 on BINANCE, held by one open pair; touches BYBIT 100.0 / 100.3,
+        BINANCE 100.3 / 100.31; initial margin 2% (the ASSUMED tier table of the test profile)."""
+        from dataclasses import replace
+        from decimal import Decimal
+        from types import SimpleNamespace
+        from crypto_stat_arb.ems.venue_selector import eligible
+        with tempfile.TemporaryDirectory() as tmp:
+            replay, _ = _shadow_run(Path(tmp) / "on", "shadow")
+            s = replay.session
+            ask = lambda side, qty=1.0: {(x.venue, x.role): x for x in s.route_inputs(role="rest", side=side, qty=qty, now_ns=s.last_event_ts_ns)["states"]}
+            off = s.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s.last_event_ts_ns)
+            self.assertEqual(off["not_evaluable_passes"], ("account_confirmed", "position_mode_ok", "margin_reserved"))      # off: as before
+            self.assertTrue(all(x.pair_owner_ok is True and x.margin_reserved is None for x in off["states"]))
+            s.cfg = replace(s.cfg, sor={**(s.cfg.sor or {}), "route_checks": True})
+            got = s.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s.last_event_ts_ns)
+            self.assertEqual(got["not_evaluable_passes"], ())
+            st = {(x.venue, x.role): x for x in got["states"]}
+            # a replay has no account and (here) no kept margin report: three checks have no value, and each refuses the venue
+            x = st[("BYBIT", "rest")]
+            self.assertEqual((x.account_confirmed, x.position_mode_ok, x.margin_reserved), (None, None, True))      # a resting sell of 1.0 only reduces the +1.0 on BYBIT: no new margin
+            self.assertEqual(eligible(x, not_evaluable_passes=())[1], ("ACCOUNT_NOT_CONFIRMED:NOT_EVALUABLE", "POSITION_MODE_MISMATCH:NOT_EVALUABLE"))
+            self.assertIsNone(ask("buy", 0.25)[("BYBIT", "rest")].margin_reserved)                # a buy adds to the +1.0 (1.25 = the venue cap): margin is needed and no report is kept yet
+            # the account rows handed in by a paper or testnet session
+            s.account_facts = {"BYBIT": {"venue": "BYBIT", "position_mode": "ONE_WAY"}, "BINANCE": {"venue": "BINANCE", "position_mode": "HEDGE"}}
+            st = ask("sell")
+            self.assertEqual((st[("BYBIT", "rest")].account_confirmed, st[("BYBIT", "rest")].position_mode_ok), (True, True))
+            self.assertEqual((st[("BINANCE", "hedge")].account_confirmed, st[("BINANCE", "hedge")].position_mode_ok), (True, False))
+            self.assertIn("POSITION_MODE_MISMATCH", eligible(st[("BINANCE", "hedge")], not_evaluable_passes=())[1])
+            self.assertEqual(eligible(st[("BYBIT", "rest")], not_evaluable_passes=()), (True, ()))
+            s.account_facts = {"BYBIT": {"venue": "BYBIT"}}                                       # a row without the field, and no row for BINANCE
+            st = ask("sell")
+            self.assertEqual((st[("BYBIT", "rest")].account_confirmed, st[("BYBIT", "rest")].position_mode_ok, st[("BINANCE", "hedge")].account_confirmed), (True, None, None))
+            # margin: a resting buy of 0.25 on BYBIT at the 100.3 ask adds 25.075 of notional: 2% = 0.5015 of initial margin
+            row = lambda venue, free: SimpleNamespace(venue=venue, margin_enabled=True, available_margin=Decimal(free), gross_notional=Decimal("100.15"))
+            s._margin_last = SimpleNamespace(venues=[row("BYBIT", "0.5015"), row("BINANCE", "0.50")])
+            self.assertIs(ask("buy", 0.25)[("BYBIT", "rest")].margin_reserved, True)              # exactly enough
+            s._margin_last = SimpleNamespace(venues=[row("BYBIT", "0.5014"), row("BINANCE", "0.50")])
+            x = ask("buy", 0.25)[("BYBIT", "rest")]
+            self.assertIs(x.margin_reserved, False)
+            self.assertIn("MARGIN_NOT_RESERVABLE", eligible(x, not_evaluable_passes=())[1])
+            s._margin_last = SimpleNamespace(venues=[SimpleNamespace(venue="BYBIT", margin_enabled=False, available_margin=None, gross_notional=Decimal("0"))])
+            self.assertIsNone(ask("buy", 0.25)[("BYBIT", "rest")].margin_reserved)                # margin not enabled on the venue: no value
+            # pair owner: the sell of 1.0 on BYBIT reduces a position the open pair holds there
+            self.assertIs(ask("sell")[("BYBIT", "rest")].pair_owner_ok, True)
+            self.assertIs(ask("buy", 0.25)[("BYBIT", "rest")].pair_owner_ok, True)                # an order that adds is nobody else's
+            pairs, s.oms.pair_positions = s.oms.pair_positions, (lambda inst: {})
+            try:
+                x = ask("sell")[("BYBIT", "rest")]                                                # the same +1.0, but no pair holds it (dust, a flatten, a manual trade)
+            finally:
+                s.oms.pair_positions = pairs
+            self.assertIs(x.pair_owner_ok, False)
+            self.assertIn("PAIR_OWNED_ELSEWHERE", eligible(x, not_evaluable_passes=())[1])
+            s.oms.pair_positions = lambda inst: {"p": {"BYBIT": Decimal("0.6"), "BINANCE": Decimal("-0.6")}}
+            try:
+                self.assertIs(ask("sell")[("BYBIT", "rest")].pair_owner_ok, False)                # the pairs hold 0.6 here; the order would reduce 1.0
+                self.assertIs(ask("sell", 0.5)[("BYBIT", "rest")].pair_owner_ok, True)            # 0.5 is inside the 0.6
+            finally:
+                s.oms.pair_positions = pairs
+
 
 MAPPED = {"hedge": {"retries": 2, "max_slippage_bps": 15.0}, "emergency": {"unwind_attempts": 3, "max_slippage_bps": 15.0}}       # v1_18's own old-key values
 
