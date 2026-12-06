@@ -2302,6 +2302,9 @@ class TradingSession:
                 start["gross_limit_usd"] = float(self.oms.risk.limits.max_gross_notional)
                 start["gross_now_usd"] = sum(abs(b) for b in self._base_by_venue().values()) * mid
                 start["symbol_cap_usd"] = c["symbol_cap_usd"]           # D12 answer: converted to base at this mid by ExecutionLayer._open_parent
+            inst = self.cfg.instrument_id                               # user 6 Dec ("round the parent to a tradable step at open"): the step the schedule uses (the maker venue's; no algo: the largest
+            start["lot"] = (float(self.cfg.instruments.get(self._sor_algo["maker_venue"], inst).quantity_step) if self._sor_algo     # of the parent's venues); the layer floors the
+                            else max(float(self.cfg.instruments.get(v, inst).quantity_step) for v in venues))                  # admitted size to it
             from .ems.intent import RiskRefused, Role
             why = self._sor_bracket_refusal(venues, now)            # part 4: re-read the leverage brackets before the parent is admitted
             if why:
@@ -2341,7 +2344,7 @@ class TradingSession:
                 from .ems.venue_selector import hedge_schedule
                 a, h = self._sor_algo, float(c["duration_s"])
                 lot = float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step)
-                q = round(math.floor(it.qty / lot + 1e-9) * lot, 12)            # whole lots; the sub-lot rest stays in the parent's remainder (never sent)
+                q = round(math.floor(it.qty / lot + 1e-9) * lot, 12)            # whole lots (since 6 Dec the parent is admitted on this step, so this is a guard: q == it.qty)
                 seed = a.get("jitter_seed")
                 if a["name"] == "twap" and seed is None and a.get("jitter", True):        # owner 6 Dec (Ariel 7.1): every TWAP varies; the seed from the parent id (replay = live); jitter false: even slices
                     from .ems.venue_selector import parent_jitter_seed

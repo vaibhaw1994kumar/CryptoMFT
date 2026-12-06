@@ -678,9 +678,16 @@ class ExecutionLayer:
             else:
                 verdict = "STRETCH"
                 self.counts["parents_stretch"] += 1
+        lot_floor = None
+        if chk.get("lot") and qty > 0:                                    # user 6 Dec ("round the parent to a tradable step at open"): the admitted size on the step the schedule uses (the session's
+            import math                                                   # start check; the layer has no instrument master), after the caps; the floored-off amount is journalled
+            lot = float(chk["lot"])
+            floored = float(Decimal(str(chk["lot"])) * math.floor(qty / lot + 1e-9))          # Decimal: 6879.4, not 6879.400000000001
+            lot_floor, qty = round(qty - floored, 12), floored
         why = schedule_refusal(None, purpose=sor.get("purpose", ""), notional_usd=(qty * mid if mid else None), participation_qty=cap, requested_qty=qty,
-                               entry_min_usd=chk.get("entry_min_usd", 20000.0)) if qty > 0 else (binding or "participation").upper() + "_NOTHING_LEFT"
-        rec = {"event": "parent_start", "requested_qty": sp["qty"], "admitted_qty": qty if not why else 0.0, "verdict": "DECLINE" if why else verdict, "why": why or "", "ts": now, **chk}
+                               entry_min_usd=chk.get("entry_min_usd", 20000.0)) if qty > 0 else ("BELOW_ONE_LOT" if lot_floor else (binding or "participation").upper() + "_NOTHING_LEFT")
+        rec = {"event": "parent_start", "requested_qty": sp["qty"], "admitted_qty": qty if not why else 0.0, "verdict": "DECLINE" if why else verdict, "why": why or "", "ts": now, **chk,
+               **({"lot_floor": lot_floor} if lot_floor is not None else {})}
         if why:
             self.counts["parents_declined"] += 1
             if self.journal.room():
