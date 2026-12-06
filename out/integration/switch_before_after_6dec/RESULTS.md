@@ -84,3 +84,27 @@ recd4 runs 05:42–17:57 UTC, so the 08:00 and 16:00 settlements fall inside it,
 **Raw outputs (they stay on the VM):** `~/cmft_switch_20261206T071326/out_{base,stale,fund}/`, plus `{base,stale,fund}.{log,err}` and `done_*.txt`.
 
 **Reader:** `compare_arms.py` (this folder, NEW: a results reader in `out/`). It was written after the launch, from the outputs of the 4 Dec recd4 run. Self-check: the 4 Dec run against itself gives `decisions_identical: true`.
+
+## 29 Oct arms: BASE and STALE (user, 6 Dec: "start the 29 Oct BASE and STALE arms when the load on Tokyo is less")
+
+**Wrapper:** `run_29oct.sh` (this folder; sha256 `d74f7c8a…`, identical to the VM copy). It uses the same frozen stage and the same VM folder as recd4.
+- **FUND is not run:** the 29 Oct Binance derivative stream is the same mark-price adapter, so FUND would hit the same fallback.
+
+**Recording arguments:** those of `out/integration/day1/run_day.py`.
+- The 29 Oct capture `e9b81728…`, 29 Oct 09:56 to 30 Oct 00:00 UTC, with derivative frames.
+- `--date 2026-10-29 --dataset mar2024` and run_day's labels, at the profile's own size.
+
+**Funding is NOT included.**
+- No settled-rate file for 29 Oct exists on the Mac or on the VM, and the 30 Oct files lack the 29 Oct 16:00 settlement.
+- A download needs the owner's yes.
+- Funding books cash and changes no decision (the 30 Oct C4 rerun of 29 Nov: no trading decision changed), and it is the same for both arms.
+- The economics gate will show funding data INCOMPLETE.
+
+**Load gate (on the VM):**
+- Condition: the 5-min load average is ≤ 6.0 on 8 cores at two checks 5 minutes apart, with ≥ 8 GB RAM available and ≥ 8 GB disk free.
+- When it passes, both arms start in parallel at nice 10, with the 4 GB disk guard.
+- Gate log: `gate_29oct.log`. Started 07:22 UTC, at load 14.5.
+
+**Start-check smoke:** STALE, 2 minutes of 29 Oct (`smoke_29oct/`), rc 0. Nothing was refused at start.
+
+**Raw outputs (they stay on the VM):** `~/cmft_switch_20261206T071326/out_29oct_{base,stale}/`, plus `29oct_{base,stale}.{log,err}`, `done_29oct_*.txt` and `done_29oct.txt`.
