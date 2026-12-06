@@ -249,12 +249,58 @@
 
 ### What it will change
 - **Nothing with the switch absent:** every profile today.
-- **With `own_take_decisions` and `same_book` on, under truth arrival,** OWN-1's decisions will see the takes. On 29 Oct the takes were held for minutes (example releases: a median of 220 s), so sizing, C3, the edge's VWAP and the hedge cap may now read less depth. **The off/on measurement must be rerun** to know by how much. **Not run.**
+- **With `own_take_decisions` and `same_book` on, under truth arrival,** OWN-1's decisions will see the takes. On 29 Oct the takes were held for minutes (example releases: a median of 220 s), so sizing, C3, the edge's VWAP and the hedge cap may now read less depth. **The off/on measurement must be rerun** to know by how much. **Run 6 Dec:** see "Fix A measurement" below.
 
 ### Gates (frozen copy = outer 773b34b / core 7c65475 + this diff, `own1_paper/fixA/gates`)
 - **v1_18 3-hour switch-off identity:** **26/26 equal** to `identity_baselines_3dec/v118_off_3h`.
 - **G0:** **PASS 31/31**.
 - **Not run:** G1 (end of the group) and G3 (before a push).
+
+## Fix A measurement (6 Dec; owner "Yes, rerun it"; `own1_paper/fixA/measure/`)
+
+**Reuse note:** no code was written for this.
+- **EXISTS:** the frozen run wrapper `measure/vm/run_vm.sh` with `run_day_vm.py` (committed 408d13f), and the results reader `hole_cost/compare_cache_runs.py` (HOLE RULE COST). Both were used as they are.
+- **CHANGE:** none.
+- **NEW:** none.
+
+**Setup:**
+- **Code:** the same frozen tree as the fix A gates (outer 773b34b / core 7c65475 + the fix A diff; package sha256 in `measure/vm/PKG_SHA256.txt`).
+- **Day and size:** the full 29 Oct day, the 20k rung, as in "Measurement results".
+- **Runs:**
+  - **Mac:** own1-off.
+  - **Tokyo, in parallel:** own1-off, and own1-on-samebook (`own_take_decisions=true`, `own_take_query_marker=same_book`).
+- **Labels:** MECHANICS ONLY (29 Oct is REJECTED for economics), EXPLORATORY, singapore latency, profile fees.
+- **Not committed:** the run folders, which stay local (`measure/own1-off`, `measure/vm/tokyo/`), and `host.txt`, which holds the VM's host name.
+- **Comparisons:** `measure/vm/compare_mac_vs_tokyo_off.json`, `compare_tokyo_off_vs_on_samebook.json`.
+
+**Cross-host check (Mac off against Tokyo off): IDENTICAL decisions.**
+- Signals (103), orders (221), fills (170), the pair economics and pair ledger, positions (BYBIT +408.1 / BINANCE −408.1), cash, equity and every reject count are byte-equal or equal.
+- The intent journal differs only in the last digit of a depth-quality statistic, written for observation only (for example a z-score ending ...676 against ...679), in 197 of 782 rows. This is a floating-point difference between the two platforms' maths libraries. No decision reads it.
+- Both runs print "reconciliation FAIL, gate failures 2", the same on both hosts. It is in the OFF arm on both hosts, so the switch does not cause it. Its cause was not traced in this order.
+
+**OWN-1 off against on with fix A (Tokyo):**
+
+| | OWN-1 off | OWN-1 on, `same_book` |
+|---|---|---|
+| Decisions that read a NON-ZERO withheld depth | not counted (off) | **283,201 of 6,384,631 (4.4%)**; 0 before fix A |
+| Withheld queries / cache hits | | 219,528,775 / 215,241,000 (98.0%) |
+| Signals | 103 | 103; **27 with a different sizing record** |
+| Sizing quantity | | **unchanged in all 27** |
+| Orders, fills, pair economics and ledger, positions, rejects | | **byte-identical** |
+| Edge at a quote withdrawal | | 2 of 152 decision events differ: −1.150 → −1.160 bps and −1.884 → −1.887 bps; both quotes were withdrawn (`edge_below_threshold`) in both runs |
+| Wall time (Tokyo, shared and loaded host) | 16,218 s | 18,777 s (+15.8%; noisy) |
+
+The 27 changed signals:
+- Visible hedge depth falls by a median of 11.8 SOL (max 204.0).
+- The hedge cap's depth limit falls by up to 102 SOL.
+- The binding limit is participation in 24, the clip in 2 and inventory in 1, the same in both runs.
+- The depth limit stays at least 6,955 SOL above the quantity, so it never binds.
+
+**What it means:**
+- **Fix A works:** OWN-1's decisions now see our own withheld takes under truth arrival, where before fix A they saw none.
+- **On 29 Oct, at this size, it changes no decision.** The depth it removes is tens of SOL against hundreds of thousands visible, and sizing is bound by participation, the clip or inventory, never by depth. The two edge changes are about 0.01 bps, on quotes already withdrawn.
+- **Cost:** about 16% more wall time on a loaded host, and 21.6% on the Mac before fix A.
+- **Whether to turn OWN-1 on with `same_book` in a profile is the owner's decision.** Both switches stay OFF everywhere. A day or size where depth binds would show more; 29 Oct at the 20k rung cannot.
 
 ## Added in this order (fix A)
 - **New files:** none in `src`. The results files are in `own1_paper/fixA/` (logs and gates).
