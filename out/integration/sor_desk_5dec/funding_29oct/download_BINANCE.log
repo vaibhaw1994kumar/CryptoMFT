@@ -1,0 +1,6 @@
+{
+  "venue": "BINANCE",
+  "records": 4,
+  "without_mark": 0,
+  "output": "../out/integration/sor_desk_5dec/funding_29oct/funding_BINANCE_SOLUSDT_20261029.jsonl"
+}

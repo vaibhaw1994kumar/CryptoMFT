@@ -732,6 +732,28 @@ class MakerLifetimeSilentFeed(unittest.TestCase):
         self.assertEqual((ev["ts_ns"], self.bybit.cancels), (ack + 15 * S, 1))           # stamped at its own deadline, not at the time of the jump
         self.assertEqual(self.maker.state, OrderState.CANCELLED)
 
+    def test_a_parent_child_takes_the_parent_lifetime_not_the_maker_lifetime(self):
+        """Owner 6 Dec (SOR open items, Ariel 7.1): a child of a parent's plan (OMS.parent_of_plan) rests for the parent's child lifetime (one slice interval) instead of arb.maker_max_age_s.
+        Unset (None): the maker lifetime, as before."""
+        class _AllParents(dict):
+            def __contains__(self, key):
+                return True
+        self.ledger = Ledger()
+        self.bybit = Venue("BYBIT", ["ack"], price="99.0")
+        self.binance = Venue("BINANCE", [], price="99.0")
+        inst = scenario_instruments()
+        self.oms = OMS(inst, risk(), self.ledger, router=StrategyDirectedRouter(inst, adapters={"BYBIT": self.bybit, "BINANCE": self.binance}), dispatch_policy=DispatchPolicy.FILL_TRIGGERED)
+        self.oms.order_lifetime_ns, self.oms.parent_child_lifetime_ns, self.oms.parent_of_plan = int(15 * S), int(300 * S), _AllParents()
+        opp = replace(opportunity("2.0"), buy_venue="BYBIT", sell_venue="BINANCE", buy_price=Decimal("100.0"), sell_price=Decimal("99.0"))
+        self.plan = self.oms.execute(opp, scenario_books(), maker_venue="BYBIT")
+        ack = next(e["update"]["event_ts_ns"] for e in self.ledger.events if e["event_type"] == "ORDER_STATE_UPDATE_APPLIED" and e["update"]["state"] == "ACKNOWLEDGED")
+        self.assertEqual(self.oms.next_timer_ts(), ack + 300 * S)
+        self.oms.advance_time(ack + 20 * S)
+        self.assertEqual((self.expired(), self.bybit.cancels), ([], 0))                  # past the 15 s maker lifetime: still resting
+        self.oms.advance_time(ack + 301 * S)
+        (ev,) = self.expired()
+        self.assertEqual((ev["ts_ns"], ev["lifetime_ns"], self.bybit.cancels), (ack + 300 * S, int(300 * S), 1))
+
     def test_off_when_the_lifetime_is_unset_and_not_after_a_fill(self):
         self.ledger = Ledger()
         ack = self._build(15.0)

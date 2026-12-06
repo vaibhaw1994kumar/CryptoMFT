@@ -2459,9 +2459,80 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual((recs[-1][1]["urgency"], recs[-1][1]["tactic"], recs[-1][1]["ioc_cap"]), ("behind", "IOC_CAPPED", "200.03"))
 
     def test_d4_off_behind_still_rests_and_records_not_built(self):
-        sent, recs = self._behind_fake({})
+        sent, recs = self._behind_fake({"behind_ioc": False})                              # owner 6 Dec (follow Ariel 7.1): OFF only when set false
         self.assertIsNone(sent[0][1])
         self.assertEqual((recs[-1][1]["tactic"], "ioc_cap" in recs[-1][1]), ("PASSIVE_BEHIND_IOC_OFF", False))
+
+    def test_behind_ioc_is_on_by_default_for_an_algo_parent(self):
+        """Owner 6 Dec ("fix all the open items ... follow Ariel's doc"): Ariel 7.1, behind by more than one slice -> price-capped IOC. With no behind_ioc key the behind slice takes the IOC."""
+        sent, recs = self._behind_fake({})
+        ((opp, cap),) = sent
+        self.assertEqual((cap, recs[-1][1]["tactic"]), (D("200.03"), "IOC_CAPPED"))
+
+    def test_twap_jitter_seed_comes_from_the_parent_id_when_none_is_given(self):
+        """Owner 6 Dec (Ariel 7.1, "vary each slice ... so the pattern is not predictable"): no jitter_seed -> a seed from sha256(parent id), the same in replay and live (never hash(), which is salted per
+        process); another parent id gives another schedule."""
+        import hashlib
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule, parent_jitter_seed
+        self.assertEqual(parent_jitter_seed("sig0-P1"), int.from_bytes(hashlib.sha256(b"sig0-P1").digest()[:8], "big"))
+        self.assertNotEqual(parent_jitter_seed("sig0-P1"), parent_jitter_seed("sig0-P2"))
+        a = hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0, jitter_seed=parent_jitter_seed("sig0-P1"))
+        self.assertNotEqual(a, hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0))
+        self.assertAlmostEqual(sum(q for _, q in a), 120.0, places=9)
+
+    def _room_parent(self, venue_cap, qty=5000.0, purpose="entry", **sor):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=venue_cap, net_ceiling=1e9), {})
+        p = self._parent(obs, qty=qty, sor={"purpose": purpose, "hedge_ratio": -1.0, "start_check": {"mid": 200.0, "participation_qty": 1e9, "entry_min_usd": 20_000.0},
+                                            "hold_venues": {"maker": "BYBIT", "hedge": "BINANCE", "rests": ["BYBIT", "OKX"], "hedges": ["BINANCE"]}, **sor})
+        return obs, p, [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]
+
+    def test_admission_by_venue_room_reduces_an_entry_to_what_the_rest_and_hedge_sets_can_hold(self):
+        """Owner 6 Dec (Ariel 3, the feasibility result; desk 5): sor.parent.admission_venue_room. Feasible = min(sum of the rest set's rooms, sum of the hedge set's rooms / |ratio|): two rest venues of
+        1,000 and one hedge venue of 1,000 hold 1,000, not 3,000. ENTRY is reduced to it; any other purpose is never declined (STRETCH); under USD 20k after the reduction an entry is declined. Absent: no cap."""
+        from crypto_stat_arb.ems.intent import RiskRefused
+        obs, p, rec = self._room_parent(1000.0, admission_venue_room=True)
+        self.assertEqual((round(p.qty, 9), rec["verdict"], rec["binding_cap"]), (1000.0, "REDUCE", "venue_room"))
+        self.assertEqual(rec["caps"]["venue_room"], 1000.0)
+        obs, p, rec = self._room_parent(1000.0, purpose="exit", admission_venue_room=True)
+        self.assertEqual((p.qty, rec["verdict"], obs.layer.counts["parents_stretch"]), (5000.0, "STRETCH", 1))
+        with self.assertRaisesRegex(RiskRefused, "BELOW_BUSINESS_MINIMUM"):                  # 50 x 200 = USD 10k < 20k
+            self._room_parent(50.0, admission_venue_room=True)
+        _obs, p, rec = self._room_parent(1000.0)
+        self.assertEqual((p.qty, rec["verdict"]), (5000.0, "PASS"))
+        self.assertNotIn("caps", rec)
+
+    def _child_rules_shim(self, lifetime_ns, hidden=()):
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        from test_entry_hedge_vwap import strategy
+        plans = {}
+        for oid in ("arb", "par"):
+            child = ChildOrder(order_id=oid, parent_id=oid, opportunity_id=f"o_{oid}", venue="BYBIT", instrument_id="SOL-USDT-PERP", side=Side.BUY, quantity=D("1"), limit_price=D("100.2"),
+                               state=OrderState.ACKNOWLEDGED, filled_quantity=D("0"), post_only=True)
+            plans[oid] = SimpleNamespace(parent_id=oid, children=[child], opportunity=SimpleNamespace(opportunity_id=f"o_{oid}", buy_venue="BYBIT", sell_venue="BINANCE"))
+        strat = strategy("touch", quote_withdraw=True)
+        strat.quote_validity = lambda *a, **k: (False, -1.0, "edge_below_threshold")
+        strat.requote_target = lambda *a, **k: (100.0, "ok")
+        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(plans=plans, parent_of_plan={"par": "sig0-P1"}, parent_child_lifetime_ns=lifetime_ns), states={}, instruments=None,
+                                  instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"}, view_books=lambda: {})
+        book = SimpleNamespace(best_bid=100.0, best_ask=100.1)
+        shim._floats = lambda books, now: {"bybit": book, "binance": book}
+        shim.hidden_venues = lambda: tuple(hidden)
+        return shim
+
+    def test_a_parent_child_leaves_the_arb_quote_rules_and_keeps_the_hidden_venue_rule(self):
+        """Owner 6 Dec (diagnosis: no post-only child of the parent ever filled, every one was repriced to the arb's edge target or withdrawn within 15.3 s). Ariel 4.2 / 7.1 / 9 and desk 9: a parent's
+        child follows the parent's rules. With parent rules (OMS.parent_child_lifetime_ns set) the strategy neither reprices nor edge-withdraws it; a hidden hedge venue still withdraws it (health rule).
+        Without (child_rules strategy: the attribute None): both quotes are offered, as before."""
+        shim = self._child_rules_shim(300_000_000_000)
+        self.assertEqual([q["order_id"] for q in shim.quote_targets({}, 100_000_000_000)], ["arb"])
+        self.assertEqual([q["order_id"] for q in shim.quotes_to_withdraw({}, 100_000_000_000)], ["arb"])
+        old = self._child_rules_shim(None)
+        self.assertEqual(sorted(q["order_id"] for q in old.quote_targets({}, 100_000_000_000)), ["arb", "par"])
+        self.assertEqual(sorted(q["order_id"] for q in old.quotes_to_withdraw({}, 100_000_000_000)), ["arb", "par"])
+        hid = self._child_rules_shim(300_000_000_000, hidden=("BINANCE",))
+        self.assertEqual(sorted((q["order_id"], q["reason"]) for q in hid.quotes_to_withdraw({}, 100_000_000_000)), [("arb", "hedge_venue_hidden"), ("par", "hedge_venue_hidden")])
 
     def test_d9_ioc_cap_steps_inside_our_own_resting_quote_and_is_still_sent(self):
         """Owner 5 Dec D9 answer: the router prefers a price that does not cross our own resting quote; preference, not refusal; each change recorded. A resting sell of ours at 200.02 on the

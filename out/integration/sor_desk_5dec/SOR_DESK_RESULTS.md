@@ -1529,3 +1529,109 @@ The four small fixes the user approved:
 - **What would move it further is an owner decision:**
   - a second hedge venue (split hedging, today not combined with `per_slice`); or
   - a larger venue cap.
+
+## Owner 6 Dec: "Fix all the open items with your recommendations, follow Ariel's doc and SOR answers doc" (decisions and reuse note, written BEFORE the code)
+
+Sources, read in place (not copied into the repo):
+- Ariel Silahian, "SOR architecture guidance" v0.1 (19 Nov);
+- "EMS/SOR trading desk answers" (19 Nov).
+
+Where a document and an earlier decision differ, the user's order above makes the documents win. Each item cites its source.
+
+### Diagnosis first: why no post-only child ever filled (read-only, R rerun `~/cmft_sor_r_20261206T074429`)
+
+- **What happened to the children.** All 154 post-only BYBIT children of the parent were cancelled; none filled.
+  - 97 were "replaced" by an S0 reprice. Every replacement was placed **3 ticks behind** the touch: the arb's edge target, not the parent's price.
+  - 34 were withdrawn by `reprice:max_age`.
+  - 28 reached the OMS maker lifetime (`arb.maker_max_age_s` 15 s).
+  - **The longest any child rested was 15.3 s.** p50 2.6 s, total 855 s over the hour.
+  - The 57 children placed at the touch had p50 2,329 SOL queued ahead. At ~15 s a child never reaches the front.
+- **Cause: wiring, not the queue model.** The arb strategy's quote rules treat a parent's child as one of its own arb quotes:
+  - `ArbSessionStrategy.quote_targets` (S0 reprice to the arb edge target);
+  - `quotes_to_withdraw` (edge validity, the funding window);
+  - the OMS maker lifetime.
+
+  Both strategy loops walk every OMS plan, the parent's increments included.
+- **The documents say otherwise:**
+  - Ariel §4.2: the router sets a child's price and tactic, with the parent's price limit as the bound.
+  - §7.1: an on-schedule request rests post-only; a parent more than one slice behind takes a price-capped IOC.
+  - §9 "Avoid: alpha logic inside the SOR".
+  - Desk §9: "the signal and strategy decide what exposure is desired; the router decides how to execute it".
+- **The fix (item P below):** a parent's child follows the parent's rules, not the arb quote rules.
+
+### Decisions, item by item
+
+| # | Item | Decision | Source |
+|---|---|---|---|
+| P | Parent children under the arb quote rules (found above) | **Fix.** Children of an algo parent (`sor.parent.algo`) are skipped by S0 and by the edge and funding-window withdrawal. They keep the hidden/unhealthy-venue withdrawal (a health rule). Their OMS lifetime is one slice interval, not 15 s, so each slice rests post-only for its slot, and falling behind goes to the behind → IOC rule. Key `sor.parent.algo.child_rules`: `parent` (default) or `strategy` (the old behaviour, for comparison). `sor.parent.algo.child_max_age_s` defaults to the slice interval (TWAP duration / slices; VWAP `bucket_s`). | Ariel §4.2, §7.1, §9; desk §9 |
+| 1 | R stops at one venue's 1,500 SOL cap | **The cap, not a second hedge venue.** With three venues and disjoint buy and sell sets, a two-leg parent can never pass one venue's cap, whatever the role split: min(Σ buy caps, Σ sell caps). The 1,500 SOL was an ASSUMED run setting (`arb.max_venue_imbalance_base` = `--gross`), not desk policy. The desk sets capacity by the USD symbol cap summed across venues (D12, built) and margin headroom (plan 50%, pause 60% IM, already in `_sor_margin_step`). The runs use `--gross 8000`, as cut (ii), above the symbol cap's ~6,880 SOL, so it never binds. **No code.** | desk §2, §4, §7, §10 ("aggregate size across venues when enforcing the symbol cap") |
+| 2 | One-leg parent (design O) | **Not built. Recorded: two-leg only for arbitrage parents on this platform.** The start check already refuses `hedge_ratio` ≠ −1. The desk's one-leg flows (spot rebalancing, client hedge) are spot/treasury flows this perp stack does not run. Building O would touch the residual and unwind controls. The user may overrule. | Ariel §8 (arbitrage = the two-leg executor); desk §9 |
+| 3 | `behind_ioc` for algo parents | **ON by default for TWAP/VWAP parents.** Explicit `false` still works. This replaces the 6 Dec "OFF by default" decision on the user's words above. | Ariel §7.1; desk §5 ("do not schedule a mechanical TWAP that outlives the alpha") |
+| 4 | Fixed-pair control for R | **Run it**, as the mode 1 benchmark: same code, same cap, same parent; only `router` differs. Not the cut (i) rerun. | Ariel §4.2 (mode 1 benchmark); desk §10 ("keep fixed routing for comparison") |
+| 5a | TWAP jitter opt-in | **Default ON.** With no `jitter_seed`, the seed is the first 8 bytes of sha256(parent id): stable in replay and live, never Python's `hash()`. `jitter: false` gives the even schedule. | Ariel §7.1 ("vary each slice … so the pattern is not predictable") |
+| 5b | VWAP never run | **Build the profile from EARLIER days' prints** with the existing pure `venue_selector.volume_profile`, through a short-lived reader, plus one labelled VWAP run on rec3v. Funding-time buckets are flagged (the function already measures them apart). **No source change.** OKX has no earlier full day, so the profile is BYBIT + BINANCE, labelled "OKX missing". | Ariel §7.2 |
+| 6 | No settled funding file for 29 Oct | **Download** with the existing `cli funding-history` into `out/` (never `data/`), as `okx_funding_3dec`. The cancel-sweep pair is not rerun for it: its decisions were byte-identical. | user's order above |
+| 7 | Option A, admission by venue room | **Build, behind `sor.parent.admission_venue_room` (absent = off).** The feasible size is min(Σ room of the rest set, Σ room of the hedge set ÷ \|ratio\|); not a sum over all venues, which would over-admit. ENTRY: reduced to it, then declined under USD 20k (the existing minimum). Any other purpose: never declined (STRETCH, counted). | Ariel §3 (the feasibility result: reduce / decline / never declined for size); desk §5 |
+| 8 | Cancel sweep: the guarded case never met on 29 Oct | **Run an OFF/ON 90-minute pair on rec3v**, the setup where 5 sweeps met a never-sent child on 5 Dec. | (proof of item 1c) |
+| 9 | Account-stream field names UNVERIFIED; no OKX STP stream mapping | **Check against each venue's public API documentation.** Record only what the documents say. Map OKX's STP cancel only if its docs name the field. | Ariel §4.3 (an STP expiry is a final state) |
+| 10 | Testnet STP drill and the three-venue start | **Stay NOT RUN.** They need keys and a yes per send, and the profile lifecycle refuses v1_22. The user's order does not cover keys. | CLAUDE.md |
+| 11 | Spot and borrow never proven on a day | **Stays NOT PROVEN.** No recorded day has a spot leg with borrow. | — |
+| 12 | dyn_cap / split_cap funding INCOMPLETE in their files | **Kept as hand-corrected.** A rerun on the old frozen code costs hours on a shared host and only rewrites a file; the corrected figures are in `okx_funding_3dec/funding_correction.json`. | — |
+
+### Reuse note (code items P, 3, 5a, 7)
+
+| | |
+|---|---|
+| EXISTS | `ArbSessionStrategy.quote_targets` and `quotes_to_withdraw` (`strategies/arb_strategy.py`): the S0 and validity loops over every OMS plan. `OMS.parent_of_plan`: plan → parent order, filled by the observer for a parent's increments. `OMS.order_lifetime_ns` with `_lifetime_deadlines`, the one resting-order lifetime. `TradingSession._sor_step` (start check and schedule, `hedge_schedule(jitter_seed=)`), `_sor_slice` (urgency → tactic, `a.get("behind_ioc")`), `_sor_route_children` (`behind_ioc` for `route_slice`). `ExecutionLayer._open_parent`: the caps dict (participation, D12 symbol caps, gross), the REDUCE / STRETCH verdict and `schedule_refusal`'s USD 20k minimum. `ExecutionLayer.leg_venue_rooms`: the one venue-room computation. Searched with `grep -n "quote_targets\|quotes_to_withdraw\|order_lifetime_ns\|parent_of_plan\|behind_ioc\|jitter_seed\|admission_limits\|leg_venue_rooms"` in core. |
+| CHANGE | **P:** one OMS attribute, `parent_child_lifetime_ns` (None = today). When it is set, a child of a plan in `parent_of_plan` takes it as its lifetime instead of `order_lifetime_ns`, and the two strategy loops skip it, except the hidden-venue withdrawal. `_sor_step` sets it from `child_rules` / `child_max_age_s`. **3:** `behind_ioc` is read as `a.get("behind_ioc", True)` in `_sor_slice` and `_sor_route_children`, and the effective value is written on the algo record. **5a:** `_sor_step` derives the seed when `jitter_seed` is absent and `jitter` is not false; `PARENT_SCHEDULE` records the seed. **7:** `_open_parent` adds a `venue_room` cap from `leg_venue_rooms` over the parent's rest set and hedge set (the session passes them in `hold_venues`: `rests` / `hedges`, the fixed pair or the R routes), in the same min and verdict as the other caps. |
+| NEW | No file, class or function. One OMS attribute; config keys under `sor.parent` (the schema already takes `sor.parent` as ANY). |
+| Not changed | v1_18 and every profile: no profile sets `sor.parent`, so the identity cannot move. The arb strategy's own quotes keep every rule. The part 2 path (a parent without `algo`, whose increments are strategy packages) keeps the arb rules. |
+| Tests first (must fail on the current code) | (P) a parent child is not offered to `quote_targets` or withdrawn on edge, its lifetime is the slice interval, and `child_rules: strategy` restores the old offers; (3) a behind slice with no `behind_ioc` key takes the IOC; (5a) no seed → jittered and the same for the same parent id, different for another id, `jitter: false` even; (7) a parent over the summed rest-set room is REDUCED to it for entry, STRETCHED for exit, declined when the reduced size is under USD 20k. |
+
+**Note added during the build (NEW, corrected).** The build added three small functions inside existing modules; no file or class:
+- `venue_selector.parent_jitter_seed(parent_id)`, pure, so the seed rule is testable and the same in replay and live;
+- `OMS._order_lifetime_of(plan)`, the one place that picks a post-only order's lifetime;
+- `ArbSessionStrategy._parent_rules(plan)`, the one test the two strategy loops share.
+
+**Tests (written first):**
+- In `test_phase3.py`: `test_behind_ioc_is_on_by_default_for_an_algo_parent`, `test_twap_jitter_seed_comes_from_the_parent_id_when_none_is_given`, `test_admission_by_venue_room_reduces_an_entry_to_what_the_rest_and_hedge_sets_can_hold`, `test_a_parent_child_leaves_the_arb_quote_rules_and_keeps_the_hidden_venue_rule`.
+- In `test_core_hedge_scenarios.py`: `test_a_parent_child_takes_the_parent_lifetime_not_the_maker_lifetime`.
+- Before the code, all five failed. After: 5 pass, and the four touched files pass 324.
+- `test_d4_off_behind_still_rests_and_records_not_built` now sets `behind_ioc: false` explicitly.
+
+**Smoke** (not a gate; working tree, v1_22, 29 Oct, 30 min, TWAP 4 slices over 600 s, USD 30k, `--gross 1000`, no `behind_ioc` or `jitter_seed` key, `admission_venue_room` on; mechanics only):
+- `PARENT_SCHEDULE` carries `jitter_seed` (from the parent id), `behind_ioc` true, `child_rules` parent, `child_max_age_s` 150.
+- Admission recorded `caps.venue_room` 1,000 (PASS: the parent is smaller).
+- **A post-only BYBIT child FILLED** (23 maker fills, 73.9 SOL), each hedged on BINANCE.
+- The first behind slice took an IOC.
+- After 146.8 SOL the v1_22 stage-0 `LIMIT_DAILY_LOSS_STOP` latched the kill switch, and later children were refused (`refused_by oms:strategy kill switch active`). That comes from the smoke's settings (stage-0 limits against a 150 SOL parent), not from this change.
+
+**Gates15** (tree = committed heads core 8379c5e / outer 0fc671e + only this diff; untracked data linked read-only):
+- tests (the gates10 list of 99 files): 2,940 passed, 1 failed. The failure is `test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows`, the known load-timing test (gates12). Run alone in the same tree it passes 3 of 3 (`gates15/tests_a9_alone.out`). This change does not touch the recorder.
+- v1_18 3h identity: **26/26**.
+- G0: **PASS** (31/31).
+- G1 and G3: not run.
+
+**Item 6 done: 29 Oct funding files** (`funding_29oct/`):
+- `funding_BINANCE_SOLUSDT_20261029.jsonl` (Mac) and `funding_BYBIT_SOLUSDT_20261029.jsonl` (Tokyo, scratch folder `~/funding_29oct_dl`), both through the existing `cli funding-history`, public endpoints, no keys.
+- Each holds 4 settlements: 29 Oct 00:00, 08:00, 16:00 and 30 Oct 00:00 UTC. The last one is the settlement the cancel-sweep pair reported missing.
+- Bybit was fetched on Tokyo because Python's connection from the Mac timed out while curl reached the host.
+- Nothing was written to `data/`.
+
+**Item 9: STP and stream fields checked against the venues' own docs** (read 6 Dec, public docs pages):
+- **OKX: all confirmed.** `cancelSource` 31 and 32 are the self-trade cancels; the `stpMode` values match; `fee` is cumulative and `fillFee` is per update; `liquidation-warning` carries no `liqPx` (the code does not read one).
+- **Binance: confirmed** `selfTradePreventionMode` EXPIRE_* values, status `EXPIRED_IN_MATCH`, `a.m`, the LIQUIDATION order type and the `autoclose-` / `adl_autoclose` prefixes. **NOT VERIFIED:** the field-level names inside ACCOUNT_UPDATE, MARGIN_CALL and ORDER_TRADE_UPDATE (the page loads its schema by script and the fetch could not read it).
+- **Bybit: two DEFECTS in our code.**
+  1. `private_stream.parse_bybit` matches `createType` values `CreateByAdl_PassThroughTrade` / `CreateByTakeOver_PassThroughTrade`; the docs name `CreateByAdl_PassThrough` and `CreateByTakeOver_PassThrough`. An ADL or takeover order would not be recognised.
+  2. `venue_semantics_perp.py` maps rejectReason `EC_SelfMatchPrevention` to a self-trade cancel. That value is not in the docs; they name rejectReason `EC_BySelfMatch` / `EC_StopBySelfMatch` and cancelType `CancelBySmp`. A real Bybit self-trade cancel would fall to the generic cancel row.
+  - Fixed in the next batch (below).
+  - Also from the docs, recorded, no change: `cumExecFee` is deprecated for linear (use `cumFeeDetail`), `feeCurrency` is spot only. `smpType` CancelMaker / CancelTaker / CancelBoth confirmed.
+
+**Added in this order (code batch 1, core e26fce7):**
+- New files: none. New classes: none.
+- `ems.venue_selector.parent_jitter_seed`: a stable TWAP jitter seed from the parent id (Ariel 7.1), so no profile has to carry one.
+- `OMS._order_lifetime_of`: one place that picks the resting life of an order (parent child or maker), used by the deadline and the expiry record.
+- `ArbSessionStrategy._parent_rules`: says whether an order belongs to an algo parent, so the arb's quote rules leave it alone.
+- Attribute `OMS.parent_child_lifetime_ns` (None = today).
+- Config keys under `sor.parent`: `algo.behind_ioc` (now default true), `algo.jitter`, `algo.child_rules`, `algo.child_max_age_s`, `admission_venue_room`. No profile sets them.
+- Tests: 5 new tests in `tests/test_phase3.py` and `tests/test_core_hedge_scenarios.py`.
