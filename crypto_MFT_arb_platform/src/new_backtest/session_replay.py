@@ -22,6 +22,7 @@ from __future__ import annotations
 import gzip
 import json
 import dataclasses
+from array import array
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -375,6 +376,9 @@ class SessionReplay:
         self.cost_chain = bool(getattr(config, "cost_chain", False))
         self._cc_pos = 0
         self._cc_snaps: dict = {}
+        # User 7 Dec (execution benchmarks, with cost_chain): each venue's public prints as a running tape (arrival time s, running quantity, running notional) for the chain's VWAP windows.
+        self._cc_tape: dict[str, tuple] = {}
+        self._cc_tape_late: dict[str, int] = {}
         # Phase 4 P5 (owner 3 Dec, OFF; needs quote_record): the opportunity report per parent (metrics.opportunity_cost with the quote record).
         self.opportunity_report = bool(getattr(config, "opportunity_report", False))
         if self.opportunity_report and self.quote_ends is None:
@@ -1068,6 +1072,7 @@ class SessionReplay:
         self._move_mid_pre(event)
 
     CC_LEVELS = 50
+    CC_PRE_VWAP_S = 300.0                    # user 7 Dec: the pre-order VWAP window (CoinRoutes' definition: the 5 minutes before the order)
 
     def _cost_chain_after(self) -> None:
         """Phase 4 P3: snapshot the view books at each OPPORTUNITY, FILL and HEDGE_CHAIN_OPENED ledger event booked in this event (the books as they stood when it was booked)."""
@@ -1091,7 +1096,7 @@ class SessionReplay:
 
     def _cost_chain(self, fills: list[dict], signals: list[dict], orders: list[dict]) -> dict[str, Any]:
         """Phase 4 P3: build each fully hedged pair's chain from the run's records and call metrics.shortfall_split(..., chains=)."""
-        from crypto_stat_arb.metrics import pair_economics, pair_ledger, shortfall_split
+        from crypto_stat_arb.metrics import pair_economics, pair_ledger, shortfall_split, window_vwap
         s = self.session
         journal = list(s.intent_observer.layer.journal) if s.intent_observer is not None else []
         links: dict = {}
@@ -1115,6 +1120,9 @@ class SessionReplay:
             for p in pl["pairs"]:
                 fund_by_intent[p["pair_id"].split(":", 1)[1]] = sum(p["funding_by_venue"].values())
         chains, signal_of, touch = {}, {}, {}
+        fees = {self.names[f]: (float(sp.fees.maker_bps), float(sp.fees.taker_bps)) for f, sp in self.venue_specs.items()}
+        empty = (array("d"), array("d"), array("d"))
+        vwap = lambda venue, t0, t1: window_vwap(*self._cc_tape.get(venue, empty), t0, t1)
         for row, (maker_ids, hedge_ids) in zip(rows, links.get("rows", [])):
             if not (row.get("fully_hedged") and maker_ids and hedge_ids and maker_ids[0] in fill_by):
                 continue
@@ -1148,24 +1156,39 @@ class SessionReplay:
             children = [{"order_id": k["order_id"], "qty": k["qty"], "avg": k["notional"] / k["qty"], "fee": k["fee"], "h3_levels": levels(self._cc_snaps.get(("fill", k["first"]["fill_id"]))),
                          "h3_ts": int(k["first"]["ts_ns"]) / _NS} for k in sorted(kids.values(), key=lambda x: int(x["first"]["ts_ns"])) if k["qty"] > 0]
             pl_lim = limit_of.get(first_child.get(row["maker_intent_id"], ""))
+            # User 7 Dec (execution benchmarks). Cost calculator: the hedge-side levels of every venue but the maker venue when the hedge intent was created (H2; the maker fill's books when that
+            # snapshot is missing), each with its taker fee. VWAP: each leg's venue, from the signal to the pair's last hedge fill, and the CC_PRE_VWAP_S before the signal.
+            mvn = row.get("maker_venue") or mf.get("venue")
+            cc_snap, cc_basis, cc_ts = (h2_snap, "the strategy's view books when the hedge intent was created (H2)", h2_ts) if h2_snap else \
+                (self._cc_snaps.get(("fill", mf["fill_id"])), "the strategy's view books at the maker fill (H1): none recorded at the hedge intent", int(mf["ts_ns"]) / _NS)
+            t_sig = float(sig["ts"])
+            t_end = max([int(fill_by[h]["ts_ns"]) for h in hedge_ids if h in fill_by] + [int(mf["ts_ns"])]) / _NS
+            benchmarks = {"cost_calculator": {"basis": cc_basis, "ts": cc_ts, "venues": {v: {"taker_bps": fees[v][1], "levels": b[side]} for v, b in sorted((cc_snap or {}).items())
+                                                                                         if v != mvn and v in fees and b.get(side)}},
+                          "vwap": {"window": [t_sig, t_end], "pre_window": [t_sig - self.CC_PRE_VWAP_S, t_sig],
+                                   **{leg: {"venue": v, "interval": vwap(v, t_sig, t_end), "pre": vwap(v, t_sig - self.CC_PRE_VWAP_S, t_sig)} for leg, v in (("maker", mvn), ("hedge", hv))}}}
             chains[row["maker_intent_id"]] = {
                 "placed_limit": None if pl_lim is None else float(pl_lim), "filled_limit": None if (mf.get("order") or {}).get("limit_price") is None else float(mf["order"]["limit_price"]),
                 "fill_venue_ts": (upd.get("event_ts_ns") or 0) / _NS or None, "fill_message_ts": (upd.get("observed_ts_ns") or 0) / _NS or None,
                 "h0_levels": levels(self._cc_snaps.get(("opp", mf.get("opportunity_id")))), "h1_levels": levels(self._cc_snaps.get(("fill", mf["fill_id"]))), "h1_ts": int(mf["ts_ns"]) / _NS,
                 "h2_levels": levels(h2_snap), "h2_ts": h2_ts, "children": children, "maker_fee": float(mf.get("fee_delta") or mf.get("fee") or 0.0),
-                "funding_actual_usdt": fund_by_intent.get(row["maker_intent_id"]) if funding_events else None}
+                "funding_actual_usdt": fund_by_intent.get(row["maker_intent_id"]) if funding_events else None, "benchmarks": benchmarks}
             for snap_key, ts in ((("fill", mf["fill_id"]), int(mf["ts_ns"]) / _NS),) + tuple((("fill", c["first"]["fill_id"]), int(c["first"]["ts_ns"]) / _NS) for c in kids.values()):
                 lv = levels(self._cc_snaps.get(snap_key))
                 if lv:
                     touch[(hv, round(ts, 6), side)] = float(lv[0][0])
         mv = next(iter(self.strategy.config.maker_venues), None)
-        fees = {self.names[f]: (float(sp.fees.maker_bps), float(sp.fees.taker_bps)) for f, sp in self.venue_specs.items()}
         mk = self.names.get(mv) if mv else None
         assumed = (fees[mk][0] + next(t for v, (_m, t) in fees.items() if v != mk)) if mk in fees else 0.0
         res = shortfall_split(rows, signal_of, lambda v, t, side: touch.get((v, round(t, 6), side)), assumed, chains=chains, reps=200)
         return {"cost_chain": {"label": res["chain_label"], "assumed_fee_bps": assumed, "chain_pairs": res["chain_pairs"], "excluded": res["chain_excluded"],
                                "max_abs_residual_bps": res["chain_max_abs_residual_bps"], "plain_split_excluded": res["excluded"], "funding_observed": bool(funding_events),
-                               "book_basis": "the view book (the strategy's own, with the feed delay) when the ledger event was booked"},
+                               "book_basis": "the view book (the strategy's own, with the feed delay) when the ledger event was booked",
+                               "benchmarks": {"label": "EXPLORATORY: execution benchmarks beside the chain (user 7 Dec; CoinRoutes' public definitions), bps of the maker fill price, positive = cost; "
+                                                       "not parts of the shortfall. Cost calculator after taker fees; the VWAPs before fees, from the public prints the replay delivered",
+                                              "terms": res.get("chain_benchmarks") or {}, "pre_window_s": self.CC_PRE_VWAP_S, "time_basis": "the replay's arrival time of each print",
+                                              "prints": {v: len(t[0]) for v, t in sorted(self._cc_tape.items())}, "prints_placed_at_the_later_time": dict(sorted(self._cc_tape_late.items())),
+                                              "taker_bps": {v: f[1] for v, f in sorted(fees.items())}}},
                 "_cost_chain": res["chains"]}
 
     def _move_mid_pre(self, event) -> None:
@@ -1377,6 +1400,17 @@ class SessionReplay:
         self.events["trade"] += 1
         span = self.venue_span.setdefault(self._feed_venue(trade.venue), [now, now])
         span[1] = max(span[1], now)
+        if self.cost_chain:                                                    # user 7 Dec: the print tape of the chain's VWAP benchmarks (observe-only)
+            tape = self._cc_tape.get(trade.venue)
+            if tape is None:
+                tape = self._cc_tape[trade.venue] = (array("d"), array("d"), array("d"))
+            t, q = now / _NS, float(trade.quantity)
+            if tape[0] and t < tape[0][-1]:                                    # a print that arrives with an earlier time than the one before it sits at the later time, and is counted
+                t = tape[0][-1]
+                self._cc_tape_late[trade.venue] = self._cc_tape_late.get(trade.venue, 0) + 1
+            tape[0].append(t)
+            tape[1].append((tape[1][-1] if tape[1] else 0.0) + q)
+            tape[2].append((tape[2][-1] if tape[2] else 0.0) + q * float(trade.price))
 
     # -- result ------------------------------------------------------------------------------------------------------------
 

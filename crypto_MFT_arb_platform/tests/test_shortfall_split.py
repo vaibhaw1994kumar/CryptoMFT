@@ -198,6 +198,83 @@ class CostChainP3(unittest.TestCase):
         self.assertLess(abs(c["residual_bps"]), 1e-9)
 
 
+    # -- user 7 Dec ("Yes, add them"): the three execution benchmarks beside the chain (cost calculator, interval VWAP, pre-order VWAP) ------------------------------------------------------
+
+    def test_benchmarks_are_hand_calculated_for_a_buy_maker_with_two_hedge_side_books(self):
+        from crypto_stat_arb.metrics import BENCHMARK_TERMS
+        sig, r, chains = self._case()
+        plain = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        self.assertNotIn("chain_benchmarks", plain)                                             # a chain without the inputs carries no benchmark field
+        self.assertFalse(set(BENCHMARK_TERMS) & set(plain["chains"][0]))
+        chains["sig1-P1"]["benchmarks"] = {
+            "cost_calculator": {"basis": "H2", "ts": 1000.002, "venues": {"BINANCE": {"taker_bps": 1.7, "levels": [(100.02, 0.6), (100.01, 1.0)]},      # the maker buys: the hedge sells into bids
+                                                                         "OKX": {"taker_bps": 5.0, "levels": [(100.08, 0.3), (100.00, 5.0)]}}},
+            "vwap": {"window": [990.0, 1000.2], "pre_window": [690.0, 990.0],
+                     "maker": {"venue": "BYBIT", "interval": {"vwap": 99.995, "qty": 7.0, "prints": 3}, "pre": {"vwap": 100.02, "qty": 50.0, "prints": 20}},
+                     "hedge": {"venue": "BINANCE", "interval": {"vwap": 100.0, "qty": 9.0, "prints": 4}, "pre": {"vwap": None, "qty": 0.0, "prints": 0}}}}
+        res = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        c1, c2 = res["chains"]
+        for a, b in zip(plain["chains"], res["chains"]):                                        # every existing value is unchanged
+            self.assertEqual({k: v for k, v in b.items() if k not in BENCHMARK_TERMS and k != "benchmarks"}, a)
+        k = 1e4 / 100.0
+        # c1 sells 0.6. After the taker fee: OKX 100.08 -> 100.02996, BINANCE 100.02 -> 100.0029966, then worse. The perfect router sells 0.3 on OKX and 0.3 on BINANCE.
+        okx, binance = 100.08 * (1 - 5.0e-4), 100.02 * (1 - 1.7e-4)
+        best = (0.3 * okx + 0.3 * binance) / 0.6
+        got = 99.99 * (1 - 1.7e-4)                                                              # c1's average fill less its own fee
+        self.assertAlmostEqual(c1["vs_cost_calculator_bps"], (best - got) * k, places=9)
+        self.assertAlmostEqual(c1["cost_calculator_routing_gain_bps"], (best - binance) * k, places=9)      # against BINANCE alone on the same books
+        self.assertGreater(c1["cost_calculator_routing_gain_bps"], 0.0)
+        self.assertEqual({v: round(q, 9) for v, q in c1["benchmarks"]["cost_calculator"]["allocation"].items()}, {"OKX": 0.3, "BINANCE": 0.3})
+        self.assertAlmostEqual(c1["maker_vs_interval_vwap_bps"], (100.0 - 99.995) * k, places=9)             # bought above the interval VWAP: a cost
+        self.assertAlmostEqual(c1["hedge_vs_interval_vwap_bps"], (100.0 - 99.99) * k, places=9)              # sold below it: a cost
+        self.assertAlmostEqual(c2["hedge_vs_interval_vwap_bps"], (100.0 - 99.98) * k, places=9)
+        self.assertAlmostEqual(c1["maker_vs_pre_vwap_bps"], (100.0 - 100.02) * k, places=9)                  # bought below the pre-order VWAP: a gain
+        self.assertIsNone(c1["hedge_vs_pre_vwap_bps"])                                                      # no print in the window: no value, not 0
+        pair = res["chain_pairs"][0]
+        self.assertAlmostEqual(pair["vs_cost_calculator_bps"], 0.6 * c1["vs_cost_calculator_bps"] + 0.4 * c2["vs_cost_calculator_bps"], places=9)
+        self.assertIsNone(pair["hedge_vs_pre_vwap_bps"])
+        self.assertLess(abs(pair["residual_bps"]), 1e-9)                                        # the chain's own sum is untouched
+        summary = res["chain_benchmarks"]
+        self.assertEqual((summary["vs_cost_calculator_bps"]["children"], summary["vs_cost_calculator_bps"]["of"]), (2, 2))
+        self.assertEqual(summary["hedge_vs_pre_vwap_bps"], {"children": 0, "of": 2, "qty": 0, "qty_weighted_mean_bps": None})
+
+    def test_with_one_hedge_venue_the_cost_calculator_is_the_chain_from_h2_and_the_signs_hold_for_a_sell_maker(self):
+        sig = {"buy_price": 99.95, "sell_price": 100.02, "net_edge_bps": 1.2, "opportunity_id": "o", "qty": 1.0}             # the maker sells, the hedge buys from asks
+        r = row(side="sell", price=100.0, avg=99.97, hedged_qty=1.0)
+        chains = {"sig1-P1": {"placed_limit": 100.03, "filled_limit": 100.01, "h0_levels": [(99.95, 2.0)], "h1_levels": [(99.96, 2.0)], "h1_ts": 1000.0, "h2_levels": [(99.96, 0.5), (99.98, 2.0)], "h2_ts": 1000.0,
+                              "children": [{"order_id": "c1", "qty": 1.0, "avg": 99.975, "fee": 0.02, "h3_levels": [(99.97, 2.0)], "h3_ts": 1000.04}], "maker_fee": 0.01, "funding_actual_usdt": None,
+                              "benchmarks": {"cost_calculator": {"basis": "H2", "ts": 1000.0, "venues": {"BINANCE": {"taker_bps": 1.7, "levels": [(99.96, 0.5), (99.98, 2.0)]}}},
+                                             "vwap": {"maker": {"interval": {"vwap": 100.01}, "pre": {"vwap": 99.99}}, "hedge": {"interval": {"vwap": 99.96}, "pre": {"vwap": 99.99}}}}}}
+        c = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)["chains"][0]
+        k = 1e4 / 100.0
+        h2 = (0.5 * 99.96 + 0.5 * 99.98) / 1.0                                                  # the buy walks two ask levels
+        self.assertAlmostEqual(c["h2_vwap"], h2)
+        fee_term = (0.02 / 1.0 - h2 * 1.7e-4) * k                                               # the fee paid less the venue's schedule on the H2 walk
+        self.assertAlmostEqual(c["vs_cost_calculator_bps"], c["routing_drift_bps"] + c["execution_walk_bps"] + fee_term, places=9)
+        self.assertAlmostEqual(c["vs_cost_calculator_bps"], ((99.975 + 0.02) - h2 * (1 + 1.7e-4)) * k, places=9)       # paid more than the perfect router: a cost
+        self.assertAlmostEqual(c["cost_calculator_routing_gain_bps"], 0.0, places=12)           # one venue: nothing to split across
+        self.assertAlmostEqual(c["maker_vs_interval_vwap_bps"], (100.01 - 100.0) * k, places=9)  # sold below the interval VWAP: a cost
+        self.assertAlmostEqual(c["hedge_vs_interval_vwap_bps"], (99.975 - 99.96) * k, places=9)  # bought above it: a cost
+        self.assertAlmostEqual(c["maker_vs_pre_vwap_bps"], (99.99 - 100.0) * k, places=9)        # sold above the pre-order VWAP: a gain
+        self.assertAlmostEqual(c["hedge_vs_pre_vwap_bps"], (99.975 - 99.99) * k, places=9)       # bought below it: a gain
+
+    def test_books_that_cannot_fill_the_size_give_no_cost_calculator_value_and_window_vwap_keeps_its_edges(self):
+        from crypto_stat_arb.metrics import window_vwap
+        sig, r, chains = self._case()
+        chains["sig1-P1"]["benchmarks"] = {"cost_calculator": {"basis": "H2", "ts": 1000.002, "venues": {"BINANCE": {"taker_bps": 1.7, "levels": [(100.02, 0.5)]}, "OKX": {"taker_bps": 5.0, "levels": []}}}, "vwap": {}}
+        c1, c2 = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)["chains"]
+        self.assertIsNone(c1["vs_cost_calculator_bps"])                                         # 0.6 against 0.5 displayed: not observed
+        self.assertTrue(c1["benchmarks"]["cost_calculator"]["basis"].startswith("NOT OBSERVED"))
+        self.assertAlmostEqual(c1["benchmarks"]["cost_calculator"]["unfilled"], 0.1)
+        self.assertIsNotNone(c2["vs_cost_calculator_bps"])                                      # 0.4 fits
+        self.assertEqual(c2["benchmarks"]["cost_calculator"]["venues"], ["BINANCE"])            # a venue with no level is left out
+        ts, cq, cn = [10.0, 11.0, 11.0, 12.5], [1.0, 3.0, 4.0, 8.0], [100.0, 302.0, 404.0, 812.0]      # prints of 1 @ 100, 2 @ 101, 1 @ 102, 4 @ 102
+        self.assertEqual(window_vwap(ts, cq, cn, 10.0, 11.0), {"vwap": (202.0 + 102.0) / 3.0, "qty": 3.0, "prints": 2})      # (t0, t1]: the print at t0 is out, both at t1 are in
+        self.assertEqual(window_vwap(ts, cq, cn, 0.0, 99.0), {"vwap": 101.5, "qty": 8.0, "prints": 4})
+        self.assertEqual(window_vwap(ts, cq, cn, 12.5, 99.0), {"vwap": None, "qty": 0.0, "prints": 0})
+        self.assertEqual(window_vwap([], [], [], 0.0, 1.0), {"vwap": None, "qty": 0.0, "prints": 0})
+
+
 class CostDictionaryP9(unittest.TestCase):
     """Owner 3 Dec (Phase 4 P9): every shortfall_split term (plain and chain), every estimate_at_decision field and the review's five terms are in COST_DICTIONARY with definition, unit, sign and
     timestamp; every row has a framework heading (owner 6 Dec: the v2 framework's mapping); docs/metric_dictionary.md carries exactly the generated table; fitted curves are labelled
@@ -213,6 +290,8 @@ class CostDictionaryP9(unittest.TestCase):
         self.assertTrue(set(CHAIN_TERMS) | {"believed_allowances_ex_funding_bps", "residual_bps"} <= names)
         from crypto_stat_arb.metrics import QUOTE_PRICE_REST_PARTS
         self.assertTrue(set(QUOTE_PRICE_REST_PARTS) <= names)                      # user 7 Dec: the parts of quote_price_rest
+        from crypto_stat_arb.metrics import BENCHMARK_TERMS
+        self.assertTrue(set(BENCHMARK_TERMS) <= names)                             # user 7 Dec: the execution benchmarks
         src = (Path(__file__).resolve().parents[1] / "src" / "crypto_stat_arb" / "strategies" / "arb_strategy.py").read_text()
         body = src[src.index("def _decision_estimate"):src.index("def hedge_leg")]
         est_keys = set(re.findall(r'"([a-z_]+)":', body)) - {"missing"}

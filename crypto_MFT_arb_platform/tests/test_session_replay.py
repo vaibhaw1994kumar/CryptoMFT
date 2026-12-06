@@ -3136,6 +3136,39 @@ class QuoteRecordInTheReplay(unittest.TestCase):
             sr.write_result(on, Path(d))
             self.assertEqual(len((Path(d) / "session_cost_chain.jsonl").read_text().splitlines()), len(chains))
 
+    def test_cost_chain_rows_carry_the_execution_benchmarks(self):
+        """User 7 Dec ("Yes, add them"): cost calculator, interval VWAP and pre-order VWAP beside the chain. The stream has one hedge venue, so the cost calculator is the chain from H2."""
+        from crypto_stat_arb.metrics import BENCHMARK_TERMS
+        r = self._replay(False)
+        r.config.cost_chain = True
+        replay = SessionReplay(r.config, r.profile, stream=stream())
+        on = replay.run()
+        bm = on["cost_chain"]["benchmarks"]
+        self.assertEqual(set(bm["terms"]), set(BENCHMARK_TERMS))
+        self.assertEqual(sum(bm["prints"].values()), on["events"]["trade"])                      # every delivered print is on the tape
+        self.assertEqual(bm["prints_placed_at_the_later_time"], {})
+        for c in on["_cost_chain"]:
+            self.assertTrue(set(BENCHMARK_TERMS) <= set(c))
+            cc = c["benchmarks"]["cost_calculator"]
+            self.assertEqual(cc["venues"], ["BINANCE"])                                          # every venue but the maker venue
+            fee_term = (cc["hedge_price_after_fee"] - c["he"]) - (cc["price_after_fee"] - c["h2_vwap"])       # both fees as signed price moves
+            sgn = 1.0 if c["maker_side"] == "buy" else -1.0
+            self.assertAlmostEqual(c["vs_cost_calculator_bps"], c["routing_drift_bps"] + c["execution_walk_bps"] - sgn * fee_term * 1e4 / c["maker_price"], places=9)
+            self.assertAlmostEqual(c["cost_calculator_routing_gain_bps"], 0.0, places=12)
+            vw = c["benchmarks"]["vwap"]
+            self.assertEqual((vw["maker"]["venue"], vw["hedge"]["venue"]), ("BYBIT", "BINANCE"))
+            self.assertLessEqual(vw["window"][0], c["h1_ts"])                                    # the window opens at the signal, before the maker fill
+            self.assertAlmostEqual(vw["pre_window"][1] - vw["pre_window"][0], 300.0)
+            if vw["maker"]["interval"]["prints"]:                                                # the print that filled the quote is inside the window
+                self.assertAlmostEqual(c["maker_vs_interval_vwap_bps"], sgn * (c["maker_price"] - vw["maker"]["interval"]["vwap"]) * 1e4 / c["maker_price"], places=9)
+            for leg in ("maker", "hedge"):
+                for name in ("interval", "pre"):
+                    if not vw[leg][name]["prints"]:
+                        self.assertIsNone(c[f"{leg}_vs_{name}_vwap_bps"])                         # an empty window gives no value
+        off = self._replay(False)
+        off.run()
+        self.assertEqual(off._cc_tape, {})                                                       # with the chain off no print is kept
+
     def test_the_switch_is_refused_on_the_old_engine(self):
         from new_backtest.backtester import CrossVenueArbBacktester
         profile = load_profile("perp_perp_maker_taker_v1_4")
