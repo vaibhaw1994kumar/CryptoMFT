@@ -1277,6 +1277,35 @@ class P10StopsPersistAndOperatorResets(unittest.TestCase):
         self.assertEqual(s.operator_action("reset_unwind_exhausted_alarm", operator_id="ops-1", reason="x", now_ns=2 * S, parent_id="p-1")["result"], "done")
         self.assertNotIn("p-1", s.oms.unwind_exhausted_alarms)
 
+    def test_step1d_the_liquidation_alarm_is_cleared_by_a_named_operator_and_refused_while_the_position_is_open(self):
+        """Build instructions of 7 Dec, Step 1d: clear_liquidation_alarm is an operator action. Refused with no private stream, with no alarm held and while the net position is open;
+        done when flat: the router's own clear runs (LIQUIDATION_ALARM_CLEARED) and new risk is no longer blocked."""
+        from crypto_stat_arb.private_stream import PrivateStreamRouter
+        self.assertIn("clear_liquidation_alarm", TradingSession.OPERATOR_ACTIONS)
+        s = session(self.cfg)
+        act = lambda t: s.operator_action("clear_liquidation_alarm", operator_id="ops-1", reason="flattened by hand", now_ns=t * S)
+        r = act(1)
+        self.assertEqual(r["result"], "refused"); self.assertIn("no private stream", r["why"])
+        s.private_stream = PrivateStreamRouter(s.oms, (A, B), forward_account=True)
+        s.private_stream.state.update({A: "UP", B: "UP"})                    # both streams connected, so only the alarm can block
+        self.assertFalse(s.private_stream.blocks_new_risk(B))
+        r = act(2)
+        self.assertEqual(r["result"], "refused"); self.assertIn("no liquidation alarm", r["why"])
+        s.private_stream.liquidation_alarms[A] = 3 * S
+        self.assertTrue(s.private_stream.blocks_new_risk(B))                 # an alarm on one venue blocks every venue
+        s.ledger.positions[(A, INSTR)] = Decimal("5")                        # the pair is one-legged: 5 on A, 0 on B
+        r = act(4)
+        self.assertEqual(r["result"], "refused"); self.assertIn("net position 5", r["why"])
+        self.assertEqual(sorted(s.private_stream.liquidation_alarms), [A])
+        s.ledger.positions[(A, INSTR)] = Decimal("0")
+        r = act(5)
+        self.assertEqual((r["result"], dict(s.private_stream.liquidation_alarms)), ("done", {}))
+        self.assertFalse(s.private_stream.blocks_new_risk(B))
+        cleared = events(s, "LIQUIDATION_ALARM_CLEARED")
+        self.assertEqual([(e["venues"], e["operator"], e["ts_ns"]) for e in cleared], [([A], "ops-1", 5 * S)])
+        self.assertEqual([(e["result"]) for e in events(s, "OPERATOR_ACTION")], ["refused", "refused", "refused", "done"])
+        self.assertEqual(act(6)["result"], "refused")                        # nothing held any more
+
 
 class P10MonitorStateAndControlFiles(unittest.TestCase):
     """P10 fixes 4 and 2 (owner 3 Dec). session.monitor_state(): kill switch, breaker and open residual for the live 1 s monitor (the feed service takes it through
