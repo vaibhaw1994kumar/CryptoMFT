@@ -318,3 +318,27 @@ STALE's P&L is identical to BASE's, digit for digit. All three arms ran in paral
 **Not run:** G1 and G3 (owner's 1 Dec rule: targeted tests, the v1_18 identity and G0 are enough), and no rerun of the STALE arms on the VM. The fix only adds a key to the written file and changes no decision.
 
 **Kept on the Mac, not committed:** the identity run folder `gates/runs/v118_off_3h/`.
+
+## STALE rerun with the fix (user, 6 Dec: "rerun the STALE arms on the VM with the fix")
+
+**Purpose:** get the `stale_quote_rule` summary written by the run itself on both days, and check that the fix changes no decision.
+
+**Code:** frozen from pushed tags.
+- Outer `305a8bc`, tag `vm-stale-rerun-2026-12-06-outer`, which contains the fix. Core `2645af8`, tag `vm-stale-rerun-2026-12-06-core`.
+- These heads are newer than the first run's (outer 31295eb, core 68a0ed1). Other sessions' commits since then include, in core: the per-slice router fix, the SOR open-item and Bybit doc fixes, cost-dictionary headings and a docstring; in outer: the v1_21 Tier 2 record and a study.
+
+**Package:** `git archive` of both tags, with the usual drops. 819 files: no Documents*, .env, .pem or config.yaml. `pkg.tgz` sha256 `6c436f0f…`.
+
+**VM:** Tokyo, new folder `~/cmft_stale_rerun_20261206T170154`.
+- `pkg.tgz` hash OK; all 819 manifest hashes OK; import smoke OK.
+- Funding files copied from `~/cmft_switch_20261206T071326/funding/`, with the same four sha256 values as above.
+
+**Wrapper:** `run_stale_rerun.sh` (this folder, sha256 `2a7db077…`, identical to the VM copy).
+- Two arms in parallel at nice 10, with the 4 GB disk guard: `stale3dec` (the recd4 arguments of `run_switches.sh`) and `stale29oct` (the arguments of `run_29oct.sh`), each with `--set arb.stale_quote_rule=entry_checks`.
+- Launched 17:03 UTC at a 5-min load of 5.4, with 27 GB RAM free. Neither arm was refused at start.
+
+**Check planned when they finish:** compare each rerun with the first STALE run of the same day (`compare_arms.py`).
+- **Decisions identical:** the fix and the newer heads changed nothing, and the comparisons above stand.
+- **Any decision differs:** the newer heads changed behaviour. A BASE on these heads is then needed before the rerun can be compared with a BASE.
+
+**Raw outputs (they stay on the VM):** `~/cmft_stale_rerun_20261206T170154/out_{stale3dec,stale29oct}/`.
