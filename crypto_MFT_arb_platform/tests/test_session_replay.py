@@ -1869,6 +1869,22 @@ class RunRecordInterlockAndCompare(unittest.TestCase):
             record = sr.write_run_record(out, replay)                                             # written last: it covers the evidence files too
             self.assertIn("session_limits_and_stops.json", record["outputs"])
 
+    def test_the_stale_quote_rule_block_reaches_the_limits_file_only_when_the_rule_is_on(self):
+        """C4 report (user 6 Dec): breaker_report() had the stale_quote_rule block but write_evidence never copied it, so a STALE run's withdrawals were visible only as cancel reasons.
+        Off (every profile): no key, so the file is unchanged. On: the block with the withdrawals by reason and the total (counters set by hand: this is the copy, not the rule)."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self._record(Path(d) / "capture")
+            replay, result, _ = self._run(Path(d) / "capture", Path(d) / "off")
+            sr.write_evidence(replay, result, Path(d) / "off", traded={})
+            self.assertNotIn("stale_quote_rule", json.loads((Path(d) / "off" / "session_limits_and_stops.json").read_text())["stop_quoting"])
+            replay.strategy.config.stale_quote_rule = "entry_checks"
+            replay.shim.stale_rule_withdrawals = {"hedge_touch_stale": 1, "cross_venue_skew": 2}
+            (Path(d) / "on").mkdir()
+            sr.write_evidence(replay, result, Path(d) / "on", traded={})
+            block = json.loads((Path(d) / "on" / "session_limits_and_stops.json").read_text())["stop_quoting"]["stale_quote_rule"]
+            self.assertEqual((block["mode"], block["withdrawn_by_reason"], block["withdrawn"]), ("entry_checks", {"cross_venue_skew": 2, "hedge_touch_stale": 1}, 3))
+
     def test_trace_rejects_is_a_profile_key_off_by_default(self):
         from new_backtest.profiles import SWITCHES
         self.assertIn("trace_rejects", {sw.key for sw in SWITCHES} if not isinstance(SWITCHES, dict) else SWITCHES)

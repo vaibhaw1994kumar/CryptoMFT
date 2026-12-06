@@ -182,10 +182,10 @@ Row 4 is the decision that matters:
 - **Earlier run, same direction:** in the 30 Oct v1_18 measurement (`out/integration/c4_30oct_fullday_funding/`), ON also lost: +0.0782 → +0.0429 with funding, 7 withdrawals.
 - **Breaker caveat:** the breaker trips in both arms at about 21:06 and blocks the last 2 h 54 m. That trip comes from `consecutive_failures` on simulated hedges against a REJECTED-quality recording. It is a different trip from the 20:54:13 false trip that `breaker.count_per_maker_order` removed (v1_19).
 
-#### Reporting gap found (not fixed; no code edits in this order)
+#### Reporting gap found (fixed later the same day; see "Fix" below)
 
 - **The block is missing:** the `stale_quote_rule` block that `session.py` `breaker_report` should write (`withdrawn_by_reason`, `withdrawn`) is absent from the STALE outputs, although the rule was on.
-- **Likely cause, unconfirmed:** its guard reads `s.strategy.config.stale_quote_rule` on each item of `session.strategies`. If those items are the strategies themselves, the guard is always "off".
+- **Cause (confirmed later):** not the core guard, which is correct. `new_backtest/session_replay.py` `write_evidence` never copied the block into `stop_quoting`. See "Fix" below.
 - **Where the count above comes from:** the orders' and quote records' end reasons, not from that block.
 
 ## 3 Dec (recd4) results: BASE, STALE and FUND
@@ -268,8 +268,32 @@ STALE's P&L is identical to BASE's, digit for digit. All three arms ran in paral
 
 ## Follow-ups (not done in this order)
 
-- **The `stale_quote_rule` summary is missing:** it is absent from STALE's outputs on both days (29 Oct and 3 Dec), although the rule was on. The likely cause is the guard in core `session.py` `breaker_report`. This needs a core code change, which this order does not allow.
+- ~~The `stale_quote_rule` summary is missing~~: fixed the same day (user: "Do this task here"); see "Fix" above. The cause was the replay writer, not core.
 - **The Binance funding-interval source for the settlements rule:** owner decision, above.
+
+## Fix: the `stale_quote_rule` summary in `session_limits_and_stops.json` (user, 6 Dec: "Do this task here")
+
+### Reuse note (written before the code)
+
+**Searched:**
+- core `session.py` `breaker_report`;
+- `new_backtest/session_replay.py` `write_evidence`, which builds `session_limits_and_stops.json`;
+- `tests/test_session_replay.py` (`RunRecordInterlockAndCompare`) and `tests/test_phase3.py` (C4 tests).
+
+**Cause (confirmed, not the one suspected above):**
+- The core guard is correct. `session.strategies` holds the `ArbSessionStrategy` shim, whose `.strategy` is `CrossVenueArbStrategy` with the `.config`, and the counters `stale_rule_withdrawals` sit on the shim. So `breaker_report()` does contain `stale_quote_rule` when the rule is on.
+- `write_evidence` copies chosen keys of `breaker_report()` into `stop_quoting`: `breaker`, `hedge_dust_carry`, `feed_health`, `session_limits`, `no_requote`, `close_withdraw` and `amend_guard`. `stale_quote_rule` was never added.
+- Paper (`session.py` `out["breaker_and_gate"]`) writes the whole `breaker_report()`, so it is not affected.
+
+**EXISTS:** `session_replay.write_evidence` (the one writer of the file) and its `close_withdraw` copy line, which copies the key only when it is present.
+
+**CHANGE:**
+- **Writer:** one copy in `write_evidence`, `**({"stale_quote_rule": ...} if "stale_quote_rule" in report else {})`, the same pattern as `close_withdraw`. With the rule off the key is absent, so every off profile writes byte-identical output (v1_18 identity).
+- **Test:** one new test in `RunRecordInterlockAndCompare`. With the rule off there is no key; with it on, the block carries the withdrawals by reason and their total.
+
+**NEW:** no file, no class and no new function besides that test method. Core is not changed.
+
+**Backup:** `crypto_MFT_arb_platform/_backups/stale_block_fix_20261206T165117Z/`.
 
 ## Added in this order
 
@@ -277,4 +301,20 @@ STALE's P&L is identical to BASE's, digit for digit. All three arms ran in paral
 - `run_29oct.sh`: run wrapper for the two 29 Oct arms, with the load gate and the `now` argument.
 - `compare_arms.py`: results reader (in `out/`); reads saved outputs only.
 - `compare_29oct.json`, `compare_recd4.json`: reader outputs.
-- No source files, classes or functions. No code or profile changes.
+- Fix (later the same day): one copied key in `new_backtest/session_replay.py` `write_evidence`, so the replay writes `stale_quote_rule` when the rule is on.
+- New test method `RunRecordInterlockAndCompare.test_the_stale_quote_rule_block_reaches_the_limits_file_only_when_the_rule_is_on` in `tests/test_session_replay.py`: checks the off and on cases. It fails without the fix.
+- `gates/run_gates.sh`: gate wrapper in `out/`.
+- No source files and no classes. No profile change. Core is unchanged.
+
+### Fix: gates (Mac, working copy, 6 Dec)
+
+| Gate | Result |
+|---|---|
+| Targeted tests: `tests/test_session_replay.py` and `tests/test_phase3.py` | 389 passed, 17 subtests passed, 0 failed |
+| New test without the fix (`session_replay.py` from the backup, for one run) | fails, as it should; it passes with the fix |
+| v1_18 3-hour identity against `identity_baselines_3dec/v118_off_3h` | **equal, 26/26 files**, none different (`gates/runs/compare_v118_off_3h.json`) |
+| G0 (`scripts/compare_baselines.py hashes`) | **PASS**: pass 31, fail 0 (`gates/g0_hashes.txt`) |
+
+**Not run:** G1 and G3 (owner's 1 Dec rule: targeted tests, the v1_18 identity and G0 are enough), and no rerun of the STALE arms on the VM. The fix only adds a key to the written file and changes no decision.
+
+**Kept on the Mac, not committed:** the identity run folder `gates/runs/v118_off_3h/`.
