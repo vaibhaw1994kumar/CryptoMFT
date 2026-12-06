@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EMS and SOR: code review of the 6 Dec design report, with the wiring as built</title>
+<style>
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1d1d1f; max-width: 1040px; margin: 24px auto; padding: 0 20px; line-height: 1.45; font-size: 14px; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  h2 { font-size: 19px; margin-top: 34px; border-bottom: 1px solid #d0d0d6; padding-bottom: 4px; }
+  h3 { font-size: 15.5px; margin-top: 22px; }
+  .meta { color: #555; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 13px; }
+  th, td { border: 1px solid #d0d0d6; padding: 5px 7px; vertical-align: top; text-align: left; }
+  th { background: #f2f2f5; }
+  code { font-family: Menlo, Consolas, monospace; font-size: 12px; background: #f4f4f6; padding: 0 3px; border-radius: 3px; }
+  .ok { color: #1a6b2f; font-weight: 600; }
+  .wrong { color: #a4161a; font-weight: 600; }
+  .stale { color: #8a5a00; font-weight: 600; }
+  .imp { color: #6b3fa0; font-weight: 600; }
+  .box { border: 1px solid #d0d0d6; border-radius: 6px; padding: 10px 14px; background: #fafafc; margin: 12px 0; }
+  .small { font-size: 12px; color: #555; }
+  svg text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  @media print { body { max-width: none; margin: 0; } h2 { page-break-after: avoid; } table, svg { page-break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<h1>EMS and SOR: what the code does, checked against the 6 Dec design report</h1>
+<p class="meta">6 Dec 2026. Review of "EMS and SOR Design Report" (6 Dec 2026, 26 pages). Code read at core <code>22e6d9b</code> (branch consolidate-new-backtest) and outer <code>a6dbc29</code> (branch integration-2026-11-01). The report read its code at core <code>e26fce7</code> and outer <code>c1f6348</code>. That leaves one core commit between them: the Bybit name fix. This is a reading of the code only: no test, replay or venue order was run for it, and no figure in the report was recomputed.</p>
+
+<div class="box">
+<b>Short answer.</b> The report describes the SOR's algo and router functions correctly. Most of its gaps are real gaps. Five things in it are wrong or out of date, and they matter because they are about the order path itself:
+<ol>
+<li><span class="wrong">Wrong module for the risk gate.</span> The report names <code>ems/risk_gate.py</code> as the pre-trade gate and marks "every order goes through the risk gate" as Proven. That module is not on the run-time path. The session only calls it when <code>risk_gate_mode</code> is count or enforce, and no runner sets either; only tests do. The checks that really run are:
+  <ul>
+  <li><code>risk.validate_pretrade</code> inside <code>oms.execute</code>;</li>
+  <li>the execution layer's two reservation gates, <code>IntentObserver.admit</code> and <code>plan_opened</code>;</li>
+  <li>the session's stops in <code>_dispatch</code>.</li>
+  </ul>
+  Hedges and unwinds do not pass <code>validate_pretrade</code> at all. Their checks are separate: <code>_hedge_dispatch_refusal</code>, the size-aware price cap, the instrument rules, and a rate-limit tier that never refuses a hedge. The evidence the report gives for "Proven" (0 off-tick orders, 0 tactic violations) shows price discipline. It does not show a risk gate.</li>
+<li><span class="wrong">The execution layer does more than the report says.</span> The report presents <code>ems/layer.py</code> as the parent-order record. The layer's own docstring calls it "OBSERVATION ONLY". In the candidate profile v1_20, with <code>execution.risk_reservation: enforce</code>, the layer is in fact a two-stage gate on every package. It also decides the venue: <code>route_venue</code>, and the router may not send anywhere else. The docstring is stale against the code.</li>
+<li><span class="wrong">The adapters are only partly named.</span> The report says the adapters are <code>testnet.py</code> and <code>execution.py</code>. The real adapter is whatever implements <code>VenueExecutionAdapter.handle</code>:
+  <ul>
+  <li>in replay, <code>simulation/queue_adapter.QueueAwareVenueAdapter</code>;</li>
+  <li>on testnet, <code>sdk.TestnetVenueAdapter</code>, which wraps the <code>testnet.*Transport</code> classes.</li>
+  </ul>
+  The report never mentions <code>sdk.py</code>. There is no mainnet adapter: every transport accepts testnet or OKX demo hosts only.</li>
+<li><span class="stale">Out of date: the Bybit names.</span> The report says the two Bybit field names that do not match Bybit's documents are "not yet in the code". They were fixed in core <code>22e6d9b</code>, one commit after the report's head. The liquidation alarm still has no operator clear, so that gap stands.</li>
+<li><span class="imp">Imprecise: mode 1 and the candidate.</span>
+  <ul>
+  <li>The report says mode 1 runs "with a route map <code>hedge_venue_of</code>". The candidate v1_20 is two-venue and sets <code>execution.routing: {mode: shadow}</code> with no route map. The route map in the 4 Dec three-venue run was a run override.</li>
+  <li>The report also leaves out that since 6 Dec, v1_20 keeps a latched kill switch across a restart, and only a named operator reset clears it (<code>operations.persist_stops</code> and <code>operator_control</code>). That meets part of Ariel's §3.</li>
+  </ul></li>
+</ol>
+</div>
+
+<h2>1. The order path as wired</h2>
+<p>The diagram follows the real calls. Solid boxes run in the candidate profile v1_20. Blue boxes run only in the test profile v1_22, when a run sets <code>sor.parent</code>. Dashed grey boxes exist in the code but have no run-time caller. Line numbers are at core <code>22e6d9b</code>.</p>
+
+<svg viewBox="0 0 1000 1010" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EMS and SOR order path as wired">
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#444"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#1a6b2f"/></marker>
+  </defs>
+  <style>
+    .b { fill: #ffffff; stroke: #444; stroke-width: 1.2; }
+    .sor { fill: #e8f0fc; stroke: #2a5db0; stroke-width: 1.2; }
+    .lay { fill: #fff6e0; stroke: #b07a00; stroke-width: 1.2; }
+    .dead { fill: #f4f4f4; stroke: #999; stroke-width: 1.1; stroke-dasharray: 5 4; }
+    .ven { fill: #eef7ef; stroke: #1a6b2f; stroke-width: 1.2; }
+    .t { font-size: 12.5px; font-weight: 600; fill: #1d1d1f; }
+    .s { font-size: 10.5px; fill: #333; }
+    .g { font-size: 10.5px; fill: #777; }
+    .ln { stroke: #444; stroke-width: 1.3; fill: none; }
+    .lnb { stroke: #1a6b2f; stroke-width: 1.3; fill: none; stroke-dasharray: 6 3; }
+  </style>
+
+  <!-- Inputs -->
+  <rect class="b" x="20" y="15" width="300" height="52" rx="5"/>
+  <text class="t" x="32" y="35">Market data (public books, prints)</text>
+  <text class="s" x="32" y="52">replay: SimulatedVenueFeeder.on_book · live: feeds</text>
+
+  <rect class="b" x="20" y="90" width="300" height="70" rx="5"/>
+  <text class="t" x="32" y="110">TradingSession.on_event  (session.py:668)</text>
+  <text class="s" x="32" y="127">arb strategy (strategies/arb_strategy.py, edge.py)</text>
+  <text class="s" x="32" y="142">→ Opportunity (a hedged package: maker leg + taker leg)</text>
+  <text class="s" x="32" y="155">dynamic_role route: decide_dynamic_route (test profiles)</text>
+
+  <rect class="sor" x="360" y="15" width="300" height="145" rx="5"/>
+  <text class="t" x="372" y="35">SOR parent, v1_22 only (sor.parent)</text>
+  <text class="s" x="372" y="52">layer._open_parent (631): pass / reduce / decline;</text>
+  <text class="s" x="372" y="66">  symbol cap USD, gross, venue room, reserve at admission</text>
+  <text class="s" x="372" y="84">session._sor_step (2284) · ALGO:</text>
+  <text class="s" x="372" y="98">  hedge_schedule twap/vwap · schedule_urgency (904)</text>
+  <text class="s" x="372" y="112">  schedule_refusal (944): 20k entry min, 5% participation</text>
+  <text class="s" x="372" y="126">session._sor_slice (2406) → ROUTER (per_slice):</text>
+  <text class="s" x="372" y="140">  _sor_route_children (2487) → route_slice (482)</text>
+  <text class="s" x="372" y="154">  → eligible / rank_routes / split_taker</text>
+
+  <rect class="dead" x="690" y="15" width="290" height="100" rx="5"/>
+  <text class="t" x="702" y="35" fill="#666">No run-time caller</text>
+  <text class="g" x="702" y="53">ems/risk_gate.py (only if risk_gate_mode ≠ off;</text>
+  <text class="g" x="702" y="67">  no runner sets it, tests only)</text>
+  <text class="g" x="702" y="83">layer.retarget (740) · volume_profile (924)</text>
+  <text class="g" x="702" y="97">hedge_schedule mode "parent" (5 child caps)</text>
+  <text class="g" x="702" y="111">reproduce_route_decision / _dynamic_route: offline</text>
+
+  <path class="ln" d="M170 67 V90" marker-end="url(#a)"/>
+  <path class="ln" d="M170 160 V195" marker-end="url(#a)"/>
+  <path class="ln" d="M510 160 V180 H300 V195" marker-end="url(#a)"/>
+  <text class="s" x="318" y="176">each slice / child: _dispatch(rest_venue=…)</text>
+
+  <!-- Session dispatch -->
+  <rect class="b" x="20" y="197" width="640" height="70" rx="5"/>
+  <text class="t" x="32" y="217">session._dispatch  (session.py:931): session stops before the OMS</text>
+  <text class="s" x="32" y="234">route checks · risk_gate_mode (off at run time) · oms.router.quote_has_room · rate limits (quote share 0.7,</text>
+  <text class="s" x="32" y="248">2 free; hedges never refused) · private-stream health · kill switch / breaker / loss stop · funding window</text>
+  <text class="s" x="32" y="262">→ self.oms.execute(opportunity, books, …)</text>
+
+  <path class="ln" d="M340 267 V292" marker-end="url(#a)"/>
+
+  <!-- OMS execute -->
+  <rect class="b" x="20" y="294" width="640" height="222" rx="5"/>
+  <text class="t" x="32" y="314">oms.execute: one package (parent plan) → child orders   (oms.py)</text>
+  <text class="s" x="32" y="334">1. route eligibility (ROUTE_ELIGIBILITY)</text>
+  <text class="s" x="32" y="350">2. risk.validate_pretrade (oms.py:3920 → risk.py:1394): account / instrument status, lot, tick, min notional,</text>
+  <text class="s" x="44" y="364">min qty, max order notional, price band, live book valid, data age, strategy net/gross, package notional,</text>
+  <text class="s" x="44" y="378">platform gross, venue order notional, venue status, trade break, available cash / margin</text>
+  <text class="s" x="32" y="396">3. layer gate 1: observer.admit (3958): base ceiling, BEFORE anything is reserved</text>
+  <text class="s" x="32" y="412">4. OMS reserve (RISK_RESERVED) → layer gate 2: observer.plan_opened (3997): reserve or roll back</text>
+  <text class="s" x="32" y="428">5. plan store journal (plan_store.py) · DISPATCH_INTENT</text>
+  <text class="s" x="32" y="444">6. venue: observer.route_venue (4107): the layer decides; the router may not send elsewhere</text>
+  <text class="s" x="32" y="460">7. StrategyDirectedRouter.route / route_controlled (execution.py:1002): CanonicalOrderRequest</text>
+  <text class="s" x="32" y="480">Child state machine: models.OrderState CREATED → SENT → ACKNOWLEDGED → PARTIAL → FILLED;</text>
+  <text class="s" x="44" y="494">REJECTED · CANCEL_PENDING → CANCELLED · AMEND_PENDING · TIMED_OUT (= unknown: query before any replace)</text>
+  <text class="s" x="32" y="508">Self-trade expiry: a reason on a final state (SELF_TRADE_EXPIRED record), not a state of its own</text>
+
+  <!-- Layer -->
+  <rect class="lay" x="690" y="294" width="290" height="222" rx="5"/>
+  <text class="t" x="702" y="314">EMS execution layer (ems/layer.py)</text>
+  <text class="s" x="702" y="332">ExecutionLayer (267) + IntentObserver (1000)</text>
+  <text class="s" x="702" y="350">v1_20: risk_reservation: enforce</text>
+  <text class="s" x="702" y="366">  → _risk_gate (423) on ems/risk.py</text>
+  <text class="s" x="702" y="380">    ReservationBook: venue cap, net ceiling</text>
+  <text class="s" x="702" y="398">  admit / plan_opened CAN refuse a package</text>
+  <text class="s" x="702" y="414">  route_venue DECIDES the venue</text>
+  <text class="s" x="702" y="432">one_hedge_child: enforce only COUNTS;</text>
+  <text class="s" x="702" y="446">  the chain state machine is the guard</text>
+  <text class="s" x="702" y="464">routing: shadow → session_route_decisions</text>
+  <text class="s" x="702" y="478">  (fixed route trades, best is counterfactual)</text>
+  <text class="s" x="702" y="496">intents, chains, parent roll-up (v1_22)</text>
+  <path class="ln" d="M660 400 H690" marker-end="url(#a)"/>
+  <path class="ln" d="M690 440 H660" marker-end="url(#a)"/>
+
+  <path class="ln" d="M340 516 V545" marker-end="url(#a)"/>
+
+  <!-- Adapters -->
+  <rect class="b" x="20" y="547" width="960" height="92" rx="5"/>
+  <text class="t" x="32" y="567">Venue adapter: VenueExecutionAdapter.handle(request, book)  (execution.py:538)</text>
+  <text class="s" x="32" y="586">REPLAY: simulation/queue_adapter.QueueAwareVenueAdapter (on execution.DeterministicVenueAdapter): queue v2, fill engine, latency model, a fill needs a real print</text>
+  <text class="s" x="32" y="602">TESTNET / DEMO: sdk.TestnetVenueAdapter → testnet.BinanceFuturesTestnetTransport · BybitV5LinearTestnetTransport · OkxV5SwapDemoTransport</text>
+  <text class="s" x="44" y="617">ALLOWED_HOSTS = testnet hosts (OKX: demo hosts). No mainnet transport. STP fields (testnet._stp_fields) only with sor.stp and only on parent children</text>
+  <text class="s" x="32" y="632">An exception from the transport returns no callbacks: the order stays unknown and is queried at the report deadline (no resend)</text>
+
+  <path class="ln" d="M340 639 V668" marker-end="url(#a)"/>
+  <rect class="ven" x="200" y="670" width="600" height="40" rx="5"/>
+  <text class="t" x="214" y="695">Exchanges: Bybit linear (maker, PostOnly) · Binance USD-M (hedge, IOC capped) · OKX swap (demo)</text>
+
+  <!-- Return path -->
+  <path class="lnb" d="M800 690 H900 V745" marker-end="url(#ag)"/>
+  <rect class="b" x="560" y="747" width="420" height="82" rx="5"/>
+  <text class="t" x="572" y="767">Execution events back</text>
+  <text class="s" x="572" y="784">adapter callbacks + private_stream.py (orders, fills, positions,</text>
+  <text class="s" x="572" y="798">  balances, liquidation: latched alarm, no operator clear)</text>
+  <text class="s" x="572" y="812">→ CanonicalOrderUpdate → OMS order update → state machine,</text>
+  <text class="s" x="572" y="826">  fills booked once, fees per fill → ledger.py</text>
+
+  <path class="lnb" d="M560 790 H470" marker-end="url(#ag)"/>
+  <rect class="b" x="20" y="747" width="450" height="160" rx="5"/>
+  <text class="t" x="32" y="767">Hedge on fill, inside the OMS (no strategy round trip)</text>
+  <text class="s" x="32" y="785">maker fill → hedge chain (hedge_lifecycle.py) → _hedge_try_dispatch (5413)</text>
+  <text class="s" x="32" y="800">  _hedge_dispatch_refusal · size_aware IOC cap (5 bps floor, 15 bps max)</text>
+  <text class="s" x="32" y="815">  instruments.validate_order · rate-limit tier never refuses a hedge</text>
+  <text class="s" x="32" y="830">  NOT through validate_pretrade or the layer gates (risk-reducing path)</text>
+  <text class="s" x="32" y="848">retry only the remainder · TIMED_OUT child queried before replace</text>
+  <text class="s" x="32" y="863">unwind MARKET_BANDED (15 bps, 3 tries; maker venue first in v1_20) → alarm</text>
+  <text class="s" x="32" y="878">split mode (test profiles): venue_selector.split_hedge → settle_split_hedge</text>
+  <text class="s" x="32" y="893">residual: dust below one lot carried; hold new risk 5 s, kill 30 s</text>
+  <path class="ln" d="M20 830 H8 V600 H20" marker-end="url(#a)"/>
+  <text class="s" x="10" y="925">hedge, unwind and split-hedge children go to the same router and adapter</text>
+
+  <rect class="b" x="560" y="845" width="420" height="80" rx="5"/>
+  <text class="t" x="572" y="865">Records and restart (v1_20)</text>
+  <text class="s" x="572" y="882">ledger rows · plan_store.sqlite (outside the run folder)</text>
+  <text class="s" x="572" y="896">route records (hash-chained) · PARENT_* rows (v1_22)</text>
+  <text class="s" x="572" y="910">persist_stops + operator_control: a latched kill switch comes</text>
+  <text class="s" x="572" y="922">  back latched; only a named operator reset clears it</text>
+
+  <rect x="20" y="945" width="14" height="10" class="b"/><text class="s" x="40" y="954">runs in v1_20 (candidate)</text>
+  <rect x="210" y="945" width="14" height="10" class="sor"/><text class="s" x="230" y="954">v1_22 test profile only</text>
+  <rect x="380" y="945" width="14" height="10" class="lay"/><text class="s" x="400" y="954">EMS layer (gates + venue decision)</text>
+  <rect x="610" y="945" width="14" height="10" class="dead"/><text class="s" x="630" y="954">in code, no run-time caller</text>
+  <line x1="800" y1="950" x2="830" y2="950" class="lnb"/><text class="s" x="836" y="954">events back</text>
+  <text class="g" x="20" y="985">Read top to bottom. Packages and SOR slices take the left column. Fills come back on the green path and start the hedge without going back to the strategy.</text>
+</svg>
+
+<h3>What the code calls the layers, against Ariel's names</h3>
+<table>
+<tr><th>Guidance layer (SOR architecture v0.1)</th><th>Where it is in the code</th><th>Note</th></tr>
+<tr><td>Strategy</td><td><code>strategies/arb_strategy.py</code>, <code>edge.py</code>; called from <code>session.on_event</code></td><td>The arbitrage strategy sends packages (a maker leg and a hedge leg), not parents. Only the run configuration can open a parent (v1_22).</td></tr>
+<tr><td>OMS: parent admission, algo choice</td><td><code>ems/layer._open_parent</code> (v1_22). For the arbitrage, <code>oms.execute</code> admits each package.</td><td>The code's "OMS" (<code>oms.py</code>) is the order engine and hedge lifecycle, which is the guidance's child manager. The names are crossed, and the report does not say so.</td></tr>
+<tr><td>SOR algo</td><td><code>ems/venue_selector</code>: <code>hedge_schedule</code>, <code>schedule_urgency</code>, <code>schedule_refusal</code>; <code>session._sor_step</code></td><td>Pure functions, as the report says. Correct.</td></tr>
+<tr><td>SOR router</td><td><code>route_slice</code>, <code>rank_routes</code>, <code>eligible</code>, <code>split_taker</code>, <code>split_hedge</code>, <code>decide_dynamic_route</code>; <code>session.route_inputs</code>, <code>_sor_route_children</code></td><td>Correct. The router runs only under <code>sor.parent.algo.router: per_slice</code>, and needs three venues.</td></tr>
+<tr><td>Child manager</td><td><code>oms.py</code>, <code>models.OrderState</code>, <code>order_state_machine.py</code>, <code>hedge_lifecycle.py</code></td><td>Correct. The state list in the report is not the code's (see C6).</td></tr>
+<tr><td>Pre-trade risk gate</td><td><code>risk.validate_pretrade</code> + <code>IntentObserver.admit</code>/<code>plan_opened</code> on <code>ems/risk.py</code> + <code>session._dispatch</code> stops</td><td>Not <code>ems/risk_gate.py</code>. The gate sits inside the OMS, not after the router as one box.</td></tr>
+<tr><td>EMS adapters</td><td><code>execution.StrategyDirectedRouter</code> → <code>VenueExecutionAdapter</code>: <code>QueueAwareVenueAdapter</code> (replay), <code>sdk.TestnetVenueAdapter</code> + <code>testnet.*Transport</code> (live)</td><td>Testnet and demo only.</td></tr>
+<tr><td>Shared services</td><td>positions: <code>risk.py</code>, <code>margin.py</code>, <code>borrow.py</code>, <code>ems/risk.py</code>; market data: books, <code>book_gate.py</code>; venue reference: <code>instruments</code>, <code>capabilities.py</code>; analytics: route records</td><td>Shared objects in one process, not one positions service.</td></tr>
+</table>
+
+<h2>2. The report's claims, checked one by one</h2>
+<p>Legend: <span class="ok">CORRECT</span> · <span class="wrong">WRONG</span> (wrong at the report's own head) · <span class="stale">STALE</span> (right at e26fce7, changed since) · <span class="imp">IMPRECISE</span> (true but misleading as written).</p>
+<table>
+<tr><th>#</th><th>Report says</th><th>Verdict</th><th>Code evidence</th></tr>
+<tr><td>C1</td><td>"Pre-trade risk gate · <code>ems/risk_gate.py</code> (evaluate)". Requirement "Every order goes through the risk gate": Proven.</td><td class="wrong">WRONG</td><td><code>session.py:221</code> defaults <code>risk_gate_mode="off"</code>. Only tests set it (<code>test_session_breaker.py</code>), and <code>session_replay.py:320</code> records it as off. The real package checks are <code>oms.py:3920</code> <code>validate_pretrade</code>, <code>3958</code> <code>admit</code> and <code>3997</code> <code>plan_opened</code>. Hedges, unwinds and split-hedge pieces never pass <code>validate_pretrade</code>. The fair status is "packages and SOR slices: gated (run in simulation). Risk-reducing orders: separate checks, by design".</td></tr>
+<tr><td>C2</td><td>"Every child passes the risk gate before it reaches a venue" (slice lifecycle).</td><td class="imp">IMPRECISE</td><td>Each SOR slice goes through <code>_dispatch</code> (<code>session.py:2481</code>, <code>2564</code>) and then <code>oms.execute</code>, so slices are gated. The hedge child each slice creates is not.</td></tr>
+<tr><td>C3</td><td>"OMS: parent orders … <code>ems/layer.py</code>"; the layer described as a record holder.</td><td class="imp">IMPRECISE</td><td>In v1_20 the layer is a gate and the venue decider for every package: <code>admit</code>, <code>plan_opened</code>, <code>route_venue</code> (<code>oms.py:4107</code>). The <code>IntentObserver</code> docstring "OBSERVATION ONLY" is stale and should be corrected.</td></tr>
+<tr><td>C4</td><td>"Adapters live in <code>testnet.py</code> and <code>execution.py</code>".</td><td class="wrong">WRONG (incomplete)</td><td>The live adapter is <code>sdk.TestnetVenueAdapter</code> (<code>sdk.py:193</code>). The replay adapter is <code>simulation/queue_adapter.QueueAwareVenueAdapter</code> (<code>:56</code>). <code>testnet.py</code> holds the transports, whose <code>ALLOWED_HOSTS</code> are testnet or demo hosts only.</td></tr>
+<tr><td>C5</td><td>Two Bybit names do not match Bybit's documents; "the fix is ordered and not yet in the code".</td><td class="stale">STALE</td><td>Fixed in core <code>22e6d9b</code>: <code>venue_semantics_perp</code> self-match values and cancel type, and the <code>private_stream</code> ADL and takeover create types. Not yet seen on a venue.</td></tr>
+<tr><td>C6</td><td>Child states "submitted, acknowledged, resting, partially filled, filled, rejected, cancel requested, cancelled, unknown, and expired by self-trade prevention"; self-trade expiry "a final state of its own".</td><td class="wrong">WRONG (detail)</td><td>The code's states are <code>CREATED, SENT, ACKNOWLEDGED, PARTIAL, FILLED, REJECTED, CANCEL_PENDING, CANCELLED, AMEND_PENDING, TIMED_OUT</code> (<code>models.py:49</code>). There is no RESTING state; ACKNOWLEDGED is the working state. A self-trade expiry is a reason on a final state, counted once (<code>oms.py:3188</code>, <code>SELF_TRADE_EXPIRED</code> record). The behaviour the report describes is right; its state list is not.</td></tr>
+<tr><td>C7</td><td>Mode 1: "<code>execution.routing.mode: fixed</code>, with a route map <code>hedge_venue_of</code>"; the candidate's route.</td><td class="imp">IMPRECISE</td><td>v1_20 sets <code>routing: {mode: shadow}</code> with two venues and no <code>hedge_venue_of</code>. The fixed route trades, and shadow records the best route. The route map was a run override in the 4 Dec three-venue run.</td></tr>
+<tr><td>C8</td><td>Liquidation alarm latches; "no operator command calls" the clear.</td><td class="ok">CORRECT</td><td><code>private_stream.clear_liquidation_alarm</code> (<code>:344</code>) exists. <code>session.OPERATOR_ACTIONS</code> (<code>:1409</code>) = reset_kill_switch, reset_breaker and reset_unwind_exhausted_alarm only.</td></tr>
+<tr><td>C9</td><td>No run-time caller for <code>retarget</code>, <code>volume_profile</code> and <code>hedge_schedule</code> mode parent.</td><td class="ok">CORRECT</td><td>Confirmed by caller search. <code>reproduce_route_decision</code> and <code>reproduce_dynamic_route</code> are offline or test only, as the report says.</td></tr>
+<tr><td>C10</td><td>5 of 9 eligibility checks evaluated; 3 of 10 cost terms from data (4 with funding).</td><td class="ok">CORRECT</td><td><code>ELIGIBILITY_CHECKS</code> has 9. <code>COST_TERMS</code> has 11 including the optional <code>borrow_bps</code>; the report counts 10 plus borrow.</td></tr>
+<tr><td>C11</td><td>Urgency: behind = short by more than the largest slice due; ahead pauses. TWAP jitter ±20% time and ±10% size, seeded from the parent id. VWAP 5% live cap.</td><td class="ok">CORRECT</td><td><code>schedule_urgency</code> (<code>venue_selector.py:904</code>) and <code>hedge_schedule</code> (<code>:790</code>).</td></tr>
+<tr><td>C12</td><td>STP mode only on the parent's children, only on testnet transports, only with <code>sor.stp</code>.</td><td class="ok">CORRECT</td><td><code>testnet._stp_fields</code>, used by the Binance, Bybit and OKX payload builders. The arbitrage orders carry no purpose and no STP field.</td></tr>
+<tr><td>C13</td><td>Hedge fires on the maker fill inside the OMS, no strategy round trip.</td><td class="ok">CORRECT</td><td><code>_hedge_try_dispatch</code> (<code>oms.py:5413</code>) from the fill handler.</td></tr>
+<tr><td>C14</td><td>Gates rows; "v1_20 safety switches added" batch.</td><td class="imp">INCOMPLETE</td><td>What those switches do is missing from the design and coverage sections: a kill switch latched before a restart comes back latched and needs a named operator reset (<code>operations.persist_stops</code>, <code>operator_control</code>, <code>oms.unwind_maker_venue_first</code>). This is the main piece of Ariel §3 that is now met.</td></tr>
+<tr><td>C15</td><td>"Client order IDs within 36 characters, journaled before send: Proven earlier".</td><td>NOT RECHECKED</td><td>The transports send the platform's order id as <code>newClientOrderId</code> / <code>orderLinkId</code> / <code>clOrdId</code>. The length rule was not rechecked for this review.</td></tr>
+<tr><td>C16</td><td>"The SOR is one process; layers are functions in existing modules"; "algo and router as separate classes: differs by decision".</td><td class="ok">CORRECT</td><td>As built. The owner's no-new-class rule is the stated reason.</td></tr>
+</table>
+
+<h2>3. Against Ariel's "Execution system: engineering best practices" v0.1 (18 Nov)</h2>
+<p>Status words are the report's own, so the two documents can be read side by side: <b>Proven</b> (tests plus a testnet drill or a full recorded day), <b>Run in sim</b>, <b>Built, not run</b>, <b>Partial</b>, <b>Not built</b>. "Not rechecked" means this review did not read the code for that item.</p>
+<table>
+<tr><th>§</th><th>Practice</th><th>Status</th><th>How the code meets it, or the gap</th></tr>
+<tr><td>1</td><td>One owner of order state; explicit state machine; timeout = unknown, query before resend</td><td class="ok">Proven</td><td>Only <code>oms.py</code> changes <code>OrderState</code>. TIMED_OUT is queried before any replace. If the transport throws, there are no callbacks and no resend. Testnet drills on 4 Dec.</td></tr>
+<tr><td>1</td><td>Book each execution once; late fills booked; cumulative fill only rises</td><td class="ok">Proven</td><td>Duplicate-fill and late-fill cases. Fees and maker/taker are recorded per fill.</td></tr>
+<tr><td>1</td><td>Amend and cancel-replace distinct</td><td>Run in sim</td><td><code>AMEND_PENDING</code>, <code>amend_child</code>; 17 amend cases.</td></tr>
+<tr><td>1</td><td>Pending orders reserve worst case</td><td>Run in sim</td><td>OMS <code>RISK_RESERVED</code> plus the layer <code>ReservationBook</code>, released on close.</td></tr>
+<tr><td>2</td><td>Write intent before action; open no risk until reconciled after restart</td><td>Built, drilled on testnet</td><td><code>plan_store.py</code> journal and restart reconciliation (13 Nov). The plan store sits outside the run folder, so it survives a new run directory.</td></tr>
+<tr><td>2</td><td>Kill the process at every boundary and prove recovery</td><td>Partial</td><td>Fault injection exists in the simulator (<code>hedge_faults</code>, <code>fault_presets</code>). A process-kill matrix at before-send, after-send and between fill and hedge was not found in this review.</td></tr>
+<tr><td>2</td><td>Checkpoint includes the kill-switch latch</td><td>Built, not run on a venue</td><td>v1_20 since 6 Dec: <code>persist_stops</code>.</td></tr>
+<tr><td>3</td><td>Pre-trade checks in the path, not bypassable by the strategy</td><td>Run in sim</td><td>Every package goes through <code>validate_pretrade</code> plus the two layer gates inside <code>oms.execute</code>. The strategy cannot reach the router without them. Not <code>ems/risk_gate.py</code> (C1).</td></tr>
+<tr><td>3</td><td>Hard limits: size, position, gross/net, margin, price deviation, loss per session and venue</td><td>Partial</td><td>All are in <code>validate_pretrade</code> or the session stops, except that the loss stop is per session, not per exchange in absolute currency.</td></tr>
+<tr><td>3</td><td>Kill switch in layers (strategy, account, system); latch survives restart; cleared by a person</td><td>Partial</td><td>One OMS kill switch plus the breaker and the loss stop. There are no separate strategy, account and system layers. The restart latch and the named-operator clear are built in v1_20. The liquidation alarm has no operator clear (C8).</td></tr>
+<tr><td>3</td><td>Risk-reducing actions have their own permission</td><td class="ok">Run in sim</td><td>Hedges and unwinds bypass the package gates. The rate limiter never refuses a hedge, and cancels are unrestricted. A kill blocks entries, and fills after it are still hedged. <code>purpose_reduces_risk</code> applies to parent children only.</td></tr>
+<tr><td>3</td><td>Every residual counts; caps per symbol and in total; age limit</td><td>Run in sim</td><td>Silent carry only below one hedge-venue lot. New risk is held after 5 s and the kill switch fires after 30 s. v1_22 adds a parent residual bound.</td></tr>
+<tr><td>4</td><td>Hedge on fill, hard deadline, IOC with price cap; retry only the remainder after reconcile</td><td class="ok">Proven</td><td>Hedge chain state machine; size_aware cap (5 bps floor, 15 bps max); one live child per chain.</td></tr>
+<tr><td>4</td><td>Separate price budgets for entry, hedge and emergency; alarm with residual when none fits</td><td>Run in sim</td><td>Entry edge, hedge cap, unwind band 15 bps with 3 attempts, then a persistent alarm with an operator reset.</td></tr>
+<tr><td>4</td><td>Cancel-on-disconnect armed per exchange</td><td>Partial</td><td>Binance only (<code>oms.cancel_on_disconnect</code>). Bybit's disconnect cancel needs an institutional account.</td></tr>
+<tr><td>5</td><td>Minimum qty and notional; hedge cumulative fills; lot rounding with signed residual; never leave an uncloseable position</td><td>Run in sim</td><td>Dust carry, aggregate dust bound, lot floor, size-to-gap hole rule (v1_20). The reduce-only exemption per exchange was not rechecked in the conformance suite.</td></tr>
+<tr><td>6</td><td>Read fees, tier, leverage, margin and position mode from the account; refuse on mismatch</td><td>Built, not run</td><td>A fee-tier reader and start check exist, and leverage brackets are re-read. Production read-only keys were never supplied, so fees come from profile presets.</td></tr>
+<tr><td>7</td><td>One adapter per exchange behind a common interface; units normalised at the boundary</td><td>Built (testnet/demo)</td><td><code>VenueExecutionAdapter</code> with a transport per venue; instrument rules in <code>instruments</code> and <code>capabilities</code>. No mainnet transport.</td></tr>
+<tr><td>7</td><td>Rate-limit budget with a reserve for cancels and hedges</td><td class="ok">Run in sim</td><td>Quote share 0.7 with 2 requests always free; hedges never refused; cancels unrestricted.</td></tr>
+<tr><td>7</td><td>Private streams tracked apart from market data</td><td>Proven (testnet)</td><td><code>private_stream.py</code>; STREAM PASS on testnet, 23 Nov.</td></tr>
+<tr><td>7</td><td>Conformance suite per exchange, run on the test environment every release</td><td>Partial</td><td>Drills exist, but not as a per-release suite. The OKX S1 drill failed on a spot-mode account. The Bybit names were fixed from the documents, not from a venue.</td></tr>
+<tr><td>8</td><td>Sequence gaps, two timestamps, stale detection, impossible states</td><td>Run in sim</td><td><code>book_gate.py</code>, <code>quality.py</code>, <code>venue_state.depth_quality</code> (v1_20). Two timestamps per message are recorded. Not rechecked in depth here.</td></tr>
+<tr><td>9</td><td>Disciplined clock, monotonic intervals, step detection</td><td>Built</td><td>F03 chrony offset check; clock gate PASS on Tokyo, 22 Nov.</td></tr>
+<tr><td>10</td><td>Latency histograms at fixed points; bounded queues; load test at a multiple of the worst burst</td><td>Partial</td><td>Recorder I/O thread and close worker (v1_20). The 10,000 events per second burst failed on a loaded host; the owner said re-measure on an idle host.</td></tr>
+<tr><td>11</td><td>Deterministic replay; invariants; fault injection</td><td>Proven, one open point</td><td>v1_18 three-hour identity is 26 of 26. The replay clock differs from paper on out-of-order events; the fix is behind a switch that is off.</td></tr>
+<tr><td>11</td><td>Regression in CI on every change</td><td class="wrong">Not met</td><td>GitHub runs 0 checks on the pushed branches. The full G1 and G3 suites have not run since 2 Dec, by the owner's rule. Gates are run by hand.</td></tr>
+<tr><td>12</td><td>Every routing and risk decision logged with inputs and reason</td><td class="ok">Proven</td><td>Shadow route records; hash-chained route decisions, 134 of 134 and 311 of 311 reproduced. Refusals are written to the ledger with reasons.</td></tr>
+<tr><td>12</td><td>Alerts reach a named person, acknowledged, escalated; runbooks</td><td>Not built</td><td>Alarms are ledger rows and latches. No paging or acknowledgement was found. The operator resets need a named operator, but nothing pages one.</td></tr>
+<tr><td>12</td><td>Continuous reconcile during the session; daily reconcile</td><td>Partial</td><td><code>ems/reconcile.py</code> cross-check and restart reconcile. Daily reconcile against exchange records is not built.</td></tr>
+<tr><td>13</td><td>Limits in versioned config, labelled assumed/measured/approved; flags off by default; release = build + config hash</td><td class="ok">Met</td><td>Profiles label values ASSUMED or CALIBRATED with owner dates; switches are off by default; <code>release.py</code>; GATES.md pins hashes.</td></tr>
+<tr><td>13</td><td>Tested rollback</td><td>Not built</td><td>Not found in this review.</td></tr>
+<tr><td>14</td><td>Keys trading-only, IP allow-list, vault, rotation</td><td>Partial</td><td>Keys come from environment variables only and are never logged. There is no vault and no rotation schedule in code.</td></tr>
+</table>
+
+<h2>4. Against the "EMS and SOR requirements overview" v0.2 (17 Nov)</h2>
+<table>
+<tr><th>Requirement</th><th>Status</th><th>Evidence or gap</th></tr>
+<tr><td>Gateways: place, cancel, amend and query on Binance, Bybit and OKX; stay inside rate limits and order rules; reconnect without losing state</td><td>Built (testnet/demo)</td><td>Three transports, test hosts only. Amend and query are implemented. A mainnet gateway is not built.</td></tr>
+<tr><td>Order management: one record per order; each fill booked once; query when unknown; no new order after restart until state matches</td><td class="ok">Proven</td><td>See Ariel §1 and §2.</td></tr>
+<tr><td>Pre-trade limits and kill switch: caps, margin headroom per exchange, price check, daily loss stop; kill cancels resting orders and lets in-flight hedges finish</td><td>Run in sim</td><td>All present, in <code>validate_pretrade</code> and the session stops, not in <code>ems/risk_gate.py</code>. Margin headroom per exchange is only in v1_22 (<code>sor.margin</code>).</td></tr>
+<tr><td>Multi-leg: hedge on fill, retry the remainder, unwind, alarm with the confirmed residual</td><td class="ok">Proven</td><td>Hedge chain and unwind alarm.</td></tr>
+<tr><td>Positions and units: one view across exchanges, one unit</td><td>Run in sim</td><td>Shared readers in one process, not one service.</td></tr>
+<tr><td>Records: every order, fill and routing decision with inputs</td><td class="ok">Proven</td><td>Ledger, plan store, route records.</td></tr>
+<tr><td>SOR decision per order: exchange or split, size, price limit, tactic</td><td>Run in sim (v1_22)</td><td><code>route_slice</code>, <code>split_taker</code>, <code>split_hedge</code>. The candidate trades the fixed route.</td></tr>
+<tr><td>Tactics: post-only, capped IOC, marketable limit in band</td><td>Run in sim</td><td>PASSIVE and IOC_CAPPED in use. MARKET_BANDED is used only for the unwind, not as a routing tactic.</td></tr>
+<tr><td>Inputs: price and size to the limit; fee at actual tier; funding; health (response time, reject rate, stale); margin and position</td><td>Partial</td><td>Book walk yes. Fees from presets, not from the account. Funding only with <code>sor.route_financing</code>. Response time and reject rate are not inputs. Margin is an input only in v1_22.</td></tr>
+<tr><td>Statistics per exchange, symbol, size band and tactic; ranking on measured results</td><td class="wrong">Not built</td><td>There are no own mainnet orders to measure. Ranking uses displayed price and fees.</td></tr>
+<tr><td>Modes 1 to 4</td><td>1 Proven; 2–4 Run in sim</td><td>Mode 2 is met by split mode at fill time. dynamic_role frees the resting venue and does not pick the hedge venue at fill.</td></tr>
+<tr><td>Controls: router proposes, risk decides; unhealthy venue drops out; fall back to mode 1; report-only first; same inputs give the same decision</td><td>Partial</td><td>Shadow mode is on in v1_20. <code>route_fallback</code> is tested but not seen on data. Eligibility drops an invalid book or an unsafe feed, but not slow or rejecting venues.</td></tr>
+</table>
+
+<h2>5. Against Ariel's "SOR architecture guidance" v0.1 (19 Nov)</h2>
+<table>
+<tr><th>Rule</th><th>Status</th><th>Evidence or gap</th></tr>
+<tr><td>Order path Strategy → OMS → SOR (algo, router, child manager) → risk gate → EMS adapters → exchange</td><td class="imp">Differs in order</td><td>In the code the risk checks are inside the OMS, before the router: package checks and layer gates come first, then <code>route_venue</code>, then the router. The SOR algo and router sit in the session, before the OMS. The guidance's OMS and child manager are both in <code>oms.py</code>. Order flow and state ownership hold. The box order in the report's figure does not match the code.</td></tr>
+<tr><td>EMS holds only state that can be rebuilt; never retries</td><td>Met</td><td>The adapters are stateless apart from the id map. Retries live in the OMS hedge chain.</td></tr>
+<tr><td>OMS checks the symbol cap summed across exchanges and gross; reserves; writes the algo</td><td>Run in sim (v1_22)</td><td><code>_open_parent</code> with <code>sor.symbol_cap_usd</code>, reserve at admission, <code>ExecutionIntent.algo</code>.</td></tr>
+<tr><td>Feasibility: reduce or decline; USD 20k minimum for entries only</td><td>Run in sim</td><td><code>schedule_refusal</code>.</td></tr>
+<tr><td>Algo and router are separate classes; algo never picks an exchange</td><td class="imp">Differs (owner)</td><td>Separate pure functions. Without the router step, the parent's pair is fixed at the start.</td></tr>
+<tr><td>Urgency: on schedule post-only, behind capped IOC, ahead pause</td><td>Run in sim</td><td><code>behind_ioc</code> is on by default since 6 Dec.</td></tr>
+<tr><td>Child manager states incl. UNKNOWN, timeout → query, no replacement while UNKNOWN</td><td class="ok">Proven</td><td>TIMED_OUT plays the part of UNKNOWN; there is no EXPIRED state (C6).</td></tr>
+<tr><td>STP mode by purpose on every order</td><td>Partial</td><td>Only on parent children, only on testnet payloads. The arbitrage orders carry none. The owner has not decided this yet.</td></tr>
+<tr><td>Client ids within 36 characters, journaled</td><td>Not rechecked</td><td>See C15.</td></tr>
+<tr><td>One positions service</td><td>Partial</td><td>Shared objects, not one service.</td></tr>
+<tr><td>Analytics tables per exchange, symbol, size band and tactic</td><td>Not built</td><td>No own orders to measure.</td></tr>
+<tr><td>TWAP 12×5 min, ±20% time, ±10% size; VWAP 5% live cap</td><td>TWAP run in sim; VWAP built, not run</td><td>The VWAP profile builder has no caller.</td></tr>
+<tr><td>At expiry: cancel, final states, report; two-leg parents hedge</td><td>Run in sim</td><td>PARENT_EXPIRY_PENDING, then PARENT_EXPIRED.</td></tr>
+<tr><td>MM quotes as a standing parent amended in place</td><td>Built, not run</td><td><code>retarget</code> has no caller.</td></tr>
+<tr><td>Same code in replay and live; record every decision</td><td>Proven, one open point</td><td>Replay clock on out-of-order events.</td></tr>
+<tr><td>Avoid: algo picking exchanges; hard-coded roles; any flow bypassing the risk gate</td><td>Partial</td><td>The candidate still runs Bybit maker and Binance hedge as fixed roles. Hedges skip the package gate on purpose (risk-reducing permission). The guidance's wording "any flow" would need that exception written down.</td></tr>
+</table>
+
+<h2>6. What should change in the design report</h2>
+<ol>
+<li>Replace "Pre-trade risk gate · <code>ems/risk_gate.py</code>" with the three real places: <code>validate_pretrade</code>, the layer's <code>admit</code> and <code>plan_opened</code> on <code>ems/risk.py</code>, and the <code>_dispatch</code> stops. Restate "every order goes through the risk gate" as "every package and slice; risk-reducing orders have their own checks". State <code>ems/risk_gate.py</code> as built with no run-time caller (Phase E, <code>risk_gate_mode</code> off), next to <code>retarget</code> and <code>volume_profile</code>.</li>
+<li>Name the adapters correctly: <code>sdk.TestnetVenueAdapter</code> over <code>testnet.*Transport</code>, and <code>QueueAwareVenueAdapter</code> in replay. Say there is no mainnet transport.</li>
+<li>Say that the execution layer gates and routes in v1_20, and fix the "OBSERVATION ONLY" docstring in <code>ems/layer.py</code>. A docstring change needs no switch, but it is a core edit and should get its own small commit.</li>
+<li>Mark the Bybit name gap closed in core <code>22e6d9b</code> (documents only, not seen on a venue).</li>
+<li>Use the code's state list, and describe self-trade expiry as a reason on a final state.</li>
+<li>Describe the candidate's route as fixed two-venue with shadow records. Describe the route map as a three-venue run setting.</li>
+<li>Add the v1_20 restart latch and operator reset to the design and coverage sections.</li>
+<li>Redraw the order path as in section 1 of this review: risk checks inside the OMS, before routing, and the hedge loop inside the OMS.</li>
+</ol>
+
+<h2>Reuse note (CLAUDE.md, owner 5 Dec)</h2>
+<ul>
+<li><b>EXISTS:</b> no module does this job; it is a review document. The nearest existing results are <code>out/integration/sor_desk_5dec/SOR_DESK_RESULTS.md</code>, the SOR build's own record. That file belongs to another session and was not changed. I searched <code>out/integration/</code> for an EMS or SOR review folder and found none.</li>
+<li><b>CHANGE:</b> none. No source, test or profile was edited.</li>
+<li><b>NEW:</b> a results folder <code>out/integration/ems_sor_review_6dec/</code> holding this file and its PDF. It is not a source file or class.</li>
+</ul>
+
+<h2>Added in this order</h2>
+<p>New files: <code>out/integration/ems_sor_review_6dec/EMS_SOR_REVIEW.html</code> and <code>EMS_SOR_REVIEW.pdf</code> (this review). New classes: none. New functions: none.</p>
+<p class="small">Not run for this review: tests, replays, the v1_18 identity, G0, any venue call. No code changed, so no gate applies. The report's trading figures were not recomputed, and its Tokyo results were taken as written.</p>
+
+</body>
+</html>
