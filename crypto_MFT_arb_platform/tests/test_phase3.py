@@ -2762,6 +2762,72 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual([kw["why"] for n, kw in recs if n == "PARENT_SLICE"], ["router: VENUE_CAP_NOTHING_LEFT"])
         self.assertEqual(len([1 for n, _kw in recs if n == "PARENT_ROUTE_DECISION"]), 1)
 
+    # ---- user 6 Dec ("Yes, make the record-only change"): what is due and unfilled, below every route's minimum order, is written once per slice and amount; still evaluated each time ---------------
+    def test_route_slice_names_a_candidate_below_one_lot(self):
+        from crypto_stat_arb.ems.venue_selector import route_slice
+        cands = [{"rest": "BYBIT", "hedge": "OKX", "room": None, "lot": 0.1, "eligibility_qty": 0.0}, {"rest": "OKX", "hedge": "BINANCE", "room": None, "lot": 0.01}]
+        d = route_slice(urgency="on_schedule", size=0.01, side="buy", limit=None, behind_ioc=False, candidates=cands, ranked={"routes": []})
+        self.assertEqual((d["action"], d["reason"], [c["reasons"] for c in d["choices"]]), ("NONE", "NO_ELIGIBLE_ROUTE", [["BELOW_ONE_LOT"], ["NO_RANKED_ROUTE"]]))
+
+    def _shortfall_router(self, bad, filled=149.95):
+        """BYBIT>BINANCE (lot 0.1) and OKX>BINANCE (lot 0.01); 0.05 due and unfilled, nothing working. `bad`: check name -> False on every state (mutable)."""
+        from crypto_stat_arb.ems.venue_selector import RouteCost, VenueRoleState
+        ok = dict(contract_permitted=True, feed_healthy=True, account_confirmed=True, margin_reserved=True, inventory_ok=True, lot_tick_notional_ok=True, position_mode_ok=True, message_budget_ok=True, pair_owner_ok=True)
+        costs = [RouteCost(r, h, {"maker_bps": 1.0, "hedge_taker_bps": 4.0, "hedge_slippage_bps": 0.0}) for r in ("BINANCE", "BYBIT", "OKX") for h in ("BINANCE", "BYBIT", "OKX") if r != h]
+        inputs = lambda **kw: {"states": [VenueRoleState(v, r, **{**ok, **bad}) for v in ("BINANCE", "BYBIT", "OKX") for r in ("rest", "hedge")], "costs": costs, "not_evaluable_passes": ()}
+        sent, recs, fake, p = self._router_fake({}, route_inputs=inputs, steps={"OKX": "0.01", "BINANCE": "0.01"})
+        p.filled_qty = filled
+        return sent, recs, fake, p
+
+    def test_router_shortfall_below_the_minimum_is_written_once_and_still_evaluated(self):
+        from crypto_stat_arb.session import TradingSession
+        bad = {"lot_tick_notional_ok": False}
+        sent, recs, fake, p = self._shortfall_router(bad)
+        for t in (700, 706, 712):
+            TradingSession._sor_slice(fake, p, t * 1_000_000_000)
+        self.assertEqual(sent, [])
+        self.assertEqual([(r["why"], r["shortfall"]) for n, r in recs if n == "PARENT_SLICE"], [("router: SHORTFALL_BELOW_MINIMUM", 0.05)])
+        dec = [kw for n, kw in recs if n == "PARENT_ROUTE_DECISION"]
+        self.assertEqual(len(dec), 1)
+        self.assertEqual(sorted(tuple(c["reasons"]) for c in dec[0]["decision"]["choices"]),
+                         [("BELOW_ONE_LOT",), ("rest:OKX:LOT_TICK_NOTIONAL_INVALID", "hedge:BINANCE:LOT_TICK_NOTIONAL_INVALID")])
+        bad.clear()                                                                       # still evaluated each time: once sendable it is sent and the latch clears
+        TradingSession._sor_slice(fake, p, 718 * 1_000_000_000)
+        self.assertEqual((len(sent), sent[0][2].quantity, fake._sor_below_min), (1, D("0.05"), None))
+        sent, recs, fake, p = self._shortfall_router({"lot_tick_notional_ok": False}, filled=99.95)   # mid-parent (100 due at 300 s): once per slice and amount as well
+        for t in (310, 316, 322):
+            TradingSession._sor_slice(fake, p, t * 1_000_000_000)
+        p.filled_qty = 99.96                                                              # a new amount: written again
+        TradingSession._sor_slice(fake, p, 328 * 1_000_000_000)
+        self.assertEqual([r["shortfall"] for n, r in recs if n == "PARENT_SLICE"], [0.05, 0.04])
+
+    def test_router_other_no_eligible_route_still_writes_every_row(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p = self._shortfall_router({"feed_healthy": False})
+        for t in (700, 706, 712):
+            TradingSession._sor_slice(fake, p, t * 1_000_000_000)
+        self.assertEqual([kw["why"] for n, kw in recs if n == "PARENT_SLICE"], ["router: NO_ELIGIBLE_ROUTE"] * 3)
+
+    def test_fixed_pair_shortfall_below_one_lot_is_written_once_per_slice(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs = [], []
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0)
+        obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+        fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE"}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1")))), books={},
+                               _dispatch=lambda *a, **k: sent.append(a), _sor_parent_cfg={}, _sor_room_out=False, _dispatch_stop="", wall_ns=lambda: 0,
+                               ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None))
+        p.filled_qty = 99.95                                                              # 100 due at 300 s, 0.05 unfilled, below BYBIT's 0.1 step
+        for t in (310, 316, 322):
+            TradingSession._sor_slice(fake, p, t * 1_000_000_000)
+        p.filled_qty = 149.95                                                             # the next slice: the same amount, written once for that slice
+        for t in (700, 706):
+            TradingSession._sor_slice(fake, p, t * 1_000_000_000)
+        self.assertEqual([(kw["why"], kw["slice"], kw["shortfall"], kw["lot"]) for n, kw in recs],
+                         [("SHORTFALL_BELOW_MINIMUM", 2, 0.05, 0.1), ("SHORTFALL_BELOW_MINIMUM", 3, 0.05, 0.1)])
+        self.assertEqual(sent, [])
+
     def test_dynamic_role_route_decisions_go_to_the_route_record_file(self):
         """Item 3: the existing route record writer (write_route_records, shadow) also writes a dynamic_role run's DYNAMIC_ROUTE_DECISION rows to session_route_decisions.jsonl; none = no file;
         any other mode = no file, as before."""

@@ -9,7 +9,7 @@
   - (b) OKX as the only hedge venue, at as-run fees (5.0 bps taker): **−8.57 bps**.
   - The ASSUMED fee tiers decide the route, so reading the accounts' real tiers matters.
   - The split of (a)'s gain against the fixed pair at as-run fees: about **0.7 bps from fees and 1.9 bps from the route** (`fixed_cap` −4.62, `r_fix_cap` −2.75).
-  - OKX as the hedge venue at the capital-plan tiers: −5.29 bps, still not attractive this hour. The many ineligible route checks in the OKX-hedge layouts are **not an OKX defect** (investigated 6 Dec): every one is the parent's last 0.01 SOL, retried every 5 s until expiry. See "The ineligible OKX-hedge route checks" at the end.
+  - OKX as the hedge venue at the capital-plan tiers: −5.29 bps, still not attractive this hour. The many ineligible route checks in the OKX-hedge layouts are **not an OKX defect** (investigated 6 Dec): every one is a 0.01 SOL shortfall in a slice (due minus filled), below every route's minimum order, retried every 5 s until the next slice time. Corrected 6 Dec, later; now written once per slice (core, see the last section). See "The ineligible OKX-hedge route checks" at the end.
 - **VWAP** (profile from 29–30 Oct, OKX missing): 88.4% filled, −4.56 bps. It filled less because the profile back-loads the hour, so it is not comparable at equal fill.
 - **Cancel sweep OFF against ON:** byte-identical; the guarded case was not hit.
 - **Still NOT PROVEN** (owner's yes or data needed): no SOR order has reached a venue (testnet NOT RUN); spot and borrow have no recorded day; the accounts' real fee tiers have not been read; a one-leg parent is not built (two-leg only, by decision); Binance account-event field names are not verified.
@@ -1804,14 +1804,61 @@ Singapore VM, 11:33–11:43 UTC, both rc=0, RECONCILED, 0 gate failures. Aggrega
    - **Investigated 6 Dec: not an OKX or eligibility defect.** See the next section.
 4. All fee tiers here are public schedules or ASSUMED, not the accounts' own rates. One hour of one day.
 
-### The ineligible OKX-hedge route checks (user 6 Dec: "Yes, investigate")
-Read from the `routing_events` of `okx_hedge_cap` and `okx_hedge` on the Singapore VM (aggregates only). No code change.
+### The ineligible OKX-hedge route checks (user 6 Dec: "Yes, investigate"; corrected later the same day)
+Read from the `routing_events` of the Singapore runs (aggregates only).
 
-- **Every ineligible check is a remainder slice** of 0.01 SOL (about $0.7): 69 of 69 in `okx_hedge_cap` and 102 of 102 in `okx_hedge`. Every decision with a slice of 1 SOL or more had an eligible route.
-- **Where the remainder comes from.** The parent is USD 500k = 6,879.63 SOL, which is on no venue's step. The fills reached 6,879.60, so 0.029 SOL was left at expiry. Under `per_slice` the slice floor is the smallest route lot (BINANCE>OKX: 0.01), so the remainder is cut into 0.01 slices.
-- **Both refusals are correct:**
-  - BINANCE>OKX: 0.01 SOL (about $0.73) is below Binance's 5 USDT minimum order notional (contract master), so `LOT_TICK_NOTIONAL_INVALID` on both legs is right.
-  - BYBIT>OKX: the route's lot is 0.1 (the larger step of its two legs), so 0.01 floors to 0 and the route is not evaluated. `route_slice` reports that as `NO_RANKED_ROUTE`; a clearer name would be "below one lot on this route".
-- **Why only the OKX-hedge layouts show it.** In `r_fix` / `fixed_ctl` the slice floor is Bybit's 0.1 step, so the 0.029 remainder floors to 0 and is recorded as "nothing due". The other layouts also never reached the remainder: they stopped at 95%.
-- **Cost.** No order was sent and no P&L changed. One refused decision row was written every `resend_s` (5 s, ASSUMED) from the remainder until expiry: 341 s in `okx_hedge_cap`, 584 s in `okx_hedge`. The parent ends `partially_done` with 0.029 SOL left, recorded at expiry.
-- **Possible change (not made; needs a yes):** record a remainder below every route's minimum order once as `REMAINDER_BELOW_MINIMUM` and stop retrying it, as the breaker's flatten dust already is. Also name the below-one-lot candidate `BELOW_ONE_LOT` instead of `NO_RANKED_ROUTE`. This would change records only, never a send.
+**Correction.** The first version of this section said every refusal was the parent's last 0.01 SOL, retried until expiry. The slice rows show otherwise:
+- **Every ineligible check is a mid-parent shortfall.** It is 0.01 SOL due and unfilled in one slice, with nothing working: slices 8 and 9 in `okx_hedge` (59 + 43 checks) and slice 10 in `okx_hedge_cap` (69). Every decision with a slice of 1 SOL or more had an eligible route.
+- **Both refusals are correct.**
+  - BINANCE>OKX: 0.01 SOL (about $0.73) is below Binance's 5 USDT minimum order notional (contract master).
+  - BYBIT>OKX: the route's lot is 0.1 (the larger step of its two legs), so 0.01 floors to 0 and the route is not evaluated. `route_slice` called that `NO_RANKED_ROUTE`; it now reads `BELOW_ONE_LOT`.
+- **The same shortfall appears in other runs as "nothing due".** When the shortfall floors to 0 before routing, the row read "nothing due after fills, working and caps", every 5 s until the next slice time:
+
+  | Run | Rows | Shortfall |
+  |---|---|---|
+  | `okx_hedge_cap` slice 9 | 42 | 0.01 SOL |
+  | `r_fix_cap` slices 3–12 | 411 | 0.008 / 0.005 SOL |
+  | `vwap` slices 9–12 | 145 | 0.0016 SOL |
+  | `r_fix`, `fixed_ctl`, `fixed_cap`, `r_capctl` | 0 | — |
+
+- **It is not an OKX or eligibility defect.** It shows up wherever fills leave a sub-minimum part of a slice. In the OKX-hedge layouts the router reached it; elsewhere it floored to 0 first.
+- **The 0.029 SOL left at expiry is a different thing.** The schedule sums to 6,879.6 SOL (the parent floored to the lot when it opens). Every scheduled quantity filled. The 0.029 is the parent size minus the schedule, and nothing ever tried to send it.
+- **Cost.** No order sent, no P&L change. Only the repeated rows.
+
+### Shortfall below the minimum order: written once per slice (user 6 Dec: "Yes, make the record-only change, but we already have functionalities to handle dust and leftovers??")
+
+**Scope correction (6 Dec, later).** The note below was first written for the parent's last leftover. The slice rows showed the repeats come from a mid-parent shortfall, so the trigger was widened. The final rule:
+- A slice's due-and-unfilled quantity, with nothing of the parent working and no cap clipping it, either floors below one lot or finds every route failing only on the minimum order.
+- It is written once per slice and amount as `SHORTFALL_BELOW_MINIMUM` (with `shortfall`), and still evaluated each time.
+- The "whole parent due" condition was dropped, and the row name is `SHORTFALL_BELOW_MINIMUM`, not `REMAINDER_BELOW_MINIMUM`.
+
+**Reuse note (written before code).**
+- EXISTS (searched `def .*dust|residual|remainder|min_notional|tradable`, then read each):
+  - `session._flatten_is_dust`: the breaker flatten leftover below the venue minimum, recorded once (BREAKER_FLATTEN_DUST), never retried. Its state (`_breaker_dust`) and ledger row are the breaker's; it does not see a parent.
+  - `oms._dust_sendable` / `_dust_apply` / hedge dust carry: a hedge chunk below the minimum is carried into the next hedge. Hedges only, not a parent's unfilled quantity.
+  - The parent residual limit (`residual_max_base`, PARENT_RESIDUAL_BREACH, `oms._check_parent_residuals`): unhedged exposure, not unfilled quantity.
+  - The "below minimum" test itself exists three times already: `route_inputs` (`lot_tick_notional_ok`), `_flatten_is_dust` and `instruments.validate_order` (through `_dust_sendable`). Not a fourth: the change reads the router's own result (`route_slice` choices).
+  - The record-once pattern for a parent: `_sor_room_out` (VENUE_CAP_NOTHING_LEFT: evaluated every time, the row written once, reset by any other outcome).
+  - So nothing handles a parent's leftover; the parent retried it every `resend_s` and wrote a row each time.
+- CHANGE:
+  - `session._sor_route_children`: when the router finds no eligible route, nothing of the parent is working, no cap clipped the slice, and every candidate fails only on the minimum order (`LOT_TICK_NOTIONAL_INVALID`) or is below one lot, the PARENT_SLICE row says `router: SHORTFALL_BELOW_MINIMUM` (with `shortfall`) and, with the PARENT_ROUTE_DECISION row, is written once per slice and shortfall amount. The route is still evaluated every time (a shortfall that becomes sendable is sent); any other outcome clears the latch. Any other NO_ELIGIBLE_ROUTE (feed, inventory, budget) still writes every row.
+  - `session._sor_slice` (both paths): a due-and-unfilled shortfall that floors to 0 (below one lot), with nothing working and no cap clipping it, was written as "nothing due after fills, working and caps" every 5 s; it is now `SHORTFALL_BELOW_MINIMUM` (with `shortfall`, `lot`), written once per slice and amount. Ahead, and a cap that clips the slice to 0, are unchanged.
+  - `ems/venue_selector.route_slice`: a candidate with no ranked entry because its `eligibility_qty` is below its lot reads `BELOW_ONE_LOT`; a missing entry otherwise stays `NO_RANKED_ROUTE`. Older records and `sg_fix/agg_parent*.txt` carry the old name.
+- NEW: no file, no class, no function. One session attribute `_sor_below_min` ((slice, shortfall) last written; read with a default so the test fakes need no change).
+- No switch: only rows change; no send, fill or P&L can change (the route is still evaluated each time), and no pinned or candidate profile has a `sor` block.
+
+**Results.**
+- Tests first: the new tests failed before the change and pass after it. They live in `tests/test_phase3.py`, class SorPart7Fix:
+  - `test_route_slice_names_a_candidate_below_one_lot`
+  - `test_router_shortfall_below_the_minimum_is_written_once_and_still_evaluated`: once sendable, the shortfall is sent and the latch clears.
+  - `test_router_other_no_eligible_route_still_writes_every_row`: the feed-health control.
+  - `test_fixed_pair_shortfall_below_one_lot_is_written_once_per_slice`
+- Gates (`gates17/`, gate tree = pushed heads core 2645af8 / outer 92ff7c8 + this diff only):
+  - 42 test files that import `venue_selector`, `session` or `session_replay`: **1,669 passed, 3 xfailed**.
+  - v1_18 3h identity: **26/26 equal**.
+  - G0: **PASS**.
+  - G1/G3 not run.
+  - The v1_18 identity and G0 are regression checks only: v1_18 has no `sor` block, so they do not run this code. The unit tests are the proof.
+- Not rerun on a recording. The row counts above (69/102/42/411/145 repeats) would become one row per slice.
+
+**Added in this order:** new files: none. New classes: none. New functions: none. One session attribute, `_sor_below_min` (the (slice, shortfall) last written, for the write-once latch), and one route-choice reason name, `BELOW_ONE_LOT`.
