@@ -1918,3 +1918,31 @@ Read from the `routing_events` of the Singapore runs (aggregates only).
   - OKX fills such as 0.991624 SOL on a 0.01 step: 14 of 198 in `r_fix_cap`.
   - Binance fills (maker or hedge) were all on the grid in these runs.
   - A real venue fills in whole steps. So the parent's filled amount drifts off the grid, a sub-lot shortfall remains, and a parent can miss DONE by a few thousandths of a SOL. The likely source is the maker fill sizing in the queue simulation (`simulation/fill_engine.py` / `queue_v2`).
+
+### Off-grid simulated maker fills: cause (user 7 Dec: "Yes, investigate")
+Read from the rerun's outputs on the Singapore VM (aggregates only) and the core code. No code change.
+
+- **Cause: the proportional cancel model.** The profile sets `cancel_model: proportional`, CALIBRATED in the 30 Oct fill-evidence study.
+  - When our price level shrinks, `cancel_ahead` (`simulation/queue_v2/cancel_models.py`) charges the queue ahead of us C × A / (A + B) of the cancel: a fractional share, by design an expectation.
+  - So the queue-ahead estimate leaves the lot grid. A print then fills "print − queue ahead" in `MakerExecutor._fill_from` (`simulation/fill_engine.py`), which takes `min(remaining, available × fill_share)` in floats with no lot rounding.
+  - Traced example (`r_fix`): a Bybit order of 552.6 SOL placed with 2,001.1 SOL ahead filled 4.177818 SOL on one print, then 0.2, then the remaining 548.222182 SOL.
+  - Bybit's step is 0.1, so a real venue could fill neither amount.
+- **Size: small in quantity and P&L.**
+
+  | Arm | Off-grid maker fills | Sub-lot quantity in them | Orders whose TOTAL fill is off the grid |
+  |---|---|---|---|
+  | `r_fix` | 25 of 626 | 1.26 SOL of 4,472 | 1 |
+  | `fixed_ctl` / `fixed_cap` | 23 of 519 | 1.16 SOL of 3,853 | 1 |
+  | `r_fix_cap` | 14 of 193 | 0.07 SOL of 3,924 | 2 |
+  | `okx_hedge_cap` | 20 of 757 | 0.28 SOL of 4,730 | 0 |
+  | `okx_hedge` | 18 of 918 | 0.09 SOL of 5,131 | 0 |
+  | `vwap` | 27 of 418 | 1.48 SOL of 4,320 | 1 |
+  | `r_capctl` | 0 (no maker fills) | — | 0 |
+
+  - Off-grid fills mostly come in complementary pairs inside one order, so the order's total lands back on the grid.
+  - Only 0–2 orders per arm end off the grid: an order partly filled and then cancelled or expired. That is the 0.005 SOL by which `r_fix_cap`'s parent misses DONE.
+- **What it touches.** The maker fill sizes and counts, the hedge sizes they trigger (the hedge leg is sent on its own venue's grid, so the difference goes to hedge dust), and parent completion. It is pre-existing in every profile that uses the proportional cancel model, including v1_18 and v1_20.
+- **Already in place.** `QueueAwareVenueAdapter.lot_size` holds each venue's step (set by the replay since 2 Dec, audit row 8), but only the refill walk reads it.
+- **Possible change (not made; needs a yes).** Floor each simulated maker fill to the venue's lot in `_fill_from`. The sub-lot part of the print stays unfilled, which is conservative.
+  - It goes behind a switch, OFF, because it changes fills and v1_18's identity must hold. Then a before/after run on the USD 500k parent and the v1_18 3h window.
+  - Leave the queue estimate itself fractional: it is a calibrated expectation.
