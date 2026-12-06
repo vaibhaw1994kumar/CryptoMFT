@@ -1862,3 +1862,34 @@ Read from the `routing_events` of the Singapore runs (aggregates only).
 - Not rerun on a recording. The row counts above (69/102/42/411/145 repeats) would become one row per slice.
 
 **Added in this order:** new files: none. New classes: none. New functions: none. One session attribute, `_sor_below_min` (the (slice, shortfall) last written, for the write-once latch), and one route-choice reason name, `BELOW_ONE_LOT`.
+
+### Parent size rounded to a tradable step at open (user 6 Dec: "Yes, round the parent to a tradable step at open")
+
+**Reuse note (written before code).**
+- EXISTS:
+  - `ems/layer.ExecutionLayer._open_parent`: the one place that sets the admitted parent size. It reads the requested size, applies the admission caps (participation, D12 symbol cap and gross, venue room), REDUCEs an entry to its binding cap, and declines with `<CAP>_NOTHING_LEFT` when nothing is left. It journals `parent_start` (requested_qty, admitted_qty, verdict, caps).
+  - `session._sor_step`: builds the start check and opens the parent at `target_usd / mid` (not on any step); then floors `it.qty` to the maker venue's step for the schedule only ("the sub-lot rest stays in the parent's remainder (never sent)"). That is why the schedule summed to 6,879.6 while the parent said 6,879.63, and the parent could never reach DONE.
+  - Lot rounding: `instruments.round_quantity` (Decimal, by venue) and the inline `math.floor(q / lot + 1e-9) * lot` used throughout `_sor_slice`. The layer has no instrument master, so the step is passed in the start check, as the mid is.
+- CHANGE:
+  - `session._sor_step`: the start check carries `lot`. With an algo this is the maker venue's step, the one the schedule already uses, so the parent size equals the schedule total. Without an algo it is the largest step among the parent's venues.
+  - `ems/layer._open_parent`: after the caps (and after a REDUCE), the admitted size is floored to `lot` when the start check has one. A size that floors to 0 is declined as `BELOW_ONE_LOT` (`<CAP>_NOTHING_LEFT` when a cap took it to 0, as before). `parent_start` keeps the requested size; the floored-off amount is journalled as `lot_floor`.
+  - The schedule's own floor in `_sor_step` stays as a guard (now a no-op).
+- NEW: no file, no class, no function. One start-check key `lot` and one journal field `lot_floor`.
+- Effect: a parent that fills its whole schedule is DONE (PARENT_ENDED) instead of expiring PARTIALLY_DONE with a sub-lot remainder. Its capacity hold ends then, not at the deadline.
+  - That can change what the strategy beside it may do after the parent completes, which is the point of the change.
+  - No switch, because the owner asked for it and no pinned or candidate profile writes a parent: the `sor` block is in the TEST profile v1_22 only.
+
+**Results.**
+- Tests first (`tests/test_phase3.py`, class SorPart7Fix). The first two failed before the change:
+  - `test_parent_size_is_floored_to_the_lot_at_open`: 150.0294 → 150.0 with `lot_floor` 0.0294; no lot = unchanged.
+  - `test_parent_reduced_to_a_cap_is_floored_too_and_below_one_lot_declines`: a D12 REDUCE to 100.035 → 100.0; 0.05 with lot 0.1 → declined `BELOW_ONE_LOT`.
+  - `test_session_opens_the_parent_on_the_schedule_step_so_it_can_complete`: `_sor_step` at mid 72.68, USD 500k → parent 6,879.4 = the schedule total; PARENT_OPENED carries `lot` 0.1.
+- Gates (`gates18/`, gate tree = pushed heads core 3b190c1 / outer 1dfdf9e + this diff only):
+  - 45 test files that import `venue_selector`, `session`, `session_replay` or `ems.layer`: **1,799 passed, 3 xfailed**.
+  - v1_18 3h identity: **26/26 equal**.
+  - G0: **PASS**.
+  - G1/G3 not run.
+  - v1_18 opens no parent, so the identity and G0 are regression checks only.
+- Not rerun on a recording. Expected on the USD 500k runs: the parent is 6,879.6 SOL, and an arm that fills its schedule ends DONE (PARENT_ENDED) instead of PARTIALLY_DONE with 0.029 left.
+
+**Added in this order:** new files: none. New classes: none. New functions: none. One start-check key `lot` (session → layer) and one `parent_start` journal field `lot_floor`.

@@ -2211,11 +2211,51 @@ class SorPart7Fix(unittest.TestCase):
 
     _D12 = {"mid": 200.0, "participation_qty": 10_000.0, "entry_min_usd": 20_000.0, "gross_limit_usd": 1e9, "gross_now_usd": 0.0}
 
-    def _d12(self, base, cap_usd, qty=5000.0, side="buy", **sor):
+    def _d12(self, base, cap_usd, qty=5000.0, side="buy", lot=None, **sor):
         from crypto_stat_arb.ems.risk import RiskLimits
         obs = self._obs("enforce", RiskLimits(venue_cap=1e6, net_ceiling=1e6), base)
-        p = self._parent(obs, qty=qty, side=side, sor={"admission_limits": True, "start_check": {**self._D12, "symbol_cap_usd": cap_usd}, **sor})
+        p = self._parent(obs, qty=qty, side=side, sor={"admission_limits": True, "start_check": {**self._D12, "symbol_cap_usd": cap_usd, **({"lot": lot} if lot else {})}, **sor})
         return obs, p, [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]
+
+    # ---- user 6 Dec ("Yes, round the parent to a tradable step at open"): the admitted size is floored to the start check's lot, after the caps ----------------------------------------------
+    def test_parent_size_is_floored_to_the_lot_at_open(self):
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0294, sor={"start_check": {"mid": 200.0, "lot": 0.1}})
+        rec = [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1]
+        self.assertEqual((p.qty, rec["requested_qty"], rec["admitted_qty"], rec["lot_floor"]), (150.0, 150.0294, 150.0, 0.0294))
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0294)                                               # no lot in the start check: unchanged
+        self.assertEqual(p.qty, 150.0294)
+        self.assertNotIn("lot_floor", [r for r in obs.layer.journal if r.get("event") == "parent_start"][-1])
+
+    def test_parent_reduced_to_a_cap_is_floored_too_and_below_one_lot_declines(self):
+        from crypto_stat_arb.ems.intent import RiskRefused
+        obs, p, rec = self._d12({"BYBIT": 100.0, "BINANCE": 300.0}, 100_000.0 + 7.0, lot=0.1)    # cap 500.035 base; longs 400; room 100.035 -> 100.0
+        self.assertEqual((p.qty, rec["verdict"], rec["admitted_qty"]), (100.0, "REDUCE", 100.0))
+        obs = self._obs()
+        with self.assertRaises(RiskRefused) as e:
+            self._parent(obs, qty=0.05, sor={"start_check": {"mid": 200.0, "lot": 0.1, "entry_min_usd": 0.0}})
+        self.assertEqual(str(e.exception), "BELOW_ONE_LOT")
+
+    def test_session_opens_the_parent_on_the_schedule_step_so_it_can_complete(self):
+        """The session's start check carries the maker venue's step; the opened parent equals the schedule total (before 6 Dec the parent kept the sub-lot rest and could never be DONE)."""
+        from crypto_stat_arb.session import TradingSession
+        recs = []
+        obs = self._obs()
+        bk = SimpleNamespace(bids={D("72.67"): D(1)}, asks={D("72.69"): D(1)}, best_bid=D("72.67"), best_ask=D("72.69"))
+        fake = SimpleNamespace(_sor_parent_cfg={"side": "buy", "target_usd": 500_000.0, "purpose": "entry", "duration_s": 5400.0, "lookback_s": 1.0, "cost_band_bps": 50.0},
+                               intent_observer=obs, _sor_parent_state="waiting", _sor_first_ns=0, _sor_volume=1e9,
+                               _sor_algo={"name": "twap", "slices": 12, "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "jitter_seed": 7},
+                               cfg=SimpleNamespace(venues=("BYBIT", "BINANCE"), instrument_id="SOL-USDT-PERP",
+                                                   instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1") if v == "BYBIT" else D("0.01")))),
+                               books={("BYBIT", "SOL-USDT-PERP"): bk, ("BINANCE", "SOL-USDT-PERP"): bk}, _sor_bracket_refusal=lambda venues, now: "",
+                               ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))))
+        TradingSession._sor_step(fake, 2_000_000_000)
+        opened = dict(recs)["PARENT_OPENED"]
+        it = obs.layer.intents[fake._sor_parent_id]
+        self.assertEqual((it.qty, opened["qty"], opened["lot"]), (6879.4, "6879.4", "0.1"))            # 500,000 / 72.68 = 6879.47 -> 6879.4
+        self.assertAlmostEqual(sum(q for _o, q in obs.schedule), it.qty, places=9)
+        self.assertEqual([r["lot_floor"] for r in obs.layer.journal if r.get("event") == "parent_start"], [round(500_000.0 / 72.68 - 6879.4, 12)])
 
     def test_d12_answer_long_side_over_the_cap_reduces(self):
         """Owner's D12 answer 5 Dec: long side = longs on all venues + long reservations + the parent's long leg, at or under the USD cap (converted at the admission mid)."""
