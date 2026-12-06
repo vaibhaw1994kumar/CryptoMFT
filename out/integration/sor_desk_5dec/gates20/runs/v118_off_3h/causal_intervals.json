@@ -1,0 +1,50 @@
+{
+ "chains": 0,
+ "clock": "MODEL_DERIVED: the replay's simulated clock and latency model, not a measurement",
+ "execution_mode": "INTERNAL_SIMULATION",
+ "host": "NOT_RECORDED",
+ "intervals": {
+  "decision_to_maker_send": {
+   "count": 0,
+   "kind": "LOCAL",
+   "missing": 0
+  },
+  "hedge_send_to_hedge_fill": {
+   "count": 0,
+   "kind": "LOCAL",
+   "missing": 0
+  },
+  "hedge_send_to_venue_match": {
+   "count": 0,
+   "kind": "CROSS",
+   "missing": 0
+  },
+  "maker_ack_to_fill": {
+   "count": 0,
+   "kind": "LOCAL",
+   "missing": 0
+  },
+  "maker_fill_to_hedge_send": {
+   "count": 0,
+   "kind": "LOCAL",
+   "missing": 0
+  },
+  "maker_send_to_ack": {
+   "count": 0,
+   "kind": "LOCAL",
+   "missing": 0
+  },
+  "maker_send_to_venue_match": {
+   "count": 0,
+   "kind": "CROSS",
+   "missing": 0
+  }
+ },
+ "label": "Phase 3 A1: per-chain causal intervals; EXPLORATORY",
+ "limitations": [
+  "CROSS intervals use a venue-side time; in a replay it is the latency model's, never measured",
+  "the core latency report (latency_report.json, order_timestamps.jsonl) is written on the paper and run_backtest paths only; this file is built from the same router trace"
+ ],
+ "network_path": "NOT_RECORDED",
+ "rows": []
+}

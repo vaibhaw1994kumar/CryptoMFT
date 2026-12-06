@@ -170,6 +170,15 @@ class VenueFee(StreamBase):
         """The fee in the economics ledger (what the account balance moves by), not only the reporting row."""
         return -sum((pt.quantity for e in self.ledger.economics.events if e.order_id == self.maker.order_id and str(getattr(e.event_type, "value", e.event_type)) == "FEE" for pt in e.postings), Decimal("0"))
 
+    def test_the_order_topic_fee_comes_from_cum_fee_detail_when_given(self):
+        """User 7 Dec (item 5b): cumFeeDetail (V5 docs: replaces cumExecFee for linear) wins; a message without it reads cumExecFee as before; other currencies never join the USDT fee."""
+        msg = bybit_order("c-1", "Filled", "1", 1000, fee="0")
+        msg["data"][0]["cumFeeDetail"] = {"USDT": "0.004"}
+        self.assertEqual(parse_bybit(msg)[0][1].fee, Decimal("0.004"))
+        msg["data"][0]["cumFeeDetail"] = {"USDT": "0.004", "MNT": "2"}
+        self.assertEqual(parse_bybit(msg)[0][1].fee, Decimal("0.004"))
+        self.assertEqual(parse_bybit(bybit_order("c-1", "Filled", "1", 1000, fee="0.002"))[0][1].fee, Decimal("0.002"))
+
     def test_the_venue_cumulative_fee_is_the_order_fee_booked_once(self):
         self.build(hedge=[("fill", None)])
         self.stream("Filled", "0.01", 20, fee="0.012")

@@ -179,6 +179,35 @@ class VenueFeeNormaliser(unittest.TestCase):
         self.assertNotIn("fee_asset", rows["e1"])                                                      # a USDT row is exactly as before
         self.assertEqual((rows["e2"]["fee"], rows["e2"]["fee_asset"], rows["e2"]["fee_in_asset"], rows["e2"]["fee_flags"]), ("0", "MNT", "0.5", ["FEE_ASSET_NOT_QUOTE"]))
 
+    def test_bybit_order_fee_reads_cum_fee_detail_first(self):
+        """User 7 Dec (item 5b): Bybit V5 (docs read 7 Dec) deprecates cumExecFee for linear in favour of cumFeeDetail, a currency -> fee map. Absent or empty: cumExecFee, as before."""
+        from crypto_stat_arb.fees import bybit_order_fee
+        self.assertEqual(bybit_order_fee({"cumFeeDetail": {"USDT": "0.003"}, "cumExecFee": "0.002"}), (Decimal("0.003"), "USDT", {}))
+        self.assertEqual(bybit_order_fee({"cumFeeDetail": {"usdt": "0.003", "MNT": "0.5"}}), (Decimal("0.003"), "USDT", {"MNT": Decimal("0.5")}))
+        self.assertEqual(bybit_order_fee({"cumFeeDetail": {"MNT": "0.5"}}), (Decimal("0.5"), "MNT", {}))
+        self.assertEqual(bybit_order_fee({"cumFeeDetail": {}, "cumExecFee": "0.002", "feeCurrency": "USDT"}), ("0.002", "USDT", {}))
+        self.assertEqual(bybit_order_fee({"cumExecFee": "0.002"}), ("0.002", "", {}))
+
+    def test_the_bybit_snapshot_order_fee_comes_from_cum_fee_detail(self):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
+        from test_forward_testnet_calibration import FakeHttp, SECRET
+        orders = [{"orderLinkId": "c-1", "orderId": "v-1", "orderStatus": "Filled", "cumExecQty": "0.010", "avgPrice": "100", "cumExecFee": "0", "cumFeeDetail": {"USDT": "0.003"},
+                   "updatedTime": "500", "createdTime": "100"},
+                  {"orderLinkId": "c-2", "orderId": "v-2", "orderStatus": "Filled", "cumExecQty": "0.010", "avgPrice": "100", "cumExecFee": "0", "cumFeeDetail": {"USDT": "0.001", "MNT": "0.5"},
+                   "updatedTime": "510", "createdTime": "100"}]
+        empty = (200, {"retCode": 0, "result": {"list": [], "nextPageCursor": ""}})
+        http = FakeHttp([empty, (200, {"retCode": 0, "result": {"list": orders, "nextPageCursor": ""}}), empty, empty,
+                         (200, {"retCode": 0, "result": {"list": [], "nextPageCursor": ""}})])
+        t = BybitV5LinearTestnetTransport(symbols={"SOL-USDT-PERP": "SOLUSDT"}, http=http, clock_ms=lambda: 1000)
+        snap = t({"action": "ACCOUNT_SNAPSHOT", "since_ns": 1}, SECRET)[0]
+        rows = {o["order_id"]: o for o in snap["orders"]}
+        self.assertEqual(rows["c-1"]["fee"], "0.003")
+        self.assertNotIn("fee_other_assets", rows["c-1"])
+        self.assertEqual((rows["c-2"]["fee"], rows["c-2"]["fee_other_assets"]), ("0.001", {"MNT": "0.5"}))      # never summed into the USDT fee
+
     def test_the_binance_snapshot_keeps_a_bnb_commission_out_of_the_order_and_trade_usdt_fee(self):
         import sys
         from pathlib import Path

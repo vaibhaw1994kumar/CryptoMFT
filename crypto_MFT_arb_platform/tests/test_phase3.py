@@ -2690,6 +2690,60 @@ class SorPart7Fix(unittest.TestCase):
         none = route_slice(urgency="behind", size=10.0, side="buy", limit=199.0, behind_ioc=True, candidates=cands, ranked=ranked, takers=takers)
         self.assertEqual((none["action"], none["reason"], none["children"]), ("NONE", "NO_DEPTH_WITHIN_LIMIT", []))
 
+    def _ranked_parts(self):
+        """B2 parts per route: BYBIT->BINANCE rests with a rebate but a larger adverse term; OKX->BINANCE has the dearer hedge. Passive totals: BYBIT 6.0, OKX 7.5."""
+        parts = {("BYBIT", "BINANCE"): {"maker_bps": -1.0, "adverse_bps": 2.0, "hedge_taker_bps": 4.0, "hedge_slippage_bps": 1.0},
+                 ("OKX", "BINANCE"): {"maker_bps": 0.0, "adverse_bps": 0.5, "hedge_taker_bps": 4.0, "hedge_slippage_bps": 3.0}}
+        return {"routes": [{"rest": r, "hedge": h, "eligible": True, "reasons": [], "score": {"total_bps": sum(p.values()), "parts": p}} for (r, h), p in parts.items()]}
+
+    def test_route_slice_behind_cost_route_prices_the_ioc_route_and_spends_a_shared_hedge_room_cheapest_first(self):
+        """User 7 Dec (items 9, 11): behind_cost "route": a behind route costs the rest venue's TAKER fee plus its hedge and pair terms (no maker fee, no adverse term: an IOC is not a resting fill);
+        the split and a shared hedge room follow that cost. Default "taker_fee": exactly as before (rest taker fee only, the room in route-map order)."""
+        from crypto_stat_arb.ems.venue_selector import route_slice
+        ranked = self._ranked_parts()
+        cands = [{"rest": "OKX", "hedge": "BINANCE", "room": None, "lot": 0.1, "hedge_room": 50.0}, {"rest": "BYBIT", "hedge": "BINANCE", "room": None, "lot": 0.1, "hedge_room": 50.0}]
+        takers = {"BYBIT": {"taker_bps": 5.5, "levels": [[200.00, 40.0]]}, "OKX": {"taker_bps": 5.0, "levels": [[200.00, 40.0]]}}
+        kw = dict(urgency="behind", size=100.0, side="buy", limit=200.03, behind_ioc=True, candidates=cands, ranked=ranked, takers=takers)
+        old = route_slice(**kw)
+        self.assertEqual([(c["rest"], c["qty"]) for c in old["children"]], [("OKX", 40.0), ("BYBIT", 10.0)])          # the room in route-map order (today)
+        self.assertEqual(old, route_slice(**kw, behind_cost="taker_fee"))                                             # the default, byte for byte
+        self.assertNotIn("behind_bps", old["choices"][0])
+        new = route_slice(**kw, behind_cost="route")
+        self.assertEqual([(c["rest"], c["qty"]) for c in new["children"]], [("BYBIT", 40.0), ("OKX", 10.0)])          # BYBIT 5.5 + 5.0 = 10.5 < OKX 5.0 + 7.0 = 12.0
+        self.assertEqual({c["rest"]: c["behind_bps"] for c in new["choices"]}, {"OKX": 12.0, "BYBIT": 10.5})
+        one = route_slice(**{**kw, "size": 30.0, "candidates": [{**c, "hedge_room": None} for c in cands]}, behind_cost="route")
+        self.assertEqual([(c["rest"], c["qty"]) for c in one["children"]], [("BYBIT", 30.0)])                         # the split itself picks the cheaper ROUTE (taker_fee: OKX)
+        self.assertEqual([(c["rest"], c["qty"]) for c in route_slice(**{**kw, "size": 30.0, "candidates": [{**c, "hedge_room": None} for c in cands]})["children"]], [("OKX", 30.0)])
+        with self.assertRaises(ValueError):
+            route_slice(**kw, behind_cost="maker")
+
+    def test_route_slice_behind_no_depth_ioc_at_limit_sends_one_capped_ioc_as_the_fixed_path(self):
+        """User 7 Dec (item 10): behind_no_depth "ioc_at_limit": no level within the limit still sends ONE IOC_CAPPED child at the limit on the cheapest usable route (its room and hedge room),
+        as the fixed path does; the venue decides whether it fills. Default "none": NO_DEPTH_WITHIN_LIMIT, nothing sent (as before)."""
+        from crypto_stat_arb.ems.venue_selector import route_slice
+        ranked = self._ranked_parts()
+        cands = [{"rest": "OKX", "hedge": "BINANCE", "room": None, "lot": 0.1, "hedge_room": 8.0}, {"rest": "BYBIT", "hedge": "BINANCE", "room": 6.0, "lot": 0.1, "hedge_room": 8.0}]
+        takers = {"BYBIT": {"taker_bps": 5.5, "levels": [[200.00, 40.0]]}, "OKX": {"taker_bps": 5.0, "levels": [[200.00, 40.0]]}}
+        kw = dict(urgency="behind", size=10.0, side="buy", limit=199.0, behind_ioc=True, candidates=cands, ranked=ranked, takers=takers)
+        self.assertEqual((route_slice(**kw)["action"], route_slice(**kw)["reason"]), ("NONE", "NO_DEPTH_WITHIN_LIMIT"))
+        self.assertEqual(route_slice(**kw, behind_no_depth="none"), route_slice(**kw))
+        d = route_slice(**kw, behind_no_depth="ioc_at_limit")
+        self.assertEqual((d["action"], d["reason"], d["children"]), ("SEND", "IOC_AT_LIMIT_NO_VISIBLE_DEPTH", [{"rest": "OKX", "hedge": "BINANCE", "qty": 8.0, "tactic": "IOC_CAPPED", "limit": 199.0}]))
+        d = route_slice(**kw, behind_no_depth="ioc_at_limit", behind_cost="route")                                   # the cheaper ROUTE is BYBIT; its room 6 binds
+        self.assertEqual(d["children"], [{"rest": "BYBIT", "hedge": "BINANCE", "qty": 6.0, "tactic": "IOC_CAPPED", "limit": 199.0}])
+        with self.assertRaises(ValueError):
+            route_slice(**kw, behind_no_depth="always")
+
+    def test_router_passes_the_behind_keys_only_when_set_and_the_record_reproduces_the_decision(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.session import TradingSession
+        for algo, expect in (({"behind_ioc": True}, {}), ({"behind_ioc": True, "behind_cost": "route", "behind_no_depth": "ioc_at_limit"}, {"behind_cost": "route", "behind_no_depth": "ioc_at_limit"})):
+            obs = self._obs("enforce", RiskLimits(venue_cap=100.0, net_ceiling=1000.0), {"BYBIT": 40.0, "OKX": 0.0, "BINANCE": -10.0})
+            sent, recs, fake, p = self._router_fake(algo, obs=obs)
+            TradingSession._sor_slice(fake, p, 700_000_000_000)
+            dec = [kw for n, kw in recs if n == "PARENT_ROUTE_DECISION"][-1]
+            self.assertEqual({k: dec[k] for k in ("behind_cost", "behind_no_depth") if k in dec}, expect)
+
     def _router_fake(self, algo, obs=None, size_due=150.0, route_inputs=None, steps=None):
         """Three fake venues: BYBIT and OKX rest, both hedged on BINANCE (the route map); books with levels as dicts (price -> qty), as the core book holds them."""
         from crypto_stat_arb.ems.venue_selector import RouteCost, VenueRoleState

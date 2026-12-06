@@ -2084,3 +2084,116 @@ Tests: `test_perpetual_path.StpDrillUser7Dec` (recorder allowlist and no ids; sm
 - New test class: `StpDrillUser7Dec`.
 
 **Added in this order (12b, 2).** None. 12b used the existing fetch; 2 is a report.
+
+### 5b. Bybit fee from `cumFeeDetail` (user 7 Dec: close the items that need no mainnet probe): reuse note (written BEFORE the code)
+
+Bybit V5 docs (read 7 Dec, REST `GET /v5/order/realtime` and the private `order` topic):
+- `cumFeeDetail` is "json", described as "`linear`, `spot`: Cumulative trading fee details instead of `cumExecFee`". The example is `{"MNT": "0.00242968"}`, a currency → fee string map.
+- `cumExecFee` for `linear`: "Deprecated. Use `cumFeeDetail` instead", but still in the examples. `feeCurrency`: "Deprecated. Trading fee currency for Spot only".
+- Sign: not stated on either page. Assumed the same as `cumExecFee` (positive = charged, negative = rebate): ASSUMED, UNVERIFIED until a maker fill shows a rebate.
+
+- EXISTS (grep "cumExecFee", "cumFeeDetail", "feeCurrency" in core):
+  - `fees.normalise_venue_fee(venue, amount, asset)`: the one place a venue fee becomes the platform's convention.
+  - The two Bybit readers that call it: `private_stream.parse_bybit` (order topic → `StreamOrderMsg.fee`) and `testnet.BybitV5TestnetTransport` (REST order list → `_fee_keys`).
+  - `testnet._fee_other_keys`: fees in non-quote assets, kept per asset and never summed.
+- CHANGE:
+  - Both readers take the order's cumulative fee from `cumFeeDetail` when it is a non-empty map.
+    - With one currency: that amount and asset.
+    - With several: the quote (USDT) entry is the fee. The others are kept apart: the REST reader writes them through `_fee_other_keys`; the stream message has one fee field, so they are not summed into it.
+  - When `cumFeeDetail` is absent or empty, both fall back to `cumExecFee` + `feeCurrency`, exactly as today.
+- NEW: one function `fees.bybit_order_fee(row) -> (amount, asset, other_assets)`, so the two readers read the field one way. Nothing existing picks between the two fields.
+- No switch: replay never reads these fields, so the v1_18 identity cannot move. Live and testnet: the documented field wins, and a message without it reads exactly as before.
+
+### 12a and 13: already closed (checked 7 Dec, no code)
+
+- **12a, the `stale_quote_rule` record block:** fixed on 6 Dec by the switch before/after session ("Do this task here"). The cause was the replay writer, not core.
+  - `session_replay.write_evidence` writes `stale_quote_rule` next to `close_withdraw` when the rule is on.
+  - Test: `test_session_replay.RunRecordInterlockAndCompare.test_the_stale_quote_rule_block_reaches_the_limits_file_only_when_the_rule_is_on`.
+  - Evidence: `out/integration/switch_before_after_6dec/RESULTS.md`, lines 271–305.
+  - My 6 Dec list still showed it open; that was stale.
+- **13, the margin warning's pending amount counting never-sent children of closed plans:** fixed on 5 Dec behind `oms.session_limits.margin_warning.resting_live_only` (uses `oms.order_may_be_live`). It is ON in v1_22, OFF elsewhere, and **not set in the candidate v1_20**. Turning it on in v1_20 is the owner's call.
+
+### 9, 10, 11. The router's behind path: reuse note (written BEFORE the code)
+
+- EXISTS (grep "route_slice", "split_taker", "hedge_room", "maker_bps" in core `ems/venue_selector.py`, `session.py`):
+  - `venue_selector.route_slice`: the router step (pure). Behind with `behind_ioc` on: `split_taker` over the eligible rest venues, each venue priced at its own taker fee and its levels within the limit; one IOC_CAPPED child per venue; a shared hedge room (`hedge_room`) spent in candidate (route-map) order.
+    - With no level within the limit: `NO_DEPTH_WITHIN_LIMIT`, nothing sent.
+  - `rank_routes` / `route_score`: the B2 parts per route (`maker_bps`, `adverse_bps` on the rest leg; `hedge_taker_bps`, `hedge_slippage_bps`, `miss_cost_bps`, `latency_drift_bps` on the hedge; funding, capital).
+  - The fixed path (`_sor_slice`): behind always sends one IOC_CAPPED child at the parent's limit, whatever the visible depth.
+  - `TradingSession` validates `sor.parent.algo` keys at start.
+- CHANGE (two keys in the parent's `algo`, a run input; both OFF by default, so no route record or child changes unless set):
+  - `behind_cost: "taker_fee"` (default, today) | `"route"` (items 11 and 9):
+    - Behind, a route costs the rest venue's taker fee plus the route's hedge-leg and pair terms from its B2 parts. The rest leg's maker fee and adverse term are left out: they belong to a resting fill, not to an IOC.
+    - `split_taker` gets that cost per rest venue, so the split picks venues by the whole route.
+    - A shared hedge room is spent cheapest route first.
+    - Each usable choice records `behind_bps`.
+  - `behind_no_depth: "none"` (default, today) | `"ioc_at_limit"` (item 10): with no level within the limit, one IOC_CAPPED child on the cheapest usable route (by the behind cost), sized to its room and hedge room, at the limit. This is what the fixed path does; the venue decides whether it fills. Reason `IOC_AT_LIMIT_NO_VISIBLE_DEPTH`.
+  - Session: validates both keys and passes them to `route_slice` only when set, so `PARENT_ROUTE_DECISION` rows are unchanged when off.
+- NEW: no function, class or file. Two keyword arguments on `route_slice`, one inner helper inside it.
+- Not done here: whether either key should be ON for the desk runs. That needs the Singapore before/after (r_fix arms) and the owner's call.
+
+### 6 (D14). A market-making quote as a standing parent: design note, NOT BUILT (needs the owner's choices)
+
+What exists:
+- `ExecutionLayer.retarget` on a parent: amend in place (new target qty, not below filled; new price cap; same parent id; journaled `retarget`).
+- The session's CR-MQ quote path (`_apply_quote_action`: PlaceQuote → `oms.execute_quote`; AmendQuote → `oms.request_amend`, price only, "quantity_change_not_supported"; CancelQuote). It builds no ExecutionIntent, so no parent sees a quote.
+
+What wiring it needs, and the three choices that are not mine:
+1. **Purpose and risk.**
+   - A standing quote is new risk on each fill, but its fills are hedged one for one only under the arb, not under an MM strategy.
+   - Which `purpose` should it carry: "entry", or a new "quote" purpose? A new purpose changes `PURPOSE_REDUCES_RISK` and the STP rule.
+2. **Admission.**
+   - A parent checks its caps and (D11) reserves at admission.
+   - A standing quote has no end target. Should admission be per amend (the new qty re-checked against the caps), or once at open with a ceiling?
+3. **Quantity amends.**
+   - CR-MQ refuses a quantity change today.
+   - Should D14 allow it, as cancel-replace through the parent or as a venue amend where the venue supports it? That changes queue priority on Bybit and Binance.
+
+Recommendation, if the owner agrees: purpose "entry"; admission per amend against the existing caps (no reservation, D11 stays off); quantity amends stay refused (price only, as CR-MQ). Then the wiring is:
+- PlaceQuote opens one parent (`is_parent`, no algo, no schedule);
+- AmendQuote calls `retarget` before `request_amend`;
+- the quote's fills count as parent increments;
+- behind a switch (OFF).
+- Test: one quote, three amends, one parent id, three `retarget` rows, fills on the parent.
+
+### 8. More days and an impact-on arm: run note (written BEFORE the runs, user 7 Dec)
+
+The cost figures so far come from one 90-minute cut of one day (rec3v, 3 Dec, three venues) with no price impact. Two additions, both EXPLORATORY:
+- **(a) Impact on, rec3v, Singapore** (folder `cmft_sor_lotf_sg_20261206T193604`, the same code and inputs as the before arms).
+  - Arms `r_fix` and `fixed_ctl` with `impact` = the first impact fit (`out/integration/cost/impact_overlay_settings_first_fit.json`):
+    - level 3, form volume, Y 0.1132, δ 0.44, σ 546.8 bps, V 37.35M SOL;
+    - cross Bybit→Binance 0.247, Binance→Bybit 0.16;
+    - permanent fraction 0.25 and τ 30 s ASSUMED.
+    - Label PROXY (March 2024 fits; σ and V from the 29 Oct capture).
+  - OKX has no cross term in `ImpactConfig`: its own shift applies, but no shift crosses to or from OKX (NOT MODELLED).
+  - Compared with the same arms without impact (`cmft_sor_round_sg_20261206T173614`).
+- **(b) A second day, 29 Oct (two venues, Bybit rests, Binance hedges), on this Mac.**
+  - v1_22 + the same USD 500k TWAP parent (12 slices, 3600 s, D11/D12 on, behind IOC), the fixed pair (no router: three venues needed), size 735 SOL, capital 300k / 400k: ASSUMED as on rec3v.
+  - The first 90 minutes of the 29 Oct recording. Settled funding from `funding_29oct/`.
+  - Without and with impact (the same settings as (a)).
+  - The 29 Oct recording's quality is REJECTED and the host clock UNKNOWN (run_day labels).
+- **Not run:** 30 Oct. Its recording is only on the Tokyo VM, so it needs a Tokyo run or a copy.
+- Pass rule: mechanics (rc 0, ledger RECONCILED, economics gate PASS) per arm; the impact effect is read as the change in fills, pair net bps and the parent's end. No conclusion beyond EXPLORATORY.
+
+**5b and 9/10/11: built, gates20 (7 Dec).**
+- Gate tree: core 0eb23ac / outer 5ab5ee9 plus only this diff (`sor_tree21`).
+- Tests (81 files): 2869 passed, 1 failed, 2 skipped, 13 xfailed. The failure is the live-feed rotation timing test (`test_live_feed_a9`), as in gates19; alone, 33/33 pass.
+- v1_18 3h identity: 26/26 equal. G0 PASS. G1/G3 not run.
+  - The first pass of the script skipped the identity run: its `runs/` folder did not exist. The script now creates it; the identity and G0 were rerun (`run_gates_identity.log`).
+- 5b tests, which failed before the code:
+  - `test_fee_paths.VenueFeeNormaliser.test_bybit_order_fee_reads_cum_fee_detail_first`;
+  - `test_the_bybit_snapshot_order_fee_comes_from_cum_fee_detail`;
+  - `test_private_stream.VenueFee.test_the_order_topic_fee_comes_from_cum_fee_detail_when_given`.
+- 9/10/11 tests (`test_phase3.SorPart7Fix`), which failed before the code:
+  - `test_route_slice_behind_cost_route_prices_the_ioc_route_and_spends_a_shared_hedge_room_cheapest_first`;
+  - `test_route_slice_behind_no_depth_ioc_at_limit_sends_one_capped_ioc_as_the_fixed_path`;
+  - `test_router_passes_the_behind_keys_only_when_set_and_the_record_reproduces_the_decision`.
+  - With both keys off the result is byte for byte the old one (asserted).
+- Not measured yet: the effect of `behind_cost: route` and `behind_no_depth: ioc_at_limit` on the rec3v arms. Both stay OFF; a before/after needs the owner's yes on which arms.
+
+**Added in this order (5b, 9/10/11).**
+- New files, classes: none.
+- New function `fees.bybit_order_fee`: one reading of Bybit's cumulative order fee (`cumFeeDetail` first, `cumExecFee` else).
+- New constants in `ems/venue_selector.py`: `BEHIND_COST_MODES`, `BEHIND_NO_DEPTH_MODES`, `REST_PASSIVE_TERMS`.
+- New arguments: `route_slice(behind_cost=, behind_no_depth=)`, with an inner `cost` helper. New run-input keys: `sor.parent.algo.behind_cost` and `.behind_no_depth`, validated at start and read by the router only.
+- Tests: 6 new methods (above).
