@@ -160,6 +160,12 @@ Result: PENDING.
 
 **Speed-up (user 6 Dec, "Renice mine to 0"):** at 08:08 UTC my four clock and funding processes on Tokyo were reniced from 10 to 0 with sudo (the OWN-1 arms were already at 0). Other sessions' replays there stay at 10. No run restarted. With full cores, the clock arms need about 4.7 h more and the funding arms about 7.4 h.
 
+**Priority raise (user 6 Dec, "Allow −10 for mine"), 09:34–09:38 UTC:**
+- Per-process nice had no effect because Tokyo runs cgroup v2. Each ssh launch is its own `session-N.scope` under `user-1000.slice`, every scope has weight 100, and the kernel splits CPU equally between scopes. Autogroup priority is ignored outside the root cgroup, so writing −10 to the four runs' `/proc/<pid>/autogroup` (also done) changed nothing.
+- `cpu.weight.nice` was set to −10 (weight 932) with sudo on my three scopes: session-7891 (OWN-1 fix A), 7903 (funding rerun) and 7940 (clock off/on). Each scope holds only my run processes. This is a runtime setting that ends with the scope. No process restarted, and no file or profile changed.
+- In a 2-minute sample after the change, my six replays each got 99–100% of a core (65% before). The other sessions' seven replays got 20–32% each (load 14 on 8 cores).
+- Remaining CPU at 09:39 UTC, from the earlier per-arm totals: clock arms about 3.8 h, funding arms about 6.6 h. The OWN-1 arms are reading 29 Oct part 1121 and 982 of 1452, so about 40–65 min are left.
+
 ## Added in this order
 
 - New source files, classes and functions: none.
