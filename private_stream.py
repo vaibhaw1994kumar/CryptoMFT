@@ -84,7 +84,7 @@ class StreamOrderMsg:
     venue_order_id: str = ""
     liquidity: str = ""         # MAKER / TAKER when the message says (Binance m on a trade), else ""
     fee: Decimal = Decimal("0")  # the venue's CUMULATIVE fee for the order when the message carries one (Bybit order topic cumExecFee: cost positive, rebate negative, in USDT); 0 = not given
-    cancel_source: str = ""     # B3 (3 Dec): OKX cancelSource as sent ("" for the other venues); read only with the router's okx_postonly_cancel_source switch
+    cancel_source: str = ""     # B3 (3 Dec): OKX cancelSource as sent; Bybit cancelType (6 Dec); "" for Binance
 
 
 @dataclass(frozen=True)
@@ -132,14 +132,15 @@ def parse_bybit(msg: dict) -> list[tuple]:
         return rows
     if topic.startswith("order"):
         for d in msg.get("data") or []:
-            if str(d.get("createType") or "") in ("CreateByLiq", "CreateByAdl_PassThroughTrade", "CreateByTakeOver_PassThroughTrade"):       # part 6: a venue liquidation / ADL order
+            if str(d.get("createType") or "") in ("CreateByLiq", "CreateByAdl_PassThrough", "CreateByTakeOver_PassThrough"):       # part 6: a venue liquidation / ADL / takeover order (names per V5 docs, read 6 Dec)
                 rows.append(("account", AccountMsg(BYBIT, "liquidation", str(d.get("symbol") or ""), _dec(d.get("qty")), _ms_ns(d.get("updatedTime")), str(d.get("createType")))))
             if str(d.get("category", "linear")) != "linear":
                 rows.append(("ignored", "category"))
                 continue
             rows.append(("order", StreamOrderMsg(BYBIT, str(d.get("orderLinkId") or ""), str(d.get("orderStatus") or ""), str(d.get("rejectReason") or ""), str(d.get("timeInForce") or ""),
                                                  _dec(d.get("cumExecQty")), _dec(d.get("avgPrice")), _ms_ns(d.get("updatedTime")), str(d.get("orderId") or ""),
-                                                 fee=normalise_venue_fee("BYBIT", _dec(d.get("cumExecFee")), d.get("feeCurrency")).cost_quote)))
+                                                 fee=normalise_venue_fee("BYBIT", _dec(d.get("cumExecFee")), d.get("feeCurrency")).cost_quote,
+                                                 cancel_source=str(d.get("cancelType") or ""))))     # 6 Dec: Bybit cancelType (CancelBySmp = self-match), read by map_stream_update
         return rows
     if topic.startswith("execution"):
         for d in msg.get("data") or []:

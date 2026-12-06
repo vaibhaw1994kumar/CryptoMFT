@@ -77,7 +77,12 @@ _row(BYBIT, "Filled", "EC_NoError", Kind.FILL, "fill", "observed", True)
 _row(BYBIT, "PartiallyFilled", "EC_NoError", Kind.FILL, "partial_fill", "spec", False)
 _row(BYBIT, "PartiallyFilledCanceled", "EC_PerCancelRequest", Kind.CANCEL_CONFIRM, "cancel_confirmed_after_partial", "spec", True,
      "seen in the SPOT export, not in the perp logs")
-_row(BYBIT, "Cancelled", "EC_SelfMatchPrevention", Kind.CANCEL_CONFIRM, "stp_cancel", "spec", True, "self-match prevention: venue cancel, not ours")
+# Bybit self-match prevention (V5 docs, enum page, read 6 Dec 2026; UNCONFIRMED on a live response): rejectReason EC_BySelfMatch / EC_StopBySelfMatch, and cancelType CancelBySmp (read in
+# map_stream_update through cancel_source). Until 6 Dec this table held EC_SelfMatchPrevention, which the docs do not name.
+BYBIT_SMP_REASONS = frozenset({"EC_BySelfMatch", "EC_StopBySelfMatch"})
+BYBIT_SMP_CANCEL_TYPE = "CancelBySmp"
+for _r in sorted(BYBIT_SMP_REASONS):
+    _row(BYBIT, "Cancelled", _r, Kind.CANCEL_CONFIRM, "stp_cancel", "spec", True, "self-match prevention: venue cancel, not ours")
 _row(BYBIT, "Cancelled", "EC_ReduceOnlyRejected", Kind.REJECT, "reduce_only_reject", "spec", True)
 _row(BYBIT, "Rejected", "*", Kind.REJECT, "reject_other", "spec", True)
 # REST ret codes on the place request (no order is created)
@@ -151,6 +156,8 @@ def map_stream_update(market: str, status: str, reason: str = "", *, tif: str = 
     if market == BINANCE and status == "EXPIRED":
         gtx_refusal = tif.upper() == "GTX" and not cancel_requested and cum_filled <= 0.0
         return _T[(BINANCE, "EXPIRED", "gtx_not_ours" if gtx_refusal else "*")]
+    if market == BYBIT and status == "Cancelled" and str(cancel_source) == BYBIT_SMP_CANCEL_TYPE:     # Bybit cancelType CancelBySmp (V5 docs, read 6 Dec; UNCONFIRMED live), whatever the reason
+        return _T[(BYBIT, "Cancelled", "EC_BySelfMatch")]
     if market == OKX and status == "canceled" and str(cancel_source) == "32":        # D9 (owner 5 Dec): the venue's self-trade prevention cancel, whatever the order type (docs; UNCONFIRMED live)
         return _T[(OKX, "canceled", "stp_32")]
     if market == OKX and status == "canceled" and tif.lower() == "post_only" and not cancel_requested and cum_filled <= 0.0:

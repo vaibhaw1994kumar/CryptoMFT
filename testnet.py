@@ -49,6 +49,7 @@ from urllib.request import Request, urlopen
 from .credentials import CredentialBroker, CredentialedTestnetTransport
 from .fees import FEE_ASSET_NOT_QUOTE, normalise_venue_fee, normalise_venue_fee_rate
 from .sdk import TestnetVenueAdapter
+from .venue_semantics_perp import BYBIT_SMP_CANCEL_TYPE, BYBIT_SMP_REASONS
 
 
 BINANCE_SPOT_TESTNET_URL = "https://testnet.binance.vision"
@@ -248,7 +249,7 @@ def map_order_state(
         event = {"event_type": "FILLED", **fill, **common}
         return (ack, event) if submit else (event,)
     if kind == "CANCELLED":
-        # SOR AND DESK ORDER (owner 5 Dec, D9 answer): the venue's self-trade expiry is recorded. Binance: native status EXPIRED_IN_MATCH (docs); Bybit: rejectReason EC_SelfMatchPrevention (docs,
+        # SOR AND DESK ORDER (owner 5 Dec, D9 answer): the venue's self-trade expiry is recorded. Binance: native status EXPIRED_IN_MATCH (docs); Bybit: rejectReason EC_BySelfMatch / EC_StopBySelfMatch or cancelType CancelBySmp (docs read 6 Dec,
         # UNCONFIRMED on a live response; the reader sets common["stp_expired"]). The reason carries "self_trade_expired"; the OMS writes SELF_TRADE_EXPIRED once per order. OKX: cancelSource 32 (v5 docs read 5 Dec; UNCONFIRMED live), set by OkxV5SwapDemoTransport._row_state.
         stp = "self_trade_expired: " + str(common.get("native_status") or "") if (common.get("stp_expired") or common.get("native_status") == "EXPIRED_IN_MATCH") else ""
         if executed > 0:
@@ -715,7 +716,7 @@ class BybitV5TestnetTransport(VenueTestnetTransport):
                 common: dict[str, Any] = {
                     "venue_order_id": str(row.get("orderId", "")),
                     "native_status": native_status,
-                    **({"stp_expired": True} if row.get("rejectReason") == "EC_SelfMatchPrevention" else {}),   # D9 (owner 5 Dec): Bybit's self-match expiry (docs; UNCONFIRMED live)
+                    **({"stp_expired": True} if (row.get("rejectReason") in BYBIT_SMP_REASONS or row.get("cancelType") == BYBIT_SMP_CANCEL_TYPE) else {}),   # D9: Bybit self-match (V5 docs read 6 Dec; UNCONFIRMED live)
                 }
                 if row.get("updatedTime"):
                     common["event_ts_ns"] = int(row["updatedTime"]) * 1_000_000

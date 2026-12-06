@@ -50,7 +50,7 @@ class State(StrEnum):
     CANCEL_REQUESTED = "cancel_requested"
     CANCELLED = "cancelled"
     UNKNOWN = "unknown"
-    EXPIRED_STP = "expired_stp"        # SOR AND DESK ORDER (owner 5 Dec) part 5: the venue expired the order to prevent a self-trade (Binance EXPIRED_IN_MATCH, Bybit EC_SelfMatchPrevention): FINAL
+    EXPIRED_STP = "expired_stp"        # SOR AND DESK ORDER (owner 5 Dec) part 5: the venue expired the order to prevent a self-trade (Binance EXPIRED_IN_MATCH, Bybit EC_BySelfMatch / EC_StopBySelfMatch / cancelType CancelBySmp): FINAL
 
 
 TERMINAL = frozenset({State.FILLED, State.REJECTED, State.CANCELLED, State.EXPIRED_STP})
