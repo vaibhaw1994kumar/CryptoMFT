@@ -335,7 +335,7 @@ class DepletionLedgerSwitch(unittest.TestCase):
         import dataclasses
         import hashlib
         import json
-        legacy = {k: v for k, v in dataclasses.asdict(off.config).items() if k not in ("depletion_ledger", "participation_cap", "exclude_rpi_trades", "postonly_amend_cross", "captured_depth_action")}      # each is listed only when on (captured_depth_action: item 5, owner 20 Nov, only when not flag) (participation_cap: owner 12 Nov, E3; exclude_rpi_trades: 2i item 8, owner 17 Nov; postonly_amend_cross: owner 18 Nov, only when not reject_keep)
+        legacy = {k: v for k, v in dataclasses.asdict(off.config).items() if k not in ("depletion_ledger", "participation_cap", "exclude_rpi_trades", "postonly_amend_cross", "captured_depth_action", "fill_lot_floor")}      # each is listed only when on (captured_depth_action: item 5, owner 20 Nov, only when not flag) (participation_cap: owner 12 Nov, E3; exclude_rpi_trades: 2i item 8, owner 17 Nov; postonly_amend_cross: owner 18 Nov, only when not reject_keep; fill_lot_floor: user 7 Dec)
         self.assertEqual(off._settings_sha(), hashlib.sha256(json.dumps(legacy, sort_keys=True, default=str).encode()).hexdigest())
 
     def test_print_first_is_not_changed_by_the_switch(self):
@@ -469,3 +469,37 @@ class NettedWithoutProof(unittest.TestCase):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
+
+
+class FillLotFloor(unittest.TestCase):
+    """User 7 Dec ("Yes, build it"): the proportional cancel model leaves a fractional queue ahead, so "print - queue ahead" fills off the venue's lot (Bybit 4.177818 on a 0.1 step).
+    maker.fill_lot_floor (OFF by default) floors each fill to the order's lot; the sub-lot part of the print stays unfilled; the queue estimate is unchanged."""
+
+    def _run(self, lot, **cfg):
+        ex = make_executor(**{**BASE, **cfg})
+        book = make_book(bids=[(100.0, 10.0), (99.0, 100.0)])
+        o = ex.place(venue=book.venue, pair="SOLUSDT", symbol="SOLUSDT", side=Side.BID, price=100.0, size=10.0, book=book, state=__import__("qv2_support").State(),
+                     regime_bucket=__import__("qv2_support").LambdaBucket.CALM, now=1.0, active_ts=1.0, tick_size=0.1, signal_id=1, lot=lot)
+        delta(ex, book, "bid", 100.0, 20.0, 2.0, tick=0.1)                               # 10 join behind us
+        delta(ex, book, "bid", 100.0, 19.7, 2.5, tick=0.1)                               # 0.3 cancelled: 0.15 charged ahead (proportional) -> 9.85 ahead
+        self.assertAlmostEqual(o.queue_ahead, 9.85)
+        fills = sell_print(ex, book, 100.0, 10.3, 3.0)
+        return o, fills
+
+    def test_off_by_default_the_fill_keeps_the_fractional_size(self):
+        o, (f,) = self._run(0.1)
+        self.assertAlmostEqual(f.qty, 0.45)
+
+    def test_on_the_fill_is_floored_to_the_lot(self):
+        o, (f,) = self._run(0.1, fill_lot_floor=True)
+        self.assertEqual((f.qty, round(o.remaining, 9), o.queue_ahead), (0.4, 9.6, 0.0))
+
+    def test_the_switch_is_in_the_settings_hash_only_when_on(self):
+        self.assertEqual(make_executor(**BASE)._settings_sha(), make_executor(**BASE, fill_lot_floor=False)._settings_sha())
+        self.assertNotEqual(make_executor(**BASE)._settings_sha(), make_executor(**BASE, fill_lot_floor=True)._settings_sha())
+
+    def test_on_without_a_lot_or_below_one_lot(self):
+        o, (f,) = self._run(0.0, fill_lot_floor=True)                                    # no lot on the order: as before
+        self.assertAlmostEqual(f.qty, 0.45)
+        o, fills = self._run(1.0, fill_lot_floor=True)                                   # 0.45 is below one lot of 1.0: no fill, the order keeps its size
+        self.assertEqual((fills, o.remaining), ([], 10.0))

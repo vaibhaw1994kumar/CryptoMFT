@@ -185,6 +185,16 @@ class PaperWiringEqualsReplayWiring(unittest.TestCase):
         self.assertTrue(a, "the probe order must fill in this stream")
         self.assertEqual(a, b)
 
+    def test_paper_adapters_carry_the_venue_lot_as_the_replay_does(self):
+        """User 7 Dec (maker.fill_lot_floor): the paper builder sets each adapter's lot_size from the instrument master (the replay sets it since 2 Dec), and the adapter hands it to every order."""
+        from crypto_stat_arb.config import load_config
+        from crypto_stat_arb.simulation.queue_adapter import build_queue_simulation
+        cfg, _ = load_config(Path(__file__).resolve().parents[1] / "config/paper_watch.json")
+        adapters, _views, _states, executor = build_queue_simulation(cfg, {"fill_lot_floor": True})
+        self.assertTrue(executor.config.fill_lot_floor)
+        for v, a in adapters.items():
+            self.assertEqual(a.lot_size, float(cfg.instruments.get(v, cfg.instrument_id).quantity_step))
+
 
 
 class PaperRecordsTradeProcessingTimes(unittest.TestCase):

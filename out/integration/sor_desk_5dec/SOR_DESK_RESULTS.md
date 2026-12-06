@@ -1946,3 +1946,34 @@ Read from the rerun's outputs on the Singapore VM (aggregates only) and the core
 - **Possible change (not made; needs a yes).** Floor each simulated maker fill to the venue's lot in `_fill_from`. The sub-lot part of the print stays unfilled, which is conservative.
   - It goes behind a switch, OFF, because it changes fills and v1_18's identity must hold. Then a before/after run on the USD 500k parent and the v1_18 3h window.
   - Leave the queue estimate itself fractional: it is a calibrated expectation.
+
+### Simulated maker fills on the venue's lot (user 7 Dec: "Yes, build it")
+
+**Reuse note (written before code).**
+- EXISTS:
+  - `simulation/fill_engine.MakerExecutor._fill_from`: the one place every maker fill is sized (trade, delta, snapshot, cross and synthetic paths all call it). It applies the participation cap (`_print_left`) and books the fill. One executor is shared by all venues in replay (`new_backtest/session_replay.py`) and paper (`simulation/queue_adapter.build_queue_simulation`).
+  - `MakerConfig` (the profile's `maker:` block) with its switch registry in `new_backtest/profiles.py` (`Switch("maker.…")`).
+  - `QueueAwareVenueAdapter.lot_size`: the venue's quantity step. The replay sets it since 2 Dec (audit row 8), but only the refill walk reads it, and the paper builder does not set it.
+  - `MakerOrder` (per order; `venue`, `size`, `remaining`), created by `MakerExecutor.place`, called by the adapter.
+  - Lot flooring elsewhere: the inline `math.floor(q / lot + 1e-9) * lot` with a Decimal step (`ems/layer._open_parent` since 6 Dec) and `instruments.round_quantity` (Decimal, by venue, needs the instrument master, which the executor does not have).
+- CHANGE:
+  - `MakerConfig.fill_lot_floor: bool = False`, registered as `Switch("maker.fill_lot_floor", "LEGACY_COMPAT")`.
+  - `MakerOrder.lot: float = 0.0`; `MakerExecutor.place(..., lot=0.0)` stores it.
+  - `QueueAwareVenueAdapter.place` passes `lot=self.lot_size or 0.0`.
+  - `_fill_from`: with the switch on and a lot on the order, the fill is floored to whole lots before the participation budget is spent; a fill below one lot is no fill. The sub-lot part of the print stays unfilled (conservative). The queue estimate itself is not changed.
+  - `build_queue_simulation` (paper) sets `lot_size` from the instrument master, as the replay does, so paper and replay floor alike.
+- NEW: no file, no class, no function. One config field, one order field and one keyword argument.
+- Switch OFF in every profile: it changes fills, and v1_18's identity must hold. The before/after run is on v1_22 (TEST) with the switch set on the command line.
+
+**Built, gates19 (7 Dec).**
+- Gate tree: core 59d4ac4 / outer 24bab09 plus only this diff (`sor_tree20` in the scratchpad).
+- Tests (77 files touching the fill engine, adapter, profiles, replay, paper): 2731 passed, 3 failed, 2 skipped, 13 xfailed. The 3 failures are feed-timing tests in `tests/test_live_feed_a9.py` (backlog resync and rotation timing), run under `-n 6` while the host was at load 11–12. None of their code is in this diff. Run alone on the same tree: 33/33 pass.
+- v1_18 3h identity: 26/26 equal. G0 PASS (31 pass, 0 fail). G1/G3 not run.
+- Off is identical by construction: with the switch off, `_fill_from` is unchanged and the settings hash drops the key.
+- Tests added: `test_queue_v2_ledger.FillLotFloor` (off keeps 0.45; on gives 0.4, remaining 9.6, queue ahead 0; no lot or below one lot gives no fill; settings hash lists the switch only when on), `test_paper_queue_sim.test_paper_adapters_carry_the_venue_lot_as_the_replay_does`; the two hash-exclusion lists gain `fill_lot_floor`.
+- Before/after runs: pending (next).
+
+**Added in this order (fill lot floor).**
+- New files: none. New classes: none. New functions: none.
+- New fields: `MakerConfig.fill_lot_floor` (the switch), `MakerOrder.lot` (the order's step, so the executor can floor without the instrument master). New keyword: `MakerExecutor.place(lot=...)`.
+- New switch registration: `maker.fill_lot_floor` (LEGACY_COMPAT, OFF).

@@ -417,7 +417,7 @@ class PostOnlyAmendToACrossingPrice(unittest.TestCase):
         settings = dataclasses.asdict(MakerConfig())
         settings.pop("postonly_amend_cross")
         settings.pop("captured_depth_action")                     # item 5 (owner 20 Nov): left out at its default, like postonly_amend_cross
-        for k in ("depletion_ledger", "participation_cap", "exclude_rpi_trades"):
+        for k in ("depletion_ledger", "participation_cap", "exclude_rpi_trades", "fill_lot_floor"):     # fill_lot_floor: user 7 Dec, listed only when on
             if not settings.get(k):
                 settings.pop(k, None)
         import hashlib, json
