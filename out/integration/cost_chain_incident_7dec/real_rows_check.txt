@@ -1,0 +1,14 @@
+== sim_integrity_30nov/own1_paper/measure/own1-on: chain rows 80, limits {'OBSERVED': 80}
+  quote_price_rest     qty-weighted mean -0.00055 bps   min -0.0019  max +0.0000  max|.| 1.86e-03
+    basis              qty-weighted mean -0.00055 bps   min -0.0019  max +0.0000  max|.| 1.86e-03
+    placement          qty-weighted mean +0.00000 bps   min +0.0000  max +0.0000  max|.| 0.00e+00
+    improvement        qty-weighted mean +0.00000 bps   min +0.0000  max +0.0000  max|.| 0.00e+00
+    unattributed       qty-weighted mean -0.00000 bps   min -0.0000  max +0.0000  max|.| 1.31e-15
+  (amend, for scale)   qty-weighted mean -0.89194 bps   min -3.0500  max +0.0000  max|.| 3.05e+00
+== tier3_onoff_6dec/off: chain rows 11, limits {'OBSERVED': 11}
+  quote_price_rest     qty-weighted mean -0.00026 bps   min -0.0006  max +0.0000  max|.| 6.20e-04
+    basis              qty-weighted mean -0.00026 bps   min -0.0006  max +0.0000  max|.| 6.20e-04
+    placement          qty-weighted mean +0.00000 bps   min +0.0000  max +0.0000  max|.| 0.00e+00
+    improvement        qty-weighted mean +0.00000 bps   min +0.0000  max +0.0000  max|.| 0.00e+00
+    unattributed       qty-weighted mean -0.00000 bps   min -0.0000  max +0.0000  max|.| 3.70e-16
+  (amend, for scale)   qty-weighted mean -0.46061 bps   min -1.0164  max -0.0000  max|.| 1.02e+00

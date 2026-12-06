@@ -146,6 +146,57 @@ class CostChainP3(unittest.TestCase):
         self.assertIn("execution_walk_bps", plain["rows"][0])
         self.assertNotIn("hedge_impact_bps", plain["rows"][0])
 
+    def test_the_rest_of_the_quote_price_term_is_split_into_named_parts(self):
+        """User 7 Dec (status item 10): quote_price_rest = the reference basis + placement (the signal's price to the limit sent) + price improvement (the fill against the limit at the fill) + an
+        explicit unattributed remainder (about 0 when the limits are recorded). The parts sum exactly; no existing value moves."""
+        from crypto_stat_arb.metrics import QUOTE_PRICE_REST_PARTS
+        self.assertEqual(QUOTE_PRICE_REST_PARTS, ("quote_price_basis_bps", "quote_price_placement_bps", "quote_price_improvement_bps", "quote_price_unattributed_bps"))
+        sig, r, chains = self._case()
+        before = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)["chains"][0]
+        chains["sig1-P1"]["placed_limit"] = 99.98                  # the signal priced 99.99; the limit sent was one tick lower
+        chains["sig1-P1"]["filled_limit"] = 100.01                 # amended up to 100.01, then filled at 100.00: one tick of price improvement
+        res = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        k = 1e4 / 100.0
+        for c in res["chains"]:
+            self.assertAlmostEqual(sum(c[p] for p in QUOTE_PRICE_REST_PARTS), c["quote_price_rest_bps"], places=12)
+            self.assertAlmostEqual(c["quote_price_basis_bps"], (100.05 - 99.99) * (1 / 99.99 - 1 / 100.0) * 1e4, places=9)     # the same gross edge in bps of M0 against bps of P
+            self.assertAlmostEqual(c["quote_price_placement_bps"], (99.98 - 99.99) * k, places=9)                               # a lower buy limit than the signal priced: a gain
+            self.assertAlmostEqual(c["quote_price_improvement_bps"], (100.0 - 100.01) * k, places=9)                            # bought below the limit: a gain
+            self.assertAlmostEqual(c["quote_price_amend_bps"], (100.01 - 99.98) * k, places=9)
+            self.assertLess(abs(c["quote_price_unattributed_bps"]), 1e-9)
+            self.assertEqual(c["basis"]["quote_price_split"], "OBSERVED")
+            self.assertLess(abs(c["residual_bps"]), 1e-9)
+        self.assertAlmostEqual(res["chains"][0]["quote_price_term_bps"], before["quote_price_term_bps"], places=12)            # the term itself does not depend on the limits
+        pair = res["chain_pairs"][0]
+        for part in QUOTE_PRICE_REST_PARTS:
+            self.assertAlmostEqual(pair[part], 0.6 * res["chains"][0][part] + 0.4 * res["chains"][1][part], places=12)
+        self.assertAlmostEqual(sum(pair[p] for p in QUOTE_PRICE_REST_PARTS), pair["quote_price_rest_bps"], places=12)
+
+    def test_without_the_limits_the_rest_is_the_basis_plus_an_explicit_unattributed_term(self):
+        sig, r, chains = self._case()
+        chains["sig1-P1"]["placed_limit"] = None
+        res = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        from crypto_stat_arb.metrics import QUOTE_PRICE_REST_PARTS
+        for c in res["chains"]:
+            self.assertEqual((c["quote_price_placement_bps"], c["quote_price_improvement_bps"], c["quote_price_amend_bps"]), (0.0, 0.0, 0.0))
+            self.assertAlmostEqual(c["quote_price_unattributed_bps"], (100.0 - 99.99) * 1e4 / 100.0, places=9)                  # the signal's price to the fill price, not separable
+            self.assertAlmostEqual(sum(c[p] for p in QUOTE_PRICE_REST_PARTS), c["quote_price_rest_bps"], places=12)
+            self.assertTrue(c["basis"]["quote_price_split"].startswith("ESTIMATED"))
+
+    def test_the_split_holds_for_a_sell_maker(self):
+        from crypto_stat_arb.metrics import QUOTE_PRICE_REST_PARTS
+        sig = {"buy_price": 99.95, "sell_price": 100.02, "net_edge_bps": 1.2, "opportunity_id": "o", "qty": 1.0}             # the maker sells at 100.02, the hedge buys at 99.95
+        r = row(side="sell", price=100.0, avg=99.97, hedged_qty=1.0)
+        chains = {"sig1-P1": {"placed_limit": 100.03, "filled_limit": 100.01, "h0_levels": [(99.95, 2.0)], "h1_levels": [(99.96, 2.0)], "h1_ts": 1000.0, "h2_levels": [(99.96, 2.0)], "h2_ts": 1000.0,
+                              "children": [{"order_id": "c1", "qty": 1.0, "avg": 99.97, "fee": 0.017, "h3_levels": [(99.97, 2.0)], "h3_ts": 1000.04}], "maker_fee": 0.01, "funding_actual_usdt": None}}
+        c = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)["chains"][0]
+        k = 1e4 / 100.0
+        self.assertAlmostEqual(c["quote_price_placement_bps"], -(100.03 - 100.02) * k, places=9)                               # a higher sell limit than the signal priced: a gain
+        self.assertAlmostEqual(c["quote_price_improvement_bps"], -(100.0 - 100.01) * k, places=9)                              # sold below its limit: a cost
+        self.assertAlmostEqual(sum(c[p] for p in QUOTE_PRICE_REST_PARTS), c["quote_price_rest_bps"], places=12)
+        self.assertLess(abs(c["quote_price_unattributed_bps"]), 1e-9)
+        self.assertLess(abs(c["residual_bps"]), 1e-9)
+
 
 class CostDictionaryP9(unittest.TestCase):
     """Owner 3 Dec (Phase 4 P9): every shortfall_split term (plain and chain), every estimate_at_decision field and the review's five terms are in COST_DICTIONARY with definition, unit, sign and
@@ -160,6 +211,8 @@ class CostDictionaryP9(unittest.TestCase):
         plain = {"delay_drift_bps", "hedge_latency_drift_bps", "execution_walk_bps", "fee_diff_bps", "quote_price_term_bps", "believed_allowances_bps"}
         self.assertTrue(plain <= names)
         self.assertTrue(set(CHAIN_TERMS) | {"believed_allowances_ex_funding_bps", "residual_bps"} <= names)
+        from crypto_stat_arb.metrics import QUOTE_PRICE_REST_PARTS
+        self.assertTrue(set(QUOTE_PRICE_REST_PARTS) <= names)                      # user 7 Dec: the parts of quote_price_rest
         src = (Path(__file__).resolve().parents[1] / "src" / "crypto_stat_arb" / "strategies" / "arb_strategy.py").read_text()
         body = src[src.index("def _decision_estimate"):src.index("def hedge_leg")]
         est_keys = set(re.findall(r'"([a-z_]+)":', body)) - {"missing"}
@@ -185,6 +238,7 @@ class CostDictionaryP9(unittest.TestCase):
                 "notification_processing_drift_bps": "Hedge latency drift", "routing_drift_bps": "Hedge latency drift",
                 "He-H3": "Market impact", "execution_walk_bps": "Market impact", "fee_diff_bps": "Fees",
                 "M0-Ma": "none", "quote_price_term_bps": "none", "quote_price_amend_bps": "none", "quote_price_rest_bps": "none",
+                "quote_price_basis_bps": "none", "quote_price_placement_bps": "none", "quote_price_improvement_bps": "none", "quote_price_unattributed_bps": "none",
                 "funding_bps": "none", "believed_allowances_bps": "none", "believed_allowances_ex_funding_bps": "none", "residual_bps": "none",
                 "p_fill": "Opportunity", "opportunity_cost_bps": "Opportunity"}
         self.assertEqual({k: FRAMEWORK_HEADING_OF[k] for k in want}, want)

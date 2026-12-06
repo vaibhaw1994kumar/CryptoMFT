@@ -1289,6 +1289,24 @@ class P10MonitorStateAndControlFiles(unittest.TestCase):
         self.assertEqual((st["kill_switch"]["state"], st["breaker"]["state"]), ("INACTIVE", "OK"))
         self.assertIn("open_residual_base", st["residual"])
 
+    def test_incident_risk_state_is_the_monitor_state_plus_exposure_aggregates_and_no_order_ids(self):
+        """User 7 Dec (status item 15): what an incident capture keeps of the session at each mark. Aggregates only."""
+        s = session(PauseVersusTrip.cfg)
+        st = s.incident_risk_state(2_000_000_000)
+        self.assertEqual(st["sampled_ts_ns"], 2_000_000_000)
+        self.assertEqual({k: st[k] for k in ("kill_switch", "breaker", "residual", "alarms_held")}, s.monitor_state())
+        self.assertEqual(st["alert_context"], s.alert_context(2_000_000_000))
+        self.assertEqual(set(st["positions_base"]), set(s.cfg.venues))
+        self.assertEqual(st["open_orders"], {"total": 0, "by_venue": {}})
+        self.assertNotIn("order_id", str(st))
+        from types import SimpleNamespace
+        from crypto_stat_arb.models import OrderState, PlanState
+        child = lambda venue, state: SimpleNamespace(venue=venue, state=state)
+        plans = {"open": SimpleNamespace(state=PlanState.DISPATCHED, children=[child("BYBIT", OrderState.ACKNOWLEDGED), child("BYBIT", OrderState.FILLED), child("BINANCE", OrderState.SENT)]),
+                 "refused": SimpleNamespace(state=PlanState.CLOSED, children=[child("BYBIT", OrderState.CREATED)])}       # never sent: not live (oms.order_may_be_live)
+        with mock.patch.object(s.oms, "plans", plans), mock.patch.object(s, "monitor_state", return_value={}), mock.patch.object(s, "alert_context", return_value={}):
+            self.assertEqual(s.incident_risk_state(1)["open_orders"], {"total": 2, "by_venue": {"BINANCE": 1, "BYBIT": 1}})
+
     def test_the_live_monitor_uses_the_provider_only_when_set(self):
         from crypto_stat_arb.live_feed import LiveOrderBookService
         self.assertIsNone(getattr(LiveOrderBookService, "monitor_state_provider", "absent"))

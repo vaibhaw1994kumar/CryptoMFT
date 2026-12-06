@@ -429,6 +429,72 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class RiskState(unittest.TestCase):
+    """User 7 Dec (status item 15): the session's risk state in an incident capture. `incident_capture.risk_state` (default false): each mark of the ring also keeps the provider's answer, the trigger
+    takes one more sample, and the manifest carries four of them (the window start, the last mark at or before the trigger, the trigger itself, the window end) with their times; the same block is
+    written to risk_state.json. A missing provider is said; a provider error is recorded and never stops a mark. SYNTHETIC state: wiring only."""
+
+    @staticmethod
+    def _cut(live):
+        trigger_ts = live.run(200)
+        live.inc.trigger("breaker_trip", trigger_ts, detail="test")
+        live.run(60)
+        return manifest_of(live)
+
+    def test_off_by_default_the_manifest_is_unchanged_and_the_provider_is_never_called(self):
+        self.assertFalse(incident_policy({"enabled": True})["risk_state"])
+        with tempfile.TemporaryDirectory() as d:
+            live = Live(Path(d))
+            calls = []
+            live.inc.risk_state = lambda now_ns: calls.append(now_ns) or {"x": 1}
+            m, directory = self._cut(live)
+            self.assertNotIn("risk_state", m)
+            self.assertEqual(calls, [])
+            self.assertFalse((directory / "risk_state.json").exists())
+
+    def test_on_the_manifest_carries_the_state_at_the_window_start_the_trigger_and_the_end(self):
+        with tempfile.TemporaryDirectory() as d:
+            live = Live(Path(d), policy={"risk_state": True})
+            live.inc.risk_state = lambda now_ns: {"sampled_ts_ns": now_ns, "kill_switch": {"state": "INACTIVE"}, "positions_base": {"BINANCE": "-1.0", "BYBIT": "1.0"}}
+            m, directory = self._cut(live)
+            rs, w = m["risk_state"], m["window"]
+            self.assertEqual(rs["status"], "CAPTURED")
+            self.assertEqual((rs["at_window_start"]["ts_ns"], rs["at_window_end"]["ts_ns"], rs["at_trigger"]["ts_ns"]), (w["start_ns"], w["end_ns"], w["trigger_ns"]))
+            self.assertEqual(rs["at_window_start"]["state"]["sampled_ts_ns"], w["start_ns"])                 # the state the provider gave at that mark, not a later one
+            self.assertEqual(rs["at_trigger"]["state"]["sampled_ts_ns"], w["trigger_ns"])
+            self.assertLessEqual(rs["before_trigger"]["ts_ns"], w["trigger_ns"])
+            self.assertGreater(rs["before_trigger"]["ts_ns"], w["trigger_ns"] - 2 * int(0.5e9))                # the last mark at or before the trigger (marks every 0.5 s here)
+            self.assertEqual(rs["at_window_end"]["state"]["positions_base"], {"BINANCE": "-1.0", "BYBIT": "1.0"})
+            self.assertEqual(rs["sampled_every_s"], 0.5)
+            self.assertEqual(json.loads((directory / "risk_state.json").read_text()), rs)
+            self.assertEqual((m["completeness"], m["frame_counts"]["canonical"] > 0), ("COMPLETE", True))    # the window itself is as before
+            self.assertEqual(live.inc.report()["counts"]["risk_state_errors"], 0)
+
+    def test_no_provider_is_said_and_a_provider_error_never_stops_a_mark(self):
+        with tempfile.TemporaryDirectory() as d:
+            live = Live(Path(d), policy={"risk_state": True})
+            m, _ = self._cut(live)
+            self.assertEqual(m["risk_state"]["status"], "NO_PROVIDER")
+        with tempfile.TemporaryDirectory() as d:
+            live = Live(Path(d), policy={"risk_state": True})
+
+            def boom(now_ns):
+                raise RuntimeError("boom")
+            live.inc.risk_state = boom
+            m, _ = self._cut(live)
+            self.assertEqual(m["completeness"], "COMPLETE")
+            self.assertEqual(m["risk_state"]["at_window_start"]["state"], {"error": "RuntimeError: boom"})
+            counts = live.inc.report()["counts"]
+            self.assertEqual(counts["mark_errors"], 0)
+            self.assertGreater(counts["risk_state_errors"], 0)
+
+    def test_the_policy_key_is_a_boolean_and_the_candidate_does_not_set_it(self):
+        from crypto_stat_arb.config import incident_capture_from_profile
+        from new_backtest.profiles import load_profile
+        self.assertTrue(incident_policy({"risk_state": True})["risk_state"])
+        self.assertFalse(incident_capture_from_profile(load_profile("perp_perp_maker_taker_v1_20"))["risk_state"])
+
+
 class P10UnwindNoVenueIncidentRule(unittest.TestCase):
     """P10 fix 8 (owner 3 Dec): UNWIND_NO_VENUE_ALARM raises an incident window under the new rule unwind_no_venue, OFF unless incident_capture.rules sets it (every other rule keeps its default)."""
 
