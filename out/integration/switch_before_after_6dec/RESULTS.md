@@ -116,7 +116,7 @@ recd4 runs 05:42–17:57 UTC, so the 08:00 and 16:00 settlements fall inside it,
 - The first gate process (pid 1089780) was stopped by its pid. It never started an arm: its last log line, at 08:07:21, is `ok=0`.
 - **Threshold raised from 6.0 to 10.0** (user, 6 Dec: "raise the gate threshold to 10 and start them"). The second gate process (pid 1097565) was stopped by its pid at 09:37 UTC. It never started an arm; every check from 08:07 to 09:32 was `ok=0`, with load 13–16. It was relaunched with the new wrapper (sha256 `bb1988c1…`). The first check of the new gate, at 09:37:32, saw load 13.06, so `ok=0`.
 - **Gate skipped; arms started at 09:38:46 UTC** (user, 6 Dec: "Start them now"). The 10.0 gate process (pid 1110848) was stopped by its pid. The wrapper got a `now` argument that skips the gate and logs it (sha256 `eaeabb10…`), and `./run_29oct.sh now` started both arms at a 5-min load of 13.09 on 8 cores, about 1.6 times oversubscribed, with 27 GB RAM available. Both passed the start checks (no refusal in the `.err` files).
-- **Caveat:** the host was oversubscribed for the whole run. Wall time and speed are not comparable with other runs. The decisions are unaffected, because the replay is event-driven.
+- **Caveat:** the host was oversubscribed for the whole run, so wall time and speed are not comparable with other runs. The decisions did not depend on host load. Evidence: STALE matches BASE row for row up to 20:54:41, with identical event counts. The recd4 BASE arm, run on the same loaded host, also reproduces the 4 Dec v1_20 run exactly (see the 3 Dec results).
 
 **Start-check smoke:** STALE, 2 minutes of 29 Oct (`smoke_29oct/`), rc 0. Nothing was refused at start.
 
@@ -187,3 +187,94 @@ Row 4 is the decision that matters:
 - **The block is missing:** the `stale_quote_rule` block that `session.py` `breaker_report` should write (`withdrawn_by_reason`, `withdrawn`) is absent from the STALE outputs, although the rule was on.
 - **Likely cause, unconfirmed:** its guard reads `s.strategy.config.stale_quote_rule` on each item of `session.strategies`. If those items are the strategies themselves, the guard is always "off".
 - **Where the count above comes from:** the orders' and quote records' end reasons, not from that block.
+
+## 3 Dec (recd4) results: BASE, STALE and FUND
+
+EXPLORATORY.
+- **Setup:** `perp_perp_maker_taker_v1_20` at the profile's own size and fee presets.
+- **Data:** recd4, 3 Dec, 05:42–17:57 UTC, Binance and Bybit, with settled funding (4 settlements booked).
+- **Fills:** simulated only.
+- **Finish:** all three arms ended with rc 0. FUND finished at 15:46 UTC, STALE at 15:58 and BASE at 16:00, after 8 h 32 m to 8 h 46 m of wall time on the oversubscribed host, with a peak RSS of about 370 MB.
+- **Reader output:** `compare_recd4.json` in this folder.
+
+**Load check:** the BASE arm reproduces the 4 Dec v1_20 recd4 run (Tokyo `~/cmft_ems_20261204/out_v120_recd4`, run without funding files):
+- the counts match: 76 signal rows, 143 orders, 44 fills, 22 pairs, all fully hedged;
+- the P&L matches: equity minus funding = 0.14633 + 0.00915 = 0.15548, which is the 4 Dec +0.1555.
+
+STALE's P&L is identical to BASE's, digit for digit. All three arms ran in parallel at a load of 13–18.
+
+| | BASE | STALE | FUND |
+|---|---|---|---|
+| Book / trade events | 2,464,803 / 4,136,225 | same | same |
+| Evaluations | 2,053,903 | 2,053,903 | 1,535,458 (breaker blocks from 14:47) |
+| Signals (strategy / rows) | 80 / 76 | 80 / 76 | 93 / 87 |
+| Orders (maker / hedge) | 143 (119 / 24) | 143 (119 / 24) | 174 (132 / 41) |
+| Fills (Bybit / Binance) | 44 (22 / 22) | 44 (22 / 22) | 80 (40 / 40) |
+| Pairs, fully hedged / not | 22 / 0 | 22 / 0 | 39 / 1 |
+| Hedge chains ESCALATED → unwind | 0 | 0 | 1 (14:47:14) |
+| Stale-rule withdrawals | 0 | 2 | 0 |
+| Breaker trips | 0 | 0 | 1, at 14:47:14: `failure_rate 2/20 = 10% > 5%`, manual reset only |
+| Signals blocked by the breaker | 0 | 0 | 632,808 (14:47 to 17:57) |
+| Positions at the end (Bybit / Binance) | +1.0 / −1.0 | +1.0 / −1.0 | +0.3 / −0.3 |
+| Trading P&L | +0.3880 | +0.3880 | +0.5610 |
+| Fees at fill time | −0.2325 | −0.2325 | −0.4964 |
+| Funding (Binance / Bybit) | −0.0091 (−0.0323 / +0.0232) | same | −0.0031 (−0.0170 / +0.0139) |
+| **Strategy equity P&L, USDT** | **+0.1463** | **+0.1463** | **+0.0614** |
+| Identity residual | 0 | 0 | 0 |
+| Pair net bps, mean / median (n) | +3.53 / +1.98 (22) | same | +1.13 / +0.31 (39) |
+| Pairs with negative net bps | 3 | 3 | 13 |
+| Pair net USDT (fully hedged rows) | +0.1655 | +0.1655 | +0.0955 |
+| Economics gate | PASS | PASS | PASS |
+
+### STALE on 3 Dec: neutral
+
+- **Two withdrawals, both earlier than BASE's:** BASE withdrew these two quotes later for `reprice:max_age`.
+  - sig3 at 07:10:11.873 (`hedge_touch_stale`), 4.7 s before BASE's withdrawal at 07:10:16.552.
+  - sig25 at 13:59:27.277 (`cross_venue_skew`), 2.1 s before BASE's at 13:59:29.353.
+- **Nothing else changed:** no signal, no fill, no hedge and no P&L. The first differing order row is 10 (sig3); the signals and fills are identical.
+- **The only other change:** `maker_limit` rejects fell from 1,035 to 927, because the withdrawn quotes were not resting during those seconds.
+
+### FUND on 3 Dec: worse, and not a test of the settlements rule
+
+- **Every horizon check fell back, as found before the runs.** `funding_horizon_not_evaluable` = 2,245,238. That is a per-check counter, more than the 1,535,458 evaluations, and no check was evaluable: Binance's mark-price stream carries no funding interval. So FUND measures "the 8 h linear funding term removed" (only `funding_holding_bps` remains). It does not measure the settlements rule.
+- **The extra entries are thin:**
+  - Without the term, 13 more strategy signals pass (93 against 80), from 05:42:29, against BASE's first at 05:50:18.
+  - By the breaker trip at 14:47:14, FUND has 40 pairs against BASE's 18.
+  - The added pairs are thinner: mean pair net +1.13 against +3.53 bps, with 13 negative pairs against 3.
+  - Fees double (−0.496 against −0.233) and use up the higher trading P&L.
+- **The breaker:**
+  - **Cause:** two hedge IOCs found nothing inside their cap, at 13:11:34 and 14:47:14. With FUND's higher hedge count, 2 of the last 20 hedges failed, which is 10% against the 5% limit, so it trips at 14:47:14 and stays tripped.
+  - **Cost:** BASE's four pairs after that time (+0.0354) are missed.
+  - **Not a recorder artifact:** both failures are 6.2 s and 5.7 s after the last recorder part closed (file mtimes of `part-001688` and `part-002117`), outside the ~0.75 s rotation block (`out/integration/sor_desk_5dec/PART9_FOLLOWUP.md` item 4). So the trip is not attributed to the rotation stall, though recd4 as a whole still carries that caveat.
+- **Without the breaker, FUND is still worse:** before 14:47:14, FUND's pairs net +0.0955 against BASE's +0.1301 over the same period.
+- **Funding difference:** FUND's smaller realised funding (−0.0031 against −0.0091) comes from different positions at the settlements, not from the rule.
+
+## Recommendation (the owner decides; no profile was changed)
+
+**Switch 1, `arb.stale_quote_rule: entry_checks`: leave it off in v1_20.** None of the three days shows a benefit:
+
+| Day | Profile | Effect of turning it on |
+|---|---|---|
+| 3 Dec | v1_20 | neutral: two withdrawals moved 2–5 s earlier, no fill changed |
+| 29 Oct | v1_20 | −0.0200 USDT: one trade where an in-flight withdrawal was filled, where BASE's amend had been cancelled by the venue at once; breaker 52 s earlier |
+| 30 Oct (earlier run) | v1_18 | −0.035 USDT (+0.0782 → +0.0429) |
+
+- This is three days, with one or two changed trades on each, so it is not a statistic.
+- **Design question for the owner (no fix proposed):** should the stale rule defer to an amend already in flight, when the venue would cancel that amend at once anyway (the 29 Oct case)?
+
+**Switch 2, `arb.funding_horizon: settlements`: do not enable it.**
+- On these venues it degenerates into "no 8 h funding term". That admitted thinner entries, doubled the fees and lowered equity P&L from +0.1463 to +0.0614. In pair net USDT it is −0.035 worse even before the breaker trip.
+- The settlements rule itself is still untested. It needs a Binance funding interval, which the mark-price stream does not carry. Where that interval should come from (for example the venue's funding-info endpoint, or a configured 8 h) is the owner's decision.
+
+## Follow-ups (not done in this order)
+
+- **The `stale_quote_rule` summary is missing:** it is absent from STALE's outputs on both days (29 Oct and 3 Dec), although the rule was on. The likely cause is the guard in core `session.py` `breaker_report`. This needs a core code change, which this order does not allow.
+- **The Binance funding-interval source for the settlements rule:** owner decision, above.
+
+## Added in this order
+
+- `run_switches.sh`: run wrapper (in `out/`) for the three recd4 arms.
+- `run_29oct.sh`: run wrapper for the two 29 Oct arms, with the load gate and the `now` argument.
+- `compare_arms.py`: results reader (in `out/`); reads saved outputs only.
+- `compare_29oct.json`, `compare_recd4.json`: reader outputs.
+- No source files, classes or functions. No code or profile changes.
