@@ -1,0 +1,14 @@
+Cancel sweep full day, 29 Oct, v1_20, Tokyo ~/cmft_sweep_20261206 (frozen outer 773b34b / core 7c65475), OFF vs ON in parallel. Both rc 0 (wall 12,925 s / 13,553 s).
+sha256 (first 12) of each output, OFF vs ON:
+session_fills.jsonl            170 lines   004422ec7b82  SAME
+session_orders.jsonl           221 lines   ab8b5d6ff130  SAME
+session_decision_events.jsonl  152 lines   a4ab1a3f05ae  SAME
+session_pair_ledger.jsonl       80 lines   7b7a3b3e5c8c  SAME
+session_intent_journal.jsonl   782 lines   33d24f44a383  SAME
+economic_events.jsonl          342 lines   64a3f71c7d0a  SAME
+session_route_decisions.jsonl  188 lines   5d073a27d288  SAME
+session_safety_events.jsonl  49259 lines   7ab5d7356261  SAME
+pair economics (both): 80 pairs, net mean -0.317 bps, net 20.409 USDT on 74,381.5 USDT notional. EXPLORATORY, mechanics only.
+economics gate (both, identical): FAIL, 2 failures:
+  plan_net_pnl_matches_equity_pnl: plans 22.13 vs equity 9.89 USDT (difference 12.24, tolerance 1: plans mark residuals at close-time mids)
+  INCOMPLETE FUNDING_DATA: BINANCE and BYBIT FUNDING_RATE_MISSING at one settlement (no settled funding file passed for 29 Oct)

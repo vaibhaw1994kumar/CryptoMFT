@@ -1,0 +1,44 @@
+{
+ "rc": 0,
+ "wall_s": 12924.8,
+ "cancel_live_only": false,
+ "args": [
+  "perp_perp_maker_taker_v1_20",
+  "/home/ec2-user/cmft_sweep_20261206/sweep-off/out",
+  "--size",
+  "204.1",
+  "--gross",
+  "408.2",
+  "--hedge-min-notional",
+  "5",
+  "--regime-boundaries",
+  "/home/ec2-user/cmft_sweep_20261206/code/crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json",
+  "--set",
+  "arb.close_pairs=reduce_only_quote",
+  "--set",
+  "arb.close_reservation=true",
+  "--set",
+  "arb.close_unfilled_after_s=60",
+  "--set",
+  "margin.venues.bybit.initial_capital=12000",
+  "--set",
+  "margin.venues.binance.initial_capital=12000",
+  "--set",
+  "oms.session_limits.cancel_sweep_live_only=false",
+  "--case",
+  "sweep-off"
+ ],
+ "totals": {
+  "sweeps": 131,
+  "never_sent_present": 0,
+  "cancels_routed": 1
+ },
+ "distinct_never_sent_orders_cancelled": 0,
+ "per_sweep_event": {
+  "FEED_CONTROL_VENUE_CANCEL": {
+   "sweeps": 131,
+   "never_sent_present": 0,
+   "cancels_routed": 1
+  }
+ }
+}

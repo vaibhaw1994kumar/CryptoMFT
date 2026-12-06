@@ -1159,6 +1159,35 @@ Test first (`tests/test_failure_injection.py`, `NeverSentChildCancelSweepTests`)
 - New functions: none. One attribute, `OMS.cancel_live_only`.
 - New tests: one test class, `NeverSentChildCancelSweepTests` (4 tests), in the existing `tests/test_failure_injection.py`.
 
+### 1c. Cancel sweep: full-day count, OFF vs ON (6 Dec, Tokyo `~/cmft_sweep_20261206`)
+
+**Setup.**
+- v1_20 (the CANDIDATE), the full 29 Oct day, the F02 20k rung: size 204.1 SOL, gross 408.2, capital 12,000 per venue, pair close on.
+- OFF = `--set oms.session_limits.cancel_sweep_live_only=false`; ON = v1_20 as committed.
+- The two arms ran in parallel from one frozen copy of the synced tree (outer 773b34b / core 7c65475, which hold the switch: core da8fd6f, outer faf69c6). sha256 checked.
+- The counter is the short-lived wrapper `cancel_sweep_day/count_sweep.py` (observe only: it wraps `OMS._cancel_orders` and `OMS._record_order_action` and calls the originals unchanged). Launcher: `cancel_sweep_day/run_day_pair.sh`.
+- Both arms ended rc 0 (wall 12,925 s and 13,553 s; the host was shared with the R and EMS runs).
+
+| Count | OFF | ON |
+|---|---|---|
+| Sweeps (`_cancel_orders` calls), all `FEED_CONTROL_VENUE_CANCEL` | 131 | 131 |
+| Never-sent children present on the swept venue (CREATED child of a CLOSED plan), summed over sweeps | **0** | **0** |
+| Cancels routed inside a sweep | 1 | 1 |
+| Of which for a never-sent order | 0 | 0 |
+
+**Same outputs.** Every decision output is byte-identical between the arms (`cancel_sweep_day/compare.txt`):
+- fills (170), orders (221), decision events (152), pair ledger (80);
+- intent journal (782), economic events (342), route decisions (188), safety events (49,259).
+- Pair economics, the same in both: 80 pairs, net −0.32 bps mean, +20.41 USDT on 74,382 USDT notional. EXPLORATORY, mechanics only.
+
+**Economics gate: FAIL in both arms, with the same 2 failures, so not from the switch.**
+1. Plan net P&L 22.13 against equity 9.89 USDT (difference 12.24, tolerance 1). The plans mark residuals at close-time mids. v1_20 does not set `operations.economics_open_basis` (v1_22 does).
+2. Incomplete funding: no settled funding file was passed for 29 Oct, so BINANCE and BYBIT miss one settlement. A download needs a yes.
+
+**Reading.** On 29 Oct the switch changes nothing: no sweep ever found a never-sent child, so OFF routed no extra cancel. The full day shows the switch is safe (no decision moved). It does not measure the risk it guards against, which needs a day where a sweep meets a CREATED child of a closed plan (the 5 Dec SOR runs showed that case). Results files: `cancel_sweep_day/sweep_counts_off.json`, `sweep_counts_on.json`, `compare.txt`.
+
+**Added in this order (1c):** no source change. Results files plus the two short-lived run files (`count_sweep.py`, `run_day_pair.sh`) in `cancel_sweep_day/`.
+
 ### 2. SOR result wording (owner 6 Dec)
 
 Done at the top of this file ("Reading as of 6 Dec"). The cut (i) summaries say "no valid result (owner: fix only, no rerun)", and 544.9 SOL / −7.65 bps (folder f) and 91.6% (folder d) are gone from every summary. The run-record sections keep their rows under a "no valid result" banner. Cut (ii) is the only figure, with its labels. The headline: a taker-completed parent costs about 6.3 bps per pair. The slice-clip note (stricter than needed under split, and safe) is there too.
