@@ -542,6 +542,26 @@ class ReplayEvidence(unittest.TestCase):
         self.assertEqual(len(ev["gap"]), 1)                       # one side: the one the order consumes
 
 
+    def test_hole_rule_scan_cache_changes_no_decision_and_counts_hits(self):
+        """HOLE RULE COST (owner 5 Dec): v1_20 (depth_quality + hole_policy size_to_gap) with the scan cache off and on: the same run; the counts only when on."""
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        out = {}
+        for on in (False, True):
+            profile = load_profile("perp_perp_maker_taker_v1_20")
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_dq_cache")
+            cfg.arb.max_position_base = 1.0
+            cfg.venue_state.dq_scan_cache = on
+            replay = SessionReplay(cfg, profile, stream=stream())
+            out[on] = (replay, replay.run())
+        (off_r, off), (on_r, on) = out[False], out[True]
+        for key in ("fills", "orders", "signals", "positions", "cash_by_venue", "ledger_event_counts"):
+            self.assertEqual(off[key], on[key], key)
+        self.assertEqual(dict(off_r.strategy.rejects), dict(on_r.strategy.rejects))
+        self.assertNotIn("dq_scan_cache_counts", off_r.config_notes)
+        counts = on_r.config_notes["dq_scan_cache_counts"]
+        self.assertTrue(sum(c["hits"] for c in counts.values()) > 0)
+
 class FeedGapHook(unittest.TestCase):
     """The session tells the owner of the VenueStates when a venue's core book counts a sequence gap (once per gap), and does nothing when no hook is set."""
 
@@ -713,6 +733,126 @@ class Part3HolePolicy(unittest.TestCase):
         got = states[n].gap_depth(book(bids, asks), "ask", 1.0)
         self.assertEqual(want["status"], "GAP")                                                    # the run rule (m = 3 thin ticks) needs the tick
         self.assertEqual(got, want)
+
+    # HOLE RULE COST (owner 5 Dec): the scan cache, venue_state.dq_scan_cache (OFF). Reuse a scan ONLY when venue + book update id + own-take state (+ median version, tick) match; never by age.
+    def _cached(self, on=True, **kw):
+        st = state(dq_scan_cache=on, **kw)
+        st.set_tick(0.01)
+        return st
+
+    def test_cache_is_off_by_default_and_absent_in_every_profile(self):
+        import glob
+        import yaml
+        self.assertFalse(VenueStateConfig().dq_scan_cache)
+        st = state()
+        b = book([(100.0, 5.0)], LADDER)
+        st.gap_depth(b, "ask", 1.0)
+        st.gap_depth(b, "ask", 1.0)
+        self.assertEqual(st.dq_scan_cache_stats, {"hits": 0, "misses": 0, "uncacheable": 0})       # off: nothing is cached or counted
+        for f in glob.glob(str(Path(__file__).resolve().parents[1] / "profiles/*.yaml")):
+            doc = yaml.safe_load(open(f)) or {}
+            self.assertNotIn("dq_scan_cache", (doc.get("venue_state") or {}), f)
+
+    def test_an_unchanged_book_is_a_hit_and_the_record_is_the_uncached_one(self):
+        on, off = self._cached(True), self._cached(False)
+        b = book([(100.0, 5.0)], LADDER)
+        first = on.gap_depth(b, "ask", 1.0)
+        again = on.gap_depth(b, "ask", 1.0)
+        self.assertEqual(first, off.gap_depth(b, "ask", 1.0))
+        self.assertEqual(again, first)
+        self.assertEqual(on.dq_scan_cache_stats, {"hits": 1, "misses": 1, "uncacheable": 0})
+
+    def test_never_by_age_the_same_book_later_is_a_hit_and_the_age_is_recomputed(self):
+        on, off = self._cached(True), self._cached(False)
+        b = book([(100.0, 5.0)], LADDER)
+        for st in (on, off):
+            st.on_book(b, 1.0)                                                   # the tracker records the gap's first sight at t = 1
+        for t in (1.05, 1.5, 30.0):                                              # no book change: the scan is reused at any age, the gap's age is read at `now`
+            self.assertEqual(on.gap_depth(b, "ask", t), off.gap_depth(b, "ask", t))
+        self.assertEqual(on.gap_depth(b, "ask", 30.0)["first_gap_age_s"], 29.0)
+        self.assertEqual(on.dq_scan_cache_stats["misses"], 2)                    # one per side in on_book; every later read hits
+        self.assertGreaterEqual(on.dq_scan_cache_stats["hits"], 3)
+
+    def test_each_part_of_the_key_forces_a_new_scan(self):
+        on = self._cached(True)
+        b = book([(100.0, 5.0)], LADDER)
+        on.gap_depth(b, "ask", 1.0)
+        misses = lambda: on.dq_scan_cache_stats["misses"]
+        b.apply_delta("ask", 101.01, 0.0, "delete", 2.0)                         # book update id
+        self.assertEqual(misses(), 1); on.gap_depth(b, "ask", 2.0); self.assertEqual(misses(), 2)
+        b.apply_snapshot([(100.0, 5.0)], LADDER, 3.0)                            # a snapshot, even with the same levels
+        on.gap_depth(b, "ask", 3.0); self.assertEqual(misses(), 3)
+        on._dq_update_medians(b)                                                 # the median tracker moved: a thin tick may have changed
+        on.gap_depth(b, "ask", 3.0); self.assertEqual(misses(), 4)
+        on.set_tick(0.001)                                                       # the venue tick
+        on.gap_depth(b, "ask", 3.0); self.assertEqual(misses(), 5)
+        other = book([(100.0, 5.0)], LADDER)                                     # another book object with the same levels: another key
+        on.gap_depth(other, "ask", 3.0); self.assertEqual(misses(), 6)
+        on.gap_depth(other, "ask", 3.0); self.assertEqual(misses(), 6)
+
+    def test_own_take_state_is_part_of_the_key(self):
+        from decimal import Decimal
+        from crypto_stat_arb.simulation.order_book import NetView
+        on, off = self._cached(True), self._cached(False)
+        b = book([(100.0, 5.0)], LADDER)
+        taken = {"bid": {}, "ask": {}}
+        net = NetView(b, lambda side: taken[side], 0.01)
+        on.gap_depth(b, "ask", 1.0)
+        self.assertEqual(on.gap_depth(net, "ask", 1.0), off.gap_depth(net, "ask", 1.0))          # the net view is never the plain view's key
+        self.assertEqual(on.dq_scan_cache_stats["misses"], 2)
+        taken["ask"] = {Decimal("101.00"): 5.0}                                   # our own take empties the touch: a new own-take state, a new scan
+        self.assertEqual(on.gap_depth(net, "ask", 1.0), off.gap_depth(net, "ask", 1.0))
+        self.assertEqual(on.dq_scan_cache_stats["misses"], 3)
+        on.gap_depth(net, "ask", 1.0)
+        self.assertEqual(on.dq_scan_cache_stats["hits"], 1)
+
+    def test_a_book_without_an_update_id_is_never_cached(self):
+        from types import SimpleNamespace
+        on = self._cached(True)
+        b = book([(100.0, 5.0)], LADDER)
+        plain = SimpleNamespace(levels=b.levels, state="valid")                   # no scan_key: no exact update id
+        on.gap_depth(plain, "ask", 1.0); on.gap_depth(plain, "ask", 1.0)
+        self.assertEqual(on.dq_scan_cache_stats, {"hits": 0, "misses": 0, "uncacheable": 2})
+
+    def test_cached_and_uncached_agree_over_a_random_sequence_of_book_changes(self):
+        import random
+        rng = random.Random(7)
+        on, off = self._cached(True, dq_median_min_samples=3), self._cached(False, dq_median_min_samples=3)
+        b = book(ladder("bid", 40, top=99.99), ladder("ask", 40, top=100.00))
+        t = 0.0
+        for i in range(3000):
+            t += rng.choice((0.0, 0.01, 0.05, 0.2))
+            r = rng.random()
+            side = rng.choice(("bid", "ask"))
+            px = round(100.0 + (rng.randint(0, 40) * 0.01 if side == "ask" else -rng.randint(1, 41) * 0.01), 2)
+            if r < 0.45:
+                b.apply_delta(side, px, rng.choice((0.0, 0.5, 3.0, 10.0)), "update", t)
+            elif r < 0.5:
+                b.on_trade(px, 1.0, 1 if side == "ask" else -1, t)
+            elif r < 0.52:
+                b.apply_snapshot(ladder("bid", 40, top=99.99, skip=(3, 4, 5)), ladder("ask", 40, top=100.00, skip=(2, 3, 4)), t)
+            elif r < 0.54:
+                b.consume(side, 2.0)
+            for st in (on, off):
+                st.on_book(b, t)
+            if rng.random() < 0.5:
+                for s in ("bid", "ask"):
+                    self.assertEqual(on.gap_depth(b, s, t), off.gap_depth(b, s, t), (i, s))
+        self.assertEqual(on._dq_gaps, off._dq_gaps)
+        self.assertGreater(on.dq_scan_cache_stats["hits"], 0)
+        self.assertGreater(on.dq_scan_cache_stats["misses"], 0)
+
+    def test_the_switch_reaches_the_live_tracker_and_the_profile_loader(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        from new_backtest.profiles import apply_overrides, apply_profile, load_profile
+        raw = json.loads((Path(__file__).resolve().parents[1] / "config/perp_research.json").read_text())
+        cfg = config_from_raw({**raw, "venue_state": {"depth_quality": True, "dq_scan_cache": True}})[0]
+        _, states = build_live_views(cfg)
+        self.assertTrue(all(s.config.dq_scan_cache for s in states.values()))
+        prof = apply_overrides(load_profile("perp_perp_maker_taker_v1_20"), ["venue_state.dq_scan_cache=true"], "scan-cache-test")
+        self.assertTrue(apply_profile(prof, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir="").venue_state.dq_scan_cache)
 
     # item 5: end to end, a sequence gap -> FEED_FAULT -> the gate refuses, and the hole policy never reads it as a hole
     def test_item5_a_sequence_gap_is_a_feed_fault_the_gate_blocks_and_no_hole_is_cut(self):

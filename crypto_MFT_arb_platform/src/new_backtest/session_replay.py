@@ -684,6 +684,8 @@ class SessionReplay:
             self.session.attach_depth_quality(self.states, self._feed_venue)        # Part 3 item 2: the core session's one wiring (unchanged behaviour)
             for v, st in self.states.items():
                 st.set_tick(self.ticks[v])                              # the venue's own price grid, for the thin-tick run rule (step B)
+            if getattr(config.venue_state, "dq_scan_cache", False):     # HOLE RULE COST (owner 5 Dec, OFF): the scan cache's hits / misses per venue (observation only)
+                self.config_notes["dq_scan_cache_counts"] = {v: st.dq_scan_cache_stats for v, st in self.states.items()}
         if (getattr(config.venue_state, "depth_quality", False) or self._impact_model is not None) and self.session.intent_observer is not None:
             self.session.intent_observer.layer.set_evidence_provider(self._routing_evidence)
         self._stream = stream

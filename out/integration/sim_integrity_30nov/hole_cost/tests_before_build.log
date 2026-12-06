@@ -1,0 +1,226 @@
+FFFFFFFFF                                                                [100%]
+=================================== FAILURES ===================================
+_ ReplayEvidence.test_hole_rule_scan_cache_changes_no_decision_and_counts_hits _
+
+self = <test_depth_quality.ReplayEvidence testMethod=test_hole_rule_scan_cache_changes_no_decision_and_counts_hits>
+
+    def test_hole_rule_scan_cache_changes_no_decision_and_counts_hits(self):
+        """HOLE RULE COST (owner 5 Dec): v1_20 (depth_quality + hole_policy size_to_gap) with the scan cache off and on: the same run; the counts only when on."""
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        out = {}
+        for on in (False, True):
+            profile = load_profile("perp_perp_maker_taker_v1_20")
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_dq_cache")
+            cfg.arb.max_position_base = 1.0
+            cfg.venue_state.dq_scan_cache = on
+            replay = SessionReplay(cfg, profile, stream=stream())
+            out[on] = (replay, replay.run())
+        (off_r, off), (on_r, on) = out[False], out[True]
+        for key in ("fills", "orders", "signals", "positions", "cash_by_venue", "ledger_event_counts"):
+            self.assertEqual(off[key], on[key], key)
+        self.assertEqual(dict(off_r.strategy.rejects), dict(on_r.strategy.rejects))
+        self.assertNotIn("dq_scan_cache_counts", off_r.config_notes)
+>       counts = on_r.config_notes["dq_scan_cache_counts"]
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'dq_scan_cache_counts'
+
+tests/test_depth_quality.py:562: KeyError
+_______ Part3HolePolicy.test_a_book_without_an_update_id_is_never_cached _______
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_a_book_without_an_update_id_is_never_cached>
+
+    def test_a_book_without_an_update_id_is_never_cached(self):
+        from types import SimpleNamespace
+>       on = self._cached(True)
+             ^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:811: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_depth_quality.py:739: in _cached
+    st = state(dq_scan_cache=on, **kw)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'dq_scan_cache': True}
+
+    def state(**kw):
+>       return VenueState("bybit", VenueStateConfig(depth_quality=True, **kw))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: VenueStateConfig.__init__() got an unexpected keyword argument 'dq_scan_cache'
+
+tests/test_depth_quality.py:17: TypeError
+_ Part3HolePolicy.test_an_unchanged_book_is_a_hit_and_the_record_is_the_uncached_one _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_an_unchanged_book_is_a_hit_and_the_record_is_the_uncached_one>
+
+    def test_an_unchanged_book_is_a_hit_and_the_record_is_the_uncached_one(self):
+>       on, off = self._cached(True), self._cached(False)
+                  ^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:757: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_depth_quality.py:739: in _cached
+    st = state(dq_scan_cache=on, **kw)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'dq_scan_cache': True}
+
+    def state(**kw):
+>       return VenueState("bybit", VenueStateConfig(depth_quality=True, **kw))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: VenueStateConfig.__init__() got an unexpected keyword argument 'dq_scan_cache'
+
+tests/test_depth_quality.py:17: TypeError
+___ Part3HolePolicy.test_cache_is_off_by_default_and_absent_in_every_profile ___
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_cache_is_off_by_default_and_absent_in_every_profile>
+
+    def test_cache_is_off_by_default_and_absent_in_every_profile(self):
+        import glob
+        import yaml
+>       self.assertFalse(VenueStateConfig().dq_scan_cache)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'VenueStateConfig' object has no attribute 'dq_scan_cache'
+
+tests/test_depth_quality.py:746: AttributeError
+_ Part3HolePolicy.test_cached_and_uncached_agree_over_a_random_sequence_of_book_changes _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_cached_and_uncached_agree_over_a_random_sequence_of_book_changes>
+
+    def test_cached_and_uncached_agree_over_a_random_sequence_of_book_changes(self):
+        import random
+        rng = random.Random(7)
+>       on, off = self._cached(True, dq_median_min_samples=3), self._cached(False, dq_median_min_samples=3)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:820: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_depth_quality.py:739: in _cached
+    st = state(dq_scan_cache=on, **kw)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'dq_scan_cache': True, 'dq_median_min_samples': 3}
+
+    def state(**kw):
+>       return VenueState("bybit", VenueStateConfig(depth_quality=True, **kw))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: VenueStateConfig.__init__() got an unexpected keyword argument 'dq_scan_cache'
+
+tests/test_depth_quality.py:17: TypeError
+_________ Part3HolePolicy.test_each_part_of_the_key_forces_a_new_scan __________
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_each_part_of_the_key_forces_a_new_scan>
+
+    def test_each_part_of_the_key_forces_a_new_scan(self):
+>       on = self._cached(True)
+             ^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:777: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_depth_quality.py:739: in _cached
+    st = state(dq_scan_cache=on, **kw)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'dq_scan_cache': True}
+
+    def state(**kw):
+>       return VenueState("bybit", VenueStateConfig(depth_quality=True, **kw))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: VenueStateConfig.__init__() got an unexpected keyword argument 'dq_scan_cache'
+
+tests/test_depth_quality.py:17: TypeError
+_ Part3HolePolicy.test_never_by_age_the_same_book_later_is_a_hit_and_the_age_is_recomputed _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_never_by_age_the_same_book_later_is_a_hit_and_the_age_is_recomputed>
+
+    def test_never_by_age_the_same_book_later_is_a_hit_and_the_age_is_recomputed(self):
+>       on, off = self._cached(True), self._cached(False)
+                  ^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:766: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_depth_quality.py:739: in _cached
+    st = state(dq_scan_cache=on, **kw)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'dq_scan_cache': True}
+
+    def state(**kw):
+>       return VenueState("bybit", VenueStateConfig(depth_quality=True, **kw))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: VenueStateConfig.__init__() got an unexpected keyword argument 'dq_scan_cache'
+
+tests/test_depth_quality.py:17: TypeError
+____________ Part3HolePolicy.test_own_take_state_is_part_of_the_key ____________
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_own_take_state_is_part_of_the_key>
+
+    def test_own_take_state_is_part_of_the_key(self):
+        from decimal import Decimal
+        from crypto_stat_arb.simulation.order_book import NetView
+>       on, off = self._cached(True), self._cached(False)
+                  ^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:796: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_depth_quality.py:739: in _cached
+    st = state(dq_scan_cache=on, **kw)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {'dq_scan_cache': True}
+
+    def state(**kw):
+>       return VenueState("bybit", VenueStateConfig(depth_quality=True, **kw))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: VenueStateConfig.__init__() got an unexpected keyword argument 'dq_scan_cache'
+
+tests/test_depth_quality.py:17: TypeError
+_ Part3HolePolicy.test_the_switch_reaches_the_live_tracker_and_the_profile_loader _
+
+self = <test_depth_quality.Part3HolePolicy testMethod=test_the_switch_reaches_the_live_tracker_and_the_profile_loader>
+
+    def test_the_switch_reaches_the_live_tracker_and_the_profile_loader(self):
+        import json
+        from crypto_stat_arb.config import config_from_raw
+        from crypto_stat_arb.simulation.queue_adapter import build_live_views
+        from new_backtest.profiles import apply_overrides, apply_profile, load_profile
+        raw = json.loads((Path(__file__).resolve().parents[1] / "config/perp_research.json").read_text())
+>       cfg = config_from_raw({**raw, "venue_state": {"depth_quality": True, "dq_scan_cache": True}})[0]
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_depth_quality.py:851: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/crypto_stat_arb/config.py:169: in config_from_raw
+    validate_config_keys(raw)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+document = {'strategy': {'strategy_id': 'cross_venue_btc_perp_v1', 'instrument_id': 'BTC-USDT-PERP', 'venues': ['BINANCE', 'BYBIT...cy': {'enabled': True, 'seed': 7, 'preset': 'singapore', 'profiles': {}}, 'backtest': {'drain_horizon_ms': 10000}, ...}
+
+    def validate_config_keys(document: dict) -> None:
+        problems = unknown_keys(document)
+        if problems:
+>           raise ValueError(
+                "unknown config key(s): " + "; ".join(problems)
+                + " (a key the platform does not read would silently fall back to a default; "
+                  "fix the name, or add it to crypto_stat_arb.config_schema.SCHEMA if it is new)"
+            )
+E           ValueError: unknown config key(s): venue_state.dq_scan_cache (a key the platform does not read would silently fall back to a default; fix the name, or add it to crypto_stat_arb.config_schema.SCHEMA if it is new)
+
+src/crypto_stat_arb/config_schema.py:200: ValueError
+=========================== short test summary info ============================
+FAILED tests/test_depth_quality.py::ReplayEvidence::test_hole_rule_scan_cache_changes_no_decision_and_counts_hits
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_a_book_without_an_update_id_is_never_cached
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_an_unchanged_book_is_a_hit_and_the_record_is_the_uncached_one
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_cache_is_off_by_default_and_absent_in_every_profile
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_cached_and_uncached_agree_over_a_random_sequence_of_book_changes
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_each_part_of_the_key_forces_a_new_scan
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_never_by_age_the_same_book_later_is_a_hit_and_the_age_is_recomputed
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_own_take_state_is_part_of_the_key
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_the_switch_reaches_the_live_tracker_and_the_profile_loader
+9 failed, 66 deselected in 1.82s

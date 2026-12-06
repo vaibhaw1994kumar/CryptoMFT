@@ -1,0 +1,140 @@
+........................................................................ [  3%]
+.............................................................. [  6%]
+........................................................................ [ 10%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+........................................................................ [ 21%]
+...................................................................... [ 25%]
+............................................................. [ 28%]
+........................................................................ [ 32%]
+...................................x........................xx.......... [ 35%]
+........................................................................ [ 39%]
+....................F................................. [ 42%]
+....................................................... [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 52%]
+................................................................... [ 55%]
+........................................................................ [ 59%]
+.......................................................... [ 62%]
+........................................................................ [ 66%]
+...................................................................... [ 69%]
+........................................................................ [ 73%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 84%]
+........................................................................ [ 88%]
+..................................................................... [ 91%]
+........................................................................ [ 95%]
+......F................................................... [ 98%]
+..............................                                           [100%]
+=================================== FAILURES ===================================
+_ ArrivalStamp.test_a_backlog_is_invisible_without_arrival_stamps_and_visible_with_them _
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_backlog_is_invisible_without_arrival_stamps_and_visible_with_them>
+
+    async def test_a_backlog_is_invisible_without_arrival_stamps_and_visible_with_them(self):
+        off = await self.run_service(False, 0.003)                        # frames arrive at 1000/s, the processor handles about 330/s
+        on = await self.run_service(True, 0.003)
+>       self.assertLess(off["max_age_ms"], 200.0, off)                    # the old stamp is taken at processing: the book always looks fresh
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 338.691 not less than 200.0 : {'max_age_ms': 338.691, 'arrival': {}, 'stale': 0, 'stale_disconnects': 0, 'frames': 1700, 'connections': 1}
+
+tests/test_live_feed_a9.py:201: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  asyncio:base_events.py:1946 Executing <Task pending name='live-bybit' coro=<LiveOrderBookService._fail_closed() running at /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2055> wait_for=<Future pending cb=[Task.task_wakeup()] created at /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py:427> created at /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/tasks.py:410> took 6.186 seconds
+WARNING  crypto_stat_arb.live_feed:live_feed.py:2409 BYBIT resynchronization required: feed_backlog
+_____ GuardA.test_every_field_is_registered_or_labelled_for_the_candidate ______
+
+self = <test_single_candidate.GuardA testMethod=test_every_field_is_registered_or_labelled_for_the_candidate>
+
+    def test_every_field_is_registered_or_labelled_for_the_candidate(self):
+        cfg = P.apply_profile(P.load_profile(CANDIDATE), **RUN)
+        registered = {s.key for s in P.SWITCHES}
+        missing = [f"{b}.{f.name}" for b in NESTED_BLOCKS for f in dataclasses.fields(getattr(cfg, b))
+                   if f"{b}.{f.name}" not in registered and f"{b}.{f.name}" not in P.PARAMETER_LABELS]
+>       self.assertEqual(missing, [], "register the switch in profiles.SWITCHES or label the parameter in profiles.PARAMETER_LABELS")
+E       AssertionError: Lists differ: ['venue_state.dq_scan_cache'] != []
+E       
+E       First list contains 1 additional elements.
+E       First extra element 0:
+E       'venue_state.dq_scan_cache'
+E       
+E       - ['venue_state.dq_scan_cache']
+E       + [] : register the switch in profiles.SWITCHES or label the parameter in profiles.PARAMETER_LABELS
+
+tests/test_single_candidate.py:115: AssertionError
+=============================== warnings summary ===============================
+tests/test_fill_label_and_calibration.py::TestCalibrationDaysBacktest::test_two_pass_fallback_gate_disabled
+tests/test_fill_label_and_calibration.py::TestFillModelV2GateIntegration::test_calibration_days_produces_v2_model
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py:87: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    return CrossVenueArbBacktester(cfg).run()
+
+tests/test_fill_label_and_calibration.py::TestCalibrationDaysBacktest::test_two_pass_fallback_gate_disabled
+tests/test_fill_label_and_calibration.py::TestFillModelV2GateIntegration::test_calibration_days_produces_v2_model
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py:87: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    return CrossVenueArbBacktester(cfg).run()
+
+tests/test_fill_label_and_calibration.py::TestFillGate::test_leakage_guard_raises_on_future_model
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/tests/test_fill_label_and_calibration.py:707: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    CrossVenueArbBacktester(cfg)
+
+tests/test_fill_label_and_calibration.py::TestFillGate::test_leakage_guard_raises_on_future_model
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/tests/test_fill_label_and_calibration.py:707: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    CrossVenueArbBacktester(cfg)
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:223: RuntimeWarning: Degrees of freedom <= 0 for slice
+    ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:181: RuntimeWarning: invalid value encountered in divide
+    arrmean = um.true_divide(arrmean, div, out=arrmean,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:215: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+tests/test_postonly_reject.py: 13 warnings
+tests/test_wp4_market_data.py: 8 warnings
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_postonly_reject.py: 13 warnings
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_adverse_prob_gate_runs_before_ttf_gate_and_shadows_it
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_fast_e_ttf_passes_ttf_gate
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_fill_prob_gate_runs_after_ttf_gate_and_is_shadowed_by_ttf
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_gate_order_is_adverse_then_ttf_then_fill_prob
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_slow_e_ttf_rejects_signal_with_slow_ttf_code
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_ttf_gate_inactive_when_max_ttf_s_is_zero
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/tests/test_ttf_gate.py:75: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    bt = CrossVenueArbBacktester(cfg)
+
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_adverse_prob_gate_runs_before_ttf_gate_and_shadows_it
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_fast_e_ttf_passes_ttf_gate
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_fill_prob_gate_runs_after_ttf_gate_and_is_shadowed_by_ttf
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_gate_order_is_adverse_then_ttf_then_fill_prob
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_slow_e_ttf_rejects_signal_with_slow_ttf_code
+tests/test_ttf_gate.py::TTFGateOrderingTests::test_ttf_gate_inactive_when_max_ttf_s_is_zero
+  /private/tmp/claude-501/s/591954114838/scratchpad/treeCACHE/crypto_MFT_arb_platform/tests/test_ttf_gate.py:75: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    bt = CrossVenueArbBacktester(cfg)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_backlog_is_invisible_without_arrival_stamps_and_visible_with_them
+FAILED tests/test_single_candidate.py::GuardA::test_every_field_is_registered_or_labelled_for_the_candidate
+2 failed, 1945 passed, 3 xfailed, 67 warnings, 96 subtests passed in 218.63s (0:03:38)

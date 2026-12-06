@@ -1,0 +1,18 @@
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_20",
+ "wall_s": 13144.5,
+ "events": {
+  "book": 3991638,
+  "trade": 5115580
+ },
+ "signals": 51,
+ "orders": 84,
+ "fills": 26,
+ "positions": {
+  "BYBIT:SOL-USDT-PERP": "0.0",
+  "BINANCE:SOL-USDT-PERP": "0.0"
+ },
+ "ledger_events": 174042
+}
+{"timer_overhead_noop": [200000, 0.162, 0.032], "VenueState._dq_update_medians": [150142, 383.358, 57.558], "VenueState._dq_update_medians@bybit": [75064, 166.003, 12.461], "VenueState._dq_scan_levels": [2684010, 179.999, 483.119], "VenueState._dq_scan_levels@bybit": [1295640, 75.573, 97.916], "VenueState._dq_scan_lv": [5794453, 126.064, 730.47], "VenueState._dq_scan_lv@bybit": [1295758, 120.305, 155.886], "VenueState._dq_scan": [2622490, 271.211, 711.248], "VenueState._dq_scan@bybit": [1295522, 126.797, 164.269], "VenueState._dq_baselines": [153730, 1017.427, 156.409], "VenueState._dq_baselines@bybit": [77897, 1392.747, 108.491], "VenueState._dq_book": [3991638, 289.019, 1153.66], "VenueState._dq_book@bybit": [3220482, 133.994, 431.524], "VenueState.on_book": [3991638, 322.964, 1289.155], "VenueState.on_book@bybit": [3220482, 160.196, 515.908], "VenueState._dq_update_medians@binance": [75078, 600.674, 45.097], "VenueState._dq_scan_levels@binance": [1388370, 277.45, 385.203], "VenueState._dq_scan_lv@binance": [4498695, 127.722, 574.584], "VenueState._dq_scan@binance": [1326968, 412.202, 546.979], "VenueState._dq_baselines@binance": [75833, 631.893, 47.918], "VenueState._dq_book@binance": [771156, 936.434, 722.137], "VenueState.on_book@binance": [771156, 1002.711, 773.247], "CrossVenueArbStrategy._evaluate_maker_taker": [6161460, 88.493, 545.245], "CrossVenueArbStrategy._evaluate_maker_taker@binance>bybit": [3080730, 1.896, 5.842], "VenueState.gap_depth": [3171963, 45.719, 145.02], "VenueState.gap_depth@binance": [3171727, 45.716, 145.0], "CrossVenueArbStrategy._hole_size": [3171667, 55.184, 175.025], "CrossVenueArbStrategy._hole_size@binance": [3171667, 55.184, 175.025], "CrossVenueArbStrategy._evaluate_maker_taker@bybit>binance": [3080730, 175.089, 539.403], "VenueState.gap_depth@bybit": [236, 86.552, 0.02], "VenueState.depth_quality": [148, 982.854, 0.145], "VenueState.depth_quality@bybit": [118, 1029.814, 0.122], "VenueState.depth_quality@binance": [30, 798.141, 0.024], "CrossVenueArbStrategy._evaluate_maker_taker_ask": [605544, 195.825, 118.58], "CrossVenueArbStrategy._evaluate_maker_taker_ask@bybit>binance": [605544, 195.825, 118.58]}

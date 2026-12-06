@@ -1,0 +1,227 @@
+{
+ "identical": true,
+ "must_be_identical": {
+  "session_signals.jsonl": {
+   "rows_off": 51,
+   "rows_on": 51,
+   "byte_equal": true
+  },
+  "session_orders.jsonl": {
+   "rows_off": 84,
+   "rows_on": 84,
+   "byte_equal": true
+  },
+  "session_fills.jsonl": {
+   "rows_off": 26,
+   "rows_on": 26,
+   "byte_equal": true
+  },
+  "session_pair_economics.jsonl": {
+   "rows_off": 13,
+   "rows_on": 13,
+   "byte_equal": true
+  },
+  "session_pair_ledger.jsonl": {
+   "rows_off": 13,
+   "rows_on": 13,
+   "byte_equal": true
+  },
+  "positions": {
+   "equal": true,
+   "off": {
+    "BYBIT:SOL-USDT-PERP": "0.0",
+    "BINANCE:SOL-USDT-PERP": "0.0"
+   }
+  },
+  "cash_by_venue": {
+   "equal": true,
+   "off": {
+    "BYBIT": "-3.513449847200",
+    "BINANCE": "3.54398443760000000"
+   }
+  },
+  "equity_at_book_mids": {
+   "equal": true,
+   "off": "0.03053459040000000"
+  },
+  "ledger_event_counts": {
+   "equal": true,
+   "off": null
+  },
+  "fills_by_source": {
+   "equal": true,
+   "off": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 7,
+     "trade": 6
+    },
+    "BINANCE": {}
+   }
+  },
+  "residual_at_end": {
+   "equal": true,
+   "off": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   }
+  },
+  "counter_evaluations": {
+   "off": 3088059,
+   "on": 3088059,
+   "equal": true
+  },
+  "counter_signals": {
+   "off": 75,
+   "on": 75,
+   "equal": true
+  },
+  "pair_net": {
+   "off": 0.03259150000002929,
+   "on": 0.03259150000002929,
+   "rows_off": 13,
+   "rows_on": 13,
+   "bps_off": {
+    "status": "ok",
+    "n": 13,
+    "mean": 1.167590137542781,
+    "median": 1.7227219109408929,
+    "p5": -3.6050619291297092,
+    "p95": 3.415377560380045,
+    "blocks": 1,
+    "ci95": null,
+    "ci_status": "insufficient_blocks"
+   },
+   "bps_on": {
+    "status": "ok",
+    "n": 13,
+    "mean": 1.167590137542781,
+    "median": 1.7227219109408929,
+    "p5": -3.6050619291297092,
+    "p95": 3.415377560380045,
+    "blocks": 1,
+    "ci95": null,
+    "ci_status": "insufficient_blocks"
+   },
+   "equal": true
+  }
+ },
+ "rejects_by_reason": {
+  "clip_too_small": {
+   "off": 2,
+   "on": 2
+  },
+  "cross_venue_skew": {
+   "off": 5586,
+   "on": 5586
+  },
+  "funding_term_unavailable": {
+   "off": 2,
+   "on": 2
+  },
+  "funding_window": {
+   "off": 4292,
+   "on": 4292
+  },
+  "funding_window_not_evaluable": {
+   "off": 2,
+   "on": 2
+  },
+  "hole_beyond_size": {
+   "off": 55,
+   "on": 55
+  },
+  "hole_transient_counted": {
+   "off": 1,
+   "on": 1
+  },
+  "inventory": {
+   "off": 204,
+   "on": 204
+  },
+  "maker_limit": {
+   "off": 224,
+   "on": 224
+  },
+  "no_depth": {
+   "off": 36,
+   "on": 36
+  },
+  "no_edge": {
+   "off": 3685956,
+   "on": 3685956
+  },
+  "participation": {
+   "off": 1,
+   "on": 1
+  },
+  "participation_size_capped": {
+   "off": 1,
+   "on": 1
+  },
+  "tick_rounding_joined_touch": {
+   "off": 75,
+   "on": 75
+  }
+ },
+ "rejects_differ": {},
+ "cache_counts_on": {
+  "bybit": {
+   "hits": 118,
+   "misses": 1295640,
+   "uncacheable": 0,
+   "hit_rate": 0.0001
+  },
+  "binance": {
+   "hits": 3110325,
+   "misses": 1388370,
+   "uncacheable": 0,
+   "hit_rate": 0.6914
+  }
+ },
+ "cache_counts_off": null,
+ "files_byte_equal": [
+  "borrow_report.json",
+  "causal_intervals.json",
+  "economic_events.jsonl",
+  "economic_reconciliation.json",
+  "economics_gate.json",
+  "funding_report.json",
+  "latency_report.json",
+  "maker_observations.jsonl",
+  "session_cost_chain.jsonl",
+  "session_decision_events.jsonl",
+  "session_dislocation_episodes.jsonl",
+  "session_fills.jsonl",
+  "session_funding_counterfactual.jsonl",
+  "session_intent_fills.jsonl",
+  "session_intent_journal.jsonl",
+  "session_limits_and_stops.json",
+  "session_markouts_decomposed.jsonl",
+  "session_opportunity_report.jsonl",
+  "session_orders.jsonl",
+  "session_pair_economics.json",
+  "session_pair_economics.jsonl",
+  "session_pair_ledger.jsonl",
+  "session_participation_audit.json",
+  "session_quote_record.jsonl",
+  "session_recording_quality.json",
+  "session_route_decisions.jsonl",
+  "session_s0_audit.json",
+  "session_safety_events.jsonl",
+  "session_signals.jsonl",
+  "transfers_report.json"
+ ],
+ "files_differ": [
+  "session_manifest.json",
+  "session_run_record.json"
+ ],
+ "wall_s": {
+  "off": 14277.2,
+  "on": 13144.5
+ }
+}

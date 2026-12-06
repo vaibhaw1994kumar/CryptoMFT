@@ -1,0 +1,11 @@
+src/crypto_stat_arb/config_schema.py:200: ValueError
+=========================== short test summary info ============================
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_a_book_without_an_update_id_is_never_cached
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_an_unchanged_book_is_a_hit_and_the_record_is_the_uncached_one
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_cache_is_off_by_default_and_absent_in_every_profile
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_cached_and_uncached_agree_over_a_random_sequence_of_book_changes
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_each_part_of_the_key_forces_a_new_scan
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_never_by_age_the_same_book_later_is_a_hit_and_the_age_is_recomputed
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_own_take_state_is_part_of_the_key
+FAILED tests/test_depth_quality.py::Part3HolePolicy::test_the_switch_reaches_the_live_tracker_and_the_profile_loader
+8 failed, 1 skipped, 66 deselected in 1.70s
