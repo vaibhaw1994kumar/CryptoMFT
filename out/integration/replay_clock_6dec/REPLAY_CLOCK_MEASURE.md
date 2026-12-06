@@ -85,7 +85,46 @@ The time-integrity block is a different gate (the time monitor's latency flags),
   - Code: frozen committed heads outer 0f2d3a7 / core f795d18 (`before_after/HEADS.txt`, package sha256 checked on the VM).
   - Arms: v1_20 as committed, with the 4 Dec step 7 arguments (two venues, dataset none, recording-quality report). `clock_off` as profiled; `clock_on` with `--set session_monotonic_clock=true`. Both in parallel.
   - v1_20 as committed does NOT yet hold another session's uncommitted 6 Dec additions (`oms.unwind_maker_venue_first`, `operations.persist_stops`; owner "Yes, add both"). The first can change a replay where an entry plan unwinds. Both arms share this, so the clock comparison stands.
-  - Result: PENDING.
+  - **Result: DONE 6 Dec 12:03 UTC.** Both arms rc 0, the same events (2,464,803 books, 4,136,225 prints). The run folders stay local, in `before_after/runs/`, and are not committed.
+
+### Step 4 result: the clock changes the day
+
+**Labels:** EXPLORATORY. v1_20, recd4 3 Dec 05:42–17:57 UTC (12.2 h), two venues, profile size, profile fees, singapore latency. **No funding files**, so funding is not in the P&L.
+
+**Check:** the on arm counts **223,518** `session_monotonic_clock_regressions`, exactly the step 1 count for recd4.
+
+| | clock off (as profiled) | clock on (`session_monotonic_clock`) |
+|---|---|---|
+| Strategy evaluations | 2,053,903 | 1,757,180 (the trip blocked the rest) |
+| Signals (rows) | 76 | 132 |
+| Orders: maker / hedge | 119 / 24 | 200 / 46 |
+| Fills: BYBIT / BINANCE | 22 / 22 | 43 / 42 |
+| Hedges not filled (all zero-fill, cancelled) | 2 (both 15:15:28) | 4 (10:00:39, 15:15:28, 15:34:30 ×2) |
+| **Breaker** | OK | **TRIPPED 15:34:30 UTC** (failure rate 3/20 = 15% > 5%); 471,327 signals blocked after it |
+| Pairs / mean pair net | 22 / +3.53 bps | 43 (39 with a net) / +1.16 bps |
+| Pair net, USDT | +0.166 | +0.027 |
+| Equity at book mids, end | +0.155 USDT | −0.009 USDT |
+| Position at end | BYBIT +1.0 / BINANCE −1.0 (flat net) | flat |
+
+**On the common span** (fills before the 15:34:30 trip):
+- Clock off: 21 pairs, +3.35 bps, +0.114 USDT.
+- Clock on: 39 pairs with a net, +1.16 bps, +0.027 USDT.
+- **Clock on found more signals in every hour before the trip:** 132 against 59 in all, about 2.2 times (for example 10:00–11:00 UTC: 15 against 3; 12:00–13:00: 7 against 6). With the clock off, an out-of-order book is refused as `future_book_timestamp` and never evaluated. With it on, the book is evaluated at the latest receive time seen, as paper's wall clock does.
+
+**Recorder rotations on recd4** (same readers as rec3v: `sor_desk_5dec/part9_followup/rotation_stall.py` and `hedge_by_rotation.py`, unchanged):
+- **recd4's recorder also stalls at each part rotation:** the largest receive gap in the 2 s after a rotation has a median of 451 ms (p90 501, max 690), 2.5% of the 12.2 h. rec3v's median was 754 ms.
+- Signals are not concentrated after rotations: 124 of the on arm's 132 came 2 s or more after one.
+- **Maker fills are:**
+  - 10 of the on arm's 39 netted pairs were filled within 1 s after a rotation (6.5% of the time) and averaged **−2.11 bps** (−0.062 USDT). The other 29 averaged +2.29 bps.
+  - The off arm has no fill in that second.
+  - Its hedges there all filled. The four missed hedges were all 2 s or more after a rotation.
+- **Not measured:** whether the out-of-order events themselves cluster after rotations. That needs a trace pass with rotation times.
+
+**What it means (for the owner):**
+- **The switch is not a parity detail on 3 Dec.** It doubles the trading and trips the breaker. Without the trip, the on arm would have traded the last 2.4 h of the recording too.
+- **Which clock is closer to live is not shown by this run.** Paper's clock never goes back, so `on` is the paper-like rule. But the extra trading includes fills in the stall right after a rotation, a recorder artifact that lost money here.
+- **The step 5 fill-parity paper hour** will show which arm matches paper. It has not run yet (it waits for the funding reruns and a quiet host).
+- **v1_20 is unchanged.** The switch stays OFF. Whether it goes into the candidate is the owner's decision.
 
 ## Step 5: fill parity
 
@@ -171,3 +210,4 @@ Result: PENDING.
 - New source files, classes and functions: none.
 - Changed: `e_paper_parity/diagnosis/step11/step11_paper_clock.py` (two optional arguments, `--profile` and `--rpi-from-profile`; default behaviour unchanged).
 - Results readers: `out/integration/replay_clock_6dec/ooo_count.py`, `probe_delay/tick_gaps.py`, `probe_delay/probe_timing.py`.
+- Step 4 result: no new code. The rec3v readers `rotation_stall.py` and `hedge_by_rotation.py` were reused unchanged on recd4. A scratch comparison reader (not kept) read the run folders.
