@@ -91,6 +91,9 @@ class ResidualPolicy:
     # book, below its minimum, or the order refused), and then with UNWIND_ON_FLAT_VENUE_ALARM (a record, once per plan; it does not hold new risk: ASSUMED). An unfilled maker-venue unwind is retried
     # there, not sent to the other venue. The reduce-only flag is unchanged (F05 b). No effect on a flatten plan (it already closes where the position is). False (default) = the configured order.
     unwind_maker_venue_first: bool = False
+    # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
+    # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
+    clock_from_venue_time: bool = False
     # SOR AND DESK ORDER (owner 5 Dec) part 2: the residual rule from one quote to one PARENT order. The OMS sums the open residual of every plan of one parent order (OMS.parent_of_plan, set by the
     # session for a parent's increments only): above parent_max_residual_base, or a residual older than parent_hedge_deadline_ns, is a PARENT_RESIDUAL_BREACH (a record once per parent and breach kind,
     # and new risk is held while it lasts, like a plan's residual breach). None (default) = no parent rule (today).

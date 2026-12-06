@@ -407,6 +407,7 @@ class OMS:
         self._unwind_dust: dict[str, dict[str, Any]] = {}                   # owner 13 Nov: plans whose unwind remainder is below every venue's minimum: DUST, recorded once, never retried
         self._unwind_skip: dict[tuple[str, str], dict[str, Any]] = {}      # (plan, venue) -> the unavailable-venue state: reason, next retry time, delay (1 s doubling to 30 s)
         self.self_trade_expired: set[str] = set()                          # SOR AND DESK ORDER (owner 5 Dec, D9 answer): orders a venue expired to prevent a self-trade, recorded once each (SELF_TRADE_EXPIRED)
+        self._maker_exec: tuple[str, int, int] | None = None                # Step 1e (7 Dec; residual_policy.clock_from_venue_time): (plan, receipt ns, clock start ns) of the order update being applied
         self._close_pair_plans: set[str] = set()                           # Order 3 B: plans whose maker quote CLOSES an open pair (reduce-only quote, reduce-only hedge); empty = off, byte-identical
         # F05 (owner 20 Nov; arb.close_reservation, OFF by default: the strategy shim sets it, and with it off nothing below is read or written). A PAIR is an entry plan (an arb package with a hedge leg); its
         # pair id is its parent id. A closing plan reserves quantity on named pairs (oldest first, ASSUMED) at its creation; the reservation holds until the closing plan is closed, then the unused part is
@@ -1293,7 +1294,8 @@ class OMS:
         if plan.residual_base == 0:
             plan.residual_since_ts_ns = None
         elif plan.residual_since_ts_ns is None and ts_ns is not None:
-            plan.residual_since_ts_ns = ts_ns
+            m = self._maker_exec                                     # Step 1e: the venue's execution time of the fill that opened the residual, when this update carried one (else local receipt)
+            plan.residual_since_ts_ns = m[2] if (m is not None and m[0] == plan.parent_id and m[1] == ts_ns) else ts_ns
 
     def _residual_mark_price(self, plan: ParentPlan) -> Decimal:
         """Mid across the instrument's valid books (falls back to the signal prices)."""
@@ -3235,6 +3237,8 @@ class OMS:
         if order.filled_quantity > 0 and (plan.parent_id in self._hedge_specs or plan.parent_id in self._quote_plans):
             self._price_fills(order, update.observed_ts_ns)      # FILL_TRIGGERED: a maker fill arrives as a stream update, not as a dispatch callback: it is priced here (once per delta)
         self.ledger.apply_fill(order, update.observed_ts_ns)
+        if self.residual_policy.clock_from_venue_time:               # Step 1e (7 Dec): this update's venue time, for a clock that this update starts (read where the clocks start; matched on plan and receipt time)
+            self._maker_exec = (plan.parent_id, update.observed_ts_ns, update.event_ts_ns if 0 < update.event_ts_ns < update.observed_ts_ns else update.observed_ts_ns)
         self._update_exposure_control(update.observed_ts_ns)
         self._persist(plan, update.observed_ts_ns, "ORDER_STATE_UPDATE_APPLIED", **payload)
         if len(terminal_claims) > 1:
@@ -4731,6 +4735,12 @@ class OMS:
             chain_id=stable_id("hedge-chain", plan.parent_id, seq), exposure_qty=float(delta), retry_limit=self.hedge_policy.retry_limit,
             unwind_attempt_limit=max(1, self.residual_policy.max_unwind_attempts), max_residual_age_s=self.residual_policy.max_residual_age_ns / 1e9,
             query_attempt_limit=self.order_timeout_policy.max_queries, opened_ts=(ts_ns if opened_ts_ns is None else opened_ts_ns) / 1e9)
+        clock = {}
+        if self.residual_policy.clock_from_venue_time and maker is not None and opened_ts_ns in (None, ts_ns):     # Step 1e: a chain opened by a maker fill in this update (not a scheduled piece or a later round)
+            m = self._maker_exec
+            start = m[2] if (m is not None and m[0] == plan.parent_id and m[1] == ts_ns) else ts_ns
+            chain.opened_ts = start / 1e9
+            clock = {"clock_basis": "venue_execution_time" if start < ts_ns else "local_receipt", "clock_start_ts_ns": start, "notification_delay_ns": ts_ns - start}
         if bind is not None:
             chain.venue, chain.instrument_id, chain.planned_limit = bind[0], bind[1], str(bind[2])
         self.hedge_chains.setdefault(plan.parent_id, {})[chain.chain_id] = chain
@@ -4739,7 +4749,7 @@ class OMS:
         if bind is not None:
             extra.update(venue=bind[0], instrument_id=bind[1])
         self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
-                           maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra)
+                           maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra, **clock)
         self._hedge_move(plan, chain, HedgeState.HEDGE_PENDING, ts_ns, reason or ("maker fill" if maker is not None else "carried dust"))
         if self.observer is not None:
             view = self._chain_spec(spec, chain)

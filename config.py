@@ -378,6 +378,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             exhausted_flatten=bool(residual_config.get("exhausted_flatten", False)),
             parent_max_residual_base=(d((raw.get("sor") or {})["parent_max_residual_base"]) if (raw.get("sor") or {}).get("parent_max_residual_base") is not None else None),    # SOR part 2 (OFF)
             parent_hedge_deadline_ns=(int(float((raw.get("sor") or {})["parent_hedge_deadline_s"]) * 1e9) if (raw.get("sor") or {}).get("parent_hedge_deadline_s") is not None else None),
+            clock_from_venue_time=bool(residual_config.get("clock_from_venue_time", False)),                               # Step 1e, 7 Dec (OFF)
             unwind_maker_venue_first=bool(residual_config.get("unwind_maker_venue_first", False)),                         # REMAINING ORDER 4 Dec, Part 1.1 (OFF)                                       # owner 3 Dec item 3
             events_on_change=bool(residual_config.get("events_on_change", False)),                                         # coordinator queue item 4 (owner 3 Dec)
             persist_stops=bool((raw.get("operations") or {}).get("persist_stops", False)),                                 # P10 fixes 3/5 (owner 3 Dec)
@@ -1139,6 +1140,7 @@ def raw_config_from_profile(
                              **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {}),   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)
                              **({"aggressive_unwind_band_bps": str((profile.get("oms") or {})["aggressive_unwind_band_bps"])} if "aggressive_unwind_band_bps" in (profile.get("oms") or {}) else {}),   # owner 3 Dec items 2-3: only when the profile sets them (identity)
                              **({"exhausted_flatten": bool((profile.get("oms") or {})["exhausted_flatten"])} if "exhausted_flatten" in (profile.get("oms") or {}) else {}),
+                             **({"clock_from_venue_time": bool((profile.get("oms") or {})["hedge_clock_venue_time"])} if "hedge_clock_venue_time" in (profile.get("oms") or {}) else {}),   # Step 1e: only when set (identity)
                              **({"unwind_maker_venue_first": bool((profile.get("oms") or {})["unwind_maker_venue_first"])} if "unwind_maker_venue_first" in (profile.get("oms") or {}) else {}),   # Part 1.1: only when set (identity)
                              **({"events_on_change": bool((profile.get("oms") or {})["residual_events_on_change"])} if "residual_events_on_change" in (profile.get("oms") or {}) else {})},   # queue item 4: only when set (identity)
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {}),
