@@ -80,7 +80,12 @@ The time-integrity block is a different gate (the time monitor's latency flags),
 
 - **29 Oct: near zero** (3 events, 0.0001%). The switch would be a parity tool there.
 - **3 Dec: material** (recd4 3.39%, rec3v 5.01% of events; about 2–4% of book events exposed to the refusal).
-- Per the order, the next step is one before-and-after run on 3 Dec with `session_monotonic_clock`. Then the owner decides about the candidate. NOT RUN: it waits for the owner.
+- Per the order, the next step is one before-and-after run on 3 Dec with `session_monotonic_clock`. Then the owner decides about the candidate.
+- **User 6 Dec: "Yes, on recd4". RUNNING** on Tokyo `~/cmft_clock_20261206T065527` (launched 06:58 UTC; on 4 Dec one arm took about 5.4 h).
+  - Code: frozen committed heads outer 0f2d3a7 / core f795d18 (`before_after/HEADS.txt`, package sha256 checked on the VM).
+  - Arms: v1_20 as committed, with the 4 Dec step 7 arguments (two venues, dataset none, recording-quality report). `clock_off` as profiled; `clock_on` with `--set session_monotonic_clock=true`. Both in parallel.
+  - v1_20 as committed does NOT yet hold another session's uncommitted 6 Dec additions (`oms.unwind_maker_venue_first`, `operations.persist_stops`; owner "Yes, add both"). The first can change a replay where an entry plan unwinds. Both arms share this, so the clock comparison stands.
+  - Result: PENDING.
 
 ## Step 5: fill parity
 
