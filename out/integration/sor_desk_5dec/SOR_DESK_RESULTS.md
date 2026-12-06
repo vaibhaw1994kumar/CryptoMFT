@@ -1433,3 +1433,32 @@ The four small fixes the user approved:
 - On this day it completed 16.3%, almost all by taker IOCs, at −7.17 bps net per pair. EXPLORATORY: one run, sim only, level 3 impact OFF, queue model `SPOT_PRIOR_PERP_UNVALIDATED`.
 - This is not a measure of R's value. Defects 1 and 2 cut it short.
 - There is no fixed-pair control (owner's cut (i) ruling).
+
+### Owner 6 Dec ("Yes, fix and rerun"): the two R defects (reuse note, written BEFORE the code)
+
+- **EXISTS:**
+  - `session.route_inputs(qty=)`: it evaluates B1 at one quantity for every route.
+  - `rank_routes`.
+  - `layer.leg_venue_rooms`: each route's room.
+  - `route_slice`: it floors each child to the candidate's `lot`.
+  - No function computes "the quantity a route can take". The room is already in each candidate.
+- **CHANGE:** `session._sor_route_children` only.
+  1. Each candidate's lot becomes the larger of its rest venue's and its hedge venue's quantity step, so a child is valid on both legs.
+  2. Each candidate is evaluated at its own quantity, q = min(size, room) floored to that lot, with one `route_inputs(qty=q)` per candidate. Its route entry is taken from `rank_routes` of its own inputs. A candidate with q below one lot is not evaluated (no room).
+  3. The `PARENT_ROUTE_DECISION` row holds `route_inputs` per route (key `REST>HEDGE`) and each candidate's `eligibility_qty`, so the decision is still rebuilt from the record alone.
+  - `_sor_slice`: unchanged (its `per_slice` floor already uses the smallest candidate lot; each route floors again).
+- **NEW:** none.
+- **Tests (written first, must fail on the current code):**
+  - A behind slice larger than the room is eligible on the clipped quantity. Before the fix: `NO_ELIGIBLE_ROUTE` on inventory.
+  - An on-schedule size not on BYBIT's 0.1 step is not refused on lot. Before the fix: `LOT_TICK_NOTIONAL_INVALID`.
+  - The record reproduction test is updated to the per-route inputs.
+- **Note added during the build:** `venue_selector.route_slice` also changed, by one ordering.
+  - "No route has room" (`VENUE_CAP_NOTHING_LEFT`) is now reported before "no eligible route". The session no longer evaluates a route without room, so without this the "nothing left" latch would have read `NO_ELIGIBLE_ROUTE`.
+  - The pure test now checks both orders.
+- **Gates (`gates14/`, tree = committed heads core 68a0ed1 / outer 94b7d45 + this diff):**
+  - Targeted tests: 2934 passed, 0 failed (99 files).
+  - v1_18 3-hour identity against `identity_baselines_3dec`: 26/26.
+  - G0: PASS, 31/31.
+  - Full G1 / G3: not run (owner's 1 Dec rule).
+- **Core commit:** a7d630a.
+- **Added in this order:** none. No new file, class or function; the two changes sit in `session._sor_route_children` and `venue_selector.route_slice`. In tests, one helper (`_qty_route_inputs`) and two tests in `tests/test_phase3.py`.
