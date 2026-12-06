@@ -1,0 +1,227 @@
+{
+ "out/integration/time_stop_close_7dec/runs/off": {
+  "signals": 37,
+  "signals_by_trigger": {
+   "opening": 16,
+   "edge": 21
+  },
+  "orders": 67,
+  "order_states": {
+   "CANCELLED": 41,
+   "FILLED": 16,
+   "REJECTED": 10
+  },
+  "cancel_reasons": {
+   "quote_withdrawn:edge_below_threshold": 20,
+   "postonly_would_take_liquidity": 9,
+   "ioc_expired_unfilled": 9,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:trade": 2,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 2,
+   "replaced by c032b6e2-0467-52a6-8fd6-4b05998d30d2": 1
+  },
+  "fills": 24,
+  "fills_by_venue": {
+   "BYBIT": 12,
+   "BINANCE": 12
+  },
+  "maker_fills_by_trigger": {
+   "opening": 6,
+   "edge": 6
+  },
+  "signal_edge_bps_of_filled_maker_orders": {
+   "opening": {
+    "n": 3,
+    "min": 1.1,
+    "median": 1.62,
+    "max": 1.89
+   },
+   "edge": {
+    "n": 2,
+    "min": 1.05,
+    "median": 1.1,
+    "max": 1.14
+   }
+  },
+  "positions_end": {
+   "BYBIT:SOL-USDT-PERP": "0.4",
+   "BINANCE:SOL-USDT-PERP": "-0.4"
+  },
+  "residual_at_end": {
+   "net_position_base": "0.0",
+   "flag": "FLAT_NET",
+   "carried_residual_base": "0.0",
+   "open_residual_base": "0",
+   "total_residual_base": "0.0",
+   "open_residual_plans": 0,
+   "limit_breaches": 1
+  },
+  "equity_at_book_mids": "-0.08367256",
+  "counters": {},
+  "pair_ledger": {
+   "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+   "funding": {
+    "listed_usdt": 0,
+    "unallocated_usdt": 0.0
+   },
+   "reconciliation": {
+    "total_usdt": -0.08367256000000046,
+    "equity_pnl_usdt": -0.08367256000000045,
+    "difference_to_bridge_usdt": -1.3877787807814457e-17,
+    "closeout_vs_end_mid_usdt": -0.03410460000000378,
+    "open_pairs_unknown_closeout": 0,
+    "bridge_equity_pnl_usdt": -0.08367256000000045
+   },
+   "pairs": 11
+  }
+ },
+ "out/integration/time_stop_close_7dec/runs/ts": {
+  "signals": 37,
+  "signals_by_trigger": {
+   "opening": 16,
+   "edge": 21
+  },
+  "orders": 67,
+  "order_states": {
+   "CANCELLED": 41,
+   "FILLED": 16,
+   "REJECTED": 10
+  },
+  "cancel_reasons": {
+   "quote_withdrawn:edge_below_threshold": 20,
+   "postonly_would_take_liquidity": 9,
+   "ioc_expired_unfilled": 9,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:trade": 2,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 2,
+   "replaced by c032b6e2-0467-52a6-8fd6-4b05998d30d2": 1
+  },
+  "fills": 24,
+  "fills_by_venue": {
+   "BYBIT": 12,
+   "BINANCE": 12
+  },
+  "maker_fills_by_trigger": {
+   "opening": 6,
+   "edge": 6
+  },
+  "signal_edge_bps_of_filled_maker_orders": {
+   "opening": {
+    "n": 3,
+    "min": 1.1,
+    "median": 1.62,
+    "max": 1.89
+   },
+   "edge": {
+    "n": 2,
+    "min": 1.05,
+    "median": 1.1,
+    "max": 1.14
+   }
+  },
+  "positions_end": {
+   "BYBIT:SOL-USDT-PERP": "0.4",
+   "BINANCE:SOL-USDT-PERP": "-0.4"
+  },
+  "residual_at_end": {
+   "net_position_base": "0.0",
+   "flag": "FLAT_NET",
+   "carried_residual_base": "0.0",
+   "open_residual_base": "0",
+   "total_residual_base": "0.0",
+   "open_residual_plans": 0,
+   "limit_breaches": 1
+  },
+  "equity_at_book_mids": "-0.08367256",
+  "counters": {},
+  "pair_ledger": {
+   "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+   "funding": {
+    "listed_usdt": 0,
+    "unallocated_usdt": 0.0
+   },
+   "reconciliation": {
+    "total_usdt": -0.08367256000000046,
+    "equity_pnl_usdt": -0.08367256000000045,
+    "difference_to_bridge_usdt": -1.3877787807814457e-17,
+    "closeout_vs_end_mid_usdt": -0.03410460000000378,
+    "open_pairs_unknown_closeout": 0,
+    "bridge_equity_pnl_usdt": -0.08367256000000045
+   },
+   "pairs": 11
+  }
+ },
+ "out/integration/time_stop_close_7dec/runs/ts_keep": {
+  "signals": 37,
+  "signals_by_trigger": {
+   "opening": 16,
+   "edge": 21
+  },
+  "orders": 67,
+  "order_states": {
+   "CANCELLED": 41,
+   "FILLED": 16,
+   "REJECTED": 10
+  },
+  "cancel_reasons": {
+   "quote_withdrawn:edge_below_threshold": 20,
+   "postonly_would_take_liquidity": 9,
+   "ioc_expired_unfilled": 9,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:trade": 2,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 2,
+   "replaced by c032b6e2-0467-52a6-8fd6-4b05998d30d2": 1
+  },
+  "fills": 24,
+  "fills_by_venue": {
+   "BYBIT": 12,
+   "BINANCE": 12
+  },
+  "maker_fills_by_trigger": {
+   "opening": 6,
+   "edge": 6
+  },
+  "signal_edge_bps_of_filled_maker_orders": {
+   "opening": {
+    "n": 3,
+    "min": 1.1,
+    "median": 1.62,
+    "max": 1.89
+   },
+   "edge": {
+    "n": 2,
+    "min": 1.05,
+    "median": 1.1,
+    "max": 1.14
+   }
+  },
+  "positions_end": {
+   "BYBIT:SOL-USDT-PERP": "0.4",
+   "BINANCE:SOL-USDT-PERP": "-0.4"
+  },
+  "residual_at_end": {
+   "net_position_base": "0.0",
+   "flag": "FLAT_NET",
+   "carried_residual_base": "0.0",
+   "open_residual_base": "0",
+   "total_residual_base": "0.0",
+   "open_residual_plans": 0,
+   "limit_breaches": 1
+  },
+  "equity_at_book_mids": "-0.08367256",
+  "counters": {},
+  "pair_ledger": {
+   "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+   "funding": {
+    "listed_usdt": 0,
+    "unallocated_usdt": 0.0
+   },
+   "reconciliation": {
+    "total_usdt": -0.08367256000000046,
+    "equity_pnl_usdt": -0.08367256000000045,
+    "difference_to_bridge_usdt": -1.3877787807814457e-17,
+    "closeout_vs_end_mid_usdt": -0.03410460000000378,
+    "open_pairs_unknown_closeout": 0,
+    "bridge_equity_pnl_usdt": -0.08367256000000045
+   },
+   "pairs": 11
+  }
+ }
+}
