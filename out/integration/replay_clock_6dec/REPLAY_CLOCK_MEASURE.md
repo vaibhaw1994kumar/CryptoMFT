@@ -165,6 +165,25 @@ Smoke tests (2 minutes each, the same package):
 - **Tokyo:** rc 0; 2,231 TICK rows over 120 s (one every ~54 ms), 3,822 TRADE rows, 5,948 EVENT rows; 0 reconnect storms.
 - **Not fixed, a note for the owner:** the clock probe runs inside paper's ticker loop, so a slow venue answer delays the timers for its duration. Not measured on Tokyo.
 
+**Added after the step 4 result (owner 6 Dec: "Wait for parity"): both clock arms matched against the paper hour.** As launched, step 5 matched paper only against the paper-processing-clock replay. That cannot say whether clock off or clock on is closer to paper.
+
+Reuse note (written before the wrapper):
+- **EXISTS:**
+  - `batch_backtest parity --from-recording DIR`: replays an existing paper session with the profile plus `--set` overrides, and writes `replay/` and `parity_report.json`.
+  - The as-profiled replay (clock off), which the paper-hour command already writes to `run/replay`.
+  - `step11_paper_clock.py RUN DATE OUT [CLOCK_ON_DIR]`: matches paper's fills within 1 s on venue, side, quantity and price, against its paper-clock replay and one more replay folder. In its output that folder is named `clock_on_step9`, whatever it holds.
+- **CHANGE:** none.
+- **NEW:** one `out/` run wrapper, `fill_parity/run_clock_arms.sh`, with no logic. It waits for the paper hour's `done.txt` and stops if `NOT_QUIET` is set. Then it runs:
+  1. `parity --from-recording run/live/a2 --set session_monotonic_clock=true --case monotonic_clock_on`, into `clockon/`;
+  2. `step11` with that replay, into `match_on/`;
+  3. `step11` with `run/replay` (clock off), into `match_off/`.
+
+  It uses the date the paper hour started on, from `host_at_start.txt`, and the same frozen package and disk guard. These replays need no quiet host: a replay's result does not depend on host load.
+
+- **Smoke test** on this morning's 2-minute Tokyo recording: all three steps rc 0. The clock-on replay counted 158 reversals; the clock-off match has no clock note. Paper and every replay had 0 signals in 2 minutes, so this checks the plumbing only.
+- **Launched** next to the waiting paper hour (Tokyo, the same folder, 6 Dec ~13:10 UTC). It writes `arms_done.txt` when finished.
+- **Caveat:** one paper hour may hold few fills (3 Dec had 85 in 12 h, and paper runs at `max_position_base` 1.0). A small count can rank the two clocks only weakly.
+
 Result: PENDING.
 
 ## Clock-probe delay in paper (user 6 Dec: "Measure the clock-probe delay on Tokyo")
