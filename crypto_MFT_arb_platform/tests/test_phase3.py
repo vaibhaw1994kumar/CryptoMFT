@@ -2944,13 +2944,14 @@ class SorV122Profile(unittest.TestCase):
         from crypto_stat_arb.config import PROFILE_LIFECYCLE, TEST
         from new_backtest.profiles import load_profile
         a, b = dict(load_profile("perp_perp_maker_taker_v1_21")), dict(load_profile("perp_perp_maker_taker_v1_22"))
-        self.assertEqual(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k) and not k.startswith("_")), ["description", "impact", "name", "oms", "operations", "sor", "split"])   # owner 6 Dec: impact and split (record only) are in v1_21, not v1_22
+        self.assertEqual(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k) and not k.startswith("_")), ["description", "impact", "name", "oms", "sor", "split"])   # owner 6 Dec: impact and split (record only) are in v1_21, not v1_22; owner 7 Dec ("Yes, both"): the operations blocks are now equal
         # owner 5 Dec "fix all these": the only other differences are the SOR open items 4-6 switches (v1_22 is TEST)
         mw_a, mw_b = a["oms"]["session_limits"]["margin_warning"], b["oms"]["session_limits"]["margin_warning"]
         self.assertEqual({k: v for k, v in mw_b.items() if mw_a.get(k) != v}, {"resting_live_only": True, "beyond_tiers_reason": True})
         self.assertEqual({**b["oms"], "session_limits": {**b["oms"]["session_limits"], "margin_warning": mw_a}}, a["oms"])
-        self.assertEqual({k: v for k, v in b["operations"].items() if a["operations"].get(k) != v}, {"economics_open_basis": True})
-        self.assertEqual({k: v for k, v in b["operations"].items() if k != "economics_open_basis"}, a["operations"])
+        self.assertEqual(b["operations"], a["operations"])                       # owner 7 Dec ("Yes, both"): v1_21 now sets economics_open_basis too (it was v1_22's one operations difference, SOR open item 4)
+        self.assertIs(b["operations"]["economics_open_basis"], True)
+        self.assertIs(b["operations"]["monitor_session_state"], True)
         self.assertNotIn("sor", a)
         self.assertNotIn("parent", b["sor"])
         self.assertEqual((b["sor"]["margin"]["plan"], b["sor"]["margin"]["pause"]), (0.5, 0.6))

@@ -67,8 +67,43 @@ Before = the v1_20 run made earlier on 7 Dec with the four off (`cost_chain_inci
 - G0: PASS (31 pass, 0 fail).
 - Another session had uncommitted work in the tree when the gates ended (core `fees.py`, `private_stream.py`, `testnet.py`; outer `tests/test_fee_paths.py`, `tests/test_private_stream.py`). Not part of this commit; the gates ran with whatever of it was present.
 
+## Part 2: the same four in v1_21 and v1_22 (owner, 7 Dec: "Yes, both")
+
+Question put to the owner: "Turn the same four switches on in v1_21 and v1_22 too?" Answer: "Yes, both". Both are TEST profiles and may never send orders.
+
+### Reuse note (written before any change)
+
+**EXISTS**: the four switches and their readers, as in the table at the top. v1_22 already sets `operations.economics_open_basis` (owner 5 Dec).
+
+**CHANGE**
+
+1. `profiles/perp_perp_maker_taker_v1_21.yaml`: four lines and one header comment line.
+2. `profiles/perp_perp_maker_taker_v1_22.yaml`: three lines (it has the open-basis key already) and one header comment line.
+3. Tests that pin the three profiles against each other:
+   - `tests/test_feed_health.py`: v1_21 against v1_20 goes back to the five keys it had before Part 1.
+   - `tests/test_phase3.py`: v1_22's `operations` block now equals v1_21's (the open-basis key was the one difference).
+   - `tests/test_incident_capture.py`: v1_20, v1_21 and v1_22 set the key and the rule; v1_19 does not.
+   - `tests/test_single_candidate.py`: no change (it reads the candidate and v1_19).
+4. `src/new_backtest/profiles.py` (the `operations` note) and `CLAUDE.md` (the v1_20 line): say all three set them.
+
+**NEW**: nothing. No file, class or function.
+
+### What was changed (Part 2)
+
+- `profiles/perp_perp_maker_taker_v1_21.yaml`: the four keys and one header line. `profiles/perp_perp_maker_taker_v1_22.yaml`: three keys (it had `economics_open_basis`) and one header line. Both stay TEST.
+- `tests/test_feed_health.py`, `tests/test_phase3.py`, `tests/test_incident_capture.py`, `src/new_backtest/profiles.py` (note text), `CLAUDE.md`.
+- v1_21 against v1_20 is back to the five keys it differed by before Part 1. The `operations` blocks of v1_21 and v1_22 are now equal.
+- No core change. Backup: `crypto_MFT_arb_platform/_backups/v1_21_v1_22_observe_switches_20261206T*/`.
+
+### Gates (Part 2), cut short at the owner's word ("Accelerate or cut short the gates")
+
+- Tests (`gates_part2/test_files.txt`, 99 files, `-n 6`): 2,970 passed, 2 failed, 2 skipped, 13 xfailed. Both failures are recorder timing tests in `test_live_feed_a9.py` under machine load; the file alone passes 33/33 (`gates_part2/tests_a9_alone.out`).
+- The 736 tests in every test file naming v1_21 or v1_22 pass.
+- v1_18 3-hour identity: 26/26 equal. G0: PASS (31 pass, 0 fail).
+- **Not run:** the 3-hour smoke runs of v1_21 and v1_22 (cut). The effect of the one key a replay reads (`economics_open_basis`) was shown on v1_20 in Part 1, and v1_22 has run with it since 5 Dec. G1 and G3 not run. No live paper session.
+
 ## Added in this order
 
-- New files: none in `src/`. Results: this file and `gates/`.
+- New files: none in `src/`. Results: this file, `gates/` and `gates_part2/`.
 - New classes: none.
 - New functions: one test, `tests/test_single_candidate.py::PaperAcceptsReplayFidelitySwitches::test_the_candidates_four_observe_switches_reach_a_paper_session` (the candidate's switches reach a paper session; a v1_19 session has none of them).

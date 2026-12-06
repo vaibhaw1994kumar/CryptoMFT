@@ -488,18 +488,18 @@ class RiskState(unittest.TestCase):
             self.assertEqual(counts["mark_errors"], 0)
             self.assertGreater(counts["risk_state_errors"], 0)
 
-    def test_the_policy_key_is_a_boolean_and_only_the_candidate_sets_it(self):
-        """Owner 7 Dec ("Yes, all four"): v1_20 sets incident_capture.risk_state and the rule unwind_no_venue; v1_19 and v1_21 do not."""
+    def test_the_policy_key_is_a_boolean_and_v1_20_to_v1_22_set_it(self):
+        """Owner 7 Dec ("Yes, all four", then "Yes, both"): v1_20, v1_21 and v1_22 set incident_capture.risk_state and the rule unwind_no_venue; v1_19 does not."""
         from crypto_stat_arb.config import incident_capture_from_profile
         from new_backtest.profiles import load_profile
         self.assertTrue(incident_policy({"risk_state": True})["risk_state"])
-        candidate = incident_capture_from_profile(load_profile("perp_perp_maker_taker_v1_20"))
-        self.assertIs(candidate["risk_state"], True)
-        self.assertIs(candidate["rules"]["unwind_no_venue"], True)
-        for name in ("perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_21"):
-            other = incident_capture_from_profile(load_profile(name))
-            self.assertFalse(other["risk_state"], name)
-            self.assertFalse(other["rules"]["unwind_no_venue"], name)
+        for name in ("perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            block = incident_capture_from_profile(load_profile(name))
+            self.assertIs(block["risk_state"], True, name)
+            self.assertIs(block["rules"]["unwind_no_venue"], True, name)
+        old = incident_capture_from_profile(load_profile("perp_perp_maker_taker_v1_19"))
+        self.assertFalse(old["risk_state"])
+        self.assertFalse(old["rules"]["unwind_no_venue"])
 
 
 class P10UnwindNoVenueIncidentRule(unittest.TestCase):

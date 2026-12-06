@@ -1,0 +1,5 @@
+2 failed, 2970 passed, 2 skipped, 13 xfailed, 48 warnings, 165 subtests passed in 92.94s (0:01:32)
+tests rc=1
+v118_off_3h True 26 []
+SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS
+33 passed in 48.39s
