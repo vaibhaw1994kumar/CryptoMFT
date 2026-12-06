@@ -1859,6 +1859,142 @@ class Step1eHedgeClockFromTheVenueExecutionTime(Scenario):
         self.assertTrue(config_from_raw(raw)[0].residual_policy.clock_from_venue_time)
 
 
+class Step3FullBookCostRecord(Scenario):
+    """Build instructions of 7 Dec, Steps 3b to 3d. With execution.hedge.full_book_cost record every hedge chain writes one HEDGE_CHAIN_BOOK_COST row: the walk of the hedge size over every venue's
+    book but the maker's (split_taker), inside each venue's cap, read from the book the hedge decision reads (net of our own takes). Record only. The maker buys 2.0 on BYBIT, so the hedge SELLS 2.0
+    and consumes bids; the planned hedge price 99.0 is the cap (no touch_slack rule in this policy). Fees: BINANCE taker 5.0 bps, OKX taker 2.0 bps (set here). OKX lot 1, BINANCE lot 0.001."""
+
+    BIN = (("99.5", "0.8"), ("99.2", "0.5"), ("98.9", "5"))            # the 98.9 level is below the 99.0 cap: never counted
+
+    def _book(self, venue, bids, asks=(("101.0", "5"),), ts_ns=1):
+        from crypto_stat_arb.models import MarketEvent
+        from crypto_stat_arb.orderbook import OrderBook
+        b = OrderBook(venue, INSTR)
+        b.apply(MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": INSTR, "exchange_ts_ns": ts_ns, "receive_ts_ns": ts_ns, "sequence": 1,
+                                       "bids": [list(x) for x in bids], "asks": [list(x) for x in asks]}))
+        return b
+
+    def _row(self, *, on=True, books=None, policy=None, gap=None, net=None):
+        from crypto_stat_arb.instruments import InstrumentMaster
+        from crypto_stat_arb.models import Instrument
+        self.build(hedge=["ack"], policy=HedgePolicy(**({"full_book_cost": "record"} if on else {}), **(policy or {})))
+        base = scenario_instruments()
+        okx = Instrument(instrument_id=INSTR, venue="OKX", symbol="BTCUSDT", base="BTC", quote="USDT", tick_size=Decimal("0.10"), quantity_step=Decimal("1"), min_quantity=Decimal("1"),
+                         min_notional=Decimal("5"), maker_fee_bps=Decimal("2.0"), taker_fee_bps=Decimal("2.0"))
+        self.oms.instruments = InstrumentMaster([base.get("BINANCE", INSTR), base.get("BYBIT", INSTR), okx])
+        for venue, book in (books or {}).items():
+            self.oms._books[(venue, INSTR)] = book
+        if gap is not None:
+            self.oms.depth_gap_of = lambda venue, side, now_s, books_: gap.get((venue, side))
+        if net is not None:
+            self.oms.net_book = net
+        self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        rows = [e for e in self.ledger.events if e["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
+        return rows[0] if rows else None
+
+    def test_three_venues_with_different_fees_and_lots_reconcile_by_hand(self):
+        row = self._row(books={"BINANCE": self._book("BINANCE", self.BIN), "OKX": self._book("OKX", (("99.6", "0.4"), ("99.3", "1.0"), ("99.0", "3")))})
+        # after fee (a sell receives price x (1 - fee)): OKX 99.6 -> 99.58008, BINANCE 99.5 -> 99.45025, OKX 99.3 -> 99.28014, BINANCE 99.2 -> 99.1504. Best first:
+        # OKX 0.4 @ 99.6, BINANCE 0.8 @ 99.5, OKX 0.8 of 1.0 @ 99.3 = 2.0
+        self.assertEqual((row["side"], row["quantity"], row["venues"], row["refused_venues"], row["refusal"]), ("SELL", "2.0", ["BINANCE", "OKX"], {}, ""))
+        self.assertEqual(row["cap"], {"BINANCE": "99.0", "OKX": "99.0"})
+        self.assertAlmostEqual(row["displayed_inside_cap"]["BINANCE"], 1.3)                # 0.8 + 0.5
+        self.assertAlmostEqual(row["displayed_inside_cap"]["OKX"], 4.4)                    # 0.4 + 1.0 + 3
+        self.assertAlmostEqual(row["expected_quantity"], 2.0)
+        self.assertAlmostEqual(row["remainder"], 0.0)
+        self.assertAlmostEqual(row["far_touch"], 99.6)
+        okx, binance = row["per_venue"]["OKX"], row["per_venue"]["BINANCE"]
+        self.assertAlmostEqual(okx["quantity"], 1.2)
+        self.assertAlmostEqual(okx["average_price"], 99.4)                                 # (0.4 x 99.6 + 0.8 x 99.3) / 1.2 = 119.28 / 1.2
+        self.assertAlmostEqual(okx["fee"], 0.023856)                                       # 119.28 x 2 bps
+        self.assertAlmostEqual(binance["quantity"], 0.8)
+        self.assertAlmostEqual(binance["average_price"], 99.5)
+        self.assertAlmostEqual(binance["fee"], 0.0398)                                     # 79.6 x 5 bps
+        self.assertAlmostEqual(row["average_price_after_fee"], 99.408172)                  # (119.28 - 0.023856 + 79.6 - 0.0398) / 2.0
+        self.assertEqual([(v, p, round(q, 9)) for v, p, _, q in row["levels_consumed"]], [("OKX", 99.6, 0.4), ("BINANCE", 99.5, 0.8), ("OKX", 99.3, 0.8)])
+        self.assertEqual(({v: Decimal(q) for v, q in row["quantity_on_lot"].items()}, Decimal(row["remainder_on_lot"])), ({"BINANCE": Decimal("0.8"), "OKX": Decimal("1")}, Decimal("0.2")))      # OKX 1.2 floors to its lot of 1: 0.2 cannot be sent there
+        for venue, got in row["per_venue"].items():                                        # no venue is asked for more than it shows inside the cap
+            self.assertLessEqual(got["quantity"], row["displayed_inside_cap"][venue] + 1e-9)
+
+    def test_a_book_that_cannot_fill_inside_the_cap_is_a_refusal_with_the_remainder(self):
+        row = self._row(books={"BINANCE": self._book("BINANCE", self.BIN)})
+        self.assertEqual((row["venues"], row["refusal"]), (["BINANCE"], "DEPTH_SHORT"))    # two venues: only BINANCE is walked (the maker venue is never the hedge venue)
+        self.assertAlmostEqual(row["expected_quantity"], 1.3)
+        self.assertAlmostEqual(row["remainder"], 0.7)
+        self.assertAlmostEqual(row["average_price_after_fee"], 129.2 * 0.9995 / 1.3)       # (0.8 x 99.5 + 0.5 x 99.2) = 129.2, less 5 bps, over 1.3
+        self.assertAlmostEqual(row["per_venue"]["BINANCE"]["fee"], 0.0646)
+
+    def test_a_stale_and_a_crossed_book_are_left_out_with_the_reason_and_no_venue_left_is_said(self):
+        fresh, old = int(4.5 * S), 1
+        row = self._row(policy={"max_book_age_ns": S}, books={"BINANCE": self._book("BINANCE", self.BIN, ts_ns=fresh), "OKX": self._book("OKX", (("99.6", "5"),), ts_ns=old)})
+        self.assertEqual((row["venues"], row["refused_venues"]), (["BINANCE"], {"OKX": "hedge_book_stale"}))      # OKX's 5 at 99.6 would have filled everything: it is not counted
+        self.assertAlmostEqual(row["expected_quantity"], 1.3)
+        row = self._row(policy={"max_book_age_ns": S}, books={"BINANCE": self._book("BINANCE", (("101.5", "5"),), ts_ns=fresh), "OKX": self._book("OKX", (("99.6", "5"),), ts_ns=old)})
+        self.assertEqual(row["refused_venues"], {"BINANCE": "hedge_book_crossed", "OKX": "hedge_book_stale"})        # bid 101.5 over ask 101.0
+        self.assertEqual((row["venues"], row["refusal"], row["expected_quantity"], row["remainder"], row["average_price_after_fee"]), ([], "NO_VENUE", 0.0, 2.0, None))
+
+    def test_a_hole_older_than_one_second_cuts_the_venue_to_the_size_before_it(self):
+        books = lambda: {"BINANCE": self._book("BINANCE", self.BIN)}
+        row = self._row(books=books(), gap={("BINANCE", "bid"): {"status": "GAP", "depth": 0.8, "persistence": "1-10s"}})
+        self.assertEqual((row["gap_class"], row["gap_cut"], row["refusal"]), ({"BINANCE": "1-10s"}, {"BINANCE": 0.8}, "DEPTH_SHORT"))
+        self.assertAlmostEqual(row["expected_quantity"], 0.8)                               # the 0.5 at 99.2 lies beyond the hole
+        self.assertAlmostEqual(row["displayed_inside_cap"]["BINANCE"], 1.3)
+        row = self._row(books=books(), gap={("BINANCE", "bid"): {"status": "GAP", "depth": 0.8, "persistence": "<1s"}})
+        self.assertEqual((row["gap_class"], row["gap_cut"]), ({"BINANCE": "<1s"}, {}))      # a hole younger than 1 s is recorded, not applied
+        self.assertAlmostEqual(row["expected_quantity"], 1.3)
+
+    def test_3b_the_row_reads_the_decision_book_so_depth_we_already_took_is_not_counted_again(self):
+        from crypto_stat_arb.orderbook import NetBook
+        taken = lambda book: NetBook(book, lambda side: {Decimal("99.5"): Decimal("0.8")} if (book.venue, side) == ("BINANCE", Side.SELL) else {})
+        row = self._row(books={"BINANCE": self._book("BINANCE", self.BIN)}, net=taken)     # an earlier child of ours took the 0.8 at 99.5 and the public book still shows it
+        self.assertIs(row["own_take_net"], True)
+        self.assertAlmostEqual(row["displayed_inside_cap"]["BINANCE"], 0.5)                 # only the 0.5 at 99.2 is left for this hedge
+        self.assertAlmostEqual(row["expected_quantity"], 0.5)
+        self.assertEqual([(v, p) for v, p, _, _ in row["levels_consumed"]], [("BINANCE", 99.2)])
+
+    def test_off_nothing_is_written_and_every_other_row_is_the_same(self):
+        books = lambda: {"BINANCE": self._book("BINANCE", self.BIN)}
+        self.assertIsNone(self._row(on=False, books=books()))
+        off = [(e["event_type"], e["ts_ns"]) for e in self.ledger.events]
+        self.assertIsNotNone(self._row(books=books()))
+        on = [(e["event_type"], e["ts_ns"]) for e in self.ledger.events if e["event_type"] != "HEDGE_CHAIN_BOOK_COST"]
+        self.assertEqual(on, off)                                                          # record only: the same orders and states, in the same order
+        self.assertEqual([(o.venue, o.side, o.quantity, o.limit_price) for o in self.plan.children][1:], [("BINANCE", Side.SELL, Decimal("2.0"), Decimal("99.0"))])
+
+    def test_the_runner_hands_the_oms_its_own_gap_read_only_when_the_switch_is_on(self):
+        from types import SimpleNamespace
+        from test_entry_hedge_vwap import strategy
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        instruments = SimpleNamespace(get=lambda venue, instrument_id: SimpleNamespace(tick_size=Decimal("0.01")))
+        seen, record = [], {"status": "GAP", "depth": 0.8, "persistence": "1-10s"}
+        tracker = SimpleNamespace(gap_depth=lambda book, side, now: seen.append((book, side, now)) or record, track_level_volume=lambda window: None)
+        for mode, hooked in (("off", False), ("record", True)):
+            oms = SimpleNamespace(hedge_policy=HedgePolicy(full_book_cost=mode), depth_gap_of=None)
+            ArbSessionStrategy(strategy("touch"), ledger=None, oms=oms, states={"binance": tracker}, instruments=instruments, instrument_id="X",
+                               venue_names={"bybit": "BYBIT", "binance": "BINANCE"}, view_books=lambda: {"bybit": "BYBIT VIEW", "binance": "BINANCE VIEW"})
+            self.assertEqual(oms.depth_gap_of is not None, hooked)
+        self.assertEqual(oms.depth_gap_of("BINANCE", "bid", 5.0, {}), record)              # the core venue name is mapped to the feed's tracker and view book
+        self.assertEqual(seen, [("BINANCE VIEW", "bid", 5.0)])
+        self.assertIsNone(oms.depth_gap_of("BYBIT", "bid", 5.0, {}))                       # no tracker for that venue: unknown, not "no gap"
+        self.assertIsNone(oms.depth_gap_of("OKX", "bid", 5.0, {}))                         # a venue the runner does not know
+
+    def test_the_switch_reaches_the_policy_and_is_off_in_every_profile(self):
+        from crypto_stat_arb.ems.config import ExecutionConfigError
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        from new_backtest.profiles import load_profile
+        self.assertEqual(HedgePolicy().full_book_cost, "off")
+        self.assertNotIn("full_book_cost", hedge_policy_fields({}, 2.0))
+        self.assertNotIn("full_book_cost", hedge_policy_fields({"full_book_cost": "off"}, 2.0))
+        self.assertEqual(hedge_policy_fields({"full_book_cost": "record"}, 2.0)["full_book_cost"], "record")
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            self.assertNotIn("full_book_cost", (load_profile(name).get("execution") or {}).get("hedge") or {}, name)
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
+        self.assertEqual(ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "full_book_cost": "record"}}).hedge["full_book_cost"], "record")
+        with self.assertRaises(ExecutionConfigError):                                      # nothing but off and record: no enforcing value exists yet
+            ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "full_book_cost": "enforce"}})
+
+
 class W12Item3ChainPathUnwindStaysBanded(Scenario):
     """W12 item 3a, the other half (characterisation, no change), WITH DUST CARRY OFF (the default, NOT v1_18): on the FILL_TRIGGERED hedge-chain path the plan's residual clock
     (residual_since_ts_ns) is not set, so the AGGRESSIVE (unbanded MARKET) branch is not reached: every unwind is a banded LIMIT IOC. v1_18 has dust carry ON: see the next class."""

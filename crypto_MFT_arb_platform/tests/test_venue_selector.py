@@ -108,6 +108,56 @@ class SplitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             split_taker("hold", 1.0, self.venues())
 
+    # ---- Build instructions of 7 Dec, Step 3a: the walk says what it consumed -------------------------------------------------------------------------------------------------
+    def test_step3a_two_venues_per_venue_price_fee_and_the_levels_consumed_reconcile_by_hand(self):
+        """Buy 6. A: asks 100.00 x 2, 100.10 x 5, taker 5 bps. B: asks 100.02 x 3, 100.20 x 5, taker 1 bp.
+        After fee: B 100.02 -> 100.030002 (3), A 100.00 -> 100.05 (2), A 100.10 -> 100.15005 (1 of 5), B 100.20 -> 100.21002 (not reached)."""
+        a = TakerVenue("A", True, 5.0, ((100.00, 2.0), (100.10, 5.0)))
+        b = TakerVenue("B", True, 1.0, ((100.02, 3.0), (100.20, 5.0)))
+        r = split_taker("buy", 6.0, [a, b])
+        self.assertEqual((r.allocation, r.unfilled, r.refusal), ({"B": 3.0, "A": 3.0}, 0.0, ""))
+        self.assertEqual([(v, p, q) for v, p, _e, q in r.levels_consumed], [("B", 100.02, 3.0), ("A", 100.00, 2.0), ("A", 100.10, 1.0)])
+        for got, want in zip([e for _v, _p, e, _q in r.levels_consumed], [100.030002, 100.05, 100.15005]):
+            self.assertAlmostEqual(got, want, places=9)
+        self.assertAlmostEqual(r.per_venue["A"]["average_price"], 300.10 / 3.0, places=9)                 # (2 x 100.00 + 1 x 100.10) / 3
+        self.assertAlmostEqual(r.per_venue["A"]["fee"], 300.10 * 0.0005, places=9)                        # 0.15005
+        self.assertAlmostEqual(r.per_venue["B"]["average_price"], 100.02, places=9)
+        self.assertAlmostEqual(r.per_venue["B"]["fee"], 300.06 * 0.0001, places=9)                        # 0.030006
+        self.assertEqual((r.per_venue["A"]["quantity"], r.per_venue["A"]["taker_bps"], r.per_venue["B"]["quantity"], r.per_venue["B"]["taker_bps"]), (3.0, 5.0, 3.0, 1.0))
+        self.assertAlmostEqual(r.per_venue["A"]["average_effective_price"], (2 * 100.05 + 100.15005) / 3.0, places=9)
+        self.assertEqual(r.far_touch, 100.00)                                                             # the best ask over both venues, before fee
+        # everything reconciles: quantities, notional plus fees = quantity x the average price after fee
+        self.assertAlmostEqual(sum(v["quantity"] for v in r.per_venue.values()), 6.0, places=12)
+        paid = sum(v["quantity"] * v["average_price"] + v["fee"] for v in r.per_venue.values())
+        self.assertAlmostEqual(paid, 600.340056, places=9)                                                # 600.16 of notional + 0.180056 of fees
+        self.assertAlmostEqual(r.average_effective_price, 600.340056 / 6.0, places=9)
+        self.assertAlmostEqual(sum(e * q for _v, _p, e, q in r.levels_consumed), paid, places=9)
+
+    def test_step3a_three_venues_a_sell_and_a_book_that_cannot_fill(self):
+        """Sell 10. A: bids 50.00 x 4, taker 2 bps -> 49.99 after fee. B: bids 50.01 x 3, taker 10 bps -> 49.95999. C: bids 49.98 x 2, taker 0 -> 49.98. D is down.
+        Order taken: A 4, C 2, B 3 = 9; 1 is left: DEPTH_SHORT, never a silent partial. A sell's fee lowers what is received."""
+        venues = [TakerVenue("A", True, 2.0, ((50.00, 4.0),)), TakerVenue("B", True, 10.0, ((50.01, 3.0),)), TakerVenue("C", True, 0.0, ((49.98, 2.0),)), TakerVenue("D", False, 0.0, ((60.0, 100.0),))]
+        r = split_taker("sell", 10.0, venues)
+        self.assertEqual([(v, q) for v, _p, _e, q in r.levels_consumed], [("A", 4.0), ("C", 2.0), ("B", 3.0)])
+        self.assertEqual((r.allocation, r.refusal), ({"A": 4.0, "C": 2.0, "B": 3.0}, "DEPTH_SHORT"))
+        self.assertAlmostEqual(r.unfilled, 1.0, places=12)
+        self.assertEqual(r.far_touch, 50.01)                                                              # the best bid over the venues that are up
+        self.assertAlmostEqual(r.per_venue["B"]["fee"], 150.03 * 0.0010, places=9)                        # 0.15003
+        self.assertAlmostEqual(r.per_venue["B"]["average_effective_price"], 50.01 * 0.999, places=9)      # 49.95999
+        self.assertEqual(r.per_venue["C"]["fee"], 0.0)
+        received = sum(v["quantity"] * v["average_price"] - v["fee"] for v in r.per_venue.values())
+        self.assertAlmostEqual(received, 200.0 - 0.04 + 99.96 + 150.03 - 0.15003, places=9)                # 449.79997
+        self.assertAlmostEqual(r.average_effective_price, 449.79997 / 9.0, places=9)
+        self.assertNotIn("D", r.per_venue)
+
+    def test_step3a_no_venue_and_a_notional_limit(self):
+        none = split_taker("buy", 1.0, [TakerVenue("A", False, 2.0, ((100.0, 3.0),)), TakerVenue("B", True, 2.0, ())])
+        self.assertEqual((none.refusal, none.per_venue, none.levels_consumed, none.unfilled), ("NO_VENUE", {}, (), 1.0))
+        self.assertTrue(math.isnan(none.far_touch))
+        r = split_taker("buy", 5.0, [TakerVenue("A", True, 0.0, ((100.0, 10.0),), max_notional=200.0)])   # the venue's limit allows 2 units
+        self.assertEqual((r.allocation, r.refusal), ({"A": 2.0}, "DEPTH_SHORT"))
+        self.assertAlmostEqual(r.unfilled, 3.0, places=12)
+
 
 if __name__ == "__main__":
     unittest.main()

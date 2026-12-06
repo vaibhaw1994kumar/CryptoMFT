@@ -1207,6 +1207,19 @@ class SplitHedgeD4(unittest.TestCase):
         self.assertEqual(self.events("HEDGE_SPLIT_SETTLED"), [])                    # nothing failed: no settlement needed
         self.assertEqual(len({c.opened_ts for c in self.chains}), 1)                  # every piece's residual clock starts at the maker fill
 
+    # 2a (build instructions of 7 Dec, Step 3b: one depth source)
+    def test_step3b_a_split_reads_the_decision_book_so_depth_we_already_took_is_not_given_to_a_second_piece(self):
+        """The hedge buys 0.01. BINANCE shows 0.004 at 60000.00 and FAKE_C 1 at 60000.10: the split is 0.004 + 0.006 (test 2). When an earlier order of ours already took BINANCE's 0.004 and the public
+        book still shows it (OWN-1's net book), that 0.004 is not allocated again: the whole 0.01 goes to FAKE_C. With no net book (every profile) the split reads the public book, as before."""
+        from crypto_stat_arb.models import Side
+        from crypto_stat_arb.orderbook import NetBook
+        self.build()
+        self.oms.net_book = lambda book: NetBook(book, lambda side: {Decimal("60000.00"): Decimal("0.004")} if (book.venue, side) == ("BINANCE", Side.BUY) else {})
+        self.fill("0.01")
+        self.assertEqual(self.by_venue(), {"FAKE_C": [Decimal("0.01")]})
+        (split,) = self.events("HEDGE_SPLIT")
+        self.assertEqual(({v: Decimal(q) for v, q in split["pieces"].items()}, Decimal(split["unplaced"])), ({"FAKE_C": Decimal("0.01")}, 0))
+
     # 2b
     def test_a_venue_notional_limit_splits_a_hedge_the_cheaper_deep_venue_would_take_whole(self):
         """EMS 4 Dec step 11: execution.routing.split.hedge_venues[].max_notional (USDT, optional; absent = no limit, as before) is the venue's notional limit for one hedge order. A deep, cheaper

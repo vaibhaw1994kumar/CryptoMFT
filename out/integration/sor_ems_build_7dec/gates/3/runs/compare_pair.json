@@ -1,0 +1,181 @@
+{
+ "a": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/gates/1a/runs/pair_off",
+ "b": "out/integration/sor_ems_build_7dec/gates/3/runs/pair_on",
+ "equal": false,
+ "files_compared": 30,
+ "different": [
+  "session_decision_events.jsonl",
+  "session_fills.jsonl",
+  "session_limits_and_stops.json",
+  "session_manifest.json",
+  "session_route_decisions.jsonl",
+  "session_safety_events.jsonl",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "EQUAL",
+   "bytes": 165852
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 969100
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 9101
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1046
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 1838
+  },
+  "latency_report.json": {
+   "status": "EQUAL",
+   "bytes": 3909
+  },
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 616570
+  },
+  "session_cost_chain.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_decision_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 277,
+   "rows_b": 277,
+   "first_difference": {
+    "at": "ledger_event_id",
+    "a": "'85685ffe-d73b-544d-a6f5-b44384f26aac'",
+    "b": "'055092c8-6f85-5543-9db4-70b4f78bcd55'"
+   }
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1221
+  },
+  "session_fills.jsonl": {
+   "status": "DIFFERENT",
+   "row": 2,
+   "rows_a": 554,
+   "rows_b": 554,
+   "first_difference": {
+    "at": "ledger_event_id",
+    "a": "'5bc416da-7974-5c2a-86dd-5b55e0ee5b42'",
+    "b": "'1928389c-a365-58e2-8a9c-5c10598fb11f'"
+   }
+  },
+  "session_funding_counterfactual.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 153815
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1588476
+  },
+  "session_limits_and_stops.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "ledger_event_type_counts.HEDGE_CHAIN_BOOK_COST",
+    "a": "(absent)",
+    "b": "277"
+   }
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "cost_chain.partial_pairs",
+    "a": "(absent)",
+    "b": "{'label': \"EXPLORATORY: maker fills NOT fully hedged (user 7 Dec; review section 3), USDT and bps of the maker notional, positive = money made. realised = the hedged part from observed fills; marked_r"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1315575
+  },
+  "session_opportunity_report.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 208499
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 2804
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 205852
+  },
+  "session_pair_ledger.jsonl": {
+   "status": "EQUAL",
+   "bytes": 227563
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 1334
+  },
+  "session_quote_record.jsonl": {
+   "status": "EQUAL",
+   "bytes": 9585
+  },
+  "session_route_decisions.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 285,
+   "rows_b": 285,
+   "first_difference": {
+    "at": "hash",
+    "a": "'be80c435eba563bbac4a813101af03853cff20a8c6097b4e6f282885de35e062'",
+    "b": "'4495c8db842c42951d991c0372fef88d8148cef0b168107fe818b989bfe6e3fa'"
+   }
+  },
+  "session_safety_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 21,
+   "rows_a": 2457,
+   "rows_b": 2734,
+   "first_difference": {
+    "at": "average_price_after_fee",
+    "a": "(absent)",
+    "b": "100.22295919999999"
+   }
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "58da25e081e77d7984bbf9ac417141edc8f5fcb1441c2e291d601f87f56b88a3",
+   "b": "f521dbc6b91fe9e13518b66ba16ee9b7177fe94423f09144f762a6749c6e9321"
+  }
+ }
+}

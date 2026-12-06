@@ -169,6 +169,20 @@ class LatencyExecutionTests(unittest.TestCase):
         fourth = router.route(submit("o4", "60000.10", "0.010"), book)
         self.assertEqual(fourth[-1].event_type, ExecutionEventType.FILLED)
 
+    def test_step3b_one_level_is_not_sold_twice_to_two_children_of_one_parent_or_to_a_hedge_and_an_unwind(self):
+        """Build instructions of 7 Dec, Step 3b. One ask level of 0.010 within one tick (the book does not change). Two children of the same parent ask for 0.006 each, then a reduce-only unwind asks
+        for 0.004: the fills are 0.006 + 0.004 + 0 = the 0.010 displayed, whatever the order's role."""
+        from dataclasses import replace
+        router = StrategyDirectedRouter(instrument_master())
+        book = make_book("BINANCE", "59990.00", "60000.00", "0.010")
+        first = router.route(submit("hedge-1", "60000.00", "0.006"), book)                                  # both children carry parent_order_id "parent"
+        self.assertEqual((first[-1].event_type, first[-1].cumulative_filled_quantity), (ExecutionEventType.FILLED, Decimal("0.006")))
+        second = router.route(submit("hedge-2", "60000.00", "0.006"), book)                                 # only 0.004 is left of the level
+        self.assertEqual([x.event_type for x in second], [ExecutionEventType.ACKNOWLEDGED, ExecutionEventType.PARTIAL, ExecutionEventType.CANCELLED])
+        self.assertEqual(second[-1].cumulative_filled_quantity, Decimal("0.004"))
+        third = router.route(replace(submit("unwind-1", "60000.00", "0.004"), reduce_only=True), book)      # an unwind of the same plan: nothing is left
+        self.assertEqual([x.event_type for x in third], [ExecutionEventType.REJECTED])
+
     def test_ioc_remainder_is_cancelled_explicitly(self):
         router = StrategyDirectedRouter(instrument_master())
         book = make_book("BINANCE", "59990.00", "60000.00", "0.004")

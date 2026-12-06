@@ -1,0 +1,3 @@
+on rc=0
+pair False 30 ['session_decision_events.jsonl', 'session_fills.jsonl', 'session_limits_and_stops.json', 'session_manifest.json', 'session_route_decisions.jsonl', 'session_safety_events.jsonl', 'session_manifest.json#effective_settings_sha256']
+{"rows": 277, "chains_opened": 277, "refusal": {"filled_in_full": 277}, "refused_venues": {}, "gap_class": {"10-60s": 8, "1-10s": 14, "<1s": 4}, "consumed_more_than_displayed": 0, "own_take_net": {"false": 277}, "quantity": {"n": 277, "median": 0.2, "max": 1115.1}}
