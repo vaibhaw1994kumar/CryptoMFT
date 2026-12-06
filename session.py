@@ -442,6 +442,7 @@ class TradingSession:
         self._sor_algo: dict | None = None             # owner 5 Dec part 7 fix: sor.parent.algo with its maker and hedge venue (None = no algo)
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
         self._sor_room_out = False                     # owner 5 Dec ("Fix only, no rerun"): the venue-cap room clipped the slice to nothing and that was recorded once (cleared when the room is back)
+        self._sor_below_min: tuple | None = None       # user 6 Dec (record-only): (slice, shortfall) last written as SHORTFALL_BELOW_MINIMUM (once per slice and amount; still evaluated each time)
         self._dispatch_stop = ""                       # why the last _dispatch call returned no plan ("" = it returned one); read only by the parent slice's record
         if not isinstance((getattr(cfg, "sor", None) or {}).get("self_cross_preference", False), bool):
             raise ValueError("sor.self_cross_preference must be true or false (owner 5 Dec D9: prefer a price that does not cross our own resting quote; absent = false)")
@@ -2443,6 +2444,14 @@ class TradingSession:
             return
         if not per_slice:
             self._sor_room_out = False
+        short = round(due - it.filled_qty, 9)                             # user 6 Dec (record-only): what is due and unfilled, with nothing working and no cap clipping it, floors below one lot:
+        if u != "ahead" and not binding and working <= 1e-9 and short > 1e-9 and size <= 0:     # it cannot be sent until the next slice adds more, so it is written once per slice and amount
+            if getattr(self, "_sor_below_min", None) != (k, short):         # (before: "nothing due after fills, working and caps" every resend_s); still evaluated each time
+                self._sor_below_min = (k, short)
+                self.ledger.record("PARENT_SLICE", now, sent=False, why="SHORTFALL_BELOW_MINIMUM", shortfall=short, lot=lot, **rec)
+            return
+        if not per_slice:
+            self._sor_below_min = None
         if u == "ahead" or size <= 0:
             self.ledger.record("PARENT_SLICE", now, sent=False, why="ahead: pause" if u == "ahead" else "nothing due after fills, working and caps", **rec)
             return
@@ -2505,7 +2514,7 @@ class TradingSession:
             q = math.floor(max(0.0, size if room is None else min(size, room)) / lot + 1e-9) * lot      # owner 6 Dec fix 1: B1 at what this route can take, not the whole slice
             cands.append({"rest": rv, "hedge": hv, "room": room, "lot": lot, "eligibility_qty": round(q, 9),
                           **({"hedge_room": round(rooms[1], 9)} if rooms is not None and len(rooms) > 1 else {})})     # a hedge venue shared by two routes: one room across the children
-            if q >= lot - 1e-12:                                               # below one lot: not evaluated (route_slice reads no ranked entry: NO_RANKED_ROUTE, and no room)
+            if q >= lot - 1e-12:                                               # below one lot: not evaluated (route_slice reads no ranked entry: BELOW_ONE_LOT; NO_RANKED_ROUTE before 6 Dec)
                 key = f"{rv}>{hv}"
                 inputs[key] = route_inputs_record(self.route_inputs(role="rest", side=it.side, qty=round(q, 9), now_ns=now))
                 st, co, nep = _route_inputs_from_record(inputs[key])
@@ -2529,10 +2538,22 @@ class TradingSession:
             self._sor_room_out = True
         else:
             self._sor_room_out = False
+        # user 6 Dec (record-only): what is due and unfilled is below every route's minimum order (each candidate fails only on LOT_TICK_NOTIONAL_INVALID or is BELOW_ONE_LOT; nothing working, no cap
+        # clipped): written once per slice and amount, as VENUE_CAP_NOTHING_LEFT; it is still evaluated each time, and any other outcome clears it
+        below_min = (decision["action"] == "NONE" and decision["reason"] == "NO_ELIGIBLE_ROUTE" and not rec.get("binding_cap") and obs.layer._parent_working(it.intent_id) <= 1e-9
+                     and all(c["reasons"] and all(r == "BELOW_ONE_LOT" or r.endswith(":LOT_TICK_NOTIONAL_INVALID") for r in c["reasons"]) for c in decision["choices"]))
+        if below_min:
+            key = (k, round(float(rec["due"]) - it.filled_qty, 9))
+            if getattr(self, "_sor_below_min", None) == key:
+                return
+            self._sor_below_min = key
+        else:
+            self._sor_below_min = None
         self.ledger.record("PARENT_ROUTE_DECISION", now, parent_order=it.intent_id, slice=k, route_inputs=inputs, fixed=list(a["routes"][0]), **args,
                            decision={x: decision[x] for x in ("schema", "action", "reason", "children", "choices")})
         if decision["action"] == "NONE":
-            self.ledger.record("PARENT_SLICE", now, sent=False, why="router: " + decision["reason"], router="per_slice", **rec)
+            self.ledger.record("PARENT_SLICE", now, sent=False, why="router: " + ("SHORTFALL_BELOW_MINIMUM" if below_min else decision["reason"]), router="per_slice",
+                               **({"shortfall": self._sor_below_min[1]} if below_min else {}), **rec)
             return
         fingerprint = ""
         if self.oms.eligibility_policy is not None:                        # the same two-book alignment a strategy signal carries (the OMS checks it again at send)

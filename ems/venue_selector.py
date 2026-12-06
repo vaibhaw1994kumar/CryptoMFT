@@ -485,14 +485,15 @@ def route_slice(*, urgency: str, size: float, side: str, limit: float | None, be
     read); `takers`: rest venue -> {"taker_bps", "levels": [[price, qty], ...] from the touch outward on the side a taker of `side` consumes} (read only for the behind IOC).
     on_schedule, or behind with behind_ioc off: the cheapest eligible candidate (B2 total, ties by venue names) with room >= one lot, post-only, qty = min(size, room) on its lot.
     behind with behind_ioc on: split_taker across the eligible candidates with room, levels up to `limit` (never beyond), each venue's room as its limit; one IOC_CAPPED child per venue.
-    Returns {"schema", "action" SEND|NONE, "reason", "children": [{"rest", "hedge", "qty", "tactic", "limit"}], "choices": [per candidate]}. Pure."""
+    Returns {"schema", "action" SEND|NONE, "reason", "children": [{"rest", "hedge", "qty", "tactic", "limit"}], "choices": [per candidate]}. A candidate with no ranked entry reads BELOW_ONE_LOT when its
+    `eligibility_qty` is below its lot (user 6 Dec; NO_RANKED_ROUTE before), NO_RANKED_ROUTE otherwise. Pure."""
     by = {(r["rest"], r["hedge"]): r for r in ranked.get("routes", ())}
     floor = lambda q, lot: math.floor(max(0.0, q) / lot + 1e-9) * lot
     choices = []
     for c in candidates:
         r = by.get((c["rest"], c["hedge"]))
         room = None if c.get("room") is None else float(c["room"])
-        choices.append({"rest": c["rest"], "hedge": c["hedge"], "eligible": bool(r and r["eligible"]), "reasons": list(r["reasons"]) if r else ["NO_RANKED_ROUTE"],
+        choices.append({"rest": c["rest"], "hedge": c["hedge"], "eligible": bool(r and r["eligible"]), "reasons": list(r["reasons"]) if r else (["BELOW_ONE_LOT"] if c.get("eligibility_qty") is not None and float(c["eligibility_qty"]) < float(c["lot"]) - 1e-12 else ["NO_RANKED_ROUTE"]),
                         "total_bps": r["score"]["total_bps"] if r and "score" in r else None, "room": room, "lot": float(c["lot"]),
                         "has_room": room is None or floor(room, float(c["lot"])) >= float(c["lot"]) - 1e-12})
     out = {"schema": ROUTE_SLICE_SCHEMA, "urgency": urgency, "choices": choices, "children": []}
