@@ -1307,6 +1307,95 @@ class P10StopsPersistAndOperatorResets(unittest.TestCase):
         self.assertEqual(act(6)["result"], "refused")                        # nothing held any more
 
 
+class Step1fAbsoluteLossStop(unittest.TestCase):
+    """Build instructions of 7 Dec, Step 1f. oms.session_limits.loss_stop_abs_usdt {session, per_venue}: a loss stop in USDT beside the per-SOL daily stop, in the same once-a-second
+    evaluation, with the same latched kill switch. Session = equity against the session's FIRST evaluation (not taken again at 00:00 UTC); per venue = that venue's cash plus its position
+    at its mid against the same first evaluation. Every figure here is ASSUMED (build session, 7 Dec): the owner sets the real ones."""
+
+    def held(self, abs_stop, short_on_b=False):
+        s = session(session_limits=limits(loss_stop_abs=abs_stop))
+        with_books(s)                                                                               # both mids 100
+        from crypto_stat_arb.models import ChildOrder, OrderState, Side
+        fill = lambda oid, venue, side: s.ledger.apply_fill(ChildOrder(order_id=oid, parent_id="p", opportunity_id="o", venue=venue, instrument_id=INSTR, side=side, quantity=Decimal("10"),
+                                                                    limit_price=Decimal("100"), state=OrderState.FILLED, filled_quantity=Decimal("10"), average_price=Decimal("100")), 1)
+        fill("f1", A, Side.BUY)                                                                     # long 10 on A
+        if short_on_b:
+            fill("f2", B, Side.SELL)                                                                # and short 10 on B: a hedged pair
+        return s
+
+    def fall(self, s, t):
+        for v in CFG.venues:
+            s.books[(v, INSTR)].apply(snapshot(v, t, "98.0", "100.0", seq=5))                       # the mid falls from 100 to 99
+        s.oms._books.update(s.books)
+
+    def test_a_session_loss_at_the_limit_trips_the_latched_kill_switch_once(self):
+        s = self.held({"session_usdt": -8.0, "per_venue_usdt": {}})
+        s._limits_step(2 * S)                                                                       # the baseline
+        self.assertFalse(s.risk.kill_switch)
+        self.fall(s, 3 * S)                                                                         # long 10, mid -1: -10 against the -8 limit
+        s._limits_step(4 * S)
+        self.assertTrue(s.risk.kill_switch)
+        self.assertTrue(s.risk.kill_switch_reason.startswith("session loss stop"))
+        s._limits_step(6 * S)
+        rows = [e for e in events(s, "LIMIT_STATE") if e["limit"] == "session_loss_stop"]
+        self.assertEqual([(e["state"], Decimal(e["pnl_usdt"]), e["limit_usdt"]) for e in rows], [("ACTIVE", Decimal("-10"), -8.0)])
+        rep = s.limits_report()["absolute_loss"]
+        self.assertEqual((Decimal(rep["session"]["min_pnl_usdt"]), rep["session"]["limit_usdt"]), (Decimal("-10"), -8.0))
+        self.assertEqual({v: Decimal(x["min_pnl_usdt"]) for v, x in rep["per_venue"].items()}, {A: Decimal("-10"), B: Decimal("0")})
+        self.assertNotIn("daily_loss_stop", s._limit_kills)                                         # the per-SOL stop is not configured here: untouched
+
+    def test_a_venue_stop_trips_on_that_venues_loss_even_when_the_hedged_pair_is_flat(self):
+        s = self.held({"session_usdt": -8.0, "per_venue_usdt": {A: -8.0, B: -8.0}}, short_on_b=True)
+        s._limits_step(2 * S)
+        self.fall(s, 3 * S)                                                                         # A: long 10 x -1 = -10; B: short 10 x -1 = +10; the pair: 0
+        s._limits_step(4 * S)
+        self.assertTrue(s.risk.kill_switch)
+        self.assertEqual(sorted(s._limit_kills), ["venue_loss_stop"])                               # the session stop (-8) did not trip: the pair's P&L is 0
+        (row,) = [e for e in events(s, "LIMIT_STATE") if e["limit"] == "venue_loss_stop"]
+        self.assertEqual((row["venue"], Decimal(row["pnl_usdt"]), row["limit_usdt"]), (A, Decimal("-10"), -8.0))
+        rep = s.limits_report()["absolute_loss"]
+        self.assertEqual(Decimal(rep["session"]["min_pnl_usdt"]), Decimal("0"))
+        self.assertEqual({v: Decimal(x["min_pnl_usdt"]) for v, x in rep["per_venue"].items()}, {A: Decimal("-10"), B: Decimal("0")})
+
+    def test_inside_the_limits_nothing_trips_and_the_session_baseline_is_not_taken_again_at_midnight(self):
+        s = self.held({"session_usdt": -12.0, "per_venue_usdt": {A: -12.0}})
+        s._limits_step(2 * S)
+        base = s._loss_abs_base
+        self.fall(s, 3 * S)
+        s._limits_step(4 * S)
+        self.assertFalse(s.risk.kill_switch)                                                        # -10 against -12
+        s._limits_step(4 * S + 86_400 * S)                                                          # the next UTC day
+        self.assertIs(s._loss_abs_base, base)                                                       # still the session's first evaluation
+        self.assertEqual(Decimal(s.limits_report()["absolute_loss"]["session"]["min_pnl_usdt"]), Decimal("-10"))
+
+    def test_an_operator_reset_clears_the_latch_and_takes_the_baseline_again(self):
+        s = self.held({"session_usdt": -8.0, "per_venue_usdt": {}})
+        s._limits_step(2 * S)
+        self.fall(s, 3 * S)
+        s._limits_step(4 * S)
+        self.assertTrue(s.risk.kill_switch)
+        s.risk.kill_switch = False                                                                  # the operator's logged reset (tested in test_oms)
+        s._limits_step(6 * S)
+        self.assertEqual([e["state"] for e in events(s, "LIMIT_STATE") if e["limit"] == "session_loss_stop"], ["ACTIVE", "CLEARED"])
+        s._limits_step(8 * S)
+        self.assertFalse(s.risk.kill_switch)                                                        # re-based at the reset: the same loss does not trip again
+
+    def test_the_block_is_validated_and_absent_means_off(self):
+        from crypto_stat_arb.config import session_limits_from_profile
+        from new_backtest.profiles import load_profile
+        prof = lambda v: {"oms": {"session_limits": {"loss_stop_abs_usdt": v}}}
+        self.assertEqual(session_limits_from_profile(prof({"session": -50, "per_venue": {"bybit": -30, "BINANCE": -40.5}}), 1.0)["loss_stop_abs"],
+                         {"session_usdt": -50.0, "per_venue_usdt": {"BYBIT": -30.0, "BINANCE": -40.5}})
+        self.assertEqual(session_limits_from_profile(prof({"session": -50}), 1.0)["loss_stop_abs"], {"session_usdt": -50.0, "per_venue_usdt": {}})
+        for bad in ({"session": 50}, {"session": 0}, {"per_venue": {"bybit": 1}}, {}, {"session": -5, "daily": -1}, -50, {"per_venue": {}}):
+            with self.assertRaisesRegex(ValueError, "loss_stop_abs_usdt"):
+                session_limits_from_profile(prof(bad), 1.0)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            self.assertNotIn("loss_stop_abs", session_limits_from_profile(load_profile(name), 1.0), name)
+        s = session(session_limits=limits())
+        self.assertNotIn("absolute_loss", s.limits_report())                                        # the report as before without the key
+
+
 class P10MonitorStateAndControlFiles(unittest.TestCase):
     """P10 fixes 4 and 2 (owner 3 Dec). session.monitor_state(): kill switch, breaker and open residual for the live 1 s monitor (the feed service takes it through
     monitor_state_provider, set by paper only with operations.monitor_session_state; None = the monitor as before). The control path: an operator file <run_dir>/control/<name>.json
