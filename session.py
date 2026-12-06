@@ -544,6 +544,8 @@ class TradingSession:
         self._init_limits(session_limits, live_data, clock_measurement)
         if (getattr(cfg, "sor", None) or {}).get("margin") and not (session_limits or {}).get("margin_warning"):
             raise ValueError("sor.margin runs inside the margin-warning step: it needs session_limits.margin_warning (its stop, resume and hysteresis)")
+        self.account_facts: dict[str, dict] | None = None      # Step 1b (7 Dec, sor.route_checks): venue -> the start-up account verification row a paper or testnet session hands in; None in a replay
+        self._margin_last = None                    # Step 1b: the margin report of the last evaluation, kept only with sor.route_checks (route_inputs reads each venue's free margin from it)
         self.account_tier_readers = None            # SOR part 4: the account readers a paper or testnet session hands in (the parent re-reads the leverage brackets through them); None in a replay
         self.ledger.journal = self.financing_journal
         # Margin is evaluated during the session, not only at the end (ECO04):
@@ -2107,6 +2109,9 @@ class TradingSession:
         base = self._base_by_venue()
         cap = float(self._gate_limits().venue_cap)
         venues = tuple(self.cfg.venues)
+        evaluate = bool((getattr(self.cfg, "sor", None) or {}).get("route_checks"))      # Build instructions of 7 Dec, Step 1b (OFF): the three checks passed unevaluated and the pair owner are read
+        pair_legs = self.oms.pair_positions(inst) if evaluate else {}
+        margin_rows = {row.venue: row for row in getattr(self._margin_last, "venues", ())} if evaluate else {}
 
         def book(v):
             return self.books.get((v, inst))
@@ -2141,6 +2146,28 @@ class TradingSession:
             src.append(("message_budget_ok", "router quote share of the rate-limit window (read-only)" if r == "rest" else "a hedge keeps the whole rate-limit window"))
             out["pair_owner_ok"] = True
             src.append(("pair_owner_ok", "only opening primaries and hedges are recorded; a reducing order keeps its venue"))
+            if evaluate:
+                # Step 1b: a check whose input is missing stays None; with not_evaluable_passes empty (below) `eligible` then refuses the venue with <code>:NOT_EVALUABLE.
+                held = Decimal(str(base.get(v, 0.0)))
+                reduces = q > 0 and held != 0 and (held > 0) != (s == "buy")                 # the leg takes the venue's position toward zero
+                facts = (self.account_facts or {}).get(v)
+                if facts is not None:
+                    out["account_confirmed"] = True
+                    if facts.get("position_mode") is not None:
+                        out["position_mode_ok"] = str(facts["position_mode"]).upper() == "ONE_WAY"
+                src += [("account_confirmed", "the start-up account verification row of the venue (none in a replay)"), ("position_mode_ok", "position_mode of that row is ONE_WAY")]
+                row, vc = margin_rows.get(v), (self.margin_config.venues.get(v) if self.margin_config is not None else None)
+                schedule = vc.tiers.get(inst) if vc is not None else None
+                if reduces and q <= abs(held):
+                    out["margin_reserved"] = True
+                elif row is not None and row.margin_enabled and row.available_margin is not None and schedule is not None and px is not None and q > 0:
+                    before, after = schedule.initial(row.gross_notional), schedule.initial(row.gross_notional + q * px)
+                    out["margin_reserved"] = after is not None and before is not None and row.available_margin >= after - before
+                src.append(("margin_reserved", "a reducing leg needs none; else free margin at the last margin evaluation against the leg's extra initial margin at the touch (tier table)"))
+                if reduces:
+                    mine = sum((abs(leg.get(v, Decimal("0"))) for leg in pair_legs.values() if leg.get(v, Decimal("0")) != 0 and (leg.get(v, Decimal("0")) > 0) == (held > 0)), Decimal("0"))
+                    out["pair_owner_ok"] = mine >= min(q, abs(held))
+                src[next(i for i, x in enumerate(src) if x[0] == "pair_owner_ok")] = ("pair_owner_ok", "a leg that adds is free; a reducing leg needs the open pairs (oms.pair_positions) to hold that quantity on this venue")
             return VenueRoleState(v, r, **out, sources=tuple(src))
 
         def bps(x):
@@ -2167,8 +2194,9 @@ class TradingSession:
                                        {"maker_bps": "fee schedule (configured rate)", "hedge_taker_bps": "fee schedule (configured rate)",
                                         "hedge_slippage_bps": "VWAP walk of the hedge venue's book for the size against its touch (None: too thin or no book)", **(fin["sources"] if fin else {})}))
         context = {"rest_side": rest_side, "qty": float(q), "execution_mode": self.execution_mode.value,
-                   "not_evaluable_label": "account, position mode and margin reservation have no reader for a counterfactual route here: passed and listed (not_evaluable_passes)"}
-        return {"states": states, "costs": costs, "not_evaluable_passes": self.ROUTE_NOT_EVALUABLE_PASSES, "context": context}
+                   "not_evaluable_label": ("sor.route_checks: account, position mode, margin reservation and pair owner are evaluated; a check with no input refuses the venue" if evaluate else
+                                           "account, position mode and margin reservation have no reader for a counterfactual route here: passed and listed (not_evaluable_passes)")}
+        return {"states": states, "costs": costs, "not_evaluable_passes": () if evaluate else self.ROUTE_NOT_EVALUABLE_PASSES, "context": context}
 
     def _route_financing_bps(self, rv: str, hv: str, rest_side: str, inst: str, now_ns: int) -> dict:
         """SOR AND DESK ORDER (owner 5 Dec) part 3 (switch sor.route_financing, OFF): the funding and borrow terms of the route (rest rv, hedge hv) over `holding_s` (ASSUMED, profile).
@@ -3020,6 +3048,8 @@ class TradingSession:
         report = self.oms.evaluate_margin(
             now_ns=now, mark_prices=marks, initial_capital_by_venue=self.cfg.initial_capital_by_venue,
         )
+        if (getattr(self.cfg, "sor", None) or {}).get("route_checks"):
+            self._margin_last = report                    # Step 1b: route_inputs reads each venue's free margin as of this evaluation
         if self.margin_config.missing_price_action == "pause":
             self._margin_price_step(report, now)
         if self._limits is not None:

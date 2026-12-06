@@ -266,6 +266,8 @@ class LivePaperSession:
             self.cfg, execution_mode=execution_mode, live_data=True,
             adapters=adapters, books=books, clock_ns=clock_ns, **kwargs,
         )
+        if self.account_checks.get("verify_account"):
+            self.session.account_facts = {row["venue"]: dict(row) for row in self.account_checks["verify_account"]}      # Step 1b (sor.route_checks): the verified account rows for the route checks
         if (getattr(self.cfg, "sor", None) or {}).get("parent") and readers is not None:
             self.session.account_tier_readers = readers                 # SOR part 4: the parent re-reads the leverage brackets through the accounts before it is admitted
         if self.service.recorder.io_thread:
