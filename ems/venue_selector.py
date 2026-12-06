@@ -914,6 +914,13 @@ def schedule_urgency(schedule: list[tuple[float, float]], elapsed_s: float, fill
     return "on_schedule"
 
 
+def parent_jitter_seed(parent_id: str) -> int:
+    """Owner 6 Dec (SOR open items, Ariel 7.1: "vary each slice ... so the pattern is not predictable"): the TWAP jitter seed of a parent that names none: the first 8 bytes of sha256(parent id), big-endian.
+    Stable across processes, so replay and live draw the same schedule (never Python's hash(), which is salted per process). Pure."""
+    import hashlib
+    return int.from_bytes(hashlib.sha256(str(parent_id).encode()).digest()[:8], "big")
+
+
 def volume_profile(trades, bucket_s: float = 300.0, funding_times_s=()) -> dict:
     """Owner 5 Dec part 7 fix (Ariel 7.2): the VWAP profile from EARLIER days' public prints, summed over the venues the caller passes (an iterable of (ts_s, qty), UTC epoch seconds).
     Returns {"bucket_s", "shares": one share per bucket of the UTC day (sum 1), "funding_buckets": the indices holding a funding time, "days": the number of days seen}. A funding bucket is

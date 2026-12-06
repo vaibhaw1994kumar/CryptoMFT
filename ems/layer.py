@@ -636,6 +636,7 @@ class ExecutionLayer:
         chk = sor.pop("start_check", {}) or {}                           # {"mid", "participation_qty", "entry_min_usd"}: the caller's inputs (the volume forecast is the caller's, ASSUMED)
         reserve_at_admission = bool(sor.pop("reserve_at_admission", False))   # owner 5 Dec D11 (OFF unless the profile's sor.parent says so)
         admission_limits = bool(sor.pop("admission_limits", False))           # owner 5 Dec D12 (OFF unless the profile's sor.parent says so)
+        admission_venue_room = bool(sor.pop("admission_venue_room", False))   # owner 6 Dec (Ariel 3, the feasibility result): OFF unless sor.parent says so
         hv_given = dict(sor.pop("hold_venues", None) or {})                 # {"maker", "hedge"}: the parent's venues for D11 and D12 (the session's algo venues); maker defaults to the first venue
         hr = float(sor.get("hedge_ratio", 0.0) or 0.0)
         opp = "sell" if sp["side"] == "buy" else "buy"
@@ -659,9 +660,16 @@ class ExecutionLayer:
             g_lim, g_now = chk.get("gross_limit_usd"), chk.get("gross_now_usd")
             if g_lim is not None and g_now is not None and mid:
                 caps["gross"] = max(0.0, float(g_lim) - float(g_now)) / (float(mid) * (1.0 + abs(hr)))
+        if admission_venue_room:                                          # owner 6 Dec (Ariel 3; desk 5): what the parent's venues can hold, both legs: min(sum of the rest set's rooms, sum of the hedge set's / |ratio|)
+            rests = [str(v).upper() for v in (hv_given.get("rests") or [leg_venues[0][0]])]
+            hedges = [str(v).upper() for v in (hv_given.get("hedges") or ([hv_given["hedge"]] if hv_given.get("hedge") else []))]
+            rr = self.leg_venue_rooms([(v, sp["side"], 1.0) for v in rests])
+            hr_rooms = self.leg_venue_rooms([(v, opp, abs(hr)) for v in hedges]) if hedges and abs(hr) > 1e-9 else []
+            if rr is not None and hr_rooms is not None:
+                caps["venue_room"] = min([sum(rr)] + ([sum(hr_rooms)] if hr_rooms else []))
         binding = min(caps, key=caps.get) if caps else ""
         cap = caps[binding] if caps else None
-        if admission_limits:
+        if admission_limits or admission_venue_room:
             chk = {**chk, "caps": {k: round(v, 9) for k, v in caps.items()}, "binding_cap": binding}
         verdict = "PASS"
         if cap is not None and qty > cap + 1e-12:

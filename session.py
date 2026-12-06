@@ -484,6 +484,23 @@ class TradingSession:
                     if set(rests) & {self._route_map[v] for v in rests}:
                         raise ValueError(f"sor.parent.algo.router per_slice: a venue may not be both a rest venue and a hedge venue (children would offset), got {rests} -> {self._route_map}")
                     self._sor_algo["routes"] = [(v, self._route_map[v]) for v in rests]
+                # owner 6 Dec ("fix all the open items ... follow Ariel's doc and SOR answers doc"): Ariel 7.1 defaults for an algo parent; each still settable
+                for key in ("behind_ioc", "jitter"):
+                    if not isinstance(algo.get(key, True), bool):
+                        raise ValueError(f"sor.parent.algo.{key} must be true or false")
+                self._sor_algo["behind_ioc"] = bool(algo.get("behind_ioc", True))           # behind by more than one slice -> price-capped IOC (Ariel 7.1); false keeps the old rest
+                rules = algo.get("child_rules", "parent")
+                if rules not in ("parent", "strategy"):
+                    raise ValueError(f"sor.parent.algo.child_rules must be parent or strategy, got {rules!r}")
+                interval = float(self._sor_parent_cfg["duration_s"]) / int(algo["slices"]) if name == "twap" else float(algo.get("bucket_s", 300.0))
+                age = algo.get("child_max_age_s", interval)
+                if isinstance(age, bool) or not isinstance(age, (int, float)) or not float(age) > 0:
+                    raise ValueError("sor.parent.algo.child_max_age_s must be a number of seconds > 0 (default: one slice interval)")
+                self._sor_algo["child_rules"], self._sor_algo["child_max_age_s"] = rules, float(age)
+                if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
+                    self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
+            if not isinstance(self._sor_parent_cfg.get("admission_venue_room", False), bool):
+                raise ValueError("sor.parent.admission_venue_room must be true or false (owner 6 Dec, Ariel 3: admission reduces a new entry to what the rest and hedge venues can hold)")
             if self._sor_parent_cfg.get("admission_limits"):            # owner 5 Dec D12 answer: one USD symbol cap per underlying, set in the profile (sor.symbol_cap_usd); no cap = refused, never "no cap"
                 und = str(self._sor_parent_cfg.get("underlying") or str(cfg.instrument_id).split("-")[0]).upper()
                 caps_usd = {str(k).upper(): v for k, v in dict((getattr(cfg, "sor", None) or {}).get("symbol_cap_usd") or {}).items()}
@@ -2305,9 +2322,12 @@ class TradingSession:
                                             "residual_max_base": c.get("residual_max_base"), "residual_deadline_s": c.get("residual_deadline_s"), "start_check": start,
                                             **({"algo": {k: v for k, v in self._sor_algo.items() if k != "profile_shares"}} if self._sor_algo else {}),
                                             **({"reserve_at_admission": True} if c.get("reserve_at_admission") else {}),
-                                            **({"hold_venues": {"maker": self._sor_algo["maker_venue"], "hedge": self._sor_algo["hedge_venue"]}}
-                                               if self._sor_algo and (c.get("reserve_at_admission") or c.get("admission_limits")) else {}),
-                                            **({"admission_limits": True} if c.get("admission_limits") else {})})
+                                            **({"hold_venues": {"maker": self._sor_algo["maker_venue"], "hedge": self._sor_algo["hedge_venue"],
+                                                                **({"rests": [r for r, _h in self._sor_algo["routes"]], "hedges": sorted({h for _r, h in self._sor_algo["routes"]})}
+                                                                   if self._sor_algo.get("routes") else {})}}
+                                               if self._sor_algo and (c.get("reserve_at_admission") or c.get("admission_limits") or c.get("admission_venue_room")) else {}),
+                                            **({"admission_limits": True} if c.get("admission_limits") else {}),
+                                            **({"admission_venue_room": True} if c.get("admission_venue_room") else {})})
             except RiskRefused as exc:
                 self._sor_parent_state = "declined"
                 self.ledger.record("PARENT_DECLINED", now, reason=str(exc), **{k: str(v) for k, v in start.items()})
@@ -2321,8 +2341,12 @@ class TradingSession:
                 a, h = self._sor_algo, float(c["duration_s"])
                 lot = float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step)
                 q = round(math.floor(it.qty / lot + 1e-9) * lot, 12)            # whole lots; the sub-lot rest stays in the parent's remainder (never sent)
+                seed = a.get("jitter_seed")
+                if a["name"] == "twap" and seed is None and a.get("jitter", True):        # owner 6 Dec (Ariel 7.1): every TWAP varies; the seed from the parent id (replay = live); jitter false: even slices
+                    from .ems.venue_selector import parent_jitter_seed
+                    seed = parent_jitter_seed(it.intent_id)
                 if a["name"] == "twap":
-                    sched = hedge_schedule(q, "twap", lot=lot, slices=int(a["slices"]), horizon_s=h, expiry_s=h, jitter_seed=a.get("jitter_seed"),
+                    sched = hedge_schedule(q, "twap", lot=lot, slices=int(a["slices"]), horizon_s=h, expiry_s=h, jitter_seed=seed,
                                            time_jitter=float(a.get("time_jitter", 0.2)), size_jitter=float(a.get("size_jitter", 0.1)))
                 else:
                     bs = float(a.get("bucket_s", 300.0))
@@ -2333,6 +2357,8 @@ class TradingSession:
                     self.intent_observer.live_cap = {"share": float(a.get("live_share", 0.05)), "bucket_s": bs, "bucket": int(now / 1e9 // bs), "volume": 0.0, "sent": 0.0}
                 self.intent_observer.schedule, self.intent_observer.schedule_t0 = sched, now / 1e9
                 self.ledger.record("PARENT_SCHEDULE", now, parent_order=it.intent_id, algo=a["name"], slices=len(sched), maker_venue=a["maker_venue"], hedge_venue=a["hedge_venue"],
+                                   jitter_seed=seed if a["name"] == "twap" else None, behind_ioc=a.get("behind_ioc", True), child_rules=a.get("child_rules", "parent"),
+                                   child_max_age_s=a.get("child_max_age_s"),
                                    first=[[round(o, 3), q] for o, q in sched[:3]], last=[[round(o, 3), q] for o, q in sched[-1:]], total=sum(q for _o, q in sched))
         elif self._sor_parent_state == "open":
             it = layer.intents[self._sor_parent_id]
@@ -2445,7 +2471,7 @@ class TradingSession:
         cap = None
         if u == "on_schedule":
             tactic = "PASSIVE"
-        elif a.get("behind_ioc"):                                          # D4 (owner 5 Dec, option a): behind takes as an IOC at the parent's price cap, on the maker venue's grid (never loosened)
+        elif a.get("behind_ioc", True):                                    # D4 (owner 5 Dec, option a); ON unless set false (owner 6 Dec, Ariel 7.1): behind takes as an IOC at the parent's price cap, on the maker venue's grid (never loosened)
             from .ems.layer import limit_on_grid
             tick = self.cfg.instruments.get(mv, self.cfg.instrument_id).tick_size
             cap = TradingSession._sor_self_cross_cap(self, it, mv, limit_on_grid(it.side, Decimal(str(it.worst_price)), tick), tick, now)
@@ -2484,7 +2510,7 @@ class TradingSession:
                 inputs[key] = route_inputs_record(self.route_inputs(role="rest", side=it.side, qty=round(q, 9), now_ns=now))
                 st, co, nep = _route_inputs_from_record(inputs[key])
                 routes += [r for r in rank_routes(st, co, fixed=fixed, not_evaluable_passes=nep)["routes"] if (r["rest"], r["hedge"]) == (rv, hv)]
-        behind_ioc = bool(a.get("behind_ioc"))
+        behind_ioc = bool(a.get("behind_ioc", True))                                # owner 6 Dec (Ariel 7.1): ON unless set false
         takers = None
         if u == "behind" and behind_ioc:
             takers = {}

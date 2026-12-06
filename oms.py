@@ -451,6 +451,9 @@ class OMS:
         self.hidden_venues = None          # step 7 / three-venue replay: set by the session under book_gate_rule valid_pair (a callable -> hidden venue names); None = every book is checked, as before
         # Resting-order lifetime (Phase D, D5c; profile arb.maker_max_age_s, MANDATORY there): a post-only order is cancelled this long after the venue accepted it. None = no lifetime (every other caller).
         self.order_lifetime_ns: int | None = None
+        # Owner 6 Dec (SOR open items, Ariel 7.1): a child of a parent's plan (parent_of_plan) rests this long instead (the session sets one slice interval; sor.parent.algo.child_rules parent).
+        # None = every order takes order_lifetime_ns, as before.
+        self.parent_child_lifetime_ns: int | None = None
         self._lifetime_deadlines: dict[str, int] = {}
         # Report deadline for a sent post-only quote (case 2l, the maker gateway outage): off, a quote whose submit or ack is lost stays SENT with no deadline until some other event looks at it (565 s in the
         # 2l replay); on, it is watched from the moment it is sent, like any order whose state is unknown: queried after the report timeout, never resent, timed out and the kill switch after max_queries.
@@ -2826,6 +2829,12 @@ class OMS:
         candidates.extend(entry[0] for entry in self._amend_query_owed.values())
         return min(candidates) if candidates else None
 
+    def _order_lifetime_of(self, plan) -> int | None:
+        """The resting lifetime of a post-only order of `plan`: the parent child lifetime for an increment of a parent (owner 6 Dec), else order_lifetime_ns."""
+        if self.parent_child_lifetime_ns is not None and plan.parent_id in self.parent_of_plan:
+            return self.parent_child_lifetime_ns
+        return self.order_lifetime_ns
+
     def _expire_due_orders(self, now_ns: int) -> None:
         """Cancel every resting post-only order whose lifetime ended at or before ``now_ns``, at its own deadline (the cancel then takes its cancel latency)."""
         for order_id, deadline in sorted(self._lifetime_deadlines.items(), key=lambda item: item[1]):
@@ -2837,7 +2846,7 @@ class OMS:
                 if order is None:
                     continue
                 if order.state in LIVE_ORDER_STATES and not self.router.has_pending_order(order_id):
-                    self.ledger.record("ORDER_LIFETIME_EXPIRED", deadline, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, lifetime_ns=self.order_lifetime_ns)
+                    self.ledger.record("ORDER_LIFETIME_EXPIRED", deadline, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, lifetime_ns=self._order_lifetime_of(plan))
                     self.note_cancel_requested(order_id, deadline)
                     self._cancel_working_orders(plan, [order], deadline)
                 break
@@ -3242,9 +3251,11 @@ class OMS:
         self._after_order_state_change(plan, order, previous_state, update)
         if self.observer is not None:
             self.observer.order_changed(plan, order, order.state in TERMINAL_ORDER_STATES and order.state != OrderState.TIMED_OUT, order.state == OrderState.TIMED_OUT, update.observed_ts_ns / 1e9)
-        if self.order_lifetime_ns is not None:
+        if self.order_lifetime_ns is not None or self.parent_child_lifetime_ns is not None:
+            life = self._order_lifetime_of(plan)
             if update.state == ExecutionEventType.ACKNOWLEDGED and order.post_only and order.state in LIVE_ORDER_STATES:
-                self._lifetime_deadlines.setdefault(order.order_id, update.event_ts_ns + self.order_lifetime_ns)
+                if life is not None:
+                    self._lifetime_deadlines.setdefault(order.order_id, update.event_ts_ns + life)
             elif order.state in TERMINAL_ORDER_STATES:
                 self._lifetime_deadlines.pop(order.order_id, None)
         self._derive_execution_state(plan, update.observed_ts_ns)

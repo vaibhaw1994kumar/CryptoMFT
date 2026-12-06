@@ -1955,6 +1955,8 @@ class ArbSessionStrategy:
             for child in plan.children:
                 if not child.post_only or child.order_role != "PRIMARY" or child.state not in _WITHDRAWABLE_STATES or child.venue not in self._feed_name:
                     continue
+                if self._parent_rules(plan):
+                    continue                                                 # owner 6 Dec (Ariel 4.2 / 7.1): a parent's child is priced by the router at its slice, never repriced to the arb edge
                 remaining = float(child.quantity - child.filled_quantity)
                 if remaining <= 0:
                     continue
@@ -1978,7 +1980,7 @@ class ArbSessionStrategy:
             return [{"order_id": child.order_id, "net_bps": None, "reason": "funding_window"}
                     for plan in self.oms.plans.values() for child in plan.children
                     if child.post_only and child.order_role == "PRIMARY" and child.state in _WITHDRAWABLE_STATES and child.venue in self._feed_name and child.quantity - child.filled_quantity > 0
-                    and not self._withdraw_exempt(plan, child)]
+                    and not self._parent_rules(plan) and not self._withdraw_exempt(plan, child)]
         hidden = self._hidden_feeds()
         gone: list[dict] = []
         if hidden:                                                           # step 7 (owner 2 Dec: withdraw it): a resting quote whose plan's hedge venue is hidden, whether or not quote_withdraw is on
@@ -2003,6 +2005,8 @@ class ArbSessionStrategy:
                     continue
                 if hidden and (self._feed_name[child.venue] in hidden or self._hedge_feed_of(plan, child) in hidden):
                     continue                                                 # step 7: already in `gone`, or on a hidden venue (its own orders are cancelled by the feed control)
+                if self._parent_rules(plan):
+                    continue                                                 # owner 6 Dec: a parent's child is not withdrawn on the arb edge (it keeps the hidden-venue rule above)
                 if self._withdraw_exempt(plan, child):
                     continue
                 valid, net, why = self.strategy.quote_validity(self._feed_name[child.venue], child.side.value.lower(), float(child.limit_price), remaining, floats, now_s,
@@ -2048,6 +2052,13 @@ class ArbSessionStrategy:
             a = books[feed].age_s(now_s)
             return None if math.isinf(a) else round(a * 1000.0, 3)
         return {"maker": age(maker_feed), "hedge": age(hedge_feed)}
+
+    def _parent_rules(self, plan) -> bool:
+        """Owner 6 Dec (SOR open items; Ariel 4.2, 7.1 and 9 "avoid alpha logic inside the SOR"; desk 9): True for a plan that is an increment of an algo parent (OMS.parent_of_plan) while the session runs
+        parent child rules (OMS.parent_child_lifetime_ns set: sor.parent.algo.child_rules parent, the default). Such a child is skipped by S0 and by the edge and funding-window withdrawals; it keeps the
+        hidden-venue withdrawal. False otherwise (every arb quote, and child_rules strategy), so today's rules apply."""
+        oms = self.oms
+        return getattr(oms, "parent_child_lifetime_ns", None) is not None and plan.parent_id in getattr(oms, "parent_of_plan", {})
 
     def _withdraw_exempt(self, plan, child) -> bool:
         """Item 6 c (owner 21 Nov): with close_withdraw edge_closes_only, a resting closing quote sent by a non-edge trigger is not withdrawn (counted). "all" (the default): never exempt, today's rule."""
