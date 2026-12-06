@@ -9,7 +9,7 @@
   - (b) OKX as the only hedge venue, at as-run fees (5.0 bps taker): **−8.57 bps**.
   - The ASSUMED fee tiers decide the route, so reading the accounts' real tiers matters.
   - The split of (a)'s gain against the fixed pair at as-run fees: about **0.7 bps from fees and 1.9 bps from the route** (`fixed_cap` −4.62, `r_fix_cap` −2.75).
-  - OKX as the hedge venue at the capital-plan tiers: −5.29 bps, still not attractive this hour. OKX-hedge layouts show many ineligible route checks (`LOT_TICK_NOTIONAL_INVALID`), not investigated.
+  - OKX as the hedge venue at the capital-plan tiers: −5.29 bps, still not attractive this hour. The many ineligible route checks in the OKX-hedge layouts are **not an OKX defect** (investigated 6 Dec): every one is the parent's last 0.01 SOL, retried every 5 s until expiry. See "The ineligible OKX-hedge route checks" at the end.
 - **VWAP** (profile from 29–30 Oct, OKX missing): 88.4% filled, −4.56 bps. It filled less because the profile back-loads the hour, so it is not comparable at equal fill.
 - **Cancel sweep OFF against ON:** byte-identical; the guarded case was not hit.
 - **Still NOT PROVEN** (owner's yes or data needed): no SOR order has reached a venue (testnet NOT RUN); spot and borrow have no recorded day; the accounts' real fee tiers have not been read; a one-leg parent is not built (two-leg only, by decision); Binance account-event field names are not verified.
@@ -1801,5 +1801,17 @@ Singapore VM, 11:33–11:43 UTC, both rc=0, RECONCILED, 0 gate failures. Aggrega
 3. **Ineligible route checks, again:** 69 of 90 checks in `okx_hedge_cap`, and 102 of 135 in `okx_hedge`.
    - The reasons are `LOT_TICK_NOTIONAL_INVALID` on BINANCE>OKX and `NO_RANKED_ROUTE` on BYBIT>OKX.
    - The layouts with BINANCE hedging show none.
-   - So this is specific to OKX as the hedge venue. **Not investigated: possibly a lot or contract-size check in route eligibility.**
+   - **Investigated 6 Dec: not an OKX or eligibility defect.** See the next section.
 4. All fee tiers here are public schedules or ASSUMED, not the accounts' own rates. One hour of one day.
+
+### The ineligible OKX-hedge route checks (user 6 Dec: "Yes, investigate")
+Read from the `routing_events` of `okx_hedge_cap` and `okx_hedge` on the Singapore VM (aggregates only). No code change.
+
+- **Every ineligible check is a remainder slice** of 0.01 SOL (about $0.7): 69 of 69 in `okx_hedge_cap` and 102 of 102 in `okx_hedge`. Every decision with a slice of 1 SOL or more had an eligible route.
+- **Where the remainder comes from.** The parent is USD 500k = 6,879.63 SOL, which is on no venue's step. The fills reached 6,879.60, so 0.029 SOL was left at expiry. Under `per_slice` the slice floor is the smallest route lot (BINANCE>OKX: 0.01), so the remainder is cut into 0.01 slices.
+- **Both refusals are correct:**
+  - BINANCE>OKX: 0.01 SOL (about $0.73) is below Binance's 5 USDT minimum order notional (contract master), so `LOT_TICK_NOTIONAL_INVALID` on both legs is right.
+  - BYBIT>OKX: the route's lot is 0.1 (the larger step of its two legs), so 0.01 floors to 0 and the route is not evaluated. `route_slice` reports that as `NO_RANKED_ROUTE`; a clearer name would be "below one lot on this route".
+- **Why only the OKX-hedge layouts show it.** In `r_fix` / `fixed_ctl` the slice floor is Bybit's 0.1 step, so the 0.029 remainder floors to 0 and is recorded as "nothing due". The other layouts also never reached the remainder: they stopped at 95%.
+- **Cost.** No order was sent and no P&L changed. One refused decision row was written every `resend_s` (5 s, ASSUMED) from the remainder until expiry: 341 s in `okx_hedge_cap`, 584 s in `okx_hedge`. The parent ends `partially_done` with 0.029 SOL left, recorded at expiry.
+- **Possible change (not made; needs a yes):** record a remainder below every route's minimum order once as `REMAINDER_BELOW_MINIMUM` and stop retrying it, as the breaker's flatten dust already is. Also name the below-one-lot candidate `BELOW_ONE_LOT` instead of `NO_RANKED_ROUTE`. This would change records only, never a send.
