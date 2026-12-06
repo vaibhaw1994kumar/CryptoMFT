@@ -2470,13 +2470,20 @@ class TradingSession:
         obs, a, inst = self.intent_observer, self._sor_algo, self.cfg.instrument_id
         buy, other = it.side == "buy", ("sell" if it.side == "buy" else "buy")
         hr = abs(float(getattr(it, "hedge_ratio", 0.0) or 0.0))
-        cands = []
+        cands, inputs, routes = [], {}, []
+        fixed = tuple(a["routes"][0])
         for rv, hv in a["routes"]:
             rooms = obs.layer.leg_venue_rooms([(rv, it.side, 1.0)] + ([(hv, other, hr)] if hr > 1e-9 else []), own_parent=it.intent_id)
-            cands.append({"rest": rv, "hedge": hv, "room": None if rooms is None else round(min(rooms), 9), "lot": float(self.cfg.instruments.get(rv, inst).quantity_step),
+            lot = max(float(self.cfg.instruments.get(rv, inst).quantity_step), float(self.cfg.instruments.get(hv, inst).quantity_step))   # owner 6 Dec fix 2: valid on both legs
+            room = None if rooms is None else round(min(rooms), 9)
+            q = math.floor(max(0.0, size if room is None else min(size, room)) / lot + 1e-9) * lot      # owner 6 Dec fix 1: B1 at what this route can take, not the whole slice
+            cands.append({"rest": rv, "hedge": hv, "room": room, "lot": lot, "eligibility_qty": round(q, 9),
                           **({"hedge_room": round(rooms[1], 9)} if rooms is not None and len(rooms) > 1 else {})})     # a hedge venue shared by two routes: one room across the children
-        inputs = route_inputs_record(self.route_inputs(role="rest", side=it.side, qty=size, now_ns=now))
-        states, costs, nep = _route_inputs_from_record(inputs)
+            if q >= lot - 1e-12:                                               # below one lot: not evaluated (route_slice reads no ranked entry: NO_RANKED_ROUTE, and no room)
+                key = f"{rv}>{hv}"
+                inputs[key] = route_inputs_record(self.route_inputs(role="rest", side=it.side, qty=round(q, 9), now_ns=now))
+                st, co, nep = _route_inputs_from_record(inputs[key])
+                routes += [r for r in rank_routes(st, co, fixed=fixed, not_evaluable_passes=nep)["routes"] if (r["rest"], r["hedge"]) == (rv, hv)]
         behind_ioc = bool(a.get("behind_ioc"))
         takers = None
         if u == "behind" and behind_ioc:
@@ -2489,7 +2496,7 @@ class TradingSession:
                 takers[c["rest"]] = {"taker_bps": float(self.cfg.instruments.fee_schedule.raw_rate_bps(c["rest"], inst, Liquidity.TAKER, now)), "levels": [[float(p), float(q)] for p, q in lv]}
         args = {"urgency": u, "size": round(size, 9), "side": it.side, "limit": float(it.worst_price) if (u == "behind" and behind_ioc) else None, "behind_ioc": behind_ioc,
                 "candidates": cands, "takers": takers}
-        decision = route_slice(**args, ranked=rank_routes(states, costs, fixed=tuple(a["routes"][0]), not_evaluable_passes=nep))
+        decision = route_slice(**args, ranked={"routes": routes})
         if decision["action"] == "NONE" and decision["reason"] == "VENUE_CAP_NOTHING_LEFT":
             if self._sor_room_out:                                             # recorded once, then no row and no send until a route has room again (as the fixed path)
                 return

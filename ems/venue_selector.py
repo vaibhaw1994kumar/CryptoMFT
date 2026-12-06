@@ -496,12 +496,11 @@ def route_slice(*, urgency: str, size: float, side: str, limit: float | None, be
                         "total_bps": r["score"]["total_bps"] if r and "score" in r else None, "room": room, "lot": float(c["lot"]),
                         "has_room": room is None or floor(room, float(c["lot"])) >= float(c["lot"]) - 1e-12})
     out = {"schema": ROUTE_SLICE_SCHEMA, "urgency": urgency, "choices": choices, "children": []}
-    eligible_ = [c for c in choices if c["eligible"]]
-    usable = [c for c in eligible_ if c["has_room"]]
-    if not eligible_:
-        return {**out, "action": "NONE", "reason": "NO_ELIGIBLE_ROUTE"}
-    if not usable:
+    usable = [c for c in choices if c["eligible"] and c["has_room"]]
+    if not any(c["has_room"] for c in choices):                       # owner 6 Dec fix: no route has room is reported first (a route without room is not evaluated by the session)
         return {**out, "action": "NONE", "reason": "VENUE_CAP_NOTHING_LEFT"}
+    if not usable:
+        return {**out, "action": "NONE", "reason": "NO_ELIGIBLE_ROUTE"}
     cap = lambda c, q: q if c["room"] is None else min(q, c["room"])
     if urgency == "behind" and behind_ioc:
         if limit is None:
