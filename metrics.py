@@ -174,7 +174,11 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("notification_processing_drift_bps", "shortfall_split chain parts (P3)", "sgn x (H1 - H2) / P", _BPS_P, _COST, "maker fill to hedge intent created"),
     ("routing_drift_bps", "shortfall_split chain parts (P3)", "sgn x (H2 - H3) / P", _BPS_P, _COST, "hedge intent created to hedge arrival"),
     ("quote_price_amend_bps", "shortfall_split chain parts (P3)", "sgn x (filled limit - placed limit) / P: the part of the quote-price term the amends made", _BPS_P, _COST, "placement to the last amend"),
-    ("quote_price_rest_bps", "shortfall_split chain parts (P3)", "quote_price_term - quote_price_amend: tick rounding, price improvement and the M0 / P basis", _BPS_P, _COST, "signal to maker fill"),
+    ("quote_price_rest_bps", "shortfall_split chain parts (P3)", "quote_price_term - quote_price_amend; the sum of the four parts below (basis, placement, improvement, unattributed)", _BPS_P, _COST, "signal to maker fill"),
+    ("quote_price_basis_bps", "shortfall_split chain parts (P3)", "sgn x (H0 - M0) x (1/M0 - 1/P) x 10,000: the same gross edge counted in bps of the signal's quote price M0 against bps of the fill price P (a change of reference, not a trade cost)", _BPS_P, _COST, "signal to maker fill"),
+    ("quote_price_placement_bps", "shortfall_split chain parts (P3)", "sgn x (placed limit - M0) / P: the signal's quote price to the limit sent (tick rounding and any adjustment at placement); 0 when the limits were not recorded", _BPS_P, _COST, "signal to placement"),
+    ("quote_price_improvement_bps", "shortfall_split chain parts (P3)", "sgn x (P - filled limit) / P: the fill price against the order's limit at the fill (negative = filled better than the limit); 0 when the limits were not recorded", _BPS_P, _COST, "the maker fill"),
+    ("quote_price_unattributed_bps", "shortfall_split chain parts (P3)", "quote_price_rest less the three parts above: about 0 when the limits were recorded; otherwise sgn x (P - M0) / P, placement and improvement together, not separable", _BPS_P, _COST, "signal to maker fill"),
     ("funding_bps", "shortfall_split chain parts (P3)", "actual funding of the pair (its share of each settlement, by quantity) minus the funding the signal expected", _BPS_P, _COST, "maker fill to end of run"),
     ("believed_allowances_ex_funding_bps", "shortfall_split chain parts (P3)", "believed_allowances less the expected funding (which moves to funding_bps)", _BPS_P, "positive = a smaller shortfall", "signal"),
     ("residual_bps", "shortfall_split chain parts (P3)", "shortfall - the sum of the parts: checks the arithmetic only (about 1e-9)", _BPS_P, "none", "n/a"),
@@ -220,6 +224,8 @@ FRAMEWORK_HEADING_OF: dict[str, str] = {
     "quote_price_term_bps": FRAMEWORK_HEADING_NONE, "believed_allowances_bps": FRAMEWORK_HEADING_NONE,
     "delay_size_basis_bps": _DD, "delay_market_bps": _DD, "notification_processing_drift_bps": _HL, "routing_drift_bps": _HL,
     "quote_price_amend_bps": FRAMEWORK_HEADING_NONE, "quote_price_rest_bps": FRAMEWORK_HEADING_NONE, "funding_bps": FRAMEWORK_HEADING_NONE,
+    "quote_price_basis_bps": FRAMEWORK_HEADING_NONE, "quote_price_placement_bps": FRAMEWORK_HEADING_NONE, "quote_price_improvement_bps": FRAMEWORK_HEADING_NONE,
+    "quote_price_unattributed_bps": FRAMEWORK_HEADING_NONE,
     "believed_allowances_ex_funding_bps": FRAMEWORK_HEADING_NONE, "residual_bps": FRAMEWORK_HEADING_NONE,
     "fee_bps": _FE, "maker_fee_bps": _FE, "taker_fee_bps": _FE,
     "expected_hedge_move_bps": _HL, "delay_estimate_s": _HL,
@@ -750,6 +756,8 @@ def _vwap_levels(levels, qty: float) -> tuple[float | None, float | None]:
 
 CHAIN_TERMS = ("delay_size_basis_bps", "delay_market_bps", "notification_processing_drift_bps", "routing_drift_bps", "execution_walk_bps", "fee_diff_bps", "quote_price_amend_bps",
                "quote_price_rest_bps", "funding_bps")
+# User 7 Dec (status item 10): the parts of quote_price_rest_bps. They sum to it exactly (the last is the remainder), so CHAIN_TERMS, the shortfall and residual_bps are unchanged.
+QUOTE_PRICE_REST_PARTS = ("quote_price_basis_bps", "quote_price_placement_bps", "quote_price_improvement_bps", "quote_price_unattributed_bps")
 
 
 def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
@@ -780,12 +788,19 @@ def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapp
         amend = sgn * (float(filled_lim) - float(placed)) * k if amend_basis == "OBSERVED" else 0.0
         gross_p = sgn * (h0 - P) * k
         qp = gross_sig - gross_p
+        # qp = [sgn (H0 - M0)(1/M0 - 1/P) 1e4] + sgn (placed - M0) k + sgn (filled limit - placed) k + sgn (P - filled limit) k: reference basis, placement, amend, price improvement.
+        qp_basis = sgn * (h0 - m0) * (1.0 / m0 - 1.0 / P) * BPS_F
+        split_observed = amend_basis == "OBSERVED"
+        qp_place = sgn * (float(placed) - m0) * k if split_observed else 0.0
+        qp_improve = sgn * (P - float(filled_lim)) * k if split_observed else 0.0
+        qp_unattributed = (qp - amend) - qp_basis - qp_place - qp_improve                   # the remainder: about 0 with the limits, else placement + improvement together
+        split_basis = "OBSERVED" if split_observed else "ESTIMATED (limits not recorded: placement and improvement are together in quote_price_unattributed_bps)"
         kids = ch["children"]
         tq = sum(float(c["qty"]) for c in kids)
         rows_here = []
         for c in kids:
             q = float(c["qty"])
-            basis = {"funding_actual": act_basis, "funding_expected": exp_basis, "quote_price_amend": amend_basis}
+            basis = {"funding_actual": act_basis, "funding_expected": exp_basis, "quote_price_amend": amend_basis, "quote_price_split": split_basis}
             def at(name, levels, ts):
                 v, t = _vwap_levels(levels, q)
                 if v is not None:
@@ -819,12 +834,13 @@ def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapp
                    "delay_drift_bps": sgn * (h0 - h1) * k, "delay_size_basis_bps": sgn * (h0 - h0f) * k, "delay_market_bps": sgn * (h0f - h1) * k,
                    "notification_processing_drift_bps": sgn * (h1 - h2) * k, "routing_drift_bps": sgn * (h2 - h3) * k, "execution_walk_bps": sgn * (h3 - he) * k,
                    "fee_diff_bps": fee_bps - assumed_fee_bps, "quote_price_term_bps": qp, "quote_price_amend_bps": amend, "quote_price_rest_bps": qp - amend,
+                   "quote_price_basis_bps": qp_basis, "quote_price_placement_bps": qp_place, "quote_price_improvement_bps": qp_improve, "quote_price_unattributed_bps": qp_unattributed,
                    "believed_allowances_ex_funding_bps": allowances - exp_f, "funding_actual_bps": act_f, "funding_expected_bps": exp_f, "funding_bps": act_f - exp_f, "basis": basis}
             row["residual_bps"] = row["shortfall_bps"] - (sum(row[t] for t in CHAIN_TERMS) - row["believed_allowances_ex_funding_bps"])
             rows_here.append(row)
         out.extend(rows_here)
         pair = {"maker_intent_id": r["maker_intent_id"], "qty": tq, "children": len(rows_here)}
-        for t in (*CHAIN_TERMS, "believed_allowances_ex_funding_bps", "shortfall_bps", "realised_net_bps", "believed_net_bps", "residual_bps", "delay_drift_bps", "quote_price_term_bps"):
+        for t in (*CHAIN_TERMS, *QUOTE_PRICE_REST_PARTS, "believed_allowances_ex_funding_bps", "shortfall_bps", "realised_net_bps", "believed_net_bps", "residual_bps", "delay_drift_bps", "quote_price_term_bps"):
             pair[t] = sum(x[t] * x["qty"] for x in rows_here) / tq
         pairs.append(pair)
     return {"chains": out, "chain_pairs": pairs, "chain_excluded": dict(excluded), "chain_max_abs_residual_bps": max((abs(x["residual_bps"]) for x in out), default=0.0),

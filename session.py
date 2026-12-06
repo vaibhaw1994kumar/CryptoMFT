@@ -1459,6 +1459,14 @@ class TradingSession:
                 "residual": {k: res.get(k) for k in ("open_residual_base", "total_residual_base", "open_residual_plans", "lot_residual_alarm")},
                 "alarms_held": sorted(self.oms.unwind_exhausted_alarms)}
 
+    def incident_risk_state(self, now_ns: int) -> dict[str, Any]:
+        """User 7 Dec (status item 15): what an incident capture keeps of the session at each mark of its ring and at the trigger (live_feed.IncidentCapture.risk_state, read only with
+        incident_capture.risk_state): monitor_state() plus the alert context, the position per venue and the count of orders that may still be live per venue. Aggregates only, no order ids. Read only."""
+        positions = {v: str(sum((q for (pv, _i), q in self.ledger.positions.items() if pv == v), Decimal("0"))) for v in self.cfg.venues}
+        live = Counter(order.venue for plan in self.oms.plans.values() for order in plan.children if order_may_be_live(plan, order))
+        return {"sampled_ts_ns": int(now_ns), **self.monitor_state(), "alert_context": self.alert_context(now_ns), "positions_base": positions,
+                "open_orders": {"total": sum(live.values()), "by_venue": dict(sorted(live.items()))}}
+
     def reset_breaker(self, now_ns: int, operator_id: str = "") -> None:
         """The manual reset, an operator action: the only way a TRIPPED breaker (or a persistent flatten alarm) is cleared."""
         if self.breaker is None:

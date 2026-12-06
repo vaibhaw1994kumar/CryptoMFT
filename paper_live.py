@@ -398,6 +398,8 @@ class LivePaperSession:
         if incidents is not None:                             # W2b: a ledger event can raise an incident, and the window's journal rows are cut with the recording
             incidents.extra_flush = self._timestamps.flush
             incidents.extra_files = lambda: {name: self.output_dir / name for name in ("paper_timestamps.jsonl", "ledger_stream.jsonl", "session_intent_journal.jsonl")}
+            if incidents.policy.get("risk_state"):            # user 7 Dec (incident_capture.risk_state, OFF by default): the ring also keeps the session's risk state at each mark and trigger
+                incidents.risk_state = self.session.incident_risk_state
         if not enabled:
             if incidents is not None:
                 self.session.ledger.event_sink = incidents.on_ledger_event

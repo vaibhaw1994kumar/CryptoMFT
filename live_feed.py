@@ -1364,7 +1364,8 @@ INCIDENT_RULES: dict[str, dict[str, Any]] = {
     "venue_dislocation": {"source": "NOT_BUILT (W6: needs the dislocation episode record)"},
 }
 INCIDENT_RULES_DEFAULT_OFF = frozenset({"unwind_no_venue"})
-INCIDENT_DEFAULTS: dict[str, Any] = {"pre_seconds": 90.0, "post_seconds": 5.0, "mark_seconds": 5.0, "cooldown_seconds": 30.0, "max_captures": 50, "min_free_bytes": 1 << 30, "background": True}
+INCIDENT_DEFAULTS: dict[str, Any] = {"pre_seconds": 90.0, "post_seconds": 5.0, "mark_seconds": 5.0, "cooldown_seconds": 30.0, "max_captures": 50, "min_free_bytes": 1 << 30, "background": True,
+                                     "risk_state": False}      # user 7 Dec: true = each mark and each trigger also keep the session's risk state (IncidentCapture.risk_state), written to the manifest
 
 
 def incident_policy(block: dict | None) -> dict | None:
@@ -1430,7 +1431,8 @@ def _bridge_seed(seed: dict[str, Any], canonical_lines: list[bytes]) -> dict[str
 
 
 def write_incident(out_dir: Path, *, incident_id: str, rule: str, triggers: list[dict], instrument_id: str, venues: tuple[str, ...], window: dict[str, Any], lines: dict[str, list[bytes]],
-                   seeds: dict[str, dict | None], flags: list[str], source: dict[str, Any], extra: dict[str, list[bytes]] | None = None, seed_source: str = "copied from the live book at the window's first mark") -> dict[str, Any]:
+                   seeds: dict[str, dict | None], flags: list[str], source: dict[str, Any], extra: dict[str, list[bytes]] | None = None, seed_source: str = "copied from the live book at the window's first mark",
+                   risk_state: dict[str, Any] | None = None) -> dict[str, Any]:
     """Write one incident: `out_dir/part-000001/` in the recorder's own layout (the window's rows, with each venue's seed snapshot first in canonical.jsonl and trace.jsonl), the paper journals of the
     window under `out_dir/paper/` when given, and `incident_manifest.json`. Returns the manifest. `lines` = the window's rows per recorder stream, as they are on disk."""
     part = out_dir / "part-000001"
@@ -1488,6 +1490,9 @@ def write_incident(out_dir: Path, *, incident_id: str, rule: str, triggers: list
     (part / "live_part_manifest.json").write_text(json.dumps({"part": 1, "directory": str(part), "started_ts_ns": window["start_ns"], "closed_ts_ns": window["end_ns"], "incident_id": incident_id,
                                                               "files": {n: {"path": f["path"], "sha256": f["sha256"]} for n, f in files.items()}, "seeds": seed_report,
                                                               "stage_counts": {n: {"recorded": counts[n], "on_disk": counts[n] + files[n]["seed_rows"]} for n in ("canonical", "trades") if n in counts}}, indent=2, sort_keys=True), encoding="utf-8")
+    if risk_state is not None:                                 # user 7 Dec (incident_capture.risk_state): the session's risk state at the window's marks and at the trigger; absent = the manifest as before
+        manifest["risk_state"] = risk_state
+        (out_dir / "risk_state.json").write_text(json.dumps(risk_state, indent=2, sort_keys=True, default=json_default), encoding="utf-8")
     (out_dir / "incident_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True, default=json_default), encoding="utf-8")
     return manifest
 
@@ -1508,6 +1513,7 @@ class IncidentCapture:
         self._files, self._books, self._flush = files, books, flush
         self.extra_files: Callable[[], dict[str, Path]] | None = None
         self.extra_flush: Callable[[], None] | None = None
+        self.risk_state: Callable[[int], dict[str, Any]] | None = None      # user 7 Dec: the session's risk state at a time (a paper session sets TradingSession.incident_risk_state); read only with policy risk_state
         self.clock_ns, self.monotonic_ns = clock_ns, monotonic_ns
         self.pre_ns, self.post_ns, self.mark_ns = (int(policy[k] * 1_000_000_000) for k in ("pre_seconds", "post_seconds", "mark_seconds"))
         self.cooldown_ns = int(policy["cooldown_seconds"] * 1_000_000_000)
@@ -1515,7 +1521,8 @@ class IncidentCapture:
         self.pending: dict[str, Any] | None = None
         self.last_cut_ns: int | None = None
         self.captures: list[dict[str, Any]] = []
-        self.counts: dict[str, int] = {"triggers": 0, "captures": 0, "joined_pending": 0, "suppressed_cooldown": 0, "suppressed_limit": 0, "suppressed_disabled": 0, "marks": 0, "mark_errors": 0, "unknown_rule": 0}
+        self.counts: dict[str, int] = {"triggers": 0, "captures": 0, "joined_pending": 0, "suppressed_cooldown": 0, "suppressed_limit": 0, "suppressed_disabled": 0, "marks": 0, "mark_errors": 0, "unknown_rule": 0,
+                                       "risk_state_errors": 0}
         self.by_rule: dict[str, int] = {}
         self._threads: list[Any] = []
         self._ledger_rules = [(name, spec) for name, rule in INCIDENT_RULES.items() for spec in rule.get("ledger", ())]
@@ -1538,6 +1545,28 @@ class IncidentCapture:
             out.update({f"paper/{name}": (path, path.stat().st_size) for name, path in self.extra_files().items() if path.exists()})
         return out
 
+    def _risk(self, now_ns: int) -> dict[str, Any] | None:
+        """User 7 Dec (status item 15): the session's risk state for a mark or a trigger. None when incident_capture.risk_state is off or no provider is set. A provider error is recorded in the
+        sample and counted; it never stops a mark or a trigger."""
+        if not self.policy.get("risk_state") or self.risk_state is None:
+            return None
+        try:
+            return self.risk_state(now_ns)
+        except Exception as exc:                                      # the session's own state must never break the recording
+            self.counts["risk_state_errors"] += 1
+            return {"error": f"{type(exc).__name__}: {exc}"}
+
+    def _risk_block(self, pending: dict[str, Any], start: dict | None, end: dict | None) -> dict[str, Any] | None:
+        """The manifest's risk_state: the samples at the window start, at the last mark at or before the trigger, at the trigger and at the window end. None when the key is off."""
+        if not self.policy.get("risk_state"):
+            return None
+        if self.risk_state is None:
+            return {"status": "NO_PROVIDER", "label": "incident_capture.risk_state is on but no session gave a provider (a feed-only recorder)"}
+        at = lambda mark: None if mark is None else {"ts_ns": mark["ts_ns"], "state": mark.get("risk")}
+        return {"status": "CAPTURED", "sampled_every_s": self.mark_ns / 1e9, "at_window_start": at(start), "before_trigger": at(pending.get("before_trigger")),
+                "at_trigger": {"ts_ns": pending["trigger_ns"], "state": pending.get("risk_at_trigger")}, "at_window_end": at(end),
+                "label": "the session's risk state (aggregates, no order ids) at the ring's marks and at the trigger: samples, not a continuous record; a replay of the window does not read it"}
+
     def _mark(self, now_ns: int) -> None:
         try:
             self._flush()
@@ -1551,6 +1580,9 @@ class IncidentCapture:
         if self.marks and "error" not in self.marks[-1]:
             self.max_mark_gap_ns = max(self.max_mark_gap_ns, now_ns - self.marks[-1]["ts_ns"])
         self.marks.append({"ts_ns": now_ns, "files": sizes, "books": {venue: book_copy(book, now_ns) for venue, book in self._books().items()}})      # levels copied here; the seed rows are built at the cut
+        risk = self._risk(now_ns)
+        if risk is not None:
+            self.marks[-1]["risk"] = risk
         self.counts["marks"] += 1
         keep_from = now_ns - self.pre_ns - 2 * self.mark_ns - (self.post_ns if self.pending is None else now_ns - self.pending["trigger_ns"] + self.post_ns)
         while len(self.marks) > 2 and self.marks[1]["ts_ns"] <= keep_from:        # keep one mark at or before the earliest window start that can still be asked for
@@ -1588,6 +1620,9 @@ class IncidentCapture:
         self.counts["captures"] += 1
         incident_id = f"inc-{self.counts['captures']:04d}-{rule}-{ts_ns}"
         self.pending = {"incident_id": incident_id, "rule": rule, "trigger_ns": ts_ns, "cut_at_ns": ts_ns + self.post_ns, "triggers": [row]}
+        risk = self._risk(ts_ns)                                       # the state when the trigger was raised (the marks give the state before and after it)
+        if risk is not None:
+            self.pending["risk_at_trigger"] = risk
         return incident_id
 
     def check_trigger_file(self, now_ns: int) -> None:
@@ -1614,6 +1649,7 @@ class IncidentCapture:
             self._record(pending, None, None, {}, {}, flags, now_ns)
             return
         wanted = pending["trigger_ns"] - self.pre_ns
+        pending["before_trigger"] = next((m for m in reversed(good) if m["ts_ns"] <= pending["trigger_ns"]), None)      # read by _risk_block only
         start = next((m for m in reversed(good) if m["ts_ns"] <= wanted), None)
         if start is None:
             start = good[0]
@@ -1690,17 +1726,19 @@ class IncidentCapture:
         window = {"start_ns": None if start is None else start["ts_ns"], "trigger_ns": pending["trigger_ns"], "end_ns": None if end is None else end["ts_ns"],
                   "pre_seconds": None if start is None else (pending["trigger_ns"] - start["ts_ns"]) / 1e9, "post_seconds": None if end is None else (end["ts_ns"] - pending["trigger_ns"]) / 1e9,
                   "requested_pre_seconds": self.pre_ns / 1e9, "requested_post_seconds": self.post_ns / 1e9, "mark_seconds": self.mark_ns / 1e9}
+        risk = self._risk_block(pending, start, end)
         source = {"session_id": self.session_id, "cut_at_ns": now_ns, "copy_ms": None if copy_ns is None else copy_ns / 1e6,
                   "ranges": {name: [{"file": f"{path.parent.name}/{path.name}", "from": begin, "to": stop} for path, begin, stop in segments] for name, segments in (ranges or {}).items()}}
         if not lines:
             out.mkdir(parents=True, exist_ok=True)
             manifest = {"schema_version": INCIDENT_SCHEMA, "incident_id": pending["incident_id"], "rule": pending["rule"], "triggers": pending["triggers"], "instrument_id": self.instrument_id,
                         "venues": list(self.venues), "window": window, "completeness": "INCOMPLETE", "incomplete_reasons": [f for f in flags if f.split(":")[0] in INCIDENT_INCOMPLETE], "flags": flags,
-                        "frame_counts": {}, "files": {}, "paper": {}, "seeds": {}, "source": source, "label": "no window was copied: see incomplete_reasons"}
+                        "frame_counts": {}, "files": {}, "paper": {}, "seeds": {}, "source": source, "label": "no window was copied: see incomplete_reasons",
+                        **({"risk_state": risk} if risk is not None else {})}
             (out / "incident_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True, default=json_default), encoding="utf-8")
         else:
             manifest = write_incident(out, incident_id=pending["incident_id"], rule=pending["rule"], triggers=pending["triggers"], instrument_id=self.instrument_id, venues=self.venues, window=window,
-                                      lines=lines, seeds={venue: seed_row(copy) for venue, copy in start["books"].items()}, flags=flags, source=source, extra=extra)
+                                      lines=lines, seeds={venue: seed_row(copy) for venue, copy in start["books"].items()}, flags=flags, source=source, extra=extra, risk_state=risk)
         self.captures.append({"incident_id": manifest["incident_id"], "rule": manifest["rule"], "completeness": manifest["completeness"], "incomplete_reasons": manifest["incomplete_reasons"],
                               "window": manifest["window"], "frame_counts": manifest["frame_counts"], "triggers": len(manifest["triggers"]), "directory": str(out)})
 
