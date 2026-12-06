@@ -342,3 +342,14 @@ STALE's P&L is identical to BASE's, digit for digit. All three arms ran in paral
 - **Any decision differs:** the newer heads changed behaviour. A BASE on these heads is then needed before the rerun can be compared with a BASE.
 
 **Raw outputs (they stay on the VM):** `~/cmft_stale_rerun_20261206T170154/out_{stale3dec,stale29oct}/`.
+
+**State at 17:49 UTC (user, 6 Dec: keep the rerun; report the time left and the paper hour's state; pause STALE if the paper hour waits on load):**
+- **Fill-parity paper hour** (`~/cmft_fillparity_20261206T074547`): **already started** at 16:53:53 UTC, with `--now` and at load 5.00, so it is not waiting and STALE was not paused.
+  - **Caveat for that measurement:** this rerun started at 17:03, 10 minutes into the paper hour, and the host load then rose to about 8.3 (`load_during.txt`). The paper hour's processing times from 17:03 on were taken on a busier host.
+- **STALE rerun progress** at 46 minutes:
+  - recd4 at part 586 of 2,789 (21%); about 3 h left, so around 20:45 UTC;
+  - 29 Oct at part 361 of 1,453 (25%); about 2 h 20 m left, so around 20:10 UTC.
+  - Both are rough estimates.
+- **29 Oct BASE on the newer code** (user: "the decision-identity check against BASE on the newer code"): `run_base29_rerun.sh` (sha256 `0621bcbf…`).
+  - Same stage and same 29 Oct arguments, without the stale-rule override.
+  - It waits for the paper hour's `done.txt`, then runs at nice 10. Outputs: `out_base29oct/`.
