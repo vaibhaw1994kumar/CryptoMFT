@@ -1,0 +1,97 @@
+# Replay clock: measure before deciding (order 6 Dec)
+
+Read only. No replay was run, no code was changed, and nothing was written on the VM. The readers were piped over ssh to Tokyo's system python.
+
+## Reuse note
+
+The search was done before the reader was written; this note itself was written after it (stated).
+
+- **Searched:** grep for `out_of_order`, `inversion`, `backwards`, `regression` and `future_book_timestamp` in core, `new_backtest` and the earlier diagnosis.
+- **EXISTS:**
+  - `quality_preflight.scan_venue_day_checks` counts `timestamps_backwards_receive`, but per venue-day on the dataset loader, not in a recorded session's arrival order across venues.
+  - `orderbook.stats.out_of_order` counts sequence order within one book, not receive time.
+  - `session_replay.RecordingQuality` has no order counter.
+  - `session_monotonic_clock_regressions` (outer c68e4c3) gives exactly this count, but only from a replay with the switch ON.
+  - The 4 Dec diagnosis script `delivery_order_vs_receive_order.py` worked on the stage E paper recording only.
+- **CHANGE:** none.
+- **NEW:** `ooo_count.py`, a results reader in `out/`. It holds no logic a run uses.
+
+## Step 1 and 3: out-of-order events per recording
+
+**Definition.**
+- Order: the replay's own order (`session_replay.iter_recorded_events`): parts in name order, then each part's `trace.jsonl` in arrival order.
+- Events: book events (CANONICAL) and prints (TRADE). Derivative frames are skipped, because they do not move the replay's clock.
+- Out of order: an event whose `receive_ts_ns` is earlier than the latest receive time already seen. The count against all venues is what `session_monotonic_clock_regressions` would report.
+
+**Checks.**
+- On every 50th part, each trace row's receive time equals that of the canonical or trades row it points to: 0 mismatches in 446,530 rows.
+- Each recording's event totals equal those of an existing full-day replay of it:
+  - 29 Oct: 4,923,657.
+  - recd4: 6,601,028.
+  - rec3v, Binance and Bybit: 3,991,638 books and 5,115,580 prints. The replay ran on two venues; OKX is counted here as well.
+
+| Recording | Events (book + print) | Out of order vs all venues | Share | vs same venue | How far back (ms): p50 / p99 / max |
+|---|---|---|---|---|---|
+| 29 Oct (`e9b81728…`, Binance + Bybit, 14.05 h) | 4,923,657 | **3** | **0.0001%** | 0 | 3.4 / 4.3 / 4.3 |
+| 3 Dec recd4 (Binance + Bybit, 12.25 h) | 6,601,028 | **223,518** | **3.39%** | 91,111 (1.38%) | 0.8 / 79 / 601 |
+| 3 Dec rec3v (Binance + Bybit + OKX, 22.41 h) | 10,478,442 | **525,216** | **5.01%** | 262,455 (2.50%) | 2.8 / 179 / 905 |
+
+By kind. Prints are never out of order, in any recording; only book events are.
+
+| Recording | Binance books | Bybit books | OKX books |
+|---|---|---|---|
+| 29 Oct | 3 of 479,743 (0.0006%) | 0 of 1,711,854 | n/a |
+| recd4 | 34,381 of 426,127 (8.07%) | 189,137 of 2,038,676 (9.28%) | n/a |
+| rec3v | 71,698 of 771,156 (9.30%) | 376,730 of 3,220,482 (11.70%) | 76,788 of 792,133 (9.69%) |
+
+- **Same venue.** Many out-of-order books are late against a print of the SAME venue: recd4 Binance 33,216 of 34,381; rec3v Binance 67,966 of 71,698.
+  - In those cases the book frame was stamped at receipt, but it reached the trace after prints that were stamped later.
+  - So on 3 Dec the trace order is not the receive order for books.
+- **Not proven.** The rec3v maximum (905 ms back) is close to the recorder's rotation block (median 754 ms, max 1,060 ms; PART9_FOLLOWUP item 4). Whether most out-of-order books fall right after a rotation was NOT measured.
+
+**ESTIMATE of the refusal exposure.**
+- This is not the replay's count. It is the number of book events at which another venue's last book has a later receive time than "now". That is the `alignment.py` condition `age < 0` → `future_book_timestamp`, if the strategy evaluated there.
+- Other gates can stop an evaluation first (time-integrity block, feed health, book state).
+
+| Recording | Book events exposed | Share of book events | By venue |
+|---|---|---|---|
+| 29 Oct | 2 | 0.0001% | Binance 2 |
+| recd4 | 44,290 | 1.80% | Binance 1,165, Bybit 43,125 |
+| rec3v (three venues) | 193,228 | 4.04% | Binance 14,205, Bybit 161,747, OKX 17,276 |
+
+## Step 2: eligibility refusals by reason in an existing full-day replay
+
+**Not kept.**
+- The strategy counts eligibility refusals (`arb_strategy.eligibility_blocked`), but no run output writes the counter, and the reasons are not recorded.
+- The stage E figure (7,194 `future_book_timestamp`) came from a one-off traced replay (`e_paper_parity/diagnosis/step3b_count_gates_eligibility_replay.py`), not from a run's outputs.
+- None of the three runs below had the clock switch ON (no `session_monotonic_clock` note).
+
+What the runs do keep, for context: v1_20, all switches as profiled.
+
+| Run | Evaluations | Signals | Strategy rejects (top) | TIME_INTEGRITY_BLOCK ledger events |
+|---|---|---|---|---|
+| 29 Oct, `sim_integrity_30nov/own1_paper/measure/own1-off` (204.1 SOL) | 2,099,136 | 109 | no_edge 2,596,513; cross_venue_skew 42,066; clip_too_small 12,914; hole_beyond_size 10,227; maker_limit 5,371; funding_window 2,897 | 46,614 |
+| rec3v, `hole_cost/vm_out/runs/cache_off` (two venues) | 3,088,059 | 75 | no_edge 3,685,956; cross_venue_skew 5,586; funding_window 4,292; maker_limit 224; inventory 204 | 134,490 |
+| recd4, Tokyo `~/cmft_ems_20261204/out_v120_recd4` (1 SOL) | 2,053,903 | 80 | no_edge 3,149,716; funding_window 3,517; cross_venue_skew 1,850; maker_limit 1,035; inventory 397 | 93,150 |
+
+The time-integrity block is a different gate (the time monitor's latency flags), not the eligibility refusal.
+
+## Step 4: for the owner
+
+- **29 Oct: near zero** (3 events, 0.0001%). The switch would be a parity tool there.
+- **3 Dec: material** (recd4 3.39%, rec3v 5.01% of events; about 2–4% of book events exposed to the refusal).
+- Per the order, the next step is one before-and-after run on 3 Dec with `session_monotonic_clock`. Then the owner decides about the candidate. NOT RUN: it waits for the owner.
+
+## Step 5: fill parity
+
+NOT RUN. The order asks for a quiet host. On 6 Dec Tokyo is running:
+- the two funding-rerun arms (until about 15:30 UTC);
+- the OWN-1 fix A arms;
+- another session's sweep.
+
+Singapore has 2 CPUs and a recorder. The 4 Dec owner note "wait for more disk" also stands: Tokyo now has about 11 GB free, and a paper hour takes about 1.4–2.2 GB.
+
+## Added in this order
+
+- New source files, classes and functions: none.
+- Results reader: `out/integration/replay_clock_6dec/ooo_count.py`.

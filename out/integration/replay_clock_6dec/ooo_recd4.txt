@@ -1,0 +1,9 @@
+recording /home/ec2-user/cmft_okx_rec_derivs_20261203/recd4: 2789 parts, 6601028 book+trade events, span 12.25 h
+out of order against all venues: 223518 (3.3861%); against the same venue: 91111 (1.3803%)
+  how far back, all venues (ms): p50 0.801 p90 33.211 p99 79.076 max 600.571
+  BINANCE  book  events    426127 | ooo all venues   34381 ( 8.0683%) back p50 0.865 p99 25.994 max 509.986 | ooo same venue  33216 (7.7949%) back max 509.986
+  BINANCE  trade events   3230305 | ooo all venues       0 (    0.0%) back p50 None p99 None max None | ooo same venue      0 (0.0%) back max None
+  BYBIT    book  events   2038676 | ooo all venues  189137 ( 9.2774%) back p50 0.79 p99 81.872 max 600.571 | ooo same venue  57895 (2.8398%) back max 541.645
+  BYBIT    trade events    905920 | ooo all venues       0 (    0.0%) back p50 None p99 None max None | ooo same venue      0 (0.0%) back max None
+ESTIMATE future_book_timestamp exposure: 44290 of 2464803 book events (1.7969%) see another venue's last book later than now; by venue {'BINANCE': 1165, 'BYBIT': 43125}
+verify (every 50-th part): 132762 trace rows checked against their canonical/trades rows, 0 receive_ts mismatches

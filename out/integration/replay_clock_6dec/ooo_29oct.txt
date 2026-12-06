@@ -1,0 +1,9 @@
+recording data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42: 1452 parts, 4923657 book+trade events, span 14.05 h
+out of order against all venues: 3 (0.0001%); against the same venue: 0 (0.0%)
+  how far back, all venues (ms): p50 3.381 p90 4.312 p99 4.312 max 4.312
+  BINANCE  book  events    479743 | ooo all venues       3 ( 0.0006%) back p50 3.381 p99 4.312 max 4.312 | ooo same venue      0 (0.0%) back max None
+  BINANCE  trade events   2187529 | ooo all venues       0 (    0.0%) back p50 None p99 None max None | ooo same venue      0 (0.0%) back max None
+  BYBIT    book  events   1711854 | ooo all venues       0 (    0.0%) back p50 None p99 None max None | ooo same venue      0 (0.0%) back max None
+  BYBIT    trade events    544531 | ooo all venues       0 (    0.0%) back p50 None p99 None max None | ooo same venue      0 (0.0%) back max None
+ESTIMATE future_book_timestamp exposure: 2 of 2191597 book events (0.0001%) see another venue's last book later than now; by venue {'BINANCE': 2}
+verify (every 50-th part): 103127 trace rows checked against their canonical/trades rows, 0 receive_ts mismatches
