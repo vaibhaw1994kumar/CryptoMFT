@@ -188,6 +188,10 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("hedge_vs_interval_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (the hedge venue's interval VWAP - He): public prints on the hedge venue from the signal to the pair's last hedge fill, before fees. Null when the window has no print", _BPS_P, _COST, "signal to the last hedge fill"),
     ("maker_vs_pre_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (P - the maker venue's pre-order VWAP): public prints on the maker venue in the 300 s before the signal, before fees. Null when the window has no print", _BPS_P, _COST, "300 s before the signal"),
     ("hedge_vs_pre_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (the hedge venue's pre-order VWAP - He): public prints on the hedge venue in the 300 s before the signal, before fees. Null when the window has no print", _BPS_P, _COST, "300 s before the signal"),
+    ("realised_bps", "partial pairs (7 Dec)", "a maker fill NOT fully hedged: sgn x (hedge average - P) x hedged qty - the maker fee's share (hedged / qty) - the hedge fills' fees, over P x qty; 0 when nothing was hedged", "bps of the maker notional P x qty", "positive = money made", "maker fill to the last hedge fill"),
+    ("outstanding_qty", "partial pairs (7 Dec)", "the maker quantity not hedged: qty - hedged qty", "base", "none", "the last hedge fill (the maker fill when nothing was hedged)"),
+    ("marked_residual_bps", "partial pairs (7 Dec)", "sgn x (mark - P) x outstanding qty - the maker fee's share, over P x qty. mark = the walk of the hedge venue's view book for the outstanding size when the hedge stopped (OBSERVED), else its touch (ESTIMATED), else null (UNKNOWN, never 0); before the hedge fee. Not a P&L line: the pair ledger and the equity bridge carry these fills and any unwind", "bps of the maker notional P x qty", "positive = money made", "the last hedge fill (the maker fill when nothing was hedged)"),
+    ("realised_plus_marked_bps", "partial pairs (7 Dec)", "realised_bps + marked_residual_bps: what the pair would have been had the rest been hedged at the mark; null when the mark is unknown", "bps of the maker notional P x qty", "positive = money made", "the last hedge fill"),
     ("side", "estimate_at_decision fields", "bid or ask: the maker side quoted", "text", "none", "signal"),
     ("quote_price", "estimate_at_decision fields", "the maker quote price the signal priced", "quote currency", "none", "signal"),
     ("hedge_touch", "estimate_at_decision fields", "the hedge venue's touch the hedge would hit", "quote currency", "none", "signal"),
@@ -758,6 +762,38 @@ def _vwap_levels(levels, qty: float) -> tuple[float | None, float | None]:
         if left <= 1e-12:
             return notional / qty, float(levels[0][0])
     return None, float(levels[0][0])
+
+
+def partial_hedge_terms(row: Mapping[str, Any], hedge_fills: Iterable[Mapping[str, Any]], mark_levels, *, mark_venue: str | None, mark_ts: float | None,
+                        mark_basis: str) -> dict[str, Any]:
+    """User 7 Dec (review section 3: "partial or failed hedges get separate realised, outstanding and marked-residual terms"): one pair_economics row that is NOT fully hedged, in USDT and in
+    bps of the maker notional (P x qty), positive = money made. Pure; reads the row, its hedge fills and the hedge venue's levels on the side a hedge would hit.
+      realised         the hedged part, from observed fills: sgn x (hedge average - P) x hedged qty - the maker fee's share (hedged / qty) - the hedge fills' fees. 0 when nothing was hedged
+      outstanding_qty  qty - hedged qty
+      marked_residual  the outstanding quantity valued at `mark_levels` (the hedge venue's view book when the hedge stopped), before the hedge fee: sgn x (mark - P) x outstanding - the maker
+                       fee's share. mark = the walk of the levels for the outstanding size (OBSERVED), else the touch (ESTIMATED: the book could not fill it), else None (UNKNOWN, never 0)
+    These are not P&L lines: the pair ledger and the equity bridge still carry these fills as `not_in_a_pair` / `maker_fills_without_a_full_hedge`, and an unwind of the residual is its own line there.
+    The marked residual says what hedging the rest at that moment would have given."""
+    s = 1.0 if row["maker_side"] == "buy" else -1.0
+    P, qty = float(row["maker_price"]), float(row["qty"])
+    hq = min(float(row.get("hedged_qty") or 0.0), qty)
+    mfee = float(row.get("maker_fee") or 0.0)
+    hfee = sum(float(_fill_fee(f)) for f in hedge_fills)
+    realised = (s * (float(row["hedge_avg_price"]) - P) * hq - mfee * hq / qty - hfee) if hq > 0 and row.get("hedge_avg_price") is not None else 0.0
+    out_q = qty - hq
+    vwap, touch = _vwap_levels(mark_levels, out_q) if out_q > 1e-12 else (None, None)
+    mark, basis = (vwap, "OBSERVED (walk of the hedge venue's view book for the outstanding size)") if vwap is not None else \
+        (touch, "ESTIMATED (the book could not fill the outstanding size: the touch)") if touch is not None else \
+        (None, "UNKNOWN (no hedge-side book recorded)" if out_q > 1e-12 else "nothing outstanding")
+    marked = (s * (mark - P) * out_q - mfee * out_q / qty) if mark is not None else None
+    bps = lambda usdt: None if usdt is None else usdt / (P * qty) * BPS_F            # noqa: E731
+    return {"maker_intent_id": row.get("maker_intent_id"), "maker_venue": row.get("maker_venue"), "hedge_venue": row.get("hedge_venue"), "maker_side": row["maker_side"],
+            "maker_fill_ts": row.get("maker_fill_ts"), "qty": qty, "maker_price": P, "hedged_qty": hq, "outstanding_qty": out_q,
+            "case": "no_hedge_fill" if hq <= 0 else "partly_hedged", "hedge_children": row.get("hedge_children", 0),
+            "realised_usdt": realised, "realised_bps": bps(realised), "hedge_fees_usdt": hfee, "maker_fee_usdt": mfee,
+            "mark_venue": mark_venue, "mark_ts": mark_ts, "mark_price": mark, "mark_basis": basis, "mark_book": mark_basis,
+            "marked_residual_usdt": marked, "marked_residual_bps": bps(marked),
+            "realised_plus_marked_usdt": None if marked is None else realised + marked, "realised_plus_marked_bps": None if marked is None else bps(realised + marked)}
 
 
 CHAIN_TERMS = ("delay_size_basis_bps", "delay_market_bps", "notification_processing_drift_bps", "routing_drift_bps", "execution_walk_bps", "fee_diff_bps", "quote_price_amend_bps",
