@@ -498,6 +498,12 @@ class TradingSession:
                 if isinstance(age, bool) or not isinstance(age, (int, float)) or not float(age) > 0:
                     raise ValueError("sor.parent.algo.child_max_age_s must be a number of seconds > 0 (default: one slice interval)")
                 self._sor_algo["child_rules"], self._sor_algo["child_max_age_s"] = rules, float(age)
+                from .ems.venue_selector import BEHIND_COST_MODES, BEHIND_NO_DEPTH_MODES       # user 7 Dec (items 9, 10, 11): the router's behind path; OFF (today) unless set
+                for key, modes in (("behind_cost", BEHIND_COST_MODES), ("behind_no_depth", BEHIND_NO_DEPTH_MODES)):
+                    if key in algo and algo[key] not in modes:
+                        raise ValueError(f"sor.parent.algo.{key} must be one of {modes}, got {algo[key]!r}")
+                    if key in algo and router != "per_slice":
+                        raise ValueError(f"sor.parent.algo.{key} is read by the router only (router per_slice)")
                 if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
                     self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
             if not isinstance(self._sor_parent_cfg.get("admission_venue_room", False), bool):
@@ -2541,7 +2547,8 @@ class TradingSession:
                 lv = sorted(b.asks.items())[:20] if buy else sorted(b.bids.items(), reverse=True)[:20]
                 takers[c["rest"]] = {"taker_bps": float(self.cfg.instruments.fee_schedule.raw_rate_bps(c["rest"], inst, Liquidity.TAKER, now)), "levels": [[float(p), float(q)] for p, q in lv]}
         args = {"urgency": u, "size": round(size, 9), "side": it.side, "limit": float(it.worst_price) if (u == "behind" and behind_ioc) else None, "behind_ioc": behind_ioc,
-                "candidates": cands, "takers": takers}
+                "candidates": cands, "takers": takers,
+                **{key: a[key] for key in ("behind_cost", "behind_no_depth") if key in a}}          # user 7 Dec (items 9, 10, 11): only when set, so the record is unchanged when off
         decision = route_slice(**args, ranked={"routes": routes})
         if decision["action"] == "NONE" and decision["reason"] == "VENUE_CAP_NOTHING_LEFT":
             if self._sor_room_out:                                             # recorded once, then no row and no send until a route has room again (as the fixed path)

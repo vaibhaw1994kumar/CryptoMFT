@@ -44,7 +44,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from .fees import normalise_venue_fee
+from .fees import bybit_order_fee, normalise_venue_fee
 from .execution import CanonicalOrderUpdate, ExecutionEventType, OrderUpdateSource
 from .models import OrderState, PlanState, stable_id
 from .order_state_machine import Kind
@@ -139,7 +139,7 @@ def parse_bybit(msg: dict) -> list[tuple]:
                 continue
             rows.append(("order", StreamOrderMsg(BYBIT, str(d.get("orderLinkId") or ""), str(d.get("orderStatus") or ""), str(d.get("rejectReason") or ""), str(d.get("timeInForce") or ""),
                                                  _dec(d.get("cumExecQty")), _dec(d.get("avgPrice")), _ms_ns(d.get("updatedTime")), str(d.get("orderId") or ""),
-                                                 fee=normalise_venue_fee("BYBIT", _dec(d.get("cumExecFee")), d.get("feeCurrency")).cost_quote,
+                                                 fee=normalise_venue_fee("BYBIT", *bybit_order_fee(d)[:2]).cost_quote,      # 7 Dec (5b): cumFeeDetail first (V5 docs), cumExecFee else
                                                  cancel_source=str(d.get("cancelType") or ""))))     # 6 Dec: Bybit cancelType (CancelBySmp = self-match), read by map_stream_update
         return rows
     if topic.startswith("execution"):

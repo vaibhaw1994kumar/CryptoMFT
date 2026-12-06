@@ -47,7 +47,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from .credentials import CredentialBroker, CredentialedTestnetTransport
-from .fees import FEE_ASSET_NOT_QUOTE, normalise_venue_fee, normalise_venue_fee_rate
+from .fees import FEE_ASSET_NOT_QUOTE, bybit_order_fee, normalise_venue_fee, normalise_venue_fee_rate
 from .sdk import TestnetVenueAdapter
 from .venue_semantics_perp import BYBIT_SMP_CANCEL_TYPE, BYBIT_SMP_REASONS
 
@@ -1235,11 +1235,13 @@ class BybitV5LinearTestnetTransport(BybitV5TestnetTransport):
                 if client_id in orders and int(orders[client_id]["observed_ts_ns"]) >= updated * 1_000_000:
                     continue                                                      # the same order from the open list and the history: the later report wins
                 executed = Decimal(str(row.get("cumExecQty") or "0"))
+                fee_amount, fee_asset, fee_other = bybit_order_fee(row)               # 7 Dec (5b): cumFeeDetail first (V5 docs: cumExecFee deprecated for linear), cumExecFee else
                 orders[client_id] = {
                     "order_id": client_id, "venue_order_id": str(row.get("orderId", "")), "instrument_id": instrument_id,
                     "state": state,
                     "filled_quantity": decimal_text(executed), "average_price": decimal_text(row.get("avgPrice") or "0"),
-                    **_fee_keys("BYBIT", row.get("cumExecFee") or "0", row.get("feeCurrency"), normalise=self.fee_normaliser), "observed_ts_ns": updated * 1_000_000,
+                    **_fee_keys("BYBIT", fee_amount or "0", fee_asset, normalise=self.fee_normaliser), "observed_ts_ns": updated * 1_000_000,
+                    **(_fee_other_keys(fee_other) if fee_other else {}),            # 7 Dec (5b): cumFeeDetail's non-quote currencies, kept apart
                 }
             for start, end in windows:
                 for row in self._all_pages("/v5/execution/list", key, secret, {"category": self.category, "symbol": symbol, "startTime": start, "endTime": end, "limit": 100}):

@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 
 class Liquidity(StrEnum):
@@ -309,6 +309,22 @@ def normalise_venue_fee(venue: str, raw_amount: Any, raw_asset: Any = "", *, quo
     if asset != quote_asset.upper() and normalise:
         return VenueFee(Decimal("0"), amount, asset, (FEE_ASSET_NOT_QUOTE,))
     return VenueFee(amount, amount, asset)
+
+
+def bybit_order_fee(row: Mapping[str, Any], quote_asset: str = "USDT") -> tuple[Any, str, dict[str, Decimal]]:
+    """User 7 Dec (item 5b): a Bybit order's CUMULATIVE fee as (amount, asset, other_assets), for `normalise_venue_fee`. Bybit V5 (docs read 7 Dec, REST open orders and the private order topic):
+    `cumFeeDetail` ("linear, spot: Cumulative trading fee details instead of cumExecFee", a currency -> fee map, e.g. {"MNT": "0.00242968"}) wins when it is a non-empty map; `cumExecFee`
+    ("linear, spot: Deprecated") + `feeCurrency` otherwise, exactly as before. One currency: its amount and asset. Several: the quote entry is the fee, the others come back apart, never summed.
+    Sign: not stated by the docs; taken as cumExecFee's (positive = charged), ASSUMED."""
+    detail = row.get("cumFeeDetail")
+    if isinstance(detail, Mapping) and detail:
+        amounts = {str(asset).upper(): Decimal(str(value)) if value not in (None, "") else Decimal("0") for asset, value in detail.items()}
+        if len(amounts) == 1:
+            (asset, amount), = amounts.items()
+            return amount, asset, {}
+        quote = amounts.pop(quote_asset.upper(), Decimal("0"))
+        return quote, quote_asset.upper(), amounts
+    return row.get("cumExecFee"), str(row.get("feeCurrency") or ""), {}
 
 
 def normalise_venue_fee_rate(venue: str, raw_rate: Any) -> Decimal:
