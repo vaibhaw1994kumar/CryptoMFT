@@ -28,6 +28,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
+from decimal import Decimal
 import warnings
 from collections import deque
 from dataclasses import dataclass, field
@@ -183,6 +184,7 @@ class MakerOrder:
 
     observed_level_size: float = 0.0
     level_was_absent: bool = False     # True when _level_size() returned 0.0 at placement
+    lot: float = 0.0                   # the venue's quantity step (user 7 Dec, maker.fill_lot_floor); 0.0 = unknown (no floor)
     # WP4: the level was absent AND outside the captured depth, so the queue ahead is UNKNOWN and was drawn from
     # MakerConfig.unknown_queue_* (a flag on the order and in the diagnostics), not observed.
     queue_unknown: bool = False
@@ -378,6 +380,10 @@ class MakerConfig:
     # fills from it (ordinary, confirmed, through, cohort, cross-after-print): the own fills a print causes sum to at most the print's volume; each print is spent once. Either way, a fill that goes beyond the print's
     # volume is counted (diag participation_cap_would_bind / _excess_qty, created only when it happens), so the cases where the cap binds can be listed from a run with it off. Fills from depth decreases are not prints.
     participation_cap: bool = False
+    # User 7 Dec ("Yes, build it"): maker fills on the venue's lot. False (default, bit-identical): a fill is min(remaining, available x share), in floats, so a fractional queue ahead (the
+    # proportional cancel model charges a fractional share of each cancel) gives "print - queue ahead" fills off the lot (Bybit 4.177818 on a 0.1 step). True: each fill is floored to the
+    # order's lot (MakerOrder.lot, from the adapter's lot_size) before the print budget is spent; a fill below one lot is no fill; the sub-lot part of the print stays unfilled. No lot: as before.
+    fill_lot_floor: bool = False
     # Queue model v2 (step 6), opt-in. "scalar" (default): one number, queue_ahead, per order (legacy). "cohort": the external size at our price is kept as cohorts by
     # arrival with our own orders interleaved (queue_v2/cohort.py); residual cancellations are removed by `cohort_age`; the cancel_model arithmetic is NOT used. The
     # initial displayed size is one cohort of unknown age (cohort_unknown_age_s, an assumption). Works with opposite_cross_fills (a cross clears the cohorts ahead of the order, _clear_ahead); not supported with amend.
@@ -598,6 +604,8 @@ class MakerExecutor:
                 settings.pop("exclude_rpi_trades", None)        # 2i item 8 (owner 17 Nov): listed only when on (core 1509601 added it to every hash): earlier profiles' hashes match again
             if settings.get("postonly_amend_cross") == "reject_keep":
                 settings.pop("postonly_amend_cross", None)
+            if not settings.get("fill_lot_floor"):
+                settings.pop("fill_lot_floor", None)            # user 7 Dec: listed only when on: every earlier profile's settings hash is unchanged
             if settings.get("captured_depth_action") == "flag":
                 settings.pop("captured_depth_action", None)     # item 5 (owner 20 Nov): listed only when not the default: every earlier profile's settings hash is unchanged      # owner 18 Nov: listed only when it is not the default, so every earlier profile's settings hash is unchanged
             self._settings_hash = hashlib.sha256(json.dumps(settings, sort_keys=True, default=str).encode()).hexdigest()
@@ -800,6 +808,7 @@ class MakerExecutor:
         tick_size: float,
         signal_id: int = 0,
         arrival_ts: float | None = None,
+        lot: float = 0.0,
     ) -> MakerOrder:
         level_size = self._level_size(book, side, price, tick_size)
         if self.config.queue_model == "cohort":                   # exact price only: a coarse tick estimate must not pick a neighbouring level's size
@@ -838,7 +847,7 @@ class MakerExecutor:
             queue_ahead=initial_q, initial_queue_ahead=initial_q,
             placed_ts=now, active_ts=active_ts, signal_id=signal_id,
             arrival_ts=active_ts if arrival_ts is None else arrival_ts,
-            level_was_absent=level_was_absent, queue_unknown=queue_unknown, outside_captured_depth=outside,
+            level_was_absent=level_was_absent, queue_unknown=queue_unknown, outside_captured_depth=outside, lot=float(lot or 0.0),
             relative_to_touch_ticks=rel_ticks,
             local_depth=state.top_depth,
             local_depth_baseline=state.top_depth_baseline,
@@ -1725,6 +1734,8 @@ class MakerExecutor:
         qty = min(order.remaining, available * fill_share)
         if qty_cap is not None:
             qty = min(qty, qty_cap)
+        if self.config.fill_lot_floor and order.lot > 0 and qty > 1e-12:          # user 7 Dec: whole lots only (Decimal step: 0.4, not 0.4000000000000001)
+            qty = float(Decimal(repr(order.lot)) * math.floor(qty / order.lot + 1e-9))
         if qty <= 1e-12:
             return None
         if self._print_left is not None and source in ("trade", "cross"):

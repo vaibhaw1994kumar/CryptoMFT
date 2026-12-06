@@ -638,6 +638,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             side=SimSide.BID if side == "buy" else SimSide.ASK, price=float(request.price), size=float(request.quantity),
             book=mirror, state=self.state.to_market_state(mirror, now), regime_bucket=self.state.regime().bucket, now=now,
             active_ts=now, tick_size=self.tick_size, arrival_ts=now,        # placed at arrival: queue position and the pre-arrival gate are judged from then
+            lot=self.lot_size or 0.0,                                     # user 7 Dec: read only under maker.fill_lot_floor
         )
         lc_accept = getattr(self.executor, "lc_accept", None)
         if lc_accept is not None:
@@ -1062,4 +1063,5 @@ def build_queue_simulation(session_cfg, maker: dict | None = None):
             venue, executor, tick_size=float(spec.tick_size), maker_fee_bps=float(session_cfg.instruments.fee_bps(venue, session_cfg.instrument_id, Liquidity.MAKER)), pair=pair,
             state=states[venue], view_book=(lambda v=venue: views[v]), driver_fed=True,
         )
+        adapters[venue].lot_size = float(spec.quantity_step)               # user 7 Dec: as the replay sets it (read by the refill walk and maker.fill_lot_floor), so paper floors alike
     return adapters, views, states, executor
