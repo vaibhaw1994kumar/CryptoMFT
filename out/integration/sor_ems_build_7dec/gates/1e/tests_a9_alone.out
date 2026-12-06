@@ -1,0 +1,32 @@
+.....F..........F................                                        [100%]
+=================================== FAILURES ===================================
+_________ ArrivalStamp.test_a_processor_that_keeps_up_changes_nothing __________
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_processor_that_keeps_up_changes_nothing>
+
+    async def test_a_processor_that_keeps_up_changes_nothing(self):
+        on = await self.run_service(True, 0.0)
+        self.assertEqual(on["arrival"].get("backlog_resyncs"), 0, on)
+        self.assertEqual(on["connections"], 1, on)
+>       self.assertLess(on["max_age_ms"], 200.0, on)
+E       AssertionError: 747.104 not less than 200.0 : {'max_age_ms': 747.104, 'arrival': {'frames': 1700, 'max_backlog_frames': 584, 'max_arrival_to_processing_ns': 746614458, 'backlog_resyncs': 0, 'backlog_frames_discarded': 0}, 'stale': 0, 'stale_disconnects': 0, 'frames': 1700, 'connections': 1}
+
+tests/test_live_feed_a9.py:213: AssertionError
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 6.8555000179912895 not less than or equal to 5.0 : [6.8555000179912895, 4.047750000609085, 4.0158749907277524, 5.286708998028189, 2.6793329743668437, 4.2356250050943345, 4.061750019900501, 2.9923749971203506, 3.756749996682629, 3.6362920072861016, 3.258334007114172, 2.9262089810799807]
+
+tests/test_live_feed_a9.py:501: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+2 failed, 31 passed in 73.54s (0:01:13)

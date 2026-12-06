@@ -1738,6 +1738,53 @@ class UnwindNoVenueAlarmConfig(unittest.TestCase):
             self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_maker_venue_first, name)
 
 
+class Step1eHedgeClockFromTheVenueExecutionTime(Scenario):
+    """Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt). With oms.hedge_clock_venue_time the chain's deadline clock and the plan's
+    residual clock start at the venue's execution time of the maker fill when the update carries one earlier than its receipt, else at local receipt; the HEDGE_CHAIN_OPENED row says which."""
+
+    def _fill(self, on, event_s, observed_s):
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.build(hedge=["ack"], residual=ResidualPolicy(max_residual_base=risk().limits.max_residual_base, max_residual_age_ns=5 * S, clock_from_venue_time=on))
+        u = maker_update(self.plan, self.maker, 1, ExecutionEventType.FILLED, "2.0", int(event_s * S))
+        self.oms.ingest_order_update(replace(u, average_price=Decimal("100.0"), observed_ts_ns=int(observed_s * S)))
+        return next(e for e in self.ledger.events if e["event_type"] == "HEDGE_CHAIN_OPENED")
+
+    def test_on_the_clocks_start_at_the_venue_execution_time_and_the_record_says_so(self):
+        row = self._fill(True, 5.0, 5.2)                                              # executed at 5.0 s, heard at 5.2 s: a 0.2 s notification delay
+        self.assertAlmostEqual(self.chain.opened_ts, 5.0)
+        self.assertEqual(self.plan.residual_since_ts_ns, 5 * S)
+        self.assertEqual((row["clock_basis"], row["clock_start_ts_ns"], row["notification_delay_ns"]), ("venue_execution_time", 5 * S, int(0.2 * S)))
+        self.assertTrue(self.chain.residual_age_breached(10.1))                       # 10.1 - 5.0 = 5.1 s > the 5 s limit
+        self.assertFalse(self.chain.residual_age_breached(9.9))
+
+    def test_off_the_clocks_start_at_local_receipt_as_before_and_the_row_is_unchanged(self):
+        row = self._fill(False, 5.0, 5.2)
+        self.assertAlmostEqual(self.chain.opened_ts, 5.2)
+        self.assertEqual(self.plan.residual_since_ts_ns, int(5.2 * S))
+        self.assertFalse(self.chain.residual_age_breached(10.1))                      # 10.1 - 5.2 = 4.9 s: the same hedge is not yet late on the old clock
+        self.assertFalse({"clock_basis", "clock_start_ts_ns", "notification_delay_ns"} & set(row))
+
+    def test_on_a_fill_with_no_earlier_venue_time_starts_at_local_receipt_and_says_so(self):
+        row = self._fill(True, 5.2, 5.2)                                              # the update carries no venue time of its own (event time = receipt)
+        self.assertAlmostEqual(self.chain.opened_ts, 5.2)
+        self.assertEqual((row["clock_basis"], row["clock_start_ts_ns"], row["notification_delay_ns"]), ("local_receipt", int(5.2 * S), 0))
+        row = self._fill(True, 6.0, 5.2)                                              # a venue time AFTER the receipt (clock offset) is not used
+        self.assertEqual((row["clock_basis"], self.plan.residual_since_ts_ns), ("local_receipt", int(5.2 * S)))
+
+    def test_the_switch_reaches_the_policy_and_is_off_in_every_profile(self):
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            raw, _ = raw_config_from_profile(load_profile(name), **kw)
+            self.assertNotIn("clock_from_venue_time", raw["oms"]["residual"], name)
+            self.assertFalse(config_from_raw(raw)[0].residual_policy.clock_from_venue_time)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "hedge_clock_venue_time": True}), **kw)
+        self.assertIs(raw["oms"]["residual"]["clock_from_venue_time"], True)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.clock_from_venue_time)
+
+
 class W12Item3ChainPathUnwindStaysBanded(Scenario):
     """W12 item 3a, the other half (characterisation, no change), WITH DUST CARRY OFF (the default, NOT v1_18): on the FILL_TRIGGERED hedge-chain path the plan's residual clock
     (residual_since_ts_ns) is not set, so the AGGRESSIVE (unbanded MARKET) branch is not reached: every unwind is a banded LIMIT IOC. v1_18 has dust carry ON: see the next class."""
