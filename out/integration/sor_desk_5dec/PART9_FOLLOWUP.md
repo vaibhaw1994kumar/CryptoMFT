@@ -163,8 +163,28 @@
   - The block is our recorder's synchronous part close (code before 4 Dec), not an exchange property.
   - The 4 Dec fixes, `feed_health.recorder_close_worker` and `recorder_io_thread`, are ON only in v1_21 (TEST). In the Singapore VM test (outer ba0d466) the loop block at a close fell from a 426 ms median (max 847) to 20 ms (max 221). That verdict was INCONCLUSIVE.
   - **v1_20 (the CANDIDATE) has both OFF.** So a v1_20 paper or live session that records in-process would carry the same block.
+- **The 3 Dec hedge outcomes, split by time since the last rotation** (owner: "Yes, re-measure").
+  - **How:** `hedge_by_rotation.py` reads each hedge order (not post-only), its decision time (the intent's `created_ts`, on the replay's receive-time clock) and its fill. Read only; the desk arms were read on Tokyo, with no file written there.
+  - **Results:** `hedge_by_rotation_v120.txt`, `hedge_by_rotation_desk.txt` and `hedge_by_rotation_fine.txt` (0.1 s bins).
+
+| Run (3 Dec, rec3v) | Hedges decided 0–1 s after a rotation (time share) | Not full there | Hedges ≥ 2 s after | Not full there |
+|---|---|---|---|---|
+| v1_20, 1 SOL (the scan-cache proof run) | 4 of 17 (8.1%) | **2 of 4** | 13 | 2 of 13 |
+| v1_22 dyn_cap (desk size) | 24 of 150 (5.0%) | **7 (29%)** | 126 | 1 (0.8%) |
+| v1_22 split_cap | 20 of 160 (7.1%) | **7 (35%)** | 140 | 0 |
+| v1_22 dyn_asrun | 14 of 76 (7.6%) | **1 (7%)** | 62 | 1 (1.6%) |
+| v1_22 split_asrun | 15 of 75 (7.6%) | **2 (13%)** | 60 | 1 (1.7%) |
+| **Four desk arms** | **73 of 461 (16%) in about 7% of the time** | **17 (23%)** | **388** | **3 (0.8%)** |
+
+  - **Every near-rotation hedge is decided 0.7–1.0 s after the rotation**, the moment the block ends and the recorder's backlog (frames up to about 0.75 s old) is processed. None falls inside the block, when nothing is received, and none falls 1.0–2.1 s after.
+    - These hedges are triggered by the stale burst: a burst of late trades fills our maker quote at once, and the hedge then meets the exchange-time book of that moment.
+  - **Reading:**
+    - **17 of the 20 desk-arm hedge misses (85%) on 3 Dec are this recorder artifact.**
+    - Away from the blocks, the desk hedges missed 3 of 388 (0.8%) and the 1 SOL v1_20 hedges 2 of 13.
+    - The breaker trips on 3 Dec are counts of these misses, so they inherit the same artifact.
+    - The 3 Dec pair P&L includes the cost of those misses (unwinds) and the 16% of hedges taken on the stale burst. A clean P&L figure needs a replay that does not decide on the blocked windows, or a recording without them. **NOT RUN.**
+  - EXPLORATORY: v1_22 (TEST) desk arms with ASSUMED desk limits; v1_20 at 1 SOL; simulation only.
 - **Not done (owner decisions):**
-  - Re-measure the 3 Dec hedge outcomes split by time since the last rotation, to separate the artifact from real misses. This is cheap: read only.
   - Turn on the two recorder switches in v1_20, which changes the candidate profile.
   - A report-only recording-quality line for receive blocks, which would be new code.
 

@@ -1,0 +1,16 @@
+== out_dyn_cap: 150 hedge orders (150 timed by intent), venues ['BINANCE', 'BYBIT']
+  0-1 s   time share   5.0% | hedges   24 ( 16.0%) | full   17 partial   0 zero   7 | not full  29.2%
+  1-2 s   time share   5.0% | hedges    0 (  0.0%) | full    0 partial   0 zero   0 | not full   0.0%
+  >= 2 s  time share  90.0% | hedges  126 ( 84.0%) | full  125 partial   0 zero   1 | not full   0.8%
+== out_split_cap: 160 hedge orders (160 timed by intent), venues ['BINANCE', 'BYBIT', 'OKX']
+  0-1 s   time share   7.1% | hedges   20 ( 12.5%) | full   13 partial   0 zero   7 | not full  35.0%
+  1-2 s   time share   7.1% | hedges    0 (  0.0%) | full    0 partial   0 zero   0 | not full   0.0%
+  >= 2 s  time share  85.9% | hedges  140 ( 87.5%) | full  140 partial   0 zero   0 | not full   0.0%
+== out_dyn_asrun: 76 hedge orders (76 timed by intent), venues ['BINANCE']
+  0-1 s   time share   7.6% | hedges   14 ( 18.4%) | full   13 partial   0 zero   1 | not full   7.1%
+  1-2 s   time share   7.6% | hedges    0 (  0.0%) | full    0 partial   0 zero   0 | not full   0.0%
+  >= 2 s  time share  84.7% | hedges   62 ( 81.6%) | full   61 partial   0 zero   1 | not full   1.6%
+== out_split_asrun: 75 hedge orders (75 timed by intent), venues ['BINANCE']
+  0-1 s   time share   7.6% | hedges   15 ( 20.0%) | full   13 partial   0 zero   2 | not full  13.3%
+  1-2 s   time share   7.6% | hedges    0 (  0.0%) | full    0 partial   0 zero   0 | not full   0.0%
+  >= 2 s  time share  84.7% | hedges   60 ( 80.0%) | full   59 partial   0 zero   1 | not full   1.7%

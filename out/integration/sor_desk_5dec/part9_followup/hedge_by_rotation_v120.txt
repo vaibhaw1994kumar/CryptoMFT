@@ -1,0 +1,4 @@
+== cache_off: 17 hedge orders (17 timed by intent), venues ['BINANCE']
+  0-1 s   time share   8.1% | hedges    4 ( 23.5%) | full    2 partial   0 zero   2 | not full  50.0%
+  1-2 s   time share   8.1% | hedges    0 (  0.0%) | full    0 partial   0 zero   0 | not full   0.0%
+  >= 2 s  time share  83.9% | hedges   13 ( 76.5%) | full   11 partial   0 zero   2 | not full  15.4%
