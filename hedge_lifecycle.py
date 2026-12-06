@@ -128,6 +128,12 @@ class HedgePolicy:
     # Build instructions of 7 Dec, Steps 3c and 3d (execution.hedge.full_book_cost; "off" in every profile): "record" = every hedge chain writes one HEDGE_CHAIN_BOOK_COST ledger row (the walk of its size
     # over every venue's book but the maker's, inside each venue's cap, with refusal reasons). Record only: no order, price, size or route reads it.
     full_book_cost: str = "off"
+    # Step 5d (execution.hedge.cost_estimate; "off" in every profile): "record" = the same row carries an `estimate` block (static walk, fee, arrival-cost quantiles from cost_table, impact,
+    # latency used, confidence). cost_table: an ems.layer.DynamicCapTable read for its arrival rows alone (None = every arrival field says missing). cost_table_max_age_s: the fit data older
+    # than this is "stale" (ASSUMED 30 days, 7 Dec). Record only: an estimate never loosens a limit, because nothing reads it.
+    cost_estimate: str = "off"
+    cost_table: Any = None
+    cost_table_max_age_s: float = 30 * 86400.0
 
 
 class IllegalHedgeTransition(ValueError):

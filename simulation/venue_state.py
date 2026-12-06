@@ -67,6 +67,9 @@ class VenueStateConfig:
     # HOLE RULE COST (owner 5 Dec, OFF): reuse the last gap scan of a side ONLY when the book's exact state key matches (venue + book update id + own-take state, via book.scan_key) and the
     # median tracker and the venue tick are unchanged; NEVER by age (a gap's age is read at `now`, outside the scan). Changes no record and no decision; counted in dq_scan_cache_stats.
     dq_scan_cache: bool = False
+    # Build instructions of 7 Dec, Step 5a (OFF = 0): the order-flow imbalance at the best quotes (Cont, Kukanov, Stoikov) is kept over this many seconds; read with
+    # signed_volume_within(now, window_s, source="book"). APPROXIMATE: the feed publishes every 30 to 100 ms, so several changes may arrive as one update.
+    ofi_window_s: float = 0.0
 
 
 class VenueState:
@@ -92,6 +95,9 @@ class VenueState:
         self._dq_on = bool(getattr(self.config, "depth_quality", False))
         if self._dq_on:
             self._dq_init()
+        self._ofi_window_s = float(getattr(self.config, "ofi_window_s", 0.0) or 0.0)      # Step 5a: 0 = nothing below is computed or stored
+        self._ofi: deque[tuple[float, float]] = deque()                                  # (ts, the update's signed change at the best quotes)
+        self._ofi_last: tuple[float, float, float, float] | None = None                 # the best bid price and size, the best ask price and size of the previous update
 
     # ── Updates ──────────────────────────────────────────────────────────────
 
@@ -136,6 +142,15 @@ class VenueState:
             return
         if self._dq_on:
             self._dq_book(book, ts)
+        if self._ofi_window_s > 0:                                                       # Step 5a: bid part + q_b if the bid did not fall, - q_b' if it did not rise; ask part - q_a if the ask did not rise, + q_a' if it did not fall
+            now = (book.best_bid, book.best_bid_size, book.best_ask, book.best_ask_size)
+            last = self._ofi_last
+            if last is not None:
+                self._ofi.append((ts, (now[1] if now[0] >= last[0] else 0.0) - (last[1] if now[0] <= last[0] else 0.0) - (now[3] if now[2] <= last[2] else 0.0) + (last[3] if now[2] >= last[2] else 0.0)))
+                cutoff = ts - self._ofi_window_s
+                while self._ofi and self._ofi[0][0] < cutoff:
+                    self._ofi.popleft()
+            self._ofi_last = now
         depth = book.best_bid_size + book.best_ask_size
         a = self.config.depth_baseline_alpha
         self.top_depth_baseline = depth if self.top_depth_baseline <= 0 else a * depth + (1 - a) * self.top_depth_baseline
@@ -562,9 +577,16 @@ class VenueState:
     def signed_volume(self) -> float:
         return sum(v * s for _, v, s in self._trades)
 
-    def signed_volume_within(self, now: float, window_s: float) -> float:
-        """Signed volume (+ = buy aggressor) of the prints in [now - window_s, now]; the held window is `flow_window_s`, so a longer ask sees only what is held."""
+    def signed_volume_within(self, now: float, window_s: float, source: str = "trades") -> float | None:
+        """Signed volume (+ = buy aggressor) of the prints in [now - window_s, now]; the held window is `flow_window_s`, so a longer ask sees only what is held.
+        source "book" (build instructions of 7 Dec, Step 5a): the order-flow imbalance instead, the sum of the signed changes at the best bid and ask over the same interval (+ = buying
+        pressure; the held window is `ofi_window_s`). None = unknown, never zero: the window is off, fewer than two book updates were seen, or the interval holds no update. APPROXIMATE."""
         cut = now - window_s
+        if source == "book":
+            inside = [e for t, e in self._ofi if cut <= t <= now]
+            return sum(inside) if inside else None
+        if source != "trades":
+            raise ValueError(f"source must be 'trades' or 'book', not {source!r}")
         return sum(v * s for t, v, s in self._trades if cut <= t <= now)
 
     @property

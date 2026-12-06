@@ -4763,7 +4763,7 @@ class OMS:
             extra.update(venue=bind[0], instrument_id=bind[1])
         self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
                            maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra, **clock)
-        if self.hedge_policy.full_book_cost == "record":         # Build instructions of 7 Dec, Steps 3b to 3d. Record only: nothing below this branch reads what it computes.
+        if self.hedge_policy.full_book_cost == "record" or self.hedge_policy.cost_estimate == "record":      # Build instructions of 7 Dec, Steps 3b to 3d and 5c/5d. Record only: nothing below this branch reads what it computes.
             side, view = spec["side"], self._chain_spec(spec, chain)
             buy, consumed_side = side == Side.BUY, ("ask" if side == Side.BUY else "bid")
             names = [(view["venue"], view["instrument_id"])] if bind is not None else sorted(k for k in self._books if k[1] == spec["instrument_id"] and (maker is None or k[0] != maker.venue))
@@ -4803,11 +4803,28 @@ class OMS:
             res = split_taker(side.value.lower(), float(delta), takers)
             on_lot = {v: ((Decimal(str(round(q, 9))) / steps[v]).to_integral_value(rounding="ROUND_FLOOR") * steps[v] if steps[v] > 0 else Decimal(str(round(q, 9)))) for v, q in res.allocation.items()}
             number = lambda x: None if x != x else x              # NaN (nothing filled) is written as null, never as a number
+            estimate = {}
+            if self.hedge_policy.cost_estimate == "record":       # Step 5c: three predictions kept apart (static walk, arrival cost, impact), each a number or {"missing": why}, with a confidence
+                pol, missing = self.hedge_policy, (lambda why: {"missing": why})
+                filled, notional = res.quantity - res.unfilled, sum(got["quantity"] * got["average_price"] for got in res.per_venue.values())
+                by_venue = {v: (pol.cost_table.row_for(Decimal(str(round(got["quantity"], 9))), "all", v, now_s=ts_ns / 1e9, max_age_s=pol.cost_table_max_age_s) if pol.cost_table is not None
+                                else {"arrival_bps": missing("no arrival-cost table is configured"), "confidence": "insufficient"}) for v, got in sorted(res.per_venue.items())}
+                worst = ("fitted", "assumed", "stale", "insufficient")
+                estimate = {"estimate": {
+                    "static_walk_bps": ((notional / filled - res.far_touch) / res.far_touch * 1e4 * (1 if buy else -1) + 0.0) if filled > 1e-12 and res.far_touch == res.far_touch
+                    else missing("no venue could be walked"),
+                    "fee_bps": sum(got["fee"] for got in res.per_venue.values()) / notional * 1e4 if notional > 0 else missing("no venue could be walked"),
+                    "arrival_bps": {v: e["arrival_bps"] for v, e in by_venue.items()}, "arrival_samples": {v: e["samples"] for v, e in by_venue.items() if "samples" in e},
+                    "arrival_size_max_base": {v: e["size_max_base"] for v, e in by_venue.items() if "size_max_base" in e},
+                    "impact_bps": missing("no impact curve is read on the hedge path (build instructions Step 12 fits one)"),
+                    "latency_used_s": ({"value": pol.latency_s, "status": "assumed", "delay_basis": pol.cost_table.delay_basis if pol.cost_table is not None else None} if pol.latency_s > 0
+                                       else missing("execution.hedge.latency_s is not set")),
+                    "confidence": {**{v: e["confidence"] for v, e in by_venue.items()}, "overall": max((e["confidence"] for e in by_venue.values()), key=worst.index, default="insufficient")}}}
             self.ledger.record("HEDGE_CHAIN_BOOK_COST", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, side=side.value, quantity=str(delta), venues=[t.venue for t in takers],
                                refused_venues=refused, cap=caps, displayed_inside_cap=shown, gap_class=gap_class, gap_cut=gap_cut, own_take_net=self.net_book is not None,
                                expected_quantity=res.quantity - res.unfilled, remainder=res.unfilled, refusal=res.refusal, average_price_after_fee=number(res.average_effective_price),
                                far_touch=number(res.far_touch), per_venue=res.per_venue, levels_consumed=[list(x) for x in res.levels_consumed],
-                               quantity_on_lot={v: str(q) for v, q in sorted(on_lot.items())}, remainder_on_lot=str(delta - sum(on_lot.values(), Decimal("0"))))
+                               quantity_on_lot={v: str(q) for v, q in sorted(on_lot.items())}, remainder_on_lot=str(delta - sum(on_lot.values(), Decimal("0"))), **estimate)
         self._hedge_move(plan, chain, HedgeState.HEDGE_PENDING, ts_ns, reason or ("maker fill" if maker is not None else "carried dust"))
         if self.observer is not None:
             view = self._chain_spec(spec, chain)

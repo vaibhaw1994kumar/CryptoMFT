@@ -614,7 +614,8 @@ SKIP_OTHER_DIRECTION = "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_D
 def route_inputs_record(got: dict) -> dict:
     """The record form of a route_inputs(...) result: plain dicts and lists, copied as of the decision."""
     from dataclasses import asdict
-    return {"states": [asdict(s) for s in got["states"]], "costs": [asdict(c) for c in got["costs"]], "not_evaluable_passes": list(got.get("not_evaluable_passes", ()))}
+    return {"states": [asdict(s) for s in got["states"]], "costs": [asdict(c) for c in got["costs"]], "not_evaluable_passes": list(got.get("not_evaluable_passes", ())),
+            **({"hedge_cost_estimate": got["hedge_cost_estimate"]} if "hedge_cost_estimate" in got else {})}      # Step 5c (7 Dec): beside the cost terms, never in them; absent = the record as before
 
 
 def _route_inputs_from_record(rec: dict) -> tuple[list, list, tuple]:

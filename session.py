@@ -2210,7 +2210,19 @@ class TradingSession:
         context = {"rest_side": rest_side, "qty": float(q), "execution_mode": self.execution_mode.value,
                    "not_evaluable_label": ("sor.route_checks: account, position mode, margin reservation and pair owner are evaluated; a check with no input refuses the venue" if evaluate else
                                            "account, position mode and margin reservation have no reader for a counterfactual route here: passed and listed (not_evaluable_passes)")}
-        return {"states": states, "costs": costs, "not_evaluable_passes": () if evaluate else self.ROUTE_NOT_EVALUABLE_PASSES, "context": context}
+        extra = {}
+        pol = self.oms.hedge_policy
+        if getattr(pol, "cost_estimate", "off") == "record":     # Build instructions of 7 Dec, Step 5c (record only): the estimate per hedge venue, outside the terms, so no route total changes
+            walk = {c.hedge: c.terms["hedge_slippage_bps"] for c in costs}
+            est = {}
+            for hv in venues:
+                got = (pol.cost_table.row_for(q, "all", hv, now_s=now_ns / 1e9, max_age_s=pol.cost_table_max_age_s) if pol.cost_table is not None
+                       else {"arrival_bps": {"missing": "no arrival-cost table is configured"}, "confidence": "insufficient"})
+                est[hv] = {"static_walk_bps": walk[hv] if walk.get(hv) is not None else {"missing": "the hedge venue's book cannot fill the size (or no book)"}, **got,
+                           "impact_bps": {"missing": "no impact curve is read on the hedge path (build instructions Step 12 fits one)"},
+                           "latency_used_s": ({"value": pol.latency_s, "status": "assumed"} if pol.latency_s > 0 else {"missing": "execution.hedge.latency_s is not set"})}
+            extra = {"hedge_cost_estimate": est}
+        return {"states": states, "costs": costs, "not_evaluable_passes": () if evaluate else self.ROUTE_NOT_EVALUABLE_PASSES, "context": context, **extra}
 
     def _route_financing_bps(self, rv: str, hv: str, rest_side: str, inst: str, now_ns: int) -> dict:
         """SOR AND DESK ORDER (owner 5 Dec) part 3 (switch sor.route_financing, OFF): the funding and borrow terms of the route (rest rv, hedge hv) over `holding_s` (ASSUMED, profile).

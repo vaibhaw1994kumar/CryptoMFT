@@ -51,7 +51,7 @@ RUNTIME_REFUSED_SCHEDULE = ("execution.hedge.schedule {}: only the session runti
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", "cost_estimate", "cost_table", "cost_table_max_age_days", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -199,6 +199,17 @@ class ExecutionConfig:
             raise ExecutionConfigError("execution.hedge.depth_short_flag is true or false and records only the size_aware cap (cap size_aware)")
         if self.hedge.get("full_book_cost", "off") not in ("off", "record"):            # build instructions of 7 Dec, Step 3d
             raise ExecutionConfigError("execution.hedge.full_book_cost must be off or record (record only: nothing enforces it)")
+        if self.hedge.get("cost_estimate", "off") not in ("off", "record"):             # Step 5d
+            raise ExecutionConfigError("execution.hedge.cost_estimate must be off or record (record only: nothing sizes or routes on it)")
+        if "cost_table" in self.hedge or "cost_table_max_age_days" in self.hedge:
+            if self.hedge.get("cost_estimate") != "record":
+                raise ExecutionConfigError("execution.hedge.cost_table and cost_table_max_age_days are read only with cost_estimate record")
+            t = self.hedge.get("cost_table")
+            if t is not None and (not isinstance(t, dict) or set(t) != {"path", "sha256"} or not all(isinstance(t[k], str) and t[k] for k in t)):
+                raise ExecutionConfigError("execution.hedge.cost_table must be {path, sha256} (the arrival-cost table and its sha256)")
+            d = self.hedge.get("cost_table_max_age_days")
+            if d is not None and (isinstance(d, bool) or not isinstance(d, (int, float)) or d <= 0):
+                raise ExecutionConfigError("execution.hedge.cost_table_max_age_days must be a number > 0")
         pl = self.primary.get("placement", "deep")
         if pl not in PLACEMENTS:
             raise ExecutionConfigError(f"execution.primary.placement must be one of {PLACEMENTS}, not {pl!r}")

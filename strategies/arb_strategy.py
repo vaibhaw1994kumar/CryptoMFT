@@ -1859,7 +1859,22 @@ class ArbSessionStrategy:
         sig = self.signals.get(getattr(getattr(plan, "opportunity", None), "opportunity_id", None))
         if sig is None or sig.estimate is None:
             return None
-        return {**sig.estimate, "opportunity_id": plan.opportunity.opportunity_id, "strategy_signal_id": sig.signal_id, "decision_ts": sig.ts}
+        out = {**sig.estimate, "opportunity_id": plan.opportunity.opportunity_id, "strategy_signal_id": sig.signal_id, "decision_ts": sig.ts}
+        pol = getattr(self.oms, "hedge_policy", None)
+        if pol is not None and getattr(pol, "cost_estimate", "off") == "record":
+            # Build instructions of 7 Dec, Step 5c (execution.hedge.cost_estimate record): the hedge-cost estimate of the signal's own hedge venue and size, three predictions kept apart. The
+            # static walk is the signal's own (hedge_walk_bps: the hedge venue's VWAP for the size against its touch, before fee); the arrival cost is the fitted table's row (regime "all": the
+            # strategy has no regime provider); the impact has no fitted curve yet. Record only: no gate, size or price reads it.
+            missing = lambda why: {"missing": why}                                              # noqa: E731
+            venue = self.venue_names.get(sig.hedge_venue, sig.hedge_venue)
+            walk = sig.estimate.get("hedge_walk_bps")
+            got = (pol.cost_table.row_for(Decimal(str(round(sig.qty, 9))), "all", venue, now_s=sig.ts, max_age_s=pol.cost_table_max_age_s) if pol.cost_table is not None
+                   else {"arrival_bps": missing("no arrival-cost table is configured"), "confidence": "insufficient"})
+            out["hedge_cost"] = {"venue": venue, "size_base": sig.qty, "static_walk_bps": walk if walk is not None else missing("the signal carries no hedge walk (legacy_v0 edge)"), **got,
+                                 "impact_bps": missing("no impact curve is read on the hedge path (build instructions Step 12 fits one)"),
+                                 "latency_used_s": ({"value": pol.latency_s, "status": "assumed", "delay_basis": pol.cost_table.delay_basis if pol.cost_table is not None else None}
+                                                    if pol.latency_s > 0 else missing("execution.hedge.latency_s is not set"))}
+        return out
 
     # -- inputs from the core ------------------------------------------------------------------------------------------------
 

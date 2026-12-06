@@ -222,6 +222,12 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("total_cost_bps", "estimate_at_decision fields", "the sum of the terms", "bps of the edge reference", _COST, "signal"),
     ("terms", "estimate_at_decision fields", "the deductions, one by one (maker_fee_bps, taker_fee_bps, expected_hedge_slippage_bps, funding_holding_bps, failure_cost_bps, safety_buffer_bps)", "mapping", "none", "signal"),
     ("inputs_label", "estimate_at_decision fields", "where each assumed input comes from", "mapping", "none", "signal"),
+    ("hedge_cost", "estimate_at_decision fields", "the hedge-cost estimate of the signal's hedge venue and size (execution.hedge.cost_estimate record): static_walk_bps, arrival_bps (p50, p75, p95), impact_bps, latency_used_s, confidence; each a number or a named reason", "mapping", "none", "signal"),
+    ("predicted_static_walk_bps", "predicted columns (Step 5f, 7 Dec)", "the walk of the hedge size across the hedge-side books at the hedge decision, before fee, against the best price on that side; beside execution_walk_bps", "bps of the hedge venue's far touch", _COST, "hedge chain opened (the signal in the plain split)"),
+    ("predicted_arrival_p50_bps", "predicted columns (Step 5f, 7 Dec)", "the median of the fitted arrival cost (the price move between the hedge decision and the order's arrival) for the venue, size band and regime; beside routing_drift_bps", "bps of the price at the decision", _COST, "hedge chain opened (the signal in the plain split)"),
+    ("predicted_arrival_p75_bps", "predicted columns (Step 5f, 7 Dec)", "the 75th percentile of the same fitted arrival cost", "bps of the price at the decision", _COST, "hedge chain opened (the signal in the plain split)"),
+    ("predicted_arrival_p95_bps", "predicted columns (Step 5f, 7 Dec)", "the 95th percentile of the same fitted arrival cost; the calibration's acceptance reads its coverage", "bps of the price at the decision", _COST, "hedge chain opened (the signal in the plain split)"),
+    ("predicted_confidence", "predicted columns (Step 5f, 7 Dec)", "fitted, stale, insufficient or assumed: only a fitted estimate is a prediction; the others are stated and may loosen no limit", "text", "none", "hedge chain opened (the signal in the plain split)"),
 )
 
 # Framework heading of each COST_DICTIONARY row (owner 6 Dec). Realised chain: H0 -> H1 = Delay drift; H1 -> H2 and H2 -> H3 = Hedge latency drift; H3 -> He = Market impact (the book walk at
@@ -229,6 +235,7 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
 # believed allowances and the arithmetic residual, which no heading covers. Opportunity has no realised column here: its measure is the per-parent opportunity report.
 _DD, _HL, _MI, _FE, _OP = FRAMEWORK_HEADINGS
 FRAMEWORK_HEADING_OF: dict[str, str] = {
+    "predicted_static_walk_bps": _MI, "predicted_arrival_p50_bps": _HL, "predicted_arrival_p75_bps": _HL, "predicted_arrival_p95_bps": _HL,      # Step 5f: the heading of the realised term each forecasts
     "M0-Ma": FRAMEWORK_HEADING_NONE, "H1-H0": _DD, "H2-H1": _HL, "H3-H2": _HL, "He-H3": _MI,
     "delay_drift_bps": _DD, "hedge_latency_drift_bps": _HL, "execution_walk_bps": _MI, "fee_diff_bps": _FE,
     "quote_price_term_bps": FRAMEWORK_HEADING_NONE, "believed_allowances_bps": FRAMEWORK_HEADING_NONE,
@@ -480,7 +487,7 @@ def regime_bucket(value: float | None, cuts: list[float] | None) -> str:
 
 
 def lifecycle_report(orders: list[Mapping[str, Any]], pairs: list[Mapping[str, Any]], markouts: list[Mapping[str, Any]], chains: list[Mapping[str, Any]], per_second: Mapping[int, tuple[float, float, float]],
-                     boundaries: Mapping[str, Any] | None, *, min_bucket: int = 30) -> dict[str, Any]:
+                     boundaries: Mapping[str, Any] | None, *, min_bucket: int = 30, predictions: Iterable[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """The lifecycle report, in full and split by regime. Every split is a PARTITION of the run (the cells add up to the totals; checked and reported in `partition_check`); a cell with fewer than `min_bucket`
     quotes prints its counts and no rate.
     orders      maker quotes: {order_id, sent_ts, ack_ts, cancel_req_ts, cancel_conf_ts, fills: [[ts, qty]...], withdrawn, cancel_while_sent, amends}
@@ -488,7 +495,9 @@ def lifecycle_report(orders: list[Mapping[str, Any]], pairs: list[Mapping[str, A
     markouts    decomposed markout rows (maker role): ts, horizon_s, m_bps
     chains      hedge chain records (state at the end, retries)
     per_second  second -> (volatility, spread, liquidity) of the maker venue's book
-    boundaries  {"volatility": [c1, c2], "spread": [...], "liquidity": [...]} from the TRAINING days only, or None (then only the hour split exists)"""
+    boundaries  {"volatility": [c1, c2], "spread": [...], "liquidity": [...]} from the TRAINING days only, or None (then only the hour split exists)
+    predictions (Step 5e, 7 Dec; None = the report as before) hedge-cost samples {ts, venue, size_max_base, predicted: {p50, p75, p95} | None, realised_bps, confidence}: the report gains
+                `hedge_cost_calibration` (prediction_calibration), each sample in the regime of its own second (the maker venue's book, as every split here)"""
     def regimes_at(ts: float | None) -> dict[str, str]:
         out = {d: "unbucketed" for d in REGIME_DIMS}
         if ts is None:
@@ -582,7 +591,9 @@ def lifecycle_report(orders: list[Mapping[str, Any]], pairs: list[Mapping[str, A
     for c in chains:
         hedge_end[str(c.get("state"))] = hedge_end.get(str(c.get("state")), 0) + 1
     return {"label": "EXPLORATORY: lifecycle report by regime (definitions: v1_9_TOLERANCES.md section D)", "total": total, "by_regime": by_regime, "hedge_chains_by_final_state": hedge_end,
-            "regime_boundaries": dict(boundaries) if boundaries else None, "partition_check": check, "partition_ok": all(all(v.values()) for v in check.values()), "min_bucket": min_bucket}
+            "regime_boundaries": dict(boundaries) if boundaries else None, "partition_check": check, "partition_ok": all(all(v.values()) for v in check.values()), "min_bucket": min_bucket,
+            **({"hedge_cost_calibration": prediction_calibration([{**p, "regime": {d: b for d, b in regimes_at(p.get("ts")).items() if d in REGIME_DIMS}} for p in predictions])}
+               if predictions is not None else {})}
 
 
 def _fill_fee(fill: Mapping[str, Any]) -> Any:
@@ -688,6 +699,51 @@ def pair_economics(fills: list[Mapping[str, Any]], journal: list[Mapping[str, An
 BPS_F = 10_000.0
 
 
+# Build instructions of 7 Dec, Step 5e and 5f: the hedge-cost prediction beside the realised cost. The predicted walk is in bps of the hedge venue's far touch, the predicted arrival cost in bps of the
+# price at the decision; the realised terms are in bps of the maker fill price (the two prices differ by the edge, a few bps, so the units differ by a few parts in ten thousand). Positive = cost.
+PREDICTED_TERMS = ("predicted_static_walk_bps", "predicted_arrival_p50_bps", "predicted_arrival_p75_bps", "predicted_arrival_p95_bps")
+
+
+def predicted_columns(estimate: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The predicted columns of one hedge-cost estimate block ({static_walk_bps, arrival_bps: {p50, p75, p95} | {"missing": why}, confidence}; one venue). A field with no number is None, never 0.
+    Read by shortfall_split, the cost chains and hedge_completion_markouts, so the three write the same columns. Pure."""
+    est = estimate or {}
+    number = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None      # noqa: E731
+    arrival = est.get("arrival_bps") if isinstance(est.get("arrival_bps"), Mapping) else {}
+    return {"predicted_static_walk_bps": number(est.get("static_walk_bps")), **{f"predicted_arrival_{q}_bps": number(arrival.get(q)) for q in ("p50", "p75", "p95")},
+            "predicted_confidence": est.get("confidence") if isinstance(est.get("confidence"), str) else None}
+
+
+def prediction_calibration(samples: Iterable[Mapping[str, Any]], *, quantiles: tuple[str, ...] = ("p50", "p75", "p95"), min_samples: int = 456, band: tuple[float, float] = (0.93, 0.97),
+                           acceptance_quantile: str = "p95") -> dict[str, Any]:
+    """Predicted quantiles against realised cost, by venue, size band and regime, with counts (the calibration block of lifecycle_report). A sample is {venue, size_max_base, regime: {dimension:
+    bucket}, predicted: {p50, p75, p95} | None, realised_bps, confidence}. Per cell (the regime "all" and one cell per "<dimension>:<bucket>"): samples (those with a prediction and a realised
+    value), without_prediction, coverage per quantile (the share of realised values at or below the predicted quantile), mean_error_bps (realised minus the p50), the confidence counts, and the
+    acceptance the plan states: the `acceptance_quantile` coverage inside `band` on at least `min_samples` samples: pass, fail, or insufficient (too few samples to say). Nothing is adjusted. Pure."""
+    cells: dict[tuple, list] = {}
+    total = bare = 0
+    for smp in samples:
+        total += 1
+        for regime in ("all", *(f"{d}:{b}" for d, b in sorted((smp.get("regime") or {}).items()))):
+            cells.setdefault((str(smp.get("venue")), smp.get("size_max_base"), regime), []).append(smp)
+    out = []
+    for (venue, size, regime), rows in sorted(cells.items(), key=lambda kv: (kv[0][0], kv[0][1] is None, kv[0][1] or 0.0, kv[0][2] != "all", kv[0][2])):
+        have = [r for r in rows if isinstance(r.get("predicted"), Mapping) and r.get("realised_bps") is not None and all(isinstance(r["predicted"].get(q), (int, float)) for q in quantiles)]
+        n = len(have)
+        if regime == "all":
+            bare += len(rows) - n
+        coverage = {q: sum(1 for r in have if float(r["realised_bps"]) <= float(r["predicted"][q])) / n for q in quantiles} if n else None
+        confidence: dict[str, int] = {}
+        for r in rows:
+            confidence[str(r.get("confidence"))] = confidence.get(str(r.get("confidence")), 0) + 1
+        out.append({"venue": venue, "size_max_base": size, "regime": regime, "samples": n, "without_prediction": len(rows) - n, "coverage": coverage,
+                    "mean_error_bps": (sum(float(r["realised_bps"]) - float(r["predicted"][quantiles[0]]) for r in have) / n) if n else None, "confidence": dict(sorted(confidence.items())),
+                    "acceptance": "insufficient" if n < min_samples else ("pass" if band[0] <= coverage[acceptance_quantile] <= band[1] else "fail")})
+    return {"label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+            "quantiles": list(quantiles), "acceptance_rule": f"{acceptance_quantile} coverage between {band[0]:.0%} and {band[1]:.0%} on at least {min_samples} samples per cell (the plan's rule)",
+            "samples": total, "without_prediction": bare, "cells": out}
+
+
 def shortfall_split(rows: Iterable[Mapping[str, Any]], signal_of: Mapping[str, Mapping[str, Any]], touch_at: Callable[[str, float, str], float | None],
                     assumed_fee_bps: float, *, block_s: float = 3_600.0, reps: int = 1000, seed: int = 0, chains: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Implementation-shortfall split (Perold) of each fully hedged arb fill: believed net edge minus realised net, in basis points of the maker fill price. Pure: it reads pair_economics rows, the signal each
@@ -740,7 +796,8 @@ def shortfall_split(rows: Iterable[Mapping[str, Any]], signal_of: Mapping[str, M
         residual = shortfall - (delay + latency + impact + fee_diff + quote_price_term - allowances)
         out.append({"maker_intent_id": r["maker_intent_id"], "maker_fill_ts": t_fill, "qty": r["qty"], "maker_side": r["maker_side"], "believed_net_bps": believed, "realised_net_bps": realised,
                     "shortfall_bps": shortfall, "delay_drift_bps": delay, "hedge_latency_drift_bps": latency, "execution_walk_bps": impact, "fee_diff_bps": fee_diff,
-                    "quote_price_term_bps": quote_price_term, "believed_allowances_bps": allowances, "residual_bps": residual})
+                    "quote_price_term_bps": quote_price_term, "believed_allowances_bps": allowances, "residual_bps": residual,
+                    **(predicted_columns(sig["estimate"]["hedge_cost"]) if (sig.get("estimate") or {}).get("hedge_cost") is not None else {})})      # Step 5f: beside the realised terms
     parts = ("believed_net_bps", "realised_net_bps", "shortfall_bps", "delay_drift_bps", "hedge_latency_drift_bps", "execution_walk_bps", "fee_diff_bps", "quote_price_term_bps", "believed_allowances_bps", "residual_bps")
     blocks = [int(r["maker_fill_ts"] // block_s) for r in out]
     summary = {p: distribution_stats([r[p] for r in out], blocks, reps=reps, seed=seed) for p in parts}
@@ -930,6 +987,8 @@ def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapp
             row["residual_bps"] = row["shortfall_bps"] - (sum(row[t] for t in CHAIN_TERMS) - row["believed_allowances_ex_funding_bps"])
             if ch.get("benchmarks") is not None:                                         # user 7 Dec: beside the chain, never in its sum
                 row.update(_chain_benchmarks(ch["benchmarks"], sgn=sgn, k=k, P=P, he=he, q=q, hedge_fee=float(c.get("fee") or 0.0), hedge_venue=r.get("hedge_venue")))
+            if c.get("predicted") is not None:                                           # Step 5f: this child's estimate at the hedge decision, beside execution_walk and routing_drift
+                row.update(predicted_columns(c["predicted"]))
             rows_here.append(row)
         out.extend(rows_here)
         pair = {"maker_intent_id": r["maker_intent_id"], "qty": tq, "children": len(rows_here)}
@@ -937,6 +996,9 @@ def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapp
             pair[t] = sum(x[t] * x["qty"] for x in rows_here) / tq
         if ch.get("benchmarks") is not None:                                             # a pair's benchmark is its children's, quantity weighted, only when every child has one
             for t in BENCHMARK_TERMS:
+                pair[t] = (sum(x[t] * x["qty"] for x in rows_here) / tq) if all(x.get(t) is not None for x in rows_here) else None
+        if any("predicted_confidence" in x for x in rows_here):                          # Step 5f: as the benchmarks, quantity weighted only when every child has a value
+            for t in PREDICTED_TERMS:
                 pair[t] = (sum(x[t] * x["qty"] for x in rows_here) / tq) if all(x.get(t) is not None for x in rows_here) else None
         pairs.append(pair)
     result = {"chains": out, "chain_pairs": pairs, "chain_excluded": dict(excluded), "chain_max_abs_residual_bps": max((abs(x["residual_bps"]) for x in out), default=0.0),
@@ -949,6 +1011,14 @@ def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapp
             hq = sum(x["qty"] for x in have)
             summary[t] = {"children": len(have), "of": len(with_bench), "qty": hq, "qty_weighted_mean_bps": (sum(x[t] * x["qty"] for x in have) / hq) if hq > 0 else None}
         result["chain_benchmarks"] = summary
+    with_pred = [x for x in out if "predicted_confidence" in x]
+    if with_pred:                                                                        # Step 5f: how many children have each predicted value, and its quantity-weighted mean over those
+        summary = {}
+        for t in PREDICTED_TERMS:
+            have = [x for x in with_pred if x[t] is not None]
+            hq = sum(x["qty"] for x in have)
+            summary[t] = {"children": len(have), "of": len(with_pred), "qty": hq, "qty_weighted_mean_bps": (sum(x[t] * x["qty"] for x in have) / hq) if hq > 0 else None}
+        result["chain_predicted"] = summary
     return result
 
 
@@ -1119,11 +1189,12 @@ def markout_support(gaps: Mapping[str, Iterable[float]], horizons_s: Iterable[fl
 
 
 def hedge_completion_markouts(pair_rows: list[Mapping[str, Any]], links: Mapping[str, Any], fill_mids: Mapping[str, Mapping[str, Any]], *, block_s: float = 86_400.0, reps: int = 1000,
-                              seed: int = 0) -> dict[str, Any]:
+                              seed: int = 0, predicted: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Phase 4 P2: the markout at HEDGE COMPLETION, one row per fully hedged maker fill. `links` = pair_economics(..., links=) (the fill ids of each row), `fill_mids` = fill id -> {"ts", "mids": the venue
     mids before the event of that fill}. maker_leg_bps = s x (maker-venue mid at the last hedge fill - maker-venue mid before the maker fill) / the latter x 1e4, s = +1 for a maker buy;
     hedge_leg_bps = the hedge's side sign x (hedge-venue mid at the last hedge fill - hedge-venue mid before the first hedge fill) / the latter x 1e4 (0 for a single hedge fill); positive = good for
-    that leg. completion_s = last hedge fill - maker fill. Rows not fully hedged or with a mid missing are counted in `excluded`."""
+    that leg. completion_s = last hedge fill - maker fill. Rows not fully hedged or with a mid missing are counted in `excluded`. Step 5f (7 Dec): with `predicted` (maker intent id -> the hedge-cost
+    estimate block) each row also carries the predicted columns (null when that pair has no estimate); without it the rows are as before."""
     rows, excluded = [], Counter()
     for row, (maker_ids, hedge_ids) in zip(pair_rows, links.get("rows", [])):
         if not row.get("fully_hedged") or not hedge_ids or not maker_ids:
@@ -1139,7 +1210,8 @@ def hedge_completion_markouts(pair_rows: list[Mapping[str, Any]], links: Mapping
         m0, mc = float(mk["mids"][mv]), float(hs[-1]["mids"][mv])
         h0, hc = float(hs[0]["mids"][hv]), float(hs[-1]["mids"][hv])
         rows.append({"maker_venue": mv, "hedge_venue": hv, "maker_side": row["maker_side"], "maker_fill_ts": mk["ts"], "completion_s": hs[-1]["ts"] - mk["ts"],
-                     "maker_leg_bps": s * (mc - m0) / m0 * BPS_F, "hedge_leg_bps": -s * (hc - h0) / h0 * BPS_F})
+                     "maker_leg_bps": s * (mc - m0) / m0 * BPS_F, "hedge_leg_bps": -s * (hc - h0) / h0 * BPS_F,
+                     **(predicted_columns(predicted.get(row.get("maker_intent_id"))) if predicted is not None else {})})
     by_venue: dict[str, Any] = {}
     for key, col, venue_of in (("maker", "maker_leg_bps", "maker_venue"), ("hedge", "hedge_leg_bps", "hedge_venue")):
         for v in sorted({r[venue_of] for r in rows}):

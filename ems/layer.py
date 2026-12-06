@@ -99,6 +99,9 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
     if split:
         return {**hedge_policy_fields(hedge_cfg, max_walk_bps, breaker_net_exposure_s=breaker_net_exposure_s), **split}
     full_book = {"full_book_cost": "record"} if hedge_cfg.get("full_book_cost") == "record" else {}       # build instructions of 7 Dec, Step 3d (record only; absent = the policy as before)
+    if hedge_cfg.get("cost_estimate") == "record":                  # Step 5d (record only): the hedge-cost estimate, with the arrival-cost table when one is named (read for its arrival rows alone)
+        full_book = {**full_book, "cost_estimate": "record", **({"cost_table": load_dynamic_cap_table(hedge_cfg["cost_table"], arrival_only=True)} if hedge_cfg.get("cost_table") else {}),
+                     **({"cost_table_max_age_s": float(hedge_cfg["cost_table_max_age_days"]) * 86400.0} if "cost_table_max_age_days" in hedge_cfg else {})}
     sched: dict = {}
     if hedge_cfg.get("schedule", "fast") != "fast":
         if breaker_net_exposure_s is _NOT_GIVEN:                     # 9B: a caller that does not say the breaker limit cannot run a schedule (the refusal checks the schedule against it)
@@ -164,15 +167,48 @@ class DynamicCapTable(NamedTuple):
     delay_basis: str       # the delay the quantile spans (notification + processing + routing, and where it was measured)
     quantile: float        # the quantile fitted (0 < q < 1)
     rows: tuple            # ((regime, size_max_base: Decimal, cap_bps: float), ...): regime then size ascending
+    arrival: tuple = ()    # build instructions of 7 Dec, Step 5c: ((venue, regime, size_max_base: Decimal, status, samples, {"p50": bps, ...}), ...), venue, regime then size ascending; () = no arrival rows
+    fit_end_ts: float | None = None      # epoch seconds of the last sample the table was fitted from, when the document says (the stale test); None = not said
 
-    def row_for(self, qty: Decimal, regime: str = "all"):
-        """The first row of `regime` whose size bound covers `qty`; None when `qty` is above every bound (the caller then caps at the absolute limit and records it)."""
-        return next((r for r in self.rows if r[0] == regime and qty <= r[1]), None)
+    def row_for(self, qty: Decimal, regime: str = "all", venue: str | None = None, *, now_s: float | None = None, max_age_s: float | None = None):
+        """The first row of `regime` whose size bound covers `qty`; None when `qty` is above every bound (the caller then caps at the absolute limit and records it).
+        With `venue` (Step 5c) the answer is the ARRIVAL-COST estimate of that venue, regime and size instead, as a dict: {"arrival_bps": the cell's quantiles or {"missing": why},
+        "confidence": fitted | stale | insufficient, "samples", "size_max_base"}. insufficient = no cell covers it or the cell holds too few samples (then no number is given);
+        stale = the table says when its fit data ends and that is more than `max_age_s` before `now_s`. Record only: no cap, size or route reads this answer."""
+        if venue is None:
+            return next((r for r in self.rows if r[0] == regime and qty <= r[1]), None)
+        row = next((r for r in self.arrival if r[0] == venue and r[1] == regime and qty <= r[2]), None)
+        if row is None:
+            return {"arrival_bps": {"missing": f"no arrival-cost cell for {venue}, regime {regime}, size {qty}"}, "confidence": "insufficient"}
+        if row[3] != "FITTED":
+            return {"arrival_bps": {"missing": f"insufficient samples in the cell ({row[4]})"}, "samples": row[4], "size_max_base": str(row[2]), "confidence": "insufficient"}
+        stale = self.fit_end_ts is not None and now_s is not None and max_age_s is not None and now_s - self.fit_end_ts > max_age_s
+        return {"arrival_bps": dict(row[5]), "samples": row[4], "size_max_base": str(row[2]), "confidence": "stale" if stale else "fitted"}
 
 
-def dynamic_cap_table_from_doc(doc: dict, sha256: str) -> DynamicCapTable:
-    """A DynamicCapTable from its JSON document (already read and its sha256 verified by the caller). Refuses anything not FITTED, any regime the hedge path cannot look up, and bad rows."""
+def dynamic_cap_table_from_doc(doc: dict, sha256: str, *, arrival_only: bool = False) -> DynamicCapTable:
+    """A DynamicCapTable from its JSON document (already read and its sha256 verified by the caller). Refuses anything not FITTED, any regime the hedge path cannot look up, and bad rows.
+    `arrival_only` (build instructions of 7 Dec, Step 5c): the document is read for its `arrival_cost` block alone, for the record-only hedge-cost estimate. Its status need not be FITTED and
+    its cap rows are NOT loaded, so such a table can never set a cap. The arrival rows, when present, are loaded either way."""
     import math
+    arrival = []
+    for r in (doc.get("arrival_cost") or {}).get("rows") or []:
+        venue, regime, size, status, n = r.get("venue"), r.get("regime"), r.get("size_max_base"), r.get("status"), r.get("samples")
+        if not isinstance(venue, str) or not venue or not isinstance(regime, str) or not regime or status not in ("FITTED", "INSUFFICIENT") or isinstance(n, bool) or not isinstance(n, int) or n < 0:
+            raise ValueError(f"arrival-cost row {r!r}: venue, regime, status (FITTED or INSUFFICIENT) and samples are needed")
+        if isinstance(size, bool) or not isinstance(size, (int, float, str)) or Decimal(str(size)) <= 0:
+            raise ValueError("arrival-cost row: size_max_base must be a positive size")
+        qs = {k: float(v) for k, v in r.items() if k[:1] == "p" and k[1:2].isdigit()}
+        if (status == "FITTED") != bool(qs) or any(not math.isfinite(v) for v in qs.values()):
+            raise ValueError(f"arrival-cost row {venue}/{regime}/{size}: a FITTED cell carries finite quantiles and an INSUFFICIENT cell carries none")
+        arrival.append((venue, regime, Decimal(str(size)), status, n, qs))
+    arrival.sort(key=lambda x: (x[0], x[1], x[2]))
+    end = doc.get("fit_end_ts")
+    end = float(end) if isinstance(end, (int, float)) and not isinstance(end, bool) else None
+    if arrival_only:
+        if not arrival:
+            raise ValueError("arrival-cost table: no arrival_cost rows")
+        return DynamicCapTable(sha256, str(doc.get("source") or ""), str(doc.get("delay_basis") or ""), float(doc.get("quantile") or 0.0), (), tuple(arrival), end)
     if doc.get("status") != DYNAMIC_CAP_STATUS:
         raise ValueError(f"cap dynamic table: status must be {DYNAMIC_CAP_STATUS!r} (a fitted table), got {doc.get('status')!r}: no value is invented")
     for k in ("source", "delay_basis"):
@@ -197,10 +233,11 @@ def dynamic_cap_table_from_doc(doc: dict, sha256: str) -> DynamicCapTable:
         sizes = [r[1] for r in rows if r[0] == regime]
         if sizes != sorted(sizes) or len(set(sizes)) != len(sizes):
             raise ValueError(f"cap dynamic table: regime {regime!r} sizes must be strictly increasing")
-    return DynamicCapTable(sha256, doc["source"], doc["delay_basis"], float(q), tuple(rows))
+    return DynamicCapTable(sha256, doc["source"], doc["delay_basis"], float(q), tuple(rows), tuple(arrival), end)
 
 
-def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: str, source: str, delay_basis: str) -> dict:
+def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: str, source: str, delay_basis: str, arrival: dict | None = None,
+                          arrival_quantiles: tuple = (0.5, 0.75, 0.95), min_samples: int = 30) -> dict:
     """Phase 3 C1 (owner 25 Nov: "fit it only from timings you really have"): the fitting procedure. `moves_bps_by_size` {size_max_base: [adverse moves of the hedge touch over the measured delay,
     in bps, one per sample]}; each row's cap_bps is the `quantile` of its samples (nearest-rank, no interpolation). `status` says what the table is fitted from: only a table fitted from production
     send-to-fill timings may be called FITTED (the loader refuses any other status, so a table fitted from testnet timings never turns the cap on). Returns the table document (JSON-ready). Pure."""
@@ -214,10 +251,32 @@ def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: s
             raise ValueError(f"no samples for size {size}: no value is invented")
         k = max(0, min(len(xs) - 1, math.ceil(float(quantile) * len(xs)) - 1))
         rows.append({"regime": "all", "size_max_base": str(size), "cap_bps": round(max(xs[k], 0.0), 4), "samples": len(xs)})
-    return {"status": status, "source": source, "delay_basis": delay_basis, "quantile": float(quantile), "rows": rows}
+    doc = {"status": status, "source": source, "delay_basis": delay_basis, "quantile": float(quantile), "rows": rows}
+    if arrival is not None:
+        # Build instructions of 7 Dec, Step 5b: the second output, the arrival-cost table. `arrival` {(venue, size_max_base, regime): [signed arrival cost in bps, + = against us, one per sample]};
+        # regime "all" or "<dimension>:<bucket>" with the dimension one of metrics.REGIME_DIMS. Each cell: the same nearest-rank quantiles (the sign is kept: a favourable move is not floored), or
+        # INSUFFICIENT with no numbers when it holds fewer than `min_samples` (ASSUMED 30 unless the caller says). Absent `arrival`: the document exactly as before.
+        from ..metrics import REGIME_DIMS
+        if isinstance(min_samples, bool) or not isinstance(min_samples, int) or min_samples < 1:
+            raise ValueError("min_samples must be a whole number >= 1")
+        qs = [float(x) for x in arrival_quantiles]
+        if not qs or any(not 0.0 < x < 1.0 for x in qs):
+            raise ValueError("arrival_quantiles must be numbers in (0, 1)")
+        cells = []
+        for (venue, size, regime) in sorted(arrival, key=lambda k: (str(k[0]), Decimal(str(k[1])), str(k[2]))):
+            if regime != "all" and (":" not in str(regime) or str(regime).split(":", 1)[0] not in REGIME_DIMS or not str(regime).split(":", 1)[1]):
+                raise ValueError(f"arrival cell regime {regime!r}: must be 'all' or '<dimension>:<bucket>' with the dimension one of {REGIME_DIMS}")
+            xs = sorted(float(x) for x in arrival[(venue, size, regime)])
+            cell = {"venue": str(venue), "size_max_base": str(size), "regime": str(regime), "samples": len(xs), "status": "FITTED" if len(xs) >= min_samples else "INSUFFICIENT"}
+            if cell["status"] == "FITTED":
+                for x in qs:
+                    cell["p" + format(x * 100, "g").replace(".", "_")] = round(xs[max(0, min(len(xs) - 1, math.ceil(x * len(xs)) - 1))], 4)
+            cells.append(cell)
+        doc["arrival_cost"] = {"quantiles": qs, "min_samples": min_samples, "rows": cells}
+    return doc
 
 
-def load_dynamic_cap_table(spec: dict, base_dir=None) -> DynamicCapTable:
+def load_dynamic_cap_table(spec: dict, base_dir=None, *, arrival_only: bool = False) -> DynamicCapTable:
     """Read execution.hedge.dynamic_table {path, sha256}: the file's sha256 must match, then dynamic_cap_table_from_doc."""
     import hashlib
     import json
@@ -229,7 +288,7 @@ def load_dynamic_cap_table(spec: dict, base_dir=None) -> DynamicCapTable:
     got = hashlib.sha256(data).hexdigest()
     if got != spec["sha256"]:
         raise ValueError(f"cap dynamic table {path}: sha256 {got} does not match the profile's {spec['sha256']}")
-    return dynamic_cap_table_from_doc(json.loads(data), got)
+    return dynamic_cap_table_from_doc(json.loads(data), got, arrival_only=arrival_only)
 
 
 def hedge_cap_dynamic(side: str, touch: Decimal, qty: Decimal, table: DynamicCapTable, max_slip_bps, tick: Decimal, regime: str = "all") -> tuple[Decimal, bool, tuple | None]:
