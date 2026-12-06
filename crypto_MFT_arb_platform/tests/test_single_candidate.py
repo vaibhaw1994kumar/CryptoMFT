@@ -318,7 +318,9 @@ class PaperAcceptsReplayFidelitySwitches(unittest.TestCase):
         cfg = P.apply_profile(P.load_profile(CANDIDATE), **RUN)
         self.assertEqual([getattr(cfg, n) for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "rpi_flag_any_case", "markout_resolve", "markout_mid_max_age_s")],
                          [True, True, True, True, "exact", 2.0])
-        self.assertEqual(sr.live_paper_setup(CANDIDATE)["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], self.NAMES)
+        # owner 7 Dec ("Turn it on"): v1_20 also carries session_monotonic_clock, a replay-only clock; paper still starts the candidate and lists it as not applied
+        self.assertEqual(sr.live_paper_setup(CANDIDATE)["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], self.NAMES + ["session_monotonic_clock"])
+        self.assertIs(cfg.session_monotonic_clock, True)
 
     def test_equity_curve_stays_refused_in_paper(self):
         with self.assertRaisesRegex(ValueError, "equity_curve is not wired for paper sessions"):

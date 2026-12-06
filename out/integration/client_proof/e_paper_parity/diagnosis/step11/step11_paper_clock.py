@@ -24,7 +24,7 @@ clock_on = Path(argv[3]) if len(argv) > 3 else None
 session_dir = run / "live" / "a2"
 paper = session_dir / "paper"
 SETS = ["recorded_truth_books=false", "session_cancel_time_basis=false", "session_equal_time_policy=false", "rpi_flag_any_case=false",
-        "markout_resolve=touch_change", "markout_mid_max_age_s=null", "session_paper_processing_clock=true"]
+        "markout_resolve=touch_change", "markout_mid_max_age_s=null", "session_monotonic_clock=false", "session_paper_processing_clock=true"]   # monotonic false: v1_20 sets it from 7 Dec, and the session refuses two clocks
 if rpi_from_profile:
     SETS.remove("rpi_flag_any_case=false")
 session_main([profile_name, str(out / "paper_clock"), "--recording", str(session_dir), "--date", date, "--dataset", "none",

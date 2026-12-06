@@ -219,6 +219,39 @@ Result: DONE (6 Dec 16:53–18:44 UTC, Tokyo; EXPLORATORY; v1_20, two venues, SO
   - v1_20 is unchanged; the switch stays OFF until the owner decides.
 - Files: `fill_parity/results/`: the three step 11 match files, status, host and load logs. The two parity reports carry simulated order ids and stay local, uncommitted.
 
+## Owner decision (7 Dec): "Turn it on"
+
+`session_monotonic_clock` goes ON in v1_20, the CANDIDATE.
+
+Reuse note (written BEFORE the change):
+- **EXISTS:**
+  - The switch `session_monotonic_clock` (`backtester.py` config field, `profiles.py` switch list, `session_replay.py` clock): built 4 Dec, OFF in every profile.
+  - A paper session already accepts it as a replay-only setting and lists it as not applied (`session_replay.live_paper_setup`, `replay_only_settings`). So v1_20 still starts paper and testnet; paper's own clock is the wall clock, which never goes back.
+  - `step11_paper_clock.py` turns on `session_paper_processing_clock` over the profile. The session refuses both clocks at once ("two clocks for the same session: set one").
+- **CHANGE:**
+  - `profiles/perp_perp_maker_taker_v1_20.yaml`: `session_monotonic_clock: true`, with a header line.
+  - `step11_paper_clock.py`: its override list also sets `session_monotonic_clock=false`, so its paper-time replay still runs on v1_20. That is the default for every other profile, so their runs are unchanged.
+- **NEW:** none.
+- **Owner, 7 Dec: "Turn it on in v1_21 and v1_22 too".** The same line goes into both TEST profiles, so each stays "v1_20 plus". v1_18 and v1_19 are unchanged.
+- **Tests:** two pinned the candidate's settings:
+  - `test_single_candidate`: the list of replay-only settings paper does not apply now names the clock.
+  - `test_feed_health`: compares v1_20 with v1_21; it passes again once both carry the clock.
+
+What it changes: v1_20 replays of recordings with cross-venue arrival inversions. Measured so far:
+- 3 Dec (recd4, step 4): trading doubled, the breaker tripped, and pair net fell. Its extra fills came right after recorder rotations.
+- The 6 Dec paper hour (step 5): 16 of 16 paper signals matched, against 14 with the switch off.
+
+Every v1_20 result written before 7 Dec was made with the switch OFF.
+
+Checks (7 Dec, Mac, before the commit):
+- The 14 test files that name v1_20, v1_21 or v1_22: 972 passed, 0 failed.
+- v1_18 3-hour identity against `identity_baselines_3dec/v118_off_3h`: equal, 26 of 26 files.
+- G0: PASS (31 pass, 0 fail).
+- A 2-minute v1_20 replay of a paper recording: the session clock is ON with 0 regressions.
+- `step11_paper_clock.py --profile perp_perp_maker_taker_v1_20`: rc 0.
+- Not run: G1 and G3 (owner 1 Dec: targeted tests, the identity and G0 only). Another session's uncommitted edits (`profiles.py` `maker.fill_lot_floor`, off by default, and its tests) were in the working copy during these runs. They are not part of this commit.
+- Gate files: `gates_v120_clock_7dec/` (the comparison and G0; the replay folder is local only).
+
 ## Clock-probe delay in paper (user 6 Dec: "Measure the clock-probe delay on Tokyo")
 
 **Code path** (read, not changed):
@@ -263,5 +296,6 @@ Result: DONE (6 Dec 16:53–18:44 UTC, Tokyo; EXPLORATORY; v1_20, two venues, SO
 - New source files, classes and functions: none.
 - Changed: `e_paper_parity/diagnosis/step11/step11_paper_clock.py` (two optional arguments, `--profile` and `--rpi-from-profile`; default behaviour unchanged).
 - Results readers: `out/integration/replay_clock_6dec/ooo_count.py`, `probe_delay/tick_gaps.py`, `probe_delay/probe_timing.py`.
+- Owner decision 7 Dec: no new code. Changed: `session_monotonic_clock: true` in v1_20, v1_21 and v1_22; `step11_paper_clock.py` also sets it false for its paper-time replay; two test expectations (`test_single_candidate`, the replay-only list).
 - Step 5 result: no new code. `probe_delay/tick_gaps.py` was reused unchanged on the hour. A scratch reader (not kept) read paper's processing lag before each hedge.
 - Step 4 result: no new code. The rec3v readers `rotation_stall.py` and `hedge_by_rotation.py` were reused unchanged on recd4. A scratch comparison reader (not kept) read the run folders.
