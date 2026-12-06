@@ -46,7 +46,7 @@
  "cross_venue_event_pairs": 151308,
  "report_with_best_probe": {
   "rule": "PROPOSED (owner 21 Nov, decision 5): AMBIGUOUS when |t_a - t_b| <= u_a + u_b on offset-corrected timestamps; u = measured uncertainty + timestamp resolution",
-  "host": "AWS EC2 ap-northeast-1 i-0fb5ce52a3444952d (8 vCPU, Amazon Linux 2023)",
+  "host": "AWS EC2 ap-northeast-1 [TOKYO_VM_INSTANCE_ID_REDACTED] (8 vCPU, Amazon Linux 2023)",
   "network_path": "AWS ap-northeast-1 public internet to api.bybit.com / fapi.binance.com (REST), stream.bybit.com / fstream.binance.com (ws)",
   "representative": false,
   "label": "NOT_REPRESENTATIVE: owner has not stated this VM is the production host; one probe series; own-host pairs use wall-clock receive stamps, not the monotonic clock",
@@ -92,7 +92,7 @@
  },
  "report_with_median_probe": {
   "rule": "PROPOSED (owner 21 Nov, decision 5): AMBIGUOUS when |t_a - t_b| <= u_a + u_b on offset-corrected timestamps; u = measured uncertainty + timestamp resolution",
-  "host": "AWS EC2 ap-northeast-1 i-0fb5ce52a3444952d (8 vCPU, Amazon Linux 2023)",
+  "host": "AWS EC2 ap-northeast-1 [TOKYO_VM_INSTANCE_ID_REDACTED] (8 vCPU, Amazon Linux 2023)",
   "network_path": "AWS ap-northeast-1 public internet to api.bybit.com / fapi.binance.com (REST), stream.bybit.com / fstream.binance.com (ws)",
   "representative": false,
   "label": "NOT_REPRESENTATIVE: owner has not stated this VM is the production host; one probe series; own-host pairs use wall-clock receive stamps, not the monotonic clock",

@@ -1,6 +1,6 @@
 # Tokyo VM results, 22 Nov 2026 (A2, A1, A5, clock gate, A3 T1, hostmeasure)
 
-EXPLORATORY. Host: AWS EC2 ap-northeast-1, i-0fb5ce52a3444952d, Amazon Linux 2023, 8 vCPU, 31 GB; chrony on Amazon Time Sync (169.254.169.123). NOT_REPRESENTATIVE until the owner states this is the production host. Profile v1_18 (file f2f2f096, NOT FROZEN), 1 SOL clip (A2), fees Bybit VIP 5 + Binance VIP 9 (ASSUMED tiers). Public mainnet data for A2, A1, A5 and hostmeasure: no keys, no orders. Testnet keys only for A3, with the owner's yes in chat. Aggregates only: no order ids, no raw API responses. Copies of the aggregate files are in this folder; everything else stays on the VM under `~/cmft/out/`.
+EXPLORATORY. Host: AWS EC2 ap-northeast-1, [TOKYO_VM_INSTANCE_ID_REDACTED], Amazon Linux 2023, 8 vCPU, 31 GB; chrony on Amazon Time Sync (169.254.169.123). NOT_REPRESENTATIVE until the owner states this is the production host. Profile v1_18 (file f2f2f096, NOT FROZEN), 1 SOL clip (A2), fees Bybit VIP 5 + Binance VIP 9 (ASSUMED tiers). Public mainnet data for A2, A1, A5 and hostmeasure: no keys, no orders. Testnet keys only for A3, with the owner's yes in chat. Aggregates only: no order ids, no raw API responses. Copies of the aggregate files are in this folder; everything else stays on the VM under `~/cmft/out/`.
 
 ## Code on the VM
 - Copied 22 Nov 16:00 UTC from the Mac working copy: core `aa3779e`, outer `d1b2961`, tracked code, profiles and config only (no data, outputs, keys or backups). A checksum re-run found 0 files out of sync.

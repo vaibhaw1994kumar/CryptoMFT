@@ -1,7 +1,7 @@
 # Singapore second host, item (b): data sanity on the Singapore three-venue recording (client proof, 3 Dec 2026)
 
 **What was run:**
-- **Host:** the Singapore VM (`cryptomft-dev`, 2 CPU, 3.8 GB RAM), interpreter `/opt/cryptomft/venv/bin/python` (3.12). Nothing was installed or changed.
+- **Host:** the Singapore VM (`[SG_VM_HOST_REDACTED]`, 2 CPU, 3.8 GB RAM), interpreter `/opt/cryptomft/venv/bin/python` (3.12). Nothing was installed or changed.
 - **Recording:** `~/cmft_sg_rec_20261203/rec3v_sg`, the coordinator's 24 h three-venue recording (recorder pid 85619, 8 MB parts, untouched; still running). It records Binance, Bybit and OKX SOLUSDT perps: books, trades, mark/index/funding.
 - **What was scanned:**
   - Parts 1 to 543, every part that was **closed and fully gzipped** at 20:07 UTC: 18:01:42 to 20:03:46 UTC, 2.03 h.

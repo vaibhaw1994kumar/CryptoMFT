@@ -1,6 +1,6 @@
 {
  "label": "MEASURED:hostmeasure",
- "host": "ip-172-31-5-209.ap-northeast-1.compute.internal",
+ "host": "[TOKYO_VM_PRIVATE_HOST_REDACTED]",
  "started_wall_ns": 1795367745095288069,
  "ended_wall_ns": 1795454146994096161,
  "hours": 24.0,

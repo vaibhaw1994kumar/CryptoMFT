@@ -72,3 +72,6 @@ out/integration/fill_model_real/retrain.log
 out/integration/fill_model_real/out/superseded_first_run/
 
 out/integration/paper_live/run2/
+
+# Owner 6 Dec (before any push): never track the FAST_MM tree
+FAST_MM/

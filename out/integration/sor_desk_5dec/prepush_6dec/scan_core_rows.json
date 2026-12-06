@@ -1,0 +1,12 @@
+{
+"repo": "(local)",
+"commits_scanned": 139,
+"rows": [
+{
+"commit": "07a2836",
+"file": "testnet.py",
+"line": 1216,
+"pattern": "secret_assignment"
+}
+]
+}

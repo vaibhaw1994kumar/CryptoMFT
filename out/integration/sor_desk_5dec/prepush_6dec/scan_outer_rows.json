@@ -1,0 +1,222 @@
+{
+"repo": "(local)",
+"commits_scanned": 280,
+"rows": [
+{
+"commit": "800d7b5",
+"file": "out/integration/sim_integrity_30nov/part3/livepath/hotpath/tokyo_vm/host.txt",
+"line": 2,
+"pattern": "aws_private_hostname"
+},
+{
+"commit": "c494b1d",
+"file": "out/integration/client_proof/singapore/SG_DATA_SANITY_RESULTS.md",
+"line": 4,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/SG_PART5_RESULTS.md",
+"line": 4,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/DAT01.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/DAT03.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/DAT04.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/DAT05.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/DAT07.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/ECO01.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/ECO03_ECO05.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/ECO06.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/EMS02.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/EMS03.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/GAP02.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/OMS01_OMS03.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/REF01_REF04.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/REF02.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/REF03.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/SDK01_SDK02.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/SDK03.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/SDK05.xml",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "7adf626",
+"file": "out/integration/client_proof/singapore/part5/summary.txt",
+"line": 1,
+"pattern": "known_vm_host"
+},
+{
+"commit": "4070f10",
+"file": "out/integration/okx_derivs/OKX_DERIVS_REPORT.md",
+"line": 106,
+"pattern": "public_ipv4_candidate"
+},
+{
+"commit": "2f62ca0",
+"file": "out/integration/tokyo_vm/hostmeasure_24h/hostmeasure_meta.json",
+"line": 5,
+"pattern": "aws_private_hostname"
+},
+{
+"commit": "2f62ca0",
+"file": "out/integration/tokyo_vm/hostmeasure_24h/hostmeasure_summary.json",
+"line": 3,
+"pattern": "aws_private_hostname"
+},
+{
+"commit": "b4242b1",
+"file": "out/integration/tokyo_vm/VM_RESULTS_22NOV.md",
+"line": 3,
+"pattern": "aws_instance_id"
+},
+{
+"commit": "b4242b1",
+"file": "out/integration/tokyo_vm/a5/a5_report.json",
+"line": 49,
+"pattern": "aws_instance_id"
+},
+{
+"commit": "b4242b1",
+"file": "out/integration/tokyo_vm/a5/a5_report.json",
+"line": 95,
+"pattern": "aws_instance_id"
+},
+{
+"commit": "d3cc589",
+"file": "crypto_MFT_arb_platform/tests/test_paper_queue_sim.py",
+"line": 515,
+"pattern": "public_ipv4_candidate"
+},
+{
+"commit": "a8af24d",
+"file": "discarded/v1.18/crypto_stat_arb/crypto_MFT_arb_platform/tests/test_credentials.py",
+"line": 89,
+"pattern": "secret_assignment"
+},
+{
+"commit": "a8af24d",
+"file": "discarded/v1.18/crypto_stat_arb/crypto_MFT_arb_platform/tests/test_market_data_output.py",
+"line": 198,
+"pattern": "public_ipv4_candidate"
+},
+{
+"commit": "a8af24d",
+"file": "discarded/v1.18/crypto_stat_arb/src/crypto_stat_arb/cli.py",
+"line": 187,
+"pattern": "public_ipv4_candidate"
+},
+{
+"commit": "a8af24d",
+"file": "discarded/v1.18/crypto_stat_arb/src/crypto_stat_arb/live_feed.py",
+"line": 181,
+"pattern": "public_ipv4_candidate"
+},
+{
+"commit": "a8af24d",
+"file": "discarded/v1.18/crypto_stat_arb/src/crypto_stat_arb/market_data_output.py",
+"line": 546,
+"pattern": "public_ipv4_candidate"
+},
+{
+"commit": "a8af24d",
+"file": "discarded/v1.18/crypto_stat_arb/tests/test_credentials.py",
+"line": 89,
+"pattern": "secret_assignment"
+},
+{
+"commit": "a8af24d",
+"file": "discarded/v1.18/crypto_stat_arb/tests/test_market_data_output.py",
+"line": 198,
+"pattern": "public_ipv4_candidate"
+}
+]
+}

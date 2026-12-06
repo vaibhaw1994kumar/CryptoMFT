@@ -1,4 +1,4 @@
-host cryptomft-dev start 2026-12-03T18:03:28Z python Python 3.12.3
+host [SG_VM_HOST_REDACTED] start 2026-12-03T18:03:28Z python Python 3.12.3
 REF02 exit=0 13 passed, 10 subtests passed in 0.64s
 REF03 exit=0 13 passed in 0.82s
 REF01_REF04 exit=0 27 passed, 1 skipped in 0.62s

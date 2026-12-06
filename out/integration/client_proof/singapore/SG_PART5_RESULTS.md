@@ -1,7 +1,7 @@
 # Singapore second-host run of the 15 Oct requirement row tests (client proof, 3 Dec 2026)
 
 **What was run:**
-- **Host:** the Singapore VM (`cryptomft-dev`, Azure Southeast Asia, 2 CPU, 3.8 GB RAM), Python 3.12.3 from `/opt/cryptomft/venv`. Nothing there was installed or changed.
+- **Host:** the Singapore VM (`[SG_VM_HOST_REDACTED]`, Azure Southeast Asia, 2 CPU, 3.8 GB RAM), Python 3.12.3 from `/opt/cryptomft/venv`. Nothing there was installed or changed.
 - **Code:** the coordinator's frozen copy of the committed heads, `~/cmft_sg/crypto_MFT_arb_platform` (outer 93124c1 / core 3884247, sha256-checked by the coordinator). The copy has no `.git`, so the heads are as the coordinator stated them.
 - **Runner:** `run_part5_sg.sh` (this folder). It runs the same 18 groups and two CLI checks as `out/integration/acceptance_15oct/part5_tests/run_tests.sh`, one at a time at nice 10, with no bytecode and no pytest cache.
 - **Outputs:** `~/cmft_sg_checks/part5/` only, copied back to `part5/` here (logs and junit XML).

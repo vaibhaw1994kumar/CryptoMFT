@@ -2,7 +2,7 @@
  "label": "MEASURED:hostmeasure",
  "tool": "ollog hostmeasure",
  "network": "mainnet PUBLIC market data (no keys, no orders)",
- "host": "ip-172-31-5-209.ap-northeast-1.compute.internal",
+ "host": "[TOKYO_VM_PRIVATE_HOST_REDACTED]",
  "platform": "Linux-6.1.190-237.442.amzn2023.x86_64-x86_64-with-glibc2.34",
  "python": "3.12.16",
  "markets": [
