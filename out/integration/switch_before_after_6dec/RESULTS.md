@@ -121,3 +121,69 @@ recd4 runs 05:42–17:57 UTC, so the 08:00 and 16:00 settlements fall inside it,
 **Start-check smoke:** STALE, 2 minutes of 29 Oct (`smoke_29oct/`), rc 0. Nothing was refused at start.
 
 **Raw outputs (they stay on the VM):** `~/cmft_switch_20261206T071326/out_29oct_{base,stale}/`, plus `29oct_{base,stale}.{log,err}`, `done_29oct_*.txt` and `done_29oct.txt`.
+
+### 29 Oct results: BASE against STALE
+
+EXPLORATORY.
+- **Setup:** `perp_perp_maker_taker_v1_20` at the profile's own size and fee presets.
+- **Data:** 29 Oct, 09:56 to 30 Oct 00:00 UTC, Binance and Bybit, with settled funding.
+- **Labels:** recorder quality REJECTED, host clock UNKNOWN, and simulated fills only.
+
+Both arms finished with rc 0: BASE at 14:55 and STALE at 14:53 UTC, each after about 5 h 15 m of wall time on the oversubscribed host, with a peak RSS of 347 MB. The reader output is `compare_29oct.json` in this folder: aggregates only, no venue order ids.
+
+| | BASE | STALE | STALE − BASE |
+|---|---|---|---|
+| Book / trade events | 2,191,597 / 2,732,060 | same | 0 |
+| Evaluations | 1,597,794 | 1,595,451 | −2,343 |
+| Signals (strategy / rows) | 43 / 37 | 40 / 34 | −3 / −3 |
+| Orders (maker / hedge) | 67 (46 / 20) | 65 (41 / 23) | −2 |
+| Fills (Bybit / Binance) | 24 (12 / 12) | 26 (15 / 11) | +2 |
+| Hedge chains opened | 12 | 15 | +3 |
+| Hedge chains ESCALATED → UNWINDING | 1 | 5 | +4 |
+| Pairs fully hedged / not | 11 / 1 | 10 / 5 | |
+| Stale-rule withdrawals (`quote_withdrawn:stale_rule:cross_venue_skew`) | 0 | 3 | +3 |
+| Breaker trips (`consecutive_failures 3 >= 3`, manual reset only) | 1, at 21:06:22 | 1, at 21:05:30 | 52 s earlier |
+| Signals blocked by the breaker | 516,733 | 519,724 | |
+| Positions at the end (Bybit / Binance) | +0.4 / −0.4 | +0.4 / −0.4 | same |
+| Trading P&L | +0.0320 | +0.0120 | −0.0200 |
+| Fees at fill time | −0.1157 | −0.1157 | 0.0000 |
+| Funding (2 settlements: 29 Oct 16:00, 30 Oct 00:00) | +0.0043 | +0.0043 | 0 |
+| **Strategy equity P&L, USDT** | **−0.0794** | **−0.0994** | **−0.0200** |
+| Identity residual | 0 | 0 | |
+| Pair net bps, mean / median (n) | −3.67 / −2.7 (11) | −3.56 / −2.7 (10) | |
+| Pair net USDT, fully hedged rows | −0.0625 | −0.0258 | |
+| Economics gate | PASS | PASS | |
+
+#### Where the arms part
+
+All decisions are identical up to 20:54:41.
+
+| # | Time (UTC) | BASE | STALE |
+|---|---|---|---|
+| 1 | 20:54:41.026 | sig18 quote withdrawn, `edge_below_threshold` | the same quote withdrawn at the same instant, labelled `stale_rule:cross_venue_skew` |
+| 2 | 21:02:00 | sig25 withdrawn at .813 for edge | withdrawn 166 ms earlier, at .647 |
+| 3 | 21:03:23 | sig26 withdrawn at .407 for feed health | withdrawn 10 ms earlier, at .397 |
+| 4 | 21:05:29.904 | sig34 quote (Bybit SELL 1.0 at 95.80) amended to 95.81, which crosses; the venue cancels it and no fill follows | the stale rule withdraws the same quote instead; the withdrawal is still in flight when a trade fills it at 21:05:30.180 |
+
+Rows 1–3 change no fill.
+
+Row 4 is the decision that matters:
+- **The mid moves against STALE right after the fill:** −7 bps after 0.1 s and −11 bps after 1 s.
+- **The hedge fails:** all five Binance IOC hedges at 95.80 expire unfilled. The unwind buys 1.0 at 95.84 as a taker.
+- **That trips the breaker:** this is the third consecutive hedge failure, so the breaker trips at 21:05:30.
+- **BASE runs into the same pattern later:** its sig37 at 21:06:22 has one unfilled hedge leg and an unwind, and that trips BASE's breaker 52 s after STALE's.
+- **Both arms then stay tripped until the recording ends:** manual reset only, about 2 h 54 m.
+- **First differing rows (reader):** signals row 35 (BASE's three extra signals come after STALE's trip); orders row 35 (the sig18 withdrawal label); fills row 21 (BASE 0.2 at 95.84 at 21:06:22, against STALE's sig34 fill).
+
+#### What this says (one day, one changed trade, so it is not a statistic)
+
+- **Mechanism:** on 29 Oct the C4 rule did not avoid a fill. In its one decision that changed the outcome, it replaced an amend with a cancel. The amend would have crossed and been cancelled by the venue at once. The cancel left the quote resting for its round trip, and an adverse trade took it.
+- **Net effect:** −0.0200 USDT and a breaker trip 52 s earlier. The rest of the day is identical in substance, because both arms are tripped from about 21:06.
+- **Earlier run, same direction:** in the 30 Oct v1_18 measurement (`out/integration/c4_30oct_fullday_funding/`), ON also lost: +0.0782 → +0.0429 with funding, 7 withdrawals.
+- **Breaker caveat:** the breaker trips in both arms at about 21:06 and blocks the last 2 h 54 m. That trip comes from `consecutive_failures` on simulated hedges against a REJECTED-quality recording. It is a different trip from the 20:54:13 false trip that `breaker.count_per_maker_order` removed (v1_19).
+
+#### Reporting gap found (not fixed; no code edits in this order)
+
+- **The block is missing:** the `stale_quote_rule` block that `session.py` `breaker_report` should write (`withdrawn_by_reason`, `withdrawn`) is absent from the STALE outputs, although the rule was on.
+- **Likely cause, unconfirmed:** its guard reads `s.strategy.config.stale_quote_rule` on each item of `session.strategies`. If those items are the strategies themselves, the guard is always "off".
+- **Where the count above comes from:** the orders' and quote records' end reasons, not from that block.
