@@ -64,6 +64,9 @@ class VenueStateConfig:
     dq_baseline_tau_s: float = 600.0         # flicker spike: time constant of the rolling baseline (mean and variance) of log1p(cancel-to-trade) and of survival
     dq_baseline_every_s: float = 1.0
     dq_spike_z: float = 4.0                  # |z| at or above this = a spike (cancel-to-trade high, survival low)
+    # HOLE RULE COST (owner 5 Dec, OFF): reuse the last gap scan of a side ONLY when the book's exact state key matches (venue + book update id + own-take state, via book.scan_key) and the
+    # median tracker and the venue tick are unchanged; NEVER by age (a gap's age is read at `now`, outside the scan). Changes no record and no decision; counted in dq_scan_cache_stats.
+    dq_scan_cache: bool = False
 
 
 class VenueState:
@@ -188,6 +191,9 @@ class VenueState:
         self._dq_z: dict[tuple, float | None] = {}
         self._dq_last_base_ts = -1e18
         self.dq_stats: dict[str, float] = {}                 # print_volume_netted / decrease_volume_netted / unexplained_volume: the same names the ledger's ledger_stats uses
+        self._dq_med_version = 0                             # bumped whenever the median tracker moves (a tick's thin / solid class may change with no book change)
+        self._dq_scan_memo: dict[str, tuple] = {}            # dq_scan_cache: side -> (key, gaps, levels) of the last scan
+        self.dq_scan_cache_stats: dict[str, int] = {"hits": 0, "misses": 0, "uncacheable": 0}     # dq_scan_cache only (all 0 with it off)
 
     def _dq_note(self, key: str, v: float) -> None:
         self.dq_stats[key] = self.dq_stats.get(key, 0.0) + v
@@ -324,6 +330,7 @@ class VenueState:
         cfg, tick = self.config, self._dq_tick
         if tick <= 0:
             return
+        self._dq_med_version += 1
         for side in ("bid", "ask"):
             lv = book.levels(side, max(2, int(cfg.dq_gap_scan_levels)))
             if len(lv) < 2:
@@ -343,8 +350,33 @@ class VenueState:
     def _dq_scan(self, book, side: str) -> list | None:
         """The gaps of one side, from the touch outward: [(start price, size before the gap, distance of its start from the touch in bps, end price = the first level after it)]. None when fewer than two
         levels are shown. A gap that would only end at the edge of the captured depth is not a gap (the edge is not a cliff)."""
-        cfg, tick = self.config, self._dq_tick
+        return self._dq_scan_lv(book, side)[0]
+
+    def _dq_scan_lv(self, book, side: str) -> tuple:
+        """(the gaps of `side`, the levels scanned). With dq_scan_cache (owner 5 Dec, OFF) the last scan of the side is reused ONLY when its key is equal: the book's scan_key (venue + book update id +
+        own-take state), the median tracker's version and the venue tick. Never by age. A book with no scan_key is never cached. Off: a fresh scan every call, as before."""
+        cfg = self.config
+        key = None
+        if cfg.dq_scan_cache:
+            fn = getattr(book, "scan_key", None)
+            if fn is None:
+                self.dq_scan_cache_stats["uncacheable"] += 1
+            else:
+                key = (fn(side), self._dq_med_version, self._dq_tick)
+                memo = self._dq_scan_memo.get(side)
+                if memo is not None and memo[0] == key:
+                    self.dq_scan_cache_stats["hits"] += 1
+                    return memo[1], memo[2]
+                self.dq_scan_cache_stats["misses"] += 1
         lv = book.levels(side, max(2, int(cfg.dq_gap_scan_levels)))
+        found = self._dq_scan_levels(lv, side)
+        if key is not None:
+            self._dq_scan_memo[side] = (key, found, lv)
+        return found, lv
+
+    def _dq_scan_levels(self, lv: list, side: str) -> list | None:
+        """The scan itself over the levels `lv` of `side` (touch first): pure in the levels, the config, the venue tick and the median tracker."""
+        cfg, tick = self.config, self._dq_tick
         if len(lv) < 2:
             return None
         touch = lv[0][0]
@@ -479,8 +511,11 @@ class VenueState:
             return out
         out["side"] = side                                                     # Part 3 item 1 (owner 2 Dec): the record says which side it is
         out["data_quality"] = {"book_state": getattr(book, "state", None), "feed_fault": False, "captured_depth_reached": False}
-        found = self._dq_scan(book, side)
-        lv = book.levels(side, max(2, int(self.config.dq_gap_scan_levels)))
+        if self.config.dq_scan_cache:
+            found, lv = self._dq_scan_lv(book, side)                           # HOLE RULE COST (owner 5 Dec): the scanned levels are the ones the record reads, so they are read once
+        else:
+            found = self._dq_scan(book, side)
+            lv = book.levels(side, max(2, int(self.config.dq_gap_scan_levels)))
         out["levels"] = len(lv)
         if found is None:
             return out

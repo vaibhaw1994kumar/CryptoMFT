@@ -46,7 +46,10 @@ Four properties the backtester depends on:
 from __future__ import annotations
 
 import heapq
+import itertools
 from dataclasses import dataclass
+
+_SCAN_TOKENS = itertools.count(1)        # HOLE RULE COST (owner 5 Dec): OrderBook._scan_token, one per book object
 
 
 @dataclass(frozen=True)
@@ -69,6 +72,7 @@ class OrderBook:
     __slots__ = (
         "venue", "pair", "delta_semantics", "last_update_ts", "last_snapshot_ts",
         "updates", "snapshots", "crossed_events", "levels_trimmed",
+        "book_version", "_scan_token",          # HOLE RULE COST (owner 5 Dec): the scan cache's exact update id
         "trade_repairs", "trades_applied",
         "_bids", "_asks", "_bid_heap", "_ask_heap",
         "_bid_sorted", "_ask_sorted", "_max_levels",
@@ -125,6 +129,8 @@ class OrderBook:
         self.last_update_ts: float = 0.0
         self.last_snapshot_ts: float = 0.0
         self.updates = 0
+        self._scan_token = next(_SCAN_TOKENS)      # unique per book object for the process (an id() can be reused once a book is freed)
+        self.book_version = 0          # HOLE RULE COST (owner 5 Dec): an exact update id, bumped by every method that changes a level (scan_key); read only by the scan cache
         self.snapshots = 0
         self.crossed_events = 0
         self.levels_trimmed = 0
@@ -143,6 +149,7 @@ class OrderBook:
     # ── Internal index maintenance ───────────────────────────────────────────
 
     def _set_bid(self, price: float, size: float) -> None:
+        self.book_version += 1
         if size <= 0:
             if self._bids.pop(price, None) is not None:
                 self._bid_sorted = None
@@ -154,6 +161,7 @@ class OrderBook:
         self._bids[price] = size
 
     def _set_ask(self, price: float, size: float) -> None:
+        self.book_version += 1
         if size <= 0:
             if self._asks.pop(price, None) is not None:
                 self._ask_sorted = None
@@ -304,6 +312,7 @@ class OrderBook:
 
     def apply_snapshot(self, bids, asks, ts: float) -> None:
         """Full replace. Resyncs any drift accumulated from deltas."""
+        self.book_version += 1
         self._pending_side = None
         if self.own_ledger is None:
             self.overlay_bid.clear()
@@ -462,6 +471,7 @@ class OrderBook:
     def _trim(self, is_bid: bool) -> None:
         """Drop the deep tail. Unbounded growth happens when delete events are
         lost — levels far from touch never get removed and walking gets slow."""
+        self.book_version += 1
         prices = self._sorted_bids() if is_bid else self._sorted_asks()
         book = self._bids if is_bid else self._asks
         for p in prices[self._max_levels:]:
@@ -486,6 +496,7 @@ class OrderBook:
         it deleted the incoming level and preserved the phantom touch.
         With no incoming side (a crossed snapshot) fall back to size.
         """
+        self.book_version += 1
         guard = 0
         while guard < 64 and self._bids and self._asks:
             bb, ba = self.best_bid, self.best_ask
@@ -507,6 +518,10 @@ class OrderBook:
     def level_size(self, side: str, price: float) -> float:
         """Displayed size at one price after all events so far (0.0 when the level is absent)."""
         return (self._bids if side.startswith("b") else self._asks).get(price, 0.0)
+
+    def scan_key(self, side: str) -> tuple:
+        """HOLE RULE COST (owner 5 Dec): the exact state of this book's levels for the depth-quality scan cache: venue + this object + its update id. Never a time."""
+        return (self.venue, self._scan_token, self.book_version)
 
     def levels(self, side: str, n: int = 10) -> list[tuple[float, float]]:
         if side.startswith("b"):
@@ -719,6 +734,11 @@ class NetView:
 
     def __getattr__(self, name):
         return getattr(self._view, name)
+
+    def scan_key(self, side: str) -> tuple:
+        """HOLE RULE COST (owner 5 Dec): the view's exact state + the own-take state of `side` (the withheld takes this net view subtracts) + the tick that matches them."""
+        w = self._withheld("bid" if side.startswith("b") else "ask")
+        return ("net", self._view.scan_key(side), tuple(sorted((float(p), float(q)) for p, q in w.items())) if w else (), self._tick)
 
     def _net(self, side: str) -> dict[float, float]:
         book = self._view._bids if side.startswith("b") else self._view._asks
