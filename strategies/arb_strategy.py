@@ -1820,6 +1820,10 @@ class ArbSessionStrategy:
         self.entry_gate_blocked = 0
         self.view_books = view_books          # a runtime that owns persistent float view books (touch ages, message-atomic repair) passes them; else a mirror of the core books is built per decision
         self.ledger, self.oms, self.states = ledger, oms, states
+        if states and getattr(getattr(oms, "hedge_policy", None), "full_book_cost", "off") == "record":      # build instructions of 7 Dec, Step 3c: the OMS's full-book cost row reads the gap class from
+            # this runner's own trackers and view books (a read: the tracker is updated on book events only). The key is the core venue name.
+            oms.depth_gap_of = lambda venue, side, now_s, books: (lambda feed, views: self.states[feed].gap_depth(views[feed], side, now_s) if feed in self.states and feed in (views or {}) else None)(
+                self._feed_name.get(venue), self._floats(books, now_s))
         for feed, core in (venue_names or {v: v.upper() for v in strategy.venue_names}).items():           # the venue's own tick, for the participation limit's price level
             try:
                 strategy.participation_ticks[feed] = float(instruments.get(core, instrument_id).tick_size)

@@ -92,6 +92,11 @@ class SplitResult:
     unfilled: float
     average_effective_price: float                # price moved by the taker fee, volume weighted over the whole fill
     alternatives: dict                            # venue -> (average effective price, quantity) if that venue alone took as much as it could
+    # Build instructions of 7 Dec, Step 3a: what the walk consumed (defaults, so nothing that builds or reads a SplitResult today changes)
+    per_venue: dict = field(default_factory=dict)     # venue -> {"quantity", "average_price" (before fee), "taker_bps", "fee" (quote currency), "average_effective_price"}
+    levels_consumed: tuple = ()                   # ((venue, price, price after fee, quantity), ...) in the order taken: the consolidated net-of-fee book the fill came from
+    far_touch: float = float("nan")               # the best price on the consumed side over the available venues, before fee
+    refusal: str = ""                             # "" = filled in full | NO_VENUE (no available venue had a level) | DEPTH_SHORT (the books could not fill the size)
 
 
 def split_taker(side: str, quantity: float, venues: list[TakerVenue]) -> SplitResult:
@@ -107,6 +112,7 @@ def split_taker(side: str, quantity: float, venues: list[TakerVenue]) -> SplitRe
     got: dict[str, float] = {}
     notional: dict[str, float] = {}
     paid = 0.0
+    consumed: list[tuple[str, float, float, float]] = []
     for e, p, q, v in pool:
         if left <= 1e-12:
             break
@@ -118,7 +124,14 @@ def split_taker(side: str, quantity: float, venues: list[TakerVenue]) -> SplitRe
         notional[v.venue] = notional.get(v.venue, 0.0) + take * p
         paid += take * e
         left -= take
+        consumed.append((v.venue, p, e, take))
     filled = quantity - left
+    rate = {v.venue: v.taker_bps for v in venues}
+    per_venue = {n: {"quantity": q, "average_price": notional[n] / q, "taker_bps": rate[n], "fee": notional[n] * rate[n] / 1e4,
+                     "average_effective_price": notional[n] / q * (1.0 + sign * rate[n] / 1e4)} for n, q in got.items()}
+    touches = [v.levels[0][0] for v in venues if v.available and v.levels and v.levels[0][1] > 0]
+    far = (min(touches) if side == "buy" else max(touches)) if touches else float("nan")
+    refusal = "" if left <= 1e-12 else ("NO_VENUE" if not pool else "DEPTH_SHORT")
     alt = {}
     for v in venues:                                    # what each venue alone would have done, within its own notional limit
         if not v.available:
@@ -135,7 +148,7 @@ def split_taker(side: str, quantity: float, venues: list[TakerVenue]) -> SplitRe
                 break
         taken = quantity - rest
         alt[v.venue] = (spent / taken if taken > 1e-12 else float("nan"), taken)
-    return SplitResult(side, quantity, got, left, paid / filled if filled > 1e-12 else float("nan"), alt)
+    return SplitResult(side, quantity, got, left, paid / filled if filled > 1e-12 else float("nan"), alt, per_venue, tuple(consumed), far, refusal)
 
 
 # ── order split: how much to rest and how much to cross (Cont and Kukanov, "Optimal order placement in limit order markets", arXiv 1210.1625; owner 14 Nov, step E; pure, nothing is wired to a strategy) ─────────────

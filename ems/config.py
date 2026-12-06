@@ -51,7 +51,7 @@ RUNTIME_REFUSED_SCHEDULE = ("execution.hedge.schedule {}: only the session runti
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -197,6 +197,8 @@ class ExecutionConfig:
                 raise ExecutionConfigError("execution.hedge.cap size_aware builds its own base: cap_basis stays touch")
         if "depth_short_flag" in self.hedge and (not isinstance(self.hedge["depth_short_flag"], bool) or (self.hedge["depth_short_flag"] and self.hedge.get("cap") != "size_aware")):
             raise ExecutionConfigError("execution.hedge.depth_short_flag is true or false and records only the size_aware cap (cap size_aware)")
+        if self.hedge.get("full_book_cost", "off") not in ("off", "record"):            # build instructions of 7 Dec, Step 3d
+            raise ExecutionConfigError("execution.hedge.full_book_cost must be off or record (record only: nothing enforces it)")
         pl = self.primary.get("placement", "deep")
         if pl not in PLACEMENTS:
             raise ExecutionConfigError(f"execution.primary.placement must be one of {PLACEMENTS}, not {pl!r}")

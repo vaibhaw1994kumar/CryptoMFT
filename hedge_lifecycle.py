@@ -125,6 +125,9 @@ class HedgePolicy:
     split_groups: tuple = ()
     split_walk_cost: bool = False            # SOR AND DESK ORDER (owner 5 Dec) part 2: split.walk_cost true = the leftover goes to venues in book-walk order at the child's size (split_hedge walk_cost); false = touch order
     split_max_notional: tuple = ()           # EMS 4 Dec step 11: ((venue, USDT), ...), each split venue's notional limit for one hedge order (hedge_venues[].max_notional); empty = no limit, as before
+    # Build instructions of 7 Dec, Steps 3c and 3d (execution.hedge.full_book_cost; "off" in every profile): "record" = every hedge chain writes one HEDGE_CHAIN_BOOK_COST ledger row (the walk of its size
+    # over every venue's book but the maker's, inside each venue's cap, with refusal reasons). Record only: no order, price, size or route reads it.
+    full_book_cost: str = "off"
 
 
 class IllegalHedgeTransition(ValueError):

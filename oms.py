@@ -26,7 +26,7 @@ from .orderbook import BookState, OrderBook
 from .ems.intent import PURPOSE_REDUCES_RISK                 # Step 1c (7 Dec): the one "reduces risk" table of the purposes
 from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
 from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
-from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge          # D4: the split hedge's pieces and its one parent residual (pure)
+from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge, split_taker          # D4: the split hedge's pieces and its one parent residual (pure); split_taker: the Step 3 full-book cost row
 from .hedge_lifecycle import HedgeLifecycle, HedgePolicy, HedgeState
 from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, OKX as _MKT_OKX, classify_reject
 from .risk import (
@@ -324,6 +324,9 @@ class OMS:
         # OWN-1 (owner 2 Dec; switch own_take_decisions, OFF): book -> a read-only view of it net of our own withheld takes (orderbook.NetBook), read by the hedge cap's touch and reach and by the
         # residual unwind. None (every profile): the public book, as today. Set by whoever owns the simulated venue adapters (the session replay); a real venue has none.
         self.net_book = None
+        # Build instructions of 7 Dec, Step 3c (hedge_policy.full_book_cost record only): (venue, consumed side "bid"/"ask", now_s, core books) -> the depth-quality tracker's gap record for that side
+        # (VenueState.gap_depth), or None. Set by the strategy runner, which owns the trackers and the view books; None = no gap class in the row.
+        self.depth_gap_of = None
         # Owner 30 Nov (H04 case B, R1/R2; residual_policy.unwind_no_venue_alarm, OFF): since when every unwind venue of a plan is untradable, the plans alarmed in the current episode, and the
         # "exposure open, not flattened" records written at the kill switch (parent_id -> record; the run report reads it).
         self._no_venue_since: dict[str, int] = {}
@@ -4760,6 +4763,51 @@ class OMS:
             extra.update(venue=bind[0], instrument_id=bind[1])
         self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
                            maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra, **clock)
+        if self.hedge_policy.full_book_cost == "record":         # Build instructions of 7 Dec, Steps 3b to 3d. Record only: nothing below this branch reads what it computes.
+            side, view = spec["side"], self._chain_spec(spec, chain)
+            buy, consumed_side = side == Side.BUY, ("ask" if side == Side.BUY else "bid")
+            names = [(view["venue"], view["instrument_id"])] if bind is not None else sorted(k for k in self._books if k[1] == spec["instrument_id"] and (maker is None or k[0] != maker.venue))
+            notional_cap, takers, refused, caps, shown, gap_class, gap_cut, steps = dict(self.hedge_policy.split_max_notional), [], {}, {}, {}, {}, {}, {}
+            for v, i in names:
+                book = self._books.get((v, i))
+                why = self._hedge_dispatch_refusal({"venue": v, "instrument_id": i}, ts_ns)
+                if book is not None and book.bids and book.asks and max(book.bids) >= min(book.asks):
+                    why = "hedge_book_crossed"
+                try:
+                    inst = self.instruments.get(v, i, ts_ns)
+                except ValueError:
+                    inst, why = None, why or "instrument_unknown"
+                if why is not None:
+                    refused[v] = why
+                    continue
+                dbook = self._decision_book(book)                 # 3b, the one depth source: the book the hedge cap reads, net of our own withheld takes when OWN-1 is on
+                levels = sorted(dbook.asks.items()) if buy else sorted(dbook.bids.items(), reverse=True)
+                if not levels:
+                    refused[v] = "no_depth_left_net_of_own_takes"
+                    continue
+                cap = self._hedge_cap_value(plan, chain, dict(view, venue=v, instrument_id=i), dbook, levels[0][0], delta, ts_ns, 0, record=False)
+                inside = [(float(p), float(q)) for p, q in levels if (p <= cap if buy else p >= cap)]
+                caps[v], shown[v], steps[v] = str(cap), sum(q for _, q in inside), inst.quantity_step
+                gap = self.depth_gap_of(v, consumed_side, ts_ns / 1e9, self._books) if self.depth_gap_of is not None else None
+                if gap is not None and gap.get("status") == "GAP":
+                    gap_class[v] = gap.get("persistence")
+                    if gap_class[v] not in (None, "<1s") and gap.get("depth") is not None:      # a hole older than 1 s (ASSUMED 7 Dec, the hole rule's hole_persistence_s): only the size before it is usable
+                        gap_cut[v], room, kept = float(gap["depth"]), float(gap["depth"]), []
+                        for p, q in inside:
+                            if room <= 1e-12:
+                                break
+                            kept.append((p, min(q, room)))
+                            room -= min(q, room)
+                        inside = kept
+                takers.append(TakerVenue(v, True, float(inst.taker_fee_bps or 0), tuple(inside), notional_cap.get(v, float("inf"))))
+            res = split_taker(side.value.lower(), float(delta), takers)
+            on_lot = {v: ((Decimal(str(round(q, 9))) / steps[v]).to_integral_value(rounding="ROUND_FLOOR") * steps[v] if steps[v] > 0 else Decimal(str(round(q, 9)))) for v, q in res.allocation.items()}
+            number = lambda x: None if x != x else x              # NaN (nothing filled) is written as null, never as a number
+            self.ledger.record("HEDGE_CHAIN_BOOK_COST", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, side=side.value, quantity=str(delta), venues=[t.venue for t in takers],
+                               refused_venues=refused, cap=caps, displayed_inside_cap=shown, gap_class=gap_class, gap_cut=gap_cut, own_take_net=self.net_book is not None,
+                               expected_quantity=res.quantity - res.unfilled, remainder=res.unfilled, refusal=res.refusal, average_price_after_fee=number(res.average_effective_price),
+                               far_touch=number(res.far_touch), per_venue=res.per_venue, levels_consumed=[list(x) for x in res.levels_consumed],
+                               quantity_on_lot={v: str(q) for v, q in sorted(on_lot.items())}, remainder_on_lot=str(delta - sum(on_lot.values(), Decimal("0"))))
         self._hedge_move(plan, chain, HedgeState.HEDGE_PENDING, ts_ns, reason or ("maker fill" if maker is not None else "carried dust"))
         if self.observer is not None:
             view = self._chain_spec(spec, chain)
@@ -4819,11 +4867,11 @@ class OMS:
         cap = dict(self.hedge_policy.split_max_notional)                       # EMS 4 Dec step 11: a venue's notional limit for one hedge order (empty = none)
         for v, i in venues:
             inst = self.instruments.get(v, i, ts_ns)
-            book = self._books.get((v, i))
+            book = self._decision_book(self._books.get((v, i)))            # Step 3b (7 Dec), one depth source: the book the hedge cap reads (net of our own withheld takes under OWN-1; the public book itself otherwise)
             ok = self._hedge_dispatch_refusal({"venue": v, "instrument_id": i}, ts_ns) is None
             levels = (sorted(book.asks.items()) if side == Side.BUY else sorted(book.bids.items(), reverse=True)) if ok else []
-            if ok:
-                touch[v] = book.best_ask if side == Side.BUY else book.best_bid
+            if ok and levels:                                               # a side wholly taken by us (OWN-1 only) has no touch: the venue takes no piece
+                touch[v] = levels[0][0]
             takers.append(TakerVenue(v, ok, float(inst.taker_fee_bps or 0), tuple((float(p), float(q)) for p, q in levels), cap.get(v, float("inf"))))
             rules[v] = (float(inst.quantity_step), float(inst.min_quantity), float(inst.min_notional or 0))
             instruments[v] = i

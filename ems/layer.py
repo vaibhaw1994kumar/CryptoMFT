@@ -98,6 +98,7 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
     split = split_policy_fields(routing, hedge_cfg)
     if split:
         return {**hedge_policy_fields(hedge_cfg, max_walk_bps, breaker_net_exposure_s=breaker_net_exposure_s), **split}
+    full_book = {"full_book_cost": "record"} if hedge_cfg.get("full_book_cost") == "record" else {}       # build instructions of 7 Dec, Step 3d (record only; absent = the policy as before)
     sched: dict = {}
     if hedge_cfg.get("schedule", "fast") != "fast":
         if breaker_net_exposure_s is _NOT_GIVEN:                     # 9B: a caller that does not say the breaker limit cannot run a schedule (the refusal checks the schedule against it)
@@ -113,13 +114,14 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
         if hedge_cfg.get("max_slip_bps") is None:
             raise ValueError("execution.hedge.cap dynamic needs execution.hedge.max_slip_bps (the absolute limit; from execution.budgets.hedge.max_slippage_bps)")
         return {"touch_slack_bps": None, "cap_basis": str(hedge_cfg.get("cap_basis", "touch")), "dynamic_cap_table": load_dynamic_cap_table(hedge_cfg["dynamic_table"]),
-                "max_slip_bps": float(hedge_cfg["max_slip_bps"]), **sched}
+                "max_slip_bps": float(hedge_cfg["max_slip_bps"]), **sched, **full_book}
     out = {"touch_slack_bps": hedge_slack_bps(hedge_cfg, max_walk_bps), "cap_basis": str(hedge_cfg.get("cap_basis", "touch"))}
     if hedge_cfg.get("cap") == "size_aware":
         out.update(size_aware=True, max_slip_bps=float(hedge_cfg.get("max_slip_bps", 15.0)), vol_k=float(hedge_cfg.get("vol_k", 0.0)), latency_s=float(hedge_cfg.get("latency_s", 0.0)))
         if hedge_cfg.get("depth_short_flag"):                       # coordinator queue item 2 (owner 3 Dec, B02-1; OFF): record only, absent = the policy as before
             out["depth_short_flag"] = True
     out.update(sched)
+    out.update(full_book)
     return out
 
 
