@@ -1,0 +1,19 @@
+................F................                                        [100%]
+=================================== FAILURES ===================================
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 13.33300000987947 not less than or equal to 5.0 : [3.2521249959245324, 2.064959000563249, 8.638207975309342, 3.7261659745126963, 4.140416014706716, 13.33300000987947, 3.5519170050974935, 5.287749983835965, 2.8686669829767197, 3.012250002939254, 3.5836659953929484, 2.7280839858576655]
+
+tests/test_live_feed_a9.py:501: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+1 failed, 32 passed in 62.36s (0:01:02)

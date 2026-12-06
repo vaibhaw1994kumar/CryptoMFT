@@ -275,6 +275,68 @@ class CostChainP3(unittest.TestCase):
         self.assertEqual(window_vwap([], [], [], 0.0, 1.0), {"vwap": None, "qty": 0.0, "prints": 0})
 
 
+class PartialPairs7Dec(unittest.TestCase):
+    """User 7 Dec (review section 3): a maker fill not fully hedged gets realised, outstanding and marked-residual terms. Hand-calculated; SYNTHETIC numbers."""
+
+    def base(self, side="buy", hedged=0.4, avg=100.05, fee=0.0):
+        return {"maker_intent_id": "m1", "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "maker_side": side, "maker_fill_ts": 1.0, "qty": 1.0, "maker_price": 100.0,
+                "maker_fee": fee, "hedged_qty": hedged, "hedge_avg_price": avg if hedged else None, "fully_hedged": False, "hedge_children": 1 if hedged else 0}
+
+    def test_buy_maker_partly_hedged_hand_calculated(self):
+        from crypto_stat_arb.metrics import partial_hedge_terms
+        # bought 1 at 100; sold 0.4 at 100.05 paying 0.004 fee; the bid side walks 0.6 at (0.3 x 100.02 + 0.3 x 100.00) / 0.6 = 100.01
+        t = partial_hedge_terms(self.base(), [{"fee_delta": 0.004}], [(100.02, 0.3), (100.00, 1.0)], mark_venue="BINANCE", mark_ts=2.0, mark_basis="view book")
+        self.assertAlmostEqual(t["realised_usdt"], 0.05 * 0.4 - 0.004, places=12)
+        self.assertAlmostEqual(t["realised_bps"], 1.6, places=9)
+        self.assertAlmostEqual(t["outstanding_qty"], 0.6, places=12)
+        self.assertAlmostEqual(t["mark_price"], 100.01, places=9)
+        self.assertTrue(t["mark_basis"].startswith("OBSERVED"))
+        self.assertAlmostEqual(t["marked_residual_usdt"], 0.01 * 0.6, places=9)
+        self.assertAlmostEqual(t["realised_plus_marked_bps"], 1.6 + 0.6, places=9)
+        self.assertEqual(t["case"], "partly_hedged")
+
+    def test_the_maker_fee_is_shared_by_quantity_and_a_sell_maker_signs_the_other_way(self):
+        from crypto_stat_arb.metrics import partial_hedge_terms
+        # sold 1 at 100 (fee 0.01); bought back 0.25 at 99.9 (fee 0.002); the ask side cannot fill 0.75 -> the touch 99.95, ESTIMATED
+        t = partial_hedge_terms(self.base("sell", hedged=0.25, avg=99.9, fee=0.01), [{"fee": 0.002}], [(99.95, 0.5)], mark_venue="BINANCE", mark_ts=2.0, mark_basis="view book")
+        self.assertAlmostEqual(t["realised_usdt"], 0.1 * 0.25 - 0.01 * 0.25 - 0.002, places=12)
+        self.assertTrue(t["mark_basis"].startswith("ESTIMATED"))
+        self.assertAlmostEqual(t["marked_residual_usdt"], 0.05 * 0.75 - 0.01 * 0.75, places=9)
+
+    def test_nothing_hedged_and_no_book_is_unknown_never_zero(self):
+        from crypto_stat_arb.metrics import partial_hedge_terms
+        t = partial_hedge_terms(self.base(hedged=0.0), [], None, mark_venue=None, mark_ts=1.0, mark_basis="none")
+        self.assertEqual((t["case"], t["realised_usdt"], t["outstanding_qty"]), ("no_hedge_fill", 0.0, 1.0))
+        self.assertIsNone(t["marked_residual_usdt"])
+        self.assertIsNone(t["realised_plus_marked_bps"])
+        self.assertTrue(t["mark_basis"].startswith("UNKNOWN"))
+
+    def test_the_block_sums_only_marked_rows_and_counts_the_rest(self):
+        from crypto_stat_arb.metrics import partial_hedge_terms
+        from new_backtest.session_replay import SessionReplay
+        a = partial_hedge_terms(self.base(), [{"fee_delta": 0.004}], [(100.02, 0.3), (100.00, 1.0)], mark_venue="BINANCE", mark_ts=2.0, mark_basis="view book")
+        b = partial_hedge_terms(self.base(hedged=0.0), [], None, mark_venue=None, mark_ts=1.0, mark_basis="none")
+        blk = SessionReplay._partial_pairs_block([a, b])
+        self.assertEqual((blk["count"], blk["rows_without_a_mark"]), (2, 1))
+        self.assertEqual(blk["by_case"], {"partly_hedged": 1, "no_hedge_fill": 1})
+        self.assertAlmostEqual(blk["marked_residual_usdt"], a["marked_residual_usdt"], places=12)
+        self.assertAlmostEqual(blk["outstanding_qty"], 1.6, places=12)
+
+    def test_the_replay_marks_at_the_last_hedge_fill_and_finds_the_venue_when_the_row_has_none(self):
+        from types import SimpleNamespace
+        from new_backtest.session_replay import SessionReplay
+        snaps = {("fill", "h2"): {"BINANCE": {"bid": [(100.03, 5.0)], "ask": [(100.04, 5.0)]}, "BYBIT": {"bid": [(99.0, 5.0)], "ask": [(99.1, 5.0)]}},
+                 ("fill", "m"): {"BINANCE": {"bid": [(100.01, 5.0)], "ask": [(100.02, 5.0)]}, "BYBIT": {"bid": [(99.0, 5.0)], "ask": [(99.1, 5.0)]}}}
+        fake = SimpleNamespace(_cc_snaps=snaps)
+        hedges = [{"fill_id": "h1", "ts_ns": 2_000_000_000, "fee_delta": 0.001}, {"fill_id": "h2", "ts_ns": 3_000_000_000, "fee_delta": 0.001}]
+        t = SessionReplay._partial_pair(fake, self.base(), {"fill_id": "m", "ts_ns": 1_000_000_000, "venue": "BYBIT"}, hedges)
+        self.assertEqual((t["mark_venue"], t["mark_ts"], t["mark_price"]), ("BINANCE", 3.0, 100.03))           # the last hedge fill's book, the bid (a maker buy is hedged by a sell)
+        row = dict(self.base(hedged=0.0), hedge_venue=None)
+        t = SessionReplay._partial_pair(fake, row, {"fill_id": "m", "ts_ns": 1_000_000_000, "venue": "BYBIT"}, [])
+        self.assertEqual((t["mark_venue"], t["mark_price"]), ("BINANCE", 100.01))                              # nothing hedged: the maker fill's book, the one other venue
+        self.assertIn("maker fill", t["mark_book"])
+
+
 class CostDictionaryP9(unittest.TestCase):
     """Owner 3 Dec (Phase 4 P9): every shortfall_split term (plain and chain), every estimate_at_decision field and the review's five terms are in COST_DICTIONARY with definition, unit, sign and
     timestamp; every row has a framework heading (owner 6 Dec: the v2 framework's mapping); docs/metric_dictionary.md carries exactly the generated table; fitted curves are labelled

@@ -1123,7 +1123,10 @@ class SessionReplay:
         fees = {self.names[f]: (float(sp.fees.maker_bps), float(sp.fees.taker_bps)) for f, sp in self.venue_specs.items()}
         empty = (array("d"), array("d"), array("d"))
         vwap = lambda venue, t0, t1: window_vwap(*self._cc_tape.get(venue, empty), t0, t1)
+        partial = []
         for row, (maker_ids, hedge_ids) in zip(rows, links.get("rows", [])):
+            if not row.get("fully_hedged") and maker_ids and maker_ids[0] in fill_by:      # user 7 Dec: a pair not fully hedged gets realised / outstanding / marked-residual terms
+                partial.append(self._partial_pair(row, fill_by[maker_ids[0]], [fill_by[h] for h in hedge_ids if h in fill_by]))
             if not (row.get("fully_hedged") and maker_ids and hedge_ids and maker_ids[0] in fill_by):
                 continue
             mf = fill_by[maker_ids[0]]
@@ -1188,8 +1191,36 @@ class SessionReplay:
                                                        "not parts of the shortfall. Cost calculator after taker fees; the VWAPs before fees, from the public prints the replay delivered",
                                               "terms": res.get("chain_benchmarks") or {}, "pre_window_s": self.CC_PRE_VWAP_S, "time_basis": "the replay's arrival time of each print",
                                               "prints": {v: len(t[0]) for v, t in sorted(self._cc_tape.items())}, "prints_placed_at_the_later_time": dict(sorted(self._cc_tape_late.items())),
-                                              "taker_bps": {v: f[1] for v, f in sorted(fees.items())}}},
+                                              "taker_bps": {v: f[1] for v, f in sorted(fees.items())}},
+                               "partial_pairs": self._partial_pairs_block(partial)},
                 "_cost_chain": res["chains"]}
+
+    def _partial_pair(self, row: dict, maker_fill: dict, hedge_fills: list[dict]) -> dict[str, Any]:
+        """User 7 Dec: the terms of one pair that is not fully hedged (metrics.partial_hedge_terms), marked on the strategy's view book of the hedge venue at the last hedge fill (at the maker
+        fill when nothing was hedged), on the side a hedge would hit. With no hedge venue on the row (no hedge intent), the one other venue of the snapshot; none when there are several."""
+        from crypto_stat_arb.metrics import partial_hedge_terms
+        side = "bid" if row["maker_side"] == "buy" else "ask"
+        last = max(hedge_fills, key=lambda f: int(f["ts_ns"])) if hedge_fills else maker_fill
+        snap = self._cc_snaps.get(("fill", last["fill_id"])) or {}
+        venue = row.get("hedge_venue")
+        if venue is None:
+            others = [v for v in snap if v != (row.get("maker_venue") or maker_fill.get("venue"))]
+            venue = others[0] if len(others) == 1 else None
+        when = "the last hedge fill" if hedge_fills else "the maker fill (nothing hedged)"
+        return partial_hedge_terms(row, hedge_fills, (snap.get(venue) or {}).get(side) if venue else None, mark_venue=venue, mark_ts=int(last["ts_ns"]) / _NS,
+                                   mark_basis=f"the strategy's view book of the hedge venue at {when}" if venue else "no hedge venue on the row and not one other venue in the snapshot")
+
+    @staticmethod
+    def _partial_pairs_block(rows: list[dict]) -> dict[str, Any]:
+        """User 7 Dec: the partial pairs' rows and their sums. A sum over the marked residual counts only the rows that have a mark; the rows without one are counted apart."""
+        marked = [r for r in rows if r["marked_residual_usdt"] is not None]
+        return {"label": "EXPLORATORY: maker fills NOT fully hedged (user 7 Dec; review section 3), USDT and bps of the maker notional, positive = money made. realised = the hedged part from "
+                         "observed fills; marked_residual = the outstanding quantity at the hedge venue's view book when the hedge stopped, before the hedge fee (not a P&L line: the pair ledger "
+                         "and the equity bridge carry these fills, and any unwind, as their own lines)",
+                "count": len(rows), "by_case": dict(Counter(r["case"] for r in rows)), "by_mark_basis": dict(Counter(r["mark_basis"].split(" (")[0] for r in rows)),
+                "qty": sum(r["qty"] for r in rows), "hedged_qty": sum(r["hedged_qty"] for r in rows), "outstanding_qty": sum(r["outstanding_qty"] for r in rows),
+                "realised_usdt": sum(r["realised_usdt"] for r in rows), "marked_residual_usdt": sum(r["marked_residual_usdt"] for r in marked),
+                "rows_without_a_mark": len(rows) - len(marked), "rows": rows}
 
     def _move_mid_pre(self, event) -> None:
         """The pre-event mid moves on to the state after `event` (a book event only)."""

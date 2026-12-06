@@ -73,8 +73,83 @@ Products: Bybit USDT linear perp, Binance USD-M perp, OKX USDT swap; SOL only. E
 
 **One finding for the owner:** on the OKX demo a post-only amend to a crossing price was accepted and the order rested. The simulator ends such an amend (`maker.postonly_amend_cross: cancel_order`, set from the Bybit and Binance testnets). If OKX is ever a maker venue with amends on, this rule is wrong for OKX. Whether the price actually crossed at that instant was not shown, so this needs one more demo amend before any change.
 
+## Part 2 (user 7 Dec: "Yes, when it's free"): cost chain for partly hedged pairs, markout cut by volatility
+
+### Reuse note (written before any code; code waits until the other session's metrics.py batch is committed)
+
+**1. Partly or not hedged pairs in the cost chain** (review section 3: "partial or failed hedges get separate realised, outstanding and marked-residual terms").
+- **EXISTS:**
+  - `metrics.pair_economics` already makes one row per maker fill, including the partly hedged ones (`hedged_qty`, `hedge_avg_price`, `maker_fee`, `fully_hedged` False), and `links` gives each row's fill ids.
+  - `metrics._cost_chains` drops those rows as `excluded["no_chain"]`.
+  - `metrics.pair_ledger` and `pair_equity_bridge` carry them only as totals (`not_in_a_pair`, `maker_fills_without_a_full_hedge`).
+  - `SessionReplay._cost_chain` keeps a view-book snapshot at every FILL (`_cc_snaps`), and `metrics._vwap_levels` walks levels for a size.
+- **CHANGE:**
+  - `SessionReplay._cost_chain`: for each pair row that is not fully hedged, pass the row, its fills and the hedge venue's levels at the last hedge fill (the maker fill when nothing was hedged) to one new pure function. Add its rows under `cost_chain.partial_pairs`.
+  - The fully hedged chain rows, `chain_pairs` and every existing key stay byte-equal. `cost_chain` is ON only from v1_19; v1_18 does not write it.
+- **NEW:** one function in `metrics.py`, `partial_hedge_terms`. Pure. Per pair, in USDT and bps of the maker notional:
+  - **realised:** the hedged part, from observed fills: the price difference less its share of the maker fee and the hedge fees;
+  - **outstanding:** the quantity not hedged;
+  - **marked residual:** the outstanding quantity at the executable walk of the hedge venue's view book when the hedge stopped, before fees. It is ESTIMATED (the touch) when the book cannot fill it, and UNKNOWN (null, never 0) with no book.
+  - No existing function computes these per pair; `pair_ledger` only sums the line.
+
+**2. Markout cut by volatility** (review section 4: "the five groups of required cuts"). **Not built: it already exists** (found while reading for this note; the extend-don't-create rule applies).
+- **EXISTS:** `metrics.lifecycle_report` (owner 12 Nov, `v1_9_TOLERANCES.md` section D), driven by `SessionReplay._regime_tick`:
+  - one sample per second of the maker venue's view book gives volatility (|mid change| in bps), touch spread and touch liquidity;
+  - each is bucketed into low / mid / high terciles from TRAINING-day boundaries (`config/regime_boundaries_day1_2026-10-29_insample.json`, made by `day1/regime_boundaries.py`), plus a UTC-hour split;
+  - the report partitions the run (with a check), and for maker markouts it gives the p5 / p95 of M per horizon in every regime cell, beside quotes, races, residual exposure and hedge completion;
+  - it is on whenever a run passes `--regime-boundaries`, as every recent gate and before/after run in `out/integration` does.
+- **So the 7 Dec review row is wrong** where it says "I found no cut by ... volatility, flow or liquidity regime": volatility, spread and touch liquidity regimes exist.
+- **What it lacks** (not built here; an extension of `lifecycle_report`, if the owner wants it):
+  - the mean captured / adverse / net per regime cell (today only M's tails);
+  - a flow regime (trade arrival or imbalance), which has no definition.
+- **Fee tier cut:** inside one run each venue has one fee tier, so the by-venue view (`markout_decomposed.by_venue_role`) is the fee-tier cut.
+- **Forecast-calibration table:** needs a fill-probability model, which does not exist.
+- **CHANGE / NEW:** none. The `markout_vol_window_s` key planned above was NOT added.
+
+### Result of part 2 (built: item 1 only)
+
+**What changed (code):**
+- core `metrics.py`:
+  - new function `partial_hedge_terms`, pure;
+  - four `COST_DICTIONARY` rows (group "partial pairs (7 Dec)"): `realised_bps`, `outstanding_qty`, `marked_residual_bps`, `realised_plus_marked_bps`.
+- outer `session_replay.py`:
+  - `_cost_chain` sends each maker fill not fully hedged to `_partial_pair` (new method). It marks the outstanding quantity on the strategy's view book of the hedge venue at the last hedge fill, or at the maker fill when nothing was hedged, on the side a hedge would hit. With no hedge venue on the row it uses the one other venue in the snapshot, and none when there are several.
+  - `_partial_pairs_block` (new static method) writes `cost_chain.partial_pairs`: the rows and the sums (count, by case, by mark basis, quantities, realised USDT, marked residual USDT over the rows that have a mark, rows without a mark).
+- `docs/metric_dictionary.md`: the generated table, 4 rows added.
+- Tests:
+  - `tests/test_shortfall_split.py` `PartialPairs7Dec`, 5 tests, hand-calculated:
+    - a buy maker, partly hedged, walk OBSERVED;
+    - a sell maker with the maker fee shared by quantity and the touch ESTIMATED;
+    - nothing hedged and no book: UNKNOWN, null, never 0;
+    - the block sums only marked rows;
+    - the replay marks at the last hedge fill and finds the venue when the row has none.
+  - `tests/test_session_replay.py`: the cost-chain replay test checks one `partial_pairs` row per maker fill not fully hedged.
+- Nothing else reads the new block: no decision, fill, order, signal or existing cost-chain value changes. It is written only when `cost_chain` is on (v1_19 and later); v1_18 writes no cost chain.
+
+**Gates** (`gates/`, run at load 8 to 10 with other sessions' replays going):
+- **Tests:** 2,982 passed, 3 failed, 2 skipped, 13 xfailed (`gates/tests.out`, 99 files).
+  - All 3 failures are recorder timing tests in `test_live_feed_a9.py`.
+  - The file alone: 2 failed, 31 passed with this change. On the committed code (core 2b75d78 / outer 88deb99, a frozen copy) under the same load: 1 failed, 32 passed.
+  - These are host-load failures. The file does not call the changed code.
+- **v1_18 3h identity against `identity_baselines_3dec`:** 26/26 files equal.
+- **G0:** PASS (31 pass, 0 fail).
+- **G1/G3:** not run.
+
+**v1_20, 29 Oct, first 3 h, 1 SOL, maker.fill_lot_floor=false (the committed profile), before = committed code (frozen copy), after = this change** (`v120_3h/`, `compare_before_after.json`):
+- 30 of 31 files equal. The one that differs is `session_manifest.json`: the new `cost_chain.partial_pairs` block plus the run-identity fields (code hash, paths, case label).
+- **NOT EXERCISED on real data:** this window has 1 signal and 0 fills in both runs, so `partial_pairs.count` is 0.
+  - A third run with the hedge book thinned on every attempt (`--hedge-thin-book 1:0.2,1:0.2,1:0.2`) also had no fill.
+  - The stressed fault preset was refused: no fast-move threshold is filed for 29 Oct.
+  - The full 29 Oct day has one such pair (`time_stop_close_7dec/runs/off`: chain `excluded {no_chain: 1}`). That run takes about 90 min at normal load; the Mac was at load 35 to 45, so it is NOT RUN.
+
+EXPLORATORY, mechanics only; no P&L figure here.
+
 ## Added in this order
 
-- New files: this results file. No source file.
+- New files: this results file (part 1); `gates/run_gates.sh` (a run wrapper, no logic). No source file.
 - New classes: none.
-- New functions: none.
+- New functions:
+  - core `metrics.partial_hedge_terms`: the realised / outstanding / marked-residual terms of one maker fill not fully hedged; no existing function computes them per pair (`pair_ledger` only sums the line).
+  - outer `SessionReplay._partial_pair`: picks the mark book from the replay's own snapshots (`_cc_snaps`) and calls it.
+  - outer `SessionReplay._partial_pairs_block`: sums the rows for the manifest.
+- Not added: `markout_vol_window_s` (the volatility regime split exists in `metrics.lifecycle_report`).

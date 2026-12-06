@@ -3132,6 +3132,9 @@ class QuoteRecordInTheReplay(unittest.TestCase):
             self.assertIsNotNone(c["h1_vwap"])
             self.assertTrue(c["basis"]["h1"].startswith("OBSERVED"))
         self.assertLess(on["cost_chain"]["max_abs_residual_bps"], 1e-9)
+        from crypto_stat_arb.metrics import pair_economics                                     # user 7 Dec: one partial_pairs row per maker fill not fully hedged
+        pe_rows = pair_economics(on["fills"], on["intent_journal"])["rows"]
+        self.assertEqual(on["cost_chain"]["partial_pairs"]["count"], sum(1 for x in pe_rows if not x["fully_hedged"]))
         with tempfile.TemporaryDirectory() as d:
             sr.write_result(on, Path(d))
             self.assertEqual(len((Path(d) / "session_cost_chain.jsonl").read_text().splitlines()), len(chains))
