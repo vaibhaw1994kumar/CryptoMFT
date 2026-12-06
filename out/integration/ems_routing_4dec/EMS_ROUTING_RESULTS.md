@@ -144,3 +144,47 @@ The 61 recorded shadow route records of step 9 (rec3v, 3 Dec, three venues, 1.0 
   - The two curves give the three-venue equity curve, drawdown and exposure the step 8 report could not show.
 - **Not closed by this run:** adverse, miss cost, latency drift, capital, tail risk and residual risk stay `not_evaluable`. Each needs a model: owner decision.
 - **Labels:** EXPLORATORY, 1.0 SOL, fees ASSUMED.
+
+### Step 5: owner's answer and the re-measure (reuse note written BEFORE the code)
+
+- **Owner, 6 Dec (verbatim):** "10,000 events/s is not a hard target; re-measure on an idle host". EMS02's burst row becomes a measurement with headroom against the recorded peak, not a pass/fail at 10,000.
+- **Reuse note:**
+  - EXISTS: `scripts/load_test.py` (`run`, `load_frames`, `config_for_rules`). It feeds recorded wire frames through `LiveOrderBookService` and counts FRAMES. No function counts the level updates in a frame.
+  - CHANGE: `run` adds `level_updates_per_pass`, `level_updates_per_second` and `level_updates_per_frame` to its report. The count is taken once, from the frames, outside the timed loop, so the timings do not move.
+  - NEW: one function, `frame_levels(frame)`, in `scripts/load_test.py`: the bid plus ask entries of one book frame (Bybit `data.b`/`data.a`, Binance depth `b`/`a`, snapshot `bids`/`asks`).
+- **Hosts:**
+  - (a) The Mac now: 8 cores; load 2.5 at the start, from other sessions' interactive work; no replay running. It is not the production host.
+  - (b) Tokyo, the production host: a queued job that waits until the 1-minute load is below 1.0, then runs the same command. Tokyo is busy for several hours with runs.
+  - Same input on both: recd4, first 6 parts (copied read-only to the Mac scratchpad, sha256 equal to the VM files). 20 passes, not 2.
+
+### Step 5 results: Mac (Tokyo queued)
+
+**Mac**, 6 Dec about 07:23 UTC. 8 cores; load 2.1 → 2.4 (other sessions' interactive work, no replay). recd4 first 6 parts, 20 passes, books fed, 0 gaps. Output: `burst_6dec/mac_BYBIT.json`, `mac_BINANCE.json`.
+
+| Venue | Frames/s | Level updates/s | Levels per frame | Per frame p50 / p99 / p99.9 (µs) | Recorded live frames/s | Headroom (frames) |
+|---|---|---|---|---|---|---|
+| Bybit | 5,102 | **63,245** | 12.4 | 159 / 526 / 1,770 (max 452,500: one stall in 82,280 frames, cause NOT CHECKED) | 47.3 | ~108× |
+| Binance | 1,790 | **95,036** | 53.1 | 492 / 1,179 / 11,378 | 9.7 | ~185× |
+
+**Reading:**
+- Counted as level updates (each a book event the path applies), the Mac path takes 6–9× the old 10,000/s figure.
+- Counted as frames, it does not reach 10,000/s.
+- Against the 3 Dec recorded rates, the frame headroom is about 100–190×.
+- The 4 Dec Tokyo figures (1,308 / 441 frames/s) were taken at nice 10 beside 4 replays. They are not the host's capacity.
+- The Mac is not the production host. The Tokyo measurement waits for an idle host (`~/cmft_burst_<ts>`, queued), and its row goes here when it runs.
+- EMS02 burst: owner 6 Dec, not a hard target. It is reported as a measurement with headroom, not as PASS or FAIL.
+
+**Build:**
+- `scripts/load_test.py`: `frame_levels`, plus `level_updates_*` in the report.
+- `tests/test_load_degradation.py`: `LoadTestLevelCountTests`, covering the three frame shapes and a non-JSON frame.
+
+**Gates** (`gates_burst_count/`):
+- targeted tests (`test_load_degradation`, `test_live_feed`): 24 pass;
+- v1_18 3h identity: 26/26;
+- G0: PASS 31/31;
+- the full 99-file list was not run (only a script and its test changed).
+
+**Added in this order:**
+- New function: `frame_levels` in `scripts/load_test.py`.
+- New classes or files: none. The test class `LoadTestLevelCountTests` is in an existing test file.
+- New results: `burst_6dec/`, `gates_burst_count/`.

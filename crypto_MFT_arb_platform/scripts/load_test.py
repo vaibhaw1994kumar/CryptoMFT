@@ -45,6 +45,22 @@ def load_frames(capture: Path, venue: str, max_parts: int | None = None) -> list
     return frames
 
 
+def frame_levels(frame: dict) -> int:
+    """Owner 6 Dec (EMS order step 5): the level updates (bid + ask entries) in one book frame, the 'events' of an events-per-second figure: Bybit data.b / data.a, Binance depth b / a,
+    a REST snapshot bids / asks. Counted once per frame, outside the timed loop."""
+    import base64
+    data = frame["frame_data"]
+    if str(frame.get("frame_encoding", "")).upper().startswith("BASE64"):
+        data = base64.b64decode(data)
+    try:
+        msg = json.loads(data)
+    except (TypeError, ValueError):
+        return 0
+    if isinstance(msg, dict) and isinstance(msg.get("data"), dict):
+        msg = msg["data"]
+    return sum(len(msg[k]) for k in ("b", "a", "bids", "asks") if isinstance(msg, dict) and isinstance(msg.get(k), list))
+
+
 def config_for_rules(config: Path, rules_path: Path, out: Path) -> Path:
     """4 Dec (EMS step 13): the feed config for the RECORDED symbol. The research config is BTCUSDT; a SOLUSDT capture fed to it fails normalisation on every frame (the book applies nothing).
     Every instrument of `config` is moved to the rules file's symbol (instrument id, symbol, base) with that venue's tick, step, minimum quantity and notional from the rules file (fetched venue data)."""
@@ -64,6 +80,7 @@ def config_for_rules(config: Path, rules_path: Path, out: Path) -> Path:
 
 def run(capture: Path, config: Path, venue: str, passes: int, durable: bool, memory: bool, max_parts: int | None = None) -> dict:
     frames = load_frames(capture, venue, max_parts)
+    levels = sum(frame_levels(f) for f in frames)          # owner 6 Dec: counted before the timed loop
     linear = "linear" in config.read_text()
     timings: list[int] = []
     traced_mb: list[float] = []
@@ -115,6 +132,7 @@ def run(capture: Path, config: Path, venue: str, passes: int, durable: bool, mem
         "capture": str(capture), "venue": venue, "frames_per_pass": len(frames), "passes": passes,
         "durable": durable, "traced_memory": memory,
         "frames": frames_done, "frames_per_second": round(frames_done / elapsed),
+        "level_updates_per_pass": levels, "level_updates_per_second": round(levels * passes / elapsed), "level_updates_per_frame": round(levels / len(frames), 2),
         "per_frame_us": {"p50": pct(0.5), "p99": pct(0.99), "p99_9": pct(0.999),
                          "max": round(timings[-1] / 1e3, 1) if timings else None},
         "recorded_live_rate_per_second": round(len(frames) / ((frames[-1]["receive_ts_ns"] - frames[0]["receive_ts_ns"]) / 1e9), 1),

@@ -1,0 +1,30 @@
+{
+  "capture": "/private/tmp/claude-501/s/706343286242/scratchpad/burst/recd4",
+  "venue": "BYBIT",
+  "frames_per_pass": 4115,
+  "passes": 20,
+  "durable": false,
+  "traced_memory": false,
+  "frames": 82300,
+  "frames_per_second": 5102,
+  "level_updates_per_pass": 51007,
+  "level_updates_per_second": 63245,
+  "level_updates_per_frame": 12.4,
+  "per_frame_us": {
+    "p50": 159.2,
+    "p99": 526.1,
+    "p99_9": 1770.3,
+    "max": 452499.9
+  },
+  "recorded_live_rate_per_second": 47.3,
+  "traced_mb_after_each_pass": [],
+  "book": {
+    "gaps": 0,
+    "deltas_applied": 82260,
+    "snapshots": 20
+  },
+  "book_fed": true,
+  "config": "/var/folders/x0/0vzkg7r50834skgzjf188hfw0000gn/T/tmpq519ig3x/load_test_instrument_rules_solusdt_perp.json",
+  "host": "macOS-15.3.1-arm64-arm-64bit",
+  "python": "3.12.0"
+}

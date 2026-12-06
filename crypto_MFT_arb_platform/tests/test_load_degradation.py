@@ -297,3 +297,19 @@ class BufferedDeltaCostTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LoadTestLevelCountTests(unittest.TestCase):
+    """Owner 6 Dec (EMS order step 5): scripts/load_test.py counts the level updates of a frame (the events of an events-per-second figure), not only frames."""
+
+    def test_frame_levels_reads_each_venue_shape(self):
+        import base64
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("load_test", Path(__file__).resolve().parents[1] / "scripts" / "load_test.py")
+        lt = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lt)
+        bybit = {"frame_data": json.dumps({"topic": "orderbook.50.SOLUSDT", "data": {"b": [["1", "2"], ["0.9", "1"]], "a": [["1.1", "3"]]}})}
+        binance = {"frame_data": json.dumps({"e": "depthUpdate", "b": [["1", "2"]], "a": [["1.1", "3"], ["1.2", "0"]]})}
+        snap = {"frame_encoding": "BASE64", "frame_data": base64.b64encode(json.dumps({"bids": [["1", "1"]] * 4, "asks": [["2", "1"]] * 5}).encode()).decode()}
+        self.assertEqual([lt.frame_levels(f) for f in (bybit, binance, snap)], [3, 3, 9])
+        self.assertEqual(lt.frame_levels({"frame_data": "not json"}), 0)
