@@ -23,6 +23,7 @@ from .models import (
     stable_id,
 )
 from .orderbook import BookState, OrderBook
+from .ems.intent import PURPOSE_REDUCES_RISK                 # Step 1c (7 Dec): the one "reduces risk" table of the purposes
 from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
 from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
 from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge          # D4: the split hedge's pieces and its one parent residual (pure)
@@ -1926,7 +1927,8 @@ class OMS:
                     created_ts_ns=attempt_ts,
                     idempotency_key=stable_id("unwind-submit", order_id),
                     risk_reducing=True,
-                    purpose=self.purpose_of(plan, order) if self.purpose_of is not None else "",
+                    purpose=(self.purpose_of(plan, order) if self.purpose_of is not None else "")
+                    or (("emergency" if plan.opportunity.strategy_id == self.FLATTEN_STRATEGY_ID else "residual") if self.residual_policy.order_purpose else ""),   # Step 1c: an unwind is always sent risk-reducing
                 ), books)
             except ValueError as exc:
                 # The unwind price/quantity failed the venue's order-API
@@ -4145,6 +4147,14 @@ class OMS:
         )
         self._recompute_plan_economics(plan, dispatch_started_ts)
         risk_reducing = self._order_reduces_residual(plan, order) or (order.order_role == "UNWIND" and plan.parent_id in self._quote_plans)      # a quote-book exit IOC reduces inventory: allowed under a stop
+        purpose = self.purpose_of(plan, order) if self.purpose_of is not None else ""
+        if not purpose and self.residual_policy.order_purpose:
+            # Build instructions of 7 Dec, Step 1c: the purpose of an order no parent order made, from its kind. The request's tier is read from its purpose (ExecutionRouter._request_tier), so the
+            # label follows the flags that give the tier today (reduce-only or risk-reducing at routing): where kind and flags disagree the flags win, and no order changes tier.
+            purpose = ("emergency" if opportunity.strategy_id == self.FLATTEN_STRATEGY_ID else {"HEDGE": "hedge", "UNWIND": "residual"}.get(str(order.order_role).upper())
+                       or ("exit" if parent_id in self._close_pair_plans else "entry"))
+            if PURPOSE_REDUCES_RISK[purpose] != bool(risk_reducing or order.reduce_only):
+                purpose = "residual" if (risk_reducing or order.reduce_only) else "entry"
         instruction = RoutingInstruction(
             strategy_id=opportunity.strategy_id,
             eligible_venues=(venue,),
@@ -4164,7 +4174,7 @@ class OMS:
             created_ts_ns=dispatch_started_ts,
             idempotency_key=stable_id("submit", order.order_id),
             risk_reducing=risk_reducing,
-            purpose=self.purpose_of(plan, order) if self.purpose_of is not None else "",
+            purpose=purpose,
         )
         try:
             routing = self.route_strategy_order(instruction, books)

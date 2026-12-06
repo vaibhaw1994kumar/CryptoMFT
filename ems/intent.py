@@ -26,8 +26,9 @@ class Role:
 # SOR AND DESK ORDER (owner 5 Dec), part 1: the PURPOSE of a parent order, carried by every child it makes. It sets the child's risk-gate permission (does it reduce risk?) and its rate tier
 # (rate_limits.PURPOSE_TIER). "" (every intent today) = no purpose: the role decides, as before. ASSUMED rows: rebalance and triangle count as NEW risk (they can add exposure on one venue);
 # client hedge reduces risk (it offsets the desk's position from a client trade).
-PURPOSES = ("entry", "exit", "hedge", "residual", "rebalance", "triangle", "client_hedge")
-PURPOSE_REDUCES_RISK = {"entry": False, "exit": True, "hedge": True, "residual": True, "rebalance": False, "triangle": False, "client_hedge": True}
+# Build instructions of 7 Dec, Step 1c: "emergency" = an order of the OMS's own flatten plan (breaker, kill switch, liquidation). It reduces risk, and it is never a parent order's purpose.
+PURPOSES = ("entry", "exit", "hedge", "residual", "rebalance", "triangle", "client_hedge", "emergency")
+PURPOSE_REDUCES_RISK = {"entry": False, "exit": True, "hedge": True, "residual": True, "rebalance": False, "triangle": False, "client_hedge": True, "emergency": True}
 # the parent fields (owner 5 Dec, part 1) an intent carries only when it is a parent order or one of its increments; in the journal record only when set
 PARENT_FIELDS = ("purpose", "is_parent", "parent_order", "strategy_id", "underlying", "product", "target_usd", "hedge_ratio", "wallets", "cost_band_bps", "child_ceiling",
                  "residual_max_base", "residual_deadline_s", "inventory", "algo")
@@ -141,6 +142,8 @@ class ExecutionIntent:
             raise IntentError("intent qty must be positive")
         if self.purpose and self.purpose not in PURPOSES:
             raise IntentError(f"unknown purpose {self.purpose!r}")
+        if self.purpose == "emergency" and (self.is_parent or self.parent_order):
+            raise IntentError("purpose 'emergency' is the OMS's own flatten order, never a parent order or one of its children")
 
     def as_record(self) -> dict:
         rec = {"intent_id": self.intent_id, "role": self.role, "instrument": self.instrument, "side": self.side, "qty": self.qty,
