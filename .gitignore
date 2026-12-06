@@ -56,3 +56,7 @@ crypto_MFT_arb_platform/
 # macOS metadata
 .DS_Store
 **/.DS_Store
+
+# Owner 6 Dec (before any push): never track these key/document files
+Documents
+Documents.pub
