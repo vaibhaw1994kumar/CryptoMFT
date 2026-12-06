@@ -1,12 +1,19 @@
 # SOR AND DESK ORDER (owner 5 Dec) + ADDITION (5 Dec): results
 
+**Reading as of 6 Dec (owner): this replaces every cut (i) / cut (ii) figure quoted below in a summary.**
+- **Cut (i): no valid result** (owner: "fix only, no rerun"). Folder d's cut (i) was REDUCED at admission under reading 2b, which was superseded. Folder f's cut (i) ran on code from before the slice clip. Both are kept only as run records; their fill and cost figures are not a result.
+- **Cut (ii): the only figure.** Labels: the venue cap was lifted to 8,000 SOL (ASSUMED); the code was from before D12 (folder d, core f117834); every fill was taker (0 maker fills); there is no price impact (level 3 OFF). On that basis: 6,716.2 of 6,879.6 SOL filled (97.6%) in the hour; pair net **−6.322 bps** (10 pairs, committed `metrics.pair_economics`).
+- **Headline: a taker-completed parent costs about 6.3 bps per pair.** EXPLORATORY: v1_22 dynamic_role (TEST), size 735 SOL, as-run fees, 90 min of rec3v, simulation only, so live would be worse.
+- Note on the slice clip (core 5391aa6): each slice is clipped to the SMALLER of its two legs' rooms. Under split hedging, where the hedge spreads across venues, that is stricter than needed. It is safe: it can only send less.
+
+
 Status 5 Dec: parts 1-8 built. Part 9 gates PASS and the batch is committed locally (core 9aa3c96, outer: this commit; not pushed).
 
 **Part 9 update (5 Dec, later):**
 - The owner answered: v1_22 = v1_21 + `sor`, and the Tokyo runs.
 - The fixes found by the runs are committed (core 1a5d1d4, then 05bcfb2).
 - The desk-size runs and the USD 500k parent ran on Tokyo on core 05bcfb2 / outer 01de532. Rows and final status are at the end of this file.
-- D4 (owner option (a), "Yes, build the IOC") is built and committed (core f117834 / outer 38f788e). The USD 500k parent was rerun with it ON: **91.6% filled in cut (i), 97.6% in cut (ii)**, against 7.1% and 1.8% passive. All of the fill came from taker IOCs. EXPLORATORY; rows at the end of this file.
+- D4 (owner option (a), "Yes, build the IOC") is built and committed (core f117834 / outer 38f788e). The USD 500k parent was rerun with it ON: cut (ii) filled **97.6%**, against 1.8% passive (cut (i): no valid result; see "Reading as of 6 Dec" at the top). All of the fill came from taker IOCs. EXPLORATORY; rows at the end of this file.
 - Testnet: **NOT RUN.**
   - The coordinator ran `run_stp.sh` on the owner's "yes go ahead". It was refused at start, and no order was sent.
   - The refusal is the profile lifecycle check: v1_22 is TEST, and a session that sends orders starts only from the CANDIDATE profile.
@@ -23,7 +30,7 @@ Addition A applied: `ems/algos.py` WITHDRAWN (never created). New files: none.
 
 | Part | Status | Reuse note | Functions touched | New files |
 |---|---|---|---|---|
-| 1 parent order | built, unit-tested; owner's D11 answer **built** (core b0b4c3e: no parent hold blocks a risk-reducing primary; decline / reduce / session end already released, one test each); owner's D12 answer (5 Dec: one USD symbol cap per underlying, each side long / short at or under it at admission) **built** (rows in its own section; `sor.symbol_cap_usd` in v1_22, SOL USD 500k ASSUMED; the per-leg venue-cap admission reading 2b is replaced); **DONE (mechanics)** on 3 Dec: USD 500k parent, D12 REDUCE/PASS, D11 hold, D7 expiry; completion NOT PROVEN (1.8–7.1% filled passive); rerun with D4 IOC (core f117834): 91.6% / 97.6% filled, all by taker IOCs, sim only (level 3 price impact OFF), completion NOT PROVEN live | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
+| 1 parent order | built, unit-tested; owner's D11 answer **built** (core b0b4c3e: no parent hold blocks a risk-reducing primary; decline / reduce / session end already released, one test each); owner's D12 answer (5 Dec: one USD symbol cap per underlying, each side long / short at or under it at admission) **built** (rows in its own section; `sor.symbol_cap_usd` in v1_22, SOL USD 500k ASSUMED; the per-leg venue-cap admission reading 2b is replaced); **DONE (mechanics)** on 3 Dec: USD 500k parent, D12 REDUCE/PASS, D11 hold, D7 expiry; completion NOT PROVEN (1.8–7.1% filled passive); rerun with D4 IOC (core f117834): cut (ii) 97.6% filled (cut (i): no valid result), all by taker IOCs, sim only (level 3 price impact OFF), completion NOT PROVEN live | below | ems/intent.py: PURPOSES, PURPOSE_REDUCES_RISK, purpose_reduces_risk (new), ExecutionIntent parent fields + as_record; ems/layer.py: _create, open_intent, open_primary_group, _open_parent (new), _parent_working (new), parent_status (new), retarget, note_filled, report; ems/risk_gate.py: GateChild.purpose, evaluate; rate_limits.py: PURPOSE_TIER; execution.py: CanonicalOrderRequest.purpose (+create, to_dict), RoutingInstruction.purpose, StrategyDirectedRouter._request_tier; oms.py: purpose_of on the two submit instructions | none |
 | 2 maker-and-hedge executor | built, unit-tested; **DONE (mechanics)** on 3 Dec (dynamic role: OKX maker filled; split: Binance + OKX hedges); IOC_CAPPED **BUILT** (owner option (a), core f117834: `OMS.execute(primary_ioc_cap)`, switch `sor.parent.algo.behind_ioc`, OFF) and **DONE (mechanics)** on the USD 500k parent rerun (rows at the end) | below | ems/venue_selector.py: hedge_schedule mode parent, schedule_refusal start checks, split_hedge walk_cost; ems/config.py SPLIT_KEYS walk_cost; ems/layer.py split_policy_fields, IntentObserver admit / _parent_refusal (new) / plan_opened; hedge_lifecycle.HedgePolicy.split_walk_cost; execution.ResidualPolicy parent_max_residual_base / parent_hedge_deadline_ns; oms.py enforce_residual_limits + _check_parent_residuals (new), new-risk hold; session.py _sor_step (new), _sor_purpose_of (new), book/tick/trade hooks; config.py / config_schema.py / profiles.py `sor` block | none |
 | 3 spot and borrowing | built, unit-tested; **NOT PROVEN** on a day (3 Dec is perp-only: no spot leg, no borrow) | below (written AFTER the code: see note) | ems/venue_selector.py COST_TERMS borrow_bps + OPTIONAL_COST_TERMS, route_score; session.py route_inputs costs, _route_financing_bps (new), _sor_inventory_refusal (new) | none |
 | 4 margin and capital | built, unit-tested; **DONE (mechanics)** on 3 Dec (`margin_room` bound 98 parent slices at the lifted cap; capital ASSUMED) | below (written AFTER the code: see note) | margin.py initial_margin_use, margin_room_base, venue_budget_drift (new); session.py _margin_warning_step, _sor_margin_step (new), _sor_bracket_refusal (new), start check; ems/layer.py IntentObserver.child_caps; paper_live.py hands the account readers | none |
@@ -580,7 +587,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 | Desk-size run, split, as-run and capital-plan fees | DONE (mechanics); split_cap funding INCOMPLETE (OKX file) | rows above |
 | Children of USD 10k–50k actually filled | NOT PROVEN (4–6 per capital-plan arm, 0 at as-run fees) | rows above |
 | USD 500k SOL parent on 3 Dec | DONE (mechanics: D12, D11, D7, schedule); passive: 1.8–7.1% filled | parent rows above |
-| USD 500k SOL parent rerun with D4 IOC ON | DONE (mechanics, sim): 91.6% (cut i) / 97.6% (cut ii) filled, all by taker IOCs, every fill hedged, ledger RECONCILED, breaker not tripped; completion NOT PROVEN live (level 3 price impact OFF, so the fill prices are optimistic) | D4 rerun rows below |
+| USD 500k SOL parent rerun with D4 IOC ON | DONE (mechanics, sim): cut (ii) 97.6% filled (cut (i): no valid result, owner 6 Dec), all by taker IOCs, every fill hedged, ledger RECONCILED, breaker not tripped; completion NOT PROVEN live (level 3 price impact OFF, so the fill prices are optimistic) | D4 rerun rows below |
 | Full day after the breaker trip (simulated operator reset) | STOPPED by the owner (5 Dec) about 3 h in, after the dynamic-role arms had replayed to about 07:35 and the split arms to about 09:49-10:23 of 3 Dec; no result; partial outputs kept on the VM (Tokyo `~/cmft_sor_20261205e`, STOPPED.txt beside them; stopped by the coordinator at 17:06:32 UTC by PID). The four arms ran core f117834 / outer 70f06a2 with `breaker.simulated_operator_reset_s=300` (ASSUMED) by override; the replay wiring stays committed (absent = None, byte-identical) | rows above |
 | VWAP on a day | NOT RUN (no earlier-day profile) | |
 | IOC_CAPPED tactic | BUILT: owner chose (a); core f117834 / outer 38f788e; switch `sor.parent.algo.behind_ioc`, OFF; gates5 PASS | D4 note below |
@@ -591,7 +598,7 @@ The part 9 parent rows will come from a rerun on the fixed heads in a new frozen
 1. ~~IOC_CAPPED shape (a) or (b).~~ Settled: the owner chose (a); built (core f117834) and run on the 500k parent.
 2. The breaker at desk size: 2 first-IOC cap rejects that hedged on the retry stop the day, because there are only 20–43 counted outcomes. Choices: keep, recalibrate, or run a labelled simulated reset for the rest of 3 Dec. The owner ordered the labelled simulated reset (5 Dec), then stopped it ("Stop them", 5 Dec) about 3 h in: no result. **Decided 6 Dec** (the user in this build session: "go ahead with your recommendations"): keep the thresholds, no recalibration and no reset run. Reason: 20–43 counted outcomes are too few to fit new thresholds, and `breaker.count_per_maker_order` (v1_19 on) already stops one maker order from counting twice. Nothing changed in code or profiles.
 2b. ~~The D12 reading: the order's "summed symbol cap" was built as each leg's venue cap (fix section above).~~ Replaced by the owner's D12 answer, 5 Dec (built): the venue cap left admission and is a per-increment check only. Cut (i)'s D12 row below (REDUCE to 1,500, binding `venue_cap`) was made under the superseded reading.
-2c. The 500k parent: partly answered. With D4 it fills 91.6–97.6% in the hour, but only as a taker: 0 maker fills, a hand-computed pair net of about −5.9 to −6.3 bps against −2.7 to −3.6 bps passive. Whether to pay that, or to run longer passive, is the owner's call. **Decided 6 Dec** (the user in this build session: "go ahead with your recommendations"): `sor.parent.algo.behind_ioc` stays OFF by default; turn it on only for a parent that must finish by a deadline and can pay the taker cost (about 3 bps more per pair on these figures). Nothing changed in code or profiles.
+2c. The 500k parent: partly answered. With D4, cut (ii) fills 97.6% in the hour (cut (i): no valid result), but only as a taker: 0 maker fills, a pair net of −6.3 bps against about −3.6 bps passive. Whether to pay that, or to run longer passive, is the owner's call. **Decided 6 Dec** (the user in this build session: "go ahead with your recommendations"): `sor.parent.algo.behind_ioc` stays OFF by default; turn it on only for a parent that must finish by a deadline and can pay the taker cost (about 3 bps more per pair on these figures). Nothing changed in code or profiles.
 3. ~~A fresh OKX funding download for 3 Dec.~~ Downloaded and committed (outer 2aed9eb): `okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl`, 5 rows. What remains is the funding correction of the folder c desk arms, per arm (`okx_funding_3dec/funding_correction.json`):
    - dyn_asrun: COMPLETE. No OKX position at any of the three 3 Dec settlements, so OKX funding is 0.
    - split_asrun: COMPLETE, for the same reason (OKX funding 0).
@@ -680,6 +687,8 @@ The owner chose option (a), relayed by the coordinator. A slice more than one be
 
 ## Part 9 rows: the USD 500k parent rerun with D4 IOC (5 Dec)
 
+> **Owner 6 Dec:** the cut (i) column is **no valid result** (REDUCED at admission under reading 2b, superseded). Cut (ii) is the only figure: venue cap lifted to 8,000 SOL (ASSUMED), pre-D12 code, all taker, no price impact.
+
 **Run setup.**
 - Tokyo VM, new frozen folder `~/cmft_sor_20261205d`, code **core f117834 / outer 38f788e** (git-archive, sha256 checked; `~/cmft` and the recorders untouched).
 - The same two cuts as folder c, with one change: `sor.parent.algo.behind_ioc` true.
@@ -709,7 +718,7 @@ The owner chose option (a), relayed by the coordinator. A slice more than one be
 | Breaker | not tripped, 0 pauses. An unfilled IOC opens no hedge chain, so it is not a counted outcome | the same | not tripped | DONE |
 
 **Reading.**
-- With D4 the parent nearly completes in the hour: 91.6% and 97.6%, against 7.1% and 1.8% passive.
+- With D4 the parent nearly completes in the hour in cut (ii): 97.6%, against 1.8% passive. (Owner 6 Dec: the cut (i) column is no valid result.)
 - **All of it was taker.** The passive slices filled nothing this time (folder c had 1 and 3 maker fills; why none here is NOT CHECKED). So the parent fell behind its schedule, and the behind slices took at the cap.
 - The cost is both taker fees, 4.90 bps together, plus about 1–1.4 bps of crossing between the venues: a net of about −5.9 to −6.3 bps per pair, against −2.7 to −3.6 bps for the few passive fills.
 - The price cap did its job: 41 IOCs found nothing at or below 72.78 and ended with no hedge and no breaker count.
@@ -891,9 +900,9 @@ G1 / G3 not run (owner rule). Mechanics only; no P&L.
 
 | Item | Recommendation | Done |
 |---|---|---|
-| Cut (i) rerun under the owner's D12 | run it | DONE 5 Dec (rows "cut (i) rerun under the owner's D12 answer"): filled 544.9, the whole-gap slice stalled on the venue cap; the fix (slice clip + B) is built with no rerun (owner) |
+| Cut (i) rerun under the owner's D12 | run it | Ran 5 Dec (folder f): **no valid result** (owner 6 Dec: fix only, no rerun). It found the whole-gap slice stalling on the venue cap; the fix (slice clip + B) is built, with no rerun |
 | Breaker at desk size (item 2) | **keep the thresholds** (no recalibration). Every counted failure was a first hedge IOC that met the venue-truth book after a 0.3–1.1 s receive-lag gap in the recording (PART9_FOLLOWUP item 4); live, the same lag would make the same misses, and the breaker should stop them. Revisit only after a recording with the 4 Dec recorder fix shows whether the lag was ours | no change |
-| The USD 500k parent with D4 IOC (item 2c) | **keep `sor.parent.algo.behind_ioc` OFF by default** (−5.9 to −6.3 bps a pair, sim only with level 3 impact OFF, so live is worse). Use it only for a parent that must finish by a deadline | no change (it is OFF in every profile) |
+| The USD 500k parent with D4 IOC (item 2c) | **keep `sor.parent.algo.behind_ioc` OFF by default** (about −6.3 bps a pair in cut (ii), sim only with level 3 impact OFF, so live is worse). Use it only for a parent that must finish by a deadline | no change (it is OFF in every profile) |
 | OKX 3 Dec funding (item 3) | download it | DONE: `okx_funding_3dec/okx_SOL-USDT-SWAP_funding_3dec.jsonl`, 5 settlements 2 Dec 16:00 – 4 Dec 00:00 UTC, all OBSERVED with marks (public REST, my.okx.com); 2 Dec 16:00 equals the earlier file. Applying it to the folder c desk arms needs each arm's OKX position at 00:00 / 08:00 / 16:00 UTC: read on Tokyo after the timing job; if the outputs do not hold them, the arms stay INCOMPLETE (no rerun) |
 | Testnet STP drill | **leave NOT RUN.** The owner's earlier words stand ("Do not change the check, and do not try another profile"); the only profile that may send is v1_20, which has no `sor` block. Bybit's and OKX's self-trade codes therefore stay UNCONFIRMED live | no run |
 | Push / VM sync | not needed by any of the above; nothing pushed, ~/cmft not synced. Before a push, the VM ids under `out/integration/tokyo_vm/` must be redacted (the repo is public) | — |
@@ -941,6 +950,8 @@ The as-run arms held no OKX position at any settlement, so they were complete. T
 
 
 ## Part 9 rows: cut (i) rerun under the owner's D12 answer (5 Dec, Tokyo, folder f)
+
+> **NO VALID RESULT (owner 6 Dec: "fix only, no rerun").** These rows record the mechanics of a run made before the slice clip. Its fill and cost figures are not a result, and no summary quotes them.
 
 **Run setup.**
 - Tokyo VM, new frozen folder `~/cmft_sor_20261205f`, code **core 71cd0c1 / outer 4c75f2a** (git-archive, sha256 checked).
@@ -1100,3 +1111,57 @@ Searched: `_parent_hold_sync`, `_parent_hold_legs`, `_own_hold_aside`, `parent_s
   - `parent_status` `hold_legs`.
 - `write_route_records(..., ledger_events)`: the dynamic_role branch.
 - Results files: `gates10/`.
+
+## Owner 6 Dec: cancel sweep (live risk), SOR result wording, before any push
+
+### 1. Cancel sweep: reuse note (written before the code)
+
+Test first (`tests/test_failure_injection.py`, `NeverSentChildCancelSweepTests`), run before any code change: 2 pass and 2 fail. The OFF test passes: today a refused arb plan's CREATED child gets a CANCEL routed on every sweep, the first from `cancel_open_orders` and again from the feed-control sweep. The ON test and the parse test fail (no switch yet).
+
+| | |
+|---|---|
+| EXISTS | `oms.order_may_be_live(plan, order)`: the one rule that leaves out a never-sent CREATED child of a CLOSED plan (already used by `live_quotes`, the D7 expiry report, the SOR margin room, `margin_warning.resting_live_only`). `OMS._cancel_orders`: the ONE cancel sweep (kill switch, feed control, breaker trip, book integrity, shutdown, parent expiry); its live test is `order.state in LIVE_ORDER_STATES`. `config.session_limits_from_profile`: validates `oms.session_limits` and is already passed to the session on every path (replay, paper, testnet: `session_kwargs`). Searched with `grep -n "in LIVE_ORDER_STATES\|_cancel_orders(" oms.py session.py`. |
+| CHANGE | `_cancel_orders`: with the switch on, its live test is `order_may_be_live(plan, order)`. `session_limits_from_profile`: accepts the bool key `cancel_sweep_live_only` (written only when true, like `resting_live_only`). `TradingSession._init_limits`: sets the OMS switch from the limits. Profiles v1_20, v1_21, v1_22: the key set to true (v1_21 too, so that "v1_22 = v1_21 + sor" stays true). v1_18 / v1_19 and earlier: unchanged (identity). |
+| NEW | One OMS attribute `cancel_live_only` (default False). No new function, class or file. |
+
+### 1b. Cancel sweep: built as noted, gates11
+
+**Code.**
+- Core `oms.py`: `OMS.cancel_live_only` (default False). In `_cancel_orders`, the live test becomes `order_may_be_live(plan, order)` when the switch is on.
+- Core `config.py`: `session_limits_from_profile` accepts the bool `cancel_sweep_live_only`, written only when true.
+- Core `session.py`: `_init_limits` sets the OMS switch from the limits.
+- Profiles v1_20, v1_21, v1_22: `oms.session_limits.cancel_sweep_live_only: true`. v1_18, v1_19 and earlier are unchanged.
+
+**Tests.**
+- Added `NeverSentChildCancelSweepTests` (4 tests):
+  - OFF routes a CANCEL for the never-sent child on every sweep (it passed before the fix);
+  - ON routes none and keeps the refusal reason;
+  - ON still cancels a sent order;
+  - the switch parses, is OFF by default, and refuses a non-bool.
+- Before the code: 2 pass, 2 fail. After: 4 pass.
+
+**Gates11** (tree = committed heads core 1f3894b / outer 2cf9c14 + only this diff; untracked data linked read-only):
+- tests (the gates10 list of 99 files): **2916 passed, 2 skipped, 0 failed**;
+- v1_18 3h identity: **26/26**;
+- G0: **PASS** (31/31);
+- G1 and G3: not run.
+
+**Smoke** (not a gate): v1_20, 30 min of 29 Oct, size 1. It starts and ends rc 0. Its manifest and `session_limits_and_stops.json` carry `cancel_sweep_live_only: true`.
+
+**Full-day count** (cancels routed for never-sent orders, OFF vs ON): this needs the VM synced first. Rows: section 1c below.
+
+**Not changed.** The other cancel paths that test `LIVE_ORDER_STATES` directly (plan-level cancels, amend lineage, restart re-query) are not the sweep, and the owner's item names `_cancel_orders` only. They are untouched.
+
+**Added in this order (cancel sweep):**
+- New files: none.
+- New classes: none.
+- New functions: none. One attribute, `OMS.cancel_live_only`.
+- New tests: one test class, `NeverSentChildCancelSweepTests` (4 tests), in the existing `tests/test_failure_injection.py`.
+
+### 2. SOR result wording (owner 6 Dec)
+
+Done at the top of this file ("Reading as of 6 Dec"). The cut (i) summaries say "no valid result (owner: fix only, no rerun)", and 544.9 SOL / −7.65 bps (folder f) and 91.6% (folder d) are gone from every summary. The run-record sections keep their rows under a "no valid result" banner. Cut (ii) is the only figure, with its labels. The headline: a taker-completed parent costs about 6.3 bps per pair. The slice-clip note (stricter than needed under split, and safe) is there too.
+
+### 3. Before any push
+
+See `prepush_6dec/SECRET_SCAN.md`: ignore entries added, 419 unpushed commits scanned, VM ids and hosts redacted in 26 current files. The history still holds them in 5 commits, which is an owner decision. Nothing was pushed.

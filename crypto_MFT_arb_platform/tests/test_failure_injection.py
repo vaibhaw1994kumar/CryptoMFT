@@ -52,6 +52,67 @@ def events_of(ledger, kind):
     return [e for e in ledger.events if e["event_type"] == kind]
 
 
+class NeverSentChildCancelSweepTests(unittest.TestCase):
+    """Owner 6 Dec (cancel sweep, live risk; SOR cut (i) recording gap 3): an arb plan refused before sending keeps its child CREATED (v1_9 identity). OFF (every profile up to v1_19): the cancel
+    sweep treats that child as live and routes a CANCEL for it on EVERY sweep, and overwrites its refusal reason with the sweep's. ON (oms.session_limits.cancel_sweep_live_only, v1_20 to v1_22):
+    the sweep uses oms.order_may_be_live, routes nothing for it and keeps the reason."""
+
+    def setUp(self):
+        self.ledger, self.engine = Ledger(), risk()
+        self.router = StrategyDirectedRouter(instrument_master(), latency_model=fixed_model())
+        self.oms = OMS(instrument_master(), self.engine, self.ledger, router=self.router)
+        self.cancels = []
+        route = self.router.route
+        def counting(request, *a, **k):
+            if request.action.value == "CANCEL":
+                self.cancels.append(request.order_id)
+            return route(request, *a, **k)
+        self.router.route = counting
+
+    def refused_plan(self):
+        self.oms.unwind_exhausted_alarms = {"other": {}}                 # any pre-send refusal: the plan closes REJECTED with nothing sent
+        plan = self.oms.execute(opportunity(), fresh_books(1))
+        self.oms.unwind_exhausted_alarms = {}
+        self.assertEqual(plan.state, PlanState.CLOSED)
+        self.assertTrue(plan.children and all(o.state == OrderState.CREATED for o in plan.children))
+        return plan
+
+    def sweep_twice(self):
+        self.oms.cancel_open_orders("kill switch", 2 * MS)
+        self.oms.apply_feed_control("BYBIT", False, "STALE:market_data_stale", 3 * MS)
+        self.oms.drain(1_000 * MS)
+
+    def test_off_a_cancel_is_routed_for_the_never_sent_child_on_every_sweep(self):
+        plan = self.refused_plan()
+        bybit = [o.order_id for o in plan.children if o.venue == "BYBIT"]
+        self.sweep_twice()
+        self.assertEqual([c for c in self.cancels if c in bybit], bybit * 2)          # routed again by the second sweep
+
+    def test_on_no_cancel_is_routed_and_the_refusal_reason_is_kept(self):
+        self.oms.cancel_live_only = True
+        plan = self.refused_plan()
+        reasons = [o.reject_reason for o in plan.children]
+        self.sweep_twice()
+        self.assertEqual(self.cancels, [])
+        self.assertEqual([o.reject_reason for o in plan.children], reasons)
+        self.assertTrue(all(o.state == OrderState.CREATED for o in plan.children))
+        self.assertEqual([e["cancelled_orders"] for e in self.ledger.events if e["event_type"] in ("BOOK_INTEGRITY_CANCEL_ALL", "FEED_CONTROL_VENUE_CANCEL")], [0, 0])
+
+    def test_on_a_sent_order_is_still_cancelled(self):
+        self.oms.cancel_live_only = True
+        plan = self.oms.execute(opportunity(), fresh_books(1))
+        self.assertEqual(self.oms.apply_feed_control("BYBIT", False, "BYBIT:GAP_DETECTED:sequence_gap", 1 * MS), 1)
+        self.assertTrue(plan.state != PlanState.CLOSED)
+
+    def test_the_switch_parses_from_the_profile_and_is_off_by_default(self):
+        from crypto_stat_arb.config import session_limits_from_profile
+        self.assertFalse(OMS(instrument_master(), risk(), Ledger()).cancel_live_only)
+        self.assertNotIn("cancel_sweep_live_only", session_limits_from_profile({"oms": {"session_limits": {"cancel_sweep_live_only": False}}}))
+        self.assertTrue(session_limits_from_profile({"oms": {"session_limits": {"cancel_sweep_live_only": True}}})["cancel_sweep_live_only"])
+        with self.assertRaises(ValueError):
+            session_limits_from_profile({"oms": {"session_limits": {"cancel_sweep_live_only": "yes"}}})
+
+
 class FeedInvalidationWithOrdersInFlightTests(unittest.TestCase):
     def setUp(self):
         self.ledger, self.engine = Ledger(), risk()
