@@ -1,0 +1,20 @@
+{
+  "allow_partial": true,
+  "counts": {
+    "BINANCE:coin_m_futures": 30,
+    "BINANCE:options": 2040,
+    "BINANCE:usd_m_futures": 961,
+    "BYBIT:inverse": 23,
+    "BYBIT:linear": 951,
+    "BYBIT:option": 890
+  },
+  "csv": "../out/integration/sor_desk_5dec/item12b_funding_interval/contract_master/contract_master_binance_bybit_20261206T193242Z.csv",
+  "csv_sha256": "701c132a4cf46f7456ad9e99c3f1edbcc7b282cdad548766449e573753eb37c8",
+  "dump_ts_utc": "2026-12-06T19:32:42.059616+00:00",
+  "errors": [],
+  "include_spot": false,
+  "latest_csv": "../out/integration/sor_desk_5dec/item12b_funding_interval/contract_master/contract_master_binance_bybit_latest.csv",
+  "raw_directory": "../out/integration/sor_desk_5dec/item12b_funding_interval/contract_master/raw/20261206T193242Z",
+  "row_count": 4895,
+  "schema_version": "1.0.0"
+}

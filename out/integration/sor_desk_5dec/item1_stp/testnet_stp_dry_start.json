@@ -1,0 +1,174 @@
+{
+ "label": "TESTNET STP drill DRY START (user 7 Dec, item 1): no key, no order; placeholder key values, every request refused except the factory's keyless OKX demo public instruments read; no account check",
+ "cases": {
+  "profile_with_overrides": {
+   "profile": "perp_perp_maker_taker_v1_20",
+   "extra_overrides": [
+    "sor.stp={}"
+   ],
+   "built": true,
+   "origin": "profile:perp_perp_maker_taker_v1_20",
+   "execution_mode": "VENUE_TESTNET",
+   "sor_stp": {},
+   "venues": [
+    "BINANCE",
+    "BYBIT",
+    "OKX"
+   ],
+   "stp_by_purpose": {
+    "BINANCE": {},
+    "BYBIT": {},
+    "OKX": {}
+   },
+   "field_by_purpose": {
+    "BINANCE": {
+     "client_hedge": {
+      "selfTradePreventionMode": "EXPIRE_MAKER"
+     },
+     "entry": {
+      "selfTradePreventionMode": "EXPIRE_TAKER"
+     },
+     "exit": {
+      "selfTradePreventionMode": "EXPIRE_MAKER"
+     },
+     "hedge": {
+      "selfTradePreventionMode": "EXPIRE_MAKER"
+     },
+     "rebalance": {
+      "selfTradePreventionMode": "EXPIRE_TAKER"
+     },
+     "residual": {
+      "selfTradePreventionMode": "EXPIRE_MAKER"
+     },
+     "triangle": {
+      "selfTradePreventionMode": "EXPIRE_TAKER"
+     }
+    },
+    "BYBIT": {
+     "client_hedge": {
+      "smpType": "CancelMaker"
+     },
+     "entry": {
+      "smpType": "CancelTaker"
+     },
+     "exit": {
+      "smpType": "CancelMaker"
+     },
+     "hedge": {
+      "smpType": "CancelMaker"
+     },
+     "rebalance": {
+      "smpType": "CancelTaker"
+     },
+     "residual": {
+      "smpType": "CancelMaker"
+     },
+     "triangle": {
+      "smpType": "CancelTaker"
+     }
+    },
+    "OKX": {
+     "client_hedge": {
+      "stpMode": "cancel_maker"
+     },
+     "entry": {
+      "stpMode": "cancel_taker"
+     },
+     "exit": {
+      "stpMode": "cancel_maker"
+     },
+     "hedge": {
+      "stpMode": "cancel_maker"
+     },
+     "rebalance": {
+      "stpMode": "cancel_taker"
+     },
+     "residual": {
+      "stpMode": "cancel_maker"
+     },
+     "triangle": {
+      "stpMode": "cancel_taker"
+     }
+    }
+   },
+   "http_requests_attempted": 0
+  },
+  "control_profile_without_overrides": {
+   "profile": "perp_perp_maker_taker_v1_20",
+   "extra_overrides": [],
+   "built": true,
+   "origin": "profile:perp_perp_maker_taker_v1_20",
+   "execution_mode": "VENUE_TESTNET",
+   "sor_stp": "ABSENT",
+   "venues": [
+    "BINANCE",
+    "BYBIT",
+    "OKX"
+   ],
+   "stp_by_purpose": {
+    "BINANCE": null,
+    "BYBIT": null,
+    "OKX": null
+   },
+   "field_by_purpose": {
+    "BINANCE": {
+     "client_hedge": {},
+     "entry": {},
+     "exit": {},
+     "hedge": {},
+     "rebalance": {},
+     "residual": {},
+     "triangle": {}
+    },
+    "BYBIT": {
+     "client_hedge": {},
+     "entry": {},
+     "exit": {},
+     "hedge": {},
+     "rebalance": {},
+     "residual": {},
+     "triangle": {}
+    },
+    "OKX": {
+     "client_hedge": {},
+     "entry": {},
+     "exit": {},
+     "hedge": {},
+     "rebalance": {},
+     "residual": {},
+     "triangle": {}
+    }
+   },
+   "http_requests_attempted": 0
+  },
+  "control_v1_22": {
+   "profile": "perp_perp_maker_taker_v1_22",
+   "extra_overrides": [],
+   "built": false,
+   "refused": "ValueError: VENUE_TESTNET refused: profile perp_perp_maker_taker_v1_22 is TEST: a session that sends orders starts only from the CANDIDATE profile (['perp_perp_maker_taker_v1_20']); paper without sends may run any profile and says so in its summary",
+   "http_requests_attempted": 0
+  }
+ },
+ "http_requests_attempted": 0,
+ "public_okx_instrument_reads": 3,
+ "okx_demo_instrument_rules": [
+  {
+   "instId": "SOL-USDT-SWAP",
+   "ctVal": "1",
+   "lotSz": "0.01",
+   "minSz": "0.01",
+   "tickSz": "0.01"
+  }
+ ],
+ "okx_instrument_rules_source": "CANNED (the demo host was not reachable: timed out); the 3 Dec recording's OKX units; dry start only, the real run reads the venue",
+ "orders_sent": 0,
+ "checks": {
+  "override_accepted_session_built_in_testnet_mode": true,
+  "origin_is_the_profile_name": true,
+  "stp_on_every_transport": true,
+  "without_override_no_stp_field": true,
+  "v1_22_still_refused": true,
+  "no_request_sent": true
+ },
+ "result": "PASS"
+}

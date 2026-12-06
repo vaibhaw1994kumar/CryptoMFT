@@ -1,0 +1,6706 @@
+[
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GTCUSDT",
+    "updateTime": 1791950460152
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LPTUSDT",
+    "updateTime": 1752854309429
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TRBUSDT",
+    "updateTime": 1697703073725
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ARKUSDT",
+    "updateTime": 1793131260156
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "IMXUSDT",
+    "updateTime": 1698143630481
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ENJUSDT",
+    "updateTime": 1776506460479
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BICOUSDT",
+    "updateTime": 1758343802029
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "OGNUSDT",
+    "updateTime": 1773486060102
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BNTUSDT",
+    "updateTime": 1698143744492
+  },
+  {
+    "adjustedFundingRateCap": "0.03000000",
+    "adjustedFundingRateFloor": "-0.03000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BTCDOMUSDT",
+    "updateTime": 1696841455613
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "QNTUSDT",
+    "updateTime": 1758379312808
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ALGOUSDT",
+    "updateTime": 1697618080489
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FLOWUSDT",
+    "updateTime": 1768629660101
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000XECUSDT",
+    "updateTime": 1784754060064
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "WOOUSDT",
+    "updateTime": 1698655968677
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ARUSDT",
+    "updateTime": 1698656069779
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ASTRUSDT",
+    "updateTime": 1758343741897
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BATUSDT",
+    "updateTime": 1698656002450
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ENSUSDT",
+    "updateTime": 1699261366757
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SEIUSDT",
+    "updateTime": 1698424283078
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CVXUSDT",
+    "updateTime": 1753270258730
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RVNUSDT",
+    "updateTime": 1752854272084
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "JASMYUSDT",
+    "updateTime": 1758377912488
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SSVUSDT",
+    "updateTime": 1758702736858
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TUSDT",
+    "updateTime": 1793653260632
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "1000FLOKIUSDT",
+    "updateTime": 1758343421397
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LUNA2USDT",
+    "updateTime": 1767585660097
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IOTXUSDT",
+    "updateTime": 1758377858870
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PENDLEUSDT",
+    "updateTime": 1758379152741
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BANDUSDT",
+    "updateTime": 1698143670441
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ONEUSDT",
+    "updateTime": 1790953260227
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MAGICUSDT",
+    "updateTime": 1758379030331
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CKBUSDT",
+    "updateTime": 1758344783398
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SKLUSDT",
+    "updateTime": 1765393260586
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ACHUSDT",
+    "updateTime": 1758343639462
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ZENUSDT",
+    "updateTime": 1698143716724
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "UMAUSDT",
+    "updateTime": 1705703462727
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "API3USDT",
+    "updateTime": 1758430860676
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EDUUSDT",
+    "updateTime": 1698424348221
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NMRUSDT",
+    "updateTime": 1758379089143
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "JOEUSDT",
+    "updateTime": 1758377926658
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "IDUSDT",
+    "updateTime": 1780416060618
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "LQTYUSDT",
+    "updateTime": 1758379001423
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "XVSUSDT",
+    "updateTime": 1758343906688
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DODOXUSDT",
+    "updateTime": 1758344986467
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MAVUSDT",
+    "updateTime": 1758379044008
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "XVGUSDT",
+    "updateTime": 1758343891925
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CYBERUSDT",
+    "updateTime": 1758344953790
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "YGGUSDT",
+    "updateTime": 1697703030891
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ARKMUSDT",
+    "updateTime": 1758343695462
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SPELLUSDT",
+    "updateTime": 1758702719183
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ARPAUSDT",
+    "updateTime": 1758343727753
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CTKUSDT",
+    "updateTime": 1746008224556
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ALICEUSDT",
+    "updateTime": 1772521260105
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AGLDUSDT",
+    "updateTime": 1697703120983
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BELUSDT",
+    "updateTime": 1758343786572
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TLMUSDT",
+    "updateTime": 1772506860092
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MDTUSDT",
+    "updateTime": 1792555289873
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LITUSDT",
+    "updateTime": 1766506023816
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "HBARUSDT",
+    "updateTime": 1697618162294
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ICPUSDT",
+    "updateTime": 1758377792843
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GRTUSDT",
+    "updateTime": 1698655874813
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EGLDUSDT",
+    "updateTime": 1758345017340
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "STXUSDT",
+    "updateTime": 1758702783699
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RUNEUSDT",
+    "updateTime": 1697618109659
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "THETAUSDT",
+    "updateTime": 1698655888638
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "INJUSDT",
+    "updateTime": 1758377840923
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SNXUSDT",
+    "updateTime": 1698655902519
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KAVAUSDT",
+    "updateTime": 1766253660546
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CHZUSDT",
+    "updateTime": 1698655916366
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ZECUSDT",
+    "updateTime": 1698655930369
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IOTAUSDT",
+    "updateTime": 1698655954732
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRVUSDT",
+    "updateTime": 1758344925341
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MINAUSDT",
+    "updateTime": 1699261300843
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "1000LUNCUSDT",
+    "updateTime": 1698424303885
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "COMPUSDT",
+    "updateTime": 1758344797522
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DASHUSDT",
+    "updateTime": 1698655986303
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GMXUSDT",
+    "updateTime": 1758377633562
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ROSEUSDT",
+    "updateTime": 1758379353358
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "1INCHUSDT",
+    "updateTime": 1758343618985
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZILUSDT",
+    "updateTime": 1770854460121
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "1000PEPEUSDT",
+    "updateTime": 1697703241715
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SFPUSDT",
+    "updateTime": 1758379401521
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "QTUMUSDT",
+    "updateTime": 1699261331760
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CELOUSDT",
+    "updateTime": 1698143654244
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FETUSDT",
+    "updateTime": 1758377685111
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ANKRUSDT",
+    "updateTime": 1773972060102
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GMTUSDT",
+    "updateTime": 1768406460093
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "YFIUSDT",
+    "updateTime": 1699261392358
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HOTUSDT",
+    "updateTime": 1794513660598
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BLURUSDT",
+    "updateTime": 1796342460238
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "KSMUSDT",
+    "updateTime": 1699261405640
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZRXUSDT",
+    "updateTime": 1767715260155
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SUSHIUSDT",
+    "updateTime": 1699274080360
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ONTUSDT",
+    "updateTime": 1776088860499
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "IOSTUSDT",
+    "updateTime": 1793210460203
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "KNCUSDT",
+    "updateTime": 1698656021175
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RSRUSDT",
+    "updateTime": 1758379372399
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CTSIUSDT",
+    "updateTime": 1758344939321
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CELRUSDT",
+    "updateTime": 1758344752263
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MTLUSDT",
+    "updateTime": 1789812060615
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "C98USDT",
+    "updateTime": 1758344734722
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RLCUSDT",
+    "updateTime": 1791504060156
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CHRUSDT",
+    "updateTime": 1758344767973
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "COTIUSDT",
+    "updateTime": 1788202861430
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DUSKUSDT",
+    "updateTime": 1769209260111
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PEOPLEUSDT",
+    "updateTime": 1697703181342
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 1,
+    "symbol": "BIGTIMEUSDT",
+    "updateTime": 1796371260600
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WAXPUSDT",
+    "updateTime": 1774206060115
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BSVUSDT",
+    "updateTime": 1697805085187
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RIFUSDT",
+    "updateTime": 1784880060199
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "POLYXUSDT",
+    "updateTime": 1767628860107
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GASUSDT",
+    "updateTime": 1744800495736
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "POWRUSDT",
+    "updateTime": 1698376278953
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SLPUSDT",
+    "updateTime": 1698762819246
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TIAUSDT",
+    "updateTime": 1698775244255
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CAKEUSDT",
+    "updateTime": 1698929144567
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 1,
+    "symbol": "MEMEUSDT",
+    "updateTime": 1796212860506
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TWTUSDT",
+    "updateTime": 1699023714297
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ORDIUSDT",
+    "updateTime": 1699360269980
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "STEEMUSDT",
+    "updateTime": 1772701260171
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ILVUSDT",
+    "updateTime": 1699633962778
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KASUSDT",
+    "updateTime": 1700186827469
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BEAMXUSDT",
+    "updateTime": 1700227960780
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000BONKUSDT",
+    "updateTime": 1700661792896
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PYTHUSDT",
+    "updateTime": 1700663556024
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SUPERUSDT",
+    "updateTime": 1767355260051
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "USTCUSDT",
+    "updateTime": 1701088280516
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ONGUSDT",
+    "updateTime": 1789405261228
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ETHWUSDT",
+    "updateTime": 1701174684534
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "JTOUSDT",
+    "updateTime": 1702029861903
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000SATSUSDT",
+    "updateTime": 1702389726463
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AUCTIONUSDT",
+    "updateTime": 1769652060555
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000RATSUSDT",
+    "updateTime": 1702649260860
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 1,
+    "symbol": "ACEUSDT",
+    "updateTime": 1795435260457
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MOVRUSDT",
+    "updateTime": 1703593910117
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XAIUSDT",
+    "updateTime": 1704808921777
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MANTAUSDT",
+    "updateTime": 1705586580530
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WIFUSDT",
+    "updateTime": 1705587465875
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ONDOUSDT",
+    "updateTime": 1705755808947
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ALTUSDT",
+    "updateTime": 1706191374326
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LSKUSDT",
+    "updateTime": 1790316060212
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "JUPUSDT",
+    "updateTime": 1706726776920
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZETAUSDT",
+    "updateTime": 1706862919901
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RONINUSDT",
+    "updateTime": 1707193961768
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DYMUSDT",
+    "updateTime": 1707289525207
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PIXELUSDT",
+    "updateTime": 1773360060213
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "STRKUSDT",
+    "updateTime": 1708448512765
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MAVIAUSDT",
+    "updateTime": 1708509758934
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ORDIUSDC",
+    "updateTime": 1708585963616
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GLMUSDT",
+    "updateTime": 1708596183027
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PORTALUSDT",
+    "updateTime": 1709219601092
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AXLUSDT",
+    "updateTime": 1752854327626
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "METISUSDT",
+    "updateTime": 1710232428071
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AEVOUSDT",
+    "updateTime": 1710336684382
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BOMEUSDT",
+    "updateTime": 1710592346309
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ETHFIUSDT",
+    "updateTime": 1710776273914
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ENAUSDT",
+    "updateTime": 1712061164617
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WUSDT",
+    "updateTime": 1712158275459
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WIFUSDC",
+    "updateTime": 1712215045266
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TNSRUSDT",
+    "updateTime": 1767355260060
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SAGAUSDT",
+    "updateTime": 1712658711696
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TAOUSDT",
+    "updateTime": 1712845881527
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BOMEUSDC",
+    "updateTime": 1714029584974
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TIAUSDC",
+    "updateTime": 1714029645029
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "REZUSDT",
+    "updateTime": 1714485693176
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ENAUSDC",
+    "updateTime": 1714633339608
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ETHFIUSDC",
+    "updateTime": 1714634170843
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000BONKUSDC",
+    "updateTime": 1714635097391
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BBUSDT",
+    "updateTime": 1715603493496
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NOTUSDT",
+    "updateTime": 1715868115087
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TURBOUSDT",
+    "updateTime": 1717083099537
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "IOUSDT",
+    "updateTime": 1718114533911
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZKUSDT",
+    "updateTime": 1770159660106
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MEWUSDT",
+    "updateTime": 1718632834959
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LISTAUSDT",
+    "updateTime": 1718886686137
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZROUSDT",
+    "updateTime": 1718893869122
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRVUSDC",
+    "updateTime": 1758344911201
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RENDERUSDT",
+    "updateTime": 1721988110972
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BANANAUSDT",
+    "updateTime": 1767355260063
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GUSDT",
+    "updateTime": 1790269260208
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RAREUSDT",
+    "updateTime": 1723726949348
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SYNUSDT",
+    "updateTime": 1723811466662
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BRETTUSDT",
+    "updateTime": 1724150190004
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "POPCATUSDT",
+    "updateTime": 1724331687402
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SUNUSDT",
+    "updateTime": 1724332071166
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DOGSUSDT",
+    "updateTime": 1724675509799
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FLUXUSDT",
+    "updateTime": 1725346850435
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RPLUSDT",
+    "updateTime": 1771765260105
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "POLUSDT",
+    "updateTime": 1726229777030
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NEIROUSDT",
+    "updateTime": 1726486443022
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1MBABYDOGEUSDT",
+    "updateTime": 1726486552604
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FIDAUSDT",
+    "updateTime": 1780984860626
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CATIUSDT",
+    "updateTime": 1726832005322
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HMSTRUSDT",
+    "updateTime": 1727353875322
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "EIGENUSDT",
+    "updateTime": 1727762513932
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DIAUSDT",
+    "updateTime": 1727872284025
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000CATUSDT",
+    "updateTime": 1729513918575
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SCRUSDT",
+    "updateTime": 1729591286533
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GOATUSDT",
+    "updateTime": 1729776706404
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MOODENGUSDT",
+    "updateTime": 1729850476103
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SAFEUSDT",
+    "updateTime": 1729859454826
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SANTOSUSDT",
+    "updateTime": 1730124090071
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "COWUSDT",
+    "updateTime": 1730899956656
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CETUSUSDT",
+    "updateTime": 1730901714710
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000000MOGUSDT",
+    "updateTime": 1730982779981
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GRASSUSDT",
+    "updateTime": 1731079880598
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DRIFTUSDT",
+    "updateTime": 1775793660506
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ACTUSDT",
+    "updateTime": 1731327412826
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PNUTUSDT",
+    "updateTime": 1731328296984
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AKTUSDT",
+    "updateTime": 1731929468992
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BANUSDT",
+    "updateTime": 1758343771782
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "1000CHEEMSUSDT",
+    "updateTime": 1732535250635
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "THEUSDT",
+    "updateTime": 1732709800743
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MORPHOUSDT",
+    "updateTime": 1732717944233
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CHILLGUYUSDT",
+    "updateTime": 1732718779047
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KAIAUSDT",
+    "updateTime": 1791954060201
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AEROUSDT",
+    "updateTime": 1733321774030
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ORCAUSDT",
+    "updateTime": 1778083260181
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MOVEUSDT",
+    "updateTime": 1796040060257
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KOMAUSDT",
+    "updateTime": 1733833060968
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "VIRTUALUSDT",
+    "updateTime": 1733833933058
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SPXUSDT",
+    "updateTime": 1733834872202
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MEUSDT",
+    "updateTime": 1796187660779
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RAYSOLUSDT",
+    "updateTime": 1733972604098
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AVAUSDT",
+    "updateTime": 1734094876048
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MOCAUSDT",
+    "updateTime": 1734348734183
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "VANAUSDT",
+    "updateTime": 1796421661873
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PENGUUSDT",
+    "updateTime": 1734452164813
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LUMIAUSDT",
+    "updateTime": 1734521483023
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "USUALUSDT",
+    "updateTime": 1734526859915
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AIXBTUSDT",
+    "updateTime": 1734719471375
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FARTCOINUSDT",
+    "updateTime": 1734720364861
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KMNOUSDT",
+    "updateTime": 1734721279925
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CGPTUSDT",
+    "updateTime": 1734722190280
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HIVEUSDT",
+    "updateTime": 1780610460625
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DEXEUSDT",
+    "updateTime": 1786082460055
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PHAUSDT",
+    "updateTime": 1735558295927
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GRIFFAINUSDT",
+    "updateTime": 1735824777232
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZEREBROUSDT",
+    "updateTime": 1735826513722
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BIOUSDT",
+    "updateTime": 1764856860571
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "COOKIEUSDT",
+    "updateTime": 1736249460645
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ALCHUSDT",
+    "updateTime": 1736250376928
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SWARMSUSDT",
+    "updateTime": 1736252187470
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SONICUSDT",
+    "updateTime": 1736319787490
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PROMUSDT",
+    "updateTime": 1786701660155
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SUSDT",
+    "updateTime": 1737021684483
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SOLVUSDT",
+    "updateTime": 1737116157509
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ARCUSDT",
+    "updateTime": 1737118869697
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AVAAIUSDT",
+    "updateTime": 1737119755558
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TRUMPUSDT",
+    "updateTime": 1737205288568
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MELANIAUSDT",
+    "updateTime": 1737365545009
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "VTHOUSDT",
+    "updateTime": 1737538262594
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ANIMEUSDT",
+    "updateTime": 1773939660159
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PIPPINUSDT",
+    "updateTime": 1775296860151
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "VVVUSDT",
+    "updateTime": 1738138608585
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BERAUSDT",
+    "updateTime": 1738854118083
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TSTUSDT",
+    "updateTime": 1739106080707
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LAYERUSDT",
+    "updateTime": 1778547660110
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HEIUSDT",
+    "updateTime": 1780840860632
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GPSUSDT",
+    "updateTime": 1766167260623
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SHELLUSDT",
+    "updateTime": 1739812609973
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KAITOUSDT",
+    "updateTime": 1740056479473
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KAITOUSDC",
+    "updateTime": 1741168844327
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TRUMPUSDC",
+    "updateTime": 1741255499955
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ADAUSDC",
+    "updateTime": 1741256207491
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "REDUSDT",
+    "updateTime": 1758988860132
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PNUTUSDC",
+    "updateTime": 1741341795152
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HBARUSDC",
+    "updateTime": 1741342617847
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BMTUSDT",
+    "updateTime": 1793347260215
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MUBARAKUSDT",
+    "updateTime": 1742219181666
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FORMUSDT",
+    "updateTime": 1742371297572
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TUTUSDT",
+    "updateTime": 1742461367976
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BROCCOLI714USDT",
+    "updateTime": 1767366060051
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BRUSDT",
+    "updateTime": 1742561260961
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PLUMEUSDT",
+    "updateTime": 1767157260558
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SIRENUSDT",
+    "updateTime": 1776672060503
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BANANAS31USDT",
+    "updateTime": 1742635026138
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NILUSDT",
+    "updateTime": 1742821311662
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PARTIUSDT",
+    "updateTime": 1783875660503
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "JELLYJELLYUSDT",
+    "updateTime": 1773190860163
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PAXGUSDT",
+    "updateTime": 1743071583902
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WALUSDT",
+    "updateTime": 1743089542904
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GUNUSDT",
+    "updateTime": 1743426250641
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ATHUSDT",
+    "updateTime": 1743608808180
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BABYUSDT",
+    "updateTime": 1780891260662
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PUMPUSDT",
+    "updateTime": 1744468359817
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "STOUSDT",
+    "updateTime": 1775523660671
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FHEUSDT",
+    "updateTime": 1744470171796
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KERNELUSDT",
+    "updateTime": 1795446060180
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WCTUSDT",
+    "updateTime": 1752854436802
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "INITUSDT",
+    "updateTime": 1795788061116
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BANKUSDT",
+    "updateTime": 1785906060210
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BROCCOLIF3BUSDT",
+    "updateTime": 1753185639457
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DEEPUSDT",
+    "updateTime": 1745310808696
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HYPERUSDT",
+    "updateTime": 1752854488832
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "JSTUSDT",
+    "updateTime": 1745832822784
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SIGNUSDT",
+    "updateTime": 1777028460491
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PUNDIXUSDT",
+    "updateTime": 1746007333951
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AIOTUSDT",
+    "updateTime": 1746016349001
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DOLOUSDT",
+    "updateTime": 1746068694485
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HAEDALUSDT",
+    "updateTime": 1746069407191
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SXTUSDT",
+    "updateTime": 1746174738794
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ASRUSDT",
+    "updateTime": 1746523944201
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ALPINEUSDT",
+    "updateTime": 1746524829925
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "B2USDT",
+    "updateTime": 1746538326458
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SYRUPUSDT",
+    "updateTime": 1746606736925
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DOODUSDT",
+    "updateTime": 1792713660950
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "OGUSDT",
+    "updateTime": 1747040491040
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SKYAIUSDT",
+    "updateTime": 1747129624083
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NXPCUSDT",
+    "updateTime": 1747290725630
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CVCUSDT",
+    "updateTime": 1767535260093
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AGTUSDT",
+    "updateTime": 1747737424690
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AWEUSDT",
+    "updateTime": 1747814884827
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BUSDT",
+    "updateTime": 1747931570947
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SOONUSDT",
+    "updateTime": 1776751260536
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HUMAUSDT",
+    "updateTime": 1795417260158
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AUSDT",
+    "updateTime": 1748419673572
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SOPHUSDT",
+    "updateTime": 1795042860235
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MERLUSDT",
+    "updateTime": 1765648860209
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HYPEUSDT",
+    "updateTime": 1748601134819
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LAUSDT",
+    "updateTime": 1770879660173
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MASKUSDT",
+    "updateTime": 1760547001608
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HOMEUSDT",
+    "updateTime": 1782255660648
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RESOLVUSDT",
+    "updateTime": 1769338860119
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TAIKOUSDT",
+    "updateTime": 1783101660647
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SQDUSDT",
+    "updateTime": 1766268060177
+  },
+  {
+    "adjustedFundingRateCap": "0.00750000",
+    "adjustedFundingRateFloor": "-0.00750000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AAVEUSDC",
+    "updateTime": 1750062910680
+  },
+  {
+    "adjustedFundingRateCap": "0.00450000",
+    "adjustedFundingRateFloor": "-0.00450000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "UNIUSDC",
+    "updateTime": 1750063753334
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SPKUSDT",
+    "updateTime": 1750151278432
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MYXUSDT",
+    "updateTime": 1760270460135
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FUSDT",
+    "updateTime": 1762398060561
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NEWTUSDT",
+    "updateTime": 1752854311139
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HUSDT",
+    "updateTime": 1781776224685
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SAHARAUSDT",
+    "updateTime": 1774299660093
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ICNTUSDT",
+    "updateTime": 1751547700592
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 1,
+    "symbol": "BULLAUSDT",
+    "updateTime": 1796385660592
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "IDOLUSDT",
+    "updateTime": 1751620661027
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MUSDT",
+    "updateTime": 1759978860167
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CROSSUSDT",
+    "updateTime": 1752143509921
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AINUSDT",
+    "updateTime": 1752144447012
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CUSDT",
+    "updateTime": 1774994460154
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "VELVETUSDT",
+    "updateTime": 1752571091591
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TACUSDT",
+    "updateTime": 1788761320735
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ERAUSDT",
+    "updateTime": 1793383260276
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XTZUSDT",
+    "updateTime": 1760547341697
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TAUSDT",
+    "updateTime": 1753083031266
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PENGUUSDC",
+    "updateTime": 1753255844542
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZORAUSDT",
+    "updateTime": 1753441342434
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TAGUSDT",
+    "updateTime": 1753442139443
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ESPORTSUSDT",
+    "updateTime": 1785351660078
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TREEUSDT",
+    "updateTime": 1756649249902
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PLAYUSDT",
+    "updateTime": 1781240460687
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NAORISUSDT",
+    "updateTime": 1753965020779
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TOWNSUSDT",
+    "updateTime": 1754404326526
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PROVEUSDT",
+    "updateTime": 1779519660572
+  },
+  {
+    "adjustedFundingRateCap": "0.03000000",
+    "adjustedFundingRateFloor": "-0.03000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ALLUSDT",
+    "updateTime": 1754472654828
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "INUSDT",
+    "updateTime": 1782928860630
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CARVUSDT",
+    "updateTime": 1754585124450
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AIOUSDT",
+    "updateTime": 1755084650430
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XNYUSDT",
+    "updateTime": 1755085612869
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "USELESSUSDT",
+    "updateTime": 1755260201216
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SAPIENUSDT",
+    "updateTime": 1755711062694
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WLFIUSDT",
+    "updateTime": 1756732616877
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XPLUSDT",
+    "updateTime": 1756953578686
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BIOUSDC",
+    "updateTime": 1764864060594
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SOMIUSDT",
+    "updateTime": 1756823645114
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BASUSDT",
+    "updateTime": 1756215149751
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BTRUSDT",
+    "updateTime": 1769569260108
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HEMIUSDT",
+    "updateTime": 1756441866867
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LINEAUSDT",
+    "updateTime": 1756953555478
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "QUSDT",
+    "updateTime": 1793718061490
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ARIAUSDT",
+    "updateTime": 1776286860510
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TAKEUSDT",
+    "updateTime": 1756898120080
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WLFIUSDC",
+    "updateTime": 1757320269701
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "OPENUSDT",
+    "updateTime": 1757336474346
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FLOCKUSDT",
+    "updateTime": 1757400605893
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SKYUSDT",
+    "updateTime": 1757401273462
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AVNTUSDT",
+    "updateTime": 1757430058185
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HOLOUSDT",
+    "updateTime": 1757592066469
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XPINUSDT",
+    "updateTime": 1757667060879
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "UBUSDT",
+    "updateTime": 1757673058461
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZKCUSDT",
+    "updateTime": 1795305660172
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TOSHIUSDT",
+    "updateTime": 1758087139415
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "STBLUSDT",
+    "updateTime": 1758088264907
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "0GUSDT",
+    "updateTime": 1771120860088
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AIAUSDT",
+    "updateTime": 1768892460192
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BARDUSDT",
+    "updateTime": 1775790060551
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ASTERUSDT",
+    "updateTime": 1758283340973
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TRADOORUSDT",
+    "updateTime": 1758285148568
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BLESSUSDT",
+    "updateTime": 1758619953182
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FLUIDUSDT",
+    "updateTime": 1758708927201
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "COAIUSDT",
+    "updateTime": 1764046860217
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HANAUSDT",
+    "updateTime": 1767355260097
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MIRAUSDT",
+    "updateTime": 1772308860108
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AKEUSDT",
+    "updateTime": 1790020861145
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ORDERUSDT",
+    "updateTime": 1793145660189
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LIGHTUSDT",
+    "updateTime": 1767524460091
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XANUSDT",
+    "updateTime": 1759141839485
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FFUSDT",
+    "updateTime": 1759152644907
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "EDENUSDT",
+    "updateTime": 1759230054615
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NOMUSDT",
+    "updateTime": 1776794460523
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TRUTHUSDT",
+    "updateTime": 1759320634883
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "2ZUSDT",
+    "updateTime": 1759408486843
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 1,
+    "symbol": "EVAAUSDT",
+    "updateTime": 1796342460744
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LYNUSDT",
+    "updateTime": 1774036860099
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KGENUSDT",
+    "updateTime": 1759847468248
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "4USDT",
+    "updateTime": 1759923102113
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GIGGLEUSDT",
+    "updateTime": 1760003192095
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MONUSDT",
+    "updateTime": 1760088173331
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "YBUSDT",
+    "updateTime": 1760107231854
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "METUSDT",
+    "updateTime": 1760184817190
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 1,
+    "symbol": "EULUSDT",
+    "updateTime": 1796025660591
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ENSOUSDT",
+    "updateTime": 1772751660088
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CLOUSDT",
+    "updateTime": 1768622460093
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RECALLUSDT",
+    "updateTime": 1760531423376
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "1000PEPEUSDC",
+    "updateTime": 1760546360434
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ATOMUSDT",
+    "updateTime": 1760546807950
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DYDXUSDT",
+    "updateTime": 1760546947727
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MANAUSDT",
+    "updateTime": 1760547048484
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NEOUSDT",
+    "updateTime": 1760547093186
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NEOUSDC",
+    "updateTime": 1760547142645
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "APEUSDT",
+    "updateTime": 1760547177726
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AXSUSDT",
+    "updateTime": 1769410860136
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GALAUSDT",
+    "updateTime": 1760547254148
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SANDUSDT",
+    "updateTime": 1760547283535
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CFXUSDT",
+    "updateTime": 1760547316872
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZBTUSDT",
+    "updateTime": 1762538460573
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LABUSDT",
+    "updateTime": 1783620060519
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RIVERUSDT",
+    "updateTime": 1774688460113
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NEARUSDT",
+    "updateTime": 1760927510785
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NEARUSDC",
+    "updateTime": 1760927546544
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "APTUSDT",
+    "updateTime": 1760927608418
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ETCUSDT",
+    "updateTime": 1760927639019
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "WLDUSDT",
+    "updateTime": 1760927667776
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FILUSDT",
+    "updateTime": 1760927722257
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FILUSDC",
+    "updateTime": 1760927737679
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ARBUSDT",
+    "updateTime": 1760928049894
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ARBUSDC",
+    "updateTime": 1760928064735
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "VETUSDT",
+    "updateTime": 1760928110331
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "LDOUSDT",
+    "updateTime": 1760928197586
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "OPUSDT",
+    "updateTime": 1760928440683
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "WLDUSDC",
+    "updateTime": 1760929100646
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "\u5e01\u5b89\u4eba\u751fUSDT",
+    "updateTime": 1760955417544
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BLUAIUSDT",
+    "updateTime": 1761044396773
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TURTLEUSDT",
+    "updateTime": 1761454860647
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "APRUSDT",
+    "updateTime": 1761215440262
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ONUSDT",
+    "updateTime": 1761294710958
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KITEUSDT",
+    "updateTime": 1761732476833
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ATUSDT",
+    "updateTime": 1761733396413
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CCUSDT",
+    "updateTime": 1761911615396
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MMTUSDT",
+    "updateTime": 1762257905527
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TRUSTUSDT",
+    "updateTime": 1766350860142
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "UAIUSDT",
+    "updateTime": 1764172860089
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FOLKSUSDT",
+    "updateTime": 1767355260101
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "STABLEUSDT",
+    "updateTime": 1775206860171
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "JCTUSDT",
+    "updateTime": 1762767873663
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ALLOUSDT",
+    "updateTime": 1762869795564
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CLANKERUSDT",
+    "updateTime": 1762946869007
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BEATUSDT",
+    "updateTime": 1767355260104
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PIEVERSEUSDT",
+    "updateTime": 1763118461546
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SENTUSDT",
+    "updateTime": 1771984860113
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZECUSDC",
+    "updateTime": 1763545431185
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "IRYSUSDT",
+    "updateTime": 1795539660791
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "POWERUSDT",
+    "updateTime": 1772776860143
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "WETUSDT",
+    "updateTime": 1767355260114
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NIGHTUSDT",
+    "updateTime": 1765363950795
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XAUUSDT",
+    "updateTime": 1769796333728
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "USUSDT",
+    "updateTime": 1765600934264
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CYSUSDT",
+    "updateTime": 1765600971099
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "RAVEUSDT",
+    "updateTime": 1777028460502
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZKPUSDT",
+    "updateTime": 1770904860123
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GUAUSDT",
+    "updateTime": 1783679452314
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BREVUSDT",
+    "updateTime": 1795194060201
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "COLLECTUSDT",
+    "updateTime": 1767185851416
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MAGMAUSDT",
+    "updateTime": 1767185865768
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XAGUSDT",
+    "updateTime": 1769796311587
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZAMAUSDT",
+    "updateTime": 1767948573604
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FOGOUSDT",
+    "updateTime": 1768052837692
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FRAXUSDT",
+    "updateTime": 1768463116962
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SPORTFUNUSDT",
+    "updateTime": 1768570238399
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ACUUSDT",
+    "updateTime": 1768999017452
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "\u6211\u8e0f\u9a6c\u6765\u4e86USDT",
+    "updateTime": 1770598860265
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ELSAUSDT",
+    "updateTime": 1769364060120
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SKRUSDT",
+    "updateTime": 1788807660623
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SPACEUSDT",
+    "updateTime": 1769167651245
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "FIGHTUSDT",
+    "updateTime": 1769169015665
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TSLAUSDT",
+    "updateTime": 1769775454495
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BIRBUSDT",
+    "updateTime": 1770663660099
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GWEIUSDT",
+    "updateTime": 1784718060147
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XPTUSDT",
+    "updateTime": 1769796378525
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XPDUSDT",
+    "updateTime": 1769796355953
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MEGAUSDT",
+    "updateTime": 1769773524426
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "INXUSDT",
+    "updateTime": 1769798795212
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "INTCUSDT",
+    "updateTime": 1770016216528
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "HOODUSDT",
+    "updateTime": 1770016239985
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TRIAUSDT",
+    "updateTime": 1770378509938
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MSTRUSDT",
+    "updateTime": 1770380739254
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRCLUSDT",
+    "updateTime": 1770380752248
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "COINUSDT",
+    "updateTime": 1770380768230
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AMZNUSDT",
+    "updateTime": 1770380856553
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PLTRUSDT",
+    "updateTime": 1770380807769
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ESPUSDT",
+    "updateTime": 1772744460188
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AZTECUSDT",
+    "updateTime": 1772139660166
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "OPNUSDT",
+    "updateTime": 1771685405410
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ROBOUSDT",
+    "updateTime": 1772181087526
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KATUSDT",
+    "updateTime": 1772425755582
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MANTRAUSDT",
+    "updateTime": 1772610149725
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "COPPERUSDT",
+    "updateTime": 1772703260993
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "\u9f99\u867eUSDT",
+    "updateTime": 1773228390854
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EWYUSDT",
+    "updateTime": 1773377672653
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CFGUSDT",
+    "updateTime": 1773664765013
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EWJUSDT",
+    "updateTime": 1773740227453
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "EDGEUSDT",
+    "updateTime": 1773927351896
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PAYPUSDT",
+    "updateTime": 1774258865566
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "METAUSDT",
+    "updateTime": 1789948984274
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NVDAUSDT",
+    "updateTime": 1796173383447
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GOOGLUSDT",
+    "updateTime": 1788480060619
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BSBUSDT",
+    "updateTime": 1774436334962
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XAUTUSDT",
+    "updateTime": 1774532681641
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BASEDUSDT",
+    "updateTime": 1774864748586
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CLUSDT",
+    "updateTime": 1774959060359
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BZUSDT",
+    "updateTime": 1774959072169
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NATGASUSDT",
+    "updateTime": 1774959084081
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PRLUSDT",
+    "updateTime": 1780120860592
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AAPLUSDT",
+    "updateTime": 1794445382169
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TSMUSDT",
+    "updateTime": 1789516952136
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "QQQUSDT",
+    "updateTime": 1789948984276
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SPYUSDT",
+    "updateTime": 1789689782286
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MUUSDT",
+    "updateTime": 1791936180699
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SNDKUSDT",
+    "updateTime": 1775551773899
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GENIUSUSDT",
+    "updateTime": 1776306976977
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CHIPUSDT",
+    "updateTime": 1776321551784
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MSFTUSDT",
+    "updateTime": 1795050180691
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BABAUSDT",
+    "updateTime": 1781150527453
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AVGOUSDT",
+    "updateTime": 1789948984278
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "OPGUSDT",
+    "updateTime": 1776870523242
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "AIGENSYNUSDT",
+    "updateTime": 1777470361463
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AMDUSDT",
+    "updateTime": 1778041406173
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "QCOMUSDT",
+    "updateTime": 1796259783431
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "USARUSDT",
+    "updateTime": 1778041441133
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BILLUSDT",
+    "updateTime": 1778138837598
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PHAROSUSDT",
+    "updateTime": 1778734037215
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "STARUSDT",
+    "updateTime": 1778734184688
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "LITEUSDT",
+    "updateTime": 1778746673276
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ORCLUSDT",
+    "updateTime": 1791504180661
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DISUSDT",
+    "updateTime": 1782777844681
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "UBERUSDT",
+    "updateTime": 1778747351193
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "HDUSDT",
+    "updateTime": 1796259783434
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CSCOUSDT",
+    "updateTime": 1790899380632
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SOXLUSDT",
+    "updateTime": 1778755723612
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MRVLUSDT",
+    "updateTime": 1791504180663
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRWVUSDT",
+    "updateTime": 1779085596776
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "WMTUSDT",
+    "updateTime": 1787270511936
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "JPMUSDT",
+    "updateTime": 1791244980586
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "VUSDT",
+    "updateTime": 1794272580569
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BRKBUSDT",
+    "updateTime": 1779087686379
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FLNCUSDT",
+    "updateTime": 1779087794340
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DRAMUSDT",
+    "updateTime": 1779087886201
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RKLBUSDT",
+    "updateTime": 1779089530512
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CBRSUSDT",
+    "updateTime": 1779163213941
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SPCXUSDT",
+    "updateTime": 1781280941193
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "OPENAIUSDT",
+    "updateTime": 1779779942571
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NBISUSDT",
+    "updateTime": 1779790116545
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "WDCUSDT",
+    "updateTime": 1796346183384
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ARMUSDT",
+    "updateTime": 1779790240356
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BEUSDT",
+    "updateTime": 1779790290596
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "COHRUSDT",
+    "updateTime": 1779790418918
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CTRUSDT",
+    "updateTime": 1779958486581
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "QNTXUSDT",
+    "updateTime": 1780039657352
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SLXUSDT",
+    "updateTime": 1783749660508
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "LLYUSDT",
+    "updateTime": 1794531782168
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NVOUSDT",
+    "updateTime": 1786924958330
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BBXUSDT",
+    "updateTime": 1780301691238
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NOKUSDT",
+    "updateTime": 1793059380724
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EWTUSDT",
+    "updateTime": 1780301826012
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ASTSUSDT",
+    "updateTime": 1780301869848
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HYUNDAIUSDT",
+    "updateTime": 1795734183509
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SAMSUNGUSDT",
+    "updateTime": 1790636581162
+  },
+  {
+    "adjustedFundingRateCap": "0.00500000",
+    "adjustedFundingRateFloor": "-0.00500000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SKHYNIXUSDT",
+    "updateTime": 1795734183506
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DELLUSDT",
+    "updateTime": 1792454580859
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IBMUSDT",
+    "updateTime": 1794272580573
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NOWUSDT",
+    "updateTime": 1780469543267
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRMUSDT",
+    "updateTime": 1789603382246
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IRENUSDT",
+    "updateTime": 1780469668713
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ONDSUSDT",
+    "updateTime": 1780469750464
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZESTUSDT",
+    "updateTime": 1780578470224
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BTWUSDT",
+    "updateTime": 1780578543550
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BXUSDT",
+    "updateTime": 1793581384745
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "HPEUSDT",
+    "updateTime": 1789603382248
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AMATUSDT",
+    "updateTime": 1795050180693
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRWDUSDT",
+    "updateTime": 1780894265065
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRDOUSDT",
+    "updateTime": 1780894422914
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AAOIUSDT",
+    "updateTime": 1780894459351
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IWMUSDT",
+    "updateTime": 1780894640222
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AXTIUSDT",
+    "updateTime": 1780894743762
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NFLXUSDT",
+    "updateTime": 1780986359347
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "COSTUSDT",
+    "updateTime": 1795482180580
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "URNMUSDT",
+    "updateTime": 1780986546047
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "HIMSUSDT",
+    "updateTime": 1780986719861
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EBAYUSDT",
+    "updateTime": 1796346183386
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ZMUSDT",
+    "updateTime": 1796259783438
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DKNGUSDT",
+    "updateTime": 1781067095406
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RIVNUSDT",
+    "updateTime": 1781067300664
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GMEUSDT",
+    "updateTime": 1781067347494
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "XLEUSDT",
+    "updateTime": 1789948984280
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EWZUSDT",
+    "updateTime": 1781067647967
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BMNRUSDT",
+    "updateTime": 1781163750453
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "UVXYUSDT",
+    "updateTime": 1781163807021
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ADBEUSDT",
+    "updateTime": 1781163884168
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GLWUSDT",
+    "updateTime": 1794531782170
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "STXXUSDT",
+    "updateTime": 1790208184246
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ASMLUSDT",
+    "updateTime": 1793059380726
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "REUSDT",
+    "updateTime": 1781790765047
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "LRCXUSDT",
+    "updateTime": 1796173383450
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "KLACUSDT",
+    "updateTime": 1794790980731
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ALABUSDT",
+    "updateTime": 1782116883733
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SMCIUSDT",
+    "updateTime": 1782117027890
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CIENUSDT",
+    "updateTime": 1782117123189
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "KORUUSDT",
+    "updateTime": 1782117206486
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SONYUSDT",
+    "updateTime": 1782117271121
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ARXUSDT",
+    "updateTime": 1782186938925
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TQQQUSDT",
+    "updateTime": 1782210528909
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MVLLUSDT",
+    "updateTime": 1782210550079
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SQQQUSDT",
+    "updateTime": 1782210568327
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "OUSDT",
+    "updateTime": 1782298864506
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CAPUSDT",
+    "updateTime": 1782558622963
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GRAMUSDT",
+    "updateTime": 1782978901156
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "STRCUSDT",
+    "updateTime": 1796346183388
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CATUSDT",
+    "updateTime": 1792972980714
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TXNUSDT",
+    "updateTime": 1793318580713
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FLEXUSDT",
+    "updateTime": 1782980853254
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TERUSDT",
+    "updateTime": 1795395780571
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TTWOUSDT",
+    "updateTime": 1782981032928
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "KSTRUSDT",
+    "updateTime": 1782981122857
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BSPUSDT",
+    "updateTime": 1782981204089
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DATAIPUSDT",
+    "updateTime": 1783058699658
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DATAIPUSDC",
+    "updateTime": 1783060121479
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BOTUSDT",
+    "updateTime": 1783592806715
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "WENUSDT",
+    "updateTime": 1796086983546
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "INTWUSDT",
+    "updateTime": 1783593041065
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SNXXUSDT",
+    "updateTime": 1783593285693
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "XBIUSDT",
+    "updateTime": 1789948984282
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BNCUSDT",
+    "updateTime": 1783593428391
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FWDIUSDT",
+    "updateTime": 1783593601548
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GEVUSDT",
+    "updateTime": 1793059380728
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "VRTUSDT",
+    "updateTime": 1795482180585
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SNOWUSDT",
+    "updateTime": 1783667737622
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "APPUSDT",
+    "updateTime": 1783667750763
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SKHYUSDT",
+    "updateTime": 1796000581156
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MUUUSDT",
+    "updateTime": 1784182942895
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SOXSUSDT",
+    "updateTime": 1784183012817
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TZAUSDT",
+    "updateTime": 1784183143539
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MINIMAXUSDT",
+    "updateTime": 1789028349702
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZHIPUUSDT",
+    "updateTime": 1789028336018
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HK0700USDT",
+    "updateTime": 1789028315360
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HK1810USDT",
+    "updateTime": 1789028298032
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "TENCENTUSDT",
+    "updateTime": 1789028276532
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SPCXUSD1",
+    "updateTime": 1784285483742
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SHAZUSDT",
+    "updateTime": 1784620251493
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SOFIUSDT",
+    "updateTime": 1784620290782
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PANWUSDT",
+    "updateTime": 1784620383907
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PENGUSDT",
+    "updateTime": 1784620458284
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "POPMARTUSDT",
+    "updateTime": 1789028257010
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TMFUSDT",
+    "updateTime": 1785143970244
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TBTUSDT",
+    "updateTime": 1785144059558
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BITOUSDT",
+    "updateTime": 1785144140819
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PYPLUSDT",
+    "updateTime": 1796346183391
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GSUSDT",
+    "updateTime": 1796173383455
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SMHUSDT",
+    "updateTime": 1785307913343
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GRVTUSDT",
+    "updateTime": 1785499087071
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "GIGADEVUSDT",
+    "updateTime": 1789028237995
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "KOUSDT",
+    "updateTime": 1796086983550
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RDDTUSDT",
+    "updateTime": 1785984689800
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KUAISHOUUSDT",
+    "updateTime": 1789028216123
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MEITUANUSDT",
+    "updateTime": 1789028190683
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CSOPSKHYNIX2LUSDT",
+    "updateTime": 1788509808898
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CSOPSAMSUNG2LUSDT",
+    "updateTime": 1788509789023
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "DOSUSDT",
+    "updateTime": 1786457935960
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "ZHONGJIUSDT",
+    "updateTime": 1788509769515
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "SAMSUNGEMUSDT",
+    "updateTime": 1788509737727
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HANMIUSDT",
+    "updateTime": 1788509800179
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "LGELECTRONICSUSDT",
+    "updateTime": 1788509783353
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "NAVERUSDT",
+    "updateTime": 1788509765103
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "KODEX200USDT",
+    "updateTime": 1793228581387
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GDXUSDT",
+    "updateTime": 1786933707557
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NETUSDT",
+    "updateTime": 1786948852440
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "VSTUSDT",
+    "updateTime": 1789948984284
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SHOPUSDT",
+    "updateTime": 1786949091864
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "LYTEUSDT",
+    "updateTime": 1786949184928
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CXMTUSDT",
+    "updateTime": 1788509753929
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "UNITREEUSDT",
+    "updateTime": 1787127355633
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SKUUUSDT",
+    "updateTime": 1787632404556
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SKDDUSDT",
+    "updateTime": 1787632565760
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RAMUSDT",
+    "updateTime": 1787632615281
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DJTUSDT",
+    "updateTime": 1787632758974
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MRNAUSDT",
+    "updateTime": 1787632839900
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TEMUSDT",
+    "updateTime": 1787902640338
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MRKUSDT",
+    "updateTime": 1789430489032
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IONQUSDT",
+    "updateTime": 1787902821630
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MARAUSDT",
+    "updateTime": 1787902917424
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PDDUSDT",
+    "updateTime": 1787902991911
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "\u725b\u6765USDT",
+    "updateTime": 1788086221794
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HK0625USDT",
+    "updateTime": 1788229139017
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "MARSCOINUSDT",
+    "updateTime": 1788253506480
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NVDLUSDT",
+    "updateTime": 1788339007593
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TSLLUSDT",
+    "updateTime": 1788339094965
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "DDOGUSDT",
+    "updateTime": 1788339194823
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TEAMUSDT",
+    "updateTime": 1788339263573
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MDBUSDT",
+    "updateTime": 1788339354911
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ZSUSDT",
+    "updateTime": 1788339436591
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GTLBUSDT",
+    "updateTime": 1788339551976
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "GPROUSDT",
+    "updateTime": 1788440387315
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "BYDUSDT",
+    "updateTime": 1788506744270
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HK0992USDT",
+    "updateTime": 1788506815321
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PONSUSDT",
+    "updateTime": 1788676307299
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "\u54c8\u57fa\u7c73USDT",
+    "updateTime": 1788679186914
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PATHUSDT",
+    "updateTime": 1789715278211
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AMCUSDT",
+    "updateTime": 1789715379217
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CYPHUSDT",
+    "updateTime": 1789715479843
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ANETUSDT",
+    "updateTime": 1789715567289
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "HUTUSDT",
+    "updateTime": 1789715676518
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "APLDUSDT",
+    "updateTime": 1789715788315
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AGPUUSDT",
+    "updateTime": 1789715892717
+  },
+  {
+    "adjustedFundingRateCap": "0.00375000",
+    "adjustedFundingRateFloor": "-0.00375000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "USDBRLUSDT",
+    "updateTime": 1789740365379
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MOONSHOTUSDT",
+    "updateTime": 1790063468036
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "OURAUSDT",
+    "updateTime": 1790148191608
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "OKLOUSDT",
+    "updateTime": 1790571750800
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "TWSTUSDT",
+    "updateTime": 1790572336478
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CVNAUSDT",
+    "updateTime": 1790572399290
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RUMUSDT",
+    "updateTime": 1790572486547
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "XOMUSDT",
+    "updateTime": 1794790980738
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CRMLUSDT",
+    "updateTime": 1790659075629
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BWETUSDT",
+    "updateTime": 1790659279218
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ACNUSDT",
+    "updateTime": 1791849780677
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MPUSDT",
+    "updateTime": 1790659933121
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SECZUSDT",
+    "updateTime": 1790660138153
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "UNHUSDT",
+    "updateTime": 1790660226991
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NKEUSDT",
+    "updateTime": 1796086983552
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "CTUSDT",
+    "updateTime": 1790839469675
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "USDEXUSDT",
+    "updateTime": 1791267918813
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "VKTXUSDT",
+    "updateTime": 1791268186313
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MCDUSDT",
+    "updateTime": 1796086983554
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AKAMUSDT",
+    "updateTime": 1791268617887
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ZCSHUSDT",
+    "updateTime": 1791786293085
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MSTUUSDT",
+    "updateTime": 1791786468118
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SNPSUSDT",
+    "updateTime": 1791786597186
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "RDWUSDT",
+    "updateTime": 1791786751928
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CEGUSDT",
+    "updateTime": 1794790980740
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "BACUSDT",
+    "updateTime": 1796346183395
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IBKRUSDT",
+    "updateTime": 1796086983556
+  },
+  {
+    "adjustedFundingRateCap": "0.00005000",
+    "adjustedFundingRateFloor": "-0.00005000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "PREDICTUSDT",
+    "updateTime": 1792916228802
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EIDOUSDT",
+    "updateTime": 1792995976887
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EQTUSDT",
+    "updateTime": 1793754182316
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "STMUSDT",
+    "updateTime": 1792996595400
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ABBVUSDT",
+    "updateTime": 1792996962782
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "EWZSUSDT",
+    "updateTime": 1793264115455
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SMRUSDT",
+    "updateTime": 1793264410896
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "OXYUSDT",
+    "updateTime": 1793264584277
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AMGNUSDT",
+    "updateTime": 1795136580688
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "PFEUSDT",
+    "updateTime": 1793926980607
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MELIUSDT",
+    "updateTime": 1793265274676
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HYPEUSDC",
+    "updateTime": 1794375444174
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NUUSDT",
+    "updateTime": 1794392052594
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FRHCUSDT",
+    "updateTime": 1794392074929
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ANTUSDT",
+    "updateTime": 1794896899942
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "SOXXUSDT",
+    "updateTime": 1794984120013
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IGVUSDT",
+    "updateTime": 1794984424424
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ARTYUSDT",
+    "updateTime": 1794984583987
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "IBITUSDT",
+    "updateTime": 1794984882060
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "CCJUSDT",
+    "updateTime": 1796000581159
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ETNUSDT",
+    "updateTime": 1794985341759
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "JNJUSDT",
+    "updateTime": 1795482180587
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "AMDLUSDT",
+    "updateTime": 1795155950272
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "NIOUSDT",
+    "updateTime": 1795156127612
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "XIAOMIUSDT",
+    "updateTime": 1795674498144
+  },
+  {
+    "adjustedFundingRateCap": "0.01000000",
+    "adjustedFundingRateFloor": "-0.01000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 4,
+    "symbol": "HK1888USDT",
+    "updateTime": 1795674518128
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "MEDIATEKUSDT",
+    "updateTime": 1796206842081
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "FOXCONNUSDT",
+    "updateTime": 1796206863154
+  },
+  {
+    "adjustedFundingRateCap": "0.02000000",
+    "adjustedFundingRateFloor": "-0.02000000",
+    "disclaimer": false,
+    "fundingIntervalHours": 8,
+    "symbol": "ASEUSDT",
+    "updateTime": 1796206882354
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BCHUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.004875",
+    "adjustedFundingRateFloor": "-0.004875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "TRXUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.004875",
+    "adjustedFundingRateFloor": "-0.004875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "TRXUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "FILUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.004875",
+    "adjustedFundingRateFloor": "-0.004875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "DOTUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ETHUSD1",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00300",
+    "adjustedFundingRateFloor": "-0.00300",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ETHUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00300",
+    "adjustedFundingRateFloor": "-0.00300",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ETHUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "UNIUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "LTCUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.0075",
+    "adjustedFundingRateFloor": "-0.0075",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "SOLUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.0075",
+    "adjustedFundingRateFloor": "-0.0075",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "SUIUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BCHUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.0075",
+    "adjustedFundingRateFloor": "-0.0075",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "SUIUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BCHUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.0075",
+    "adjustedFundingRateFloor": "-0.0075",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "XRPUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00900",
+    "adjustedFundingRateFloor": "-0.00900",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "DOGEUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "AVAXUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ETHU",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "DOTUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "LINKUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "TRXUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "LTCUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "LTCUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "SUIUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "XRPUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "XRPUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "AAVEUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "LINKUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "LINKUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.0075",
+    "adjustedFundingRateFloor": "-0.0075",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "AAVEUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BTCUSD1",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00300",
+    "adjustedFundingRateFloor": "-0.00300",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BTCUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00300",
+    "adjustedFundingRateFloor": "-0.00300",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BTCUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BTCU",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ETHBTC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ETHUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ADAUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00450",
+    "adjustedFundingRateFloor": "-0.00450",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "USDCUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "SOLUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "SOLUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BNBUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00300",
+    "adjustedFundingRateFloor": "-0.00300",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BTCUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.004875",
+    "adjustedFundingRateFloor": "-0.004875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "1000SHIBUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "AVAXUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.004875",
+    "adjustedFundingRateFloor": "-0.004875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "1000SHIBUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "AVAXUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00450",
+    "adjustedFundingRateFloor": "-0.00450",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "UNIUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BNBUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.0075",
+    "adjustedFundingRateFloor": "-0.0075",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "XMRUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "BNBUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.004875",
+    "adjustedFundingRateFloor": "-0.004875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "DOGEUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.0075",
+    "adjustedFundingRateFloor": "-0.0075",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "XLMUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "DOGEUSDC",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "NEARUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ETCUSD_PERP",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.00375",
+    "adjustedFundingRateFloor": "-0.00375",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "ADAUSDT",
+    "updateTime": null
+  },
+  {
+    "adjustedFundingRateCap": "0.01875",
+    "adjustedFundingRateFloor": "-0.01875",
+    "disclaimer": true,
+    "fundingIntervalHours": 8,
+    "symbol": "XLMUSD_PERP",
+    "updateTime": null
+  }
+]

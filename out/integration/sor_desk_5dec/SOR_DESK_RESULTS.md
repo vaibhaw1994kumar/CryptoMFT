@@ -1971,9 +1971,116 @@ Read from the rerun's outputs on the Singapore VM (aggregates only) and the core
 - v1_18 3h identity: 26/26 equal. G0 PASS (31 pass, 0 fail). G1/G3 not run.
 - Off is identical by construction: with the switch off, `_fill_from` is unchanged and the settings hash drops the key.
 - Tests added: `test_queue_v2_ledger.FillLotFloor` (off keeps 0.45; on gives 0.4, remaining 9.6, queue ahead 0; no lot or below one lot gives no fill; settings hash lists the switch only when on), `test_paper_queue_sim.test_paper_adapters_carry_the_venue_lot_as_the_replay_does`; the two hash-exclusion lists gain `fill_lot_floor`.
-- Before/after runs: pending (next).
+- Local after arm (v1_18 3h identity window, `--set maker.fill_lot_floor=true`, `item14_lotf_3h/`): 26 of 27 files equal to `identity_baselines_3dec/v118_off_3h`; only `session_manifest.json#effective_settings_sha256` differs (the switch is listed when on). **This window has 0 fills** (the baseline's `session_fills.jsonl` is empty), so it shows only that the key is accepted and changes nothing without fills. It is not before/after evidence.
+- Before/after on fills: the Singapore arms (below).
 
 **Added in this order (fill lot floor).**
 - New files: none. New classes: none. New functions: none.
 - New fields: `MakerConfig.fill_lot_floor` (the switch), `MakerOrder.lot` (the order's step, so the executor can floor without the instrument master). New keyword: `MakerExecutor.place(lot=...)`.
 - New switch registration: `maker.fill_lot_floor` (LEGACY_COMPAT, OFF).
+
+### 12b. Binance's funding interval for SOLUSDT: source found (user 7 Dec: "Use the existing contract_master fetch, into out/")
+
+- Fetch: the existing `cli contract-master` (`contract_master.dump_contract_master`), public endpoints only, no keys. Output: `item12b_funding_interval/contract_master/`. Dump `20261206T193242Z`, 4,895 rows, no errors, CSV sha256 `701c132a…37c8`.
+  - The first attempt failed on TLS: this Mac's python.org Python has no CA file of its own (`cafile=None`). curl verified the same host against the real DigiCert chain. The rerun pointed `SSL_CERT_FILE` at certifi's standard bundle, with verification still on. No code changed.
+- **SOLUSDT is in Binance's fundingInfo list:** `fundingIntervalHours 8`, cap/floor ±0.375%. The CSV carries `funding_interval_minutes 480`, next settlement 7 Dec 00:00 UTC (`1796601600000`).
+  - The list holds 838 USD-M symbols: 465 at 4 h, 367 at 8 h, 6 at 1 h.
+  - Bybit SOLUSDT, from the same dump: 480 min, cap/floor ±0.5%.
+- Cross-check with the settled file the runs use (`client_proof/realism_2a/funding_history/funding_BINANCE_SOLUSDT_20261203.jsonl`): settlements at 16:00, 00:00, 08:00 and 16:00 UTC, 8 h apart (one stamp 1 ms late, 16:00:00.001).
+- So the source is Binance's `GET /fapi/v1/fundingInfo`, already read by `contract_master.normalize_binance_futures` (`funding_interval_minutes`). The interval is published, not assumed.
+- What this does not cover: the interval can change. Binance moves symbols between 8 h and 4 h, and SOLUSDT shows 8 h on 6 Dec 19:32 UTC. A run that needs it should read the dump closest to its day.
+
+### 2. One recorder process for spot and perp: report only (user 7 Dec: "build nothing")
+
+From the code (core `live_feed.LiveFeedSettings`, `cli.py` recorder arguments), not from a run:
+- **One process records one instrument, with one market per venue.** The markets are set by `binance_market` and `bybit_market` (spot or linear) and `okx_market` (spot or linear).
+  - Mixed venues work: Binance spot + Bybit perp in one process is allowed.
+  - **Spot and perp of the same venue in one process: no.** For example Binance spot with Binance perp. That needs two processes, one per market.
+- **Funding and mark streams are refused once any venue is spot** ("derivative streams need linear (perpetual) markets on every venue"). A mixed process therefore records no mark/funding stream; the perp's funding would then come from the settled-rate files (`funding.rates_path`).
+- **The replay reads one recording** (`batch_backtest session --recording DIR`). Two processes give two recordings, and nothing merges them for one replay today.
+
+Singapore VM (6 Dec 19:35 UTC = 7 Dec about 01:05 IST, before the item 14 runs started):
+- Disk: 61 GB, 51 GB used, **11 GB free** (83%). Memory: 3.86 GB, about **3.1 GB available**. 2 CPUs, load 0.1. `cryptomft.service` active (not touched).
+- What one day cost on this host: the 3 Dec three-venue perp recording (`~/cmft_sg_rec_20261203/rec3v_sg`) ran 24.0 h. It took **11 GB gzipped**, 5,225 parts of about 2 MB (raw 4.1 GB, wire 2.6 GB, canonical 1.6 GB, trace 1.4 GB).
+- So the 11 GB now free does not hold even the same three-venue perp day above the 4 GB disk guard.
+- A spot + perp day has more streams. Scaling by stream count (4 books against 3) gives about 15 GB. That is an ESTIMATE, not measured.
+- Recorder memory (RSS) is not in that recording's metrics, so it is not known from here. A 10-minute smoke would measure it.
+- Owner decides on a one-day recording. Counting the 4 GB guard, the perp-only day needs about 4 GB more than is free, and a spot + perp day about 8 GB more (ESTIMATE). That means a larger disk or old folders moved off the VM. Nothing was deleted.
+
+### 1. Testnet STP as v1_20 + the `sor.stp` override (user 7 Dec): reuse note (written BEFORE the code)
+
+User's conditions: "NOT through v1_22 and NOT by changing the send check. Run step STP as v1_20 + the override sor.stp (as the 4 Dec V3 drill ran v1_20 + overrides). First a dry start with no order to show the override is accepted. Own plan-store path for the drill. Smallest valid size; flatten at the end; aggregates only; record the self-trade and account-event fields each venue actually returned. Keys: I will type the yes myself before the first send."
+
+- EXISTS (searched `scripts/testnet_amend_drill.py` for "stp", "build_three", "V3_SIZE", "http"; core `testnet.py` for "stp_by_purpose", "HttpCall", "environ"):
+  - `step_stp` (5 Dec): one three-venue testnet session from `build_three`, then one STP case per venue (post-only BUY alone at the best bid, then an IOC SELL at that price, purpose "entry"), cancel, `drill.flatten()`. It keeps event types and reasons cut to 100 characters, and its plan store is a `TemporaryDirectory`.
+  - `build_three`: v1_20 or any profile + the V3 overrides (`operations.testnet_three_venues` ON) → `environment_testnet_adapters` → `TradingSession(VENUE_TESTNET)`.
+    - **The send check is the session's** (`session.py`: `order_sending_lifecycle_problem` on the profile NAME in `cfg.origin`). With v1_20 + overrides the origin stays `profile:perp_perp_maker_taker_v1_20`, so the check passes unchanged, as in the 4 Dec V3 drill.
+  - `environment_testnet_adapters(cfg, run_dir, environ=, http=, verify_accounts=)`: already takes an injected environment, HTTP callable and account-check switch. `stp_by_purpose` is set from `cfg.sor["stp"]` only when the key is present.
+  - `VenueTestnetTransport._stp_fields(request, product)`: the exact field a request with a purpose carries.
+  - The notifications carry `native_status`, `stp_expired` and the reason. The raw response fields (Binance `status` / `selfTradePreventionMode`, Bybit `orderStatus` / `smpType` / `rejectReason` / `cancelType`, OKX `state` / `stpMode` / `cancelSource`) never reach the drill.
+  - `apply_overrides` accepts `sor.stp={}` on v1_20, which has no `sor` block. Checked: the result is `{"stp": {}}`.
+- CHANGE (drill script only; no core file, no profile, no send check):
+  - `build_three(..., extra_overrides=(), http=None, environ=None, verify_accounts=True)`. The new arguments are passed on only when given, so V3 and proof 5b build exactly as before.
+  - `step_stp(..., extra_overrides=(), plan_store=None, dry=False)`:
+    - The plan store goes to the given path, recorded in the report.
+    - Sizes are the smallest valid: Bybit 0.1 (qtyStep and minimum), OKX 0.01 (lotSz and minSz, ctVal 1, from the 3 Dec recording's OKX units), Binance the smallest 0.01 multiple with price × qty ≥ 5 USDT (minimum notional, contract master 6 Dec).
+    - Each venue's order responses are read through an HTTP wrapper that keeps only an allowlist of status / STP / cancel / reject fields, with no ids.
+    - With `dry=True`:
+      - placeholder key values, never real ones and never written;
+      - an HTTP callable that counts and refuses every request;
+      - `verify_accounts=False`, and no `preflight`.
+      - It reports the origin, that the VENUE_TESTNET session was built (the send check passed), `stp_by_purpose` per transport, and the field and mode each purpose would carry.
+      - Two controls: v1_22 is still refused (the send check is live), and v1_20 without the override has no STP field.
+  - `main`: `--stp-override` (adds `sor.stp={}`), `--stp-dry`, `--plan-store PATH`.
+- NEW functions (in the drill script): `stp_field_recorder` (the allowlisted HTTP wrapper; nothing kept response fields beyond the normalised events) and `step_stp_dry` (the no-network start; nothing built a session without keys or requests). No new file, no class.
+- Account events: they come from `sor.private_account_events`, which is not in the one override given. They are reported as not captured, and the override is not added.
+- Not run until the user types the yes: anything that uses the keys (preflight, the sends, the flatten).
+
+**Item 1 dry start: PASS (7 Dec, Mac, `item1_stp/testnet_stp_dry_start.json`).**
+- Command: `scripts/testnet_amend_drill.py <out> --steps STP --profile perp_perp_maker_taker_v1_20 --keys env --stp-override --stp-dry`, with the testnet key variables unset.
+- Placeholder key values were used, never written. Every request was refused except one: the adapter factory's keyless OKX demo public instruments read.
+  - That read timed out from this Mac (`www.okx.com` does not answer from here; `my.okx.com` does), so the dry start built on the 3 Dec recording's OKX units (ctVal 1, lot 0.01, min 0.01, tick 0.01), labelled CANNED in the report.
+  - The real run reads the venue, and the factory refuses when it cannot ("never guessed").
+- **Requests sent: 0. Orders: 0. No key used.**
+
+| Case | Built | Origin | Session | `sor.stp` | STP on the transports |
+|---|---|---|---|---|---|
+| v1_20 + `sor.stp={}` | yes | `profile:perp_perp_maker_taker_v1_20` | VENUE_TESTNET (the send check passed) | `{}` | BINANCE, BYBIT, OKX: all on |
+| control: v1_20 without the override | yes | the same | VENUE_TESTNET | absent | none (no STP field sent) |
+| control: v1_22 | **refused** by the send check | | | | "profile perp_perp_maker_taker_v1_22 is TEST: a session that sends orders starts only from the CANDIDATE profile" |
+
+The field each order would carry (v1_20 + override, the default rule: risk-reducing purposes expire the maker, new risk expires the taker):
+
+| Purpose | Binance `selfTradePreventionMode` | Bybit `smpType` | OKX `stpMode` |
+|---|---|---|---|
+| entry, rebalance, triangle | EXPIRE_TAKER | CancelTaker | cancel_taker |
+| hedge, exit, residual, client_hedge | EXPIRE_MAKER | CancelMaker | cancel_maker |
+
+The drill's STP case sends both legs with purpose "entry", so every venue gets its cancel-taker mode: the IOC is expired, and our resting bid stays.
+
+Found and fixed while building the dry start:
+- `step_stp`'s start check (5 Dec) read `stp_by_purpose` on the adapter's credential wrapper, not on the venue transport under it, so it would have reported False on every venue. It now reads the venue transport (`_venue_transport`). The payloads were not affected: the transports carry the field.
+
+Where the real run must run:
+- **Not from this Mac.** OKX's demo REST host (`www.okx.com`, pinned in the transport) times out from here.
+- The 4 Dec three-venue drills (proof 5b) ran on the **Tokyo VM**, keys in that host's environment, from a frozen copy of committed code. Running item 1 there is a VM run and uses the keys, so both wait for the user's yes.
+- Planned command once the user types the yes (frozen copy of the pushed heads, new Tokyo folder, never `~/cmft`):
+  - `python scripts/testnet_amend_drill.py <out> --steps STP --profile perp_perp_maker_taker_v1_20 --keys env --stp-override --plan-store <out>/local_only/stp_plan_store.sqlite`
+  - The plan store holds order ids, so it stays on the host and is never committed.
+  - The drill sends a preflight flat check (keys: account reads), then per venue one post-only BUY and one IOC SELL at the smallest valid size, then a cancel and a reduce-only flatten. The report keeps aggregates and the allowlisted response fields only.
+
+Tests: `test_perpetual_path.StpDrillUser7Dec` (recorder allowlist and no ids; smallest sizes; the dry start offline: PASS, 0 requests, v1_22 refused), 3 tests. The 7 test files that load the drill script: 374 passed.
+
+**Added in this order (item 1).**
+- New files, classes: none.
+- New functions in `scripts/testnet_amend_drill.py`:
+  - `stp_field_recorder`: the allowlisted order-response fields; nothing kept them.
+  - `stp_size`: the smallest valid size per venue; the V3 sizes were 0.1 on every venue.
+  - `step_stp_dry`: the start with no key and no request.
+  - `_venue_transport`: the transport under the credential wrapper.
+  - `_stp_venue_of`: venue from host.
+- New constants: `STP_RESPONSE_FIELDS`, `STP_ORDER_PATHS`, `OKX_DRY_UNITS`.
+- New arguments: `build_three(extra_overrides=, http=, environ=, verify_accounts=)`, `step_stp(extra_overrides=, plan_store=)`, and the CLI flags `--stp-override`, `--stp-dry`, `--plan-store`.
+- New test class: `StpDrillUser7Dec`.
+
+**Added in this order (12b, 2).** None. 12b used the existing fetch; 2 is a report.

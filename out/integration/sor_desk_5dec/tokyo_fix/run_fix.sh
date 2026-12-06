@@ -50,11 +50,13 @@ case $ARM in
                   X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "{\"name\":\"vwap\",\"bucket_s\":300,\"profile_shares\":$SH,\"behind_ioc\":true,\"router\":\"per_slice\"}")") ;;
   *) echo "unknown arm $ARM"; exit 2 ;;
 esac
+# 7 Dec (user "Yes, build it"): EXTRA_SET adds one --set to any arm, e.g. the fill-lot-floor after arm: EXTRA_SET=maker.fill_lot_floor=true, TAG=_lotf
+[ -n "${EXTRA_SET:-}" ] && X+=(--set "$EXTRA_SET")
 PYTHONPATH=src nice -n 10 $PY -B $D/run_obs_ems.py src $O perp_perp_maker_taker_v1_22 $MIN --recording $REC --date 2026-12-03 --dataset none \
   --recording-instrument SOL-USDT-SWAP:SOL-USDT-PERP --size 735 \
   --funding-rates $D/funding_BINANCE_SOLUSDT_20261203.jsonl --funding-rates $D/funding_BYBIT_SOLUSDT_20261203.jsonl --funding-rates $D/okx_SOL-USDT-SWAP_funding.jsonl \
   --case sor_fix_$ARM "${BASE[@]}" "${X[@]}" \
-  --label "SOR open items rerun (owner 6 Dec): v1_22, arm $ARM, routing fixed + map BYBIT/OKX->BINANCE, size 735 SOL (~USD 50k) ASSUMED, venue cap 8000 SOL ASSUMED, capital bybit 300k / binance 400k / okx 200k ASSUMED, OKX margin = copy of Binance tiers ASSUMED, 3 Dec three-venue day; EXPLORATORY" \
+  --label "SOR open items rerun (owner 6 Dec): v1_22, arm $ARM, routing fixed + map BYBIT/OKX->BINANCE, size 735 SOL (~USD 50k) ASSUMED, venue cap 8000 SOL ASSUMED, capital bybit 300k / binance 400k / okx 200k ASSUMED, OKX margin = copy of Binance tiers ASSUMED, 3 Dec three-venue day${EXTRA_SET:+, $EXTRA_SET}; EXPLORATORY" \
   > $O/run.log 2> $O/run.err &
 P=$!
 echo $P > $O/pid

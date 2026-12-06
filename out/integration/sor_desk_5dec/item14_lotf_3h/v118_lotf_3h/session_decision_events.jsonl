@@ -1,0 +1,1 @@
+{"event_type": "QUOTE_WITHDRAWN", "ledger_event_id": "ed71d466-f614-5d3e-8c5e-72a5d107f3ec", "net_edge_bps": -3.21457189934757, "order_id": "396d4ace-433e-5987-a000-47deff54e3ad", "parent_id": "ae08adcc-3fe3-5c09-b5e0-10de7ad2e397", "reason": "edge_below_threshold", "ts_ns": 1793276998187746989, "venue": "BYBIT"}

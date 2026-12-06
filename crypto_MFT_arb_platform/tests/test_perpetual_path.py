@@ -1063,3 +1063,52 @@ class SorPart5SelfTradePrevention(unittest.TestCase):
         r = replay([Event(Kind.SUBMIT, 0, 0), Event(Kind.ACK, 1, 1), Event(Kind.FILL, 2, 2, cum=0.4), Event(Kind.STP_EXPIRE, 3, 3, cum=0.4)])
         self.assertEqual((r.state, r.booked, r.violations), (State.EXPIRED_STP, 0.4, []))
         self.assertIn(State.EXPIRED_STP, TERMINAL)
+
+
+def _drill_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("testnet_amend_drill_stp", Path(__file__).resolve().parents[1] / "scripts" / "testnet_amend_drill.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class StpDrillUser7Dec(unittest.TestCase):
+    """User 7 Dec (item 1): the STP drill as v1_20 + sor.stp, a dry start with no key and no request, the smallest valid sizes, and the venues' own order-response fields (allowlist, no ids)."""
+
+    def test_the_recorder_keeps_only_allowlisted_fields_of_order_responses(self):
+        drill = _drill_module()
+        sink: dict = {}
+        body = json.dumps({"retCode": 0, "result": {"orderId": "X1", "orderLinkId": "L1", "orderStatus": "Cancelled", "smpType": "CancelTaker", "smpOrderId": "X0", "rejectReason": "EC_BySelfMatch",
+                                                     "price": "130", "qty": "0.1"}})
+        call = drill.stp_field_recorder(lambda *a: (200, body), sink)
+        self.assertEqual(call("POST", "https://api-testnet.bybit.com/v5/order/create?sig=s", {}, b"{}", 5.0), (200, body))       # forwarded unchanged
+        call("GET", "https://api-testnet.bybit.com/v5/position/list?x=1", {}, None, 5.0)                                          # not an order endpoint: not kept
+        self.assertEqual(sink, {"BYBIT": [{"method": "POST", "path": "/v5/order/create", "http_status": 200,
+                                           "fields": [{"retCode": "0"}, {"orderStatus": "Cancelled", "smpType": "CancelTaker", "rejectReason": "EC_BySelfMatch"}]}]})
+        self.assertNotIn("X1", json.dumps(sink))
+        self.assertNotIn("X0", json.dumps(sink))
+
+    def test_smallest_valid_sizes(self):
+        from decimal import Decimal
+        drill = _drill_module()
+        self.assertEqual(drill.stp_size("BYBIT", Decimal("130")), Decimal("0.1"))
+        self.assertEqual(drill.stp_size("OKX", Decimal("130")), Decimal("0.01"))
+        self.assertEqual(drill.stp_size("BINANCE", Decimal("130")), Decimal("0.04"))            # 0.04 x 130 = 5.2 >= 5; 0.03 x 130 = 3.9 < 5
+        self.assertEqual(drill.stp_size("BINANCE", Decimal("600")), Decimal("0.01"))
+
+    def test_the_dry_start_builds_v1_20_with_the_override_and_sends_nothing(self):
+        from unittest import mock
+        drill = _drill_module()
+
+        def unreachable(*a, **k):
+            raise ConnectionError("offline in the test")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("crypto_stat_arb.testnet.urllib_http", unreachable):
+            report = drill.step_stp_dry(Path(tmp), "perp_perp_maker_taker_v1_20", ("sor.stp={}",))
+        self.assertEqual(report["result"], "PASS", report["checks"])
+        self.assertEqual(report["http_requests_attempted"], 0)
+        self.assertTrue(report["okx_instrument_rules_source"].startswith("CANNED"))
+        main = report["cases"]["profile_with_overrides"]
+        self.assertEqual(main["field_by_purpose"]["BINANCE"]["entry"], {"selfTradePreventionMode": "EXPIRE_TAKER"})
+        self.assertEqual(main["field_by_purpose"]["BYBIT"]["hedge"], {"smpType": "CancelMaker"})
+        self.assertIn("is TEST", report["cases"]["control_v1_22"]["refused"])

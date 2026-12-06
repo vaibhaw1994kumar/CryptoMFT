@@ -1547,9 +1547,12 @@ def okx_public_book(instrument_id: str, seq: int) -> MarketEvent:
                                   "bids": [{"price": r[0], "quantity": r[1]} for r in doc["bids"]], "asks": [{"price": r[0], "quantity": r[1]} for r in doc["asks"]]})
 
 
-def build_three(tmp: Path, profile_name: str, maker: str, hedge: str, plan_store_path: Path | None = None):
+def build_three(tmp: Path, profile_name: str, maker: str, hedge: str, plan_store_path: Path | None = None, *, extra_overrides: tuple = (), http=None, environ=None,
+                verify_accounts: bool = True):
     """One three-venue testnet session for the pair maker -> hedge, through the testnet command's factory with operations.testnet_three_venues ON; the session's own start rules apply.
-    `plan_store_path` (proof 5b restart): a plan store shared by a killed child and the restarted session; default <tmp>/plan_store.sqlite (step 12 unchanged)."""
+    `plan_store_path` (proof 5b restart): a plan store shared by a killed child and the restarted session; default <tmp>/plan_store.sqlite (step 12 unchanged).
+    User 7 Dec (item 1, STP as v1_20 + sor.stp): `extra_overrides` are appended to the drill's overrides (the profile NAME, so the session's send check, is unchanged); `http` / `environ` /
+    `verify_accounts` go to the adapter factory only when given (the STP dry start: refusing HTTP, placeholder keys, no account check). Defaults: exactly as before."""
     import copy
     from dataclasses import replace
     from new_backtest.profiles import apply_overrides, apply_profile, load_profile
@@ -1560,11 +1563,13 @@ def build_three(tmp: Path, profile_name: str, maker: str, hedge: str, plan_store
     route = {"mode": "fixed", "hedge_venue_of": {maker: hedge}}
     profile = apply_overrides(copy.deepcopy(load_profile(profile_name)), [
         'venues=["bybit","binance","okx"]', "fee_presets.okx=okx_perp_regular", "oms.book_gate_rule=valid_pair", "execution.routing=" + json.dumps(route),
-        f'arb.maker_venues=["{maker.lower()}"]', "operations.testnet_three_venues=true"], "step 12 drill: three venues, testnet_three_venues ON")
+        f'arb.maker_venues=["{maker.lower()}"]', "operations.testnet_three_venues=true", *extra_overrides],
+        "step 12 drill: three venues, testnet_three_venues ON" + (f"; drill overrides {list(extra_overrides)}" if extra_overrides else ""))
     cfg = apply_profile(profile, dataset=None, data_root="", pair="SOLUSDT", start_date="2026-12-03", end_date="2026-12-03", output_dir=str(tmp))
     raw = SessionReplay(cfg, profile, ticks=dated_ticks("2026-12-03"), recorded=True).raw_config
     app, _ = config_from_raw(raw)
-    adapters = environment_testnet_adapters(app, tmp)
+    factory = {k: v for k, v in (("http", http), ("environ", environ)) if v is not None}
+    adapters = environment_testnet_adapters(app, tmp, **factory, **({} if verify_accounts else {"verify_accounts": False}))
     rules = live_paper_setup(profile_name)["session_kwargs"]
     session = TradingSession(app, execution_mode=ExecutionMode.VENUE_TESTNET, live_data=True, adapters=adapters, strategies=[], intent_journal=True, layer_risk_mode=rules["layer_risk_mode"],
                              execution_config=replace(rules["execution_config"], routing=route), plan_store=ParentPlanStore(plan_store_path or tmp / "plan_store.sqlite"),
@@ -1697,7 +1702,136 @@ def step_v3(out_dir: Path, profile_name: str, keys: str, wait_s: float, pairs=No
 
 
 
-def step_stp(out_dir: Path, profile_name: str, keys: str) -> dict:
+# User 7 Dec (item 1): the response fields kept from each venue's ORDER responses during the STP drill (status, the STP mode echoed, cancel / reject reasons). Allowlist only: no id, no price, no
+# quantity, no raw response; a field name with "id" in it is never kept. Read at the transport's HTTP call, because the normalised events carry only native_status / stp_expired / reason.
+STP_RESPONSE_FIELDS = {"BINANCE": ("status", "selfTradePreventionMode", "timeInForce", "code", "msg"),
+                       "BYBIT": ("orderStatus", "smpType", "smpGroup", "rejectReason", "cancelType", "timeInForce", "retCode", "retMsg"),
+                       "OKX": ("state", "stpMode", "cancelSource", "cancelSourceReason", "code", "msg", "sCode", "sMsg")}
+STP_ORDER_PATHS = ("/fapi/v1/order", "/v5/order/", "/api/v5/trade/")
+
+
+def _stp_venue_of(url: str) -> str | None:
+    host = urlparse(url).hostname or ""
+    return "BINANCE" if "binance" in host else "BYBIT" if "bybit" in host else "OKX" if "okx" in host else None
+
+
+def stp_field_recorder(base_http, sink: dict):
+    """User 7 Dec (item 1): an HTTP callable for the testnet adapters that forwards every request to `base_http` unchanged and, for an ORDER endpoint (STP_ORDER_PATHS), keeps only the allowlisted
+    response fields of that venue (STP_RESPONSE_FIELDS) in sink[venue]: method, path (no query: it carries the signature), HTTP status, and each JSON object's allowlisted fields. Nothing else."""
+    def call(method, url, headers, body, timeout):
+        status, text = base_http(method, url, headers, body, timeout)
+        venue, path = _stp_venue_of(url), urlparse(url).path
+        if venue and any(path.startswith(x) for x in STP_ORDER_PATHS):
+            keep = [k for k in STP_RESPONSE_FIELDS[venue] if "id" not in k.lower()]
+            found: list[dict] = []
+
+            def walk(node):
+                if isinstance(node, dict):
+                    row = {k: str(node[k])[:120] for k in keep if k in node and node[k] not in (None, "")}
+                    if row:
+                        found.append(row)
+                    for value in node.values():
+                        walk(value)
+                elif isinstance(node, list):
+                    for value in node:
+                        walk(value)
+            try:
+                walk(json.loads(text))
+            except ValueError:
+                found.append({"unparsed_response": True})
+            sink.setdefault(venue, []).append({"method": method, "path": path, "http_status": status, "fields": found})
+        return status, text
+    return call
+
+
+def _venue_transport(adapter):
+    """The venue transport under the adapter's credential wrapper (credentials.CredentialedTestnetTransport.transport), where build_testnet_adapters sets stp_by_purpose."""
+    return getattr(adapter.transport, "transport", adapter.transport)
+
+
+def stp_size(venue: str, price: Decimal) -> Decimal:
+    """User 7 Dec (item 1): the smallest valid order size per venue. Bybit 0.1 SOL (qtyStep and minimum); OKX 0.01 (lotSz = minSz, ctVal 1: the 3 Dec recording's OKX units); Binance the smallest
+    0.01 multiple with price x qty >= 5 USDT (the minimum notional, contract master 6 Dec; the order's own limit price is what Binance checks)."""
+    if venue == "BYBIT":
+        return Decimal("0.1")
+    if venue == "OKX":
+        return Decimal("0.01")
+    return max(Decimal("0.01"), (Decimal("5") / price / Decimal("0.01")).to_integral_value(rounding="ROUND_CEILING") * Decimal("0.01"))
+
+
+OKX_DRY_UNITS = {"ctVal": "1", "lotSz": "0.01", "minSz": "0.01", "tickSz": "0.01"}     # the 3 Dec three-venue recording's OKX units (rec3v_sg_summary.json okx_units); STP dry start only
+
+
+def step_stp_dry(out_dir: Path, profile_name: str, extra_overrides: tuple) -> dict:
+    """User 7 Dec (item 1): the STP drill's start with NO key and NO request. The session is built exactly as the real drill builds it (build_three: the profile + the V3 overrides + `extra_overrides`,
+    the testnet adapter factory, TradingSession in VENUE_TESTNET, so the session's send check runs), but with placeholder key values (never real ones, never written), an HTTP callable that counts
+    and refuses every request, and no account check. Reports what each venue's order would carry per purpose. Controls: the profile without the overrides (no STP field), and v1_22 (still refused)."""
+    from crypto_stat_arb.ems.intent import PURPOSE_REDUCES_RISK
+    from crypto_stat_arb.testnet import TESTNET_KEY_ENV
+    from crypto_stat_arb.testnet import OKX_DEMO_REST_HOSTS, urllib_http
+    calls = {"n": 0, "public": 0}
+    okx_rules: list = []
+    okx_source: dict = {}
+
+    def refuse_http(method, url, headers, body, timeout):
+        # One exception, read-only and keyless: the adapter factory's OKX demo PUBLIC instruments read (ctVal, lotSz, minSz; GET, no key header). Everything else is refused and counted.
+        u = urlparse(url)
+        if method == "GET" and u.hostname in OKX_DEMO_REST_HOSTS and u.path == "/api/v5/public/instruments" and body is None and not any("KEY" in h.upper() or "SIGN" in h.upper() for h in headers):
+            calls["public"] += 1
+            try:
+                status, text = urllib_http(method, url, headers, body, timeout)
+                okx_source["source"] = "READ from the OKX demo public instruments"
+            except ConnectionError as exc:      # www.okx.com times out from the Mac (7 Dec; my.okx.com answers): the dry start builds on the 3 Dec recording's OKX units, labelled CANNED
+                inst = (urlparse(url).query.split("instId=") + [""])[1].split("&")[0]
+                status, text = 200, json.dumps({"code": "0", "data": [{"instId": inst, **OKX_DRY_UNITS}]})
+                okx_source["source"] = f"CANNED (the demo host was not reachable: {str(exc)[:80]}); the 3 Dec recording's OKX units; dry start only, the real run reads the venue"
+            try:
+                okx_rules.extend({k: r.get(k) for k in ("instId", "ctVal", "lotSz", "minSz", "tickSz")} for r in json.loads(text).get("data") or [])
+            except ValueError:
+                pass
+            return status, text
+        calls["n"] += 1
+        raise ConnectionError("STP dry start: no request is sent")
+    placeholder = {name: "placeholder-not-a-key" for names in TESTNET_KEY_ENV.values() for name in names}
+    report: dict = {"label": "TESTNET STP drill DRY START (user 7 Dec, item 1): no key, no order; placeholder key values, every request refused except the factory's keyless OKX demo "
+                             "public instruments read; no account check",
+                    "cases": {}}
+    cases = (("profile_with_overrides", profile_name, tuple(extra_overrides)), ("control_profile_without_overrides", profile_name, ()),
+             ("control_v1_22", "perp_perp_maker_taker_v1_22", ()))
+    for name, prof, extra in cases:
+        row: dict = {"profile": prof, "extra_overrides": list(extra)}
+        before = calls["n"]
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                app, session, adapters = build_three(Path(tmp), prof, "BYBIT", "BINANCE", extra_overrides=extra, http=refuse_http, environ=placeholder, verify_accounts=False)
+                row.update(built=True, origin=str(app.origin), execution_mode=session.execution_mode.value, sor_stp=(getattr(app, "sor", None) or {}).get("stp", "ABSENT"),
+                           venues=sorted(adapters),
+                           stp_by_purpose={v: getattr(_venue_transport(a), "stp_by_purpose", None) for v, a in adapters.items()},
+                           field_by_purpose={v: {p: _venue_transport(a)._stp_fields({"purpose": p}, "PERP") for p in sorted(PURPOSE_REDUCES_RISK)} for v, a in adapters.items()})
+            except BaseException as exc:
+                row.update(built=False, refused=f"{type(exc).__name__}: {str(exc)[:400]}")
+        row["http_requests_attempted"] = calls["n"] - before
+        report["cases"][name] = row
+    report["http_requests_attempted"] = calls["n"]
+    report["public_okx_instrument_reads"] = calls["public"]
+    report["okx_demo_instrument_rules"] = okx_rules[:1]
+    report["okx_instrument_rules_source"] = okx_source.get("source", "not requested")
+    report["orders_sent"] = 0
+    main_row = report["cases"]["profile_with_overrides"]
+    report["checks"] = {
+        "override_accepted_session_built_in_testnet_mode": bool(main_row.get("built")) and main_row.get("execution_mode") == ExecutionMode.VENUE_TESTNET.value,
+        "origin_is_the_profile_name": main_row.get("origin") == f"profile:{profile_name}",
+        "stp_on_every_transport": bool(main_row.get("built")) and all(v is not None for v in main_row.get("stp_by_purpose", {}).values()),
+        "without_override_no_stp_field": report["cases"]["control_profile_without_overrides"].get("built") is True
+            and all(v is None for v in report["cases"]["control_profile_without_overrides"].get("stp_by_purpose", {}).values()),
+        "v1_22_still_refused": report["cases"]["control_v1_22"].get("built") is False and "is TEST" in str(report["cases"]["control_v1_22"].get("refused", "")),
+        "no_request_sent": calls["n"] == 0}
+    report["result"] = "PASS" if all(report["checks"].values()) else "FAIL"
+    (out_dir / "testnet_stp_dry_start.json").write_text(json.dumps(report, indent=1, default=str))
+    return report
+
+
+def step_stp(out_dir: Path, profile_name: str, keys: str, *, extra_overrides: tuple = (), plan_store: Path | None = None) -> dict:
     """SOR AND DESK ORDER part 9 (owner 5 Dec: "Yes, use the keys"): ONE three-venue testnet session from the testnet factory (build_three: operations.testnet_three_venues ON; the profile's
     sor.stp reaches each transport as stp_by_purpose), then ONE self-trade-prevention case per venue: a post-only BUY one tick inside the spread (alone at the best bid), then an IOC SELL at that
     price for that quantity, both with purpose "entry" (new risk: the venue's cancel-TAKER mode; Binance USD-M carries the field on the IOC only, GTX is sent without it). PREVENTED = the IOC did
@@ -1707,11 +1841,16 @@ def step_stp(out_dir: Path, profile_name: str, keys: str) -> dict:
     import uuid
     report: dict = {"label": "TESTNET self-trade prevention + three-venue session start (SOR AND DESK ORDER part 9, owner 5 Dec); Bybit testnet, Binance futures testnet, OKX demo; "
                              "aggregates only, no order ids", "profile": profile_name, "venues": {}}
+    from crypto_stat_arb.testnet import urllib_http
+    returned: dict = {}                    # user 7 Dec (item 1): allowlisted order-response fields per venue (stp_field_recorder)
+    report.update(extra_overrides=list(extra_overrides), plan_store=str(plan_store) if plan_store else "temporary (deleted at the end)",
+                  account_events="NOT CAPTURED: sor.private_account_events is not in the override given (user 7 Dec: v1_20 + sor.stp only)")
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            app, session, adapters = build_three(Path(tmp), profile_name, "BYBIT", "BINANCE")
-            report["start"] = {"venues": sorted(adapters), "three_venue_session_started": len(adapters) == 3,
-                               "stp_by_purpose_on_transport": {v: getattr(a.transport, "stp_by_purpose", None) is not None for v, a in adapters.items()}}
+            app, session, adapters = build_three(Path(tmp), profile_name, "BYBIT", "BINANCE", plan_store_path=plan_store, extra_overrides=tuple(extra_overrides),
+                                                 http=stp_field_recorder(urllib_http, returned))
+            report["start"] = {"venues": sorted(adapters), "three_venue_session_started": len(adapters) == 3, "origin": str(app.origin),
+                               "stp_by_purpose_on_transport": {v: getattr(_venue_transport(a), "stp_by_purpose", None) is not None for v, a in adapters.items()}}   # 7 Dec: under the credential wrapper (read a.transport before: always False)
             drill = DrillV3(app, session, adapters)
             drill.drill_orders = {v: [] for v in adapters}
             report["preflight"] = preflight(drill, session)
@@ -1737,8 +1876,9 @@ def step_stp(out_dir: Path, profile_name: str, keys: str) -> dict:
                     report["venues"][venue] = row
                     continue
                 price = bid + TICK
-                qty = drill.size(venue, price)
+                qty = stp_size(venue, price)                 # user 7 Dec: the smallest valid size (was drill.size: the V3 sizes)
                 pos0 = Decimal(drill.snapshot(venue)["position"])
+                seen = len(returned.get(venue, []))
                 maker = oid(venue, "mk")
                 drill.drill_orders[venue].append(maker)
                 mk = drill.adapters[venue].transport({"action": "SUBMIT", "order_id": maker, "instrument_id": drill.inst, "side": "BUY", "order_type": "LIMIT", "time_in_force": "GTC",
@@ -1764,6 +1904,8 @@ def step_stp(out_dir: Path, profile_name: str, keys: str) -> dict:
                     row["result"] = "UNCLEAR"
                 drill.adapters[venue].transport({"action": "CANCEL", "order_id": maker, "instrument_id": drill.inst})
                 drill.settle(1.0)
+                row["stp_fields_returned"] = returned.get(venue, [])[seen:]      # the venue's own order-response fields for this case (allowlist, no ids)
+                row["stp_expired_events"] = sum(1 for n in [*mk, *tk] if n.get("stp_expired") or "self_trade_expired" in str(n.get("reason", "")))
             except BaseException as exc:
                 row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
             report["venues"][venue] = row
@@ -2208,7 +2350,16 @@ def main() -> int:
         print(json.dumps({k: {n: {x: r.get(x) for x in r if x.endswith("result") or x == "error"} for n, r in rows.items()} for k, rows in report["pairs"].items()}, indent=1, default=str))
         return 0
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "STP":        # SOR AND DESK ORDER part 9 (owner 5 Dec): self-trade prevention per venue + the three-venue start
-        report = step_stp(out_dir, profile_name, keys)
+        # User 7 Dec (item 1): --stp-override runs the profile + sor.stp={} (v1_20 + the override, as the 4 Dec V3 drill: the send check unchanged); --stp-dry builds it with no key and no request;
+        # --plan-store PATH gives the drill its own plan store.
+        extra = ("sor.stp={}",) if "--stp-override" in sys.argv else ()
+        if "--stp-dry" in sys.argv:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            report = step_stp_dry(out_dir, profile_name, extra)
+            print(json.dumps({"result": report["result"], "checks": report["checks"], "http_requests_attempted": report["http_requests_attempted"]}, indent=1))
+            return 0 if report["result"] == "PASS" else 1
+        plan_store = Path(sys.argv[sys.argv.index("--plan-store") + 1]) if "--plan-store" in sys.argv else None
+        report = step_stp(out_dir, profile_name, keys, extra_overrides=extra, plan_store=plan_store)
         print(json.dumps({"start": report.get("start"), **{v: r.get("result") for v, r in report.get("venues", {}).items()}, "error": report.get("error")}, indent=1, default=str))
         return 0
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "V3":         # EMS and routing order 4 Dec, step 12: the three-venue testnet drill, its own path
