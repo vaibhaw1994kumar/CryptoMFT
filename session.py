@@ -1553,6 +1553,8 @@ class TradingSession:
         self._loss_min_pnl: Decimal | None = None
         self._loss_min_at: dict[str, Any] | None = None       # when the low point was, the two mids and the positions then (aggregates)
         self._equity_mids: dict[str, Decimal] = {}
+        self._loss_abs_base: tuple[Decimal, dict[str, Decimal]] | None = None      # Step 1f (loss_stop_abs): the session's equity and each venue's at the first evaluation (taken again only after an operator reset)
+        self._loss_abs_min: dict[str, Decimal] = {}                               # Step 1f: the lowest P&L seen, "session" and each venue
         self._loss_last_mid: dict[str, tuple[int, Decimal]] = {}      # step 7 (loss_stop_last_mid_s): each venue's last valid mid and its receive time
         self._loss_mid_block: dict[str, Any] | None = None             # step 7: a held venue with no mid beyond the hold: new entries blocked
         self._price_pause_since: int | None = None
@@ -1737,11 +1739,31 @@ class TradingSession:
                 self._limit_edge(name, False, now, reason="manual_reset")
                 if name == "daily_loss_stop":
                     self._loss_baseline = self._equity_at_mids()
-        loss = L.get("daily_loss_stop")
-        if loss is not None and now >= self._loss_due_ns:
+                if name in ("session_loss_stop", "venue_loss_stop"):
+                    self._loss_abs_base = None                                # Step 1f: taken again at the next evaluation
+        loss, loss_abs = L.get("daily_loss_stop"), L.get("loss_stop_abs")
+        if (loss is not None or loss_abs is not None) and now >= self._loss_due_ns:
             self._loss_due_ns = now + 1_000_000_000
             equity = self._loss_equity(now, L["loss_stop_last_mid_s"]) if "loss_stop_last_mid_s" in L else self._equity_at_mids()
-            if equity is not None:
+            if equity is not None and loss_abs is not None:
+                # Build instructions of 7 Dec, Step 1f: the loss stop in USDT beside the per-SOL stop below, on the same equity figure and mids. Session = against the session's first evaluation
+                # (never taken again at 00:00 UTC); a venue = its cash plus its position at its mid against the same first evaluation. One leg's loss is the other leg's gain, so a venue's
+                # figure moves with the price while the pair is flat: that is the loss that venue's account sees.
+                mids = self._equity_mids
+                per = {v: self.ledger.cash_deltas.get(v, Decimal("0")) + sum((q * mids[v] for (pv, _i), q in self.ledger.positions.items() if pv == v and q != 0), Decimal("0")) for v in self.cfg.venues}
+                if self._loss_abs_base is None:
+                    self._loss_abs_base = (equity, per)
+                pnl_by = {"session": equity - self._loss_abs_base[0], **{v: per[v] - self._loss_abs_base[1].get(v, Decimal("0")) for v in self.cfg.venues}}
+                for key, value in pnl_by.items():
+                    if key not in self._loss_abs_min or value < self._loss_abs_min[key]:
+                        self._loss_abs_min[key] = value
+                limit = loss_abs["session_usdt"]
+                if limit is not None and pnl_by["session"] <= Decimal(str(limit)):
+                    self._limit_trip("session_loss_stop", now, "session loss stop (absolute)", pnl_usdt=str(pnl_by["session"]), limit_usdt=limit)
+                for venue, limit in sorted(loss_abs["per_venue_usdt"].items()):
+                    if venue in pnl_by and pnl_by[venue] <= Decimal(str(limit)):
+                        self._limit_trip("venue_loss_stop", now, "venue loss stop (absolute)", venue=venue, pnl_usdt=str(pnl_by[venue]), limit_usdt=limit)
+            if equity is not None and loss is not None:
                 day = now // 86_400_000_000_000
                 if self._loss_baseline is None or self._loss_day != day:
                     self._loss_baseline, self._loss_day = equity, day      # 00:00 UTC, or the session start for the first evaluation
@@ -1861,6 +1883,10 @@ class TradingSession:
             "signals_blocked_by_limits": self.signals_blocked_by_limits,
             "daily_loss": {"limit_usdt": (L.get("daily_loss_stop") or {}).get("limit_usdt"), "min_pnl_usdt": None if self._loss_min_pnl is None else str(self._loss_min_pnl), "min_pnl_at": self._loss_min_at},
             "kills": {k: dict(v) for k, v in self._limit_kills.items()},
+            **({"absolute_loss": {"label": "limits ASSUMED until the owner sets them",
+                                  "session": {"limit_usdt": L["loss_stop_abs"]["session_usdt"], "min_pnl_usdt": None if "session" not in self._loss_abs_min else str(self._loss_abs_min["session"])},
+                                  "per_venue": {v: {"limit_usdt": L["loss_stop_abs"]["per_venue_usdt"].get(v), "min_pnl_usdt": None if v not in self._loss_abs_min else str(self._loss_abs_min[v])} for v in self.cfg.venues}}}
+               if L.get("loss_stop_abs") else {}),
             **({"stressed_headroom_need_usdt": dict(sorted(self._stressed_need.items())), "stressed_move_bps": (L.get("margin_warning") or {}).get("stressed_move_bps"), "stressed_label": "ASSUMED"}
                if (L.get("margin_warning") or {}).get("stressed_move_bps") is not None else {}),
             "clock_gate": None if self.clock_gate is None else {"replay": self.clock_gate.replay, "measurement": None if self.clock_gate.measurement is None else {

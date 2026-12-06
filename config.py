@@ -550,7 +550,7 @@ REAL_ORDER_REQUIRED: tuple[RealOrderRequirement, ...] = (
 )
 
 
-SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp", "loss_stop_last_mid_s", "cancel_sweep_live_only")
+SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp", "loss_stop_last_mid_s", "cancel_sweep_live_only", "loss_stop_abs_usdt")
 
 
 def book_gate_rule_from_profile(profile: dict) -> str | None:
@@ -638,6 +638,14 @@ def session_limits_from_profile(profile: dict, clip_base: float | None = None) -
         if float(block["loss_stop_last_mid_s"]) <= 0:
             raise ValueError("oms.session_limits.loss_stop_last_mid_s must be positive")
         out["loss_stop_last_mid_s"] = float(block["loss_stop_last_mid_s"])
+    if block.get("loss_stop_abs_usdt") is not None:                # Build instructions of 7 Dec, Step 1f (OFF when absent; no default value: the owner sets the figures)
+        a = block["loss_stop_abs_usdt"]
+        per = a.get("per_venue") if isinstance(a, dict) else None
+        number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v < 0
+        if (not isinstance(a, dict) or not a or set(a) - {"session", "per_venue"} or ("session" in a and not number(a["session"]))
+                or ("per_venue" in a and (not isinstance(per, dict) or not per or not all(number(v) for v in per.values())))):
+            raise ValueError("oms.session_limits.loss_stop_abs_usdt must be {session: a negative USDT figure, per_venue: {venue: a negative USDT figure}} with at least one of the two")
+        out["loss_stop_abs"] = {"session_usdt": float(a["session"]) if "session" in a else None, "per_venue_usdt": {str(v).upper(): float(x) for v, x in (per or {}).items()}}
     clock = block.get("clock_offset")
     if clock is not None:
         if float(clock["max_uncertainty_ms"]) <= 0:
