@@ -1418,10 +1418,10 @@ class TradingSession:
         elif kind == "BREAKER_RESET":
             self.oms.plan_store.save_stop("breaker", False, int(row["ts_ns"]), {"operator_id": row.get("operator_id", "")})
 
-    OPERATOR_ACTIONS = ("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm")
+    OPERATOR_ACTIONS = ("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm", "clear_liquidation_alarm")
 
     def operator_action(self, action: str, *, operator_id: str, reason: str, now_ns: int, parent_id: str | None = None) -> dict[str, Any]:
-        """P10 fix 2 + the coordinator's rules (owner 3 Dec): one of the three operator resets, recorded with who / when / why (OPERATOR_ACTION) and REFUSED while its trigger still
+        """P10 fix 2 + the coordinator's rules (owner 3 Dec): one of the operator resets (three, and since Step 1d of 7 Dec the liquidation alarm's clear), recorded with who / when / why (OPERATOR_ACTION) and REFUSED while its trigger still
         holds: a breaker reset while a net position or an unknown order is open; an unwind-alarm reset while that plan's residual is open; a kill-switch reset whose reconciliation
         is not approved (risk.reset_kill_switch's own checks). Returns {action, result: done | refused, why}."""
         if not str(operator_id or "").strip():
@@ -1449,6 +1449,18 @@ class TradingSession:
                     result, why = "refused", f"{type(exc).__name__}: {exc}"
                 if result == "done" and self.oms.risk.kill_switch:
                     result, why = "refused", "the kill switch stayed active after the reset attempt"
+        elif action == "clear_liquidation_alarm":
+            # Build instructions of 7 Dec, Step 1d: the liquidation block of the private stream (PrivateStreamRouter.clear_liquidation_alarm) gets its operator command. Refused while the
+            # instrument's net position is open, the breaker reset's rule (ASSUMED, build session 7 Dec: a liquidation leaves the pair one-legged, so the operator flattens first).
+            net = sum((q for (v, i), q in self.ledger.positions.items() if i == self.cfg.instrument_id), Decimal("0"))
+            if self.private_stream is None:
+                result, why = "refused", "no private stream is attached to this session"
+            elif not self.private_stream.liquidation_alarms:
+                result, why = "refused", "no liquidation alarm is held"
+            elif net != 0:
+                result, why = "refused", f"net position {net} still open: flatten first"
+            else:
+                self.private_stream.clear_liquidation_alarm(now_ns, operator_id)
         else:
             held = sorted(self.oms.unwind_exhausted_alarms) if parent_id is None else ([parent_id] if parent_id in self.oms.unwind_exhausted_alarms else [])
             still_open = [pid for pid in held if pid in self.oms.plans and getattr(self.oms.plans[pid], "residual_base", 0) != 0]
