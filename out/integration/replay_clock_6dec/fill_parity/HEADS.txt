@@ -1,0 +1,1 @@
+outer baa9527 core a7d630a (committed heads, git archive) + tools/step11_paper_clock.py with the 6 Dec --profile / --rpi-from-profile options

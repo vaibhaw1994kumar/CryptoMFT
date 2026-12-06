@@ -96,7 +96,39 @@ NOT RUN. The order asks for a quiet host. On 6 Dec Tokyo is running:
 
 Singapore has 2 CPUs and a recorder. The 4 Dec owner note "wait for more disk" also stands: Tokyo now has about 11 GB free, and a paper hour takes about 1.4–2.2 GB.
 
+**User 6 Dec: "Start the fill-parity paper hour after funding reruns".**
+
+Reuse note (written BEFORE the change):
+- **EXISTS:**
+  - `batch_backtest parity` (`parity_main`): the paper hour on the live public feeds (queue simulator, no key, no order), its own replay, and `parity_report`.
+  - Paper writes TRADE and TICK rows into `paper_timestamps.jsonl` unconditionally (core c1f7741, 50d6035).
+  - The switch `session_paper_processing_clock` (outer 994abc9).
+  - `e_paper_parity/diagnosis/step11/step11_paper_clock.py`: the replay of a paper recording on paper's processing times with paper's settings, the parity report, and fills matched within 1 s on venue, side, quantity and price.
+- **CHANGE:** `step11_paper_clock.py` gets two optional arguments; without them it runs exactly as before:
+  - `--profile NAME` (default `perp_perp_maker_taker_v1_19`);
+  - `--rpi-from-profile`: drop its `rpi_flag_any_case=false`. That override matched paper recordings made before the RPI fix (outer 7dbbf5f); a paper run made after it applies the profile's value.
+- **NEW:** none. The VM run script is a short-lived wrapper.
+
+Run (armed 6 Dec 07:54 UTC):
+- Tokyo `~/cmft_fillparity_20261206T074547`; script `fill_parity/run_fill_parity.sh`.
+- Code: frozen committed heads outer baa9527 / core a7d630a, plus the extended `step11_paper_clock.py`; sha256 checked on the VM.
+- v1_20 as committed then: it now includes the other session's `oms.unwind_maker_venue_first` and `operations.persist_stops`.
+- Sequence:
+  1. wait for both funding-rerun arms;
+  2. wait for a quiet host: 1-minute load < 3.0 on 3 checks 60 s apart; give up after 6 h with NOT_QUIET and run nothing;
+  3. `batch_backtest parity perp_perp_maker_taker_v1_20 --minutes 60`;
+  4. `step11_paper_clock.py --profile perp_perp_maker_taker_v1_20 --rpi-from-profile`.
+- The host load during the run is logged every minute. Disk guard: stop below 4 GB free.
+
+Smoke tests (2 minutes each, the same package):
+- **Mac:** both steps rc 0, but the Mac's network timed out repeatedly to Bybit and Binance, and only 1 TICK row was written. The ticker awaits the venue clock probe, which hit those timeouts; chrony on the Mac is also broken (missing library).
+- **Tokyo:** rc 0; 2,231 TICK rows over 120 s (one every ~54 ms), 3,822 TRADE rows, 5,948 EVENT rows; 0 reconnect storms.
+- **Not fixed, a note for the owner:** the clock probe runs inside paper's ticker loop, so a slow venue answer delays the timers for its duration. Not measured on Tokyo.
+
+Result: PENDING.
+
 ## Added in this order
 
 - New source files, classes and functions: none.
+- Changed: `e_paper_parity/diagnosis/step11/step11_paper_clock.py` (two optional arguments, `--profile` and `--rpi-from-profile`; default behaviour unchanged).
 - Results reader: `out/integration/replay_clock_6dec/ooo_count.py`.

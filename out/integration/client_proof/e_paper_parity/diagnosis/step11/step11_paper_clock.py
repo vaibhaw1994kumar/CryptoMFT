@@ -2,7 +2,9 @@
 session_paper_processing_clock ON (the session decides at paper's recorded processed times), then the parity report, then paper against this replay matched by TIME (signals within
 1 / 5 / 30 s on the same venues; fills within 1 s on venue, side, quantity and price), beside the step 9 clock-ON replay of the same recording when given.
 Read-only on the paper run; writes only OUT.
-Usage (from the frozen code's crypto_MFT_arb_platform, PYTHONPATH=src): step11_paper_clock.py RUN_DIR DATE OUT [CLOCK_ON_DIR]"""
+Usage (from the frozen code's crypto_MFT_arb_platform, PYTHONPATH=src): step11_paper_clock.py RUN_DIR DATE OUT [CLOCK_ON_DIR] [--profile NAME] [--rpi-from-profile]
+6 Dec (fill-parity order): --profile (default perp_perp_maker_taker_v1_19, as before); --rpi-from-profile drops the rpi_flag_any_case=false override, which matched paper recordings made before
+the RPI fix (outer 7dbbf5f); a paper run made after it applies the profile's value. Without the two options the run is exactly as before."""
 import json
 import sys
 from bisect import bisect_left
@@ -10,17 +12,26 @@ from pathlib import Path
 
 from new_backtest.batch_backtest import parity_report, session_main
 
-run, date, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
-clock_on = Path(sys.argv[4]) if len(sys.argv) > 4 else None
+argv = list(sys.argv[1:])
+profile_name = "perp_perp_maker_taker_v1_19"
+if "--profile" in argv:
+    i = argv.index("--profile"); profile_name = argv[i + 1]; del argv[i:i + 2]
+rpi_from_profile = "--rpi-from-profile" in argv
+if rpi_from_profile:
+    argv.remove("--rpi-from-profile")
+run, date, out = Path(argv[0]), argv[1], Path(argv[2])
+clock_on = Path(argv[3]) if len(argv) > 3 else None
 session_dir = run / "live" / "a2"
 paper = session_dir / "paper"
 SETS = ["recorded_truth_books=false", "session_cancel_time_basis=false", "session_equal_time_policy=false", "rpi_flag_any_case=false",
         "markout_resolve=touch_change", "markout_mid_max_age_s=null", "session_paper_processing_clock=true"]
-session_main(["perp_perp_maker_taker_v1_19", str(out / "paper_clock"), "--recording", str(session_dir), "--date", date, "--dataset", "none",
+if rpi_from_profile:
+    SETS.remove("rpi_flag_any_case=false")
+session_main([profile_name, str(out / "paper_clock"), "--recording", str(session_dir), "--date", date, "--dataset", "none",
               *[x for s in SETS for x in ("--set", s)], "--case", "parity close-out option (b): paper-time settings, session_paper_processing_clock true",
               "--label", "parity close-out option (b): the replay of a paper recording on paper's recorded processing times"])
 report = parity_report(paper, out / "paper_clock")
-report.update({"profile": "perp_perp_maker_taker_v1_19", "date": date, "paper_session": str(session_dir), "replay_dataset": "none", "overrides": SETS})
+report.update({"profile": profile_name, "date": date, "paper_session": str(session_dir), "replay_dataset": "none", "overrides": SETS})
 (out / "parity_report_paper_clock.json").write_text(json.dumps(report, indent=1, default=str))
 
 
