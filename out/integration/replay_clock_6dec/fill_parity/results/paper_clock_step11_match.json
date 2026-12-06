@@ -1,0 +1,100 @@
+{
+ "label": "EXPLORATORY parity close-out option (b): paper against its replay on paper's processing times; no P&L",
+ "paper": {
+  "signals": 16,
+  "fills": 4,
+  "evaluations": 151599,
+  "fills_list": [
+   [
+    1244.43,
+    "BYBIT",
+    "buy",
+    "1.0",
+    "62.1"
+   ],
+   [
+    1244.432,
+    "BINANCE",
+    "sell",
+    "1.0",
+    "62.1200"
+   ],
+   [
+    1566.297,
+    "BYBIT",
+    "buy",
+    "1.0",
+    "61.91"
+   ],
+   [
+    1566.301,
+    "BINANCE",
+    "sell",
+    "1.0",
+    "61.9500"
+   ]
+  ]
+ },
+ "replays": {
+  "paper_clock": {
+   "signals": 16,
+   "fills": 4,
+   "evaluations": 152633,
+   "clock_notes": {
+    "session_paper_processing_clock": "ON: the session's now is paper's recorded processed time for each event (271372 recorded, from /home/ec2-user/cmft_fillparity_20261206T074547/run/live/a2/paper/paper_timestamps.jsonl); an event with no record keeps the latest time so far; the feeder keeps receive times (as paper's). Paper's idle-ticker runs: 65957 recorded (TICK rows, recordings since 4 Dec), each run as session.tick at its time; without them its timers run at their due times on the next event. Not emulated: paper's live feed-control gate, and the wall clock moving on while paper handles one event",
+    "session_paper_processing_clock_counts": {
+     "book_timed": 156205,
+     "book_untimed": 0,
+     "trade_timed": 115167,
+     "trade_untimed": 0,
+     "regressions": 0,
+     "ticks_applied": 65957
+    }
+   },
+   "paper_signals_with_a_replay_signal": {
+    "1s": 16,
+    "5s": 16,
+    "30s": 16
+   },
+   "replay_signals_with_a_paper_signal": {
+    "1s": 16,
+    "5s": 16,
+    "30s": 16
+   },
+   "paper_first_signal_matched_1s": true,
+   "paper_fills_matched_1s_venue_side_qty_price": 4,
+   "fills_list": [
+    [
+     1244.43,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "62.1"
+    ],
+    [
+     1244.432,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "62.1200"
+    ],
+    [
+     1566.297,
+     "BYBIT",
+     "buy",
+     "1.0",
+     "61.91"
+    ],
+    [
+     1566.301,
+     "BINANCE",
+     "sell",
+     "1.0",
+     "61.9500"
+    ]
+   ],
+   "orders": 34,
+   "paper_orders": 34
+  }
+ }
+}

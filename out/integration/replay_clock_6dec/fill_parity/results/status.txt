@@ -1,0 +1,8 @@
+2026-12-06T07:54:19Z waiting for the funding reruns
+2026-12-06T16:53:53Z --now: starting without waiting for the funding reruns or a quiet host (load 5.00)
+2026-12-06T16:53:53Z starting the paper hour
+2026-12-06T18:04:56Z parity rc=0
+2026-12-06T18:13:56Z step11 rc=0
+2026-12-06T18:26:35Z arms: clock-on replay rc=0
+2026-12-06T18:35:41Z arms: match_on rc=0
+2026-12-06T18:44:43Z arms: match_off rc=0

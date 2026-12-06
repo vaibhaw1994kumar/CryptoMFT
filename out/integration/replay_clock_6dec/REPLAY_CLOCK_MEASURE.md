@@ -123,7 +123,7 @@ The time-integrity block is a different gate (the time monitor's latency flags),
 **What it means (for the owner):**
 - **The switch is not a parity detail on 3 Dec.** It doubles the trading and trips the breaker. Without the trip, the on arm would have traded the last 2.4 h of the recording too.
 - **Which clock is closer to live is not shown by this run.** Paper's clock never goes back, so `on` is the paper-like rule. But the extra trading includes fills in the stall right after a rotation, a recorder artifact that lost money here.
-- **The step 5 fill-parity paper hour** will show which arm matches paper. It started at 16:53 UTC on 6 Dec without waiting for a quiet host (user: "start the paper hour without waiting").
+- **The step 5 fill-parity paper hour** (6 Dec 16:53 UTC, a busy host): clock ON matched all 16 of paper's signals, clock OFF 14. Both matched 2 of 4 fills, the same 2, and differed from paper only on the hedge price, through paper's own processing delay. See step 5.
 - **v1_20 is unchanged.** The switch stays OFF. Whether it goes into the candidate is the owner's decision.
 - **Owner, 6 Dec: "Wait for parity".** The candidate decision waits for the step 5 fill-parity result. Until then the switch stays OFF in v1_20.
 
@@ -196,7 +196,28 @@ Reuse note (written before the wrapper):
 - The feeds were writing within a minute.
 - **What this costs:** paper's processing times may be slower than on a quiet host. Paper fills are matched against replays fed with the same recorded events, and a replay's result does not depend on host load. Any paper-side delay therefore shows up as a parity gap. Read a gap together with the hour's TICK gaps (`tick_gaps.py` on `paper_timestamps.jsonl`) before blaming either clock.
 
-Result: PENDING.
+Result: DONE (6 Dec 16:53–18:44 UTC, Tokyo; EXPLORATORY; v1_20, two venues, SOLUSDT, `max_position_base` 1.0, paper on live public feeds with the queue simulator, no key, no order sent).
+
+| Replay of the paper hour | Signals | Paper signals matched within 1 s | Orders | Fills | Paper fills matched within 1 s on venue, side, size and price |
+|---|---|---|---|---|---|
+| **Paper** (the reference) | 16 | n/a | 34 | 4 | n/a |
+| Replay on paper's processing times | 16 | 16 | 34 | 4 | **4 of 4** |
+| **Clock ON** (`session_monotonic_clock`, receive times) | 16 | **16** | 34 | 4 | **2 of 4** |
+| **Clock OFF** (v1_20 as profiled, receive times) | 14 | **14** (15 within 30 s) | 30 | 4 | **2 of 4** |
+
+- The clock-on replay counted 3,582 out-of-order events in the hour, each evaluated at the latest receive time.
+- **Signals and orders:** clock ON matches paper exactly. Clock OFF misses 2 of paper's 16 signals and places 4 fewer orders. The 2 missed signals led to no fill in paper.
+- **Fills:** the clock setting makes no difference here. Both arms have the same four fills at the same times:
+  - the two Bybit maker fills match paper exactly;
+  - the two Binance hedge sells are 3 cents worse than paper's (62.09 vs 62.12 and 61.92 vs 61.95, about 4.8 bps).
+- **Why the hedges differ:** in the 200 ms before each hedge, paper was handling events up to 124 ms and 151 ms after it received them (the hour's median was 1.3 ms). Paper therefore priced each hedge on an older Binance book. The replays use receive times, saw the newer and lower bid, and sold lower. The replay on paper's processing times reproduces paper's prices exactly. This is a paper-side delay that happened to favour paper, not an effect of the clock rule.
+- **Host:** Tokyo's load during the hour had a median of 8.4 on 8 CPUs (min 5.0, max 9.7); the quiet-host rule was waived. Paper's event processing lag was p50 1.3 ms, p99 24.8 ms, p99.9 115 ms, max 2,449 ms. The idle-timer gap was p50 51.5 ms, p99 88 ms, max 2,579 ms. The 13 venue clock probes spanned timer gaps of 351–1,520 ms, which fits the probe-delay note below.
+- **Limits:** one hour, 16 signals and 4 fills. This ranks the clocks on signals (16 vs 14 of 16), not on fills (2 vs 2 of 4).
+- **What it means for the decision:**
+  - On the one measure that differs, clock ON is closer to paper.
+  - Step 4's warning still stands. On 3 Dec (recd4) clock ON doubled the trading and tripped the breaker, and its extra fills came in the stall right after recorder rotations. That stall is a recording artifact that paper does not have.
+  - v1_20 is unchanged; the switch stays OFF until the owner decides.
+- Files: `fill_parity/results/`: the three step 11 match files, status, host and load logs. The two parity reports carry simulated order ids and stay local, uncommitted.
 
 ## Clock-probe delay in paper (user 6 Dec: "Measure the clock-probe delay on Tokyo")
 
@@ -242,4 +263,5 @@ Result: PENDING.
 - New source files, classes and functions: none.
 - Changed: `e_paper_parity/diagnosis/step11/step11_paper_clock.py` (two optional arguments, `--profile` and `--rpi-from-profile`; default behaviour unchanged).
 - Results readers: `out/integration/replay_clock_6dec/ooo_count.py`, `probe_delay/tick_gaps.py`, `probe_delay/probe_timing.py`.
+- Step 5 result: no new code. `probe_delay/tick_gaps.py` was reused unchanged on the hour. A scratch reader (not kept) read paper's processing lag before each hedge.
 - Step 4 result: no new code. The rec3v readers `rotation_stall.py` and `hedge_by_rotation.py` were reused unchanged on recd4. A scratch comparison reader (not kept) read the run folders.
