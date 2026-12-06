@@ -182,6 +182,12 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("funding_bps", "shortfall_split chain parts (P3)", "actual funding of the pair (its share of each settlement, by quantity) minus the funding the signal expected", _BPS_P, _COST, "maker fill to end of run"),
     ("believed_allowances_ex_funding_bps", "shortfall_split chain parts (P3)", "believed_allowances less the expected funding (which moves to funding_bps)", _BPS_P, "positive = a smaller shortfall", "signal"),
     ("residual_bps", "shortfall_split chain parts (P3)", "shortfall - the sum of the parts: checks the arithmetic only (about 1e-9)", _BPS_P, "none", "n/a"),
+    ("vs_cost_calculator_bps", "execution benchmarks (7 Dec)", "sgn x (cost-calculator price - the hedge child's average fill), both after the taker fee. Cost-calculator price: the hedge-side books of every venue of the session except the maker venue, as the strategy saw them when the hedge intent was created (H2), walked for the child's size taking the next unit where it is cheapest after its taker fee. Null when those books could not fill the size. With one hedge venue it equals routing_drift + execution_walk plus the hedge fee's difference from that venue's schedule", _BPS_P, _COST, "hedge intent created to the hedge's fills"),
+    ("cost_calculator_routing_gain_bps", "execution benchmarks (7 Dec)", "sgn x (cost-calculator price - the price of the routed hedge venue alone on the same books), both after the taker fee: what splitting across venues would add. Never negative; 0 when the session has one hedge venue", _BPS_P, "positive = the split is better than the routed venue alone", "hedge intent created"),
+    ("maker_vs_interval_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (P - the maker venue's interval VWAP): public prints on the maker venue from the signal to the pair's last hedge fill, before fees. Null when the window has no print", _BPS_P, _COST, "signal to the last hedge fill"),
+    ("hedge_vs_interval_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (the hedge venue's interval VWAP - He): public prints on the hedge venue from the signal to the pair's last hedge fill, before fees. Null when the window has no print", _BPS_P, _COST, "signal to the last hedge fill"),
+    ("maker_vs_pre_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (P - the maker venue's pre-order VWAP): public prints on the maker venue in the 300 s before the signal, before fees. Null when the window has no print", _BPS_P, _COST, "300 s before the signal"),
+    ("hedge_vs_pre_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (the hedge venue's pre-order VWAP - He): public prints on the hedge venue in the 300 s before the signal, before fees. Null when the window has no print", _BPS_P, _COST, "300 s before the signal"),
     ("side", "estimate_at_decision fields", "bid or ask: the maker side quoted", "text", "none", "signal"),
     ("quote_price", "estimate_at_decision fields", "the maker quote price the signal priced", "quote currency", "none", "signal"),
     ("hedge_touch", "estimate_at_decision fields", "the hedge venue's touch the hedge would hit", "quote currency", "none", "signal"),
@@ -758,6 +764,55 @@ CHAIN_TERMS = ("delay_size_basis_bps", "delay_market_bps", "notification_process
                "quote_price_rest_bps", "funding_bps")
 # User 7 Dec (status item 10): the parts of quote_price_rest_bps. They sum to it exactly (the last is the remainder), so CHAIN_TERMS, the shortfall and residual_bps are unchanged.
 QUOTE_PRICE_REST_PARTS = ("quote_price_basis_bps", "quote_price_placement_bps", "quote_price_improvement_bps", "quote_price_unattributed_bps")
+# User 7 Dec ("Yes, add them"): three execution benchmarks beside the chain, as CoinRoutes' public benchmark list defines them (cost calculator, interval VWAP, pre-order VWAP). Comparisons, not
+# parts of the shortfall: CHAIN_TERMS, every existing value and residual_bps are unchanged. Emitted only for a chain that carries `benchmarks` inputs (the replay's, see session_replay._cost_chain).
+BENCHMARK_TERMS = ("vs_cost_calculator_bps", "cost_calculator_routing_gain_bps", "maker_vs_interval_vwap_bps", "hedge_vs_interval_vwap_bps", "maker_vs_pre_vwap_bps", "hedge_vs_pre_vwap_bps")
+
+
+def window_vwap(ts, cum_qty, cum_notional, t0: float, t1: float) -> dict[str, Any]:
+    """The public prints in (t0, t1] of a running tape (`ts` ascending; `cum_qty` and `cum_notional` the running totals after each print): {"vwap", "qty", "prints"}. vwap is None when the
+    window holds no print (never 0). Pure."""
+    i, j = bisect.bisect_right(ts, t0), bisect.bisect_right(ts, t1)
+    if j <= i:
+        return {"vwap": None, "qty": 0.0, "prints": 0}
+    q = cum_qty[j - 1] - (cum_qty[i - 1] if i else 0.0)
+    n = cum_notional[j - 1] - (cum_notional[i - 1] if i else 0.0)
+    return {"vwap": (n / q) if q > 0 else None, "qty": q, "prints": j - i}
+
+
+def _chain_benchmarks(bench: Mapping[str, Any], *, sgn: float, k: float, P: float, he: float, q: float, hedge_fee: float, hedge_venue: str | None) -> dict[str, Any]:
+    """User 7 Dec: the six BENCHMARK_TERMS of one hedge child (bps of P, positive = cost) and their detail under "benchmarks". Pure. `bench`:
+      cost_calculator  {"basis", "ts", "venues": {venue: {"taker_bps", "levels"}}}: the hedge-side levels of every venue but the maker venue when the hedge was sent; walked for the child's
+                       size by ems.venue_selector.split_taker (the next unit from the venue where it is cheapest after its taker fee), against the child's average fill after its own fee
+      vwap             {"window", "pre_window", "maker": {"venue", "interval", "pre"}, "hedge": {...}} with window_vwap results: prices before fees
+    A term with nothing observed is None, never 0."""
+    from .ems.venue_selector import TakerVenue, split_taker
+    out: dict[str, Any] = {t: None for t in BENCHMARK_TERMS}
+    cc = bench.get("cost_calculator") or {}
+    venues = [TakerVenue(v, True, float(d["taker_bps"]), tuple((float(p), float(x)) for p, x in d["levels"])) for v, d in sorted((cc.get("venues") or {}).items()) if d.get("levels")]
+    he_net = he - sgn * hedge_fee / q                                                    # a hedge sell (maker buy) keeps the price less the fee; a hedge buy pays the price plus the fee
+    detail_cc: dict[str, Any] = {"basis": cc.get("basis"), "ts": cc.get("ts"), "venues": [v.venue for v in venues], "hedge_price_after_fee": he_net}
+    if venues:
+        res = split_taker("sell" if sgn > 0 else "buy", q, venues)
+        full = res.unfilled <= 1e-12
+        alone_px, alone_q = res.alternatives.get(hedge_venue, (None, 0.0))
+        alone = alone_px if (alone_px is not None and alone_q >= q - 1e-12) else None
+        detail_cc.update(allocation=res.allocation, unfilled=res.unfilled, price_after_fee=res.average_effective_price if full else None, routed_venue_alone_after_fee=alone)
+        if full:
+            out["vs_cost_calculator_bps"] = sgn * (res.average_effective_price - he_net) * k
+            if alone is not None:
+                out["cost_calculator_routing_gain_bps"] = sgn * (res.average_effective_price - alone) * k
+        else:
+            detail_cc["basis"] = f"NOT OBSERVED (the recorded levels could not fill the size); {cc.get('basis')}"
+    else:
+        detail_cc["basis"] = "NOT OBSERVED (no book recorded when the hedge was sent)"
+    vw = bench.get("vwap") or {}
+    for leg, mine, s in (("maker", P, 1.0), ("hedge", he, -1.0)):                         # maker: sgn x (P - VWAP); hedge: sgn x (VWAP - He)
+        for name in ("interval", "pre"):
+            v = ((vw.get(leg) or {}).get(name) or {}).get("vwap")
+            if v is not None:
+                out[f"{leg}_vs_{name}_vwap_bps"] = sgn * s * (mine - float(v)) * k
+    return {**out, "benchmarks": {"cost_calculator": detail_cc, "vwap": dict(vw)}}
 
 
 def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
@@ -837,14 +892,28 @@ def _cost_chains(rows, signal_of, touch_at, assumed_fee_bps: float, chains: Mapp
                    "quote_price_basis_bps": qp_basis, "quote_price_placement_bps": qp_place, "quote_price_improvement_bps": qp_improve, "quote_price_unattributed_bps": qp_unattributed,
                    "believed_allowances_ex_funding_bps": allowances - exp_f, "funding_actual_bps": act_f, "funding_expected_bps": exp_f, "funding_bps": act_f - exp_f, "basis": basis}
             row["residual_bps"] = row["shortfall_bps"] - (sum(row[t] for t in CHAIN_TERMS) - row["believed_allowances_ex_funding_bps"])
+            if ch.get("benchmarks") is not None:                                         # user 7 Dec: beside the chain, never in its sum
+                row.update(_chain_benchmarks(ch["benchmarks"], sgn=sgn, k=k, P=P, he=he, q=q, hedge_fee=float(c.get("fee") or 0.0), hedge_venue=r.get("hedge_venue")))
             rows_here.append(row)
         out.extend(rows_here)
         pair = {"maker_intent_id": r["maker_intent_id"], "qty": tq, "children": len(rows_here)}
         for t in (*CHAIN_TERMS, *QUOTE_PRICE_REST_PARTS, "believed_allowances_ex_funding_bps", "shortfall_bps", "realised_net_bps", "believed_net_bps", "residual_bps", "delay_drift_bps", "quote_price_term_bps"):
             pair[t] = sum(x[t] * x["qty"] for x in rows_here) / tq
+        if ch.get("benchmarks") is not None:                                             # a pair's benchmark is its children's, quantity weighted, only when every child has one
+            for t in BENCHMARK_TERMS:
+                pair[t] = (sum(x[t] * x["qty"] for x in rows_here) / tq) if all(x.get(t) is not None for x in rows_here) else None
         pairs.append(pair)
-    return {"chains": out, "chain_pairs": pairs, "chain_excluded": dict(excluded), "chain_max_abs_residual_bps": max((abs(x["residual_bps"]) for x in out), default=0.0),
-            "chain_label": "EXPLORATORY: one chain per hedge child (Phase 4 P3), bps of the maker fill price, positive = cost; H1-H3 = VWAP for the child's size on the hedge venue's view book"}
+    result = {"chains": out, "chain_pairs": pairs, "chain_excluded": dict(excluded), "chain_max_abs_residual_bps": max((abs(x["residual_bps"]) for x in out), default=0.0),
+              "chain_label": "EXPLORATORY: one chain per hedge child (Phase 4 P3), bps of the maker fill price, positive = cost; H1-H3 = VWAP for the child's size on the hedge venue's view book"}
+    with_bench = [x for x in out if "benchmarks" in x]
+    if with_bench:                                                                       # user 7 Dec: how many children have each benchmark, and its quantity-weighted mean over those
+        summary = {}
+        for t in BENCHMARK_TERMS:
+            have = [x for x in with_bench if x[t] is not None]
+            hq = sum(x["qty"] for x in have)
+            summary[t] = {"children": len(have), "of": len(with_bench), "qty": hq, "qty_weighted_mean_bps": (sum(x[t] * x["qty"] for x in have) / hq) if hq > 0 else None}
+        result["chain_benchmarks"] = summary
+    return result
 
 
 def opportunity_cost(signals: Iterable[Mapping[str, Any]], filled_opportunity_ids: set[str], *, quotes: Iterable[Mapping[str, Any]] | None = None,
