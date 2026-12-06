@@ -38,7 +38,7 @@
   <li>the session's stops in <code>_dispatch</code>.</li>
   </ul>
   Hedges and unwinds do not pass <code>validate_pretrade</code> at all. Their checks are separate: <code>_hedge_dispatch_refusal</code>, the size-aware price cap, the instrument rules, and a rate-limit tier that never refuses a hedge. The evidence the report gives for "Proven" (0 off-tick orders, 0 tactic violations) shows price discipline. It does not show a risk gate.</li>
-<li><span class="wrong">The execution layer does more than the report says.</span> The report presents <code>ems/layer.py</code> as the parent-order record. The layer's own docstring calls it "OBSERVATION ONLY". In the candidate profile v1_20, with <code>execution.risk_reservation: enforce</code>, the layer is in fact a two-stage gate on every package. It also decides the venue: <code>route_venue</code>, and the router may not send anywhere else. The docstring is stale against the code.</li>
+<li><span class="wrong">The execution layer does more than the report says.</span> The report presents <code>ems/layer.py</code> as the parent-order record. The layer's own docstring calls it "OBSERVATION ONLY". In the candidate profile v1_20, with <code>execution.risk_reservation: enforce</code>, the layer is in fact a two-stage gate on every package. It also gives a venue for every child (<code>route_venue</code>). That venue is only counted against the order's own venue, because the session's <code>layer_route_mode</code> is <code>count</code> and no profile key sets it. A hedge off a route map is refused. The docstring was stale against the code; it is corrected in core (see section 7).</li>
 <li><span class="wrong">The adapters are only partly named.</span> The report says the adapters are <code>testnet.py</code> and <code>execution.py</code>. The real adapter is whatever implements <code>VenueExecutionAdapter.handle</code>:
   <ul>
   <li>in replay, <code>simulation/queue_adapter.QueueAwareVenueAdapter</code>;</li>
@@ -129,7 +129,7 @@
   <text class="s" x="32" y="396">3. layer gate 1: observer.admit (3958): base ceiling, BEFORE anything is reserved</text>
   <text class="s" x="32" y="412">4. OMS reserve (RISK_RESERVED) → layer gate 2: observer.plan_opened (3997): reserve or roll back</text>
   <text class="s" x="32" y="428">5. plan store journal (plan_store.py) · DISPATCH_INTENT</text>
-  <text class="s" x="32" y="444">6. venue: observer.route_venue (4107): the layer decides; the router may not send elsewhere</text>
+  <text class="s" x="32" y="444">6. venue: observer.route_venue (4107): counted (layer_route_mode count); off-map hedge refused</text>
   <text class="s" x="32" y="460">7. StrategyDirectedRouter.route / route_controlled (execution.py:1002): CanonicalOrderRequest</text>
   <text class="s" x="32" y="480">Child state machine: models.OrderState CREATED → SENT → ACKNOWLEDGED → PARTIAL → FILLED;</text>
   <text class="s" x="44" y="494">REJECTED · CANCEL_PENDING → CANCELLED · AMEND_PENDING · TIMED_OUT (= unknown: query before any replace)</text>
@@ -143,7 +143,7 @@
   <text class="s" x="702" y="366">  → _risk_gate (423) on ems/risk.py</text>
   <text class="s" x="702" y="380">    ReservationBook: venue cap, net ceiling</text>
   <text class="s" x="702" y="398">  admit / plan_opened CAN refuse a package</text>
-  <text class="s" x="702" y="414">  route_venue DECIDES the venue</text>
+  <text class="s" x="702" y="414">  route_venue: venue counted, not enforced</text>
   <text class="s" x="702" y="432">one_hedge_child: enforce only COUNTS;</text>
   <text class="s" x="702" y="446">  the chain state machine is the guard</text>
   <text class="s" x="702" y="464">routing: shadow → session_route_decisions</text>
@@ -198,7 +198,7 @@
 
   <rect x="20" y="945" width="14" height="10" class="b"/><text class="s" x="40" y="954">runs in v1_20 (candidate)</text>
   <rect x="210" y="945" width="14" height="10" class="sor"/><text class="s" x="230" y="954">v1_22 test profile only</text>
-  <rect x="380" y="945" width="14" height="10" class="lay"/><text class="s" x="400" y="954">EMS layer (gates + venue decision)</text>
+  <rect x="380" y="945" width="14" height="10" class="lay"/><text class="s" x="400" y="954">EMS layer (risk gates; venue counted)</text>
   <rect x="610" y="945" width="14" height="10" class="dead"/><text class="s" x="630" y="954">in code, no run-time caller</text>
   <line x1="800" y1="950" x2="830" y2="950" class="lnb"/><text class="s" x="836" y="954">events back</text>
   <text class="g" x="20" y="985">Read top to bottom. Packages and SOR slices take the left column. Fills come back on the green path and start the hedge without going back to the strategy.</text>
@@ -223,7 +223,7 @@
 <tr><th>#</th><th>Report says</th><th>Verdict</th><th>Code evidence</th></tr>
 <tr><td>C1</td><td>"Pre-trade risk gate · <code>ems/risk_gate.py</code> (evaluate)". Requirement "Every order goes through the risk gate": Proven.</td><td class="wrong">WRONG</td><td><code>session.py:221</code> defaults <code>risk_gate_mode="off"</code>. Only tests set it (<code>test_session_breaker.py</code>), and <code>session_replay.py:320</code> records it as off. The real package checks are <code>oms.py:3920</code> <code>validate_pretrade</code>, <code>3958</code> <code>admit</code> and <code>3997</code> <code>plan_opened</code>. Hedges, unwinds and split-hedge pieces never pass <code>validate_pretrade</code>. The fair status is "packages and SOR slices: gated (run in simulation). Risk-reducing orders: separate checks, by design".</td></tr>
 <tr><td>C2</td><td>"Every child passes the risk gate before it reaches a venue" (slice lifecycle).</td><td class="imp">IMPRECISE</td><td>Each SOR slice goes through <code>_dispatch</code> (<code>session.py:2481</code>, <code>2564</code>) and then <code>oms.execute</code>, so slices are gated. The hedge child each slice creates is not.</td></tr>
-<tr><td>C3</td><td>"OMS: parent orders … <code>ems/layer.py</code>"; the layer described as a record holder.</td><td class="imp">IMPRECISE</td><td>In v1_20 the layer is a gate and the venue decider for every package: <code>admit</code>, <code>plan_opened</code>, <code>route_venue</code> (<code>oms.py:4107</code>). The <code>IntentObserver</code> docstring "OBSERVATION ONLY" is stale and should be corrected.</td></tr>
+<tr><td>C3</td><td>"OMS: parent orders … <code>ems/layer.py</code>"; the layer described as a record holder.</td><td class="imp">IMPRECISE</td><td>In v1_20 the layer is a two-stage risk gate on every package (<code>admit</code>, <code>plan_opened</code>). Its venue for each child (<code>route_venue</code>, <code>oms.py:4107</code>) is counted, not enforced, under <code>layer_route_mode</code> count. The <code>IntentObserver</code> docstring "OBSERVATION ONLY" was stale; it is corrected in core (section 7).</td></tr>
 <tr><td>C4</td><td>"Adapters live in <code>testnet.py</code> and <code>execution.py</code>".</td><td class="wrong">WRONG (incomplete)</td><td>The live adapter is <code>sdk.TestnetVenueAdapter</code> (<code>sdk.py:193</code>). The replay adapter is <code>simulation/queue_adapter.QueueAwareVenueAdapter</code> (<code>:56</code>). <code>testnet.py</code> holds the transports, whose <code>ALLOWED_HOSTS</code> are testnet or demo hosts only.</td></tr>
 <tr><td>C5</td><td>Two Bybit names do not match Bybit's documents; "the fix is ordered and not yet in the code".</td><td class="stale">STALE</td><td>Fixed in core <code>22e6d9b</code>: <code>venue_semantics_perp</code> self-match values and cancel type, and the <code>private_stream</code> ADL and takeover create types. Not yet seen on a venue.</td></tr>
 <tr><td>C6</td><td>Child states "submitted, acknowledged, resting, partially filled, filled, rejected, cancel requested, cancelled, unknown, and expired by self-trade prevention"; self-trade expiry "a final state of its own".</td><td class="wrong">WRONG (detail)</td><td>The code's states are <code>CREATED, SENT, ACKNOWLEDGED, PARTIAL, FILLED, REJECTED, CANCEL_PENDING, CANCELLED, AMEND_PENDING, TIMED_OUT</code> (<code>models.py:49</code>). There is no RESTING state; ACKNOWLEDGED is the working state. A self-trade expiry is a reason on a final state, counted once (<code>oms.py:3188</code>, <code>SELF_TRADE_EXPIRED</code> record). The behaviour the report describes is right; its state list is not.</td></tr>
@@ -319,13 +319,37 @@
 <ol>
 <li>Replace "Pre-trade risk gate · <code>ems/risk_gate.py</code>" with the three real places: <code>validate_pretrade</code>, the layer's <code>admit</code> and <code>plan_opened</code> on <code>ems/risk.py</code>, and the <code>_dispatch</code> stops. Restate "every order goes through the risk gate" as "every package and slice; risk-reducing orders have their own checks". State <code>ems/risk_gate.py</code> as built with no run-time caller (Phase E, <code>risk_gate_mode</code> off), next to <code>retarget</code> and <code>volume_profile</code>.</li>
 <li>Name the adapters correctly: <code>sdk.TestnetVenueAdapter</code> over <code>testnet.*Transport</code>, and <code>QueueAwareVenueAdapter</code> in replay. Say there is no mainnet transport.</li>
-<li>Say that the execution layer gates and routes in v1_20, and fix the "OBSERVATION ONLY" docstring in <code>ems/layer.py</code>. A docstring change needs no switch, but it is a core edit and should get its own small commit.</li>
+<li>Say that the execution layer is a risk gate in v1_20, and that its venue choice is counted, not enforced. The "OBSERVATION ONLY" docstring in <code>ems/layer.py</code> is now corrected (section 7).</li>
 <li>Mark the Bybit name gap closed in core <code>22e6d9b</code> (documents only, not seen on a venue).</li>
 <li>Use the code's state list, and describe self-trade expiry as a reason on a final state.</li>
 <li>Describe the candidate's route as fixed two-venue with shadow records. Describe the route map as a three-venue run setting.</li>
 <li>Add the v1_20 restart latch and operator reset to the design and coverage sections.</li>
 <li>Redraw the order path as in section 1 of this review: risk checks inside the OMS, before routing, and the hedge loop inside the OMS.</li>
 </ol>
+
+<h2>7. Follow-up: the layer docstring fixed (user 6 Dec, "Yes, fix it")</h2>
+<p>Reuse note, written before the edit:</p>
+<ul>
+<li><b>EXISTS:</b> the <code>IntentObserver</code> docstring in <code>ems/layer.py</code> and the <code>self.observer</code> comment in <code>oms.py</code>. Both said "observation only". I found them by searching core for "OBSERVATION ONLY" and "observation only".</li>
+<li><b>CHANGE:</b> wording only. The docstring now lists what <code>oms.execute</code> reads back and what is only recorded:
+  <ul>
+  <li><code>admit</code> and <code>plan_opened</code> are the risk gates (enforce in v1_20 through <code>profile_safety_default</code>);</li>
+  <li><code>route_venue</code> is counted under <code>layer_route_mode</code> count, and an off-map hedge is refused;</li>
+  <li><code>pairing</code> is read back;</li>
+  <li><code>one_hedge_child</code> only counts;</li>
+  <li>hedges never pass the two gates.</li>
+  </ul>
+  The <code>oms.py</code> comment says the same in one line. No executable line changed.</li>
+<li><b>NEW:</b> none.</li>
+</ul>
+<p>Checking the docstring also corrected this review. Before this fix, the review said the layer decides the venue in v1_20. It does not: the layer's venue is counted, and the order keeps its own venue unless the session runs <code>layer_route_mode</code> enforce, which no profile sets. The summary, the diagram, C3 and section 6 now say so.</p>
+<p>Gates for the docstring fix, in <code>gates/</code>:</p>
+<ul>
+<li>Targeted tests (gates13 list): 2,944 passed and 1 failed. The failure was the recorder timing test in <code>test_live_feed_a9.py</code>, which fails while other replays load the Mac. It passed alone, 33 of 33.</li>
+<li>v1_18 three-hour identity: 26 of 26 files equal.</li>
+<li>G0: 31 of 31.</li>
+<li>G1 and G3 were not run.</li>
+</ul>
 
 <h2>Reuse note (CLAUDE.md, owner 5 Dec)</h2>
 <ul>
@@ -335,7 +359,7 @@
 </ul>
 
 <h2>Added in this order</h2>
-<p>New files: <code>out/integration/ems_sor_review_6dec/EMS_SOR_REVIEW.html</code> and <code>EMS_SOR_REVIEW.pdf</code> (this review). New classes: none. New functions: none.</p>
+<p>New files: <code>out/integration/ems_sor_review_6dec/EMS_SOR_REVIEW.html</code> and <code>EMS_SOR_REVIEW.pdf</code> (this review). New classes: none. New functions: none. The follow-up (section 7) changed one docstring in <code>ems/layer.py</code> and one comment in <code>oms.py</code>, and added nothing.</p>
 <p class="small">Not run for this review: tests, replays, the v1_18 identity, G0, any venue call. No code changed, so no gate applies. The report's trading figures were not recomputed, and its Tokyo results were taken as written.</p>
 
 </body>
