@@ -400,6 +400,7 @@ class OMS:
         self._amend_seq: dict[str, int] = {}
         self.hedge_short_vol_bps = None       # owner 12 Nov (cap size_aware): an optional callable(venue, ts_ns) -> the short-horizon volatility in bps per sqrt(second); None = no source (the volatility term is then 0, labelled in the cap event)
         self.hedge_gate = None                # E0 step (c): a callable(child, ts_ns) the session sets; it only OBSERVES the hedge child against the risk gate (count: what it would refuse); a hedge is never blocked, it reduces exposure
+        self.cancel_live_only = False         # owner 6 Dec (cancel sweep; oms.session_limits.cancel_sweep_live_only): the sweep uses order_may_be_live (a never-sent CREATED child of a CLOSED plan gets no CANCEL); False = as before
         self.observer = None                  # E0 step (a): an ems IntentObserver (observation only: the OMS never reads it back); None = off
         self.restart_default_lookback_ns = 24 * 3_600 * 1_000_000_000      # the account snapshot's window when there is nothing persisted to start from (no plan, no execution): the last 24 hours; and the longest gap since the last persisted state that is reconciled automatically (a longer one keeps the gate closed)
         self._flatten_shadow: set[str] = set()                              # owner 13 Nov: breaker flatten plans whose inherited exposure is already carried by other plans: only their OWN fills count toward the residual
@@ -744,7 +745,7 @@ class OMS:
                     continue
                 if keep is not None and keep(plan, order):
                     continue                                         # Phase 2 F06 (aggregate): a dust-reducing resting quote stays
-                if order.state in LIVE_ORDER_STATES:
+                if (order_may_be_live(plan, order) if self.cancel_live_only else order.state in LIVE_ORDER_STATES):
                     pending = self.router.cancel_pending_order(
                         order.order_id, now_ns=now_ns, reason=reason
                     )

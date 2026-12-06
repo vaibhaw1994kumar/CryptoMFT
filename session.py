@@ -1475,6 +1475,8 @@ class TradingSession:
     # (A3, A4) never touch hedges, unwinds or cancels; the two kills (A2, A5) cancel the quotes, let hedges in flight finish, and stay latched until a logged manual reset (`oms.recover_kill_switch`).
     def _init_limits(self, limits: dict | None, live_data: bool, clock_measurement: ClockMeasurement | None) -> None:
         self._limits = limits
+        if (limits or {}).get("cancel_sweep_live_only"):
+            self.oms.cancel_live_only = True                    # owner 6 Dec: the cancel sweep routes nothing for a never-sent CREATED child of a closed plan (oms.order_may_be_live)
         self.limit_state: dict[str, bool] = {}
         self.limit_counters: dict[str, int] = {}
         self.limit_blocks: dict[str, int] = {}

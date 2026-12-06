@@ -548,7 +548,7 @@ REAL_ORDER_REQUIRED: tuple[RealOrderRequirement, ...] = (
 )
 
 
-SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp", "loss_stop_last_mid_s")
+SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp", "loss_stop_last_mid_s", "cancel_sweep_live_only")
 
 
 def book_gate_rule_from_profile(profile: dict) -> str | None:
@@ -678,6 +678,11 @@ def session_limits_from_profile(profile: dict, clip_base: float | None = None) -
         out["tier_table"] = "read_at_start"
     if block.get("feed_arrival_stamp") is not None:
         out["feed_arrival_stamp"] = bool(block["feed_arrival_stamp"])
+    if "cancel_sweep_live_only" in block:                                  # owner 6 Dec (cancel sweep, live risk): OFF unless set; written only when true (identity)
+        if not isinstance(block["cancel_sweep_live_only"], bool):
+            raise ValueError("oms.session_limits.cancel_sweep_live_only must be true or false")
+        if block["cancel_sweep_live_only"]:
+            out["cancel_sweep_live_only"] = True
     if block.get("trade_arrival_stamp") is not None:                   # owner 22 Nov (A1 follow-up): observe-only; live feed only (a replay has no live feed), absent in every profile
         out["trade_arrival_stamp"] = bool(block["trade_arrival_stamp"])
     if block.get("account_tier_check") is not None:                    # F07 (owner 20 Nov): at start-up the account's effective tier must match the engine's tier table, or the session refuses
