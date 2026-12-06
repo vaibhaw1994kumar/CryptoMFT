@@ -86,6 +86,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         self._maker_id: dict[str, int] = {}                            # core order id -> executor order id
         self._order: dict[int, CanonicalOrderRequest] = {}             # executor order id -> the request that placed it
         self._cum: dict[str, tuple[float, float]] = {}                 # core order id -> (filled quantity, notional)
+        self._cum_exact: dict[str, Decimal] = {}                       # user 7 Dec (maker.fill_lot_floor only): core order id -> filled quantity as an exact sum of the whole-lot fills
         self._seen_size: dict[tuple[str, float], float] = {}           # (side, price) -> displayed size at the last book update we looked at
         self._arrival_ns: int | None = None                            # set by handle_at for the one request being handled
         self.fills_by_source: dict[str, int] = {}                      # cause of each fill the executor produced (trade, delta, ...): evidence for the parity manifest
@@ -306,6 +307,13 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
 
     def _decimal(self, value: float) -> Decimal:
         return Decimal(repr(round(value, 12)))
+
+    def _reported_filled(self, order_id: str, filled: float) -> Decimal:
+        """User 7 Dec ("Yes, fix it here"): the filled quantity an order report carries. Under maker.fill_lot_floor it is the exact sum of the order's whole-lot fills, so the report stays on
+        the lot grid (a float sum of 542 fills of 0.1 is 54.2000000000005, which round(., 12) reports as 54.200000000001). Switch off: round(float sum, 12), as before."""
+        if self.executor.config.fill_lot_floor and order_id in self._cum_exact:
+            return self._cum_exact[order_id]
+        return self._decimal(filled)
 
     # ---- requests -------------------------------------------------------------------------------------------------------------
 
@@ -657,7 +665,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             return (self._callback(request, ExecutionEventType.REJECTED, reason="cancel target is not open"),)
         filled, notional = self._cum.get(target, (0.0, 0.0))
         return (self._callback(
-            request, ExecutionEventType.CANCELLED, filled=self._decimal(filled),
+            request, ExecutionEventType.CANCELLED, filled=self._reported_filled(target, filled),
             average_price=self._decimal(notional / filled) if filled > _EPS else Decimal("0"),
         ),)
 
@@ -673,7 +681,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         old = self.executor.orders.get(maker_id) if maker_id is not None else None
         if old is None:
             return (self._callback(request, ExecutionEventType.REJECTED, reason="replace target is not open"),)
-        left = request.quantity - self._decimal(old.filled_qty)         # the REPLACE carries the quote's total (owner 12 Nov): what the old order filled before the venue processed the amend is not offered again (lineage)
+        left = request.quantity - self._reported_filled(target, old.filled_qty)         # the REPLACE carries the quote's total (owner 12 Nov): what the old order filled before the venue processed the amend is not offered again (lineage)
         if left <= 0:
             return (self._callback(request, ExecutionEventType.REJECTED, reason="replace target is already filled"),)
         moved = dataclasses.replace(request, quantity=left) if left != request.quantity else request
@@ -683,7 +691,7 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             self.executor.cancel(maker_id, self._at(request))
             self.amends_ended_by_crossing = getattr(self, "amends_ended_by_crossing", 0) + 1
             filled, notional = self._cum.get(target, (0.0, 0.0))
-            ended = self._callback(dataclasses.replace(request, order_id=target), ExecutionEventType.CANCELLED, filled=self._decimal(filled),
+            ended = self._callback(dataclasses.replace(request, order_id=target), ExecutionEventType.CANCELLED, filled=self._reported_filled(target, filled),
                                    average_price=self._decimal(notional / filled) if filled > _EPS else Decimal("0"), reason=self.AMEND_CROSS_ENDED)
             return (dataclasses.replace(refused, reason=f"{self.AMEND_CROSS_ENDED}: {refused.reason}"), ended)
         if refused is not None:
@@ -782,8 +790,13 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             filled, notional = self._cum[request.order_id]
             filled, notional = filled + fill.qty, notional + fill.qty * fill.price
             self._cum[request.order_id] = (filled, notional)
-            complete = filled >= float(request.quantity) - _EPS
-            cumulative = request.quantity if complete else self._decimal(filled)
+            if self.executor.config.fill_lot_floor:                                   # user 7 Dec: whole lots summed exactly; the report and the end are judged on that sum
+                exact = self._cum_exact[request.order_id] = self._cum_exact.get(request.order_id, Decimal(0)) + self._decimal(fill.qty)
+                complete = exact >= request.quantity
+                cumulative = request.quantity if complete else exact
+            else:
+                complete = filled >= float(request.quantity) - _EPS
+                cumulative = request.quantity if complete else self._decimal(filled)
             callback = self._callback(
                 request, ExecutionEventType.FILLED if complete else ExecutionEventType.PARTIAL, filled=cumulative,
                 last_fill=self._decimal(fill.qty), average_price=self._decimal(notional / filled), liquidity="MAKER",
