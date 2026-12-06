@@ -1,0 +1,459 @@
+{
+ "r_fix": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6546.959311338639",
+    "332.67010595674947"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 20,
+    "PARENT_SLICE": 20,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "books not eligible: BINANCE:future_book_timestamp": 1,
+    "router: NO_DEPTH_WITHIN_LIMIT": 1
+   },
+   "fills": 1254
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6546.959311338639",
+    "332.6406886613613"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 20,
+    "PARENT_SLICE": 20,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "books not eligible: BINANCE:future_book_timestamp": 1,
+    "router: NO_DEPTH_WITHIN_LIMIT": 1
+   },
+   "fills": 1254
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_intent_journal.jsonl.gz"
+  ]
+ },
+ "fixed_ctl": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.6701059567513"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_SLICE": 24,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {},
+   "fills": 1041
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.64068866136313"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_SLICE": 24,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {},
+   "fills": 1041
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_intent_journal.jsonl.gz"
+  ]
+ },
+ "r_fix_cap": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6879.5950284986875",
+    "0.03438879670102324"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 16,
+    "PARENT_SLICE": 427,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "nothing due after fills, working and caps": 411,
+    "router: NO_DEPTH_WITHIN_LIMIT": 1
+   },
+   "fills": 376
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6879.5950284986875",
+    "0.004971501312866167"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 16,
+    "PARENT_SLICE": 25,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "SHORTFALL_BELOW_MINIMUM": 9,
+    "router: NO_DEPTH_WITHIN_LIMIT": 1
+   },
+   "fills": 376
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_decision_events.jsonl.gz",
+   "session_fills.jsonl.gz",
+   "session_intent_journal.jsonl.gz",
+   "session_limits_and_stops.json",
+   "session_safety_events.jsonl.gz"
+  ]
+ },
+ "okx_hedge_cap": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6879.599999999989",
+    "0.02941729539907101"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 90,
+    "PARENT_SLICE": 132,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "router: NO_DEPTH_WITHIN_LIMIT": 7,
+    "nothing due after fills, working and caps": 42,
+    "router: NO_ELIGIBLE_ROUTE": 69
+   },
+   "fills": 1517
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_ENDED",
+    "done",
+    "6879.599999999989",
+    "1.0913936421275139e-11"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 22,
+    "PARENT_SLICE": 23,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_ENDED": 1
+   },
+   "slice_why": {
+    "router: NO_DEPTH_WITHIN_LIMIT": 7,
+    "SHORTFALL_BELOW_MINIMUM": 1,
+    "router: SHORTFALL_BELOW_MINIMUM": 1
+   },
+   "fills": 1517
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_decision_events.jsonl.gz",
+   "session_fills.jsonl.gz",
+   "session_intent_journal.jsonl.gz",
+   "session_limits_and_stops.json",
+   "session_safety_events.jsonl.gz"
+  ]
+ },
+ "okx_hedge": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6879.599999999984",
+    "0.029417295404527977"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 135,
+    "PARENT_SLICE": 135,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "router: NO_DEPTH_WITHIN_LIMIT": 21,
+    "router: NO_ELIGIBLE_ROUTE": 102
+   },
+   "fills": 1837
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_ENDED",
+    "done",
+    "6879.599999999984",
+    "1.6370904631912708e-11"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 35,
+    "PARENT_SLICE": 35,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_ENDED": 1
+   },
+   "slice_why": {
+    "router: NO_DEPTH_WITHIN_LIMIT": 21,
+    "router: SHORTFALL_BELOW_MINIMUM": 2
+   },
+   "fills": 1837
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_decision_events.jsonl.gz",
+   "session_fills.jsonl.gz",
+   "session_intent_journal.jsonl.gz",
+   "session_limits_and_stops.json",
+   "session_safety_events.jsonl.gz"
+  ]
+ },
+ "fixed_cap": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.6701059567513"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_SLICE": 24,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {},
+   "fills": 1041
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.64068866136313"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_SLICE": 24,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {},
+   "fills": 1041
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_intent_journal.jsonl.gz"
+  ]
+ },
+ "vwap": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6081.498392088944",
+    "798.131025206445"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_SLICE": 167,
+    "PARENT_ROUTE_DECISION": 20,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "nothing due after fills, working and caps": 146
+   },
+   "fills": 840
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6081.498392088944",
+    "798.1016079110568"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_SLICE": 26,
+    "PARENT_ROUTE_DECISION": 20,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "nothing due after fills, working and caps": 1,
+    "SHORTFALL_BELOW_MINIMUM": 4
+   },
+   "fills": 840
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_decision_events.jsonl.gz",
+   "session_fills.jsonl.gz",
+   "session_intent_journal.jsonl.gz",
+   "session_limits_and_stops.json",
+   "session_safety_events.jsonl.gz"
+  ]
+ },
+ "r_capctl": {
+  "old": {
+   "parent_qty": "6879.6294172953885",
+   "lot": null,
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6303.000000000001",
+    "576.6294172953876"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 247,
+    "PARENT_SLICE": 249,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "books not eligible: BINANCE:future_book_timestamp": 2,
+    "router: NO_DEPTH_WITHIN_LIMIT": 15
+   },
+   "fills": 24
+  },
+  "new": {
+   "parent_qty": "6879.6",
+   "lot": "0.1",
+   "end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6303.000000000001",
+    "576.5999999999995"
+   ],
+   "rows": {
+    "PARENT_BRACKETS_NOT_REREAD": 1,
+    "PARENT_OPENED": 1,
+    "PARENT_SCHEDULE": 1,
+    "PARENT_ROUTE_DECISION": 247,
+    "PARENT_SLICE": 249,
+    "PARENT_EXPIRY_CANCEL": 1,
+    "PARENT_EXPIRY_PENDING": 1,
+    "PARENT_EXPIRED": 1
+   },
+   "slice_why": {
+    "books not eligible: BINANCE:future_book_timestamp": 2,
+    "router: NO_DEPTH_WITHIN_LIMIT": 15
+   },
+   "fills": 24
+  },
+  "pair_economics_equal": true,
+  "files_differ": [
+   "routing_events.jsonl.gz",
+   "session_intent_journal.jsonl.gz"
+  ]
+ }
+}

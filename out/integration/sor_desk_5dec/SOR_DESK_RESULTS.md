@@ -1893,3 +1893,28 @@ Read from the `routing_events` of the Singapore runs (aggregates only).
 - Not rerun on a recording. Expected on the USD 500k runs: the parent is 6,879.6 SOL, and an arm that fills its schedule ends DONE (PARENT_ENDED) instead of PARTIALLY_DONE with 0.029 left.
 
 **Added in this order:** new files: none. New classes: none. New functions: none. One start-check key `lot` (session → layer) and one `parent_start` journal field `lot_floor`.
+
+### Rerun of the USD 500k parent after the two fixes (user 6 Dec: "rerun the USD 500k parent on the Singapore VM")
+- **Code and setup.** Core 59d4ac4 / outer 3981918, the pushed heads: the earlier Singapore code plus the six files changed since, sha256-checked (`overlay.sha256`).
+  - Same eight arms, recording (rec3v parts 1–400, 90 minutes), inputs and settings as `cmft_sor_fix_sg_20261206T104452`. The sweep-off arm was skipped: it was byte-identical to `r_fix`.
+  - Singapore VM, 17:36–18:16 UTC, two arms at a time. All rc 0, RECONCILED, 0 gate failures.
+  - Aggregates: `sg_round/cmp_round.json`; launcher: `sg_round/queue.sh`. EXPLORATORY, simulation only.
+- **Nothing that trades changed.** In all eight arms:
+  - The fill count and `session_pair_economics.json` are identical to the earlier run, so every cost figure above stands.
+  - The fill, safety and decision files differ only in `ledger_event_id`, a sequence number that shifts because fewer rows are written.
+- **The parent opens at 6,879.6 SOL on the 0.1 step,** with `lot` 0.1 on PARENT_OPENED.
+
+| Arm | Parent end, before → after | PARENT_SLICE rows | Refused rows before → after |
+|---|---|---|---|
+| `okx_hedge_cap` | EXPIRED partially_done, 0.029 left → **ENDED done**, 250 s before the deadline | 132 → 23 | 69 NO_ELIGIBLE_ROUTE + 42 "nothing due" → 2 SHORTFALL_BELOW_MINIMUM |
+| `okx_hedge` | EXPIRED partially_done, 0.029 left → **ENDED done** | 135 → 35 | 102 NO_ELIGIBLE_ROUTE → 2 SHORTFALL_BELOW_MINIMUM |
+| `r_fix_cap` | EXPIRED, 0.034 left → EXPIRED, 0.005 left | 427 → 25 | 411 "nothing due" → 9 SHORTFALL_BELOW_MINIMUM |
+| `vwap` | EXPIRED, 798.13 → 798.10 left | 167 → 26 | 146 "nothing due" → 4 SHORTFALL + 1 "nothing due" |
+| `r_fix`, `fixed_ctl`, `fixed_cap`, `r_capctl` | EXPIRED, the same less 0.029 | unchanged | none before or after |
+
+- `PARENT_ROUTE_DECISION` rows: `okx_hedge_cap` 90 → 22, `okx_hedge` 135 → 35; the others are unchanged.
+- **Why `r_fix_cap` still ends 0.005 SOL short: a pre-existing simulator finding (not investigated, not changed).** Some simulated maker (post-only primary) fills are not on the venue's lot grid:
+  - Bybit fills of 4.177818 and 548.222182 SOL on a 0.1 step: 25 of 628 in `r_fix`, 4 of 37 in `okx_hedge_cap`.
+  - OKX fills such as 0.991624 SOL on a 0.01 step: 14 of 198 in `r_fix_cap`.
+  - Binance fills (maker or hedge) were all on the grid in these runs.
+  - A real venue fills in whole steps. So the parent's filled amount drifts off the grid, a sub-lot shortfall remains, and a parent can miss DONE by a few thousandths of a SOL. The likely source is the maker fill sizing in the queue simulation (`simulation/fill_engine.py` / `queue_v2`).
