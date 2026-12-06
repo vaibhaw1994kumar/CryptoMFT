@@ -43,6 +43,20 @@
 **Reading.**
 - The ledger is right (identity residual 0). The check compares two valuations of an open hedged book, and the difference is the cross-venue mark spread × the open size.
 - At desk size (hundreds of SOL left open) one tick of spread exceeds the fixed 1 USDT tolerance. So the check FAILs on a correct ledger.
+
+**Correction, verified 6 Dec (owner: "Valuation check").**
+- **The fix already exists:** `operations.economics_open_basis` (P8, owner 3 Dec; `economics.open_basis_term`, applied by `runner.write_economic_artifacts`, which the replay calls). It adds Σ venue position × (its closing mark − the mean mark) to the plan − equity difference before the tolerance.
+- **v1_22 turns it on** (SOR open item 4, outer 3c417d7, 5 Dec, after these runs).
+- **The dyn_cap run's own numbers** (Tokyo `~/cmft_sor_20261205c/out_dyn_cap`, read only):
+  - End marks, derived as (closing equity − USDT balance) ÷ SOL position: Binance 67.805, Bybit 67.795, OKX 67.775; mean 67.791667.
+  - Positions: Bybit +181.937436, OKX +36.40, Binance −218.33.
+  - Open-basis term **−2.911275**; the check's difference **+2.911176**.
+  - **Difference + open basis = −0.000099 USDT: PASS** (tolerance 1).
+- **The other arms** would carry the same term (split_cap −0.892 is offset by its own +0.89 basis). They already pass.
+- **Not done:**
+  - The four arms were not rerun with the switch on. This is arithmetic from their stored outputs, by the switch's own formula.
+  - **v1_20 (the CANDIDATE) does not set the switch.** At its sizes (two venues, up to about 400 SOL gross) the term is the end spread × the open hedged size and can pass 1 USDT. Turning it on in v1_20 changes the candidate profile, so it needs the owner's yes.
+  - `operations.economics_plan_tolerance` (1e-6 + one tick × Σ|q|, owner 3 Dec) also exists, OFF, and is not used here.
 - **Also:** "flat at end" in the Part 9 rows meant net flat only. Every arm ended with hedged entries open on each venue: 218 / 536 / 41 / 32 SOL.
 
 **Found in passing.** The 0.0074 SOL odd amount comes from the maker-fill model splitting Bybit maker fills into non-lot pieces (for example 5.237435998306 SOL). One plan's pieces do not sum to whole lots. It is the same 0.0074 in dyn_cap and split_cap.
@@ -144,6 +158,8 @@ From the existing rows (`SOR_DESK_RESULTS.md`, "Part 9 rows: the USD 500k parent
 **The order says:** one cap summed across venues (the desk's rule), not a cap per leg's venue. "Rebuild D12 to that unless the owner says otherwise."
 
 **Today (core 05bcfb2):** D12 applies each leg's venue cap, `venue_cap`, on top of the net symbol cap for an unhedged parent (the deviation stated in the fix section).
+
+**Update 6 Dec:** the "NOT BUILT yet" below is out of date. The calibration session built the D12 answer (core 71cd0c1 / outer 4c75f2a; then the slice clip and the owner's B, core 5391aa6). D12 stays with that session; nothing is built here.
 
 **Owner: "Yes, rebuild D12".** The reuse note already in `SOR_DESK_RESULTS.md` ("Owner's D12 answer 5 Dec") follows the desk's verbatim definition: one USD cap per underlying in the profile; long and short sides summed across all venues; hedge, exit and residual parents never blocked. **NOT BUILT yet.** The SOR order's code belongs to the c-calibration session, so it was asked who builds it, to keep one writer in `ems/layer.py`.
 
