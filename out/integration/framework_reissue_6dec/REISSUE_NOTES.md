@@ -89,3 +89,34 @@ All are in the change table of the v2 document (section 10).
 - New files: `out/integration/framework_reissue_6dec/REISSUE_NOTES.md` (reuse note and evidence map), `out/integration/reports/execution_cost_liquidity_framework_v2.html` (the reissue), `out/integration/reports/execution_cost_liquidity_framework_v2.pdf` (its print).
 - New classes: none.
 - New functions: none.
+
+---
+
+# Order 2 (6 Dec): write the heading mapping into COST_DICTIONARY
+
+Owner: "write the heading mapping into COST_DICTIONARY". The mapping is the one in section 2.1 of the v2 document.
+
+## Reuse note (written before the code)
+
+- **EXISTS**: `crypto_stat_arb/metrics.py` holds `COST_DICTIONARY` (6-tuples: name, group, definition, unit, sign, timestamp), `FRAMEWORK_HEADING_PENDING` (the placeholder) and `cost_dictionary_markdown()` (writes the table into `docs/metric_dictionary.md` with a "Framework heading" column that prints PENDING on every row). Test: `tests/test_shortfall_split.py` `CostDictionaryP9`. Search: grep for COST_DICTIONARY, FRAMEWORK_HEADING and cost_dictionary over src/, tests/, docs/; no other user.
+- **CHANGE**:
+  - `metrics.py`: replace `FRAMEWORK_HEADING_PENDING` with `FRAMEWORK_HEADINGS` (the five headings) and `FRAMEWORK_HEADING_OF` (name → heading or "none"); `cost_dictionary_markdown()` prints the mapped heading per row and a note on what "none" and the pre-trade rows mean. `COST_DICTIONARY` keeps its 6-tuple shape, so nothing that unpacks it changes. `metrics_report.json` reads `DICTIONARY`, not this, so no run output changes.
+  - `docs/metric_dictionary.md`: regenerated block between the markers.
+  - `tests/test_shortfall_split.py` `CostDictionaryP9`: every row has a heading from the allowed set; the chain columns map as in the v2 document; the PENDING check is replaced.
+- **NEW**: two module-level constants (`FRAMEWORK_HEADINGS`, `FRAMEWORK_HEADING_OF`). No new file, class or function.
+
+## Mapping rules
+
+- Realised cost chain: H0→H1 (delay terms) = Delay drift; H1→H2 and H2→H3 = Hedge latency drift; H3→He (`execution_walk_bps`, `He-H3`) = Market impact (the book walk at arrival, not a causal impact); `fee_diff_bps` = Fees.
+- No heading ("none"): the quote-price terms (`M0-Ma`, amend, rest), funding, believed allowances, `residual_bps` (arithmetic check).
+- Pre-trade estimate fields carry the heading of the realised term they forecast: fee fields = Fees; `expected_hedge_move_bps` and `delay_estimate_s` = Hedge latency drift (the move from the fill to hedge arrival); `expected_hedge_slippage_bps`, `hedge_walk_bps`, `impact_bps` = Market impact; `p_fill`, `opportunity_cost_bps` = Opportunity. Everything else = none.
+- Opportunity has no realised column in this dictionary: its realised measure is the per-parent opportunity report (`session_opportunity_report.jsonl`).
+
+## Gates (order 2)
+- Targeted tests: `tests/test_shortfall_split.py`, `tests/test_metrics.py`, `tests/test_phase3.py`: **197 passed** (14 subtests). `test_session_replay.py` not run (it imports metrics but no dictionary name; the identity run covers the replay).
+- v1_18 3-hour identity, switches off, frozen copy (outer baa9527 + core a7d630a + this metrics.py): **26/26 equal** to `identity_baselines_3dec/v118_off_3h`. G0: **PASS 31/31**. Peak RSS 160 MB. Script and outputs: `framework_reissue_6dec/gates/`. Full G1/G3 not run (owner rule of 1 Dec).
+
+## Added in this order (order 2)
+- New files: none in src/ (gate script and outputs under `out/integration/framework_reissue_6dec/gates/`).
+- New classes: none.
+- New functions: none. New module-level constants in `metrics.py`: `FRAMEWORK_HEADINGS`, `FRAMEWORK_HEADING_NONE`, `FRAMEWORK_HEADING_OF` (the mapping); `FRAMEWORK_HEADING_PENDING` removed (no other user). One test method renamed, one added.

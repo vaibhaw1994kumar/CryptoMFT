@@ -149,7 +149,8 @@ class CostChainP3(unittest.TestCase):
 
 class CostDictionaryP9(unittest.TestCase):
     """Owner 3 Dec (Phase 4 P9): every shortfall_split term (plain and chain), every estimate_at_decision field and the review's five terms are in COST_DICTIONARY with definition, unit, sign and
-    timestamp; the framework heading is PENDING; docs/metric_dictionary.md carries exactly the generated table; fitted curves are labelled OBSERVATIONAL_PUBLIC_FLOW."""
+    timestamp; every row has a framework heading (owner 6 Dec: the v2 framework's mapping); docs/metric_dictionary.md carries exactly the generated table; fitted curves are labelled
+    OBSERVATIONAL_PUBLIC_FLOW."""
 
     def test_every_emitted_field_is_defined(self):
         import re
@@ -167,11 +168,26 @@ class CostDictionaryP9(unittest.TestCase):
             self.assertEqual(len(row), 6)
             self.assertTrue(all(isinstance(x, str) and x for x in row), row)
 
-    def test_the_docs_carry_the_generated_table_and_the_heading_is_pending(self):
-        from crypto_stat_arb.metrics import cost_dictionary_markdown, FRAMEWORK_HEADING_PENDING
+    def test_the_docs_carry_the_generated_table(self):
+        from crypto_stat_arb.metrics import cost_dictionary_markdown
         doc = (Path(__file__).resolve().parents[1] / "docs" / "metric_dictionary.md").read_text()
         self.assertIn(cost_dictionary_markdown(), doc)
-        self.assertIn("PENDING", FRAMEWORK_HEADING_PENDING)
+        self.assertNotIn("PENDING", cost_dictionary_markdown())
+
+    def test_every_row_has_a_framework_heading_and_the_chain_maps_as_the_v2_framework(self):
+        from crypto_stat_arb.metrics import COST_DICTIONARY, FRAMEWORK_HEADING_OF, FRAMEWORK_HEADINGS, FRAMEWORK_HEADING_NONE
+        self.assertEqual(FRAMEWORK_HEADINGS, ("Delay drift", "Hedge latency drift", "Market impact", "Fees", "Opportunity"))
+        names = [n for n, *_ in COST_DICTIONARY]
+        self.assertEqual(set(FRAMEWORK_HEADING_OF), set(names))
+        self.assertTrue(set(FRAMEWORK_HEADING_OF.values()) <= set(FRAMEWORK_HEADINGS) | {FRAMEWORK_HEADING_NONE})
+        want = {"H1-H0": "Delay drift", "delay_drift_bps": "Delay drift", "delay_size_basis_bps": "Delay drift", "delay_market_bps": "Delay drift",
+                "H2-H1": "Hedge latency drift", "H3-H2": "Hedge latency drift", "hedge_latency_drift_bps": "Hedge latency drift",
+                "notification_processing_drift_bps": "Hedge latency drift", "routing_drift_bps": "Hedge latency drift",
+                "He-H3": "Market impact", "execution_walk_bps": "Market impact", "fee_diff_bps": "Fees",
+                "M0-Ma": "none", "quote_price_term_bps": "none", "quote_price_amend_bps": "none", "quote_price_rest_bps": "none",
+                "funding_bps": "none", "believed_allowances_bps": "none", "believed_allowances_ex_funding_bps": "none", "residual_bps": "none",
+                "p_fill": "Opportunity", "opportunity_cost_bps": "Opportunity"}
+        self.assertEqual({k: FRAMEWORK_HEADING_OF[k] for k in want}, want)
 
     def test_fitted_curves_are_labelled_observational_public_flow(self):
         from crypto_stat_arb.simulation.impact import CURVE_LABEL, TOTAL_COST_SCALING

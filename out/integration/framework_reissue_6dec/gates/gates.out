@@ -1,0 +1,20 @@
+v118_off_3h equal True 26 different []
+SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS
+      174.38 real       170.25 user         1.73 sys
+           160088064  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               61570  page reclaims
+                 306  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   5  signals received
+                4195  voluntary context switches
+               76014  involuntary context switches
+            19324367  instructions retired
+            14727892  cycles elapsed
+             1475328  peak memory footprint
