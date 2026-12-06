@@ -10,7 +10,8 @@
 # Venue cap (arb.max_venue_imbalance_base) 8000 SOL: ASSUMED, a stand-in for the desk's USD 500k symbol cap (D12) plus margin headroom; it was 1500 (ASSUMED) in the R rerun, which stopped there.
 # Lifted limits (ASSUMED): size 735 SOL (~USD 50k), margin capital bybit 300k / binance 400k / okx 200k. Results EXPLORATORY.
 ARM=$1; MIN=$2; TAG=${3:-}
-D=${RDIR:?}; PY=~/cmft/venv/bin/python; O=$D/out_${ARM}${TAG}
+D=${RDIR:?}; PY=${PY:-~/cmft/venv/bin/python}; REC=${REC:-~/cmft_okx_rec_20261202c/rec3v}; O=$D/out_${ARM}${TAG}
+# 6 Dec (user: "run them on the Singapore VM instead"): PY / REC can be set by the host's launcher; MINMEM_KB (0 = off) stops the run when MemAvailable falls below it
 cd $D/code/crypto_MFT_arb_platform || exit 2
 mkdir -p $O
 BASE=(--set 'venues=["bybit","binance","okx"]' --set oms.book_gate_rule=valid_pair --set arb.max_venue_imbalance_base=8000
@@ -37,7 +38,7 @@ case $ARM in
                   X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "{\"name\":\"vwap\",\"bucket_s\":300,\"profile_shares\":$SH,\"behind_ioc\":true,\"router\":\"per_slice\"}")") ;;
   *) echo "unknown arm $ARM"; exit 2 ;;
 esac
-PYTHONPATH=src nice -n 10 $PY -B $D/run_obs_ems.py src $O perp_perp_maker_taker_v1_22 $MIN --recording ~/cmft_okx_rec_20261202c/rec3v --date 2026-12-03 --dataset none \
+PYTHONPATH=src nice -n 10 $PY -B $D/run_obs_ems.py src $O perp_perp_maker_taker_v1_22 $MIN --recording $REC --date 2026-12-03 --dataset none \
   --recording-instrument SOL-USDT-SWAP:SOL-USDT-PERP --size 735 \
   --funding-rates $D/funding_BINANCE_SOLUSDT_20261203.jsonl --funding-rates $D/funding_BYBIT_SOLUSDT_20261203.jsonl --funding-rates $D/okx_SOL-USDT-SWAP_funding.jsonl \
   --case sor_fix_$ARM "${BASE[@]}" "${X[@]}" \
@@ -48,7 +49,9 @@ echo $P > $O/pid
 while kill -0 $P 2>/dev/null; do
   FREE=$(df -k ~ | awk 'NR==2{print $4}')
   if [ "$FREE" -lt 4194304 ]; then echo "STOPPED: free $FREE kB < 4 GB $(date -u)" >> $O/run.err; kill $P; fi
-  sleep 30
+  MEM=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
+  if [ "${MINMEM_KB:-0}" -gt 0 ] && [ "$MEM" -lt "$MINMEM_KB" ]; then echo "STOPPED: MemAvailable $MEM kB < $MINMEM_KB kB $(date -u)" >> $O/run.err; kill $P; fi
+  sleep 10
 done
 wait $P; RC=$?
 find $O -name '*.jsonl' -size +0 -exec gzip -f {} \;

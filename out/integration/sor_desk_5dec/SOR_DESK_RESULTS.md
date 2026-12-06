@@ -1667,3 +1667,27 @@ Where a document and an earlier decision differ, the user's order above makes th
 - Live behaviour of these values stays UNCONFIRMED: no Bybit self-match or ADL has been seen on a real response.
 
 **Added in this order (batch 2):** module constants `venue_semantics_perp.BYBIT_SMP_REASONS` and `BYBIT_SMP_CANCEL_TYPE`, one list read by both the stream table and the REST reader. No function, class or file. 3 new tests in `tests/test_private_stream.py`.
+
+**Reruns launched on Tokyo, 6 Dec 10:26 UTC** (frozen folder `~/cmft_sor_fix_20261206T102458`, code = heads core 22e6d9b / outer a6dbc29, sha256 checked; inputs copied from the R folder and identical by hash):
+1. The VWAP profile, through `tokyo_fix/vwap_profile.py`, from the 29 and 30 Oct recordings (BYBIT + BINANCE perp prints, 300 s buckets; **OKX missing**).
+   - The local check of 29 Oct alone: 2.73 M prints, hours 09–23 UTC. The rec3v cut starts 2 Dec about 19:48 UTC, so its hours are covered.
+2. `r_fix` and `fixed_ctl` together:
+   - R with the fixes against the fixed-pair control;
+   - venue cap 8,000 SOL (ASSUMED);
+   - TWAP 12 slices, jitter seed 7, behind_ioc on, parent child rules.
+3. `r_fix_sweepoff` and `vwap` together.
+   - The cancel-sweep pair is `r_fix` (ON, as in v1_22) against `r_fix_sweepoff` (OFF).
+   - The VWAP run is R with algo vwap on the profile above.
+- All 90-minute cuts of rec3v, v1_22. Results EXPLORATORY.
+- The host was already at load ~16 on 8 cores from other sessions' runs, so these will be slow.
+
+**Moved to the Singapore VM, 6 Dec 11:00 UTC** (user: "run them on the Singapore VM instead"):
+- **Tokyo:** my queue and both replays were stopped by explicit pid about 26 minutes in, with no output. A note is left in that folder. Tokyo was at load ~17 on 8 cores and each replay got ~17% of a core.
+- **Singapore folder:** `~/cmft_sor_fix_sg_20261206T104452`. Same frozen code (heads core 22e6d9b / outer a6dbc29, sha256 checked), same inputs (hash checked), and the VWAP profile JSON built on Tokyo.
+  - The profile: 6.39 M perp prints (Binance 5.15 M, Bybit 1.24 M); 29 Oct 09–23 UTC plus all of 30 Oct; **OKX missing**.
+- **Recording:** rec3v parts 1–400 plus its root files, covering 2 Dec 19:33–22:48 UTC; all 3,606 files sha256-match Tokyo.
+  - The replay reads parts in order and stops at the 90-minute cut (about 21:03); keepalive notes are off. The parts after 400 are never read, so the replay sees the same events.
+  - The run manifest's recording identity will differ, because it lists only these parts.
+- **Interpreter:** `/opt/cryptomft/venv/bin/python`, used only as an interpreter. The owner's service and its folder are untouched.
+- `run_fix.sh` now reads `PY`, `REC` and `MINMEM_KB` from the launcher (`launch_sg.sh`). The memory guard is 700 MB on a 3.8 GB host.
+- Two arms at a time on 2 CPUs: `r_fix` + `fixed_ctl` started 11:00 UTC at ~97% of a core each; `r_fix_sweepoff` + `vwap` follow.
