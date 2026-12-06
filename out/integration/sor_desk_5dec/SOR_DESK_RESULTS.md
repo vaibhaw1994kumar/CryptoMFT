@@ -1166,3 +1166,104 @@ Done at the top of this file ("Reading as of 6 Dec"). The cut (i) summaries say 
 ### 3. Before any push
 
 See `prepush_6dec/SECRET_SCAN.md`: ignore entries added, 419 unpushed commits scanned, VM ids and hosts redacted in 26 current files. The history still holds them in 5 commits, which is an owner decision. Nothing was pushed.
+
+## Owner 6 Dec ("yes"): TWAP / VWAP against Ariel's guidance, rethought: four small fixes (reuse note, written BEFORE the code)
+
+The rethink, read against the guidance PDF (§4.2 and §7) and `session._sor_slice`:
+- The timing pieces follow §7: urgency, the ±20% / ±10% variation when seeded, the VWAP 5% live cap, the feasibility check, and the expiry wait.
+- The architecture does not: every slice is a hedged arbitrage package on one venue pair fixed at the start, and the slice code picks the tactic. Ariel's example is a one-leg parent whose children go to a router that picks the venue and tactic. That part is a design note for the owner (next section), not built.
+
+The four small fixes the user approved:
+
+| | |
+|---|---|
+| EXISTS | `TradingSession._sor_step` (the parent's start check and schedule build), `TradingSession._sor_slice` (each slice: clip, urgency, tactic), `ExecutionIntent.hedge_ratio` (the parent's own field, set by `_sor_step` with default −1.0, read by `ExecutionLayer` for D11 / D12), and `ems/venue_selector.hedge_schedule` vwap (bucket i at i·H/len(profile)). Searched with `grep -n "hedge_ratio" session.py ems/layer.py ems/intent.py` and `grep -rn "PASSIVE_IOC_CAPPED_NOT_BUILT"`. |
+| CHANGE | (1) `_sor_slice` takes the hedge ratio from the parent (`it.hedge_ratio`), not from the config with a 0.0 default, so the clip and the hold read the same number. (2) The `_sor_step` start check refuses a `sor.parent.hedge_ratio` other than −1.0, because every increment is a hedged pair and a one-leg parent is not built. (3) `hedge_schedule` vwap gains `bucket_s` and `phase_s` (keyword-only; absent means as before): pieces start on the UTC bucket boundaries the live cap and the profile use, and the first and last buckets are weighted by the part of them inside the window. `_sor_step` passes them. (4) The tactic label `PASSIVE_IOC_CAPPED_NOT_BUILT` becomes `PASSIVE_BEHIND_IOC_OFF`: the IOC is built, just switched off. |
+| NEW | No function, class or file. |
+| Not changed | v1_18 and every profile: no profile sets `sor.parent`, so the identity cannot move. TWAP jitter stays opt-in (a seed must be given); the design note lists it. |
+
+### Four small fixes: built, gates12
+
+**Code** (core): `session.py`:
+- `_sor_slice` reads `it.hedge_ratio`.
+- The start check refuses `sor.parent.hedge_ratio` ≠ −1.0.
+- The vwap schedule is built on UTC buckets.
+- The label is now `PASSIVE_BEHIND_IOC_OFF`.
+
+`ems/venue_selector.py`: `hedge_schedule` vwap takes `bucket_s` / `phase_s` (keyword-only; absent = as before).
+
+**Tests** (`test_phase3.py`):
+- Added:
+  - `test_the_slice_clip_reads_the_parents_hedge_ratio_not_a_config_default`: before the fix 60, after 30;
+  - `test_vwap_pieces_start_on_the_utc_bucket_boundaries`.
+- Changed: `test_d4_off_behind_still_rests_and_records_not_built` (the new label), and `_behind_fake` builds the parent with its hedge ratio.
+- Before the code: 3 fail. After: `test_phase3.py` 158 pass.
+
+**Gates12** (tree = committed heads core b2a7990 / outer ab9d900 + only this diff):
+- v1_18 3h identity: **26/26**.
+- G0: **PASS** (31/31).
+- Tests: 2924 pass and 2 fail. Both failures are timing tests in `test_live_feed_a9.py`, run while two other sessions loaded the Mac (load average 5–7).
+  - Rerun alone: `test_a_processor_that_keeps_up_changes_nothing` passes.
+  - `RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows` failed once in the file run, then passed 3 of 3 alone: twice with this diff removed and once with it applied. So it is load, not this change.
+- A first gate attempt ran twice at once by mistake (a backgrounded launch that I thought had died). It was deleted and rerun alone.
+- G1 and G3: not run.
+
+**Smokes** (v1_22, 29 Oct, 30 min, size 1, mechanics only):
+- TWAP with `behind_ioc` off: 90 behind slices recorded as `PASSIVE_BEHIND_IOC_OFF`.
+- VWAP with a FLAT profile (ASSUMED, mechanics only): the pieces sit at 0 / 186.98 / 486.98 / 786.98 s. The parent started 113.02 s into its 300 s UTC bucket, so 300 − 113.02 = 186.98: on the bucket boundaries. The first and last pieces are weighted by their part of the window.
+- `hedge_ratio` 0: refused at start, with the new message.
+
+**Added in this order (four fixes):**
+- New files, classes and functions: none.
+- New keyword-only parameters: `hedge_schedule(bucket_s, phase_s)`.
+
+## Design note (owner 6 Dec, rethink): one-leg parent and a router step per slice. NOT BUILT; needs the owner's yes
+
+**Where we stand against Ariel's guidance (v0.1, §4 and §7).**
+- §4.2: "The algo never picks an exchange." For each child request the router picks the exchange or a split, the size on each, the price limit and the tactic.
+  - Today `sor.parent.algo` fixes one maker / hedge pair at the start.
+  - `_sor_slice` maps urgency to a tactic itself.
+  - `_dispatch` only approves or refuses that pair.
+- §7: the example parent is one-leg ("buy USD 500,000 … with a price limit"). §7.3 says a one-leg parent's fills stand.
+  - Today every slice is a hedged pair, so a buy parent ends flat net (cut (ii): +6,716 / −6,716 SOL).
+- §4.1 and §8 name "maker-with-hedge" and "the coordinated two-leg executor the desk asked for" as the next algos. What we have, TWAP / VWAP timing driving hedged pairs, is closer to that two-leg executor than to Ariel's one-leg example.
+
+### R. A router step per slice, for the two-leg parent (recommended first)
+
+- **What it does.** At each slice the algo hands over only (urgency, size, price limit).
+  - A router function picks the rest venue among the parent's allowed maker venues, using:
+    - `rank_routes`: B1 eligibility and B2 net cost (fees at our tier, price, funding where it applies);
+    - `leg_venue_rooms`: room on both legs under the venue cap;
+    - the margin room.
+  - on schedule → post-only on the chosen venue.
+  - behind → a price-capped IOC that may split across venues by `split_taker` (taker fee included; each venue's room as its limit). That is mode 4 "split, permitted not forced".
+  - Each fill is hedged as today: route map, or split hedge.
+- **Why first.**
+  - It fixes the cut (i) failure (every slice on one venue until the cap stopped it) without changing what a parent is.
+  - It is mostly existing pieces: `rank_routes`, `split_taker`, `leg_venue_rooms`, `_sor_margin_step` and `_dynamic_route`'s inputs.
+- **Reuse.**
+  - EXISTS: `rank_routes`, `route_score`, `split_taker`, `split_hedge`, `leg_venue_rooms`, `_dynamic_route` (its `route_inputs`).
+  - NEW: one pure function in `ems/venue_selector.py`, e.g. `route_slice(urgency, size, limit, ranked, rooms, taker_books) → [(venue, qty, tactic, limit)]`. This is the router as a function, not a class (addition A). `_sor_slice` would call it in place of its fixed pair and its own tactic choice.
+- **Switch.** `sor.parent.algo.router: per_slice` (absent = today's fixed pair). Every profile is unchanged; v1_18 identity cannot move.
+- **Proof.**
+  - Unit tests: venue choice by cost and room, the split on behind, and the price limit never loosened.
+  - A NEW labelled run on rec3v (three venues), which needs the owner's yes. The cut (i) rerun stays NOT RUN, as the owner ruled.
+
+### O. A one-leg parent (only if the desk wants directional parents here)
+
+- **What it needs** (larger, and it touches risk controls):
+  1. An OMS path for a single new-risk child under arbitrage pairing. Today a single child is only a quote, and only under pairing "none"; an arbitrage package is never single.
+  2. The residual rules must count a one-leg parent's fills as INTENDED exposure. Otherwise the residual breach hold and the unwind fire on every fill. The exposure would be bounded by the parent's target and the D12 symbol cap instead.
+  3. At expiry, fills stand (§7.3).
+  4. `hedge_ratio` 0 allowed again. The start check refuses it today (fix 2 above).
+- **Recommendation.** First decide whether one-leg parents belong on this arbitrage platform at all. If not, record "two-leg only" as the platform's scope, as the start check already enforces.
+
+### Smaller items
+
+- **TWAP jitter is opt-in** (a seed must be given). Proposal: when no seed is given, derive one from the parent id, so every TWAP varies (§7.1) and replay and live still draw the same schedule.
+- **`behind_ioc` for algo parents.** The 6 Dec decision (OFF by default, on only for a deadline parent) departs from §7.1 ("behind → price-capped IOC"). It was a cost call (about 6.3 bps per pair as a taker). The owner chooses: follow Ariel for algo parents, or keep it OFF.
+- **The VWAP profile.** `volume_profile` is built and tested but has no caller on real feeds, and funding buckets are flagged but not treated apart. Proposal:
+  - a runner input that builds the shares from EARLIER days' public prints on the allowed venues (READ ONLY on data/);
+  - the funding buckets taken from funding-time days only;
+  - then one labelled VWAP run.
+  - VWAP has never run on data.

@@ -1,0 +1,7 @@
+v118_off_3h True 26 []
+SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS
+twap smoke rc=0
+vwap smoke rc=0
+hedge_ratio 0 smoke rc=1 (non-zero expected: refused at start)
+ValueError: sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair (the OMS hedges each fill one for one); a one-leg parent is not built
+GATES_DONE

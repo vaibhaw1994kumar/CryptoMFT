@@ -1,0 +1,2 @@
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+1 failed, 32 passed in 52.13s

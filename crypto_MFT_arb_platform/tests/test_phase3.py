@@ -2008,6 +2008,20 @@ class SorPart7TwapVwap(unittest.TestCase):
         self.assertEqual(sched, [(0.0, 0.25), (5.0, 0.25), (10.0, 0.25), (15.0, 0.25)])
         self.assertTrue(max(o for o, _ in sched) < 20.0)
 
+    def test_vwap_pieces_start_on_the_utc_bucket_boundaries(self):
+        """Owner 6 Dec (rethink, Ariel 7.2): the profile and the live cap use UTC buckets; a parent that starts 120 s into a 300 s bucket gets its pieces at 0, 180 and 480 s (the bucket starts),
+        the first and last buckets weighted by the part inside the 600 s window (180/300 and 120/300). Without bucket_s the old spacing (i * H / n) is unchanged."""
+        from crypto_stat_arb.ems.venue_selector import hedge_schedule
+        sched = hedge_schedule(10.0, "vwap", lot=0.01, horizon_s=600.0, volume_profile=[1.0, 1.0, 1.0], bucket_s=300.0, phase_s=120.0)
+        self.assertEqual([o for o, _ in sched], [0.0, 180.0, 480.0])
+        w = [0.6, 1.0, 0.4]
+        self.assertEqual([q for _, q in sched], [round(10.0 * x / sum(w), 2) for x in w])
+        self.assertAlmostEqual(sum(q for _, q in sched), 10.0)
+        self.assertEqual([o for o, _ in hedge_schedule(10.0, "vwap", lot=0.01, horizon_s=600.0, volume_profile=[1.0, 1.0, 1.0])], [0.0, 200.0, 400.0])
+        self.assertEqual([o for o, _ in hedge_schedule(10.0, "vwap", lot=0.01, horizon_s=600.0, volume_profile=[1.0, 1.0], bucket_s=300.0, phase_s=0.0)], [0.0, 300.0])
+        with self.assertRaises(ValueError):
+            hedge_schedule(10.0, "vwap", lot=0.01, horizon_s=600.0, volume_profile=[1.0, 1.0], bucket_s=300.0, phase_s=120.0)      # 120 + 600 s touches 3 buckets, 2 shares given
+
     def test_vwap_follows_the_profile_and_sums_exactly(self):
         from crypto_stat_arb.ems.venue_selector import hedge_schedule
         sched = hedge_schedule(1.0, "vwap", lot=0.01, horizon_s=30.0, volume_profile=[1.0, 0.0, 3.0])
@@ -2420,11 +2434,12 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual(len(sent), 2)
         self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["urgency"]), (False, "ahead"))
 
-    def _behind_fake(self, algo, sor=None, plans=None, counters=None, obs=None, parent_cfg=None, dispatch=None, keep=False):
+    def _behind_fake(self, algo, sor=None, plans=None, counters=None, obs=None, parent_cfg=None, dispatch=None, keep=False, parent_sor=None):
         from crypto_stat_arb.session import TradingSession
         sent, recs = [], []
         obs = obs or self._obs()
-        p = self._parent(obs, qty=150.0)
+        hr = {"hedge_ratio": float(parent_cfg["hedge_ratio"])} if parent_cfg and "hedge_ratio" in parent_cfg else {}     # the parent's own hedge ratio, as _sor_step sets it from the config
+        p = self._parent(obs, qty=150.0, sor={**hr, **(parent_sor or {})} or None)
         p.worst_price = 200.0345                                                          # the parent's price cap (mid x (1 + band) at admission)
         obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
         book = lambda bid, ask: SimpleNamespace(bids=[1], asks=[1], best_bid=D(bid), best_ask=D(ask), last_event_id="e")
@@ -2446,7 +2461,7 @@ class SorPart7Fix(unittest.TestCase):
     def test_d4_off_behind_still_rests_and_records_not_built(self):
         sent, recs = self._behind_fake({})
         self.assertIsNone(sent[0][1])
-        self.assertEqual((recs[-1][1]["tactic"], "ioc_cap" in recs[-1][1]), ("PASSIVE_IOC_CAPPED_NOT_BUILT", False))
+        self.assertEqual((recs[-1][1]["tactic"], "ioc_cap" in recs[-1][1]), ("PASSIVE_BEHIND_IOC_OFF", False))
 
     def test_d9_ioc_cap_steps_inside_our_own_resting_quote_and_is_still_sent(self):
         """Owner 5 Dec D9 answer: the router prefers a price that does not cross our own resting quote; preference, not refusal; each change recorded. A resting sell of ours at 200.02 on the
@@ -2475,6 +2490,15 @@ class SorPart7Fix(unittest.TestCase):
         sent, recs = self._behind_fake({"behind_ioc": True}, obs=obs, parent_cfg={"hedge_ratio": -1.0})
         self.assertEqual(sent[0][0].quantity, D("30.0"))
         self.assertEqual((recs[-1][1]["binding_cap"], recs[-1][1]["size"], recs[-1][1]["sent"]), ("venue_cap_room", 30.0, True))
+
+    def test_the_slice_clip_reads_the_parents_hedge_ratio_not_a_config_default(self):
+        """Owner 6 Dec (rethink): the parent's hedge ratio is set once by _sor_step (default -1.0, hedged); the slice clip read the config with a 0.0 default, so a parent that left the key out
+        was clipped on the maker leg's room only (60 here) while the OMS hedged every fill. It now reads the parent's own field: both legs, 30."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=100.0, net_ceiling=1000.0), {"BYBIT": 40.0, "BINANCE": -70.0})
+        sent, recs = self._behind_fake({"behind_ioc": True}, obs=obs, parent_cfg={}, parent_sor={"hedge_ratio": -1.0})
+        self.assertEqual(sent[0][0].quantity, D("30.0"))
+        self.assertEqual(recs[-1][1]["binding_cap"], "venue_cap_room")
 
     def test_nothing_left_under_the_venue_cap_is_recorded_once_without_a_retry_storm(self):
         from crypto_stat_arb.ems.risk import RiskLimits
