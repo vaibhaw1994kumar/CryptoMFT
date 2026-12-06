@@ -1,0 +1,427 @@
+{
+ "base": {
+  "dir": "/home/ec2-user/cmft_switch_20261206T071326/out_base",
+  "events": {
+   "book": 2464803,
+   "trade": 4136225
+  },
+  "evaluations": 2053903,
+  "signals_strategy": 80,
+  "signals_rows": 76,
+  "orders": 143,
+  "orders_by_venue_state": {
+   "BYBIT:FILLED": 13,
+   "BINANCE:FILLED": 22,
+   "BYBIT:CANCELLED": 103,
+   "BYBIT:REJECTED": 3,
+   "BINANCE:CANCELLED": 2
+  },
+  "maker_orders": 119,
+  "hedge_orders": 24,
+  "cancel_reasons": {
+   "replaced": 43,
+   "quote_withdrawn:reprice:max_age": 2,
+   "quote_withdrawn:edge_below_threshold": 55,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 3,
+   "ioc_expired_unfilled": 2
+  },
+  "fills": 44,
+  "fills_by_venue": {
+   "BYBIT": 22,
+   "BINANCE": 22
+  },
+  "hedge_chains_opened": 22,
+  "hedge_state_to": {
+   "HEDGE_PENDING": 22,
+   "SUBMITTED": 24,
+   "HEDGED": 22,
+   "RECONCILED": 22,
+   "REJECTED": 2,
+   "RETRYING": 2
+  },
+  "unwind_events": {},
+  "breaker": {
+   "trip_count": 0,
+   "trips": [],
+   "state": "OK",
+   "pause_count": 0
+  },
+  "signals_blocked_by_breaker": 0,
+  "quotes_withdrawn": 60,
+  "stale_quote_rule": null,
+  "quote_end_reasons": {
+   "amend_replaced": 43,
+   "postonly_would_take_liquidity": 3,
+   "quote_withdrawn:edge_below_threshold": 55,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 3,
+   "quote_withdrawn:reprice:max_age": 2
+  },
+  "rejects": {
+   "no_edge": 3149716,
+   "no_depth": 60,
+   "inventory": 397,
+   "maker_limit": 1035,
+   "cross_venue_skew": 1850,
+   "funding_window_not_evaluable": 36,
+   "funding_term_unavailable": 36,
+   "hole_beyond_size": 60,
+   "participation_size_capped": 6,
+   "participation": 6,
+   "tick_rounding_joined_touch": 79,
+   "funding_window": 3517,
+   "hole_transient_counted": 1
+  },
+  "positions_end": {
+   "BYBIT:SOL-USDT-PERP": "1.0",
+   "BINANCE:SOL-USDT-PERP": "-1.0"
+  },
+  "pnl": {
+   "strategy_equity_pnl": "0.14632932927940440",
+   "trading_pnl": "0.38800",
+   "fees_at_fill_time": "-0.23252408",
+   "funding": "-0.00914659072059560",
+   "inventory_revaluation": "0.0",
+   "identity_residual": "0E-17",
+   "closing_equity": "2000.14632932927940440"
+  },
+  "pair_economics": {
+   "n": 22,
+   "pair_net_bps_mean": 3.534443698643478,
+   "pair_net_bps_median": 1.979045169047489,
+   "pair_usdt": {
+    "gross_usdt_total": 0.3980000000000132,
+    "gross_notional_usdt": 861.262,
+    "rows_gross": 22,
+    "net_usdt_total": 0.16547592000001318,
+    "net_notional_usdt": 861.262,
+    "rows_net": 22,
+    "label": "USDT = each row's bps x its notional / 10,000 (gross: hedged qty x maker price; net: fully hedged rows, qty x maker price, after both legs' fees); the bps statistics above are per unit, these are totals; funding and unwinds are not in the pair"
+   },
+   "fully_hedged": 22,
+   "not_fully_hedged": 0
+  },
+  "economics_gate": {
+   "decision": "PASS",
+   "failures": []
+  },
+  "funding_report": {
+   "status": "COMPLETE",
+   "data_coverage": "COMPLETE",
+   "settlements_booked": 4,
+   "realized_by_venue": {
+    "BINANCE": "-0.03234962350059560",
+    "BYBIT": "0.023203032780"
+   }
+  }
+ },
+ "out_stale3dec": {
+  "dir": "/home/ec2-user/cmft_stale_rerun_20261206T170154/out_stale3dec",
+  "events": {
+   "book": 2464803,
+   "trade": 4136225
+  },
+  "evaluations": 2053903,
+  "signals_strategy": 80,
+  "signals_rows": 76,
+  "orders": 143,
+  "orders_by_venue_state": {
+   "BYBIT:FILLED": 13,
+   "BINANCE:FILLED": 22,
+   "BYBIT:CANCELLED": 103,
+   "BYBIT:REJECTED": 3,
+   "BINANCE:CANCELLED": 2
+  },
+  "maker_orders": 119,
+  "hedge_orders": 24,
+  "cancel_reasons": {
+   "replaced": 43,
+   "quote_withdrawn:stale_rule:hedge_touch_stale": 1,
+   "quote_withdrawn:edge_below_threshold": 55,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 3,
+   "quote_withdrawn:stale_rule:cross_venue_skew": 1,
+   "ioc_expired_unfilled": 2
+  },
+  "fills": 44,
+  "fills_by_venue": {
+   "BYBIT": 22,
+   "BINANCE": 22
+  },
+  "hedge_chains_opened": 22,
+  "hedge_state_to": {
+   "HEDGE_PENDING": 22,
+   "SUBMITTED": 24,
+   "HEDGED": 22,
+   "RECONCILED": 22,
+   "REJECTED": 2,
+   "RETRYING": 2
+  },
+  "unwind_events": {},
+  "breaker": {
+   "trip_count": 0,
+   "trips": [],
+   "state": "OK",
+   "pause_count": 0
+  },
+  "signals_blocked_by_breaker": 0,
+  "quotes_withdrawn": 60,
+  "stale_quote_rule": {
+   "mode": "entry_checks",
+   "label": "C4: a resting quote is withdrawn when an entry check would refuse it now (thresholds = the entry's own)",
+   "withdrawn_by_reason": {
+    "stale_rule:cross_venue_skew": 1,
+    "stale_rule:hedge_touch_stale": 1
+   },
+   "withdrawn": 2
+  },
+  "quote_end_reasons": {
+   "amend_replaced": 43,
+   "postonly_would_take_liquidity": 3,
+   "quote_withdrawn:edge_below_threshold": 55,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 3,
+   "quote_withdrawn:stale_rule:cross_venue_skew": 1,
+   "quote_withdrawn:stale_rule:hedge_touch_stale": 1
+  },
+  "rejects": {
+   "no_edge": 3149824,
+   "no_depth": 60,
+   "inventory": 397,
+   "maker_limit": 927,
+   "cross_venue_skew": 1850,
+   "funding_window_not_evaluable": 36,
+   "funding_term_unavailable": 36,
+   "hole_beyond_size": 60,
+   "participation_size_capped": 6,
+   "participation": 6,
+   "tick_rounding_joined_touch": 79,
+   "funding_window": 3517,
+   "hole_transient_counted": 1
+  },
+  "positions_end": {
+   "BYBIT:SOL-USDT-PERP": "1.0",
+   "BINANCE:SOL-USDT-PERP": "-1.0"
+  },
+  "pnl": {
+   "strategy_equity_pnl": "0.14632932927940440",
+   "trading_pnl": "0.38800",
+   "fees_at_fill_time": "-0.23252408",
+   "funding": "-0.00914659072059560",
+   "inventory_revaluation": "0.0",
+   "identity_residual": "0E-17",
+   "closing_equity": "2000.14632932927940440"
+  },
+  "pair_economics": {
+   "n": 22,
+   "pair_net_bps_mean": 3.534443698643478,
+   "pair_net_bps_median": 1.979045169047489,
+   "pair_usdt": {
+    "gross_usdt_total": 0.3980000000000132,
+    "gross_notional_usdt": 861.262,
+    "rows_gross": 22,
+    "net_usdt_total": 0.16547592000001318,
+    "net_notional_usdt": 861.262,
+    "rows_net": 22,
+    "label": "USDT = each row's bps x its notional / 10,000 (gross: hedged qty x maker price; net: fully hedged rows, qty x maker price, after both legs' fees); the bps statistics above are per unit, these are totals; funding and unwinds are not in the pair"
+   },
+   "fully_hedged": 22,
+   "not_fully_hedged": 0
+  },
+  "economics_gate": {
+   "decision": "PASS",
+   "failures": []
+  },
+  "funding_report": {
+   "status": "COMPLETE",
+   "data_coverage": "COMPLETE",
+   "settlements_booked": 4,
+   "realized_by_venue": {
+    "BINANCE": "-0.03234962350059560",
+    "BYBIT": "0.023203032780"
+   }
+  },
+  "first_diff_vs_base": {
+   "signals": null,
+   "orders": {
+    "row": 10,
+    "base": {
+     "terminal_ts_ns": 1796281816552535152,
+     "venue": "BYBIT",
+     "side": "SELL",
+     "quantity": "1.0",
+     "limit_price": "67.06",
+     "post_only": true,
+     "state": "CANCELLED",
+     "filled_quantity": "0.0",
+     "average_price": "0",
+     "cancel_reason": "quote_withdrawn:reprice:max_age",
+     "intent_id": "sig3-P1"
+    },
+    "arm": {
+     "terminal_ts_ns": 1796281811873777888,
+     "venue": "BYBIT",
+     "side": "SELL",
+     "quantity": "1.0",
+     "limit_price": "67.06",
+     "post_only": true,
+     "state": "CANCELLED",
+     "filled_quantity": "0.0",
+     "average_price": "0",
+     "cancel_reason": "quote_withdrawn:stale_rule:hedge_touch_stale",
+     "intent_id": "sig3-P1"
+    }
+   },
+   "fills": null
+  },
+  "decisions_identical": false
+ },
+ "out_stale": {
+  "dir": "/home/ec2-user/cmft_switch_20261206T071326/out_stale",
+  "events": {
+   "book": 2464803,
+   "trade": 4136225
+  },
+  "evaluations": 2053903,
+  "signals_strategy": 80,
+  "signals_rows": 76,
+  "orders": 143,
+  "orders_by_venue_state": {
+   "BYBIT:FILLED": 13,
+   "BINANCE:FILLED": 22,
+   "BYBIT:CANCELLED": 103,
+   "BYBIT:REJECTED": 3,
+   "BINANCE:CANCELLED": 2
+  },
+  "maker_orders": 119,
+  "hedge_orders": 24,
+  "cancel_reasons": {
+   "replaced": 43,
+   "quote_withdrawn:stale_rule:hedge_touch_stale": 1,
+   "quote_withdrawn:edge_below_threshold": 55,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 3,
+   "quote_withdrawn:stale_rule:cross_venue_skew": 1,
+   "ioc_expired_unfilled": 2
+  },
+  "fills": 44,
+  "fills_by_venue": {
+   "BYBIT": 22,
+   "BINANCE": 22
+  },
+  "hedge_chains_opened": 22,
+  "hedge_state_to": {
+   "HEDGE_PENDING": 22,
+   "SUBMITTED": 24,
+   "HEDGED": 22,
+   "RECONCILED": 22,
+   "REJECTED": 2,
+   "RETRYING": 2
+  },
+  "unwind_events": {},
+  "breaker": {
+   "trip_count": 0,
+   "trips": [],
+   "state": "OK",
+   "pause_count": 0
+  },
+  "signals_blocked_by_breaker": 0,
+  "quotes_withdrawn": 60,
+  "stale_quote_rule": null,
+  "quote_end_reasons": {
+   "amend_replaced": 43,
+   "postonly_would_take_liquidity": 3,
+   "quote_withdrawn:edge_below_threshold": 55,
+   "quote_withdrawn:feed_health:DEGRADED:BINANCE:book": 3,
+   "quote_withdrawn:stale_rule:cross_venue_skew": 1,
+   "quote_withdrawn:stale_rule:hedge_touch_stale": 1
+  },
+  "rejects": {
+   "no_edge": 3149824,
+   "no_depth": 60,
+   "inventory": 397,
+   "maker_limit": 927,
+   "cross_venue_skew": 1850,
+   "funding_window_not_evaluable": 36,
+   "funding_term_unavailable": 36,
+   "hole_beyond_size": 60,
+   "participation_size_capped": 6,
+   "participation": 6,
+   "tick_rounding_joined_touch": 79,
+   "funding_window": 3517,
+   "hole_transient_counted": 1
+  },
+  "positions_end": {
+   "BYBIT:SOL-USDT-PERP": "1.0",
+   "BINANCE:SOL-USDT-PERP": "-1.0"
+  },
+  "pnl": {
+   "strategy_equity_pnl": "0.14632932927940440",
+   "trading_pnl": "0.38800",
+   "fees_at_fill_time": "-0.23252408",
+   "funding": "-0.00914659072059560",
+   "inventory_revaluation": "0.0",
+   "identity_residual": "0E-17",
+   "closing_equity": "2000.14632932927940440"
+  },
+  "pair_economics": {
+   "n": 22,
+   "pair_net_bps_mean": 3.534443698643478,
+   "pair_net_bps_median": 1.979045169047489,
+   "pair_usdt": {
+    "gross_usdt_total": 0.3980000000000132,
+    "gross_notional_usdt": 861.262,
+    "rows_gross": 22,
+    "net_usdt_total": 0.16547592000001318,
+    "net_notional_usdt": 861.262,
+    "rows_net": 22,
+    "label": "USDT = each row's bps x its notional / 10,000 (gross: hedged qty x maker price; net: fully hedged rows, qty x maker price, after both legs' fees); the bps statistics above are per unit, these are totals; funding and unwinds are not in the pair"
+   },
+   "fully_hedged": 22,
+   "not_fully_hedged": 0
+  },
+  "economics_gate": {
+   "decision": "PASS",
+   "failures": []
+  },
+  "funding_report": {
+   "status": "COMPLETE",
+   "data_coverage": "COMPLETE",
+   "settlements_booked": 4,
+   "realized_by_venue": {
+    "BINANCE": "-0.03234962350059560",
+    "BYBIT": "0.023203032780"
+   }
+  },
+  "first_diff_vs_base": {
+   "signals": null,
+   "orders": {
+    "row": 10,
+    "base": {
+     "terminal_ts_ns": 1796281816552535152,
+     "venue": "BYBIT",
+     "side": "SELL",
+     "quantity": "1.0",
+     "limit_price": "67.06",
+     "post_only": true,
+     "state": "CANCELLED",
+     "filled_quantity": "0.0",
+     "average_price": "0",
+     "cancel_reason": "quote_withdrawn:reprice:max_age",
+     "intent_id": "sig3-P1"
+    },
+    "arm": {
+     "terminal_ts_ns": 1796281811873777888,
+     "venue": "BYBIT",
+     "side": "SELL",
+     "quantity": "1.0",
+     "limit_price": "67.06",
+     "post_only": true,
+     "state": "CANCELLED",
+     "filled_quantity": "0.0",
+     "average_price": "0",
+     "cancel_reason": "quote_withdrawn:stale_rule:hedge_touch_stale",
+     "intent_id": "sig3-P1"
+    }
+   },
+   "fills": null
+  },
+  "decisions_identical": false
+ }
+}

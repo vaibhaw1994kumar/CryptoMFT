@@ -305,7 +305,7 @@ STALE's P&L is identical to BASE's, digit for digit. All three arms ran in paral
 - New test method `RunRecordInterlockAndCompare.test_the_stale_quote_rule_block_reaches_the_limits_file_only_when_the_rule_is_on` in `tests/test_session_replay.py`: checks the off and on cases. It fails without the fix.
 - `gates/run_gates.sh`: gate wrapper in `out/`.
 - `run_stale_rerun.sh`, `run_base29_rerun.sh`: run wrappers (in `out/`) for the STALE rerun and the 29 Oct BASE on the newer code.
-- `compare_29oct_rerun.json`: reader output for the 29 Oct rerun.
+- `compare_29oct_rerun.json`, `compare_recd4_rerun.json`: reader outputs for the reruns.
 - No source files and no classes. No profile change. Core is unchanged.
 
 ### Fix: gates (Mac, working copy, 6 Dec)
@@ -401,4 +401,29 @@ These match the first run.
 
 **Load caveat:** both runs overlapped other work. STALE overlapped the fill-parity paper hour from 17:03 to 18:05, and BASE ran while the recd4 STALE rerun was still going (load about 4 to 9). This affects wall time only. Every decision matched the first runs, which were made on a different host load.
 
-**Still running:** the recd4 (3 Dec) STALE rerun, at part 2,607 of 2,789 at 20:31 UTC. Its result goes in a later section.
+### 3 Dec (recd4) rerun results: STALE on the newer code (EXPLORATORY, 3 Dec, one day)
+
+- **Setup:** `perp_perp_maker_taker_v1_20` at its own size and fee presets. recd4 3 Dec, Binance and Bybit, with settled funding.
+- **Run:** `stale3dec` ended with rc 0 at 20:49:36 UTC: 3 h 46 m wall time, peak RSS 369 MB.
+- **Reader output:** `compare_recd4_rerun.json`. BASE is the first run's `out_base` (31295eb / 68a0ed1); the arms are `out_stale3dec` and the first `out_stale`.
+- **No 3 Dec BASE on the newer code:** the rerun matches the first STALE row for row, so the newer heads changed no decision on this day either. The first BASE therefore stands as the reference.
+
+**Decision-identity checks:**
+
+| Check | Result |
+|---|---|
+| STALE rerun against the first STALE | **identical** (reader run with the first STALE as its base): no differing row |
+| STALE rerun against BASE | signals and fills identical. Orders differ from row 10, the sig3 withdrawal label and time, as in the first run. |
+
+**The run's own `stale_quote_rule` block:** `mode entry_checks`, `withdrawn_by_reason {stale_rule:hedge_touch_stale: 1, stale_rule:cross_venue_skew: 1}`, `withdrawn 2`.
+- Sent at 07:10:11.853 (sig3) and 13:59:27.253 (sig25) UTC.
+- Both ended as cancels, so here the block equals the hand count from the order end reasons.
+
+**P&L, USDT:** STALE +0.1463, the same as BASE to the last digit.
+- Trading +0.3880, fees −0.2325, funding −0.0091.
+- 0 breaker trips. Economics gate PASS.
+
+**Conclusion of the rerun (both days):**
+- The fix writes the block whenever the rule is on.
+- The newer heads (outer 305a8bc, core 2645af8) changed no decision on either day.
+- The results and the recommendation above (keep `arb.stale_quote_rule` off) stand.
