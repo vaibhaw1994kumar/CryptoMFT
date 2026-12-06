@@ -8,6 +8,8 @@
 #   r_capctl       r_fix with sor.parent.algo.child_rules strategy (children keep the arb's quote rules and the 15 s maker lifetime, as before the fix): separates the fix from the cap
 #   r_fix_cap      (a) r_fix with the capital-plan fee tiers (CAP): OKX taker 1.5 < Binance 1.7; OKX's maker rebate is not credited
 #   okx_hedge      (b) r_fix with rests BYBIT + BINANCE and OKX the only hedge venue (route map BYBIT/BINANCE -> OKX), as-run fees
+#   fixed_cap      fixed_ctl at the capital-plan tiers: splits (a)'s gain into fee and route
+#   okx_hedge_cap  okx_hedge at the capital-plan tiers
 #   vwap           R with algo vwap: profile_shares from EARLIER days (29 + 30 Oct, BYBIT + BINANCE prints; OKX missing), bucket 300 s
 # Parent: USD 500k buy, entry, hedge -1, 3600 s, lookback 900 s, D11 hold and D12 caps ON. 90-minute cut.
 # Venue cap (arb.max_venue_imbalance_base) 8000 SOL: ASSUMED, a stand-in for the desk's USD 500k symbol cap (D12) plus margin headroom; it was 1500 (ASSUMED) in the R rerun, which stopped there.
@@ -41,6 +43,8 @@ case $ARM in
   r_capctl)       X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "$TWAP_RS")") ;;    # cap-only control (user 6 Dec): r_fix with child_rules strategy = the code before the fix, cap 8000
   r_fix_cap)      X=("${RMAP[@]}" "${CAP[@]}" --set "$(PARQ "$TWAP_R")") ;;     # (a) user 6 Dec: r_fix at the capital-plan tiers (Bybit Supreme VIP, Binance VIP 9, OKX VIP 9; public schedules, not read)
   okx_hedge)      X=("${OKXH[@]}" "${ASRUN[@]}" --set "$(PARQ "$TWAP_R")") ;;   # (b) user 6 Dec: r_fix with BYBIT + BINANCE resting and OKX the only hedge venue (as-run fees)
+  fixed_cap)      X=("${RMAP[@]}" "${CAP[@]}" --set "$(PARQ "$TWAP_F")") ;;     # user 6 Dec "Yes, run both": fixed pair BYBIT->BINANCE at the capital-plan tiers (route effect = r_fix_cap - fixed_cap; fee effect = fixed_cap - fixed_ctl)
+  okx_hedge_cap)  X=("${OKXH[@]}" "${CAP[@]}" --set "$(PARQ "$TWAP_R")") ;;     # user 6 Dec "Yes, run both": okx_hedge at the capital-plan tiers (OKX taker 1.5)
   r_fix_sweepoff) X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "$TWAP_R")" --set oms.session_limits.cancel_sweep_live_only=false) ;;
   vwap)           SH=$($PY -c "import json; p=json.load(open('$D/vwap_profile_29_30oct.json')); print(json.dumps(p['shares']))")
                   X=("${RMAP[@]}" "${ASRUN[@]}" --set "$(PARQ "{\"name\":\"vwap\",\"bucket_s\":300,\"profile_shares\":$SH,\"behind_ioc\":true,\"router\":\"per_slice\"}")") ;;

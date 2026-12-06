@@ -8,6 +8,8 @@
   - (a) At the capital-plan fee tiers the router rests everything on OKX: 100% filled, gross −0.27 and net **−2.75 bps**. The OKX–Binance basis was about 1.4 bps cheaper than Bybit–Binance in this hour, and Bybit was not used at all.
   - (b) OKX as the only hedge venue, at as-run fees (5.0 bps taker): **−8.57 bps**.
   - The ASSUMED fee tiers decide the route, so reading the accounts' real tiers matters.
+  - The split of (a)'s gain against the fixed pair at as-run fees: about **0.7 bps from fees and 1.9 bps from the route** (`fixed_cap` −4.62, `r_fix_cap` −2.75).
+  - OKX as the hedge venue at the capital-plan tiers: −5.29 bps, still not attractive this hour. OKX-hedge layouts show many ineligible route checks (`LOT_TICK_NOTIONAL_INVALID`), not investigated.
 - **VWAP** (profile from 29–30 Oct, OKX missing): 88.4% filled, −4.56 bps. It filled less because the profile back-loads the hour, so it is not comparable at equal fill.
 - **Cancel sweep OFF against ON:** byte-identical; the guarded case was not hit.
 - **Still NOT PROVEN** (owner's yes or data needed): no SOR order has reached a venue (testnet NOT RUN); spot and borrow have no recorded day; the accounts' real fee tiers have not been read; a one-leg parent is not built (two-leg only, by decision); Binance account-event field names are not verified.
@@ -1775,3 +1777,29 @@ Singapore VM, 11:33–11:43 UTC, both rc=0, RECONCILED, 0 gate failures. Aggrega
    - Most are likely remainders too small to send (123 checks sent nothing).
    - The parent still filled 100%.
 4. One hour of one day. With no price impact, a single-venue rest of 3,900 SOL on OKX is not tested for depth cost.
+
+### Fee against route, and OKX hedging at the capital-plan tiers (user 6 Dec: "Yes, run both")
+- `fixed_cap` = `fixed_ctl` at the capital-plan tiers.
+- `okx_hedge_cap` = `okx_hedge` at the capital-plan tiers.
+- Singapore VM, both done 12:38 UTC, rc=0, RECONCILED, 0 gate failures. Aggregates: `sg_fix/agg_parent_cap2.txt`. Same base as above. EXPLORATORY.
+
+| Arm | Fees | Route | Filled | Pair gross | Pair net |
+|---|---|---|---|---|---|
+| `fixed_ctl` | as-run | fixed BYBIT rest → BINANCE hedge | 95.0% | −1.68 | −5.29 bps |
+| `fixed_cap` | capital plan | fixed BYBIT → BINANCE | 95.0% (same fills) | −1.68 | **−4.62 bps** |
+| `r_fix_cap` | capital plan | router (picked OKX → BINANCE) | 100% | −0.27 | **−2.75 bps** |
+| `okx_hedge` | as-run | BYBIT / BINANCE rest → OKX hedge | 100% | −2.97 | −8.57 bps |
+| `okx_hedge_cap` | capital plan | BYBIT / BINANCE rest → OKX hedge | 100% | −3.04 | **−5.29 bps** |
+
+**The split of (a)'s 2.54 bps gain** (−5.29 → −2.75):
+- **Fee effect: +0.67 bps** (`fixed_cap` − `fixed_ctl`: same fills, only the fee rates change).
+- **Route effect: +1.87 bps** (`r_fix_cap` − `fixed_cap`: same fees, router against fixed pair). Of this, +1.41 bps is the price before fees (the OKX–Binance basis cheaper than Bybit–Binance in this hour) and the rest is OKX's lower taker fee (1.5 against 3.0). The router also filled 100% against 95%.
+
+**Reading.**
+1. **The route matters more than the fee tier**, but only once the fee tiers let the router see OKX. At as-run fees the router stayed on Bybit (R −5.25, about the fixed pair's −5.29). At the capital-plan tiers it moved to OKX and beat the fixed pair by 1.87 bps.
+2. **OKX as the hedge venue is not attractive in this hour**, even at its 1.5 bps taker fee (−5.29 bps). The basis paid for selling on OKX is worse (gross −3.0 bps) than selling on Binance.
+3. **Ineligible route checks, again:** 69 of 90 checks in `okx_hedge_cap`, and 102 of 135 in `okx_hedge`.
+   - The reasons are `LOT_TICK_NOTIONAL_INVALID` on BINANCE>OKX and `NO_RANKED_ROUTE` on BYBIT>OKX.
+   - The layouts with BINANCE hedging show none.
+   - So this is specific to OKX as the hedge venue. **Not investigated: possibly a lot or contract-size check in route eligibility.**
+4. All fee tiers here are public schedules or ASSUMED, not the accounts' own rates. One hour of one day.
