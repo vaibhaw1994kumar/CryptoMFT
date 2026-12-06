@@ -1267,3 +1267,110 @@ The four small fixes the user approved:
   - the funding buckets taken from funding-time days only;
   - then one labelled VWAP run.
   - VWAP has never run on data.
+
+## Owner 6 Dec: "build R, the router step per slice" (reuse note, written BEFORE the code)
+
+**How I searched.** I grepped core `ems/venue_selector.py`, `ems/layer.py` and `session.py` for `rank_routes`, `split_taker`, `route_inputs`, `leg_venue_rooms`, `limit_on_grid`, `_dispatch(` and `maker_venue`. I also read `_dynamic_route`, `route_inputs`, `_sor_slice` and the start check of `sor.parent.algo`.
+
+- **EXISTS:**
+  - `session.route_inputs(role="rest", side, qty, now_ns)`: B1 states and B2 cost terms for every venue and every ordered pair.
+  - `venue_selector.rank_routes`: B1 eligibility plus B2 `route_score`, then the cheapest eligible route.
+  - `venue_selector.route_inputs_record`: the record form.
+  - `venue_selector.split_taker`: the cheapest unit first, with the taker fee in the price and each venue's notional limit.
+  - `layer.leg_venue_rooms`: the room on each leg under the venue cap.
+  - `layer.limit_on_grid`: the price cap on a venue's tick grid, never loosened.
+  - The D9 own-quote scan inside `_sor_slice`.
+  - `_route_not_mapped`.
+  - No other function picks a venue per child for a parent; `_dynamic_route` decides a strategy package's role. No second scorer is written: the cost is `rank_routes`' cost.
+- **CHANGE:**
+  1. **`_sor_slice`.**
+     - With `sor.parent.algo.router: per_slice`, the fixed pair's room clip is skipped.
+     - The router function picks the routes and tactics; each child is dispatched on its own route.
+     - Every per-venue input is read from the chosen route, not from `algo.maker_venue`: the lot, the IOC tick, the venue in the D9 scan, the book check and the room.
+     - The "nothing left under the venue cap" latch now means "no eligible route has room".
+     - With the switch absent (or `fixed`), the code path is today's, unchanged.
+  2. **`_dispatch`** gains one keyword, `rest_venue=None`. When it is given, it is the maker venue of the fill-triggered dispatch in place of "the first of `maker_venues` in the opportunity". Without it, the code is unchanged.
+     - This is needed because the non-dynamic branch never reads `maker_venue_of`. Without the keyword, a slice routed to OKX would rest on the profile's first maker venue while its record said OKX.
+     - `_route_not_mapped` still checks the pair.
+  3. **The start check** next to `behind_ioc`:
+     - `router` must be absent, `fixed` or `per_slice`.
+     - `per_slice` needs:
+       - the route map (`execution.routing.hedge_venue_of`, so three or more venues);
+       - at least two rest venues: `algo.rest_venues`, default the profile's maker venues;
+       - each rest venue mapped to a hedge venue;
+       - **no venue that is both a rest venue and a hedge venue.**
+     - `per_slice` is refused under `dynamic_role`, so one decider per slice.
+  4. **Why the fixed direction.** Every child buys on its rest venue and sells on its hedge venue. If a venue could rest in one child and hedge in another, two children could be (buy A / sell B) and (buy B / sell A). Those cancel, yet both count toward `filled_qty`.
+     - So the hedge is the route map's, never "the other venue".
+     - Consequence: **R does nothing with two venues** (no route map). A two-venue profile with `per_slice` is refused at start.
+- **NEW:**
+  - **`venue_selector.route_slice(...)`**: one pure function, the router step. Nothing existing maps (urgency, size, price limit, ranked routes, rooms, taker books) to children.
+    - It takes the `rank_routes` result, each candidate route's room and lot, and for the behind IOC each rest venue's taker fee and book levels.
+    - It returns the children `[{rest, hedge, qty, tactic, limit}]` with the reason and each candidate's eligibility, cost and room.
+    - on_schedule, or behind with `behind_ioc` off: the cheapest eligible route with room ≥ one lot, post-only, qty = min(size, room).
+    - behind with `behind_ioc` on: `split_taker` across the eligible rest venues, levels up to the price limit, each venue's room as its limit. One IOC_CAPPED child per venue, hedged on that venue's mapped hedge venue.
+    - No depth within the limit: no send (`NO_DEPTH_WITHIN_LIMIT`).
+  - **`session._sor_self_cross_cap`**: the D9 block moved into one method, so the fixed path and the router path share it. The behaviour is unchanged.
+  - **`session._sor_route_children`**: the router path of `_sor_slice`. It builds the inputs, calls `route_slice`, writes one `PARENT_ROUTE_DECISION` row (`route_slice`'s arguments and result, so the decision is rebuilt from the record), then dispatches each child.
+  - No new file or class.
+- **Proof plan.**
+  - Unit tests on three fake venues:
+    - the route chosen by cost and by room;
+    - the behind split, never above the limit;
+    - each child's maker venue reaches `_dispatch`;
+    - the record reproduces the decision;
+    - the start check refusals;
+    - the switch absent leaves the fixed path as it is.
+  - Gates: tests, v1_18 3h identity, G0.
+  - Smoke: v1_22 on 29 Oct (two venues) with `router: per_slice` must be refused at start.
+  - **A three-venue run (rec3v, Tokyo) needs the owner's yes: NOT RUN.**
+
+**Build (owner 6 Dec, R).**
+- **Core `ems/venue_selector.py`:** `route_slice` (pure) and `ROUTE_SLICE_SCHEMA = "route_slice/1"`.
+  - A hedge venue shared by two routes spends one room across the children (`hedge_room` per candidate). This came up while the test was being written: BYBIT→BINANCE and OKX→BINANCE both sell on BINANCE.
+- **Core `session.py`:**
+  - The `router` start check: absent / `fixed` / `per_slice`.
+    - `per_slice` needs the route map, at least two rest venues each mapped, and no venue that is both rest and hedge.
+    - It is refused under `dynamic_role`.
+    - `algo.rest_venues` is optional; the default is `arb.maker_venues`.
+  - `_dispatch(..., rest_venue=None)`.
+  - `_sor_route_children`: the router path.
+    - One `PARENT_ROUTE_DECISION` row per decision: `route_inputs`, `fixed`, `route_slice`'s arguments and result.
+    - One `PARENT_SLICE` row per child, with `router`, `route_reason` and `child`.
+    - The "nothing left" latch is shared with the fixed path.
+  - `_sor_self_cross_cap`: D9 moved, unchanged; per child, on that child's venue.
+  - `_sor_slice` with the switch absent: the same code path. Its only textual changes are the `per_slice` guards around the room clip and the latch, and the D9 call.
+- **Outer `tests/test_phase3.py`:** 5 new tests.
+  - route_slice: choice by cost, by room and by eligibility, and the no-route reasons.
+  - route_slice behind: the split by taker cost, never beyond the limit (buy and sell), and a shared hedge room.
+  - Wiring: OKX chosen, and `rest_venue` reaches `_dispatch`.
+  - Wiring behind: the split across two children, and the record reproduces the decision.
+  - Nothing left: recorded once.
+  - Those tests were written alongside the code, not run first against the unchanged code: there was nothing to call before `route_slice` existed.
+- **Gates13** (tree: heads core 21e19ad / outer 408d13f plus this diff, `scratchpad/sor_tree13`):
+  - v1_18 3h identity: 26/26 equal.
+  - G0: PASS 31/31.
+  - Tests (99 files): 2929 pass, 2 fail. The two failures are a9 timing tests (`test_live_feed_a9` ArrivalStamp and RecorderCloseWorker). Another session's replay was running on the Mac at the time. Run alone in the same tree: 2/2 pass. The same two failed under load in gates12.
+  - G1/G3: not run.
+- **Smokes** (not gates):
+  - v1_22 with `router: per_slice` on 29 Oct (two venues): refused at start ("needs the route map ... got rest venues ['BYBIT'] and map {}").
+  - `router: bogus`: refused at start.
+- **Not run:**
+  - A three-venue run of R (rec3v, Tokyo): needs the owner's yes. So R has no result on data. The split and the route choice are tested on fake venues only.
+  - The cut (i) rerun stays NOT RUN, as the owner ruled.
+- **Known limits (recorded, not built):**
+  - Under a shared hedge room, the children take the room in route order, not cheapest first.
+  - A behind IOC with no depth within the limit sends nothing (`NO_DEPTH_WITHIN_LIMIT`), where the fixed path still sends an IOC.
+  - `rank_routes` scores a route's rest leg at the maker fee. The behind split uses each venue's taker fee, through `split_taker`.
+
+**Added in this order (R):**
+- New functions:
+  - `venue_selector.route_slice`: the router step; nothing existing maps urgency, size and limit to children.
+  - `session._sor_route_children`: the router path of `_sor_slice`.
+  - `session._sor_self_cross_cap`: D9 moved, so both paths share one copy.
+- New constant: `ROUTE_SLICE_SCHEMA`.
+- New keyword: `_dispatch(rest_venue=)`.
+- New record names: `PARENT_ROUTE_DECISION`.
+- New classes: none.
+- New source files: none.
+- New results files: `gates13/`.

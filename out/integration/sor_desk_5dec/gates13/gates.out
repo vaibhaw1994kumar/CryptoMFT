@@ -1,0 +1,6 @@
+v118_off_3h True 26 []
+SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS
+per_slice two venues rc=1 (non-zero expected)
+ValueError: sor.parent.algo.router per_slice needs the route map (execution.routing.hedge_venue_of, three or more venues) and at least two rest venues each mapped to a hedge venue, got rest venues ['BYBIT'] and map {}
+router bogus rc=1 (non-zero expected)
+ValueError: sor.parent.algo.router must be fixed or per_slice, got 'bogus'

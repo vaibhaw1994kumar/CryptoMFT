@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/Users/vaibhav/Documents/Newproject/out/integration/sor_desk_5dec/tokyo_part9/run_obs_ems.py", line 32, in <module>
+    rc = bb.main(["session", sys.argv[3], str(OUT), *sys.argv[4:]])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree13/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1286, in main
+    return session_main(argv[1:])
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree13/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 764, in session_main
+    replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree13/crypto_MFT_arb_platform/src/new_backtest/session_replay.py", line 581, in __init__
+    self.session = TradingSession(
+                   ^^^^^^^^^^^^^^^
+  File "/Users/vaibhav/Documents/Newproject/out/integration/sor_desk_5dec/tokyo_part9/run_obs_ems.py", line 27, in init
+    orig(self, *a, **k)
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree13/crypto_MFT_arb_platform/src/crypto_stat_arb/session.py", line 482, in __init__
+    raise ValueError(f"sor.parent.algo.router per_slice needs the route map (execution.routing.hedge_venue_of, three or more venues) and at least two rest venues each mapped "
+ValueError: sor.parent.algo.router per_slice needs the route map (execution.routing.hedge_venue_of, three or more venues) and at least two rest venues each mapped to a hedge venue, got rest venues ['BYBIT'] and map {}

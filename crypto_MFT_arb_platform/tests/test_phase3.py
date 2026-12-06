@@ -2534,6 +2534,114 @@ class SorPart7Fix(unittest.TestCase):
         sent, recs = self._behind_fake({"behind_ioc": True})
         self.assertNotIn("refused_by", recs[-1][1])
 
+    # ---- owner 6 Dec ("build R, the router step per slice"): route_slice (pure) and its wiring in _sor_slice ------------------------------------------------------------------------------
+    @staticmethod
+    def _ranked(costs, bad=()):
+        return {"routes": [{"rest": r, "hedge": h, "eligible": (r, h) not in bad, "reasons": ["rest:%s:INVENTORY" % r] if (r, h) in bad else [], "score": {"total_bps": c}}
+                           for (r, h), c in costs.items()]}
+
+    def test_route_slice_on_schedule_takes_the_cheapest_eligible_route_with_room(self):
+        from crypto_stat_arb.ems.venue_selector import route_slice
+        cands = [{"rest": "BYBIT", "hedge": "BINANCE", "room": None, "lot": 0.1}, {"rest": "OKX", "hedge": "BINANCE", "room": 40.0, "lot": 0.01}]
+        ranked = self._ranked({("BYBIT", "BINANCE"): 3.0, ("OKX", "BINANCE"): 2.0})
+        d = route_slice(urgency="on_schedule", size=50.0, side="buy", limit=None, behind_ioc=False, candidates=cands, ranked=ranked)
+        self.assertEqual((d["action"], d["reason"], d["children"]), ("SEND", "CHEAPEST_ELIGIBLE_WITH_ROOM", [{"rest": "OKX", "hedge": "BINANCE", "qty": 40.0, "tactic": "PASSIVE", "limit": None}]))
+        cands[1]["room"] = 0.005                                                          # less than one OKX lot: the next cheapest route
+        d = route_slice(urgency="on_schedule", size=50.0, side="buy", limit=None, behind_ioc=False, candidates=cands, ranked=ranked)
+        self.assertEqual((d["children"][0]["rest"], d["children"][0]["qty"]), ("BYBIT", 50.0))
+        cands[1]["room"] = None
+        d = route_slice(urgency="behind", size=50.0, side="buy", limit=None, behind_ioc=False, candidates=cands, ranked=self._ranked({("BYBIT", "BINANCE"): 3.0, ("OKX", "BINANCE"): 2.0}, bad={("OKX", "BINANCE")}))
+        self.assertEqual((d["children"][0]["rest"], d["children"][0]["tactic"]), ("BYBIT", "PASSIVE_BEHIND_IOC_OFF"))   # the ineligible cheaper route is skipped; behind_ioc off rests
+        self.assertEqual([c["eligible"] for c in d["choices"]], [True, False])
+        cands = [{**c, "room": 0.0} for c in cands]
+        self.assertEqual(route_slice(urgency="on_schedule", size=50.0, side="buy", limit=None, behind_ioc=False, candidates=cands, ranked=ranked)["reason"], "VENUE_CAP_NOTHING_LEFT")
+        self.assertEqual(route_slice(urgency="on_schedule", size=50.0, side="buy", limit=None, behind_ioc=False, candidates=cands,
+                                     ranked=self._ranked({("BYBIT", "BINANCE"): 3.0, ("OKX", "BINANCE"): 2.0}, bad={("BYBIT", "BINANCE"), ("OKX", "BINANCE")}))["reason"], "NO_ELIGIBLE_ROUTE")
+
+    def test_route_slice_behind_splits_by_taker_cost_within_the_limit_and_each_room(self):
+        """behind with behind_ioc: split_taker over the rest venues, levels beyond the parent's limit never used, each venue's room its limit, one IOC_CAPPED child per venue on its lot."""
+        from crypto_stat_arb.ems.venue_selector import route_slice
+        cands = [{"rest": "BYBIT", "hedge": "BINANCE", "room": 60.0, "lot": 0.1}, {"rest": "OKX", "hedge": "BINANCE", "room": None, "lot": 0.1}]
+        ranked = self._ranked({("BYBIT", "BINANCE"): 3.0, ("OKX", "BINANCE"): 2.0})
+        takers = {"BYBIT": {"taker_bps": 5.5, "levels": [[200.00, 20.0], [200.02, 50.0], [200.05, 100.0]]}, "OKX": {"taker_bps": 5.0, "levels": [[200.01, 30.0], [200.04, 100.0]]}}
+        d = route_slice(urgency="behind", size=150.0, side="buy", limit=200.03, behind_ioc=True, candidates=cands, ranked=ranked, takers=takers)
+        self.assertEqual((d["action"], d["reason"]), ("SEND", "SPLIT_TAKER"))
+        self.assertEqual([(c["rest"], c["hedge"], c["qty"], c["tactic"], c["limit"]) for c in d["children"]],
+                         [("BYBIT", "BINANCE", 60.0, "IOC_CAPPED", 200.03), ("OKX", "BINANCE", 30.0, "IOC_CAPPED", 200.03)])   # 200.05 / 200.04 lie beyond the limit: never taken
+        sell = route_slice(urgency="behind", size=10.0, side="sell", limit=199.99, behind_ioc=True, candidates=cands, ranked=ranked,
+                           takers={"BYBIT": {"taker_bps": 5.5, "levels": [[199.98, 50.0]]}, "OKX": {"taker_bps": 5.0, "levels": [[200.00, 4.0], [199.99, 50.0]]}})
+        self.assertEqual([(c["rest"], c["qty"]) for c in sell["children"]], [("OKX", 10.0)])        # a sell never below its limit (199.98 is out); OKX is better at 200.00 then 199.99
+        cands[0]["hedge_room"], cands[1]["hedge_room"] = 70.0, 70.0                    # both routes hedge on BINANCE, 70 of room in all: BYBIT 60, then OKX only 10
+        d = route_slice(urgency="behind", size=150.0, side="buy", limit=200.03, behind_ioc=True, candidates=cands, ranked=ranked, takers=takers)
+        self.assertEqual([(c["rest"], c["qty"]) for c in d["children"]], [("BYBIT", 60.0), ("OKX", 10.0)])
+        none = route_slice(urgency="behind", size=10.0, side="buy", limit=199.0, behind_ioc=True, candidates=cands, ranked=ranked, takers=takers)
+        self.assertEqual((none["action"], none["reason"], none["children"]), ("NONE", "NO_DEPTH_WITHIN_LIMIT", []))
+
+    def _router_fake(self, algo, obs=None, size_due=150.0):
+        """Three fake venues: BYBIT and OKX rest, both hedged on BINANCE (the route map); books with levels as dicts (price -> qty), as the core book holds them."""
+        from crypto_stat_arb.ems.venue_selector import RouteCost, VenueRoleState
+        sent, recs = [], []
+        obs = obs or self._obs()
+        p = self._parent(obs, qty=size_due, sor={"hedge_ratio": -1.0})
+        p.worst_price = 200.0345
+        obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+        def book(bids, asks):
+            return SimpleNamespace(bids={D(k): D(v) for k, v in bids.items()}, asks={D(k): D(v) for k, v in asks.items()}, best_bid=max(D(k) for k in bids), best_ask=min(D(k) for k in asks), last_event_id="e")
+        books = {("BYBIT", "SOL-USDT-PERP"): book({"199.9": 100}, {"200.00": 20, "200.02": 50, "200.05": 100}), ("OKX", "SOL-USDT-PERP"): book({"199.95": 100}, {"200.01": 30, "200.04": 100}),
+                 ("BINANCE", "SOL-USDT-PERP"): book({"199.95": 500}, {"200.05": 500})}
+        ok = dict(contract_permitted=True, feed_healthy=True, account_confirmed=True, margin_reserved=True, inventory_ok=True, lot_tick_notional_ok=True, position_mode_ok=True, message_budget_ok=True, pair_owner_ok=True)
+        states = [VenueRoleState(v, r, **ok) for v in ("BINANCE", "BYBIT", "OKX") for r in ("rest", "hedge")]
+        maker = {"BYBIT": 1.0, "OKX": 0.5, "BINANCE": 2.0}
+        costs = [RouteCost(r, h, {"maker_bps": maker[r], "hedge_taker_bps": 4.0, "hedge_slippage_bps": 0.0}) for r in ("BINANCE", "BYBIT", "OKX") for h in ("BINANCE", "BYBIT", "OKX") if r != h]
+        fees = SimpleNamespace(raw_rate_bps=lambda v, i, liq, now: {"BYBIT": 5.5, "OKX": 5.0, "BINANCE": 4.0}[v])
+        fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "router": "per_slice", "routes": [("BYBIT", "BINANCE"), ("OKX", "BINANCE")], **algo},
+                               _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", sor={}, instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01")), fee_schedule=fees)),
+                               books=books, route_inputs=lambda **kw: {"states": states, "costs": costs, "not_evaluable_passes": ()},
+                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None, rest_venue=None: sent.append((rest_venue, strat.maker_venue_of(opp.opportunity_id), opp, primary_ioc_cap))
+                               or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[]),
+                               _sor_parent_cfg={}, _sor_room_out=False, _dispatch_stop="", wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))),
+                               oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans={}, realism_counters={}))
+        return sent, recs, fake, p
+
+    def test_router_per_slice_rests_on_the_cheapest_route_and_tells_dispatch_the_rest_venue(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p = self._router_fake({})
+        TradingSession._sor_slice(fake, p, 1_000_000_000)                                 # 1 s: 50 due, on schedule: OKX rests (maker 0.5 + 4.0 < BYBIT 1.0 + 4.0)
+        ((rest, maker_of, opp, cap),) = sent
+        self.assertEqual((rest, maker_of, opp.buy_venue, opp.sell_venue, opp.quantity, cap), ("OKX", "OKX", "OKX", "BINANCE", D("50.0"), None))
+        row = [kw for n, kw in recs if n == "PARENT_SLICE"][-1]
+        self.assertEqual((row["router"], row["maker_venue"], row["hedge_venue"], row["tactic"], row["sent"]), ("per_slice", "OKX", "BINANCE", "PASSIVE", True))
+
+    def test_router_per_slice_behind_splits_and_the_record_reproduces_the_decision(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.ems.venue_selector import _route_inputs_from_record, rank_routes, route_slice
+        from crypto_stat_arb.session import TradingSession
+        obs = self._obs("enforce", RiskLimits(venue_cap=100.0, net_ceiling=1000.0), {"BYBIT": 40.0, "OKX": 0.0, "BINANCE": -10.0})   # BINANCE sell room 90: both children fit (60 + 30)
+        sent, recs, fake, p = self._router_fake({"behind_ioc": True}, obs=obs)
+        TradingSession._sor_slice(fake, p, 700_000_000_000)                               # 700 s: 150 due, 0 filled: behind
+        self.assertEqual([(r, o.buy_venue, o.sell_venue, o.quantity, c) for r, _m, o, c in sent],
+                         [("BYBIT", "BYBIT", "BINANCE", D("60.0"), D("200.03")), ("OKX", "OKX", "BINANCE", D("30.0"), D("200.03"))])   # BYBIT room 60; OKX depth to 200.03 is 30
+        ((_n, dec),) = [(n, kw) for n, kw in recs if n == "PARENT_ROUTE_DECISION"]
+        states, costs, nep = _route_inputs_from_record(dec["route_inputs"])
+        again = route_slice(urgency=dec["urgency"], size=dec["size"], side=dec["side"], limit=dec["limit"], behind_ioc=dec["behind_ioc"], candidates=dec["candidates"], takers=dec["takers"],
+                            ranked=rank_routes(states, costs, fixed=tuple(dec["fixed"]), not_evaluable_passes=nep))
+        self.assertEqual({x: again[x] for x in ("schema", "action", "reason", "children", "choices")}, dec["decision"])
+        self.assertEqual([r["child"] for n, r in recs if n == "PARENT_SLICE"], [0, 1])
+        self.assertEqual([c.get("hedge_room") for c in dec["candidates"]], [90.0, 90.0])     # cap 100 + base -10: 90 >= 60 + 30
+
+    def test_router_per_slice_nothing_left_is_recorded_once(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        from crypto_stat_arb.session import TradingSession
+        base = {"BYBIT": 100.0, "OKX": 100.0, "BINANCE": -100.0}
+        obs = self._obs("enforce", RiskLimits(venue_cap=100.0, net_ceiling=1000.0), base)
+        sent, recs, fake, p = self._router_fake({"behind_ioc": True}, obs=obs)
+        for t in (700, 706, 712):
+            TradingSession._sor_slice(fake, p, t * 1_000_000_000)
+        self.assertEqual(sent, [])
+        self.assertEqual([kw["why"] for n, kw in recs if n == "PARENT_SLICE"], ["router: VENUE_CAP_NOTHING_LEFT"])
+        self.assertEqual(len([1 for n, _kw in recs if n == "PARENT_ROUTE_DECISION"]), 1)
+
     def test_dynamic_role_route_decisions_go_to_the_route_record_file(self):
         """Item 3: the existing route record writer (write_route_records, shadow) also writes a dynamic_role run's DYNAMIC_ROUTE_DECISION rows to session_route_decisions.jsonl; none = no file;
         any other mode = no file, as before."""
