@@ -2474,6 +2474,57 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual(len(sent), 2)
         self.assertEqual((recs[-1][1]["sent"], recs[-1][1]["urgency"]), (False, "ahead"))
 
+    def test_step1a_desk_child_caps_bind_at_dispatch_and_the_binding_cap_is_recorded(self):
+        """Step 1a (owner 7 Dec, build instructions): with sor.parent.child_caps the slice also takes the smallest of the desk's three market caps, from the books and prints as they are at
+        dispatch. Hand-calculated: parent buy, 50 due; maker ask 200.0; hedge bid 199.95, band 15 bps -> the hedge sells down to 199.95 x (1 - 0.0015) = 199.650075."""
+        from collections import deque
+        from crypto_stat_arb.session import TradingSession
+        asked = []
+
+        def run(band_usd, prints, hedge_depth, now_ns=1_000_000_000, maker_depth=10_000.0, behind=False):
+            sent, recs = [], []
+            obs = self._obs()
+            p = self._parent(obs, qty=150.0, sor={"hedge_ratio": -1.0})                        # every increment is a hedged pair, as the session requires
+            p.worst_price = 200.3
+            obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+
+            def book(bid, ask, depth):
+                return SimpleNamespace(bids=[1], asks=[1], best_bid=D(bid), best_ask=D(ask), last_event_id="e",
+                                       available=lambda side, limit: asked.append((bid, side, limit)) or D(str(depth)))
+            fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "behind_ioc": behind}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                                   cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01"))), sor={}),
+                                   books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0", maker_depth), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05", hedge_depth)},
+                                   _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append(opp) or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[]),
+                                   _sor_parent_cfg={"cost_band_bps": 15.0, "child_caps": {"band_usd": band_usd, "printed_window_s": 60.0}}, _sor_room_out=False, _dispatch_stop="",
+                                   _sor_prints=deque(prints),
+                                   wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))),
+                                   oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans={}, realism_counters={}))
+            TradingSession._sor_slice(fake, p, now_ns)
+            return (float(sent[-1].quantity) if sent else None), recs[-1][1]
+
+        fresh = [(500_000_000, 300.0)]                                                    # 300 printed half a second ago
+        size, rec = run(8000.0, fresh, 250.0)
+        # band 8000 / 200.0 = 40; prints 10% x 300 = 30; depth 10% x 250 = 25 -> 25 binds
+        self.assertEqual((size, rec["binding_cap"]), (25.0, "depth_in_cap"))
+        self.assertEqual(rec["desk_caps"], {"band": 40.0, "printed_volume": 30.0, "depth_in_cap": 25.0})
+        self.assertEqual(asked[-1][1], Side.SELL)                                         # the hedge of a buy sells: the hedge venue's bids
+        self.assertAlmostEqual(float(asked[-1][2]), 199.650075)
+        self.assertEqual(len(asked), 1)                                                   # on schedule (a resting child): only the hedge venue's book is taken
+        self.assertEqual(run(8000.0, fresh, 1000.0)[1]["binding_cap"], "printed_volume")   # depth 100, prints 30, band 40
+        self.assertEqual(run(8000.0, [(500_000_000, 1000.0)], 1000.0)[0], 40.0)            # depth 100, prints 100, band 40 -> the band binds
+        size, rec = run(20000.0, [(500_000_000, 1000.0)], 1000.0)                          # all three at 100: nothing binds, the 50 due is sent
+        self.assertEqual((size, rec["binding_cap"]), (50.0, ""))
+        size, rec = run(20000.0, [(500_000_000, 1000.0), (900_000_000, 40.0)], 1000.0, now_ns=60_800_000_000)   # at 60.8 s the first print is older than 60 s: 10% x 40 = 4
+        self.assertEqual((size, rec["binding_cap"], rec["desk_caps"]["printed_volume"]), (4.0, "printed_volume", 4.0))
+        size, rec = run(20000.0, [], 1000.0)                                              # nothing printed in the window: no child (10% of nothing), not an unlimited one
+        self.assertEqual((size, rec["binding_cap"], rec["sent"]), (None, "printed_volume", False))
+        asked.clear()                                                                     # behind (700 s: 150 due, none filled): the child would take on the maker venue too, inside the parent's cap
+        size, rec = run(100000.0, [(699_500_000_000, 10_000.0)], 5000.0, now_ns=700_000_000_000, maker_depth=1200.0, behind=True)
+        self.assertEqual((size, rec["binding_cap"], rec["urgency"]), (120.0, "depth_in_cap", "behind"))      # min(10% x 5000, 10% x 1200) = 120 of the 150 due
+        self.assertEqual([(a[1], float(a[2])) for a in asked if a[0] == "199.9"], [(Side.BUY, 200.3)])       # the maker venue's asks up to the parent's price cap
+        size, rec = run(100000.0, [(699_500_000_000, 10_000.0)], 5000.0, now_ns=700_000_000_000, maker_depth=1200.0)      # behind with the IOC switched off: the child rests, so only the hedge depth counts
+        self.assertEqual((size, rec["binding_cap"]), (150.0, ""))                                                                  # 10% x 5000 = 500 > the 150 due
+
     def _behind_fake(self, algo, sor=None, plans=None, counters=None, obs=None, parent_cfg=None, dispatch=None, keep=False, parent_sor=None):
         from crypto_stat_arb.session import TradingSession
         sent, recs = [], []

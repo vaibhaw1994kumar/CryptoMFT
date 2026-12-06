@@ -1,0 +1,108 @@
+.....F..........F..........F.....                                        [100%]
+=================================== FAILURES ===================================
+_________ ArrivalStamp.test_a_processor_that_keeps_up_changes_nothing __________
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_processor_that_keeps_up_changes_nothing>
+
+    async def test_a_processor_that_keeps_up_changes_nothing(self):
+        on = await self.run_service(True, 0.0)
+        self.assertEqual(on["arrival"].get("backlog_resyncs"), 0, on)
+        self.assertEqual(on["connections"], 1, on)
+>       self.assertLess(on["max_age_ms"], 200.0, on)
+E       AssertionError: 383.454 not less than 200.0 : {'max_age_ms': 383.454, 'arrival': {'frames': 1700, 'max_backlog_frames': 379, 'max_arrival_to_processing_ns': 383177916, 'backlog_resyncs': 0, 'backlog_frames_discarded': 0}, 'stale': 0, 'stale_disconnects': 0, 'frames': 1700, 'connections': 1}
+
+tests/test_live_feed_a9.py:213: AssertionError
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 11.085625010309741 not less than or equal to 5.0 : [3.0190419929567724, 6.968833011342213, 4.220291011733934, 11.085625010309741, 3.159459010930732, 5.1333750016056, 3.5301670141052455, 4.577708983561024, 4.093208000995219, 3.0164160125423223, 3.8262910093180835, 3.141083987429738]
+
+tests/test_live_feed_a9.py:501: AssertionError
+___ RecorderIoThread.test_d_a_close_worker_failure_under_the_thread_is_loud ____
+
+self = <test_live_feed_a9.RecorderIoThread testMethod=test_d_a_close_worker_failure_under_the_thread_is_loud>
+
+    def test_d_a_close_worker_failure_under_the_thread_is_loud(self):
+        from crypto_stat_arb.live_feed import PersistenceFailure
+    
+        def prepare(rec):
+            def broken(*a, **k):
+                raise OSError("disk full (injected)")
+            rec._write_part_manifest = broken
+>       with tempfile.TemporaryDirectory() as d:
+
+tests/test_live_feed_a9.py:637: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:919: in __exit__
+    self.cleanup()
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:923: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:903: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:769: in rmtree
+    _rmtree_safe_fd(fd, path, onexc)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:680: in _rmtree_safe_fd
+    onexc(os.rmdir, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+topfd = 12
+path = '/var/folders/x0/0vzkg7r50834skgzjf188hfw0000gn/T/tmp1htc7n3y'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x10999d580>
+
+    def _rmtree_safe_fd(topfd, path, onexc):
+        try:
+            with os.scandir(topfd) as scandir_it:
+                entries = list(scandir_it)
+        except OSError as err:
+            err.filename = path
+            onexc(os.scandir, path, err)
+            return
+        for entry in entries:
+            fullname = os.path.join(path, entry.name)
+            try:
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except OSError:
+                is_dir = False
+            else:
+                if is_dir:
+                    try:
+                        orig_st = entry.stat(follow_symlinks=False)
+                        is_dir = stat.S_ISDIR(orig_st.st_mode)
+                    except OSError as err:
+                        onexc(os.lstat, fullname, err)
+                        continue
+            if is_dir:
+                try:
+                    dirfd = os.open(entry.name, os.O_RDONLY, dir_fd=topfd)
+                    dirfd_closed = False
+                except OSError as err:
+                    onexc(os.open, fullname, err)
+                else:
+                    try:
+                        if os.path.samestat(orig_st, os.fstat(dirfd)):
+                            _rmtree_safe_fd(dirfd, fullname, onexc)
+                            try:
+                                os.close(dirfd)
+                                dirfd_closed = True
+>                               os.rmdir(entry.name, dir_fd=topfd)
+E                               OSError: [Errno 66] Directory not empty: 'golden'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:678: OSError
+------------------------------ Captured log call -------------------------------
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 1: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 2: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 3: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 4: disk full (injected)
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+FAILED tests/test_live_feed_a9.py::RecorderIoThread::test_d_a_close_worker_failure_under_the_thread_is_loud
+3 failed, 30 passed in 78.60s (0:01:18)
