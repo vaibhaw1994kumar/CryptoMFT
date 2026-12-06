@@ -125,6 +125,7 @@ The time-integrity block is a different gate (the time monitor's latency flags),
 - **Which clock is closer to live is not shown by this run.** Paper's clock never goes back, so `on` is the paper-like rule. But the extra trading includes fills in the stall right after a rotation, a recorder artifact that lost money here.
 - **The step 5 fill-parity paper hour** will show which arm matches paper. It has not run yet (it waits for the funding reruns and a quiet host).
 - **v1_20 is unchanged.** The switch stays OFF. Whether it goes into the candidate is the owner's decision.
+- **Owner, 6 Dec: "Wait for parity".** The candidate decision waits for the step 5 fill-parity result. Until then the switch stays OFF in v1_20.
 
 ## Step 5: fill parity
 
