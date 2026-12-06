@@ -1,0 +1,11 @@
+base_off: }
+on_1c: }
+on_1f: }
+on_1b: }
+amend_off: }
+amend_on: }
+vwap_lookahead: }
+on_1c False 32 ['session_manifest.json#effective_settings_sha256']
+on_1f False 32 ['session_limits_and_stops.json', 'session_manifest.json', 'session_manifest.json#effective_settings_sha256']
+on_1b False 32 ['session_manifest.json', 'session_route_decisions.jsonl', 'session_manifest.json#effective_settings_sha256']
+amend_on False 30 ['causal_intervals.json', 'economic_events.jsonl', 'economic_reconciliation.json', 'economics_gate.json', 'funding_report.json', 'latency_report.json', 'maker_observations.jsonl', 'session_decision_events.jsonl', 'session_fills.jsonl', 'session_intent_fills.jsonl', 'session_intent_journal.jsonl', 'session_limits_and_stops.json', 'session_manifest.json', 'session_markouts_decomposed.jsonl', 'session_orders.jsonl', 'session_pair_economics.json', 'session_pair_economics.jsonl', 'session_pair_ledger.jsonl', 'session_participation_audit.json', 'session_quote_record.jsonl', 'session_route_decisions.jsonl', 'session_safety_events.jsonl', 'session_manifest.json#effective_settings_sha256']

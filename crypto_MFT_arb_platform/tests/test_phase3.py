@@ -2855,6 +2855,87 @@ class SorPart7Fix(unittest.TestCase):
             dec = [kw for n, kw in recs if n == "PARENT_ROUTE_DECISION"][-1]
             self.assertEqual({k: dec[k] for k in ("behind_cost", "behind_no_depth") if k in dec}, expect)
 
+    # ---- Build instructions of 7 Dec, Step 1g: retarget and volume_profile get runtime callers ---------------------------------------------------------------------------------
+    def _amend_fake(self, amend, filled=0.0, schedule=None):
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0, sor={"hedge_ratio": -1.0, "start_check": {"mid": 200.0, "lot": 0.1}})
+        p.filled_qty, p.created_ts = filled, 0.0
+        obs.schedule, obs.schedule_t0 = list(schedule or [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)]), 0.0
+        recs, sliced = [], []
+        book = SimpleNamespace(bids={D("199.9"): D(5)}, asks={D("200.1"): D(5)}, best_bid=D("199.9"), best_ask=D("200.1"))      # mid 200.0
+        fake = SimpleNamespace(intent_observer=obs, _sor_parent_cfg={"side": "buy", "target_usd": 30000.0, "cost_band_bps": 15.0, "amend": amend}, _sor_parent_state="open", _sor_parent_id=p.intent_id,
+                               _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "name": "twap"}, _sor_amended=False, books={("BYBIT", "SOL-USDT-PERP"): book, ("BINANCE", "SOL-USDT-PERP"): book},
+                               cfg=SimpleNamespace(venues=("BYBIT", "BINANCE"), instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1")))),
+                               ledger=SimpleNamespace(record=lambda kind, ts, **kw: recs.append((kind, kw))), _sor_slice=lambda it, now: sliced.append(now))
+        return fake, obs, p, recs, sliced
+
+    def test_step1g_a_parent_reduction_goes_through_retarget_and_rescales_the_slices_not_yet_due(self):
+        """150 SOL in three slices of 50 at 0, 300 and 600 s. At 400 s (two slices due = 100) the desk cuts the target to USD 24,000 at mid 200 = 120 SOL: retarget sets 120; the one slice
+        not yet due is rescaled from 50 to 20, so the schedule ends at 120. Before 400 s nothing happens; afterwards it is not applied again."""
+        from crypto_stat_arb.session import TradingSession
+        fake, obs, p, recs, sliced = self._amend_fake({"at_s": 400.0, "target_usd": 24000.0}, filled=60.0)
+        TradingSession._sor_step(fake, int(399e9))
+        self.assertEqual((p.qty, recs), (150.0, []))
+        TradingSession._sor_step(fake, int(400e9))
+        self.assertEqual(p.qty, 120.0)
+        self.assertEqual(obs.schedule, [(0.0, 50.0), (300.0, 50.0), (600.0, 20.0)])
+        (kind, row), = recs
+        self.assertEqual((kind, row["qty_from"], row["qty_to"], row["mid"], row["target_usd"], row["slices_rescaled"]), ("PARENT_AMENDED", "150.0", "120.0", "200.0", "24000.0", 1))
+        self.assertEqual(obs.layer.counts["parent_amends"], 1)                          # the layer's own amend ran (journalled there)
+        TradingSession._sor_step(fake, int(401e9))
+        self.assertEqual((len(recs), p.qty, len(sliced)), (1, 120.0, 3))                  # once only; the slicing went on at every step
+
+    def test_step1g_a_cut_below_what_is_due_caps_the_due_slices_and_an_increase_or_a_cut_below_the_fills_is_refused(self):
+        from crypto_stat_arb.session import TradingSession
+        fake, obs, p, recs, _ = self._amend_fake({"at_s": 400.0, "target_usd": 16000.0}, filled=60.0)      # 80 SOL: below the 100 already due, above the 60 filled
+        TradingSession._sor_step(fake, int(400e9))
+        self.assertEqual((p.qty, obs.schedule), (80.0, [(0.0, 50.0), (300.0, 30.0), (600.0, 0.0)]))
+        fake, obs, p, recs, _ = self._amend_fake({"at_s": 400.0, "target_usd": 40000.0})                 # 200 SOL: an increase
+        TradingSession._sor_step(fake, int(400e9))
+        self.assertEqual((p.qty, recs[0][0], obs.layer.counts["parent_amends"]), (150.0, "PARENT_AMEND_REFUSED", 0))
+        self.assertIn("increase", recs[0][1]["reason"])
+        fake, obs, p, recs, _ = self._amend_fake({"at_s": 400.0, "target_usd": 10000.0}, filled=60.0)      # 50 SOL: below the 60 already filled
+        TradingSession._sor_step(fake, int(400e9))
+        self.assertEqual((p.qty, recs[0][0]), (150.0, "PARENT_AMEND_REFUSED"))
+        self.assertIn("filled", recs[0][1]["reason"])
+        self.assertEqual(obs.schedule, [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)])                        # a refused amend leaves the schedule alone
+
+    def test_step1g_volume_profile_reads_recorded_days_itself_and_says_which_days_it_saw(self):
+        """Two recorded sessions, half-day buckets. Day 20000: 3 + 1 in the first half, 4 in the second. Day 20001 (gzip): 2 in the first half. Totals 6 and 4: shares 0.6 and 0.4.
+        Rows of another instrument or type are not counted. Funding times default to 00:00, 08:00 and 16:00 UTC of each day seen (ASSUMED 8-hour funding): buckets 0 and 1."""
+        import gzip, json
+        from crypto_stat_arb.ems.venue_selector import volume_profile
+        day = 86400
+        row = lambda ts, qty, venue="BYBIT", inst="SOL-USDT-PERP", kind="TRADE": json.dumps({"event_type": kind, "instrument_id": inst, "venue": venue, "exchange_ts_ns": int(ts * 1e9), "quantity": str(qty)})
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "day_a", Path(tmp) / "day_b"
+            (a / "part-000").mkdir(parents=True); (a / "part-001").mkdir(); (b / "part-000").mkdir(parents=True)
+            (a / "part-000" / "trades.jsonl").write_text("\n".join([row(20000 * day + 100, 3), row(20000 * day + 200, 1, "BINANCE"), row(20000 * day + 300, 9, inst="BTC-USDT-PERP"), row(20000 * day + 400, 9, kind="BOOK")]) + "\n")
+            (a / "part-001" / "trades.jsonl").write_text(row(20000 * day + 50000, 4) + "\n")
+            with gzip.open(b / "part-000" / "trades.jsonl.gz", "wt") as fh:
+                fh.write(row(20001 * day + 10, 2, "BINANCE") + "\n")
+            prof = volume_profile((), 43200.0, sessions=[a, b], instrument_id="SOL-USDT-PERP")
+            self.assertEqual([round(x, 12) for x in prof["shares"]], [0.6, 0.4])
+            self.assertEqual((prof["days"], prof["day_first"], prof["day_last"], prof["prints"], prof["prints_per_venue"]), (2, 20000, 20001, 4, {"BINANCE": 2, "BYBIT": 2}))
+            self.assertEqual(prof["funding_buckets"], [0, 1])
+            self.assertEqual(volume_profile([(20000 * day + 100, 3.0), (20000 * day + 50000, 1.0)], 43200.0), {"bucket_s": 43200.0, "shares": [0.75, 0.25], "funding_buckets": [], "days": 1})   # without sessions: as before
+            with self.assertRaisesRegex(ValueError, "instrument_id"):
+                volume_profile((), 43200.0, sessions=[a])
+            with self.assertRaisesRegex(ValueError, "no part"):
+                volume_profile((), 43200.0, sessions=[Path(tmp) / "missing"], instrument_id="SOL-USDT-PERP")
+
+    def test_step1g_a_profile_holding_the_parents_own_day_is_declined_as_look_ahead(self):
+        from crypto_stat_arb.session import TradingSession
+        recs = []
+        book = SimpleNamespace(bids={D("199.9"): D(5)}, asks={D("200.1"): D(5)}, best_bid=D("199.9"), best_ask=D("200.1"))
+        now = int((20001 * 86400 + 3600) * 1e9)                                                            # the parent would open on day 20001
+        fake = SimpleNamespace(intent_observer=self._obs(), _sor_parent_cfg={"side": "buy", "target_usd": 30000.0, "cost_band_bps": 15.0, "lookback_s": 900.0, "duration_s": 3600.0}, _sor_parent_state="waiting",
+                               _sor_first_ns=now - int(901e9), _sor_volume=1000.0, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "name": "vwap"}, _sor_profile={"day_first": 20000, "day_last": 20001, "days": 2, "prints": 4},
+                               books={("BYBIT", "SOL-USDT-PERP"): book}, cfg=SimpleNamespace(venues=("BYBIT",), instrument_id="SOL-USDT-PERP"), ledger=SimpleNamespace(record=lambda kind, ts, **kw: recs.append((kind, kw))))
+        TradingSession._sor_step(fake, now)
+        self.assertEqual((fake._sor_parent_state, recs[0][0]), ("declined", "PARENT_DECLINED"))
+        self.assertIn("look-ahead", recs[0][1]["reason"])
+
     def _router_fake(self, algo, obs=None, size_due=150.0, route_inputs=None, steps=None):
         """Three fake venues: BYBIT and OKX rest, both hedged on BINANCE (the route map); books with levels as dicts (price -> qty), as the core book holds them."""
         from crypto_stat_arb.ems.venue_selector import RouteCost, VenueRoleState
