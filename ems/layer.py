@@ -998,12 +998,24 @@ class RouteDecision(NamedTuple):
 
 
 class IntentObserver:
-    """E0 step (a): the session runtime's orders, journaled as intents next to the OMS plan. OBSERVATION ONLY.
+    """E0 steps (a) to (d): the session runtime's orders, journaled as intents next to the OMS plan, AND the layer's gates on them.
+    Not observation only (corrected 6 Dec, EMS and SOR review): `oms.execute` reads four answers back.
 
-    The OMS tells this class what it did (a plan opened, a hedge chain opened, a child added, an order changed); the class opens the
-    matching intent in an `ExecutionLayer`, records the child and the fills, and counts what the layer's rules would have said
-    (`check` violations, over-fills). Nothing here is read back by the OMS: it never refuses, delays or reprices an order, and a rule
-    refusal (IntentError) is counted and kept in `errors`, never raised into the engine. Step (b) onward makes the layer decide.
+    Read back by the OMS:
+    - `admit` (gate 1 of 2, before the OMS reserves anything): the layer's base ceiling (`ExecutionLayer._risk_gate` on
+      `ems/risk.ReservationBook`). It refuses the package in `enforce` and only counts in `count`. A replay or paper session of a
+      profile that carries the 13 Nov limits (v1_9 and later, `session_replay.profile_safety_default`) runs the profile's own
+      `execution.risk_reservation`: `enforce` in v1_20. With a parent order open (v1_22 `sor.parent`), the parent rules refuse
+      whatever the mode.
+    - `plan_opened` (gate 2, after the OMS reserved): opens the intents; a refusal here makes the OMS roll the plan back.
+    - `route_venue` (step d): the layer's venue for each child. Under the session's `layer_route_mode` `count` (the default; no
+      profile key sets it) a different venue is only counted and the order keeps its own venue; `enforce` rejects the order. A hedge
+      off the route map (`execution.routing.hedge_venue_of`) is refused in either mode.
+    - `pairing`: read once, so that a market-making quote is admitted only under pairing none.
+    Only recorded: hedge chains and their children, unwinds, amends, order changes and fills. The layer's `check` violations and
+    over-fills are counted, and a rule refusal (IntentError) is counted and kept in `errors`, never raised into the engine; so
+    `execution.one_hedge_child: enforce` counts here, and the guard against a second live hedge child is the OMS chain state machine.
+    Hedges, unwinds and split-hedge pieces never pass `admit` or `plan_opened` (the risk-reducing path).
     One OMS parent plan = the primary intent of each of its children; one hedge chain = one HEDGE intent; one unwind child = one UNWIND intent.
     Until step (b) the hedge cap is read from the child itself, so the layer's price-cap check cannot fail on the hedge;
     `cap_looser_than_opportunity_price` counts the hedge children whose limit is beyond the opportunity's price (the touch_slack rule moves the cap)."""
