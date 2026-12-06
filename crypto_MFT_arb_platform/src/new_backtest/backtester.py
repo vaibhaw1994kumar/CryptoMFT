@@ -149,6 +149,7 @@ class ArbBacktestConfig:
     session_paper_processing_clock: bool = False  # parity close-out option (b) (4 Dec, OFF): a paper recording's replay decides at paper's recorded processed times
     own_take_refresh: str = "on_read"            # the A2 refresh gap (owner 2 Dec): "on_book_event" re-checks the withheld takes on every book event (session runtime only; refused on this engine)
     own_take_decisions: bool = False             # OWN-1 (owner 2 Dec): the decisions read the books net of the adapters' withheld takes (session runtime only; refused on this engine)
+    own_take_query_marker: str = "always"         # OWN-1 fix A (owner 6 Dec): "same_book" = OWN-1's query applies the snapshot marker test only on the book the takes' marker came from (needs own_take_decisions; session runtime only)
     own_take_release: str = "reflected"          # A2 (owner 1 Dec): "reflected" = today's rule; "provably_gone" = option 2, a withheld take leaves only when its orders are provably gone (session runtime adapters; refused on this engine)
     own_take_snapshot_release: bool = True      # B-2 (impact audit, owner 29 Nov): True = today's rule, a snapshot or resync releases our withheld takes at once; False keeps them through it (session runtime adapters)
     split: "SplitConfig | None" = None         # step F (owner 14 Nov): the order-split evidence journaled with every decision (observation only); None = off
@@ -620,6 +621,8 @@ class CrossVenueArbBacktester:
             raise ValueError("own_take_decisions: this engine has no withheld-take rule to read (OWN-1 runs on the session runtime only)")
         if getattr(config, "own_take_refresh", "on_read") != "on_read":
             raise ValueError("own_take_refresh: this engine has no withheld-take rule to refresh (session runtime only)")
+        if getattr(config, "own_take_query_marker", "always") != "always":
+            raise ValueError("own_take_query_marker: this engine has no withheld-take query (OWN-1 runs on the session runtime only)")
         if getattr(config, "markout_resolve", "touch_change") != "touch_change" or getattr(config, "markout_mid_max_age_s", None) is not None or getattr(config, "markout_fill_price_denominator", False):
             raise ValueError("markout_resolve / markout_mid_max_age_s: session-runtime markout options (W12 item 5)")
         if config.timing is not None and (getattr(config.timing, "accepted_ack_delay", "zero") != "zero" or getattr(config.timing, "ioc_fill_report_delay", "zero") != "zero"):

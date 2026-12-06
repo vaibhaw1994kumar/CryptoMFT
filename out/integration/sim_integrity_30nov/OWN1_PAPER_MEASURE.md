@@ -181,3 +181,84 @@
 - **New files:** `own1_paper/trace/trace_own1.py`, `marker_demo.py` and `run_trace.sh`. They are run wrappers in `out/` (observe only). Nothing reusable belongs in `src`.
 - **New classes:** none.
 - **New functions:** none in `src`.
+
+## Fix A (owner 6 Dec: "Yes, build fix A"): OWN-1's query skips the marker test when it reads a book other than the one the takes were walked on
+
+### Reuse note (written BEFORE the code; owner rule 5 Dec)
+**Searched:** grep in core and `new_backtest` for `own_take_`, `_book_marker`, `withheld(`, `own_take_decision_books` and `core_book_from_float`, and the `profiles.SWITCHES` and `config_schema` entries of the `own_take_*` keys.
+
+**EXISTS:**
+- `execution.DeterministicVenueAdapter.withheld`: the one OWN-1 query (a pure copy of `_refresh_reflected`).
+- `_refresh`: the one real refresh, called before every walk and availability read. It stores the marker in `_book_marker`.
+- The run switches for the own-take rules all follow one pattern: a `BacktestConfig` field, set on the adapters in `SessionReplay.__init__`, refused on the old engine and in `live_paper_setup` where not wired, plus a `profiles.SWITCHES` line. The four are `own_take_release`, `own_take_refresh`, `own_take_snapshot_release` and `own_take_decisions`.
+- The replay and paper OWN-1 wiring (`own_take_decision_books`, owner 5 Dec).
+
+**CHANGE:**
+1. `DeterministicVenueAdapter`:
+   - one new attribute, `own_take_query_marker`: `"always"` (default, today) or `"same_book"`;
+   - `_refresh` also remembers WHICH book object the stored marker came from (`_marker_book`, written only; execution never reads it);
+   - `withheld`, with `"same_book"` on, when the query book is not that object, sets the copy's marker to the query book's own marker. So the marker test cannot release anything, and the level tests (level gone, published decrease) decide alone.
+   - The real takes, the stored markers, the counters and every walk are unchanged.
+2. `BacktestConfig.own_take_query_marker`:
+   - set on the adapters in `SessionReplay.__init__` and in the paper OWN-1 wiring;
+   - refused when `own_take_decisions` is off (it would have no reader), refused on the old engine, and an invalid value is refused;
+   - noted in `config_notes`;
+   - one `profiles.SWITCHES` line.
+   - `config_schema` is not touched: the other `own_take_*` keys are replay-level `BacktestConfig` fields and are not in it either.
+
+**NEW:**
+- No function, class or file.
+- One adapter attribute pair (`own_take_query_marker`, `_marker_book`) and one `BacktestConfig` field.
+- **Amended during the build:** one module function, `session_replay.own_take_query_marker(config, own_take_decisions)`. It is the one validator, called by the replay and by paper, so the check is not written twice. No class or file.
+
+### Built as noted
+- **Core `execution.py`** (`DeterministicVenueAdapter`):
+  - `own_take_query_marker = "always"`, plus `_marker_book`, which `_refresh` sets to the book it refreshes.
+  - In `withheld`, with `"same_book"` on and a query book that is not that object, the copy's marker is set to the query book's own (snapshots, resyncs) before today's rule runs on the copy.
+- **Outer `new_backtest/backtester.py`:** the `own_take_query_marker` field (default `"always"`). The old engine refuses any other value.
+- **Outer `new_backtest/session_replay.py`:**
+  - `own_take_query_marker(config, own_take_decisions)`: the one validator.
+  - In the replay, with OWN-1 on and `same_book`, the value is set on the adapters, with a `config_notes` line.
+  - In paper, it is set on the simulated venue's adapters in the OWN-1 wiring.
+- **Outer `new_backtest/profiles.py`:** the `profiles.SWITCHES` line.
+- **Backup:** `crypto_MFT_arb_platform/_backups/own1_fixA_20261206_104713/`.
+
+### Tests (`tests/test_impact_model.py`, 7 new; `own1_paper/fixA/`)
+1. `test_fixa_1`: today, a take walked on a truth copy is invisible on a session book at (2, 1), and seen at (1, 0). This documents the bug, so it passes before the build.
+2. `test_fixa_2`:
+   - with `same_book`, the take is seen (100 reads) and the adapter's state is unchanged;
+   - the other side reads empty;
+   - the next walk on a fresh truth copy gives the same fill, takes and markers in both modes (executions unchanged).
+3. `test_fixa_3`: on another book, the level tests still decide. A level that is gone, or shrunk by at least the take, reads empty; a level shrunk by 10 reads 20; an equal or grown level reads 30.
+4. `test_fixa_4`: on the walk book itself, a new snapshot still releases everything in both modes (today's B-2 rule, unchanged). It passes before the build.
+5. `test_fixa_5`: the old engine refuses the switch.
+6. `OwnTakeDecisionsReplay::test_fixa_query_marker_wiring`:
+   - the replay sets the value on the adapters only when it is on, with its note;
+   - it is refused without OWN-1;
+   - an invalid value is refused.
+7. `OwnTakeDecisionsPaper::test_fixa_paper_sets_the_query_marker_on_the_simulated_venue`: paper sets `same_book` only when asked, and refuses it without OWN-1.
+
+**Results:**
+- **Before the build:** 5 fail and 2 pass (1 and 4, as designed) (`tests_before_build.log`).
+  - Test 2 also had a bug of mine (an adapter unpacked where the book was meant). It was fixed during the build. Before the build it failed on its first assertion, before reaching that line.
+- **After the build:** 7/7 pass. `test_impact_model.py` and `test_single_candidate.py` (GuardA, the switch registry): **167 passed, 3 xfailed** (`tests_after_build.log`).
+- **Revert check** (old code, scratch copy): 4 fail and 2 pass; the replay test is skipped because the March slices cannot be reached from the copy (`revert_check.log`).
+- **Whole suite** (run by accident: the file list came out empty, so pytest collected all of `tests/`): **4,997 passed, 92 failed, 1 error** (`full_suite_accidental.log`).
+  - Every failure is in `tests/platform_kit`: `ModuleNotFoundError: hft_platform_kit._ems` (the native module is not built here), missing package metadata, and `uv build`.
+  - The same folder fails on the old code too (106 failed in the scratch copy). Environmental and unrelated.
+
+### What it will change
+- **Nothing with the switch absent:** every profile today.
+- **With `own_take_decisions` and `same_book` on, under truth arrival,** OWN-1's decisions will see the takes. On 29 Oct the takes were held for minutes (example releases: a median of 220 s), so sizing, C3, the edge's VWAP and the hedge cap may now read less depth. **The off/on measurement must be rerun** to know by how much. **Not run.**
+
+### Gates (frozen copy = outer 773b34b / core 7c65475 + this diff, `own1_paper/fixA/gates`)
+- **v1_18 3-hour switch-off identity:** **26/26 equal** to `identity_baselines_3dec/v118_off_3h`.
+- **G0:** **PASS 31/31**.
+- **Not run:** G1 (end of the group) and G3 (before a push).
+
+## Added in this order (fix A)
+- **New files:** none in `src`. The results files are in `own1_paper/fixA/` (logs and gates).
+- **New classes:** none.
+- **New functions:** `new_backtest/session_replay.own_take_query_marker`, the one validator for the replay and paper.
+- **New attributes:** `DeterministicVenueAdapter.own_take_query_marker` and `_marker_book`.
+- **New config field:** `BacktestConfig.own_take_query_marker` (OFF), with a `profiles.SWITCHES` line.

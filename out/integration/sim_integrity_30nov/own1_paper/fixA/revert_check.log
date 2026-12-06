@@ -1,0 +1,83 @@
+.FF.FsF                                                                  [100%]
+=================================== FAILURES ===================================
+___ OwnTakeDecisions.test_fixa_2_same_book_sees_the_take_and_changes_nothing ___
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_fixa_2_same_book_sees_the_take_and_changes_nothing>
+
+    def test_fixa_2_same_book_sees_the_take_and_changes_nothing(self):
+        a, truth = self.fixa_take("same_book")
+        session = self.fixa_session_book(2)
+        before = self.state(a)
+        for _ in range(100):
+>           self.assertEqual(a.withheld(session, self.Side.BUY), {Decimal("100.0"): Decimal("30")})
+E           AssertionError: {} != {Decimal('100.0'): Decimal('30')}
+E           - {}
+E           + {Decimal('100.0'): Decimal('30')}
+
+tests/test_impact_model.py:2007: AssertionError
+__ OwnTakeDecisions.test_fixa_3_on_another_book_the_level_tests_still_decide ___
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_fixa_3_on_another_book_the_level_tests_still_decide>
+
+    def test_fixa_3_on_another_book_the_level_tests_still_decide(self):
+        for shown, expect in (("0", {}), ("15", {}), ("40", {Decimal("100.0"): Decimal("20")}), ("50", {Decimal("100.0"): Decimal("30")}), ("70", {Decimal("100.0"): Decimal("30")})):
+            a, _ = self.fixa_take("same_book")
+>           self.assertEqual(a.withheld(self.fixa_session_book(2, ask100=shown), self.Side.BUY), expect, shown)   # gone; shrunk by 35 >= 30; by 10; equal; grown (new size on top)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: {} != {Decimal('100.0'): Decimal('20')}
+E           - {}
+E           + {Decimal('100.0'): Decimal('20')} : 40
+
+tests/test_impact_model.py:2023: AssertionError
+____________ OwnTakeDecisions.test_fixa_5_refused_on_the_old_engine ____________
+
+self = <test_impact_model.OwnTakeDecisions testMethod=test_fixa_5_refused_on_the_old_engine>
+
+    def test_fixa_5_refused_on_the_old_engine(self):
+        from new_backtest.backtester import ArbBacktestConfig, CrossVenueArbBacktester
+        from new_backtest.arb_strategy import MAKER_TAKER, ArbConfig
+        from new_backtest.fill_engine import MakerConfig
+>       cfg = ArbBacktestConfig(data_root="unused", venues=("bybit", "binance"), pair="BTCUSDT", start_date="2026-10-01", end_date="2026-10-01", latency_preset="colocated_both",
+                                bybit_fee_preset="bybit_perp_mm", binance_fee_preset="binance_perp_vip0", maker=MakerConfig(min_queue_ahead=0.5, cancel_model="proportional"),
+                                arb=ArbConfig(mode=MAKER_TAKER, maker_max_age_s=10.0), own_take_query_marker="same_book")
+E       TypeError: ArbBacktestConfig.__init__() got an unexpected keyword argument 'own_take_query_marker'
+
+tests/test_impact_model.py:2041: TypeError
+_ OwnTakeDecisionsPaper.test_fixa_paper_sets_the_query_marker_on_the_simulated_venue _
+
+self = <test_impact_model.OwnTakeDecisionsPaper testMethod=test_fixa_paper_sets_the_query_marker_on_the_simulated_venue>
+
+    def test_fixa_paper_sets_the_query_marker_on_the_simulated_venue(self):
+        from new_backtest.session_replay import live_paper_setup
+>       setup = live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["own_take_decisions=true", "own_take_query_marker=same_book"], case_label="own1-fixa-paper-test")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_impact_model.py:2338: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/new_backtest/session_replay.py:2277: in live_paper_setup
+    cfg = apply_profile(profile, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", data_root="", output_dir="")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/new_backtest/profiles.py:592: in apply_profile
+    cfg = _build(ArbBacktestConfig, cfg_kw, where=f"profile {doc.get('name')}",
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'new_backtest.backtester.ArbBacktestConfig'>
+data = {'resync_delay_s': 5.0, 'placement_book': 'view', 'trust_local_ts': {'bybit': False, 'binance': False}, 'message_atomic_book': True, ...}
+where = 'profile perp_perp_maker_taker_v1_18'
+nested = {'arb': <class 'crypto_stat_arb.strategies.arb_strategy.ArbConfig'>, 'maker': <class 'crypto_stat_arb.simulation.fill_...ation.venue_state.VenueStateConfig'>, 'agent_flow': <class 'new_backtest.background_agent_model.AgentFlowConfig'>, ...}
+
+    def _build(cls, data: dict, *, where: str, nested: dict[str, type] | None = None):
+        """Instantiate a dataclass from a mapping; nested mappings become the dataclasses named in `nested`; unknown keys are errors."""
+        names = {f.name for f in fields(cls)}
+        unknown = sorted(set(data) - names)
+        if unknown:
+>           raise ProfileError(f"{where}: unknown field(s) {unknown}")
+E           new_backtest.profiles.ProfileError: profile perp_perp_maker_taker_v1_18: unknown field(s) ['own_take_query_marker']
+
+src/new_backtest/profiles.py:477: ProfileError
+=========================== short test summary info ============================
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_fixa_2_same_book_sees_the_take_and_changes_nothing
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_fixa_3_on_another_book_the_level_tests_still_decide
+FAILED tests/test_impact_model.py::OwnTakeDecisions::test_fixa_5_refused_on_the_old_engine
+FAILED tests/test_impact_model.py::OwnTakeDecisionsPaper::test_fixa_paper_sets_the_query_marker_on_the_simulated_venue
+4 failed, 2 passed, 1 skipped, 139 deselected in 1.74s

@@ -1966,6 +1966,84 @@ class OwnTakeDecisions(unittest.TestCase):
         oms.net_book = None
         self.assertIs(oms._decision_book(book), book)                                           # off: the public book, unchanged
 
+    # Fix A (owner 6 Dec, "Yes, build fix A"; OWN1_PAPER_MEASURE.md "Trace"): under hedge_arrival_book truth every hedge walks a throwaway truth copy (core_book_from_float: one snapshot,
+    # marker (1, 0)) and the adapter stores that marker; OWN-1 reads the session's own book, whose marker differs, so the query's copy released every take at once (29 Oct: 122,987 of 122,987
+    # reads). Switch own_take_query_marker: "always" (default, today) | "same_book" (the marker test only on the book the marker came from; elsewhere the level tests decide alone).
+    def fixa_session_book(self, n_snapshots, ask100="50"):
+        from crypto_stat_arb.models import EventType, Level, MarketEvent, stable_id
+        from crypto_stat_arb.orderbook import OrderBook as CoreBook
+        b = CoreBook("BINANCE", "SOLUSDT")
+        for i in range(n_snapshots):
+            asks = ((Level(Decimal("100.0"), Decimal(ask100)),) if Decimal(ask100) > 0 else ()) + (Level(Decimal("100.1"), Decimal("50")),)
+            b.apply(MarketEvent(event_id=stable_id("fixa", i), event_type=EventType.BOOK_SNAPSHOT, venue="BINANCE", instrument_id="SOLUSDT", exchange_ts_ns=10 + i, receive_ts_ns=10 + i,
+                                sequence=1 + i, source_ts_ns=10 + i, sequence_start=1 + i, raw_ref="t", adapter_version="t", bids=(Level(Decimal("99.9"), Decimal("50")),), asks=asks))
+        return b
+
+    def fixa_take(self, mode, walk_book=None, qty="30"):
+        from crypto_stat_arb.execution import DeterministicVenueAdapter
+        from crypto_stat_arb.simulation.order_book import OrderBook as SimBook, core_book_from_float
+        if walk_book is None:
+            sim = SimBook("BINANCE", "SOLUSDT")
+            sim.apply_snapshot([(99.9, 50.0)], [(100.0, 50.0), (100.1, 50.0)], 0.0)
+            walk_book = core_book_from_float("BINANCE", "SOLUSDT", sim, 20)                     # the throwaway truth copy a truth-arrival hedge walks
+        a = DeterministicVenueAdapter("BINANCE")
+        a.own_take_query_marker = mode
+        filled, _, takes = a._walk(walk_book, self.Side.BUY, Decimal(qty), Decimal("100.0"))
+        a._consume(walk_book, self.Side.BUY, takes)
+        self.assertEqual(filled, Decimal(qty))
+        return a, walk_book
+
+    def test_fixa_1_today_a_truth_copy_take_is_invisible_on_the_session_book(self):
+        a, truth = self.fixa_take("always")
+        self.assertEqual((truth.stats.snapshots, truth.stats.resyncs), (1, 0))
+        self.assertEqual(a.withheld(self.fixa_session_book(2), self.Side.BUY), {})                         # the 29 Oct case: marker (2, 1) on the session book, every take released
+        self.assertEqual(a.withheld(self.fixa_session_book(1), self.Side.BUY), {Decimal("100.0"): Decimal("30")})   # same marker by chance: seen
+
+    def test_fixa_2_same_book_sees_the_take_and_changes_nothing(self):
+        a, truth = self.fixa_take("same_book")
+        session = self.fixa_session_book(2)
+        before = self.state(a)
+        for _ in range(100):
+            self.assertEqual(a.withheld(session, self.Side.BUY), {Decimal("100.0"): Decimal("30")})
+        self.assertEqual(self.state(a), before)                                                  # pure: takes, markers and counters unchanged
+        self.assertEqual(a.withheld(session, self.Side.SELL), {})                                # the other side: nothing taken
+        fills = []
+        for mode in ("always", "same_book"):                                                      # the execution: the next walk on a fresh truth copy is the same in both modes
+            b, _ = self.fixa_take(mode)
+            b.withheld(session, self.Side.BUY)
+            _, nxt = self.fixa_take(mode)                                                      # a fresh truth copy for the next walk
+            sim_walk = b._walk(nxt, self.Side.BUY, Decimal("40"), Decimal("100.1"))
+            fills.append((sim_walk, dict(b._consumed), dict(b._book_marker)))
+        self.assertEqual(fills[0][0], fills[1][0])
+        self.assertEqual(fills[0][1:], fills[1][1:])
+
+    def test_fixa_3_on_another_book_the_level_tests_still_decide(self):
+        for shown, expect in (("0", {}), ("15", {}), ("40", {Decimal("100.0"): Decimal("20")}), ("50", {Decimal("100.0"): Decimal("30")}), ("70", {Decimal("100.0"): Decimal("30")})):
+            a, _ = self.fixa_take("same_book")
+            self.assertEqual(a.withheld(self.fixa_session_book(2, ask100=shown), self.Side.BUY), expect, shown)   # gone; shrunk by 35 >= 30; by 10; equal; grown (new size on top)
+
+    def test_fixa_4_on_the_walk_book_itself_a_snapshot_still_releases(self):
+        for mode in ("always", "same_book"):
+            book = self.fixa_session_book(1)
+            a, _ = self.fixa_take(mode, walk_book=book)
+            a._refresh(book)                                                                       # the stored marker now comes from this very book
+            self.assertEqual(a.withheld(book, self.Side.BUY), {Decimal("100.0"): Decimal("30")}, mode)
+            from crypto_stat_arb.models import EventType, Level, MarketEvent, stable_id
+            book.apply(MarketEvent(event_id=stable_id("fixa", "again"), event_type=EventType.BOOK_SNAPSHOT, venue="BINANCE", instrument_id="SOLUSDT", exchange_ts_ns=99, receive_ts_ns=99,
+                                   sequence=50, source_ts_ns=99, sequence_start=50, raw_ref="t", adapter_version="t", bids=(Level(Decimal("99.9"), Decimal("50")),),
+                                   asks=(Level(Decimal("100.0"), Decimal("50")), Level(Decimal("100.1"), Decimal("50")))))
+            self.assertEqual(a.withheld(book, self.Side.BUY), {}, mode)                          # a new snapshot on the SAME book: today's B-2 rule, unchanged
+
+    def test_fixa_5_refused_on_the_old_engine(self):
+        from new_backtest.backtester import ArbBacktestConfig, CrossVenueArbBacktester
+        from new_backtest.arb_strategy import MAKER_TAKER, ArbConfig
+        from new_backtest.fill_engine import MakerConfig
+        cfg = ArbBacktestConfig(data_root="unused", venues=("bybit", "binance"), pair="BTCUSDT", start_date="2026-10-01", end_date="2026-10-01", latency_preset="colocated_both",
+                                bybit_fee_preset="bybit_perp_mm", binance_fee_preset="binance_perp_vip0", maker=MakerConfig(min_queue_ahead=0.5, cancel_model="proportional"),
+                                arb=ArbConfig(mode=MAKER_TAKER, maker_max_age_s=10.0), own_take_query_marker="same_book")
+        with self.assertRaisesRegex(ValueError, "own_take_query_marker"):
+            CrossVenueArbBacktester(cfg)
+
 
 @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
 class OwnTakeDecisionsReplay(unittest.TestCase):
@@ -2005,6 +2083,28 @@ class OwnTakeDecisionsReplay(unittest.TestCase):
         cfg.own_take_decisions = True
         with self.assertRaisesRegex(ValueError, "own_take_decisions"):
             SessionReplay(cfg, profile, stream=stream())
+
+
+    def test_fixa_query_marker_wiring(self):
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        def build(decisions, marker):
+            profile = load_profile("perp_perp_maker_taker_v1_9")
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_own1")
+            cfg.own_take_decisions = decisions
+            if marker is not None:
+                cfg.own_take_query_marker = marker
+            return SessionReplay(cfg, profile, stream=stream())
+        off = build(True, None)
+        self.assertTrue(all(a.own_take_query_marker == "always" for a in off.adapters.values()))
+        self.assertNotIn("own_take_query_marker", off.config_notes)
+        on = build(True, "same_book")
+        self.assertTrue(all(a.own_take_query_marker == "same_book" for a in on.adapters.values()))
+        self.assertIn("own_take_query_marker", on.config_notes)
+        with self.assertRaisesRegex(ValueError, "own_take_query_marker"):
+            build(False, "same_book")                                                            # no reader without OWN-1
+        with self.assertRaisesRegex(ValueError, "own_take_query_marker"):
+            build(True, "sometimes")
 
 
 class OwnTakeRefreshOnBookEvent(unittest.TestCase):
@@ -2232,3 +2332,15 @@ class OwnTakeDecisionsPaper(unittest.TestCase):
         (strategy,) = off["strategy_builder"](q)
         self.assertIsNone(q.session.oms.net_book)
         self.assertFalse(any(isinstance(v, NetView) for v in strategy.view_books().values()))      # switch absent: today
+
+    def test_fixa_paper_sets_the_query_marker_on_the_simulated_venue(self):
+        from new_backtest.session_replay import live_paper_setup
+        setup = live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["own_take_decisions=true", "own_take_query_marker=same_book"], case_label="own1-fixa-paper-test")
+        p = self.paper(real=False)
+        setup["strategy_builder"](p)
+        self.assertTrue(all(a.own_take_query_marker == "same_book" for a in p.session.router.adapters.values() if hasattr(a, "withheld")))
+        q = self.paper(real=False)
+        live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["own_take_decisions=true"], case_label="own1-paper-test")["strategy_builder"](q)
+        self.assertTrue(all(a.own_take_query_marker == "always" for a in q.session.router.adapters.values() if hasattr(a, "withheld")))
+        with self.assertRaisesRegex(ValueError, "own_take_query_marker"):
+            live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["own_take_query_marker=same_book"], case_label="own1-fixa-paper-test")

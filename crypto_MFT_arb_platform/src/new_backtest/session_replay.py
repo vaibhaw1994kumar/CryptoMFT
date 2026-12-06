@@ -281,6 +281,17 @@ def replay_routing_mode_check(config, profile: dict | None) -> tuple[str | None,
     return "execution.routing.mode split: refused in a replay (live sessions only; the recordings have two venues)", None
 
 
+def own_take_query_marker(config, own_take_decisions: bool) -> str:
+    """OWN-1 fix A (owner 6 Dec; switch own_take_query_marker, OFF): the validated value for the replay and paper alike. "always" (default, today) | "same_book". Refused with OWN-1 off (the query
+    has no other reader) and for any other value."""
+    value = getattr(config, "own_take_query_marker", "always")
+    if value not in ("always", "same_book"):
+        raise ValueError(f"own_take_query_marker must be 'always' (today) or 'same_book' (OWN-1 fix A), not {value!r}")
+    if value != "always" and not own_take_decisions:
+        raise ValueError("own_take_query_marker is read only by OWN-1's query: set own_take_decisions true, or leave it out")
+    return value
+
+
 class SessionReplay:
     """One replay on the session. `stream` is any iterable of `TimedEvent` built with `decimal_numbers=True` (the real feed or a synthetic list); consumed lazily."""
 
@@ -631,6 +642,7 @@ class SessionReplay:
         # OWN-1 (owner 2 Dec; switch own_take_decisions, OFF and absent in every profile): the strategy's decisions read the views, and the OMS's hedge cap and residual unwind read the core books,
         # NET of our own withheld takes (adapter.withheld: the execution rule, read on a copy, pure). The execution walk, the maker fill engine, PostOnly, the gate and valuation keep the public books.
         self.own_take_decisions = bool(getattr(config, "own_take_decisions", False))
+        query_marker = own_take_query_marker(config, self.own_take_decisions)       # OWN-1 fix A (owner 6 Dec, OFF): validated here, set on the adapters below
         self._own_stats: dict = {}
         self._own_net_views = self._own_net_core = None
         if self.own_take_decisions:
@@ -643,6 +655,11 @@ class SessionReplay:
                 dp_of=lambda name, frame: self._shift_dp(self._feed_venue(name)) if (frame == "view" or self.raw_books is not None) else Decimal(0),
                 stats=self._own_stats)
             self.session.oms.net_book = self._net_core_book
+            if query_marker != "always":
+                for a in self.adapters.values():
+                    a.own_take_query_marker = query_marker
+                self.config_notes["own_take_query_marker"] = ("SAME_BOOK (OWN-1 fix A): the query applies the snapshot marker test only on the book the takes' marker came from; on another book (the "
+                                                              "session book read against takes walked on a truth copy) the level tests decide alone; executions unchanged")
             self.config_notes["own_take_decisions"] = ("ON (OWN-1): sizing, C3, the edge, the hedge cap and the residual unwind read the books net of our own withheld takes, by the adapter's own rule ("
                                                        + self.own_take_release + "), read without changing it; execution, the maker fill engine, PostOnly, the gate and valuation read the public books")
             self.config_notes["own_take_decisions_counts"] = self._own_stats     # observation only (owner 5 Dec measurement): decisions, decisions_nonzero, queries, cache_hits
@@ -2278,6 +2295,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     if cfg.runtime != "session":
         raise ValueError(f"profile {profile_name} does not select the session runtime")
     own_take = bool(getattr(cfg, "own_take_decisions", False))        # OWN-1 for paper (owner 5 Dec): the simulated venue is wired below; a real venue gets nothing (its feed shows our takes)
+    query_marker = own_take_query_marker(cfg, own_take)                 # OWN-1 fix A (owner 6 Dec, OFF): set on the simulated venue's adapters below
     if getattr(cfg, "own_take_refresh", "on_read") != "on_read":       # the A2 refresh gap (owner 2 Dec): set on the replay's adapters only in this build
         raise ValueError("own_take_refresh is not wired for paper sessions in this build (replay only)")
     # Sprint 2b (owner 4 Dec, option A): the replay-fidelity rules (W12 items 2 and 5: truth books from the recording, the cancel time basis, the equal-time policy, the exact markout resolution)
@@ -2338,6 +2356,8 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
             from crypto_stat_arb.simulation.queue_adapter import own_take_decision_books
             ticks = {n: paper.cfg.instruments.get(n, paper.cfg.instrument_id).tick_size for n in simulated}
             net_views, net_core = own_take_decision_books(simulated, session.books, paper.cfg.instrument_id, ticks)
+            for a in simulated.values():
+                a.own_take_query_marker = query_marker
             session.oms.net_book = net_core
             view_books = lambda: net_views(views_of(), names.get)
         return [ArbSessionStrategy(strategy, ledger=session.ledger, oms=session.oms, states={v: paper._states[names[v]] for v in venues}, instruments=paper.cfg.instruments,
