@@ -694,7 +694,9 @@ class SessionReplay:
                 raise ValueError("split evidence needs venue_state.depth_quality (it reads the recent depleting volume of the depth-quality tracker)")
             if self._split_cfg.volume_window_s > config.venue_state.dq_flicker_window_s + 1e-9:
                 raise ValueError("split.volume_window_s must not exceed venue_state.dq_flicker_window_s")
-            self._outflow_ratios = tuple(sorted(float(x) for x in json.loads(Path(self._split_cfg.outflow_ratio_file).read_text())))
+            from .profiles import PLATFORM_DIR                          # owner 6 Dec (v1_21 split record): a relative file is read from the platform root, as a profile's other pinned files (config/...)
+            p = Path(self._split_cfg.outflow_ratio_file)
+            self._outflow_ratios = tuple(sorted(float(x) for x in json.loads((p if p.is_absolute() else PLATFORM_DIR / p).read_text())))
             if not self._outflow_ratios:
                 raise ValueError("split.outflow_ratio_file holds no samples")
         if getattr(config.venue_state, "depth_quality", False):         # owner 14 Nov: gap depth and flicker per venue (off by default; nothing below exists with it off)
@@ -2309,6 +2311,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # Phase 4 observation outputs (owner 3 Dec, v1_19 the CANDIDATE): they add replay output files and never change a decision, so a paper session ACCEPTS a profile that sets them and says,
     # in its summary, that it does not produce them (until 3 Dec they were refused here, which would have kept the candidate out of paper and testnet).
     replay_only_outputs = [n for n in ("quote_record", "markout_views", "opportunity_report", "pair_ledger", "cost_chain") if getattr(cfg, n, False)]
+    replay_only_outputs += [n for n in ("impact", "split") if getattr(cfg, n, None) is not None]   # owner 6 Dec (v1_21): the Tier 2 curve and split evidence are journaled by the replay's evidence provider only; paper accepts and names them
     # Parity (owner 4 Dec, "close these"): a feed rule the profile sets that paper's own feeder must apply too. The live Bybit trade keeps the wire item as `native`, whose RPI field is upper case,
     # so with rpi_flag_any_case paper's feeder must mark such a print RPI, as the replay of the same profile does. Until 4 Dec paper ignored it and did not say so. The mark changes a fill only
     # where the maker block's exclude_rpi_trades is on (off in v1_19 and v1_20 today: there it changes nothing).

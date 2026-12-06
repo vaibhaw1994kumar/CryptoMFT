@@ -1,0 +1,154 @@
+{
+ "a": "out/integration/tier2_split_v121_6dec/runs/v121_off_3h",
+ "b": "out/integration/tier2_split_v121_6dec/runs/v121_tier2_on_3h",
+ "equal": false,
+ "files_compared": 32,
+ "different": [
+  "session_intent_journal.jsonl",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "EQUAL",
+   "bytes": 1202
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1048
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 7646
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1042
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 1777
+  },
+  "latency_report.json": {
+   "status": "EQUAL",
+   "bytes": 3908
+  },
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 732
+  },
+  "session_cost_chain.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 315
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1174
+  },
+  "session_ems_path_coverage.json": {
+   "status": "EQUAL",
+   "bytes": 2427
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_funding_counterfactual.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_journal.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 4,
+   "rows_b": 4,
+   "first_difference": {
+    "at": "impact",
+    "a": "(absent)",
+    "b": "{'BYBIT': {'peak_bps': 0.1766951679301143, 'form': 'volume', 'depth_k': 8168.299999999999, 'tier': 2, 'label': 'EXPLORATORY PROXY (observational): Part C fit, Bybit SOLUSDT March 2024 isolated runs, f"
+   }
+  },
+  "session_lifecycle_report.json": {
+   "status": "EQUAL",
+   "bytes": 7625
+  },
+  "session_limits_and_stops.json": {
+   "status": "EQUAL",
+   "bytes": 12661
+  },
+  "session_manifest.json": {
+   "status": "EQUAL_EXCEPT_EXCLUDED",
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_opportunity_report.jsonl": {
+   "status": "EQUAL",
+   "bytes": 460
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 378
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 1820
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_pair_ledger.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 171
+  },
+  "session_quote_record.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1222
+  },
+  "session_route_decisions.jsonl": {
+   "status": "EQUAL",
+   "bytes": 6291
+  },
+  "session_s0_audit.json": {
+   "status": "EQUAL",
+   "bytes": 798
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 119080
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1901
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "49c9e6152c94e17175519cfcb18e11e6ca2718bef2943a048425e8c5f604a2a3",
+   "b": "f92668921797fce00d3a110ac9d30d8faf7a02736b227442b996d3e58e478e0b"
+  }
+ }
+}

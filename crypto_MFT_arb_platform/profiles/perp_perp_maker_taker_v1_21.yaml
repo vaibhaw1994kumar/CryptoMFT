@@ -348,6 +348,29 @@ margin:                                  # MANDATORY in a perp profile; tiers AS
 venue_state:
   depth_quality: true                    # v1_20: prerequisite of arb.hole_policy (the hole evidence is the depth-quality tracker's)
 
+impact:                                  # owner 6 Dec ("Tier 2 curve (record)"), v1_21 ONLY (TEST): the level-2 curve's PEAK mid move for each decision's size, journaled with every EMS intent and child as `impact`. RECORD ONLY: no decision reads it, nothing is sent from it, the books are not shifted (level 3 stays refused in profiles, owner "Keep both refusals").
+  level: 2                               # Results: out/integration/tier2_split_v121_6dec/TIER2_SPLIT_V121_RESULTS.md
+  form: volume                           # form (b), peak = y x sigma_daily x (Q / V_daily)^delta_volume; Part C2 keeps form (b)
+  y: 0.028733746613277267                # the numbers below: out/integration/sim_integrity_30nov/partC/fit/impact_overlay_settings_partC.json (Part C, 1-2 Dec), EXPLORATORY PROXY:
+  sigma_daily_bps: 940.089957346955      #   fitted on ISOLATED Bybit runs of SOLUSDT, March 2024 (03-01, 03-08, 03-11), observational, never checked against our own fills;
+  daily_volume: 19103956.75219014        #   sigma and V are March 2024 Bybit values, not 29 Oct 2026 values
+  delta_volume: 0.3
+  calibrated_q_over_v_range: [7.613466744479935e-08, 0.0011331212398090712]   # the fit's Q / V_daily range; a 1 SOL clip is BELOW it (1 / 19.1M = 5.2e-08), so the 29 Oct records are extrapolations, counted as out of range
+  calibrated_q_max_base: 25288.4
+  out_of_range: warn                     # counted, never stops the run (record only)
+  label: "EXPLORATORY PROXY (observational): Part C fit, Bybit SOLUSDT March 2024 isolated runs, form (b) volume; record only in v1_21"
+
+split:                                   # owner 6 Dec ("Split evidence (record)"), v1_21 ONLY (TEST): what the market / limit split (Cont and Kukanov, one venue) would have chosen for each decision's size, journaled as `order_split`. RECORD ONLY: nothing is sent from it, no decision reads it.
+  horizon_s: 2.0                         # every number: out/integration/cost/split_settings.json (14 Nov), ASSUMED; T = 2 s
+  lambda_u_bps: 2.6                      # underfill penalty = sigma_1s x sqrt(T) of step D, ASSUMED
+  lambda_o_bps: 0.0
+  adverse_bps: 0.0                       # ASSUMED (no markout-based value yet)
+  volume_window_s: 10.0                  # must not exceed venue_state.dq_flicker_window_s (10 s default)
+  outflow_ratio_file: config/outflow_ratios_binance_2s_capture_v1.json   # read from the platform root; a byte copy (sha256 4ccee207...) of out/integration/cost/outflow_ratios_binance_2s.json (out/integration/cost/outflow_samples.py, 5,058 samples):
+                                         #   built from the WHOLE 29 Oct 2026 capture's Binance prints, so on that day the samples are IN-SAMPLE (they include the prints after each decision). Record only, so no decision is fitted on them.
+  min_recent_volume: 1.0
+  label: "ASSUMED: lambda_u = sigma_1s x sqrt(T) (step D); outflow ratios from the 29 Oct 2026 capture's Binance prints, a PROXY, IN-SAMPLE on 29 Oct; the perp queue model is NOT validated; record only in v1_21"
+
 execution:                               # canonical execution layer, phase 0: values that reproduce today's behaviour exactly
   pairing: maker_taker                   # maker_taker | maker_maker (phase 3, experimental) | taker_taker; must equal arb.mode
   routing: {mode: shadow}               # Phase 3 B4 (owner 21 Nov: observe-only switches ON in v1_18): one route record per passive primary and hedge decision in session_route_decisions.jsonl; the fixed route trades, best is COUNTERFACTUAL. Switch-off identity full day and on-against-off (first 3 hours, owner cut 22 Nov) passed

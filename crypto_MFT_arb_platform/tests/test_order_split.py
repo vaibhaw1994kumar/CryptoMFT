@@ -232,6 +232,27 @@ class JournalEvidence(unittest.TestCase):
         strip = lambda rows: [{k: v for k, v in j.items() if k not in ("depth_quality", "impact", "order_split")} for j in rows]
         self.assertEqual(strip(journal), strip(base_j))
 
+    def test_a_relative_sample_file_is_read_from_the_platform_root(self):
+        """Owner 6 Dec (v1_21 split record): split.outflow_ratio_file as a profile writes it (config/...) is read from the platform root, like the profile's other pinned files, whatever the working directory."""
+        import os
+        from new_backtest.profiles import PLATFORM_DIR, apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        rel = "config/outflow_ratios_binance_2s_capture_v1.json"
+        if not (PLATFORM_DIR / rel).is_file():
+            self.skipTest("the pinned sample file is not in this checkout")
+        profile = load_profile("perp_perp_maker_taker_v1_21")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_split_rel")
+        self.assertEqual(cfg.split.outflow_ratio_file, rel)
+        here = os.getcwd()
+        try:
+            os.chdir("/")
+            replay = SessionReplay(cfg, profile, stream=stream())
+        finally:
+            os.chdir(here)
+        self.assertEqual(len(replay._outflow_ratios), 5058)
+        self.assertEqual(cfg.impact.level, 2)
+        self.assertIsNotNone(replay._impact_model)
+
     def test_split_evidence_needs_depth_quality(self):
         from crypto_stat_arb.ems.venue_selector import SplitConfig
         with self.assertRaises(ValueError):

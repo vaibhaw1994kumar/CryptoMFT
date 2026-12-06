@@ -1,0 +1,27 @@
+........................................................................ [  8%]
+........................................................................ [ 16%]
+.......................................................... [ 22%]
+........................................................................ [ 30%]
+............................................................................................................................................. [ 46%]
+........................................................................ [ 55%]
+........................................................................ [ 63%]
+........................................................................ [ 71%]
+........................................................................ [ 79%]
+........................................................................ [ 87%]
+................x........................xx............................. [ 95%]
+......................................                                   [100%]
+=============================== warnings summary ===============================
+tests/test_requote.py::Glue::test_a_fill_while_the_amend_is_in_flight_is_kept_and_nothing_is_resent
+tests/test_requote.py::Glue::test_a_max_age_requote_starts_a_new_quote_and_is_not_repeated_every_interval
+tests/test_requote.py::Glue::test_a_partial_fill_inside_the_window_is_counted
+tests/test_requote.py::Glue::test_a_replacement_the_post_only_check_refuses_leaves_nothing_resting
+tests/test_requote.py::Glue::test_a_small_hedge_move_inside_the_band_holds
+tests/test_requote.py::Glue::test_a_stale_hedge_touch_is_never_acted_on
+tests/test_requote.py::Glue::test_an_adverse_hedge_move_reprices_the_quote_after_the_amend_latency
+tests/test_requote.py::Glue::test_no_edge_at_the_current_hedge_price_cancels_even_inside_the_interval
+tests/test_requote.py::Glue::test_off_is_the_default_and_builds_nothing
+  /Users/vaibhav/Documents/Newproject/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+882 passed, 3 xfailed, 9 warnings, 17 subtests passed in 118.47s (0:01:58)

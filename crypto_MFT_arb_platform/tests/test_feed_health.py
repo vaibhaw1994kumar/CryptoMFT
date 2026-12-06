@@ -209,6 +209,9 @@ class ProfileBlock(unittest.TestCase):
             return out
         a, b = flat(load_profile("perp_perp_maker_taker_v1_20")), flat(load_profile("perp_perp_maker_taker_v1_21"))
         changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)} - {"_path", "_sha256"}
+        rec = {k for k in b if k.startswith(("impact.", "split."))}                  # owner 6 Dec ("Tier 2 curve (record), Split evidence (record)"): two record-only blocks, in v1_21 only
+        self.assertTrue(rec and not any(k.startswith(("impact.", "split.")) for k in a))
+        changed -= rec
         self.assertEqual(changed, {"name", "description", "operations.paper_events_from_recording", "operations.persist_stops", "operations.operator_control"})   # owner 6 Dec: v1_20 now sets the two recorder switches, the unwind rule, persist_stops and operator_control (the last two not set in v1_21)
         self.assertIs(a["oms.unwind_maker_venue_first"], True)
         self.assertIs(a["operations.persist_stops"], True)

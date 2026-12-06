@@ -1,0 +1,2 @@
+off_vs_tier2 equal False 32 different ['session_intent_journal.jsonl', 'session_manifest.json#effective_settings_sha256']
+tier2_vs_tier2_split equal False 32 different ['session_intent_journal.jsonl', 'session_manifest.json#effective_settings_sha256']
