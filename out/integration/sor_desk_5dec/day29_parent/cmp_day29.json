@@ -1,0 +1,82 @@
+{
+ "off": {
+  "fills": {
+   "BYBIT:BUY": 277,
+   "BINANCE:SELL": 277
+  },
+  "qty": {
+   "BYBIT:BUY": 3310.0,
+   "BINANCE:SELL": 3309.99
+  },
+  "notional_usdt": {
+   "BYBIT:BUY": 331829.85,
+   "BINANCE:SELL": 331775.08
+  },
+  "vwap": {
+   "BYBIT:BUY": 100.2507,
+   "BINANCE:SELL": 100.2345
+  },
+  "fees_usdt_from_fee_delta": {
+   "BYBIT:BUY": 67.1817,
+   "BINANCE:SELL": 56.4018
+  },
+  "parent_events": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "PARENT_SLICE": 301,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "equity_at_book_mids": -177.3628,
+  "residual_base": "0.009881854477",
+  "pair_gross_bps_mean": -2.2761,
+  "pair_net_bps_mean": -5.0261,
+  "pair_net_usdt": -171.899,
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "3309.999881854477",
+   "BINANCE:SOL-USDT-PERP": "-3309.99"
+  }
+ },
+ "impact": {
+  "fills": {
+   "BYBIT:BUY": 277,
+   "BINANCE:SELL": 277
+  },
+  "qty": {
+   "BYBIT:BUY": 3310.0,
+   "BINANCE:SELL": 3309.99
+  },
+  "notional_usdt": {
+   "BYBIT:BUY": 331829.85,
+   "BINANCE:SELL": 331717.21
+  },
+  "vwap": {
+   "BYBIT:BUY": 100.2507,
+   "BINANCE:SELL": 100.217
+  },
+  "fees_usdt_from_fee_delta": {
+   "BYBIT:BUY": 67.1817,
+   "BINANCE:SELL": 56.3919
+  },
+  "parent_events": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "PARENT_SLICE": 301,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "equity_at_book_mids": -135.9227,
+  "residual_base": "0.009881854477",
+  "pair_gross_bps_mean": -3.8079,
+  "pair_net_bps_mean": -6.5582,
+  "pair_net_usdt": -223.8251,
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "3309.999881854477",
+   "BINANCE:SOL-USDT-PERP": "-3309.99"
+  }
+ }
+}

@@ -1979,6 +1979,57 @@ Read from the rerun's outputs on the Singapore VM (aggregates only) and the core
 - New fields: `MakerConfig.fill_lot_floor` (the switch), `MakerOrder.lot` (the order's step, so the executor can floor without the instrument master). New keyword: `MakerExecutor.place(lot=...)`.
 - New switch registration: `maker.fill_lot_floor` (LEGACY_COMPAT, OFF).
 
+### Fill lot floor: before/after on the rec3v arms (Singapore, 7 Dec; EXPLORATORY)
+
+- Before: `~/cmft_sor_round_sg_20261206T173614` (switch off). After: `~/cmft_sor_lotf_sg_20261206T193604`, the same 8 arms, code, inputs and recording cut, plus `--set maker.fill_lot_floor=true`.
+- Common settings: v1_22 (TEST), 3 Dec three venues, first 90 minutes, USD 500k parent, size 735 SOL, venue cap 8000 SOL, capital 300k / 400k / 200k ASSUMED, no impact.
+- Reader: `sg_lotf/cmp_lotf.py` (aggregates only). Output: `sg_lotf/cmp_lotf.json`.
+- Lot grid: Bybit 0.1, Binance 0.01, OKX 0.01.
+- Every arm, before and after: ledger RECONCILED, economics gate 0 failures.
+
+| Arm | Run | Fills | Maker fills | Fills off the lot grid (sub-lot qty) | Orders ending off grid | Parent end | Pair net bps mean (n) | Filled by venue, SOL |
+|---|---|---|---|---|---|---|---|---|
+| `r_fix` | before | 1254 | 626 | 25 (1.259) | 1 | PARENT_EXPIRED partially_done, filled 6546.959, left 332.641 | -4.79 (613) | BINANCE 6546.95, BYBIT 5973.36, OKX 573.60 |
+| `r_fix` | after | 1256 | 625 | 2 (0.100) | 0 | PARENT_EXPIRED partially_done, filled 6546.900, left 332.700 | -4.76 (628) | BINANCE 6546.90, BYBIT 5973.30, OKX 573.60 |
+| `fixed_ctl` | before | 1041 | 519 | 23 (1.159) | 1 | PARENT_EXPIRED partially_done, filled 6534.959, left 344.641 | -4.52 (508) | BINANCE 6534.95, BYBIT 6534.96 |
+| `fixed_ctl` | after | 1084 | 539 | 2 (0.100) | 0 | PARENT_EXPIRED partially_done, filled 6534.900, left 344.700 | -4.50 (542) | BINANCE 6534.90, BYBIT 6534.90 |
+| `r_fix_cap` | before | 376 | 193 | 14 (0.065) | 2 | PARENT_EXPIRED partially_done, filled 6879.595, left 0.005 | -2.46 (170) | BINANCE 6879.59, OKX 6879.60 |
+| `r_fix_cap` | after | 470 | 246 | 0 (0.000) | 0 | PARENT_ENDED done, filled 6879.600, left 0.000 | -2.30 (221) | BINANCE 6879.60, OKX 6879.60 |
+| `okx_hedge_cap` | before | 1517 | 757 | 20 (0.280) | 0 | PARENT_ENDED done, filled 6879.600, left 0.000 | -4.63 (750) | BINANCE 5136.90, BYBIT 1742.70, OKX 6879.60 |
+| `okx_hedge_cap` | after | 1786 | 893 | 2 (0.010) | 0 | PARENT_ENDED done, filled 6879.600, left 0.000 | -4.36 (891) | BINANCE 6327.00, BYBIT 552.60, OKX 6879.60 |
+| `okx_hedge` | before | 1837 | 918 | 18 (0.090) | 0 | PARENT_ENDED done, filled 6879.600, left 0.000 | -7.94 (910) | BINANCE 6249.00, BYBIT 630.60, OKX 6879.60 |
+| `okx_hedge` | after | 1873 | 937 | 2 (0.010) | 0 | PARENT_ENDED done, filled 6879.600, left 0.000 | -7.91 (934) | BINANCE 6879.60, OKX 6879.60 |
+| `fixed_cap` | before | 1041 | 519 | 23 (1.159) | 1 | PARENT_EXPIRED partially_done, filled 6534.959, left 344.641 | -3.52 (508) | BINANCE 6534.95, BYBIT 6534.96 |
+| `fixed_cap` | after | 1084 | 539 | 2 (0.100) | 0 | PARENT_EXPIRED partially_done, filled 6534.900, left 344.700 | -3.50 (542) | BINANCE 6534.90, BYBIT 6534.90 |
+| `vwap` | before | 840 | 418 | 27 (1.478) | 1 | PARENT_EXPIRED partially_done, filled 6081.498, left 798.102 | -4.36 (405) | BINANCE 6081.49, BYBIT 5863.78, OKX 217.72 |
+| `vwap` | after | 1366 | 683 | 8 (0.400) | 0 | PARENT_EXPIRED partially_done, filled 5516.200, left 1363.400 | -5.19 (682) | BINANCE 5516.20, BYBIT 5516.20 |
+| `r_capctl` | before | 24 | 0 | 0 (0.000) | 0 | PARENT_EXPIRED partially_done, filled 6303.000, left 576.600 | -6.40 (12) | BINANCE 6303.00, BYBIT 5051.40, OKX 1251.60 |
+| `r_capctl` | after | 24 | 0 | 0 (0.000) | 0 | PARENT_EXPIRED partially_done, filled 6303.000, left 576.600 | -6.40 (12) | BINANCE 6303.00, BYBIT 5051.40, OKX 1251.60 |
+
+**What it shows.**
+- **Fills on the lot grid.** In every arm with maker fills, no order now ends off the lot grid (before: 1 or 2 orders per arm).
+  - The off-grid fills that remain (2 per arm, 8 in `vwap`) are not sub-lot fills. They are float residue inside one order: one fill is 1e-12 over a lot and the next is 1e-12 under, so the order ends on the grid.
+  - The floor computes in floats (`math.floor(q / lot + 1e-9) * lot`). A Decimal step would remove the residue. Not changed here; it is a small follow-up.
+- **Every pair is fully hedged.** Pair net rows now equal pair gross rows, for example `r_fix` 628/628 against 613/625 before.
+  - Before, a sub-lot maker fill could not be hedged in full on the hedge venue's grid.
+- **The parent's sub-lot tail is gone.**
+  - `r_fix_cap` now ends PARENT_ENDED done. Before, it expired 0.005 SOL short.
+  - The partially done arms now stop on the 0.1 grid (filled 6546.900, not 6546.959).
+- **The switch changes decisions, not only quantities.** The run is path-dependent, so read the changes as a different path, not as a cost of the switch:
+  - `fixed_ctl`: 539 maker fills, against 519.
+  - `okx_hedge_cap`: Bybit hedge 552.6 SOL, against 1742.7.
+  - `okx_hedge`: no Bybit hedge at all.
+  - `vwap`: filled 5516.2 SOL, against 6081.5. It no longer reaches OKX, and its mean net is −5.19 bps, against −4.36.
+- **The pure-taker control is unchanged.** `r_capctl` has 0 maker fills, and every figure is identical before and after.
+- **No profile change.** The switch stays OFF in every profile. Turning it on in v1_20 changes fills, so it needs the owner's yes, and the v1_20 re-measure that goes with it.
+
+**Run incident (recorded; outputs kept).**
+- `run_fix.sh` was replaced in the VM folder at 20:12:05 UTC (to add the item 8 `--impact` hook) while the last pair (`vwap`, `r_capctl`) was running. Bash reads a script as it runs, so both scripts failed after the replay with "unexpected EOF". This affected the gzip step and the `done.txt` stamp, not the replays:
+  - Both replays had finished: `run.err` ends with "reconciliation RECONCILED, gate failures 0", and the manifest carries `maker.fill_lot_floor=true`.
+  - The gzip and `done.txt` were then done by hand. `done.txt` reads `rc=UNKNOWN` and says why. A note is added to the folder's `heads.txt`.
+  - Arms started after 20:12 read the new file whole.
+  - Rule kept from now on: never replace a running wrapper; write a new file name.
+
 ### 12b. Binance's funding interval for SOLUSDT: source found (user 7 Dec: "Use the existing contract_master fetch, into out/")
 
 - Fetch: the existing `cli contract-master` (`contract_master.dump_contract_master`), public endpoints only, no keys. Output: `item12b_funding_interval/contract_master/`. Dump `20261206T193242Z`, 4,895 rows, no errors, CSV sha256 `701c132a…37c8`.
@@ -2174,6 +2225,80 @@ The cost figures so far come from one 90-minute cut of one day (rec3v, 3 Dec, th
   - The 29 Oct recording's quality is REJECTED and the host clock UNKNOWN (run_day labels).
 - **Not run:** 30 Oct. Its recording is only on the Tokyo VM, so it needs a Tokyo run or a copy.
 - Pass rule: mechanics (rc 0, ledger RECONCILED, economics gate PASS) per arm; the impact effect is read as the change in fills, pair net bps and the parent's end. No conclusion beyond EXPLORATORY.
+
+### 8a. Results: rec3v (3 Dec, three venues), `r_fix` and `fixed_ctl` with impact (Singapore, 7 Dec; EXPLORATORY)
+
+- **Runs.**
+  - Without impact: `~/cmft_sor_round_sg_20261206T173614`.
+  - With impact: `~/cmft_sor_lotf_sg_20261206T193604/out_{r_fix,fixed_ctl}_impact`, the same code, inputs and recording cut. `maker.fill_lot_floor` is off in both, so the impact effect is not mixed with item 14.
+  - The impact settings go through `EXTRA_IMPACT`, i.e. `--impact impact_first_fit_settings.json`.
+  - The first queue would have passed level 3 through `--set`, and the run refuses that (see 8b). It was stopped before any impact arm started, and restarted with the fix.
+  - Both manifests carry `impact_level3.on true`. Both arms rc 0, ledger RECONCILED, economics gate 0 failures.
+- **Reader.** `sg_lotf/cmp_lotf.py --suffix _impact` (new option; the same aggregates as item 14). Output: `sg_lotf/cmp_impact.json`.
+
+| Arm | Impact | Fills | Maker fills | Parent end | Pair gross bps | Pair net bps (n) | Filled by venue, SOL |
+|---|---|---|---|---|---|---|---|
+| `r_fix` | without | 1254 | 626 | PARENT_EXPIRED partially_done, filled 6546.959, left 332.641 | -2.05 | -4.79 (613) | BINANCE 6546.95, BYBIT 5973.36, OKX 573.60 |
+| `r_fix` | with | 1254 | 626 | PARENT_EXPIRED partially_done, filled 6546.959, left 332.641 | -5.76 | -8.52 (613) | BINANCE 6546.95, BYBIT 5973.36, OKX 573.60 |
+| `fixed_ctl` | without | 1041 | 519 | PARENT_EXPIRED partially_done, filled 6534.959, left 344.641 | -1.78 | -4.52 (508) | BINANCE 6534.95, BYBIT 6534.96 |
+| `fixed_ctl` | with | 1041 | 519 | PARENT_EXPIRED partially_done, filled 6534.959, left 344.641 | -4.73 | -7.48 (508) | BINANCE 6534.95, BYBIT 6534.96 |
+
+Fill VWAPs by venue, side and liquidity (aggregates, read on the VM):
+
+| Arm | Impact | Binance sell (taker, hedge) | Bybit buy (maker) | Bybit buy (taker) | OKX buy (taker) | Equity at book mids, USDT |
+|---|---|---|---|---|---|---|
+| `r_fix` | without | 72.6851 | 72.6715 | 72.7427 | 72.7800 | −255.42 |
+| `r_fix` | with | 72.6637 (−2.94 bps) | 72.6713 | 72.7427 | 72.7800 | −192.38 (own-shifted marks: not comparable) |
+| `fixed_ctl` | without | 72.6862 | 72.6586 | 72.7554 | | −250.89 |
+| `fixed_ctl` | with | 72.6722 (−1.93 bps) | 72.6586 | 72.7554 | | −80.53 (own-shifted marks: not comparable) |
+
+**What it shows.**
+- As on 29 Oct, impact leaves the fill count, the quantities, the routing and the parent's end unchanged, and moves the price of the Binance taker hedge.
+  - Each hedge sells into a Binance book that the earlier hedges pushed down: 2.94 bps lower in `r_fix`, 1.93 bps lower in `fixed_ctl`.
+  - Mean pair net: `r_fix` −4.79 → −8.52 bps (−3.73); `fixed_ctl` −4.52 → −7.48 bps (−2.96).
+  - The maker and the taker buys keep their prices. The Bybit/OKX taker buys are the behind IOCs. Their venues are moved only by the cross term (Binance → Bybit 0.16) or not at all (OKX: no cross term, NOT MODELLED).
+- `r_fix` loses more than `fixed_ctl` with impact: its hedge volume is the same, but it adds OKX and Bybit IOC buys. The ranking of the two arms does not change.
+- Equity at book mids improves with impact in both arms only because the marks carry our own shift (the run's note says so). Read the pair ledger, not that figure.
+- Two days now agree on the direction: impact costs the hedge leg about 2–3 bps here (3 Dec) and 1.75 bps (29 Oct, 3,310 SOL). PROXY fit (March 2024), first 90 minutes, one parent size. Not a cost estimate to quote.
+- **Not run:** 30 Oct (its recording is only on the Tokyo VM).
+
+### 8b. Results: 29 Oct, USD 500k parent, without and with impact (this Mac, 7 Dec; EXPLORATORY)
+
+- **Settings.** v1_22 (TEST) + the USD 500k TWAP parent (12 slices, 3600 s, D11/D12, behind IOC), the fixed pair (Bybit rests, Binance hedges), size 735 SOL, venue cap 8000 SOL, capital 300k / 400k ASSUMED. First 90 minutes of 29 Oct; settled funding from `funding_29oct/`; quality REJECTED, host clock UNKNOWN (the run_day labels). Code: `sor_tree21`.
+- **Impact.** The impact arm uses `--impact impact_first_fit_settings.json`: the first fit's fields, without its label.
+  - The first attempt put level 3 into `--set`, and the run refused it at start: "impact level 3 in a profile is refused" (owner 1 Dec, Part D). Its log is kept as `day29_parent/impact_refused_profile_set.log`.
+  - The manifest of the rerun shows `impact_level3.on true`, form volume, permanent 0.25, exp, τ 30 s, cross 0.247 / 0.16.
+- **Reader.** `day29_parent/cmp_day29.py`, aggregates only. Output: `day29_parent/cmp_day29.json`.
+  - Fees are the sum of each fill's `fee_delta`. The `fee` field on a fill row is the order's cumulative fee: summing it per fill overstated the Bybit maker fees about 6x (411.60 against 67.18 USDT). Checked: the earlier SOR readers already use `fee_delta` (`tokyo_part9/agg_sor.py`; `metrics.pair_economics` falls back to `fee` only when `fee_delta` is empty). `cmp_lotf.py` does not read fees.
+- **Mechanics.** Both arms rc 0, ledger RECONCILED, economics gate 0 failures.
+
+| | Without impact | With impact (level 3, PROXY) |
+|---|---|---|
+| Fills (Bybit maker buy / Binance IOC sell) | 277 / 277 | 277 / 277 (same) |
+| Quantity, SOL | 3310.00 / 3309.99 | same |
+| Bybit maker VWAP | 100.2507 | 100.2507 (same) |
+| Binance hedge VWAP | 100.2345 | 100.2170 (−1.75 bps) |
+| Fees (fee_delta), USDT: Bybit / Binance | 67.18 / 56.40 (2.03 / 1.70 bps) | 67.18 / 56.39 |
+| Pair gross bps, mean (n 277) | −2.28 | −3.81 |
+| Pair net bps, mean (n 273) | −5.03 | −6.56 |
+| Pair net USDT | −171.90 | −223.83 |
+| Equity at book mids, USDT | −177.36 | −135.92 (marked at mids our own impact moved: not comparable) |
+| Parent | 301 slices, expired at 3600 s | same |
+| Residual at end, SOL | 0.0099 | same |
+| PACKAGE_RISK_REJECTED rows | 4 | 0 |
+
+**What it shows.**
+- On 29 Oct the parent's maker leg is the same with and without impact: the same 277 Bybit fills, at the same prices.
+  - The parent reached 3,310 SOL of the ~4,990 SOL target (USD 500k at ~100.2) before it expired.
+- Impact moves only the hedge. Each Binance IOC sells into a book that our earlier sells pushed down, so the hedge VWAP falls 1.75 bps. The pair net goes from −5.03 to −6.56 bps (−52 USDT over 331k notional).
+- Equity at book mids moves the other way. The marks themselves carry our own shift, so it is not a with-against-without figure. The run's own note says a paired difference needs the paired run; this is that pair, read on the pair-ledger figures only.
+- One day, 90 minutes, PROXY impact (March 2024 fit), two venues. Not a cost estimate to quote.
+- 29 Oct is two-venue, so there is no router here: the rec3v arms (8a) carry the routing comparison.
+
+**Added in this order (item 8).**
+- New files: `impact_first_fit_settings.json` (input: the first fit's fields without the label, for `--impact`), `day29_parent/cmp_day29.py` (short-lived reader; aggregates only), the outputs `sg_lotf/cmp_impact.json` and `day29_parent/cmp_day29.json`. No source file, class or function in `src/`.
+- Changed wrappers: `tokyo_fix/run_fix.sh` (`EXTRA_IMPACT` → `--impact`), `sg_lotf/queue_impact.sh`, `day29_parent/run.sh`, `sg_lotf/cmp_lotf.py` (`--suffix`).
+- The 29 Oct replay folders (`day29_parent/off/`, `impact/`, 14 MB each) stay on this Mac, not committed; the aggregates are in `cmp_day29.json`.
 
 **5b and 9/10/11: built, gates20 (7 Dec).**
 - Gate tree: core 0eb23ac / outer 5ab5ee9 plus only this diff (`sor_tree21`).

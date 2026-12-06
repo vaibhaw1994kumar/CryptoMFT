@@ -1,0 +1,514 @@
+{
+ "r_fix": {
+  "before_off": {
+   "fills": 1254,
+   "maker_fills": 626,
+   "off_grid_fills": 25,
+   "off_grid_sub_lot_qty": "1.259311338626",
+   "filled_by_venue": {
+    "BINANCE": "6546.95",
+    "BYBIT": "5973.359311338626",
+    "OKX": "573.60"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6546.959311338639",
+    "332.6406886613613"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 625,
+     "mean": -2.0496
+    },
+    "pair_net_bps": {
+     "n": 613,
+     "mean": -4.7901
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1256,
+   "maker_fills": 625,
+   "off_grid_fills": 2,
+   "off_grid_sub_lot_qty": "0.100000000000",
+   "filled_by_venue": {
+    "BINANCE": "6546.90",
+    "BYBIT": "5973.300000000000",
+    "OKX": "573.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6546.900000000014",
+    "332.6999999999862"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 628,
+     "mean": -2.0508
+    },
+    "pair_net_bps": {
+     "n": 628,
+     "mean": -4.7638
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "fixed_ctl": {
+  "before_off": {
+   "fills": 1041,
+   "maker_fills": 519,
+   "off_grid_fills": 23,
+   "off_grid_sub_lot_qty": "1.159311338626",
+   "filled_by_venue": {
+    "BINANCE": "6534.95",
+    "BYBIT": "6534.959311338626"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.64068866136313"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 519,
+     "mean": -1.7754
+    },
+    "pair_net_bps": {
+     "n": 508,
+     "mean": -4.5189
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1084,
+   "maker_fills": 539,
+   "off_grid_fills": 2,
+   "off_grid_sub_lot_qty": "0.100000000000",
+   "filled_by_venue": {
+    "BINANCE": "6534.90",
+    "BYBIT": "6534.900000000000"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.900000000014",
+    "344.6999999999862"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 542,
+     "mean": -1.7863
+    },
+    "pair_net_bps": {
+     "n": 542,
+     "mean": -4.4982
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "r_fix_cap": {
+  "before_off": {
+   "fills": 376,
+   "maker_fills": 193,
+   "off_grid_fills": 14,
+   "off_grid_sub_lot_qty": "0.065028498688",
+   "filled_by_venue": {
+    "BINANCE": "6879.59",
+    "OKX": "6879.595028498688"
+   },
+   "orders_ending_off_grid": 2,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6879.5950284986875",
+    "0.004971501312866167"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 178,
+     "mean": -0.5058
+    },
+    "pair_net_bps": {
+     "n": 170,
+     "mean": -2.4558
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 470,
+   "maker_fills": 246,
+   "off_grid_fills": 0,
+   "off_grid_sub_lot_qty": "0",
+   "filled_by_venue": {
+    "BINANCE": "6879.60",
+    "OKX": "6879.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_ENDED",
+    "done",
+    "6879.600000000002",
+    "0.0"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 221,
+     "mean": -0.5507
+    },
+    "pair_net_bps": {
+     "n": 221,
+     "mean": -2.2995
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "okx_hedge_cap": {
+  "before_off": {
+   "fills": 1517,
+   "maker_fills": 757,
+   "off_grid_fills": 20,
+   "off_grid_sub_lot_qty": "0.280000000000",
+   "filled_by_venue": {
+    "BINANCE": "5136.900000000000",
+    "BYBIT": "1742.700000000000",
+    "OKX": "6879.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_ENDED",
+    "done",
+    "6879.599999999989",
+    "1.0913936421275139e-11"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 758,
+     "mean": -3.1132
+    },
+    "pair_net_bps": {
+     "n": 750,
+     "mean": -4.6251
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1786,
+   "maker_fills": 893,
+   "off_grid_fills": 2,
+   "off_grid_sub_lot_qty": "0.010000000000",
+   "filled_by_venue": {
+    "BINANCE": "6327.000000000000",
+    "BYBIT": "552.6",
+    "OKX": "6879.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_ENDED",
+    "done",
+    "6879.599999999982",
+    "1.8189894035458565e-11"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 892,
+     "mean": -2.8622
+    },
+    "pair_net_bps": {
+     "n": 891,
+     "mean": -4.3594
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "okx_hedge": {
+  "before_off": {
+   "fills": 1837,
+   "maker_fills": 918,
+   "off_grid_fills": 18,
+   "off_grid_sub_lot_qty": "0.090000000000",
+   "filled_by_venue": {
+    "BINANCE": "6249.000000000000",
+    "BYBIT": "630.6",
+    "OKX": "6879.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_ENDED",
+    "done",
+    "6879.599999999984",
+    "1.6370904631912708e-11"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 917,
+     "mean": -2.9298
+    },
+    "pair_net_bps": {
+     "n": 910,
+     "mean": -7.9376
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1873,
+   "maker_fills": 937,
+   "off_grid_fills": 2,
+   "off_grid_sub_lot_qty": "0.010000000000",
+   "filled_by_venue": {
+    "BINANCE": "6879.600000000000",
+    "OKX": "6879.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_ENDED",
+    "done",
+    "6879.599999999982",
+    "1.8189894035458565e-11"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 935,
+     "mean": -2.9136
+    },
+    "pair_net_bps": {
+     "n": 934,
+     "mean": -7.9107
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "fixed_cap": {
+  "before_off": {
+   "fills": 1041,
+   "maker_fills": 519,
+   "off_grid_fills": 23,
+   "off_grid_sub_lot_qty": "1.159311338626",
+   "filled_by_venue": {
+    "BINANCE": "6534.95",
+    "BYBIT": "6534.959311338626"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.64068866136313"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 519,
+     "mean": -1.7754
+    },
+    "pair_net_bps": {
+     "n": 508,
+     "mean": -3.5236
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1084,
+   "maker_fills": 539,
+   "off_grid_fills": 2,
+   "off_grid_sub_lot_qty": "0.100000000000",
+   "filled_by_venue": {
+    "BINANCE": "6534.90",
+    "BYBIT": "6534.900000000000"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.900000000014",
+    "344.6999999999862"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 542,
+     "mean": -1.7863
+    },
+    "pair_net_bps": {
+     "n": 542,
+     "mean": -3.5026
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "vwap": {
+  "before_off": {
+   "fills": 840,
+   "maker_fills": 418,
+   "off_grid_fills": 27,
+   "off_grid_sub_lot_qty": "1.478392088946",
+   "filled_by_venue": {
+    "BINANCE": "6081.49",
+    "BYBIT": "5863.778392088946",
+    "OKX": "217.72"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6081.498392088944",
+    "798.1016079110568"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 420,
+     "mean": -1.5992
+    },
+    "pair_net_bps": {
+     "n": 405,
+     "mean": -4.3561
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1366,
+   "maker_fills": 683,
+   "off_grid_fills": 8,
+   "off_grid_sub_lot_qty": "0.400000000000",
+   "filled_by_venue": {
+    "BINANCE": "5516.20",
+    "BYBIT": "5516.200000000000"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "5516.200000000023",
+    "1363.3999999999778"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 683,
+     "mean": -2.4981
+    },
+    "pair_net_bps": {
+     "n": 682,
+     "mean": -5.1872
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "r_capctl": {
+  "before_off": {
+   "fills": 24,
+   "maker_fills": 0,
+   "off_grid_fills": 0,
+   "off_grid_sub_lot_qty": "0",
+   "filled_by_venue": {
+    "BINANCE": "6303.00",
+    "BYBIT": "5051.4",
+    "OKX": "1251.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6303.000000000001",
+    "576.5999999999995"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 12,
+     "mean": -1.0498
+    },
+    "pair_net_bps": {
+     "n": 12,
+     "mean": -6.3996
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 24,
+   "maker_fills": 0,
+   "off_grid_fills": 0,
+   "off_grid_sub_lot_qty": "0",
+   "filled_by_venue": {
+    "BINANCE": "6303.00",
+    "BYBIT": "5051.4",
+    "OKX": "1251.60"
+   },
+   "orders_ending_off_grid": 0,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6303.000000000001",
+    "576.5999999999995"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 12,
+     "mean": -1.0498
+    },
+    "pair_net_bps": {
+     "n": 12,
+     "mean": -6.3996
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ }
+}

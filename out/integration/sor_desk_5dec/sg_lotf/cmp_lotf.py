@@ -5,6 +5,9 @@ from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 LOT = {"BYBIT": Decimal("0.1"), "BINANCE": Decimal("0.01"), "OKX": Decimal("0.01")}
+SUFFIX = "_lotf"
+if "--suffix" in sys.argv:   # 7 Dec (item 8a): the same reader for the impact arms (out_<arm>_impact)
+    i = sys.argv.index("--suffix"); SUFFIX = sys.argv[i + 1]; del sys.argv[i:i + 2]
 before, after = Path(sys.argv[1]), Path(sys.argv[2])
 def rows(p):
     return [json.loads(l) for l in gzip.open(p, "rt") if l.strip()]
@@ -32,7 +35,7 @@ def side(d):
             "pair_economics": pe, "economics_gate": {k: gate.get(k) for k in ("status", "passed", "failures", "result") if k in gate}}
 out = {}
 for arm in sys.argv[3:]:
-    b, a = before / f"out_{arm}", after / f"out_{arm}_lotf"
+    b, a = before / f"out_{arm}", after / f"out_{arm}{SUFFIX}"
     if not (a / "done.txt").exists():
         out[arm] = "NOT DONE"; continue
     out[arm] = {"before_off": side(b), "after_on": side(a), "after_label": json.loads((a / "session_manifest.json").read_text()).get("case_label")}

@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree21/out/integration/day1/run_day.py", line 21, in <module>
+    raise SystemExit(main(["session", *argv, "--recording", SESSION, "--date", "2026-10-29", "--dataset", "mar2024", *[x for lab in LABELS for x in ("--label", lab)]]))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree21/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1286, in main
+    return session_main(argv[1:])
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree21/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 735, in session_main
+    cfg = _apply_profile(profile, dataset=session_dataset(profile, args.dataset), data_root="", pair="SOLUSDT", start_date=args.date, end_date=args.date, output_dir=str(out))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree21/crypto_MFT_arb_platform/src/new_backtest/profiles.py", line 625, in apply_profile
+    refuse_unsafe_impact(cfg.impact, runtime=str(getattr(cfg, "runtime", "backtester")), source="profile")     # Part D (owner 1 Dec): a profile may not set level 3
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/706343286242/scratchpad/sor_tree21/crypto_MFT_arb_platform/src/crypto_stat_arb/simulation/impact.py", line 293, in refuse_unsafe_impact
+    raise ValueError(LEVEL3_PROFILE_REFUSED)
+ValueError: impact level 3 in a profile is refused (order 30 Nov Part D, owner 1 Dec): Level 3 stays OFF in every profile and is used only through an explicit --impact, its output labelled EXPLORATORY

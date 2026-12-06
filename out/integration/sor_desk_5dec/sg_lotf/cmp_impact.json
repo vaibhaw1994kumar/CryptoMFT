@@ -1,0 +1,130 @@
+{
+ "r_fix": {
+  "before_off": {
+   "fills": 1254,
+   "maker_fills": 626,
+   "off_grid_fills": 25,
+   "off_grid_sub_lot_qty": "1.259311338626",
+   "filled_by_venue": {
+    "BINANCE": "6546.95",
+    "BYBIT": "5973.359311338626",
+    "OKX": "573.60"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6546.959311338639",
+    "332.6406886613613"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 625,
+     "mean": -2.0496
+    },
+    "pair_net_bps": {
+     "n": 613,
+     "mean": -4.7901
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1254,
+   "maker_fills": 626,
+   "off_grid_fills": 25,
+   "off_grid_sub_lot_qty": "1.259311338626",
+   "filled_by_venue": {
+    "BINANCE": "6546.95",
+    "BYBIT": "5973.359311338626",
+    "OKX": "573.60"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6546.959311338639",
+    "332.6406886613613"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 625,
+     "mean": -5.7621
+    },
+    "pair_net_bps": {
+     "n": 613,
+     "mean": -8.5162
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ },
+ "fixed_ctl": {
+  "before_off": {
+   "fills": 1041,
+   "maker_fills": 519,
+   "off_grid_fills": 23,
+   "off_grid_sub_lot_qty": "1.159311338626",
+   "filled_by_venue": {
+    "BINANCE": "6534.95",
+    "BYBIT": "6534.959311338626"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.64068866136313"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 519,
+     "mean": -1.7754
+    },
+    "pair_net_bps": {
+     "n": 508,
+     "mean": -4.5189
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_on": {
+   "fills": 1041,
+   "maker_fills": 519,
+   "off_grid_fills": 23,
+   "off_grid_sub_lot_qty": "1.159311338626",
+   "filled_by_venue": {
+    "BINANCE": "6534.95",
+    "BYBIT": "6534.959311338626"
+   },
+   "orders_ending_off_grid": 1,
+   "parent_end": [
+    "PARENT_EXPIRED",
+    "partially_done",
+    "6534.959311338637",
+    "344.64068866136313"
+   ],
+   "pair_economics": {
+    "pair_gross_bps": {
+     "n": 519,
+     "mean": -4.7269
+    },
+    "pair_net_bps": {
+     "n": 508,
+     "mean": -7.4796
+    }
+   },
+   "economics_gate": {
+    "failures": []
+   }
+  },
+  "after_label": null
+ }
+}
