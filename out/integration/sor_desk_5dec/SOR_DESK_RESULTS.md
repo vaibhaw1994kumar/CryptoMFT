@@ -1399,3 +1399,37 @@ The four small fixes the user approved:
   - flat at the end;
   - the hedge venue of every fill.
 - **Labels:** EXPLORATORY, sim only. Level 3 price impact is OFF, and the queue model is `SPOT_PRIOR_PERP_UNVALIDATED`.
+
+### R on rec3v: results (6 Dec, Tokyo `~/cmft_sor_r_20261206T065641`, frozen outer 61b1b1e / core f795d18)
+
+- **Run:** rc 0 at 07:26 UTC. Ledger RECONCILED, economics gate 0 failures.
+- A first launch at 06:57 was stopped (my own pids) after about 3 minutes, because it carried the older `run_obs_ems.py` without the `RISK_GATE` rows. It is kept as `out_r_per_slice_STOPPED/` with `STOPPED.txt`.
+- Aggregates: `tokyo_r/agg_r_per_slice.txt`.
+
+| Row | Value |
+|---|---|
+| Parent | USD 500k buy → 6,879.6 SOL target; TWAP 12 slices; expired with **1,118.5 filled (16.3%)**, 0 live orders at expiry (final states confirmed) |
+| Route decisions | 642: SEND cheapest-eligible-with-room 41 (all BYBIT→BINANCE, PASSIVE); SEND taker one venue 2 (BYBIT 544.9 and OKX 573.6, IOC_CAPPED); **NONE no eligible route 599** |
+| Fills | the two IOCs only: BYBIT buy 544.9, OKX buy 573.6, hedged on BINANCE sell 1,118.5; none of the 41 post-only children filled |
+| Positions at end | BYBIT +544.9, OKX +573.6, BINANCE −1,118.5 (the parent's own entry position; net 0) |
+| Pair economics (2 taker pairs) | gross −1.38 bps, net **−7.17 bps**, −58.28 USDT on 81,372 USDT notional; unhedged interval about 3 ms. EXPLORATORY |
+| OKX used | yes: the router sent one behind slice to OKX, which filled (route choice by taker cost) |
+
+**What stopped it: two defects in my R wiring, and one limit of the setup.**
+1. **Eligibility at the whole slice size (defect).**
+   - `_sor_route_children` calls `route_inputs(qty=size)` with the slice's full size (behind: about 5,000 SOL). The B1 inventory check (`inventory_ok`: position plus leg against the venue cap) then fails on both legs.
+   - That gave 599 `INVENTORY_NOT_AVAILABLE` refusals, while the room clip (`leg_venue_rooms`) would have sent what fits: BINANCE still had 381.5 of room.
+   - Fix: evaluate each candidate at the quantity it can take, min(size, its room) on its lot, one `route_inputs` per candidate.
+2. **Lot of the eligibility size (defect).**
+   - Under `per_slice`, the global floor uses the smallest candidate lot (OKX 0.01). A size such as 552.63 then fails BYBIT's 0.1 step: 60 `LOT_TICK_NOTIONAL_INVALID` refusals.
+   - Fix: the same per-candidate quantity, floored to the larger of the rest and hedge lots.
+3. **One hedge venue (setup limit, not a defect).**
+   - With the start rule (no venue both rest and hedge), three venues give two rest venues and one hedge venue (BINANCE). At cap 1,500 the parent can never pass about 1,500 SOL, router or not.
+   - Even with both fixes, this run could have added only about 381.5 SOL.
+   - Spreading the hedge needs split hedging (routing mode `split`, not combined with `per_slice` today) or a larger cap. Owner decision.
+
+**Reading.**
+- R chooses by cost and room as built: the first decision ranked BYBIT→BINANCE 2.70 bps against OKX→BINANCE 3.67 bps, and the behind split sent one slice to OKX.
+- On this day it completed 16.3%, almost all by taker IOCs, at −7.17 bps net per pair. EXPLORATORY: one run, sim only, level 3 impact OFF, queue model `SPOT_PRIOR_PERP_UNVALIDATED`.
+- This is not a measure of R's value. Defects 1 and 2 cut it short.
+- There is no fixed-pair control (owner's cut (i) ruling).
