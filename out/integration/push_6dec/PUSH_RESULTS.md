@@ -65,9 +65,25 @@ Done from the Mac on 6 Dec 2026, about 06:50–07:10 UTC. Plain pushes on the ex
 - If the owner wants other names, renaming is a deletion of a remote tag, which needs the owner's yes.
 - The outer tag stays on `f62c857`, the head that was synced. The commit that adds this file has the same code and only adds this file.
 
-## GitHub CI
+## GitHub checks after the push (read only)
 
-Not checked here. The order says to fix nothing, and no CI run was started or read.
+"The two GitHub checks" in step 6 could mean the two pre-push checks above (size, rescan) or GitHub's own checks. This section covers GitHub's own checks.
+
+**Result: no checks were triggered.** Nothing was dispatched and no trigger was changed.
+
+What I read, about 07:20 UTC on 6 Dec:
+- `gh api repos/vaibhaw1994kumar/CryptoMFT/commits/<sha>/check-runs` returns `total_count 0` for:
+  - core `f795d18`;
+  - outer `f62c857`;
+  - outer `0f2d3a7`.
+- The combined commit status for each of those three has 0 statuses. GitHub reports that as `state=pending`, which here means no status was posted, not a run waiting.
+- `gh run list --repo vaibhaw1994kumar/CryptoMFT --limit 5`: the newest runs are `image` and `wheels` from 29 Oct 2026, all `workflow_dispatch`, all success. Nothing from 6 Dec.
+
+Why nothing ran:
+- Both repos carry the same two workflows at their roots, `.github/workflows/image.yml` and `wheels.yml`. The core and outer copies of `wheels.yml` are byte-identical.
+- Both trigger only on a push to `main`, a tag matching `v*`, `pull_request`, or `workflow_dispatch`. The pushed branches and the `sync-2026-12-06-*` tags match none of these.
+- `crypto_MFT_arb_platform/.github/workflows` in the outer tree is not at a repository root, so GitHub ignores it.
+- `wheels.yml` runs `uv run --frozen pytest -q`. That is the kit's tests, not the arb gate set (v1_18 identity, G0, G1/G3). Even a triggered run would not be the project's gate.
 
 ## Added in this order
 
