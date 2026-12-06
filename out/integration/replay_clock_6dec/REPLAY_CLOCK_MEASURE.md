@@ -127,8 +127,41 @@ Smoke tests (2 minutes each, the same package):
 
 Result: PENDING.
 
+## Clock-probe delay in paper (user 6 Dec: "Measure the clock-probe delay on Tokyo")
+
+**Code path** (read, not changed):
+- Every 300 s (`CLOCK_PROBE_SECONDS`), paper's idle ticker (`paper_live._ticker`, every 50 ms) awaits `_probe_clock`.
+- `_probe_clock` calls `time_integrity.probe_server_clock` for each venue in turn: 5 HTTPS round trips each through `live_feed.public_http_get`, which runs `urlopen` in `asyncio.to_thread`.
+- So the event loop is NOT blocked. Only the ticker coroutine waits, and the session's timers run on the next market event instead.
+- chrony is read the same way (`asyncio.to_thread(read_chrony)`).
+
+**Measured on Tokyo, 6 Dec 08:05 UTC** (`probe_delay/probe_timing.py`: the same calls with the frozen package, 20 rounds 5 s apart, host load about 16 on 8 cores):
+
+| | Median | p90 | Max |
+|---|---|---|---|
+| Binance probe (5 round trips), ms | 209 | 302 | 390 |
+| Bybit probe (5 round trips), ms | 230 | 285 | 348 |
+| **Whole probe = the ticker's wait, ms** | **460** | **555** | **579** |
+
+- No probe failed.
+- A 50 ms sleeper beside it woke 1.1 ms late (median) during probes and 0.2 ms otherwise; p99 57 ms against 9 ms; max 69 ms against 29 ms.
+- So the loop keeps running during a probe. It runs somewhat slower, probably from the HTTP threads, and the host was loaded.
+
+**In paper:**
+- The 2-minute Tokyo smoke has no mid-run probe; its one probe ran at startup, before the first tick.
+- Its tick gaps: median 51.5 ms, p99 86 ms, max 502 ms.
+- The paper hour will hold about 12 mid-run probes; `probe_delay/tick_gaps.py` measures the tick gap and event lag around each one.
+
+**Reading:**
+- About every 300 s, paper's timers (order deadlines, reprice, cancel timers) can wait about 0.46–0.58 s for the next market event.
+- In a busy market an event arrives within milliseconds, so the effect is small. In a quiet market a timer can run up to the probe's length late.
+- A replay has no probe, so this is a paper/replay difference. It is a candidate cause for timer-driven fill differences; NOT PROVEN.
+- Not changed. Moving the probe to its own task is an owner decision.
+
+**Speed-up (user 6 Dec, "Renice mine to 0"):** at 08:08 UTC my four clock and funding processes on Tokyo were reniced from 10 to 0 with sudo (the OWN-1 arms were already at 0). Other sessions' replays there stay at 10. No run restarted. With full cores, the clock arms need about 4.7 h more and the funding arms about 7.4 h.
+
 ## Added in this order
 
 - New source files, classes and functions: none.
 - Changed: `e_paper_parity/diagnosis/step11/step11_paper_clock.py` (two optional arguments, `--profile` and `--rpi-from-profile`; default behaviour unchanged).
-- Results reader: `out/integration/replay_clock_6dec/ooo_count.py`.
+- Results readers: `out/integration/replay_clock_6dec/ooo_count.py`, `probe_delay/tick_gaps.py`, `probe_delay/probe_timing.py`.
