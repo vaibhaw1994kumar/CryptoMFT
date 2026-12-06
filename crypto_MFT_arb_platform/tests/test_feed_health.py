@@ -209,7 +209,12 @@ class ProfileBlock(unittest.TestCase):
             return out
         a, b = flat(load_profile("perp_perp_maker_taker_v1_20")), flat(load_profile("perp_perp_maker_taker_v1_21"))
         changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)} - {"_path", "_sha256"}
-        self.assertEqual(changed, {"name", "description", "oms.unwind_maker_venue_first", "operations.paper_events_from_recording"})   # owner 6 Dec: v1_20 now sets the two recorder switches too
+        self.assertEqual(changed, {"name", "description", "operations.paper_events_from_recording", "operations.persist_stops", "operations.operator_control"})   # owner 6 Dec: v1_20 now sets the two recorder switches, the unwind rule, persist_stops and operator_control (the last two not set in v1_21)
+        self.assertIs(a["oms.unwind_maker_venue_first"], True)
+        self.assertIs(a["operations.persist_stops"], True)
+        self.assertNotIn("operations.persist_stops", b)
+        self.assertIs(a["operations.operator_control"], True)
+        self.assertNotIn("operations.operator_control", b)
         self.assertIs(a["feed_health.recorder_close_worker"], True)
         self.assertIs(a["feed_health.recorder_io_thread"], True)
         self.assertIs(b["oms.unwind_maker_venue_first"], True)

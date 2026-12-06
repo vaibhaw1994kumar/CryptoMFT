@@ -1,4 +1,5 @@
 # perp_perp_maker_taker_v1_20 = perp_perp_maker_taker_v1_19 + the five switches of the EMS and routing order (owner 4 Dec, decision 2): arb.entry_size_rule hedge_cap, arb.edge_size final, arb.sizing_record true, arb.hole_policy size_to_gap, arb.respect_route_map true. Prerequisites the profile loader refuses without: arb.entry_hedge_depth_check refuse_short (hedge_cap; the less strict of its two values, chosen by the build session, owner may change) and venue_state.depth_quality true (hole_policy). arb.hole_persistence_s stays 1.0 (ASSUMED). The route map is read only with three venues (two-venue v1_20 has no execution.routing.hedge_venue_of: unchanged pairs). No tuning. v1_19 is unchanged.
+# 6 Dec 2026 (owner: "Yes, add both"): + oms.unwind_maker_venue_first (from v1_21) + operations.persist_stops (the kill-latch restore) + operations.operator_control (its reset path; "go ahead with your suggestion"). The first CAN change a replay where an entry plan unwinds; the second acts only at a paper/live restart. Results: out/integration/v1_20_promote_6dec/.
 # 6 Dec 2026 (owner: "Yes, turn them on"): + feed_health.recorder_close_worker and recorder_io_thread (live recorder only; replays unchanged). Cause: the 3 Dec recording's part close blocked the feed loop ~754 ms at every rotation (out/integration/sor_desk_5dec/PART9_FOLLOWUP.md item 4).
 # perp_perp_maker_taker_v1_19 = perp_perp_maker_taker_v1_18 (as re-pinned 3 Dec, 81a7e92d) + the 15 Oct item 6 candidate (owner 3 Dec: "Yes, as proposed"; lifecycle: "v1_19 becomes CANDIDATE", v1_18 ARCHIVED):
 #   Phase 4 observation (no decision changes; the full 29 Oct day on the Tokyo VM with these on gave the same signals, orders and fills): quote_record, markout_views with markout_horizons_s
@@ -66,7 +67,7 @@ adverse_table:                           # S1 (owner 9 Nov): PINNED by sha256 li
 # numbers name their source; LEGACY_COMPAT switches exist only so legacy_v0 stays reachable. Values marked PROVISIONAL / PLACEHOLDER /
 # ASSUMED are not yet calibrated and are reported as such in every result (release_identity).
 name: perp_perp_maker_taker_v1_20
-description: "v1.20 = v1.19 + arb.entry_size_rule hedge_cap + arb.edge_size final + arb.sizing_record + arb.hole_policy size_to_gap + arb.respect_route_map (EMS and routing order, owner 4 Dec: yes and yes), with the two prerequisites the loader requires (arb.entry_hedge_depth_check refuse_short, venue_state.depth_quality true). The production CANDIDATE from 4 Dec (owner); v1.19 ARCHIVED. NOT FROZEN, NOT PINNED until the owner says. CHANGES SIZES AND QUOTE PRICES against v1.19. EXPLORATORY. 6 Dec (owner): + feed_health.recorder_close_worker + recorder_io_thread (live recorder only)."
+description: "v1.20 = v1.19 + arb.entry_size_rule hedge_cap + arb.edge_size final + arb.sizing_record + arb.hole_policy size_to_gap + arb.respect_route_map (EMS and routing order, owner 4 Dec: yes and yes), with the two prerequisites the loader requires (arb.entry_hedge_depth_check refuse_short, venue_state.depth_quality true). The production CANDIDATE from 4 Dec (owner); v1.19 ARCHIVED. NOT FROZEN, NOT PINNED until the owner says. CHANGES SIZES AND QUOTE PRICES against v1.19. EXPLORATORY. 6 Dec (owner): + feed_health.recorder_close_worker + recorder_io_thread (live recorder only); + oms.unwind_maker_venue_first + operations.persist_stops + operations.operator_control."
 product: perp
 decision_status:                         # carried into every result's release_identity
   block_on_toxic: OFF_BY_HOLDOUT_GATE_SCORE_EXPLORATORY_SHA256_e1db1d0cf6c847ec8162ef891f7c4b27dbcedb38f45d7c8de18814c2897b256f   # v1_7 (owner 10 Nov): the toxic gate is off; two HOLDOUT day blocks only
@@ -281,6 +282,7 @@ incident_capture:                        # W2b (owner 17 Nov). Read by the live 
     limit_stop: true                     # a session limit going ACTIVE (LIMIT_STATE)
     manual: true                         # a file named TRIGGER in <session>/incidents/
 oms:
+  unwind_maker_venue_first: true         # owner 6 Dec ("Yes, add both"; built 4 Dec, core a5fa925 + 544df9a, was v1_21 only): an ENTRY plan's residual unwinds on its maker venue first, reduce-only; the other venue only if the maker venue cannot, with an alarm; closing plans keep the configured order. CAN CHANGE A REPLAY where an entry plan unwinds
   persistent_http: true                    # v1_19 (15 Oct item 2): one kept-alive connection per venue host; a POST is never resent
   cancel_on_disconnect: {window_s: 60, refresh_s: 15, venues: [BINANCE]}   # v1_19 (15 Oct item 1): ASSUMED window / re-arm; Bybit and OKX not listed
   rate_limits:                           # owner 13 Nov (production limits approved; ASSUMED: no venue data for the shares). New quotes use at most 70% of each rate-limit window and always leave at least 2 requests free;
@@ -429,3 +431,6 @@ markout_mid_max_age_s: 2.0               # W12 item 5, ASSUMED: a decomposed mar
 opportunity_report: true
 pair_ledger: true
 cost_chain: true
+operations:                              # owner 6 Dec ("Yes, add both")
+  persist_stops: true                    # built 3 Dec (P10 fixes 3 and 5): a latched kill switch, a TRIPPED breaker and the UNWIND_NO_VENUE_ALARM / HEDGE_ALARM holds are saved in the plan store and restored latched after a restart. Paper/live only (a replay has no plan store). cleared by an operator reset (below)
+  operator_control: true                 # owner 6 Dec ("go ahead with your suggestion"; built 3 Dec, P10 fix 2): a paper/testnet session polls <run_dir>/control at most once a second (cli.py operator-reset); each reset names an operator and is REFUSED while its trigger holds (open net position, UNKNOWN order, unreconciled account); the reset path for a restored kill switch

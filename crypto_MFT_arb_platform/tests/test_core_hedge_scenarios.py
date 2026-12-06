@@ -1698,18 +1698,22 @@ class UnwindNoVenueAlarmConfig(unittest.TestCase):
         self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_no_venue_alarm)
 
     def test_unwind_maker_venue_first_reaches_the_policy_and_is_off_when_absent(self):
-        """REMAINING ORDER 4 Dec, Part 1.1: oms.unwind_maker_venue_first -> oms.residual.unwind_maker_venue_first -> ResidualPolicy; absent in every profile today (identity)."""
+        """REMAINING ORDER 4 Dec, Part 1.1: oms.unwind_maker_venue_first -> oms.residual.unwind_maker_venue_first -> ResidualPolicy; absent in v1_18 and v1_19 (identity); v1_20 sets it (owner 6 Dec, "Yes, add both"), v1_21 and v1_22 already did."""
         from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
         from new_backtest.profiles import load_profile
         kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
-        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_19", "perp_perp_maker_taker_v1_20"):
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_19"):
             raw, _ = raw_config_from_profile(load_profile(name), **kw)
             self.assertNotIn("unwind_maker_venue_first", raw["oms"]["residual"], name)
             self.assertFalse(config_from_raw(raw)[0].residual_policy.unwind_maker_venue_first)
-        prof = load_profile("perp_perp_maker_taker_v1_20")
+        prof = load_profile("perp_perp_maker_taker_v1_19")
         raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "unwind_maker_venue_first": True}), **kw)
         self.assertIs(raw["oms"]["residual"]["unwind_maker_venue_first"], True)
         self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_maker_venue_first)
+        for name in ("perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            raw, _ = raw_config_from_profile(load_profile(name), **kw)
+            self.assertIs(raw["oms"]["residual"]["unwind_maker_venue_first"], True, name)
+            self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_maker_venue_first, name)
 
 
 class W12Item3ChainPathUnwindStaysBanded(Scenario):
