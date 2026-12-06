@@ -4,6 +4,10 @@
 - **Parent children now fill passively.** 95% of the parent filled in the hour, 59–71% of the bought leg as maker. Before the fix, R filled 21.8%, all taker.
   - The cap-only control separates the two effects. Lifting the cap alone gives 91.6% filled, 0 maker, −6.35 bps. The fix on the same cap gives 95.2%, 68% maker, **−5.25 bps**. So the cap gives the fill, and the fix gives the maker share and saves 1.1 bps per pair.
 - **R against the fixed-pair control: same cost.** R −5.25 bps and the control −5.29 bps net per pair; R had 68% maker and the control 59%. The router gave no cost gain on this day.
+- **OKX** (`r_fix` with one change each).
+  - (a) At the capital-plan fee tiers the router rests everything on OKX: 100% filled, gross −0.27 and net **−2.75 bps**. The OKX–Binance basis was about 1.4 bps cheaper than Bybit–Binance in this hour, and Bybit was not used at all.
+  - (b) OKX as the only hedge venue, at as-run fees (5.0 bps taker): **−8.57 bps**.
+  - The ASSUMED fee tiers decide the route, so reading the accounts' real tiers matters.
 - **VWAP** (profile from 29–30 Oct, OKX missing): 88.4% filled, −4.56 bps. It filled less because the profile back-loads the hour, so it is not comparable at equal fill.
 - **Cancel sweep OFF against ON:** byte-identical; the guarded case was not hit.
 - **Still NOT PROVEN** (owner's yes or data needed): no SOR order has reached a venue (testnet NOT RUN); spot and borrow have no recorded day; the accounts' real fee tiers have not been read; a one-leg parent is not built (two-leg only, by decision); Binance account-event field names are not verified.
@@ -1745,3 +1749,29 @@ All four arms: rc=0, reconciliation RECONCILED, 0 gate failures, about 10 minute
 - **The fix gives the maker share and the cost.** On the same cap, the fix takes the maker share from 0 to 68%, adds 3.6 points of fill, and saves **1.1 bps per pair** (−6.35 → −5.25), or about 42 USDT on this USD 500k parent.
 - Without the fix, 220 passive children were sent and **none filled**: 152 were withdrawn by the arb's `reprice:max_age`, the rest by its other rules and the 15 s lifetime. This is the defect diagnosed earlier, now measured.
 - The 21.8% row is a different run (Tokyo, earlier code a7d630a), so it is not a strict control; the two 8,000 rows differ only in the one switch. EXPLORATORY, same base as the table above.
+
+### OKX runs (user 6 Dec: "why we are not inculcating Okx??", then "Both (a) and (b)")
+**Why OKX had little part in R:**
+- **Fees.** Bybit and Binance run at VIP 5 / VIP 9, while OKX runs at the regular tier (ASSUMED). None is read from an account. R scores OKX against Bybit each slice; at slice 1 that was 3.67 bps against 2.70.
+- **Routing.** The route map gives each rest one hedge, and R refuses a venue that is both rest and hedge, so in the R layout OKX can only rest.
+- **VWAP.** It has no OKX prints, because the OKX recordings begin 2 Dec.
+
+Singapore VM, 11:33–11:43 UTC, both rc=0, RECONCILED, 0 gate failures. Aggregates: `sg_fix/agg_parent_okx.txt`. Same base as `r_fix` (v1_22, rec3v 90 min, USD 500k buy, TWAP 12, cap 8,000 ASSUMED, sim only, no price impact). EXPLORATORY.
+
+| Arm | One change vs `r_fix` | Filled | Fills by venue (SOL) | Pair gross | Pair net |
+|---|---|---|---|---|---|
+| `r_fix` | none | 95.2% | buy: Bybit maker 4,472 + Bybit IOC 1,501 + OKX IOC 574; sell: Binance taker 6,547 | −1.69 bps | −5.25 bps |
+| (a) `r_fix_cap` | fees at the capital-plan tiers (Bybit Supreme VIP 0 / 3.0, Binance VIP 9 0 / 1.7, OKX VIP 9 0 / 1.5 with the rebate not credited) | **100%** | buy: **OKX maker 3,924** + OKX IOC 2,955; sell: Binance taker 6,880. **Bybit not used.** | **−0.27 bps** | **−2.75 bps** (−128.5 USDT) |
+| (b) `okx_hedge` | rests Bybit + Binance, OKX the only hedge (as-run fees) | **100%** | buy: Binance maker 5,131 + Binance IOC 1,119 + Bybit IOC 631; sell: **OKX taker 6,880** at 5.0 bps | −2.97 bps | **−8.57 bps** (−422.4 USDT) |
+
+**Reading.**
+1. **At equal maker fees the router moves the resting leg to OKX, and it pays off before fees too.**
+   - In (a) every rest went to OKX. Gross improved from −1.69 to −0.27 bps: the OKX-versus-Binance basis was about 1.4 bps cheaper than Bybit-versus-Binance in this hour.
+   - Net improved to −2.75 bps. That gain mixes two things: the lower fee tiers on every venue, and the better route. This run does not split them.
+   - In `r_fix`, a 1 bps maker-fee gap (ASSUMED) kept the router on Bybit. **The fee tier decides the route, so reading the accounts' real tiers matters** (open item, needs keys and the owner's yes).
+2. **OKX as the hedge venue is worse at as-run fees** (−8.57 bps). Its 5.0 bps taker fee and a worse basis (gross −2.97) outweigh the free Binance maker fill. Under the capital-plan tiers OKX's taker fee would be 1.5 bps; that combination was not run.
+3. Observed in (b), not investigated:
+   - 102 of 135 route checks found no eligible route: `LOT_TICK_NOTIONAL_INVALID` on BINANCE>OKX, and `NO_RANKED_ROUTE` on BYBIT>OKX.
+   - Most are likely remainders too small to send (123 checks sent nothing).
+   - The parent still filled 100%.
+4. One hour of one day. With no price impact, a single-venue rest of 3,900 SOL on OKX is not tested for depth cost.
