@@ -1,0 +1,164 @@
+{
+ "a": "out/integration/time_stop_close_7dec/runs/off",
+ "b": "out/integration/exec_benchmarks_7dec/runs/after",
+ "equal": false,
+ "files_compared": 33,
+ "different": [
+  "session_cost_chain.jsonl",
+  "session_manifest.json",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "EQUAL",
+   "bytes": 8852
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 42078
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 8769
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1395
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 2910
+  },
+  "latency_report.json": {
+   "status": "EQUAL",
+   "bytes": 3941
+  },
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 51460
+  },
+  "session_cost_chain.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 11,
+   "rows_b": 11,
+   "first_difference": {
+    "at": "benchmarks",
+    "a": "(absent)",
+    "b": "{'cost_calculator': {'allocation': {'BINANCE': 1.0}, 'basis': \"the strategy's view books when the hedge intent was created (H2)\", 'hedge_price_after_fee': 98.98317, 'price_after_fee': 99.0031666, 'rou"
+   }
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 17510
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 92831
+  },
+  "session_ems_path_coverage.json": {
+   "status": "EQUAL",
+   "bytes": 2257
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 82910
+  },
+  "session_funding_counterfactual.jsonl": {
+   "status": "EQUAL",
+   "bytes": 474793
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 6525
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 212679
+  },
+  "session_lifecycle_report.json": {
+   "status": "EQUAL",
+   "bytes": 23054
+  },
+  "session_limits_and_stops.json": {
+   "status": "EQUAL",
+   "bytes": 14037
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "cost_chain.benchmarks",
+    "a": "(absent)",
+    "b": "{'label': \"EXPLORATORY: execution benchmarks beside the chain (user 7 Dec; CoinRoutes' public definitions), bps of the maker fill price, positive = cost; not parts of the shortfall. Cost calculator af"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "EQUAL",
+   "bytes": 57050
+  },
+  "session_opportunity_report.jsonl": {
+   "status": "EQUAL",
+   "bytes": 17433
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 25017
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 2644
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 8740
+  },
+  "session_pair_ledger.jsonl": {
+   "status": "EQUAL",
+   "bytes": 8787
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 956
+  },
+  "session_quote_record.jsonl": {
+   "status": "EQUAL",
+   "bytes": 57154
+  },
+  "session_route_decisions.jsonl": {
+   "status": "EQUAL",
+   "bytes": 359937
+  },
+  "session_s0_audit.json": {
+   "status": "EQUAL",
+   "bytes": 1034
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 10900301
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 70770
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "803e2115efcf431a7f2a715f30af81ec95d37d1503c7e9f3212054d62bfebe31",
+   "b": "0b5f1d99ec77c26311ceb0bb29b7b16b54083f4334ca944eb2d0d731bbcfecea"
+  }
+ }
+}

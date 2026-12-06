@@ -83,11 +83,33 @@ The four VWAP fields are before fees, as CoinRoutes defines them. A window with 
 
 ## Before and after (v1_20, full 29 Oct day, 1 SOL clip)
 
-Pending when the code was committed: the after run (`run_after.sh`) was still going. Before = `out/integration/time_stop_close_7dec/runs/off`, started on the old code. The comparison is added below when both have finished.
+EXPLORATORY. v1_20 (profile sha 9ee95a23, `maker.fill_lot_floor` held off in both), 29 Oct full day, 1 SOL clip, fees maker 1.0 / taker 1.7 bps (Binance hedge), Mac. Simulated fills.
+
+- Before = `out/integration/time_stop_close_7dec/runs/off`, started on the old code. After = `runs/after` (`run_after.sh`), started with the benchmark code in the working tree (heads 1577bb9 / 879bb95 plus the then uncommitted change, now core 2b75d78 / outer 88deb99). Run once each, not twice.
+- `compare_sessions` over 33 files: 31 equal. `session_cost_chain.jsonl` and `session_manifest.json` differ, and the settings hash (the case label).
+- The 11 cost-chain rows are the same in every field the before run has; the after rows add seven fields (the six benchmark terms and the `benchmarks` detail block). The manifest differs by the benchmark block, the cost-chain pair rows that carry the new terms, and the run identity.
+- Same end state: 0.4 SOL a side, −0.0837 USDT at mids, 50,986 ledger events.
+
+The benchmarks on this day (11 hedge children, 4.4 SOL, quantity weighted, bps of the maker fill price, positive = cost):
+
+| Benchmark | Mean (bps) | Children with a value |
+|---|---|---|
+| Hedge fill against the cost calculator at the hedge decision, both after the taker fee | 2.91 | 11 of 11 |
+| Routing gain of the cost calculator over the routed venue | 0.00 | 11 of 11 (one hedge venue: 0 by construction) |
+| Maker fill against the interval VWAP | 0.00 | 11 of 11 |
+| Hedge fill against the interval VWAP | 1.93 | 11 of 11 |
+| Maker fill against the pre-order VWAP (300 s before the signal) | −26.28 | 11 of 11 |
+| Hedge fill against the pre-order VWAP | 26.42 | 11 of 11 |
+
+Reading: the two pre-order figures are the price move between the 300 s window and the trade, with opposite signs on the two legs; their sum (0.15 bps) is what is left for the pair. Eleven children on one day is a mechanics check, not a measurement.
+
+Prints on the tape: Binance 2,187,529, Bybit 544,531; none placed at a later time. The after run began before the partly hedged pairs change (core f17ebb6), so its manifest has no `partial_pairs` block.
+
+Aggregates: `compare_before_after.json`.
 
 ## Not done
 
-- No three-venue day. The only three-venue recording (3 Dec) is on the VM; a VM run needs the owner's yes. Until then `cost_calculator_routing_gain_bps` is 0 by construction in every local run.
+- No three-venue result yet. Two replays of the 3 Dec three-venue day (1 SOL and 735 SOL clips) were started on the Tokyo host on 6 Dec at 21:24 UTC, after the owner's "we can run the heavey tests or integration on Tokyo VM" (wrapper `tokyo_3v/run_3v.sh`, frozen archive of 88deb99 / 2b75d78). Their results are added when they end. Until then `cost_calculator_routing_gain_bps` is 0 by construction in every local run.
 - Paper sessions do not write the chain (as before), so they have no benchmarks.
 
 ## Added in this order
