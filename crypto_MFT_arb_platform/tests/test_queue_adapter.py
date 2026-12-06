@@ -525,3 +525,40 @@ class Option2OverlappingOwnOrdersOnBothBookClasses(unittest.TestCase):
         copy = tq.core_book(*_MR_FULL)
         _mr_sell(a, copy, "x2", "p2", "60", 2 * tq.S)
         self.assertEqual((dict(real.bids), dict(copy.bids)), (before, before))          # the shadow lives in the adapter, never in a book
+
+
+class FillLotFloorReportedCumulative(unittest.TestCase):
+    """User 7 Dec ("Yes, fix it here"): under maker.fill_lot_floor every engine fill is a whole lot, but the adapter summed them as floats and reported round(sum, 12): a float sum of 542 fills
+    of 0.1 is 54.2000000000005, reported 54.200000000001, so the recorded fill (a difference of cumulatives) read 0.100000000001 and the next one 1e-12 short. Under the switch the adapter keeps
+    the exact sum of the whole lots; switch off: as before (byte-identical)."""
+
+    def _relay_tenths(self, n, qty="100", **cfg):
+        from crypto_stat_arb.simulation.fill_engine import Fill
+        a, book = adapter(**cfg), core_book(BIDS, ASKS)
+        a.lot_size = 0.1
+        a.handle(request("m1", Side.BUY, "100.00", qty), book)
+        (maker,) = a.executor.live_orders(VENUE)
+        out = []
+        for _ in range(n):
+            out += a._relay([Fill(ts=3.0, venue=VENUE, side="buy", qty=0.1, price=100.0, fee=0.0, is_taker=False, order_id=maker.order_id, cause="trade")])
+        return a, book, [cb for _req, cb in out]
+
+    def test_off_the_float_sum_is_reported_as_before(self):
+        _a, _b, cbs = self._relay_tenths(542)
+        self.assertEqual(cbs[-1].cumulative_filled_quantity, Decimal("54.200000000001"))
+
+    def test_on_the_cumulative_is_the_exact_sum_of_the_lots(self):
+        _a, _b, cbs = self._relay_tenths(542, fill_lot_floor=True)
+        self.assertEqual(cbs[-1].cumulative_filled_quantity, Decimal("54.2"))
+        self.assertTrue(all(cb.cumulative_filled_quantity % Decimal("0.1") == 0 for cb in cbs))
+        self.assertEqual({cb.event_type for cb in cbs}, {ExecutionEventType.PARTIAL})
+
+    def test_on_the_order_ends_filled_exactly_on_its_last_lot(self):
+        _a, _b, cbs = self._relay_tenths(543, qty="54.3", fill_lot_floor=True)
+        self.assertEqual((cbs[-1].event_type, cbs[-1].cumulative_filled_quantity), (ExecutionEventType.FILLED, Decimal("54.3")))
+        self.assertEqual(cbs[-2].event_type, ExecutionEventType.PARTIAL)
+
+    def test_on_a_cancel_reports_the_exact_sum(self):
+        a, book, _cbs = self._relay_tenths(542, fill_lot_floor=True)
+        (cancelled,) = a.handle(request("c1", Side.BUY, None, "100", action=OrderAction.CANCEL, target="m1", ts=3 * S), book)
+        self.assertEqual((cancelled.event_type, cancelled.cumulative_filled_quantity), (ExecutionEventType.CANCELLED, Decimal("54.2")))

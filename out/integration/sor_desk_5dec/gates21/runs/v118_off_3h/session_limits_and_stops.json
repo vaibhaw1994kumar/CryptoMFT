@@ -1,0 +1,508 @@
+{
+ "label": "EXPLORATORY: every counter of the run; counts are complete (nothing truncated)",
+ "ledger_event_type_counts": {
+  "CHILD_DISPATCH_COMPLETED": 1,
+  "CHILD_DISPATCH_IN_FLIGHT": 1,
+  "CHILD_DISPATCH_STARTED": 1,
+  "CHILD_REPORT_OBSERVED": 2,
+  "FEED_CONTROL_STATE_TRANSITION": 81,
+  "FEED_CONTROL_VENUE_CANCEL": 40,
+  "FEED_HEALTH_STATE": 163,
+  "MARGIN_STATE_TRANSITION": 2,
+  "OPPORTUNITY": 1,
+  "ORDER_LIFECYCLE": 7,
+  "ORDER_REPORT_DEADLINE_SET": 1,
+  "ORDER_STATE_UPDATE_APPLIED": 5,
+  "PACKAGE_DISPATCH_COMPLETED": 1,
+  "PACKAGE_DISPATCH_STARTED": 1,
+  "PACKAGE_DISPATCH_THROTTLED": 1,
+  "PACKAGE_RISK_RELEASED": 1,
+  "PACKAGE_RISK_RESERVED": 1,
+  "PLAN_CLOSED": 1,
+  "PLAN_STATE_TRANSITION": 8,
+  "PRE_TRADE_VALIDATION": 1,
+  "QUOTE_WITHDRAWN": 1,
+  "RMS_INTERNAL_RECONCILIATION": 1,
+  "ROUTE_ELIGIBILITY": 1,
+  "TIME_INTEGRITY_BLOCK": 294,
+  "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 1
+ },
+ "stop_quoting": {
+  "signals_blocked_by_breaker": 0,
+  "breaker": {
+   "tripped": false,
+   "trip_count": 0,
+   "manual_reset_only": true,
+   "manual_resets": 0,
+   "consecutive_failures_current": 0,
+   "unknown_orders_current": 0,
+   "trips": [],
+   "state": "OK",
+   "pause_count": 0,
+   "pauses": [],
+   "simulated_operator_resets": 0,
+   "simulated_operator_reset_label": null
+  },
+  "breaker_alarms": [],
+  "hedge_dust_carry": {
+   "mode": "next_hedge",
+   "alarm_after_s": 60.0,
+   "alarm_after_label": "ASSUMED",
+   "carried_events": 0,
+   "max_abs_base": "0",
+   "oldest_age_s": 0.0,
+   "hedges_with_dust": 0,
+   "host_hedges": 0,
+   "alarms": 0,
+   "balance_end": "0",
+   "bound": {
+    "max_notional_usdt": 50.0,
+    "max_age_s": 300.0,
+    "label": "ASSUMED",
+    "episodes": 0,
+    "active_at_end": false,
+    "signals_blocked": 0,
+    "quotes_withdrawn": 0,
+    "remedy_hedges_sent": 0,
+    "unsent_reports": 0,
+    "max_long_usdt": "0",
+    "max_short_usdt": "0",
+    "end_long_usdt": "0",
+    "end_short_usdt": "0",
+    "counted_in": "strategy net and gross exposure (risk, from fills), margin (from fills), A2 daily-loss equity (ledger positions), residual totals (carried_dust_base): the carried dust is an unhedged maker fill; the breaker's net-exposure timer is exempt",
+    "rule": "aggregate",
+    "age_rule": "alarm only (DUST_AGE_REACHED), no stop",
+    "age_alarms": 0,
+    "loop_passes_while_active": 0,
+    "opportunities_blocked": 0,
+    "dust_reducing_allowed": 0,
+    "resting_reducing_kept": 0,
+    "state_changes": 0,
+    "max_aggregate_usdt": "0",
+    "open_items_at_end": [],
+    "open_items_age_at": "the session end (last event)"
+   }
+  },
+  "close_reservation": {
+   "reserved": 0,
+   "capped": 0,
+   "nothing_closable": 0,
+   "released": 0,
+   "reduce_only_by_position": 0,
+   "not_reduce_only_by_position": 0,
+   "open_reservations": {},
+   "beyond_flat": 0
+  },
+  "feed_health": {
+   "label": "OBSERVATION unless an action below is not 'none'",
+   "actions": {
+    "block_new_quotes_on": "DEGRADED",
+    "withdraw_quotes_on": "DEGRADED",
+    "withdraw_quotes_scope": "hedge_venue",
+    "unsafe": "cancel_quotes_and_pause",
+    "own_lag": "no_new_quotes"
+   },
+   "feed_delayed_ms": 1000.0,
+   "counters": {
+    "quotes_withdrawn_by_feed_health": 0,
+    "signals_blocked_by_feed_health": 4333,
+    "to_DEGRADED": 79,
+    "to_HEALTHY": 80,
+    "to_UNSAFE": 4,
+    "withdraw_actions": 25
+   },
+   "policy": {
+    "delay_degraded_ns": 500000000,
+    "delay_unsafe_ns": 2000000000,
+    "silence_degraded_ns": 500000000,
+    "silence_unsafe_ns": 5000000000,
+    "own_lag_ns": 100000000,
+    "recover_ns": 2000000000,
+    "burst_window_ns": 100000000,
+    "burst_count": 200
+   },
+   "feeds": {
+    "BINANCE|SOL-USDT-PERP|book": {
+     "events": 101086,
+     "rate_per_s": 9.36,
+     "delay_ms": {
+      "mean": 40.219,
+      "p50": 35.938781,
+      "p99": 138.90416,
+      "max": 1293.870879,
+      "window": 20000
+     },
+     "max_gap_ms": 6471.579716,
+     "bursts": 0,
+     "own_lag_max_ms": 0.0,
+     "own_lag_events": 0,
+     "state": "HEALTHY",
+     "cause": "",
+     "episodes": {
+      "DEGRADED": 11,
+      "UNSAFE": 1
+     },
+     "seconds_in_state": {
+      "HEALTHY": 10760.158818,
+      "DEGRADED": 36.058554,
+      "UNSAFE": 3.394269
+     }
+    },
+    "BINANCE|SOL-USDT-PERP|trade": {
+     "events": 172484,
+     "rate_per_s": 15.973,
+     "delay_ms": {
+      "mean": 114.949,
+      "p50": 53.211937,
+      "p99": 220.012816,
+      "max": 2793.57479,
+      "window": 20000
+     },
+     "max_gap_ms": 6778.171802,
+     "bursts": 15,
+     "own_lag_max_ms": 0.0,
+     "own_lag_events": 0,
+     "state": "HEALTHY",
+     "cause": "",
+     "episodes": {
+      "DEGRADED": 10,
+      "UNSAFE": 1
+     },
+     "seconds_in_state": {
+      "HEALTHY": 10768.784012,
+      "DEGRADED": 27.490558,
+      "UNSAFE": 3.076264
+     }
+    },
+    "BYBIT|SOL-USDT-PERP|book": {
+     "events": 294862,
+     "rate_per_s": 27.302,
+     "delay_ms": {
+      "mean": 7.414,
+      "p50": 3.082416,
+      "p99": 61.000897,
+      "max": 2203.93414,
+      "window": 20000
+     },
+     "max_gap_ms": 2142.38127,
+     "bursts": 0,
+     "own_lag_max_ms": 0.0,
+     "own_lag_events": 0,
+     "state": "HEALTHY",
+     "cause": "",
+     "episodes": {
+      "DEGRADED": 51,
+      "UNSAFE": 1
+     },
+     "seconds_in_state": {
+      "HEALTHY": 10686.67258,
+      "DEGRADED": 110.984961,
+      "UNSAFE": 2.281113
+     }
+    },
+    "BYBIT|SOL-USDT-PERP|trade": {
+     "events": 29274,
+     "rate_per_s": 2.713,
+     "delay_ms": {
+      "mean": 93.629,
+      "p50": 6.892829,
+      "p99": 2206.710804,
+      "max": 2992.606359,
+      "window": 20000
+     },
+     "max_gap_ms": 29901.854584,
+     "bursts": 5,
+     "own_lag_max_ms": 0.0,
+     "own_lag_events": 0,
+     "state": "HEALTHY",
+     "cause": "",
+     "episodes": {
+      "DEGRADED": 7,
+      "UNSAFE": 1
+     },
+     "seconds_in_state": {
+      "HEALTHY": 10779.189733,
+      "DEGRADED": 15.443594,
+      "UNSAFE": 3.157471
+     }
+    }
+   },
+   "transitions": 163,
+   "own_lag_episodes": 0,
+   "host_clock_state": "SYNCED"
+  },
+  "session_limits": {
+   "config": {
+    "clip_base": 1.0,
+    "order_rate": {
+     "per_s": 2.0,
+     "burst": 5
+    },
+    "daily_loss_stop": {
+     "usdt_per_sol_of_clip": -5.0,
+     "limit_usdt": -5.0
+    },
+    "clock_offset": {
+     "max_uncertainty_ms": 5.0,
+     "max_age_s": 900.0,
+     "max_offset_ms": 5.0,
+     "source": "chrony",
+     "monotonic_clock": {
+      "step_threshold_ms": 50.0
+     }
+    },
+    "margin_warning": {
+     "free_margin_multiple": 10.0,
+     "resume_hysteresis_s": 5.0,
+     "stressed_move_bps": 190.0
+    },
+    "missing_marks_kill_s": 60.0,
+    "tier_table": "read_at_start",
+    "feed_arrival_stamp": true,
+    "account_tier_check": true,
+    "verify_account": {
+     "enabled": true,
+     "margin_mode": "cross",
+     "leverage": 10
+    }
+   },
+   "order_rate": {
+    "BYBIT": {
+     "per_s": 2.0,
+     "burst": 5,
+     "taken": 1,
+     "skipped": 0,
+     "tokens_now": 4.0
+    }
+   },
+   "counters": {
+    "clock_not_evaluable": 390980
+   },
+   "stop_quoting_reasons": {},
+   "signals_blocked_by_limits": 0,
+   "daily_loss": {
+    "limit_usdt": -5.0,
+    "min_pnl_usdt": "0",
+    "min_pnl_at": {
+     "ts_ns": 1793267813458211639,
+     "mids": {
+      "BINANCE": "100.2850",
+      "BYBIT": "100.275"
+     },
+     "positions": {}
+    }
+   },
+   "kills": {},
+   "stressed_headroom_need_usdt": {
+    "BINANCE": "7.83355479270",
+    "BYBIT": "7.832760"
+   },
+   "stressed_move_bps": 190.0,
+   "stressed_label": "ASSUMED",
+   "clock_gate": {
+    "replay": true,
+    "measurement": null,
+    "offset_limit": {
+     "max_offset_ms": 5.0,
+     "max_offset_label": "ASSUMED (owner to set)",
+     "offset_checked": "the residual after the host-offset correction",
+     "evaluations": {
+      "not_evaluable": {
+       "n": 390980,
+       "max_abs_offset_ms": null,
+       "max_uncertainty_ms": null
+      }
+     },
+     "last": {
+      "state": "not_evaluable",
+      "offset_ms": null,
+      "uncertainty_ms": null
+     },
+     "invalid_reason": null
+    }
+   },
+   "state_changes": []
+  },
+  "no_requote": {
+   "withdrawn_by_validity": 1,
+   "requote_blocked_after_withdraw": 0
+  },
+  "amend_guard": null,
+  "reprice_counters": {
+   "hold_inside_band": 3
+  },
+  "amend_refusals": {},
+  "margin_price_paused_at_end": false,
+  "signals_blocked_by_margin_price": 0,
+  "quotes_skipped_rate_limit": 0,
+  "quotes_withdrawn": 1,
+  "risk_gate_refusals_by_reason": {},
+  "kill_switch": false,
+  "kill_switch_reason": "",
+  "strategy_reject_counts": {
+   "not_ready": 0,
+   "stale": 0,
+   "crossed": 0,
+   "wide_spread": 0,
+   "toxic": 0,
+   "no_edge": 388334,
+   "stale_touch": 5,
+   "no_depth": 0,
+   "inventory": 0,
+   "clip_too_small": 0,
+   "throttled": 0,
+   "maker_limit": 5,
+   "low_fill_prob": 0,
+   "high_adverse_prob": 0,
+   "slow_ttf": 0,
+   "cross_venue_skew": 5266,
+   "funding_window_not_evaluable": 14,
+   "funding_term_unavailable": 14,
+   "tick_rounding_joined_touch": 1,
+   "participation_size_capped": 2,
+   "participation": 2
+  },
+  "oms_new_risk_held": {
+   "new_risk_held_residual_breach": 0
+  }
+ },
+ "limits_that_bound": {
+  "rate_limiter": {
+   "quote_share": 0.7,
+   "quote_min_free": 2,
+   "buckets": [
+    {
+     "key": "ACCOUNT|BINANCE|PERP|ORDERS|10",
+     "scope": "ACCOUNT",
+     "name": "ORDERS",
+     "limit": 300,
+     "interval_ns": 10000000000,
+     "used": 0,
+     "status": "DOCUMENTED",
+     "utilization": 0.0,
+     "peak_used": 0,
+     "peak_utilization": 0.0
+    },
+    {
+     "key": "ACCOUNT|BINANCE|PERP|ORDERS|60",
+     "scope": "ACCOUNT",
+     "name": "ORDERS",
+     "limit": 1200,
+     "interval_ns": 60000000000,
+     "used": 0,
+     "status": "DOCUMENTED",
+     "utilization": 0.0,
+     "peak_used": 0,
+     "peak_utilization": 0.0
+    },
+    {
+     "key": "IP|BINANCE|fapi.binance.com|REQUEST_WEIGHT|60",
+     "scope": "IP",
+     "name": "REQUEST_WEIGHT",
+     "limit": 2400,
+     "interval_ns": 60000000000,
+     "used": 0,
+     "status": "DOCUMENTED",
+     "utilization": 0.0,
+     "peak_used": 0,
+     "peak_utilization": 0.0
+    },
+    {
+     "key": "IP|BYBIT|api.bybit.com|HTTP|5",
+     "scope": "IP",
+     "name": "HTTP",
+     "limit": 600,
+     "interval_ns": 5000000000,
+     "used": 0,
+     "status": "DOCUMENTED",
+     "utilization": 0.0,
+     "peak_used": 2,
+     "peak_utilization": 0.0033333333333333335
+    },
+    {
+     "key": "UID_ENDPOINT|BYBIT|PERP|/v5/order/amend|1",
+     "scope": "UID_ENDPOINT",
+     "name": "/v5/order/amend",
+     "limit": 10,
+     "interval_ns": 1000000000,
+     "used": 0,
+     "status": "ASSUMED",
+     "utilization": 0.0,
+     "peak_used": 0,
+     "peak_utilization": 0.0
+    },
+    {
+     "key": "UID_ENDPOINT|BYBIT|PERP|/v5/order/cancel|1",
+     "scope": "UID_ENDPOINT",
+     "name": "/v5/order/cancel",
+     "limit": 10,
+     "interval_ns": 1000000000,
+     "used": 0,
+     "status": "ASSUMED",
+     "utilization": 0.0,
+     "peak_used": 1,
+     "peak_utilization": 0.1
+    },
+    {
+     "key": "UID_ENDPOINT|BYBIT|PERP|/v5/order/create|1",
+     "scope": "UID_ENDPOINT",
+     "name": "/v5/order/create",
+     "limit": 10,
+     "interval_ns": 1000000000,
+     "used": 0,
+     "status": "ASSUMED",
+     "utilization": 0.0,
+     "peak_used": 1,
+     "peak_utilization": 0.1
+    }
+   ],
+   "throttled_by_status": {
+    "DOCUMENTED": 0,
+    "ASSUMED": 0
+   },
+   "cancels_delayed": 0,
+   "over_limit_sent": 0,
+   "max_utilization": 0.0
+  },
+  "risk_engine_refusals": {},
+  "layer_gate": {},
+  "residual_breaches": null,
+  "oms_realism_counters": {
+   "unknown_state_orders": 0,
+   "venue_queries": 0,
+   "resolved_by_query": 0,
+   "unresolved_after_queries": 0,
+   "close_deferrals": 0,
+   "rejected_cancels_requeried": 0,
+   "unexpected_order_transitions": 0,
+   "late_evidence_after_timeout": 0,
+   "new_risk_held_residual_breach": 0,
+   "residual_breach_kill_escalations": 0,
+   "resting_fill_reports": 0,
+   "ambiguous_dispatch_errors": 0
+  }
+ },
+ "safety_from_profile": {
+  "profile_safety": true,
+  "layer_risk_mode": "enforce",
+  "breaker": {
+   "consecutive_failures": 3,
+   "failure_rate_window_s": null,
+   "failure_rate_thresh": 0.05,
+   "failure_rate_window_n": 20,
+   "trip_on_failed_unwind": true,
+   "net_exposure_s": 5.0,
+   "unknown_order_s": 2.0,
+   "trip_on_gateway_down": true,
+   "heartbeat_timeout_s": 10.0,
+   "ack_latency_k_factor": 5.0,
+   "ack_latency_window": 50,
+   "tripped_unwind_retries": 10,
+   "pause_on_gateway_down_when_flat": true,
+   "simulated_operator_reset_s": null
+  },
+  "layer_route_mode": "count",
+  "reconcile_mode": "count",
+  "not_set_by_the_profile": "layer_route_mode and reconcile_mode have no profile key (count); risk_gate_mode is off in the session"
+ }
+}

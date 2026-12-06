@@ -1,0 +1,2 @@
+lotf_old (sor_tree21) rc=0
+lotf_fix (sor_tree22) rc=0

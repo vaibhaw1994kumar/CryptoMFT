@@ -2009,7 +2009,7 @@ Read from the rerun's outputs on the Singapore VM (aggregates only) and the core
 **What it shows.**
 - **Fills on the lot grid.** In every arm with maker fills, no order now ends off the lot grid (before: 1 or 2 orders per arm).
   - The off-grid fills that remain (2 per arm, 8 in `vwap`) are not sub-lot fills. They are float residue inside one order: one fill is 1e-12 over a lot and the next is 1e-12 under, so the order ends on the grid.
-  - The floor computes in floats (`math.floor(q / lot + 1e-9) * lot`). A Decimal step would remove the residue. Not changed here; it is a small follow-up.
+  - Corrected cause (found in the follow-up below): the engine's fills are whole lots. The residue came from the adapter summing them as floats and reporting `round(sum, 12)`. Fixed in "Fill lot floor follow-up" below.
 - **Every pair is fully hedged.** Pair net rows now equal pair gross rows, for example `r_fix` 628/628 against 613/625 before.
   - Before, a sub-lot maker fill could not be hedged in full on the hedge venue's grid.
 - **The parent's sub-lot tail is gone.**
@@ -2029,6 +2029,71 @@ Read from the rerun's outputs on the Singapore VM (aggregates only) and the core
   - The gzip and `done.txt` were then done by hand. `done.txt` reads `rc=UNKNOWN` and says why. A note is added to the folder's `heads.txt`.
   - Arms started after 20:12 read the new file whole.
   - Rule kept from now on: never replace a running wrapper; write a new file name.
+
+### Fill lot floor follow-up: the reported cumulative on the lot grid (user 7 Dec: "Yes, fix it here"): reuse note (written BEFORE the code)
+
+**Cause (read from the Singapore output and the code).**
+- The engine's fills are whole lots: `_fill_from` floors each one with a Decimal step.
+- The adapter's `_relay` sums them as floats in `_cum` and reports the cumulative as `round(sum, 12)`. The recorded fill quantity is the difference of two cumulatives.
+- So a float sum such as 523.7000000000005 is reported as 523.700000000001. One fill then reads 0.100000000001, and the next 56.599999999999 (`r_fix`, one 580.3 order).
+- 542 fills of 0.1 reproduce it: the float sum is 54.2000000000005, reported as 54.200000000001.
+
+**Reuse note.**
+- EXISTS:
+  - `simulation/queue_adapter.QueueAwareVenueAdapter._relay`: the one place a maker fill becomes a PARTIAL/FILLED report. It keeps `_cum` (core order id → float filled, notional) and checks `complete = filled >= quantity − 1e-12`.
+  - `_cancel_own` and the amend-to-cross path also report `_cum`'s filled.
+  - `_decimal` (`round(x, 12)` as a Decimal).
+  - `MakerConfig.fill_lot_floor`, the switch.
+- CHANGE, only when `fill_lot_floor` is on:
+  - The adapter also keeps the order's filled quantity as an exact Decimal sum of `_decimal(fill.qty)`, i.e. of whole lots.
+  - It reports that sum as the cumulative, and judges `complete` against it.
+  - The cancel and amend-to-cross reports read it too, and so does an amend's remaining quantity (`_replace_own`: `left = quantity − filled`, from the executor's float `filled_qty` until now; found while writing the code).
+  - With the switch off, nothing changes: the float `_cum` and `round(sum, 12)` stay as they are, so v1_18 and every other profile are byte-identical.
+- NEW:
+  - One attribute `_cum_exact: dict[str, Decimal]` on the adapter.
+  - One small method `_reported_filled(order_id, filled)`, which returns the exact sum under the switch, else `_decimal(filled)`. Three sites need the same choice (cancel, amend-to-cross, amend remaining), and no existing function makes it.
+  - No file, no class.
+- Test: in `tests/test_queue_adapter.py`, 542 relayed fills of 0.1:
+  - off reports 54.200000000001 (as before);
+  - on reports 54.2;
+  - on, an order of 54.3 ends FILLED exactly on its last lot;
+  - on, a cancel reports the exact sum.
+
+**Built as noted, gates21 (7 Dec).**
+- Core `simulation/queue_adapter.py` (switch on only). Outer test `tests/test_queue_adapter.FillLotFloorReportedCumulative`, 4 methods:
+  - On the code before the fix, 2 fail: `test_on_the_cumulative_is_the_exact_sum_of_the_lots` and `test_on_a_cancel_reports_the_exact_sum` both read 54.200000000001, not 54.2.
+  - The off test and the ends-FILLED test pass on both, as they should.
+- Gate tree: core c6193be / outer 9a0a8ea plus only this diff (`sor_tree22`).
+- Tests (the gates19 list, 77 files): 2749 passed, 1 failed, 2 skipped, 13 xfailed. The failure is the live-feed rotation timing test (`test_live_feed_a9`), as in gates19/20; alone on the same tree, 33/33 pass.
+- v1_18 3h identity: 26/26 equal. G0 PASS (31/31). G1/G3 not run.
+- **29 Oct check on real fills** (`day29_parent/run_lotf.sh`): the 29 Oct arm of 8b, no impact, plus `--set maker.fill_lot_floor=true`. `lotf_old` ran on `sor_tree21` (before the fix), `lotf_fix` on `sor_tree22`.
+  - Both runs: rc 0, RECONCILED, 948 fills, 0 off-grid, 0 orders ending off grid. All output files are byte-identical, except the manifest and run record (profile path, case label, code hash; v1_22's sha also differs, because outer 9a0a8ea added the observe-only switches).
+  - This day has no float residue to remove: the cumulatives stay small enough.
+  - Against the switch-off arm (8b `off`: 7 sub-lot fills, 1 order ending off grid), the switch takes another path. The parent fills 4971.6 SOL, against 3310.0. Pair net is −4.67 bps on 474/474 hedged rows, against −5.03 bps on 273/277. Equity at mids −246.43, against −177.36. It still expires at 3600 s. EXPLORATORY.
+
+- **The arms that had the residue (Singapore, `~/cmft_sor_lotfx_sg_20261206T204712`):** a copy of the lot-floor folder's code with only `queue_adapter.py` replaced by this fix (sha256 checked against the gate tree), `r_fix` and `vwap` with `maker.fill_lot_floor=true`, compared with the same arms before the fix. Both rc 0, RECONCILED.
+
+| Arm | Code | Fills | Off-grid fills | Orders ending off grid | Pair net bps (fully hedged rows / rows) | Equity at mids | Filled, SOL |
+|---|---|---|---|---|---|---|---|
+| `r_fix` | before the fix | 1256 | 2 (±1e-12) | 0 | −4.7638 (628/628) | −255.77 | Bybit 5973.3, Binance 6546.90, OKX 573.60 |
+| `r_fix` | the fix | 1256 | 0 | 0 | −4.7638 (628/628) | −255.77 | same |
+| `vwap` | before the fix | 1366 | 8 (±1e-12) | 0 | −5.1872 (682/683) | −172.24 | Bybit 5516.2, Binance 5516.20 |
+| `vwap` | the fix | 1366 | 0 | 0 | −5.1977 (683/683) | −172.24 | same |
+
+  - `r_fix`: apart from the two fill quantities (1e-12) and the ids derived from them (fill, ledger event, idempotency key), every figure agrees to 9 decimals. The P&L files are the same at 9 dp.
+  - `vwap`: the residue had changed a decision.
+    - A fill reported as 21.799999999999 was hedged as 21.79 on Binance (rounded down to its 0.01 lot). That left 0.01 SOL for a later hedge, and split one pair into two (one of 1.1 SOL).
+    - With the fix, the hedge is 21.8 and the pair is whole, so there is one more fully hedged row (683/683).
+    - The end position, fill count and equity are unchanged.
+  - The fix is on the switch-on path only. With the switch off, the adapter's arithmetic is as before (v1_18 identity 26/26).
+
+**Added in this order (reported cumulative).**
+- New files, classes: none.
+- New method `QueueAwareVenueAdapter._reported_filled` (the one choice of reported filled quantity for the cancel, amend-to-cross and amend-remaining paths).
+- New attribute `_cum_exact` (the exact whole-lot sum per order, switch on only).
+- New test class `FillLotFloorReportedCumulative` (4 methods).
+- New wrapper `day29_parent/run_lotf.sh` (the 29 Oct switch-on check).
+
 
 ### 12b. Binance's funding interval for SOLUSDT: source found (user 7 Dec: "Use the existing contract_master fetch, into out/")
 
