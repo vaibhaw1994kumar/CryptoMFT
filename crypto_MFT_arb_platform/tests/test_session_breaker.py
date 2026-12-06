@@ -1306,6 +1306,55 @@ class P10StopsPersistAndOperatorResets(unittest.TestCase):
         self.assertEqual([(e["result"]) for e in events(s, "OPERATOR_ACTION")], ["refused", "refused", "refused", "done"])
         self.assertEqual(act(6)["result"], "refused")                        # nothing held any more
 
+    def test_step9b_a_named_operator_can_latch_the_kill_switch_and_flatten_a_running_session(self):
+        """Build instructions of 7 Dec, Step 9b (the kill and flatten runbooks need a command): two operator actions beside the four resets. activate_kill_switch latches the existing kill
+        switch (source OPERATOR) and is refused when it is already active; flatten calls the session's own enter_flatten (entries stopped, each strategy's force_exit asked once) and is refused
+        when the session is already flattening. Both are recorded as OPERATOR_ACTION with who and why, and both keep the session running."""
+        self.assertTrue({"activate_kill_switch", "flatten"} <= set(TradingSession.OPERATOR_ACTIONS))
+
+        class Exits:
+            strategy_id, allow_entries, asked = "exits", True, 0
+
+            def evaluate(self, books, now):
+                return None
+
+            def force_exit(self, books, now):
+                Exits.asked += 1
+                return None                                                  # nothing open: no closing order
+
+        strat = Exits()
+        s = session(self.cfg, strategies=[strat])
+        with self.assertRaises(ValueError):
+            s.operator_action("flatten", operator_id=" ", reason="x", now_ns=1 * S)             # an operator must be named
+        r = s.operator_action("flatten", operator_id="ops-1", reason="venue maintenance at 12:00", now_ns=2 * S)
+        self.assertEqual((r["result"], s.flattening, strat.allow_entries, Exits.asked), ("done", True, False, 1))
+        self.assertIn("0 closing order(s) sent", r["why"])
+        r = s.operator_action("flatten", operator_id="ops-1", reason="again", now_ns=3 * S)
+        self.assertEqual(r["result"], "refused"); self.assertIn("already flattening", r["why"])
+        self.assertEqual(Exits.asked, 1)
+        self.assertFalse(s.oms.risk.kill_switch)                                                # a flatten is not a kill
+        r = s.operator_action("activate_kill_switch", operator_id="ops-2", reason="unexplained position on the venue", now_ns=4 * S)
+        self.assertEqual((r["result"], s.oms.risk.kill_switch), ("done", True))
+        kill = events(s, "KILL_SWITCH_STATE_TRANSITION")[-1]
+        self.assertEqual((kill["source"], kill["operator_id"]), ("OPERATOR", "ops-2"))
+        self.assertIn("unexplained position on the venue", kill["reason"])
+        r = s.operator_action("activate_kill_switch", operator_id="ops-2", reason="again", now_ns=5 * S)
+        self.assertEqual(r["result"], "refused"); self.assertIn("already active", r["why"])
+        self.assertEqual([(e["action"], e["operator_id"], e["result"]) for e in events(s, "OPERATOR_ACTION")],
+                         [("flatten", "ops-1", "done"), ("flatten", "ops-1", "refused"), ("activate_kill_switch", "ops-2", "done"), ("activate_kill_switch", "ops-2", "refused")])
+
+    def test_step9b_the_operator_command_writes_and_the_session_applies_a_kill_request(self):
+        import tempfile
+        from crypto_stat_arb.paper_live import poll_operator_requests, write_operator_request
+        s = session(self.cfg)
+        with tempfile.TemporaryDirectory() as d:
+            path = write_operator_request(d, "activate_kill_switch", operator_id="ops-1", reason="runbook 1", now_s=100.0)
+            self.assertTrue(path.name.endswith("_activate_kill_switch.json"))
+            got = poll_operator_requests(d, s, now_ns=101 * S)
+            self.assertEqual([(g["action"], g["result"]) for g in got], [("activate_kill_switch", "done")])
+            self.assertTrue(path.with_suffix(".done").exists())
+        self.assertTrue(s.oms.risk.kill_switch)
+
 
 class Step1fAbsoluteLossStop(unittest.TestCase):
     """Build instructions of 7 Dec, Step 1f. oms.session_limits.loss_stop_abs_usdt {session, per_venue}: a loss stop in USDT beside the per-SOL daily stop, in the same once-a-second
