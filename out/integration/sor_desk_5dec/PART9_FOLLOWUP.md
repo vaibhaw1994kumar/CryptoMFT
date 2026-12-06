@@ -284,6 +284,24 @@ The owner answered item 7 No. Item 1 is explained anyway:
 3. Fills and orders are identical to folder c. The strategy's funding-window rule reads the recording's derivative stream, not the rate files, so only the accounting should change.
 4. The equity change is +18.04 (dyn_cap) and +15.71 (split_cap).
 
-Result: PENDING.
+**Result: DONE, all four checks PASS** (read 7 Dec). split_cap finished 6 Dec 15:18 UTC and dyn_cap at 20:35 UTC (about 9 h and 14 h; dyn_cap ran slower, alongside the fill-parity paper hour on the same host). Both exited with rc=0. The check was a read-only comparison on Tokyo against `~/cmft_sor_20261205c/out_<arm>`. Aggregates only.
+
+| Check | dyn_cap | split_cap |
+|---|---|---|
+| 1. Funding report | INCOMPLETE (3 OKX FUNDING_RATE_MISSING) → **COMPLETE**, no flags | INCOMPLETE (2 blocking OKX FUNDING_RATE_MISSING) → **COMPLETE**, no flags |
+| 2. OKX funding booked by the run (hand figure) | **+0.382608** (+0.382608) | **−2.947494** (−2.947494) |
+| OKX funding events in the ledger | 0 → 3 | 0 → 2 (flat at the 00:00 settlement) |
+| 3. Orders / signals / intent fills | 749 / 362 / 283 rows, byte-identical | 542 / 262 / 305 rows, byte-identical |
+| 3. Fills, decision events, routing events | same rows; the only field that differs is `ledger_event_id` (279 / 378 / 4,931 rows) | same rows; only `ledger_event_id` differs (52 / 109 / 1,329 rows) |
+| Funding total, USDT | −2.329 → **−1.947** | +0.275 → **−2.673** |
+| Trading / fees, USDT | +47.110 / −27.120, unchanged | +38.856 / −20.472, unchanged |
+| 4. Equity change, USDT | +17.661 → **+18.044** | +18.659 → **+15.711** |
+| Economics gate | FAIL → FAIL. The funding failure is gone. `plan_net_pnl_matches_equity_pnl` still fails (difference 2.911, unchanged): the open-basis valuation case (item 4 valuation check). Folder c's code does not set `operations.economics_open_basis`. | FAIL → **PASS** |
+
+- Why `ledger_event_id` moves: the new OKX funding events take ledger sequence numbers, so every later row's id shifts. The fills' prices, sizes, times and venues are unchanged; the 5 Dec note "only the accounting should change" holds.
+- Pair figures do not change in either arm: gross mean 2.44 / 2.36 bps, net mean 0.68 / 0.61 bps. Neither do the end positions or the end residual (0.0074 SOL).
+- The hand correction of 5 Dec (`okx_funding_3dec/funding_correction.json`) is now confirmed by the run itself, to the last printed digit.
 
 **Caveat that stays.** These 3 Dec arms still carry the recorder-stall artifact (item 4: 17 of 20 desk hedge misses decided at a rotation block end). The rerun fixes the funding label, not that. EXPLORATORY, v1_22, size 735 SOL, ASSUMED limits and capital.
+
+**Added in this order (funding rerun result):** none. No code change; the comparison was read-only on Tokyo.
