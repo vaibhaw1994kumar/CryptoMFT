@@ -588,6 +588,11 @@ class DeterministicVenueAdapter:
         # take becomes depends on WHEN the next walk happens. "on_book_event": the shared feeder calls refresh_on_book on every book event, on the book the adapter walks. refresh_stats: the cost.
         self.own_take_refresh = "on_read"
         self.refresh_stats = {"calls": 0, "seconds": 0.0}
+        # OWN-1 fix A (owner 6 Dec, "Yes, build fix A"; a run switch, "always" = today, bit-identical): the stored marker is keyed by instrument only, and under hedge_arrival_book truth every walk
+        # stores the marker of a throwaway truth copy (1, 0), so withheld() on the session's own book released every take in its copy (29 Oct: all 122,987 reads). "same_book": withheld() applies
+        # the marker test only on the book object the stored marker came from (_marker_book, written by _refresh); on any other book the level tests decide alone. Never read by a walk.
+        self.own_take_query_marker = "always"
+        self._marker_book: dict[str, Any] = {}
     @staticmethod
     def _callback(
         request: CanonicalOrderRequest,
@@ -704,6 +709,8 @@ class DeterministicVenueAdapter:
         if not consumed:
             return {}
         markers = dict(self._book_marker)
+        if self.own_take_query_marker == "same_book" and self._marker_book.get(book.instrument_id) is not book:
+            markers[book.instrument_id] = (book.stats.snapshots, book.stats.resyncs)    # fix A: another book's snapshot count says nothing about this one; the level tests decide
         if self.own_take_rule == "provably_gone":
             self._refresh_provably_gone(book, consumed=consumed, markers=markers, count=False)
         else:
@@ -723,6 +730,7 @@ class DeterministicVenueAdapter:
     def _refresh(self, book: OrderBook) -> None:
         """Release withheld liquidity only as the venue's book reflects it (today's rule), or only when the original orders are provably gone (own_take_rule "provably_gone", A2 option 2)."""
         self._take_version += 1
+        self._marker_book[book.instrument_id] = book                                    # fix A: the book the stored marker comes from (read only by withheld under "same_book")
         if self.own_take_rule == "provably_gone":
             self._refresh_reflected(book, self._consumed_today, self._book_marker_today, observe_only=True)
             self._refresh_provably_gone(book)
