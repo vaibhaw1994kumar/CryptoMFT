@@ -1,0 +1,11 @@
+outer f5ef59b
+core f17ebb6
+plus 1a: ./core/session.py ./outer/tests/test_phase3.py 
+plus 1e: ./core/config.py ./core/config_schema.py ./core/execution.py ./core/oms.py ./outer/src/new_backtest/profiles.py ./outer/tests/test_core_hedge_scenarios.py 
+plus 1d: ./core/cli.py ./core/session.py ./outer/tests/test_session_breaker.py 
+plus 1c: ./core/config.py ./core/config_schema.py ./core/ems/intent.py ./core/execution.py ./core/oms.py ./outer/src/new_backtest/profiles.py ./outer/tests/test_core_hedge_scenarios.py 
+plus 1f: ./core/config.py ./core/session.py ./outer/src/new_backtest/profiles.py ./outer/tests/test_session_breaker.py 
+plus 1b: ./core/config_schema.py ./core/paper_live.py ./core/session.py ./outer/src/new_backtest/profiles.py ./outer/tests/test_phase3.py 
+plus 1g: ./core/ems/venue_selector.py ./core/session.py ./outer/src/new_backtest/profiles.py ./outer/tests/test_phase3.py 
+plus 3: ./core/ems/config.py ./core/ems/layer.py ./core/ems/venue_selector.py ./core/hedge_lifecycle.py ./core/oms.py ./core/strategies/arb_strategy.py ./outer/src/new_backtest/profiles.py ./outer/tests/test_core_hedge_scenarios.py ./outer/tests/test_execution_realism.py ./outer/tests/test_fill_triggered.py ./outer/tests/test_venue_selector.py 
+plus 5: ./core/config_schema.py ./core/ems/config.py ./core/ems/layer.py ./core/ems/venue_selector.py ./core/hedge_lifecycle.py ./core/metrics.py ./core/oms.py ./core/session.py ./core/simulation/venue_state.py ./core/strategies/arb_strategy.py ./outer/docs/metric_dictionary.md ./outer/src/new_backtest/profiles.py ./outer/src/new_backtest/session_replay.py ./outer/tests/test_core_hedge_scenarios.py ./outer/tests/test_depth_quality.py ./outer/tests/test_phase3.py ./outer/tests/test_session_replay.py ./outer/tests/test_shortfall_split.py 

@@ -962,7 +962,8 @@ class SessionReplay:
         for r in orders:
             r["net_pnl_usdt"] = pnl.get(r["intent_id"])
         self._lifecycle_rows = orders
-        return lifecycle_report(orders, pairs, markout_rows, chains, self._regime_samples, self.regime_boundaries)
+        predictions = getattr(self, "_predictions", None)           # Step 5e: set by _cost_chain only when a hedge chain carried an estimate; None otherwise and the report is as before
+        return lifecycle_report(orders, pairs, markout_rows, chains, self._regime_samples, self.regime_boundaries, **({"predictions": predictions} if predictions is not None else {}))
 
     def _derivative(self, ticker: DerivativeTicker) -> None:
         """A recorded derivatives frame (mark, index, funding): the session keeps the venue's mark for the margin check (and settles funding when it is configured). Nothing else moves."""
@@ -1121,6 +1122,17 @@ class SessionReplay:
                 fund_by_intent[p["pair_id"].split(":", 1)[1]] = sum(p["funding_by_venue"].values())
         chains, signal_of, touch = {}, {}, {}
         fees = {self.names[f]: (float(sp.fees.maker_bps), float(sp.fees.taker_bps)) for f, sp in self.venue_specs.items()}
+        # Build instructions of 7 Dec, Step 5f (execution.hedge.cost_estimate record; nothing below runs without such a row): the estimate written when each hedge chain opened, joined to the
+        # chain's children. A child's prediction is its own venue's part of that estimate.
+        est_by_chain = {e.get("chain_id"): e["estimate"] for e in s.ledger.events if e.get("event_type") == "HEDGE_CHAIN_BOOK_COST" and e.get("estimate")}
+        chain_of = {oid: cid for cid, ids in s.oms._chain_children.items() for oid in ids} if est_by_chain else {}
+
+        def predicted(kid: dict) -> dict:
+            est, v = est_by_chain.get(chain_of.get(kid["order_id"])), kid["first"].get("venue")
+            if est is None:
+                return {}
+            return {"predicted": {"venue": v, "static_walk_bps": est.get("static_walk_bps"), "arrival_bps": (est.get("arrival_bps") or {}).get(v, {"missing": f"the estimate has no row for {v}"}),
+                                  "confidence": (est.get("confidence") or {}).get(v, "insufficient"), "size_max_base": (est.get("arrival_size_max_base") or {}).get(v)}}
         empty = (array("d"), array("d"), array("d"))
         vwap = lambda venue, t0, t1: window_vwap(*self._cc_tape.get(venue, empty), t0, t1)
         partial = []
@@ -1157,7 +1169,7 @@ class SessionReplay:
                 if int(f["ts_ns"]) < int(k["first"]["ts_ns"]):
                     k["first"] = f
             children = [{"order_id": k["order_id"], "qty": k["qty"], "avg": k["notional"] / k["qty"], "fee": k["fee"], "h3_levels": levels(self._cc_snaps.get(("fill", k["first"]["fill_id"]))),
-                         "h3_ts": int(k["first"]["ts_ns"]) / _NS} for k in sorted(kids.values(), key=lambda x: int(x["first"]["ts_ns"])) if k["qty"] > 0]
+                         "h3_ts": int(k["first"]["ts_ns"]) / _NS, **predicted(k)} for k in sorted(kids.values(), key=lambda x: int(x["first"]["ts_ns"])) if k["qty"] > 0]
             pl_lim = limit_of.get(first_child.get(row["maker_intent_id"], ""))
             # User 7 Dec (execution benchmarks). Cost calculator: the hedge-side levels of every venue but the maker venue when the hedge intent was created (H2; the maker fill's books when that
             # snapshot is missing), each with its taker fee. VWAP: each leg's venue, from the signal to the pair's last hedge fill, and the CC_PRE_VWAP_S before the signal.
@@ -1184,6 +1196,16 @@ class SessionReplay:
         mk = self.names.get(mv) if mv else None
         assumed = (fees[mk][0] + next(t for v, (_m, t) in fees.items() if v != mk)) if mk in fees else 0.0
         res = shortfall_split(rows, signal_of, lambda v, t, side: touch.get((v, round(t, 6), side)), assumed, chains=chains, reps=200)
+        if est_by_chain:                                  # Step 5e: one calibration sample per hedge child with an estimate: the predicted arrival cost against the realised routing drift (H2 to H3)
+            kid_of = {c["order_id"]: (c["predicted"], ch.get("h2_ts")) for ch in chains.values() for c in ch["children"] if "predicted" in c}
+            self._predictions = []
+            for x in res["chains"]:
+                if x.get("order_id") not in kid_of:
+                    continue
+                pred, h2_ts = kid_of[x["order_id"]]
+                arrival, size = pred["arrival_bps"], pred.get("size_max_base")
+                self._predictions.append({"ts": h2_ts if h2_ts is not None else x.get("h3_ts"), "venue": pred["venue"], "size_max_base": float(size) if size is not None else None,
+                                          "predicted": arrival if "missing" not in arrival else None, "realised_bps": x["routing_drift_bps"], "confidence": pred["confidence"]})
         return {"cost_chain": {"label": res["chain_label"], "assumed_fee_bps": assumed, "chain_pairs": res["chain_pairs"], "excluded": res["chain_excluded"],
                                "max_abs_residual_bps": res["chain_max_abs_residual_bps"], "plain_split_excluded": res["excluded"], "funding_observed": bool(funding_events),
                                "book_basis": "the view book (the strategy's own, with the feed delay) when the ledger event was booked",
@@ -1192,7 +1214,10 @@ class SessionReplay:
                                               "terms": res.get("chain_benchmarks") or {}, "pre_window_s": self.CC_PRE_VWAP_S, "time_basis": "the replay's arrival time of each print",
                                               "prints": {v: len(t[0]) for v, t in sorted(self._cc_tape.items())}, "prints_placed_at_the_later_time": dict(sorted(self._cc_tape_late.items())),
                                               "taker_bps": {v: f[1] for v, f in sorted(fees.items())}},
-                               "partial_pairs": self._partial_pairs_block(partial)},
+                               "partial_pairs": self._partial_pairs_block(partial),
+                               **({"predicted": {"label": "EXPLORATORY: the hedge-cost estimate at the hedge decision beside the realised terms (predicted walk beside execution_walk, predicted "
+                                                          "arrival cost beside routing_drift); record only, SIMULATED fills",
+                                                 "terms": res["chain_predicted"]}} if res.get("chain_predicted") else {})},
                 "_cost_chain": res["chains"]}
 
     def _partial_pair(self, row: dict, maker_fill: dict, hedge_fills: list[dict]) -> dict[str, Any]:
@@ -1599,7 +1624,8 @@ class SessionReplay:
         journal = list(self.session.intent_observer.layer.journal) if self.session.intent_observer is not None else []
         links: dict = {}
         pairs = pair_economics(fills, journal, links=links)["rows"] if journal else []
-        hc = hedge_completion_markouts(pairs, links, self._fill_mids)
+        est_of = {r["intent_id"]: r["estimate"]["hedge_cost"] for r in journal if r.get("event") == "intent" and (r.get("estimate") or {}).get("hedge_cost") is not None}
+        hc = hedge_completion_markouts(pairs, links, self._fill_mids, **({"predicted": est_of} if est_of else {}))      # Step 5f: only when a signal's estimate carries the block
         return {"label": "EXPLORATORY: markout views (Phase 4 P2); horizons are the profile's markout_horizons_s", "support": support,
                 "fills_only": "markout_decomposed.by_venue_role (fills only, captured / adverse / M at each horizon)", "all_quotes": quote_markout_summary(qr["rows"], qr["horizons_s"]),
                 "hedge_completion": {k: v for k, v in hc.items()}}
@@ -1617,6 +1643,10 @@ class SessionReplay:
         positions = {f"{v}:{i}": str(q) for (v, i), q in s.ledger.positions.items()}
         cash = {v: str(c) for v, c in s.ledger.cash_deltas.items()}
         equity = sum((s.ledger.cash_deltas.get(v, Decimal(0)) for v in mids), Decimal(0)) + sum((q * mids[v] for (v, i), q in s.ledger.positions.items() if v in mids), Decimal(0))
+        # Step 5e: the lifecycle report's calibration block reads the cost chain's rows, so with execution.hedge.cost_estimate record (and both reports on) the cost chain is built first. It
+        # reads records only. In every other run the order of the calls below is as before, and the keys of the result keep their order either way.
+        cost_chain_first = (self._cost_chain(fills, signals, orders) if self.cost_chain and self.lifecycle_report and getattr(s.oms.hedge_policy, "cost_estimate", "off") == "record"
+                            else None)
         return {
             "label": "EXPLORATORY: session runtime, not a result to quote", "runtime": "session", "profile": self.profile.get("name"), "pair": self.config.pair,
             "days": [self.config.start_date, self.config.end_date], "size_base": float(self.config.arb.max_position_base), "fee_presets": self.profile.get("fee_presets"),
@@ -1643,7 +1673,7 @@ class SessionReplay:
             **({} if self.quote_ends is None else self._quote_record(orders, fills)),
             **(self._funding_counterfactual(signals) if getattr(self.strategy.config, "funding_counterfactual", False) else {}),
             **(self._pair_ledger(fills) if getattr(self.config, "pair_ledger", False) else {}),
-            **(self._cost_chain(fills, signals, orders) if self.cost_chain else {}),
+            **((cost_chain_first if cost_chain_first is not None else self._cost_chain(fills, signals, orders)) if self.cost_chain else {}),
             "markout_summary": s.markouts.summary() if s.markouts is not None else None, "markout_by_venue_role": s.markouts.summary_by_venue_role() if s.markouts is not None else None,
             "gate_events": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in e.items() if k in ("event_type", "ts_ns", "reason", "chain_id", "parent_id")}
                             for e in s.ledger.events if e["event_type"] in ("HEDGE_DISPATCH_HELD", "TIME_INTEGRITY_BLOCK", "ORDER_LIFETIME_EXPIRED", "ORDER_REJECT_CLASSIFIED", "HEDGE_TOUCH_PAST_PLANNED_LIMIT", "HEDGE_ALARM")][:500],

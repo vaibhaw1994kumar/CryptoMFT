@@ -958,5 +958,53 @@ class Part3HolePolicy(unittest.TestCase):
             apply_profile(doc, dataset="mar2024", data_root="unused", pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/unused")
 
 
+class Step5aOrderFlowImbalance(unittest.TestCase):
+    """Build instructions of 7 Dec, Step 5a: the order-flow imbalance (signed changes at the best bid and ask, Cont / Kukanov / Stoikov) on the venue-state tracker, venue_state.ofi_window_s
+    (0 = off). Per book update: bid part + q_b when the bid price did not fall, - q_b' when it did not rise; ask part - q_a when the ask price did not rise, + q_a' when it did not fall."""
+
+    def feed(self, st):
+        for ts, bid, ask in ((0.0, (100.0, 5.0), (100.1, 4.0)),          # the first update: no change is known yet
+                             (1.0, (100.0, 7.0), (100.1, 4.0)),          # bid same price 7 - 5 = +2; ask same price -4 + 4 = 0            -> +2
+                             (2.0, (100.1, 3.0), (100.2, 6.0)),          # bid up: + 3; ask up: + the 4 that left                          -> +7
+                             (3.0, (100.0, 2.0), (100.1, 9.0))):         # bid down: - the 3 that left; ask down: - 9                      -> -12
+            st.on_book(book([bid], [ask], ts), ts)
+
+    def test_the_hand_calculated_sequence_over_two_windows(self):
+        st = VenueState("bybit", VenueStateConfig(ofi_window_s=10.0))
+        self.feed(st)
+        self.assertAlmostEqual(st.signed_volume_within(3.0, 10.0, source="book"), -3.0)        # 2 + 7 - 12
+        self.assertAlmostEqual(st.signed_volume_within(3.0, 1.5, source="book"), -5.0)         # the updates at 2 s and 3 s: 7 - 12
+        self.assertAlmostEqual(st.signed_volume_within(1.0, 10.0, source="book"), 2.0)         # as of 1 s
+
+    def test_unknown_is_none_never_zero(self):
+        off = VenueState("bybit", VenueStateConfig())
+        self.feed(off)
+        self.assertEqual(VenueStateConfig().ofi_window_s, 0.0)
+        self.assertIsNone(off.signed_volume_within(3.0, 10.0, source="book"))                  # the window is off: nothing is tracked
+        st = VenueState("bybit", VenueStateConfig(ofi_window_s=10.0))
+        self.assertIsNone(st.signed_volume_within(0.0, 10.0, source="book"))                   # no book update yet
+        st.on_book(book([(100.0, 5.0)], [(100.1, 4.0)], 0.0), 0.0)
+        self.assertIsNone(st.signed_volume_within(0.0, 10.0, source="book"))                   # one update: no change is known
+        self.feed(st)
+        self.assertIsNone(st.signed_volume_within(20.0, 1.0, source="book"))                   # a window that holds no update
+        with self.assertRaises(ValueError):
+            st.signed_volume_within(3.0, 1.0, source="quotes")
+
+    def test_the_trade_flow_read_is_unchanged_and_the_window_drops_old_updates(self):
+        st = VenueState("bybit", VenueStateConfig(ofi_window_s=1.5, flow_window_s=10.0))
+        self.feed(st)
+        st.on_trade(2.5, 100.1, 3.0, 1)
+        self.assertAlmostEqual(st.signed_volume_within(3.0, 10.0), 3.0)                        # trades, as before
+        self.assertAlmostEqual(st.signed_volume_within(3.0, 10.0, source="trades"), 3.0)
+        self.assertAlmostEqual(st.signed_volume_within(3.0, 10.0, source="book"), -5.0)        # only 1.5 s are held: the +2 at 1 s is gone
+
+    def test_the_key_is_known_to_the_schema_and_set_in_no_profile(self):
+        from crypto_stat_arb.config_schema import SCHEMA
+        self.assertIn("ofi_window_s", SCHEMA["venue_state"])
+        from pathlib import Path
+        for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            self.assertNotIn("ofi_window_s", f.read_text(), f.name)
+
+
 if __name__ == "__main__":
     unittest.main()

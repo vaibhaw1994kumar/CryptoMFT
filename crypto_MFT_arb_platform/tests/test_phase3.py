@@ -239,6 +239,33 @@ class B4B5ShadowRouting(unittest.TestCase):
             self.assertTrue(eligible(st[("BYBIT", "rest")], not_evaluable_passes=got["not_evaluable_passes"])[0])
             self.assertIsNone(st[("BYBIT", "rest")].account_confirmed)                         # no reader: NOT_EVALUABLE, passed only because it is listed
 
+    def test_step5c_the_route_record_carries_the_hedge_cost_estimate_outside_the_cost_terms(self):
+        """Build instructions of 7 Dec, Step 5c (switch execution.hedge.cost_estimate record). The estimate sits beside the cost terms, never in them: no route total changes."""
+        from dataclasses import replace
+        from crypto_stat_arb.ems.layer import dynamic_cap_table_from_doc
+        from crypto_stat_arb.ems.venue_selector import _route_inputs_from_record, rank_routes, route_inputs_record
+        with tempfile.TemporaryDirectory() as tmp:
+            replay, _ = _shadow_run(Path(tmp) / "on", "shadow")
+            s = replay.session
+            ask = lambda: s.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s.last_event_ts_ns)
+            off = ask()
+            self.assertNotIn("hedge_cost_estimate", off)
+            self.assertNotIn("hedge_cost_estimate", route_inputs_record(off))
+            s.oms.hedge_policy = replace(s.oms.hedge_policy, cost_estimate="record", cost_table=dynamic_cap_table_from_doc(C1FitProcedure.ARRIVAL_DOC, "h", arrival_only=True))
+            on = ask()
+            self.assertEqual([c.terms for c in on["costs"]], [c.terms for c in off["costs"]])     # the terms, and so every total and the ranking, are untouched
+            rec = route_inputs_record(on)
+            est = rec["hedge_cost_estimate"]
+            self.assertEqual(set(est), {"BYBIT", "BINANCE"})
+            walk = {c.hedge: c.terms["hedge_slippage_bps"] for c in on["costs"]}
+            self.assertEqual(est["BINANCE"]["static_walk_bps"], walk["BINANCE"])                  # the same walk the route's own slippage term reads
+            self.assertEqual((est["BINANCE"]["arrival_bps"], est["BINANCE"]["confidence"]), ({"p50": 0.4, "p75": 0.9, "p95": 2.1}, "fitted"))      # 1.0 on BINANCE: the 1-lot band
+            self.assertEqual((est["BYBIT"]["confidence"], set(est["BYBIT"]["arrival_bps"])), ("insufficient", {"missing"}))                       # no cell for BYBIT
+            self.assertEqual(set(est["BINANCE"]["impact_bps"]), {"missing"})
+            st, co, nep = _route_inputs_from_record(rec)                                          # the record still rebuilds the ranking
+            self.assertEqual(rank_routes(st, co, fixed=("BYBIT", "BINANCE"), not_evaluable_passes=nep)["routes"],
+                             rank_routes(off["states"], off["costs"], fixed=("BYBIT", "BINANCE"), not_evaluable_passes=off["not_evaluable_passes"])["routes"])
+
     def test_step1b_the_three_passed_checks_and_the_pair_owner_are_evaluated_and_a_missing_input_refuses(self):
         """Build instructions of 7 Dec, Step 1b (switch sor.route_checks). The replay ends +1.0 on BYBIT and -1.0 on BINANCE, held by one open pair; touches BYBIT 100.0 / 100.3,
         BINANCE 100.3 / 100.31; initial margin 2% (the ASSUMED tier table of the test profile)."""
@@ -1331,6 +1358,83 @@ class C1FitProcedure(unittest.TestCase):
             fit_dynamic_cap_table({"1": []}, 0.99, status="x", source="s", delay_basis="d")
         with self.assertRaises(ValueError):
             fit_dynamic_cap_table({"1": [1.0]}, 1.0, status="x", source="s", delay_basis="d")
+
+    def test_step5b_the_arrival_cost_table_is_a_second_output_with_three_quantiles_and_insufficient_cells(self):
+        """Build instructions of 7 Dec, Step 5b. Nearest rank k = ceil(q n) - 1. Ten samples 0.0 .. 4.5 in steps of 0.5: p50 = x[4] = 2.0, p75 = x[7] = 3.5, p95 = x[9] = 4.5.
+        Five signed samples -1.0, 0.0, 0.2, 0.4, 3.0: p50 = x[2] = 0.2, p75 = x[3] = 0.4, p95 = x[4] = 3.0 (a favourable move keeps its sign). Two samples under a minimum of 5: no numbers."""
+        from crypto_stat_arb.ems.layer import fit_dynamic_cap_table
+        kw = dict(status="REPLAY_FIT", source="s", delay_basis="d")
+        base = fit_dynamic_cap_table({"1": [0.0, 0.0, 1.4, 2.8]}, 0.75, **kw)
+        self.assertNotIn("arrival_cost", base)                                                  # without the argument the document is as before
+        arrival = {("BINANCE", "1", "all"): [4.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0], ("OKX", "1", "all"): [3.0, -1.0, 0.0, 0.4, 0.2],
+                   ("BINANCE", "5", "volatility:high"): [1.0, 2.0]}
+        doc = fit_dynamic_cap_table({"1": [0.0, 0.0, 1.4, 2.8]}, 0.75, arrival=arrival, min_samples=5, **kw)
+        self.assertEqual(doc["rows"], base["rows"])                                             # the cap rows are untouched
+        block = doc["arrival_cost"]
+        self.assertEqual((block["quantiles"], block["min_samples"]), ([0.5, 0.75, 0.95], 5))
+        rows = {(r["venue"], r["size_max_base"], r["regime"]): r for r in block["rows"]}
+        self.assertEqual({k: (r["status"], r["samples"], r.get("p50"), r.get("p75"), r.get("p95")) for k, r in rows.items()},
+                         {("BINANCE", "1", "all"): ("FITTED", 10, 2.0, 3.5, 4.5), ("OKX", "1", "all"): ("FITTED", 5, 0.2, 0.4, 3.0),
+                          ("BINANCE", "5", "volatility:high"): ("INSUFFICIENT", 2, None, None, None)})
+        with self.assertRaisesRegex(ValueError, "regime"):
+            fit_dynamic_cap_table({"1": [1.0]}, 0.5, arrival={("BINANCE", "1", "weather:hot"): [1.0]}, **kw)
+        with self.assertRaisesRegex(ValueError, "min_samples"):
+            fit_dynamic_cap_table({"1": [1.0]}, 0.5, arrival={("BINANCE", "1", "all"): [1.0]}, min_samples=0, **kw)
+
+    ARRIVAL_DOC = {"status": "REPLAY_FIT", "source": "s", "delay_basis": "60 ms, Tokyo (measured)", "quantile": 0.75, "rows": [], "fit_end_ts": 100.0,
+                   "arrival_cost": {"quantiles": [0.5, 0.75, 0.95], "min_samples": 5, "rows": [
+                       {"venue": "BINANCE", "size_max_base": "1", "regime": "all", "samples": 10, "status": "FITTED", "p50": 0.4, "p75": 0.9, "p95": 2.1},
+                       {"venue": "BINANCE", "size_max_base": "5", "regime": "all", "samples": 3, "status": "INSUFFICIENT"},
+                       {"venue": "OKX", "size_max_base": "5", "regime": "all", "samples": 40, "status": "FITTED", "p50": 0.2, "p75": 0.5, "p95": 1.2}]}}
+
+    def test_step5c_the_arrival_rows_load_only_for_the_estimate_and_the_lookup_says_how_sure_it_is(self):
+        """Build instructions of 7 Dec, Step 5c. A table fitted from replays is not a FITTED cap table: it loads only with arrival_only, and then gives the cap no row."""
+        from decimal import Decimal
+        from crypto_stat_arb.ems.layer import dynamic_cap_table_from_doc
+        with self.assertRaisesRegex(ValueError, "status must be 'FITTED'"):
+            dynamic_cap_table_from_doc(self.ARRIVAL_DOC, "h")
+        t = dynamic_cap_table_from_doc(self.ARRIVAL_DOC, "h", arrival_only=True)
+        self.assertEqual((t.rows, t.fit_end_ts, len(t.arrival)), ((), 100.0, 3))
+        self.assertIsNone(t.row_for(Decimal("0.5")))                                            # the cap lookup finds nothing: this table can never set a cap
+        self.assertEqual(t.row_for(Decimal("0.8"), "all", "BINANCE"), {"arrival_bps": {"p50": 0.4, "p75": 0.9, "p95": 2.1}, "samples": 10, "size_max_base": "1", "confidence": "fitted"})
+        self.assertEqual(t.row_for(Decimal("1.2"), "all", "OKX")["arrival_bps"], {"p50": 0.2, "p75": 0.5, "p95": 1.2})
+        got = t.row_for(Decimal("1.3"), "all", "BINANCE")                                       # the 5-lot band holds 3 samples under a minimum of 5
+        self.assertEqual((got["confidence"], got["samples"], set(got["arrival_bps"])), ("insufficient", 3, {"missing"}))
+        for qty, venue in ((Decimal("9"), "BINANCE"), (Decimal("1"), "BYBIT")):                 # beyond every band; a venue with no cell
+            got = t.row_for(qty, "all", venue)
+            self.assertEqual((got["confidence"], set(got["arrival_bps"])), ("insufficient", {"missing"}))
+        # stale: the fit data ends at 100 s; read at 400 s with a 200 s limit it is 300 s old
+        self.assertEqual(t.row_for(Decimal("0.8"), "all", "BINANCE", now_s=400.0, max_age_s=200.0)["confidence"], "stale")
+        self.assertEqual(t.row_for(Decimal("0.8"), "all", "BINANCE", now_s=250.0, max_age_s=200.0)["confidence"], "fitted")
+        fitted = dynamic_cap_table_from_doc({**self.ARRIVAL_DOC, "status": "FITTED", "rows": [{"regime": "all", "size_max_base": "1", "cap_bps": 1.4}]}, "h")
+        self.assertEqual((fitted.row_for(Decimal("0.5"))[2], len(fitted.arrival)), (1.4, 3))    # a FITTED cap table may carry the arrival rows too
+
+    def test_step5d_the_profile_keys_reach_the_policy_and_are_set_in_no_profile(self):
+        import hashlib, json, tempfile
+        from pathlib import Path
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        from new_backtest.profiles import load_profile
+        self.assertEqual((HedgePolicy().cost_estimate, HedgePolicy().cost_table, HedgePolicy().cost_table_max_age_s), ("off", None, 30 * 86400.0))
+        self.assertFalse({"cost_estimate", "cost_table", "cost_table_max_age_s"} & set(hedge_policy_fields({}, 2.0)))
+        self.assertEqual(hedge_policy_fields({"cost_estimate": "record"}, 2.0)["cost_estimate"], "record")          # no table: every arrival field will say missing
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "arrival.json"
+            f.write_text(json.dumps(self.ARRIVAL_DOC))
+            spec = {"path": str(f), "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
+            got = hedge_policy_fields({"cost_estimate": "record", "cost_table": spec, "cost_table_max_age_days": 2}, 2.0)
+            self.assertEqual((len(got["cost_table"].arrival), got["cost_table_max_age_s"]), (3, 2 * 86400.0))
+            with self.assertRaisesRegex(ValueError, "sha256"):
+                hedge_policy_fields({"cost_estimate": "record", "cost_table": {**spec, "sha256": "0" * 64}}, 2.0)
+        ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            self.assertFalse({"cost_estimate", "cost_table"} & set((load_profile(name).get("execution") or {}).get("hedge") or {}), name)
+        ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "cost_estimate": "record", "cost_table": {"path": "t.json", "sha256": "a" * 64}}})
+        for bad in ({"cost_estimate": "enforce"}, {"cost_table": {"path": "t.json", "sha256": "a" * 64}}, {"cost_estimate": "record", "cost_table": "t.json"},
+                    {"cost_estimate": "record", "cost_table_max_age_days": 0}):
+            with self.assertRaises(ExecutionConfigError, msg=str(bad)):
+                ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], **bad}})
 
 
 class Step4OptionTwoSizing(unittest.TestCase):

@@ -3139,6 +3139,53 @@ class QuoteRecordInTheReplay(unittest.TestCase):
             sr.write_result(on, Path(d))
             self.assertEqual(len((Path(d) / "session_cost_chain.jsonl").read_text().splitlines()), len(chains))
 
+    def test_with_the_hedge_cost_estimate_recorded_the_chain_and_the_lifecycle_report_carry_the_prediction(self):
+        """Build instructions of 7 Dec, Step 5e and 5f, end to end on the synthetic stream. execution.hedge.cost_estimate record with a small SYNTHETIC arrival table: every hedge child's chain
+        row carries its predicted columns, the lifecycle report gains the calibration block (one sample per hedge child), and no signal, order, fill, position or realised chain value moves."""
+        import copy
+        import hashlib
+        import json
+        import tempfile
+        from crypto_stat_arb.metrics import PREDICTED_TERMS
+
+        def run(estimate, folder=None):
+            profile = copy.deepcopy(load_profile("perp_perp_maker_taker_v1_5"))
+            if estimate:
+                doc = {"status": "REPLAY_FIT", "source": "SYNTHETIC (test)", "delay_basis": "test", "quantile": 0.75, "rows": [],
+                       "arrival_cost": {"quantiles": [0.5, 0.75, 0.95], "min_samples": 1, "rows": [
+                           {"venue": "BINANCE", "size_max_base": "1000", "regime": "all", "samples": 50, "status": "FITTED", "p50": 0.0, "p75": 1.0, "p95": 1000.0}]}}
+                path = Path(folder) / "arrival.json"
+                path.write_text(json.dumps(doc))
+                profile.setdefault("execution", {}).setdefault("hedge", {}).update(
+                    {"cost_estimate": "record", "cost_table": {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}})
+            cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_p1")
+            cfg.arb.max_position_base, cfg.arb.participation_max, cfg.cost_chain = 1.0, 0.0, True              # as _replay, with the cost chain on
+            return SessionReplay(cfg, profile, stream=stream(), lifecycle_report=True).run()
+
+        with tempfile.TemporaryDirectory() as d:
+            off, on = run(False), run(True, d)
+        for key in ("signals", "orders", "positions", "cash_by_venue"):
+            self.assertEqual(off[key], on[key], key)
+        bare = lambda fills: [{k: v for k, v in f.items() if k != "ledger_event_id"} for f in fills]      # the id is the row's ordinal in the ledger: the added record row moves the later ones
+        self.assertEqual(bare(off["fills"]), bare(on["fills"]))
+        self.assertNotEqual(off["fills"], on["fills"])                                         # said, not hidden: the ids after the first hedge chain do differ
+        self.assertNotIn("hedge_cost_calibration", off["_lifecycle"])
+        self.assertNotIn("predicted", off["cost_chain"])
+        self.assertTrue(on["_cost_chain"])
+        for before, c in zip(off["_cost_chain"], on["_cost_chain"]):
+            self.assertEqual({k: v for k, v in c.items() if not k.startswith("predicted")}, before)       # the realised chain is untouched
+            self.assertEqual((c["predicted_arrival_p50_bps"], c["predicted_arrival_p75_bps"], c["predicted_arrival_p95_bps"], c["predicted_confidence"]), (0.0, 1.0, 1000.0, "fitted"))
+            self.assertIsNotNone(c["predicted_static_walk_bps"])
+        self.assertEqual(set(on["cost_chain"]["predicted"]["terms"]), set(PREDICTED_TERMS))
+        cal = on["_lifecycle"]["hedge_cost_calibration"]
+        self.assertEqual((cal["samples"], cal["without_prediction"]), (len(on["_cost_chain"]), 0))
+        cell = next(c for c in cal["cells"] if c["regime"] == "all")
+        self.assertEqual((cell["venue"], cell["size_max_base"], cell["samples"], cell["acceptance"]), ("BINANCE", 1000.0, len(on["_cost_chain"]), "insufficient"))
+        self.assertEqual(cell["coverage"]["p95"], 1.0)                                         # a 1000 bps p95 covers every realised routing drift of this stream
+        realised = [c["routing_drift_bps"] for c in on["_cost_chain"]]
+        self.assertAlmostEqual(cell["coverage"]["p50"], sum(1 for x in realised if x <= 0.0) / len(realised))
+        self.assertAlmostEqual(cell["mean_error_bps"], sum(realised) / len(realised))           # realised minus a p50 of 0
+
     def test_cost_chain_rows_carry_the_execution_benchmarks(self):
         """User 7 Dec ("Yes, add them"): cost calculator, interval VWAP and pre-order VWAP beside the chain. The stream has one hedge venue, so the cost calculator is the chain from H2."""
         from crypto_stat_arb.metrics import BENCHMARK_TERMS

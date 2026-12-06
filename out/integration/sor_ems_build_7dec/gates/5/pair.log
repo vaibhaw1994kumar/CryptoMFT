@@ -1,0 +1,5 @@
+pair_off: }
+pair_on: }
+off vs the 1a tree False 29 ['session_manifest.json']
+pair False 32 ['session_decision_events.jsonl', 'session_ems_path_coverage.json', 'session_fills.jsonl', 'session_lifecycle_report.json', 'session_limits_and_stops.json', 'session_manifest.json', 'session_route_decisions.jsonl', 'session_safety_events.jsonl', 'session_manifest.json#effective_settings_sha256']
+{"decisions_equal_apart_from_the_ledger_row_id": {"session_orders.jsonl": true, "session_fills.jsonl": true, "session_signals.jsonl": true}, "rows": 277, "rows_with_estimate": 277, "chains_opened": 277, "confidence_overall": {"insufficient": 277}, "static_walk_bps": {"n": 277, "median": 0.0, "p95": 0.0, "max": 0.6629598187797334}, "chain_rows": 0, "chain_rows_with_predicted_columns": 0, "manifest_cost_chain_predicted": null, "calibration": {"file": "session_lifecycle_report.json", "samples": 0, "without_prediction": 0, "cells": 0, "acceptance": {}}}

@@ -337,6 +337,112 @@ class PartialPairs7Dec(unittest.TestCase):
         self.assertIn("maker fill", t["mark_book"])
 
 
+class Step5PredictedAndCalibration(unittest.TestCase):
+    """Build instructions of 7 Dec, Step 5e and 5f: predicted columns beside the realised ones (shortfall_split, the cost chains, hedge_completion_markouts) and the calibration block of
+    lifecycle_report. SYNTHETIC numbers, hand-calculated. A prediction that has no number is null, never 0; with no prediction given every result is exactly as before."""
+
+    EST = {"static_walk_bps": 0.8, "arrival_bps": {"p50": 0.5, "p75": 1.2, "p95": 2.5}, "confidence": "fitted"}
+    NONE = {"static_walk_bps": {"missing": "no venue could be walked"}, "arrival_bps": {"missing": "no arrival-cost table is configured"}, "confidence": "insufficient"}
+
+    def test_the_columns_of_an_estimate_and_of_one_with_no_numbers(self):
+        from crypto_stat_arb.metrics import PREDICTED_TERMS, predicted_columns
+        self.assertEqual(PREDICTED_TERMS, ("predicted_static_walk_bps", "predicted_arrival_p50_bps", "predicted_arrival_p75_bps", "predicted_arrival_p95_bps"))
+        self.assertEqual(predicted_columns(self.EST), {"predicted_static_walk_bps": 0.8, "predicted_arrival_p50_bps": 0.5, "predicted_arrival_p75_bps": 1.2, "predicted_arrival_p95_bps": 2.5,
+                                                       "predicted_confidence": "fitted"})
+        self.assertEqual(predicted_columns(self.NONE), {"predicted_static_walk_bps": None, "predicted_arrival_p50_bps": None, "predicted_arrival_p75_bps": None, "predicted_arrival_p95_bps": None,
+                                                        "predicted_confidence": "insufficient"})
+
+    def test_a_hedge_child_carries_its_prediction_beside_the_realised_terms_and_the_pair_only_when_every_child_has_one(self):
+        from crypto_stat_arb.metrics import PREDICTED_TERMS
+        sig, r, chains = CostChainP3()._case()
+        plain = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        self.assertNotIn("chain_predicted", plain)                                           # nothing predicted: exactly as before
+        self.assertFalse(any(k.startswith("predicted") for c in plain["chains"] for k in c))
+        self.assertFalse(any(k.startswith("predicted") for k in plain["rows"][0]))
+        kids = chains["sig1-P1"]["children"]
+        kids[0]["predicted"], kids[1]["predicted"] = self.EST, self.NONE
+        res = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)
+        c1, c2 = res["chains"]
+        self.assertAlmostEqual(c1["routing_drift_bps"], (100.02 - 100.0) * 100.0)             # realised: H2 100.02 (0.6 fits the first level) to H3 100.00, bps of the maker price 100
+        self.assertAlmostEqual(c1["execution_walk_bps"], (100.0 - 99.99) * 100.0)
+        self.assertEqual((c1["predicted_static_walk_bps"], c1["predicted_arrival_p50_bps"], c1["predicted_arrival_p95_bps"], c1["predicted_confidence"]), (0.8, 0.5, 2.5, "fitted"))
+        self.assertEqual([c2[t] for t in PREDICTED_TERMS], [None] * 4)                        # no number: null, never 0
+        self.assertEqual(c2["predicted_confidence"], "insufficient")
+        self.assertEqual([res["chain_pairs"][0][t] for t in PREDICTED_TERMS], [None] * 4)     # one child has no prediction: the pair has none
+        self.assertEqual(res["chain_predicted"]["predicted_arrival_p95_bps"], {"children": 1, "of": 2, "qty": 0.6, "qty_weighted_mean_bps": 2.5})
+        for c, plain_c in zip(res["chains"], plain["chains"]):                                # no realised value moved
+            self.assertEqual({k: v for k, v in c.items() if not k.startswith("predicted")}, plain_c)
+        kids[1]["predicted"] = {"static_walk_bps": 0.3, "arrival_bps": {"p50": 0.1, "p75": 0.2, "p95": 0.5}, "confidence": "stale"}
+        pair = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)["chain_pairs"][0]
+        self.assertAlmostEqual(pair["predicted_arrival_p95_bps"], 0.6 * 2.5 + 0.4 * 0.5)      # quantity weighted: 1.7
+        self.assertAlmostEqual(pair["predicted_static_walk_bps"], 0.6 * 0.8 + 0.4 * 0.3)      # 0.60
+
+    def test_the_plain_split_reads_the_prediction_of_the_signals_estimate(self):
+        sig, r, chains = CostChainP3()._case()
+        sig["estimate"]["hedge_cost"] = self.EST
+        row0 = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES)["rows"][0]
+        self.assertEqual((row0["predicted_static_walk_bps"], row0["predicted_arrival_p75_bps"], row0["predicted_confidence"]), (0.8, 1.2, "fitted"))
+
+    def test_hedge_completion_rows_carry_the_prediction_when_one_is_given(self):
+        from crypto_stat_arb.metrics import hedge_completion_markouts
+        rows = [{"maker_intent_id": "i1", "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "maker_side": "buy", "fully_hedged": True}]
+        links = {"rows": [(["m1"], ["h1"])]}
+        mids = {"m1": {"ts": 1.0, "mids": {"BYBIT": 100.0, "BINANCE": 100.1}}, "h1": {"ts": 1.05, "mids": {"BYBIT": 100.01, "BINANCE": 100.1}}}
+        self.assertFalse(any(k.startswith("predicted") for k in hedge_completion_markouts(rows, links, mids)["rows"][0]))
+        got = hedge_completion_markouts(rows, links, mids, predicted={"i1": self.EST})["rows"][0]
+        self.assertEqual((got["predicted_arrival_p95_bps"], got["predicted_confidence"]), (2.5, "fitted"))
+        self.assertAlmostEqual(got["maker_leg_bps"], (100.01 - 100.0) / 100.0 * 1e4)          # the realised columns are as before
+        none = hedge_completion_markouts(rows, links, mids, predicted={})["rows"][0]           # asked for, but this pair has no estimate: null columns
+        self.assertIsNone(none["predicted_arrival_p95_bps"])
+        self.assertIsNone(none["predicted_confidence"])
+
+    @staticmethod
+    def _samples():
+        q = {"p50": 1.0, "p75": 2.0, "p95": 4.0}
+        mk = lambda realised, vol: {"venue": "BINANCE", "size_max_base": 1.0, "predicted": q, "realised_bps": realised, "confidence": "fitted", "regime": {"volatility": vol}}
+        return [mk(0.5, "low")] * 10 + [mk(1.5, "high")] * 5 + [mk(3.0, "high")] * 4 + [mk(5.0, "high")] + \
+               [{"venue": "OKX", "size_max_base": None, "predicted": None, "realised_bps": 0.7, "confidence": "insufficient", "regime": {"volatility": "low"}}] * 2
+
+    def test_coverage_mean_error_and_acceptance_by_cell(self):
+        from crypto_stat_arb.metrics import prediction_calibration
+        out = prediction_calibration(self._samples(), min_samples=20)
+        cell = {(c["venue"], c["size_max_base"], c["regime"]): c for c in out["cells"]}
+        a = cell[("BINANCE", 1.0, "all")]
+        self.assertEqual((a["samples"], a["without_prediction"]), (20, 0))
+        self.assertEqual(a["coverage"], {"p50": 10 / 20, "p75": 15 / 20, "p95": 19 / 20})     # realised at or below the predicted quantile: 10, 15 and 19 of 20
+        self.assertAlmostEqual(a["mean_error_bps"], 29.5 / 20 - 1.0)                          # mean realised 1.475 less the p50 of 1: 0.475
+        self.assertEqual(a["acceptance"], "pass")                                             # p95 coverage 95% is inside 93% to 97% on 20 >= 20 samples
+        low, high = cell[("BINANCE", 1.0, "volatility:low")], cell[("BINANCE", 1.0, "volatility:high")]
+        self.assertEqual((low["samples"], low["coverage"]["p95"], low["acceptance"]), (10, 1.0, "insufficient"))
+        self.assertEqual(high["coverage"], {"p50": 0.0, "p75": 0.5, "p95": 0.9})
+        self.assertAlmostEqual(high["mean_error_bps"], (7.5 + 12.0 + 5.0) / 10 - 1.0)         # 1.45
+        okx = cell[("OKX", None, "all")]
+        self.assertEqual((okx["samples"], okx["without_prediction"], okx["coverage"], okx["mean_error_bps"], okx["acceptance"]), (0, 2, None, None, "insufficient"))
+        self.assertEqual(okx["confidence"], {"insufficient": 2})
+        self.assertEqual((out["samples"], out["without_prediction"]), (22, 2))
+        self.assertEqual(prediction_calibration(self._samples(), min_samples=10)["cells"][0]["venue"], "BINANCE")
+        fail = {(c["venue"], c["regime"]): c["acceptance"] for c in prediction_calibration(self._samples(), min_samples=10)["cells"]}
+        self.assertEqual((fail[("BINANCE", "volatility:low")], fail[("BINANCE", "volatility:high")]), ("fail", "fail"))   # 100% and 90%: outside 93% to 97%
+        self.assertEqual(prediction_calibration(self._samples())["cells"][0]["acceptance"], "insufficient")              # the plan's 456 samples by default
+
+    def test_the_lifecycle_report_gains_the_block_only_when_predictions_are_given(self):
+        from crypto_stat_arb.metrics import lifecycle_report
+        base = 1_700_000_000.0
+        per_second = {int(base) + k: (float(k % 7), 1.0 + (k % 5), 50.0 + (k % 11) * 10) for k in range(0, 60)}
+        cuts = {"volatility": [2.0, 4.0], "spread": [2.0, 4.0], "liquidity": [80.0, 120.0]}
+        self.assertNotIn("hedge_cost_calibration", lifecycle_report([], [], [], [], per_second, cuts))
+        q = {"p50": 1.0, "p75": 2.0, "p95": 4.0}
+        mk = lambda dt, realised: {"ts": base + dt, "venue": "BINANCE", "size_max_base": 1.0, "predicted": q, "realised_bps": realised, "confidence": "fitted"}
+        rep = lifecycle_report([], [], [], [], per_second, cuts, predictions=[mk(0, 0.5), mk(0, 0.5), mk(0, 1.5), mk(0, 5.0), mk(5, 3.0)])
+        cell = {c["regime"]: c for c in rep["hedge_cost_calibration"]["cells"]}
+        self.assertEqual(cell["all"]["coverage"], {"p50": 2 / 5, "p75": 3 / 5, "p95": 4 / 5})
+        self.assertAlmostEqual(cell["all"]["mean_error_bps"], 10.5 / 5 - 1.0)                 # 1.1
+        self.assertEqual((cell["volatility:low"]["samples"], cell["volatility:low"]["coverage"]["p95"]), (4, 3 / 4))    # second 0: volatility 0, at or below the first cut
+        self.assertEqual((cell["volatility:high"]["samples"], cell["volatility:high"]["coverage"]), (1, {"p50": 0.0, "p75": 0.0, "p95": 1.0}))   # second 5: volatility 5, above the second cut
+        self.assertEqual((cell["spread:low"]["samples"], cell["liquidity:low"]["samples"], cell["liquidity:mid"]["samples"]), (5, 4, 1))
+        self.assertEqual(cell["all"]["acceptance"], "insufficient")
+
+
 class CostDictionaryP9(unittest.TestCase):
     """Owner 3 Dec (Phase 4 P9): every shortfall_split term (plain and chain), every estimate_at_decision field and the review's five terms are in COST_DICTIONARY with definition, unit, sign and
     timestamp; every row has a framework heading (owner 6 Dec: the v2 framework's mapping); docs/metric_dictionary.md carries exactly the generated table; fitted curves are labelled
@@ -354,6 +460,8 @@ class CostDictionaryP9(unittest.TestCase):
         self.assertTrue(set(QUOTE_PRICE_REST_PARTS) <= names)                      # user 7 Dec: the parts of quote_price_rest
         from crypto_stat_arb.metrics import BENCHMARK_TERMS
         self.assertTrue(set(BENCHMARK_TERMS) <= names)                             # user 7 Dec: the execution benchmarks
+        from crypto_stat_arb.metrics import PREDICTED_TERMS
+        self.assertTrue(set(PREDICTED_TERMS) | {"predicted_confidence", "hedge_cost"} <= names)   # build instructions 7 Dec, Step 5f: the predicted columns
         src = (Path(__file__).resolve().parents[1] / "src" / "crypto_stat_arb" / "strategies" / "arb_strategy.py").read_text()
         body = src[src.index("def _decision_estimate"):src.index("def hedge_leg")]
         est_keys = set(re.findall(r'"([a-z_]+)":', body)) - {"missing"}

@@ -1995,6 +1995,80 @@ class Step3FullBookCostRecord(Scenario):
             ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "full_book_cost": "enforce"}})
 
 
+class Step5HedgeCostEstimate(Scenario):
+    """Build instructions of 7 Dec, Steps 5c and 5d (execution.hedge.cost_estimate record): the hedge chain's row carries an `estimate` block. Three predictions kept apart: the static walk,
+    the arrival cost from the fitted table, the impact (not fitted yet: missing). The books and fees are Step 3's: the hedge sells 2.0; OKX takes 1.2 at an average 99.4, BINANCE 0.8 at 99.5;
+    the far touch is 99.6."""
+
+    _book, _row, BIN = Step3FullBookCostRecord._book, Step3FullBookCostRecord._row, Step3FullBookCostRecord.BIN
+    DOC = {"status": "REPLAY_FIT", "source": "s", "delay_basis": "60 ms, Tokyo (measured)", "quantile": 0.75, "rows": [], "fit_end_ts": 1.0,
+           "arrival_cost": {"quantiles": [0.5, 0.75, 0.95], "min_samples": 5, "rows": [
+               {"venue": "BINANCE", "size_max_base": "1", "regime": "all", "samples": 10, "status": "FITTED", "p50": 0.4, "p75": 0.9, "p95": 2.1},
+               {"venue": "BINANCE", "size_max_base": "5", "regime": "all", "samples": 3, "status": "INSUFFICIENT"},
+               {"venue": "OKX", "size_max_base": "5", "regime": "all", "samples": 40, "status": "FITTED", "p50": 0.2, "p75": 0.5, "p95": 1.2}]}}
+
+    def table(self):
+        from crypto_stat_arb.ems.layer import dynamic_cap_table_from_doc
+        return dynamic_cap_table_from_doc(self.DOC, "h", arrival_only=True)
+
+    def three(self):
+        return {"BINANCE": self._book("BINANCE", self.BIN), "OKX": self._book("OKX", (("99.6", "0.4"), ("99.3", "1.0"), ("99.0", "3")))}
+
+    def test_the_three_predictions_are_written_apart_with_their_confidence(self):
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": self.table(), "latency_s": 0.06})      # full_book_cost off: the row is written for the estimate
+        est = row["estimate"]
+        self.assertAlmostEqual(est["static_walk_bps"], (99.6 - 99.44) / 99.6 * 1e4)        # before fee: (119.28 + 79.6) / 2.0 = 99.44 against the far touch 99.6 = 16.06 bps worse
+        self.assertAlmostEqual(est["fee_bps"], 0.063656 / 198.88 * 1e4)                     # fees 0.023856 + 0.0398 over the 198.88 notional = 3.20 bps, kept apart
+        self.assertEqual(est["arrival_bps"], {"BINANCE": {"p50": 0.4, "p75": 0.9, "p95": 2.1}, "OKX": {"p50": 0.2, "p75": 0.5, "p95": 1.2}})      # 0.8 on BINANCE: the 1-lot band; 1.2 on OKX: its 5-lot band
+        self.assertEqual(est["arrival_samples"], {"BINANCE": 10, "OKX": 40})
+        self.assertEqual(set(est["impact_bps"]), {"missing"})
+        self.assertEqual(est["latency_used_s"], {"value": 0.06, "status": "assumed", "delay_basis": "60 ms, Tokyo (measured)"})
+        self.assertEqual(est["confidence"], {"BINANCE": "fitted", "OKX": "fitted", "overall": "fitted"})      # the fit data ends at 1 s, the fill is at 5 s, the limit is 30 days
+
+    def test_the_signals_estimate_gains_the_block_for_its_hedge_venue_and_size_only_when_the_switch_is_on(self):
+        from types import SimpleNamespace
+        from test_entry_hedge_vwap import strategy
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        instruments = SimpleNamespace(get=lambda venue, instrument_id: SimpleNamespace(tick_size=Decimal("0.01")))
+        sig = SimpleNamespace(estimate={"side": "bid", "hedge_walk_bps": 1.25, "edge_size_base": 0.8}, signal_id="s1", ts=5.0, qty=0.8, hedge_venue="binance")
+        plan = SimpleNamespace(opportunity=SimpleNamespace(opportunity_id="o1"))
+        got = {}
+        for mode, table in (("off", None), ("record", self.table()), ("record", None)):
+            oms = SimpleNamespace(hedge_policy=HedgePolicy(cost_estimate=mode, cost_table=table, latency_s=0.06), depth_gap_of=None)
+            runner = ArbSessionStrategy(strategy("touch"), ledger=None, oms=oms, states=None, instruments=instruments, instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"})
+            runner.signals["o1"] = sig
+            got[(mode, table is not None)] = runner.estimate_for_plan(plan)
+        self.assertEqual(got[("off", False)], {"side": "bid", "hedge_walk_bps": 1.25, "edge_size_base": 0.8, "opportunity_id": "o1", "strategy_signal_id": "s1", "decision_ts": 5.0})      # off: as before
+        hc = got[("record", True)]["hedge_cost"]
+        self.assertEqual((hc["venue"], hc["size_base"], hc["static_walk_bps"]), ("BINANCE", 0.8, 1.25))      # the signal's own walk of the hedge venue for its size, before fee
+        self.assertEqual((hc["arrival_bps"], hc["samples"], hc["size_max_base"], hc["confidence"]), ({"p50": 0.4, "p75": 0.9, "p95": 2.1}, 10, "1", "fitted"))   # 0.8 on BINANCE: the 1-lot band
+        self.assertEqual(set(hc["impact_bps"]), {"missing"})
+        self.assertEqual(hc["latency_used_s"], {"value": 0.06, "status": "assumed", "delay_basis": "60 ms, Tokyo (measured)"})
+        self.assertEqual({k: v for k, v in got[("record", True)].items() if k != "hedge_cost"}, got[("off", False)])       # nothing else in the estimate moved
+        none = got[("record", False)]["hedge_cost"]
+        self.assertEqual((set(none["arrival_bps"]), none["confidence"]), ({"missing"}, "insufficient"))       # no table: said, never a number
+
+    def test_an_insufficient_cell_a_stale_table_and_no_table_are_said(self):
+        row = self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN)}, policy={"cost_estimate": "record", "cost_table": self.table()})
+        est = row["estimate"]                                                               # only 1.3 can be walked on BINANCE: the 5-lot band, 3 samples under a minimum of 5
+        self.assertEqual((set(est["arrival_bps"]["BINANCE"]), est["arrival_samples"], est["confidence"]), ({"missing"}, {"BINANCE": 3}, {"BINANCE": "insufficient", "overall": "insufficient"}))
+        self.assertEqual(set(est["latency_used_s"]), {"missing"})                           # no latency is set in this policy
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": self.table(), "cost_table_max_age_s": 1.0})
+        self.assertEqual(row["estimate"]["confidence"], {"BINANCE": "stale", "OKX": "stale", "overall": "stale"})      # the fit data ended 4 s before the fill, the limit is 1 s
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record"})
+        self.assertEqual(row["estimate"]["confidence"]["overall"], "insufficient")
+        self.assertTrue(all(set(v) == {"missing"} for v in row["estimate"]["arrival_bps"].values()))
+
+    def test_record_only_and_absent_without_the_switch(self):
+        self.assertIsNone(self._row(on=False, books=self.three()))                          # both switches off: no row
+        off = [(e["event_type"], e["ts_ns"]) for e in self.ledger.events]
+        self.assertNotIn("estimate", self._row(on=True, books=self.three()))                # the Step 3 switch alone: the row without the block
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": self.table()})
+        self.assertIn("estimate", row)
+        self.assertEqual([(e["event_type"], e["ts_ns"]) for e in self.ledger.events if e["event_type"] != "HEDGE_CHAIN_BOOK_COST"], off)
+        self.assertEqual([(o.venue, o.quantity, o.limit_price) for o in self.plan.children][1:], [("BINANCE", Decimal("2.0"), Decimal("99.0"))])      # the hedge sent is the same
+
+
 class W12Item3ChainPathUnwindStaysBanded(Scenario):
     """W12 item 3a, the other half (characterisation, no change), WITH DUST CARRY OFF (the default, NOT v1_18): on the FILL_TRIGGERED hedge-chain path the plan's residual clock
     (residual_since_ts_ns) is not set, so the AGGRESSIVE (unbanded MARKET) branch is not reached: every unwind is a banded LIMIT IOC. v1_18 has dust carry ON: see the next class."""
