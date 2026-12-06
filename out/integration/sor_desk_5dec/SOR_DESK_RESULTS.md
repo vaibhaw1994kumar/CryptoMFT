@@ -1,6 +1,13 @@
 # SOR AND DESK ORDER (owner 5 Dec) + ADDITION (5 Dec): results
 
-**Reading as of 6 Dec (owner): this replaces every cut (i) / cut (ii) figure quoted below in a summary.**
+**Reading as of 6 Dec, after the open-items fixes (core e26fce7 + 22e6d9b; runs on the Singapore VM; details in "Results of the open-items reruns" at the end).** EXPLORATORY; simulation only, no price impact. Base: v1_22, rec3v 90 min, USD 500k buy, TWAP 12, venue cap 8,000 SOL ASSUMED.
+- **Parent children now fill passively.** 95% of the parent filled in the hour, 59–71% of the bought leg as maker. Before the fix, R filled 21.8%, all taker.
+- **R against the fixed-pair control: same cost.** R −5.25 bps and the control −5.29 bps net per pair; R had 68% maker and the control 59%. The router gave no cost gain on this day.
+- **VWAP** (profile from 29–30 Oct, OKX missing): 88.4% filled, −4.56 bps. It filled less because the profile back-loads the hour, so it is not comparable at equal fill.
+- **Cancel sweep OFF against ON:** byte-identical; the guarded case was not hit.
+- **Still NOT PROVEN** (owner's yes or data needed): no SOR order has reached a venue (testnet NOT RUN); spot and borrow have no recorded day; the accounts' real fee tiers have not been read; a one-leg parent is not built (two-leg only, by decision); Binance account-event field names are not verified.
+
+**Earlier reading as of 6 Dec (owner), for the code before the fixes: this replaces every cut (i) / cut (ii) figure quoted below in a summary.**
 - **Cut (i): no valid result** (owner: "fix only, no rerun"). Folder d's cut (i) was REDUCED at admission under reading 2b, which was superseded. Folder f's cut (i) ran on code from before the slice clip. Both are kept only as run records; their fill and cost figures are not a result.
 - **Cut (ii): the only figure.** Labels: the venue cap was lifted to 8,000 SOL (ASSUMED); the code was from before D12 (folder d, core f117834); every fill was taker (0 maker fills); there is no price impact (level 3 OFF). On that basis: 6,716.2 of 6,879.6 SOL filled (97.6%) in the hour; pair net **−6.322 bps** (10 pairs, committed `metrics.pair_economics`).
 - **Headline: a taker-completed parent costs about 6.3 bps per pair.** EXPLORATORY: v1_22 dynamic_role (TEST), size 735 SOL, as-run fees, 90 min of rec3v, simulation only, so live would be worse.
@@ -1691,3 +1698,33 @@ Where a document and an earlier decision differ, the user's order above makes th
 - **Interpreter:** `/opt/cryptomft/venv/bin/python`, used only as an interpreter. The owner's service and its folder are untouched.
 - `run_fix.sh` now reads `PY`, `REC` and `MINMEM_KB` from the launcher (`launch_sg.sh`). The memory guard is 700 MB on a 3.8 GB host.
 - Two arms at a time on 2 CPUs: `r_fix` + `fixed_ctl` started 11:00 UTC at ~97% of a core each; `r_fix_sweepoff` + `vwap` follow.
+
+### Results of the open-items reruns (Singapore VM, 6 Dec 11:00–11:20 UTC)
+All four arms: rc=0, reconciliation RECONCILED, 0 gate failures, about 10 minutes each. Aggregates: `sg_fix/agg_parent.txt` (no ids).
+
+**Base, all arms.** EXPLORATORY.
+- v1_22 (TEST); rec3v 90-minute cut (2 Dec 19:33 UTC on).
+- USD 500k buy entry = 6,879.6 SOL at mid 72.68; hedge −1; 3,600 s; TWAP 12 slices, jitter seed 7, behind_ioc on, parent child rules.
+- Venue cap 8,000 SOL, ASSUMED. Size 735 SOL, ASSUMED. Capital 300k / 400k / 200k, ASSUMED.
+- Fees as the profile runs them: Bybit maker 1.0, Bybit taker 3.2, Binance taker 1.7, OKX taker 5.0 bps.
+- Simulation only, no price impact (level 3 OFF), so live would be worse.
+
+| Arm | Filled | Maker (Bybit post-only) | Taker | Pair gross | Pair net |
+|---|---|---|---|---|---|
+| `r_fix` (R, router per slice) | 6,547.0 SOL (**95.2%**) | 4,472.3 (68%) | 2,074.7: Bybit IOC 1,501.1 + OKX IOC 573.6 | −1.69 bps | **−5.25 bps** (−248.8 USDT on 473.5k) |
+| `fixed_ctl` (fixed pair BYBIT→BINANCE) | 6,535.0 SOL (**95.0%**) | 3,853.1 (59%) | 2,681.9: Bybit IOC | −1.68 bps | **−5.29 bps** (−250.3 USDT on 473.4k) |
+| `r_fix_sweepoff` | identical to `r_fix` | | | | |
+| `vwap` (R, profile from 29 + 30 Oct; OKX missing) | 6,081.5 SOL (**88.4%**) | 4,319.6 (71%) | 1,761.9: Bybit IOC 1,544.2 + OKX IOC 217.7 | −1.20 bps | **−4.56 bps** (−190.6 USDT) |
+
+**Reading.**
+1. **The passive-fill defect is fixed.** The R rerun before the fix filled 21.8%, all taker, net −7.14 bps. After it, 59–71% of the bought leg is maker, and 95% of the parent fills in the hour. Two things changed: the parent-child rules, and the cap (8,000 instead of 1,500, ASSUMED). This run does not separate their effects.
+2. **R against the fixed pair: no cost difference in this window** (−5.25 against −5.29 bps). R filled 12 SOL more and took 619 SOL more as maker. Its only route change was one OKX taker slice (5 bps fee). On this day the fixed pair is as good as the router.
+3. **Gross −1.7 bps** is the basis paid for buying on Bybit and selling on Binance. It is a cost of the entry, not an arb loss.
+4. **VWAP** was cheaper per pair (−4.56 bps) but filled less (88.4%).
+   - The profile back-loads this hour: the first slice is due 59 SOL and the last 915 SOL.
+   - 146 of 167 slice checks had nothing due; the live-volume cap bound 4 times.
+   - 798 SOL was left at expiry. The cost of finishing it is not in the −4.56, so VWAP and TWAP are not compared at equal fill.
+5. **Cancel sweep OFF against ON: byte-identical** decision outputs (fills, orders, decisions, pair ledger).
+   - Both runs had 8 feed-control venue cancels, 3 cancels before close and 1 expiry cancel, with no stop and no breaker trip.
+   - The guarded case (a sweep over a never-sent child) was not exercised. As on the 29 Oct full day: safe, not proven by a hit.
+6. Remaining at expiry: TWAP 333–345 SOL (the last slice still working), VWAP 798 SOL. All arms ended `partially_done`, with the D11 hold kept on the remainder.

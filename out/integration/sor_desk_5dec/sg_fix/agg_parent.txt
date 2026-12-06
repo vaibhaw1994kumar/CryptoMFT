@@ -1,0 +1,85 @@
+===== out_r_fix PARENT counts {'PARENT_BRACKETS_NOT_REREAD': 1, 'PARENT_OPENED': 1, 'PARENT_SCHEDULE': 1, 'PARENT_ROUTE_DECISION': 20, 'PARENT_SLICE': 20, 'PARENT_EXPIRY_CANCEL': 1, 'PARENT_EXPIRY_PENDING': 1, 'PARENT_EXPIRED': 1}
+PARENT_OPENED {"event_type": "PARENT_OPENED", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "purpose": "entry", "side": "buy", "qty": "6879.6294172953885", "target_usd": "500000", "expiry_ns": 1796244454192219648, "mid": "72.67833333333333", "participation_qty": "38912.89800000113", "entry_min_usd": "20000.0", "forecast_qty": "778257.9600000225", "lookback_volume": "194564.49000000564", "gross_limit_usd": "1000000000.0", "gross_now_usd": "0.0", "symbol_cap_usd": "500000.0"}
+PARENT_SCHEDULE {"event_type": "PARENT_SCHEDULE", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "algo": "twap", "slices": 12, "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "jitter_seed": 7, "behind_ioc": true, "child_rules": "parent", "child_max_age_s": 300.0, "first": [[0.0, 552.6], [318.112, 544.9], [604.306, 573.6]], "last": [[3343.016, 566.1]], "total": 6879.6}
+PARENT_EXPIRY_PENDING {"event_type": "PARENT_EXPIRY_PENDING", "ts_ns": 1796244454211265451, "cancelled": 1, "ended": false, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6546.959311338639", "working": "332.59999999999997", "remaining": "332.67010595674947", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 0.070105957, 'held': 0.070105957}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 0.070105957, 'held': 0.070105957}]"}
+PARENT_EXPIRED {"event_type": "PARENT_EXPIRED", "ts_ns": 1796244454263859674, "final_states_confirmed": true, "live_orders": 0, "waited_s": 0.053, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6546.959311338639", "working": "0", "remaining": "332.67010595674947", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 0.070105957, 'held': 0.070105957}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 0.070105957, 'held': 0.070105957}]"}
+PARENT_SLICE first {"event_type": "PARENT_SLICE", "ts_ns": 1796240854207237362, "sent": true, "tactic": "PASSIVE", "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "plan_state": "DISPATCHED", "parent_order": "sig0-P1", "slice": 1, "urgency": "on_schedule", "due": 552.6, "filled": 0.0, "size": 552.6, "binding_cap": "", "router": "per_slice", "route_reason": "CHEAPEST_ELIGIBLE_WITH_ROOM", "child": 0}
+ slice tactic {'PASSIVE': 15, 'IOC_CAPPED': 3, 'None': 2}
+ slice binding_cap {'': 20}
+ slice urgency {'on_schedule': 16, 'behind': 4}
+ other kept events {'OPPORTUNITY': 18, 'PLAN_STATE_TRANSITION': 150, 'ROUTE_ELIGIBILITY': 18, 'CHILD_REPORT_OBSERVED': 1905, 'PLAN_CLOSED': 18}
+ route decisions 20 action/reason {'SEND:CHEAPEST_ELIGIBLE_WITH_ROOM': 16, 'SEND:TAKER_ONE_VENUE': 3, 'NONE:NO_DEPTH_WITHIN_LIMIT': 1} urgency {'on_schedule': 16, 'behind': 4}
+ route children (rest, hedge, tactic): n / qty {'BYBIT>BINANCE PASSIVE': (16, 8120.4), 'OKX>BINANCE IOC_CAPPED': (1, 573.6), 'BYBIT>BINANCE IOC_CAPPED': (2, 1501.1)}
+ ineligible route reasons {}
+ route without room (count of decisions) {}
+ per_slice PARENT_SLICE sent by (venue, tactic) {'BYBIT PASSIVE sent=True': 15, 'OKX IOC_CAPPED sent=True': 1, 'BYBIT IOC_CAPPED sent=True': 2, 'None None sent=False': 2}
+ per_slice refused_by {}
+===== out_fixed_ctl PARENT counts {'PARENT_BRACKETS_NOT_REREAD': 1, 'PARENT_OPENED': 1, 'PARENT_SCHEDULE': 1, 'PARENT_SLICE': 24, 'PARENT_EXPIRY_CANCEL': 1, 'PARENT_EXPIRY_PENDING': 1, 'PARENT_EXPIRED': 1}
+PARENT_OPENED {"event_type": "PARENT_OPENED", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "purpose": "entry", "side": "buy", "qty": "6879.6294172953885", "target_usd": "500000", "expiry_ns": 1796244454192219648, "mid": "72.67833333333333", "participation_qty": "38912.89800000113", "entry_min_usd": "20000.0", "forecast_qty": "778257.9600000225", "lookback_volume": "194564.49000000564", "gross_limit_usd": "1000000000.0", "gross_now_usd": "0.0", "symbol_cap_usd": "500000.0"}
+PARENT_SCHEDULE {"event_type": "PARENT_SCHEDULE", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "algo": "twap", "slices": 12, "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "jitter_seed": 7, "behind_ioc": true, "child_rules": "parent", "child_max_age_s": 300.0, "first": [[0.0, 552.6], [318.112, 544.9], [604.306, 573.6]], "last": [[3343.016, 566.1]], "total": 6879.6}
+PARENT_EXPIRY_PENDING {"event_type": "PARENT_EXPIRY_PENDING", "ts_ns": 1796244454211265451, "cancelled": 1, "ended": false, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6534.959311338637", "working": "344.6", "remaining": "344.6701059567513", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 0.070105957, 'held': 0.070105957}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 0.070105957, 'held': 0.070105957}]"}
+PARENT_EXPIRED {"event_type": "PARENT_EXPIRED", "ts_ns": 1796244454263859674, "final_states_confirmed": true, "live_orders": 0, "waited_s": 0.053, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6534.959311338637", "working": "0", "remaining": "344.6701059567513", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 0.070105957, 'held': 0.070105957}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 0.070105957, 'held': 0.070105957}]"}
+PARENT_SLICE first {"event_type": "PARENT_SLICE", "ts_ns": 1796240854207237362, "sent": true, "tactic": "PASSIVE", "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "plan_state": "DISPATCHED", "parent_order": "sig0-P1", "slice": 1, "urgency": "on_schedule", "due": 552.6, "filled": 0.0, "size": 552.6, "binding_cap": ""}
+ slice tactic {'PASSIVE': 14, 'IOC_CAPPED': 10}
+ slice binding_cap {'': 23, 'margin_room': 1}
+ slice urgency {'on_schedule': 14, 'behind': 10}
+ other kept events {'OPPORTUNITY': 24, 'PLAN_STATE_TRANSITION': 189, 'ROUTE_ELIGIBILITY': 24, 'CHILD_REPORT_OBSERVED': 1591, 'PLAN_CLOSED': 24}
+===== out_r_fix_sweepoff PARENT counts {'PARENT_BRACKETS_NOT_REREAD': 1, 'PARENT_OPENED': 1, 'PARENT_SCHEDULE': 1, 'PARENT_ROUTE_DECISION': 20, 'PARENT_SLICE': 20, 'PARENT_EXPIRY_CANCEL': 1, 'PARENT_EXPIRY_PENDING': 1, 'PARENT_EXPIRED': 1}
+PARENT_OPENED {"event_type": "PARENT_OPENED", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "purpose": "entry", "side": "buy", "qty": "6879.6294172953885", "target_usd": "500000", "expiry_ns": 1796244454192219648, "mid": "72.67833333333333", "participation_qty": "38912.89800000113", "entry_min_usd": "20000.0", "forecast_qty": "778257.9600000225", "lookback_volume": "194564.49000000564", "gross_limit_usd": "1000000000.0", "gross_now_usd": "0.0", "symbol_cap_usd": "500000.0"}
+PARENT_SCHEDULE {"event_type": "PARENT_SCHEDULE", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "algo": "twap", "slices": 12, "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "jitter_seed": 7, "behind_ioc": true, "child_rules": "parent", "child_max_age_s": 300.0, "first": [[0.0, 552.6], [318.112, 544.9], [604.306, 573.6]], "last": [[3343.016, 566.1]], "total": 6879.6}
+PARENT_EXPIRY_PENDING {"event_type": "PARENT_EXPIRY_PENDING", "ts_ns": 1796244454211265451, "cancelled": 1, "ended": false, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6546.959311338639", "working": "332.59999999999997", "remaining": "332.67010595674947", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 0.070105957, 'held': 0.070105957}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 0.070105957, 'held': 0.070105957}]"}
+PARENT_EXPIRED {"event_type": "PARENT_EXPIRED", "ts_ns": 1796244454263859674, "final_states_confirmed": true, "live_orders": 0, "waited_s": 0.053, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6546.959311338639", "working": "0", "remaining": "332.67010595674947", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 0.070105957, 'held': 0.070105957}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 0.070105957, 'held': 0.070105957}]"}
+PARENT_SLICE first {"event_type": "PARENT_SLICE", "ts_ns": 1796240854207237362, "sent": true, "tactic": "PASSIVE", "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "plan_state": "DISPATCHED", "parent_order": "sig0-P1", "slice": 1, "urgency": "on_schedule", "due": 552.6, "filled": 0.0, "size": 552.6, "binding_cap": "", "router": "per_slice", "route_reason": "CHEAPEST_ELIGIBLE_WITH_ROOM", "child": 0}
+ slice tactic {'PASSIVE': 15, 'IOC_CAPPED': 3, 'None': 2}
+ slice binding_cap {'': 20}
+ slice urgency {'on_schedule': 16, 'behind': 4}
+ other kept events {'OPPORTUNITY': 18, 'PLAN_STATE_TRANSITION': 150, 'ROUTE_ELIGIBILITY': 18, 'CHILD_REPORT_OBSERVED': 1905, 'PLAN_CLOSED': 18}
+ route decisions 20 action/reason {'SEND:CHEAPEST_ELIGIBLE_WITH_ROOM': 16, 'SEND:TAKER_ONE_VENUE': 3, 'NONE:NO_DEPTH_WITHIN_LIMIT': 1} urgency {'on_schedule': 16, 'behind': 4}
+ route children (rest, hedge, tactic): n / qty {'BYBIT>BINANCE PASSIVE': (16, 8120.4), 'OKX>BINANCE IOC_CAPPED': (1, 573.6), 'BYBIT>BINANCE IOC_CAPPED': (2, 1501.1)}
+ ineligible route reasons {}
+ route without room (count of decisions) {}
+ per_slice PARENT_SLICE sent by (venue, tactic) {'BYBIT PASSIVE sent=True': 15, 'OKX IOC_CAPPED sent=True': 1, 'BYBIT IOC_CAPPED sent=True': 2, 'None None sent=False': 2}
+ per_slice refused_by {}
+===== out_vwap PARENT counts {'PARENT_BRACKETS_NOT_REREAD': 1, 'PARENT_OPENED': 1, 'PARENT_SCHEDULE': 1, 'PARENT_SLICE': 167, 'PARENT_ROUTE_DECISION': 20, 'PARENT_EXPIRY_CANCEL': 1, 'PARENT_EXPIRY_PENDING': 1, 'PARENT_EXPIRED': 1}
+PARENT_OPENED {"event_type": "PARENT_OPENED", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "purpose": "entry", "side": "buy", "qty": "6879.6294172953885", "target_usd": "500000", "expiry_ns": 1796244454192219648, "mid": "72.67833333333333", "participation_qty": "38912.89800000113", "entry_min_usd": "20000.0", "forecast_qty": "778257.9600000225", "lookback_volume": "194564.49000000564", "gross_limit_usd": "1000000000.0", "gross_now_usd": "0.0", "symbol_cap_usd": "500000.0"}
+PARENT_SCHEDULE {"event_type": "PARENT_SCHEDULE", "ts_ns": 1796240854192219526, "parent_order": "sig0-P1", "algo": "vwap", "slices": 13, "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "jitter_seed": null, "behind_ioc": true, "child_rules": "parent", "child_max_age_s": 300.0, "first": [[0.0, 59.2], [145.808, 157.20000000000002], [445.808, 412.8]], "last": [[3445.808, 914.9000000000001]], "total": 6879.6}
+PARENT_EXPIRY_PENDING {"event_type": "PARENT_EXPIRY_PENDING", "ts_ns": 1796244454211265451, "cancelled": 1, "ended": false, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6081.498392088944", "working": "15.6", "remaining": "798.131025206445", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 782.531025206, 'held': 782.531025206}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 782.531025206, 'held': 782.531025206}]"}
+PARENT_EXPIRED {"event_type": "PARENT_EXPIRED", "ts_ns": 1796244454263859674, "final_states_confirmed": true, "live_orders": 0, "waited_s": 0.053, "purpose": "entry", "state": "partially_done", "target": "6879.6294172953885", "filled": "6081.498392088944", "working": "0", "remaining": "798.131025206445", "expiry": "1796244454.1922197", "hold_legs": "[{'venue': 'BYBIT', 'side': 'buy', 'wanted': 782.531025206, 'held': 782.531025206}, {'venue': 'BINANCE', 'side': 'sell', 'wanted': 782.531025206, 'held': 782.531025206}]"}
+PARENT_SLICE first {"event_type": "PARENT_SLICE", "ts_ns": 1796240854207237362, "sent": false, "why": "nothing due after fills, working and caps", "parent_order": "sig0-P1", "slice": 1, "urgency": "on_schedule", "due": 59.2, "filled": 0.0, "size": 0.0, "binding_cap": "live_volume"}
+ slice tactic {'None': 146, 'PASSIVE': 19, 'IOC_CAPPED': 2}
+ slice binding_cap {'live_volume': 4, '': 163}
+ slice urgency {'on_schedule': 165, 'behind': 2}
+ other kept events {'OPPORTUNITY': 21, 'PLAN_STATE_TRANSITION': 170, 'ROUTE_ELIGIBILITY': 21, 'CHILD_REPORT_OBSERVED': 1286, 'PLAN_CLOSED': 21}
+ route decisions 20 action/reason {'SEND:CHEAPEST_ELIGIBLE_WITH_ROOM': 19, 'SEND:SPLIT_TAKER': 1} urgency {'on_schedule': 19, 'behind': 1}
+ route children (rest, hedge, tactic): n / qty {'BYBIT>BINANCE PASSIVE': (18, 5751.6), 'OKX>BINANCE PASSIVE': (1, 0.02), 'BYBIT>BINANCE IOC_CAPPED': (1, 1544.2), 'OKX>BINANCE IOC_CAPPED': (1, 217.7)}
+ ineligible route reasons {'BYBIT>BINANCE NO_RANKED_ROUTE': 1}
+ route without room (count of decisions) {}
+ per_slice PARENT_SLICE sent by (venue, tactic) {'BYBIT PASSIVE sent=True': 18, 'OKX PASSIVE sent=True': 1, 'BYBIT IOC_CAPPED sent=True': 1, 'OKX IOC_CAPPED sent=True': 1}
+ per_slice refused_by {}
+core 22e6d9b outer a6dbc29
+rc=0 Sun Dec  6 11:09:48 UTC 2026
+rc=0 Sun Dec  6 11:10:08 UTC 2026
+rc=0 Sun Dec  6 11:20:10 UTC 2026
+rc=0 Sun Dec  6 11:20:19 UTC 2026
+0d1fd1332c6e177b  out_fixed_ctl/session_fills.jsonl.gz
+4ed53fa1c11b5fe9  out_r_fix/session_fills.jsonl.gz
+4ae1012a263e1e8b  out_r_fix_sweepoff/session_fills.jsonl.gz
+80c4ad20cba4df00  out_vwap/session_fills.jsonl.gz
+4bf3e4fb6d345b5c  out_fixed_ctl/session_orders.jsonl.gz
+690f237f71d1c742  out_r_fix/session_orders.jsonl.gz
+4de90022e21d3601  out_r_fix_sweepoff/session_orders.jsonl.gz
+733679033f215896  out_vwap/session_orders.jsonl.gz
+d5f2dc2c70788a14  out_fixed_ctl/session_decision_events.jsonl.gz
+0576448dd22b629d  out_r_fix/session_decision_events.jsonl.gz
+a4c478b0d4893b98  out_r_fix_sweepoff/session_decision_events.jsonl.gz
+0db51725daa15b99  out_vwap/session_decision_events.jsonl.gz
+da3d68662ac37d3a  out_fixed_ctl/session_pair_ledger.jsonl.gz
+cfd811d9622c7581  out_r_fix/session_pair_ledger.jsonl.gz
+c28f895205a45bf3  out_r_fix_sweepoff/session_pair_ledger.jsonl.gz
+f2fef58ea2652ee6  out_vwap/session_pair_ledger.jsonl.gz
+
+# Decompressed content sha256 (first 12): the .gz hashes above differ because gzip stores a timestamp.
+# r_fix          fills 8ecf402491ee orders 2375a3bac47f decisions 55c8edddd460 pair_ledger 608588765cb6
+# r_fix_sweepoff fills 8ecf402491ee orders 2375a3bac47f decisions 55c8edddd460 pair_ledger 608588765cb6   (identical to r_fix)
+# fixed_ctl      fills 464107a8da07 orders 6bbb295434cd decisions 8bcd77fdb39d pair_ledger e2c68649496b
+# vwap           fills f339c01a85b4 orders 7a9036a0408f decisions 758f479b8845 pair_ledger 79e1605ecac3
