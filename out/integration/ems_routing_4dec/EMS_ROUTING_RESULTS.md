@@ -128,3 +128,19 @@ The 61 recorded shadow route records of step 9 (rec3v, 3 Dec, three venues, 1.0 
   - Any decision difference is a finding.
 - **Labels:** EXPLORATORY, 1.0 SOL, fees ASSUMED as in step 10. Mechanics only for routing.
 - **Load:** Tokyo had 7 other runs going (load 9 on 8 cores) at launch, so the runs are niced.
+
+### Steps 3 and 4b: cost-term shadow run note (owner 6 Dec "go ahead with the cost-term shadow run"; written BEFORE the run)
+
+- **Setup:** step 8/9's shadow setup (v1_20, three venues by overrides, OKX fee `okx_perp_regular`, `book_gate_rule valid_pair`, routing shadow with map {BYBIT→BINANCE}, rec3v full day, `--recording-quality`).
+- Code: one frozen copy, outer 61b1b1e / core f795d18 (the hash-checked 06:35 sync package), in `~/cmft_ems_cost_<ts>`.
+- Both arms get the 3 Dec settled funding files and `equity_curve=true`.
+- **Arms** (one change between them):
+  - `shadow_base`: as step 9.
+  - `shadow_fin`: plus `sor.route_financing={"holding_s": 3600}`, the SOR part 3 reader. The funding term (and borrow, which is 0 for perps) then enters every route's cost. The holding time is ASSUMED.
+- **Expected:**
+  - Identical trades in both arms (shadow never trades its best route).
+  - The route records of `shadow_fin` carry `funding_bps`, so 4 of 10 terms are measured. The count of best ≠ fixed may change; that change is the measurement.
+  - The base arm differs from step 9's run only by the code (5 Dec–6 Dec changes) and the funding files. The comparison that counts is base against fin.
+  - The two curves give the three-venue equity curve, drawdown and exposure the step 8 report could not show.
+- **Not closed by this run:** adverse, miss cost, latency drift, capital, tail risk and residual risk stay `not_evaluable`. Each needs a model: owner decision.
+- **Labels:** EXPLORATORY, 1.0 SOL, fees ASSUMED.

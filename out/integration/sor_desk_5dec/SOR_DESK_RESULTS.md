@@ -1374,3 +1374,28 @@ The four small fixes the user approved:
 - New classes: none.
 - New source files: none.
 - New results files: `gates13/`.
+
+## Owner 6 Dec ("Yes, run rec3v"): R on the three-venue day (run note, written BEFORE the run)
+
+- **Reuse note:**
+  - EXISTS: `tokyo_part9/run_sor.sh` (the Part 9 wrapper), `run_obs_ems.py`, `agg_parent.py`. NEW: `tokyo_r/run_r.sh`, a short-lived copy of `run_sor.sh` with one arm. No code change.
+  - The Part 9 parent arms ran under `dynamic_role`, which R refuses at start (one decider per slice). So the R arm uses routing mode `fixed` with the route map {BYBIT→BINANCE, OKX→BINANCE} and `arb.maker_venues` [bybit, okx].
+- **Arm `r_per_slice`:** v1_22 with the Part 9 desk base. The base inputs are all ASSUMED:
+  - size 735 SOL;
+  - imbalance 1,500;
+  - capital 300k / 400k / 200k;
+  - OKX margin a copy of Binance's.
+- Parent: USD 500k buy, entry, TWAP 12 slices over 3,600 s, jitter seed 7, D11 and D12 ON, as in Part 9. Plus `algo.router: per_slice` and `algo.behind_ioc: true` (Ariel 7.1, as cut (ii)).
+- Gross per venue: the desk base 1,500 (cut (i)'s cap), not lifted. Spreading the slices across venues under that cap is what R is for.
+- **Code:** a frozen folder `~/cmft_sor_r_<ts>` holding the git-archive of outer 61b1b1e / core f795d18, the same 818 files as the 06:35 sync, sha256 checked. `~/cmft` and the recorders are not touched.
+- **Data:** `rec3v` from 2 Dec 19:47 UTC, a 90-minute cut (the parent lasts 3,600 s after its 900 s lookback). Funding files as in Part 9. As-run fees.
+- **No fixed-pair control arm.** At cap 1,500 the fixed pair is the cut (i) setup, which the owner ruled "fix only, no rerun". Whether to run it as a same-code control is the owner's call.
+- **What to read:**
+  - parent filled %;
+  - maker and IOC fills by venue;
+  - the `PARENT_ROUTE_DECISION` reasons;
+  - whether children were refused by the OMS (`refused_by`);
+  - the ledger and gate;
+  - flat at the end;
+  - the hedge venue of every fill.
+- **Labels:** EXPLORATORY, sim only. Level 3 price impact is OFF, and the queue model is `SPOT_PRIOR_PERP_UNVALIDATED`.
