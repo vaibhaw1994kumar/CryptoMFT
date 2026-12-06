@@ -40,3 +40,6 @@ On 2 Dec the Part C session applied item 2 of a 2 Dec order (relayed by another 
 - `v118_off_3h/session_limits_and_stops.json` and `v118_off_3h/session_manifest.json`: the v1_18 identity baseline files before the 15 Oct gap order.
 - Replaced on the owner's "Yes, re-pin it". The new files differ only by labels: the A3 Binance bucket status ASSUMED → DOCUMENTED, and the C4 `manifest.requirement_scope` (`out/integration/identity_baselines_28nov/PIN.md`, 3 Dec section).
 - `g3_v19_1sol/session_limits_and_stops.json` and `g3_v19_1sol/session_manifest.json` (added later on 3 Dec): the G3 baseline files before the same two labels. G3 differed only by them on the committed heads (`PIN.md`, 3 Dec, the later section).
+
+## out_integration_cross_venue_6dec/ (6 Dec 2026)
+- `data_capture_2026-10-30.npz` (90,107,918 bytes, sha256 2a07dc2b27896a8368c3fe3aa08a6af908d1645487d5dead9f6ed118f2fb9e32), from `out/integration/cross_venue_6dec/`: the 100 ms grid of the 30 Oct recording, built on the Tokyo VM for the cross-venue study (outer efb8eb9) and read once there. Moved on the user's 6 Dec "move the npz to discarded" after the study was committed. It stays local and is NOT committed (a 90 MB data file in a public repo); the hash above and in `CROSS_VENUE_RESULTS.md` identifies it.

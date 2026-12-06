@@ -1,0 +1,2283 @@
+{
+ "label": "EXPLORATORY: session runtime, not a result to quote",
+ "runtime": "session",
+ "profile": "perp_perp_maker_taker_v1_18",
+ "pair": "SOLUSDT",
+ "days": [
+  "2026-10-29",
+  "2026-10-29"
+ ],
+ "size_base": 1.0,
+ "fee_presets": {
+  "bybit": "bybit_perp_vip5",
+  "binance": "binance_perp_vip9"
+ },
+ "events": {
+  "book": 395948,
+  "trade": 201758
+ },
+ "positions": {},
+ "cash_by_venue": {},
+ "equity_at_book_mids": "0",
+ "residual_at_end": {
+  "net_position_base": "0",
+  "flag": "FLAT_NET",
+  "carried_residual_base": "0.0",
+  "open_residual_base": "0",
+  "total_residual_base": "0.0",
+  "open_residual_plans": 0,
+  "limit_breaches": 0
+ },
+ "participation": {
+  "cap_on": true,
+  "prints_it_binds_on": 0.0,
+  "excess_fill_qty": 0.0
+ },
+ "ledger_event_counts": {
+  "FEED_CONTROL_STATE_TRANSITION": 81,
+  "FEED_CONTROL_VENUE_CANCEL": 40,
+  "MARGIN_STATE_TRANSITION": 2,
+  "FEED_HEALTH_STATE": 163,
+  "TIME_INTEGRITY_BLOCK": 294,
+  "OPPORTUNITY": 1,
+  "PLAN_STATE_TRANSITION": 8,
+  "ROUTE_ELIGIBILITY": 1,
+  "PRE_TRADE_VALIDATION": 1,
+  "PACKAGE_RISK_RESERVED": 1,
+  "PACKAGE_DISPATCH_STARTED": 1,
+  "CHILD_DISPATCH_STARTED": 1,
+  "ORDER_LIFECYCLE": 7,
+  "ORDER_STATE_UPDATE_APPLIED": 5,
+  "ORDER_REPORT_DEADLINE_SET": 1,
+  "CHILD_DISPATCH_IN_FLIGHT": 1,
+  "CHILD_DISPATCH_COMPLETED": 1,
+  "PACKAGE_DISPATCH_COMPLETED": 1,
+  "PACKAGE_DISPATCH_THROTTLED": 1,
+  "CHILD_REPORT_OBSERVED": 2,
+  "QUOTE_WITHDRAWN": 1,
+  "WORKING_ORDER_CANCEL_BEFORE_CLOSE": 1,
+  "RMS_INTERNAL_RECONCILIATION": 1,
+  "PACKAGE_RISK_RELEASED": 1,
+  "PLAN_CLOSED": 1
+ },
+ "strategy_counters": {
+  "evaluations": 390980,
+  "signals": 1,
+  "best_edge_seen_bps": 1.7714328404121806,
+  "rejects": {
+   "no_edge": 388334,
+   "stale_touch": 5,
+   "maker_limit": 5,
+   "cross_venue_skew": 5266,
+   "funding_window_not_evaluable": 14,
+   "funding_term_unavailable": 14,
+   "tick_rounding_joined_touch": 1,
+   "participation_size_capped": 2,
+   "participation": 2
+  }
+ },
+ "execution_layer": {
+  "layer": {
+   "config": {
+    "pairing": "maker_taker",
+    "primary": {
+     "tactic": "PASSIVE",
+     "placement": "deep",
+     "price_rule": "conditional_edge",
+     "reprice": {
+      "enabled": true,
+      "source": "ILLUSTRATIVE_NOT_FITTED",
+      "band_down_bps": 1.0,
+      "band_up_bps": null,
+      "debounce_ms": null,
+      "jump_bps": null,
+      "min_interval_ms": 1000.0,
+      "max_age_s": 15.0,
+      "queue_hold": true,
+      "amend_first": true
+     }
+    },
+    "hedge": {
+     "tactic": "IOC_CAPPED",
+     "cap": "size_aware",
+     "slack_bps_floor": 5.0,
+     "max_slip_bps": 15.0,
+     "vol_k": 0.0,
+     "latency_s": 0.0
+    },
+    "maker_maker": {},
+    "unwind": {
+     "tactic": "MARKET_BANDED"
+    },
+    "price_cap_required": true,
+    "one_hedge_child": "enforce",
+    "risk_reservation": "enforce",
+    "routing": {
+     "mode": "shadow"
+    }
+   },
+   "config_sha256": "e3222461af12f762c207d08e952d4ee05e40f72a093d91ac9c359ef3b494879f",
+   "intents": 1,
+   "intents_by_state": {
+    "failed": 1
+   },
+   "counts": {
+    "intents_primary": 1,
+    "reservations_made": 1,
+    "children": 1,
+    "children_PASSIVE": 1,
+    "route_decisions": 1,
+    "reservations_open_at_end": 0
+   },
+   "journal_entries": 4,
+   "fills_journaled": 0,
+   "one_hedge_child_mode": "enforce",
+   "risk_reservation_mode": "enforce",
+   "violations": [],
+   "risk_refusals": [],
+   "reservations_open": 0,
+   "reservations_released": 1,
+   "reservations_leaked": [],
+   "routing": {
+    "mode": "shadow",
+    "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL",
+    "route_records": 1,
+    "route_chain_head": "d8a8cfb17f3e04ece853e1da49dd67cff783550076ed2ba07b4cc220624ae13d",
+    "best_differs_from_fixed": 0,
+    "route_record_errors": 0,
+    "route_records_dropped": 0,
+    "truncated": false,
+    "record_file": "session_route_decisions.jsonl"
+   }
+  },
+  "observer_counts": {
+   "primary_children": 1,
+   "orders_without_intent": 0
+  },
+  "layer_rule_errors": {},
+  "layer_rule_error_samples": [],
+  "observation_only": true,
+  "observation": {
+   "counts": {
+    "maker_place": 1
+   },
+   "rows_kept": 1,
+   "rows_dropped": 0,
+   "maker_fill_causes": {},
+   "maker_fill_uncertainty_flags": {},
+   "consume_liquidity_by_venue": {
+    "BYBIT": true,
+    "BINANCE": true
+   },
+   "note": "observation only: nothing in the run reads these rows; consume_liquidity True = an own hedge fill removes the walked quantity from the book it walked"
+  },
+  "exec_reconciliation": {
+   "checked": true,
+   "ok": true,
+   "fills_journaled": 0,
+   "fill_kinds": {},
+   "notional": 0.0,
+   "problems": {},
+   "problems_more": {},
+   "overfills": [],
+   "overfill_count": 0,
+   "per_venue": {
+    "BINANCE": {
+     "base_journal": 0.0,
+     "base_ledger": 0.0,
+     "cash_journal": 0.0,
+     "cash_ledger": 0.0,
+     "ok": true
+    },
+    "BYBIT": {
+     "base_journal": 0.0,
+     "base_ledger": 0.0,
+     "cash_journal": 0.0,
+     "cash_ledger": 0.0,
+     "ok": true
+    }
+   },
+   "cash_pnl_journal": 0,
+   "cash_pnl_engine": 0.0,
+   "fees_journal": 0.0,
+   "fees_engine": 0.0,
+   "mode": "count",
+   "reservations_leaked": [],
+   "funding_not_modelled": true
+  }
+ },
+ "markout_decomposed": {
+  "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
+  "by_venue_role": {},
+  "excluded_counts": {
+   "1s": {},
+   "5s": {},
+   "30s": {}
+  },
+  "fills_skipped_no_mid_before": 0,
+  "rows": 0,
+  "age_rule": "off (no mid_max_age_s)"
+ },
+ "markout_summary": {
+  "1s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "5s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "30s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  }
+ },
+ "markout_by_venue_role": {},
+ "gate_events": [
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793271686164757370
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793271686166417584
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793271686184832334
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793271686222490745
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277011753694947
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277011766207453
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277011780356769
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277011809637657
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277011819016924
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277011839131874
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277011993435886
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012010361874
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012029234221
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012041400118
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012061677983
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012082626451
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012104873298
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012125279613
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012131509311
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012152791223
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012226596766
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012227439541
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012228328153
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012229141794
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012243388352
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012259770493
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012263135625
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012278894260
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012300767778
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012323920177
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012341352091
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012344445114
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012360647368
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012379946864
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012416798845
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012435005307
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012445835697
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012580440641
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012581958379
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012585125220
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012586097498
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012591012328
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012591913012
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012596968545
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012609033294
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012672722049
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012673705508
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012675113070
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012676829910
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012677937341
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012681464256
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012692308713
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012709789147
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012723392944
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012739353727
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012759503824
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012780858003
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012804171354
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012811014199
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012818766163
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012839932280
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012859146877
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012883418230
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012902723257
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012910696565
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012939019039
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012953916458
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012955435829
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012960683922
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277012979103673
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013003686819
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013029266017
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013053171055
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013068067518
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013080841293
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013089862882
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013113811220
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013142871724
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013143605756
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013159970960
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013178913349
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013205759231
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013208201368
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013222241650
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013331526886
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013332153919
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013332688478
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013333230351
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013334054102
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013338690310
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013340280283
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013357461345
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013362851694
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013388829247
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013400624502
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013419742412
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013439240025
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013459087606
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013479461111
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013488012560
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013505899025
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013550783550
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013551742813
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013558937186
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013574788314
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013580816335
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013602874380
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013622314459
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013668994562
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013674649575
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013692422668
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013704366590
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013716876842
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013734112720
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013741519850
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013759165263
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013779716791
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013800346985
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013823271329
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013835877400
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013845762323
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013859803307
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013879913238
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013953976082
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013959259691
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013962808116
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013972433794
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013973638506
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277013978984011
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014002898738
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014013576473
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014026835825
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014040598749
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014243603308
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014244492921
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014249585704
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014250689779
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014251507497
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014256460559
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014257352526
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014262281803
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014263449657
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014268328720
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014292870879
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014305302995
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014356188224
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014357113995
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014358074841
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014359098756
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014360087755
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014436216441
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014526227400
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014531213774
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014532143582
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014535139554
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014536047201
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014536844081
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014537658534
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014538828872
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014539737351
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014541944548
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014545104216
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014567773854
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014568656374
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014577168791
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014581721804
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014600206120
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014620171832
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014639767789
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014659148136
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014664465178
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014679294796
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014701476993
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014720519032
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014739689547
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014759418406
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014779472573
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014800851007
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014803721745
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014841624195
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014878907878
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014884672928
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014901060118
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014938920500
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014958950091
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014979086342
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277014999640975
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015004887796
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015020160152
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015039156932
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015059883968
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015076284213
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015080522518
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015099181286
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015120850303
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015139992776
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015153791216
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015159501914
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015190808482
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015214946715
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015219445647
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015239397904
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015245826284
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015261525128
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015279564053
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277015301726994
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100754235997
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100762085765
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100766935302
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100768391004
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100770499917
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100771463098
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100772684161
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100773585767
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100774413375
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100775070864
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100845084533
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100893410965
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100912360106
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277100921502841
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305038569512
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305098934140
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305100418034
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305101711272
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305102855692
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305103722332
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305104634568
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305105519974
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305106846203
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305107796470
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305108627514
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305109671957
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305110977568
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305156682645
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305202719904
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305203467041
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305204391780
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305207111045
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305264559746
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305295694815
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305296298313
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305297351262
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305300059295
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305329224925
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305330029038
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305330823554
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305331371648
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305332061338
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305333055547
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305333723125
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305334336021
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305334949378
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305335517650
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305336793546
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305337424636
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305338059793
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305338704659
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305339284634
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305339822650
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305340269545
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305340837607
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305341375693
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305342103364
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305342836605
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305343606234
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305344304039
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305344943605
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305345583692
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305346047629
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305346596145
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305347079358
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305347527626
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305348176770
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305348738110
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305349318254
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305350260175
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305352903868
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305355684618
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305356250866
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305358810442
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305359309946
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305359807266
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305360280571
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305362313612
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305362948660
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305363503768
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305364505671
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305365131962
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305365795142
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305366404261
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305367038296
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305367641905
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305368144765
+  },
+  {
+   "event_type": "TIME_INTEGRITY_BLOCK",
+   "ts_ns": 1793277305368623891
+  }
+ ],
+ "grid_snaps": {
+  "price": 0,
+  "quantity": 0
+ },
+ "fills_by_source": {
+  "BYBIT": {},
+  "BINANCE": {}
+ },
+ "manifest": {
+  "requirement_scope": {
+   "ECO03": "NOT_APPLICABLE: borrow, loans and interest are spot-margin financing; the candidate trades USDT-margined perpetuals on both venues, so nothing is borrowed",
+   "ECO04": "NOT_MODELLED: auto-deleveraging and the venues' insurance funds are not simulated (stated as unsupported in the margin model); liquidation tiers are ASSUMED in replay",
+   "ECO05": "NOT_EXERCISED: the transfer engine (transfers.py: delay, fee, failure) exists and is tested, but the candidate profile configures no transfer route; no run moves funds"
+  },
+  "invalid_book_policy": {
+   "invalid_book_policy": "RESUBSCRIBE_AFTER_ASSUMED_DELAY",
+   "resync_delay_s": 5.0,
+   "resync_delay_label": "ASSUMED",
+   "resyncs": [
+    {
+     "venue": "BINANCE",
+     "invalid_since_ns": 1793277309374455753,
+     "resync_at_ns": 1793277309476895989,
+     "wait_ns": 102440236,
+     "reason": "GAP_DETECTED:sequence_gap:11956917222403->11956918466436-11956918474008",
+     "by": "DATA_SNAPSHOT",
+     "state_after": "VALID"
+    }
+   ],
+   "resync_unavailable_count": 0,
+   "resyncs_by_source": {
+    "DATA_SNAPSHOT": 1
+   },
+   "suspension_intervals_ns": [
+    [
+     1793267812413779778,
+     1793267812740792672,
+     "BINANCE:SYNCING"
+    ],
+    [
+     1793267850144247103,
+     1793267850197974429,
+     "BYBIT:STALE"
+    ],
+    [
+     1793267901111875458,
+     1793267901398447836,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268003278831511,
+     1793268003281303493,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268019760216715,
+     1793268020098565440,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268533223177713,
+     1793268533418644629,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268582339392038,
+     1793268582498661242,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268744968162973,
+     1793268745078156160,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269422224797693,
+     1793269422320781159,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269666898564177,
+     1793269666940404027,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269678860451695,
+     1793269679078557566,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269988770592259,
+     1793269988838360965,
+     "BYBIT:STALE"
+    ],
+    [
+     1793272234433244880,
+     1793272234456428227,
+     "BINANCE:STALE"
+    ],
+    [
+     1793273088577315178,
+     1793273088598610185,
+     "BYBIT:STALE"
+    ],
+    [
+     1793273234621277478,
+     1793273234637919735,
+     "BYBIT:STALE"
+    ],
+    [
+     1793273531761203399,
+     1793273532038453211,
+     "BYBIT:STALE"
+    ],
+    [
+     1793273815545245627,
+     1793273815634325138,
+     "BYBIT:STALE"
+    ],
+    [
+     1793273818339096421,
+     1793273818559168306,
+     "BYBIT:STALE"
+    ],
+    [
+     1793273834283231962,
+     1793273834379324811,
+     "BYBIT:STALE"
+    ],
+    [
+     1793273871449401701,
+     1793273871457920017,
+     "BYBIT:STALE"
+    ],
+    [
+     1793273888121093607,
+     1793273888359828343,
+     "BYBIT:STALE"
+    ],
+    [
+     1793274292529589531,
+     1793274292597897812,
+     "BYBIT:STALE"
+    ],
+    [
+     1793274379955182725,
+     1793274379978074971,
+     "BYBIT:STALE"
+    ],
+    [
+     1793274482625258756,
+     1793274482659661924,
+     "BYBIT:STALE"
+    ],
+    [
+     1793275102701305147,
+     1793275102878007079,
+     "BYBIT:STALE"
+    ],
+    [
+     1793275241135076989,
+     1793275241138652354,
+     "BYBIT:STALE"
+    ],
+    [
+     1793275772997395014,
+     1793275773218590832,
+     "BYBIT:STALE"
+    ],
+    [
+     1793275814053115417,
+     1793275814158340845,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276334915307946,
+     1793276334998187911,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276466835064321,
+     1793276466917958616,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276657639305676,
+     1793276657658682163,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276664911320908,
+     1793276664938500238,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276743035233103,
+     1793276743077933130,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276746829579853,
+     1793276747118499947,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276747687107844,
+     1793276747918045515,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276850921038940,
+     1793276851038365379,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276871171197874,
+     1793276871461117195,
+     "BYBIT:STALE"
+    ],
+    [
+     1793276968841307072,
+     1793276968900159450,
+     "BYBIT:STALE"
+    ],
+    [
+     1793277305329224925,
+     1793277309374455753,
+     "BINANCE:STALE"
+    ],
+    [
+     1793277309374455753,
+     1793277309476895989,
+     "BINANCE:GAP_DETECTED"
+    ],
+    [
+     1793277576870308499,
+     1793277577018390582,
+     "BYBIT:STALE"
+    ]
+   ],
+   "suspended_seconds_by_day": {
+    "2026-10-29": {
+     "BINANCE:GAP_DETECTED": 0.102440236,
+     "BINANCE:STALE": 4.068414175,
+     "BINANCE:SYNCING": 0.327012894,
+     "BYBIT:STALE": 4.558602312
+    }
+   },
+   "suspended_seconds_total_by_day": {
+    "2026-10-29": 9.056469617
+   }
+  },
+  "coverage": {
+   "venues": {
+    "bybit": {
+     "first_ns": 1793267812413779778,
+     "last_ns": 1793278612269631517
+    },
+    "binance": {
+     "first_ns": 1793267812740792672,
+     "last_ns": 1793278612352433720
+    }
+   },
+   "common_window_ns": [
+    1793267812740792672,
+    1793278612269631517
+   ],
+   "common_window_hours": 2.999869121901389,
+   "excluded_span": [
+    {
+     "venue_with_data_until": "binance",
+     "excluded_from_ns": 1793278612269631517,
+     "excluded_to_ns": 1793278612352433720,
+     "excluded_seconds": 0.082802203
+    }
+   ],
+   "label": "DATA_LIMITATION: the span after one venue's data ends is excluded from the comparison and from the suspended seconds; it is not a suspension"
+  },
+  "suspended_seconds_two_ways": {
+   "any_message_age (the rule), common hours only": {
+    "2026-10-29": 8.729456723
+   },
+   "book_change_age_only (older reading), common hours only": {
+    "2026-10-29": 10.269767224
+   },
+   "any_message_age, whole run (incl. the span after a venue's data ends: a data limitation, not a suspension)": {
+    "2026-10-29": 9.056469617
+   }
+  },
+  "price_sanity_core_stats": {
+   "BYBIT": {
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 37,
+    "invalid_levels": 0,
+    "resyncs": 0,
+    "snapshots": 1,
+    "deltas_applied": 294861
+   },
+   "BINANCE": {
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 2,
+    "invalid_levels": 0,
+    "resyncs": 1,
+    "snapshots": 2,
+    "deltas_applied": 101083
+   }
+  },
+  "time_integrity_blocks": 294,
+  "dislocation": {
+   "label": "NOTIFY-ONLY: dislocation episodes are recorded and classed; nothing reads them (no quote, hedge, risk or kill-switch decision)",
+   "policy": {
+    "open_bps": 10.0,
+    "close_bps": 8.0,
+    "close_hold_s": 1.0,
+    "baseline_window_s": 3600.0,
+    "max_episode_s": 600.0,
+    "pair_max_skew_ms": 500.0,
+    "sample_every_s": 1.0,
+    "max_unobservable_s": 5.0,
+    "data_lookback_s": 5.0,
+    "venue_event_min_baseline_n": 30,
+    "size_base": 1.0
+   },
+   "episodes": 1,
+   "by_class": {
+    "DATA": 1,
+    "VENUE_EVENT": 0,
+    "TRADEABLE": 0,
+    "UNCLASSIFIED": 0
+   },
+   "by_duration": {
+    "<1s": 0,
+    "1-10s": 1,
+    "10-60s": 0,
+    "60-600s": 0,
+    ">=600s": 0
+   },
+   "samples": 395325,
+   "unobservable_s": 4.438326477,
+   "venue_signal_available": true,
+   "fail_closed_rule": {
+    "DATA": "no new quotes",
+    "UNCLASSIFIED": "no new quotes",
+    "VENUE_EVENT": "no new risk on that venue plus an alarm (any flatten stays manual)",
+    "TRADEABLE": "normal limits"
+   },
+   "fail_closed_enabled": false,
+   "data_limit": null
+  },
+  "model_choices": {
+   "consume_liquidity_on_own_taker_fills": {
+    "BYBIT": true,
+    "BINANCE": true,
+    "status": "DELIBERATE_MODEL_CHOICE (owner 12 Nov): an own hedge or unwind fill removes the walked quantity from the book it walked; the public view book is not changed by it (every level on both venues, tested)"
+   }
+  },
+  "mark_source": {
+   "exchange_mark_ticks": 77608,
+   "MARK_FROM_MID_ticks": 4,
+   "venues_with_exchange_marks": [
+    "BINANCE",
+    "BYBIT"
+   ],
+   "label": "the margin check marks a position with the venue's exchange mark when the recorded derivatives stream has one (age at most mark_max_age, 5 s ASSUMED), else with the last good mark or valid book mid (kept for up to 5 s; after that the price is missing and new risk is paused, not the kill switch); MARK_FROM_MID is the replay's labelled fallback for a venue with no exchange mark (replay only; funding is not settled from it)"
+  },
+  "sequence_gap_counter_of_the_core_book": "NOT REPORTED: synthetic sequence, gaps NOT_MEASURED",
+  "entry_gates": {
+   "book_age_rule": "core, 500 ms, age from the last message of any kind (owner 8 Nov Q-G1)",
+   "dead_feed_5s": "not a blocking gate; the resubscribe trigger only (Q-G2)",
+   "price_sanity_500bps": "core, kept (Q-G3)",
+   "time_integrity": "core, host-offset correction on (Q-G4)",
+   "circuit_breaker": "in the core (CircuitBreaker + pre-send risk gate in TradingSession, Track A item 1, off by default); ON: the profile's breaker block (profile_safety); old-path trips are in the parity report"
+  },
+  "feed": {
+   "adapter_version": "research-feed-canonical-v1",
+   "sequence_numbers": "SYNTHETIC",
+   "sequence_gaps": {
+    "status": "NOT_MEASURED",
+    "count": null,
+    "reason": "the files carry no update ids; the sequence is constructed contiguous by the converter, so a gap can never show and zero would mean nothing"
+   },
+   "trade_ids": "TRADE_ID_CONSTRUCTED where the record has no id",
+   "resync_snapshots": "SIMULATED: the data's own state at the resync time, repaired of a cross; not an exchange snapshot",
+   "counts": {
+    "snapshots": 0,
+    "delta_messages": 0,
+    "delta_records": 0,
+    "trades": 0,
+    "levels_changed": 0,
+    "crossed_messages": 0,
+    "crossed_snapshots": 0,
+    "resync_snapshots": 0
+   }
+  },
+  "ticks": {
+   "bybit": 0.01,
+   "binance": 0.01
+  },
+  "quantity_step": {
+   "values": {
+    "binance": 0.01,
+    "bybit": 0.1
+   },
+   "label": "PUBLISHED_CURRENT_RULES_NOT_HISTORICAL",
+   "fetched": "2026-11-08",
+   "sources": {
+    "binance": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+    "bybit": "https://api.bybit.com/v5/market/instruments-info?category=linear&symbol=SOLUSDT"
+   }
+  },
+  "config_notes": {
+   "silent_carry_bound": "below_one_lot: residual bound 0.01 base (risk.max_residual_base and oms.residual.max_residual_base)",
+   "book_sanity": "core defaults (500 bps mid jump and spread), KEPT (owner 8 Nov, Q-G3); the backtester has no price-sanity gate; triggers are counted in the manifest",
+   "time": "core defaults except feed age = max_book_age_s and correct_host_offset true (owner 8 Nov, Q-G4); replay receive stamps are the backtester's",
+   "quality": "core defaults (preflight limits are not used by the session)",
+   "monitoring": "core defaults",
+   "oms.timeouts": "core defaults",
+   "risk.limits": "notional and gross limits set far above any clip: the backtester's own limits are position and margin based",
+   "tick_and_step": "the dated grid passed by the caller (not read from the profile's venue_ticks)",
+   "resync_delay_s": "5.0 ASSUMED (profile setting; read by the replay driver, not part of AppConfig)",
+   "fees": "PROFILE_FEES: a replay books the profile's fee_presets; no account rates are read (a live or paper session that sends real orders refuses to start unless the account's rates equal them)",
+   "funding_window": "evaluated only where the run has derivative data (next funding times); without it every evaluation counts funding_window_not_evaluable and nothing is blocked",
+   "effective_seeds": {
+    "run_seed": 7,
+    "hedge_fault_seed": 11,
+    "latency_seed": 7,
+    "source": "profile key (seed, hedge_faults.seed)"
+   },
+   "mark_stamp": "own_timestamp (a mark older than the limit by its own timestamp pauses; nothing is re-stamped)",
+   "real_order_requirements": "met",
+   "feed_health": {
+    "runtime": "session",
+    "time_policy": {
+     "correct_host_offset": true,
+     "max_feed_delay_ms (FEED_DELAYED, blocking)": 1000.0,
+     "max_feed_age_ms (STALE_FEED, not blocking)": 500.0,
+     "max_cross_venue_skew_ms (report only)": 500.0,
+     "max_host_offset_ms": 100.0,
+     "max_host_drift_ppm": 500.0,
+     "negative_latency_tolerance_ms": 0.0,
+     "host_offset_quantile": 0.01,
+     "host_offset_window": 2000,
+     "host_offset_min_samples": 20,
+     "source": "core defaults chosen in raw_config_from_profile except where the profile's feed_health block sets feed_delayed_ms"
+    },
+    "book_gate_max_book_age_ms": 500.0,
+    "dead_feed_s (resubscribe trigger)": 5.0,
+    "resync_delay_s": 5.0,
+    "trust_local_ts": {
+     "bybit": false,
+     "binance": false
+    },
+    "breaker_heartbeat_timeout_s": 10.0,
+    "feed_health_block": {
+     "delay_degraded_ms": 500.0,
+     "delay_unsafe_ms": 2000.0,
+     "silence_degraded_ms": 500.0,
+     "silence_unsafe_ms": 5000.0,
+     "own_lag_ms": 100.0,
+     "recover_s": 2.0,
+     "burst_window_ms": 100.0,
+     "burst_count": 200,
+     "feed_delayed_ms": 1000.0,
+     "actions": {
+      "block_new_quotes_on": "DEGRADED",
+      "withdraw_quotes_on": "DEGRADED",
+      "withdraw_quotes_scope": "hedge_venue",
+      "unsafe": "cancel_quotes_and_pause",
+      "own_lag": "no_new_quotes"
+     },
+     "recorder_health_block": true
+    },
+    "session_limits_feed_arrival_stamp": true
+   },
+   "session_limits": {
+    "config": {
+     "clip_base": 1.0,
+     "order_rate": {
+      "per_s": 2.0,
+      "burst": 5
+     },
+     "daily_loss_stop": {
+      "usdt_per_sol_of_clip": -5.0,
+      "limit_usdt": -5.0
+     },
+     "clock_offset": {
+      "max_uncertainty_ms": 5.0,
+      "max_age_s": 900.0,
+      "max_offset_ms": 5.0,
+      "source": "chrony",
+      "monotonic_clock": {
+       "step_threshold_ms": 50.0
+      }
+     },
+     "margin_warning": {
+      "free_margin_multiple": 10.0,
+      "resume_hysteresis_s": 5.0,
+      "stressed_move_bps": 190.0
+     },
+     "missing_marks_kill_s": 60.0,
+     "tier_table": "read_at_start",
+     "feed_arrival_stamp": true,
+     "account_tier_check": true,
+     "verify_account": {
+      "enabled": true,
+      "margin_mode": "cross",
+      "leverage": 10
+     }
+    },
+    "tier_table": "replays keep the ASSUMED margin tiers (the account-read tiers are a real-order start-up step), labelled",
+    "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking",
+    "verify_account": "a start-up step for paper and live; not run in a replay"
+   },
+   "arb_ticks_from_dataset": "ON: the strategy rounds with the dated grid {'bybit': 0.01, 'binance': 0.01} (the instruments' tick), not the profile's arb.venue_ticks {'bybit': 0.001, 'binance': 0.001}; the S1 table's depth buckets are counted in these ticks"
+  },
+  "safety_from_profile": {
+   "profile_safety": true,
+   "layer_risk_mode": "enforce",
+   "breaker": {
+    "consecutive_failures": 3,
+    "failure_rate_window_s": null,
+    "failure_rate_thresh": 0.05,
+    "failure_rate_window_n": 20,
+    "trip_on_failed_unwind": true,
+    "net_exposure_s": 5.0,
+    "unknown_order_s": 2.0,
+    "trip_on_gateway_down": true,
+    "heartbeat_timeout_s": 10.0,
+    "ack_latency_k_factor": 5.0,
+    "ack_latency_window": 50,
+    "tripped_unwind_retries": 10,
+    "pause_on_gateway_down_when_flat": true,
+    "simulated_operator_reset_s": null
+   },
+   "layer_route_mode": "count",
+   "reconcile_mode": "count",
+   "not_set_by_the_profile": "layer_route_mode and reconcile_mode have no profile key (count); risk_gate_mode is off in the session"
+  },
+  "timing": {
+   "latency_model": {
+    "source": "timelines:profile",
+    "stage_map": {
+     "entry": "entry",
+     "cancel": "cancel",
+     "submit_reject": "ack_report",
+     "cancel_report": "cancel_report"
+    },
+    "zero_stages": {
+     "strategy": 1,
+     "risk": 1,
+     "submit_ack": 1
+    },
+    "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)",
+    "timelines": {
+     "binance.ack_report": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "binance.cancel": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "binance.cancel_report": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "binance.entry": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "binance.feed": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "binance.fill_report": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.ack_report": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.cancel": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 1,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "bybit.cancel_report": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 1,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.entry": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 1,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "bybit.feed": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.fill_report": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     }
+    }
+   },
+   "truth_books": {}
+  },
+  "release_identity": {
+   "profile": "perp_perp_maker_taker_v1_18",
+   "profile_status": "WORKING",
+   "profile_sha256": "81a7e92dadf3bd631d0ec632abf07836f186f4600176e9149a6f6c374434631f",
+   "profile_path": "/private/tmp/claude-501/s/345198069233/scratchpad/cv_frozen/crypto_MFT_arb_platform/profiles/perp_perp_maker_taker_v1_18.yaml",
+   "profile_lifecycle": "ARCHIVED",
+   "lifecycle_flag": "ARCHIVED_PROFILE",
+   "effective_settings_sha256": "9939a31ad4bf32d9b3e733ce1b3de65fc313fa6a8815eb27a1f7b2ae9014656f",
+   "overrides": [],
+   "case_label": null,
+   "decision_status": {
+    "block_on_toxic": "OFF_BY_HOLDOUT_GATE_SCORE_EXPLORATORY_SHA256_e1db1d0cf6c847ec8162ef891f7c4b27dbcedb38f45d7c8de18814c2897b256f",
+    "march_stamps": "ASSUMED_CONSTRUCTED_LOCAL_TS_NOT_TRUSTED_PRESET_FEED_DELAY_APPLIED",
+    "net_ceiling_multiple": "DECISION_PENDING_CALIBRATION",
+    "fill_headroom_base": "DECISION_PENDING_CALIBRATION",
+    "breaker": "DECISION_PENDING_CALIBRATION",
+    "unwind_band_bps": "DECISION_PENDING_CALIBRATION",
+    "unwind_max_attempts": "DECISION_PENDING_CALIBRATION",
+    "case2i_passed": true,
+    "testnet_amend_drill_passed": true,
+    "residual_limit": "DECISION_PENDING_CALIBRATION",
+    "unwind_band_core": "DECISION_PENDING_CALIBRATION",
+    "hedge_unknown_escalation": "DECISION_PENDING_CALIBRATION",
+    "p_fail": "SCENARIO_NOT_CALIBRATED",
+    "loss_fail_bps": "SCENARIO_NOT_CALIBRATED",
+    "fees": "PUBLIC_SCHEDULE_UNVERIFIED_BYBIT_VIP5_BINANCE_VIP9",
+    "requote": "TRADER_SET_NOT_FITTED_OFF_BY_DEFAULT",
+    "queue_parameters": "SPOT_PRIOR_PERP_UNVALIDATED",
+    "hedge_move": "PROBE_ARRIVAL_ESTIMATE_45MS_PINNED_BY_SHA256_EXPLORATORY",
+    "adverse_table": "MARKET_DATA_LABELS_TRAIN_ONLY_PINNED_BY_SHA256_EXPLORATORY",
+    "s1_label_resolution": "BELOW_DATA_RESOLUTION_50MS_MARCH_2024_BYBIT_RECEIVE_TIME_CONSTRUCTED_BINANCE_BEST_BID_ASK",
+    "data_manifest": "REQUIRED_AT_RUN",
+    "unknown_queue_fit": "PER_DAY_FILE_FROM_STRICTLY_EARLIER_DAYS"
+   },
+   "code": {
+    "sha256_sources": "72426349e7231ceb9057a57d0755c0dc6798eed46abdb41bbf773495b4bd301e",
+    "n_files": 101,
+    "git_rev": "unknown",
+    "git_dirty": false
+   },
+   "data": {
+    "manifests_sha256": null,
+    "manifest_files": [],
+    "day_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "files_listed": 0
+   },
+   "fee_snapshot_sha256": "485b47f4075ca74bb53090ea2328a600db639609304a01dc480d3e9ea750f995",
+   "fee_schedule": {
+    "source": "core crypto_stat_arb.fees.FEE_TIERS",
+    "rows": [
+     {
+      "instrument_id": "SOL-USDT-PERP",
+      "effective_from": "1970-01-01T00:00:00Z",
+      "venue": "BYBIT",
+      "maker_fee_bps": "1.0",
+      "taker_fee_bps": "3.2",
+      "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "conservative_unverified": true,
+      "tier": "bybit_perp_vip5: linear VIP 5 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read"
+     },
+     {
+      "instrument_id": "SOL-USDT-PERP",
+      "effective_from": "1970-01-01T00:00:00Z",
+      "venue": "BINANCE",
+      "maker_fee_bps": "0.0",
+      "taker_fee_bps": "1.7",
+      "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "conservative_unverified": true,
+      "tier": "binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 (recorded, not built: a BNB fee needs a BNB price)"
+     }
+    ],
+    "rows_sha256": "96fbfe34366e775230fc4f2a3c7440f97486a2c31bab0111f0a6b3d3a3f33f8a"
+   },
+   "funding_source": "core",
+   "margin_source": "core",
+   "ledger_source": "core",
+   "runtime": "session",
+   "resync_delay_s": 5.0,
+   "resync_delay_label": "ASSUMED",
+   "funding_modelled": false,
+   "fee_presets": {
+    "bybit": "bybit_perp_vip5",
+    "binance": "binance_perp_vip9"
+   },
+   "instrument_master_sha256": null,
+   "calibration_file": "/private/tmp/claude-501/s/345198069233/scratchpad/cv_frozen/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
+   "calibration_cutoff": "2026-11-01T19:55:22Z",
+   "calibration": {
+    "file": "/private/tmp/claude-501/s/345198069233/scratchpad/cv_frozen/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
+    "file_sha256": "4984335f71e91afff6b9a42432c2694c08b1b782e6b6ed2bcaebbc31ef83d5c0",
+    "content_sha256": "93d66954c9bb9140e84d9290172c3e70660d29c18be607e6bed5eb345a1726bb",
+    "product": "perp",
+    "venue": "bybit",
+    "schema": "lifecycle_calibration_perp/v1",
+    "networks_with_data": [
+     "testnet"
+    ]
+   },
+   "git": {
+    "outer": {
+     "repo": "/private/tmp/claude-501/s/345198069233/scratchpad/cv_frozen",
+     "error": "CalledProcessError"
+    },
+    "core": {
+     "repo": "/private/tmp/claude-501/s/345198069233/scratchpad/cv_frozen/crypto_MFT_arb_platform/src/crypto_stat_arb",
+     "error": "CalledProcessError"
+    }
+   },
+   "seed": 7,
+   "latency_preset": "tokyo_host_measured",
+   "execution": {
+    "config": {
+     "pairing": "maker_taker",
+     "primary": {
+      "tactic": "PASSIVE",
+      "placement": "deep",
+      "price_rule": "conditional_edge",
+      "reprice": {
+       "enabled": true,
+       "source": "ILLUSTRATIVE_NOT_FITTED",
+       "band_down_bps": 1.0,
+       "band_up_bps": null,
+       "debounce_ms": null,
+       "jump_bps": null,
+       "min_interval_ms": 1000.0,
+       "max_age_s": 15.0,
+       "queue_hold": true,
+       "amend_first": true
+      }
+     },
+     "hedge": {
+      "tactic": "IOC_CAPPED",
+      "cap": "size_aware",
+      "slack_bps_floor": 5.0,
+      "max_slip_bps": 15.0,
+      "vol_k": 0.0,
+      "latency_s": 0.0
+     },
+     "maker_maker": {},
+     "unwind": {
+      "tactic": "MARKET_BANDED"
+     },
+     "price_cap_required": true,
+     "one_hedge_child": "enforce",
+     "risk_reservation": "enforce",
+     "routing": {
+      "mode": "shadow"
+     }
+    },
+    "config_sha256": "e3222461af12f762c207d08e952d4ee05e40f72a093d91ac9c359ef3b494879f"
+   },
+   "dataset_settings": {
+    "dataset": "mar2024",
+    "applied": {
+     "maker": {
+      "dedupe_window_s": 0.15,
+      "evidence_window_ms": 50.0
+     }
+    }
+   },
+   "latency_sensitivity": null,
+   "hedge_move_calibration": {
+    "file": "/private/tmp/claude-501/s/345198069233/scratchpad/cv_frozen/crypto_MFT_arb_platform/config/hedge_move_arrival45ms_mar2024_train_0301_0307_v1.json",
+    "sha256": "c369b1b97af87dd7cecf146cce0583361be0d026a1d6dc6e3fed0d32506e8de7",
+    "days": [
+     "2024-03-01",
+     "2024-03-02",
+     "2024-03-03",
+     "2024-03-04",
+     "2024-03-05",
+     "2024-03-06",
+     "2024-03-07"
+    ],
+    "horizon_s": 0.045,
+    "n": {
+     "bid": 2037,
+     "ask": 2450680
+    },
+    "method": "PROBE: one 1 SOL Bybit bid per 15 s slot at the strategy's quote depth (qv2_probe.py, v1.1 fill rules, 00:00-02:00 UTC slice of each day); bid = the Binance mid move (bps) from each simulated probe fill to fill + 45 ms, mean over all fills. The 45 ms is an ASSUMED hedge arrival delay (the singapore preset gives about 31-52 ms for a hedge), NOT measured on mainnet. The probe is bid-only: the ask value is the market-data value, carried over unchanged and unused while maker_passive_side is bid"
+   },
+   "adverse_table": {
+    "file": "/private/tmp/claude-501/s/345198069233/scratchpad/cv_frozen/crypto_MFT_arb_platform/config/adverse_table_mar2024_train_0301_0307_fullday_v1.json",
+    "sha256": "9c06b5c983e7d56cbaeacbd6eb188a6f42fa79246fd78e99febafbe090198854",
+    "days": [
+     "2024-03-01",
+     "2024-03-02",
+     "2024-03-03",
+     "2024-03-04",
+     "2024-03-05",
+     "2024-03-06",
+     "2024-03-07"
+    ],
+    "dims": [
+     "depth",
+     "flow"
+    ],
+    "shrink_k": 1000.0,
+    "events": 4724361,
+    "version": "adverse_table_v1",
+    "horizon_s": 0.05,
+    "requote_horizon_s": 1.0
+   }
+  },
+  "differences_from_backtester_loop": [
+   "timing is shared (profile timing block through Timelines; venue-truth books built by this driver): the old text 'no timing timelines or venue-truth books' is no longer true (corrected 10 Nov)",
+   "STILL MISSING in the session runtime (Phase E): E0 ems/ layer (repricing, tactics, PASSIVE placements, risk gate, pairing, venue selector); E1 maker order lifetime as a timer (the OMS deadline fires only on an event or tick); E2 the fault presets and the conditional scenarios other than outage_on_fill (hedge-fault injection itself is built and opt-in: hedge_fault_injection=True, ghost and partial hedge included; the manifest key hedge_fault_injection lists what it refuses); E3 participation cap and size sweep; circuit breaker: in the core but not switched on in this replay; the backtester's margin step (the core margin engine replaces it)",
+   "message-end cross invalidates the core book",
+   "sequence SYNTHETIC, gaps NOT_MEASURED"
+  ]
+ },
+ "run": {
+  "profile_overrides": [],
+  "case_label": null,
+  "hedge_min_notional": 5.0,
+  "profile": "perp_perp_maker_taker_v1_18",
+  "minutes_limit": 180.0,
+  "wall_s": 214.3,
+  "session": "e9b81728a3054812a48035a1b3e02d42",
+  "profile_safety": true,
+  "labels": [
+   "EXPLORATORY",
+   "recorder quality REJECTED; host clock UNKNOWN",
+   "funding not included (no derivatives files locally); mark = mid",
+   "S1 table out-of-period (SOL, fitted March 2024)",
+   "no own orders on the venues: simulated fills show mechanics only",
+   "size 1.0 SOL clip, net ceiling 1.0 SOL + headroom, 2.0 SOL gross per venue (owner 11 Nov; sweep settings), participation cap off",
+   "processing time strategy 0.0 ms + risk 0.0 ms (ASSUMED_ZERO)",
+   "marks: the recorded derivatives stream when present, else MARK_FROM_MID (replay only)"
+  ]
+ }
+}
