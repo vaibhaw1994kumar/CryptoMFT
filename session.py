@@ -439,6 +439,7 @@ class TradingSession:
         self._sor_parent_cfg = dict((getattr(cfg, "sor", None) or {}).get("parent") or {})
         self._sor_parent_state = ""                    # "" (off) | waiting | open | declined | expired
         self._sor_volume, self._sor_first_ns, self._sor_parent_id = 0.0, None, ""
+        self._sor_prints: deque = deque()              # Step 1a (sor.parent.child_caps): (ns, quantity) of the prints inside the printed-volume window
         self._sor_algo: dict | None = None             # owner 5 Dec part 7 fix: sor.parent.algo with its maker and hedge venue (None = no algo)
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
         self._sor_room_out = False                     # owner 5 Dec ("Fix only, no rerun"): the venue-cap room clipped the slice to nothing and that was recorded once (cleared when the room is back)
@@ -506,6 +507,10 @@ class TradingSession:
                         raise ValueError(f"sor.parent.algo.{key} is read by the router only (router per_slice)")
                 if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
                     self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
+            desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
+            if desk is not None and not (isinstance(desk, dict) and set(desk) == {"band_usd", "printed_window_s"}
+                                         and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in desk.values())):
+                raise ValueError("sor.parent.child_caps must be {band_usd: > 0, printed_window_s: > 0} (the largest child in USD; the window of the 10% printed-volume cap); absent = off")
             if not isinstance(self._sor_parent_cfg.get("admission_venue_room", False), bool):
                 raise ValueError("sor.parent.admission_venue_room must be true or false (owner 6 Dec, Ariel 3: admission reduces a new entry to what the rest and hedge venues can hold)")
             if self._sor_parent_cfg.get("admission_limits"):            # owner 5 Dec D12 answer: one USD symbol cap per underlying, set in the profile (sor.symbol_cap_usd); no cap = refused, never "no cap"
@@ -2396,6 +2401,12 @@ class TradingSession:
     def sor_note_trade(self, trade: TradeEvent, now: int) -> None:
         """SOR parent prints, ONE place for on_trade and the replay / paper feeder (SimulatedVenueFeeder.on_trade, which does not call on_trade; found 5 Dec: before this the parent never
         opened in a replay). Waiting: the volume forecast (public prints on every venue of the session). Open with vwap (Ariel 7.2): the LIVE prints of the bucket, on the parent's venues."""
+        desk = self._sor_parent_cfg.get("child_caps")                      # Step 1a: the prints of the last printed_window_s on the parent's venues (read by _sor_slice)
+        if desk and self._sor_parent_state in ("waiting", "open") and trade.venue in (self._sor_parent_cfg.get("venues") or self.cfg.venues):
+            self._sor_prints.append((now, float(trade.quantity)))
+            floor_ns = now - int(float(desk["printed_window_s"]) * 1e9)
+            while self._sor_prints and self._sor_prints[0][0] <= floor_ns:
+                self._sor_prints.popleft()
         if self._sor_parent_state == "waiting":
             self._sor_first_ns = now if self._sor_first_ns is None else self._sor_first_ns
             self._sor_volume += float(trade.quantity)
@@ -2449,11 +2460,38 @@ class TradingSession:
         room = min(rooms) if rooms is not None else None
         if room is not None:
             caps["venue_cap_room"] = room
+        desk = (self._sor_parent_cfg or {}).get("child_caps")              # Step 1a (owner 7 Dec; sor.parent.child_caps, absent = off): the three PARENT_CHILD_CAPS no running code applied (band, 10% of
+        if desk:                                                           # printed volume, 10% of depth inside the cap), from the books and prints as they are at dispatch
+            from .ems.venue_selector import CHILD_MARKET_SHARE
+            inst, band = self.cfg.instrument_id, float(self._sor_parent_cfg["cost_band_bps"]) / 1e4
+            buy, hedge_takes = it.side == "buy", (Side.SELL if it.side == "buy" else Side.BUY)
+
+            def depth_cap(rv, hv):                                         # what one child would take inside its price cap: the hedge leg always; a behind child (an IOC) on the rest venue too
+                hb, rb = self.books.get((hv, inst)), self.books.get((rv, inst))
+                if hb is None or not (hb.bids and hb.asks) or (u == "behind" and (rb is None or not (rb.bids and rb.asks))):
+                    return None
+                limit = hb.best_bid * Decimal(str(1.0 - band)) if buy else hb.best_ask * Decimal(str(1.0 + band))
+                d = float(hb.available(hedge_takes, limit)) / hr if hr > 1e-9 else float("inf")
+                if u == "behind" and a.get("behind_ioc", True) and it.worst_price is not None:
+                    d = min(d, float(rb.available(Side.BUY if buy else Side.SELL, Decimal(str(it.worst_price)))))
+                return d
+            routes = list(a["routes"]) if per_slice else [(a["maker_venue"], a["hedge_venue"])]
+            depths = [d for d in (depth_cap(rv, hv) for rv, hv in routes) if d is not None]
+            touches = [float(b.best_ask if buy else b.best_bid) for b in (self.books.get((rv, inst)) for rv, _hv in routes) if b is not None and b.bids and b.asks]
+            floor_ns = now - int(float(desk["printed_window_s"]) * 1e9)
+            mine = {"printed_volume": CHILD_MARKET_SHARE["printed_volume"] * sum(q for ts, q in self._sor_prints if ts > floor_ns)}
+            if touches:
+                mine["band"] = float(desk["band_usd"]) / (max(touches) if buy else min(touches))
+            if depths:
+                mine["depth_in_cap"] = CHILD_MARKET_SHARE["depth_in_cap"] * max(depths)      # the router: the largest over the routes (it clips each route itself)
+            caps.update(mine)
         lot = (min(float(self.cfg.instruments.get(rv, self.cfg.instrument_id).quantity_step) for rv, _hv in a["routes"]) if per_slice
                else float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step))
         binding = min(caps, key=caps.get) if caps and min(caps.values()) < size else ""
         size = math.floor(max(0.0, min([size, *caps.values()])) / lot + 1e-9) * lot
         rec = {"parent_order": it.intent_id, "slice": k, "urgency": u, "due": round(due, 9), "filled": round(it.filled_qty, 9), "size": round(size, 9), "binding_cap": binding}
+        if desk:
+            rec["desk_caps"] = {name: round(caps[name], 9) for name in ("band", "printed_volume", "depth_in_cap") if name in caps}
         if u != "ahead" and size <= 0 and binding == "venue_cap_room":       # nothing left under the venue cap: recorded ONCE, then no row and no send until the room is back
             if not self._sor_room_out:
                 self._sor_room_out = True
