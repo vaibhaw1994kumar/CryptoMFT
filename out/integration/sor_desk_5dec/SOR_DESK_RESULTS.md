@@ -1635,3 +1635,35 @@ Where a document and an earlier decision differ, the user's order above makes th
 - Attribute `OMS.parent_child_lifetime_ns` (None = today).
 - Config keys under `sor.parent`: `algo.behind_ioc` (now default true), `algo.jitter`, `algo.child_rules`, `algo.child_max_age_s`, `admission_venue_room`. No profile sets them.
 - Tests: 5 new tests in `tests/test_phase3.py` and `tests/test_core_hedge_scenarios.py`.
+
+**Correction to defect 2 above:** a Bybit self-trade cancel would not fall to a generic row, because there is none for `Cancelled`. `map_stream_update` would raise `UnmappedVenueStatus` (fail closed, so the router owes a REST query), and the REST reader would not flag `stp_expired`. Result: no SELF_TRADE_EXPIRED record, and the cancel is booked as a plain cancel.
+
+**Batch 2: the Bybit doc defects. Reuse note (written before code):**
+- EXISTS:
+  - `venue_semantics_perp._row` / `map_stream_update`: the one table that maps a stream message. Its `cancel_source` parameter already carries OKX's cancelSource.
+  - `private_stream.parse_bybit`: the createType check, and `StreamOrderMsg.cancel_source` (OKX only today).
+  - `testnet.BybitV5TestnetTransport._state`: the REST reader that sets `stp_expired`.
+  - Found by grepping for `EC_SelfMatchPrevention`, `PassThrough`, `cancelType` and `cancel_source` in core and tests.
+- CHANGE:
+  1. Replace the undocumented row with two rows: rejectReason `EC_BySelfMatch` and `EC_StopBySelfMatch` → stp_cancel. In `map_stream_update`, a Bybit `Cancelled` with cancelType `CancelBySmp` (passed as `cancel_source`) → stp_cancel, whatever the reason.
+  2. `parse_bybit` fills `cancel_source` from `cancelType`, and matches the documented createType names `CreateByAdl_PassThrough` / `CreateByTakeOver_PassThrough`.
+  3. The REST reader flags `stp_expired` for either documented reason, or for cancelType `CancelBySmp`.
+  - Comments that name the old value (`order_state_machine.State.EXPIRED_STP`, testnet) are corrected.
+- NEW: one module constant `BYBIT_SMP_REASONS` in `venue_semantics_perp`, so the table and the REST reader read one list. No function, class or file.
+- Not changed: `cumExecFee` stays (deprecated for linear, still sent). Moving to `cumFeeDetail` is an open item, as are the Binance account-event field names (NOT VERIFIED).
+
+**Batch 2 result.**
+- Tests first: 5 tests failed before the code and pass after it.
+  - `test_bybit_self_match_values_follow_the_v5_docs`
+  - `test_bybit_cancel_type_smp_on_the_stream_is_recorded`
+  - `test_bybit_rest_reader_flags_the_documented_self_match_values`
+  - the D9 stream test, moved to `EC_BySelfMatch`
+  - the ADL / takeover createType check in `test_parsers_return_account_rows`
+- Gates16: tree = pushed heads core e26fce7 / outer c1f6348 plus this diff.
+  - The 26 test files that import testnet / venue_semantics_perp / private_stream: 1,175 pass.
+  - v1_18 3h identity: **26/26**.
+  - G0: **PASS** (31/31).
+  - G1 and G3: not run.
+- Live behaviour of these values stays UNCONFIRMED: no Bybit self-match or ADL has been seen on a real response.
+
+**Added in this order (batch 2):** module constants `venue_semantics_perp.BYBIT_SMP_REASONS` and `BYBIT_SMP_CANCEL_TYPE`, one list read by both the stream table and the REST reader. No function, class or file. 3 new tests in `tests/test_private_stream.py`.

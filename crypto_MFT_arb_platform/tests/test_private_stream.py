@@ -217,12 +217,47 @@ class VenueFee(StreamBase):
         self.assertEqual((self.maker.fee, self.booked_fee()), (modelled, modelled))
 
     def test_d9_a_venue_self_trade_expiry_is_recorded_once(self):
-        """Owner 5 Dec D9 answer: each self-trade expiry is recorded (Bybit EC_SelfMatchPrevention: venue_semantics_perp label stp_cancel); a repeat of the same report is not counted twice."""
+        """Owner 5 Dec D9 answer: each self-trade expiry is recorded (Bybit rejectReason EC_BySelfMatch, V5 docs read 6 Dec: venue_semantics_perp label stp_cancel); a repeat of the same
+        report is not counted twice."""
         self.build()
-        self.stream("Cancelled", "0", 20, reason="EC_SelfMatchPrevention")
-        self.stream("Cancelled", "0", 21, reason="EC_SelfMatchPrevention")
+        self.stream("Cancelled", "0", 20, reason="EC_BySelfMatch")
+        self.stream("Cancelled", "0", 21, reason="EC_BySelfMatch")
         rows = [e for e in self.ledger.events if e["event_type"] == "SELF_TRADE_EXPIRED"]
         self.assertEqual((len(rows), rows[0]["source"], self.oms.realism_counters["self_trade_expired"]), (1, "private_stream", 1))
+
+    def test_bybit_self_match_values_follow_the_v5_docs(self):
+        """Owner 6 Dec (venue docs check): Bybit's documented self-match values are rejectReason EC_BySelfMatch / EC_StopBySelfMatch and cancelType CancelBySmp. The old
+        EC_SelfMatchPrevention is not in the docs and no longer maps (fail closed). The stream carries cancelType as cancel_source."""
+        from crypto_stat_arb.venue_semantics_perp import BYBIT, UnmappedVenueStatus, map_stream_update
+        for reason in ("EC_BySelfMatch", "EC_StopBySelfMatch"):
+            self.assertEqual(map_stream_update(BYBIT, "Cancelled", reason).label, "stp_cancel")
+        self.assertEqual(map_stream_update(BYBIT, "Cancelled", "EC_NoError", cancel_source="CancelBySmp").label, "stp_cancel")
+        self.assertEqual(map_stream_update(BYBIT, "Cancelled", "EC_PerCancelRequest", cancel_source="CancelByUser").label, "cancel_confirmed")
+        with self.assertRaises(UnmappedVenueStatus):
+            map_stream_update(BYBIT, "Cancelled", "EC_SelfMatchPrevention")
+        msg = bybit_order("c1", "Cancelled", "0", 5, reason="EC_NoError")
+        msg["data"][0]["cancelType"] = "CancelBySmp"
+        (row,) = parse_bybit(msg)
+        self.assertEqual(row[1].cancel_source, "CancelBySmp")
+
+    def test_bybit_cancel_type_smp_on_the_stream_is_recorded(self):
+        self.build()
+        self.router.deliver("BYBIT", (lambda m: (m["data"][0].update(cancelType="CancelBySmp"), m)[1])(bybit_order(self.maker.order_id, "Cancelled", "0", 20, reason="EC_NoError")), 20 * MS)
+        rows = [e for e in self.ledger.events if e["event_type"] == "SELF_TRADE_EXPIRED"]
+        self.assertEqual(len(rows), 1)
+
+    def test_bybit_rest_reader_flags_the_documented_self_match_values(self):
+        from crypto_stat_arb.testnet import BybitV5TestnetTransport
+        def state(**row):
+            t = BybitV5TestnetTransport.__new__(BybitV5TestnetTransport)
+            t.category = "linear"
+            t._signed = lambda *a, **k: {"retCode": 0, "result": {"list": [{"orderId": "1", "orderStatus": "Cancelled", "cumExecQty": "0", "avgPrice": "0", **row}]}}
+            return t._state("c1", "SOLUSDT", "k", b"s")[3]
+        self.assertTrue(state(rejectReason="EC_BySelfMatch").get("stp_expired"))
+        self.assertTrue(state(rejectReason="EC_StopBySelfMatch").get("stp_expired"))
+        self.assertTrue(state(rejectReason="EC_NoError", cancelType="CancelBySmp").get("stp_expired"))
+        self.assertNotIn("stp_expired", state(rejectReason="EC_PerCancelRequest", cancelType="CancelByUser"))
+        self.assertNotIn("stp_expired", state(rejectReason="EC_SelfMatchPrevention"))
 
     def test_d9_rest_report_of_a_self_trade_expiry_carries_the_reason(self):
         from crypto_stat_arb.testnet import map_order_state
@@ -491,6 +526,9 @@ class SorPart6AccountEvents(unittest.TestCase):
         self.assertEqual([(r[0], r[1].kind, r[1].instrument, r[1].size, r[1].venue_ts_ns) for r in by], [("account", "position", "SOLUSDT", Decimal("-1.5"), 1_000_000_000)])
         liq = parse_bybit({"topic": "order", "data": [{"category": "linear", "createType": "CreateByLiq", "symbol": "SOLUSDT", "qty": "2", "orderLinkId": "", "orderStatus": "Filled"}]})
         self.assertEqual(liq[0][1].kind, "liquidation")
+        for ct in ("CreateByAdl_PassThrough", "CreateByTakeOver_PassThrough"):              # Bybit V5 docs (read 6 Dec): the ADL and takeover createType names
+            row = parse_bybit({"topic": "order", "data": [{"category": "linear", "createType": ct, "symbol": "SOLUSDT", "qty": "2", "orderLinkId": "", "orderStatus": "Filled"}]})
+            self.assertEqual(row[0][1].kind, "liquidation", ct)
         bn = parse_binance({"e": "ACCOUNT_UPDATE", "T": 5, "a": {"m": "ORDER", "B": [{"a": "USDT", "wb": "100"}], "P": [{"s": "SOLUSDT", "pa": "-0.3"}]}})
         self.assertEqual([(r[1].kind, r[1].size) for r in bn], [("balance", Decimal("100")), ("position", Decimal("-0.3"))])
         self.assertEqual(parse_binance({"e": "ORDER_TRADE_UPDATE", "o": {"o": "LIQUIDATION", "s": "SOLUSDT", "q": "1", "c": "autoclose-1"}})[0][1].kind, "liquidation")
