@@ -6,10 +6,14 @@
 # Disk guard: stops below 4 GB free. Never ~/cmft or the recorders. EXPLORATORY.
 cd "$(dirname "$0")"; D=$PWD; PY=/home/ec2-user/cmft/venv/bin/python; F=/home/ec2-user/cmft_sor_funding_20261206T062102
 log() { echo "$(date -u +%FT%TZ) $*" >> $D/status.txt; }
+# --now (user 6 Dec "accelerate, start the paper hour without waiting"): skip steps 1-2; the load is kept in host_at_start.txt and load_during.txt.
+NOW=0; [ "$1" = "--now" ] && NOW=1
+if [ $NOW = 1 ]; then log "--now: starting without waiting for the funding reruns or a quiet host (load $(awk '{print $1}' /proc/loadavg))"; else
 log "waiting for the funding reruns"
 until [ -f $F/out_dyn_cap/done.txt ] && [ -f $F/out_split_cap/done.txt ]; do sleep 300; done
 log "funding reruns done; waiting for a quiet host"
-T0=$(date +%s); quiet=0
+fi
+T0=$(date +%s); quiet=0; [ $NOW = 1 ] && quiet=3
 while [ $quiet -lt 3 ]; do
   L=$(awk '{print $1}' /proc/loadavg)
   if awk "BEGIN{exit !($L < 3.0)}"; then quiet=$((quiet+1)); else quiet=0; fi
@@ -17,7 +21,7 @@ while [ $quiet -lt 3 ]; do
   sleep 60
 done
 { date -u; uptime; nproc; df -h ~ | tail -1; ps -eo pid,etime,%cpu,comm --sort=-%cpu | head -8; } > $D/host_at_start.txt
-log "quiet; starting the paper hour"
+log "starting the paper hour"
 DATE=$(date -u +%F)
 (cd $D/stage/crypto_MFT_arb_platform && PYTHONPATH=src $PY -B -m new_backtest.batch_backtest parity perp_perp_maker_taker_v1_20 $D/run --minutes 60) > $D/parity.out 2>&1 &
 P=$!

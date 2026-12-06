@@ -123,13 +123,13 @@ The time-integrity block is a different gate (the time monitor's latency flags),
 **What it means (for the owner):**
 - **The switch is not a parity detail on 3 Dec.** It doubles the trading and trips the breaker. Without the trip, the on arm would have traded the last 2.4 h of the recording too.
 - **Which clock is closer to live is not shown by this run.** Paper's clock never goes back, so `on` is the paper-like rule. But the extra trading includes fills in the stall right after a rotation, a recorder artifact that lost money here.
-- **The step 5 fill-parity paper hour** will show which arm matches paper. It has not run yet (it waits for the funding reruns and a quiet host).
+- **The step 5 fill-parity paper hour** will show which arm matches paper. It started at 16:53 UTC on 6 Dec without waiting for a quiet host (user: "start the paper hour without waiting").
 - **v1_20 is unchanged.** The switch stays OFF. Whether it goes into the candidate is the owner's decision.
 - **Owner, 6 Dec: "Wait for parity".** The candidate decision waits for the step 5 fill-parity result. Until then the switch stays OFF in v1_20.
 
 ## Step 5: fill parity
 
-NOT RUN. The order asks for a quiet host. On 6 Dec Tokyo is running:
+At first NOT RUN (started 16:53 UTC, see below). The order asks for a quiet host. On 6 Dec Tokyo is running:
 - the two funding-rerun arms (until about 15:30 UTC);
 - the OWN-1 fix A arms;
 - another session's sweep.
@@ -183,6 +183,18 @@ Reuse note (written before the wrapper):
 - **Smoke test** on this morning's 2-minute Tokyo recording: all three steps rc 0. The clock-on replay counted 158 reversals; the clock-off match has no clock note. Paper and every replay had 0 signals in 2 minutes, so this checks the plumbing only.
 - **Launched** next to the waiting paper hour (Tokyo, the same folder, 6 Dec ~13:10 UTC). It writes `arms_done.txt` when finished.
 - **Caveat:** one paper hour may hold few fills (3 Dec had 85 in 12 h, and paper runs at `max_position_base` 1.0). A small count can rank the two clocks only weakly.
+
+**User 6 Dec: "accelerate, start the paper hour without waiting".** The quiet-host rule is waived.
+- **CHANGE:** `run_fill_parity.sh` gets an optional `--now`, which skips steps 1–2. Without it, the script runs as before. The version that was waiting is kept on the VM as `run_fill_parity.sh.waiting_version`.
+- **NEW:** none.
+- I stopped my own waiting wrapper (pid 1095203) and started `./run_fill_parity.sh --now` at 16:53:53 UTC, in the same folder. The clock-arms wrapper still waits for its `done.txt`.
+- **Host at start:** 1-minute load 5.00 on 8 CPUs. That load came from:
+  - my funding-rerun arm (`dyn_cap`, about one core, nice 0);
+  - another session's four sweep processes (nice 10, about 0.6 core each).
+
+  Disk: 13 GB free. The load is logged every minute in `load_during.txt`.
+- The feeds were writing within a minute.
+- **What this costs:** paper's processing times may be slower than on a quiet host. Paper fills are matched against replays fed with the same recorded events, and a replay's result does not depend on host load. Any paper-side delay therefore shows up as a parity gap. Read a gap together with the hour's TICK gaps (`tick_gaps.py` on `paper_timestamps.jsonl`) before blaming either clock.
 
 Result: PENDING.
 
