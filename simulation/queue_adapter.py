@@ -686,7 +686,11 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             return (self._callback(request, ExecutionEventType.REJECTED, reason="replace target is already filled"),)
         moved = dataclasses.replace(request, quantity=left) if left != request.quantity else request
         refused = self._place_check(moved, book)
-        if refused is not None and refused.reason == "postonly_would_take_liquidity" and getattr(self.executor.config, "postonly_amend_cross", "reject_keep") == "cancel_order":
+        rule = getattr(self.executor.config, "postonly_amend_cross", "reject_keep")
+        named = getattr(self.executor.config, "postonly_amend_cross_by_venue", None)       # Step 9e: this venue's own rule when the map names it (None in every profile: the general rule)
+        if named:
+            rule = next((r for v, r in named.items() if str(v).lower() == self.venue.lower()), rule)
+        if refused is not None and refused.reason == "postonly_would_take_liquidity" and rule == "cancel_order":
             # owner 18 Nov (v1_15): a PostOnly amend to a crossing price ENDS the order, as both testnets did on 17 Nov: the amend is rejected and the resting order is cancelled (nothing rests)
             self.executor.cancel(maker_id, self._at(request))
             self.amends_ended_by_crossing = getattr(self, "amends_ended_by_crossing", 0) + 1

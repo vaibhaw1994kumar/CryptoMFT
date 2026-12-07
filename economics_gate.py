@@ -65,7 +65,13 @@ def incomplete_reasons(report: dict[str, Any], funding: dict[str, Any] | None) -
     return reasons
 
 
-def economics_gate(run_dir: Path, *, allow_incomplete: Mapping[str, str] | None = None) -> dict[str, Any]:
+def economics_gate(run_dir: Path, *, allow_incomplete: Mapping[str, str] | None = None, replay: bool = False) -> dict[str, Any]:
+    """PASS or FAIL for one run folder (module docstring). `replay` (build instructions of 7 Dec, Step 9c and 9d; default False: the answer is exactly as before):
+      accounting_replay  `economic_events.jsonl` booked again from an empty EconomicLedger, event by event, and compared with the recorded balances (start plus every execution, fee, funding and
+                         transfer); `accounting_sha256` is the hash of the replayed balances and the event count. A balance that does not follow from the events fails the gate.
+      accounting_views   by venue (the RECORDED balances less the opening balances), by order (the events summed by order; events with no order are named rows, by event type) and by pair (the
+                         run's pair ledger total, with its own named lines). `differences`: order plus named rows less venue, exact, per venue and asset (only what is not zero is listed), and
+                         the pair total less the venue view's equity P&L (the pair ledger is float arithmetic: tolerance 1e-6). Anything else fails the gate."""
     allow = dict(allow_incomplete or {})
     unknown = sorted(set(allow) - set(REASONS))
     if unknown:
@@ -121,5 +127,66 @@ def economics_gate(run_dir: Path, *, allow_incomplete: Mapping[str, str] | None 
     if borrow is not None and borrow.get("status") == "FAIL":
         result["failures"].append("borrow FAIL: " + "; ".join(
             f"{f['code']}@{f['ts_ns']}" for f in borrow.get("flags", []))[:500])
+    if replay:
+        import hashlib
+        from decimal import Decimal
+        from .economics import EconomicLedger, event_from_dict
+        zero, path = Decimal("0"), run_dir / "economic_events.jsonl"
+        recorded = ((report or {}).get("ledger") or {}).get("balances") or {}
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else None
+        if rows is None:
+            result["accounting_replay"] = result["accounting_views"] = {"status": "NO_EVENTS_FILE"}
+            result["failures"].append("accounting replay: economic_events.jsonl is missing, nothing to book again")
+        else:
+            try:
+                book = EconomicLedger((report or {}).get("reporting_currency", "USDT"))
+                for row in rows:
+                    book.apply(event_from_dict(row))
+                balances = book.summary()["balances"]
+            except (ValueError, KeyError) as exc:
+                balances = None
+                result["accounting_replay"] = {"status": "REPLAY_ERROR", "error": f"{type(exc).__name__}: {exc}"[:300]}
+                result["failures"].append("accounting replay: the event file could not be booked again (" + type(exc).__name__ + ")")
+            if balances is not None:
+                differences = {k: {"replayed": balances.get(k), "recorded": recorded.get(k)} for k in sorted(set(balances) | set(recorded))
+                               if Decimal(balances.get(k, "0")) != Decimal(recorded.get(k, "0"))}
+                body = {"events": len(rows), "balances": balances}
+                result["accounting_replay"] = {**body, "balances_equal": not differences, "differences": differences,
+                                               "accounting_sha256": hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}
+                if differences:
+                    result["failures"].append(("accounting replay: balances that do not follow from the events: " + ", ".join(differences))[:500])
+            venue: dict[str, Decimal] = {}
+            for key, quantity in recorded.items():                 # by venue: what the run RECORDED, less what it started with
+                v, _, asset = key.split(":", 2)
+                venue[f"{v}:{asset}"] = venue.get(f"{v}:{asset}", zero) + Decimal(quantity)
+            order: dict[str, Decimal] = {}
+            named: dict[str, dict[str, Decimal]] = {}
+            orders: set[str] = set()
+            for row in rows:
+                for p in row["postings"]:
+                    key, quantity = f"{p['venue']}:{p['asset']}", Decimal(p["quantity"])
+                    if row["event_type"] == "OPENING_BALANCE":
+                        venue[key] = venue.get(key, zero) - quantity
+                    elif row.get("order_id"):
+                        orders.add(row["order_id"])
+                        order[key] = order.get(key, zero) + quantity
+                    else:
+                        named.setdefault(row["event_type"], {})[key] = named.setdefault(row["event_type"], {}).get(key, zero) + quantity
+            text = lambda rows_: {k: str(q) for k, q in sorted(rows_.items()) if q != zero}
+            gap = text({k: order.get(k, zero) + sum((n.get(k, zero) for n in named.values()), zero) - venue.get(k, zero) for k in set(venue) | set(order) | {k for n in named.values() for k in n}})
+            equity = ((report or {}).get("consolidated") or {}).get("strategy_equity_pnl")
+            pairs = (_read(run_dir / "session_manifest.json") or {}).get("pair_ledger") or {}
+            total = (pairs.get("reconciliation") or {}).get("total_usdt")
+            by_pair = ({"status": "NOT_AVAILABLE: this run wrote no pair ledger"} if total is None else
+                       {"pairs": len(pairs["pairs"]) if isinstance(pairs.get("pairs"), list) else pairs.get("pairs"), "total_usdt": total, "lines": pairs.get("lines", []),
+                        "own_difference_to_the_bridge_usdt": pairs["reconciliation"].get("difference_to_bridge_usdt")})
+            off, tolerance = (None if total is None or equity is None else float(total) - float(equity)), 1e-6
+            agree = not gap and (off is None or abs(off) <= tolerance)
+            result["accounting_views"] = {"by_venue": {"change": text(venue), "equity_pnl_usdt": equity},
+                                          "by_order": {"orders": len(orders), "total": text(order), "rows_without_an_order": {kind: text(n) for kind, n in sorted(named.items())}},
+                                          "by_pair": by_pair, "differences": {"order_and_named_rows_minus_venue": gap, "pair_minus_venue_usdt": off, "pair_tolerance_usdt": tolerance},
+                                          "status": "RECONCILED" if agree else "DIFFERENT"}
+            if not agree:
+                result["failures"].append("accounting views differ: " + (("order view against venue view on " + ", ".join(gap)) if gap else f"pair total less venue equity P&L {off} USDT")[:300])
     result["decision"] = "FAIL" if result["failures"] else "PASS"
     return result

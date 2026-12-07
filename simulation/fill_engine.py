@@ -417,6 +417,9 @@ class MakerConfig:
                 warnings.warn(f"cohort_age='hazard' uses cohort_hazard_theta={self.cohort_hazard_theta}, {HAZARD_THETA_PROVENANCE}: not a perp fit, keep it out of the perp sensitivity range", RuntimeWarning, stacklevel=2)
         if self.postonly_amend_cross not in ("reject_keep", "cancel_order"):
             raise ValueError(f"postonly_amend_cross must be 'reject_keep' or 'cancel_order', got {self.postonly_amend_cross!r}")
+        by_venue = self.postonly_amend_cross_by_venue
+        if by_venue is not None and (not isinstance(by_venue, dict) or not by_venue or any(rule not in ("reject_keep", "cancel_order") for rule in by_venue.values())):
+            raise ValueError(f"postonly_amend_cross_by_venue must be a non-empty mapping venue -> 'reject_keep' or 'cancel_order', got {by_venue!r}")
         if self.captured_depth_action not in ("flag", "refuse"):
             raise ValueError(f"captured_depth_action must be 'flag' or 'refuse', got {self.captured_depth_action!r}")
         if not (self.opposite_cross_confirm_ms >= 0.0):
@@ -467,6 +470,10 @@ class MakerConfig:
     # every profile up to v1_14): the amend is rejected and the order rests unchanged (the 2i item 1b assumption). "cancel_order": the amend is rejected AND the order ends (cancelled), nothing rests: what
     # both testnets did (Bybit and Binance, post-only amend to a crossing price). ASSUMED: the venue's reply to the amend itself (the drill's REST path saw no reply and timed out; the end state is proven).
     postonly_amend_cross: str = "reject_keep"
+    # Build instructions of 7 Dec, Step 9e (from the 7 Dec conformance table: the OKX demo kept a post-only order LIVE after an amend to a crossing price, where Bybit and Binance end it). A mapping
+    # venue -> one of the two rules above, for that venue only (names match without case); any venue not named follows postonly_amend_cross. None (default, every profile): one rule for all, as
+    # before. NOT modelled: the amended order resting at the crossing price (the demo did not show the price crossed, and such an order would collect maker fills a venue would not give).
+    postonly_amend_cross_by_venue: dict | None = None
     # Queue model v2 (step 8), opt-in; only with fill_through_prints. False (default): a print strictly through our price fills the order in full. True: the fill is
     # limited by the print's volume (one budget shared by every order the print went through): what a print can really have executed at a level it passed through.
     through_print_volume_limited: bool = False
@@ -604,6 +611,8 @@ class MakerExecutor:
                 settings.pop("exclude_rpi_trades", None)        # 2i item 8 (owner 17 Nov): listed only when on (core 1509601 added it to every hash): earlier profiles' hashes match again
             if settings.get("postonly_amend_cross") == "reject_keep":
                 settings.pop("postonly_amend_cross", None)
+            if not settings.get("postonly_amend_cross_by_venue"):
+                settings.pop("postonly_amend_cross_by_venue", None)     # Step 9e: listed only when set: every earlier profile's settings hash is unchanged
             if not settings.get("fill_lot_floor"):
                 settings.pop("fill_lot_floor", None)            # user 7 Dec: listed only when on: every earlier profile's settings hash is unchanged
             if settings.get("captured_depth_action") == "flag":
