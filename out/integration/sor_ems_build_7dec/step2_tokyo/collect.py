@@ -98,6 +98,31 @@ def one(d):
                                   "dropped": dict(collections.Counter(json.dumps(p.get("dropped"), sort_keys=True) for p in plans).most_common(5))}
     opened = collections.Counter(x.get("chain_id") for x in safety if x.get("event_type") == "HEDGE_CHAIN_OPENED")
     out["hedge_chains"] = {"opened": len(opened), "chain_ids_opened_twice": sum(1 for c in opened.values() if c > 1)}
+    # Step 8a: per chain, the time from the maker fill to the end of the open residual (HEDGED, or RECONCILED after an unwind), the largest residual seen once a hedge was sent, and the
+    # chains that took longer than the deadline (2.0 s, the plan block's ASSUMED deadline). Counts and extremes only.
+    first, closed, last_state, trans, worst = {}, {}, {}, collections.Counter(), 0.0
+    for x in safety:
+        if x.get("event_type") != "HEDGE_STATE":
+            continue
+        c, to = x.get("chain_id"), x.get("to_state")
+        trans[str(x.get("from_state")) + ">" + str(to)] += 1
+        first.setdefault(c, x["ts_ns"])
+        last_state[c] = to
+        if to in ("HEDGED", "RECONCILED"):
+            closed.setdefault(c, x["ts_ns"])
+        elif to not in ("HEDGE_PENDING", "SUBMITTED") or x.get("retries"):             # a residual that is still open after the first send came back
+            worst = max(worst, abs(float(x.get("residual_qty") or 0.0)))
+    if first:
+        ages = [(closed[c] - first[c]) / 1e9 for c in closed]
+        breach = [x for x in safety if x.get("event_type") == "RESIDUAL_LIMIT_BREACH"]
+        out["hedge_stress"] = {"chains": len(first), "transitions": dict(sorted(trans.items())), "chains_not_closed_at_end": dict(collections.Counter(v for c, v in last_state.items() if c not in closed)),
+                               "seconds_from_maker_fill_to_closed": quantiles(ages), "chains_over_the_2s_deadline": sum(1 for a in ages if a > 2.0),
+                               "largest_residual_after_the_first_send_base": worst,
+                               "residual_detected": sum(1 for x in safety if x.get("event_type") == "RESIDUAL_DETECTED"),
+                               "residual_limit_breaches": len(breach), "largest_breach_residual_base": max((abs(float(x.get("residual_base") or 0)) for x in breach), default=0.0),
+                               "longest_breach_elapsed_s": max((float(x.get("elapsed_ns") or 0) / 1e9 for x in breach), default=0.0),
+                               "unwind_intents": sum(1 for x in safety if x.get("event_type") == "UNWIND_INTENT"),
+                               "rejects_classified": dict(collections.Counter(str(x.get("classified")) for x in safety if x.get("event_type") == "ORDER_REJECT_CLASSIFIED"))}
     chain = list(rows(os.path.join(d, "session_cost_chain.jsonl")))
     if chain:
         by = collections.defaultdict(list)
