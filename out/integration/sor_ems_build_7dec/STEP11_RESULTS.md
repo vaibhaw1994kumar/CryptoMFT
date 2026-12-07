@@ -73,9 +73,18 @@ Gates (`gates/11/`, laid on top of item 10):
 - v1_18 3-hour identity: 26 of 26 equal;
 - G0: PASS.
 
-### 11c, the signal against simulated passive fill quality on held-out days
+### 11c, the signal against simulated passive fill quality
 
-NOT RUN as a held-out study. Singapore is busy (the owner's service and a recording until about 07:35 UTC on 8 Dec), and Tokyo is full with the Step 2, 6, 8a and 8b queues. Even when run, simulated fills cannot pass the gate.
+RUNNING (Mac, 7 Dec 2026), from the working copy at outer 062858d / core 3dd7f30:
+- folder: `~/cmft_mac_runs_20261207/step11c/`;
+- wrapper: `step11/run_step11c.sh`, the Step 8b TWAP parent (fixed pair) with the shadow on;
+- reader: `step11/signal_vs_fills.py`.
+
+Windows:
+- 30 Oct w1 and w2: held-out. Nothing in the rule is fitted, but 30 Oct was not used by any fit.
+- 29 Oct w1 and w2: 29 Oct is the Step 6 FIT day, so these two are in-sample for the arrival table, which the shadow does not read. They are reported apart and NOT called held-out.
+
+Singapore was not used: it is busy with the owner's service and a recording until about 07:35 UTC on 8 Dec. Simulated fills cannot pass the gate in any case.
 
 ### GATE (Phase 4 exit): NOT MET
 
@@ -90,4 +99,5 @@ It needs own fills (mainnet probes or equivalent). There are none, so the policy
   - `ems/venue_selector.passive_seek_choice`: post or take with E[C_rest] (pure);
   - `session.TradingSession._sor_passive_shadow`: the shadow row, shared by the fixed path and the router path.
 - New constant: `ems/venue_selector.PASSIVE_SEEK_KEYS`.
+- Run wrapper and reader (in `out/`, no decision logic): `step11/run_step11c.sh` and `step11/signal_vs_fills.py`.
 - New ledger row: `PARENT_PASSIVE_SHADOW`.

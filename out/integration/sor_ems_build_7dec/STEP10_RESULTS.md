@@ -62,7 +62,7 @@ Setup:
 |---|---|---|---|---|---|
 | Three-venue start from v1_20 + `sor.stp` | started; origin `profile:perp_perp_maker_taker_v1_20` | started | started | the send check unchanged; the STP field on every transport | yes |
 | Self-trade prevention, our post-only bid resting alone, our IOC at it | PREVENTED (first attempt, two-tick spread): the IOC is cancelled with `rejectReason EC_BySelfMatch`, `cancelType CancelBySmp`; our bid still rests; read as `self_trade_expired` (1 event) | PREVENTED on attempt 4 (attempts 1 to 3: our bid was gone before the IOC, so NOT RUN, correctly no longer called a self trade): the IOC `EXPIRED` with `selfTradePreventionMode EXPIRE_TAKER` | NOT EXERCISED: two attempts at a one-tick spread, then UNCLEAR (our IOC was cancelled as an unfilled IOC, `cancelSource 14`; our bid was then filled by another participant, position +0.01, flattened) | `sor.stp` sets the field by purpose; the state machine has `STP_EXPIRE` | Bybit yes; Binance PARTLY (see mismatch 2); OKX UNVERIFIED |
-| Purpose on every order (`oms.order_purpose`) | the field follows the purpose | maker `EXPIRE_MAKER`, IOC `EXPIRE_TAKER`: each order carries its purpose's mode | `stpMode cancel_taker` on both | Step 1c: every order carries a purpose | yes |
+| Purpose on every order (`oms.order_purpose`) | NOT DISTINGUISHED: both drill orders came back `smpType CancelTaker`, so this case does not show which purpose each carried | the two orders carried DIFFERENT modes (maker `EXPIRE_MAKER`, IOC `EXPIRE_TAKER`): a per-order field reached the transport | NOT DISTINGUISHED: `stpMode cancel_taker` on both | Step 1c: every order carries a purpose; `sor.stp` maps purpose to mode | Binance yes; Bybit and OKX not shown by this case |
 | Bybit self-match and ADL names of 22e6d9b | `EC_BySelfMatch` and `CancelBySmp` seen on the venue: CONFIRMED. The ADL / takeover `createType` names cannot be triggered on testnet: UNCONFIRMED | | | `BYBIT_SMP_REASONS`, `BYBIT_SMP_CANCEL_TYPE` | yes (self-match) |
 | A. Amend moves the same order | PASS | PASS | (not in this drill) | amend in place | yes |
 | B. Amend to a crossing price (post-only) | PASS: amend rejected, order cancelled, `EC_PostOnlyWillTakeLiquidity`; event path equal to the simulator's | PASS: order cancelled, `CANCELED`/`GTX`, but the venue gives NO post-only reason | 7 Dec finding: OKX demo ACCEPTED a crossing amend (`maker.postonly_amend_cross_by_venue`) | AMEND_REJECTED then CANCELLED | Bybit yes; Binance end state yes, reason not given (mismatch 3) |
@@ -97,3 +97,10 @@ Setup:
 Not reported: timings (busy host).
 
 GATE: the conformance table is updated, and every mismatch has either a fix (the label bug, committed) or a named open item (1 to 6). **MET as written**, with three cases NOT RUN for want of a real maker fill on testnet.
+
+## Added in this order
+
+- New files: none in the code. Run outputs and wrappers only, in `out/`: `step10_tokyo/run_step10.sh` and `step10_tokyo/run_20261207/`.
+- New classes: none.
+- New functions: `scripts/testnet_amend_drill.py`, `stp_case_result`, the STP label rule (pure, unit-tested).
+- New command-line options of the drill: `--stp-attempts`, `--stp-wait-s` and `--stp-set`.
