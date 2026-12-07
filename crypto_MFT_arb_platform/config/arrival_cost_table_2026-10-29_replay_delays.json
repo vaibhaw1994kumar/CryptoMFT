@@ -1,0 +1,91 @@
+{
+ "status": "ARRIVAL_COST_FROM_RECORDED_BOOKS_ASSUMED_DELAY",
+ "source": "recorded session of 2026-10-29 (id e9b81728): public prints on bybit (one decision per print message and side) and the binance book, at the recording host's receive time. EXPLORATORY, PROXY: every print stands for a maker fill; no simulated fill is read",
+ "delay_basis": "the 97 decision-to-arrival delays of the in-sample v1_20 replay of 29 Oct at the 100 SOL clip (median 5.2 ms; 14 at 256 to 518 ms), used in turn; SIMULATOR delays: latency preset tokyo_host_measured (ASSUMED) and the simulated reject-and-retry path",
+ "quantile": 0.95,
+ "rows": [],
+ "arrival_cost": {
+  "quantiles": [
+   0.5,
+   0.75,
+   0.95
+  ],
+  "min_samples": 456,
+  "rows": [
+   {
+    "venue": "BINANCE",
+    "size_max_base": "1",
+    "regime": "all",
+    "samples": 142730,
+    "status": "FITTED",
+    "p50": -0.0,
+    "p75": 0.0,
+    "p95": 1.0367
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "5",
+    "regime": "all",
+    "samples": 142730,
+    "status": "FITTED",
+    "p50": 0.0,
+    "p75": 0.0,
+    "p95": 1.0368
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "20",
+    "regime": "all",
+    "samples": 142730,
+    "status": "FITTED",
+    "p50": 0.0,
+    "p75": -0.0,
+    "p95": 1.0373
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "100",
+    "regime": "all",
+    "samples": 142730,
+    "status": "FITTED",
+    "p50": 0.0,
+    "p75": 0.0,
+    "p95": 1.0397
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "500",
+    "regime": "all",
+    "samples": 142730,
+    "status": "FITTED",
+    "p50": 0.0,
+    "p75": -0.0,
+    "p95": 1.3648
+   }
+  ]
+ },
+ "fit_end_ts": 1793318400.8718135,
+ "delay_s": null,
+ "delays_from": {
+  "file": "session_cost_chain.jsonl",
+  "sha256": "b5f3f1cf1bf5eb5bdb7200e65b1485fe2983cecc6f783f793e5bc99d6b4b47c2",
+  "n": 97,
+  "median_s": 0.005240917205810547,
+  "min_s": 0.0011687278747558594,
+  "max_s": 0.5177483558654785,
+  "over_20_ms": 14,
+  "rule": "the k-th queued decision waits delays[k mod n] (file order); SIMULATOR delays: latency preset and simulated reject-and-retry"
+ },
+ "sample_counts": {
+  "decisions": 153130,
+  "samples": 713650,
+  "hedge_book_not_valid_at_decision": 10133,
+  "size_not_fillable_at_decision": 0,
+  "hedge_book_not_valid_at_arrival": 267,
+  "size_not_fillable_at_arrival": 0,
+  "no_data_after_the_decision": 0,
+  "last_ts": 1793318400.8718135
+ },
+ "sample_definition": "sgn x (H2 - H3) / P x 10,000: H2, H3 the hedge venue's VWAP for the size at the print's receive time and the delay later; + = against us (impact_prep.arrival_samples)",
+ "cap_rows": "none: this file carries the arrival-cost block only (the quantile field belongs to cap rows and is unused)"
+}

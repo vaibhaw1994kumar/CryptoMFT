@@ -1,0 +1,5 @@
+1000000 events 74 s
+2000000 events 138 s
+3000000 events 201 s
+4000000 events 257 s
+saved config/arrival_cost_table_2026-10-29_reject_rule.json {'decisions': 153130, 'samples': 714774, 'hedge_book_not_valid_at_decision': 10133, 'size_not_fillable_at_decision': 0, 'hedge_book_not_valid_at_arrival': 211, 'size_not_fillable_at_arrival': 0, 'no_data_after_the_decision': 0, 'sends_rejected': 468, 'rejected_after_the_last_retry': 0, 'filled_after_a_rejection': 468, 'hedge_book_not_valid_at_a_retry': 0, 'size_not_fillable_at_a_retry': 0, 'last_ts': 1793318400.8718135}

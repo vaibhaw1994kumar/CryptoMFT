@@ -508,7 +508,7 @@ class Step6ArrivalSamples(unittest.TestCase):
     """Step 6 (build instructions of 7 Dec; owner 7 Dec: "Yes, add it"): arrival-cost samples from the RECORDED hedge-venue book, one per public print on the maker venue. The sample is the
     cost chain's routing drift, sgn x (H2 - H3) / P x 10,000: H2 the hedge venue's VWAP for the size when the print is received, H3 the same `delay_s` later, P the print's price."""
 
-    def _run(self, script, sizes, delay_s=0.040):
+    def _run(self, script, sizes, delay_s=0.040, **kw):
         from unittest import mock
         from crypto_stat_arb.models import TradeEvent
         from new_backtest import impact_prep as P
@@ -527,7 +527,7 @@ class Step6ArrivalSamples(unittest.TestCase):
             return {}
 
         with mock.patch.object(P, "prep_capture", side_effect=walk):
-            return P.arrival_samples("rec", sizes, delay_s)
+            return P.arrival_samples("rec", sizes, delay_s, **kw)
 
     def test_samples_by_hand_for_both_sides_with_every_dropped_case_counted(self):
         """Hedge book at 9.99 s: bids 100.00 x 2, 99.90 x 10; asks 100.10 x 2, 100.20 x 10.
@@ -603,6 +603,160 @@ class Step6ArrivalSamples(unittest.TestCase):
             self.assertEqual(table.row_for(Decimal("5"), "all", "BINANCE")["confidence"], "insufficient")
             with self.assertRaises(FileExistsError):
                 P.main(args)
+
+    # Owner, 7 Dec: "Fit the table at the replay's measured delay distribution".
+    _B0, _A0 = [[100.00, 2.0], [99.90, 10.0]], [[100.10, 2.0], [100.20, 10.0]]
+    _B1 = [[99.95, 2.0], [99.90, 10.0]]
+    _A1, _A2 = [[100.05, 2.0], [100.20, 10.0]], [[100.00, 2.0], [100.20, 10.0]]
+
+    def test_a_list_of_delays_is_used_in_turn_and_arrivals_settle_in_time_order(self):
+        """Delays [0.040, 0.010]: the first queued decision waits 40 ms, the second 10 ms.
+        10.000 s, a taker SELL at 100.0: the hedge sells, H2(1) = 100.00, arrival due 10.040. 10.005 s, a taker BUY at 100.1: the hedge buys, H2(1) = 100.10, due 10.015.
+        Asks 100.05 from 10.012; bids 99.95 from 10.020; asks 100.00 from 10.030.
+        The BUY arrives first (10.015), seeing asks 100.05: -(0.05 / 100.1) x 10,000. A queue in decision order would hold it behind the SELL until 10.050 and see 100.00 instead.
+        The SELL arrives at 10.040, seeing bids 99.95: +5.0."""
+        script = [("book", 9.99, self._B0, self._A0), ("trade", 10.000, "SELL", 100.0), ("trade", 10.005, "BUY", 100.1), ("book", 10.012, self._B0, self._A1),
+                  ("book", 10.020, self._B1, self._A1), ("book", 10.030, self._B1, self._A2), ("book", 10.050, self._B1, self._A2)]
+        samples, counts = self._run(script, [1], delay_s=[0.040, 0.010])
+        got = samples[("BINANCE", "1", "all")]
+        self.assertEqual(len(got), 2)
+        self.assertAlmostEqual(got[0], -0.05 / 100.1 * 1e4, places=7)
+        self.assertAlmostEqual(got[1], 5.0, places=7)
+        self.assertEqual((counts["decisions"], counts["samples"], counts["no_data_after_the_decision"]), (2, 2, 0))
+        again, _ = self._run(script, [1], delay_s=[0.040, 0.010, 0.5])                 # the third delay is never reached: the same two samples
+        self.assertEqual(again, samples)
+
+    def test_a_list_of_one_delay_gives_the_samples_of_that_one_number(self):
+        script = [("book", 9.99, self._B0, self._A0), ("trade", 10.000, "SELL", 100.0), ("trade", 10.005, "BUY", 100.1), ("book", 10.012, self._B0, self._A1),
+                  ("book", 10.020, self._B1, self._A1), ("book", 10.030, self._B1, self._A2), ("book", 10.050, self._B1, self._A2), ("trade", 10.060, "SELL", 100.0)]
+        for d in (0.010, 0.040):
+            self.assertEqual(self._run(script, [1, 5], delay_s=[d]), self._run(script, [1, 5], delay_s=d))
+
+    def test_a_bad_delay_list_is_refused(self):
+        from new_backtest import impact_prep as P
+        for delays in ([], [0.01, 0.0], [0.01, -0.5], [float("nan")]):
+            with self.assertRaises(ValueError):
+                P.arrival_samples("rec", [1], delays)
+
+    def test_the_replay_delays_are_read_from_a_cost_chain(self):
+        from new_backtest import impact_prep as P
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "session_cost_chain.jsonl"
+            f.write_text("\n".join(json.dumps(r) for r in ({"h2_ts": 100.0, "h3_ts": 100.005}, {"h2_ts": 200.0}, {"h2_ts": 300.0, "h3_ts": 300.5}, {"h2_ts": 1.0, "h3_ts": 1.0})) + "\n")
+            got = P.replay_arrival_delays(f)
+            self.assertEqual(len(got), 3)                                                  # the row without an arrival time is skipped
+            for g, w in zip(got, (0.005, 0.5, 0.0)):
+                self.assertAlmostEqual(g, w, places=9)
+            f.write_text(json.dumps({"h2_ts": 1.0}) + "\n")
+            with self.assertRaisesRegex(ValueError, "no hedge child"):
+                P.replay_arrival_delays(f)
+
+    def test_the_command_fits_at_the_replay_delays_and_writes_them_into_the_table(self):
+        from unittest import mock
+        from new_backtest import impact_prep as P
+        got = ({("BINANCE", "1", "all"): [3.0, 1.0, 4.0, 2.0]}, {"decisions": 4, "samples": 4, "last_ts": 1793300000.5})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(P, "arrival_samples", return_value=got) as fn:
+            chain = Path(d) / "session_cost_chain.jsonl"
+            chain.write_text("\n".join(json.dumps({"h2_ts": 10.0 * i, "h3_ts": 10.0 * i + x}) for i, x in enumerate((0.005, 0.004, 0.3))) + "\n")
+            out = Path(d) / "table.json"
+            base = ["arrival-table", "/x/2026-10-29/SOLUSDT/e9b81728aaaa", str(out), "--size", "1", "--delay-basis", "the replay's delays", "--min-samples", "3"]
+            P.main(base + ["--delays-from", str(chain)])
+            delays = fn.call_args.args[2]
+            self.assertEqual(len(delays), 3)
+            for g, w in zip(delays, (0.005, 0.004, 0.3)):
+                self.assertAlmostEqual(g, w, places=9)
+            doc = json.loads(out.read_text())
+            self.assertIsNone(doc["delay_s"])
+            src = doc["delays_from"]
+            self.assertEqual((src["file"], src["n"], src["sha256"]), ("session_cost_chain.jsonl", 3, __import__("hashlib").sha256(chain.read_bytes()).hexdigest()))
+            self.assertAlmostEqual(src["median_s"], 0.005, places=9)
+            self.assertAlmostEqual(src["max_s"], 0.3, places=9)
+            self.assertNotIn(d, json.dumps(doc))                                          # no local path in the table
+            for bad in (base, base + ["--delay-s", "0.04", "--delays-from", str(chain)]):   # neither, or both
+                with self.assertRaises(SystemExit):
+                    P.main([a if a != str(out) else str(Path(d) / "other.json") for a in bad])
+
+    # Owner, 7 Dec: "Also fit a table conditioned on rejections". v1_20's rule: cap size_aware (5 bps floor, 15 bps limit, vol_k 0), tick 0.01, 2 retries, 0.25 s backoff.
+    RULE = {"slack_bps": 5.0, "max_slip_bps": 15.0, "retry_limit": 2, "backoff_s": 0.25, "tick": 0.01}
+
+    def test_the_reject_rule_by_hand_first_fill_retry_fill_and_exhausted(self):
+        """Size 1, every send waits 5 ms. A taker SELL on the maker venue at 100.0 each time: the hedge sells 1 into the bids.
+        A, 10.000 s: bids 100.00 x 2. Cap = 100.00 x (1 - 5 bps) = 99.95 (a sell rounds up: 99.95). At 10.005 the bids still stand: filled at the first send, sample 0.0, first send.
+        B, 20.000 s: bids 100.00 x 2, cap 99.95. From 20.002 the bids are 99.90 x 5: at 20.005 nothing is inside 99.95, REJECTED. The retry is sent at 20.255 with the cap re-taken:
+          99.90 x (1 - 5 bps) = 99.85005, rounded up to 99.86. It arrives at 20.260; 99.90 is inside: filled. Sample + (100.00 - 99.90) / 100.0 x 10,000 = +10.0 bps, after a rejection.
+        C, 30.000 s: bids 100.00 x 2, cap 99.95; from 30.002 bids 99.90 x 5: rejected at 30.005. Retry 1 sent 30.255 (cap 99.86); from 30.257 bids 99.80 x 5: rejected at 30.260.
+          Retry 2 sent 30.510 (cap 99.80 x (1 - 5 bps) = 99.7501, up to 99.76); from 30.512 bids 99.70 x 5: rejected at 30.515. No retry is left: no sample, counted."""
+        bid = lambda p, q: [[p, q]]
+        ask = [[100.10, 10.0]]
+        script = [("book", 9.99, bid(100.00, 2.0), ask), ("trade", 10.000, "SELL", 100.0), ("book", 10.100, bid(100.00, 2.0), ask),
+                  ("book", 19.99, bid(100.00, 2.0), ask), ("trade", 20.000, "SELL", 100.0), ("book", 20.002, bid(99.90, 5.0), ask), ("book", 20.300, bid(99.90, 5.0), ask),
+                  ("book", 29.99, bid(100.00, 2.0), ask), ("trade", 30.000, "SELL", 100.0), ("book", 30.002, bid(99.90, 5.0), ask), ("book", 30.257, bid(99.80, 5.0), ask),
+                  ("book", 30.512, bid(99.70, 5.0), ask), ("book", 30.600, bid(99.70, 5.0), ask)]
+        samples, counts = self._run(script, [1], delay_s=[0.005], reject_rule=self.RULE)
+        self.assertEqual(sorted(samples), [("BINANCE", "1", "all"), ("BINANCE", "1", "hedge_send:after_reject"), ("BINANCE", "1", "hedge_send:first_fill")])
+        self.assertEqual(len(samples[("BINANCE", "1", "all")]), 2)
+        self.assertAlmostEqual(samples[("BINANCE", "1", "all")][0], 0.0, places=9)
+        self.assertAlmostEqual(samples[("BINANCE", "1", "all")][1], 10.0, places=7)
+        self.assertEqual(len(samples[("BINANCE", "1", "hedge_send:first_fill")]), 1)
+        self.assertAlmostEqual(samples[("BINANCE", "1", "hedge_send:after_reject")][0], 10.0, places=7)
+        self.assertEqual({k: counts[k] for k in ("decisions", "samples", "sends_rejected", "rejected_after_the_last_retry", "filled_after_a_rejection")},
+                         {"decisions": 3, "samples": 2, "sends_rejected": 4, "rejected_after_the_last_retry": 1, "filled_after_a_rejection": 1})
+
+    def test_a_buy_hedge_and_the_absolute_limit(self):
+        """A taker BUY at 100.1: the hedge buys 3 from asks 100.10 x 1, 100.30 x 5. Deepest level 100.30; 100.30 x (1 + 5 bps) = 100.35015 is beyond the absolute limit
+        100.10 x (1 + 15 bps) = 100.25015, so the cap is the limit, rounded DOWN (a buy) to 100.25. At arrival the asks are unchanged, but only 1 lies inside 100.25: not the whole size, so
+        the send counts as rejected (limit 1 of the note). The retry, 0.25 s later, has the same cap and the same answer; so does retry 2. No sample."""
+        script = [("book", 9.99, [[100.0, 5.0]], [[100.10, 1.0], [100.30, 5.0]]), ("trade", 10.0, "BUY", 100.1), ("book", 10.3, [[100.0, 5.0]], [[100.10, 1.0], [100.30, 5.0]]),
+                  ("book", 10.6, [[100.0, 5.0]], [[100.10, 1.0], [100.30, 5.0]]), ("book", 10.9, [[100.0, 5.0]], [[100.10, 1.0], [100.30, 5.0]])]
+        samples, counts = self._run(script, [3], delay_s=[0.005], reject_rule=self.RULE)
+        self.assertEqual(samples[("BINANCE", "3", "all")], [])
+        self.assertEqual((counts["sends_rejected"], counts["rejected_after_the_last_retry"], counts["samples"]), (3, 1, 0))
+
+    def test_without_the_rule_nothing_changes(self):
+        script = [("book", 9.99, self._B0, self._A0), ("trade", 10.000, "SELL", 100.0), ("trade", 10.005, "BUY", 100.1), ("book", 10.012, self._B0, self._A1),
+                  ("book", 10.020, self._B1, self._A1), ("book", 10.030, self._B1, self._A2), ("book", 10.050, self._B1, self._A2)]
+        plain = self._run(script, [1], delay_s=[0.040, 0.010])
+        self.assertEqual(plain, self._run(script, [1], delay_s=[0.040, 0.010], reject_rule=None))
+        self.assertNotIn("sends_rejected", plain[1])
+        with self.assertRaises(ValueError):
+            self._run(script, [1], delay_s=0.01, reject_rule={**self.RULE, "retry_limit": -1})
+
+    def test_the_send_delays_can_leave_out_the_retried_children(self):
+        from new_backtest import impact_prep as P
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "session_cost_chain.jsonl"
+            f.write_text("\n".join(json.dumps({"h2_ts": 1.0, "h3_ts": 1.0 + x}) for x in (0.005, 0.256, 0.004, 0.518)) + "\n")
+            got = P.replay_arrival_delays(f, max_s=0.02)
+            self.assertEqual([round(x, 9) for x in got], [0.005, 0.004])
+            with self.assertRaisesRegex(ValueError, "no hedge child"):
+                P.replay_arrival_delays(f, max_s=0.001)
+
+    def test_the_command_reads_the_rule_from_a_profile_and_writes_the_conditions_apart(self):
+        from unittest import mock
+        from new_backtest import impact_prep as P
+        got = ({("BINANCE", "1", "all"): [0.0, 0.0, 10.0], ("BINANCE", "1", "hedge_send:first_fill"): [0.0, 0.0], ("BINANCE", "1", "hedge_send:after_reject"): [10.0]},
+               {"decisions": 3, "samples": 3, "last_ts": 1793300000.5})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(P, "arrival_samples", return_value=got) as fn:
+            chain = Path(d) / "session_cost_chain.jsonl"
+            chain.write_text("\n".join(json.dumps({"h2_ts": 10.0 * i, "h3_ts": 10.0 * i + x}) for i, x in enumerate((0.005, 0.3, 0.004))) + "\n")
+            out = Path(d) / "table.json"
+            base = ["arrival-table", "/x/2026-10-29/SOLUSDT/e9b81728aaaa", str(out), "--size", "1", "--delay-basis", "b", "--min-samples", "1", "--delays-from", str(chain), "--delays-max-s", "0.02"]
+            P.main(base + ["--reject-rule-from", "perp_perp_maker_taker_v1_20"])
+            self.assertEqual([round(x, 9) for x in fn.call_args.args[2]], [0.005, 0.004])
+            self.assertEqual(fn.call_args.kwargs["reject_rule"], {**self.RULE, "profile": "perp_perp_maker_taker_v1_20"})
+            doc = json.loads(out.read_text())
+            self.assertEqual([(r["regime"], r["samples"]) for r in doc["arrival_cost"]["rows"]], [("all", 3)])         # the rows the replay reads: "all" only
+            by = {r["condition"]: r for r in doc["arrival_cost_by_hedge_send"]["rows"]}
+            self.assertEqual((by["first_fill"]["samples"], by["after_reject"]["samples"], by["after_reject"]["p95"]), (2, 1, 10.0))
+            self.assertEqual(doc["reject_rule"]["profile"], "perp_perp_maker_taker_v1_20")
+            self.assertEqual((doc["delays_from"]["kept_up_to_s"], doc["delays_from"]["n"]), (0.02, 2))
+            import contextlib
+            import io
+            err = io.StringIO()
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):                                          # v1_7 caps by touch_slack: refused
+                P.main([a if a != str(out) else str(Path(d) / "other.json") for a in base] + ["--reject-rule-from", "perp_perp_maker_taker_v1_7"])
+            self.assertIn("only cap size_aware", err.getvalue())
+            self.assertFalse((Path(d) / "other.json").exists())
 
 
 class C2Instruction2Band(unittest.TestCase):

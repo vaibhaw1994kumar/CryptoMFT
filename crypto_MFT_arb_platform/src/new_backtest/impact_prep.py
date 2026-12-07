@@ -252,7 +252,7 @@ def prep_capture(session_dir, out_npz=None, validity=False, profile_name="perp_p
 ARRIVAL_TABLE_STATUS = "ARRIVAL_COST_FROM_RECORDED_BOOKS_ASSUMED_DELAY"        # never "FITTED": the loader reads such a file for its arrival rows only, so it can never set a cap
 
 
-def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binance", day="2026-10-29", profile_name="perp_perp_maker_taker_v1_9", n_levels=50, log=print):
+def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binance", day="2026-10-29", profile_name="perp_perp_maker_taker_v1_9", n_levels=50, log=print, reject_rule=None):
     """Step 6 (build instructions of 7 Dec; owner 7 Dec: "Yes, add it"): arrival-cost samples for the hedge-cost table (ems/layer.fit_dynamic_cap_table(arrival=)), from the RECORDED books and
     prints only, never from simulated fills.
     One decision per public print on the `maker` venue: a taker SELL there is a resting BUY filled, so the hedge SELLS on the `hedge` venue (sgn +1, its bids); a taker BUY is the mirror (sgn -1,
@@ -260,29 +260,103 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
     H2 = the hedge venue's VWAP for the size on the side the hedge hits (metrics._vwap_levels, the cost chain's own helper, over the best `n_levels`), at the print's receive time. H3 = the same
     `delay_s` later, from the book as it stood then. Sample = sgn x (H2 - H3) / P x 10,000, P the print's price: metrics' routing_drift_bps, the term the calibration compares the table with.
     + = against us; the sign is kept. A sample is kept only when the hedge book is valid at both moments (validity_code, the book-state bits) and can fill the size at both; every other case
-    is counted by its reason and never filled in. Limits: one fixed delay (the replay draws one per order); every public print stands for a maker fill; the regime is "all".
+    is counted by its reason and never filled in. Limits: every public print stands for a maker fill; the regime is "all".
+    `delay_s` is one number, or (owner 7 Dec: "Fit the table at the replay's measured delay distribution") a list of delays, e.g. replay_arrival_delays of a replay's cost chain: the k-th queued
+    decision waits delays[k mod n], so each delay is used equally often and nothing is drawn at random. A decision's delay does not depend on the market at that moment. Arrivals settle in
+    time order (a heap), so a short delay is not held behind a long one; a list of one gives the samples of that one number.
+    `reject_rule` (owner 7 Dec: "Also fit a table conditioned on rejections"): {slack_bps, max_slip_bps, retry_limit, backoff_s, tick}, the hedge rule of a profile (cap size_aware, vol term 0).
+    Each decision and size then follows that rule on the recorded book: the cap at the decision (ems/layer.hedge_cap_size_aware, the OMS's own copy), the IOC at its arrival, and when the
+    hedge book cannot fill the whole size inside the cap, a retry sent backoff_s after that arrival with the cap re-taken from the book then, at most retry_limit times. Every send waits the
+    next delay of the list. The sample is taken at the arrival of the send that fills and kept under "all" and under "hedge_send:first_fill" or "hedge_send:after_reject"; a hedge still
+    rejected after the last retry gives no sample (counted). A partial fill inside the cap counts as a rejection of the whole size (the replay keeps the filled part).
     Returns ({(HEDGE VENUE, size, "all"): [bps, ...]}, counts): the first is the `arrival` argument of the fit; counts also carries last_ts, the receive time of the last event read."""
-    from collections import deque
+    import heapq
+    import math
     from decimal import Decimal
     from crypto_stat_arb.metrics import _vwap_levels
     from crypto_stat_arb.models import TradeEvent
-    sizes, delay_s = [float(x) for x in sizes], float(delay_s)
+    sizes = [float(x) for x in sizes]
+    delays = [float(x) for x in delay_s] if isinstance(delay_s, (list, tuple)) else [float(delay_s)]
     if not sizes or any(not x > 0 for x in sizes) or len(set(sizes)) != len(sizes):
         raise ValueError("sizes: one or more different sizes > 0")
-    if not delay_s > 0:
-        raise ValueError("delay_s must be > 0")
+    if not delays or any(not (x > 0 and math.isfinite(x)) for x in delays):
+        raise ValueError("delay_s: one delay, or a list of one or more, each > 0")
     if maker == hedge:
         raise ValueError("maker and hedge must be different venues")
+    if reject_rule is not None:
+        from crypto_stat_arb.ems.layer import hedge_cap_size_aware
+        rr = {k: reject_rule[k] for k in ("slack_bps", "max_slip_bps", "retry_limit", "backoff_s", "tick")}
+        if not (rr["slack_bps"] >= 0 and rr["max_slip_bps"] >= 0 and rr["backoff_s"] >= 0 and rr["tick"] > 0) or isinstance(rr["retry_limit"], bool) or int(rr["retry_limit"]) != rr["retry_limit"] \
+                or rr["retry_limit"] < 0:
+            raise ValueError("reject_rule: slack_bps, max_slip_bps, backoff_s >= 0, tick > 0, retry_limit a whole number >= 0")
+        tick = Decimal(str(rr["tick"]))
+
+        def cap_for(lv, x, sgn):
+            """The size_aware cap of a hedge of x on these levels (the OMS rule, vol term 0), or None when the levels cannot fill x."""
+            room, deepest = x, None
+            for p, q in lv:
+                deepest, room = p, room - q
+                if room <= 1e-12:
+                    break
+            if deepest is None or room > 1e-12:
+                return None
+            return hedge_cap_size_aware("sell" if sgn > 0 else "buy", Decimal(str(lv[0][0])), Decimal(str(deepest)), rr["slack_bps"], 0.0, rr["max_slip_bps"], tick)[0]
     key = {x: (hedge.upper(), format(Decimal(str(x)).normalize(), "f"), "all") for x in sizes}
     out = {k: [] for k in key.values()}
+    if reject_rule is not None:
+        cond = {x: {c: (k[0], k[1], f"hedge_send:{c}") for c in ("first_fill", "after_reject")} for x, k in key.items()}
+        out.update({k: [] for d in cond.values() for k in d.values()})
     counts = dict.fromkeys(("decisions", "samples", "hedge_book_not_valid_at_decision", "size_not_fillable_at_decision", "hedge_book_not_valid_at_arrival", "size_not_fillable_at_arrival",
                             "no_data_after_the_decision"), 0)
-    pending, last = deque(), [None]
+    if reject_rule is not None:
+        counts.update(dict.fromkeys(("sends_rejected", "rejected_after_the_last_retry", "filled_after_a_rejection", "hedge_book_not_valid_at_a_retry", "size_not_fillable_at_a_retry"), 0))
+    pending, last, queued = [], [None], [0]                          # pending: a heap of (due, queue number, sgn, price, h2[, (stage, attempt, cap)])
+
+    def push(due_base, item):
+        k = queued[0]
+        queued[0] += 1
+        heapq.heappush(pending, (due_base + delays[k % len(delays)], k, *item))
+
+    def settle_rule(hv, due, sgn, price, h2, stage, attempt, cap):
+        (x, a), = h2.items()
+        side = "bid" if sgn > 0 else "ask"
+        if stage == "send":                                           # a retry leaves now, with its cap re-taken from the book as it stands
+            if validity_code(hv, due, depth=False) != 0:
+                counts["hedge_book_not_valid_at_a_retry"] += 1
+                return
+            new = cap_for(hv.levels(side, n_levels), x, sgn)
+            if new is None:
+                counts["size_not_fillable_at_a_retry"] += 1
+                return
+            push(due, (sgn, price, h2, ("arrive", attempt, new)))
+            return
+        if validity_code(hv, due, depth=False) != 0:
+            counts["hedge_book_not_valid_at_arrival"] += 1
+            return
+        lv = hv.levels(side, n_levels)
+        inside = sum(q for p, q in lv if (Decimal(str(p)) >= cap if sgn > 0 else Decimal(str(p)) <= cap))
+        if inside < x - 1e-12:                                        # the IOC cannot fill the whole size inside its cap: rejected
+            counts["sends_rejected"] += 1
+            if attempt >= rr["retry_limit"]:
+                counts["rejected_after_the_last_retry"] += 1
+            else:
+                heapq.heappush(pending, (due + rr["backoff_s"], queued[0], sgn, price, h2, ("send", attempt + 1, None)))
+                queued[0] += 1
+            return
+        b = _vwap_levels(lv, x)[0]
+        v = sgn * (a - b) / price * 1e4
+        out[key[x]].append(v)
+        out[cond[x]["first_fill" if attempt == 0 else "after_reject"]].append(v)
+        counts["samples"] += 1
+        counts["filled_after_a_rejection"] += attempt > 0
 
     def observer(ev, ts, fv, views):
         hv = views[hedge]
         while pending and pending[0][0] <= ts:                        # the hedge book still stands as it did at the due time: this event is not applied yet
-            due, sgn, price, h2 = pending.popleft()
+            due, _, sgn, price, h2, *rule = heapq.heappop(pending)
+            if rule:
+                settle_rule(hv, due, sgn, price, h2, *rule[0])
+                continue
             if validity_code(hv, due, depth=False) != 0:
                 counts["hedge_book_not_valid_at_arrival"] += 1
                 continue
@@ -315,12 +389,35 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
                 counts["size_not_fillable_at_decision"] += 1
             else:
                 h2[x] = a
-        if h2:
-            pending.append((ts + delay_s, sgn, price, h2))
+        if h2 and reject_rule is not None:
+            for x, a in h2.items():
+                push(ts, (sgn, price, {x: a}, ("arrive", 0, cap_for(lv, x, sgn))))
+        elif h2:
+            push(ts, (sgn, price, h2))
 
     prep_capture(session_dir, None, False, profile_name=profile_name, day=day, log=log, observer=observer)
     counts["no_data_after_the_decision"] += len(pending)
     return out, counts
+
+
+def replay_arrival_delays(cost_chain_path, max_s=None):
+    """Owner 7 Dec ("Fit the table at the replay's measured delay distribution"): the decision-to-arrival delay of each hedge child of a replay, in seconds and file order, read from the
+    run's session_cost_chain.jsonl: H3 time (the order's arrival) less H2 time (the hedge intent's creation). A row without both times is skipped. The delays are a SIMULATOR output (the
+    latency preset and the simulated reject-and-retry path), not a venue measurement. `max_s`: keep only delays up to it (owner 7 Dec, the table conditioned on rejections: the send delay
+    of the children that were not retried). Raises ValueError when no row is kept."""
+    import json
+    out = []
+    with open(cost_chain_path) as f:
+        for line in f:
+            if line.strip():
+                r = json.loads(line)
+                if isinstance(r.get("h2_ts"), (int, float)) and isinstance(r.get("h3_ts"), (int, float)):
+                    d = float(r["h3_ts"]) - float(r["h2_ts"])
+                    if max_s is None or d <= max_s:
+                        out.append(d)
+    if not out:
+        raise ValueError(f"no hedge child with both H2 and H3 times in {Path(cost_chain_path).name}")
+    return out
 
 
 def _save_new(out_npz, res):
@@ -342,7 +439,11 @@ def main(argv=None):
     c.add_argument("--day", default="2026-10-29", help="Step 12.2 (7 Dec): the recording's day, for its tick table and config dates (default: the day the function always used)")
     t = sp.add_parser("arrival-table", help="Step 6 (7 Dec): the arrival-cost table of one recorded day, from its books and prints (arrival_samples), written as a NEW file")
     t.add_argument("session_dir"); t.add_argument("out_json"); t.add_argument("--size", type=float, action="append", required=True, help="a size bound in base units; repeat")
-    t.add_argument("--delay-s", type=float, required=True, help="the delay between the hedge decision and the order's arrival")
+    dg = t.add_mutually_exclusive_group(required=True)
+    dg.add_argument("--delay-s", type=float, help="one delay between the hedge decision and the order's arrival")
+    dg.add_argument("--delays-from", help="a replay's session_cost_chain.jsonl: fit at its hedge children's decision-to-arrival delays, used in turn (owner 7 Dec)")
+    t.add_argument("--delays-max-s", type=float, help="with --delays-from: keep only delays up to this (the children that were not retried)")
+    t.add_argument("--reject-rule-from", help="a profile: follow its hedge cap and retry rule on the recorded book and write the table conditioned on rejections (owner 7 Dec)")
     t.add_argument("--delay-basis", required=True, help="where that delay comes from, in words (written into the table)")
     t.add_argument("--maker", default="bybit"); t.add_argument("--hedge", default="binance"); t.add_argument("--day", default="2026-10-29")
     t.add_argument("--min-samples", type=int, default=456, help="a cell with fewer samples is INSUFFICIENT and carries no number (default: the plan's 456)")
@@ -353,12 +454,42 @@ def main(argv=None):
     elif args.mode == "arrival-table":
         import json
         from crypto_stat_arb.ems.layer import fit_dynamic_cap_table
-        samples, counts = arrival_samples(args.session_dir, args.size, args.delay_s, maker=args.maker, hedge=args.hedge, day=args.day)
+        import hashlib
+        delays, src, rule = args.delay_s, None, None
+        if args.delays_max_s is not None and not args.delays_from:
+            ap.error("--delays-max-s needs --delays-from")
+        if args.reject_rule_from:
+            from new_backtest.profiles import load_profile
+            from new_backtest.session_replay import dated_ticks
+            prof = load_profile(args.reject_rule_from)
+            h, f = (prof.get("execution") or {}).get("hedge") or {}, prof.get("hedge_faults") or {}
+            if h.get("cap") != "size_aware" or float(h.get("vol_k") or 0.0) != 0.0:
+                ap.error(f"--reject-rule-from {args.reject_rule_from}: only cap size_aware with vol_k 0 is followed (got cap {h.get('cap')!r}, vol_k {h.get('vol_k')!r})")
+            rule = {"slack_bps": float(h["slack_bps_floor"]), "max_slip_bps": float(h["max_slip_bps"]), "retry_limit": int(f["max_retries"]), "backoff_s": float(f["retry_backoff_s"]),
+                    "tick": float(dated_ticks(args.day)[args.hedge]), "profile": prof["name"]}
+        if args.delays_from:
+            delays = replay_arrival_delays(args.delays_from, max_s=args.delays_max_s)
+            srt = sorted(delays)
+            src = {"file": Path(args.delays_from).name, "sha256": hashlib.sha256(Path(args.delays_from).read_bytes()).hexdigest(), "n": len(delays), "kept_up_to_s": args.delays_max_s,
+                   "median_s": srt[(len(srt) - 1) // 2], "min_s": srt[0], "max_s": srt[-1], "over_20_ms": sum(1 for x in delays if x > 0.020),
+                   "rule": "the k-th queued decision waits delays[k mod n] (file order); SIMULATOR delays: latency preset and simulated reject-and-retry"}
+        samples, counts = arrival_samples(args.session_dir, args.size, delays, maker=args.maker, hedge=args.hedge, day=args.day, **({"reject_rule": rule} if rule else {}))
+        by_send = {k: v for k, v in samples.items() if k[2].startswith("hedge_send:")}
+        samples = {k: v for k, v in samples.items() if k not in by_send}
         doc = fit_dynamic_cap_table({}, 0.95, status=ARRIVAL_TABLE_STATUS, delay_basis=args.delay_basis, arrival=samples, min_samples=args.min_samples,
                                     source=(f"recorded session of {args.day} (id {Path(args.session_dir).name[:8]}): public prints on {args.maker} (one decision per print message and side) and "
                                             f"the {args.hedge} book, at the recording host's receive time. EXPLORATORY, PROXY: every print stands for a maker fill; no simulated fill is read"))
-        doc.update(fit_end_ts=counts.get("last_ts"), delay_s=args.delay_s, sample_counts=counts,
-                   sample_definition="sgn x (H2 - H3) / P x 10,000: H2, H3 the hedge venue's VWAP for the size at the print's receive time and delay_s later; + = against us (impact_prep.arrival_samples)",
+        if rule:
+            parts = []
+            for c in ("first_fill", "after_reject"):                  # the same fit, one condition at a time: the regime field of the fit takes regime dimensions only, so the condition is kept apart
+                got = fit_dynamic_cap_table({}, 0.95, status=ARRIVAL_TABLE_STATUS, source="-", delay_basis="-", min_samples=args.min_samples,
+                                            arrival={(k[0], k[1], "all"): v for k, v in by_send.items() if k[2] == f"hedge_send:{c}"})
+                parts += [{**r, "regime": "all", "condition": c} for r in got["arrival_cost"]["rows"]]
+            doc["arrival_cost_by_hedge_send"] = {"rows": parts, "quantiles": doc["arrival_cost"]["quantiles"], "min_samples": args.min_samples,
+                                                 "note": "NOT read by any run: the replay predicts once per hedge, before it can know whether the first send is rejected, and looks up regime all"}
+            doc["reject_rule"] = rule
+        doc.update(fit_end_ts=counts.get("last_ts"), delay_s=args.delay_s, **({"delays_from": src} if src else {}), sample_counts=counts,
+                   sample_definition="sgn x (H2 - H3) / P x 10,000: H2, H3 the hedge venue's VWAP for the size at the print's receive time and the delay later; + = against us (impact_prep.arrival_samples)",
                    cap_rows="none: this file carries the arrival-cost block only (the quantile field belongs to cap rows and is unused)")
         with open(args.out_json, "x") as f:                           # a table is never replaced
             json.dump(doc, f, indent=1)

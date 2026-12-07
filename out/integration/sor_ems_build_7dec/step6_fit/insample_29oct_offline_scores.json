@@ -1,0 +1,1109 @@
+{
+ "label": "EXPLORATORY, OFFLINE score of each table on the hedge children of one replay (SIMULATED fills); regime cuts of the replay not reproduced",
+ "run": "insample_29oct",
+ "rows": 97,
+ "distinct_hedge_orders": 19,
+ "rejections_in_run": 15,
+ "tables": {
+  "arrival_cost_table_2026-10-29_5ms.json": {
+   "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+   "quantiles": [
+    "p50",
+    "p75",
+    "p95"
+   ],
+   "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+   "samples": 97,
+   "without_prediction": 0,
+   "cells": [
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "all",
+     "samples": 39,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8974358974358975,
+      "p75": 0.8974358974358975,
+      "p95": 0.8974358974358975
+     },
+     "mean_error_bps": 0.7513067370749202,
+     "confidence": {
+      "fitted": 39
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 4,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 7.325240686480472,
+     "confidence": {
+      "fitted": 4
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 35,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 35
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "all",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "all",
+     "samples": 27,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.6296296296296297,
+      "p75": 0.6296296296296297,
+      "p95": 0.6296296296296297
+     },
+     "mean_error_bps": 4.17596768560276,
+     "confidence": {
+      "fitted": 27
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 10,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 11.275112751127454,
+     "confidence": {
+      "fitted": 10
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 17,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 17
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "all",
+     "samples": 29,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 29
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 29,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 29
+     },
+     "acceptance": "insufficient"
+    }
+   ]
+  },
+  "arrival_cost_table_2026-10-29_replay_delays.json": {
+   "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+   "quantiles": [
+    "p50",
+    "p75",
+    "p95"
+   ],
+   "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+   "samples": 97,
+   "without_prediction": 0,
+   "cells": [
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "all",
+     "samples": 39,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8974358974358975,
+      "p75": 0.8974358974358975,
+      "p95": 0.8974358974358975
+     },
+     "mean_error_bps": 0.7513067370749202,
+     "confidence": {
+      "fitted": 39
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 4,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 7.325240686480472,
+     "confidence": {
+      "fitted": 4
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 35,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 35
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "all",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "all",
+     "samples": 27,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.6296296296296297,
+      "p75": 0.6296296296296297,
+      "p95": 0.6296296296296297
+     },
+     "mean_error_bps": 4.17596768560276,
+     "confidence": {
+      "fitted": 27
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 10,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 11.275112751127454,
+     "confidence": {
+      "fitted": 10
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 17,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 17
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "all",
+     "samples": 29,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 29
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 29,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 29
+     },
+     "acceptance": "insufficient"
+    }
+   ]
+  },
+  "arrival_cost_table_2026-10-29_reject_rule.json": {
+   "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+   "quantiles": [
+    "p50",
+    "p75",
+    "p95"
+   ],
+   "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+   "samples": 97,
+   "without_prediction": 0,
+   "cells": [
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "all",
+     "samples": 39,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8974358974358975,
+      "p75": 0.8974358974358975,
+      "p95": 0.8974358974358975
+     },
+     "mean_error_bps": 0.7513067370749202,
+     "confidence": {
+      "fitted": 39
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 4,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 7.325240686480472,
+     "confidence": {
+      "fitted": 4
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 35,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 35
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "all",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "all",
+     "samples": 27,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.6296296296296297,
+      "p75": 0.6296296296296297,
+      "p95": 0.6296296296296297
+     },
+     "mean_error_bps": 4.17596768560276,
+     "confidence": {
+      "fitted": 27
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 10,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 11.275112751127454,
+     "confidence": {
+      "fitted": 10
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 17,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 17
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "all",
+     "samples": 29,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 29
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 29,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 29
+     },
+     "acceptance": "insufficient"
+    }
+   ]
+  }
+ },
+ "tables_per_distinct_hedge_order": {
+  "arrival_cost_table_2026-10-29_5ms.json": {
+   "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+   "quantiles": [
+    "p50",
+    "p75",
+    "p95"
+   ],
+   "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+   "samples": 19,
+   "without_prediction": 0,
+   "cells": [
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "all",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8333333333333334,
+      "p75": 0.8333333333333334,
+      "p95": 0.8333333333333334
+     },
+     "mean_error_bps": 1.2208734477467453,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 1,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 7.325240686480472,
+     "confidence": {
+      "fitted": 1
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 5,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 5
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "all",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "all",
+     "samples": 5,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8,
+      "p75": 0.8,
+      "p95": 0.8
+     },
+     "mean_error_bps": 2.255022550225491,
+     "confidence": {
+      "fitted": 5
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 1,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 11.275112751127454,
+     "confidence": {
+      "fitted": 1
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 4,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 4
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "all",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    }
+   ]
+  },
+  "arrival_cost_table_2026-10-29_replay_delays.json": {
+   "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+   "quantiles": [
+    "p50",
+    "p75",
+    "p95"
+   ],
+   "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+   "samples": 19,
+   "without_prediction": 0,
+   "cells": [
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "all",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8333333333333334,
+      "p75": 0.8333333333333334,
+      "p95": 0.8333333333333334
+     },
+     "mean_error_bps": 1.2208734477467453,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 1,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 7.325240686480472,
+     "confidence": {
+      "fitted": 1
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 5,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 5
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "all",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "all",
+     "samples": 5,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8,
+      "p75": 0.8,
+      "p95": 0.8
+     },
+     "mean_error_bps": 2.255022550225491,
+     "confidence": {
+      "fitted": 5
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 1,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 11.275112751127454,
+     "confidence": {
+      "fitted": 1
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 4,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 4
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "all",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    }
+   ]
+  },
+  "arrival_cost_table_2026-10-29_reject_rule.json": {
+   "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+   "quantiles": [
+    "p50",
+    "p75",
+    "p95"
+   ],
+   "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+   "samples": 19,
+   "without_prediction": 0,
+   "cells": [
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "all",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8333333333333334,
+      "p75": 0.8333333333333334,
+      "p95": 0.8333333333333334
+     },
+     "mean_error_bps": 1.2208734477467453,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 1,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 7.325240686480472,
+     "confidence": {
+      "fitted": 1
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 1.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 5,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 5
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "all",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 5.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 2,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 2
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "all",
+     "samples": 5,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.8,
+      "p75": 0.8,
+      "p95": 0.8
+     },
+     "mean_error_bps": 2.255022550225491,
+     "confidence": {
+      "fitted": 5
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:after_reject",
+     "samples": 1,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 0.0,
+      "p75": 0.0,
+      "p95": 0.0
+     },
+     "mean_error_bps": 11.275112751127454,
+     "confidence": {
+      "fitted": 1
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 20.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 4,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 4
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "all",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    },
+    {
+     "venue": "BINANCE",
+     "size_max_base": 100.0,
+     "regime": "hedge_send:first_fill",
+     "samples": 6,
+     "without_prediction": 0,
+     "coverage": {
+      "p50": 1.0,
+      "p75": 1.0,
+      "p95": 1.0
+     },
+     "mean_error_bps": 0.0,
+     "confidence": {
+      "fitted": 6
+     },
+     "acceptance": "insufficient"
+    }
+   ]
+  }
+ }
+}

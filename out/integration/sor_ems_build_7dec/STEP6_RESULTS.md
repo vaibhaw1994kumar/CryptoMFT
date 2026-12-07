@@ -144,19 +144,120 @@ Only read; nothing new was run for this item.
 - **Next window** (`out/integration/cross_venue_6dec/CROSS_VENUE_RESULTS.md`, 29 and 30 Oct, horizons 0.1 s, 1 s and 5 s): neither trade flow nor book flow predicts the next change of the cross-venue gap beyond the gap's own level. Trade flow: R squared gain at most 0.0022, fails on both days. Book flow: passes on one day at one horizon by 0.0007 over the bar, NOT STABLE. Said plainly: on this data, order flow does not predict the next window.
 - **Not measured:** the paper's own order-flow imbalance (from quote changes, fixed windows) against each venue's own mid move. The next-window result above is for the gap between the venues, not for one venue's mid.
 
+## 6.6 Owner change, 7 Dec: fit the table at the replay's measured delay distribution
+
+Owner, 7 Dec 2026, after the in-sample result above: "Fit the table at the replay's measured delay distribution".
+
+**Reuse note (written before any code).** Searched `impact_prep.py`, `impact_fit.py`, `metrics.py`, `ems/layer.py` and `new_backtest/` for a reader of decision-to-arrival delays and for a sampler with a variable delay (grep `h3_ts`, `h2_ts`, `delay`).
+
+| | |
+|---|---|
+| EXISTS | `impact_prep.arrival_samples` (Step 6) builds the samples, with one fixed `delay_s`. `ems/layer.fit_dynamic_cap_table` fits the table, `load_dynamic_cap_table` reads it, `metrics.prediction_calibration` scores it inside a replay. The delay of each hedge child is in the run's `session_cost_chain.jsonl` (`h3_ts - h2_ts`); in `src/` nothing reads it (only the run wrapper `step2_tokyo/collect.py` in `out/`, which holds no reusable logic). |
+| CHANGE | `arrival_samples(delay_s=)` also takes a list of delays: the k-th decision that is queued waits `delays[k mod n]`, so over the day's 140,000-odd decisions each measured delay is used equally often and the run stays deterministic (no random draw). The pending queue becomes a heap ordered by arrival time, because arrival times are no longer in decision order. With one number, or a list of one, the samples are the same as before (a test pins it). The `arrival-table` command takes `--delays-from <a run's session_cost_chain.jsonl>` in place of `--delay-s` and writes the delays it used into the table. |
+| NEW | One function, `impact_prep.replay_arrival_delays(cost_chain_path)`: the decision-to-arrival delays, in seconds and file order, of a replay's hedge children. Nothing in `src/` reads them. A new function in an existing module needs no separate yes (CLAUDE.md); it is listed here. No new file, no new class. A new table file in `config/` (data). |
+
+**Which delays.** The 97 hedge children of the in-sample replay of 29 Oct (section 6.2b): the fit day, never a held-out day. Median 5.2 ms; 14 of 97 at 256 to 518 ms.
+
+**What this changes in what the table means, stated before any number.**
+
+1. The cost samples are still read only from recorded books and prints. The delays are a simulator output: the latency preset `tokyo_host_measured` (ASSUMED) and the simulated reject-and-retry path. The table now depends on the simulator's latency model as well as on the recording.
+2. The change was made after the in-sample result had been seen. The in-sample check of the new table is therefore weaker still (its delays come from the same run). Only the held-out days say anything.
+3. One delay per decision, by turn: a decision's delay does not depend on the market state at that moment. In the replay it does. Checked in the in-sample run (its safety events against its cost chain): all 14 slow children had a hedge send rejected between decision and arrival, every one with "IOC found nothing inside its cap" (15 rejections in the day), and none of the 83 fast children had one. A long delay therefore happens exactly when the Binance book has already moved away from the cap. Spreading the long delays evenly over all decisions puts most of them at calm moments, so this table is expected to understate the cost of the children that are actually slow.
+
+**Result (Mac, 7 Dec).** Table `config/arrival_cost_table_2026-10-29_replay_delays.json` (sha256 `3663861bd6fc4567…`; wrapper `step6_fit/run_fit_replay_delays.sh`). Delays: the 97 rows of the in-sample cost chain (sha256 of the file `b5f3f1cf…` in the table), median 5.2 ms, 14 over 20 ms. 153,130 decisions; 142,730 samples per size; dropped: 10,133 book not valid at the decision, 267 at arrival.
+
+| Venue | Size up to (SOL) | Samples | p50 | p75 | p95 | Cell |
+|---|---|---|---|---|---|---|
+| Binance | 1 | 142,730 | 0.00 | 0.00 | 1.04 | FITTED |
+| Binance | 5 | 142,730 | 0.00 | 0.00 | 1.04 | FITTED |
+| Binance | 20 | 142,730 | 0.00 | 0.00 | 1.04 | FITTED |
+| Binance | 100 | 142,730 | 0.00 | 0.00 | 1.04 | FITTED |
+| Binance | 500 | 142,730 | 0.00 | 0.00 | 1.36 | FITTED |
+
+In-sample score, OFFLINE (`step6_fit/score_offline.py`, below in 6.8): the same coverage as the 5 ms table in every cell, 83 of 97 rows. Every row that missed has a realised drift of 7.33 or 11.28 bps, above 1.04 bps, so a p95 of 1.04 changes nothing on this day.
+
+## 6.7 Owner change, 7 Dec: a table conditioned on rejections
+
+Owner, 7 Dec 2026: "Also fit a table conditioned on rejections" (after the finding in 6.6, point 3, that every slow hedge child had its first IOC rejected).
+
+**How v1_20 rejects and retries a hedge** (read from the profile and the OMS, not assumed): cap `size_aware` (`ems/layer.hedge_cap_size_aware`): the price of the deepest level the hedge size reaches on the view book, moved against us by the 5 bps slack floor, never more than 15 bps past the touch (`max_slip_bps`, ASSUMED), on the 0.01 grid without loosening; `vol_k` 0, so no volatility term. The IOC runs against the venue-truth book at its arrival (`hedge_arrival_book: truth`). Nothing inside the cap: REJECTED, "IOC found nothing inside its cap"; a retry is sent after `hedge_faults.retry_backoff_s` 0.25 s with the cap re-taken from the book at that moment, at most `hedge_faults.max_retries` 2 times.
+
+**Reuse note (written before any code).**
+
+| | |
+|---|---|
+| EXISTS | `impact_prep.arrival_samples` (6.6: a list of delays, used in turn). `ems/layer.hedge_cap_size_aware` (the cap rule, the one copy the OMS uses). `ems/layer.fit_dynamic_cap_table` (the fit). `metrics.prediction_calibration` (coverage by any label dimension a sample carries). `replay_arrival_delays` (6.6). |
+| CHANGE | `arrival_samples(reject_rule=)`: with the rule, each decision and size follows the replay's path on the RECORDED book: the cap at the decision, the first IOC at its arrival, and if nothing in the hedge book is inside the cap, a retry after the backoff with a new cap, up to the retry limit. The sample is the routing drift at the arrival of the send that fills (H2 at the decision, H3 at that arrival, as the cost chain defines it), kept under `all` and under its condition, first send or after a rejection. Every send waits the next delay of the list. `replay_arrival_delays(max_s=)` keeps only delays up to a bound, so the send delays come from the replay's children that were not retried. The `arrival-table` command takes `--reject-rule-from <profile>` (it reads the five values above from the profile and refuses a cap rule other than `size_aware` or a `vol_k` other than 0) and `--delays-max-s`. The table keeps the `all` rows where the replay reads them and writes the two conditions in a separate block, `arrival_cost_by_hedge_send`, fitted by the same function; the loader does not read that block. |
+| NEW | None: no new function, file or class. A new table file in `config/` (data). |
+
+**Stated limits, before any number.**
+
+1. A partial fill inside the cap is treated as a rejection: the whole size is retried. In the replay the filled part stays and only the rest is retried. The in-sample day had 15 rejections and all were "found nothing".
+2. The time for the reject to come back is left out: a retry is sent the backoff after the first arrival. In the replay it is the backoff after the reject is received, a few ms later.
+3. The replay predicts once per hedge, at intent creation, before it can know whether the send will be rejected, and looks up `all` only. The conditional rows cannot be read by the replay as it stands. They are scored here offline with `metrics.prediction_calibration`, labelling each in-sample child by whether a rejection happened between its decision and its arrival (the check in 6.6).
+4. Every public print still stands for a maker fill, at the recording host's receive time.
+
+**Result (Mac, 7 Dec).** Table `config/arrival_cost_table_2026-10-29_reject_rule.json` (sha256 `1e7d2a3c4ba0e8bf…`; wrapper `step6_fit/run_fit_reject_rule.sh`). Rule read from v1_20: slack 5 bps, limit 15 bps, 2 retries, 0.25 s backoff, tick 0.01. Send delays: the 83 in-sample cost-chain rows up to 20 ms (median 5.2 ms, max 9.7 ms).
+
+| Count | |
+|---|---|
+| Decisions | 153,130 (10,133 with no valid hedge book) |
+| Sends that would fill on the first try (samples per size about 142,870) | 99.93% |
+| Sends rejected (nothing, or not the whole size, inside the cap) | 468 of 714,774 |
+| Filled after a rejection | 468 |
+| Still rejected after the last retry | 0 |
+
+| Cells | Size up to (SOL) | Samples | p50 / p75 / p95 (bps) | Cell |
+|---|---|---|---|---|
+| all (what the replay reads) | 1, 5, 20, 100, 500 | 142,953 to 142,956 | 0.00 / 0.00 / 0.00 | FITTED |
+| first send filled | 1, 5, 20, 100, 500 | 142,821 to 142,873 | 0.00 / 0.00 / 0.00 | FITTED |
+| after a rejection | 1 / 5 / 20 / 100 / 500 | 83 / 84 / 82 / 87 / 132 | none | INSUFFICIENT (fewer than 456) |
+
+In-sample score, OFFLINE (6.8): the same as the 5 ms table in every cell.
+
+**What it shows.** Following v1_20's own cap rule on the recorded Binance book, a hedge sent 5 ms after a Bybit print is rejected in 0.07% of sends. In the in-sample replay it was rejected for 2 of 19 distinct hedge orders, about 10%. So the replay's hedges hit a rejection about 150 times more often than a hedge after a random print. Two causes can be named; neither is measured yet:
+
+1. Selection: a print fills OUR resting quote when the price runs through it, so our fills cluster in fast moves. A sample at every print mostly samples calm moments.
+2. View against truth: the replay sets the cap from its VIEW of the hedge book (the recording, delayed by the latency model) and runs the IOC against the TRUTH book at arrival. In a fast move the cap is already stale when the order arrives. The fit here uses one book for both.
+
+The cells after a rejection cannot be fitted from this day (too few samples), and no rule was relaxed to fill them. A table that predicts the replay's slow hedges would have to sample decisions the way our fills happen, not at every print. That is a design question for the owner, not a fit.
+
+## 6.8 Counting: the calibration counts maker fills, not hedge orders (found 7 Dec)
+
+The cost chain (`session_cost_chain.jsonl`) has one row per maker fill. When one hedge order covers several maker fills, each row repeats the same hedge measurement: size, H2, H3, delay and routing drift (only the fee, net, residual and shortfall terms differ). One 13.77 SOL Binance sell appears as 10 rows. The replay's calibration (`metrics.prediction_calibration`, fed from those rows) therefore counts rows.
+
+In the in-sample run: 97 rows, 19 distinct hedge orders. The "14 slow children" of 6.2b and 6.6 are 2 hedge orders, 4 and 10 rows; the two rejections at 21:05:25 and 21:19:03 UTC. Per distinct hedge order the 5 ms table covers 17 of 19 (89.5%) at every quantile, against 83 of 97 (85.6%) per row.
+
+This changes no decision (it is the record only). It does mean every calibration sample count of Step 5 and Step 6 is about five times the number of independent hedge measurements. The acceptance rule's 456 samples per cell should be read against distinct hedge orders. Not fixed: changing what `prediction_calibration` counts is a change to the core metrics, so it waits for the owner.
+
+**Offline score** (`step6_fit/score_offline.py`, output `step6_fit/insample_29oct_offline_scores.json`): each table scored on the in-sample run's own hedge children with the core `metrics.prediction_calibration`, per row and per distinct hedge order, cut by hedge send (a rejection between decision and arrival, from the run's safety events). Valid without a replay because the estimate is record only (6.2b). For the 5 ms table it reproduces the replay's own calibration block cell for cell. The replay's regime cuts are not reproduced.
+
+| Table | p95 coverage per row | per distinct hedge order | After a rejection (orders) | First send filled (orders) |
+|---|---|---|---|---|
+| 5 ms | 83 / 97 = 85.6% | 17 / 19 = 89.5% | 0 / 2 | 17 / 17 |
+| replay delays | 83 / 97 = 85.6% | 17 / 19 = 89.5% | 0 / 2 | 17 / 17 |
+| conditioned on rejections | 83 / 97 = 85.6% | 17 / 19 = 89.5% | 0 / 2 | 17 / 17 |
+
+Every cell is insufficient (largest: 39 rows, 6 orders).
+
 ## What was run and what was only read
 
 - Run: the 5 new tests (written before the code) and the two impact test files (191 passed); the gate suite, the v1_18 3-hour identity, G0 and the recorder timing file on the gate tree; the fit on the 29 Oct recording; a 180-minute smoke of the run arguments with the table (it loads; that window holds no v1_20 order).
 - Only read: the 6 Dec cross-venue results; the 7 Dec v1_20 replay used for the delay figures; Step 12.2's results.
 - Run afterwards: the delay sensitivity and the in-sample day (Mac, 7 Dec).
-- RUNNING when this was written: the four held-out replays on Tokyo.
+- Run for 6.6 to 6.8 (Mac, 7 Dec): 10 new tests (written first, failing before the code; impact tests 58 passed); gates 6d and 6e; the two fits on the 29 Oct recording; the offline score of the three tables on the in-sample run.
+- RUNNING when this was written: the held-out replays on Tokyo (6.3).
 - NOT RUN: G1 and G3; a second fit day (there is none); the Singapore host.
 
 **Gates** (tree: outer f6d7955 / core f5c69f7 plus the two files of this change; `gates/6/`): tests (99 files, `-n 4`): 3071 passed, 4 skipped, 13 xfailed, 46 warnings, 159 subtests passed in 75.59s (0:01:15), no failure; the recorder timing file alone: 33 passed in 47.65s; v1_18 3-hour identity: `v118_off_3h True 26 []`; G0: `SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS`. G1 and G3: NOT RUN.
 
+**Gate 6d** (the delay list; tree outer ac1dda1 / core f5c69f7 plus the two files; `gates/6d/`): 3,075 passed, 1 failed: `test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows` (a recorder timing test; a 14.2 ms rotation against the 5 ms bound while the fit ran beside it); that file alone: 33 passed. v1_18 3-hour identity `v118_off_3h True 26 []`; G0 PASS 32/0.
+
+**Gate 6e** (both changes; tree outer e8e3c6a, the pinned v1_20, / core f5c69f7 plus the two files; `gates/6e/`): 3,081 passed, 0 failed; the recorder timing file alone 33 passed; v1_18 3-hour identity `v118_off_3h True 26 []`; G0 PASS 32/0. G1 and G3: NOT RUN.
+
 ## Limits
 
-1. One fixed delay. The replay draws a delay per order, and later children of a chain and retries arrive much later. This is the largest gap between the table and what it is checked against.
+1. The 5 ms table uses one fixed delay. The replay draws a delay per order, and its retries arrive much later (6.6 and 6.7 try two remedies; neither changes the in-sample coverage).
 2. Every public print stands for a maker fill. Our own queue position is not in it.
 3. Receive time of the recording host, on a day whose recording is REJECTED for recorder backlog. A 5 ms step in receive time is not a 5 ms step at the venue.
 4. One fit day. Regime `all` only.
@@ -172,5 +273,7 @@ Only read; nothing new was run for this item.
 - New constant: `impact_prep.ARRIVAL_TABLE_STATUS`: the status of a table that carries arrival rows only.
 - New command: `impact_prep arrival-table`.
 - New tests: 5 (`Step6ArrivalSamples`).
-- Run wrappers in `out/` (no logic): `step6_fit/run_fit.sh`, `step6_fit/run_insample.sh`, `step6_fit/sensitivity.py`, `step6_tokyo/run_step6.sh`, `step6_tokyo/launch6.sh`; `step2_tokyo/collect.py` gained the estimate, calibration and routing-delay figures.
+- Owner 7 Dec, 6.6 ("Fit the table at the replay's measured delay distribution"): new function `impact_prep.replay_arrival_delays` (a replay's decision-to-arrival delays from its cost chain; nothing in `src/` read them); `arrival_samples(delay_s=)` takes a list; command option `--delays-from`; new config file `config/arrival_cost_table_2026-10-29_replay_delays.json`; 5 tests.
+- Owner 7 Dec, 6.7 ("Also fit a table conditioned on rejections"): no new function, file or class. `arrival_samples(reject_rule=)`; `replay_arrival_delays(max_s=)`; command options `--delays-max-s`, `--reject-rule-from`; new config file `config/arrival_cost_table_2026-10-29_reject_rule.json`; 5 tests.
+- Run wrappers in `out/` (no logic): `step6_fit/run_fit.sh`, `step6_fit/run_insample.sh`, `step6_fit/sensitivity.py`, `step6_tokyo/run_step6.sh`, `step6_tokyo/launch6.sh`; `step2_tokyo/collect.py` gained the estimate, calibration and routing-delay figures. For 6.6 to 6.8: `step6_fit/run_fit_replay_delays.sh`, `step6_fit/run_fit_reject_rule.sh`, `step6_fit/score_offline.py` (composes `load_dynamic_cap_table` and `metrics.prediction_calibration`); the table name and sha became settings of `run_insample.sh`, `run_step6.sh` and `launch6.sh`.
 
