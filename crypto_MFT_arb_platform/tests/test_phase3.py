@@ -2222,6 +2222,64 @@ class SorPart7Fix(unittest.TestCase):
         TradingSession.sor_note_trade(f, trade(4.0), t0 + int(700e9))
         self.assertEqual((f._sor_first_ns, f._sor_volume), (t0 + int(600e9), 7.0))
 
+    def test_step11_fair_value_is_the_net_of_fee_consolidated_mid(self):
+        from crypto_stat_arb.ems.venue_selector import fair_value_signal
+        # hand calculation: BYBIT 99.9/100.1 at 5.5 bps taker, BINANCE 100.0/100.2 at 4.0 bps
+        #   net bids: 99.9 x (1 - 0.00055) = 99.845055; 100.0 x (1 - 0.0004) = 99.96  -> 99.96
+        #   net asks: 100.1 x 1.00055 = 100.155055; 100.2 x 1.0004 = 100.24008     -> 100.155055
+        #   fair value = (99.96 + 100.155055) / 2 = 100.0575275; BYBIT mid 100.0 -> signal = (100.0 - 100.0575275) / 100.0575275 x 1e4 = -5.749442...
+        r = fair_value_signal({"BYBIT": (99.9, 100.1), "BINANCE": (100.0, 100.2)}, "BYBIT", {"BYBIT": 5.5, "BINANCE": 4.0})
+        self.assertAlmostEqual(r["net_bid"], 99.96, places=9)
+        self.assertAlmostEqual(r["net_ask"], 100.155055, places=9)
+        self.assertAlmostEqual(r["fair_value"], 100.0575275, places=9)
+        self.assertAlmostEqual(r["signal_bps"], (100.0 - 100.0575275) / 100.0575275 * 1e4, places=9)
+        self.assertEqual(r["venues"], ["BINANCE", "BYBIT"])
+        self.assertIsNone(fair_value_signal({"BINANCE": (100.0, 100.2)}, "BYBIT", {"BINANCE": 4.0}))               # no maker venue book: unknown, never zero
+        self.assertIsNone(fair_value_signal({"BYBIT": (100.2, 100.0)}, "BYBIT", {"BYBIT": 5.5}))                   # crossed: not eligible
+
+    def test_step11_rule_posts_only_when_the_signal_favours_waiting_and_resting_is_cheaper(self):
+        from crypto_stat_arb.ems.venue_selector import passive_seek_choice
+        kw = dict(side="buy", time_left_s=600.0, deadline_s=60.0, favour_bps=0.0, fill_prob=0.5, c_passive_bps=-2.0, c_take_bps=4.0, c_wait_bps=0.5)
+        # E[C_rest] = 0.5 x -2 + 0.5 x 4 + 0.5 = 1.5 < 4
+        r = passive_seek_choice(urgency="on_schedule", signal_bps=1.0, **kw)
+        self.assertEqual((r["action"], r["why"]), ("POST", "SIGNAL_FAVOURS_WAITING"))
+        self.assertAlmostEqual(r["e_rest_bps"], 1.5, places=12)
+        self.assertEqual(passive_seek_choice(urgency="on_schedule", signal_bps=-1.0, **kw)["why"], "SIGNAL_AGAINST_WAITING")      # a buy on a cheap venue: take
+        self.assertEqual(passive_seek_choice(urgency="on_schedule", signal_bps=-1.0, **{**kw, "side": "sell"})["action"], "POST")   # a sell on a cheap venue: wait
+        self.assertEqual(passive_seek_choice(urgency="behind", signal_bps=1.0, **kw)["why"], "BEHIND_SCHEDULE")
+        self.assertEqual(passive_seek_choice(urgency="on_schedule", signal_bps=1.0, **{**kw, "time_left_s": 30.0})["why"], "NEAR_DEADLINE")
+        self.assertEqual(passive_seek_choice(urgency="ahead", signal_bps=1.0, **kw)["action"], "NONE")
+        r = passive_seek_choice(urgency="on_schedule", signal_bps=1.0, **{**kw, "fill_prob": 0.0, "c_wait_bps": 0.0})   # E[C_rest] = C_take: not cheaper
+        self.assertEqual(r["why"], "REST_COSTS_MORE")
+
+    def test_step11_shadow_row_records_and_sends_nothing(self):
+        from decimal import Decimal
+        from crypto_stat_arb.models import BookState
+        from crypto_stat_arb.session import TradingSession
+        rows = []
+        book = lambda b, a: SimpleNamespace(bids={Decimal(str(b)): 1}, asks={Decimal(str(a)): 1}, best_bid=Decimal(str(b)), best_ask=Decimal(str(a)), state=BookState.VALID)
+        rates = {("BYBIT", "taker"): 5.5, ("BYBIT", "maker"): 0.0, ("BINANCE", "taker"): 4.0}
+        fees = SimpleNamespace(raw_rate_bps=lambda v, i, liq, ts: Decimal(str(rates[(v, liq.value.lower())])))
+        f = SimpleNamespace(_sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "behind_ioc": True,
+                                       "passive_seek": {"mode": "shadow", "fill_prob": 0.5, "wait_cost_bps": 0.0, "favour_bps": 0.0, "deadline_s": 60.0}},
+                            _sor_parent_cfg={}, cfg=SimpleNamespace(instrument_id="SOL", venues=("BYBIT", "BINANCE"), instruments=SimpleNamespace(fee_schedule=fees)),
+                            books={("BYBIT", "SOL"): book(100.1, 100.3), ("BINANCE", "SOL"): book(100.0, 100.2)},
+                            ledger=SimpleNamespace(record=lambda kind, ts, **kw: rows.append((kind, kw))))
+        it = SimpleNamespace(intent_id="P1", side="buy", deadline_ts=10_000.0)
+        TradingSession._sor_passive_shadow(f, it, int(1_000e9), "on_schedule", 3, 10.0)
+        kind, r = rows[0]
+        self.assertEqual((kind, r["actual_tactic"], r["slice"]), ("PARENT_PASSIVE_SHADOW", "PASSIVE", 3))
+        fv = (max(100.1 * (1 - 5.5e-4), 100.0 * (1 - 4e-4)) + min(100.3 * (1 + 5.5e-4), 100.2 * (1 + 4e-4))) / 2
+        self.assertAlmostEqual(r["fair_value"], round(fv, 9), places=9)
+        self.assertAlmostEqual(r["c_take_bps"], round((100.3 * (1 + 5.5e-4) - fv) / fv * 1e4, 6), places=6)
+        self.assertAlmostEqual(r["c_passive_bps"], round((100.1 - fv) / fv * 1e4, 6), places=6)
+        self.assertEqual(r["would"], "POST")                                 # BYBIT mid 100.2 is above the fair value (rich for a buyer) and resting is cheaper
+        self.assertTrue(r["agrees"])
+        self.assertIn("UNVALIDATED", r["label"])
+        f.books.pop(("BYBIT", "SOL"))
+        TradingSession._sor_passive_shadow(f, it, int(1_000e9), "behind", 4, 10.0)
+        self.assertEqual((rows[1][1]["would"], rows[1][1]["actual_tactic"]), ("UNKNOWN", "IOC_CAPPED"))
+
     def test_twap_jitter_bounds_exact_sum_and_seeded(self):
         from crypto_stat_arb.ems.venue_selector import hedge_schedule
         plain = hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0)
