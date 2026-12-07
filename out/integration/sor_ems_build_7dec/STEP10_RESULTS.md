@@ -43,3 +43,57 @@ Dry start (Mac, no key, no request):
 - `--profile perp_perp_maker_taker_v1_20 --steps STP --stp-override --stp-dry`: PASS.
 - With `--stp-set oms.order_purpose=true`: PASS.
 - `http_requests_attempted` was 0 in both.
+
+## The run (Tokyo, 7 Dec 2026, 18:10 to 18:27 UTC)
+
+Setup:
+- Folder: `~/cmft_step10_20261207T181011`.
+- Code: a git archive of the committed heads, outer 4bebdf0 / core 0f7c5ab (sha256 checked), since pushed.
+- Wrapper: `step10_tokyo/run_step10.sh`.
+- Profile: the PINNED `perp_perp_maker_taker_v1_20`, plus per run `sor.stp={}` and `oms.order_purpose=true` (STP), or the drills' own testnet-only overrides.
+- Keys: read from the VM's mode-600 key files into the drill's own environment only.
+- Host: Tokyo, busy (the replay queues), so no timing is reported.
+- Reports, aggregates only (scanned: no order ids, no host names): `step10_tokyo/run_20261207/`.
+- Every venue ended flat with no open order after every drill (cleanup and end rows).
+
+### Conformance table (venue vs simulator)
+
+| Case | Bybit testnet | Binance USD-M testnet | OKX demo | Simulator / platform rule | Match |
+|---|---|---|---|---|---|
+| Three-venue start from v1_20 + `sor.stp` | started; origin `profile:perp_perp_maker_taker_v1_20` | started | started | the send check unchanged; the STP field on every transport | yes |
+| Self-trade prevention, our post-only bid resting alone, our IOC at it | PREVENTED (first attempt, two-tick spread): the IOC is cancelled with `rejectReason EC_BySelfMatch`, `cancelType CancelBySmp`; our bid still rests; read as `self_trade_expired` (1 event) | PREVENTED on attempt 4 (attempts 1 to 3: our bid was gone before the IOC, so NOT RUN, correctly no longer called a self trade): the IOC `EXPIRED` with `selfTradePreventionMode EXPIRE_TAKER` | NOT EXERCISED: two attempts at a one-tick spread, then UNCLEAR (our IOC was cancelled as an unfilled IOC, `cancelSource 14`; our bid was then filled by another participant, position +0.01, flattened) | `sor.stp` sets the field by purpose; the state machine has `STP_EXPIRE` | Bybit yes; Binance PARTLY (see mismatch 2); OKX UNVERIFIED |
+| Purpose on every order (`oms.order_purpose`) | the field follows the purpose | maker `EXPIRE_MAKER`, IOC `EXPIRE_TAKER`: each order carries its purpose's mode | `stpMode cancel_taker` on both | Step 1c: every order carries a purpose | yes |
+| Bybit self-match and ADL names of 22e6d9b | `EC_BySelfMatch` and `CancelBySmp` seen on the venue: CONFIRMED. The ADL / takeover `createType` names cannot be triggered on testnet: UNCONFIRMED | | | `BYBIT_SMP_REASONS`, `BYBIT_SMP_CANCEL_TYPE` | yes (self-match) |
+| A. Amend moves the same order | PASS | PASS | (not in this drill) | amend in place | yes |
+| B. Amend to a crossing price (post-only) | PASS: amend rejected, order cancelled, `EC_PostOnlyWillTakeLiquidity`; event path equal to the simulator's | PASS: order cancelled, `CANCELED`/`GTX`, but the venue gives NO post-only reason | 7 Dec finding: OKX demo ACCEPTED a crossing amend (`maker.postonly_amend_cross_by_venue`) | AMEND_REJECTED then CANCELLED | Bybit yes; Binance end state yes, reason not given (mismatch 3) |
+| B2. Amend refused, order unchanged | PASS (`110094` minimum value) | PASS (`-5029` minimum notional) | | order unchanged | yes |
+| T1. Rest and cancel | PASS | PASS | | | yes |
+| IOC unfilled (P5B `ioc_retry`: first hedge IOC 2 ticks passive) | BYBIT->BINANCE: PASS (retry sent, hedged on the venue, no unwind, no ghost) | BINANCE->OKX: PASS | OKX->BYBIT: NOT RUN (no real maker fill on OKX within 60 s) | the code table permits a retry | yes |
+| Post-only reject / price-band reject of a hedge (P5B `hedge_ioc_retry`) | BYBIT->BINANCE: NOT RUN (no maker fill in 60 s) | | BINANCE->OKX: the forced out-of-band hedge was rejected by OKX `51006`, classified `price_band_reject`, retry NOT permitted, so the maker leg was unwound on Binance (reduce-only, filled), residual 0, no ghost. Drill verdict FAIL because it expects a hedge on the same venue (mismatch 4) | `price_band_reject`: no retry | see mismatch 4 |
+| Restart and reconcile (P5B) | PASS on all three pairs | PASS | PASS | restart reconciliation | yes |
+| Place, cancel, rate limit, kill switch (P5B basic) | PASS | PASS | PASS | | yes |
+| Cancel on disconnect (P5B basic) | BLOCKED: `3500716 DCP of this UID is inactive` | PASS (cancelled after 10.9 s) | PASS (cancelled after 10.9 s; the docs not yet read) | | Bybit not testable (mismatch 5) |
+| Three-venue quote and cancel (V3) | PASS on BYBIT->BINANCE and BYBIT->OKX | PASS on BINANCE->OKX | | | yes |
+| Three-venue hedge (V3) | NOT RUN on both Bybit-maker pairs (no real maker fill in 60 s) | PASS on BINANCE->OKX | | | yes where run |
+| One small parent per venue | NOT RUN | NOT RUN | NOT RUN | | see mismatch 1 |
+
+### Mismatches and open items (each named)
+
+1. **One small parent per venue: NOT RUN, no path.**
+   - A parent is opened only from `sor.parent`. That block is allowed in TEST profiles only, and a TEST profile may not send orders (the rule stays).
+   - The drill has no parent path.
+   - Open item: a parent drill on v1_20 plus an `sor.parent` override would need the owner's word on letting that override onto the candidate.
+2. **Binance: an STP expiry is not told apart from an IOC that expired unfilled.**
+   - The REST order reply says only `EXPIRED`, and the platform counted 0 `self_trade_expired` events.
+   - The order result is right (no trade, flat). The label is generic.
+   - Open item: read the user-stream status (the venue may report a match-specific expiry there) before calling it STP.
+3. **Binance: a post-only amend to a crossing price cancels the order without a reason.** The end state equals the simulator's; the event path cannot be asserted. No fix needed in the simulator.
+4. **OKX 51006 (price limit) on a hedge is not retried.**
+   - The code table classifies it `price_band_reject`, no retry, so the plan unwinds the maker leg. That is safe (residual 0, no ghost), but the hedge was not completed on the venue.
+   - Open item, a design choice for the owner: retry a hedge at a price clipped into the venue's published band, or keep the unwind.
+5. **Bybit cancel on disconnect cannot be tested.** The testnet account has DCP inactive. Open item (owner, account setting): enable DCP on the Bybit testnet account, then rerun the P5B basic case.
+6. **OKX self-trade prevention: still UNVERIFIED.** Our bid was filled by another participant before the case resolved. Rerun with more attempts when the OKX demo book is wider.
+
+Not reported: timings (busy host).
+
+GATE: the conformance table is updated, and every mismatch has either a fix (the label bug, committed) or a named open item (1 to 6). **MET as written**, with three cases NOT RUN for want of a real maker fill on testnet.

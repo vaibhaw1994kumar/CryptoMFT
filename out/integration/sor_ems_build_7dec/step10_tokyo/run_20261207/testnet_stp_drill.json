@@ -1,0 +1,600 @@
+{
+ "label": "TESTNET self-trade prevention + three-venue session start (SOR AND DESK ORDER part 9, owner 5 Dec); Bybit testnet, Binance futures testnet, OKX demo; aggregates only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "venues": {
+  "BYBIT": {
+   "attempt": 1,
+   "spread_ticks": 2,
+   "maker_events": [
+    "ACKNOWLEDGED"
+   ],
+   "maker_resting_before": 1,
+   "taker_events": [
+    "ACKNOWLEDGED",
+    "REJECTED"
+   ],
+   "taker_reasons": [
+    "ioc_expired_unfilled: expired without fill (self_trade_expired: Cancelled)"
+   ],
+   "maker_resting_after": 1,
+   "position_change": "0",
+   "quantity": "0.1",
+   "result": "PREVENTED",
+   "why": "the IOC met only our own bid and did not trade; the bid still rests",
+   "stp_fields_returned": [
+    {
+     "method": "POST",
+     "path": "/v5/order/create",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      },
+      {
+       "orderStatus": "New",
+       "smpType": "CancelTaker",
+       "smpGroup": "0",
+       "rejectReason": "EC_NoError",
+       "cancelType": "UNKNOWN",
+       "timeInForce": "PostOnly"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      },
+      {
+       "orderStatus": "New",
+       "smpType": "CancelTaker",
+       "smpGroup": "0",
+       "rejectReason": "EC_NoError",
+       "cancelType": "UNKNOWN",
+       "timeInForce": "PostOnly"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/history",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/v5/order/create",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      },
+      {
+       "orderStatus": "Cancelled",
+       "smpType": "CancelTaker",
+       "smpGroup": "0",
+       "rejectReason": "EC_BySelfMatch",
+       "cancelType": "CancelBySmp",
+       "timeInForce": "IOC"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      },
+      {
+       "orderStatus": "New",
+       "smpType": "CancelTaker",
+       "smpGroup": "0",
+       "rejectReason": "EC_NoError",
+       "cancelType": "UNKNOWN",
+       "timeInForce": "PostOnly"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/history",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      },
+      {
+       "orderStatus": "Cancelled",
+       "smpType": "CancelTaker",
+       "smpGroup": "0",
+       "rejectReason": "EC_BySelfMatch",
+       "cancelType": "CancelBySmp",
+       "timeInForce": "IOC"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/v5/order/cancel",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/v5/order/realtime",
+     "http_status": 200,
+     "fields": [
+      {
+       "retCode": "0",
+       "retMsg": "OK"
+      },
+      {
+       "orderStatus": "Cancelled",
+       "smpType": "CancelTaker",
+       "smpGroup": "0",
+       "rejectReason": "EC_PerCancelRequest",
+       "cancelType": "CancelByUser",
+       "timeInForce": "PostOnly"
+      }
+     ]
+    }
+   ],
+   "stp_expired_events": 1,
+   "attempts": 1,
+   "earlier_attempts": []
+  },
+  "BINANCE": {
+   "attempt": 4,
+   "spread_ticks": 2,
+   "maker_events": [
+    "ACKNOWLEDGED"
+   ],
+   "maker_resting_before": 1,
+   "taker_events": [
+    "REJECTED"
+   ],
+   "taker_reasons": [
+    "ioc_expired_unfilled: expired without fill"
+   ],
+   "maker_resting_after": 1,
+   "position_change": "0.00",
+   "quantity": "0.09",
+   "result": "PREVENTED",
+   "why": "the IOC met only our own bid and did not trade; the bid still rests",
+   "stp_fields_returned": [
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "status": "NEW",
+       "selfTradePreventionMode": "EXPIRE_MAKER",
+       "timeInForce": "GTX"
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "status": "EXPIRED",
+       "selfTradePreventionMode": "EXPIRE_TAKER",
+       "timeInForce": "IOC"
+      }
+     ]
+    },
+    {
+     "method": "DELETE",
+     "path": "/fapi/v1/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "status": "CANCELED",
+       "selfTradePreventionMode": "EXPIRE_MAKER",
+       "timeInForce": "GTX"
+      }
+     ]
+    }
+   ],
+   "stp_expired_events": 0,
+   "attempts": 4,
+   "earlier_attempts": [
+    {
+     "attempt": 1,
+     "result": "NOT RUN",
+     "why": "our post-only bid was not resting before the IOC (rejected by the venue or already gone): no self-trade case",
+     "spread_ticks": 2,
+     "maker_events": [
+      "ACKNOWLEDGED"
+     ]
+    },
+    {
+     "attempt": 2,
+     "result": "NOT RUN",
+     "why": "our post-only bid was not resting before the IOC (rejected by the venue or already gone): no self-trade case",
+     "spread_ticks": 2,
+     "maker_events": [
+      "ACKNOWLEDGED"
+     ]
+    },
+    {
+     "attempt": 3,
+     "result": "NOT RUN",
+     "why": "our post-only bid was not resting before the IOC (rejected by the venue or already gone): no self-trade case",
+     "spread_ticks": 2,
+     "maker_events": [
+      "ACKNOWLEDGED"
+     ]
+    }
+   ]
+  },
+  "OKX": {
+   "attempt": 3,
+   "spread_ticks": 2,
+   "maker_events": [
+    "ACKNOWLEDGED"
+   ],
+   "maker_resting_before": 1,
+   "taker_events": [
+    "ACKNOWLEDGED",
+    "REJECTED"
+   ],
+   "taker_reasons": [
+    "ioc_expired_unfilled: expired without fill"
+   ],
+   "maker_resting_after": 0,
+   "position_change": "0.01",
+   "quantity": "0.01",
+   "result": "UNCLEAR",
+   "why": "neither rule matched (e.g. a fill against another order, or our bid cancelled without a fill)",
+   "stp_fields_returned": [
+    {
+     "method": "POST",
+     "path": "/api/v5/trade/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      },
+      {
+       "sCode": "0",
+       "sMsg": "Order placed"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      },
+      {
+       "state": "live",
+       "stpMode": "cancel_taker"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/orders-pending",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      },
+      {
+       "state": "live",
+       "stpMode": "cancel_taker"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/orders-history",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/fills",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v5/trade/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      },
+      {
+       "sCode": "0",
+       "sMsg": "Order placed"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      },
+      {
+       "state": "canceled",
+       "stpMode": "cancel_taker",
+       "cancelSource": "14",
+       "cancelSourceReason": "Immediate or cancel (IOC) order was canceled because it wasn\u2019t filled completely."
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/orders-pending",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/orders-history",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      },
+      {
+       "state": "canceled",
+       "stpMode": "cancel_taker",
+       "cancelSource": "14",
+       "cancelSourceReason": "Immediate or cancel (IOC) order was canceled because it wasn\u2019t filled completely."
+      },
+      {
+       "state": "filled",
+       "stpMode": "cancel_taker"
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/fills",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v5/trade/cancel-order",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "1",
+       "msg": "All operations failed"
+      },
+      {
+       "sCode": "51400",
+       "sMsg": "Order cancellation failed as the order has been filled, canceled or does not exist."
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v5/trade/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "code": "0"
+      },
+      {
+       "state": "filled",
+       "stpMode": "cancel_taker"
+      }
+     ]
+    }
+   ],
+   "stp_expired_events": 0,
+   "attempts": 3,
+   "earlier_attempts": [
+    {
+     "attempt": 1,
+     "result": "NOT RUN",
+     "why": "spread is one tick: our bid cannot be alone at the best price",
+     "spread_ticks": 1,
+     "maker_events": null
+    },
+    {
+     "attempt": 2,
+     "result": "NOT RUN",
+     "why": "spread is one tick: our bid cannot be alone at the best price",
+     "spread_ticks": 1,
+     "maker_events": null
+    }
+   ]
+  }
+ },
+ "extra_overrides": [
+  "sor.stp={}",
+  "oms.order_purpose=true"
+ ],
+ "plan_store": "temporary (deleted at the end)",
+ "account_events": "NOT CAPTURED: sor.private_account_events is not in the override given (user 7 Dec: v1_20 + sor.stp only)",
+ "start": {
+  "venues": [
+   "BINANCE",
+   "BYBIT",
+   "OKX"
+  ],
+  "three_venue_session_started": true,
+  "origin": "profile:perp_perp_maker_taker_v1_20",
+  "stp_by_purpose_on_transport": {
+   "BINANCE": true,
+   "BYBIT": true,
+   "OKX": true
+  }
+ },
+ "preflight": {
+  "dispatch_policy": "FILL_TRIGGERED",
+  "accounts_verified": true,
+  "BINANCE": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "BYBIT": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "OKX": {
+   "position": "0",
+   "open_orders": 0
+  }
+ },
+ "stp_attempts": 5,
+ "stp_wait_s": 60.0,
+ "cleanup": {
+  "BINANCE": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  },
+  "BYBIT": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  },
+  "OKX": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  }
+ },
+ "end": {
+  "BINANCE": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "BYBIT": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "OKX": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "net": "0"
+ }
+}

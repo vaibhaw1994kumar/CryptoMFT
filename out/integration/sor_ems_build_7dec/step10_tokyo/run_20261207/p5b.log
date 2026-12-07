@@ -1,0 +1,42 @@
+{
+ "BYBIT->BINANCE": {
+  "restart_reconcile": {
+   "restart_result": "PASS",
+   "reconcile_result": "PASS"
+  },
+  "basic": {},
+  "hedge_ioc_retry": {
+   "result": "NOT RUN"
+  },
+  "ioc_retry": {
+   "result": "PASS"
+  }
+ },
+ "BINANCE->OKX": {
+  "restart_reconcile": {
+   "restart_result": "PASS",
+   "reconcile_result": "PASS"
+  },
+  "basic": {},
+  "hedge_ioc_retry": {
+   "hedge_result": "FAIL",
+   "ioc_retry_result": "PASS"
+  },
+  "ioc_retry": {
+   "result": "PASS"
+  }
+ },
+ "OKX->BYBIT": {
+  "restart_reconcile": {
+   "restart_result": "PASS",
+   "reconcile_result": "PASS"
+  },
+  "basic": {},
+  "hedge_ioc_retry": {
+   "result": "NOT RUN"
+  },
+  "ioc_retry": {
+   "result": "NOT RUN"
+  }
+ }
+}

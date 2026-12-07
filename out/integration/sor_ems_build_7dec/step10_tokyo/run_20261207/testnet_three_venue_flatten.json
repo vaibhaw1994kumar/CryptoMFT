@@ -1,0 +1,38 @@
+{
+ "label": "TESTNET V3 flatten (reduce-only, drill leftovers); aggregates only",
+ "before": {
+  "BINANCE": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "BYBIT": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "OKX": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "net": "0"
+ },
+ "closed": {
+  "BINANCE": "0",
+  "BYBIT": "0",
+  "OKX": "0"
+ },
+ "after": {
+  "BINANCE": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "BYBIT": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "OKX": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "net": "0"
+ }
+}

@@ -1,0 +1,169 @@
+{
+ "label": "TESTNET drill on the platform OMS, SOLUSDT linear; aggregates only (no order ids, no raw responses)",
+ "steps": {
+  "BYBIT:A_amend_moves_the_same_order": {
+   "placed_state": "ACKNOWLEDGED",
+   "amend_request": "REQUESTED",
+   "amend_confirmed": 1,
+   "oms_live_orders": 1,
+   "oms_live_price_is_new": true,
+   "venue_open_drill_orders": 1,
+   "result": "PASS",
+   "venue_open_after_cancel": 0
+  },
+  "BYBIT:B_amend_to_a_crossing_price": {
+   "amend_request": "REQUESTED",
+   "AMEND_REJECTED": 1,
+   "AMEND_CONFIRMED": 0,
+   "AMEND_TIMEOUT": 0,
+   "oms_live_orders": 0,
+   "venue_open_drill_orders": 0,
+   "reject_reasons": [
+    "post-only amend to a crossing price: order cancelled by venue: bybit rejectReason=EC_PostOnlyWillTakeLiquidity"
+   ],
+   "venue_state_of_the_order": "CANCELLED",
+   "head_state": "CANCELLED",
+   "fills_kept": "0",
+   "simulator_end_state_equal": true,
+   "venue_gave_postonly_reason": true,
+   "event_path": "AMEND_REJECTED then CANCELLED",
+   "simulator_event_path_equal": true,
+   "result": "PASS"
+  },
+  "BYBIT:B2_amend_refused_out_of_band": {
+   "amend_request": "REQUESTED",
+   "AMEND_REJECTED": 1,
+   "AMEND_CONFIRMED": 0,
+   "AMEND_TIMEOUT": 0,
+   "oms_live_orders": 1,
+   "oms_live_price_unchanged": true,
+   "venue_open_drill_orders": 1,
+   "reject_reasons": [
+    "amend rejected, order unchanged: bybit 110094: Order does not meet minimum order value 5USDT"
+   ],
+   "result": "PASS"
+  },
+  "BYBIT:T1_rest_and_cancel": {
+   "placed_state": "ACKNOWLEDGED",
+   "submit_round_trip_ms": 129.1,
+   "venue_open_before": 1,
+   "withdraw_returned": true,
+   "cancel_round_trip_ms": 152.6,
+   "oms_state_after": "CANCELLED",
+   "venue_open_after": 0,
+   "result": "PASS"
+  },
+  "BINANCE:A_amend_moves_the_same_order": {
+   "placed_state": "ACKNOWLEDGED",
+   "amend_request": "REQUESTED",
+   "amend_confirmed": 1,
+   "oms_live_orders": 1,
+   "oms_live_price_is_new": true,
+   "venue_open_drill_orders": 1,
+   "result": "PASS",
+   "venue_open_after_cancel": 0
+  },
+  "BINANCE:B_amend_to_a_crossing_price": {
+   "amend_request": "REQUESTED",
+   "AMEND_REJECTED": 1,
+   "AMEND_CONFIRMED": 0,
+   "AMEND_TIMEOUT": 0,
+   "oms_live_orders": 0,
+   "venue_open_drill_orders": 0,
+   "reject_reasons": [
+    "amend ended the order: reason UNKNOWN (binance status=CANCELED, timeInForce=GTX)"
+   ],
+   "venue_state_of_the_order": "CANCELLED",
+   "head_state": "CANCELLED",
+   "fills_kept": "0",
+   "simulator_end_state_equal": true,
+   "venue_gave_postonly_reason": false,
+   "event_path": "AMEND_REJECTED then CANCELLED",
+   "simulator_event_path_equal": "NOT ASSERTED (no post-only reason from the venue)",
+   "result": "PASS"
+  },
+  "BINANCE:B2_amend_refused_out_of_band": {
+   "amend_request": "REQUESTED",
+   "AMEND_REJECTED": 1,
+   "AMEND_CONFIRMED": 0,
+   "AMEND_TIMEOUT": 0,
+   "oms_live_orders": 1,
+   "oms_live_price_unchanged": true,
+   "venue_open_drill_orders": 1,
+   "reject_reasons": [
+    "amend rejected, order unchanged: binance -5029: Order's notional must be no smaller than 5."
+   ],
+   "result": "PASS"
+  },
+  "BINANCE:T1_rest_and_cancel": {
+   "placed_state": "ACKNOWLEDGED",
+   "submit_round_trip_ms": 33.7,
+   "venue_open_before": 1,
+   "withdraw_returned": true,
+   "cancel_round_trip_ms": 48.8,
+   "oms_state_after": "CANCELLED",
+   "venue_open_after": 0,
+   "result": "PASS"
+  }
+ },
+ "cleanup": {
+  "BINANCE": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  },
+  "BYBIT": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  }
+ },
+ "booked_once": {
+  "BINANCE": {
+   "orders_compared": 4,
+   "mismatches": 0
+  },
+  "BYBIT": {
+   "orders_compared": 4,
+   "mismatches": 0
+  },
+  "journal_audit": {
+   "two_live_orders": 0,
+   "duplicate_fills_booked_twice": 0,
+   "lineage_overfill": 0,
+   "amend_requests": 6,
+   "amends_confirmed": 2,
+   "amends_rejected": 4,
+   "amend_timeouts": 0,
+   "amend_owed_queries": 0,
+   "amend_owed_queries_answered": 0,
+   "amends_ended_by_crossing": 1,
+   "alarm": false
+  }
+ },
+ "profile": "perp_perp_maker_taker_v1_20",
+ "key_source": "environment variables (testnet only)",
+ "steps_run": [
+  "A",
+  "B",
+  "B2",
+  "T1"
+ ],
+ "venues_run": [
+  "BYBIT",
+  "BINANCE"
+ ],
+ "flags": "testnet_amend_drill_passed and case2i_passed bypassed for the drill (oms.amend_enabled set directly, testnet only); they stay false in every profile",
+ "counts": {
+  "ledger_event_types": {
+   "AMEND_REQUESTED": 6,
+   "AMEND_CONFIRMED": 2,
+   "AMEND_REJECTED": 4,
+   "AMEND_TIMEOUT": 0,
+   "VENUE_ORDER_QUERY": 2,
+   "FILL": 0
+  },
+  "transport_errors": {
+   "BINANCE": 0,
+   "BYBIT": 0
+  }
+ }
+}

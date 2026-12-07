@@ -1,0 +1,20 @@
+{
+ "start": {
+  "venues": [
+   "BINANCE",
+   "BYBIT",
+   "OKX"
+  ],
+  "three_venue_session_started": true,
+  "origin": "profile:perp_perp_maker_taker_v1_20",
+  "stp_by_purpose_on_transport": {
+   "BINANCE": true,
+   "BYBIT": true,
+   "OKX": true
+  }
+ },
+ "BYBIT": "PREVENTED",
+ "BINANCE": "PREVENTED",
+ "OKX": "UNCLEAR",
+ "error": null
+}

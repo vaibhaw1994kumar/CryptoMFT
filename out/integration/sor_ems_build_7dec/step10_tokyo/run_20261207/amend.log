@@ -1,0 +1,10 @@
+{
+ "BYBIT:A_amend_moves_the_same_order": "PASS",
+ "BYBIT:B_amend_to_a_crossing_price": "PASS",
+ "BYBIT:B2_amend_refused_out_of_band": "PASS",
+ "BYBIT:T1_rest_and_cancel": "PASS",
+ "BINANCE:A_amend_moves_the_same_order": "PASS",
+ "BINANCE:B_amend_to_a_crossing_price": "PASS",
+ "BINANCE:B2_amend_refused_out_of_band": "PASS",
+ "BINANCE:T1_rest_and_cancel": "PASS"
+}
