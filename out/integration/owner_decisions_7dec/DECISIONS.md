@@ -63,6 +63,31 @@ A + B frees about 4 GB (to about 13 GB free); with C about 15.5 GB. One three-ve
 
 **Deleted, 7 Dec (owner: "Delete A"):** the 14 folders of list A, rechecked first (each present, no process using it). Tokyo free disk 9.1 GB -> 11 GB (79% used). The running replays were not touched (8 still running). Lists B and C kept.
 
+## Result 3: Singapore sync and the three-venue recording (owner 7 Dec: "we can go to singapore, port the codes from the mac there (which are all required) and we can run three venue recording there")
+
+**Sync, 7 Dec 07:32 UTC.** Singapore `~/cmft_sg/crypto_MFT_arb_platform` now holds the pushed heads outer 0f5bd7d / core f5c69f7. Uncommitted Mac work is not synced: the VM mirrors committed code only.
+- Method: a git archive of both heads; the staged copy is checked against 1,253 file hashes (STAGE_OK).
+- Backup taken first: `~/cmft_sg/vm_backups/sync_20261207T073220`.
+- Then `rsync -a --checksum`, deleting nothing: 486 files changed or new. The target hashes check out (TARGET_OK), the imports pass, and `cryptomft.service` was never touched and is still active.
+- Recorded in `VM_SYNC_HEADS.txt`.
+
+**Recording.** `~/cmft_sg_rec_20261207/rec3v_sg7`, started 7 Dec 07:35 UTC, runs 24 h (to about 07:35 UTC 8 Dec). It writes `PURPOSE.txt`, `run.out` and `run.err`.
+- Data: public market data only, with no keys and no orders. Binance, Bybit and OKX SOL perpetuals: books, trades and mark/index/funding (OKX derivatives on).
+- Recorder: 64 MB parts, with the close worker and the I/O thread on. The wrapper is committed at outer 0f5bd7d; its Singapore copy differs only in the code path.
+- Loop: `gz_and_guard.sh` compresses each closed part every 5 min and stops the recorder (SIGTERM) below 4 GB free.
+- Smoke run first (90 s, rc 0, 4,876 events): all three venues sent book deltas, trades and derivative tickers. `run.err` was empty one minute after the start.
+- Stop it by its own pids only (`rec.pid`, `gz.pid`).
+
+**Disk.** 11 GB free at the start. The 4 Dec Singapore day took 11 GB, so with the 4 GB guard this recording stops after roughly 15 h unless space is freed. Singapore deletion list (nothing deleted):
+
+| List | Folders | Size |
+|---|---|---|
+| A. Delete (results in committed reports, nothing running) | cmft_v121_vmg_20261204T162324 (VM test g), cmft_sor_fix_sg_20261206T104452, cmft_sor_lotf_sg_20261206T193604, cmft_sor_round_sg_20261206T173614, cmft_sor_lotfx_sg_20261206T204712, and the old sync stages in `~/sync_stage` (all except today's) | about 2.9 GB |
+| B. Delete if the owner agrees | out_archive/e3_sweep (a 14 Nov sweep's output, named in SESSIONS_CORE_BACKTEST_INTEGRATION.md) | 6.5 GB |
+| Keep | data, solusdt_oct30 (the 30 Oct recording), cmft_sg_rec_20261203 (the 4 Dec three-venue day, held-out data), jan2022_data, order_lifecycle_logger, cmft_sg_funding_20261204, cmft_sg_drill, cmft_sg, the new recording | |
+
+A alone gives about 14 GB free, which is just short of a full day above the guard. A + B gives about 20 GB.
+
 ## Not established by this file
 
 Rows 2 and 4-9 of the table were not acted on here. The STP case is unverified on every venue. Only list A was deleted.
