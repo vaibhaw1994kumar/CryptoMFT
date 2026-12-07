@@ -14,12 +14,12 @@
 # Window: the parent arms of days 29 and 30 replay the first 180 minutes (the one-hour TWAP parent and all its hedges end inside it; at 735 SOL the strategy itself sends no order afterwards;
 #   a full day takes 5 hours or more on this host). The three-venue day and the s2 arm replay the whole recording.
 # Caps, chunk interval, deadline and weights are ASSUMED (7 Dec 2026, owner: not fitted, no tuning). All results EXPLORATORY: simulated fills, mechanics only.
-DAY=$1; STRESS=$2; MODE=$3; MIN=1440; W=${W:?}; PY=~/cmft/venv/bin/python; C=$W/code
+DAY=$1; STRESS=$2; MODE=$3; MIN=1440; W=${W:?}; PY=${PY:-~/cmft/venv/bin/python}; C=$W/code      # PY, REC29 and REC30 may be set by the caller (the Mac runs, 7 Dec)
 PLAN='{"caps_bps":[2,5,15],"chunks":[1,2],"chunk_interval_s":0.5,"deadline_s":2.0,"weights":{"tail":1.0,"residual":1.0,"deadline":1.0,"label":"ASSUMED 7 Dec 2026, owner: not fitted"}}'
 PARENT='"side":"buy","target_usd":500000,"purpose":"entry","duration_s":3600,"lookback_s":900,"cost_band_bps":15,"hedge_ratio":-1.0,"reserve_at_admission":true,"admission_limits":true,"algo":{"name":"twap","slices":12,"jitter_seed":7,"behind_ioc":true}'
 case $DAY in
-  29) REC=~/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42; DATE=2026-10-29; F=$C/out/integration/sor_desk_5dec/funding_29oct; SFX=20261029 ;;
-  30) REC=~/data/live_sessions/solusdt/2026-10-30/93e115d71676480a9bd269194e7d22b9; DATE=2026-10-30; F=$C/out/integration/c4_30oct_fullday_funding/funding_history; SFX=20261030 ;;
+  29) REC=${REC29:-~/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42}; DATE=2026-10-29; F=$C/out/integration/sor_desk_5dec/funding_29oct; SFX=20261029 ;;
+  30) REC=${REC30:-~/data/live_sessions/solusdt/2026-10-30/93e115d71676480a9bd269194e7d22b9}; DATE=2026-10-30; F=$C/out/integration/c4_30oct_fullday_funding/funding_history; SFX=20261030 ;;
   3v) REC=~/cmft_okx_rec_20261202c/rec3v; DATE=2026-12-03; F=${F3:?} ;;
   *) echo "unknown day"; exit 2 ;;
 esac
