@@ -306,16 +306,44 @@ Wrapper and reader (in `out/`, no decision logic):
 - `step8b/run_step8b.sh` takes the optional `PARENT_EXTRA`, `EXTRA_SET` and `TAG`. With all three absent, the 8b run is unchanged.
 - `step8b/summarize.py` gains `after_breaker_trip`. On the earlier rerun it reproduces the finding: 22 slices after the trip (12 passive, 10 IOC), and 2,694.9 SOL of parent fills from orders sent after the trip, against 9.2 SOL from orders already resting.
 
+### Rerun with both fixes (8 Dec 2026)
+
+- Window: 30 Oct w2, enforce, the 8b arguments plus `--set oms.unwind_leave_closable=true` and `"breaker_hold":true` in `sor.parent` (case `step8b_w2_enforce_closable_hold`).
+- Run on the Mac from a frozen archive of outer 248ecf4 / core 8420ac9, in `~/cmft_mac_runs_20261207/hold8b/`.
+- rc 0, RECONCILED, economics gate PASS.
+- Summary: `step8b_results/rerun_30_w2_enforce_closable_hold.json`.
+- Up to the trip the run is the same as the closable-only rerun: 773 fills before the trip on both sides, equal once ids are removed. The breaker trips at the same moment, 1,514 s after the parent opened, on 3 consecutive hedge failures.
+
+| 30 Oct w2 enforce (EXPLORATORY) | closable only (7 Dec) | closable + `breaker_hold` (8 Dec) |
+|---|---|---|
+| Slices sent after the trip | 22 (12 passive, 10 capped IOC) | 0 |
+| Slice times held (`BREAKER_HOLD`, state TRIPPED) | | 7 (slices 6 to 12, to the parent's deadline) |
+| Hold ended | | no (the trip is manual reset only; no reset in a replay) |
+| Parent (PRIMARY) fill base after the trip, order sent before / after the trip | 9.2 / 2,694.9 SOL | 9.2 / 0 SOL |
+| Risk-reducing fills after the trip | hedges and unwinds | 2 unwind fills (Bybit sell, Binance sell); not held |
+| Completion | 100.00% | 47.60% (2,448.5 of 5,143.5 SOL; PARENT_EXPIRED, final states confirmed, 0 live orders) |
+| Kill switch | no | no |
+| Longest stretch at one lot or more / net at the end | 0.55 s / 0.008 SOL | 0.54 s / 0.003 SOL |
+| Duplicate fills / pairs closed beyond qty | 0 / 0 | 0 / 0 |
+| Strategy equity P&L, USDT (book mids at the end) | −272.94 (5,143.5 SOL bought) | −135.06 (2,448.5 SOL bought; not comparable) |
+| Pair net bps per unit / p95 | −2.81 / −7.86 | −3.52 / −8.89 |
+
+**Reading:**
+- The hold does what the owner decided. After the trip no new-risk slice went out, and the parent's only fill after the trip came from an order that was already resting. The unwinds still ran.
+- The parent stopped at 47.6% and expired with 2,695 SOL undone. That is the cost of the rule on this window: a trip that is never reset ends the desk order.
+- The equity figures cover different quantities and are not compared.
+- The resume path (a PAUSE that ends, or a simulated operator reset, after which the gap goes out as one capped IOC) did not occur here. Only the unit test covers it.
+
 ## GATE (Phase 3 exit)
 
 | Part of the gate | Result |
 |---|---|
 | Zero duplicates | MET: 0 duplicate fill ids in all 18 runs; no hedge chain opened twice (Step 8a's measure is still pending) |
 | Zero double use | MET: 0 pairs closed beyond their quantity in all 18 runs |
-| Bounded residual | **NOT MET as the profiles stand**: 30 Oct w2 under enforce left a one-lot residual (0.01 SOL) that no venue could close, for 2,737 s, with the kill switch latched. Every other run ended flat to below one lot (longest stretch at one lot or more 0.85 s). With the owner's fix `oms.unwind_leave_closable` (built, OFF) the same window ends below one lot, longest 0.55 s, no kill; it is MET only once a profile turns the switch on |
+| Bounded residual | **NOT MET as the profiles stand**: 30 Oct w2 under enforce left a one-lot residual (0.01 SOL) that no venue could close, for 2,737 s, with the kill switch latched. Every other run ended flat to below one lot (longest stretch at one lot or more 0.85 s). With the owner's fix `oms.unwind_leave_closable` (built, OFF) the same window ends below one lot, longest 0.55 s, no kill (0.54 s with `sor.parent.breaker_hold` also on); it is MET only once a profile turns the switch on |
 | Cost and completion reported with intervals | MET (reported). Enforce: completion interval includes zero; cost intervals exclude zero but are not like-for-like (see above). No cost advantage is claimed |
 
-Overall: **NOT MET**, because of the residual finding. The fix exists and works on the window that failed, but it is off in every profile. Turning it on in the pinned v1_20 needs the owner's exception. A second finding is open: a tripped breaker does not stop the desk parent. The chooser itself added no duplicate and no double use. In shadow it changes nothing. In enforce it saves no cost on comparable windows and costs completion in one.
+Overall: **NOT MET**, because of the residual finding. The fix exists and works on the window that failed, but it is off in every profile. Turning it on in the pinned v1_20 needs the owner's exception. The second finding (a tripped breaker did not stop the desk parent) is fixed by the owner's `sor.parent.breaker_hold` (built 8 Dec, OFF unless a run sets it; verified on the same window: 0 slices and 0 new parent fills after the trip). The chooser itself added no duplicate and no double use. In shadow it changes nothing. In enforce it saves no cost on comparable windows and costs completion in one.
 
 ## Limits
 
@@ -335,4 +363,5 @@ Overall: **NOT MET**, because of the residual finding. The fix exists and works 
 - Tests: class `UnwindLeavesAClosableRemainder` in `tests/test_core_hedge_scenarios.py` (four tests).
 - Owner 8 Dec ("Yes, hold them"): config key `sor.parent.breaker_hold` (registry row; checked in the session's parent block); no new function or class (one block inside `TradingSession._sor_slice`); session fields `_sor_breaker_held` and `parent_slices_held_by_breaker`; ledger row `PARENT_BREAKER_HOLD_END` and slice reason `BREAKER_HOLD`; four tests in `tests/test_phase3.py` `SorPart7Fix`; reader function `after_breaker_trip` in `step8b/summarize.py`; optional `PARENT_EXTRA` / `EXTRA_SET` / `TAG` in `step8b/run_step8b.sh`.
 - Run output: `step8b_results/rerun_30_w2_enforce_closable.json`.
+- Run output: `step8b_results/rerun_30_w2_enforce_closable_hold.json`.
 - Core: `sor.parent.start_after_s` (core 11fb23c, committed earlier, with its test).
