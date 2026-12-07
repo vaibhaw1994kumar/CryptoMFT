@@ -91,6 +91,11 @@ class ResidualPolicy:
     # book, below its minimum, or the order refused), and then with UNWIND_ON_FLAT_VENUE_ALARM (a record, once per plan; it does not hold new risk: ASSUMED). An unfilled maker-venue unwind is retried
     # there, not sent to the other venue. The reduce-only flag is unchanged (F05 b). No effect on a flatten plan (it already closes where the position is). False (default) = the configured order.
     unwind_maker_venue_first: bool = False
+    # Step 8b finding (30 Oct w2, enforce) and the owner's option (a), 7 Dec 2026 ("Round unwinds (a)"): an unwind that would leave a remainder no OTHER unwind venue of the plan can close
+    # (below its lot, minimum quantity or minimum notional, or no tradable book) is lowered one lot at a time until the remainder is closable elsewhere (UNWIND_ROUNDED_TO_CLOSABLE); if that takes it
+    # below this venue's minimum, nothing is sent here (UNWIND_VENUE_SKIPPED remainder_not_closable) and the next venue takes the whole residual. No lower quantity that works = sent as before.
+    # Not for a flatten plan (it closes where the position is). False (default) = today.
+    unwind_leave_closable: bool = False
     # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
     # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
     clock_from_venue_time: bool = False

@@ -1802,6 +1802,47 @@ class OMS:
                 self._persist(self.plans[pid], ts_ns, "UNWIND_EXHAUSTED_ALARM_RESET", operator=operator)
         return cleared
 
+    def _closable_elsewhere(self, plan: ParentPlan, venue: str, venues: tuple[str, ...], remainder: Decimal, books: dict[tuple[str, str], OrderBook], ts_ns: int) -> str | None:
+        """Step 8b finding, option (a): the first unwind venue of the plan other than `venue` that could close `remainder` in one order (a tradable book, on its lot, at or above its
+        minimum quantity and its minimum notional at its touch), else None. A pure check."""
+        iid = plan.opportunity.instrument_id
+        for other in venues:
+            if other == venue:
+                continue
+            book = books.get((other, iid))
+            if book is None or not book.is_tradable:
+                continue
+            spec = self.instruments.get(other, iid, ts_ns)
+            price = book.best_ask if plan.residual_base < 0 else book.best_bid
+            if (self.instruments.round_quantity(other, iid, remainder, ts_ns) == remainder and remainder >= spec.min_quantity
+                    and price is not None and remainder * price >= spec.min_notional):
+                return other
+        return None
+
+    def _unwind_leave_closable(self, plan: ParentPlan, venue: str, venues: tuple[str, ...], quantity: Decimal, spec: Any, price: Decimal,
+                               books: dict[tuple[str, str], OrderBook], ts_ns: int) -> tuple[Decimal, str | None]:
+        """Step 8b finding, owner 7 Dec option (a) (residual_policy.unwind_leave_closable): (quantity to send on `venue`, None) or (quantity, "remainder_not_closable") = send nothing here.
+        The rounded quantity is kept when it closes the whole residual or leaves a remainder another venue can close. Otherwise it is lowered one lot at a time (staying at or above this
+        venue's minimum) until the remainder is closable elsewhere (UNWIND_ROUNDED_TO_CLOSABLE, one row). If no such quantity exists but another venue can close the WHOLE residual, nothing is
+        sent here and the next venue takes it. If neither, the quantity is returned unchanged (today's behaviour)."""
+        total = abs(plan.residual_base)
+        if quantity >= total or self._closable_elsewhere(plan, venue, venues, total - quantity, books, ts_ns) is not None:
+            return quantity, None
+        step = spec.quantity_step
+        lower = quantity - step
+        for _ in range(1000):                                               # bounded: the remainder reaches another venue's minimum within a few lots in practice
+            if lower <= 0 or lower < spec.min_quantity or lower * price < spec.min_notional:
+                break
+            on = self._closable_elsewhere(plan, venue, venues, total - lower, books, ts_ns)
+            if on is not None:
+                self.realism_counters["unwind_rounded_to_closable"] = self.realism_counters.get("unwind_rounded_to_closable", 0) + 1
+                self._residual_event(plan, "UNWIND_ROUNDED_TO_CLOSABLE", ts_ns, venue=venue, rounded_quantity=quantity, quantity=lower, remainder=total - lower, closable_on=on)
+                return lower, None
+            lower -= step
+        if self._closable_elsewhere(plan, venue, venues, total, books, ts_ns) is not None:
+            return quantity, "remainder_not_closable"
+        return quantity, None
+
     def _execute_residual_unwind(
         self, plan: ParentPlan, ts_ns: int,
         books: dict[tuple[str, str], OrderBook],
@@ -1873,6 +1914,17 @@ class OMS:
             )
             spec = self.instruments.get(venue, plan.opportunity.instrument_id, ts_ns)
             reference_price = book.best_ask if plan.residual_base < 0 else book.best_bid
+            if policy.unwind_leave_closable and not plan.inherited_base:       # Step 8b finding, owner 7 Dec option (a) (OFF): never leave a remainder no other venue can close
+                quantity, why = self._unwind_leave_closable(plan, venue, venues, quantity, spec, reference_price, books, ts_ns)
+                if why is not None:
+                    if venue == maker_v:
+                        maker_why = why
+                    state = self._unwind_skip.get(skip_key)
+                    if state is None or state["reason"] != why:
+                        self._unwind_skip[skip_key] = {"reason": why, "delay_ns": 0, "next_ns": 0}
+                        self.realism_counters["unwind_venue_skips"] = self.realism_counters.get("unwind_venue_skips", 0) + 1
+                        self._residual_event(plan, "UNWIND_VENUE_SKIPPED", ts_ns, venue=venue, reason=why, quantity=quantity)
+                    continue
             if quantity < spec.min_quantity or quantity * reference_price < spec.min_notional:
                 if venue == maker_v:
                     maker_why = "residual_below_venue_minimum"
