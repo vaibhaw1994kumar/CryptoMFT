@@ -1,0 +1,73 @@
+"""Step 8b (build instructions of 7 Dec): read-only summary of the six-window runs. Aggregates only; no order id, no row is copied out. A run wrapper: it reads what the runs wrote
+(the parent's PARENT_ENDED / PARENT_EXPIRED rows, the fills, the pair economics) and does arithmetic over them, plus a bootstrap over windows of the difference arm minus fixed pair.
+Per run: completion % (the parent's confirmed fills / its target), cost per completed unit (the mean pair net bps, sign: + = we gain, - = it costs), p95 cost (the 5th percentile of
+pair net bps, i.e. the worst 5%), residual time (the p95 unhedged interval of a pair, s), maker share (maker fill base / all fill base on the maker venue's parent side).
+Usage: python summarize.py <out.json> <run folder> [<run folder> ...]   (folders named out_<day>_<window>_<arm>)"""
+import gzip
+import json
+import random
+import statistics
+import sys
+from pathlib import Path
+
+
+def rows(p):
+    p = Path(p)
+    if not p.exists():
+        p = Path(str(p) + ".gz")
+    if not p.exists():
+        return []
+    op = gzip.open if p.suffix == ".gz" else open
+    with op(p, "rt") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def run_summary(d):
+    d = Path(d)
+    done = (d.parent / (d.name + ".done")).read_text().strip() if (d.parent / (d.name + ".done")).exists() else None
+    ev = rows(d / "routing_events.jsonl")
+    par = {r["event_type"]: (r.get("payload") or r) for r in ev if r.get("event_type") in ("PARENT_OPENED", "PARENT_ENDED", "PARENT_EXPIRED", "PARENT_DECLINED", "PARENT_REFUSED")}
+    end = par.get("PARENT_ENDED") or par.get("PARENT_EXPIRED") or {}
+    opened = par.get("PARENT_OPENED") or {}
+    fills = rows(d / "session_fills.jsonl")
+    maker = sum(float(f["fill_quantity"]) for f in fills if (f.get("order") or {}).get("post_only"))
+    taker_maker_venue = sum(float(f["fill_quantity"]) for f in fills if not (f.get("order") or {}).get("post_only") and f["venue"] == "BYBIT")
+    pe = d / "session_pair_economics.json"
+    S = json.load(open(pe)).get("summary", {}) if pe.exists() else {}
+    net, unh = S.get("pair_net_bps") or {}, S.get("unhedged_interval_s") or {}
+    target = end.get("target_qty") or end.get("target") or opened.get("qty") or opened.get("target_qty")
+    filled = end.get("confirmed_filled_qty") or end.get("filled_qty") or end.get("confirmed_fills")
+    gate = json.load(open(d / "economics_gate.json")).get("decision") if (d / "economics_gate.json").exists() else None
+    return {"done": done, "parent_states": sorted(par), "parent_end_keys": sorted(end), "target_qty": target, "filled_qty": filled,
+            "completion": (float(filled) / float(target)) if filled is not None and target else None,
+            "cost_per_unit_bps": net.get("mean"), "pair_net_median_bps": net.get("median"), "p95_cost_bps": net.get("p5"), "pairs": net.get("n"),
+            "residual_time_p95_s": unh.get("p95"), "residual_time_mean_s": unh.get("mean"),
+            "maker_share": maker / (maker + taker_maker_venue) if (maker + taker_maker_venue) else None, "maker_base": maker, "taker_on_maker_venue_base": taker_maker_venue,
+            "economics_gate": gate}
+
+
+def bootstrap(diffs, n=10000, seed=7):
+    rnd = random.Random(seed)
+    if len(diffs) < 2:
+        return None
+    means = sorted(statistics.mean(rnd.choice(diffs) for _ in diffs) for _ in range(n))
+    return {"n_windows": len(diffs), "mean": statistics.mean(diffs), "ci95": [means[int(0.025 * n)], means[int(0.975 * n) - 1]],
+            "includes_zero": means[int(0.025 * n)] <= 0.0 <= means[int(0.975 * n) - 1], "method": f"percentile bootstrap over windows, {n} resamples, seed {seed}"}
+
+
+out, dirs = sys.argv[1], sys.argv[2:]
+runs = {Path(d).name: run_summary(d) for d in dirs}
+by = {}
+for name, r in runs.items():
+    _, day, win, arm = name.split("_", 3)
+    by.setdefault(f"{day}_{win}", {})[arm] = r
+comp = {}
+for arm in ("shadow", "enforce"):
+    for metric in ("completion", "cost_per_unit_bps", "p95_cost_bps", "residual_time_p95_s", "maker_share"):
+        diffs = [w[arm][metric] - w["fixed"][metric] for w in by.values() if arm in w and "fixed" in w and w[arm][metric] is not None and w["fixed"][metric] is not None]
+        comp[f"{arm}_minus_fixed:{metric}"] = {"per_window": diffs, "bootstrap": bootstrap(diffs)}
+doc = {"label": "EXPLORATORY: simulated fills; v1_22 TEST profile, TWAP parent USD 500k at 735 SOL, two venues (Bybit maker, Binance hedge); caps and weights ASSUMED (7 Dec 2026)",
+       "runs": runs, "windows": sorted(by), "difference_arm_minus_fixed": comp}
+with open(out, "x") as f:
+    json.dump(doc, f, indent=1, default=str)
+print(json.dumps({k: (v["bootstrap"] or {}).get("ci95") for k, v in comp.items()}, indent=1))

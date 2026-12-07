@@ -2200,6 +2200,28 @@ class SorPart7TwapVwap(unittest.TestCase):
 class SorPart7Fix(unittest.TestCase):
     """Owner 5 Dec answers: part 7 fix (D3 jitter, D4 urgency, D5 profile, D6 live cap, D7 report after final states, D13 algo field, E2 alert fields), D11 hold at admission, D12 caps at admission."""
 
+    def test_step8b_start_after_s_moves_the_lookback_into_the_recording(self):
+        from crypto_stat_arb.session import TradingSession
+        trade = lambda q: SimpleNamespace(venue="BYBIT", quantity=q)
+        def fake(after_ns):
+            f = SimpleNamespace(_sor_parent_cfg={}, _sor_parent_state="waiting", _sor_first_ns=None, _sor_volume=0.0, _sor_anchor_ns=None, cfg=SimpleNamespace(venues=("BYBIT",)))
+            if after_ns is not None:
+                f._sor_start_after_ns = after_ns
+            return f
+        t0 = 1_000_000_000_000
+        for after in (None, 0):                                              # absent or 0: the first print starts the lookback and every print counts (unchanged)
+            f = fake(after)
+            for k, q in enumerate((1.0, 2.0, 3.0)):
+                TradingSession.sor_note_trade(f, trade(q), t0 + k * 10**9)
+            self.assertEqual((f._sor_first_ns, f._sor_volume), (t0, 6.0))
+        f = fake(int(600e9))                                                 # a window 600 s into the recording
+        TradingSession.sor_note_trade(f, trade(1.0), t0)                     # the anchor: ignored
+        TradingSession.sor_note_trade(f, trade(2.0), t0 + int(599.9e9))      # still before the window: ignored
+        self.assertEqual((f._sor_anchor_ns, f._sor_first_ns, f._sor_volume), (t0, None, 0.0))
+        TradingSession.sor_note_trade(f, trade(3.0), t0 + int(600e9))        # the window starts: the lookback starts here
+        TradingSession.sor_note_trade(f, trade(4.0), t0 + int(700e9))
+        self.assertEqual((f._sor_first_ns, f._sor_volume), (t0 + int(600e9), 7.0))
+
     def test_twap_jitter_bounds_exact_sum_and_seeded(self):
         from crypto_stat_arb.ems.venue_selector import hedge_schedule
         plain = hedge_schedule(120.0, "twap", lot=0.1, slices=12, horizon_s=3600.0)
