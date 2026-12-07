@@ -1802,6 +1802,10 @@ def participation_audit(fills: list[dict], traded: dict[tuple[str, str], float],
 
 # ---- W2a (owner 17 Nov; audit A2 2.4, 2.5): the replay interlock, the run record (input and output hashes, data span, speed) and the session compare -----------------------------------
 RUN_RECORD = "session_run_record.json"
+# Step 9c (build instructions of 7 Dec): the output files that are decisions (orders, fills, signals, the decision and safety events, the intent journal, the route record). The run record's
+# replay_hashes.decision_sha256 is one hash over these files' hashes: two runs of the same inputs must give the same value.
+DECISION_FILES = ("session_orders.jsonl", "session_fills.jsonl", "session_signals.jsonl", "session_decision_events.jsonl", "session_safety_events.jsonl", "session_intent_journal.jsonl",
+                  "session_route_decisions.jsonl")
 
 
 def replay_interlock(session=None, out_dir=None) -> None:
@@ -1894,6 +1898,10 @@ def write_run_record(out_dir: Path, replay: "SessionReplay | None" = None, *, in
     replay_interlock(out_dir=out_dir)
     inputs = input_file_rows(files_read() if input_paths is None else input_paths, content_hash=content_hash)
     outputs = {p.name: {"bytes": p.stat().st_size, "sha256": file_sha256(p)} for p in sorted(out_dir.iterdir()) if p.is_file() and p.name != RUN_RECORD}
+    # Step 9c and 9d: one hash for the decisions, one for the accounting, and the core gate's replay of the economic events with its three views (crypto_stat_arb.economics_gate, replay=True).
+    # Here, in the run record, because the record is outside every identity comparison: economics_gate.json and every other output are unchanged.
+    from crypto_stat_arb.economics_gate import economics_gate
+    decided, checked = sorted(n for n in DECISION_FILES if n in outputs), economics_gate(out_dir, replay=True)
     span = None
     if replay is not None and replay.first_ns is not None:
         span = (replay.last_ns - replay.first_ns) / _NS
@@ -1902,6 +1910,9 @@ def write_run_record(out_dir: Path, replay: "SessionReplay | None" = None, *, in
            "input_files": len(inputs), "input_bytes": sum(r.get("bytes", 0) for r in inputs), "inputs_recorder_checked": sum(1 for r in inputs if "recorder_match" in r),
            "inputs_recorder_mismatch": [r["path"] for r in inputs if r.get("recorder_match") is False], "inputs_missing": [r["path"] for r in inputs if r.get("missing")],
            "outputs": outputs, "outputs_sha256": hashlib.sha256(json.dumps(sorted((n, o["sha256"]) for n, o in outputs.items())).encode()).hexdigest(),
+           "replay_hashes": {"decision_files": decided, "decision_sha256": hashlib.sha256(json.dumps([(n, outputs[n]["sha256"]) for n in decided]).encode()).hexdigest(),
+                             "accounting_sha256": checked["accounting_replay"].get("accounting_sha256")},
+           "accounting_replay": checked["accounting_replay"], "accounting_views": checked["accounting_views"],
            "data_start_ns": None if replay is None else replay.first_ns, "data_end_ns": None if replay is None or replay.first_ns is None else replay.last_ns,
            "data_span_s": span, "wall_s": None if replay is None else replay.wall_s,
            "speed_x": (span / replay.wall_s) if span is not None and replay.wall_s else None,

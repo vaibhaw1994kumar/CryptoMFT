@@ -1,0 +1,98 @@
+{
+ "replay_hashes": [
+  {
+   "decision_files": [
+    "session_decision_events.jsonl",
+    "session_fills.jsonl",
+    "session_intent_journal.jsonl",
+    "session_orders.jsonl",
+    "session_route_decisions.jsonl",
+    "session_safety_events.jsonl",
+    "session_signals.jsonl"
+   ],
+   "decision_sha256": "595f80ea5ee52e8920e9fd8f8b5690b78e097c7cd140d4a2b39cbfb6b795e937",
+   "accounting_sha256": "f80523cfb9d63650cdd6fe80343cad89dac9c417a38aa8d366baad1b3183237c"
+  },
+  {
+   "decision_files": [
+    "session_decision_events.jsonl",
+    "session_fills.jsonl",
+    "session_intent_journal.jsonl",
+    "session_orders.jsonl",
+    "session_route_decisions.jsonl",
+    "session_safety_events.jsonl",
+    "session_signals.jsonl"
+   ],
+   "decision_sha256": "595f80ea5ee52e8920e9fd8f8b5690b78e097c7cd140d4a2b39cbfb6b795e937",
+   "accounting_sha256": "f80523cfb9d63650cdd6fe80343cad89dac9c417a38aa8d366baad1b3183237c"
+  }
+ ],
+ "decision_hash_equal": true,
+ "accounting_hash_equal": true,
+ "accounting_replay": [
+  {
+   "events": 1110,
+   "balances_equal": true,
+   "differences": {},
+   "status": null
+  },
+  {
+   "events": 1110,
+   "balances_equal": true,
+   "differences": {},
+   "status": null
+  }
+ ],
+ "views": {
+  "status": [
+   "RECONCILED",
+   "RECONCILED"
+  ],
+  "differences": {
+   "order_and_named_rows_minus_venue": {},
+   "pair_minus_venue_usdt": -1.6626700016786344e-11,
+   "pair_tolerance_usdt": 1e-06
+  },
+  "orders": 286,
+  "rows_without_an_order": {},
+  "by_venue": {
+   "change": {
+    "BINANCE:SOL-USDT-PERP": "-3309.99",
+    "BINANCE:USDT": "331718.6732372500000000000000",
+    "BYBIT:SOL-USDT-PERP": "3309.999881854477",
+    "BYBIT:USDT": "-331897.0289309246713944770000"
+   },
+   "equity_pnl_usdt": "-210.4632084388186694770000"
+  },
+  "by_pair": {
+   "pairs": 273,
+   "total_usdt": -210.4632084388353,
+   "own_difference_to_the_bridge_usdt": -3.984723662142642e-11
+  },
+  "pair_lines": [
+   {
+    "row_type": "carried_dust",
+    "cash_usdt": 1.1818319506747557,
+    "note": "the hedge quantity beyond each maker fill (carried dust taken in)"
+   },
+   {
+    "row_type": "not_in_a_pair",
+    "cash_usdt": -7.638745355838182,
+    "note": "maker fills without a full hedge and hedge fills linked to no pair"
+   },
+   {
+    "row_type": "positions_not_in_pairs_at_end_mid",
+    "value_usdt": -1.021332778444048
+   },
+   {
+    "row_type": "funding_and_other_cash_not_listed",
+    "cash_usdt": -7.531752999057062e-12,
+    "note": "ledger cash that is not a fill and not a listed settlement"
+   }
+  ]
+ },
+ "economics_gate_json_has_no_new_key": [
+  true,
+  true
+ ]
+}

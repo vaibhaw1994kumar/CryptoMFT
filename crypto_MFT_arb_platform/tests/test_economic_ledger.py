@@ -463,3 +463,89 @@ class LedgerAccountingIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Step9AccountingReplayAndViews(unittest.TestCase):
+    """Build instructions of 7 Dec, Step 9c and 9d: economics_gate(run_dir, replay=True). A hand-made run folder (values by hand, in USDT):
+      opening A 1000; order o1 on A buys 2 at 100 (cash -200, fee 0.1); order o2 on B sells 2 at 101 (cash +202, fee 0.05); funding on A +0.3 (no order).
+      Balances: A USDT 1000 - 200 - 0.1 + 0.3 = 800.2, A base 2; B USDT 202 - 0.05 = 201.95, B base -2.
+      By venue (change since the opening): A USDT -199.8, B USDT 201.95. By order: o1 -200.1 on A, o2 201.95 on B; the funding 0.3 is a named row (no order).
+      Equity P&L with both legs at one mid: -199.8 + 201.95 = 2.15, which is what the pair view must total."""
+
+    def _folder(self, d, *, pair_total=2.15, usdt_o1="-200", manifest=True, events=True):
+        T = EconomicEventType
+        P = lambda v, a, q: Posting(v, "main", a, Decimal(q))
+        made = [EconomicEvent(T.OPENING_BALANCE, "open|A", 0, (P("A", "USDT", "1000"),), venue="A"),
+                EconomicEvent(T.TRADE_FILL, "fill|o1", 10, (P("A", "SOL-PERP", "2"), P("A", "USDT", "-200")), venue="A", order_id="o1", fill_id="f1"),
+                EconomicEvent(T.FEE, "fee|o1", 10, (P("A", "USDT", "-0.1"),), venue="A", order_id="o1"),
+                EconomicEvent(T.TRADE_FILL, "fill|o2", 11, (P("B", "SOL-PERP", "-2"), P("B", "USDT", "202")), venue="B", order_id="o2", fill_id="f2"),
+                EconomicEvent(T.FEE, "fee|o2", 11, (P("B", "USDT", "-0.05"),), venue="B", order_id="o2"),
+                EconomicEvent(T.FUNDING, "funding|A|1", 12, (P("A", "USDT", "0.3"),), venue="A")]
+        led = EconomicLedger()
+        for e in made:
+            led.apply(e)
+        run = Path(d)
+        if events:
+            led.write_jsonl(run / "economic_events.jsonl")
+            if usdt_o1 != "-200":                                    # the file is changed after the run: the recorded balances no longer follow from the events
+                rows = [json.loads(l) for l in (run / "economic_events.jsonl").read_text().splitlines()]
+                rows[1]["postings"][1]["quantity"] = usdt_o1
+                (run / "economic_events.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+        (run / "economic_reconciliation.json").write_text(json.dumps({"status": "RECONCILED", "checks": [], "ledger": led.summary(), "consolidated": {"strategy_equity_pnl": "2.15"}}))
+        if manifest:
+            (run / "session_manifest.json").write_text(json.dumps({"pair_ledger": {"pairs": 1, "lines": [{"row_type": "funding_and_other_cash_not_listed", "cash_usdt": 0.3}],
+                                                                                   "reconciliation": {"total_usdt": pair_total, "equity_pnl_usdt": 2.15, "difference_to_bridge_usdt": pair_total - 2.15}}}))
+        return run
+
+    def test_without_the_argument_the_answer_is_as_before(self):
+        from crypto_stat_arb.economics_gate import economics_gate
+        with tempfile.TemporaryDirectory() as d:
+            got = economics_gate(self._folder(d))
+            self.assertEqual(got["decision"], "PASS")
+            self.assertNotIn("accounting_replay", got)
+            self.assertNotIn("accounting_views", got)
+
+    def test_the_events_booked_again_give_the_recorded_balances_and_one_hash(self):
+        import hashlib
+        from crypto_stat_arb.economics_gate import economics_gate
+        with tempfile.TemporaryDirectory() as d:
+            got = economics_gate(self._folder(d), replay=True)
+            balances = {"A:main:SOL-PERP": "2", "A:main:USDT": "800.2", "B:main:SOL-PERP": "-2", "B:main:USDT": "201.95"}
+            self.assertEqual(got["accounting_replay"], {"events": 6, "balances": balances, "balances_equal": True, "differences": {},
+                                                        "accounting_sha256": hashlib.sha256(json.dumps({"events": 6, "balances": balances}, sort_keys=True).encode()).hexdigest()})
+            self.assertEqual(got["decision"], "PASS")
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as e:      # the same events give the same hash; one changed posting gives another and fails the gate
+            same = economics_gate(self._folder(d), replay=True)["accounting_replay"]["accounting_sha256"]
+            self.assertEqual(same, got["accounting_replay"]["accounting_sha256"])
+            bad = economics_gate(self._folder(e, usdt_o1="-201"), replay=True)
+            self.assertFalse(bad["accounting_replay"]["balances_equal"])
+            self.assertEqual(bad["accounting_replay"]["differences"], {"A:main:USDT": {"replayed": "799.2", "recorded": "800.2"}})
+            self.assertNotEqual(bad["accounting_replay"]["accounting_sha256"], same)
+            self.assertEqual(bad["decision"], "FAIL")
+            self.assertTrue(any(f.startswith("accounting replay") for f in bad["failures"]))
+
+    def test_the_three_views_agree_and_what_has_no_order_is_a_named_row(self):
+        from crypto_stat_arb.economics_gate import economics_gate
+        with tempfile.TemporaryDirectory() as d:
+            views = economics_gate(self._folder(d), replay=True)["accounting_views"]
+            self.assertEqual(views["by_venue"], {"change": {"A:SOL-PERP": "2", "A:USDT": "-199.8", "B:SOL-PERP": "-2", "B:USDT": "201.95"}, "equity_pnl_usdt": "2.15"})
+            self.assertEqual(views["by_order"], {"orders": 2, "total": {"A:SOL-PERP": "2", "A:USDT": "-200.1", "B:SOL-PERP": "-2", "B:USDT": "201.95"},
+                                                 "rows_without_an_order": {"FUNDING": {"A:USDT": "0.3"}}})
+            self.assertEqual(views["by_pair"], {"pairs": 1, "total_usdt": 2.15, "lines": [{"row_type": "funding_and_other_cash_not_listed", "cash_usdt": 0.3}], "own_difference_to_the_bridge_usdt": 0.0})
+            self.assertEqual(views["differences"], {"order_and_named_rows_minus_venue": {}, "pair_minus_venue_usdt": 0.0, "pair_tolerance_usdt": 1e-06})
+            self.assertEqual(views["status"], "RECONCILED")
+
+    def test_a_pair_total_that_does_not_meet_the_venue_view_fails_and_a_run_without_a_pair_ledger_says_so(self):
+        from crypto_stat_arb.economics_gate import economics_gate
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as e, tempfile.TemporaryDirectory() as f:
+            off = economics_gate(self._folder(d, pair_total=2.65), replay=True)
+            self.assertAlmostEqual(off["accounting_views"]["differences"]["pair_minus_venue_usdt"], 0.5, places=12)
+            self.assertEqual(off["accounting_views"]["status"], "DIFFERENT")
+            self.assertEqual(off["decision"], "FAIL")
+            none = economics_gate(self._folder(e, manifest=False), replay=True)
+            self.assertEqual(none["accounting_views"]["by_pair"], {"status": "NOT_AVAILABLE: this run wrote no pair ledger"})
+            self.assertIsNone(none["accounting_views"]["differences"]["pair_minus_venue_usdt"])
+            self.assertEqual((none["accounting_views"]["status"], none["decision"]), ("RECONCILED", "PASS"))
+            gone = economics_gate(self._folder(f, events=False), replay=True)       # no event file: nothing to book again, and the gate says so
+            self.assertEqual(gone["accounting_replay"], {"status": "NO_EVENTS_FILE"})
+            self.assertEqual(gone["decision"], "FAIL")

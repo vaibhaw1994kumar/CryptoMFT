@@ -409,6 +409,27 @@ class PostOnlyAmendToACrossingPrice(unittest.TestCase):
         self.assertEqual(out[1].event_type, ExecutionEventType.CANCELLED)
         self.assertEqual(out[1].cumulative_filled_quantity, Decimal("4"))                            # the cancel report carries what the order had filled
 
+    def test_a_venue_named_in_the_per_venue_map_follows_its_own_rule(self):
+        """Step 9e (build instructions of 7 Dec; the 7 Dec finding: the OKX demo kept a post-only order live after an amend to a crossing price, Bybit and Binance end it).
+        MakerConfig.postonly_amend_cross_by_venue names a rule for one venue; any other venue keeps the general rule. Absent (every profile): nothing changes."""
+        a, out = self._amend_to_cross(postonly_amend_cross="cancel_order", postonly_amend_cross_by_venue={VENUE.lower(): "reject_keep"})      # this venue: the order is kept (names match without case)
+        self.assertEqual([(c.event_type, c.order_id) for c in out], [(ExecutionEventType.REJECTED, "m2")])
+        self.assertIn("order unchanged", out[0].reason)
+        (maker,) = a.executor.live_orders(VENUE)
+        self.assertEqual(maker.price, 100.00)                                                        # at its OLD price: resting at the crossing price is not modelled
+        self.assertEqual(getattr(a, "amends_ended_by_crossing", 0), 0)
+        a, out = self._amend_to_cross(postonly_amend_cross="cancel_order", postonly_amend_cross_by_venue={"SOME_OTHER_VENUE": "reject_keep"})   # another venue is named: the general rule ends the order
+        self.assertEqual([c.event_type for c in out], [ExecutionEventType.REJECTED, ExecutionEventType.CANCELLED])
+        self.assertEqual(a.executor.live_orders(VENUE), [])
+        a, out = self._amend_to_cross(postonly_amend_cross_by_venue={VENUE: "cancel_order"})         # and the other way round: general keep, this venue ends
+        self.assertEqual([c.event_type for c in out], [ExecutionEventType.REJECTED, ExecutionEventType.CANCELLED])
+        default, named = MakerExecutor(EmpiricalFillModel(), MakerConfig()), MakerExecutor(EmpiricalFillModel(), MakerConfig(postonly_amend_cross_by_venue={"OKX": "reject_keep"}))
+        self.assertIsNone(MakerConfig().postonly_amend_cross_by_venue)
+        self.assertNotEqual(default._settings_sha(), named._settings_sha())                           # listed in the settings hash only when set (the test below pins the default hash)
+        for bad in ({"OKX": "accept"}, {"OKX": None}, ["OKX"], {}):
+            with self.assertRaises(ValueError):
+                MakerConfig(postonly_amend_cross_by_venue=bad)
+
     def test_the_settings_hash_of_every_earlier_profile_is_unchanged_and_bad_values_are_refused(self):
         default, explicit = MakerExecutor(EmpiricalFillModel(), MakerConfig()), MakerExecutor(EmpiricalFillModel(), MakerConfig(postonly_amend_cross="reject_keep"))
         on = MakerExecutor(EmpiricalFillModel(), MakerConfig(postonly_amend_cross="cancel_order"))
@@ -417,7 +438,7 @@ class PostOnlyAmendToACrossingPrice(unittest.TestCase):
         settings = dataclasses.asdict(MakerConfig())
         settings.pop("postonly_amend_cross")
         settings.pop("captured_depth_action")                     # item 5 (owner 20 Nov): left out at its default, like postonly_amend_cross
-        for k in ("depletion_ledger", "participation_cap", "exclude_rpi_trades", "fill_lot_floor"):     # fill_lot_floor: user 7 Dec, listed only when on
+        for k in ("depletion_ledger", "participation_cap", "exclude_rpi_trades", "fill_lot_floor", "postonly_amend_cross_by_venue"):     # fill_lot_floor: user 7 Dec, listed only when on; the per-venue amend map: Step 9e, only when set
             if not settings.get(k):
                 settings.pop(k, None)
         import hashlib, json

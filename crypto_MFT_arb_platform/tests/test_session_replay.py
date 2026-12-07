@@ -1754,6 +1754,27 @@ class RunRecordInterlockAndCompare(unittest.TestCase):
         sr.write_result(result, out)
         return replay, result, sr.write_run_record(out, replay)
 
+    def test_the_run_record_carries_one_decision_hash_and_one_accounting_hash(self):
+        """Step 9c (build instructions of 7 Dec): replay_hashes.decision_sha256 is the hash over the sha256 of the run's decision files (DECISION_FILES, those the run wrote), so two runs of the
+        same inputs can be compared on one value; a changed decision file changes it. This fixture writes no economics files: the accounting hash is None and the blocks say why."""
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self._record(Path(d) / "capture")
+            out = Path(d) / "out"
+            _, _, record = self._run(Path(d) / "capture", out)
+            files = record["replay_hashes"]["decision_files"]
+            self.assertEqual(files, sorted(n for n in sr.DECISION_FILES if (out / n).exists()))
+            self.assertIn("session_orders.jsonl", files)
+            want = hashlib.sha256(json.dumps([(n, hashlib.sha256((out / n).read_bytes()).hexdigest()) for n in files]).encode()).hexdigest()
+            self.assertEqual(record["replay_hashes"]["decision_sha256"], want)
+            self.assertIsNone(record["replay_hashes"]["accounting_sha256"])
+            self.assertEqual(record["accounting_replay"], {"status": "NO_EVENTS_FILE"})
+            with (out / "session_orders.jsonl").open("a") as fh:
+                fh.write(json.dumps({"order_id": "one more"}) + "\n")
+            again = sr.write_run_record(out)
+            self.assertNotEqual(again["replay_hashes"]["decision_sha256"], want)
+            self.assertEqual(again["replay_hashes"]["decision_files"], files)
+
     def test_the_run_record_lists_and_hashes_what_was_read_and_written(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
