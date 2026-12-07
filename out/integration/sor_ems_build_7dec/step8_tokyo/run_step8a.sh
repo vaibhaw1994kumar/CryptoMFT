@@ -11,8 +11,10 @@
 #   $W/fast_move_<day>.json. The fault presets are refused without it (no threshold is filed for these days), and a threshold is never borrowed from another day. The frozen code is not changed:
 #   the value is passed as the run setting hedge_faults.fast_move_bps.
 # And: STRESS s2_stressed with MODE fixed = the stressed fault arm of Step 2 (v1_20, 1 SOL clip, the four Step 1 switches on), which the Step 2 queue could not run for the same reason.
+# Window: the parent arms of days 29 and 30 replay the first 180 minutes (the one-hour TWAP parent and all its hedges end inside it; at 735 SOL the strategy itself sends no order afterwards;
+#   a full day takes 5 hours or more on this host). The three-venue day and the s2 arm replay the whole recording.
 # Caps, chunk interval, deadline and weights are ASSUMED (7 Dec 2026, owner: not fitted, no tuning). All results EXPLORATORY: simulated fills, mechanics only.
-DAY=$1; STRESS=$2; MODE=$3; W=${W:?}; PY=~/cmft/venv/bin/python; C=$W/code
+DAY=$1; STRESS=$2; MODE=$3; MIN=1440; W=${W:?}; PY=~/cmft/venv/bin/python; C=$W/code
 PLAN='{"caps_bps":[2,5,15],"chunks":[1,2],"chunk_interval_s":0.5,"deadline_s":2.0,"weights":{"tail":1.0,"residual":1.0,"deadline":1.0,"label":"ASSUMED 7 Dec 2026, owner: not fitted"}}'
 PARENT='"side":"buy","target_usd":500000,"purpose":"entry","duration_s":3600,"lookback_s":900,"cost_band_bps":15,"hedge_ratio":-1.0,"reserve_at_admission":true,"admission_limits":true,"algo":{"name":"twap","slices":12,"jitter_seed":7,"behind_ioc":true}'
 case $DAY in
@@ -34,7 +36,7 @@ if [ $DAY = 3v ]; then
      --set 'execution.routing={"mode":"shadow","hedge_venue_of":{"BYBIT":"BINANCE"}}'
      --funding-rates $F/funding_BINANCE_SOLUSDT_20261203.jsonl --funding-rates $F/funding_BYBIT_SOLUSDT_20261203.jsonl --funding-rates $F/okx_SOL-USDT-SWAP_funding.jsonl --funding-rates $F/okx_SOL-USDT-SWAP_funding_3dec.jsonl)
 else
-  P=perp_perp_maker_taker_v1_22
+  P=perp_perp_maker_taker_v1_22; MIN=180
   X=(--dataset mar2024 --size 735 --set arb.max_venue_imbalance_base=8000 --set margin.venues.bybit.initial_capital=300000 --set margin.venues.binance.initial_capital=400000 --set "sor.parent={$PARENT}"
      --funding-rates $F/funding_BINANCE_SOLUSDT_$SFX.jsonl --funding-rates $F/funding_BYBIT_SOLUSDT_$SFX.jsonl)
 fi
@@ -44,7 +46,7 @@ case $STRESS in
   s2_stressed)
     [ $DAY != 3v ] && [ $MODE = fixed ] || { echo "s2 arms: day 29 or 30, mode fixed"; exit 2; }
     B=$(bps) || { echo "no fast-move threshold measured for day $DAY"; exit 2; }
-    P=perp_perp_maker_taker_v1_20
+    P=perp_perp_maker_taker_v1_20; MIN=1440
     X=(--dataset mar2024 --size 1 --hedge-min-notional 5 --regime-boundaries $C/crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json --s0-audit
        --set oms.order_purpose=true --set oms.hedge_clock_venue_time=true --set 'oms.session_limits.loss_stop_abs_usdt={"session":-50,"per_venue":{"BYBIT":-50,"BINANCE":-50}}' --set sor.route_checks=true
        --funding-rates $F/funding_BINANCE_SOLUSDT_$SFX.jsonl --funding-rates $F/funding_BYBIT_SOLUSDT_$SFX.jsonl --hedge-faults stressed --set hedge_faults.fast_move_bps=$B) ;;      # loss stop ASSUMED
@@ -58,8 +60,8 @@ case $MODE in
 esac
 O=$W/out_${DAY}_${STRESS}_$MODE
 cd $C/crypto_MFT_arb_platform || exit 2
-PYTHONPATH=src nice -n 10 $PY -B -m new_backtest.batch_backtest session $P $O 1440 --recording $REC --date $DATE "${X[@]}" --case step8a_${STRESS}_${MODE%_r2} \
-  --label EXPLORATORY --label "Step 8a stress (build instructions of 7 Dec), day $DATE, stress $STRESS, plan chooser $MODE; caps and weights ASSUMED; simulated fills: mechanics only" > $O.log 2> $O.err &
+PYTHONPATH=src nice -n 10 $PY -B -m new_backtest.batch_backtest session $P $O $MIN --recording $REC --date $DATE "${X[@]}" --case step8a_${STRESS}_${MODE%_r2} \
+  --label EXPLORATORY --label "Step 8a stress (build instructions of 7 Dec), day $DATE, first $MIN minutes, stress $STRESS, plan chooser $MODE; caps and weights ASSUMED; simulated fills: mechanics only" > $O.log 2> $O.err &
 PID=$!; echo $PID > $O.pid
 while kill -0 $PID 2>/dev/null; do
   FREE=$(df -k ~ | awk 'NR==2{print $4}'); AVAIL=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
