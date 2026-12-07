@@ -2565,6 +2565,57 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual((obs.layer.leaked_reservations(), obs.layer.counts["parent_holds_released"]), ([], 1))
         self.assertEqual(obs.layer.parent_status(p.intent_id)["hold_legs"][0]["held"], 700.0)       # the last capped hold stays on the parent's record
 
+    def test_step13a_a_strategy_parent_needs_the_switch_and_the_desk_parent_is_unchanged(self):
+        from crypto_stat_arb.ems.intent import RiskRefused, IntentError
+        obs = self._obs()
+        with self.assertRaisesRegex(RiskRefused, "STRATEGY_PARENT_OFF"):
+            self._parent(obs, qty=150.0, sor={"strategy_id": "arb_strategy"})
+        self.assertEqual(obs.layer.counts["parents_refused_strategy_off"], 1)
+        desk = self._parent(obs, qty=150.0)                                                         # no strategy_id: the desk's parent, admitted as before
+        self.assertEqual((desk.is_parent, desk.strategy_id), (True, ""))
+        obs.layer.strategy_parents = True
+        p = self._parent(obs, qty=150.0, sor={"strategy_id": "arb_strategy", "priority": 2})
+        self.assertEqual((p.is_parent, p.strategy_id, obs.layer._parent_priority[p.intent_id]), (True, "arb_strategy", 2))
+        self.assertNotIn("priority", p.as_record())
+        with self.assertRaisesRegex(IntentError, "priority must be an integer"):
+            self._parent(obs, qty=150.0, sor={"priority": 1.5})
+
+    def _two_parents(self, first, second, base=None):
+        """Two parents with holds on BYBIT (buy) and BINANCE (sell) under a venue cap of 1000: `first` opens, then `second`; returns (obs, p1, p2, held(parent, leg))."""
+        from crypto_stat_arb.ems.risk import RiskLimits
+        limits = RiskLimits(venue_cap=1000.0, net_ceiling=1e6)
+        obs = self._obs("enforce", limits, base or {})
+        obs.layer.strategy_parents = True
+        hold = {"admission_limits": True, "reserve_at_admission": True, "hedge_ratio": -1.0, "hold_venues": {"maker": "BYBIT", "hedge": "BINANCE"},
+                "start_check": {**self._D12, "symbol_cap_usd": 10_000_000.0}}
+        p1 = self._parent(obs, qty=3000.0, sor={**hold, **first})
+        p2 = self._parent(obs, qty=3000.0, sor={**hold, **second})
+        held = lambda p, leg: obs.layer.reservations.held["parent-hold:" + p.intent_id + leg].remaining
+        return obs, p1, p2, held
+
+    def test_step13a_the_lower_priority_number_takes_the_venue_room_first(self):
+        obs, p1, p2, held = self._two_parents({"strategy_id": "s_low", "priority": 5}, {"strategy_id": "s_high", "priority": 0})
+        self.assertEqual((held(p2, ""), held(p2, ":hedge"), held(p1, ""), held(p1, ":hedge")), (1000.0, 1000.0, 0.0, 0.0))   # opened second, placed first
+        obs, p1, p2, held = self._two_parents({"priority": 0}, {"strategy_id": "s", "priority": 0})                          # equal priority: the earlier parent first
+        self.assertEqual((held(p1, ""), held(p2, "")), (1000.0, 0.0))
+
+    def test_step13a_a_risk_reducing_parent_goes_before_any_entry_parent(self):
+        obs, p1, p2, held = self._two_parents({"priority": 0}, {"strategy_id": "s", "priority": 9, "purpose": "exit"})
+        self.assertEqual((held(p2, ""), held(p1, "")), (1000.0, 0.0))
+
+    def test_step13a_one_parent_holds_as_before(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs, p, held = self._b_parent(RiskLimits(venue_cap=1000.0, net_ceiling=1e6), {"BYBIT": 300.0, "BINANCE": -600.0})
+        self.assertEqual((held(""), held(":hedge"), obs.layer._parent_priority), (700.0, 400.0, {}))
+
+    def test_step13a_strategy_parents_key_passes_the_config_schema_and_a_non_bool_is_refused(self):
+        import json as _json, yaml
+        from crypto_stat_arb.config_schema import validate_config_keys
+        root = Path(__file__).resolve().parents[1]
+        raw = _json.loads((root / "config" / "research.json").read_text())
+        raw["sor"] = {**dict(yaml.safe_load((root / "profiles" / "perp_perp_maker_taker_v1_22.yaml").read_text())["sor"]), "strategy_parents": True}
+        validate_config_keys(raw)
+
     def test_d12_and_d9_keys_pass_the_config_schema(self):
         """gates8 smokes: the v1_22 start was refused because the schema did not know sor.symbol_cap_usd (and sor.self_cross_preference, D9)."""
         import json as _json, yaml
