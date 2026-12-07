@@ -1,0 +1,52 @@
+name: sor-gates
+
+# Build instructions of 7 Dec 2026, Step 9f: the gates run on pushed branches.
+# Runs the gate test list of the SOR/EMS build (out/integration/sor_ems_build_7dec/gates/test_files.txt) and G0 on every push to the integration branch,
+# on the committed code of BOTH repositories: this branch (outer) and the core branch consolidate-new-backtest, checked out into crypto_MFT_arb_platform/src/crypto_stat_arb
+# (the two share this GitHub repository). Recorded sessions and data/ are not in git, so tests that need them skip themselves, and the v1_18 3-hour identity
+# (it replays a recording) is NOT run here: it stays a local gate (run_gates.sh). Checked locally on 7 Dec on a committed-only tree: 2,904 passed, 190 skipped.
+# A separate file, so the release workflow (wheels.yml, image.yml: main and tags only) is unchanged.
+
+on:
+  push:
+    branches: [integration-2026-11-01]
+  workflow_dispatch:
+
+concurrency:
+  group: sor-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: gate tests and G0 (no recordings)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: consolidate-new-backtest
+          path: crypto_MFT_arb_platform/src/crypto_stat_arb
+      - uses: astral-sh/setup-uv@v9.0.0
+      - name: Install the locked dependencies (no project build)
+        working-directory: crypto_MFT_arb_platform
+        run: |
+          set -eu
+          uv venv --python 3.12 /tmp/gates-venv
+          # the lock has no "test" extra yet: its two pins (pyproject.toml, owner 18 Nov) are installed by name
+          uv export --frozen --no-emit-project --extra backtest --group dev --no-hashes -o /tmp/requirements.txt
+          uv pip install --python /tmp/gates-venv/bin/python -r /tmp/requirements.txt pytest-xdist hypothesis==6.170.15 sortedcontainers==2.4.0
+      - name: Heads
+        run: |
+          echo "outer $(git rev-parse --short HEAD)"
+          echo "core $(git -C crypto_MFT_arb_platform/src/crypto_stat_arb rev-parse --short HEAD)"
+      - name: Gate tests
+        working-directory: crypto_MFT_arb_platform
+        run: PYTHONPATH=src /tmp/gates-venv/bin/python -m pytest -q -p no:cacheprovider -n 4 $(cat ../out/integration/sor_ems_build_7dec/gates/test_files.txt)
+      - name: G0 (profile and pin hashes)
+        run: |
+          /tmp/gates-venv/bin/python crypto_MFT_arb_platform/scripts/compare_baselines.py hashes | tee g0.txt
+          tail -1 g0.txt | grep -q "G0 PASS"

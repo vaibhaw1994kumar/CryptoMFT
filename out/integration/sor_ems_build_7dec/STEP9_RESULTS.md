@@ -180,17 +180,29 @@ Named lines of the pair view (USDT): carried_dust 1.1818; not_in_a_pair -7.6387;
 - New `Switch` row: `maker.postonly_amend_cross_by_venue`.
 - New tests: 6 (`Step9AccountingReplayAndViews` 4, `test_the_run_record_carries_one_decision_hash_and_one_accounting_hash`, `test_a_venue_named_in_the_per_venue_map_follows_its_own_rule`).
 
-## 9f. CI: not built, needs the owner
+## 9f. CI: built 7 Dec 2026 (my recommendation, under the owner's "go with your recommendation for any question, without asking me")
 
-**EXISTS** (read `.github/workflows/wheels.yml` and `image.yml` at the repository root, and the copies under `crypto_MFT_arb_platform/.github/`): two workflows that run on pushes to `main`, on tags and on pull requests. `wheels.yml` runs `pytest` at the repository root, which is the older tree, not the working copy. Nothing runs on `integration-2026-11-01` or `consolidate-new-backtest`.
+The earlier status here was "BLOCKED, owner". It was overtaken by that instruction.
 
-**Why it is not built:**
+**EXISTS** (read `.github/workflows/wheels.yml` and `image.yml` at the repository root, and the copies under `crypto_MFT_arb_platform/.github/`):
+- two workflows that run on pushes to `main`, on tags and on pull requests;
+- `wheels.yml` runs `pytest` at the repository root, which is the older tree, not the working copy;
+- nothing runs on `integration-2026-11-01` or `consolidate-new-backtest`.
 
-1. The gates cannot run on GitHub as they are. The v1_18 identity and G0 read the recorded 29 Oct session and the pinned baselines, which are not in the repository and must not be uploaded. Only the tests that need no recording could run there, and which of the 99 gate files those are has not been measured.
-2. The working copy is two branches of one repository laid over each other (outer, then core inside `src/crypto_stat_arb`). A workflow has to check out both. This cannot be tried without pushing a workflow file to the public repository and watching it there.
-3. A workflow file is a new file that changes what the public repository does on every push. That is the owner's call.
+**CHANGE / NEW:** one new workflow file, `.github/workflows/sor_gates.yml`. It is a configuration file, not a source file.
+- Why not a job inside `wheels.yml`: adding the integration branch to that file's triggers would also start its release jobs (wheels on four platforms, sdist, acceptance) on every push. A separate file leaves the release pipeline unchanged.
+- On a push to `integration-2026-11-01` (or by hand), it:
+  1. checks out this branch (outer), and the core branch `consolidate-new-backtest` into `crypto_MFT_arb_platform/src/crypto_stat_arb`;
+  2. installs the lock file (`uv export --frozen`, extra `backtest`, group `dev`, plus `pytest-xdist` and the two test pins, because the lock has no `test` extra yet);
+  3. runs the 99 gate test files (`gates/test_files.txt`, `-n 4`);
+  4. runs G0.
+- The v1_18 3-hour identity replays a recording, which is not in the repository and is not uploaded. It stays a local gate (`gates/run_gates.sh`).
 
-**Proposal for the owner's yes:** one workflow on pushes to the two working branches that checks out both, installs the lock file and runs only the data-free test files. The identity and G0 stay local gates, as today, through `gates/run_gates.sh`. First step after the yes: measure which test files pass without the recordings.
+**Measured before pushing** (Mac, a tree with only the committed files of both repos, no data and no recordings, the 99 files with `-n 4`):
+- 2,904 passed, 190 skipped (the tests that need recordings skip themselves), 1 failed.
+- The one failure (`test_data_checks.py::ManifestOverrideIsSeparate::test_v1_2_runners_refuse_the_old_flag`) reads `out/queue_v2/qv2_march_run.py`. That file is in git; only the test tree lacked it. A full checkout has it.
+
+**Not checked locally:** the dependency install on GitHub's runner. Installing would have meant downloads on the Mac, which are not allowed. The first push shows it.
 
 ## The other Step 9 items
 
@@ -200,4 +212,4 @@ Named lines of the pair view (USDT): carried_dust 1.1818; not_in_a_pair -7.6387;
 | 9c. Decision and accounting replay hashes | DELIVERED | section above |
 | 9d. Three accounting views | DELIVERED | section above |
 | 9e. Venue conformance table; the OKX post-only amend rule behind a switch | DELIVERED IN PART | the table is the 7 Dec one in `out/integration/code_gaps_7dec/RESULTS.md`; the switch is built with the two existing rules; an amend accepted at the crossing price is not modelled |
-| 9f. CI | BLOCKED, owner | section above: the gates need recordings that are not in the repository, and a workflow file on the public repository needs the owner's yes |
+| 9f. CI | DELIVERED (7 Dec), identity stays local | `.github/workflows/sor_gates.yml`: gate tests and G0 on every push of the integration branch, both repositories checked out; the 3-hour identity needs a recording and stays a local gate |
