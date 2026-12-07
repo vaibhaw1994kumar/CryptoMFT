@@ -79,7 +79,7 @@ A + B frees about 4 GB (to about 13 GB free); with C about 15.5 GB. One three-ve
 - Stop it by its own pids only (`rec.pid`, `gz.pid`).
 - **Fix, 07:53 UTC.** The first compression loop looked for parts in `rec3v_sg7/part-*`, but the recorder writes them one level down, in `rec3v_sg7/rec3v_sg7/part-*`. For the first 18 minutes nothing was compressed (454 MB raw, about 1.5 GB an hour). I stopped that loop (my own pid; the recorder was not touched) and restarted it on the right folder. Its first pass compressed the 6 closed parts, bringing the recording to 127 MB, and free disk went from 9.7 to 10 GB. The 4 GB guard was never at risk.
 
-**Disk.** 11 GB free at the start. The 4 Dec Singapore day took 11 GB, so with the 4 GB guard this recording stops after roughly 15 h unless space is freed. Singapore deletion list (nothing deleted):
+**Disk.** 11 GB free at the start. The 4 Dec Singapore day took 11 GB, so with the 4 GB guard this recording stops after roughly 15 h unless space is freed. Singapore deletion list:
 
 | List | Folders | Size |
 |---|---|---|
@@ -88,6 +88,13 @@ A + B frees about 4 GB (to about 13 GB free); with C about 15.5 GB. One three-ve
 | Keep | data, solusdt_oct30 (the 30 Oct recording), cmft_sg_rec_20261203 (the 4 Dec three-venue day, held-out data), jan2022_data, order_lifecycle_logger, cmft_sg_funding_20261204, cmft_sg_drill, cmft_sg, the new recording | |
 
 A alone gives about 14 GB free, which is just short of a full day above the guard. A + B gives about 20 GB.
+
+**Deleted, 7 Dec (owner: "Delete A and B").** Everything on lists A and B, each item rechecked first (present, no process using it):
+- the five run folders;
+- `out_archive/e3_sweep`;
+- the 18 sync stages from 1–4 Nov. Today's stage is kept.
+
+Free disk went from 10 GB to 20 GB (69% used). The recorder, its compression loop and `cryptomft.service` were untouched and are still running. The recording grows about 0.45 GB an hour compressed, so a full 24 hours (about 11 GB) fits above the 4 GB guard.
 
 ## Not established by this file
 
