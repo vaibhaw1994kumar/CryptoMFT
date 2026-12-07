@@ -178,16 +178,69 @@ Tests (written first) go in `tests/test_core_hedge_scenarios.py`:
 
 Not changed: no profile. v1_20 is PINNED; turning the switch on there needs the owner's exception (GATES.md section 6 step 3).
 
+### Built and rerun (7 Dec 2026)
+
+**Commits:** core 3fc99ba and outer 2bde49b, both pushed. Switch `oms.unwind_leave_closable`; no profile sets it.
+
+**Gates** (`gates/8bfix/`):
+- Tests: 3,094 passed, 1 failed. The failure is the recorder rotation timing test under the full parallel suite; run alone it gives 33 passed.
+- v1_18 3-hour identity: 26 of 26 equal.
+- G0: PASS.
+- The four new tests pass.
+
+**Rerun of the failing window:**
+- 30 Oct w2, enforce, the same arguments as the 8b run, plus `--set oms.unwind_leave_closable=true` (case `step8b_w2_enforce_closable`).
+- Run on the Mac from a frozen archive of outer 2bde49b / core 3fc99ba, in `~/cmft_mac_runs_20261207/fix8b/`.
+- Result: RECONCILED, economics gate PASS.
+- Summary: `step8b_results/rerun_30_w2_enforce_closable.json`.
+
+| 30 Oct w2 (EXPLORATORY) | fixed | enforce (8b) | enforce + `unwind_leave_closable` |
+|---|---|---|---|
+| Completion | 100% | 32.83% | 100.00% (0.022 SOL short of the target, below one lot) |
+| Kill switch | no | LATCHED (residual breach) | no |
+| Breaker | OK | TRIPPED: net exposure above 0 for more than 5 s (the 0.01 SOL) | TRIPPED: 3 consecutive hedge failures (see below) |
+| Unwind fills on Bybit | 0 | 6 | 15 |
+| `UNWIND_ROUNDED_TO_CLOSABLE` | | | 1 (a 3.7 unwind sent as 3.6, the 0.11 left closed on Binance) |
+| `UNWIND_VENUE_SKIPPED` rows | 0 | 1,430,344 | 3 (2 below the minimum, 1 `remainder_not_closable`) |
+| Longest stretch at one lot or more | 0.85 s | 2,737 s (open at the end) | 0.55 s |
+| Net at the end | 0 | 0.01 SOL | 0.008 SOL (below one lot) |
+| Duplicate fills / pairs closed beyond qty | 0 / 0 | 0 / 0 | 0 / 0 |
+| Strategy equity P&L, USDT (book mids at the end; the same 5,143.5 SOL parent where completion is 100%) | −316.25 | −110.59 (only 1,688.6 SOL bought) | −272.94 |
+| Pair net bps per unit / p95 | −4.85 / −10.95 | −4.66 / −8.89 | −2.81 / −7.86 |
+
+**Reading:**
+- The fix does what was decided. The leftover is not created, the kill switch does not latch, and the parent completes.
+- Against the fixed pair on this one window, equity is 43.3 USDT higher, about 0.9 bps of USD 500k. That is one window, with no interval.
+- The pair bps are not like-for-like: the enforce arm unwound 15 maker fills, which form no pair. Equity at the end is the comparable figure, and it covers only one window.
+- No cost advantage is claimed.
+
+### Second finding in the rerun: a tripped breaker does not stop the desk parent
+
+What happened:
+- The breaker tripped 1,514 s after the parent opened, on 3 consecutive hedge failures. The tighter enforce cap made hedges fail. The trip is manual-reset only.
+- It blocked 102,224 of the strategy's own signals.
+- The desk parent kept working: 22 more slices sent (12 passive, 10 capped IOC) and 2,704 SOL more bought on Bybit, hedged on Binance.
+
+Why:
+- The parent's slices go through the session guard (the risk gate and the kill switch, and the residual-breach hold, which did stop it in the first enforce run).
+- They do not go through the breaker's signal block.
+
+Scope:
+- `sor.parent` is allowed in TEST profiles only, so no candidate profile is affected today.
+- The same path is what 13a would let a strategy use.
+
+**Open item (owner).** Should a tripped breaker also hold a parent's new-risk slices, and leave its risk-reducing children alone? Not changed here.
+
 ## GATE (Phase 3 exit)
 
 | Part of the gate | Result |
 |---|---|
 | Zero duplicates | MET: 0 duplicate fill ids in all 18 runs; no hedge chain opened twice (Step 8a's measure is still pending) |
 | Zero double use | MET: 0 pairs closed beyond their quantity in all 18 runs |
-| Bounded residual | **NOT MET**: 30 Oct w2 under enforce left a one-lot residual (0.01 SOL) that no venue could close, for 2,737 s, with the kill switch latched. Every other run ended flat to below one lot, the longest stretch at one lot or more being 0.85 s |
+| Bounded residual | **NOT MET as the profiles stand**: 30 Oct w2 under enforce left a one-lot residual (0.01 SOL) that no venue could close, for 2,737 s, with the kill switch latched. Every other run ended flat to below one lot (longest stretch at one lot or more 0.85 s). With the owner's fix `oms.unwind_leave_closable` (built, OFF) the same window ends below one lot, longest 0.55 s, no kill; it is MET only once a profile turns the switch on |
 | Cost and completion reported with intervals | MET (reported). Enforce: completion interval includes zero; cost intervals exclude zero but are not like-for-like (see above). No cost advantage is claimed |
 
-Overall: **NOT MET**, because of the residual finding. The chooser itself added no duplicate and no double use. In shadow it changes nothing. In enforce it saves no cost on comparable windows and costs completion in one.
+Overall: **NOT MET**, because of the residual finding. The fix exists and works on the window that failed, but it is off in every profile. Turning it on in the pinned v1_20 needs the owner's exception. A second finding is open: a tripped breaker does not stop the desk parent. The chooser itself added no duplicate and no double use. In shadow it changes nothing. In enforce it saves no cost on comparable windows and costs completion in one.
 
 ## Limits
 
@@ -202,4 +255,8 @@ Overall: **NOT MET**, because of the residual finding. The chooser itself added 
 - New files: none in the code. Run outputs and reader in `out/` only: `step8b/run_step8b.sh` and `step8b/summarize.py` (earlier commits), `step8b_results/summary_six_windows.json` and `step8b_results/tables.md`.
 - New classes: none.
 - New functions (in the reader `step8b/summarize.py`, arithmetic over run outputs, no decision logic): `id_free_hash`, `_no_ids` and `residual_path`.
+- New functions in the core (`oms.py`, owner's option a): `OMS._closable_elsewhere` (a pure check: which other venue can close a remainder) and `OMS._unwind_leave_closable` (the rounding rule).
+- New policy field `ResidualPolicy.unwind_leave_closable`; config key `oms.unwind_leave_closable` (schema entry and registry row); ledger rows `UNWIND_ROUNDED_TO_CLOSABLE` and the skip reason `remainder_not_closable`.
+- Tests: class `UnwindLeavesAClosableRemainder` in `tests/test_core_hedge_scenarios.py` (four tests).
+- Run output: `step8b_results/rerun_30_w2_enforce_closable.json`.
 - Core: `sor.parent.start_after_s` (core 11fb23c, committed earlier, with its test).

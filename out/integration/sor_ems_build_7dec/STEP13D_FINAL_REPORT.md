@@ -15,7 +15,7 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 | 0 | 1, 2 | no open defect in order state, accounting, duplicate orders or risk bypass | Step 1 MET; Step 2 PENDING (pinned matrix queued) |
 | 1 | 3, 4 | differences explained by fee and lot rounding only; zero double use | double use MET; "fee and lot only" NOT MET as worded (arrival cost explains all of it) |
 | 2 | 5, 6 | coverage at stated rates on held-out data | NOT MET: INSUFFICIENT (no cell reaches 456 samples); 3 Dec held-out day PENDING |
-| 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | NOT MET: 8b done; zero duplicates and double use, but a one-lot residual no venue could close latched the kill switch (30 Oct w2, enforce); no cost advantage; Step 8a stress PENDING |
+| 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | NOT MET: 8b done; zero duplicates and double use, but a one-lot residual no venue could close latched the kill switch (30 Oct w2, enforce); fix built (OFF) and verified on that window; no cost advantage; breaker-vs-parent finding open; Step 8a stress PENDING |
 | Ops | 9, 10 | each item delivered or blocked with reason; conformance table with fixes or named items | MET, with 9a BLOCKED (owner: alert destination) and six named testnet items |
 | 4 | 11 | improvement on own fills | NOT MET: no own fills (built as shadow only) |
 | 5 | 12, 13 | one frozen candidate, robust net improvement on held-out data, bounded live evidence | NOT MET: no live evidence; 13c burst test PENDING |
@@ -144,7 +144,13 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - The mechanism does not depend on the chooser; enforce only made unwinds frequent (the fixed and shadow arms never unwound). The fix is an owner's design choice (three options in `STEP8B_RESULTS.md`).
 - 30 Oct w1: every arm completed 16%. 542 capped IOC children went unfilled, most likely because the market ran above the 15 bps cost band (not checked against the book).
 
-**Gate status:** NOT MET. Zero duplicates and zero double use hold, and cost and completion are reported with intervals. But the residual was not bounded in age in one run. Step 8a stress is still PENDING.
+- Owner's fix, option (a): `oms.unwind_leave_closable` (core 3fc99ba / outer 2bde49b, OFF in every profile). The 30 Oct w2 enforce rerun with it on:
+  - completes 100%, with no kill switch;
+  - ends below one lot, the longest stretch at one lot or more being 0.55 s;
+  - equity −272.94 USDT against −316.25 for the fixed pair (one window, no interval).
+- Second finding in that rerun (open, owner): a tripped breaker (3 consecutive hedge failures) blocked the strategy's signals, but the desk parent bought 2,704 SOL more. Parent slices pass the risk gate, the kill switch and the residual-breach hold, but not the breaker.
+
+**Gate status:** NOT MET. Zero duplicates and zero double use hold, and cost and completion are reported with intervals. But the residual was not bounded in age in one run. The fix is built and works on that window; it is off in every profile, so the gate is met only once a profile turns it on. Step 8a stress is still PENDING.
 
 **Simulated only.** Everything.
 
