@@ -80,13 +80,59 @@ No cell is insufficient. Every quantile is zero.
 
 **What that means.** In at least 95% of the samples the recorded Binance book does not change in the 5 ms after a Bybit print, at any size up to 500 SOL. The table therefore predicts "no arrival cost" up to p95. That is a true statement about a 5 ms delay on this recording. It is also why the table is unlikely to pass the held-out check: in the existing replay above, 83 of 97 hedge children had zero routing drift and the other 14 (the slow ones) had a drift against us, up to 11.3 bps. A table built on one fixed 5 ms delay cannot cover children that arrive 250 to 500 ms later. Nothing was adjusted to change this.
 
-**Delay sensitivity:** RUNNING when this was written (`step6_fit/sensitivity.py`: the same samples at 5, 40, 250 and 500 ms; a report beside the table, read by no run).
+**Delay sensitivity** (`step6_fit/sensitivity.py`, Mac, 7 Dec; the same samples at four delays; a report beside the table, read by no run, and no table is written from it; Binance, regime `all`; bps, positive = against us):
+
+| Delay | Size up to (SOL) | Samples | Zero | Against us | Mean | p50 | p75 | p95 | p99 | p99.9 | Max |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 5 ms | 1 | 142,957 | 96.0% | 3.1% | 0.031 | 0.00 | 0.00 | 0.00 | 1.96 | 4.10 | 12.34 |
+| 5 ms | 100 | 142,957 | 95.8% | 3.2% | 0.031 | 0.00 | 0.00 | 0.00 | 1.95 | 4.10 | 12.34 |
+| 5 ms | 500 | 142,957 | 94.7% | 3.9% | 0.033 | 0.00 | 0.00 | 0.00 | 1.80 | 4.13 | 12.34 |
+| 40 ms | 1 | 142,760 | 82.2% | 14.2% | 0.167 | 0.00 | 0.00 | 1.96 | 3.11 | 8.21 | 15.34 |
+| 40 ms | 100 | 142,760 | 81.0% | 15.1% | 0.171 | 0.00 | 0.00 | 1.95 | 3.12 | 7.82 | 15.42 |
+| 40 ms | 500 | 142,760 | 75.1% | 18.8% | 0.180 | 0.00 | 0.00 | 1.80 | 3.32 | 8.12 | 15.63 |
+| 250 ms | 1 | 141,931 | 50.7% | 38.9% | 0.550 | 0.00 | 1.03 | 3.11 | 6.18 | 11.33 | 17.94 |
+| 250 ms | 100 | 141,931 | 48.8% | 40.2% | 0.550 | 0.00 | 1.03 | 3.11 | 6.18 | 11.34 | 17.94 |
+| 250 ms | 500 | 141,931 | 37.6% | 46.6% | 0.546 | 0.00 | 1.05 | 3.26 | 6.11 | 11.29 | 18.08 |
+| 500 ms | 1 | 141,313 | 40.7% | 44.7% | 0.680 | 0.00 | 1.96 | 4.15 | 7.26 | 13.45 | 17.94 |
+| 500 ms | 100 | 141,313 | 39.3% | 45.5% | 0.678 | 0.00 | 1.95 | 4.15 | 7.28 | 13.51 | 18.40 |
+| 500 ms | 500 | 141,313 | 29.8% | 50.6% | 0.663 | 0.02 | 1.67 | 4.26 | 7.59 | 13.64 | 19.98 |
+
+Sizes 5 and 20 are within 0.01 bps of size 1 at every quantile and are left out of the table (they are in the JSON). Dropped for a book not valid at arrival: 5 ms 40, 40 ms 237, 250 ms 1,064, 500 ms 1,681; at the decision 10,133 at every delay.
+
+**What it shows.** The p95 grows with the delay: 0.00 bps at 5 ms, 1.96 at 40 ms, 3.11 at 250 ms, 4.15 at 500 ms. The share of samples against us is larger than the share in our favour at every delay, and the mean is positive (0.03 bps at 5 ms, 0.68 at 500 ms): after a Bybit print the Binance book tends to move the same way, which is the cost a late hedge pays. Size hardly matters up to 100 SOL. At 500 SOL more samples move at all, because a deeper fill reaches levels that change more often. A replay hedge child whose arrival takes 250 to 500 ms faces a p95 of 3 to 4 bps, while the 5 ms table predicts 0. This is the gap named in limit 1. It is a fact about the table, not a reason to refit it: no delay was chosen from these numbers.
+
+## 6.2b In-sample check (29 Oct, the fit day; Mac, 7 Dec): NOT an acceptance test
+
+Run: `step6_fit/run_insample.sh` on the gate tree of this step (outer f6d7955 / core f5c69f7 plus the Step 6 files). v1_20, 29 Oct full recording, 100 SOL clip (500 SOL gross, 25,000 USDT per venue), funding files of 29 Oct, `execution.hedge.cost_estimate=record` with the 29 Oct table, `venue_state.ofi_window_s=1`. Wall time 2,843 s. Run once (an in-sample check needs no hash pair). SIMULATED fills, EXPLORATORY.
+
+| | Figure |
+|---|---|
+| Orders, fills, signals | 270, 221, 114 |
+| Hedge chains | 110, all closed (HEDGED then RECONCILED); 15 hedge sends rejected and retried; none over the 2 s deadline |
+| Hedge children in the cost chain (calibration samples) | 97, every one with a prediction (confidence `fitted`) |
+| Decision-to-arrival delay | median 5.24 ms, mean 68.6 ms, max 518 ms; 14 children over 20 ms |
+| Routing drift (realised) | 0.0 bps in 83 children, against us in 14, none in our favour; mean 1.46, p95 11.28, max 11.28 |
+| p95 coverage, all 97 children | 83 of 97 = 85.6% (band 93 to 97%) |
+
+Coverage per cell (regime `all`; the replay also cuts each cell by its own liquidity, spread and volatility labels, which are in the run's lifecycle report; the table itself has regime `all` only):
+
+| Venue | Size up to (SOL) | Samples | p50 / p75 / p95 coverage | Mean error (bps) | Acceptance |
+|---|---|---|---|---|---|
+| Binance | 1 | 39 | 89.7% / 89.7% / 89.7% | 0.75 | insufficient |
+| Binance | 5 | 2 | 100% / 100% / 100% | 0.00 | insufficient |
+| Binance | 20 | 27 | 63.0% / 63.0% / 63.0% | 4.18 | insufficient |
+| Binance | 100 | 29 | 100% / 100% / 100% | 0.00 | insufficient |
+
+The three coverages are equal in every cell because the table's three quantiles are all 0.0: a child is covered at every quantile when its drift is zero and at none when it is not. Every cell is insufficient (largest 39 samples against 456). On the size-20 cell the misses sit in the replay's `liquidity:mid` label (10 of 10 missed, mean error 11.3 bps); the 1-SOL cell's four misses are also all in `liquidity:mid`. The split by arrival delay is clean: all 14 missed children arrived 256 to 518 ms after the hedge decision (H3 time less H2 time in the cost chain), and all 83 covered children within 9.7 ms.
+
+**Reading.** Even on the day the table was fitted on, p95 coverage is 85.6%, below the band. The table is right about what it measures (a hedge that arrives 5 ms after the decision almost never meets a changed Binance book) and wrong about what the replay does: 14 of 97 children arrive 20 to 518 ms late, and those carry all of the drift (see the sensitivity above: p95 3.1 bps at 250 ms, 4.2 at 500 ms). The held-out days cannot do better on this design; they are run because the step requires them and to report the errors by venue, size and regime.
+
+**Record mode changes no decision.** Against the existing v1_20 run of the same day and size (`out/integration/v1_20_lot_floor_7dec/before_100`, estimate off): `session_orders.jsonl` and `session_signals.jsonl` are byte-identical; the fills and decision events are identical except `ledger_event_id` (renumbered because this run books 110 more record events, `HEDGE_CHAIN_BOOK_COST`); the intent journal differs only in `estimate.hedge_cost` (the recorded prediction); the route decisions differ only in the settings hash and the hash chain built on it. So the two runs' decision hashes differ (`ed3922cd…` here, `10d433a4…` there) only through the record itself.
 
 ## 6.3 and 6.4 The held-out days: RUNNING, no result yet
 
 Four replays are queued on the Tokyo host (`step6_tokyo/`): 30 Oct on v1_20 and the three-venue 3 Dec day on v1_21, each twice for equal decision hashes, all at the 100 SOL clip of the 6 Dec size sweep, with the estimate in record mode and the table above. A full day takes 5 to 12 hours there and the host is busy with Steps 2, 4 and 8a.
 
-The in-sample day (29 Oct on the Mac, about two hours) is also running. It is not an acceptance test.
 
 To be filled when they finish: coverage of p50, p75 and p95 by venue, size band and regime; pass, fail or insufficient per cell; the two decision hashes per day.
 
@@ -102,7 +148,8 @@ Only read; nothing new was run for this item.
 
 - Run: the 5 new tests (written before the code) and the two impact test files (191 passed); the gate suite, the v1_18 3-hour identity, G0 and the recorder timing file on the gate tree; the fit on the 29 Oct recording; a 180-minute smoke of the run arguments with the table (it loads; that window holds no v1_20 order).
 - Only read: the 6 Dec cross-venue results; the 7 Dec v1_20 replay used for the delay figures; Step 12.2's results.
-- RUNNING when this was written: the in-sample day on the Mac; the four held-out replays on Tokyo; the delay sensitivity on the Mac.
+- Run afterwards: the delay sensitivity and the in-sample day (Mac, 7 Dec).
+- RUNNING when this was written: the four held-out replays on Tokyo.
 - NOT RUN: G1 and G3; a second fit day (there is none); the Singapore host.
 
 **Gates** (tree: outer f6d7955 / core f5c69f7 plus the two files of this change; `gates/6/`): tests (99 files, `-n 4`): 3071 passed, 4 skipped, 13 xfailed, 46 warnings, 159 subtests passed in 75.59s (0:01:15), no failure; the recorder timing file alone: 33 passed in 47.65s; v1_18 3-hour identity: `v118_off_3h True 26 []`; G0: `SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS`. G1 and G3: NOT RUN.
