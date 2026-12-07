@@ -107,10 +107,32 @@ Prints on the tape: Binance 2,187,529, Bybit 544,531; none placed at a later tim
 
 Aggregates: `compare_before_after.json`.
 
+## Three-venue day (3 Dec recording, Tokyo host)
+
+Core 2b75d78, outer 88deb99 (frozen archive). Profile: `perp_perp_maker_taker_v1_21` with three venues by per-run settings. Switches on: `cost_chain`. Data window: the 3 Dec three-venue recording. Host: Tokyo. Each run once (not the twice-with-equal-hashes of the later VM rule). EXPLORATORY, mechanics only: 3 Dec carries the recorder's rotation stall (5% of the day).
+
+| Run | Orders | Fills | Hedge children | Hedged SOL | End position | Equity (USDT) |
+|---|---|---|---|---|---|---|
+| 1 SOL clip | 207 | 36 | 18 | 15.2 | flat | −0.0392 |
+| 735 SOL clip | 0 | 0 | 0 | 0 | flat | 0 |
+
+1 SOL clip, quantity-weighted means, in bps of the maker fill price (positive = cost):
+
+| Benchmark | Maker leg | Hedge leg |
+|---|---|---|
+| Against the cost calculator | | 2.55 |
+| Routing gain of the cost calculator | | 0.00 |
+| Against the interval VWAP | −0.07 | 1.97 |
+| Against the pre-order VWAP | −4.80 | 1.79 |
+
+- The routing gain is 0.00 on real three-venue books: Binance was the cheaper hedge book for every child (taker fee 1.7 bps against OKX's 5.0 bps), so the calculator's best venue was the venue used.
+- 18 children is too few for any conclusion on size.
+- The 735 SOL clip never entered: no order and no fill.
+
 ## Not done
 
-- No three-venue result yet. Two replays of the 3 Dec three-venue day (1 SOL and 735 SOL clips) were started on the Tokyo host on 6 Dec at 21:24 UTC, after the owner's "we can run the heavey tests or integration on Tokyo VM" (wrapper `tokyo_3v/run_3v.sh`, frozen archive of 88deb99 / 2b75d78). Their results are added when they end. Until then `cost_calculator_routing_gain_bps` is 0 by construction in every local run.
 - Paper sessions do not write the chain (as before), so they have no benchmarks.
+- The two three-venue runs were not repeated for a decision-hash check.
 
 ## Added in this order
 
