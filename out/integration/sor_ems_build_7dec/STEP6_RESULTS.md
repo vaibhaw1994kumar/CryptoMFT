@@ -1,6 +1,6 @@
 # Step 6. Phase 2b: the arrival-cost table, fitted on one day and checked on held-out days
 
-Core commit: f5c69f7 (unchanged by this step). Outer commit: the commit that adds this file. Profile: v1_20 (the in-sample day and the 30 Oct held-out day; replay only), v1_21 TEST (the three-venue 3 Dec held-out day). Switches on, per run only: `execution.hedge.cost_estimate=record` with `execution.hedge.cost_table`, `venue_state.ofi_window_s=1`. Data window: fit 29 Oct 2026; held out 30 Oct 2026 and 3 Dec 2026. Host: Mac (the fit, the in-sample check); Tokyo (the held-out replays; the Singapore host cannot be reached).
+Core commit: f5c69f7 (unchanged by this step). Outer commit: the commit that adds this file. Profile: v1_20 (the in-sample day before the 7 Dec pin; the 30 Oct held-out day on the PINNED v1_20; replay only), v1_21 TEST (the three-venue 3 Dec held-out day, after the same fee change). Switches on, per run only: `execution.hedge.cost_estimate=record` with `execution.hedge.cost_table`, `venue_state.ofi_window_s=1`. Data window: fit 29 Oct 2026; held out 30 Oct 2026 and 3 Dec 2026. Host: Mac (the fit, the in-sample check); Tokyo (the held-out replays; the Singapore host cannot be reached).
 
 All figures EXPLORATORY. The table is fitted from recorded public books and prints, never from simulated fills. The check on held-out days compares it with SIMULATED hedge fills (a replay): say so wherever a coverage figure is quoted.
 
@@ -129,12 +129,16 @@ The three coverages are equal in every cell because the table's three quantiles 
 
 **Record mode changes no decision.** Against the existing v1_20 run of the same day and size (`out/integration/v1_20_lot_floor_7dec/before_100`, estimate off): `session_orders.jsonl` and `session_signals.jsonl` are byte-identical; the fills and decision events are identical except `ledger_event_id` (renumbered because this run books 110 more record events, `HEDGE_CHAIN_BOOK_COST`); the intent journal differs only in `estimate.hedge_cost` (the recorded prediction); the route decisions differ only in the settings hash and the hash chain built on it. So the two runs' decision hashes differ (`ed3922cd…` here, `10d433a4…` there) only through the record itself.
 
-## 6.3 and 6.4 The held-out days: RUNNING, no result yet
+## 6.3 and 6.4 The held-out days, on the PINNED v1_20: RUNNING, no result yet
 
-Four replays are queued on the Tokyo host (`step6_tokyo/`): 30 Oct on v1_20 and the three-venue 3 Dec day on v1_21, each twice for equal decision hashes, all at the 100 SOL clip of the 6 Dec size sweep, with the estimate in record mode and the table above. A full day takes 5 to 12 hours there and the host is busy with Steps 2, 4 and 8a.
+Owner 7 Dec: "Yes, rerun the held-out days on pinned v1_20". v1_20 was pinned on 7 Dec at outer 8f4e728 with the Bybit Supreme fee tier and `maker.fill_lot_floor` (the fee feeds the edge gate, so decisions differ from the earlier v1_20).
 
+- **Superseded:** the first held-out queue (Tokyo folder `cmft_step6_20261207T071644`, outer a5d80d8, v1_20 and v1_21 before the pin) was stopped at 09:45 UTC after about 2.5 hours (rc 143 on three arms; the fourth had not started). Partial outputs, not results; the folder holds `SUPERSEDED.txt` and is kept.
+- **Running:** Tokyo folder `cmft_step6p_20261207T094606`, frozen archive of outer a04351d (pinned v1_20, these tables) / core f5c69f7. 30 Oct on v1_20 and the three-venue 3 Dec day on v1_21 TEST (same fee change), each twice for equal decision hashes, 100 SOL clip, `execution.hedge.cost_estimate=record` with the replay-delay table (6.6; the only table whose p95 is not 0, so the replay's regime cuts are the informative ones). Both 2-minute dry runs passed (rc 0, reconciled). Queue started 09:48 UTC behind the host cap of 8 replays.
+- The other two tables are scored on the same runs offline (6.8), which is valid because the estimate is record only. Coverage is reported per row and per distinct hedge order.
+- The fit day's tables were fitted with delays from the pre-pin in-sample run (the latency preset and the retry rule did not change at the pin; the fee did). Not refitted.
 
-To be filled when they finish: coverage of p50, p75 and p95 by venue, size band and regime; pass, fail or insufficient per cell; the two decision hashes per day.
+To be filled when they finish: coverage of p50, p75 and p95 by venue, size band and regime, per table; pass, fail or insufficient per cell; the two decision hashes per day.
 
 ## 6.5 Order-flow imbalance: its same-window relation to the price move, and the next window
 
@@ -246,7 +250,7 @@ Every cell is insufficient (largest: 39 rows, 6 orders).
 - Only read: the 6 Dec cross-venue results; the 7 Dec v1_20 replay used for the delay figures; Step 12.2's results.
 - Run afterwards: the delay sensitivity and the in-sample day (Mac, 7 Dec).
 - Run for 6.6 to 6.8 (Mac, 7 Dec): 10 new tests (written first, failing before the code; impact tests 58 passed); gates 6d and 6e; the two fits on the 29 Oct recording; the offline score of the three tables on the in-sample run.
-- RUNNING when this was written: the held-out replays on Tokyo (6.3).
+- RUNNING when this was written: the held-out replays on the pinned v1_20, Tokyo (6.3).
 - NOT RUN: G1 and G3; a second fit day (there is none); the Singapore host.
 
 **Gates** (tree: outer f6d7955 / core f5c69f7 plus the two files of this change; `gates/6/`): tests (99 files, `-n 4`): 3071 passed, 4 skipped, 13 xfailed, 46 warnings, 159 subtests passed in 75.59s (0:01:15), no failure; the recorder timing file alone: 33 passed in 47.65s; v1_18 3-hour identity: `v118_off_3h True 26 []`; G0: `SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS`. G1 and G3: NOT RUN.
