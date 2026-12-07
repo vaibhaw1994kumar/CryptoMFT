@@ -1,0 +1,346 @@
+{
+ "a": "before_1",
+ "b": "after_1",
+ "equal": false,
+ "files_compared": 32,
+ "different": [
+  "causal_intervals.json",
+  "economic_events.jsonl",
+  "economic_reconciliation.json",
+  "economics_gate.json",
+  "funding_report.json",
+  "latency_report.json",
+  "maker_observations.jsonl",
+  "session_cost_chain.jsonl",
+  "session_decision_events.jsonl",
+  "session_dislocation_episodes.jsonl",
+  "session_ems_path_coverage.json",
+  "session_fills.jsonl",
+  "session_funding_counterfactual.jsonl",
+  "session_intent_fills.jsonl",
+  "session_intent_journal.jsonl",
+  "session_lifecycle_report.json",
+  "session_limits_and_stops.json",
+  "session_manifest.json",
+  "session_markouts_decomposed.jsonl",
+  "session_opportunity_report.jsonl",
+  "session_orders.jsonl",
+  "session_pair_economics.json",
+  "session_pair_economics.jsonl",
+  "session_pair_ledger.jsonl",
+  "session_participation_audit.json",
+  "session_quote_record.jsonl",
+  "session_route_decisions.jsonl",
+  "session_safety_events.jsonl",
+  "session_signals.jsonl",
+  "session_manifest.json#effective_settings_sha256"
+ ],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "chains",
+    "a": "12",
+    "b": "44"
+   }
+  },
+  "economic_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 3,
+   "rows_a": 52,
+   "rows_b": 138,
+   "first_difference": {
+    "at": "effective_ts_ns",
+    "a": "1793305984601648658",
+    "b": "1793284607053335254"
+   }
+  },
+  "economic_reconciliation.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "checks[1].detail",
+    "a": "'economic 4.62200 vs trade ledger 4.621999999999999999999999994 (difference 6E-27; tolerance 1E-9 for average-cost division rounding)'",
+    "b": "'economic 12.08800 vs trade ledger 12.08800000000000000000000000 (difference 0E-26; tolerance 1E-9 for average-cost division rounding)'"
+   }
+  },
+  "economics_gate.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "warnings[0]",
+    "a": "'BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 ",
+    "b": "'BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 "
+   }
+  },
+  "funding_report.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "mark_sources.funding record mark price",
+    "a": "2",
+    "b": "4"
+   }
+  },
+  "latency_report.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "model.timelines.binance.ack_report.draws",
+    "a": "9",
+    "b": "2"
+   }
+  },
+  "maker_observations.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 69,
+   "rows_b": 299,
+   "first_difference": {
+    "at": "level_size",
+    "a": "385.9",
+    "b": "586.1"
+   }
+  },
+  "session_cost_chain.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 11,
+   "rows_b": 44,
+   "first_difference": {
+    "at": "believed_allowances_ex_funding_bps",
+    "a": "1.247228149790594",
+    "b": "1.510571023349086"
+   }
+  },
+  "session_decision_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 44,
+   "rows_b": 175,
+   "first_difference": {
+    "at": "ledger_event_id",
+    "a": "'ed71d466-f614-5d3e-8c5e-72a5d107f3ec'",
+    "b": "'7d5434e4-a438-5390-9b6b-75ca0dfd1662'"
+   }
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 81,
+   "rows_b": 81,
+   "first_difference": {
+    "at": "executable.net_edge_bps_at_open",
+    "a": "8.05788686768004",
+    "b": "8.25788686768004"
+   }
+  },
+  "session_ems_path_coverage.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "checks.orders_checked",
+    "a": "67",
+    "b": "276"
+   }
+  },
+  "session_fills.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 24,
+   "rows_b": 88,
+   "first_difference": {
+    "at": "average_price",
+    "a": "'98.98'",
+    "b": "'101.92'"
+   }
+  },
+  "session_funding_counterfactual.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 1656,
+   "rows_b": 3179,
+   "first_difference": {
+    "at": "funding_bps",
+    "a": "(absent)",
+    "b": "0.1872"
+   }
+  },
+  "session_intent_fills.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 24,
+   "rows_b": 88,
+   "first_difference": {
+    "at": "cap",
+    "a": "98.99",
+    "b": "101.92"
+   }
+  },
+  "session_intent_journal.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 229,
+   "rows_b": 901,
+   "first_difference": {
+    "at": "created_ts",
+    "a": "1793276998.1376526",
+    "b": "1793273610.300514"
+   }
+  },
+  "session_lifecycle_report.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "by_regime.liquidity.high.adverse_tails_markout_bps.0.05s",
+    "a": "(absent)",
+    "b": "{'n': 7, 'p5': 0.505280177858163, 'p95': 1.1816522340608766}"
+   }
+  },
+  "session_limits_and_stops.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "ledger_event_type_counts.AMEND_CONFIRMED",
+    "a": "8",
+    "b": "68"
+   }
+  },
+  "session_manifest.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "cash_by_venue.BINANCE",
+    "a": "'42.79898864000000000'",
+    "b": "'203.13201056000000000'"
+   },
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 168,
+   "rows_b": 616,
+   "first_difference": {
+    "at": "adverse_bps",
+    "a": "-1.0102540789013605",
+    "b": "0.0"
+   }
+  },
+  "session_opportunity_report.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 37,
+   "rows_b": 161,
+   "first_difference": {
+    "at": "believed_edge_quote_ccy_if_unfilled",
+    "a": "0.010361949447069864",
+    "b": "0.010439516092361463"
+   }
+  },
+  "session_orders.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 67,
+   "rows_b": 276,
+   "first_difference": {
+    "at": "limit_price",
+    "a": "'100.42'",
+    "b": "'100.3'"
+   }
+  },
+  "session_pair_economics.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "metadata.coverage.rows_kept",
+    "a": "11",
+    "b": "44"
+   }
+  },
+  "session_pair_economics.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 12,
+   "rows_b": 44,
+   "first_difference": {
+    "at": "first_hedge_fill_delay_s",
+    "a": "0.0017015933990478516",
+    "b": "0.0017018318176269531"
+   }
+  },
+  "session_pair_ledger.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 11,
+   "rows_b": 44,
+   "first_difference": {
+    "at": "cash_attributed_usdt",
+    "a": "-0.032899100000003983",
+    "b": "-0.01773990000000034"
+   }
+  },
+  "session_participation_audit.json": {
+   "status": "DIFFERENT",
+   "first_difference": {
+    "at": "levels[0].own_filled",
+    "a": "0.4",
+    "b": "1.0"
+   }
+  },
+  "session_quote_record.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 46,
+   "rows_b": 230,
+   "first_difference": {
+    "at": "ack_ts",
+    "a": "1793276998.1446903",
+    "b": "1793273610.3075516"
+   }
+  },
+  "session_route_decisions.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 57,
+   "rows_b": 207,
+   "first_difference": {
+    "at": "decision.fixed_route.score.parts.maker_bps",
+    "a": "1.0",
+    "b": "0.0"
+   }
+  },
+  "session_safety_events.jsonl": {
+   "status": "DIFFERENT",
+   "row": 65,
+   "rows_a": 48764,
+   "rows_b": 49170,
+   "first_difference": {
+    "at": "cause",
+    "a": "'silence'",
+    "b": "(absent)"
+   }
+  },
+  "session_signals.jsonl": {
+   "status": "DIFFERENT",
+   "row": 1,
+   "rows_a": 37,
+   "rows_b": 161,
+   "first_difference": {
+    "at": "buy_price",
+    "a": "100.42",
+    "b": "100.3"
+   }
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  },
+  "session_manifest.json#effective_settings_sha256": {
+   "status": "DIFFERENT",
+   "a": "855964857891908d141c0c768ce16260b7f634e6ab287578b7e9d2e717f17687",
+   "b": "f8f9db32606a0b134e800a171f43d07e387466f1471227b6edeba7507197a138"
+  }
+ }
+}
