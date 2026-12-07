@@ -208,7 +208,7 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - the rule E[C_rest] = p·C_passive + (1−p)·C_take_later + C_wait, with p ASSUMED and UNVALIDATED;
   - one `PARENT_PASSIVE_SHADOW` row per slice.
 - On/off: nothing sent or filled changes.
-- 11c, the signal against simulated passive fills: PENDING. Mac `~/cmft_mac_runs_20261207/step11c`: 30 Oct w1 done, w2 running; 29 Oct after it. 29 Oct is the fit day and is reported apart.
+- 11c, the signal against simulated passive fills: DONE (8 Dec). The signal explains almost none of the simulated passive fill fraction: R² 0.016 on 30 Oct (held-out, 19 passive slices, none where the signal favoured waiting) and 0.029 on 29 Oct (the fit day, reported apart, 42 slices, 3 favouring waiting). No finding is claimed. See STEP11_RESULTS.md.
 
 **Gate status:** NOT MET. There are no own fills (no mainnet probes), so the policy stays as it is today.
 
@@ -245,7 +245,6 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 
 | Run | Host and folder | State at 19:00 UTC, 7 Dec | Fills in |
 |---|---|---|---|
-| Step 11c | Mac `~/cmft_mac_runs_20261207/step11c` | 30 Oct w1 done | Phase 4 |
 | Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734`; Mac `step2f`, `s2s8` | queued | Phase 0 |
 | Step 8a, pinned stress | Tokyo `~/cmft_step8p_20261207T171734`; Mac `s2s8` | queued | Phase 3 |
 | Step 13c | Tokyo `~/cmft_step13c_20261207T184155` | queued for an idle host | Phase 5 |

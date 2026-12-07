@@ -229,7 +229,82 @@ Scope:
 - `sor.parent` is allowed in TEST profiles only, so no candidate profile is affected today.
 - The same path is what 13a would let a strategy use.
 
-**Open item (owner).** Should a tripped breaker also hold a parent's new-risk slices, and leave its risk-reducing children alone? Not changed here.
+Checked afterwards (8 Dec): the 2,704 SOL came from NEW slices. After the trip the parent sent 22 slices (12 passive, 10 capped IOC). They were not children that were already resting. The breaker-trip cancel (`BREAKER_TRIP_CANCEL`) had run.
+
+In all 18 8b runs (Mac and Tokyo), only 30 Oct w2 enforce tripped the breaker: once in the 8b run (net exposure) and once in the rerun (consecutive failures). No other arm needs a rerun for this.
+
+## Owner decision, 8 Dec 2026: a tripped breaker holds the desk parent's new-risk slices
+
+Owner, this session, answering "Should a tripped breaker also hold the desk parent's new-risk slices?": **"Yes, hold them"**.
+
+### Reuse note (written before any code)
+
+**EXISTS:**
+- `circuit_breaker.CircuitBreaker.allow_signal(ts, net_abs)`: false when PAUSED or TRIPPED. The session already asks it in two places:
+  - `session.py`, the strategy signal loop (the `signals_blocked_by_breaker` counter; a `force_exit` strategy still closes);
+  - `TradingSession._quote_new_risk_block`, which blocks a new quote.
+- `CircuitBreaker.state()`: "TRIPPED", "PAUSED" or "OK".
+- `ems/intent.purpose_reduces_risk(purpose, role_reducing)` with `PURPOSE_REDUCES_RISK`: the one place that says which parent purposes reduce risk.
+  - exit, hedge, residual, client_hedge and emergency reduce risk;
+  - entry, rebalance and triangle add risk.
+  - The layer already uses it (admission order and the gross check).
+- `TradingSession._sor_slice`: the one place a desk parent with an algo sends a slice. The fixed pair and the router (`_sor_route_children`) both go through it.
+- A parent without an algo (part 2, and 13a strategy parents) has no slice of its own. Its increments are strategy packages, which the signal loop's breaker block already stops.
+- Hedges, unwinds and flattens of a parent's fills are sent by the OMS, not by `_sor_slice`. The breaker trip keeps them (`_cancel_orders(..., preserve_risk_reducing=True)`, `BREAKER_TRIP_CANCEL`).
+- `new_backtest/profiles.py`: the switch registry, which already has `sor.parent.*` rows (`child_caps`, `amend`, `algo.profile_sessions`).
+- Found by grepping `allow_signal`, `signals_blocked_by_breaker`, `purpose_reduces_risk` and `PURPOSE_REDUCES_RISK`, and by reading `_sor_step`, `_sor_slice`, `_dispatch` and `_quote_new_risk_block`.
+
+**Why the slice does not call `_quote_new_risk_block`:**
+- That function has a side effect: it counts `signals_blocked_by_recorder_lag`.
+- It also carries stops beyond what the owner decided: flattening, missing margin price, dust bound, feed health and recorder lag.
+- So only the breaker test is taken from it (the same `allow_signal` call).
+- `_dispatch` already applies these to a slice: route map, the risk gate, rate limits and the private stream. The OMS applies the kill switch and the residual-breach hold.
+- It does not apply flattening, missing margin price, the dust bound, feed health or recorder lag. **Open item (owner), not built:** should those also hold a parent's slices?
+
+**CHANGE (`session.py`):**
+- `_sor_slice` gains a switch, `sor.parent.breaker_hold` (bool; absent = false = today, byte for byte). With it on, and the parent's purpose not one that reduces risk:
+  - while `breaker.allow_signal` is false (PAUSED or TRIPPED, as for the strategy), no slice is sent;
+  - the check comes BEFORE the slice index is marked as handled, so a held slice is not lost;
+  - one `PARENT_SLICE` row (`sent: false`, `why: BREAKER_HOLD`, the breaker state) is written per slice time held, not per book event;
+  - one `PARENT_BREAKER_HOLD_END` row is written when the breaker allows again (after a pause, or a simulated operator reset), with the slices held.
+  - A risk-reducing parent (for example `purpose: exit`) is never held.
+- The parent block at start refuses `breaker_hold` when it is not a bool, and when it is true but the session has no breaker.
+- `session.parent_slices_held_by_breaker`: a counter.
+
+**A consequence to state:** after a hold ends, the parent is behind. The next slice takes the whole gap as a capped IOC (when `behind_ioc` is on), as today's behind rule does. A test pins this.
+
+**NEW:**
+- No new file, class or function. The check is a block inside `_sor_slice`.
+- New config key `sor.parent.breaker_hold`. `sor.parent` is ANY in the config schema, so the check lives in the session's parent block (as `passive_seek` does). It gets a registry row in `profiles.py`.
+- New ledger row `PARENT_BREAKER_HOLD_END` and the slice reason `BREAKER_HOLD`.
+
+Tests (written first), in `tests/test_phase3.py`, class `SorPart7Fix`:
+- switch on, breaker tripped, entry parent: nothing is sent, one row per slice time;
+- the same with an exit parent: it still slices;
+- switch off: the slice is sent as before;
+- the hold ends: one end row, and the gap goes out as one capped IOC;
+- a non-bool value, or no breaker, is refused at start.
+
+Not changed: no profile. `sor.parent` is a run input (TEST profiles only). The switch stays OFF unless a run sets it, because the owner's yes was to the behaviour and the measurement comes first.
+
+### Built (8 Dec 2026)
+
+**Commits:** core 8420ac9, plus the outer commit that carries this section. Switch `sor.parent.breaker_hold`; no profile sets it.
+
+Tests: four new, in `SorPart7Fix`. The start-up refusals are checked by smoke runs (as for the other `sor.parent` keys), because building a whole session in a unit test is heavy:
+- `"breaker_hold": 1`: refused at start;
+- `true` with `--profile-safety off` (no breaker): refused at start;
+- `true` with the breaker: starts, rc 0.
+
+**Gates** (`gates/8bhold/`):
+- Tests: 3,099 passed, none failed, in the full parallel suite.
+- The recorder file run alone gave 1 failure, `RecorderIoThread` (throttled writer). The Mac was running two replays at the time. Rerun alone: 33 passed (`tests_a9_alone_rerun.out`). This change does not touch that file.
+- v1_18 3-hour identity: 26 of 26 equal.
+- G0: PASS.
+
+Wrapper and reader (in `out/`, no decision logic):
+- `step8b/run_step8b.sh` takes the optional `PARENT_EXTRA`, `EXTRA_SET` and `TAG`. With all three absent, the 8b run is unchanged.
+- `step8b/summarize.py` gains `after_breaker_trip`. On the earlier rerun it reproduces the finding: 22 slices after the trip (12 passive, 10 IOC), and 2,694.9 SOL of parent fills from orders sent after the trip, against 9.2 SOL from orders already resting.
 
 ## GATE (Phase 3 exit)
 
@@ -258,5 +333,6 @@ Overall: **NOT MET**, because of the residual finding. The fix exists and works 
 - New functions in the core (`oms.py`, owner's option a): `OMS._closable_elsewhere` (a pure check: which other venue can close a remainder) and `OMS._unwind_leave_closable` (the rounding rule).
 - New policy field `ResidualPolicy.unwind_leave_closable`; config key `oms.unwind_leave_closable` (schema entry and registry row); ledger rows `UNWIND_ROUNDED_TO_CLOSABLE` and the skip reason `remainder_not_closable`.
 - Tests: class `UnwindLeavesAClosableRemainder` in `tests/test_core_hedge_scenarios.py` (four tests).
+- Owner 8 Dec ("Yes, hold them"): config key `sor.parent.breaker_hold` (registry row; checked in the session's parent block); no new function or class (one block inside `TradingSession._sor_slice`); session fields `_sor_breaker_held` and `parent_slices_held_by_breaker`; ledger row `PARENT_BREAKER_HOLD_END` and slice reason `BREAKER_HOLD`; four tests in `tests/test_phase3.py` `SorPart7Fix`; reader function `after_breaker_trip` in `step8b/summarize.py`; optional `PARENT_EXTRA` / `EXTRA_SET` / `TAG` in `step8b/run_step8b.sh`.
 - Run output: `step8b_results/rerun_30_w2_enforce_closable.json`.
 - Core: `sor.parent.start_after_s` (core 11fb23c, committed earlier, with its test).

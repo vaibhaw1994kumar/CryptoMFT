@@ -2851,6 +2851,65 @@ class SorPart7Fix(unittest.TestCase):
         self.assertIsNone(sent[0][1])
         self.assertEqual((recs[-1][1]["tactic"], "ioc_cap" in recs[-1][1]), ("PASSIVE_BEHIND_IOC_OFF", False))
 
+    def _hold_fake(self, hold, purpose="entry"):
+        """Owner 8 Dec ("Yes, hold them"): an algo parent (behind_ioc on) with a breaker whose answer the test sets; sor.parent.breaker_hold = hold."""
+        sent, recs = [], []
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0, sor={"purpose": purpose})
+        p.worst_price = 200.0345
+        obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+        book = lambda bid, ask: SimpleNamespace(bids=[1], asks=[1], best_bid=D(bid), best_ask=D(ask), last_event_id="e")
+        brk = SimpleNamespace(ok=False)
+        brk.allow_signal = lambda ts, net_abs: brk.ok
+        brk.state = lambda: "OK" if brk.ok else "TRIPPED"
+        fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "behind_ioc": True}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01"))), sor={}),
+                               books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
+                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((opp, primary_ioc_cap)) or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[]),
+                               _sor_parent_cfg={"breaker_hold": True} if hold else {}, _sor_room_out=False, _dispatch_stop="", breaker=brk, _net_abs=lambda: 0.0,
+                               _sor_breaker_held=None, parent_slices_held_by_breaker=0,
+                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))),
+                               oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans={}, realism_counters={}))
+        return sent, recs, fake, p, brk
+
+    def test_breaker_hold_holds_new_risk_slices_one_row_per_slice_time(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, _brk = self._hold_fake(True)
+        TradingSession._sor_slice(fake, p, 1_000_000_000)                                 # slice 1 due, breaker TRIPPED: held
+        TradingSession._sor_slice(fake, p, 2_000_000_000)                                 # same slice time: no second row
+        TradingSession._sor_slice(fake, p, 301_000_000_000)                               # slice 2: one more row
+        self.assertEqual(sent, [])
+        held = [kw for name, kw in recs if name == "PARENT_SLICE"]
+        self.assertEqual([(r["sent"], r["why"], r["breaker_state"], r["slice"]) for r in held], [(False, "BREAKER_HOLD", "TRIPPED", 1), (False, "BREAKER_HOLD", "TRIPPED", 2)])
+        self.assertEqual((fake.parent_slices_held_by_breaker, fake._sor_slice_k), (2, 0))  # a held slice is not marked as handled
+
+    def test_breaker_hold_end_writes_one_row_and_the_gap_goes_out_as_one_capped_ioc(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, brk = self._hold_fake(True)
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        TradingSession._sor_slice(fake, p, 301_000_000_000)
+        brk.ok = True                                                                     # a pause ends (or a simulated operator reset)
+        TradingSession._sor_slice(fake, p, 700_000_000_000)                               # 150 due, 0 filled: behind
+        ends = [kw for name, kw in recs if name == "PARENT_BREAKER_HOLD_END"]
+        self.assertEqual(len(ends), 1)
+        self.assertEqual((ends[0]["slices_held"], ends[0]["first_slice"], ends[0]["last_slice"], ends[0]["state_at_start"]), (2, 1, 2, "TRIPPED"))
+        ((opp, cap),) = sent
+        self.assertEqual((cap, opp.quantity, recs[-1][1]["tactic"]), (D("200.03"), D("150.0"), "IOC_CAPPED"))     # the whole gap as one capped IOC (today's behind rule)
+        self.assertIsNone(fake._sor_breaker_held)
+
+    def test_breaker_hold_never_holds_a_risk_reducing_parent_and_is_off_when_absent(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, _brk = self._hold_fake(True, purpose="exit")                  # exit reduces risk (ems/intent.PURPOSE_REDUCES_RISK): never held
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertEqual((len(sent), fake.parent_slices_held_by_breaker), (1, 0))
+        sent, recs, fake, p, _brk = self._hold_fake(False)                                 # switch absent: today's behaviour, the tripped breaker does not stop the slice
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertEqual((len(sent), [kw.get("why") for name, kw in recs if name == "PARENT_SLICE"]), (1, [None]))
+
+    def test_breaker_hold_registry_row(self):
+        from new_backtest.profiles import SWITCHES
+        self.assertIn("sor.parent.breaker_hold", {s.key for s in SWITCHES})
+
     def test_behind_ioc_is_on_by_default_for_an_algo_parent(self):
         """Owner 6 Dec ("fix all the open items ... follow Ariel's doc"): Ariel 7.1, behind by more than one slice -> price-capped IOC. With no behind_ioc key the behind slice takes the IOC."""
         sent, recs = self._behind_fake({})

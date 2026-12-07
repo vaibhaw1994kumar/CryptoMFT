@@ -57,6 +57,27 @@ def residual_path(fills, end_s=None, lot=0.01):
     return {"max_abs_residual_base": round(worst, 6), "longest_residual_lot_or_more_s": round(longest, 3), "residual_open_at_end": open_since is not None, "net_at_end_base": round(net, 6)}
 
 
+def after_breaker_trip(d, ev, fills):
+    """Owner 8 Dec ("Yes, hold them"): what the desk parent did after the breaker's first trip (None when it never tripped). Slices sent (by tactic) and held (BREAKER_HOLD rows), hold-end
+    rows, and the parent's own (PRIMARY) fill base after the trip, split by whether its order was first sent before or after the trip. Counts and sums only."""
+    p = Path(d) / "session_limits_and_stops.json"
+    trips = ((json.load(open(p)).get("stop_quoting") or {}).get("breaker") or {}).get("trips") if p.exists() else None
+    if not trips:
+        return None
+    t = int(float(trips[0]["ts"]) * 1e9)
+    sl = [r for r in ev if r.get("event_type") == "PARENT_SLICE" and int(r["ts_ns"]) >= t]
+    sent = {}
+    for r in sl:
+        if r.get("sent"):
+            sent[r.get("tactic", "")] = sent.get(r.get("tactic", ""), 0) + 1
+    first_sent = lambda f: min((int(u["event_ts_ns"]) for u in (f.get("order") or {}).get("state_updates") or [] if u.get("state") == "SENT"), default=int(f["ts_ns"]))
+    prim = [f for f in fills if int(f["ts_ns"]) >= t and (f.get("order") or {}).get("order_role") == "PRIMARY"]
+    return {"trip_cause": trips[0].get("cause"), "trip_s_after_parent_open": next((round((t - int(r["ts_ns"])) / 1e9, 3) for r in ev if r.get("event_type") == "PARENT_OPENED"), None), "slices_sent_after_trip": sent,
+            "slices_held_rows": sum(1 for r in sl if r.get("why") == "BREAKER_HOLD"), "hold_end_rows": sum(1 for r in ev if r.get("event_type") == "PARENT_BREAKER_HOLD_END"),
+            "primary_fill_base_after_trip_order_sent_before": round(sum(float(f["fill_quantity"]) for f in prim if first_sent(f) < t), 6),
+            "primary_fill_base_after_trip_order_sent_after": round(sum(float(f["fill_quantity"]) for f in prim if first_sent(f) >= t), 6)}
+
+
 def run_summary(d):
     d = Path(d)
     done = (d.parent / (d.name + ".done")).read_text().strip() if (d.parent / (d.name + ".done")).exists() else None
@@ -84,7 +105,7 @@ def run_summary(d):
             "economics_gate": gate,
             "orders_hash_no_ids": id_free_hash(rows(d / "session_orders.jsonl")), "fills_hash_no_ids": id_free_hash(fills),
             "decisions_hash_no_ids": id_free_hash(rows(d / "session_decision_events.jsonl")),
-            "duplicate_fill_ids": len(fill_ids) - len(set(fill_ids)), "pairs_closed_beyond_qty": double_use, **residual_path(fills, end_s=max((int(r["ts_ns"]) for r in ev if r.get("ts_ns")), default=None) and max(int(r["ts_ns"]) for r in ev if r.get("ts_ns")) / 1e9)}
+            "breaker_after_trip": after_breaker_trip(d, ev, fills), "duplicate_fill_ids": len(fill_ids) - len(set(fill_ids)), "pairs_closed_beyond_qty": double_use, **residual_path(fills, end_s=max((int(r["ts_ns"]) for r in ev if r.get("ts_ns")), default=None) and max(int(r["ts_ns"]) for r in ev if r.get("ts_ns")) / 1e9)}
 
 
 def bootstrap(diffs, n=10000, seed=7):

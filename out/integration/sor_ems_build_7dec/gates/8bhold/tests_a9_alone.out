@@ -1,0 +1,19 @@
+.............................F...                                        [100%]
+=================================== FAILURES ===================================
+_ RecorderIoThread.test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag _
+
+self = <test_live_feed_a9.RecorderIoThread testMethod=test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag>
+
+    def test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag(self):
+        held, message = self._throttled(io_soft_lag_ns=20_000_000, io_hard_lag_ns=150_000_000)
+        self.assertFalse(held[0])                                         # nothing held while the writer keeps up
+        first = held.index(True)                                         # then the soft bound holds new quotes ...
+>       self.assertTrue(all(held[first:]))
+E       AssertionError: False is not true
+
+tests/test_live_feed_a9.py:667: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1166 RECORDER_IO_FAIL_CLOSED: recorder I/O thread behind the hard bound: 570924 bytes not written (limit 67108864), lag 150 ms (limit 150 ms)
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::RecorderIoThread::test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag
+1 failed, 32 passed in 50.59s

@@ -1,6 +1,6 @@
 # Step 11: passive seeking, built as shadow only (build instructions of 7 Dec)
 
-Status: 7 Dec 2026, 11a and 11b built as shadow (switch `sor.parent.algo.passive_seek`, absent = off); 11c (signal against passive fill quality) below; GATE NOT MET (no own fills).
+Status: 8 Dec 2026, 11a and 11b built as shadow (switch `sor.parent.algo.passive_seek`, absent = off); 11c DONE (the signal explains almost none of the simulated passive fill fraction); GATE NOT MET (no own fills).
 
 Authority:
 - The instruction: "Build in replay now; the gate cannot be passed on simulated fills".
@@ -75,7 +75,24 @@ Gates (`gates/11/`, laid on top of item 10):
 
 ### 11c, the signal against simulated passive fill quality
 
-RUNNING (Mac, 7 Dec 2026), from the working copy at outer 062858d / core 3dd7f30:
+DONE (Mac, 7 Dec 2026; all four runs rc 0). Read on 8 Dec with `step11/signal_vs_fills.py`, outputs `step11_results/signal_vs_fills_held.json` (30 Oct) and `signal_vs_fills_fit.json` (29 Oct, the Step 6 fit day, in-sample, reported apart). SIMULATED fills; EXPLORATORY; v1_22 TEST profile, TWAP parent USD 500k, fixed pair, p = 0.5 ASSUMED.
+
+| Slices sent PASSIVE with a shadow row | 30 Oct (held-out) | 29 Oct (fit day, apart) |
+|---|---|---|
+| All | 19 | 42 |
+| Signal favoured waiting | 0 | 3 (2 filled any; fill fraction 0.67; passive cost +0.50 bps) |
+| Signal against waiting | 19 (15 filled any; fill fraction 0.78; passive cost −2.24 bps; take cost at decision +1.84 bps) | 39 (29 filled any; 0.59; −1.13 bps; +2.85 bps) |
+| Fill fraction on side-signed signal (least squares) | slope −0.052 per bp, R² 0.016 | slope +0.113 per bp, R² 0.029 |
+
+Sign: cost in bps against the shadow's fair value at decision, fees in, positive = a cost (the passive fills below fair value for a buyer show as negative = cheaper than fair).
+
+Reading:
+- The signal explains almost none of the simulated passive fill fraction (R² 0.016 held-out, 0.029 on the fit day, and the slopes have opposite signs).
+- On the held-out day the signal never favoured waiting, so the rule's POST branch is not tested there at all. 3 slices on the fit day are too few for anything.
+- Resting was cheaper than taking at decision in both groups, but these are simulated maker fills, which cannot pass this gate.
+- No finding is claimed. The gate stays NOT MET (own fills needed).
+
+Run (Mac, 7 Dec 2026), from the working copy at outer 062858d / core 3dd7f30:
 - folder: `~/cmft_mac_runs_20261207/step11c/`;
 - wrapper: `step11/run_step11c.sh`, the Step 8b TWAP parent (fixed pair) with the shadow on;
 - reader: `step11/signal_vs_fills.py`.
