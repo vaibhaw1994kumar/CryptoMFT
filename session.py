@@ -549,6 +549,10 @@ class TradingSession:
             self.intent_observer.parent_mode = True
             self.oms.parent_of_plan = self.intent_observer.plan_parent                     # one dict: the observer writes it, the OMS's parent residual ledger reads it
             self.oms.purpose_of = self._sor_purpose_of
+            sa = self._sor_parent_cfg.get("start_after_s", 0.0)            # Step 8b (7 Dec; absent = 0 = unchanged): the parent's lookback starts start_after_s after the first print it sees (a window inside a recording)
+            if isinstance(sa, bool) or not isinstance(sa, (int, float)) or not math.isfinite(float(sa)) or float(sa) < 0.0:
+                raise ValueError(f"sor.parent.start_after_s must be a finite number of seconds, 0 or more (got {sa!r})")
+            self._sor_start_after_ns, self._sor_anchor_ns = int(float(sa) * 1e9), None
             self._sor_parent_state = "waiting"
         n_venue = n_venue_start_problems(tuple(cfg.venues), route_map=self._route_map, book_gate_rule=book_gate_rule, strategies_given=strategies is not None, maker_venues=self.maker_venues)
         if n_venue:                                                            # step 8: the route map is known only once the execution layer is built
@@ -2573,6 +2577,11 @@ class TradingSession:
             while self._sor_prints and self._sor_prints[0][0] <= floor_ns:
                 self._sor_prints.popleft()
         if self._sor_parent_state == "waiting":
+            after = getattr(self, "_sor_start_after_ns", 0)
+            if after:                                                       # Step 8b: prints before the window start count for nothing (not the lookback, not the forecast)
+                self._sor_anchor_ns = now if self._sor_anchor_ns is None else self._sor_anchor_ns
+                if now - self._sor_anchor_ns < after:
+                    return
             self._sor_first_ns = now if self._sor_first_ns is None else self._sor_first_ns
             self._sor_volume += float(trade.quantity)
         elif self._sor_parent_state == "open" and self.intent_observer.live_cap is not None:
