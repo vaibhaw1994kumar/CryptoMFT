@@ -1874,7 +1874,7 @@ class Step3FullBookCostRecord(Scenario):
                                        "bids": [list(x) for x in bids], "asks": [list(x) for x in asks]}))
         return b
 
-    def _row(self, *, on=True, books=None, policy=None, gap=None, net=None):
+    def _row(self, *, on=True, books=None, policy=None, gap=None, net=None, reasons=None):
         from crypto_stat_arb.instruments import InstrumentMaster
         from crypto_stat_arb.models import Instrument
         self.build(hedge=["ack"], policy=HedgePolicy(**({"full_book_cost": "record"} if on else {}), **(policy or {})))
@@ -1888,6 +1888,8 @@ class Step3FullBookCostRecord(Scenario):
             self.oms.depth_gap_of = lambda venue, side, now_s, books_: gap.get((venue, side))
         if net is not None:
             self.oms.net_book = net
+        if reasons is not None:                                   # Step 7c: the session's hook (the hedge-role eligibility of each venue), faked
+            self.oms.hedge_venue_reasons = lambda side, qty, now_ns: reasons
         self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
         rows = [e for e in self.ledger.events if e["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
         return rows[0] if rows else None
@@ -2196,3 +2198,177 @@ class Option2B06PartialIocBookedOnceRemainderOnTheClock(Scenario):
         self.assertEqual([(o.venue, o.quantity) for o in self.unwinds()], [("BYBIT", Decimal("0.8"))])     # only the remainder is unwound (BINANCE skipped: not valid)
         self.assertEqual(len(self.hedge_fill_events()), 1)                       # the partial was never booked again
         self.assertEqual((self.position("BYBIT"), self.position("BINANCE")), (1.2, -1.2))
+
+
+class Step7PlanChoiceAtTheHedge(Scenario):
+    """Build instructions of 7 Dec, Step 7b, 7c and 7e (execution.hedge.plan_choice shadow | enforce; off in every profile). At the hedge decision the candidate plans are built from the same
+    decision books as Step 3 and scored (ems.venue_selector.split_hedge(plans=...)); every candidate, the winner and why are on the HEDGE_CHAIN_BOOK_COST row. SYNTHETIC books, hand-calculated.
+    The maker buys 2.0 on BYBIT, so the hedge SELLS 2.0 (bids). BINANCE (taker 5 bps, lot 0.001): 99.5 x 0.8, 99.2 x 0.5, 98.9 x 5. OKX (taker 2 bps, lot 1): 99.6 x 0.4, 99.3 x 1.0, 99.0 x 3.
+    Reference = the best bid over the venues, 99.6. A sell receives price x (1 - fee). Weights (ASSUMED, test): tail 0.1, residual 100, deadline 50."""
+
+    _book, _row, BIN = Step3FullBookCostRecord._book, Step3FullBookCostRecord._row, Step3FullBookCostRecord.BIN
+    OKX = (("99.6", "0.4"), ("99.3", "1.0"), ("99.0", "3"))
+    PLAN = {"caps_bps": [5.0, 70.0], "chunks": [1], "deadline_s": 2.0, "weights": {"tail": 0.1, "residual": 100.0, "deadline": 50.0, "label": "ASSUMED (test)"}}
+    DOC, table = Step5HedgeCostEstimate.DOC, Step5HedgeCostEstimate.table
+
+    def three(self):
+        return {"BINANCE": self._book("BINANCE", self.BIN), "OKX": self._book("OKX", self.OKX)}
+
+    def hedge_child(self):
+        (child,) = [o for o in self.plan.children if o.order_role == "HEDGE"]
+        return child
+
+    def test_shadow_writes_every_candidate_and_the_winner_and_the_hedge_is_sent_as_before(self):
+        row = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": self.PLAN})
+        pc, c = row["plan_choice"], {x["name"]: x for x in row["plan_choice"]["candidates"]}
+        self.assertEqual((row["plan_mode"], pc["reference_price"], pc["dropped"]), ("shadow", 99.6, {}))
+        self.assertEqual(sorted(c), ["single:BINANCE@5/1", "single:BINANCE@70/1", "single:OKX@5/1", "single:OKX@70/1", "split@5/1", "split@70/1"])
+        # cap 5 bps = 99.5502: only OKX's 0.4 at 99.6 is inside, and 0.4 is under OKX's lot of 1: nothing can be sent in any of the three
+        self.assertEqual([c[n]["eligible"] for n in ("single:BINANCE@5/1", "single:OKX@5/1", "split@5/1")], [False, False, False])
+        # cap 70 bps = 98.9028. BINANCE alone: 0.8 at 99.45025 and 0.5 at 99.1504 after fee = 129.1354 / 1.3 = 99.3349231; 0.7 of 2.0 is left
+        b = c["single:BINANCE@70/1"]
+        self.assertAlmostEqual(b["expected_cost_bps"], (99.6 - 129.1354 / 1.3) / 99.6 * 1e4)        # 26.6142
+        self.assertAlmostEqual(b["ceiling_bps"], 70.0 + 5.0 - 0.035)                                 # a sell at the cap receives 99.6 x (1 - 0.0070) x (1 - 0.0005)
+        self.assertAlmostEqual(b["residual_share"], 0.35)
+        self.assertAlmostEqual(b["j_bps"], 26.614166 + 0.1 * (74.965 - 26.614166) + 100.0 * 0.35, places=4)       # 66.4493
+        # OKX alone: 0.4 at 99.6, 1.0 at 99.3, 0.6 at 99.0 = 198.54 / 2 = 99.27, x 0.9998 = 99.250146
+        o = c["single:OKX@70/1"]
+        self.assertAlmostEqual(o["expected_cost_bps"], (99.6 - 99.250146) / 99.6 * 1e4)              # 35.1259
+        self.assertAlmostEqual(o["j_bps"], 35.125904 + 0.1 * (71.986 - 35.125904), places=4)         # 38.8119
+        # both: the walk gives OKX 1.2 and BINANCE 0.8; OKX's lot of 1 sends 1.0 (0.4 at 99.6, 0.6 at 99.3 = 99.42, x 0.9998 = 99.400116), BINANCE 0.8 at 99.45025 = 79.5602: 178.960316 / 1.8
+        s = c["split@70/1"]
+        self.assertEqual(s["pieces"], {"BINANCE": 0.8, "OKX": 1.0})
+        self.assertAlmostEqual(s["expected_cost_bps"], (99.6 - 178.960316 / 1.8) / 99.6 * 1e4)       # 17.8316
+        self.assertAlmostEqual(s["ceiling_bps"], (1.0 * 71.986 + 0.8 * 74.965) / 1.8)                # 73.31
+        self.assertAlmostEqual(s["residual_share"], 0.1)
+        self.assertAlmostEqual(s["j_bps"], 17.831551 + 0.1 * (73.31 - 17.831551) + 100.0 * 0.1, places=4)        # 33.3794
+        self.assertEqual((pc["chosen"], s["tail_basis"]), ("split@70/1", "BOUND"))
+        self.assertIn("single:OKX@70/1", pc["why"])
+        # the winner needs OKX; this build enforces a plan only on the fixed hedge venue in one shot, so the fixed pair trades, and the record says so
+        self.assertEqual(pc["on_fixed_pair"], {"action": "ROUTE", "rest": "BYBIT", "hedge": "BINANCE", "reason": "FALLBACK_FIXED_HEALTHY", "dynamic_failure": "PLAN_NEEDS_OTHER_VENUES"})
+        self.assertEqual((self.hedge_child().venue, self.hedge_child().limit_price), ("BINANCE", Decimal("99.0")))       # shadow: the hedge as planned
+        self.assertNotIn("plan_choice", self._row(on=True, books=self.three()))                       # the switch off: the Step 3 row has no plan block
+
+    def test_a_fitted_arrival_row_is_used_only_where_every_venue_of_the_plan_has_one(self):
+        table = self.table()                                                                          # BINANCE up to 1 fitted, up to 5 INSUFFICIENT; OKX up to 5 fitted: p50 0.2, p95 1.2
+        row = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": self.PLAN, "cost_estimate": "record", "cost_table": table})
+        c = {x["name"]: x for x in row["plan_choice"]["candidates"]}
+        o = c["single:OKX@70/1"]                                                                      # the hedge's whole size, 2.0, is looked up on each venue: OKX fitted
+        self.assertEqual((o["tail_basis"], c["split@70/1"]["tail_basis"], c["single:BINANCE@70/1"]["tail_basis"]), ("FITTED", "BOUND", "BOUND"))
+        self.assertAlmostEqual(o["expected_cost_bps"], 35.125904 + 0.2, places=4)
+        self.assertAlmostEqual(o["tail_bps"], 1.2 - 0.2, places=6)
+        self.assertEqual(row["plan_choice"]["chosen"], "split@70/1")                                  # 33.3794 against OKX alone at 35.3259 + 0.1 x 1.0 = 35.4259
+
+    def test_a_venue_the_checks_refuse_is_in_no_candidate(self):
+        self.build(hedge=["ack"], policy=HedgePolicy(plan_choice="shadow", plan=self.PLAN))
+        self.assertIsNone(self.oms.hedge_venue_reasons)                                               # the session sets the hook; without it only the OMS's own refusals drop a venue
+        row = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": self.PLAN}, reasons={"OKX": ["MARGIN_NOT_RESERVABLE"]})
+        pc = row["plan_choice"]
+        self.assertEqual(pc["dropped"], {"OKX": ["MARGIN_NOT_RESERVABLE"]})
+        self.assertEqual(sorted(x["name"] for x in pc["candidates"]), ["single:BINANCE@5/1", "single:BINANCE@70/1"])
+        self.assertEqual(pc["reference_price"], 99.6)                                                 # OKX's book still shows the market's best price
+        self.assertEqual((pc["chosen"], pc["on_fixed_pair"]["reason"]), ("single:BINANCE@70/1", "DYNAMIC_CHOICE"))
+        stale = self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN), "OKX": self._book("OKX", (("101.5", "1"),))}, policy={"plan_choice": "shadow", "plan": self.PLAN})
+        self.assertEqual(stale["plan_choice"]["dropped"], {"OKX": ["hedge_book_crossed"]})           # a crossed book (bid 101.5 over ask 101.0) is refused by the OMS itself
+
+    def test_enforce_tightens_the_cap_on_the_fixed_hedge_venue_and_never_loosens_it(self):
+        # one hedge venue. Reference 99.5. Cap 5 = 99.45025: 0.8 at 99.5, fee only = 5 bps, 0.6 left: J = 5 + 0.1 x (9.9975 - 5) + 60 = 65.49975.
+        # Cap 35 = 99.15175: 0.8 and 0.5 = 99.3349231, 16.5907 bps, 0.35 left: J = 16.5907 + 0.1 x (39.9825 - 16.5907) + 35 = 53.9299: the winner. Its limit on the 0.10 grid, never looser: 99.2.
+        plan = {**self.PLAN, "caps_bps": [5.0, 35.0]}
+        row = self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN)}, policy={"plan_choice": "enforce", "plan": plan})
+        pc = row["plan_choice"]
+        self.assertAlmostEqual(pc["candidates"][0]["j_bps"], (99.5 - 129.1354 / 1.3) / 99.5 * 1e4 * 0.9 + 0.1 * 39.9825 + 35.0)
+        self.assertAlmostEqual(pc["candidates"][1]["j_bps"], 65.49975)
+        self.assertEqual((pc["chosen"], pc["on_fixed_pair"]["reason"]), ("single:BINANCE@35/1", "DYNAMIC_CHOICE"))
+        self.assertEqual({k: Decimal(v) for k, v in row["plan_enforced"].items()}, {"limit": Decimal("99.2"), "rule_cap": Decimal("99.0")})
+        self.assertEqual(self.hedge_child().limit_price, Decimal("99.2"))                             # the planned 99.0 tightened to the plan's cap
+        shadow = self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN)}, policy={"plan_choice": "shadow", "plan": plan})
+        self.assertEqual((shadow["plan_choice"]["chosen"], shadow.get("plan_enforced")), ("single:BINANCE@35/1", None))
+        self.assertEqual(self.hedge_child().limit_price, Decimal("99.0"))
+        wide = self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN)}, policy={"plan_choice": "enforce", "plan": {**self.PLAN, "caps_bps": [60.0, 70.0]}})
+        self.assertEqual({k: Decimal(v) for k, v in wide["plan_enforced"].items()}, {"limit": Decimal("99.0"), "rule_cap": Decimal("99.0")})               # both plan caps (98.903, 98.8035) are looser than the rule's 99.0: the rule's cap stands
+        self.assertEqual(self.hedge_child().limit_price, Decimal("99.0"))
+
+    def test_the_switch_is_off_by_default_and_its_block_is_checked(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        from new_backtest.profiles import PROFILES_DIR, load_profile
+        self.assertEqual((HedgePolicy().plan_choice, HedgePolicy().plan), ("off", None))
+        self.assertNotIn("plan_choice", hedge_policy_fields({}, 2.0))
+        self.assertNotIn("plan_choice", hedge_policy_fields({"plan_choice": "off"}, 2.0))
+        got = hedge_policy_fields({"plan_choice": "shadow", "plan": self.PLAN}, 2.0)
+        self.assertEqual((got["plan_choice"], got["plan"]["caps_bps"]), ("shadow", [5.0, 70.0]))
+        for path in sorted(PROFILES_DIR.glob("*.yaml")):
+            hedge = (load_profile(path.stem).get("execution") or {}).get("hedge") or {}
+            self.assertFalse({"plan_choice", "plan", "ioc_policy"} & set(hedge), path.stem)
+        ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
+        ok = ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "plan_choice": "shadow", "plan": self.PLAN}})
+        self.assertEqual(ok.hedge["plan_choice"], "shadow")
+        for bad in ({"plan_choice": "on", "plan": self.PLAN}, {"plan_choice": "shadow"}, {"plan": self.PLAN}, {"plan_choice": "shadow", "plan": {**self.PLAN, "caps_bps": [5.0]}},
+                    {"plan_choice": "shadow", "plan": {**self.PLAN, "weights": {"tail": 0.1, "residual": 100.0, "deadline": 50.0}}},          # the weights carry no ASSUMED label
+                    {"plan_choice": "shadow", "plan": {**self.PLAN, "deadline_s": 0}}, {"plan_choice": "shadow", "plan": {**self.PLAN, "extra": 1}}):
+            with self.assertRaises(ExecutionConfigError, msg=str(bad)):
+                ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], **bad}})
+
+
+class Step7dIocPolicyOnTheHedgePath(Scenario):
+    """Build instructions of 7 Dec, Step 7d (execution.hedge.ioc_policy shadow | enforce; off in every profile): the latency-aware IOC cap of ems.ioc_policy, through the runtime object the old
+    engine built (ems.ioc_runtime.IocRuntime), on the session hedge path. SYNTHETIC flicker law, hand-calculated. The hedge SELLS 2.0 on BINANCE (taker 5 bps); the bid is 99.5 (the fundamental);
+    the cap rule's price is the planned 99.0, 50.25 bps through. One attempt (no retry), value when it fails v0 = -10 bps, price model "limit":
+        V(d) = P(d) (-d - 5) + (1 - P(d)) (-10),   P(d) = 0.7 + 0.3 (1 - exp(-0.5 d)) for d >= 0
+        V(0.05) = 0.707407 x -5.05 - 2.925928 = -6.498335;  V(0.10) = 0.714631 x -5.10 - 2.853688 = -6.498308;  V(0.15) = 0.721677 x -5.15 - 2.783227 = -6.499866
+    so the offset is 0.10 bps: 99.5 x (1 - 0.00001) = 99.499005, on the 0.10 grid for a sell (up) = 99.5."""
+
+    _book, BIN = Step3FullBookCostRecord._book, Step3FullBookCostRecord.BIN
+    LAW = {"p0": 0.5, "p_plus": 0.2, "p_minus": 0.3, "eta_plus": 1.0, "eta_minus": 0.5}
+
+    def run_hedge(self, mode, law=None):
+        import json, tempfile
+        from pathlib import Path
+        from crypto_stat_arb.ems.ioc_runtime import IocRuntime
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "flicker.json"
+            path.write_text(json.dumps({"cells": {"sell": {"n": 100, "fit": law or self.LAW}}}))
+            ioc = IocRuntime(flicker_path=path, set_name=None, v0_bps=-10.0, phi=0.0, deadline_s=2.0, attempts_cfg="from_latency", cap_buffer_bps=0.0, venues=("binance",))
+            self.build(hedge=["ack"], policy=HedgePolicy(**({"ioc_policy": mode, "ioc": ioc} if mode != "off" else {})))
+            self.oms._books[("BINANCE", INSTR)] = self._book("BINANCE", self.BIN)
+            self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
+        (child,) = [o for o in self.plan.children if o.order_role == "HEDGE"]
+        return child, [e for e in self.ledger.events if e["event_type"] == "HEDGE_CAP_IOC_POLICY"]
+
+    def test_shadow_records_the_policys_limit_and_sends_the_rules_cap(self):
+        child, rows = self.run_hedge("shadow")
+        (row,) = rows
+        self.assertEqual(child.limit_price, Decimal("99.0"))
+        self.assertEqual((row["mode"], row["applied"], Decimal(row["rule_cap"]), Decimal(row["policy_limit"]), row["attempts_left"], row["unreachable"]), ("shadow", False, Decimal("99.0"), Decimal("99.5"), 1, False))
+        self.assertAlmostEqual(row["offset_bps"], 0.10)
+        self.assertAlmostEqual(row["p_fill"], 0.714631, places=6)
+        self.assertEqual(row["law"], ["side", 100])                                                   # no hour or volatility cell in the file: the side's law
+
+    def test_enforce_sends_the_policys_limit_never_looser_than_the_rule(self):
+        child, (row,) = self.run_hedge("enforce")
+        self.assertEqual((child.limit_price, row["applied"]), (Decimal("99.5"), True))
+
+    def test_off_writes_nothing_and_an_unreachable_cap_keeps_the_rules_price(self):
+        child, rows = self.run_hedge("off")
+        self.assertEqual((child.limit_price, rows), (Decimal("99.0"), []))
+        # P(fill at the cap, 50.25 bps) = 0.01 + 0.99 (1 - exp(-0.0001 x 50.25)) = 0.01496, under min_p_at_cap 0.02: no plan; the hedge is still sent, at the rule's cap
+        child, (row,) = self.run_hedge("enforce", law={"p0": 0.01, "p_plus": 0.0, "p_minus": 0.99, "eta_plus": 1.0, "eta_minus": 0.0001})
+        self.assertEqual((child.limit_price, row["unreachable"], row["applied"], row["offset_bps"]), (Decimal("99.0"), True, False, None))
+
+    def test_the_switch_is_off_by_default_and_needs_its_law_file(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.ioc_runtime import IocRuntime
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        from new_backtest.profiles import load_profile
+        self.assertEqual((HedgePolicy().ioc_policy, HedgePolicy().ioc), ("off", None))
+        self.assertNotIn("ioc", hedge_policy_fields({}, 2.0))
+        got = hedge_policy_fields({"ioc_policy": "shadow", "flicker_model": "/tmp/law.json", "v0_bps": -8.0, "policy_venues": ["BINANCE"], "max_attempts_cap": 3}, 2.0)
+        self.assertIsInstance(got["ioc"], IocRuntime)
+        self.assertEqual((got["ioc_policy"], got["ioc"].v0_bps, got["ioc"].venues, got["ioc"].max_attempts_cap, str(got["ioc"].flicker_path)), ("shadow", -8.0, ("binance",), 3, "/tmp/law.json"))
+        ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
+        ok = ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "ioc_policy": "shadow", "flicker_model": "config/law.json", "v0_bps": -8.0}})
+        self.assertEqual(ok.hedge["ioc_policy"], "shadow")
+        for bad in ({"ioc_policy": "on"}, {"ioc_policy": "shadow"}, {"ioc_policy": "shadow", "flicker_model": "config/law.json"}, {"ioc_policy": "enforce", "v0_bps": -8.0}):
+            with self.assertRaises(ExecutionConfigError, msg=str(bad)):
+                ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], **bad}})

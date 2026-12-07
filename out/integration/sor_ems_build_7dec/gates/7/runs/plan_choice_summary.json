@@ -1,0 +1,155 @@
+{
+ "off_vs_shadow_equal_apart_from_the_ledger_row_id": {
+  "session_orders.jsonl": true,
+  "session_fills.jsonl": true,
+  "session_signals.jsonl": true
+ },
+ "off": {
+  "orders": 576,
+  "fills": 554,
+  "chains_opened": 277,
+  "rows_with_plan_choice": 0,
+  "candidates_per_row": {},
+  "eligible_candidates_per_row": {},
+  "chosen": {},
+  "on_fixed_pair_reason": {},
+  "tail_basis_of_winner": {},
+  "winner_j_bps": {
+   "n": 0,
+   "median": null,
+   "p95": null,
+   "max": null
+  },
+  "margin_bps_over_second": {
+   "n": 0,
+   "median": null,
+   "min": null
+  },
+  "plan_enforced_rows": 0,
+  "plan_tighter_than_rule": 0,
+  "route_chain": {
+   "ok": true,
+   "records": 285,
+   "first_bad_seq": null,
+   "why": ""
+  },
+  "route_records_with_plan": 0,
+  "route_records_plan_reproduced": 0,
+  "hedge_events": {
+   "HEDGE_CHAIN_OPENED": 277,
+   "HEDGE_STATE": 1108,
+   "HEDGE_DUST_INCLUDED": 7,
+   "HEDGE_DUST_CARRIED": 5,
+   "HEDGE_DUST_ALARM": 2,
+   "HEDGE_DUST_ALARM_CLEARED": 1,
+   "HEDGE_DUST_CLEARED": 2
+  },
+  "equity_at_book_mids_EXPLORATORY": "-210.4632084388186694770000"
+ },
+ "shadow": {
+  "orders": 576,
+  "fills": 554,
+  "chains_opened": 277,
+  "rows_with_plan_choice": 277,
+  "candidates_per_row": {
+   "6": 277
+  },
+  "eligible_candidates_per_row": {
+   "6": 276,
+   "3": 1
+  },
+  "chosen": {
+   "single:BINANCE@2/1": 277
+  },
+  "on_fixed_pair_reason": {
+   "DYNAMIC_CHOICE": 277
+  },
+  "tail_basis_of_winner": {
+   "BOUND": 277
+  },
+  "winner_j_bps": {
+   "n": 277,
+   "median": 3.69966,
+   "p95": 3.69966,
+   "max": 3.6996600000000006
+  },
+  "margin_bps_over_second": {
+   "n": 277,
+   "median": 0.125,
+   "min": 0.125
+  },
+  "plan_enforced_rows": 0,
+  "plan_tighter_than_rule": 0,
+  "route_chain": {
+   "ok": true,
+   "records": 285,
+   "first_bad_seq": null,
+   "why": ""
+  },
+  "route_records_with_plan": 277,
+  "route_records_plan_reproduced": 277,
+  "hedge_events": {
+   "HEDGE_CHAIN_OPENED": 277,
+   "HEDGE_STATE": 1108,
+   "HEDGE_DUST_INCLUDED": 7,
+   "HEDGE_DUST_CARRIED": 5,
+   "HEDGE_DUST_ALARM": 2,
+   "HEDGE_DUST_ALARM_CLEARED": 1,
+   "HEDGE_DUST_CLEARED": 2
+  },
+  "equity_at_book_mids_EXPLORATORY": "-210.4632084388186694770000"
+ },
+ "enforce": {
+  "orders": 576,
+  "fills": 554,
+  "chains_opened": 277,
+  "rows_with_plan_choice": 277,
+  "candidates_per_row": {
+   "6": 277
+  },
+  "eligible_candidates_per_row": {
+   "6": 276,
+   "3": 1
+  },
+  "chosen": {
+   "single:BINANCE@2/1": 277
+  },
+  "on_fixed_pair_reason": {
+   "DYNAMIC_CHOICE": 277
+  },
+  "tail_basis_of_winner": {
+   "BOUND": 277
+  },
+  "winner_j_bps": {
+   "n": 277,
+   "median": 3.69966,
+   "p95": 3.69966,
+   "max": 3.6996600000000006
+  },
+  "margin_bps_over_second": {
+   "n": 277,
+   "median": 0.125,
+   "min": 0.125
+  },
+  "plan_enforced_rows": 277,
+  "plan_tighter_than_rule": 277,
+  "route_chain": {
+   "ok": true,
+   "records": 285,
+   "first_bad_seq": null,
+   "why": ""
+  },
+  "route_records_with_plan": 277,
+  "route_records_plan_reproduced": 277,
+  "hedge_events": {
+   "HEDGE_CHAIN_OPENED": 277,
+   "HEDGE_STATE": 1108,
+   "HEDGE_DUST_INCLUDED": 7,
+   "HEDGE_DUST_CARRIED": 5,
+   "HEDGE_DUST_ALARM": 2,
+   "HEDGE_DUST_ALARM_CLEARED": 1,
+   "HEDGE_DUST_CLEARED": 2
+  },
+  "equity_at_book_mids_EXPLORATORY": "-210.4632084388186694770000"
+ }
+}

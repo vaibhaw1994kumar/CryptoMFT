@@ -230,3 +230,120 @@ class D4SplitHedgeCorrelatedFailures(unittest.TestCase):
         self.assertEqual((out["pieces"], out["unplaced"]), ({"OKX": 1.2}, 0.0))             # BINANCE's 0.6 is under its 0.7 minimum: it moves to the cheapest venue that can take it (OKX)
         out = split_hedge("BYBIT", "SOL-USDT-PERP", "sell", 0.05, self.venues(), rules={"BINANCE": (0.1, 0.1, 5.0), "OKX": (0.01, 0.1, 5.0)})
         self.assertEqual((out["pieces"], out["unplaced"]), ({}, 0.05))                      # under every venue's minimum: unplaced (the OMS's lot-residual path)
+
+
+class Step7PlanChoice(unittest.TestCase):
+    """Build instructions of 7 Dec, Step 7a to 7c (taking only). split_hedge(plans=...) builds the candidate plans of one hedge (each venue alone; all together; each price cap; one shot or
+    chunks) and scores each with J = expected cost + l_tail x tail + l_residual x unhedged residual + l_deadline x P(miss the deadline). SYNTHETIC books, hand-calculated.
+    The hedge BUYS 2.0. A (taker 2 bps): asks 100.00 x 1.0, 100.10 x 5.0. B (taker 5 bps): asks 100.02 x 2.0, 100.20 x 5.0. The reference is the best ask over the venues, 100.00.
+    After the fee: A 100.00 -> 100.02 (2 bps), A 100.10 -> 100.12002; B 100.02 -> 100.07001 (7.001 bps), B 100.20 -> 100.2501. Cap 5 bps = 100.05; cap 15 bps = 100.15."""
+
+    WEIGHTS = {"tail": 0.5, "residual": 20.0, "deadline": 10.0, "label": "ASSUMED (test)"}
+
+    @staticmethod
+    def venues():
+        return [TakerVenue("A", True, 2.0, ((100.00, 1.0), (100.10, 5.0))), TakerVenue("B", True, 5.0, ((100.02, 2.0), (100.20, 5.0)))]
+
+    def choose(self, **plans):
+        from crypto_stat_arb.ems.venue_selector import split_hedge
+        base = {"caps_bps": [5.0, 15.0], "chunks": [1], "chunk_interval_s": 0.5, "deadline_s": 2.0, "weights": self.WEIGHTS}
+        return split_hedge("M", "X", "buy", 2.0, self.venues(), plans={**base, **plans})
+
+    def test_without_plans_the_answer_is_as_before_and_with_plans_the_pieces_do_not_move(self):
+        from crypto_stat_arb.ems.venue_selector import split_hedge
+        before = split_hedge("M", "X", "buy", 2.0, self.venues())
+        self.assertNotIn("plan_choice", before)
+        self.assertEqual({k: v for k, v in self.choose().items() if k != "plan_choice"}, before)
+
+    def test_each_venue_alone_and_the_split_at_two_caps_are_scored_by_hand(self):
+        pc = self.choose()["plan_choice"]
+        self.assertEqual(pc["reference_price"], 100.0)
+        c = {x["name"]: x for x in pc["candidates"]}
+        self.assertEqual(sorted(c), ["single:A@15/1", "single:A@5/1", "single:B@15/1", "single:B@5/1", "split@15/1", "split@5/1"])
+        a5 = c["single:A@5/1"]                                   # only A's 1.0 at 100.00 is inside 100.05: half is left
+        self.assertAlmostEqual(a5["expected_cost_bps"], 2.0)
+        self.assertAlmostEqual(a5["ceiling_bps"], 7.001)         # an IOC at the cap pays at most 100.05 x 1.0002 = 100.07001: cap 5 + fee 2 + their product 0.001
+        self.assertAlmostEqual(a5["tail_bps"], 5.001)            # no fitted arrival row: the bound, ceiling less expected
+        self.assertEqual((a5["tail_basis"], a5["residual_share"], a5["p_miss_deadline"], a5["pieces"]), ("BOUND", 0.5, 0.0, {"A": 1.0}))
+        self.assertAlmostEqual(a5["j_bps"], 2.0 + 0.5 * 5.001 + 20.0 * 0.5)                    # 14.5005
+        b5 = c["single:B@5/1"]                                   # 2.0 at 100.02 -> 100.07001 after the 5 bps fee: 7.001 bps
+        self.assertAlmostEqual(b5["expected_cost_bps"], 7.001)
+        self.assertAlmostEqual(b5["ceiling_bps"], 10.0025)       # 5 + 5 + 0.0025
+        self.assertAlmostEqual(b5["j_bps"], 7.001 + 0.5 * (10.0025 - 7.001))                   # 8.50175
+        s5 = c["split@5/1"]                                      # A 1.0 at 100.02 and B 1.0 at 100.07001: 100.045005, 4.5005 bps; ceiling 0.5 x 7.001 + 0.5 x 10.0025 = 8.50175
+        self.assertEqual(s5["pieces"], {"A": 1.0, "B": 1.0})
+        self.assertAlmostEqual(s5["expected_cost_bps"], 4.5005)
+        self.assertAlmostEqual(s5["ceiling_bps"], 8.50175)
+        self.assertAlmostEqual(s5["j_bps"], 4.5005 + 0.5 * (8.50175 - 4.5005))                 # 6.501125
+        a15 = c["single:A@15/1"]                                 # A alone to 100.15: 1.0 at 100.02 and 1.0 at 100.12002 = 100.07001: 7.001 bps; ceiling 15 + 2 + 0.003
+        self.assertAlmostEqual(a15["expected_cost_bps"], 7.001)
+        self.assertAlmostEqual(a15["j_bps"], 7.001 + 0.5 * (17.003 - 7.001))                   # 12.002
+        self.assertAlmostEqual(c["single:B@15/1"]["j_bps"], 7.001 + 0.5 * (20.0075 - 7.001))   # 13.50425
+        self.assertAlmostEqual(c["split@15/1"]["j_bps"], 4.5005 + 0.5 * (18.50525 - 4.5005))   # the same fill as at cap 5, a wider cap: 11.502875
+        self.assertEqual(pc["chosen"], "split@5/1")
+        self.assertIn("single:B@5/1", pc["why"])                 # the runner-up is named, with the gap
+        self.assertAlmostEqual(pc["margin_bps"], 8.50175 - 6.501125)
+        self.assertEqual([x["name"] for x in pc["candidates"]][0], "split@5/1")                # kept in the order of the score, every rejected one with its terms
+        self.assertEqual(self.choose()["plan_choice"], pc)       # the same inputs give the same choice
+
+    def test_fitted_arrival_rows_move_the_expected_cost_and_the_tail(self):
+        arrival = {"A": {"arrival_bps": {"p50": 0.5, "p75": 1.0, "p95": 3.0}, "confidence": "fitted"}, "B": {"arrival_bps": {"p50": 1.0, "p75": 2.0, "p95": 4.0}, "confidence": "fitted"}}
+        s5 = {x["name"]: x for x in self.choose(arrival=arrival)["plan_choice"]["candidates"]}["split@5/1"]
+        self.assertAlmostEqual(s5["expected_cost_bps"], 4.5005 + 0.75)                         # the walk plus the p50 by quantity share (0.5 x 0.5 + 0.5 x 1.0)
+        self.assertAlmostEqual(s5["tail_bps"], (4.5005 + 3.5) - 5.2505)                        # walk + p95 (3.5) = 8.0005, under the ceiling 8.50175; less the expected cost: 2.75
+        self.assertEqual(s5["tail_basis"], "FITTED")
+        self.assertAlmostEqual(s5["j_bps"], 5.2505 + 0.5 * 2.75)
+        stale = {**arrival, "B": {"arrival_bps": {"p50": 1.0, "p75": 2.0, "p95": 4.0}, "confidence": "stale"}}      # anything but fitted is not used: the bound again
+        s5 = {x["name"]: x for x in self.choose(arrival=stale)["plan_choice"]["candidates"]}["split@5/1"]
+        self.assertEqual((s5["tail_basis"], round(s5["expected_cost_bps"], 6)), ("BOUND", 4.5005))
+
+    def test_chunks_pay_for_waiting_and_a_schedule_past_the_deadline_is_a_miss(self):
+        c = {x["name"]: x for x in self.choose(chunks=[1, 2])["plan_choice"]["candidates"]}
+        s2 = c["split@5/2"]                                      # two chunks of 1.0, each priced on the book now: A's 1.0 at 100.02 = 2 bps (ASSUMED: the book refills between chunks)
+        self.assertAlmostEqual(s2["expected_cost_bps"], 2.0)
+        self.assertAlmostEqual(s2["residual_share"], 0.5 * (2 - 1) / (2 * 2.0))                 # waiting: interval 0.5 s x (n - 1) / (2 x deadline 2.0 s) = 0.125
+        self.assertEqual(s2["p_miss_deadline"], 0.0)
+        self.assertEqual(s2["pieces"], {"A": 2.0})
+        self.assertAlmostEqual(s2["j_bps"], 2.0 + 0.5 * (7.001 - 2.0) + 20.0 * 0.125)           # 7.0005: dearer than the one-shot split's 6.501125
+        self.assertIn("refills", s2["assumed"])
+        self.assertEqual(self.choose(chunks=[1, 2])["plan_choice"]["chosen"], "split@5/1")
+        late = {x["name"]: x for x in self.choose(chunks=[1, 2], deadline_s=0.4)["plan_choice"]["candidates"]}["split@5/2"]
+        self.assertEqual(late["p_miss_deadline"], 1.0)           # the second chunk leaves at 0.5 s, after the 0.4 s deadline
+        slow = {x["name"]: x for x in self.choose(latency_s={"A": 2.5, "B": 0.1})["plan_choice"]["candidates"]}
+        self.assertEqual((slow["single:A@5/1"]["p_miss_deadline"], slow["single:B@5/1"]["p_miss_deadline"], slow["split@5/1"]["p_miss_deadline"]), (1.0, 0.0, 1.0))
+
+    def test_a_venue_the_risk_checks_dropped_is_in_no_candidate_and_no_candidate_means_no_choice(self):
+        pc = self.choose(dropped={"B": ["margin_insufficient"]})["plan_choice"]
+        self.assertEqual(sorted(x["name"] for x in pc["candidates"]), ["single:A@15/1", "single:A@5/1"])
+        self.assertEqual((pc["dropped"], pc["chosen"]), ({"B": ["margin_insufficient"]}, "single:A@15/1"))      # 12.002 against 14.5005: filling the whole size wins over the half fill
+        none = self.choose(dropped={"A": ["venue_down"], "B": ["margin_insufficient"]})["plan_choice"]
+        self.assertEqual((none["candidates"], none["chosen"]), ([], None))
+        self.assertIn("fixed pair", none["why"])
+        tight = self.choose(caps_bps=[0.0, 1.0], dropped={"A": ["margin_insufficient"]})["plan_choice"]  # A's book still gives the reference 100.00 (it shows the market's price; only its margin is short): B's best ask 100.02 is 2 bps through it, outside a 1 bps cap
+        self.assertEqual((tight["chosen"], [x["eligible"] for x in tight["candidates"]]), (None, [False, False]))
+
+    def test_the_inputs_are_checked(self):
+        for bad in ({"caps_bps": [5.0]}, {"caps_bps": [1.0, 2.0, 3.0, 4.0]}, {"weights": {"tail": 0.5, "residual": 20.0}}, {"weights": {"tail": -1.0, "residual": 1.0, "deadline": 1.0}},
+                    {"chunks": [0]}, {"deadline_s": 0.0}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                self.choose(**bad)
+
+    def test_rank_routes_weighs_the_three_risk_terms_only_when_weights_are_given(self):
+        from crypto_stat_arb.ems.venue_selector import RouteCost, VenueRoleState, rank_routes
+        ok = dict(feed_healthy=True, account_confirmed=True, contract_permitted=True, lot_tick_notional_ok=True, position_mode_ok=True, message_budget_ok=True, inventory_ok=True,
+                  margin_reserved=True, pair_owner_ok=True)
+        states = [VenueRoleState(v, r, **ok) for v in ("A", "B") for r in ("rest", "hedge")]
+        costs = [RouteCost("A", "B", {"maker_bps": 1.0, "hedge_taker_bps": 2.0, "tail_risk_bps": 4.0, "residual_risk_bps": 0.1, "miss_cost_bps": 0.2}),
+                 RouteCost("B", "A", {"maker_bps": 0.5, "hedge_taker_bps": 2.0, "tail_risk_bps": 6.0, "residual_risk_bps": 0.1, "miss_cost_bps": 0.2})]
+        plain = rank_routes(states, costs, fixed=("A", "B"))
+        self.assertEqual(plain["best"], {"rest": "A", "hedge": "B"})                            # totals 7.3 against 8.8
+        self.assertFalse(any("objective" in r for r in plain["routes"]))
+        w = rank_routes(states, costs, fixed=("A", "B"), weights={"tail": 0.1, "residual": 1.0, "deadline": 1.0})
+        obj = {(r["rest"], r["hedge"]): r["objective"] for r in w["routes"]}
+        self.assertAlmostEqual(obj[("A", "B")]["j_bps"], 3.0 + 0.1 * 4.0 + 0.1 + 0.2)           # 3.7
+        self.assertAlmostEqual(obj[("B", "A")]["j_bps"], 2.5 + 0.1 * 6.0 + 0.1 + 0.2)           # 3.4: with the tail weighed at 0.1 the other route is the lower
+        self.assertEqual(w["best"], {"rest": "B", "hedge": "A"})
+        self.assertEqual((w["fixed"], w["label"], w["objective_weights"]), (plain["fixed"], plain["label"], {"tail": 0.1, "residual": 1.0, "deadline": 1.0}))
+        self.assertNotIn("objective_weights", plain)
+        with self.assertRaises(ValueError):
+            rank_routes(states, costs, fixed=("A", "B"), weights={"tail": 0.1})

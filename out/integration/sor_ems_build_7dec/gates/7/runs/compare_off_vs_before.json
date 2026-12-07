@@ -1,0 +1,131 @@
+{
+ "a": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/gates/5/runs/pair_off",
+ "b": "out/integration/sor_ems_build_7dec/gates/7/runs/pair_off",
+ "equal": true,
+ "files_compared": 29,
+ "different": [],
+ "skipped": [
+  "session_run_record.json"
+ ],
+ "files": {
+  "borrow_report.json": {
+   "status": "EQUAL",
+   "bytes": 535
+  },
+  "causal_intervals.json": {
+   "status": "EQUAL",
+   "bytes": 165852
+  },
+  "economic_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 969100
+  },
+  "economic_reconciliation.json": {
+   "status": "EQUAL",
+   "bytes": 9101
+  },
+  "economics_gate.json": {
+   "status": "EQUAL",
+   "bytes": 1046
+  },
+  "funding_report.json": {
+   "status": "EQUAL",
+   "bytes": 1838
+  },
+  "latency_report.json": {
+   "status": "EQUAL",
+   "bytes": 3909
+  },
+  "maker_observations.jsonl": {
+   "status": "EQUAL",
+   "bytes": 616570
+  },
+  "session_cost_chain.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_decision_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 138279
+  },
+  "session_dislocation_episodes.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1221
+  },
+  "session_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 5983156
+  },
+  "session_funding_counterfactual.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_intent_fills.jsonl": {
+   "status": "EQUAL",
+   "bytes": 153815
+  },
+  "session_intent_journal.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1588476
+  },
+  "session_limits_and_stops.json": {
+   "status": "EQUAL",
+   "bytes": 13957
+  },
+  "session_manifest.json": {
+   "status": "EQUAL_EXCEPT_EXCLUDED",
+   "excluded": [
+    "run",
+    "manifest.release_identity"
+   ]
+  },
+  "session_markouts_decomposed.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1315575
+  },
+  "session_opportunity_report.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "session_orders.jsonl": {
+   "status": "EQUAL",
+   "bytes": 208499
+  },
+  "session_pair_economics.json": {
+   "status": "EQUAL",
+   "bytes": 2804
+  },
+  "session_pair_economics.jsonl": {
+   "status": "EQUAL",
+   "bytes": 205852
+  },
+  "session_pair_ledger.jsonl": {
+   "status": "EQUAL",
+   "bytes": 227563
+  },
+  "session_participation_audit.json": {
+   "status": "EQUAL",
+   "bytes": 1334
+  },
+  "session_quote_record.jsonl": {
+   "status": "EQUAL",
+   "bytes": 9585
+  },
+  "session_route_decisions.jsonl": {
+   "status": "EQUAL",
+   "bytes": 1942967
+  },
+  "session_safety_events.jsonl": {
+   "status": "EQUAL",
+   "bytes": 860560
+  },
+  "session_signals.jsonl": {
+   "status": "EQUAL",
+   "bytes": 0
+  },
+  "transfers_report.json": {
+   "status": "EQUAL",
+   "bytes": 118
+  }
+ }
+}

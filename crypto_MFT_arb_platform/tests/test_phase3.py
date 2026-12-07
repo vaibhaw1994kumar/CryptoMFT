@@ -136,7 +136,7 @@ class BRoutingEvidence(unittest.TestCase):
         self.assertFalse(verify_route_chain([recs[0], {"truncated": True}, recs[1]])["ok"])
 
 
-def _shadow_run(out: Path, mode=None, provider_error=False):
+def _shadow_run(out: Path, mode=None, provider_error=False, hedge=None):
     """The recorded test replay (v1_5 fixture) with execution.routing.mode set BEFORE the session is built."""
     import dataclasses
     from test_session_replay import RunRecordInterlockAndCompare as W, SLICES
@@ -150,6 +150,8 @@ def _shadow_run(out: Path, mode=None, provider_error=False):
     cfg.arb.participation_max = 0.0
     if mode:
         cfg.execution = dataclasses.replace(cfg.execution, routing={"mode": mode})
+    if hedge:                                                     # Step 7 (7 Dec): keys added to the profile's execution.hedge block for this run
+        cfg.execution = dataclasses.replace(cfg.execution, hedge={**cfg.execution.hedge, **hedge})
     replay = sr.SessionReplay(cfg, profile, recorded=True)
     if provider_error:
         replay.session.intent_observer.layer.set_route_inputs_provider(lambda **kw: 1 / 0)
@@ -3252,3 +3254,58 @@ class SorV122Profile(unittest.TestCase):
         self.assertNotIn("parent", b["sor"])
         self.assertEqual((b["sor"]["margin"]["plan"], b["sor"]["margin"]["pause"]), (0.5, 0.6))
         self.assertEqual(PROFILE_LIFECYCLE["perp_perp_maker_taker_v1_22"], TEST)
+
+
+class Step7PlanChoiceInTheRouteRecord(unittest.TestCase):
+    """Build instructions of 7 Dec, Step 7b and 7e, on the recorded test replay (v1_5 fixture, SYNTHETIC plan settings): with execution.hedge.plan_choice shadow every hedge's candidate plans, their
+    scores, the winner and why are in the hash-chained route record, which reproduces them from its own inputs; nothing that trades changes. enforce is refused outside a TEST profile."""
+
+    PLAN = {"caps_bps": [2.0, 5.0, 10.0], "chunks": [1, 2], "chunk_interval_s": 0.2, "deadline_s": 2.0, "weights": {"tail": 0.5, "residual": 50.0, "deadline": 20.0, "label": "ASSUMED (test)"}}
+
+    def test_shadow_records_every_candidate_in_the_chain_and_changes_nothing_that_trades(self):
+        from crypto_stat_arb.ems.venue_selector import HEDGE_PLAN_SCHEMA, reproduce_route_decision, verify_route_chain
+        rows = lambda d, f: [json.loads(x) for x in (d / f).read_text().splitlines()]
+        bare = lambda d, f: [{k: v for k, v in r.items() if k != "ledger_event_id"} for r in rows(d, f)]
+        with tempfile.TemporaryDirectory() as tmp:
+            off, on = Path(tmp) / "off", Path(tmp) / "on"
+            _shadow_run(off, "shadow")
+            replay, _ = _shadow_run(on, "shadow", hedge={"plan_choice": "shadow", "plan": self.PLAN})
+            self.assertEqual(rows(off, "session_orders.jsonl"), rows(on, "session_orders.jsonl"))
+            self.assertEqual(bare(off, "session_fills.jsonl"), bare(on, "session_fills.jsonl"))            # the added ledger row moves the later row ids, nothing else
+            layer = replay.session.intent_observer.layer
+            recs = json.loads(json.dumps(layer.route_records, default=str))                               # as written to and read from a file
+            self.assertEqual(layer.route_record_errors, 0)
+            self.assertTrue(verify_route_chain(recs)["ok"])
+            hedges = [r for r in recs if r["inputs"]["order"]["leg"] == "hedge"]
+            first = [r for r in hedges if "plan_choice" in r["decision"]]
+            chains = [e for e in replay.session.ledger.events if e["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
+            self.assertGreater(len(first), 0)
+            self.assertEqual(len(first), len(chains))                                                     # one per hedge chain (its first child); a retry child repeats no plan
+            self.assertFalse(any("plan_choice" in r["decision"] for r in recs if r["inputs"]["order"]["leg"] == "rest"))
+            for r in recs:
+                self.assertEqual(reproduce_route_decision(r), r["decision"])                              # the rank and the plan choice, from the record alone
+            for r, e in zip(first, chains):
+                pc = r["decision"]["plan_choice"]
+                self.assertEqual(pc, json.loads(json.dumps(e["plan_choice"], default=str)))               # the same choice on the ledger row and in the chain
+                self.assertEqual((pc["schema"], e["plan_mode"]), (HEDGE_PLAN_SCHEMA, "shadow"))
+                self.assertEqual(sorted(c["name"] for c in pc["candidates"]), sorted(f"single:BINANCE@{cap:g}/{n}" for cap in (2, 5, 10) for n in (1, 2)))      # one hedge venue: three caps, one shot or two chunks
+                self.assertEqual(pc["dropped"], {})
+                self.assertIn(pc["on_fixed_pair"]["reason"], ("DYNAMIC_CHOICE", "FALLBACK_FIXED_HEALTHY"))
+                self.assertNotIn("plan_enforced", e)
+
+    def test_enforce_is_refused_outside_a_test_profile(self):
+        from unittest import mock
+        from crypto_stat_arb import config as core_config
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "TEST profile only"):
+                _shadow_run(Path(tmp) / "refused", "shadow", hedge={"plan_choice": "enforce", "plan": self.PLAN})
+            with mock.patch.dict(core_config.PROFILE_LIFECYCLE, {"perp_perp_maker_taker_v1_5": "TEST"}):
+                replay, _ = _shadow_run(Path(tmp) / "enforced", "shadow", hedge={"plan_choice": "enforce", "plan": self.PLAN})
+            chains = [e for e in replay.session.ledger.events if e["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
+            self.assertGreater(len(chains), 0)
+            for e in chains:
+                applied = e["plan_choice"]["on_fixed_pair"]["reason"] == "DYNAMIC_CHOICE"
+                self.assertEqual("plan_enforced" in e, applied)
+                if applied:
+                    lim, rule = D(e["plan_enforced"]["limit"]), D(e["plan_enforced"]["rule_cap"])
+                    self.assertTrue(lim <= rule if e["side"] == "BUY" else lim >= rule)                   # never looser than the cap rule's price
