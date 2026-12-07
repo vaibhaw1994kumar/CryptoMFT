@@ -1,0 +1,2 @@
+outer f6d7955 (origin/integration-2026-11-01, pushed)
+core f5c69f7 (origin/consolidate-new-backtest, pushed)

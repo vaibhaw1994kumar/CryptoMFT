@@ -1,0 +1,134 @@
+{
+ "label": "TESTNET self-trade prevention + three-venue session start (SOR AND DESK ORDER part 9, owner 5 Dec); Bybit testnet, Binance futures testnet, OKX demo; aggregates only, no order ids",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "venues": {
+  "BYBIT": {
+   "spread_ticks": 1,
+   "result": "NOT RUN",
+   "why": "spread is one tick: our bid cannot be alone at the best price"
+  },
+  "BINANCE": {
+   "spread_ticks": 5,
+   "maker_events": [
+    "REJECTED"
+   ],
+   "maker_resting_before": 0,
+   "taker_events": [
+    "REJECTED"
+   ],
+   "taker_reasons": [
+    "ioc_expired_unfilled: expired without fill"
+   ],
+   "maker_resting_after": 0,
+   "position_change": "0",
+   "quantity": "0.09",
+   "result": "SELF_TRADED",
+   "stp_fields_returned": [
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "http_status": 400,
+     "fields": [
+      {
+       "code": "-5022",
+       "msg": "Due to the order could not be executed as maker, the Post Only order will be rejected. The order will not be recorded in"
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/fapi/v1/order",
+     "http_status": 200,
+     "fields": [
+      {
+       "status": "EXPIRED",
+       "selfTradePreventionMode": "EXPIRE_TAKER",
+       "timeInForce": "IOC"
+      }
+     ]
+    },
+    {
+     "method": "DELETE",
+     "path": "/fapi/v1/order",
+     "http_status": 400,
+     "fields": [
+      {
+       "code": "-2011",
+       "msg": "Unknown order sent."
+      }
+     ]
+    }
+   ],
+   "stp_expired_events": 0
+  },
+  "OKX": {
+   "spread_ticks": 1,
+   "result": "NOT RUN",
+   "why": "spread is one tick: our bid cannot be alone at the best price"
+  }
+ },
+ "extra_overrides": [
+  "sor.stp={}"
+ ],
+ "plan_store": "temporary (deleted at the end)",
+ "account_events": "NOT CAPTURED: sor.private_account_events is not in the override given (user 7 Dec: v1_20 + sor.stp only)",
+ "start": {
+  "venues": [
+   "BINANCE",
+   "BYBIT",
+   "OKX"
+  ],
+  "three_venue_session_started": true,
+  "origin": "profile:perp_perp_maker_taker_v1_20",
+  "stp_by_purpose_on_transport": {
+   "BINANCE": true,
+   "BYBIT": true,
+   "OKX": true
+  }
+ },
+ "preflight": {
+  "dispatch_policy": "FILL_TRIGGERED",
+  "accounts_verified": true,
+  "BINANCE": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "BYBIT": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "OKX": {
+   "position": "0",
+   "open_orders": 0
+  }
+ },
+ "cleanup": {
+  "BINANCE": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  },
+  "BYBIT": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  },
+  "OKX": {
+   "position_after": "0",
+   "open_drill_orders": 0
+  }
+ },
+ "end": {
+  "BINANCE": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "BYBIT": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "OKX": {
+   "position": "0",
+   "open_orders": 0
+  },
+  "net": "0"
+ }
+}
