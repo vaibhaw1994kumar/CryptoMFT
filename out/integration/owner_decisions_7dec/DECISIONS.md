@@ -61,6 +61,8 @@ Tokyo, 7 Dec 07:00 UTC: 50 GB disk, 9.3 GB free (82% used). Recordings and runni
 
 A + B frees about 4 GB (to about 13 GB free); with C about 15.5 GB. One three-venue recording day was about 11 GB on 3 Dec, and the Step 2 wrapper stops a replay below 4 GB free, so even A + B + C leaves room for one recording day only while replays run.
 
+**Deleted, 7 Dec (owner: "Delete A"):** the 14 folders of list A, rechecked first (each present, no process using it). Tokyo free disk 9.1 GB -> 11 GB (79% used). The running replays were not touched (8 still running). Lists B and C kept.
+
 ## Not established by this file
 
-Rows 2-9 of the table were not acted on here. The STP case is unverified on every venue. Nothing was deleted.
+Rows 2 and 4-9 of the table were not acted on here. The STP case is unverified on every venue. Only list A was deleted.
