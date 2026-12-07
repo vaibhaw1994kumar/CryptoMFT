@@ -134,6 +134,17 @@ class HedgePolicy:
     cost_estimate: str = "off"
     cost_table: Any = None
     cost_table_max_age_s: float = 30 * 86400.0
+    # Step 7 (execution.hedge.plan_choice; "off" in every profile): "shadow" = at every hedge decision the candidate plans (each venue alone, all together, each price cap, one shot or chunks) are
+    # scored by ems.venue_selector.split_hedge(plans=...) and written beside what was done (the HEDGE_CHAIN_BOOK_COST row; the hash-chained route record under routing.mode shadow); nothing that
+    # trades reads it. "enforce" (a TEST profile only; the session refuses it elsewhere) = when the winner is the fixed hedge venue alone in one shot, its price cap tightens the hedge child's cap
+    # (never loosens it); any other winner falls back to the fixed pair. plan: the profile's execution.hedge.plan block (caps_bps, chunks, chunk_interval_s, deadline_s, weights), all ASSUMED.
+    plan_choice: str = "off"
+    plan: Any = None
+    # Step 7d (execution.hedge.ioc_policy; "off" in every profile): the latency-aware IOC cap of ems.ioc_policy (through ems.ioc_runtime.IocRuntime, the object the old engine built) on the session
+    # hedge path. "shadow" = each hedge attempt records the limit the policy would send (HEDGE_CAP_IOC_POLICY); "enforce" (TEST profile only) = the child's limit is the policy's, never looser
+    # than the cap rule's. ioc: the IocRuntime (None = off).
+    ioc_policy: str = "off"
+    ioc: Any = None
 
 
 class IllegalHedgeTransition(ValueError):

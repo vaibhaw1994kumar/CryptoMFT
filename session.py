@@ -432,6 +432,19 @@ class TradingSession:
                 if layer_cfg.routing_mode == "shadow":
                     self.intent_observer.layer.set_route_inputs_provider(self.route_inputs)      # Phase 3 B4: shadow route records read this session's own state (one rule for replay, paper and live)
             self.intent_observer.layer.set_risk(self._layer_limits, self._base_by_venue)       # E0 step (c): the layer's reservation gate reads the session's own limits and positions (one rule, not a second mapping)
+        # Build instructions of 7 Dec, Step 7 (execution.hedge.plan_choice, execution.hedge.ioc_policy; both off in every profile). enforce is for TEST profiles only (they may never send
+        # orders): any other profile is refused here, at start. With the plan chooser on, the OMS reads this session's hedge-role checks of each venue (7c: the risk checks decide which
+        # venues a plan may use) through the same route inputs the route record uses.
+        hp = self.oms.hedge_policy
+        if "enforce" in (getattr(hp, "plan_choice", "off"), getattr(hp, "ioc_policy", "off")):
+            from .config import TEST, profile_lifecycle
+            origin = str(getattr(cfg, "origin", ""))
+            if profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) != TEST:
+                raise ValueError("execution.hedge.plan_choice / ioc_policy enforce is allowed in a TEST profile only (build instructions of 7 Dec, Step 7e); use shadow")
+        if getattr(hp, "plan_choice", "off") != "off":
+            from .ems.venue_selector import eligible
+            self.oms.hedge_venue_reasons = lambda side, qty, now_ns: (lambda got: {s.venue: list(eligible(s, not_evaluable_passes=tuple(got["not_evaluable_passes"]))[1])
+                                                                                    for s in got["states"] if s.role == "hedge"})(self.route_inputs(role="hedge", side=side, qty=qty, now_ns=now_ns))
         # SOR AND DESK ORDER (owner 5 Dec) part 2: one desk PARENT order (profile sor.parent). Every package is an increment of it (IntentObserver._parent_refusal); its fills roll up into the parent;
         # the purpose goes on every request (rate tier); one residual ledger per parent (ResidualPolicy.parent_*). It opens once `lookback_s` of public prints has been seen: the volume forecast to
         # expiry is that printed rate times `duration_s` (ASSUMED), and the start check takes `participation` (5%) of it. At expiry the resting increments are cancelled (their fills are hedged by the
@@ -2236,6 +2249,8 @@ class TradingSession:
                            "impact_bps": {"missing": "no impact curve is read on the hedge path (build instructions Step 12 fits one)"},
                            "latency_used_s": ({"value": pol.latency_s, "status": "assumed"} if pol.latency_s > 0 else {"missing": "execution.hedge.latency_s is not set"})}
             extra = {"hedge_cost_estimate": est}
+        if role == "hedge" and getattr(self.oms, "hedge_plan_now", None) is not None:      # Step 7b: the plan choice of the hedge chain being routed now (candidates, scores, winner, and the books they were scored on)
+            extra = {**extra, "hedge_plan": self.oms.hedge_plan_now}
         return {"states": states, "costs": costs, "not_evaluable_passes": () if evaluate else self.ROUTE_NOT_EVALUABLE_PASSES, "context": context, **extra}
 
     def _route_financing_bps(self, rv: str, hv: str, rest_side: str, inst: str, now_ns: int) -> dict:

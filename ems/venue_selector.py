@@ -431,6 +431,10 @@ COST_TERMS = (
     ("borrow_bps", "pair", "SOR AND DESK ORDER (owner 5 Dec) part 3: borrow interest over the holding time for a short spot leg (crypto_stat_arb.borrow lines), counted once for the pair"),
 )
 COST_TERM_NAMES = tuple(t[0] for t in COST_TERMS)
+# Build instructions of 7 Dec, Step 7a: the weights of the plan score J, and the route cost term each one multiplies. No default value: the weights are configuration, ASSUMED until fitted.
+PLAN_WEIGHTS = ("tail", "residual", "deadline")
+PLAN_RISK_TERMS = ("tail_risk_bps", "residual_risk_bps", "miss_cost_bps")
+HEDGE_PLAN_SCHEMA = "hedge_plan_choice/1"
 OPTIONAL_COST_TERMS = ("borrow_bps",)       # listed as not evaluable only when the caller names it (sor.route_financing); absent = the route record as before
 
 
@@ -452,10 +456,15 @@ def route_score(cost: RouteCost) -> dict:
     return {"total_bps": sum(parts.values()), "parts": parts, "not_evaluable": [k for k in COST_TERM_NAMES if cost.terms.get(k) is None and (k in cost.terms or k not in OPTIONAL_COST_TERMS)]}
 
 
-def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: tuple[str, str], not_evaluable_passes: tuple = ()) -> dict:
+def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: tuple[str, str], not_evaluable_passes: tuple = (), weights: dict | None = None) -> dict:
     """B1 + B2 for N venues: every ordered (rest, hedge) pair with rest != hedge (the same contract on the same venue is never a route). Each route is INELIGIBLE (with the reasons of both
     legs) or scored. Returns {"fixed", "fixed_route", "best", "routes"}: `best` is the cheapest eligible route (ties broken by the venue names), `fixed_route` the fixed pair's entry. Pure;
-    the fixed route is what trades (shadow): `best` is COUNTERFACTUAL."""
+    the fixed route is what trades (shadow): `best` is COUNTERFACTUAL.
+    `weights` (build instructions of 7 Dec, Step 7a; None = exactly as before): {"tail", "residual", "deadline"[, "cost"]}. Each scored route gains `objective`: J = cost x (its total less its
+    three risk terms) + tail x tail_risk_bps + residual x residual_risk_bps + deadline x miss_cost_bps, a risk term with no value counted as 0 and listed; `best` is then the lowest J."""
+    if weights is not None:
+        if any(not isinstance(weights.get(k), (int, float)) or isinstance(weights.get(k), bool) or weights[k] < 0 for k in PLAN_WEIGHTS) or float(weights.get("cost", 1.0)) < 0:
+            raise ValueError(f"weights needs a number >= 0 for each of {PLAN_WEIGHTS} (and optionally cost); got {weights}")
     by = {(s.venue, s.role): s for s in states}
     cost_by = {(c.rest, c.hedge): c for c in costs}
     venues = sorted({s.venue for s in states})
@@ -478,12 +487,18 @@ def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: 
             entry = {"rest": rest, "hedge": hedge, "eligible": not reasons, "reasons": reasons}
             if c is not None:
                 entry["score"] = route_score(c)
+                if weights is not None:
+                    parts, risk = entry["score"]["parts"], dict(zip(PLAN_WEIGHTS, PLAN_RISK_TERMS))
+                    plain = entry["score"]["total_bps"] - sum(parts.get(t, 0.0) for t in PLAN_RISK_TERMS)
+                    entry["objective"] = {"j_bps": float(weights.get("cost", 1.0)) * plain + sum(float(weights[w]) * parts.get(t, 0.0) for w, t in risk.items()), "unweighted_bps": plain,
+                                          "risk_terms": {t: parts.get(t) for t in PLAN_RISK_TERMS}, "not_evaluable": [t for t in PLAN_RISK_TERMS if t not in parts]}
             routes.append(entry)
     usable = [r for r in routes if r["eligible"]]
-    best = min(usable, key=lambda r: (r["score"]["total_bps"], r["rest"], r["hedge"])) if usable else None
+    best = min(usable, key=lambda r: (r["objective"]["j_bps"] if weights is not None else r["score"]["total_bps"], r["rest"], r["hedge"])) if usable else None
     fixed_route = next((r for r in routes if (r["rest"], r["hedge"]) == tuple(fixed)), None)
     return {"fixed": list(fixed), "fixed_route": fixed_route, "best": None if best is None else {"rest": best["rest"], "hedge": best["hedge"]},
-            "best_differs_from_fixed": best is not None and (best["rest"], best["hedge"]) != tuple(fixed), "routes": routes, "label": "COUNTERFACTUAL: the fixed route trades"}
+            "best_differs_from_fixed": best is not None and (best["rest"], best["hedge"]) != tuple(fixed), "routes": routes, "label": "COUNTERFACTUAL: the fixed route trades",
+            **({"objective_weights": dict(weights)} if weights is not None else {})}
 
 
 
@@ -712,7 +727,7 @@ def _fit_split_to_rules(pieces: dict[str, float], order: list[str], rules: dict[
 
 
 def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: float, venues: list[TakerVenue], instruments: dict[str, str] | None = None,
-                rules: dict[str, tuple[float, float, float]] | None = None, *, walk_cost: bool = False) -> dict:
+                rules: dict[str, tuple[float, float, float]] | None = None, *, walk_cost: bool = False, plans: dict | None = None) -> dict:
     """D4: the pieces of one hedge across the hedge venues, by the split_taker rule (the next unit from the venue where it is cheapest after the taker fee, within each venue's notional limit).
     The resting venue's own contract is never a hedge venue (the pair would net on one book). Returns {"pieces": {venue: qty}, "unplaced": qty no venue could take, "excluded": [...]}.
     `rules` {venue: (lot, min_qty, min_notional)} (the OMS passes them): every piece is put on its venue's lot and minimums (_fit_split_to_rules); what the books could not place goes to the cheapest venue
@@ -720,8 +735,86 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
     instruments = instruments or {}
     excluded = [v.venue for v in venues if v.venue == maker_venue and instruments.get(v.venue, maker_instrument) == maker_instrument]
     usable = [v for v in venues if v.venue not in excluded and v.available]
+    choice = {}
+    if plans is not None:
+        # Build instructions of 7 Dec, Step 7a to 7c (taking only; None = the answer exactly as before). The candidate plans of this hedge: each usable venue alone and all of them together, at
+        # each price cap of plans["caps_bps"] (two or three, bps through the best price on the consumed side over the venues with a book, before fees: one reference for every candidate), in one
+        # shot or in n equal chunks (plans["chunks"]). Each is scored, in bps of the reference, lower = better:
+        #     J = cost x expected cost + tail x tail cost + residual x expected unhedged residual + deadline x P(miss the deadline)
+        # expected cost = the walk inside the cap after each venue's taker fee, plus the fitted arrival p50 by quantity share when EVERY venue used has a fitted row, never above the ceiling;
+        # ceiling = what an IOC at the cap pays at most (cap and fee, by quantity share); tail cost = min(walk + arrival p95, ceiling) - expected cost when fitted, else ceiling - expected cost
+        # (BOUND); residual = the share the books inside the cap cannot fill (on each venue's lot and minimums when `rules` is given) plus, for chunks, the mean share still open while waiting as a
+        # fraction of the deadline, interval x (n - 1) / (2 x deadline); P(miss) = 1 when the schedule plus the slowest venue's latency is past the deadline, else 0 (ASSUMED: timing only, no
+        # fitted completion model). A chunk is priced on the book as displayed now (ASSUMED: the book refills between chunks). plans["dropped"] {venue: reasons} (7c: the risk checks decide) is in
+        # no candidate. The answer's pieces, unplaced and reason do not change: `plan_choice` is beside them.
+        caps, chunks, w = list(plans.get("caps_bps") or ()), list(plans.get("chunks") or (1,)), plans.get("weights") or {}
+        deadline, interval = float(plans.get("deadline_s") or 0.0), float(plans.get("chunk_interval_s") or 0.0)
+        if not 2 <= len(caps) <= 3 or any(c < 0 for c in caps):
+            raise ValueError("plans.caps_bps needs two or three price caps, each >= 0 bps")
+        if any(int(n) != n or n < 1 for n in chunks):
+            raise ValueError("plans.chunks needs whole numbers >= 1")
+        if deadline <= 0 or interval < 0:
+            raise ValueError("plans.deadline_s must be > 0 and plans.chunk_interval_s >= 0")
+        if any(not isinstance(w.get(k), (int, float)) or isinstance(w.get(k), bool) or w[k] < 0 for k in PLAN_WEIGHTS) or float(w.get("cost", 1.0)) < 0:
+            raise ValueError(f"plans.weights needs a number >= 0 for each of {PLAN_WEIGHTS} (and optionally cost)")
+        sign, dropped, arrival, lat = (1.0 if side == "buy" else -1.0), dict(plans.get("dropped") or {}), plans.get("arrival") or {}, plans.get("latency_s") or 0.0
+        touches = [v.levels[0][0] for v in usable if v.levels and v.levels[0][1] > 0]
+        ref = (min(touches) if side == "buy" else max(touches)) if touches else float("nan")
+        scored = [v for v in usable if v.venue not in dropped and v.levels]
+        sets = [("single:" + v.venue, [v]) for v in sorted(scored, key=lambda v: v.venue)] + ([("split", scored)] if len(scored) > 1 else [])
+        cands = []
+        for kind, members in sets:
+            for cap in caps:
+                limit = ref * (1.0 + sign * cap / 1e4)
+                inside = [TakerVenue(v.venue, True, v.taker_bps, tuple((p, q) for p, q in v.levels if sign * p <= sign * limit + 1e-12), v.max_notional) for v in members]
+                for n in sorted(set(int(n) for n in chunks)):
+                    c = {"name": f"{kind}@{cap:g}/{n}", "venues": [v.venue for v in members], "cap_bps": float(cap), "limit_price": limit, "chunks": n, "eligible": False}
+                    got = split_taker(side, quantity / n, inside).allocation
+                    if rules is not None:                         # each piece on its own venue's lot, and none below its venue's minimum quantity or notional
+                        got = {v: _floor_lot(q, float(rules[v][0])) for v, q in got.items()}
+                        got = {v: q for v, q in got.items() if q >= float(rules[v][1]) - 1e-12 and q * ref >= float(rules[v][2]) - 1e-9}
+                    got = {v: q for v, q in sorted(got.items()) if q > 1e-12}
+                    filled = sum(got.values())
+                    if filled <= 1e-12 or ref != ref:
+                        cands.append({**c, "reason": "nothing can be sent inside the cap (no level, or under the venue's lot or minimum)" if ref == ref else "no venue has a book"})
+                        continue
+                    by = {v.venue: v for v in inside}
+                    paid = sum(split_taker(side, q, [by[v]]).average_effective_price * q for v, q in got.items())     # each venue's own walk for its piece (a venue's take is always a prefix of its levels)
+                    walk = sign * (paid / filled - ref) / ref * 1e4 + 0.0
+                    ceiling = sum(q * (cap + by[v].taker_bps + sign * cap * by[v].taker_bps / 1e4) for v, q in got.items()) / filled     # a buy at the cap pays ref (1 + cap)(1 + fee); a sell receives ref (1 - cap)(1 - fee)
+                    rows = {v: arrival.get(v) or {} for v in got}
+                    fitted = all(r.get("confidence") == "fitted" and isinstance(r.get("arrival_bps"), dict) and all(isinstance(r["arrival_bps"].get(k), (int, float)) for k in ("p50", "p95"))
+                                 for r in rows.values())
+                    expected = min(walk + sum(q * rows[v]["arrival_bps"]["p50"] for v, q in got.items()) / filled, ceiling) if fitted else walk
+                    tail = (min(walk + sum(q * rows[v]["arrival_bps"]["p95"] for v, q in got.items()) / filled, ceiling) if fitted else ceiling) - expected
+                    residual = max(1.0 - filled * n / quantity, 0.0) + interval * (n - 1) / (2.0 * deadline)
+                    slowest = max((float(lat.get(v, 0.0)) if isinstance(lat, dict) else float(lat)) for v in got)
+                    miss = 1.0 if (n - 1) * interval + slowest > deadline + 1e-12 else 0.0
+                    j = float(w.get("cost", 1.0)) * expected + float(w["tail"]) * tail + float(w["residual"]) * residual + float(w["deadline"]) * miss
+                    cands.append({**c, "eligible": True, "pieces": {v: round(q * n, 12) for v, q in got.items()}, "filled": round(filled * n, 12), "walk_bps": walk, "expected_cost_bps": expected,
+                                  "ceiling_bps": ceiling, "tail_bps": tail, "tail_basis": "FITTED" if fitted else "BOUND", "residual_share": residual, "p_miss_deadline": miss, "j_bps": j,
+                                  "assumed": ("the book refills between chunks; " if n > 1 else "") + "P(miss the deadline) from timing only"})
+        cands.sort(key=lambda c: (0, c["j_bps"], -c["filled"], len(c["pieces"]), c["name"]) if c["eligible"] else (1, 0.0, 0.0, 0, c["name"]))
+        ok = [c for c in cands if c["eligible"]]
+        if not ok:
+            why = "no eligible candidate (" + ("every hedge venue was dropped or has no book" if not cands else "no level inside any cap") + "): the caller falls back to the fixed pair"
+        elif len(ok) == 1:
+            why = f"{ok[0]['name']} is the only eligible candidate (J {ok[0]['j_bps']:.4f} bps)"
+        else:
+            why = f"{ok[0]['name']} has the lowest J ({ok[0]['j_bps']:.4f} bps); next {ok[1]['name']} ({ok[1]['j_bps']:.4f} bps), {ok[1]['j_bps'] - ok[0]['j_bps']:.4f} bps worse"
+        choice = {"plan_choice": {"schema": HEDGE_PLAN_SCHEMA, "side": side, "quantity": float(quantity), "reference_price": ref, "weights": dict(w), "deadline_s": deadline,
+                                  "chunk_interval_s": interval, "dropped": {v: list(r) for v, r in sorted(dropped.items())}, "candidates": cands, "chosen": ok[0]["name"] if ok else None,
+                                  "margin_bps": ok[1]["j_bps"] - ok[0]["j_bps"] if len(ok) > 1 else None, "why": why}}
+        fixed_hedge = plans.get("fixed_hedge")
+        if fixed_hedge is not None:
+            # 7c and 7e: what the plan means for the pair that trades. This build can apply a plan only when it is the fixed hedge venue alone, in one shot (its price cap); a winner that needs
+            # another venue or chunks, and no winner at all, fall back to the fixed pair (route_fallback), which must itself be usable now. The chooser never stops a hedge: it reduces risk.
+            top = ok[0] if ok else None
+            failure = "NO_ELIGIBLE_PLAN" if top is None else "PLAN_NEEDS_CHUNKS" if top["chunks"] > 1 else "" if set(top["pieces"]) == {fixed_hedge} else "PLAN_NEEDS_OTHER_VENUES"
+            choice["plan_choice"]["on_fixed_pair"] = route_fallback({"rest": maker_venue, "hedge": fixed_hedge} if top is not None else None, failure,
+                                                                    {"rest": maker_venue, "hedge": fixed_hedge, "eligible": any(v.venue == fixed_hedge for v in scored)})
     if not usable:
-        return {"pieces": {}, "unplaced": float(quantity), "excluded": excluded, "reason": "NO_HEDGE_VENUE"}
+        return {"pieces": {}, "unplaced": float(quantity), "excluded": excluded, "reason": "NO_HEDGE_VENUE", **choice}
     res = split_taker(side, quantity, usable)
     pieces, unplaced = {k: q for k, q in res.allocation.items() if q > 1e-12}, res.unfilled
     if rules is not None:
@@ -733,7 +826,7 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
             order = sorted(order, key=lambda n: (0 if n in walk else 1, sign * walk.get(n, 0.0), n))
         pieces, unplaced = _fit_split_to_rules(pieces, order, rules, touch, unplaced, {v.venue: v.max_notional for v in usable if math.isfinite(v.max_notional)})
     return {"pieces": pieces, "unplaced": unplaced, "excluded": excluded, "reason": "SPLIT" if len(pieces) > 1 else "ONE_VENUE",
-            "average_effective_price": res.average_effective_price}
+            "average_effective_price": res.average_effective_price, **choice}
 
 
 NON_RETRYABLE_SPLIT_FAILURES = frozenset({"margin_insufficient", "reduce_only_reject", "position_mode_reject", "min_order_value_reject", "reject_other", "unclassified", "venue_down"})
@@ -813,7 +906,14 @@ def reproduce_route_decision(record: dict) -> dict:
     inp = record["inputs"]
     states = [VenueRoleState(**{**s, "sources": tuple(map(tuple, s.get("sources", ())))}) for s in inp["states"]]
     costs = [RouteCost(c["rest"], c["hedge"], dict(c["terms"]), dict(c.get("sources", {}))) for c in inp["costs"]]
-    return rank_routes(states, costs, fixed=tuple(inp["fixed"]), not_evaluable_passes=tuple(inp.get("not_evaluable_passes", ())))
+    out = rank_routes(states, costs, fixed=tuple(inp["fixed"]), not_evaluable_passes=tuple(inp.get("not_evaluable_passes", ())))
+    hp = inp.get("hedge_plan")
+    if hp is not None:                                            # Step 7b: the plan choice of a hedge, from the record's own books, rules and plan settings
+        takers = [TakerVenue(v["venue"], True, float(v["taker_bps"]), tuple((float(p), float(q)) for p, q in v["levels"]), float("inf") if v.get("max_notional") is None else float(v["max_notional"]))
+                  for v in hp["venues"]]
+        out = {**out, "plan_choice": split_hedge(hp["maker_venue"], hp["maker_instrument"], hp["side"], float(hp["quantity"]), takers, None, {v: tuple(r) for v, r in hp["rules"].items()},
+                                                 plans=hp["plans"])["plan_choice"]}
+    return out
 
 
 # ---- Phase 3 C5 (owner decisions 4 and 6, 21 Nov): the hedge schedule, PURE, beside the split functions. Nothing in a session calls it: the session runtime runs `fast` only (scheduled slices in the

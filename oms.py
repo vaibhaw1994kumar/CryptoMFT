@@ -327,6 +327,14 @@ class OMS:
         # Build instructions of 7 Dec, Step 3c (hedge_policy.full_book_cost record only): (venue, consumed side "bid"/"ask", now_s, core books) -> the depth-quality tracker's gap record for that side
         # (VenueState.gap_depth), or None. Set by the strategy runner, which owns the trackers and the view books; None = no gap class in the row.
         self.depth_gap_of = None
+        # Build instructions of 7 Dec, Step 7 (execution.hedge.plan_choice; nothing below is touched with the switch off). hedge_venue_reasons: an optional callable(side, qty, now_ns) ->
+        # {venue: [reasons]}, the venues the session's hedge-role checks refuse now (set by the session; None = only this OMS's own refusals drop a venue). _chain_plan: chain id -> the price cap
+        # an ENFORCED plan gave that chain (the hedge cap is never looser than it). _chain_plan_record / hedge_plan_now: the plan choice of the chain being dispatched, read by the session's
+        # route inputs so the hash-chained route record carries it.
+        self.hedge_venue_reasons = None
+        self._chain_plan: dict[str, Decimal] = {}
+        self._chain_plan_record: dict[str, dict] = {}
+        self.hedge_plan_now = None
         # Owner 30 Nov (H04 case B, R1/R2; residual_policy.unwind_no_venue_alarm, OFF): since when every unwind venue of a plan is untradable, the plans alarmed in the current episode, and the
         # "exposure open, not flattened" records written at the kill switch (parent_id -> record; the run report reads it).
         self._no_venue_since: dict[str, int] = {}
@@ -4763,11 +4771,13 @@ class OMS:
             extra.update(venue=bind[0], instrument_id=bind[1])
         self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
                            maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra, **clock)
-        if self.hedge_policy.full_book_cost == "record" or self.hedge_policy.cost_estimate == "record":      # Build instructions of 7 Dec, Steps 3b to 3d and 5c/5d. Record only: nothing below this branch reads what it computes.
+        if self.hedge_policy.full_book_cost == "record" or self.hedge_policy.cost_estimate == "record" or self.hedge_policy.plan_choice != "off":
+            # Build instructions of 7 Dec, Steps 3b to 3d, 5c/5d and 7. Record only, except the one value an ENFORCED plan leaves in _chain_plan (the cap of this chain's hedge, tighten only).
             side, view = spec["side"], self._chain_spec(spec, chain)
             buy, consumed_side = side == Side.BUY, ("ask" if side == Side.BUY else "bid")
             names = [(view["venue"], view["instrument_id"])] if bind is not None else sorted(k for k in self._books if k[1] == spec["instrument_id"] and (maker is None or k[0] != maker.venue))
             notional_cap, takers, refused, caps, shown, gap_class, gap_cut, steps = dict(self.hedge_policy.split_max_notional), [], {}, {}, {}, {}, {}, {}
+            whole, rules = {}, {}                                 # Step 7: each venue's levels on the consumed side before any cap (after the hole rule), and its lot and minimums
             for v, i in names:
                 book = self._books.get((v, i))
                 why = self._hedge_dispatch_refusal({"venue": v, "instrument_id": i}, ts_ns)
@@ -4800,6 +4810,14 @@ class OMS:
                             room -= min(q, room)
                         inside = kept
                 takers.append(TakerVenue(v, True, float(inst.taker_fee_bps or 0), tuple(inside), notional_cap.get(v, float("inf"))))
+                if self.hedge_policy.plan_choice != "off":
+                    flat, room = [], gap_cut.get(v, float("inf"))
+                    for p, q in levels:                           # the same hole rule as above: only the size before a hole older than 1 s is usable
+                        if room <= 1e-12:
+                            break
+                        flat.append((float(p), min(float(q), room)))
+                        room -= min(float(q), room)
+                    whole[v], rules[v] = (float(inst.taker_fee_bps or 0), flat), (float(inst.quantity_step), float(inst.min_quantity), float(inst.min_notional))
             res = split_taker(side.value.lower(), float(delta), takers)
             on_lot = {v: ((Decimal(str(round(q, 9))) / steps[v]).to_integral_value(rounding="ROUND_FLOOR") * steps[v] if steps[v] > 0 else Decimal(str(round(q, 9)))) for v, q in res.allocation.items()}
             number = lambda x: None if x != x else x              # NaN (nothing filled) is written as null, never as a number
@@ -4820,6 +4838,30 @@ class OMS:
                     "latency_used_s": ({"value": pol.latency_s, "status": "assumed", "delay_basis": pol.cost_table.delay_basis if pol.cost_table is not None else None} if pol.latency_s > 0
                                        else missing("execution.hedge.latency_s is not set")),
                     "confidence": {**{v: e["confidence"] for v, e in by_venue.items()}, "overall": max((e["confidence"] for e in by_venue.values()), key=worst.index, default="insufficient")}}}
+            if self.hedge_policy.plan_choice != "off":            # Step 7a to 7c, 7e: the candidate plans of this hedge, scored; every candidate, the winner and why go on the row
+                pol, cfg, sgn = self.hedge_policy, self.hedge_policy.plan, (1.0 if buy else -1.0)
+                more = self.hedge_venue_reasons(side.value.lower(), float(delta), ts_ns) if self.hedge_venue_reasons is not None else {}
+                dropped = {**{v: [w] for v, w in refused.items()}, **{v: list(w) for v, w in sorted(more.items()) if w and v in whole}}
+                best = [lv[0][0] for _, lv in whole.values() if lv]
+                edge = ((min(best) if buy else max(best)) * (1.0 + sgn * max(cfg["caps_bps"]) / 1e4)) if best else 0.0
+                venues_in = [{"venue": v, "taker_bps": fee, "levels": [list(x) for i, x in enumerate(lv) if i == 0 or sgn * x[0] <= sgn * edge + 1e-12],      # nothing beyond the widest cap can be in a plan
+                              "max_notional": notional_cap.get(v)} for v, (fee, lv) in sorted(whole.items())]
+                arrival = ({v: pol.cost_table.row_for(delta, "all", v, now_s=ts_ns / 1e9, max_age_s=pol.cost_table_max_age_s) for v in whole} if pol.cost_table is not None else {})
+                asked = {"caps_bps": list(cfg["caps_bps"]), "chunks": list(cfg.get("chunks", [1])), "chunk_interval_s": float(cfg.get("chunk_interval_s", 0.0)), "deadline_s": float(cfg["deadline_s"]),
+                         "latency_s": float(pol.latency_s), "weights": dict(cfg["weights"]), "arrival": arrival, "dropped": dropped, "fixed_hedge": view["venue"]}
+                given = {"maker_venue": maker.venue if maker is not None else "", "maker_instrument": maker.instrument_id if maker is not None else "", "side": side.value.lower(),
+                         "quantity": float(delta), "venues": venues_in, "rules": {v: list(r) for v, r in sorted(rules.items())}, "plans": asked}
+                picked = split_hedge(given["maker_venue"], given["maker_instrument"], given["side"], given["quantity"],
+                                     [TakerVenue(x["venue"], True, x["taker_bps"], tuple(tuple(lv) for lv in x["levels"]), float("inf") if x["max_notional"] is None else x["max_notional"]) for x in venues_in],
+                                     None, {v: tuple(r) for v, r in rules.items()}, plans=asked)["plan_choice"]
+                estimate = {**estimate, "plan_mode": pol.plan_choice, "plan_choice": picked}
+                self._chain_plan_record[chain.chain_id] = {"inputs": given, "choice": picked}
+                if pol.plan_choice == "enforce" and picked["on_fixed_pair"]["reason"] == "DYNAMIC_CHOICE" and view["venue"] in caps:
+                    won = next(c for c in picked["candidates"] if c["name"] == picked["chosen"])
+                    grid = limit_on_grid(side.value, Decimal(str(won["limit_price"])), self.instruments.get(view["venue"], view["instrument_id"]).tick_size)
+                    rule = Decimal(caps[view["venue"]])
+                    self._chain_plan[chain.chain_id] = grid       # read by _hedge_cap_value: the chain's cap is never looser than the plan's, and the plan never loosens the rule's
+                    estimate["plan_enforced"] = {"limit": str(min(rule, grid) if buy else max(rule, grid)), "rule_cap": str(rule)}
             self.ledger.record("HEDGE_CHAIN_BOOK_COST", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, side=side.value, quantity=str(delta), venues=[t.venue for t in takers],
                                refused_venues=refused, cap=caps, displayed_inside_cap=shown, gap_class=gap_class, gap_cut=gap_cut, own_take_net=self.net_book is not None,
                                expected_quantity=res.quantity - res.unfilled, remainder=res.unfilled, refusal=res.refusal, average_price_after_fee=number(res.average_effective_price),
@@ -5493,6 +5535,31 @@ class OMS:
                 if filled >= qty and vwap > 0:
                     basis = vwap
             cap = hedge_cap_on_grid(spec["side"].value, basis, self.hedge_policy.touch_slack_bps, self.instruments.get(spec["venue"], spec["instrument_id"]).tick_size)
+        planned = self._chain_plan.get(chain.chain_id) if (self._chain_plan and chain is not None) else None
+        if planned is not None:                                   # Step 7e (enforce, TEST profiles only): the plan's price cap, tighten only; a plan cap looser than the rule's changes nothing
+            cap = min(cap, planned) if spec["side"] == Side.BUY else max(cap, planned)
+        ioc = self.hedge_policy.ioc
+        if ioc is not None and chain is not None and str(spec["venue"]).lower() in ioc.venues and qty > 0 and touch is not None and touch > 0:
+            # Step 7d: the latency-aware IOC cap (ems.ioc_policy through ems.ioc_runtime.IocRuntime.plan). The fundamental is the decision book's touch (the OMS keeps no touch history: the
+            # old engine used its 0.25 s median), the worst price is the cap rule's price above, an attempt cycle is the policy's hedge latency plus the retry backoff. shadow: recorded only.
+            # enforce: the child's limit is the policy's, on the grid, never looser than the cap rule's. A cap the law says is unreachable keeps the rule's cap (a hedge is never withheld).
+            inst = self.instruments.get(spec["venue"], spec["instrument_id"])
+            left = max(1, chain.retry_limit + 1 - attempt)
+            vol = self.hedge_short_vol_bps(spec["venue"], ts_ns) if self.hedge_short_vol_bps is not None else None
+            got = ioc.plan(side=spec["side"].value.lower(), fundamental=float(touch), worst_price=float(cap), attempts_left=left, hour=int(ts_ns // 1_000_000_000 % 86400 // 3600), vol_bps=vol,
+                           fee_bps=float(inst.taker_fee_bps or 0), q=float(qty), cycle_s=self.hedge_policy.latency_s + self.hedge_policy.retry_backoff_ns / 1e9)
+            priced = cap
+            if got is not None:
+                priced = limit_on_grid(spec["side"].value, Decimal(str(got.limit)), inst.tick_size)
+                priced = min(cap, priced) if spec["side"] == Side.BUY else max(cap, priced)
+            if record:
+                self.ledger.record("HEDGE_CAP_IOC_POLICY", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, attempt=attempt, side=spec["side"].value, qty=str(qty), touch=str(touch),
+                                   rule_cap=str(cap), policy_limit=str(priced), mode=self.hedge_policy.ioc_policy, applied=self.hedge_policy.ioc_policy == "enforce" and priced != cap,
+                                   attempts_left=left, unreachable=got is None, offset_bps=None if got is None else got.offset_bps, p_fill=None if got is None else got.p_fill,
+                                   clipped=None if got is None else got.clipped, law=None if got is None else [got.law_level, got.law_n],
+                                   fundamental_basis="decision-book touch (no 0.25 s median in the OMS)", vol_source="none" if vol is None else "hedge_short_vol_bps")
+            if self.hedge_policy.ioc_policy == "enforce":
+                cap = priced
         return cap
 
     def _hedge_try_dispatch(self, plan: ParentPlan, spec: dict[str, Any], chain: HedgeLifecycle, ts_ns: int) -> bool:
@@ -5542,10 +5609,13 @@ class OMS:
         self._hedge_move(plan, chain, HedgeState.SUBMITTED, ts_ns, f"send {child.order_id}" + (" (retry)" if was is HedgeState.RETRYING else ""))
         self.ledger.record("HEDGE_SUBMIT", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, client_order_id=child.order_id, quantity=str(qty), attempt=attempt)
         self._hedge_dispatching += 1
+        if self._chain_plan_record:                               # Step 7b: this chain's plan choice, read by the session's route inputs while its first child is routed
+            self.hedge_plan_now = self._chain_plan_record.pop(chain.chain_id, None)
         try:
             self._dispatch_leg(plan, child, len(plan.children) - 1, plan.opportunity, self._books, ts_ns, ts_ns)
         finally:
             self._hedge_dispatching -= 1
+            self.hedge_plan_now = None
         if child.state not in TERMINAL_ORDER_STATES:
             self._watch_order(child, ts_ns)               # the report deadline: no answer in time means the venue is queried, never that the hedge is resent
         return True

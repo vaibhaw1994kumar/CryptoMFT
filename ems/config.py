@@ -51,7 +51,7 @@ RUNTIME_REFUSED_SCHEDULE = ("execution.hedge.schedule {}: only the session runti
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", "cost_estimate", "cost_table", "cost_table_max_age_days", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", "cost_estimate", "cost_table", "cost_table_max_age_days", "plan_choice", "plan", "ioc_policy", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -201,6 +201,27 @@ class ExecutionConfig:
             raise ExecutionConfigError("execution.hedge.full_book_cost must be off or record (record only: nothing enforces it)")
         if self.hedge.get("cost_estimate", "off") not in ("off", "record"):             # Step 5d
             raise ExecutionConfigError("execution.hedge.cost_estimate must be off or record (record only: nothing sizes or routes on it)")
+        mode, block = self.hedge.get("plan_choice", "off"), self.hedge.get("plan")      # Step 7e: the plan chooser (taking only). No value has a default: every number is the profile's, ASSUMED until fitted
+        if mode not in ("off", "shadow", "enforce"):
+            raise ExecutionConfigError("execution.hedge.plan_choice must be off, shadow or enforce (enforce: a TEST profile only)")
+        if (mode != "off") != (block is not None):
+            raise ExecutionConfigError("execution.hedge.plan (caps_bps, chunks, chunk_interval_s, deadline_s, weights) is given with plan_choice shadow or enforce, and only then")
+        if block is not None:
+            number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+            w = block.get("weights") if isinstance(block, dict) else None
+            if (not isinstance(block, dict) or set(block) - {"caps_bps", "chunks", "chunk_interval_s", "deadline_s", "weights"}
+                    or not isinstance(block.get("caps_bps"), list) or not 2 <= len(block["caps_bps"]) <= 3 or not all(number(c) and c >= 0 for c in block["caps_bps"])
+                    or not all(isinstance(n, int) and not isinstance(n, bool) and n >= 1 for n in block.get("chunks", [1])) or not isinstance(block.get("chunks", [1]), list)
+                    or not number(block.get("chunk_interval_s", 0.0)) or block.get("chunk_interval_s", 0.0) < 0 or not number(block.get("deadline_s")) or block["deadline_s"] <= 0
+                    or not isinstance(w, dict) or set(w) - {"cost", "tail", "residual", "deadline", "label"} or not all(number(w.get(k)) and w[k] >= 0 for k in ("tail", "residual", "deadline"))
+                    or not (number(w.get("cost", 1.0)) and w.get("cost", 1.0) >= 0) or not isinstance(w.get("label"), str) or not w["label"].strip()):
+                raise ExecutionConfigError("execution.hedge.plan needs caps_bps (two or three numbers >= 0), deadline_s > 0, weights {tail, residual, deadline >= 0, label: who assumed them and "
+                                           "when[, cost]}, and optionally chunks (whole numbers >= 1) and chunk_interval_s >= 0; no other key")
+        ioc = self.hedge.get("ioc_policy", "off")                                       # Step 7d: the latency-aware IOC cap on the session hedge path
+        if ioc not in ("off", "shadow", "enforce"):
+            raise ExecutionConfigError("execution.hedge.ioc_policy must be off, shadow or enforce (enforce: a TEST profile only)")
+        if ioc != "off" and (not self.hedge.get("flicker_model") or "v0_bps" not in self.hedge):
+            raise ExecutionConfigError("execution.hedge.ioc_policy needs flicker_model (the fitted flicker law file) and v0_bps (the value when the attempts are used up)")
         if "cost_table" in self.hedge or "cost_table_max_age_days" in self.hedge:
             if self.hedge.get("cost_estimate") != "record":
                 raise ExecutionConfigError("execution.hedge.cost_table and cost_table_max_age_days are read only with cost_estimate record")

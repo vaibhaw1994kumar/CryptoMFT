@@ -102,6 +102,17 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
     if hedge_cfg.get("cost_estimate") == "record":                  # Step 5d (record only): the hedge-cost estimate, with the arrival-cost table when one is named (read for its arrival rows alone)
         full_book = {**full_book, "cost_estimate": "record", **({"cost_table": load_dynamic_cap_table(hedge_cfg["cost_table"], arrival_only=True)} if hedge_cfg.get("cost_table") else {}),
                      **({"cost_table_max_age_s": float(hedge_cfg["cost_table_max_age_days"]) * 86400.0} if "cost_table_max_age_days" in hedge_cfg else {})}
+    if hedge_cfg.get("plan_choice", "off") != "off":                # Step 7e: the plan chooser, shadow or enforce (absent = the policy as before)
+        full_book = {**full_book, "plan_choice": str(hedge_cfg["plan_choice"]), "plan": dict(hedge_cfg["plan"])}
+    if hedge_cfg.get("ioc_policy", "off") != "off":                 # Step 7d: the latency-aware IOC cap, through the runtime object the old engine built (ems.ioc_runtime.IocRuntime)
+        from pathlib import Path
+        from .ioc_runtime import IocRuntime
+        path = Path(hedge_cfg["flicker_model"])
+        full_book = {**full_book, "ioc_policy": str(hedge_cfg["ioc_policy"]), "ioc": IocRuntime(
+            flicker_path=path if path.is_absolute() else Path(__file__).resolve().parents[3] / path, set_name=hedge_cfg.get("flicker_set"), v0_bps=float(hedge_cfg["v0_bps"]),
+            phi=float(hedge_cfg.get("urgency_phi", 0.0)), deadline_s=float(hedge_cfg.get("deadline_s", 2.0)), attempts_cfg=hedge_cfg.get("attempts", "from_latency"), cap_buffer_bps=0.0,
+            price_model=hedge_cfg.get("price_model", "limit"), max_attempts_cap=int(hedge_cfg.get("max_attempts_cap", 8)), min_p_at_cap=float(hedge_cfg.get("min_p_at_cap", 0.02)),
+            venues=tuple(str(v).lower() for v in hedge_cfg.get("policy_venues", ("binance",))))}
     sched: dict = {}
     if hedge_cfg.get("schedule", "fast") != "fast":
         if breaker_net_exposure_s is _NOT_GIVEN:                     # 9B: a caller that does not say the breaker limit cannot run a schedule (the refusal checks the schedule against it)
@@ -444,6 +455,10 @@ class ExecutionLayer:
                       "order": {"order_id": order_id, "leg": leg, "side": side, "qty": qty, "decided_venue": decision.venue, "reason": decision.reason}}
             versions = {"execution_config_sha256": self.cfg.sha256(), "model": "crypto_stat_arb.ems.venue_selector rank_routes (B1 eligibility, B2 cost terms)",
                         "label": "COUNTERFACTUAL: the fixed route trades; best is what the score would pick"}
+            plan = got.get("hedge_plan") if leg == "hedge" else None
+            if plan is not None:                                    # Step 7b: this hedge's candidate plans, scores, winner and why, with the books they were scored on (the record reproduces them)
+                ranked, inputs = {**ranked, "plan_choice": plan["choice"]}, {**inputs, "hedge_plan": plan["inputs"]}
+                versions = {**versions, "plan_model": "crypto_stat_arb.ems.venue_selector split_hedge(plans): taking only; weights ASSUMED"}
             rec = route_record(len(self.route_records), int(now_ns or 0), ranked, inputs, versions, self._route_prev)
             self.route_records.append(rec)
             self._route_prev = rec["hash"]
