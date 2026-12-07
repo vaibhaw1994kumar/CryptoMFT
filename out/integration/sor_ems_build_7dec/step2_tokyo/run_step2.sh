@@ -3,10 +3,10 @@
 # A run wrapper, no logic. Runs the frozen archive of the PUSHED commits in $W/code (heads in $W/heads.txt, sha256 checked by launch.sh). Leaves ~/cmft and the recorder folders untouched.
 # Usage: W=<frozen folder> run_step2.sh DAY ARM        DAY = 29 | 30      (full day, 1 SOL clip unless the arm says)
 # Values marked ASSUMED are run settings of 7 Dec with no data behind them. All results EXPLORATORY: simulated fills, mechanics only.
-DAY=$1; ARM=$2; W=${W:?}; PY=~/cmft/venv/bin/python; C=$W/code
+DAY=$1; ARM=$2; W=${W:?}; PY=${PY:-~/cmft/venv/bin/python}; C=$W/code      # PY, REC29 and REC30 may be set by the caller (the Mac runs of the fault arms)
 case $DAY in
-  29) REC=~/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42; DATE=2026-10-29; F=$C/out/integration/sor_desk_5dec/funding_29oct; SFX=20261029 ;;
-  30) REC=~/data/live_sessions/solusdt/2026-10-30/93e115d71676480a9bd269194e7d22b9; DATE=2026-10-30; F=$C/out/integration/c4_30oct_fullday_funding/funding_history; SFX=20261030 ;;
+  29) REC=${REC29:-~/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42}; DATE=2026-10-29; F=$C/out/integration/sor_desk_5dec/funding_29oct; SFX=20261029 ;;
+  30) REC=${REC30:-~/data/live_sessions/solusdt/2026-10-30/93e115d71676480a9bd269194e7d22b9}; DATE=2026-10-30; F=$C/out/integration/c4_30oct_fullday_funding/funding_history; SFX=20261030 ;;
   *) echo "unknown day"; exit 2 ;;
 esac
 test -d "$REC" || { echo "recording missing: $REC"; exit 2; }
@@ -35,6 +35,13 @@ case $ARM in
   faults_stressed)   X=("${BASE[@]}" "${ALL[@]}" --hedge-faults stressed --case step2_all_on_faults_stressed) ;;
   faults_realistic)  X=("${BASE[@]}" "${ALL[@]}" --hedge-faults realistic --case step2_all_on_faults_realistic) ;;
   thin_book)         X=("${BASE[@]}" "${ALL[@]}" --hedge-thin-book 1:0.5,0:0 --case step2_all_on_thin_book) ;;
+  # Step 2 item 3, the fault kinds the session path simulates (7 Dec; parameters ASSUMED, the conditional scenarios of core fault_presets): all Step 1 switches on, one fault each.
+  f_hedge_down_30s)  X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.outage_on_fill_s=30 --case step2_fault_hedge_down_30s) ;;
+  f_hedge_down_5min) X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.outage_on_fill_s=300 --case step2_fault_hedge_down_5min) ;;
+  f_ghost_hedge)     X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.outage_on_fill_s=30 --set hedge_faults.outage_policy=ghost --case step2_fault_ghost_hedge) ;;
+  f_unknown_state)   X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.ack_unknown_prob=1.0 --set hedge_faults.ack_unknown_scope=hedge --set hedge_faults.unknown_resolve_s=10 --case step2_fault_unknown_state) ;;
+  f_maker_stream_gap) X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set 'hedge_faults.disconnects=[{"venue":"bybit","guaranteed_per_day":4,"median_s":60.0,"sigma":0.5}]' --case step2_fault_maker_stream_gap) ;;
+  f_hedge_disconnect) X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set 'hedge_faults.disconnects=[{"venue":"binance","guaranteed_per_day":4,"median_s":60.0,"sigma":0.5}]' --case step2_fault_hedge_disconnect) ;;
   p_off)             P=perp_perp_maker_taker_v1_22; X=("${PB[@]}" --set "sor.parent={$PARENT,$TWAP}" --case step2_parent_off) ;;
   p_1a)              P=perp_perp_maker_taker_v1_22; X=("${PB[@]}" --set "sor.parent={$PARENT,$TWAP,\"child_caps\":{\"band_usd\":50000,\"printed_window_s\":60}}" --case step2_parent_child_caps) ;;      # ASSUMED caps
   p_1g_amend)        P=perp_perp_maker_taker_v1_22; X=("${PB[@]}" --set "sor.parent={$PARENT,$TWAP,\"amend\":{\"at_s\":1200,\"target_usd\":300000}}" --case step2_parent_amend) ;;
