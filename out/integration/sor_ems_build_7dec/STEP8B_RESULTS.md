@@ -1,6 +1,6 @@
 # Step 8b: the plan chooser against the fixed pair over six windows (build instructions of 7 Dec)
 
-Status: being built, 7 Dec 2026. All results will be EXPLORATORY (simulated fills).
+Status: DONE, 7 Dec 2026, 20:30 UTC. All six windows ran (rc 0, economics gate PASS in all 18 runs). All results are EXPLORATORY: simulated fills, recorded books, v1_22 TEST profile, TWAP parent of USD 500k at 735 SOL, Bybit Supreme 0 / 3.0 bps and Binance VIP 9 0 / 1.7 bps. The caps and weights are ASSUMED.
 
 ## Order
 
@@ -26,3 +26,144 @@ Owner 7 Dec 2026: "go with your recommendation for any question, without asking 
   - No schema entry is needed: `sor.parent` is ANY in `config_schema.py`.
 - **NEW:** no new file or class in the code. One new test in `tests/test_phase3.py` (class `SorPart7Fix`).
   - The window list and the bootstrap are a run wrapper and a read-only summary in `out/integration/sor_ems_build_7dec/step8b/`. There is no logic in `out/` beyond composing committed functions and arithmetic over the collected aggregates.
+
+## The windows (fixed before any result was seen)
+
+The windows were committed in the wrapper header (`step8b/run_step8b.sh`, outer 7e3af4d) before any run started:
+- Days: 29 Oct (14 h recorded), 30 Oct (24 h), and 3 Dec (the three-venue recording, Bybit and Binance kept).
+- Windows: w1 has the parent's lookback starting 2 h after the recording's first print; w2 starts 8 h after.
+- Each parent then opens 900 s later, works for 3,600 s, and the replay runs 600 s past its deadline.
+
+That makes 6 windows × 3 arms = 18 runs:
+- 29 and 30 Oct: Mac, frozen tree at outer 3014185 / core 11fb23c, in `~/cmft_mac_runs_20261207/step8b`.
+- 3 Dec: Tokyo, frozen archive of outer e8504c0 / core 11fb23c, in `~/cmft_step8b_20261207T174734`.
+
+For the summary, only the seven files it reads were copied from Tokyo to the Mac.
+
+The reader is `step8b/summarize.py`. Its output is `step8b_results/summary_six_windows.json`, and the tables below are `step8b_results/tables.md`. Sign convention: cost per unit and p95 cost are pair net bps, where + means we gain and − means it costs.
+
+Measures added on 7 Dec, to answer the gate's questions:
+- Hashes of orders, fills and decisions with every id removed. Ledger ids shift whenever a shadow adds rows.
+- Duplicate fill ids, and pairs closed beyond their quantity (double use).
+- The residual path: the net base over both venues after each fill. It gives the largest |net| and the longest stretch at one lot or more. A stretch still open at the end is counted to the run's last event.
+
+## Results per arm and window
+
+| Window | Arm | Target SOL | Completion | Cost per unit (bps) | p95 cost (bps) | Pairs | Residual p95 (s) | Maker share | Largest net (SOL) | Longest above a lot (s) | Dup fills | Pairs over qty | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 03 w1 | fixed | 6996.4 | 100.00% | -3.228 | -5.887 | 307 | 0.0112 | 0.522 | 1839.8 | 0.036 | 0 | 0 | PASS |
+| 03 w1 | shadow | 6996.4 | 100.00% | -3.228 | -5.887 | 307 | 0.0112 | 0.522 | 1839.8 | 0.036 | 0 | 0 | PASS |
+| 03 w1 | enforce | 6996.4 | 100.00% | -3.061 | -5.883 | 297 | 0.0102 | 0.503 | 1839.8 | 0.559 | 0 | 0 | PASS |
+| 03 w2 | fixed | 7014.0 | 100.00% | -5.478 | -10.136 | 826 | 0.0114 | 0.650 | 643.0 | 0.024 | 0 | 0 | PASS |
+| 03 w2 | shadow | 7014.0 | 100.00% | -5.478 | -10.136 | 826 | 0.0114 | 0.650 | 643.0 | 0.024 | 0 | 0 | PASS |
+| 03 w2 | enforce | 7014.0 | 100.00% | -5.478 | -10.136 | 826 | 0.0114 | 0.650 | 643.0 | 0.024 | 0 | 0 | PASS |
+| 29 w1 | fixed | 4989.0 | 99.61% | -3.290 | -7.670 | 529 | 0.0107 | 0.650 | 1311.9 | 0.026 | 0 | 0 | PASS |
+| 29 w1 | shadow | 4989.0 | 99.61% | -3.290 | -7.670 | 529 | 0.0107 | 0.650 | 1311.9 | 0.026 | 0 | 0 | PASS |
+| 29 w1 | enforce | 4989.0 | 100.00% | -3.294 | -7.670 | 523 | 0.0107 | 0.647 | 1311.9 | 0.528 | 0 | 0 | PASS |
+| 29 w2 | fixed | 4952.2 | 100.00% | -5.264 | -13.606 | 591 | 0.0108 | 0.835 | 415.1 | 0.024 | 0 | 0 | PASS |
+| 29 w2 | shadow | 4952.2 | 100.00% | -5.264 | -13.606 | 591 | 0.0108 | 0.835 | 415.1 | 0.024 | 0 | 0 | PASS |
+| 29 w2 | enforce | 4952.2 | 100.00% | -5.264 | -13.606 | 591 | 0.0108 | 0.835 | 415.1 | 0.024 | 0 | 0 | PASS |
+| 30 w1 | fixed | 5294.6 | 15.95% | 0.769 | -0.644 | 131 | 0.0105 | 1.000 | 263.8 | 0.028 | 0 | 0 | PASS |
+| 30 w1 | shadow | 5294.6 | 15.95% | 0.769 | -0.644 | 131 | 0.0105 | 1.000 | 263.8 | 0.028 | 0 | 0 | PASS |
+| 30 w1 | enforce | 5294.6 | 15.95% | 1.795 | 0.415 | 54 | 0.0105 | 0.770 | 244.3 | 0.538 | 0 | 0 | PASS |
+| 30 w2 | fixed | 5143.5 | 100.00% | -4.846 | -10.952 | 961 | 0.0114 | 1.000 | 317.4 | 0.854 | 0 | 0 | PASS |
+| 30 w2 | shadow | 5143.5 | 100.00% | -4.846 | -10.952 | 961 | 0.0114 | 1.000 | 317.4 | 0.854 | 0 | 0 | PASS |
+| 30 w2 | enforce | 5143.5 | 32.83% | -4.657 | -8.892 | 210 | 0.0120 | 0.762 | 275.5 | 2737.351 | 0 | 0 | PASS |
+
+| Window | shadow = fixed (orders / fills / decisions) | enforce = fixed (orders / fills / decisions) |
+|---|---|---|
+| 03_w1 | yes / yes / yes | no / no / no |
+| 03_w2 | yes / yes / yes | no / no / yes |
+| 29_w1 | yes / yes / yes | no / no / no |
+| 29_w2 | yes / yes / yes | no / no / yes |
+| 30_w1 | yes / yes / yes | no / no / no |
+| 30_w2 | yes / yes / yes | no / no / no |
+
+| Difference (arm minus fixed) | Per window | Mean | 95% interval | Includes zero |
+|---|---|---|---|---|
+| shadow : completion | +0.0000, +0.0000, +0.0000, +0.0000, +0.0000, +0.0000 | 0.0000 | +0.0000 to +0.0000 | yes |
+| shadow : cost_per_unit_bps | +0.0000, +0.0000, +0.0000, +0.0000, +0.0000, +0.0000 | 0.0000 | +0.0000 to +0.0000 | yes |
+| shadow : p95_cost_bps | +0.0000, +0.0000, +0.0000, +0.0000, +0.0000, +0.0000 | 0.0000 | +0.0000 to +0.0000 | yes |
+| shadow : residual_time_p95_s | +0.0000, +0.0000, +0.0000, +0.0000, +0.0000, +0.0000 | 0.0000 | +0.0000 to +0.0000 | yes |
+| shadow : maker_share | +0.0000, +0.0000, +0.0000, +0.0000, +0.0000, +0.0000 | 0.0000 | +0.0000 to +0.0000 | yes |
+| enforce : completion | +0.0039, +0.0000, +0.0000, -0.6717, +0.0000, +0.0000 | -0.1113 | -0.3359 to +0.0019 | yes |
+| enforce : cost_per_unit_bps | -0.0044, +0.0000, +1.0259, +0.1898, +0.1667, +0.0000 | 0.2297 | +0.0256 to +0.5446 | no |
+| enforce : p95_cost_bps | +0.0000, +0.0000, +1.0588, +2.0597, +0.0047, +0.0000 | 0.5205 | +0.0008 to +1.2071 | no |
+| enforce : residual_time_p95_s | +0.0000, +0.0000, -0.0001, +0.0006, -0.0009, +0.0000 | -0.0001 | -0.0005 to +0.0003 | yes |
+| enforce : maker_share | -0.0030, +0.0000, -0.2300, -0.2385, -0.0196, +0.0000 | -0.0818 | -0.1622 to -0.0038 | no |
+
+
+The per-window lists in the difference table are in the order 29 w1, 29 w2, 30 w1, 30 w2, 3 Dec w1, 3 Dec w2.
+
+## What the numbers say
+
+1. **Shadow equals the fixed pair in all six windows.** Orders, fills and decisions are identical once ids are removed. So the shadow mode changes nothing that is sent, as designed, and every shadow-minus-fixed interval is exactly zero.
+
+2. **Enforce against the fixed pair.**
+   - **Equal in two windows** (29 w2 and 3 Dec w2): same decisions, every metric equal.
+   - **Nearly equal in two** (29 w1 and 3 Dec w1): cost −0.004 and +0.167 bps.
+   - **Not comparable in two** (30 Oct w1 and w2): enforce completed less or traded far fewer pairs. Its per-unit cost there is over a different, smaller set of fills.
+   - **Completion:** the mean is −11.1 points, with a 95% interval of −33.6 to +0.2 points that **includes zero**. It is one window, 30 Oct w2 (32.8% against 100%), not a spread: the interval comes from six windows, one of them very bad.
+   - **Cost per completed unit:** a mean of +0.23 bps (in our favour), interval +0.03 to +0.54, which **excludes zero**.
+   - **p95 cost:** a mean of +0.52 bps, interval +0.001 to +1.21, which **excludes zero**.
+   - Both cost intervals rest on the 30 Oct windows, where enforce traded fewer and different units: 54 pairs against 131 on 30 Oct w1, and 210 against 961 on 30 Oct w2. **These two intervals are NOT evidence of a cost advantage.** On the four windows where both arms completed the same parent, the differences are −0.004, 0, +0.167 and 0 bps.
+   - **Maker share:** −8.2 points, interval −16.2 to −0.4. Enforce leans more on IOC children because hedges that fail under the tighter cap lead to unwinds, and the parent falls behind schedule.
+   - **Residual time (pair p95):** no difference; the interval includes zero.
+
+3. **30 Oct w1: every arm completed 15.95%.**
+   - The parent fell behind schedule at once.
+   - It sent 542 price-capped IOC children, and none filled. The fixed arm's maker share is 1.0: every fill is a passive one.
+   - The parent expired with 4,450 SOL left.
+   - Most likely cause: the capped IOC price was below Bybit's ask for the rest of the window, so the market ran above the 15 bps cost band. This was NOT checked against the recorded book.
+   - All three arms behave the same way, so this is the parent's cost band, not the chooser.
+
+## Finding: a one-lot residual that no venue can close (30 Oct w2, enforce)
+
+What happened, from the run's fills and safety rows (aggregates):
+- Under enforce, the tighter hedge cap left hedges partly unfilled, so the plan unwound the maker leg. There were six unwind fills on Bybit, from 0 s to 692 s after the first residual.
+- The unwind goes to the maker venue first (`oms.unwind_maker_venue_first`, set in v1_20). Bybit's lot is 0.1 SOL. At 691.7 s a residual of 3.71 SOL was unwound as 3.7 on Bybit, which left 0.01 SOL.
+- 0.01 SOL is about USD 1.9. That is below Binance's 5 USDT minimum, and below Bybit's lot. The second leg of the unwind was skipped (`UNWIND_VENUE_SKIPPED`, `residual_below_venue_minimum`), and nothing could close it.
+- The `net_exposure` breaker tripped (|net| > 0 for more than 5 s). At 30 s the residual breach escalated to the kill switch, which is ACTIVE and needs a reconciliation before it resumes.
+- New risk was then held (493 `NEW_RISK_HELD_RESIDUAL_BREACH` rows), and the parent expired at 32.8%.
+- The 0.01 SOL stayed open for 2,737 s, to the end of the run. The safety log grew to about 1.4 million `UNWIND_VENUE_SKIPPED` rows and 715,000 `RESIDUAL_DETECTED` rows: one check per event while the residual stood.
+
+Where it can happen:
+- Any arm whose plan unwinds a residual that is not a multiple of the maker venue's lot, when the remainder is below the hedge venue's minimum notional (about 0.026 SOL on Binance at these prices).
+- In these 18 runs it happened once. Only enforce unwound at all: 11 unwind fills on Bybit over four windows (29 w1: 1, 30 w1: 3, 30 w2: 6, 3 Dec w1: 1). The fixed and shadow arms never unwound in these windows. Those unwinds are also the 0.5 s stretches at one lot or more in the enforce rows.
+- It does not depend on the chooser. The chooser only made unwinds more frequent.
+
+Why this matters:
+- The money is about USD 2.
+- But the result is a latched kill switch and a stopped session.
+- So "residual bounded" does not hold for this case: the size is bounded, but the age is not.
+
+**Open item (a design choice for the owner; no code changed here).** Possible fixes:
+- (a) Round the maker-venue unwind to leave either zero or at least the hedge venue's minimum.
+- (b) Send the remainder through the hedge-venue leg rounded up to its minimum, and carry the overshoot as dust.
+- (c) Treat a residual below every venue's minimum as dust under the dust-carry bound, not as a breach.
+
+## GATE (Phase 3 exit)
+
+| Part of the gate | Result |
+|---|---|
+| Zero duplicates | MET: 0 duplicate fill ids in all 18 runs; no hedge chain opened twice (Step 8a's measure is still pending) |
+| Zero double use | MET: 0 pairs closed beyond their quantity in all 18 runs |
+| Bounded residual | **NOT MET**: 30 Oct w2 under enforce left a one-lot residual (0.01 SOL) that no venue could close, for 2,737 s, with the kill switch latched. Every other run ended flat to below one lot, the longest stretch at one lot or more being 0.85 s |
+| Cost and completion reported with intervals | MET (reported). Enforce: completion interval includes zero; cost intervals exclude zero but are not like-for-like (see above). No cost advantage is claimed |
+
+Overall: **NOT MET**, because of the residual finding. The chooser itself added no duplicate and no double use. In shadow it changes nothing. In enforce it saves no cost on comparable windows and costs completion in one.
+
+## Limits
+
+- Six windows from three days. Two of the days are the Step 6 days: 29 Oct is the arrival-table fit day, but the chooser does not read that table here (no `cost_table` set), so no window is in-sample for the chooser.
+- The caps (2, 5 and 15 bps), the two chunks 0.5 s apart, the 2 s deadline and the weights are ASSUMED (7 Dec, not fitted). No tuning was done.
+- Enforce acts only on the hedge's price cap at the fixed venue. Splits and chunks are recorded, not sent.
+- Two venues only. 3 Dec was replayed with OKX removed.
+- All fills are simulated.
+
+## Added in this order
+
+- New files: none in the code. Run outputs and reader in `out/` only: `step8b/run_step8b.sh` and `step8b/summarize.py` (earlier commits), `step8b_results/summary_six_windows.json` and `step8b_results/tables.md`.
+- New classes: none.
+- New functions (in the reader `step8b/summarize.py`, arithmetic over run outputs, no decision logic): `id_free_hash`, `_no_ids` and `residual_path`.
+- Core: `sor.parent.start_after_s` (core 11fb23c, committed earlier, with its test).

@@ -1,6 +1,6 @@
 # Step 13d: final report, one page per phase (build instructions of 7 Dec 2026)
 
-Written 7 Dec 2026, about 19:00 UTC, while runs are still in progress. Rows marked PENDING name the run folder and its expected finish. They are filled in, and this file is committed again, when those runs end.
+Written 7 Dec 2026, about 19:00 UTC, while runs were still in progress; Phase 3 updated at about 20:40 UTC with Step 8b. Rows marked PENDING name the run folder and its expected finish. They are filled in, and this file is committed again, when those runs end.
 
 Every P&L or cost figure here is EXPLORATORY: simulated fills, recorded books, profile and size as stated in each step's results file, fees Bybit Supreme 0 / 3.0 bps and Binance VIP 9 0 / 1.7 bps unless a step says otherwise. Aggregates only: no order id, no raw venue response, no host address.
 
@@ -15,7 +15,7 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 | 0 | 1, 2 | no open defect in order state, accounting, duplicate orders or risk bypass | Step 1 MET; Step 2 PENDING (pinned matrix queued) |
 | 1 | 3, 4 | differences explained by fee and lot rounding only; zero double use | double use MET; "fee and lot only" NOT MET as worded (arrival cost explains all of it) |
 | 2 | 5, 6 | coverage at stated rates on held-out data | NOT MET: INSUFFICIENT (no cell reaches 456 samples); 3 Dec held-out day PENDING |
-| 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | 29 Oct windows: zero duplicates, zero double use, residual bounded; 30 Oct and 3 Dec windows and Step 8a stress PENDING |
+| 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | NOT MET: 8b done; zero duplicates and double use, but a one-lot residual no venue could close latched the kill switch (30 Oct w2, enforce); no cost advantage; Step 8a stress PENDING |
 | Ops | 9, 10 | each item delivered or blocked with reason; conformance table with fixes or named items | MET, with 9a BLOCKED (owner: alert destination) and six named testnet items |
 | 4 | 11 | improvement on own fills | NOT MET: no own fills (built as shadow only) |
 | 5 | 12, 13 | one frozen candidate, robust net improvement on held-out data, bounded live evidence | NOT MET: no live evidence; 13c burst test PENDING |
@@ -128,20 +128,23 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - modes shadow and enforce, with enforce in TEST profiles only.
   - The weights and caps are ASSUMED (7 Dec, not fitted). Without a fitted table every tail is a bound, so the chooser picks the tightest cap that fills.
 - Step 8a (stress, Tokyo `~/cmft_step8p_20261207T171734`, and Mac `s2s8`): PENDING. It waits for the Step 6 queue.
-- Step 8b (six windows fixed before results: 29 Oct, 30 Oct and 3 Dec, at 2 h and 8 h into each recording; arms fixed, shadow and enforce; v1_22 TEST, TWAP parent USD 500k):
-  - Mac `~/cmft_mac_runs_20261207/step8b`: 29 Oct done; 30 Oct running.
-  - Tokyo `~/cmft_step8b_20261207T174734`: 3 Dec w1 done; w2 running.
+- Step 8b (six windows fixed before results: 29 Oct, 30 Oct and 3 Dec, at 2 h and 8 h into each recording; arms fixed, shadow and enforce; v1_22 TEST, TWAP parent USD 500k): DONE 7 Dec. Mac `~/cmft_mac_runs_20261207/step8b` (29 and 30 Oct); Tokyo `~/cmft_step8b_20261207T174734` (3 Dec).
 
-**Result so far (29 Oct, two windows, EXPLORATORY).**
-- Shadow equals fixed in both windows. Orders, fills and decisions are identical once ids are stripped.
+**Result of Step 8b (six windows, 18 runs, all rc 0 and economics gate PASS; `STEP8B_RESULTS.md`, EXPLORATORY).**
+- Shadow equals fixed in all six windows. Orders, fills and decisions are identical once ids are removed.
 - Enforce against fixed:
-  - w1: completion 100% against 99.6%; cost per unit −3.294 against −3.290 bps (sign: − = cost); the same p95 cost (−7.67 bps).
-  - w2: every metric equal, and the decisions are identical.
-- Duplicate fill ids: 0 in all six runs. Pairs closed beyond their quantity: 0. Residual open at the end: none.
-- The largest net position across the venues was 1,312 SOL on w1 and 415 SOL on w2. It lasted at most 26 ms above one lot in the fixed arm, and 528 ms in enforce w1. These are the parent's IOC children between their maker fill and the hedge fill.
-- The bootstrap over two windows is not meaningful yet. It is computed once all six windows are in.
+  - equal in two windows, and within 0.17 bps in two more;
+  - completion: mean −11.1 points, interval −33.6 to +0.2, which includes zero. One window explains it: 30 Oct w2, 32.8% against 100%.
+  - the cost intervals exclude zero (+0.23 bps per unit, +0.52 bps p95, in our favour), but they rest on the two 30 Oct windows, where enforce traded fewer and different units. Not like-for-like, so NO cost advantage is claimed.
+  - maker share: −8.2 points.
+- Duplicate fill ids: 0 in all 18 runs. Pairs closed beyond their quantity: 0.
+- FINDING (30 Oct w2, enforce):
+  - An unwind on Bybit (lot 0.1) of a 3.71 SOL residual left 0.01 SOL. That is about USD 2, below Binance's 5 USDT minimum, so no venue could close it.
+  - The breaker tripped after 5 s, and the kill switch latched at 30 s. The residual stayed open for 2,737 s, to the end of the run.
+  - The mechanism does not depend on the chooser; enforce only made unwinds frequent (the fixed and shadow arms never unwound). The fix is an owner's design choice (three options in `STEP8B_RESULTS.md`).
+- 30 Oct w1: every arm completed 16%. 542 capped IOC children went unfilled, most likely because the market ran above the 15 bps cost band (not checked against the book).
 
-**Gate status:** PENDING. The duplicate, double-use and residual parts hold on the 29 Oct windows. The intervals need all six windows.
+**Gate status:** NOT MET. Zero duplicates and zero double use hold, and cost and completion are reported with intervals. But the residual was not bounded in age in one run. Step 8a stress is still PENDING.
 
 **Simulated only.** Everything.
 
@@ -232,8 +235,6 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 
 | Run | Host and folder | State at 19:00 UTC, 7 Dec | Fills in |
 |---|---|---|---|
-| Step 8b, 30 Oct w1 and w2 | Mac `~/cmft_mac_runs_20261207/step8b` | w1 fixed done; the rest running | Phase 3 |
-| Step 8b, 3 Dec w1 and w2 | Tokyo `~/cmft_step8b_20261207T174734` | w1 done (3 arms); w2 running | Phase 3 |
 | Step 11c | Mac `~/cmft_mac_runs_20261207/step11c` | 30 Oct w1 done | Phase 4 |
 | Step 6, 3 Dec held-out | Tokyo `~/cmft_step6p_20261207T094606` | 3v r1 and r2 running | Phase 2 |
 | Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734`; Mac `step2f`, `s2s8` | queued | Phase 0 |

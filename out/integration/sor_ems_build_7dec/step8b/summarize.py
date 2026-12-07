@@ -39,19 +39,22 @@ def id_free_hash(rs):
     return h.hexdigest()[:16]
 
 
-def residual_path(fills, lot=0.01):
-    """The net base position over both venues after each fill (buy +, sell -): the largest |net| and the longest stretch with |net| above one lot, in s."""
+def residual_path(fills, end_s=None, lot=0.01):
+    """The net base position over both venues after each fill (buy +, sell -): the largest |net| and the longest stretch with |net| of one lot or more, in s
+    (a stretch still open at the end is counted to end_s, the run's last routing event, else the last fill; dust below one lot is the dust-carry rule's, not counted)."""
     net, worst, open_since, longest = 0.0, 0.0, None, 0.0
     for f in sorted(fills, key=lambda f: int(f["ts_ns"])):
         q = float(f["fill_quantity"]) * (1.0 if str(f["side"]).upper().endswith("BUY") else -1.0)
         net += q
         t = int(f["ts_ns"]) / 1e9
         worst = max(worst, abs(net))
-        if abs(net) > lot + 1e-12:
+        if abs(net) >= lot - 1e-9:
             open_since = t if open_since is None else open_since
         elif open_since is not None:
             longest, open_since = max(longest, t - open_since), None
-    return {"max_abs_residual_base": round(worst, 6), "longest_residual_above_lot_s": round(longest, 3), "residual_open_at_end": open_since is not None, "net_at_end_base": round(net, 6)}
+    if open_since is not None:
+        longest = max(longest, (end_s if end_s is not None else t) - open_since)
+    return {"max_abs_residual_base": round(worst, 6), "longest_residual_lot_or_more_s": round(longest, 3), "residual_open_at_end": open_since is not None, "net_at_end_base": round(net, 6)}
 
 
 def run_summary(d):
@@ -81,7 +84,7 @@ def run_summary(d):
             "economics_gate": gate,
             "orders_hash_no_ids": id_free_hash(rows(d / "session_orders.jsonl")), "fills_hash_no_ids": id_free_hash(fills),
             "decisions_hash_no_ids": id_free_hash(rows(d / "session_decision_events.jsonl")),
-            "duplicate_fill_ids": len(fill_ids) - len(set(fill_ids)), "pairs_closed_beyond_qty": double_use, **residual_path(fills)}
+            "duplicate_fill_ids": len(fill_ids) - len(set(fill_ids)), "pairs_closed_beyond_qty": double_use, **residual_path(fills, end_s=max((int(r["ts_ns"]) for r in ev if r.get("ts_ns")), default=None) and max(int(r["ts_ns"]) for r in ev if r.get("ts_ns")) / 1e9)}
 
 
 def bootstrap(diffs, n=10000, seed=7):
