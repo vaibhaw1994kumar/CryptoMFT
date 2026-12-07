@@ -65,7 +65,8 @@ Not shown:
   - rerun: 33 passed (`gates/tests_a9_alone_rerun.out`).
   - The profile change does not reach the recorder.
 - v1_18 3-hour identity against `identity_baselines_3dec`: 26 / 26 equal.
-- G0 before the commit: 1 FAIL, as expected (v1_20 on disk equals the new pin; HEAD still held 9ee95a23). G0 after the commit: below.
+- G0 before the commit: 1 FAIL, as expected (v1_20 on disk equals the new pin; HEAD still held 9ee95a23).
+- G0 after commit 8f4e728: PASS, 32 pass and 0 fail, with v1_20 "disk and HEAD match" (`gates/g0_after_commit.txt`). `hashes-selftest`: PASS, 15/15.
 - G1 and G3: not run (owner's rule of 1 Dec).
 
 ## Pin
