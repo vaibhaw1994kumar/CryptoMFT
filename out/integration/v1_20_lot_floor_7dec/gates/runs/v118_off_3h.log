@@ -1,0 +1,15 @@
+ARCHIVED_PROFILE: perp_perp_maker_taker_v1_18 is ARCHIVED (not the candidate); its results are never candidate evidence
+session economics: reconciliation RECONCILED, gate failures 0
+{
+ "profile": "perp_perp_maker_taker_v1_18",
+ "wall_s": 245.4,
+ "events": {
+  "book": 395948,
+  "trade": 201758
+ },
+ "signals": 1,
+ "orders": 1,
+ "fills": 0,
+ "positions": {},
+ "ledger_events": 618
+}

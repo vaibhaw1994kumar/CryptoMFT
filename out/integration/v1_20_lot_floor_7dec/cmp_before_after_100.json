@@ -1,0 +1,76 @@
+{
+ "before_100": {
+  "fills": 221,
+  "maker_fills": 111,
+  "off_grid_fills": 13,
+  "off_grid_examples": [
+   "0.077078708384",
+   "70.622921291616",
+   "12.364035822361",
+   "19.335964177639"
+  ],
+  "orders_ending_off_grid": 1,
+  "qty_by_venue_side": {
+   "BINANCE:BUY": "213.36",
+   "BINANCE:SELL": "713.29",
+   "BYBIT:BUY": "713.300000000000",
+   "BYBIT:SELL": "213.366904055391"
+  },
+  "pair_gross_bps": {
+   "n": 110,
+   "mean": 2.7177316270958487
+  },
+  "pair_net_bps": {
+   "n": 97,
+   "mean": -17.8027942573156
+  },
+  "pair_net_usdt": 14.155559896749674,
+  "equity_at_book_mids": "10.28884705986850556547264",
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "499.933095944609",
+   "BINANCE:SOL-USDT-PERP": "-499.93"
+  },
+  "residual": "0.003095944609",
+  "breaker_events": {
+   "BREAKER_STATE_TRANSITION": 1,
+   "BREAKER_TRIP": 1,
+   "BREAKER_FLATTEN_DUST": 1
+  },
+  "reconciliation": "RECONCILED",
+  "gate_failures": []
+ },
+ "after_100": {
+  "fills": 218,
+  "maker_fills": 109,
+  "off_grid_fills": 0,
+  "off_grid_examples": [],
+  "orders_ending_off_grid": 0,
+  "qty_by_venue_side": {
+   "BINANCE:BUY": "213.4",
+   "BINANCE:SELL": "713.40",
+   "BYBIT:BUY": "713.4",
+   "BYBIT:SELL": "213.4"
+  },
+  "pair_gross_bps": {
+   "n": 109,
+   "mean": 2.686719289859678
+  },
+  "pair_net_bps": {
+   "n": 109,
+   "mean": -0.01379963029349659
+  },
+  "pair_net_usdt": 21.572592228001707,
+  "equity_at_book_mids": "11.92422870800000000000000",
+  "positions": {
+   "BYBIT:SOL-USDT-PERP": "500.0",
+   "BINANCE:SOL-USDT-PERP": "-500.00"
+  },
+  "residual": "0.00",
+  "breaker_events": {
+   "BREAKER_STATE_TRANSITION": 1,
+   "BREAKER_TRIP": 1
+  },
+  "reconciliation": "RECONCILED",
+  "gate_failures": []
+ }
+}
