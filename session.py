@@ -36,6 +36,7 @@ from .hedge_lifecycle import HedgeState
 from .ems.risk import RestingChild, plan_flatten_on_trip
 from .ems.config import DYNAMIC_ROLE_MAKER_MODEL_LABEL as DYNAMIC_LABEL
 from .ems.risk_gate import ExposureView, GateChild, GateContext, GateLimits, evaluate as gate_evaluate
+from .ems.intent import purpose_reduces_risk
 from .orderbook import OrderBook
 from .plan_store import ParentPlanStore
 from .risk import RiskEngine
@@ -456,6 +457,8 @@ class TradingSession:
         self._sor_prints: deque = deque()              # Step 1a (sor.parent.child_caps): (ns, quantity) of the prints inside the printed-volume window
         self._sor_algo: dict | None = None             # owner 5 Dec part 7 fix: sor.parent.algo with its maker and hedge venue (None = no algo)
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
+        self._sor_breaker_held: dict | None = None     # owner 8 Dec (sor.parent.breaker_hold): the open hold (since, first / last slice, slices held); None = no hold
+        self.parent_slices_held_by_breaker = 0          # owner 8 Dec: slice times a PAUSED or TRIPPED breaker held (sor.parent.breaker_hold)
         self._sor_room_out = False                     # owner 5 Dec ("Fix only, no rerun"): the venue-cap room clipped the slice to nothing and that was recorded once (cleared when the room is back)
         self._sor_below_min: tuple | None = None       # user 6 Dec (record-only): (slice, shortfall) last written as SHORTFALL_BELOW_MINIMUM (once per slice and amount; still evaluated each time)
         self._dispatch_stop = ""                       # why the last _dispatch call returned no plan ("" = it returned one); read only by the parent slice's record
@@ -679,6 +682,9 @@ class TradingSession:
         if breaker_config is not None and len(cfg.venues) < 2:                 # K3B phase 2 step 3 (owner 2 Dec): one monitor per venue; fewer than two venues refused
             raise ValueError("the circuit breaker needs at least two venues")
         self.breaker: CircuitBreaker | None = CircuitBreaker(breaker_config, tuple(cfg.venues)) if breaker_config is not None else None
+        hold = (self._sor_parent_cfg or {}).get("breaker_hold", False)                  # owner 8 Dec ("Yes, hold them"): absent = off
+        if not isinstance(hold, bool) or (hold and self.breaker is None):
+            raise ValueError("sor.parent.breaker_hold must be true or false, and true needs the session's circuit breaker (a PAUSED or TRIPPED breaker holds the parent's new-risk slices); absent = off")
         self.risk_gate_mode = risk_gate_mode
         self.hedge_gate_would_refuse: dict[str, int] = {}
         if risk_gate_mode != "off":
@@ -2633,6 +2639,24 @@ class TradingSession:
         k = sum(1 for o, _q in obs.schedule if o <= elapsed + 1e-9)
         working = obs.layer._parent_working(it.intent_id)
         due = sum(q for _o, q in obs.schedule[:k])
+        if (self._sor_parent_cfg or {}).get("breaker_hold") and not purpose_reduces_risk(it.purpose, False):
+            # Owner 8 Dec ("Yes, hold them"; sor.parent.breaker_hold, absent = off): a PAUSED or TRIPPED breaker (allow_signal, as for a strategy signal and a new quote) holds a new-risk parent's
+            # slices. Checked BEFORE the slice index is marked handled, so nothing is lost; one row per slice time held, one end row when the breaker allows again. Hedges, unwinds and flattens
+            # of the parent's fills are the OMS's and never pass here; a risk-reducing parent (ems/intent.PURPOSE_REDUCES_RISK) is never held.
+            b, h = self.breaker, self._sor_breaker_held
+            if b is not None and not b.allow_signal(now / 1e9, self._net_abs()):
+                if h is None or h["last_slice"] != k:
+                    if h is None:
+                        h = self._sor_breaker_held = {"since_ns": now, "first_slice": k, "last_slice": k, "slices_held": 0, "state_at_start": b.state()}
+                    h["last_slice"], h["slices_held"] = k, h["slices_held"] + 1
+                    self.parent_slices_held_by_breaker += 1
+                    self.ledger.record("PARENT_SLICE", now, sent=False, why="BREAKER_HOLD", breaker_state=b.state(), parent_order=it.intent_id, slice=k, due=round(due, 9),
+                                       filled=round(it.filled_qty, 9))
+                return
+            if h is not None:
+                self._sor_breaker_held = None
+                self.ledger.record("PARENT_BREAKER_HOLD_END", now, parent_order=it.intent_id, held_s=round((now - h["since_ns"]) / 1e9, 3), breaker_state=b.state() if b is not None else "",
+                                   **{x: h[x] for x in ("first_slice", "last_slice", "slices_held", "state_at_start")})
         if k <= self._sor_slice_k:                                         # between slice times: re-send what is due only when nothing of the parent rests (the maker order lifetime,
             gap = float(a.get("resend_s", 5.0)) * 1e9                       # MANDATORY, ends a resting slice) and resend_s (ASSUMED 5 s) has passed since the last attempt
             if working > 1e-9 or due - it.filled_qty <= 1e-9 or now - self._sor_last_send_ns < gap:
