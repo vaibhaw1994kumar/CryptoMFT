@@ -35,8 +35,8 @@ def run_summary(d):
     pe = d / "session_pair_economics.json"
     S = json.load(open(pe)).get("summary", {}) if pe.exists() else {}
     net, unh = S.get("pair_net_bps") or {}, S.get("unhedged_interval_s") or {}
-    target = end.get("target_qty") or end.get("target") or opened.get("qty") or opened.get("target_qty")
-    filled = end.get("confirmed_filled_qty") or end.get("filled_qty") or end.get("confirmed_fills")
+    target = end.get("target") or opened.get("qty")          # keys checked on the 29 Oct w1 run (7 Dec): PARENT_EXPIRED / PARENT_ENDED carry target, filled, remaining, state
+    filled = end.get("filled")
     gate = json.load(open(d / "economics_gate.json")).get("decision") if (d / "economics_gate.json").exists() else None
     return {"done": done, "parent_states": sorted(par), "parent_end_keys": sorted(end), "target_qty": target, "filled_qty": filled,
             "completion": (float(filled) / float(target)) if filled is not None and target else None,
