@@ -202,7 +202,18 @@ The earlier status here was "BLOCKED, owner". It was overtaken by that instructi
 - 2,904 passed, 190 skipped (the tests that need recordings skip themselves), 1 failed.
 - The one failure (`test_data_checks.py::ManifestOverrideIsSeparate::test_v1_2_runners_refuse_the_old_flag`) reads `out/queue_v2/qv2_march_run.py`. That file is in git; only the test tree lacked it. A full checkout has it.
 
-**Not checked locally:** the dependency install on GitHub's runner. Installing would have meant downloads on the Mac, which are not allowed. The first push shows it.
+**First runs on GitHub** (7 Dec, runs 47889101407, 47890937265, 47891849993, each about 1.5 minutes):
+- The dependency install works.
+- The gate tests: **2,906 passed, 189 skipped, 0 failed**.
+- The job failed at G0: `pass=25 fail=7`. All seven are `inputs` pinned in `GATES.md` that live only on the build Mac (`out/queue_v2` fits and manifests, never committed), so on GitHub they are "pinned file is missing".
+- This was reproduced on the Mac, on a tree holding exactly the tracked files: the same seven, `pass=25`.
+
+**Fix:** the CI G0 step now fails on any FAIL line other than those seven named, missing, local-only inputs. A profile, freeze or pin drift still fails it. On the Mac, G0 stays the full check (`run_gates.sh`).
+
+**Added in this order (9f):**
+- New file: `.github/workflows/sor_gates.yml`, a CI configuration, not source. The reason: nothing ran on the working branches, and a job inside `wheels.yml` would also start the release jobs.
+- New classes: none.
+- New functions: none.
 
 ## The other Step 9 items
 
