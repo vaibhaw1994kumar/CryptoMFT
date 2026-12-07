@@ -461,6 +461,13 @@ class TradingSession:
         self._dispatch_stop = ""                       # why the last _dispatch call returned no plan ("" = it returned one); read only by the parent slice's record
         if not isinstance((getattr(cfg, "sor", None) or {}).get("self_cross_preference", False), bool):
             raise ValueError("sor.self_cross_preference must be true or false (owner 5 Dec D9: prefer a price that does not cross our own resting quote; absent = false)")
+        strategy_parents = (getattr(cfg, "sor", None) or {}).get("strategy_parents", False)     # Step 13a (owner 7 Dec "parents should come from strategies"; absent = false)
+        if not isinstance(strategy_parents, bool):
+            raise ValueError("sor.strategy_parents must be true or false (Step 13a: the layer admits a parent that names a strategy_id; absent = false)")
+        if strategy_parents and self.intent_observer is None:
+            raise ValueError("sor.strategy_parents needs the execution layer (intent_journal)")
+        if self.intent_observer is not None:
+            self.intent_observer.layer.strategy_parents = strategy_parents
         if self._sor_parent_cfg:
             if self.intent_observer is None or self.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
                 raise ValueError("sor.parent needs the execution layer (intent_journal) and fill-triggered dispatch (each maker fill hedged at once)")

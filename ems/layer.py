@@ -368,6 +368,8 @@ class ExecutionLayer:
         self.parent_holds: dict[str, str] = {}              # owner 5 Dec D11: parent intent id -> the key of its capacity hold ("parent-hold:<id>"); empty unless sor.parent.reserve_at_admission
         self._parent_hold_legs: dict[str, list[tuple[str, str, str, float]]] = {}   # D11: parent id -> its hold legs (key, venue, side, ratio): the maker leg (ratio 1) and, hedged, the hedge leg (|hedge_ratio|)
         self._parent_hold_view: dict[str, list[dict]] = {}   # owner 5 Dec B: parent id -> per hold leg {venue, side, wanted, held} at its last sync (kept after release, for the parent's records)
+        self.strategy_parents = False                        # Step 13a (owner 7 Dec "parents should come from strategies"; session sets it from sor.strategy_parents): a parent naming a strategy_id is refused while False
+        self._parent_priority: dict[str, int] = {}           # Step 13a: parent id -> its priority (lower first; 0 when not given); read only when two or more parents hold room
         self._last_now: float | None = None                 # the latest time a fill or an expiry was seen (the hold is released once the parent's deadline is past)
         self.violations: list[dict] = []
         self.refusals: list[dict] = []
@@ -695,8 +697,18 @@ class ExecutionLayer:
         self._parent_hold_view[parent_id] = view
 
     def _parent_holds_sync_all(self) -> None:
-        """Owner 5 Dec B: a capped hold depends on every venue room, which any reserve, fill or release moves: re-set every open parent hold (an uncapped hold is unchanged by a re-set)."""
-        for pid in list(self.parent_holds):
+        """Owner 5 Dec B: a capped hold depends on every venue room, which any reserve, fill or release moves: re-set every open parent hold (an uncapped hold is unchanged by a re-set).
+        Step 13a (7 Dec), the priority order among parents: with two or more holds, every hold is set to zero first and then re-set in order (risk-reducing purpose first, then the lower
+        priority number, then the earlier parent), so an earlier parent in that order takes the venue room first. One hold (every run before 13a): the same as before."""
+        order = list(self.parent_holds)
+        if len(order) > 1:
+            order.sort(key=lambda pid: (not purpose_reduces_risk(self.intents[pid].purpose, False), self._parent_priority.get(pid, 0), self.intents[pid].created_ts, pid))
+            for pid in order:
+                for k, _v, _s, _r in self._parent_hold_legs.get(pid, []):
+                    r = self.reservations.held.get(k)
+                    if r is not None:
+                        r.remaining = 0.0
+        for pid in order:
             self._parent_hold_sync(pid)
 
     def parent_expired(self, parent_id: str, now: float) -> None:
@@ -714,6 +726,12 @@ class ExecutionLayer:
         admission_limits = bool(sor.pop("admission_limits", False))           # owner 5 Dec D12 (OFF unless the profile's sor.parent says so)
         admission_venue_room = bool(sor.pop("admission_venue_room", False))   # owner 6 Dec (Ariel 3, the feasibility result): OFF unless sor.parent says so
         hv_given = dict(sor.pop("hold_venues", None) or {})                 # {"maker", "hedge"}: the parent's venues for D11 and D12 (the session's algo venues); maker defaults to the first venue
+        priority = sor.pop("priority", 0)                                   # Step 13a (7 Dec): the parent's priority among parents (lower first); not an intent field
+        if isinstance(priority, bool) or not isinstance(priority, int):
+            raise IntentError(f"a parent's priority must be an integer (lower goes first), got {priority!r}")
+        if sor.get("strategy_id") and not self.strategy_parents:            # Step 13a: a strategy's parent needs the switch (sor.strategy_parents); the desk's parent (no strategy_id) is unchanged
+            self.counts["parents_refused_strategy_off"] += 1
+            raise RiskRefused(f"STRATEGY_PARENT_OFF: a parent from strategy {sor['strategy_id']!r} while sor.strategy_parents is off")
         hr = float(sor.get("hedge_ratio", 0.0) or 0.0)
         opp = "sell" if sp["side"] == "buy" else "buy"
         leg_venues = [(str(hv_given.get("maker") or sp["venues"][0]).upper(), sp["side"], 1.0)]
@@ -780,11 +798,16 @@ class ExecutionLayer:
         if verdict != "STRETCH":
             self.counts["parents_" + verdict.lower()] += 1
         self.counts["parents_opened"] += 1
+        if priority:
+            self._parent_priority[it.intent_id] = priority
         if reserve_at_admission:
             self.parent_holds[it.intent_id] = "parent-hold:" + it.intent_id
             self._parent_hold_legs[it.intent_id] = [("parent-hold:" + it.intent_id + ("" if i == 0 else ":hedge"), v, sd, ratio) for i, (v, sd, ratio) in enumerate(leg_venues)]
             self._last_now = now
-            self._parent_hold_sync(it.intent_id)
+            if len(self.parent_holds) > 1:                                # Step 13a: a second parent's hold is placed by the priority order (every hold re-set)
+                self._parent_holds_sync_all()
+            else:
+                self._parent_hold_sync(it.intent_id)
             self.counts["parent_holds_made"] += 1
         return it
 
