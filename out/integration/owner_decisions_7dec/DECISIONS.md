@@ -77,6 +77,7 @@ A + B frees about 4 GB (to about 13 GB free); with C about 15.5 GB. One three-ve
 - Loop: `gz_and_guard.sh` compresses each closed part every 5 min and stops the recorder (SIGTERM) below 4 GB free.
 - Smoke run first (90 s, rc 0, 4,876 events): all three venues sent book deltas, trades and derivative tickers. `run.err` was empty one minute after the start.
 - Stop it by its own pids only (`rec.pid`, `gz.pid`).
+- **Fix, 07:53 UTC.** The first compression loop looked for parts in `rec3v_sg7/part-*`, but the recorder writes them one level down, in `rec3v_sg7/rec3v_sg7/part-*`. For the first 18 minutes nothing was compressed (454 MB raw, about 1.5 GB an hour). I stopped that loop (my own pid; the recorder was not touched) and restarted it on the right folder. Its first pass compressed the 6 closed parts, bringing the recording to 127 MB, and free disk went from 9.7 to 10 GB. The 4 GB guard was never at risk.
 
 **Disk.** 11 GB free at the start. The 4 Dec Singapore day took 11 GB, so with the 4 GB guard this recording stops after roughly 15 h unless space is freed. Singapore deletion list (nothing deleted):
 
