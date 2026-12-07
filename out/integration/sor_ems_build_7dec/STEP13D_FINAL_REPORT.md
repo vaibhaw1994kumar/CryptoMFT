@@ -1,6 +1,6 @@
 # Step 13d: final report, one page per phase (build instructions of 7 Dec 2026)
 
-Written 7 Dec 2026, about 19:00 UTC, while runs were still in progress; Phase 3 updated at about 20:40 UTC with Step 8b. Rows marked PENDING name the run folder and its expected finish. They are filled in, and this file is committed again, when those runs end.
+Written 7 Dec 2026, about 19:00 UTC, while runs were still in progress; Phase 3 updated at about 20:40 UTC with Step 8b, Phase 2 at about 22:00 UTC with the 3 Dec held-out day. Rows marked PENDING name the run folder and its expected finish. They are filled in, and this file is committed again, when those runs end.
 
 Every P&L or cost figure here is EXPLORATORY: simulated fills, recorded books, profile and size as stated in each step's results file, fees Bybit Supreme 0 / 3.0 bps and Binance VIP 9 0 / 1.7 bps unless a step says otherwise. Aggregates only: no order id, no raw venue response, no host address.
 
@@ -14,7 +14,7 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 |---|---|---|---|
 | 0 | 1, 2 | no open defect in order state, accounting, duplicate orders or risk bypass | Step 1 MET; Step 2 PENDING (pinned matrix queued) |
 | 1 | 3, 4 | differences explained by fee and lot rounding only; zero double use | double use MET; "fee and lot only" NOT MET as worded (arrival cost explains all of it) |
-| 2 | 5, 6 | coverage at stated rates on held-out data | NOT MET: INSUFFICIENT (no cell reaches 456 samples); 3 Dec held-out day PENDING |
+| 2 | 5, 6 | coverage at stated rates on held-out data | NOT MET: INSUFFICIENT on both held-out days (largest cell 90 rows against 456) |
 | 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | NOT MET: 8b done; zero duplicates and double use, but a one-lot residual no venue could close latched the kill switch (30 Oct w2, enforce); fix built (OFF) and verified on that window; no cost advantage; breaker-vs-parent finding open; Step 8a stress PENDING |
 | Ops | 9, 10 | each item delivered or blocked with reason; conformance table with fixes or named items | MET, with 9a BLOCKED (owner: alert destination) and six named testnet items |
 | 4 | 11 | improvement on own fills | NOT MET: no own fills (built as shadow only) |
@@ -31,7 +31,7 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - The switches: 1a `sor.parent.child_caps`; 1b `sor.route_checks`; 1c `oms.order_purpose`; 1d the operator action `clear_liquidation_alarm`; 1e `oms.hedge_clock_venue_time`; 1f `oms.session_limits.loss_stop_abs_usdt`; 1g `sor.parent.amend` and `sor.parent.algo.profile_sessions`.
   - On/off pairs ran on 29 Oct, first 180 minutes. 1a: the largest Bybit child fell from USD 167,330 to USD 50,009 under the ASSUMED USD 50,000 cap. 1g: an amend to USD 300k stopped the parent at the new target. 1b, 1c and 1f: record-only differences. 1e: identity (no hedge on v1_20 in that window).
 - Step 2 on the pinned v1_20: PENDING.
-  - Tokyo `~/cmft_step2p_20261207T171734`: 27 full-day replays, 29 and 30 Oct × 13 arms, plus 30 Oct `p_vwap_sessions`. It waits for the Step 6 held-out queue; the estimate is 8 to 9 Dec UTC.
+  - Tokyo `~/cmft_step2p_20261207T171734`: 27 full-day replays, 29 and 30 Oct × 13 arms, plus 30 Oct `p_vwap_sessions`. Started at 21:36 UTC on 7 Dec (8 replays on the host with Step 8a); the estimate is 8 to 9 Dec UTC.
   - Mac `~/cmft_mac_runs_20261207/step2f`: the six fault arms on 29 and 30 Oct (hedge venue down 30 s and 5 min, ghost hedge, unknown state, maker stream gap, hedge disconnect). They start after the Mac 8b windows.
   - Mac `s2s8`: the same matrix again, as a cross-host check.
   - The first, pre-pin Step 2 queue was stopped on the owner's word and is kept with `SUPERSEDED.txt`.
@@ -100,7 +100,11 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - p95 coverage by size band, per row: 91.3% at up to 1 SOL, 100% at up to 5, 93.0% at up to 20, 81.3% at up to 100.
   - Per distinct hedge order: 77.8%, 100%, 77.8% and 75.0%.
 - Every cell has far fewer than 456 samples (the largest has 58 rows), so every cell is INSUFFICIENT. No cell passes or fails.
-- 3 Dec three-venue held-out day: PENDING. Tokyo `~/cmft_step6p_20261207T094606`, 3v r1 and r2, still running at 18:45 UTC on 7 Dec. It is expected on 8 Dec UTC.
+- 3 Dec three-venue held-out day: DONE (Tokyo `~/cmft_step6p_20261207T094606`, v1_21 TEST, decision hashes equal).
+  - p95 coverage, per row: 93.5% for the 5 ms and rejection-rule tables, 97.6% for the replay-delay table (170 Binance rows).
+  - Per distinct hedge order: 90.5% and 92.9% (42 orders).
+  - 1 OKX hedge has no cell. Every prediction is labelled stale (fitted on 29 Oct).
+  - The largest cell has 90 rows: INSUFFICIENT.
 - Order flow (6.5):
   - Same window: the slope is small. R squared is 0.00 to 0.01 on Binance, and negative on Bybit.
   - Next window: order flow does not predict the next change of the cross-venue gap on this data.
@@ -127,7 +131,7 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - the latency-aware IOC cap is wired;
   - modes shadow and enforce, with enforce in TEST profiles only.
   - The weights and caps are ASSUMED (7 Dec, not fitted). Without a fitted table every tail is a bound, so the chooser picks the tightest cap that fills.
-- Step 8a (stress, Tokyo `~/cmft_step8p_20261207T171734`, and Mac `s2s8`): PENDING. It waits for the Step 6 queue.
+- Step 8a (stress, Tokyo `~/cmft_step8p_20261207T171734`, and Mac `s2s8`): PENDING. The Tokyo queue started at 21:36 UTC on 7 Dec, when the Step 6 queue ended.
 - Step 8b (six windows fixed before results: 29 Oct, 30 Oct and 3 Dec, at 2 h and 8 h into each recording; arms fixed, shadow and enforce; v1_22 TEST, TWAP parent USD 500k): DONE 7 Dec. Mac `~/cmft_mac_runs_20261207/step8b` (29 and 30 Oct); Tokyo `~/cmft_step8b_20261207T174734` (3 Dec).
 
 **Result of Step 8b (six windows, 18 runs, all rc 0 and economics gate PASS; `STEP8B_RESULTS.md`, EXPLORATORY).**
@@ -242,7 +246,6 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 | Run | Host and folder | State at 19:00 UTC, 7 Dec | Fills in |
 |---|---|---|---|
 | Step 11c | Mac `~/cmft_mac_runs_20261207/step11c` | 30 Oct w1 done | Phase 4 |
-| Step 6, 3 Dec held-out | Tokyo `~/cmft_step6p_20261207T094606` | 3v r1 and r2 running | Phase 2 |
 | Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734`; Mac `step2f`, `s2s8` | queued | Phase 0 |
 | Step 8a, pinned stress | Tokyo `~/cmft_step8p_20261207T171734`; Mac `s2s8` | queued | Phase 3 |
 | Step 13c | Tokyo `~/cmft_step13c_20261207T184155` | queued for an idle host | Phase 5 |

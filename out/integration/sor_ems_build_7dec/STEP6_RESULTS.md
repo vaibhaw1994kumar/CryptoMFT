@@ -129,7 +129,7 @@ The three coverages are equal in every cell because the table's three quantiles 
 
 **Record mode changes no decision.** Against the existing v1_20 run of the same day and size (`out/integration/v1_20_lot_floor_7dec/before_100`, estimate off): `session_orders.jsonl` and `session_signals.jsonl` are byte-identical; the fills and decision events are identical except `ledger_event_id` (renumbered because this run books 110 more record events, `HEDGE_CHAIN_BOOK_COST`); the intent journal differs only in `estimate.hedge_cost` (the recorded prediction); the route decisions differ only in the settings hash and the hash chain built on it. So the two runs' decision hashes differ (`ed3922cd…` here, `10d433a4…` there) only through the record itself.
 
-## 6.3 and 6.4 The held-out days, on the PINNED v1_20: 30 Oct DONE, 3 Dec running
+## 6.3 and 6.4 The held-out days, on the PINNED v1_20: 30 Oct DONE, 3 Dec DONE
 
 Owner 7 Dec: "Yes, rerun the held-out days on pinned v1_20". v1_20 was pinned on 7 Dec at outer 8f4e728 with the Bybit Supreme fee tier and `maker.fill_lot_floor` (the fee feeds the edge gate, so decisions differ from the earlier v1_20).
 
@@ -173,9 +173,66 @@ Coverage of p95 by size band, regime "all", all Binance:
   - Every cell is far below 456 samples, so no cell passes or fails: all are INSUFFICIENT.
   - The misses are the slow hedges: a rejected first send, or a long decision-to-arrival delay. As in 6.2b, nothing was tuned.
 
-### 3 Dec three-venue (held-out day 2), v1_21 TEST: running
+### 3 Dec three-venue (held-out day 2), v1_21 TEST: DONE 7 Dec 21:35 UTC
 
-Both runs were still running at 17:25 UTC; this section is filled in when they end.
+**Runs:**
+- r1 and r2, both rc 0, economics gate PASS with 0 failures.
+- Decision hashes EQUAL (`af2c6e98…`).
+- 715 orders, 391 fills, 194 hedge chains: 193 hedged, 1 unwound, 0 opened twice, 0 over the 2 s deadline, 0 open at the end.
+- 4 hedge sends rejected. 1 residual-limit breach: 3.39 SOL for 28 ms.
+- Net position at the end: 0.002 SOL (dust).
+- Equity at book mids: +10.95 USDT. EXPLORATORY: 100 SOL clip, Bybit Supreme 0 / 3.0 bps, Binance VIP 9 0 / 1.7 bps, OKX fee ASSUMED.
+
+**Full-book cost record:**
+- 194 rows, each over two venues.
+- 0 refusals, 0 rows with an unfilled remainder.
+- Consumed depth above displayed depth: 0.
+
+**Files** in `step6_tokyo/heldout_pinned/`:
+- `collect_3dec.json`: aggregates.
+- `calibration_3dec_r1.json` and `_r2.json`: the replay's own block, with regime cuts; r1 and r2 are byte-identical.
+- `score_3dec_r1.json` and `_r2.json`: offline, all three tables; equal apart from the run name.
+
+**Hedges on another venue:**
+- One cost-chain row (one hedge order) went to OKX. The tables were fitted on Binance only, so it has no cell.
+- The replay's block counts it as `without_prediction` (1 of 171). The offline scorer counts it apart (`rows_on_other_venues_not_scored`) and does not score it.
+- To allow that, `step6_fit/score_offline.py` now counts a non-Binance row apart instead of stopping on it. On 30 Oct every row is Binance, so that day's scores are unchanged.
+
+**Confidence label:** every prediction in the replay's block is labelled `stale`. The table's fit data ends on 29 Oct, more than its stated maximum age before 3 Dec. Record only, as designed: a stale estimate cannot loosen any limit.
+
+| Table | p95 coverage, rows (170 Binance rows) | p95 coverage, distinct hedge orders (42) |
+|---|---|---|
+| 5 ms (`..._5ms.json`, every quantile 0.0) | 159 of 170 = 93.5% | 38 of 42 = 90.5% |
+| replay delays (`..._replay_delays.json`, p95 1.04 / 1.36 bps) | 166 of 170 = 97.6% | 39 of 42 = 92.9% |
+| rejection rule (`..._reject_rule.json`, all 0.0) | 159 of 170 = 93.5% | 38 of 42 = 90.5% |
+
+By size band (rows; the 5 ms and rejection-rule tables, then the replay-delay table where it differs):
+
+| Size up to (SOL) | Rows | p95 coverage | Mean error (bps) | Orders | p95 coverage (orders) | Acceptance |
+|---|---|---|---|---|---|---|
+| 1 | 35 | 100% | 0.00 | 8 | 100% | insufficient |
+| 5 | 18 | 83.3% | 1.03 | 12 | 83.3% | insufficient |
+| 20 | 90 | 91.1% (replay delays 98.9%) | 0.06 | 9 | 77.8% (replay delays 88.9%) | insufficient |
+| 100 | 27 | 100% | 0.00 | 13 | 100% | insufficient |
+
+- **After a rejection:** 3 rows (2 orders), all missed (8.52 and 1.53 bps). The first sends that filled carry almost all of the coverage. This is the same pattern as 29 and 30 Oct: the misses are slow or retried hedges.
+- **Regime cuts** (the replay's block): every cut is insufficient. The largest is the up-to-20 SOL cell at `spread:high`, with 90 rows.
+- **The replay-delay table** is the only one that differs on this day. It covers 7 more rows in the 20 SOL band, where the drift was between 0 and 1.04 bps. It is still below 456 samples in every cell.
+
+### 6.9 Both held-out days together (Phase 2 exit)
+
+| Day | Table | p95 coverage, rows | p95 coverage, distinct hedge orders | Largest cell (rows) |
+|---|---|---|---|---|
+| 30 Oct | all three (equal) | see the size table above (81.3% to 100% by band) | 75.0% to 100% by band | 58 |
+| 3 Dec | 5 ms / rejection rule | 93.5% | 90.5% | 90 |
+| 3 Dec | replay delays | 97.6% | 92.9% | 90 |
+
+**GATE (Phase 2 exit): NOT MET (INSUFFICIENT).**
+- No cell on either held-out day reaches 456 samples. The largest has 90 rows, or 13 distinct hedge orders.
+- So no cell can pass or fail under the stated rule.
+- The overall figures fall inside the 93% to 97% band on 3 Dec for two tables, counted by rows. Counted by distinct hedge orders they do not. Neither count is an acceptance under the rule.
+- Nothing was adjusted to make a cell pass.
+- Simulated hedge fills.
 
 ## 6.5 Order-flow imbalance: its same-window relation to the price move, and the next window
 
@@ -287,7 +344,7 @@ Every cell is insufficient (largest: 39 rows, 6 orders).
 - Only read: the 6 Dec cross-venue results; the 7 Dec v1_20 replay used for the delay figures; Step 12.2's results.
 - Run afterwards: the delay sensitivity and the in-sample day (Mac, 7 Dec).
 - Run for 6.6 to 6.8 (Mac, 7 Dec): 10 new tests (written first, failing before the code; impact tests 58 passed); gates 6d and 6e; the two fits on the 29 Oct recording; the offline score of the three tables on the in-sample run.
-- RUNNING when this was written: the held-out replays on the pinned v1_20, Tokyo (6.3).
+- Held-out replays on the pinned v1_20, Tokyo (6.3): 30 Oct done 17:08 UTC, 3 Dec done 21:35 UTC on 7 Dec; collected and scored on the Mac (6.3, 6.9).
 - NOT RUN: G1 and G3; a second fit day (there is none); the Singapore host.
 
 **Gates** (tree: outer f6d7955 / core f5c69f7 plus the two files of this change; `gates/6/`): tests (99 files, `-n 4`): 3071 passed, 4 skipped, 13 xfailed, 46 warnings, 159 subtests passed in 75.59s (0:01:15), no failure; the recorder timing file alone: 33 passed in 47.65s; v1_18 3-hour identity: `v118_off_3h True 26 []`; G0: `SUMMARY pass=31 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS`. G1 and G3: NOT RUN.

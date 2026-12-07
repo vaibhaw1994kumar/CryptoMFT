@@ -1,0 +1,1746 @@
+{
+ "folder": "cmft_step6p_20261207T094606 (Tokyo)",
+ "heads": "outer a04351d / core f5c69f7",
+ "runs": {
+  "out_3v_r1_replay_delays": {
+   "done": "rc=0 Mon Dec  7 20:50:53 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 80676034,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "af2c6e989e55f61f2d2a7340ad8c37ed58863cb4022071bbfb5bd0b02ee59fbb",
+   "orders": 715,
+   "fills": 391,
+   "equity_at_book_mids_EXPLORATORY": "10.947092774469657718696800",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.201983807120",
+    "BINANCE:SOL-USDT-PERP": "-0.20"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.001983807120",
+    "flag": "UNHEDGED_OR_CARRIED_RESIDUAL",
+    "carried_residual_base": "0E-12",
+    "open_residual_base": "0",
+    "total_residual_base": "0.001983807120",
+    "open_residual_plans": 0,
+    "limit_breaches": 1,
+    "warning": "NON_ZERO_RESIDUAL_AT_END_OF_DAY",
+    "breaker_dust": {
+     "max_dust_residual_base": null,
+     "flatten_dust_now": {
+      "venue": "BINANCE",
+      "side": "buy",
+      "residual_base": "0.00801619288000012",
+      "tradeable_quantity": "0.00",
+      "min_quantity": "0.01",
+      "min_notional": "5.0",
+      "lot": "0.01",
+      "net_base": "0.0",
+      "since_ts_ns": "1796302402112788691"
+     },
+     "counters": {
+      "dust_recorded": 1,
+      "unavailable_retries": 0
+     }
+    }
+   },
+   "ledger_events": {
+    "BREAKER_FLATTEN_DUST": 1,
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 197,
+    "HEDGE_CHAINS_ESCALATED": 1,
+    "HEDGE_CHAIN_BOOK_COST": 194,
+    "HEDGE_CHAIN_OPENED": 194,
+    "HEDGE_DUST_ALARM": 1,
+    "HEDGE_DUST_CARRIED": 25,
+    "HEDGE_DUST_CLEARED": 2,
+    "HEDGE_DUST_INCLUDED": 25,
+    "HEDGE_STATE": 788,
+    "HEDGE_SUBMIT": 197,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 161,
+    "ORDER_UPDATE_DUPLICATE_SUPPRESSED": 1,
+    "RESIDUAL_DETECTED": 2,
+    "RESIDUAL_LIMIT_BREACH": 1,
+    "UNWIND_INTENT": 2,
+    "UNWIND_IN_FLIGHT": 2,
+    "UNWIND_ON_FLAT_VENUE_ALARM": 1,
+    "UNWIND_VENUE_SKIPPED": 1
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 30,
+     "trade": 112,
+     "trade_confirmed_cross_after": 54
+    },
+    "BINANCE": {},
+    "OKX": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 39030.487866614014,
+    "data_span_s": 80690.549841124,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "9b630b0819087061003fd5def839103a129f3eb8091e5243e16a1fc9458e826d",
+     "accounting_sha256": "599556074feb70e82296bc3b5677f96a630e4bc85c191eb4becc335fada2beaa"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "full_book_cost": {
+    "rows": 194,
+    "refusal": {
+     "": 194
+    },
+    "with_remainder": 0,
+    "gap_class": {
+     "{}": 194
+    },
+    "refused_venues": {
+     "{}": 194
+    },
+    "venues_per_row": {
+     "2": 194
+    },
+    "consumed_more_than_displayed": 0,
+    "calculator_cost_bps_fee_plus_walk_from_the_far_touch": {
+     "BINANCE|<=1": {
+      "n": 110,
+      "mean": 1.9606627819841111,
+      "median": 1.7,
+      "p95": 4.749710277522877,
+      "min": 1.7,
+      "max": 4.749710277522877
+     },
+     "BINANCE|<=100": {
+      "n": 26,
+      "mean": 1.9519949297951331,
+      "median": 1.7,
+      "p95": 3.164986815118419,
+      "min": 1.7,
+      "max": 3.164986815118419
+     },
+     "BINANCE|<=20": {
+      "n": 21,
+      "mean": 1.747863554581021,
+      "median": 1.7,
+      "p95": 1.7,
+      "min": 1.7,
+      "max": 2.7051346462014445
+     },
+     "BINANCE|<=5": {
+      "n": 36,
+      "mean": 1.7406940781977338,
+      "median": 1.7,
+      "p95": 1.7,
+      "min": 1.7,
+      "max": 3.164986815118419
+     },
+     "OKX|<=5": {
+      "n": 1,
+      "mean": 5.0,
+      "median": 5.0,
+      "p95": 5.0,
+      "min": 5.0,
+      "max": 5.0
+     }
+    }
+   },
+   "hedge_chains": {
+    "opened": 194,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 194,
+    "transitions": {
+     "ESCALATED>UNWINDING": 1,
+     "HEDGED>RECONCILED": 193,
+     "HEDGE_PENDING>SUBMITTED": 194,
+     "MAKER_FILLED>HEDGE_PENDING": 194,
+     "REJECTED>RETRYING": 4,
+     "RETRYING>ESCALATED": 1,
+     "RETRYING>SUBMITTED": 3,
+     "SUBMITTED>HEDGED": 193,
+     "SUBMITTED>REJECTED": 4,
+     "UNWINDING>RECONCILED": 1
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 194,
+     "mean": 0.009260202432989691,
+     "median": 0.004342163499999999,
+     "p95": 0.013112288,
+     "min": 0.000698729,
+     "max": 0.265345295
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 17.5,
+    "residual_detected": 2,
+    "residual_limit_breaches": 1,
+    "largest_breach_residual_base": 3.39,
+    "longest_breach_elapsed_s": 0.028002236,
+    "unwind_intents": 2,
+    "rejects_classified": {
+     "False": 22,
+     "True": 4
+    }
+   },
+   "hedge_cost_estimate": {
+    "rows": 194,
+    "confidence_overall": {
+     "stale": 193,
+     "insufficient": 1
+    }
+   },
+   "hedge_cost_calibration": {
+    "file": "session_lifecycle_report.json",
+    "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+    "quantiles": [
+     "p50",
+     "p75",
+     "p95"
+    ],
+    "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+    "samples": 171,
+    "without_prediction": 1,
+    "cells": [
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "all",
+      "samples": 35,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 35
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "liquidity:high",
+      "samples": 21,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 21
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "liquidity:low",
+      "samples": 13,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 13
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "liquidity:mid",
+      "samples": 1,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "spread:high",
+      "samples": 35,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 35
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "volatility:high",
+      "samples": 20,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 20
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "volatility:low",
+      "samples": 15,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 15
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "all",
+      "samples": 18,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8333333333333334,
+       "p75": 0.8333333333333334,
+       "p95": 0.8333333333333334
+      },
+      "mean_error_bps": 1.0287363093002295,
+      "confidence": {
+       "stale": 18
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "liquidity:high",
+      "samples": 3,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.6666666666666666,
+       "p75": 0.6666666666666666,
+       "p95": 0.6666666666666666
+      },
+      "mean_error_bps": 0.4901960784309267,
+      "confidence": {
+       "stale": 3
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "liquidity:low",
+      "samples": 7,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.7142857142857143,
+       "p75": 0.7142857142857143,
+       "p95": 0.7142857142857143
+      },
+      "mean_error_bps": 2.435237904587336,
+      "confidence": {
+       "stale": 7
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "liquidity:mid",
+      "samples": 8,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 8
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "spread:high",
+      "samples": 18,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8333333333333334,
+       "p75": 0.8333333333333334,
+       "p95": 0.8333333333333334
+      },
+      "mean_error_bps": 1.0287363093002295,
+      "confidence": {
+       "stale": 18
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "volatility:high",
+      "samples": 14,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9285714285714286,
+       "p75": 0.9285714285714286,
+       "p95": 0.9285714285714286
+      },
+      "mean_error_bps": 0.10504201680662716,
+      "confidence": {
+       "stale": 14
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "volatility:low",
+      "samples": 4,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.5,
+       "p75": 0.5,
+       "p95": 0.5
+      },
+      "mean_error_bps": 4.261666333027838,
+      "confidence": {
+       "stale": 4
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "all",
+      "samples": 90,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9111111111111111,
+       "p75": 0.9111111111111111,
+       "p95": 0.9888888888888889
+      },
+      "mean_error_bps": 0.057774976783274076,
+      "confidence": {
+       "stale": 90
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "liquidity:high",
+      "samples": 36,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8055555555555556,
+       "p75": 0.8055555555555556,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.10197676054914823,
+      "confidence": {
+       "stale": 36
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "liquidity:low",
+      "samples": 50,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 50
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "liquidity:mid",
+      "samples": 4,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.75,
+       "p75": 0.75,
+       "p95": 0.75
+      },
+      "mean_error_bps": 0.38214613268133274,
+      "confidence": {
+       "stale": 4
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "spread:high",
+      "samples": 90,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9111111111111111,
+       "p75": 0.9111111111111111,
+       "p95": 0.9888888888888889
+      },
+      "mean_error_bps": 0.057774976783274076,
+      "confidence": {
+       "stale": 90
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "volatility:high",
+      "samples": 81,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9135802469135802,
+       "p75": 0.9135802469135802,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.04532300468851032,
+      "confidence": {
+       "stale": 81
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "volatility:low",
+      "samples": 9,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8888888888888888,
+       "p75": 0.8888888888888888,
+       "p95": 0.8888888888888888
+      },
+      "mean_error_bps": 0.16984272563614788,
+      "confidence": {
+       "stale": 9
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "all",
+      "samples": 27,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 27
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "liquidity:high",
+      "samples": 22,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 22
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "liquidity:low",
+      "samples": 2,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 2
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "liquidity:mid",
+      "samples": 3,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 3
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "spread:high",
+      "samples": 27,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 27
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "volatility:high",
+      "samples": 6,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 6
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "volatility:low",
+      "samples": 21,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 21
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "all",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "liquidity:high",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "spread:high",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "volatility:high",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     }
+    ]
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 171,
+     "mean": 8.686009903400265,
+     "median": 3.651857376098633,
+     "p95": 9.563207626342773,
+     "min": 1.4123916625976562,
+     "max": 265.34509658813477
+    },
+    "children_over_20_ms": 6,
+    "routing_drift_bps": {
+     "n": 171,
+     "mean": 0.13869591507543158,
+     "median": 0.0,
+     "p95": 0.5244519113956194,
+     "min": 0.0,
+     "max": 8.523938059383758
+    },
+    "routing_drift_zero": 160,
+    "routing_drift_against_us": 11
+   },
+   "cost_chain": {
+    "rows": 171,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "predicted_arrival_p50_bps",
+     "predicted_arrival_p75_bps",
+     "predicted_arrival_p95_bps",
+     "predicted_confidence",
+     "predicted_static_walk_bps",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 35,
+      "mean": 0.17145738457899168,
+      "median": 0.0,
+      "p95": 1.4959168411611825,
+      "min": -0.0,
+      "max": 4.505091619103526
+     },
+     "None|<=100": {
+      "n": 27,
+      "mean": 0.9257189319991381,
+      "median": -0.0,
+      "p95": 2.97612739991054,
+      "min": -0.0,
+      "max": 3.002943384894598
+     },
+     "None|<=20": {
+      "n": 90,
+      "mean": 1.7007034801256904,
+      "median": 0.5245410682211148,
+      "p95": 4.4272915129138415,
+      "min": 0.0,
+      "max": 4.4272915129138415
+     },
+     "None|<=5": {
+      "n": 19,
+      "mean": 1.9771534914247588,
+      "median": -0.0,
+      "p95": 7.1020741582597235,
+      "min": 0.0,
+      "max": 7.1020741582597235
+     }
+    }
+   }
+  },
+  "out_3v_r2_replay_delays": {
+   "done": "rc=0 Mon Dec  7 21:35:30 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 80676033,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "af2c6e989e55f61f2d2a7340ad8c37ed58863cb4022071bbfb5bd0b02ee59fbb",
+   "orders": 715,
+   "fills": 391,
+   "equity_at_book_mids_EXPLORATORY": "10.947092774469657718696800",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.201983807120",
+    "BINANCE:SOL-USDT-PERP": "-0.20"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.001983807120",
+    "flag": "UNHEDGED_OR_CARRIED_RESIDUAL",
+    "carried_residual_base": "0E-12",
+    "open_residual_base": "0",
+    "total_residual_base": "0.001983807120",
+    "open_residual_plans": 0,
+    "limit_breaches": 1,
+    "warning": "NON_ZERO_RESIDUAL_AT_END_OF_DAY",
+    "breaker_dust": {
+     "max_dust_residual_base": null,
+     "flatten_dust_now": {
+      "venue": "BINANCE",
+      "side": "buy",
+      "residual_base": "0.00801619288000012",
+      "tradeable_quantity": "0.00",
+      "min_quantity": "0.01",
+      "min_notional": "5.0",
+      "lot": "0.01",
+      "net_base": "0.0",
+      "since_ts_ns": "1796302402112788691"
+     },
+     "counters": {
+      "dust_recorded": 1,
+      "unavailable_retries": 0
+     }
+    }
+   },
+   "ledger_events": {
+    "BREAKER_FLATTEN_DUST": 1,
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 197,
+    "HEDGE_CHAINS_ESCALATED": 1,
+    "HEDGE_CHAIN_BOOK_COST": 194,
+    "HEDGE_CHAIN_OPENED": 194,
+    "HEDGE_DUST_ALARM": 1,
+    "HEDGE_DUST_CARRIED": 25,
+    "HEDGE_DUST_CLEARED": 2,
+    "HEDGE_DUST_INCLUDED": 25,
+    "HEDGE_STATE": 788,
+    "HEDGE_SUBMIT": 197,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 161,
+    "ORDER_UPDATE_DUPLICATE_SUPPRESSED": 1,
+    "RESIDUAL_DETECTED": 2,
+    "RESIDUAL_LIMIT_BREACH": 1,
+    "UNWIND_INTENT": 2,
+    "UNWIND_IN_FLIGHT": 2,
+    "UNWIND_ON_FLAT_VENUE_ALARM": 1,
+    "UNWIND_VENUE_SKIPPED": 1
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 30,
+     "trade": 112,
+     "trade_confirmed_cross_after": 54
+    },
+    "BINANCE": {},
+    "OKX": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 41703.59113762691,
+    "data_span_s": 80690.549841124,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "9b630b0819087061003fd5def839103a129f3eb8091e5243e16a1fc9458e826d",
+     "accounting_sha256": "599556074feb70e82296bc3b5677f96a630e4bc85c191eb4becc335fada2beaa"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "full_book_cost": {
+    "rows": 194,
+    "refusal": {
+     "": 194
+    },
+    "with_remainder": 0,
+    "gap_class": {
+     "{}": 194
+    },
+    "refused_venues": {
+     "{}": 194
+    },
+    "venues_per_row": {
+     "2": 194
+    },
+    "consumed_more_than_displayed": 0,
+    "calculator_cost_bps_fee_plus_walk_from_the_far_touch": {
+     "BINANCE|<=1": {
+      "n": 110,
+      "mean": 1.9606627819841111,
+      "median": 1.7,
+      "p95": 4.749710277522877,
+      "min": 1.7,
+      "max": 4.749710277522877
+     },
+     "BINANCE|<=100": {
+      "n": 26,
+      "mean": 1.9519949297951331,
+      "median": 1.7,
+      "p95": 3.164986815118419,
+      "min": 1.7,
+      "max": 3.164986815118419
+     },
+     "BINANCE|<=20": {
+      "n": 21,
+      "mean": 1.747863554581021,
+      "median": 1.7,
+      "p95": 1.7,
+      "min": 1.7,
+      "max": 2.7051346462014445
+     },
+     "BINANCE|<=5": {
+      "n": 36,
+      "mean": 1.7406940781977338,
+      "median": 1.7,
+      "p95": 1.7,
+      "min": 1.7,
+      "max": 3.164986815118419
+     },
+     "OKX|<=5": {
+      "n": 1,
+      "mean": 5.0,
+      "median": 5.0,
+      "p95": 5.0,
+      "min": 5.0,
+      "max": 5.0
+     }
+    }
+   },
+   "hedge_chains": {
+    "opened": 194,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 194,
+    "transitions": {
+     "ESCALATED>UNWINDING": 1,
+     "HEDGED>RECONCILED": 193,
+     "HEDGE_PENDING>SUBMITTED": 194,
+     "MAKER_FILLED>HEDGE_PENDING": 194,
+     "REJECTED>RETRYING": 4,
+     "RETRYING>ESCALATED": 1,
+     "RETRYING>SUBMITTED": 3,
+     "SUBMITTED>HEDGED": 193,
+     "SUBMITTED>REJECTED": 4,
+     "UNWINDING>RECONCILED": 1
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 194,
+     "mean": 0.009260202432989691,
+     "median": 0.004342163499999999,
+     "p95": 0.013112288,
+     "min": 0.000698729,
+     "max": 0.265345295
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 17.5,
+    "residual_detected": 2,
+    "residual_limit_breaches": 1,
+    "largest_breach_residual_base": 3.39,
+    "longest_breach_elapsed_s": 0.028002236,
+    "unwind_intents": 2,
+    "rejects_classified": {
+     "False": 22,
+     "True": 4
+    }
+   },
+   "hedge_cost_estimate": {
+    "rows": 194,
+    "confidence_overall": {
+     "stale": 193,
+     "insufficient": 1
+    }
+   },
+   "hedge_cost_calibration": {
+    "file": "session_lifecycle_report.json",
+    "label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
+    "quantiles": [
+     "p50",
+     "p75",
+     "p95"
+    ],
+    "acceptance_rule": "p95 coverage between 93% and 97% on at least 456 samples per cell (the plan's rule)",
+    "samples": 171,
+    "without_prediction": 1,
+    "cells": [
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "all",
+      "samples": 35,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 35
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "liquidity:high",
+      "samples": 21,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 21
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "liquidity:low",
+      "samples": 13,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 13
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "liquidity:mid",
+      "samples": 1,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "spread:high",
+      "samples": 35,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 35
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "volatility:high",
+      "samples": 20,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 20
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 1.0,
+      "regime": "volatility:low",
+      "samples": 15,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 15
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "all",
+      "samples": 18,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8333333333333334,
+       "p75": 0.8333333333333334,
+       "p95": 0.8333333333333334
+      },
+      "mean_error_bps": 1.0287363093002295,
+      "confidence": {
+       "stale": 18
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "liquidity:high",
+      "samples": 3,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.6666666666666666,
+       "p75": 0.6666666666666666,
+       "p95": 0.6666666666666666
+      },
+      "mean_error_bps": 0.4901960784309267,
+      "confidence": {
+       "stale": 3
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "liquidity:low",
+      "samples": 7,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.7142857142857143,
+       "p75": 0.7142857142857143,
+       "p95": 0.7142857142857143
+      },
+      "mean_error_bps": 2.435237904587336,
+      "confidence": {
+       "stale": 7
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "liquidity:mid",
+      "samples": 8,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 8
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "spread:high",
+      "samples": 18,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8333333333333334,
+       "p75": 0.8333333333333334,
+       "p95": 0.8333333333333334
+      },
+      "mean_error_bps": 1.0287363093002295,
+      "confidence": {
+       "stale": 18
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "volatility:high",
+      "samples": 14,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9285714285714286,
+       "p75": 0.9285714285714286,
+       "p95": 0.9285714285714286
+      },
+      "mean_error_bps": 0.10504201680662716,
+      "confidence": {
+       "stale": 14
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 5.0,
+      "regime": "volatility:low",
+      "samples": 4,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.5,
+       "p75": 0.5,
+       "p95": 0.5
+      },
+      "mean_error_bps": 4.261666333027838,
+      "confidence": {
+       "stale": 4
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "all",
+      "samples": 90,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9111111111111111,
+       "p75": 0.9111111111111111,
+       "p95": 0.9888888888888889
+      },
+      "mean_error_bps": 0.057774976783274076,
+      "confidence": {
+       "stale": 90
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "liquidity:high",
+      "samples": 36,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8055555555555556,
+       "p75": 0.8055555555555556,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.10197676054914823,
+      "confidence": {
+       "stale": 36
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "liquidity:low",
+      "samples": 50,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 50
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "liquidity:mid",
+      "samples": 4,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.75,
+       "p75": 0.75,
+       "p95": 0.75
+      },
+      "mean_error_bps": 0.38214613268133274,
+      "confidence": {
+       "stale": 4
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "spread:high",
+      "samples": 90,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9111111111111111,
+       "p75": 0.9111111111111111,
+       "p95": 0.9888888888888889
+      },
+      "mean_error_bps": 0.057774976783274076,
+      "confidence": {
+       "stale": 90
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "volatility:high",
+      "samples": 81,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.9135802469135802,
+       "p75": 0.9135802469135802,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.04532300468851032,
+      "confidence": {
+       "stale": 81
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 20.0,
+      "regime": "volatility:low",
+      "samples": 9,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 0.8888888888888888,
+       "p75": 0.8888888888888888,
+       "p95": 0.8888888888888888
+      },
+      "mean_error_bps": 0.16984272563614788,
+      "confidence": {
+       "stale": 9
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "all",
+      "samples": 27,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 27
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "liquidity:high",
+      "samples": 22,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 22
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "liquidity:low",
+      "samples": 2,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 2
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "liquidity:mid",
+      "samples": 3,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 3
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "spread:high",
+      "samples": 27,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 27
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "volatility:high",
+      "samples": 6,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 6
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": 100.0,
+      "regime": "volatility:low",
+      "samples": 21,
+      "without_prediction": 0,
+      "coverage": {
+       "p50": 1.0,
+       "p75": 1.0,
+       "p95": 1.0
+      },
+      "mean_error_bps": 0.0,
+      "confidence": {
+       "stale": 21
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "all",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "liquidity:high",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "spread:high",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     },
+     {
+      "venue": "BINANCE",
+      "size_max_base": null,
+      "regime": "volatility:high",
+      "samples": 0,
+      "without_prediction": 1,
+      "coverage": null,
+      "mean_error_bps": null,
+      "confidence": {
+       "insufficient": 1
+      },
+      "acceptance": "insufficient"
+     }
+    ]
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 171,
+     "mean": 8.686009903400265,
+     "median": 3.651857376098633,
+     "p95": 9.563207626342773,
+     "min": 1.4123916625976562,
+     "max": 265.34509658813477
+    },
+    "children_over_20_ms": 6,
+    "routing_drift_bps": {
+     "n": 171,
+     "mean": 0.13869591507543158,
+     "median": 0.0,
+     "p95": 0.5244519113956194,
+     "min": 0.0,
+     "max": 8.523938059383758
+    },
+    "routing_drift_zero": 160,
+    "routing_drift_against_us": 11
+   },
+   "cost_chain": {
+    "rows": 171,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "predicted_arrival_p50_bps",
+     "predicted_arrival_p75_bps",
+     "predicted_arrival_p95_bps",
+     "predicted_confidence",
+     "predicted_static_walk_bps",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 35,
+      "mean": 0.17145738457899168,
+      "median": 0.0,
+      "p95": 1.4959168411611825,
+      "min": -0.0,
+      "max": 4.505091619103526
+     },
+     "None|<=100": {
+      "n": 27,
+      "mean": 0.9257189319991381,
+      "median": -0.0,
+      "p95": 2.97612739991054,
+      "min": -0.0,
+      "max": 3.002943384894598
+     },
+     "None|<=20": {
+      "n": 90,
+      "mean": 1.7007034801256904,
+      "median": 0.5245410682211148,
+      "p95": 4.4272915129138415,
+      "min": 0.0,
+      "max": 4.4272915129138415
+     },
+     "None|<=5": {
+      "n": 19,
+      "mean": 1.9771534914247588,
+      "median": -0.0,
+      "p95": 7.1020741582597235,
+      "min": 0.0,
+      "max": 7.1020741582597235
+     }
+    }
+   }
+  }
+ }
+}
