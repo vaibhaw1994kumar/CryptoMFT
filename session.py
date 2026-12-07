@@ -539,6 +539,15 @@ class TradingSession:
                         raise ValueError(f"sor.parent.algo.{key} must be one of {modes}, got {algo[key]!r}")
                     if key in algo and router != "per_slice":
                         raise ValueError(f"sor.parent.algo.{key} is read by the router only (router per_slice)")
+                ps = algo.get("passive_seek")                           # Build instructions of 7 Dec, Step 11 (absent = off): shadow only; nothing sent changes
+                if ps is not None:
+                    from .ems.venue_selector import PASSIVE_SEEK_KEYS
+                    nums = ("fill_prob", "wait_cost_bps", "favour_bps", "deadline_s")
+                    if (not isinstance(ps, dict) or set(ps) != set(PASSIVE_SEEK_KEYS) or ps["mode"] != "shadow"
+                            or any(isinstance(ps[k], bool) or not isinstance(ps[k], (int, float)) or not math.isfinite(float(ps[k])) for k in nums)
+                            or not 0.0 <= float(ps["fill_prob"]) <= 1.0 or float(ps["deadline_s"]) < 0.0):
+                        raise ValueError("sor.parent.algo.passive_seek must be {mode: shadow, fill_prob: 0..1 (UNVALIDATED), wait_cost_bps, favour_bps, deadline_s: >= 0}; "
+                                         "shadow is the only mode (the Step 11 gate needs own fills)")
                 if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
                     self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
             desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
@@ -2691,6 +2700,8 @@ class TradingSession:
         if u == "ahead" or size <= 0:
             self.ledger.record("PARENT_SLICE", now, sent=False, why="ahead: pause" if u == "ahead" else "nothing due after fills, working and caps", **rec)
             return
+        if a.get("passive_seek"):                                         # Step 11 (shadow): what the passive-seeking rule would do, beside what is done
+            TradingSession._sor_passive_shadow(self, it, now, u, k, size)
         if per_slice:
             return TradingSession._sor_route_children(self, it, now, u, size, k, rec)
         mv, hv = a["maker_venue"], a["hedge_venue"]
@@ -2728,6 +2739,41 @@ class TradingSession:
             "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")
         self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
                            plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **rec)
+
+    def _sor_passive_shadow(self, it, now: int, u: str, k: int, size: float) -> None:
+        """Build instructions of 7 Dec, Step 11 (shadow): one PARENT_PASSIVE_SHADOW row per slice about to be sent. Fair value = the net-of-fee consolidated mid over the parent's venues with a
+        valid two-sided book (venue_selector.fair_value_signal); costs in bps against it, fees in: take = the maker venue's far touch at its taker fee, passive = its near touch at its maker
+        fee; the rule is venue_selector.passive_seek_choice. Reads the books and fees only; sends nothing and changes nothing (p is configured, UNVALIDATED)."""
+        from .ems.venue_selector import fair_value_signal, passive_seek_choice
+        from .fees import Liquidity
+        a, inst = self._sor_algo, self.cfg.instrument_id
+        ps, mv = a["passive_seek"], a["maker_venue"]
+        fees = self.cfg.instruments.fee_schedule
+        books, taker = {}, {}
+        for v in (self._sor_parent_cfg.get("venues") or self.cfg.venues):
+            b = self.books.get((v, inst))
+            if b is not None and b.bids and b.asks and b.state == BookState.VALID:
+                books[v] = (b.best_bid, b.best_ask)
+                taker[v] = float(fees.raw_rate_bps(v, inst, Liquidity.TAKER, now))
+        sig = fair_value_signal(books, mv, taker)
+        actual = "PASSIVE" if u == "on_schedule" else ("IOC_CAPPED" if a.get("behind_ioc", True) else "PASSIVE_BEHIND_IOC_OFF")
+        row = {"parent_order": it.intent_id, "slice": k, "urgency": u, "size": round(size, 9), "actual_tactic": actual, "router": a.get("router") or "fixed",
+               "label": "SHADOW; fill_prob ASSUMED and UNVALIDATED (no own fills); C_take_later = C_take now (no drift, ASSUMED)"}
+        if sig is None:
+            self.ledger.record("PARENT_PASSIVE_SHADOW", now, would="UNKNOWN", why="no valid two-sided book on the maker venue", **row)
+            return
+        fv, (bid, ask) = sig["fair_value"], (float(books[mv][0]), float(books[mv][1]))
+        maker = float(fees.raw_rate_bps(mv, inst, Liquidity.MAKER, now))
+        if it.side == "buy":
+            c_take, c_passive = (ask * (1 + taker[mv] / 1e4) - fv) / fv * 1e4, (bid * (1 + maker / 1e4) - fv) / fv * 1e4
+        else:
+            c_take, c_passive = (fv - bid * (1 - taker[mv] / 1e4)) / fv * 1e4, (fv - ask * (1 - maker / 1e4)) / fv * 1e4
+        choice = passive_seek_choice(side=it.side, urgency=u, time_left_s=it.deadline_ts - now / 1e9, deadline_s=float(ps["deadline_s"]), signal_bps=sig["signal_bps"],
+                                     favour_bps=float(ps["favour_bps"]), fill_prob=float(ps["fill_prob"]), c_passive_bps=c_passive, c_take_bps=c_take, c_wait_bps=float(ps["wait_cost_bps"]))
+        self.ledger.record("PARENT_PASSIVE_SHADOW", now, would=choice["action"], why=choice["why"], fair_value=round(fv, 9), signal_bps=round(sig["signal_bps"], 6),
+                           venues=sig["venues"], maker_mid=round(sig["maker_mid"], 9), maker_bid=bid, maker_ask=ask, taker_bps=round(taker[mv], 6), maker_bps=round(maker, 6),
+                           **{x: round(choice[x], 6) for x in ("e_rest_bps", "c_take_bps", "c_passive_bps", "c_wait_bps", "fill_prob")}, favours_wait=choice["favours_wait"],
+                           agrees=(choice["action"] == "POST") == (actual.startswith("PASSIVE")), **row)
 
     def _sor_route_children(self, it, now: int, u: str, size: float, k: int, rec: dict) -> None:
         """Owner 6 Dec ("build R, the router step per slice"; Ariel 4.2): the algo hands over (urgency, size, price limit); venue_selector.route_slice picks the route(s), size and tactic from this

@@ -1067,6 +1067,50 @@ def schedule_urgency(schedule: list[tuple[float, float]], elapsed_s: float, fill
     return "on_schedule"
 
 
+def fair_value_signal(books: dict, maker_venue: str, taker_bps: dict) -> dict | None:
+    """Build instructions of 7 Dec, Step 11a (shadow): the net-of-fee consolidated mid and the maker venue's signal. `books` = {venue: (best_bid, best_ask)} of the ELIGIBLE venues (two-sided,
+    valid; the caller decides), `taker_bps` = {venue: taker fee in bps}. Net of fee, a seller on venue v receives bid * (1 - fee) and a buyer pays ask * (1 + fee); the consolidated net bid is
+    the best of the first over the venues, the net ask the best of the second, and the fair value is their mean. signal_bps = (maker venue's mid - fair value) / fair value * 1e4: positive when
+    the maker venue is rich against the consolidated price. None when the maker venue or every other input is missing. Pure."""
+    rows = {v: (float(b), float(a)) for v, (b, a) in books.items() if b is not None and a is not None and float(a) >= float(b) > 0 and v in taker_bps}
+    if maker_venue not in rows:
+        return None
+    net_bid = max(b * (1.0 - float(taker_bps[v]) / 1e4) for v, (b, _a) in rows.items())
+    net_ask = min(a * (1.0 + float(taker_bps[v]) / 1e4) for v, (_b, a) in rows.items())
+    fv = (net_bid + net_ask) / 2.0
+    mb, ma = rows[maker_venue]
+    mid = (mb + ma) / 2.0
+    return {"fair_value": fv, "net_bid": net_bid, "net_ask": net_ask, "venues": sorted(rows), "maker_mid": mid, "signal_bps": (mid - fv) / fv * 1e4}
+
+
+PASSIVE_SEEK_KEYS = ("mode", "fill_prob", "wait_cost_bps", "favour_bps", "deadline_s")
+
+
+def passive_seek_choice(*, side: str, urgency: str, time_left_s: float, deadline_s: float, signal_bps: float, favour_bps: float, fill_prob: float,
+                        c_passive_bps: float, c_take_bps: float, c_wait_bps: float, c_take_later_bps: float | None = None) -> dict:
+    """Build instructions of 7 Dec, Step 11b (shadow): post or take for one parent slice. Costs are in bps against the fair value, positive = a cost to us, fees included.
+        E[C_rest] = p * C_passive + (1 - p) * C_take_later + C_wait
+    with p the fill probability of the resting child (UNVALIDATED until own fills exist) and C_take_later = C_take now unless given (no drift: ASSUMED).
+    Rule: behind schedule -> TAKE; time left <= deadline_s -> TAKE; ahead -> NONE; the signal favours waiting (a buy on a rich venue: side_sign * signal_bps > favour_bps) and
+    E[C_rest] < C_take -> POST; else TAKE. Pure."""
+    sign = 1.0 if side == "buy" else -1.0
+    later = c_take_bps if c_take_later_bps is None else c_take_later_bps
+    e_rest = fill_prob * c_passive_bps + (1.0 - fill_prob) * later + c_wait_bps
+    favours_wait = sign * signal_bps > favour_bps
+    if urgency == "ahead":
+        action, why = "NONE", "AHEAD"
+    elif urgency == "behind":
+        action, why = "TAKE", "BEHIND_SCHEDULE"
+    elif time_left_s <= deadline_s:
+        action, why = "TAKE", "NEAR_DEADLINE"
+    elif favours_wait and e_rest < c_take_bps:
+        action, why = "POST", "SIGNAL_FAVOURS_WAITING"
+    else:
+        action, why = "TAKE", ("REST_COSTS_MORE" if favours_wait else "SIGNAL_AGAINST_WAITING")
+    return {"action": action, "why": why, "e_rest_bps": e_rest, "c_take_bps": c_take_bps, "c_take_later_bps": later, "c_passive_bps": c_passive_bps, "c_wait_bps": c_wait_bps,
+            "fill_prob": fill_prob, "favours_wait": favours_wait}
+
+
 def parent_jitter_seed(parent_id: str) -> int:
     """Owner 6 Dec (SOR open items, Ariel 7.1: "vary each slice ... so the pattern is not predictable"): the TWAP jitter seed of a parent that names none: the first 8 bytes of sha256(parent id), big-endian.
     Stable across processes, so replay and live draw the same schedule (never Python's hash(), which is salted per process). Pure."""
