@@ -1,0 +1,248 @@
+# Step 13d: final report, one page per phase (build instructions of 7 Dec 2026)
+
+Written 7 Dec 2026, about 19:00 UTC, while runs are still in progress. Rows marked PENDING name the run folder and its expected finish. They are filled in, and this file is committed again, when those runs end.
+
+Every P&L or cost figure here is EXPLORATORY: simulated fills, recorded books, profile and size as stated in each step's results file, fees Bybit Supreme 0 / 3.0 bps and Binance VIP 9 0 / 1.7 bps unless a step says otherwise. Aggregates only: no order id, no raw venue response, no host address.
+
+Candidate: `perp_perp_maker_taker_v1_20`, PINNED (sha256 ce1f11d9…, outer 8f4e728). It was not edited by this build. Every switch built here is off unless set per run.
+
+Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-hour identity (26 of 26 equal at every gate), and G0. G1 and G3 were not run. The recorder rotation timing test (`test_live_feed_a9.py`) failed under the full parallel suite at some gates; it passes alone every time (33 passed). Since Step 9f the gate tests and G0 also run on GitHub on every push (first runs: 2,906 passed, 189 skipped, 0 failed; the recording-based tests skip there).
+
+## Summary of the gates
+
+| Phase | Steps | Gate | Status |
+|---|---|---|---|
+| 0 | 1, 2 | no open defect in order state, accounting, duplicate orders or risk bypass | Step 1 MET; Step 2 PENDING (pinned matrix queued) |
+| 1 | 3, 4 | differences explained by fee and lot rounding only; zero double use | double use MET; "fee and lot only" NOT MET as worded (arrival cost explains all of it) |
+| 2 | 5, 6 | coverage at stated rates on held-out data | NOT MET: INSUFFICIENT (no cell reaches 456 samples); 3 Dec held-out day PENDING |
+| 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | 29 Oct windows: zero duplicates, zero double use, residual bounded; 30 Oct and 3 Dec windows and Step 8a stress PENDING |
+| Ops | 9, 10 | each item delivered or blocked with reason; conformance table with fixes or named items | MET, with 9a BLOCKED (owner: alert destination) and six named testnet items |
+| 4 | 11 | improvement on own fills | NOT MET: no own fills (built as shadow only) |
+| 5 | 12, 13 | one frozen candidate, robust net improvement on held-out data, bounded live evidence | NOT MET: no live evidence; 13c burst test PENDING |
+
+---
+
+## Phase 0: wire existing controls, on/off matrix, fault drills (Steps 1 and 2)
+
+**Gate:** no open defect in order state, accounting, duplicate orders or risk bypass.
+
+**Evidence.**
+- Step 1 (Mac, `STEP1_RESULTS.md`): seven items, each with its own switch (off by default), a test written first and its own commit.
+  - The switches: 1a `sor.parent.child_caps`; 1b `sor.route_checks`; 1c `oms.order_purpose`; 1d the operator action `clear_liquidation_alarm`; 1e `oms.hedge_clock_venue_time`; 1f `oms.session_limits.loss_stop_abs_usdt`; 1g `sor.parent.amend` and `sor.parent.algo.profile_sessions`.
+  - On/off pairs ran on 29 Oct, first 180 minutes. 1a: the largest Bybit child fell from USD 167,330 to USD 50,009 under the ASSUMED USD 50,000 cap. 1g: an amend to USD 300k stopped the parent at the new target. 1b, 1c and 1f: record-only differences. 1e: identity (no hedge on v1_20 in that window).
+- Step 2 on the pinned v1_20: PENDING.
+  - Tokyo `~/cmft_step2p_20261207T171734`: 27 full-day replays, 29 and 30 Oct × 13 arms, plus 30 Oct `p_vwap_sessions`. It waits for the Step 6 held-out queue; the estimate is 8 to 9 Dec UTC.
+  - Mac `~/cmft_mac_runs_20261207/step2f`: the six fault arms on 29 and 30 Oct (hedge venue down 30 s and 5 min, ghost hedge, unknown state, maker stream gap, hedge disconnect). They start after the Mac 8b windows.
+  - Mac `s2s8`: the same matrix again, as a cross-host check.
+  - The first, pre-pin Step 2 queue was stopped on the owner's word and is kept with `SUPERSEDED.txt`.
+
+**Result so far.** No defect was found in Step 1. Step 2 has no result on the pinned profile yet.
+
+**Simulated only.** Every replay. The fault arms inject faults in the simulated adapter.
+
+**Open.**
+- 1f has no owner value (ASSUMED −50 USDT in the pair).
+- `PARENT_SLICE` rows are written to no file, so a run cannot show which cap bound each slice.
+- The positive case of 1g's VWAP profile needs a second day (Step 2, Tokyo, 30 Oct with the 29 Oct profile).
+- Kill and restart at three points (2.4): covered by the restart-reconcile unit tests and the testnet `restart_reconcile` drill (PASS on all three pairs, Step 10). It has no replay arm of its own in the queues.
+
+---
+
+## Phase 1: one book walk across venues (Steps 3 and 4)
+
+**Gate:** differences explained by fee and lot rounding only; zero double-use cases.
+
+**Evidence.**
+- Step 3 (Mac, `STEP3_RESULTS.md`): `split_taker` reports what it consumed. One depth source is pinned by tests. Refusals carry a reason. The switch is `execution.hedge.full_book_cost=record`; with it off, the identity holds.
+- Step 4 (`step4_3v/RESULTS.md`): run on Tokyo, not Singapore. Singapore was busy with the owner's service and a recording. v1_21 TEST, 3 Dec three-venue recording, 1 SOL, two runs.
+
+**Result.**
+- Decision hashes EQUAL (r1 = r2).
+- Consumed depth above displayed depth: 0. No hedge chain opened twice. No refusals.
+- The calculator against realised cost (n = 18, bps): mean 2.36, median 1.52, p95 13.59.
+- All of that difference is explained, to 0.0023 bps, by the book moving between the decision (view book) and arrival (truth book): routing drift plus the walk on the arrival book. Fee and lot rounding explain none of it.
+
+**Gate status.**
+- Double use: MET.
+- "Fee and lot rounding only": NOT MET as worded. The difference is the arrival cost. Phase 2 predicts it as its own term, so it is not a calculator error. The calculator reconciles exactly against the book it read.
+
+**Simulated only.** The realised cost is a simulated hedge fill on recorded books. The OKX fee and latency are ASSUMED.
+
+**Open.**
+- 18 rows at 1 SOL on one day. No larger size band was exercised.
+- The calculator chose Binance alone on every row.
+
+---
+
+## Phase 2: features, the cost table, held-out calibration (Steps 5 and 6)
+
+**Gate:** coverage at stated rates (p95 between 93% and 97% on at least 456 samples per cell) on held-out data, with errors by venue, size and regime.
+
+**Evidence.**
+- Step 5 (Mac, `STEP5_RESULTS.md`):
+  - order-flow imbalance on the venue-state tracker (missing input = unknown);
+  - the arrival-cost table from `fit_dynamic_cap_table`;
+  - three predictions kept apart on each hedge (static walk, arrival, impact), each with a confidence;
+  - the calibration block `metrics.prediction_calibration`;
+  - predicted columns beside realised ones.
+  - All record only (`execution.hedge.cost_estimate=record`), with identity when off.
+- Step 6 (`STEP6_RESULTS.md`):
+  - Fit on 29 Oct; held out 30 Oct and 2–3 Dec. No day is used in both.
+  - Three tables:
+    - the 5 ms delay (every quantile 0.0);
+    - the replay's measured delays (p95 1.04 bps);
+    - conditioned on rejections.
+  - The held-out replays ran on the pinned v1_20 on Tokyo.
+
+**Result.**
+- In-sample (29 Oct), not an acceptance test: p95 coverage 85.6% (83 of 97).
+- 30 Oct held-out: decision hashes EQUAL; the three tables score the same.
+  - p95 coverage by size band, per row: 91.3% at up to 1 SOL, 100% at up to 5, 93.0% at up to 20, 81.3% at up to 100.
+  - Per distinct hedge order: 77.8%, 100%, 77.8% and 75.0%.
+- Every cell has far fewer than 456 samples (the largest has 58 rows), so every cell is INSUFFICIENT. No cell passes or fails.
+- 3 Dec three-venue held-out day: PENDING. Tokyo `~/cmft_step6p_20261207T094606`, 3v r1 and r2, still running at 18:45 UTC on 7 Dec. It is expected on 8 Dec UTC.
+- Order flow (6.5):
+  - Same window: the slope is small. R squared is 0.00 to 0.01 on Binance, and negative on Bybit.
+  - Next window: order flow does not predict the next change of the cross-venue gap on this data.
+
+**Gate status:** NOT MET (INSUFFICIENT). At 100 SOL a day gives about 100 to 150 hedge children. 456 per cell needs many more recorded days, or a larger clip.
+
+**Simulated only.** The table is fitted from recorded public data. The coverage is scored against SIMULATED hedge fills.
+
+**Open.**
+- More recorded days (the owner decides on new recordings; none on Tokyo, per the owner).
+- The misses are the hedges that arrive 250 to 518 ms after the decision (retries). A 5 ms table cannot cover them.
+
+---
+
+## Phase 3: the taking-plan chooser, stress and comparison (Steps 7 and 8)
+
+**Gate:** zero duplicates, zero double use, bounded residual; cost and completion both reported with intervals.
+
+**Evidence.**
+- Step 7 (Mac, `STEP7_RESULTS.md`):
+  - candidate plans scored with J = cost + tail + residual + deadline terms;
+  - every candidate is kept in the hash-chained route record, and 277 of 277 were reproduced from the record;
+  - the risk checks drop plans before scoring;
+  - the latency-aware IOC cap is wired;
+  - modes shadow and enforce, with enforce in TEST profiles only.
+  - The weights and caps are ASSUMED (7 Dec, not fitted). Without a fitted table every tail is a bound, so the chooser picks the tightest cap that fills.
+- Step 8a (stress, Tokyo `~/cmft_step8p_20261207T171734`, and Mac `s2s8`): PENDING. It waits for the Step 6 queue.
+- Step 8b (six windows fixed before results: 29 Oct, 30 Oct and 3 Dec, at 2 h and 8 h into each recording; arms fixed, shadow and enforce; v1_22 TEST, TWAP parent USD 500k):
+  - Mac `~/cmft_mac_runs_20261207/step8b`: 29 Oct done; 30 Oct running.
+  - Tokyo `~/cmft_step8b_20261207T174734`: 3 Dec w1 done; w2 running.
+
+**Result so far (29 Oct, two windows, EXPLORATORY).**
+- Shadow equals fixed in both windows. Orders, fills and decisions are identical once ids are stripped.
+- Enforce against fixed:
+  - w1: completion 100% against 99.6%; cost per unit −3.294 against −3.290 bps (sign: − = cost); the same p95 cost (−7.67 bps).
+  - w2: every metric equal, and the decisions are identical.
+- Duplicate fill ids: 0 in all six runs. Pairs closed beyond their quantity: 0. Residual open at the end: none.
+- The largest net position across the venues was 1,312 SOL on w1 and 415 SOL on w2. It lasted at most 26 ms above one lot in the fixed arm, and 528 ms in enforce w1. These are the parent's IOC children between their maker fill and the hedge fill.
+- The bootstrap over two windows is not meaningful yet. It is computed once all six windows are in.
+
+**Gate status:** PENDING. The duplicate, double-use and residual parts hold on the 29 Oct windows. The intervals need all six windows.
+
+**Simulated only.** Everything.
+
+**Open.**
+- Enforce acts only on the hedge's price cap at the fixed venue. Splits and chunks are recorded, not sent.
+- The weights are not fitted.
+
+---
+
+## Operations and testnet (Steps 9 and 10)
+
+**Gate:** each item delivered or blocked with the reason. The conformance table is updated, and every mismatch has a fix or a named open item.
+
+**Evidence.**
+- Step 9 (`STEP9_RESULTS.md`):
+  - 9b runbooks, with the operator commands `activate_kill_switch` and `flatten`;
+  - 9c decision replay and accounting replay, each with its hash;
+  - 9d three accounting views reconciled;
+  - 9e venue conformance, with OKX's crossing post-only amend behind a switch;
+  - 9f CI on pushed branches, verified on GitHub.
+  - 9a is BLOCKED: it needs the owner's alert destination and a yes. Until then no alert is ever delivered.
+- Step 10 (`STEP10_RESULTS.md`): Tokyo, 7 Dec 18:10 to 18:27 UTC. Pinned v1_20 plus per-run overrides. Bybit testnet, Binance testnet, OKX demo. No mainnet.
+
+**Result.**
+- STP was PREVENTED on Bybit (`EC_BySelfMatch` / `CancelBySmp` confirmed on the venue) and on Binance (`EXPIRE_TAKER`).
+- OKX STP: UNVERIFIED.
+- Amend A, B, B2 and T1: PASS on Bybit and Binance.
+- P5B restart and reconcile: PASS on all three pairs.
+- Every venue ended flat with no open order.
+
+**Gate status:** MET as written.
+
+**Open (named).**
+- 1: no parent path on the candidate.
+- 2: Binance's STP expiry is not told apart from an IOC that expired unfilled.
+- 3: Binance gives no post-only reason.
+- 4: OKX 51006 on a hedge is not retried (the owner chooses: a clipped retry, or keep the unwind).
+- 5: Bybit DCP is inactive on the testnet account.
+- 6: OKX STP needs a rerun.
+- Three cases were NOT RUN for want of a real maker fill.
+
+---
+
+## Phase 4: passive seeking (Step 11)
+
+**Gate:** total hedge cost improves without a material rise in residual time, tail cost or failed completion, on own fills.
+
+**Evidence.**
+- Built as shadow only (`STEP11_RESULTS.md`):
+  - the fair value, i.e. the net-of-fee consolidated mid;
+  - the rule E[C_rest] = p·C_passive + (1−p)·C_take_later + C_wait, with p ASSUMED and UNVALIDATED;
+  - one `PARENT_PASSIVE_SHADOW` row per slice.
+- On/off: nothing sent or filled changes.
+- 11c, the signal against simulated passive fills: PENDING. Mac `~/cmft_mac_runs_20261207/step11c`: 30 Oct w1 done, w2 running; 29 Oct after it. 29 Oct is the fit day and is reported apart.
+
+**Gate status:** NOT MET. There are no own fills (no mainnet probes), so the policy stays as it is today.
+
+**Simulated only.** Everything. Simulated fills cannot pass this gate.
+
+---
+
+## Phase 5: impact, parents from strategies, pin, burst test (Steps 12 and 13)
+
+**Gate:** one frozen candidate with a robust net improvement in cost, tails and completion on held-out data and bounded live evidence. Without live evidence the gate is not met.
+
+**Evidence.**
+- Step 12 (`STEP12_RESULTS.md`), run on the Mac, not Singapore: the imbalance form beta(D) = c / D^lambda beside the existing curve, fitted on 29 Oct and scored on 30 Oct.
+  - Its error is lowest on Bybit and equal on Binance, but within the intervals of `linear_depth` and `sqrt_depth`.
+  - R squared is about 0 on Binance and negative on Bybit.
+  - Beta at the median depth moves 1.6 to 2.0 times between the days.
+  - 12.3 (impact-consistent comparison) and 12.4 (level 3 refused in profiles) already exist; they were read, not rebuilt.
+- 13a: parents from strategies (`sor.strategy_parents`, off), with a priority order among parent holds. The session still works one parent at a time.
+- 13b: v1_20 PINNED by the pin session. Step 10 was rerun on the pinned version. The Step 2 rerun is PENDING (Phase 0).
+- 13c: PENDING. Tokyo `~/cmft_step13c_20261207T184155` (outer 9fb9ef2, core 3dd7f30).
+  - Five arms (base, full-book cost, cost estimate, plan shadow, all three) on 29 Oct, full day, 100 SOL clip.
+  - Each arm starts only on an idle host (1-minute load under 1.5), so it begins after the Tokyo queues: 8 to 9 Dec UTC or later.
+  - It reports the session's own stage times (p50, p99, p99.9 and max, with counts), and the replay rate as a multiple of the busiest recorded second.
+  - THROUGHPUT ONLY: no stage times the hedge path, so a switch's added cost shows only in the arm's whole wall and CPU time against base.
+  - A first 1 SOL queue was stopped before any arm started and is kept as `runs_stopped_8dec_size1`.
+
+**Gate status:** NOT MET. There is no live evidence, no robust improvement on held-out data (the Phase 2 and 3 intervals are pending or insufficient), and the burst test is pending.
+
+**Simulated only.** All replay evidence. The only venue evidence is testnet and demo (Step 10).
+
+---
+
+## Pending runs (to fill in)
+
+| Run | Host and folder | State at 19:00 UTC, 7 Dec | Fills in |
+|---|---|---|---|
+| Step 8b, 30 Oct w1 and w2 | Mac `~/cmft_mac_runs_20261207/step8b` | w1 fixed done; the rest running | Phase 3 |
+| Step 8b, 3 Dec w1 and w2 | Tokyo `~/cmft_step8b_20261207T174734` | w1 done (3 arms); w2 running | Phase 3 |
+| Step 11c | Mac `~/cmft_mac_runs_20261207/step11c` | 30 Oct w1 done | Phase 4 |
+| Step 6, 3 Dec held-out | Tokyo `~/cmft_step6p_20261207T094606` | 3v r1 and r2 running | Phase 2 |
+| Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734`; Mac `step2f`, `s2s8` | queued | Phase 0 |
+| Step 8a, pinned stress | Tokyo `~/cmft_step8p_20261207T171734`; Mac `s2s8` | queued | Phase 3 |
+| Step 13c | Tokyo `~/cmft_step13c_20261207T184155` | queued for an idle host | Phase 5 |
+
+## Added in this order
+
+- New files: this report (results only). No new source file, class or function for 13d.
+- Changed for 13c and 8b (run wrappers in `out/`, no decision logic):
+  - `step13c/run_step13c.sh`: the 100 SOL clip, a case label on the base arm, and the throughput-only label.
+  - `step8b/summarize.py`: id-free hashes of orders, fills and decisions per run, the same-as-fixed table, duplicate fill ids, pairs closed beyond their quantity, and the residual path (largest net, longest time above one lot).

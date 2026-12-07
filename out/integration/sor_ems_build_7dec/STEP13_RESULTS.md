@@ -1,6 +1,6 @@
 # Step 13: parents from strategies, the pinned candidate, the burst test, the final report (build instructions of 7 Dec)
 
-Status 7 Dec 2026: 13a built and committed (below); 13b done by the pin session (v1_20 PINNED at ce1f11d9, outer 8f4e728; Steps 2 and 10 to be rerun on it); 13c and 13d later.
+Status 7 Dec 2026: 13a built and committed (below); 13b done by the pin session (v1_20 PINNED at ce1f11d9, outer 8f4e728; Step 10 rerun on it, Step 2 queued); 13c QUEUED on Tokyo (`~/cmft_step13c_20261207T184155`, 100 SOL clip, throughput only); 13d written in `STEP13D_FINAL_REPORT.md` with pending rows.
 
 ## 13a. Parents from strategies
 

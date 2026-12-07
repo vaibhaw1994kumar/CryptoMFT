@@ -4,6 +4,7 @@ Per run: completion % (the parent's confirmed fills / its target), cost per comp
 pair net bps, i.e. the worst 5%), residual time (the p95 unhedged interval of a pair, s), maker share (maker fill base / all fill base on the maker venue's parent side).
 Usage: python summarize.py <out.json> <run folder> [<run folder> ...]   (folders named out_<day>_<window>_<arm>)"""
 import gzip
+import hashlib
 import json
 import random
 import statistics
@@ -22,6 +23,37 @@ def rows(p):
         return [json.loads(line) for line in f if line.strip()]
 
 
+def _no_ids(x):
+    if isinstance(x, dict):
+        return {k: _no_ids(v) for k, v in sorted(x.items()) if not (k.endswith("_id") or k == "id" or k.endswith("_ids"))}
+    if isinstance(x, list):
+        return [_no_ids(v) for v in x]
+    return x
+
+
+def id_free_hash(rs):
+    """sha256 of the rows with every *_id / id key removed (ledger ids shift when a shadow adds rows); equal hashes = the same decisions or orders."""
+    h = hashlib.sha256()
+    for r in rs:
+        h.update(json.dumps(_no_ids(r), sort_keys=True, default=str).encode())
+    return h.hexdigest()[:16]
+
+
+def residual_path(fills, lot=0.01):
+    """The net base position over both venues after each fill (buy +, sell -): the largest |net| and the longest stretch with |net| above one lot, in s."""
+    net, worst, open_since, longest = 0.0, 0.0, None, 0.0
+    for f in sorted(fills, key=lambda f: int(f["ts_ns"])):
+        q = float(f["fill_quantity"]) * (1.0 if str(f["side"]).upper().endswith("BUY") else -1.0)
+        net += q
+        t = int(f["ts_ns"]) / 1e9
+        worst = max(worst, abs(net))
+        if abs(net) > lot + 1e-12:
+            open_since = t if open_since is None else open_since
+        elif open_since is not None:
+            longest, open_since = max(longest, t - open_since), None
+    return {"max_abs_residual_base": round(worst, 6), "longest_residual_above_lot_s": round(longest, 3), "residual_open_at_end": open_since is not None, "net_at_end_base": round(net, 6)}
+
+
 def run_summary(d):
     d = Path(d)
     done = (d.parent / (d.name + ".done")).read_text().strip() if (d.parent / (d.name + ".done")).exists() else None
@@ -37,13 +69,19 @@ def run_summary(d):
     net, unh = S.get("pair_net_bps") or {}, S.get("unhedged_interval_s") or {}
     target = end.get("target") or opened.get("qty")          # keys checked on the 29 Oct w1 run (7 Dec): PARENT_EXPIRED / PARENT_ENDED carry target, filled, remaining, state
     filled = end.get("filled")
+    fill_ids = [f.get("fill_id") for f in fills]
+    pl = rows(d / "session_pair_ledger.jsonl")
+    double_use = sum(1 for r in pl if r.get("closed_qty") is not None and r.get("qty") is not None and float(r["closed_qty"]) > float(r["qty"]) + 1e-9)
     gate = json.load(open(d / "economics_gate.json")).get("decision") if (d / "economics_gate.json").exists() else None
     return {"done": done, "parent_states": sorted(par), "parent_end_keys": sorted(end), "target_qty": target, "filled_qty": filled,
             "completion": (float(filled) / float(target)) if filled is not None and target else None,
             "cost_per_unit_bps": net.get("mean"), "pair_net_median_bps": net.get("median"), "p95_cost_bps": net.get("p5"), "pairs": net.get("n"),
             "residual_time_p95_s": unh.get("p95"), "residual_time_mean_s": unh.get("mean"),
             "maker_share": maker / (maker + taker_maker_venue) if (maker + taker_maker_venue) else None, "maker_base": maker, "taker_on_maker_venue_base": taker_maker_venue,
-            "economics_gate": gate}
+            "economics_gate": gate,
+            "orders_hash_no_ids": id_free_hash(rows(d / "session_orders.jsonl")), "fills_hash_no_ids": id_free_hash(fills),
+            "decisions_hash_no_ids": id_free_hash(rows(d / "session_decision_events.jsonl")),
+            "duplicate_fill_ids": len(fill_ids) - len(set(fill_ids)), "pairs_closed_beyond_qty": double_use, **residual_path(fills)}
 
 
 def bootstrap(diffs, n=10000, seed=7):
@@ -66,8 +104,10 @@ for arm in ("shadow", "enforce"):
     for metric in ("completion", "cost_per_unit_bps", "p95_cost_bps", "residual_time_p95_s", "maker_share"):
         diffs = [w[arm][metric] - w["fixed"][metric] for w in by.values() if arm in w and "fixed" in w and w[arm][metric] is not None and w["fixed"][metric] is not None]
         comp[f"{arm}_minus_fixed:{metric}"] = {"per_window": diffs, "bootstrap": bootstrap(diffs)}
+same = {w: {arm: {k: v[arm][k] == v["fixed"][k] for k in ("orders_hash_no_ids", "fills_hash_no_ids", "decisions_hash_no_ids")}
+            for arm in ("shadow", "enforce") if arm in v and "fixed" in v} for w, v in by.items()}
 doc = {"label": "EXPLORATORY: simulated fills; v1_22 TEST profile, TWAP parent USD 500k at 735 SOL, two venues (Bybit maker, Binance hedge); caps and weights ASSUMED (7 Dec 2026)",
-       "runs": runs, "windows": sorted(by), "difference_arm_minus_fixed": comp}
+       "runs": runs, "windows": sorted(by), "same_as_fixed_ids_stripped": same, "difference_arm_minus_fixed": comp}
 with open(out, "x") as f:
     json.dump(doc, f, indent=1, default=str)
-print(json.dumps({k: (v["bootstrap"] or {}).get("ci95") for k, v in comp.items()}, indent=1))
+print(json.dumps({"same_as_fixed": same, "ci95": {k: (v["bootstrap"] or {}).get("ci95") for k, v in comp.items()}}, indent=1))
