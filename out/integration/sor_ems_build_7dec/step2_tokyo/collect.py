@@ -123,6 +123,17 @@ def one(d):
                                "longest_breach_elapsed_s": max((float(x.get("elapsed_ns") or 0) / 1e9 for x in breach), default=0.0),
                                "unwind_intents": sum(1 for x in safety if x.get("event_type") == "UNWIND_INTENT"),
                                "rejects_classified": dict(collections.Counter(str(x.get("classified")) for x in safety if x.get("event_type") == "ORDER_REJECT_CLASSIFIED"))}
+    est = [x["estimate"] for x in cost if x.get("estimate")]                  # Step 6: the hedge-cost estimate rows and the calibration block of the lifecycle report (aggregates)
+    if est:
+        out["hedge_cost_estimate"] = {"rows": len(est), "confidence_overall": dict(collections.Counter(str((e.get("confidence") or {}).get("overall")) for e in est))}
+    for name in sorted(os.listdir(d)):
+        if name.endswith(".json") and os.path.getsize(os.path.join(d, name)) < 50_000_000:
+            try:
+                doc = json.load(open(os.path.join(d, name)))
+            except ValueError:
+                continue
+            if isinstance(doc, dict) and "hedge_cost_calibration" in doc:
+                out["hedge_cost_calibration"] = {"file": name, **doc["hedge_cost_calibration"]}
     chain = list(rows(os.path.join(d, "session_cost_chain.jsonl")))
     if chain:
         by = collections.defaultdict(list)
@@ -130,6 +141,10 @@ def one(d):
             v = x.get("vs_cost_calculator_bps")
             if isinstance(v, (int, float)):
                 by[(str(x.get("hedge_venue", x.get("venue"))), band(float(x.get("qty", x.get("quantity", 0)) or 0)))].append(v)
+        gap = [(x["h3_ts"] - x["h2_ts"]) * 1e3 for x in chain if x.get("h3_ts") and x.get("h2_ts")]
+        drift = [x["routing_drift_bps"] for x in chain if isinstance(x.get("routing_drift_bps"), (int, float))]
+        out["routing"] = {"decision_to_arrival_ms": quantiles(gap), "children_over_20_ms": sum(1 for g in gap if g > 20.0), "routing_drift_bps": quantiles(drift),
+                          "routing_drift_zero": sum(1 for v in drift if v == 0.0), "routing_drift_against_us": sum(1 for v in drift if v > 0.0)}
         out["cost_chain"] = {"rows": len(chain), "keys": sorted(chain[0])[:60],
                              "calculator_minus_realised_bps_by_venue_and_size": {"%s|%s" % k: quantiles(v) for k, v in sorted(by.items())}}
     return out

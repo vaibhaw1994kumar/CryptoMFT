@@ -1,0 +1,81 @@
+{
+ "status": "ARRIVAL_COST_FROM_RECORDED_BOOKS_ASSUMED_DELAY",
+ "source": "recorded session of 2026-10-29 (id e9b81728): public prints on bybit (one decision per print message and side) and the binance book, at the recording host's receive time. EXPLORATORY, PROXY: every print stands for a maker fill; no simulated fill is read",
+ "delay_basis": "5 ms: the tokyo_host_measured preset's entry latency to Binance (ASSUMED 5 ms, jitter 3 ms; not measured on mainnet). One fixed delay; the replay draws one per order and retries are slower",
+ "quantile": 0.95,
+ "rows": [],
+ "arrival_cost": {
+  "quantiles": [
+   0.5,
+   0.75,
+   0.95
+  ],
+  "min_samples": 456,
+  "rows": [
+   {
+    "venue": "BINANCE",
+    "size_max_base": "1",
+    "regime": "all",
+    "samples": 142957,
+    "status": "FITTED",
+    "p50": 0.0,
+    "p75": -0.0,
+    "p95": 0.0
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "5",
+    "regime": "all",
+    "samples": 142957,
+    "status": "FITTED",
+    "p50": 0.0,
+    "p75": -0.0,
+    "p95": 0.0
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "20",
+    "regime": "all",
+    "samples": 142957,
+    "status": "FITTED",
+    "p50": -0.0,
+    "p75": 0.0,
+    "p95": 0.0
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "100",
+    "regime": "all",
+    "samples": 142957,
+    "status": "FITTED",
+    "p50": -0.0,
+    "p75": 0.0,
+    "p95": -0.0
+   },
+   {
+    "venue": "BINANCE",
+    "size_max_base": "500",
+    "regime": "all",
+    "samples": 142957,
+    "status": "FITTED",
+    "p50": -0.0,
+    "p75": 0.0,
+    "p95": 0.0
+   }
+  ]
+ },
+ "fit_end_ts": 1793318400.8718135,
+ "delay_s": 0.005,
+ "sample_counts": {
+  "decisions": 153130,
+  "samples": 714785,
+  "hedge_book_not_valid_at_decision": 10133,
+  "size_not_fillable_at_decision": 0,
+  "hedge_book_not_valid_at_arrival": 40,
+  "size_not_fillable_at_arrival": 0,
+  "no_data_after_the_decision": 0,
+  "last_ts": 1793318400.8718135
+ },
+ "sample_definition": "sgn x (H2 - H3) / P x 10,000: H2, H3 the hedge venue's VWAP for the size at the print's receive time and delay_s later; + = against us (impact_prep.arrival_samples)",
+ "cap_rows": "none: this file carries the arrival-cost block only (the quantile field belongs to cap rows and is unused)"
+}

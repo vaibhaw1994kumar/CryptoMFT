@@ -198,9 +198,11 @@ def prep_march(root, day, out_npz=None, start_s=None, end_s=None, validity=False
     return res, stats
 
 
-def prep_capture(session_dir, out_npz=None, validity=False, profile_name="perp_perp_maker_taker_v1_9", day="2026-10-29", log=print):
+def prep_capture(session_dir, out_npz=None, validity=False, profile_name="perp_perp_maker_taker_v1_9", day="2026-10-29", log=print, observer=None):
     """A recorded live session (14 Nov: the 2026-10-29 capture), both venues L2, through the replay's float view books. NOTE: the 29 Oct recording's files changed on 27 Nov (memory: K3), so a
-    re-run need not return the 14 Nov arrays; the 14 Nov npz is the pinned input."""
+    re-run need not return the 14 Nov arrays; the 14 Nov npz is the pinned input.
+    `observer` (Step 6, 7 Dec; None = nothing changes): called as observer(event, receive time in s, feed venue, the view books) for each event BEFORE it is applied to the books, so another
+    reader of the recording (arrival_samples) uses this one walk instead of a second copy of it."""
     from crypto_stat_arb.derivatives import DerivativeTicker
     from crypto_stat_arb.models import EventType, TradeEvent
     from new_backtest.profiles import apply_profile, load_profile
@@ -221,6 +223,8 @@ def prep_capture(session_dir, out_npz=None, validity=False, profile_name="perp_p
             smp.tick(ts, v.ready, lambda v=v: v.mid, lambda v=v: depth_all(v, "bid"), lambda v=v: depth_all(v, "ask"), lambda now, v=v: validity_code(v, now), lambda now, v=v: v.age_s(now),
                      lambda v=v: book_extra(v))
         fv = replay._feed_venue(ev.venue); view = views[fv]
+        if observer is not None:
+            observer(ev, ts, fv, views)
         if isinstance(ev, TradeEvent):
             p, q = float(ev.price), float(ev.quantity)
             if p > 0 and q > 0:
@@ -245,6 +249,80 @@ def prep_capture(session_dir, out_npz=None, validity=False, profile_name="perp_p
     return res
 
 
+ARRIVAL_TABLE_STATUS = "ARRIVAL_COST_FROM_RECORDED_BOOKS_ASSUMED_DELAY"        # never "FITTED": the loader reads such a file for its arrival rows only, so it can never set a cap
+
+
+def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binance", day="2026-10-29", profile_name="perp_perp_maker_taker_v1_9", n_levels=50, log=print):
+    """Step 6 (build instructions of 7 Dec; owner 7 Dec: "Yes, add it"): arrival-cost samples for the hedge-cost table (ems/layer.fit_dynamic_cap_table(arrival=)), from the RECORDED books and
+    prints only, never from simulated fills.
+    One decision per public print on the `maker` venue: a taker SELL there is a resting BUY filled, so the hedge SELLS on the `hedge` venue (sgn +1, its bids); a taker BUY is the mirror (sgn -1,
+    its asks). Prints of one side received at the same instant are one taker order and count once.
+    H2 = the hedge venue's VWAP for the size on the side the hedge hits (metrics._vwap_levels, the cost chain's own helper, over the best `n_levels`), at the print's receive time. H3 = the same
+    `delay_s` later, from the book as it stood then. Sample = sgn x (H2 - H3) / P x 10,000, P the print's price: metrics' routing_drift_bps, the term the calibration compares the table with.
+    + = against us; the sign is kept. A sample is kept only when the hedge book is valid at both moments (validity_code, the book-state bits) and can fill the size at both; every other case
+    is counted by its reason and never filled in. Limits: one fixed delay (the replay draws one per order); every public print stands for a maker fill; the regime is "all".
+    Returns ({(HEDGE VENUE, size, "all"): [bps, ...]}, counts): the first is the `arrival` argument of the fit; counts also carries last_ts, the receive time of the last event read."""
+    from collections import deque
+    from decimal import Decimal
+    from crypto_stat_arb.metrics import _vwap_levels
+    from crypto_stat_arb.models import TradeEvent
+    sizes, delay_s = [float(x) for x in sizes], float(delay_s)
+    if not sizes or any(not x > 0 for x in sizes) or len(set(sizes)) != len(sizes):
+        raise ValueError("sizes: one or more different sizes > 0")
+    if not delay_s > 0:
+        raise ValueError("delay_s must be > 0")
+    if maker == hedge:
+        raise ValueError("maker and hedge must be different venues")
+    key = {x: (hedge.upper(), format(Decimal(str(x)).normalize(), "f"), "all") for x in sizes}
+    out = {k: [] for k in key.values()}
+    counts = dict.fromkeys(("decisions", "samples", "hedge_book_not_valid_at_decision", "size_not_fillable_at_decision", "hedge_book_not_valid_at_arrival", "size_not_fillable_at_arrival",
+                            "no_data_after_the_decision"), 0)
+    pending, last = deque(), [None]
+
+    def observer(ev, ts, fv, views):
+        hv = views[hedge]
+        while pending and pending[0][0] <= ts:                        # the hedge book still stands as it did at the due time: this event is not applied yet
+            due, sgn, price, h2 = pending.popleft()
+            if validity_code(hv, due, depth=False) != 0:
+                counts["hedge_book_not_valid_at_arrival"] += 1
+                continue
+            lv = hv.levels("bid" if sgn > 0 else "ask", n_levels)
+            for x, a in h2.items():
+                b = _vwap_levels(lv, x)[0]
+                if b is None:
+                    counts["size_not_fillable_at_arrival"] += 1
+                else:
+                    out[key[x]].append(sgn * (a - b) / price * 1e4)
+                    counts["samples"] += 1
+        counts["last_ts"] = ts
+        if fv != maker or not isinstance(ev, TradeEvent) or ev.aggressor_side not in ("BUY", "SELL"):
+            return
+        price = float(ev.price)
+        if not (price > 0 and float(ev.quantity) > 0):
+            return
+        sgn = 1 if ev.aggressor_side == "SELL" else -1
+        if last[0] == (ev.receive_ts_ns, sgn):
+            return
+        last[0] = (ev.receive_ts_ns, sgn)
+        counts["decisions"] += 1
+        if validity_code(hv, ts, depth=False) != 0:
+            counts["hedge_book_not_valid_at_decision"] += 1
+            return
+        lv, h2 = hv.levels("bid" if sgn > 0 else "ask", n_levels), {}
+        for x in sizes:
+            a = _vwap_levels(lv, x)[0]
+            if a is None:
+                counts["size_not_fillable_at_decision"] += 1
+            else:
+                h2[x] = a
+        if h2:
+            pending.append((ts + delay_s, sgn, price, h2))
+
+    prep_capture(session_dir, None, False, profile_name=profile_name, day=day, log=log, observer=observer)
+    counts["no_data_after_the_decision"] += len(pending)
+    return out, counts
+
+
 def _save_new(out_npz, res):
     out_npz = Path(out_npz)
     if out_npz.exists():
@@ -262,10 +340,29 @@ def main(argv=None):
     m.add_argument("--touch", action="store_true", help="Part C2: also store the best bid and ask at each grid point (opt-in; the other arrays do not change)")
     c = sp.add_parser("capture"); c.add_argument("session_dir"); c.add_argument("out_npz"); c.add_argument("--validity", action="store_true")
     c.add_argument("--day", default="2026-10-29", help="Step 12.2 (7 Dec): the recording's day, for its tick table and config dates (default: the day the function always used)")
+    t = sp.add_parser("arrival-table", help="Step 6 (7 Dec): the arrival-cost table of one recorded day, from its books and prints (arrival_samples), written as a NEW file")
+    t.add_argument("session_dir"); t.add_argument("out_json"); t.add_argument("--size", type=float, action="append", required=True, help="a size bound in base units; repeat")
+    t.add_argument("--delay-s", type=float, required=True, help="the delay between the hedge decision and the order's arrival")
+    t.add_argument("--delay-basis", required=True, help="where that delay comes from, in words (written into the table)")
+    t.add_argument("--maker", default="bybit"); t.add_argument("--hedge", default="binance"); t.add_argument("--day", default="2026-10-29")
+    t.add_argument("--min-samples", type=int, default=456, help="a cell with fewer samples is INSUFFICIENT and carries no number (default: the plan's 456)")
     args = ap.parse_args(argv)
     if args.mode == "march":
         _, stats = prep_march(args.root, args.day, args.out_npz, args.start_s, args.end_s, args.validity, touch=args.touch)
         print("saved", args.out_npz, stats)
+    elif args.mode == "arrival-table":
+        import json
+        from crypto_stat_arb.ems.layer import fit_dynamic_cap_table
+        samples, counts = arrival_samples(args.session_dir, args.size, args.delay_s, maker=args.maker, hedge=args.hedge, day=args.day)
+        doc = fit_dynamic_cap_table({}, 0.95, status=ARRIVAL_TABLE_STATUS, delay_basis=args.delay_basis, arrival=samples, min_samples=args.min_samples,
+                                    source=(f"recorded session of {args.day} (id {Path(args.session_dir).name[:8]}): public prints on {args.maker} (one decision per print message and side) and "
+                                            f"the {args.hedge} book, at the recording host's receive time. EXPLORATORY, PROXY: every print stands for a maker fill; no simulated fill is read"))
+        doc.update(fit_end_ts=counts.get("last_ts"), delay_s=args.delay_s, sample_counts=counts,
+                   sample_definition="sgn x (H2 - H3) / P x 10,000: H2, H3 the hedge venue's VWAP for the size at the print's receive time and delay_s later; + = against us (impact_prep.arrival_samples)",
+                   cap_rows="none: this file carries the arrival-cost block only (the quantile field belongs to cap rows and is unused)")
+        with open(args.out_json, "x") as f:                           # a table is never replaced
+            json.dump(doc, f, indent=1)
+        print("saved", args.out_json, counts)
     else:
         prep_capture(args.session_dir, args.out_npz, args.validity, day=args.day)
         print("saved", args.out_npz)

@@ -504,6 +504,107 @@ class Step12RecordedDays(unittest.TestCase):
         self.assertEqual(prep.call_args_list[1].args, ("rec", "out.npz", True))
 
 
+class Step6ArrivalSamples(unittest.TestCase):
+    """Step 6 (build instructions of 7 Dec; owner 7 Dec: "Yes, add it"): arrival-cost samples from the RECORDED hedge-venue book, one per public print on the maker venue. The sample is the
+    cost chain's routing drift, sgn x (H2 - H3) / P x 10,000: H2 the hedge venue's VWAP for the size when the print is received, H3 the same `delay_s` later, P the print's price."""
+
+    def _run(self, script, sizes, delay_s=0.040):
+        from unittest import mock
+        from crypto_stat_arb.models import TradeEvent
+        from new_backtest import impact_prep as P
+        hedge = FloatBook("binance", "SOLUSDT")
+        views = {"bybit": FloatBook("bybit", "SOLUSDT"), "binance": hedge}
+
+        def trade(ts, side, px):
+            return TradeEvent(event_id="e", venue="bybit", instrument_id="SOLUSDT", trade_id="t", exchange_ts_ns=round(ts * 1e9), source_ts_ns=round(ts * 1e9), receive_ts_ns=round(ts * 1e9),
+                              price=Decimal(str(px)), quantity=Decimal("1"), aggressor_side=side)
+
+        def walk(session_dir, out_npz=None, validity=False, observer=None, **kw):              # stands in for prep_capture: the observer sees each event BEFORE it is applied
+            for kind, ts, x, y in script:
+                observer(trade(ts, x, y) if kind == "trade" else object(), ts, "bybit" if kind == "trade" else "binance", views)
+                if kind == "book":
+                    hedge.apply_snapshot(x, y, ts)
+            return {}
+
+        with mock.patch.object(P, "prep_capture", side_effect=walk):
+            return P.arrival_samples("rec", sizes, delay_s)
+
+    def test_samples_by_hand_for_both_sides_with_every_dropped_case_counted(self):
+        """Hedge book at 9.99 s: bids 100.00 x 2, 99.90 x 10; asks 100.10 x 2, 100.20 x 10.
+        10.000 s, a taker SELL on the maker venue at 100.0 (two prints in one message: one decision). The hedge sells: H2(1) = 100.00, H2(5) = (2 x 100.00 + 3 x 99.90) / 5 = 99.94.
+          The bids become 99.95 x 2, 99.90 x 10 at 10.020 s. At 10.040 s: H3(1) = 99.95, H3(5) = (2 x 99.95 + 3 x 99.90) / 5 = 99.92. Samples +5.0 and +2.0 bps.
+        20.000 s, a print while the hedge book is 9.95 s old: not valid, no sample.
+        30.000 s, a taker BUY at 100.1. The hedge buys: H2(1) = 100.10, H2(5) = (2 x 100.10 + 3 x 100.20) / 5 = 100.16. The asks become 100.05 x 2, 100.20 x 10 at 30.020 s:
+          H3(1) = 100.05, H3(5) = 100.14. Samples -(0.05 / 100.1) and -(0.02 / 100.1) x 10,000: favourable, the sign is kept.
+        30.070 s, a print with no data 40 ms later: counted, no sample. 500 SOL is never fillable: counted at each of the three valid decisions."""
+        b0, a0 = [[100.00, 2.0], [99.90, 10.0]], [[100.10, 2.0], [100.20, 10.0]]
+        b1, a1 = [[99.95, 2.0], [99.90, 10.0]], [[100.05, 2.0], [100.20, 10.0]]
+        script = [("book", 9.99, b0, a0), ("trade", 10.000, "SELL", 100.0), ("trade", 10.000, "SELL", 99.99), ("book", 10.020, b1, a0), ("book", 10.050, b1, a0),
+                  ("trade", 20.000, "BUY", 100.1),
+                  ("book", 29.99, b1, a0), ("trade", 30.000, "BUY", 100.1), ("book", 30.020, b1, a1), ("book", 30.060, b1, a1),
+                  ("trade", 30.070, "SELL", 100.0)]
+        samples, counts = self._run(script, [1, 5, 500])
+        self.assertEqual(sorted(samples), [("BINANCE", "1", "all"), ("BINANCE", "5", "all"), ("BINANCE", "500", "all")])
+        one, five = samples[("BINANCE", "1", "all")], samples[("BINANCE", "5", "all")]
+        for got, want in zip(one, [5.0, -0.05 / 100.1 * 1e4]):
+            self.assertAlmostEqual(got, want, places=7)
+        for got, want in zip(five, [2.0, -0.02 / 100.1 * 1e4]):
+            self.assertAlmostEqual(got, want, places=7)
+        self.assertEqual((len(one), len(five), samples[("BINANCE", "500", "all")]), (2, 2, []))
+        self.assertEqual({k: counts[k] for k in ("decisions", "samples", "hedge_book_not_valid_at_decision", "size_not_fillable_at_decision", "hedge_book_not_valid_at_arrival",
+                                                 "size_not_fillable_at_arrival", "no_data_after_the_decision")},
+                         {"decisions": 4, "samples": 4, "hedge_book_not_valid_at_decision": 1, "size_not_fillable_at_decision": 3, "hedge_book_not_valid_at_arrival": 0,
+                          "size_not_fillable_at_arrival": 0, "no_data_after_the_decision": 1})
+        self.assertAlmostEqual(counts["last_ts"], 30.07, places=6)
+
+    def test_a_book_that_goes_bad_or_thin_before_arrival_gives_no_sample(self):
+        b0, a0 = [[100.00, 2.0], [99.90, 10.0]], [[100.10, 2.0], [100.20, 10.0]]
+        thin = [[100.00, 2.0]]                                                          # 5 SOL cannot be sold into it any more
+        samples, counts = self._run([("book", 9.99, b0, a0), ("trade", 10.0, "SELL", 100.0), ("book", 10.02, thin, a0), ("book", 10.05, thin, a0)], [1, 5])
+        self.assertEqual(samples[("BINANCE", "1", "all")], [0.0])
+        self.assertEqual(samples[("BINANCE", "5", "all")], [])
+        self.assertEqual((counts["size_not_fillable_at_arrival"], counts["hedge_book_not_valid_at_arrival"], counts["samples"]), (1, 0, 1))
+        late, c2 = self._run([("book", 9.99, b0, a0), ("trade", 10.9, "SELL", 100.0), ("book", 12.5, b0, a0)], [1], delay_s=0.2)          # valid at 10.9 (0.91 s old), stale at 11.1
+        self.assertEqual((late[("BINANCE", "1", "all")], c2["hedge_book_not_valid_at_arrival"]), ([], 1))
+
+    def test_bad_arguments_are_refused(self):
+        from new_backtest import impact_prep as P
+        for sizes, delay in (([], 0.04), ([0], 0.04), ([1], 0.0), ([1], -1.0), ([1, 1], 0.04)):
+            with self.assertRaises(ValueError):
+                P.arrival_samples("rec", sizes, delay)
+        with self.assertRaisesRegex(ValueError, "maker and hedge"):
+            P.arrival_samples("rec", [1], 0.04, maker="binance", hedge="binance")
+
+    def test_the_walk_is_unchanged_without_an_observer(self):
+        import inspect
+        from new_backtest import impact_prep as P
+        self.assertIsNone(inspect.signature(P.prep_capture).parameters["observer"].default)
+
+    def test_the_command_writes_a_table_the_loader_reads_and_never_overwrites_one(self):
+        """Samples 1, 2, 3, 4 with min_samples 3: nearest rank p50 = the 2nd (2.0), p75 = the 3rd (3.0), p95 = the 4th (4.0). A cell of two samples is INSUFFICIENT and carries no number."""
+        from unittest import mock
+        from crypto_stat_arb.ems.layer import load_dynamic_cap_table
+        from new_backtest import impact_prep as P
+        got = ({("BINANCE", "1", "all"): [3.0, 1.0, 4.0, 2.0], ("BINANCE", "5", "all"): [1.0, 2.0]}, {"decisions": 4, "samples": 6, "last_ts": 1793300000.5})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(P, "arrival_samples", return_value=got) as fn:
+            out = Path(d) / "table.json"
+            args = ["arrival-table", "/x/2026-10-29/SOLUSDT/e9b81728aaaa", str(out), "--size", "1", "--size", "5", "--delay-s", "0.04", "--delay-basis", "40 ms, ASSUMED", "--min-samples", "3"]
+            P.main(args)
+            self.assertEqual(fn.call_args.args, ("/x/2026-10-29/SOLUSDT/e9b81728aaaa", [1.0, 5.0], 0.04))
+            self.assertEqual({k: fn.call_args.kwargs[k] for k in ("maker", "hedge", "day")}, {"maker": "bybit", "hedge": "binance", "day": "2026-10-29"})
+            doc = json.loads(out.read_text())
+            self.assertNotEqual(doc["status"], "FITTED")                                  # it can never be loaded as a cap table
+            self.assertEqual((doc["rows"], doc["fit_end_ts"], doc["sample_counts"]["decisions"], doc["delay_s"], doc["delay_basis"]), ([], 1793300000.5, 4, 0.04, "40 ms, ASSUMED"))
+            self.assertNotIn("/x/", json.dumps(doc))                                      # the folder path is not written, only the day and the start of the recording's id
+            import hashlib
+            table = load_dynamic_cap_table({"path": str(out), "sha256": hashlib.sha256(out.read_bytes()).hexdigest()}, arrival_only=True)
+            row = table.row_for(Decimal("1"), "all", "BINANCE")
+            self.assertEqual((row["arrival_bps"], row["samples"], row["confidence"]), ({"p50": 2.0, "p75": 3.0, "p95": 4.0}, 4, "fitted"))
+            self.assertEqual(table.row_for(Decimal("5"), "all", "BINANCE")["confidence"], "insufficient")
+            with self.assertRaises(FileExistsError):
+                P.main(args)
+
+
 class C2Instruction2Band(unittest.TestCase):
     def setUp(self):
         from new_backtest import impact_fit as F

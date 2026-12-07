@@ -1,0 +1,5 @@
+1000000 events 68 s
+2000000 events 123 s
+3000000 events 178 s
+4000000 events 226 s
+saved config/arrival_cost_table_2026-10-29_5ms.json {'decisions': 153130, 'samples': 714785, 'hedge_book_not_valid_at_decision': 10133, 'size_not_fillable_at_decision': 0, 'hedge_book_not_valid_at_arrival': 40, 'size_not_fillable_at_arrival': 0, 'no_data_after_the_decision': 0, 'last_ts': 1793318400.8718135}
