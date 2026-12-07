@@ -1,0 +1,3 @@
+outer 1088c08
+core 3dd7f30
+plus 8bfix: ./core/config.py ./core/config_schema.py ./core/execution.py ./core/oms.py ./outer/src/new_backtest/profiles.py ./outer/tests/test_core_hedge_scenarios.py 

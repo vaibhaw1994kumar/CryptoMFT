@@ -1812,6 +1812,78 @@ class UnwindNoVenueAlarmConfig(unittest.TestCase):
             self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_maker_venue_first, name)
 
 
+class UnwindLeavesAClosableRemainder(Scenario):
+    """Step 8b finding (30 Oct w2, enforce) and the owner's option (a), 7 Dec 2026 ("Round unwinds (a)"): switch residual_policy.unwind_leave_closable (oms.unwind_leave_closable, absent = off).
+    The 30 Oct case in miniature: maker venue BYBIT with a lot of 0.1, hedge venue BINANCE with a lot of 0.01, both with a 5 USDT minimum at a 99.0 bid (so BINANCE closes 0.06 or more).
+    A maker fill of 1.0 is hedged 0.68 (IOC part fill), leaving 0.32. Maker venue first: BYBIT unwinds 0.3 and leaves 0.02 = 1.98 USDT, below every venue's minimum (the off arm).
+    With the switch on, BYBIT unwinds one lot less (0.2) and the 0.12 left is closed on BINANCE."""
+
+    def lots(self, on, partial="0.68"):
+        import test_core_hedge_scenarios as me
+        from crypto_stat_arb.execution import ResidualPolicy
+        from crypto_stat_arb.instruments import InstrumentMaster
+        from crypto_stat_arb.models import Instrument
+        real = me.scenario_instruments
+        rows = {"BYBIT": ("-0.5", "5.5", "0.1"), "BINANCE": ("2.0", "5.0", "0.01")}
+        me.scenario_instruments = lambda: InstrumentMaster([Instrument(instrument_id=INSTR, venue=v, symbol="BTCUSDT", base="BTC", quote="USDT", tick_size=Decimal("0.10"),
+                                                                       quantity_step=Decimal(rows[v][2]), min_quantity=Decimal(rows[v][2]), min_notional=Decimal("5"),
+                                                                       maker_fee_bps=Decimal(rows[v][0]), taker_fee_bps=Decimal(rows[v][1])) for v in ("BINANCE", "BYBIT")])
+        try:
+            self.build(hedge=[("ioc_partial", partial)], qty="1.0",
+                       residual=ResidualPolicy(max_residual_base=Decimal("0.005"), max_residual_age_ns=5 * S, hold_new_risk_on_breach=True, kill_after_ns=30 * S,
+                                               unwind_maker_venue_first=True, unwind_leave_closable=on))
+        finally:
+            me.scenario_instruments = real
+        self.maker_fill("1.0", 5 * S, ExecutionEventType.FILLED)
+        for t in (6, 7, 20, 45):
+            self.oms.advance_time(t * S, self.books)
+
+    def unwound(self):
+        return [(o.venue, o.side.value, float(o.filled_quantity)) for o in self.unwinds() if o.filled_quantity > 0]
+
+    def events(self, kind):
+        return [e for e in self.ledger.events if e["event_type"] == kind]
+
+    def test_off_the_remainder_is_below_every_minimum_and_the_kill_switch_follows(self):
+        self.lots(False)
+        self.assertEqual(self.unwound(), [("BYBIT", "SELL", 0.3)])
+        self.assertAlmostEqual(self.position("BYBIT") + self.position("BINANCE"), 0.02)
+        self.assertIn("residual_below_venue_minimum", {e["reason"] for e in self.events("UNWIND_VENUE_SKIPPED")})
+        self.assertEqual(self.events("UNWIND_ROUNDED_TO_CLOSABLE"), [])
+        self.assertTrue(self.oms.risk.kill_switch)
+
+    def test_on_the_maker_venue_leaves_a_closable_remainder_and_the_hedge_venue_closes_it(self):
+        self.lots(True)
+        self.assertEqual(self.unwound(), [("BYBIT", "SELL", 0.2), ("BINANCE", "SELL", 0.12)])
+        self.assertEqual((self.position("BYBIT"), self.position("BINANCE")), (0.8, -0.8))
+        (r,) = self.events("UNWIND_ROUNDED_TO_CLOSABLE")
+        self.assertEqual(tuple(str(r[k]) for k in ("venue", "rounded_quantity", "quantity", "remainder", "closable_on")), ("BYBIT", "0.3", "0.2", "0.12", "BINANCE"))
+        self.assertIn("remainder_not_closable", {e["reason"] for e in self.events("UNWIND_VENUE_SKIPPED")})   # second pass: 0.12 on BYBIT would be 0.1 + 0.02 left: nothing sent there
+        self.assertFalse(self.oms.risk.kill_switch)
+
+    def test_on_a_remainder_that_is_already_closable_is_unchanged(self):
+        self.lots(True, partial="0.63")                                    # 0.37 left: BYBIT 0.3, then 0.07 = 6.93 USDT on BINANCE, as with the switch off
+        self.assertEqual(self.unwound(), [("BYBIT", "SELL", 0.3), ("BINANCE", "SELL", 0.07)])
+        self.assertEqual(self.events("UNWIND_ROUNDED_TO_CLOSABLE"), [])
+        self.assertNotIn("remainder_not_closable", {e.get("reason") for e in self.events("UNWIND_VENUE_SKIPPED")})
+        self.assertFalse(self.oms.risk.kill_switch)
+
+    def test_the_key_reaches_the_policy_and_no_profile_sets_it(self):
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.config_schema import unknown_keys
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            raw, _ = raw_config_from_profile(load_profile(name), **kw)
+            self.assertNotIn("unwind_leave_closable", raw["oms"]["residual"], name)
+            self.assertFalse(config_from_raw(raw)[0].residual_policy.unwind_leave_closable)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "unwind_leave_closable": True}), **kw)
+        self.assertEqual([k for k in unknown_keys(raw) if "unwind_leave_closable" in k], [])
+        self.assertIs(raw["oms"]["residual"]["unwind_leave_closable"], True)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_leave_closable)
+
+
 class Step1eHedgeClockFromTheVenueExecutionTime(Scenario):
     """Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt). With oms.hedge_clock_venue_time the chain's deadline clock and the plan's
     residual clock start at the venue's execution time of the maker fill when the update carries one earlier than its receipt, else at local receipt; the HEDGE_CHAIN_OPENED row says which."""

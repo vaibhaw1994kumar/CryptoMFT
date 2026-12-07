@@ -142,6 +142,42 @@ Why this matters:
 - (b) Send the remainder through the hedge-venue leg rounded up to its minimum, and carry the overshoot as dust.
 - (c) Treat a residual below every venue's minimum as dust under the dust-carry bound, not as a breach.
 
+## Owner decision, 7 Dec 2026: option (a), round the unwind so the remainder stays closable
+
+Owner, this session: **"Round unwinds (a)"**.
+
+### Reuse note (written before any code)
+
+**EXISTS:**
+- `oms.py`, `OMS._execute_residual_unwind`: the one place an unwind's quantity is chosen.
+  - It walks `_unwind_venues(plan)`: the maker venue first when `residual_policy.unwind_maker_venue_first` is on (entry plans only).
+  - On each venue it rounds |residual| DOWN to that venue's lot (`instruments.round_quantity`).
+  - It skips a venue below its `min_quantity` or `min_notional` (`UNWIND_VENUE_SKIPPED`, `residual_below_venue_minimum`).
+  - It raises `UNWIND_ON_FLAT_VENUE_ALARM` (a record) when the unwind goes to a venue other than the maker venue.
+- `instruments.py`: `round_quantity` and `get(...).quantity_step / min_quantity / min_notional`.
+- `execution.ResidualPolicy` carries the residual switches. `config.py` maps the profile key `oms.<key>` to `oms.residual.<key>` only when the profile sets it (identity). `config_schema.py` lists the residual keys. `new_backtest/profiles.py` has the switch registry.
+- Found by grepping `residual_below_venue_minimum`, `unwind_maker_venue_first` and `round_quantity`, and by reading `_execute_residual_unwind`, `_unwind_venues` and `_maker_first_applies`.
+
+**CHANGE:**
+- `OMS._execute_residual_unwind` gains a switch, `residual_policy.unwind_leave_closable` (profile key `oms.unwind_leave_closable`; absent = false = today, byte for byte). With it on, for a plan that is not a flatten:
+  - after rounding the quantity on a venue, the remainder (|residual| − quantity) is checked;
+  - if the remainder is above zero and no OTHER unwind venue of the plan could close it (tradable book, on that venue's lot, at or above its minimum quantity and notional), the quantity is lowered one lot at a time until the remainder becomes closable on another venue;
+  - if that is possible with a quantity still at or above this venue's minimum, the lower quantity is sent, with one `UNWIND_ROUNDED_TO_CLOSABLE` row;
+  - if the quantity would fall below this venue's minimum (or to zero), nothing is sent on this venue (`UNWIND_VENUE_SKIPPED`, reason `remainder_not_closable`), and the next venue takes the whole residual;
+  - if no lower quantity makes the remainder closable (for example the other venue's book is down), the unwind is sent as today.
+- `ResidualPolicy`: one field, `unwind_leave_closable: bool = False`.
+- `config.py`: the mapping, only when the profile sets it. `config_schema.py`: the residual key. `profiles.py`: one registry row.
+
+**NEW:** one private helper inside `oms.py`, `OMS._closable_elsewhere(plan, venue, venues, quantity, books, ts_ns)`. It is a pure check, so the rule reads once. No new file or class.
+
+Tests (written first) go in `tests/test_core_hedge_scenarios.py`:
+- the 30 Oct w2 case in miniature, with the switch off: the residual is left below every minimum, the hold applies, then the kill switch;
+- the same case with the switch on: the maker venue sends one lot less, the hedge venue closes the rest, flat, no kill;
+- a remainder that is already closable is unchanged;
+- the config key reaches the policy and is absent in every profile.
+
+Not changed: no profile. v1_20 is PINNED; turning the switch on there needs the owner's exception (GATES.md section 6 step 3).
+
 ## GATE (Phase 3 exit)
 
 | Part of the gate | Result |
