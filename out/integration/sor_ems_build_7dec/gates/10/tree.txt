@@ -1,0 +1,3 @@
+outer a8fd0de
+core 0f7c5ab
+plus 10: ./outer/scripts/testnet_amend_drill.py ./outer/tests/test_perpetual_path.py 

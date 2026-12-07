@@ -1831,7 +1831,22 @@ def step_stp_dry(out_dir: Path, profile_name: str, extra_overrides: tuple) -> di
     return report
 
 
-def step_stp(out_dir: Path, profile_name: str, keys: str, *, extra_overrides: tuple = (), plan_store: Path | None = None) -> dict:
+def stp_case_result(maker_resting_before: int, maker_resting_after: int, taker_events: list, position_changed: bool) -> tuple[str, str]:
+    """Step 10 (7 Dec; the label bug of the 7 Dec Tokyo drill, DECISIONS.md finding 2): the result of one STP case and why. A case is only exercised when our post-only bid was resting
+    alone before the IOC; a maker the venue rejected (e.g. -5022, it would have crossed) or that was gone is NOT RUN, never SELF_TRADED. SELF_TRADED needs a fill: the IOC filled, our bid
+    is gone and the position did not move (the two legs met each other). PREVENTED: the IOC did not fill and our bid still rests. Anything else is UNCLEAR."""
+    filled = "FILLED" in taker_events or "PARTIALLY_FILLED" in taker_events
+    if maker_resting_before != 1:
+        return "NOT RUN", "our post-only bid was not resting before the IOC (rejected by the venue or already gone): no self-trade case"
+    if not filled and maker_resting_after == 1 and not position_changed:
+        return "PREVENTED", "the IOC met only our own bid and did not trade; the bid still rests"
+    if filled and maker_resting_after == 0 and not position_changed:
+        return "SELF_TRADED", "the IOC filled, our bid is gone and the position did not move: the two orders traded with each other"
+    return "UNCLEAR", "neither rule matched (e.g. a fill against another order, or our bid cancelled without a fill)"
+
+
+def step_stp(out_dir: Path, profile_name: str, keys: str, *, extra_overrides: tuple = (), plan_store: Path | None = None,
+             attempts: int = 1, wait_s: float = 0.0) -> dict:
     """SOR AND DESK ORDER part 9 (owner 5 Dec: "Yes, use the keys"): ONE three-venue testnet session from the testnet factory (build_three: operations.testnet_three_venues ON; the profile's
     sor.stp reaches each transport as stp_by_purpose), then ONE self-trade-prevention case per venue: a post-only BUY one tick inside the spread (alone at the best bid), then an IOC SELL at that
     price for that quantity, both with purpose "entry" (new risk: the venue's cancel-TAKER mode; Binance USD-M carries the field on the IOC only, GTX is sent without it). PREVENTED = the IOC did
@@ -1863,17 +1878,25 @@ def step_stp(out_dir: Path, profile_name: str, keys: str, *, extra_overrides: tu
             drill.n += 1
             return str(uuid.uuid4()) if venue == "OKX" else f"drill-stp-{tag}-{drill.n}-{int(time.time())}"
 
+        report["stp_attempts"], report["stp_wait_s"] = attempts, wait_s        # Step 10 (7 Dec): testnet books are often one tick wide; each venue may wait for two ticks and retry a NOT RUN
         for venue in V3_VENUES:
-            row: dict = {}
+          tries: list = []
+          for attempt in range(max(1, int(attempts))):
+            row: dict = {"attempt": attempt + 1}
             try:
-                for v in V3_VENUES:
-                    drill.refresh(v)
-                book = session.books[(venue, drill.inst)]
-                bid, ask = Decimal(str(book.best_bid)), Decimal(str(book.best_ask))
+                deadline = time.time() + float(wait_s)
+                while True:
+                    for v in V3_VENUES:
+                        drill.refresh(v)
+                    book = session.books[(venue, drill.inst)]
+                    bid, ask = Decimal(str(book.best_bid)), Decimal(str(book.best_ask))
+                    if ask - bid >= 2 * TICK or time.time() >= deadline:
+                        break
+                    time.sleep(2.0)
                 row["spread_ticks"] = int((ask - bid) / TICK)
                 if ask - bid < 2 * TICK:
                     row.update(result="NOT RUN", why="spread is one tick: our bid cannot be alone at the best price")
-                    report["venues"][venue] = row
+                    tries.append(row)
                     continue
                 price = bid + TICK
                 qty = stp_size(venue, price)                 # user 7 Dec: the smallest valid size (was drill.size: the V3 sizes)
@@ -1895,21 +1918,18 @@ def step_stp(out_dir: Path, profile_name: str, keys: str, *, extra_overrides: tu
                 drill.settle(1.5)
                 snap = drill.snapshot(venue)
                 row.update(maker_resting_after=snap["open_drill_orders"], position_change=str(Decimal(snap["position"]) - pos0), quantity=str(qty))
-                filled = "FILLED" in row["taker_events"] or "PARTIALLY_FILLED" in row["taker_events"] or Decimal(snap["position"]) != pos0
-                if row["maker_resting_before"] == 1 and snap["open_drill_orders"] == 1 and not filled:
-                    row["result"] = "PREVENTED"          # the IOC met only our own bid and did not trade: the venue applied the STP mode
-                elif snap["open_drill_orders"] == 0 and Decimal(snap["position"]) == pos0:
-                    row["result"] = "SELF_TRADED"        # both legs gone, position unchanged: the two orders traded with each other (no STP)
-                else:
-                    row["result"] = "UNCLEAR"
+                row["result"], row["why"] = stp_case_result(row["maker_resting_before"], snap["open_drill_orders"], row["taker_events"], Decimal(snap["position"]) != pos0)
                 drill.adapters[venue].transport({"action": "CANCEL", "order_id": maker, "instrument_id": drill.inst})
                 drill.settle(1.0)
                 row["stp_fields_returned"] = returned.get(venue, [])[seen:]      # the venue's own order-response fields for this case (allowlist, no ids)
                 row["stp_expired_events"] = sum(1 for n in [*mk, *tk] if n.get("stp_expired") or "self_trade_expired" in str(n.get("reason", "")))
             except BaseException as exc:
                 row.update(result="ERROR", error=f"{type(exc).__name__}: {str(exc)[:300]}")
-            report["venues"][venue] = row
-            (out_dir / "testnet_stp_drill.json").write_text(json.dumps(report, indent=1, default=str))
+            tries.append(row)
+            if row.get("result") != "NOT RUN":
+                break
+          report["venues"][venue] = {**tries[-1], "attempts": len(tries), "earlier_attempts": [{k: t.get(k) for k in ("attempt", "result", "why", "spread_ticks", "maker_events")} for t in tries[:-1]]}
+          (out_dir / "testnet_stp_drill.json").write_text(json.dumps(report, indent=1, default=str))
         report["cleanup"] = drill.flatten()
         report["end"] = venue_state(drill)
     (out_dir / "testnet_stp_drill.json").write_text(json.dumps(report, indent=1, default=str))
@@ -2353,13 +2373,16 @@ def main() -> int:
         # User 7 Dec (item 1): --stp-override runs the profile + sor.stp={} (v1_20 + the override, as the 4 Dec V3 drill: the send check unchanged); --stp-dry builds it with no key and no request;
         # --plan-store PATH gives the drill its own plan store.
         extra = ("sor.stp={}",) if "--stp-override" in sys.argv else ()
+        extra += tuple(sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--stp-set")          # Step 10 (7 Dec): more per-run overrides on top of sor.stp (e.g. oms.order_purpose=true)
         if "--stp-dry" in sys.argv:
             out_dir.mkdir(parents=True, exist_ok=True)
             report = step_stp_dry(out_dir, profile_name, extra)
             print(json.dumps({"result": report["result"], "checks": report["checks"], "http_requests_attempted": report["http_requests_attempted"]}, indent=1))
             return 0 if report["result"] == "PASS" else 1
         plan_store = Path(sys.argv[sys.argv.index("--plan-store") + 1]) if "--plan-store" in sys.argv else None
-        report = step_stp(out_dir, profile_name, keys, extra_overrides=extra, plan_store=plan_store)
+        attempts = int(sys.argv[sys.argv.index("--stp-attempts") + 1]) if "--stp-attempts" in sys.argv else 1
+        stp_wait = float(sys.argv[sys.argv.index("--stp-wait-s") + 1]) if "--stp-wait-s" in sys.argv else 0.0
+        report = step_stp(out_dir, profile_name, keys, extra_overrides=extra, plan_store=plan_store, attempts=attempts, wait_s=stp_wait)
         print(json.dumps({"start": report.get("start"), **{v: r.get("result") for v, r in report.get("venues", {}).items()}, "error": report.get("error")}, indent=1, default=str))
         return 0
     if "--steps" in sys.argv and sys.argv[sys.argv.index("--steps") + 1] == "V3":         # EMS and routing order 4 Dec, step 12: the three-venue testnet drill, its own path

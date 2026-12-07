@@ -1112,3 +1112,13 @@ class StpDrillUser7Dec(unittest.TestCase):
         self.assertEqual(main["field_by_purpose"]["BINANCE"]["entry"], {"selfTradePreventionMode": "EXPIRE_TAKER"})
         self.assertEqual(main["field_by_purpose"]["BYBIT"]["hedge"], {"smpType": "CancelMaker"})
         self.assertIn("is TEST", report["cases"]["control_v1_22"]["refused"])
+
+    def test_step10_a_rejected_maker_is_not_run_and_self_traded_needs_a_fill(self):
+        """Step 10 (7 Dec): the label bug of the 7 Dec drill. A maker the venue rejected left no open order and an unchanged position, which was read as SELF_TRADED."""
+        drill = _drill_module()
+        self.assertEqual(drill.stp_case_result(0, 0, ["EXPIRED"], False)[0], "NOT RUN")                 # the post-only bid was rejected (would cross): no case
+        self.assertEqual(drill.stp_case_result(1, 0, ["FILLED"], False)[0], "SELF_TRADED")
+        self.assertEqual(drill.stp_case_result(1, 0, ["EXPIRED"], False)[0], "UNCLEAR")                  # bid gone, no fill: not a self-trade
+        self.assertEqual(drill.stp_case_result(1, 1, ["EXPIRED"], False)[0], "PREVENTED")
+        self.assertEqual(drill.stp_case_result(1, 1, ["PARTIALLY_FILLED"], True)[0], "UNCLEAR")         # traded with someone else
+        self.assertEqual(drill.stp_case_result(1, 1, [], True)[0], "UNCLEAR")
