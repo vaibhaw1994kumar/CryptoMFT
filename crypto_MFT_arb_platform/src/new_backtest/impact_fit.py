@@ -1293,7 +1293,11 @@ def _mae_row(pred, y, e_null, blocks, rng, reps):
     return {"mae": float(e.mean()), "bias_pred_minus_obs": float((pred - y).mean()), "minus_null": float(e.mean() - e_null.mean()), "minus_null_ci95": ci, "beats_null": bool(ci[1] < 0)}, e
 
 
-def compare_forms(tr, se, rng, reps=REPS):
+# Step 12.1 (build instructions of 7 Dec): the grid of the depth exponent of the imbalance form, beta(D) = c / D^lambda (0 = one beta for every depth; 1 = the existing linear_depth form)
+IMBALANCE_LAMBDAS = np.round(np.arange(0.0, 2.0001, 0.05), 2)
+
+
+def compare_forms(tr, se, rng, reps=REPS, imbalance_form=False):
     """Instruction 8. `tr`, `se`: dicts of arrays Q, y (peak, bps), sig, V, blocks, and D (None: no depth forms, e.g. Binance March, best bid/ask only). Every form is fitted on TRAIN and
     scored on SELECT by MAE against the null (TRAIN's mean peak), with a block-bootstrap interval of (form MAE - null MAE): a form beats the null only when that interval lies below 0."""
     out = {"label": f"MAE on SELECT, parameters from TRAIN: {C2_LABEL}. SELECT chose dt and k for the form (a) family on 14 Nov, so it is not a clean held-out set for the depth forms",
@@ -1332,6 +1336,30 @@ def compare_forms(tr, se, rng, reps=REPS):
     out["beats_null"] = [k for k in ranked if F[k]["beats_null"]]
     if len(ranked) >= 2:
         out["best_minus_second_ci95"] = {"best": ranked[0], "second": ranked[1], "ci95": boot_mean_diff(se["blocks"], errs[ranked[0]], errs[ranked[1]], rng, reps)}
+    if imbalance_form:
+        # Step 12.1 (build instructions of 7 Dec; off by default: nothing above changes). The per-trade form of the order-flow paper beside the existing curve: peak = beta(D) x Q with
+        # beta(D) = c / D^lambda, c >= 0 by least squares, lambda on IMBALANCE_LAMBDAS. Fitted on TRAIN, scored on SELECT like every form above, but with its OWN generator (SEED), so no
+        # draw of `rng` moves, and outside ranking_by_mae: the existing exponent fit is kept and both are reported.
+        if tr.get("D") is None:
+            out["imbalance_beta_depth"] = {"status": "NOT_AVAILABLE: no depth for this venue"}
+        else:
+            ok = np.isfinite(tr["D"]) & (tr["D"] > 0)
+            Q, D, y = tr["Q"][ok], tr["D"][ok], tr["y"][ok]
+            best = None
+            for lam in IMBALANCE_LAMBDAS:
+                x = Q / D ** lam
+                c = max(float((x * y).sum() / (x * x).sum()), 0.0)
+                sse = float(((c * x - y) ** 2).sum())
+                if best is None or sse < best[0]:
+                    best = (sse, c, float(lam))
+            sse, c, lam = best
+            row, _ = _mae_row(c * se["Q"] / se["D"] ** lam, se["y"], e_null, se["blocks"], np.random.default_rng(SEED), reps)
+            depths = np.quantile(D, [0.25, 0.5, 0.75])
+            out["imbalance_beta_depth"] = {**row, "fit": {"c": c, "lambda": lam, "n": int(ok.sum()), "sse": sse, "lambda_on_grid_edge": bool(lam in (float(IMBALANCE_LAMBDAS[0]), float(IMBALANCE_LAMBDAS[-1])))},
+                                           "beta_at_train_depth_quartiles": {name: {"depth": float(d), "beta": float(c / d ** lam)} for name, d in zip(("q25", "q50", "q75"), depths)},
+                                           "in_ranking": False,
+                                           "label": "peak move (bps) = beta(D) x Q, beta(D) = c / D^lambda. Q is the signed quantity of an aggressor run: a TRADE imbalance, not the paper's "
+                                                    "order-flow imbalance from quote changes (the prepared inputs hold prints and sampled depth only). " + LABEL}
     return out
 
 
@@ -1453,7 +1481,7 @@ def stratify(R, Fz, names_train, names_all, venue, rng, reps=REPS, spread_e=None
     return out
 
 
-def partc2(npz_dir, out_dir, windows_train=tuple(TRAIN), windows_select=tuple(SELECT), dt=0.1, k=10.0, reps=REPS, seed=SEED, sources=None, ref_npz_dir=None):
+def partc2(npz_dir, out_dir, windows_train=tuple(TRAIN), windows_select=tuple(SELECT), dt=0.1, k=10.0, reps=REPS, seed=SEED, sources=None, ref_npz_dir=None, imbalance_form=False):
     """Part C2 (2 Dec). `npz_dir`: data_<window>.npz prepared with --validity --touch. `ref_npz_dir`: Part C's prep, to show every shared array is the same. Writes partc2_fit.json only (a NEW
     file); no settings file, nothing a Level 3 run reads. Every SELECT figure is a "second look, debugging data"; no holdout and no capture is read."""
     rng = np.random.default_rng(seed)
@@ -1494,13 +1522,13 @@ def partc2(npz_dir, out_dir, windows_train=tuple(TRAIN), windows_select=tuple(SE
     m_tr, m_se = np.isfinite(tr8["D"]) & (tr8["D"] > 0), np.isfinite(se8["D"]) & (se8["D"] > 0)
     iso_tr, iso_se = cat(tr_rs, "iso"), cat(se_rs, "iso")
     report["instruction_8_model_comparison"] = {
-        "bybit_all_runs": compare_forms(_mask_rows(tr8, m_tr), _mask_rows(se8, m_se), rng, reps),
-        "bybit_isolated_runs": compare_forms(_mask_rows(tr8, m_tr & iso_tr), _mask_rows(se8, m_se & iso_se), rng, reps) if (m_tr & iso_tr).sum() >= MIN_CELL and (m_se & iso_se).sum() >= MIN_CELL
+        "bybit_all_runs": compare_forms(_mask_rows(tr8, m_tr), _mask_rows(se8, m_se), rng, reps, imbalance_form),
+        "bybit_isolated_runs": compare_forms(_mask_rows(tr8, m_tr & iso_tr), _mask_rows(se8, m_se & iso_se), rng, reps, imbalance_form) if (m_tr & iso_tr).sum() >= MIN_CELL and (m_se & iso_se).sum() >= MIN_CELL
         else {"status": "INSUFFICIENT", "n_train": int((m_tr & iso_tr).sum()), "n_select": int((m_se & iso_se).sum()), "min_cell_ASSUMED": MIN_CELL}}
     btr, bse = [R[(n, "binance")] for n in windows_train], [R[(n, "binance")] for n in windows_select]
     b_tr, b_se = _rows8(btr, k), _rows8(bse, k)
     b_tr["D"] = b_se["D"] = None
-    report["instruction_8_model_comparison"]["binance_all_runs_volume_forms_only"] = compare_forms(b_tr, b_se, rng, reps)
+    report["instruction_8_model_comparison"]["binance_all_runs_volume_forms_only"] = compare_forms(b_tr, b_se, rng, reps, imbalance_form)
     report["instruction_8_model_comparison"]["note"] = ("TRAIN 2024-03-01 fit, SELECT 2024-03-08 and 2024-03-11 scored (chronological). Binance March has best bid/ask only: no depth forms. "
                                                        "A change in delta between forms or samples is not evidence of a regime change.")
     mid_train = float(np.nanmedian(np.concatenate([W[n][0]["bybit"]["mid"] for n in windows_train])))
@@ -1597,9 +1625,10 @@ def main(argv=None):
     d.add_argument("--reps", type=int, default=REPS)
     e = sp.add_parser("partc2"); e.add_argument("npz_dir"); e.add_argument("out_dir"); e.add_argument("--ref-npz-dir"); e.add_argument("--source", action="append", default=[])
     e.add_argument("--reps", type=int, default=REPS)
+    e.add_argument("--imbalance-form", action="store_true", help="Step 12.1 (7 Dec): also fit peak = c Q / D^lambda (report only; nothing else changes)")
     args = ap.parse_args(argv)
     if args.cmd == "partc2":
-        partc2(args.npz_dir, args.out_dir, sources=args.source, ref_npz_dir=args.ref_npz_dir, reps=args.reps)
+        partc2(args.npz_dir, args.out_dir, sources=args.source, ref_npz_dir=args.ref_npz_dir, reps=args.reps, imbalance_form=args.imbalance_form)
     if args.cmd == "partc":
         partc(args.npz_dir, args.out_dir, sources=args.source, orig_npz_dir=args.orig_npz_dir, reps=args.reps)
     if args.cmd == "first-fit":

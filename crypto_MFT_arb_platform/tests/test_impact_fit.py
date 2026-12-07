@@ -440,6 +440,34 @@ class C2Instruction8ModelComparison(unittest.TestCase):
         self.assertIn("second look, debugging data", out["label"])
 
 
+    def test_the_imbalance_form_recovers_c_and_lambda_and_changes_no_other_number(self):
+        """Step 12.1 (build instructions of 7 Dec): peak = beta(D) x Q, beta(D) = c / D^lambda, beside the existing forms. By hand, TRAIN made from c = 3, lambda = 0.5:
+          Q = 1, 2, 4, 2 and D = 1, 4, 4, 16 give beta = 3, 1.5, 1.5, 0.75 and y = 3, 3, 6, 1.5. With x = Q / sqrt(D) = 1, 1, 2, 0.5: c = sum(xy) / sum(xx) = 18.75 / 6.25 = 3.
+          SELECT Q = 2, 4 and D = 4, 1, observed 3.5 and 11: predicted 3 and 12, errors 0.5 and 1, MAE 0.75, bias +0.25. Null = TRAIN's mean 3.375: errors 0.125 and 7.625, MAE 3.875.
+          TRAIN depth quartiles of 1, 4, 4, 16: 3.25, 4, 7, so beta = 3 / sqrt(3.25), 1.5, 3 / sqrt(7)."""
+        F = self.F
+        tr = dict(Q=np.array([1.0, 2.0, 4.0, 2.0]), D=np.array([1.0, 4.0, 4.0, 16.0]), y=np.array([3.0, 3.0, 6.0, 1.5]), sig=np.full(4, 800.0), V=np.full(4, 1e6), blocks=np.array([0, 0, 1, 1]))
+        se = dict(Q=np.array([2.0, 4.0]), D=np.array([4.0, 1.0]), y=np.array([3.5, 11.0]), sig=np.full(2, 800.0), V=np.full(2, 1e6), blocks=np.array([0, 1]))
+        off = F.compare_forms(tr, se, np.random.default_rng(1), reps=50)
+        on = F.compare_forms(tr, se, np.random.default_rng(1), reps=50, imbalance_form=True)
+        self.assertNotIn("imbalance_beta_depth", off)
+        got = on.pop("imbalance_beta_depth")
+        self.assertEqual(json.dumps(on, sort_keys=True, default=str), json.dumps(off, sort_keys=True, default=str))      # every existing number and interval is as before; the ranking too
+        self.assertAlmostEqual(got["fit"]["c"], 3.0, places=12)
+        self.assertEqual((got["fit"]["lambda"], got["fit"]["n"]), (0.5, 4))
+        self.assertAlmostEqual(got["mae"], 0.75, places=12)
+        self.assertAlmostEqual(got["bias_pred_minus_obs"], 0.25, places=12)
+        self.assertAlmostEqual(got["minus_null"], 0.75 - 3.875, places=12)
+        q = got["beta_at_train_depth_quartiles"]
+        self.assertEqual([q[k]["depth"] for k in ("q25", "q50", "q75")], [3.25, 4.0, 7.0])
+        for k, want in (("q25", 3.0 / 3.25 ** 0.5), ("q50", 1.5), ("q75", 3.0 / 7.0 ** 0.5)):
+            self.assertAlmostEqual(q[k]["beta"], want, places=12)
+        self.assertFalse(got["in_ranking"])
+        self.assertIn("TRADE imbalance", got["label"])
+        nodepth = F.compare_forms({**tr, "D": None}, {**se, "D": None}, np.random.default_rng(1), reps=50, imbalance_form=True)
+        self.assertEqual(nodepth["imbalance_beta_depth"], {"status": "NOT_AVAILABLE: no depth for this venue"})
+
+
 class C2Instruction2Band(unittest.TestCase):
     def setUp(self):
         from new_backtest import impact_fit as F
