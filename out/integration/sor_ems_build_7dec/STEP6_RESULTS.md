@@ -129,7 +129,7 @@ The three coverages are equal in every cell because the table's three quantiles 
 
 **Record mode changes no decision.** Against the existing v1_20 run of the same day and size (`out/integration/v1_20_lot_floor_7dec/before_100`, estimate off): `session_orders.jsonl` and `session_signals.jsonl` are byte-identical; the fills and decision events are identical except `ledger_event_id` (renumbered because this run books 110 more record events, `HEDGE_CHAIN_BOOK_COST`); the intent journal differs only in `estimate.hedge_cost` (the recorded prediction); the route decisions differ only in the settings hash and the hash chain built on it. So the two runs' decision hashes differ (`ed3922cd…` here, `10d433a4…` there) only through the record itself.
 
-## 6.3 and 6.4 The held-out days, on the PINNED v1_20: RUNNING, no result yet
+## 6.3 and 6.4 The held-out days, on the PINNED v1_20: 30 Oct DONE, 3 Dec running
 
 Owner 7 Dec: "Yes, rerun the held-out days on pinned v1_20". v1_20 was pinned on 7 Dec at outer 8f4e728 with the Bybit Supreme fee tier and `maker.fill_lot_floor` (the fee feeds the edge gate, so decisions differ from the earlier v1_20).
 
@@ -140,7 +140,42 @@ Owner 7 Dec: "Yes, rerun the held-out days on pinned v1_20". v1_20 was pinned on
 - The other two tables are scored on the same runs offline (6.8), which is valid because the estimate is record only. Coverage is reported per row and per distinct hedge order.
 - The fit day's tables were fitted with delays from the pre-pin in-sample run (the latency preset and the retry rule did not change at the pin; the fee did). Not refitted.
 
-To be filled when they finish: coverage of p50, p75 and p95 by venue, size band and regime, per table; pass, fail or insufficient per cell; the two decision hashes per day.
+### 30 Oct (held-out day 1), v1_20 pinned: DONE 7 Dec 17:07 UTC
+
+- **Runs:** r1 and r2, both rc 0, economics gate PASS with 0 failures. Decision hashes EQUAL (`37da5aed…`).
+  - 735 orders, 293 fills, 152 hedge chains, 0 over the 2 s deadline, 1 residual-limit breach.
+  - Equity at book mids +0.616 USDT (EXPLORATORY, 100 SOL clip, Bybit Supreme 0 / 3.0 bps, Binance VIP 9 0 / 1.7 bps).
+- **Files** in `step6_tokyo/heldout_pinned/`: `collect_30oct.json`, `calibration_30oct_r1.json` and `_r2.json` (the replay's own block with regime cuts; r1 and r2 byte-identical), `score_30_r1.json` and `_r2.json` (offline, all three tables, per row and per distinct hedge order).
+- **Hedge sends:** 140 cost-chain rows, 30 distinct hedge orders, 15 hedge sends rejected in the run.
+
+**The three tables score the same.** The 5 ms table (p95 0.0), the replay-delay table (p95 1.04 bps, 1.36 at 500) and the reject-rule table (p95 0.0) give identical coverage. Every miss realised more than 1.36 bps, and every hit realised 0 or less, so the tables' small differences never decide a sample.
+
+Coverage of p95 by size band, regime "all", all Binance:
+
+| Size band (SOL) | Rows | p95 coverage (rows) | Distinct hedge orders | p95 coverage (orders) | Acceptance |
+|---|---|---|---|---|---|
+| up to 1 | 23 | 91.3% | 9 | 77.8% | insufficient |
+| up to 5 | 58 | 100% | 8 | 100% | insufficient |
+| up to 20 | 43 | 93.0% | 9 | 77.8% | insufficient |
+| up to 100 | 16 | 81.3% | 4 | 75.0% | insufficient |
+| **all** | **140** | **94.3%** (132) | **30** | **83.3%** (25) | no cell has 456 |
+
+- **p50 and p75** have the same coverage as p95 in every cell, because all three quantiles of these tables are equal in each cell (0.0, or 1.04/1.36).
+- **By hedge send** (offline label from the run's safety events):
+  - after_reject: 3 rows (1 order) at up to 100 SOL. Coverage 0%, mean error 10.5 bps.
+  - first_fill: 137 rows. At up to 100 SOL, first_fill coverage is 100%. The misses at 1 and 20 SOL are first sends that still drifted.
+- **By the replay's regime cuts** (per row), for example:
+  - up to 20 SOL: volatility high 88.5% (26 rows), volatility low 100% (17);
+  - up to 1 SOL: volatility low 80% (5), high 94.4% (18).
+  - Every cut is insufficient; the full list is in `calibration_30oct_r1.json`.
+- **Reading:**
+  - Per row, the day's total (94.3%) falls inside the 93–97% band. That is an accident of counting: per distinct hedge order it is 83.3%, below the band, as on the fit day (89.5%).
+  - Every cell is far below 456 samples, so no cell passes or fails: all are INSUFFICIENT.
+  - The misses are the slow hedges: a rejected first send, or a long decision-to-arrival delay. As in 6.2b, nothing was tuned.
+
+### 3 Dec three-venue (held-out day 2), v1_21 TEST: running
+
+Both runs were still running at 17:25 UTC; this section is filled in when they end.
 
 ## 6.5 Order-flow imbalance: its same-window relation to the price move, and the next window
 
