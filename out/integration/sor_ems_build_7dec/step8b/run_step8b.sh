@@ -14,7 +14,7 @@ OUT=$1; DAY=$2; REC=$3; F=$4; WIN=$5; ARM=$6; PY=${7:-python3.12}
 case $DAY in
   29) DATE=2026-10-29; SFX=20261029; XV=() ;;
   30) DATE=2026-10-30; SFX=20261030; XV=() ;;
-  03) DATE=2026-12-03; SFX=20261203; XV=(--recording-venues BINANCE,BYBIT) ;;
+  03) DATE=2026-12-03; SFX=20261203; XV=(--recording-venues BINANCE,BYBIT --recording-instrument SOL-USDT-SWAP:SOL-USDT-PERP) ;;      # the 3 Dec recording names the swap SOL-USDT-SWAP (as Step 8a's 3v arms)
   *) echo "unknown day"; exit 2 ;;
 esac
 case $WIN in w1) START=7200 ;; w2) START=28800 ;; *) echo "unknown window"; exit 2 ;; esac
