@@ -1353,9 +1353,13 @@ def compare_forms(tr, se, rng, reps=REPS, imbalance_form=False):
                 if best is None or sse < best[0]:
                     best = (sse, c, float(lam))
             sse, c, lam = best
-            row, _ = _mae_row(c * se["Q"] / se["D"] ** lam, se["y"], e_null, se["blocks"], np.random.default_rng(SEED), reps)
+            pred = c * se["Q"] / se["D"] ** lam
+            row, _ = _mae_row(pred, se["y"], e_null, se["blocks"], np.random.default_rng(SEED), reps)
             depths = np.quantile(D, [0.25, 0.5, 0.75])
-            out["imbalance_beta_depth"] = {**row, "fit": {"c": c, "lambda": lam, "n": int(ok.sum()), "sse": sse, "lambda_on_grid_edge": bool(lam in (float(IMBALANCE_LAMBDAS[0]), float(IMBALANCE_LAMBDAS[-1])))},
+            sst, sse_null = float(((y - y.mean()) ** 2).sum()), float((e_null ** 2).sum())           # Step 12.2: R squared on TRAIN, and on SELECT against TRAIN's mean (the null of every row)
+            out["imbalance_beta_depth"] = {**row, "r2_select_against_train_mean": (1.0 - float(((pred - se["y"]) ** 2).sum()) / sse_null) if sse_null > 0 else None,
+                                           "fit": {"c": c, "lambda": lam, "n": int(ok.sum()), "sse": sse, "r2_train": (1.0 - sse / sst) if sst > 0 else None,
+                                                   "lambda_on_grid_edge": bool(lam in (float(IMBALANCE_LAMBDAS[0]), float(IMBALANCE_LAMBDAS[-1])))},
                                            "beta_at_train_depth_quartiles": {name: {"depth": float(d), "beta": float(c / d ** lam)} for name, d in zip(("q25", "q50", "q75"), depths)},
                                            "in_ranking": False,
                                            "label": "peak move (bps) = beta(D) x Q, beta(D) = c / D^lambda. Q is the signed quantity of an aggressor run: a TRADE imbalance, not the paper's "
@@ -1481,9 +1485,12 @@ def stratify(R, Fz, names_train, names_all, venue, rng, reps=REPS, spread_e=None
     return out
 
 
-def partc2(npz_dir, out_dir, windows_train=tuple(TRAIN), windows_select=tuple(SELECT), dt=0.1, k=10.0, reps=REPS, seed=SEED, sources=None, ref_npz_dir=None, imbalance_form=False):
+def partc2(npz_dir, out_dir, windows_train=tuple(TRAIN), windows_select=tuple(SELECT), dt=0.1, k=10.0, reps=REPS, seed=SEED, sources=None, ref_npz_dir=None, imbalance_form=False, binance_depth=False):
     """Part C2 (2 Dec). `npz_dir`: data_<window>.npz prepared with --validity --touch. `ref_npz_dir`: Part C's prep, to show every shared array is the same. Writes partc2_fit.json only (a NEW
     file); no settings file, nothing a Level 3 run reads. Every SELECT figure is a "second look, debugging data"; no holdout and no capture is read."""
+    both = sorted(set(windows_train) & set(windows_select))
+    if both:
+        raise ValueError(f"{both}: named in both TRAIN and SELECT; a window is never fitted and scored")
     rng = np.random.default_rng(seed)
     out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     names = list(windows_train) + list(windows_select)
@@ -1529,10 +1536,21 @@ def partc2(npz_dir, out_dir, windows_train=tuple(TRAIN), windows_select=tuple(SE
     b_tr, b_se = _rows8(btr, k), _rows8(bse, k)
     b_tr["D"] = b_se["D"] = None
     report["instruction_8_model_comparison"]["binance_all_runs_volume_forms_only"] = compare_forms(b_tr, b_se, rng, reps, imbalance_form)
-    report["instruction_8_model_comparison"]["note"] = ("TRAIN 2024-03-01 fit, SELECT 2024-03-08 and 2024-03-11 scored (chronological). Binance March has best bid/ask only: no depth forms. "
-                                                       "A change in delta between forms or samples is not evidence of a regime change.")
+    report["instruction_8_model_comparison"]["note"] = (("TRAIN 2024-03-01 fit, SELECT 2024-03-08 and 2024-03-11 scored (chronological). Binance March has best bid/ask only: no depth forms. "
+                                                        if (list(windows_train), list(windows_select)) == (TRAIN, SELECT) else
+                                                        f"TRAIN {', '.join(windows_train)} fit, SELECT {', '.join(windows_select)} scored. ")
+                                                       + "A change in delta between forms or samples is not evidence of a regime change.")
     mid_train = float(np.nanmedian(np.concatenate([W[n][0]["bybit"]["mid"] for n in windows_train])))
     report["instruction_2_band_sensitivity"] = band_sensitivity(tr_rs, se_rs, mid_train, rng, reps)
+    if binance_depth:
+        # Step 12.2 (build instructions of 7 Dec; off by default). A recorded day carries a Binance book, so Binance gets every form too: runs with a valid book on Binance's own grid,
+        # D_k from its sampled depth. Computed last and with its own generator, so no number above moves.
+        RB = {n: runs_of(W[n][0], W[n][1], "binance", "bybit", dt, n, require_valid=True) for n in names}
+        g_tr, g_se = _rows8([RB[n] for n in windows_train], k), _rows8([RB[n] for n in windows_select], k)
+        k_tr, k_se = np.isfinite(g_tr["D"]) & (g_tr["D"] > 0), np.isfinite(g_se["D"]) & (g_se["D"] > 0)
+        report["instruction_8_model_comparison"]["binance_all_runs_with_depth"] = (
+            compare_forms(_mask_rows(g_tr, k_tr), _mask_rows(g_se, k_se), np.random.default_rng(seed), reps, imbalance_form) if k_tr.sum() >= MIN_CELL and k_se.sum() >= MIN_CELL
+            else {"status": "INSUFFICIENT", "n_train": int(k_tr.sum()), "n_select": int(k_se.sum()), "min_cell_ASSUMED": MIN_CELL})
     write_new_json(out_dir / "partc2_fit.json", report)
     return report
 
@@ -1626,9 +1644,13 @@ def main(argv=None):
     e = sp.add_parser("partc2"); e.add_argument("npz_dir"); e.add_argument("out_dir"); e.add_argument("--ref-npz-dir"); e.add_argument("--source", action="append", default=[])
     e.add_argument("--reps", type=int, default=REPS)
     e.add_argument("--imbalance-form", action="store_true", help="Step 12.1 (7 Dec): also fit peak = c Q / D^lambda (report only; nothing else changes)")
+    e.add_argument("--train", action="append", default=[], help="Step 12.2 (7 Dec): a TRAIN window (a registered day or prepared window name); default the March TRAIN day")
+    e.add_argument("--select", action="append", default=[], help="Step 12.2: a SELECT window; default the two March SELECT days")
+    e.add_argument("--binance-depth", action="store_true", help="Step 12.2: the windows carry a Binance book (recorded days): also compare every form on Binance")
     args = ap.parse_args(argv)
     if args.cmd == "partc2":
-        partc2(args.npz_dir, args.out_dir, sources=args.source, ref_npz_dir=args.ref_npz_dir, reps=args.reps, imbalance_form=args.imbalance_form)
+        windows = {**({"windows_train": tuple(args.train)} if args.train else {}), **({"windows_select": tuple(args.select)} if args.select else {})}
+        partc2(args.npz_dir, args.out_dir, sources=args.source, ref_npz_dir=args.ref_npz_dir, reps=args.reps, imbalance_form=args.imbalance_form, binance_depth=args.binance_depth, **windows)
     if args.cmd == "partc":
         partc(args.npz_dir, args.out_dir, sources=args.source, orig_npz_dir=args.orig_npz_dir, reps=args.reps)
     if args.cmd == "first-fit":

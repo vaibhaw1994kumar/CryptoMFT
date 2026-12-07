@@ -261,12 +261,13 @@ def main(argv=None):
     m.add_argument("--start-s", type=float); m.add_argument("--end-s", type=float); m.add_argument("--validity", action="store_true")
     m.add_argument("--touch", action="store_true", help="Part C2: also store the best bid and ask at each grid point (opt-in; the other arrays do not change)")
     c = sp.add_parser("capture"); c.add_argument("session_dir"); c.add_argument("out_npz"); c.add_argument("--validity", action="store_true")
+    c.add_argument("--day", default="2026-10-29", help="Step 12.2 (7 Dec): the recording's day, for its tick table and config dates (default: the day the function always used)")
     args = ap.parse_args(argv)
     if args.mode == "march":
         _, stats = prep_march(args.root, args.day, args.out_npz, args.start_s, args.end_s, args.validity, touch=args.touch)
         print("saved", args.out_npz, stats)
     else:
-        prep_capture(args.session_dir, args.out_npz, args.validity)
+        prep_capture(args.session_dir, args.out_npz, args.validity, day=args.day)
         print("saved", args.out_npz)
 
 

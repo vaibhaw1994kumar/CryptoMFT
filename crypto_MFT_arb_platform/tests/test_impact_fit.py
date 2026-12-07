@@ -464,8 +464,44 @@ class C2Instruction8ModelComparison(unittest.TestCase):
             self.assertAlmostEqual(q[k]["beta"], want, places=12)
         self.assertFalse(got["in_ranking"])
         self.assertIn("TRADE imbalance", got["label"])
+        # Step 12.2: R squared. TRAIN is fitted exactly (sse 0), so 1. SELECT against TRAIN's mean: errors 0.5 and 1 (squares 1.25); the null's 0.125 and 7.625 (squares 58.15625).
+        self.assertAlmostEqual(got["fit"]["r2_train"], 1.0, places=12)
+        self.assertAlmostEqual(got["r2_select_against_train_mean"], 1.0 - 1.25 / 58.15625, places=12)
         nodepth = F.compare_forms({**tr, "D": None}, {**se, "D": None}, np.random.default_rng(1), reps=50, imbalance_form=True)
         self.assertEqual(nodepth["imbalance_beta_depth"], {"status": "NOT_AVAILABLE: no depth for this venue"})
+
+
+class Step12RecordedDays(unittest.TestCase):
+    """Step 12.2 (build instructions of 7 Dec): the fit can be pointed at recorded days from the command line. No number of the March run changes."""
+
+    def test_the_fit_command_passes_the_windows_and_the_binance_depth_flag(self):
+        from unittest import mock
+        from new_backtest import impact_fit as F
+        with mock.patch.object(F, "partc2") as fit:
+            F.main(["partc2", "npz", "out"])                                                     # as before: no window is named, so the function's March defaults apply
+            F.main(["partc2", "npz", "out", "--train", "capture_2026-10-29", "--select", "capture_2026-10-30", "--binance-depth", "--imbalance-form"])
+        (a0, k0), (a1, k1) = fit.call_args_list[0], fit.call_args_list[1]
+        self.assertEqual(a0, ("npz", "out"))
+        self.assertNotIn("windows_train", k0)
+        self.assertNotIn("windows_select", k0)
+        self.assertEqual((k0["binance_depth"], k0["imbalance_form"]), (False, False))
+        self.assertEqual((k1["windows_train"], k1["windows_select"], k1["binance_depth"], k1["imbalance_form"]), (("capture_2026-10-29",), ("capture_2026-10-30",), True, True))
+
+    def test_a_window_may_not_be_fitted_and_scored(self):
+        from new_backtest import impact_fit as F
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "both TRAIN and SELECT"):                    # before any file is read: the folder is empty
+                F.partc2(d, d, windows_train=("2024-03-01",), windows_select=("2024-03-08", "2024-03-01"))
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+    def test_the_capture_command_passes_the_day(self):
+        from unittest import mock
+        from new_backtest import impact_prep as P
+        with mock.patch.object(P, "prep_capture") as prep:
+            P.main(["capture", "rec", "out.npz", "--validity"])
+            P.main(["capture", "rec", "out.npz", "--validity", "--day", "2026-10-30"])
+        self.assertEqual([c.kwargs.get("day") for c in prep.call_args_list], ["2026-10-29", "2026-10-30"])       # the default is the day the function always used
+        self.assertEqual(prep.call_args_list[1].args, ("rec", "out.npz", True))
 
 
 class C2Instruction2Band(unittest.TestCase):
