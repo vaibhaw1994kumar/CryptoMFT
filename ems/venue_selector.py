@@ -1073,6 +1073,105 @@ def schedule_urgency(schedule: list[tuple[float, float]], elapsed_s: float, fill
     return "on_schedule"
 
 
+# ---- Optimal-execution note of 8 Dec, Step S1 (switch sor.parent.algo.adaptive: off | shadow | enforce, default off): the speed of a parent, re-solved at each slice. Pure; the session
+# (_sor_adaptive) supplies the inputs and records them.
+ADAPTIVE_MODES = ("off", "shadow", "enforce")
+# sor.parent.algo.adaptive_settings (shadow / enforce only). Required: risk_basis outright | gap (amendment a: pair parents gap, hedge legs outright); normal_horizon_s (T0), eta0 and sigma0
+# (amendment c: lambda = 3 eta0 / (sigma0^2 T0^2), never typed in; eta0 and sigma0 the medians of the fit days, in ADAPTIVE_UNITS); label (who set them, when, from which days).
+ADAPTIVE_SETTINGS_REQUIRED = ("risk_basis", "normal_horizon_s", "eta0", "sigma0", "label")
+ADAPTIVE_SETTINGS_OPTIONAL = ("kappa_tau_max", "change_band", "delta", "eta_source", "flow_y", "dt_s", "min_notional_usd", "max_children", "own_refill_tau_s")
+ADAPTIVE_RISK_BASES = ("outright", "gap")
+ADAPTIVE_ETA_SOURCES = ("book", "flow")
+ADAPTIVE_UNITS = {"remaining": "base units", "time_left_s": "seconds", "dt_s": "seconds (time to the next decision)", "sigma": "price units per square root of a second",
+                  "eta": "price units per unit, per unit of trading rate (base per second): c(q) x dt / q", "lambda": "one over the quote currency", "kappa": "one over seconds",
+                  "T_star_s": "seconds", "child": "base units"}
+
+
+def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: float | None, eta: float | None, lam: float | None, delta: float | None = 1.0, *,
+                   kappa_tau_max: float | None = None, discrete: bool = True, lot: float = 0.0, min_child: float = 0.0, prev: dict | None = None,
+                   change_band: float = 0.0) -> dict:
+    """Optimal-execution note of 8 Dec, Step S1: the speed of a parent, re-solved at every slice from where it stands (Almgren-Chriss used as feedback; only the first step is sent). Pure.
+    kappa = sqrt(lambda sigma^2 / eta); the horizon is tau = min(T*, time left), T* = (3 delta eta X^(delta-1) / (lambda sigma^2))^(1/(1+delta)) (delta 1: sqrt(3 eta / (lambda sigma^2)); the
+    concave form is the note's own derivation, checked only at delta 1). What should remain after this slice: x_next = x sinh(k (tau - dt)) / sinh(k tau), with k the DISCRETE urgency
+    (cosh(k dt) = 1 + kappa^2 dt^2 / 2, amendment f) unless `discrete` is False; the child is x - x_next. At kappa 0 (lambda 0, or no volatility) the child is x dt / tau: the even split of what is
+    left over the time left. A slice at or past the horizon takes the rest.
+    Safety (the note's rules): any input missing, not a finite number, or out of range gives status "fallback" and no child (the caller keeps its fixed schedule; unknown is never zero).
+    kappa x tau is clamped to `kappa_tau_max` (status note "clamped"); with `prev` ({"sigma", "eta", "kappa"} of the last slice) and `change_band` > 0 kappa is kept when sigma and eta each moved
+    by less than that fraction (no flicker). The child is rounded to the nearest `lot` and never below `min_child` (minimum notional, lot and message budget, the caller's: amendment e/g) unless what is
+    left is smaller, then it is all of it. Units: ADAPTIVE_UNITS (the caller keeps them consistent)."""
+    out = {"status": "fallback", "units": ADAPTIVE_UNITS}
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+    named = {"remaining": remaining, "time_left_s": time_left_s, "dt_s": dt_s, "sigma": sigma, "eta": eta, "lambda": lam, "delta": delta}
+    missing = [k for k, v in named.items() if not num(v)]
+    if missing:
+        return {**out, "reason": "missing or not a number: " + ", ".join(missing)}
+    x, left, dt, sigma, eta, lam, delta = (float(v) for v in (remaining, time_left_s, dt_s, sigma, eta, lam, delta))
+    bad = [n for n, ok in (("remaining", x > 0), ("time_left_s", left > 0), ("dt_s", dt > 0), ("sigma", sigma >= 0), ("eta", eta > 0), ("lambda", lam >= 0), ("delta", 0 < delta <= 1))
+           if not ok]
+    if bad:
+        return {**out, "reason": "out of range: " + ", ".join(bad)}
+    risk = lam * sigma * sigma
+    kappa = math.sqrt(risk / eta)
+    t_star = (3.0 * delta * eta * x ** (delta - 1.0) / risk) ** (1.0 / (1.0 + delta)) if risk > 0 else math.inf
+    notes = []
+    if prev and change_band > 0 and num(prev.get("kappa")) and all(num(prev.get(k)) and prev[k] > 0 for k in ("sigma", "eta")):
+        if abs(sigma / prev["sigma"] - 1.0) < change_band and abs(eta / prev["eta"] - 1.0) < change_band:
+            kappa, notes = float(prev["kappa"]), notes + ["held: sigma and eta inside the change band"]
+    tau = min(t_star, left)
+    if kappa_tau_max is not None and kappa * tau > kappa_tau_max:
+        kappa, notes = kappa_tau_max / tau, notes + [f"clamped: kappa x tau {kappa * tau:.6g} > {kappa_tau_max:g}"]
+    k = math.acosh(1.0 + kappa * kappa * dt * dt / 2.0) / dt if discrete else kappa
+    if dt >= tau:
+        x_next = 0.0
+    elif k * tau < 1e-9:
+        x_next = x * (tau - dt) / tau
+    else:
+        x_next = x * math.sinh(k * (tau - dt)) / math.sinh(k * tau)
+    child = x - x_next
+    if lot > 0:                                                       # to the NEAREST lot: a floor would lag the path by half a lot a slice on average and push it all into the last slice
+        child = math.floor(child / lot + 0.5) * lot
+    if min_child > 0 and child < min_child - 1e-12:
+        child, notes = min(min_child, x), notes + ["raised to the minimum child" if x >= min_child - 1e-12 else "what is left is below the minimum child: all of it"]
+    child = min(round(child, 12), x)
+    return {**out, "status": "ok", "kappa": kappa, "k_discrete": k, "T_star_s": t_star, "tau_s": tau, "kappa_tau": kappa * tau, "x_next": x_next, "child": child, "notes": notes,
+            "inputs": {"remaining": x, "time_left_s": left, "dt_s": dt, "sigma": sigma, "eta": eta, "lambda": lam, "delta": delta}}
+
+
+def book_eta(levels, q: float, dt_s: float) -> dict:
+    """S1 step 5 / amendment d: eta from a book walk, in price units per unit, per unit of trading rate (ADAPTIVE_UNITS). `levels` = [(price, quantity)] of the side a take consumes, best first, already
+    consolidated over the venues the router can reach and net of our own unrefilled takes (the caller's). A linear book with density rho (units per price unit) costs q / (2 rho) per unit to take q,
+    so c(q) dt / q = dt / (2 rho). rho = the quantity ahead of the first level the walk of q does not reach, over that level's distance from the touch (a book shorter than q: all of it over the last
+    level's distance, status "short"). Fewer than two price levels, or no quantity: status "missing" and no eta (unknown is never zero). Pure."""
+    lv = [(float(p), float(x)) for p, x in levels if float(x) > 0]
+    if len(lv) < 2 or not q > 0 or not dt_s > 0:
+        return {"status": "missing", "reason": "fewer than two price levels on the side taken" if len(lv) < 2 else "no child size or no slice interval"}
+    p0, ahead, status = lv[0][0], 0.0, "ok"
+    for j, (p, x) in enumerate(lv):
+        if j and ahead >= q - 1e-12:
+            break
+        ahead += x
+    else:
+        j, status = len(lv) - 1, "short"
+        ahead -= lv[-1][1]                                            # the quantity ahead of the last level, as for a reached level
+    dist, qty = abs(lv[j][0] - p0), ahead
+    if not dist > 0 or not qty > 0 or not math.isfinite(dist):
+        return {"status": "missing", "reason": "no price distance in the levels walked"}
+    rho = qty / dist
+    return {"status": status, "eta": dt_s / (2.0 * rho), "density_units_per_price": rho, "levels_used": j + 1, "distance": dist, "quantity_ahead": qty,
+            "basis": "linear book: c(q) = q / (2 rho), eta = c(q) dt / q"}
+
+
+def flow_cost_bps(y: float | None, sigma_daily_bps: float | None, q: float, volume: float | None, delta: float | None) -> dict:
+    """S1 step 5: the volume-rate cost Y sigma_daily (q / V)^delta, in bps of price, with the participation q / V and the cost per unit of participation (bps). Record only. Pure."""
+    vals = {"y": y, "sigma_daily_bps": sigma_daily_bps, "volume": volume, "delta": delta}
+    bad = [k for k, v in vals.items() if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(float(v)) or float(v) <= 0]
+    if bad or not q > 0:
+        return {"status": "missing", "reason": "missing or not > 0: " + ", ".join(bad or ["q"])}
+    part = q / float(volume)
+    cost = float(y) * float(sigma_daily_bps) * part ** float(delta)
+    return {"status": "ok", "participation": part, "cost_bps": cost, "bps_per_participation": cost / part, "units": "bps of price; participation = child / expected volume in one slice"}
+
+
 def fair_value_signal(books: dict, maker_venue: str, taker_bps: dict) -> dict | None:
     """Build instructions of 7 Dec, Step 11a (shadow): the net-of-fee consolidated mid and the maker venue's signal. `books` = {venue: (best_bid, best_ask)} of the ELIGIBLE venues (two-sided,
     valid; the caller decides), `taker_bps` = {venue: taker fee in bps}. Net of fee, a seller on venue v receives bid * (1 - fee) and a buyer pays ask * (1 + fee); the consolidated net bid is

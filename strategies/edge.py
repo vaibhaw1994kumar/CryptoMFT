@@ -285,12 +285,28 @@ class AdverseFeatures:
             hist.pop(0)
 
     def vol_bps(self, venue: str, mid: float):
-        hist = self._mids.get(venue) or []
+        sd = self.vol_abs(venue)
+        return None if sd is None or mid <= 0 else sd / mid * 1e4
+
+    def on_value(self, key: str, ts: float, value: float) -> None:
+        """Optimal-execution note of 8 Dec, S1 amendment b: the same once-per-second sampling and window for a series that may be zero or negative (the net cross-venue gap). Record only."""
+        sec = int(ts)
+        if value != value or self._last_sec.get(key) == sec:
+            return
+        self._last_sec[key] = sec
+        hist = self._mids.setdefault(key, [])
+        hist.append((sec, value))
+        while hist and hist[0][0] < sec - self.vol_window_s:
+            hist.pop(0)
+
+    def vol_abs(self, key: str):
+        """The standard deviation of the last vol_window_s seconds' 1 s changes, in the series' own units (price units for a mid or a gap); None until 5 changes."""
+        hist = self._mids.get(key) or []
         ch = [b - a for (_, a), (_, b) in zip(hist, hist[1:])]
-        if len(ch) < 5 or mid <= 0:
+        if len(ch) < 5:
             return None
         m = sum(ch) / len(ch)
-        return (sum((x - m) ** 2 for x in ch) / (len(ch) - 1)) ** 0.5 / mid * 1e4
+        return (sum((x - m) ** 2 for x in ch) / (len(ch) - 1)) ** 0.5
 
     @staticmethod
     def side_flow(signed_volume: float, side: str) -> float:

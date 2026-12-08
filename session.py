@@ -459,6 +459,9 @@ class TradingSession:
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
         self._sor_breaker_held: dict | None = None     # owner 8 Dec (sor.parent.breaker_hold): the open hold (since, first / last slice, slices held); None = no hold
         self.parent_slices_held_by_breaker = 0          # owner 8 Dec: slice times a PAUSED or TRIPPED breaker held (sor.parent.breaker_hold)
+        # Optimal-execution note of 8 Dec, S1 (sor.parent.algo.adaptive, absent = off): the 30 s volatility tracker of the hedge mid and the net gap, the slice interval, the last kappa inputs
+        # (change band) and, under enforce, the quantity the adaptive path has asked for so far. None / 0 when off.
+        self._sor_adaptive_vol, self._sor_adaptive_dt, self._sor_adaptive_prev, self._sor_adaptive_due = None, 0.0, None, None
         self._sor_room_out = False                     # owner 5 Dec ("Fix only, no rerun"): the venue-cap room clipped the slice to nothing and that was recorded once (cleared when the room is back)
         self._sor_below_min: tuple | None = None       # user 6 Dec (record-only): (slice, shortfall) last written as SHORTFALL_BELOW_MINIMUM (once per slice and amount; still evaluated each time)
         self._dispatch_stop = ""                       # why the last _dispatch call returned no plan ("" = it returned one); read only by the parent slice's record
@@ -553,6 +556,7 @@ class TradingSession:
                             or not 0.0 <= float(ps["fill_prob"]) <= 1.0 or float(ps["deadline_s"]) < 0.0):
                         raise ValueError("sor.parent.algo.passive_seek must be {mode: shadow, fill_prob: 0..1 (UNVALIDATED), wait_cost_bps, favour_bps, deadline_s: >= 0}; "
                                          "shadow is the only mode (the Step 11 gate needs own fills)")
+                TradingSession._sor_adaptive_check(self, cfg, algo, interval)
                 if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
                     self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
             desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
@@ -2453,6 +2457,17 @@ class TradingSession:
     def _sor_step(self, now: int) -> None:
         """SOR part 2: open the parent after the lookback, expire it at its deadline. Called on every book event and tick."""
         c, layer = self._sor_parent_cfg, self.intent_observer.layer
+        if getattr(self, "_sor_adaptive_vol", None) is not None:       # S1 (adaptive on): once a second, the hedge venue(s)' mid and the net gap, maker mid less hedge mid (amendment b, record only)
+            a, inst = self._sor_algo, self.cfg.instrument_id
+            mids = {}
+            for v in {a["maker_venue"], a["hedge_venue"], *(h for _r, h in a.get("routes") or ())}:
+                b = self.books.get((v, inst))
+                if b is not None and b.bids and b.asks:
+                    mids[v] = float((b.best_bid + b.best_ask) / 2)
+            for v, m in mids.items():
+                self._sor_adaptive_vol.on_mid(v, now / 1e9, m)
+            if a["maker_venue"] in mids and a["hedge_venue"] in mids:
+                self._sor_adaptive_vol.on_value("gap", now / 1e9, mids[a["maker_venue"]] - mids[a["hedge_venue"]])
         if self._sor_parent_state == "waiting":
             if self._sor_first_ns is None or now - self._sor_first_ns < float(c["lookback_s"]) * 1e9:
                 return
@@ -2677,11 +2692,24 @@ class TradingSession:
                                    **{x: h[x] for x in ("first_slice", "last_slice", "slices_held", "state_at_start")})
         if k <= self._sor_slice_k:                                         # between slice times: re-send what is due only when nothing of the parent rests (the maker order lifetime,
             gap = float(a.get("resend_s", 5.0)) * 1e9                       # MANDATORY, ends a resting slice) and resend_s (ASSUMED 5 s) has passed since the last attempt
-            if working > 1e-9 or due - it.filled_qty <= 1e-9 or now - self._sor_last_send_ns < gap:
+            asked = due if getattr(self, "_sor_adaptive_due", None) is None else self._sor_adaptive_due   # S1 enforce: what the adaptive path asked for so far, in place of the fixed schedule's due
+            if working > 1e-9 or asked - it.filled_qty <= 1e-9 or now - self._sor_last_send_ns < gap:
                 return
         self._sor_slice_k, self._sor_last_send_ns = k, now
         u = schedule_urgency(obs.schedule, elapsed, it.filled_qty)
         size = due - it.filled_qty - working
+        ad = None
+        if getattr(self, "_sor_adaptive_vol", None) is not None:          # S1 (optimal-execution note of 8 Dec): the adaptive child of this slice, re-solved from where the parent stands
+            lot_a = (min(float(self.cfg.instruments.get(rv, self.cfg.instrument_id).quantity_step) for rv, _hv in a["routes"]) if a.get("router") == "per_slice"
+                     else float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step))
+            ad = TradingSession._sor_adaptive(self, it, now, k, max(0.0, size), lot_a, working)
+            if a["adaptive"] == "enforce" and ad["status"] == "ok":        # enforce (TEST profiles only): the adaptive child less what works is the size BEFORE the caps (the caps, the breaker
+                size = max(0.0, ad["child"] - working)                    # hold and the risk checks are unchanged); the last decision before the deadline takes (behind: IOC at the cap),
+                u = "behind" if ad["time_left_s"] <= ad["dt_s"] + 1e-9 else "on_schedule"     # otherwise the child rests; never "ahead" (the re-solve already spreads a lead or a lag)
+                self._sor_adaptive_due = it.filled_qty + working + size
+                ad["enforced"] = True
+            elif a["adaptive"] == "enforce":
+                self._sor_adaptive_due, ad["enforced"] = None, False      # fallback: the fixed schedule, as before
         caps = {**obs.child_caps, **({"child_ceiling": it.child_ceiling} if it.child_ceiling else {})}
         if obs.live_cap is not None:
             caps["live_volume"] = obs.live_cap["share"] * obs.live_cap["volume"] - obs.live_cap["sent"]
@@ -2721,7 +2749,8 @@ class TradingSession:
                else float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step))
         binding = min(caps, key=caps.get) if caps and min(caps.values()) < size else ""
         size = math.floor(max(0.0, min([size, *caps.values()])) / lot + 1e-9) * lot
-        rec = {"parent_order": it.intent_id, "slice": k, "urgency": u, "due": round(due, 9), "filled": round(it.filled_qty, 9), "size": round(size, 9), "binding_cap": binding}
+        rec = {"parent_order": it.intent_id, "slice": k, "urgency": u, "due": round(due, 9), "filled": round(it.filled_qty, 9), "size": round(size, 9), "binding_cap": binding,
+               **({"adaptive": ad} if ad is not None else {})}
         if desk:
             rec["desk_caps"] = {name: round(caps[name], 9) for name in ("band", "printed_volume", "depth_in_cap") if name in caps}
         if u != "ahead" and size <= 0 and binding == "venue_cap_room":       # nothing left under the venue cap: recorded ONCE, then no row and no send until the room is back
@@ -2781,6 +2810,113 @@ class TradingSession:
             "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")
         self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
                            plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **rec)
+
+    def _sor_adaptive(self, it, now: int, k: int, fixed_size: float, lot: float, working: float = 0.0) -> dict:
+        """Optimal-execution note of 8 Dec, Step S1 (sor.parent.algo.adaptive shadow | enforce): the adaptive child of this slice, re-solved from where the parent stands. Reads only.
+        remaining = the parent's quantity less its fills; time left = to the parent's deadline; dt = the slice interval (twap: duration / slices, vwap: bucket_s; adaptive_settings.dt_s overrides).
+        sigma (amendment a/b): the standard deviation of 1 s changes over 30 s (strategies/edge.AdverseFeatures, fed by _sor_step) of the hedge venue's mid (risk_basis outright) or of the net
+        cross-venue gap, maker mid less hedge mid (gap); price units per square root of a second. eta (step 5, amendment d): venue_selector.book_eta on the hedge side of the consolidated book of the
+        hedge venue(s) the router can reach, net of our own unrefilled takes (OMS._decision_book), at the fixed child size; eta_flow (record only unless eta_source flow): Y sigma_daily (q/V)^delta
+        with V the expected volume in one slice from the lookback. lambda (amendment c) = 3 eta0 / (sigma0^2 T0^2) from the settings. Minimum child (amendment e): one lot, the minimum notional and
+        the message budget. A funding time inside the horizon (8 h UTC grid, ASSUMED) and dt below own_refill_tau_s are recorded. Returns the record; the child is in it when status is ok."""
+        from .ems.venue_selector import adaptive_child, book_eta, flow_cost_bps
+        a = self._sor_algo
+        st, inst, now_s, buy = a["adaptive_settings"], self.cfg.instrument_id, now / 1e9, it.side == "buy"
+        mv, hv = a["maker_venue"], a["hedge_venue"]
+        hvs = sorted({h for _r, h in a["routes"]}) if a.get("routes") else [hv]
+        dt = float(st.get("dt_s") or self._sor_adaptive_dt)
+        remaining, left = max(0.0, float(it.qty) - float(it.filled_qty)), it.deadline_ts - now_s
+        tracker = self._sor_adaptive_vol
+        if st["risk_basis"] == "gap":
+            sigma, sigma_src = tracker.vol_abs("gap"), f"net gap {mv} mid - {hv} mid, 1 s changes over 30 s"
+        else:
+            sigma, sigma_src = tracker.vol_abs(hv), f"{hv} mid, 1 s changes over 30 s"
+        merged: dict = {}
+        for v in hvs:                                                    # the hedge leg of a buy parent sells into bids; of a sell parent buys from asks
+            b = self.oms._decision_book(self.books.get((v, inst)))
+            if b is not None and b.bids and b.asks:
+                for p, x in (b.bids if buy else b.asks).items():
+                    merged[p] = merged.get(p, Decimal("0")) + x
+        levels = sorted(merged.items(), key=lambda px: -px[0] if buy else px[0])
+        q = max(float(fixed_size), lot)
+        eb = book_eta(levels, q, dt)
+        mid = None
+        hb = self.books.get((hv, inst))
+        if hb is not None and hb.bids and hb.asks:
+            mid = float((hb.best_bid + hb.best_ask) / 2)
+        lookback = float(self._sor_parent_cfg["lookback_s"])
+        vol_slice = self._sor_volume / lookback * dt if lookback > 0 else None
+        fy = (st.get("flow_y") or {}).get(hv) or {}
+        sd_bps = (tracker.vol_abs(hv) / mid * 1e4 * math.sqrt(86400.0)) if (tracker.vol_abs(hv) is not None and mid) else None
+        ef = flow_cost_bps(fy.get("y"), sd_bps, q, vol_slice, fy.get("delta"))
+        if st.get("eta_source", "book") == "flow":
+            eta = (ef["cost_bps"] / 1e4 * mid * dt / q) if ef["status"] == "ok" and mid else None
+        else:
+            eta = eb.get("eta")
+        lam = 3.0 * float(st["eta0"]) / (float(st["sigma0"]) ** 2 * float(st["normal_horizon_s"]) ** 2)
+        min_notional = float(st.get("min_notional_usd", 0.0))
+        min_child = lot
+        if min_notional > 0 and mid:
+            min_child = max(min_child, math.ceil(min_notional / mid / lot - 1e-9) * lot)
+        budget = st.get("max_children")
+        if budget:
+            left_msgs = max(1, int(budget) - self._sor_sends)
+            min_child = max(min_child, math.ceil(remaining / left_msgs / lot - 1e-9) * lot)
+        r = adaptive_child(remaining, left, dt, sigma, eta, lam, float(st.get("delta", 1.0)), kappa_tau_max=st.get("kappa_tau_max"), lot=lot, min_child=min_child,
+                           prev=self._sor_adaptive_prev, change_band=float(st.get("change_band", 0.0)))
+        if r["status"] == "ok":
+            self._sor_adaptive_prev = {"sigma": r["inputs"]["sigma"], "eta": r["inputs"]["eta"], "kappa": r["kappa"]}
+        grid = 8 * 3600
+        nxt = (int(now_s) // grid + 1) * grid
+        horizon = r.get("tau_s", left)
+        rec = {"mode": a["adaptive"], "status": r["status"], **({"reason": r["reason"]} if "reason" in r else {}), "risk_basis": st["risk_basis"], "sigma": sigma, "sigma_source": sigma_src,
+               "eta_used": eta, "eta_source": st.get("eta_source", "book"), "eta_book": eb, "eta_flow": ef, "lambda": lam, "lambda_from": {k: st[k] for k in ("eta0", "sigma0", "normal_horizon_s", "label")},
+               "remaining": round(remaining, 9), "time_left_s": round(left, 6), "dt_s": dt, "fixed_child": round(float(fixed_size), 9), "min_child": round(min_child, 9),
+               "funding_in_horizon": ({"at_s": nxt, "basis": "8 h UTC grid, ASSUMED"} if nxt <= now_s + horizon else None), "units": r["units"]}
+        if st.get("own_refill_tau_s") is not None:
+            rec["dt_below_own_refill_tau"] = dt < float(st["own_refill_tau_s"])
+        if r["status"] == "ok":
+            rec.update({key: r[key] for key in ("kappa", "k_discrete", "T_star_s", "tau_s", "kappa_tau", "child", "notes")})
+            rec["T_star_s"] = None if math.isinf(r["T_star_s"]) else r["T_star_s"]
+            rec["increment"] = round(max(0.0, r["child"] - working), 9)    # the child less what of the parent already works: what this slice would add (the fixed path's size is fixed_child)
+            rec["differs_by_more_than_a_lot"] = abs(rec["increment"] - float(fixed_size)) > lot + 1e-9
+        return rec
+
+    def _sor_adaptive_check(self, cfg, algo: dict, interval: float) -> None:
+        """S1 (optimal-execution note of 8 Dec): validate sor.parent.algo.adaptive (off | shadow | enforce; absent = off) and adaptive_settings, given with shadow or enforce and only then.
+        enforce is for TEST profiles only (they may never send orders), as execution.hedge.plan_choice enforce. Sets the volatility tracker and the slice interval when on."""
+        from .ems.venue_selector import ADAPTIVE_ETA_SOURCES, ADAPTIVE_MODES, ADAPTIVE_RISK_BASES, ADAPTIVE_SETTINGS_OPTIONAL, ADAPTIVE_SETTINGS_REQUIRED
+        mode, st = algo.get("adaptive", "off"), algo.get("adaptive_settings")
+        if mode not in ADAPTIVE_MODES:
+            raise ValueError(f"sor.parent.algo.adaptive must be one of {ADAPTIVE_MODES}, got {mode!r}")
+        if mode == "off":
+            if st is not None:
+                raise ValueError("sor.parent.algo.adaptive_settings is given with adaptive shadow or enforce, and only then")
+            return
+        pos = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)) and float(v) > 0
+        flow = (st or {}).get("flow_y") if isinstance(st, dict) else None
+        if (not isinstance(st, dict) or not set(ADAPTIVE_SETTINGS_REQUIRED) <= set(st) <= set(ADAPTIVE_SETTINGS_REQUIRED + ADAPTIVE_SETTINGS_OPTIONAL)
+                or st["risk_basis"] not in ADAPTIVE_RISK_BASES or not all(pos(st[k]) for k in ("normal_horizon_s", "eta0", "sigma0"))
+                or not isinstance(st["label"], str) or not st["label"].strip()
+                or any(k in st and not pos(st[k]) for k in ("kappa_tau_max", "dt_s", "min_notional_usd", "own_refill_tau_s"))
+                or not (0.0 <= float(st.get("change_band", 0.0)) < 1.0) or isinstance(st.get("change_band"), bool)
+                or not (pos(st.get("delta", 1.0)) and float(st.get("delta", 1.0)) <= 1.0)
+                or st.get("eta_source", "book") not in ADAPTIVE_ETA_SOURCES
+                or ("max_children" in st and (isinstance(st["max_children"], bool) or not isinstance(st["max_children"], int) or st["max_children"] < 1))
+                or (flow is not None and not (isinstance(flow, dict) and all(isinstance(r, dict) and set(r) == {"y", "delta"} and pos(r["y"]) and pos(r["delta"]) and float(r["delta"]) <= 1.0
+                                                                              for r in flow.values())))
+                or (st.get("eta_source") == "flow" and not flow)):
+            raise ValueError(f"sor.parent.algo.adaptive_settings must hold {ADAPTIVE_SETTINGS_REQUIRED} (risk_basis {ADAPTIVE_RISK_BASES}; normal_horizon_s, eta0, sigma0 > 0 in "
+                             f"venue_selector.ADAPTIVE_UNITS; label: who set them, when, from which days) and may hold {ADAPTIVE_SETTINGS_OPTIONAL} (kappa_tau_max, dt_s, min_notional_usd, "
+                             f"own_refill_tau_s > 0; 0 <= change_band < 1; 0 < delta <= 1; eta_source {ADAPTIVE_ETA_SOURCES}, flow needs flow_y; max_children an integer >= 1; "
+                             "flow_y {VENUE: {y: > 0, delta: 0..1}})")
+        if mode == "enforce":
+            from .config import TEST, profile_lifecycle
+            origin = str(getattr(cfg, "origin", ""))
+            if profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) != TEST:
+                raise ValueError("sor.parent.algo.adaptive enforce is allowed in a TEST profile only (optimal-execution note of 8 Dec, S1); use shadow")
+        from .strategies.edge import AdverseFeatures
+        self._sor_adaptive_vol, self._sor_adaptive_dt = AdverseFeatures(30.0), float(interval)
 
     def _sor_passive_shadow(self, it, now: int, u: str, k: int, size: float) -> None:
         """Build instructions of 7 Dec, Step 11 (shadow): one PARENT_PASSIVE_SHADOW row per slice about to be sent. Fair value = the net-of-fee consolidated mid over the parent's venues with a
