@@ -2834,6 +2834,8 @@ class TradingSession:
                 ad["enforced"] = True
             elif a["adaptive"] == "enforce":
                 self._sor_adaptive_due, ad["enforced"] = None, False      # fallback: the fixed schedule, as before
+            if a["adaptive"] == "enforce":                                # 8 Dec fix (S3): the OMS's ahead check reads the same path (None = the fixed schedule, as before)
+                obs.adaptive_due = self._sor_adaptive_due
         if a.get("child_tactic") == "ioc" and u != "ahead":                # S3 arm chunks (TEST profiles only): every child takes, as the behind path's price-capped IOC
             u = "behind"
         caps = {**obs.child_caps, **({"child_ceiling": it.child_ceiling} if it.child_ceiling else {})}

@@ -1208,6 +1208,7 @@ class IntentObserver:
         self.plan_parent: dict[str, str] = {}           # plan parent_id -> parent order (the OMS's parent_of_plan, shared by the session)
         self.schedule: list[tuple[float, float]] = []   # owner 5 Dec part 7 fix: an algo parent's schedule [(offset_s, qty)] from its start (empty = no pacing: the part 2 path)
         self.schedule_t0: float = 0.0                   # the schedule's start (s)
+        self.adaptive_due: float | None = None          # S1 enforce (8 Dec fix, found in S3): what the adaptive path has asked for so far (base); set = the ahead check reads it, not the fixed schedule
         self.live_cap: dict | None = None               # vwap (Ariel 7.2): {"share": 0.05, "bucket_s", "bucket", "volume", "sent"}: per bucket, sends stay under share x the bucket's LIVE prints
 
     def pairing(self) -> str:
@@ -1284,7 +1285,10 @@ class IntentObserver:
         left = p.qty - p.filled_qty - self.layer._parent_working(p.intent_id)
         if float(rest.quantity) > left + 1e-9:
             return f"PARENT_REMAINING: increment {float(rest.quantity):g} > {left:g} left"
-        if self.schedule:                                                 # owner 5 Dec part 7 fix (Ariel 7.1): ahead of the schedule = pause (every increment, the strategy's too)
+        if self.adaptive_due is not None:                                 # S1 enforce (8 Dec fix): the adaptive path IS the schedule. Before, its children were checked against the fixed
+            if p.filled_qty >= self.adaptive_due - 1e-9:                  # schedule and refused as ahead on 75-95% of the S3 slices (the controller never acted). Ahead = filled reaches what
+                return f"PARENT_AHEAD_OF_ADAPTIVE_PATH: filled {p.filled_qty:g}, asked {self.adaptive_due:g}"     # the path asked for (any increment, the strategy's too)
+        elif self.schedule:                                               # owner 5 Dec part 7 fix (Ariel 7.1): ahead of the schedule = pause (every increment, the strategy's too)
             u = schedule_urgency(self.schedule, now - self.schedule_t0, p.filled_qty)
             if u == "ahead":
                 return f"PARENT_AHEAD_OF_SCHEDULE: filled {p.filled_qty:g} at {now - self.schedule_t0:.0f} s"
