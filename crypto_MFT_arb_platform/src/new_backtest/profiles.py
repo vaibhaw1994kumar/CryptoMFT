@@ -128,6 +128,7 @@ SWITCHES: tuple[Switch, ...] = (
     _mandatory("hedge_faults.response"),
     _mandatory("cancel_time_basis"),
     Switch("timing.equal_time_policy", "LEGACY_COMPAT", note="market_first (v1) | cancel_first (legacy tie rule)"),
+    Switch("timing.overrides_ms", "LEGACY_COMPAT", note="8 Dec (user: entry delay sensitivity 1/5/10 ms): {venue: {timeline: {mean_ms, jitter_ms}}} replaces that venue's timeline from the preset, labelled ASSUMED:sensitivity; absent = the preset (every profile); a run setting, never a profile default"),
     _mandatory("timing.truth_books"),
     Switch("maker.cancel_model", "CALIBRATED", note="proportional (fill-evidence study 2026-10-30)"),
     Switch("maker.unknown_queue_model", "CALIBRATED", note="depth_aware; floor / distribution pending calibration (WP4)"),
@@ -556,8 +557,24 @@ def apply_profile(doc: dict, dataset: str | None = None, **overrides):
         if clock:
             t["clock"] = ClockConfig(**clock)
         floors = (t.pop("floors_ms", None) or {}).get(preset)        # ASSUMED floors per preset: they name the cross-region venue of THAT preset, so another preset gets none
+        timing_over = t.pop("overrides_ms", None)                     # 8 Dec (user: "run the entry delay sensitivity at 1, 5 and 10 ms"): {venue: {timeline: {mean_ms, jitter_ms}}}; absent = the preset
         from crypto_stat_arb.simulation.latency_model import PRESET_SOURCES
         cfg_kw["timing"] = TimingConfig.from_latency_preset(LATENCY_PRESETS[preset], floors_ms=floors, **({"sources": PRESET_SOURCES[preset]} if preset in PRESET_SOURCES else {}), **t)
+        if timing_over is not None:                                   # a labelled sensitivity: one venue's timeline mean (and jitter) replaced; every other timeline and the draw streams as the preset
+            from dataclasses import replace as _replace
+            from crypto_stat_arb.simulation.timing import TIMELINES as _TL
+            tc = cfg_kw["timing"]
+            if not isinstance(timing_over, dict) or not timing_over:
+                raise ProfileError("timing.overrides_ms must be {venue: {timeline: {mean_ms, jitter_ms}}}")
+            vs = dict(tc.venues)
+            for v, tls in timing_over.items():
+                if v not in vs or not isinstance(tls, dict) or not tls:
+                    raise ProfileError(f"timing.overrides_ms: unknown venue {v!r} (the preset has {sorted(vs)}) or no timeline")
+                for name, spec in tls.items():
+                    if name not in _TL or not isinstance(spec, dict) or not spec or set(spec) - {"mean_ms", "jitter_ms"}:
+                        raise ProfileError(f"timing.overrides_ms.{v}.{name}: a timeline of {list(_TL)} with only mean_ms and jitter_ms")
+                    vs[v] = _replace(vs[v], **{name: _replace(vs[v].get(name), **{k: float(x) for k, x in spec.items()}, source="ASSUMED:sensitivity timing.overrides_ms")})
+            cfg_kw["timing"] = _replace(tc, venues=vs)
     b = doc.get("breaker")
     if b:
         cfg_kw["circuit_breaker"] = CircuitBreakerConfig(**b)

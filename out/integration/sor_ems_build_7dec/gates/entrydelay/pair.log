@@ -1,0 +1,6 @@
+v120_base: }
+v120_new: }
+runs_none: rc=0 Tue Dec  8 10:24:53 UTC 2026 session economics: reconciliation RECONCILED, gate failures 0
+runs_5: rc=0 Tue Dec  8 10:24:57 UTC 2026 session economics: reconciliation RECONCILED, gate failures 0
+v1_20 off: HEAD vs new True 31 []
+{"v120_off_equal": true, "twap_no_override_vs_override_5_3.72_rows_and_equal": {"session_orders.jsonl": [736, true], "session_fills.jsonl": [1078, true], "session_signals.jsonl": [0, true], "routing_events.jsonl": [4056, true], "session_safety_events.jsonl": [3636, true]}, "override_recorded": []}

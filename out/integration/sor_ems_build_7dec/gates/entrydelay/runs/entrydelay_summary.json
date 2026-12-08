@@ -1,0 +1,26 @@
+{
+ "v120_off_equal": true,
+ "twap_no_override_vs_override_5_3.72_rows_and_equal": {
+  "session_orders.jsonl": [
+   736,
+   true
+  ],
+  "session_fills.jsonl": [
+   1078,
+   true
+  ],
+  "session_signals.jsonl": [
+   0,
+   true
+  ],
+  "routing_events.jsonl": [
+   4056,
+   true
+  ],
+  "session_safety_events.jsonl": [
+   3636,
+   true
+  ]
+ },
+ "override_recorded": []
+}

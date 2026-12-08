@@ -6,8 +6,15 @@ For each hedge decision of a finished run (HEDGE_CHAIN_OPENED ts_ns, a sell hedg
 Usage: python tie_measure.py <recording dir> <run dir> <out.json>"""
 import bisect, gzip, json, os, statistics, sys
 
+
+def rows(d, name):
+    """A run file, plain or gzipped (queue_mac.sh gzips only files over 200 kB)."""
+    p = os.path.join(d, name)
+    return [json.loads(l) for l in (gzip.open(p + ".gz", "rt") if os.path.exists(p + ".gz") else open(p)) if l.strip()]
+
+
 rec, run, out = sys.argv[1:4]
-hed = sorted(int(json.loads(l)["ts_ns"]) for l in gzip.open(os.path.join(run, "session_safety_events.jsonl.gz"), "rt") if '"HEDGE_CHAIN_OPENED"' in l)
+hed = sorted(int(r["ts_ns"]) for r in rows(run, "session_safety_events.jsonl") if r.get("event_type") == "HEDGE_CHAIN_OPENED")
 t0, t1 = hed[0] - 60 * 10**9, hed[-1] + 10 * 10**9
 bids, asks = {}, {}
 ev_t, ev_bid = [], []            # Binance event receive times in the hour and the best bid after each
@@ -90,4 +97,34 @@ res = {"label": "read-only measurement; EXPLORATORY; recorded host receive times
        "best_bid_move_bps_before_t_to_after_t_plus_5ms": {"n": len(moves5), "nonzero": len(nz(moves5)), "mean": statistics.mean(moves5) if moves5 else None,
                                                           "p5": q(moves5, .05), "p95": q(moves5, .95), "mean_abs_nonzero": statistics.mean(abs(x) for x in nz(moves5)) if nz(moves5) else 0},
        "bybit_prints_in_window": len(bybit_trades), "bybit_prints_tied_exactly_with_a_binance_event": by_ties}
+# 8 Dec (user: "run the entry delay sensitivity at 1, 5 and 10 ms"): each Binance taker SELL order of the run (the hedges) against the recorded best bid just before it was SENT.
+# slip_bps = (average fill price - that bid) / bid * 1e4: + = sold above the touch seen at send, - = paid for the move during the entry delay. Fill delay = SENT to the order's terminal time.
+orders = rows(run, "session_orders.jsonl")
+fills = rows(run, "session_fills.jsonl")
+sent = {}
+for f in fills:
+    o = f.get("order") or {}
+    for u in o.get("state_updates") or ():
+        if u.get("state") == "SENT":
+            sent.setdefault(o["order_id"], int(u["event_ts_ns"]))
+hedge = [o for o in orders if o.get("venue") == "BINANCE" and o.get("side") == "SELL" and not o.get("post_only")]
+slip, wslip, wq, delay, states = [], 0.0, 0.0, [], {}
+for o in hedge:
+    states[o.get("state")] = states.get(o.get("state"), 0) + 1
+    t = sent.get(o["order_id"]); fq = float(o.get("filled_quantity") or 0)
+    if t is None or fq <= 0:
+        continue
+    b0 = bid_at(t, inclusive=False)
+    if not b0:
+        continue
+    s = (float(o["average_price"]) - b0) / b0 * 1e4
+    slip.append(s); wslip += s * fq; wq += fq
+    if o.get("terminal_ts_ns"):
+        delay.append((int(o["terminal_ts_ns"]) - t) / 1e6)
+res["hedge_orders_vs_recorded_bid_at_send"] = {
+    "orders": len(hedge), "by_state": states, "filled_with_a_send_time": len(slip), "filled_base": wq,
+    "slip_bps_mean": statistics.mean(slip) if slip else None, "slip_bps_qty_weighted": wslip / wq if wq else None,
+    "slip_bps_p5": q(slip, .05), "slip_bps_p50": q(slip, .5), "slip_bps_p95": q(slip, .95),
+    "share_below_bid_at_send": sum(1 for x in slip if x < -1e-9) / len(slip) if slip else None,
+    "send_to_terminal_ms_p50": q(delay, .5), "send_to_terminal_ms_p95": q(delay, .95)}
 json.dump(res, open(out, "w"), indent=1); print(json.dumps(res, indent=1))

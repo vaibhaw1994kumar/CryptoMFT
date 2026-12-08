@@ -237,6 +237,25 @@ class ProfileV11(unittest.TestCase):
         v11 = apply_profile(load_profile("perp_perp_maker_taker_v1_1"), **{**kw, "start_date": "2022-01-13", "end_date": "2022-01-13"}).timing.venues
         self.assertTrue(all(sp.min_ms == 0.0 for tl in v11.values() for sp in (tl.entry, tl.cancel)))
 
+    def test_timing_overrides_ms_replaces_only_the_named_timeline_labels_it_and_refuses_bad_input(self):
+        # 8 Dec (user: "run the entry delay sensitivity at 1, 5 and 10 ms"): a run setting, absent in every profile
+        from new_backtest.profiles import ProfileError, apply_profile, load_profile
+        kw = dict(data_root="/nonexistent", pair="SOLUSDT", start_date="2024-03-08", end_date="2024-03-08")
+        base = apply_profile(load_profile("perp_perp_maker_taker_v1_2"), **kw).timing.venues
+        doc = load_profile("perp_perp_maker_taker_v1_2")
+        doc["timing"]["overrides_ms"] = {"binance": {"entry": {"mean_ms": 1.0, "jitter_ms": 0.6}}}
+        v = apply_profile(doc, **kw).timing.venues
+        self.assertEqual((v["binance"].entry.mean_ms, v["binance"].entry.jitter_ms), (1.0, 0.6))
+        self.assertEqual(v["binance"].entry.source, "ASSUMED:sensitivity timing.overrides_ms")
+        self.assertEqual(v["binance"].entry.min_ms, base["binance"].entry.min_ms)              # the profile's floor still applies
+        self.assertEqual((v["binance"].cancel, v["binance"].fill_report, v["bybit"].entry), (base["binance"].cancel, base["binance"].fill_report, base["bybit"].entry))
+        for bad in ({}, {"kraken": {"entry": {"mean_ms": 1.0}}}, {"binance": {"warp": {"mean_ms": 1.0}}},
+                    {"binance": {"entry": {"mean_ms": 1.0, "max_ms": 9.0}}}, {"binance": {"entry": {}}}):
+            d = load_profile("perp_perp_maker_taker_v1_2")
+            d["timing"]["overrides_ms"] = bad
+            with self.assertRaises(ProfileError):
+                apply_profile(d, **kw)
+
     def test_the_release_identity_names_both_repositories_commits_and_dirty_flags(self):
         from new_backtest.profiles import apply_profile, load_profile, release_identity
         doc = load_profile("perp_perp_maker_taker_v1_2")

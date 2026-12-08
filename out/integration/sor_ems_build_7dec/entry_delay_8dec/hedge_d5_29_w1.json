@@ -1,0 +1,51 @@
+{
+ "label": "read-only measurement; EXPLORATORY; recorded host receive times (ns)",
+ "run": "/Users/vaibhav/cmft_mac_runs_20261208/s3/out_29_w1_fixed_twap",
+ "hedge_decisions": 538,
+ "binance_book_events_in_window": 34134,
+ "exact_ties_with_a_binance_book_event": 0,
+ "within": {
+  "0.1_ms": 0,
+  "1_ms": 8,
+  "5_ms": 63
+ },
+ "gap_to_nearest_binance_book_event_ms": {
+  "p5": 2.276384,
+  "p50": 28.310288,
+  "p95": 62.559881
+ },
+ "best_bid_move_bps_before_t_to_after_t_plus_1ms": {
+  "n": 538,
+  "nonzero": 4,
+  "mean": -0.011117951704120945,
+  "p5": 0.0,
+  "p95": 0.0,
+  "mean_abs_nonzero": 1.4953645042042671
+ },
+ "best_bid_move_bps_before_t_to_after_t_plus_5ms": {
+  "n": 538,
+  "nonzero": 17,
+  "mean": -0.04628780455150103,
+  "p5": 0.0,
+  "p95": 0.0,
+  "mean_abs_nonzero": 1.4648728734533856
+ },
+ "bybit_prints_in_window": 13429,
+ "bybit_prints_tied_exactly_with_a_binance_event": 0,
+ "hedge_orders_vs_recorded_bid_at_send": {
+  "orders": 538,
+  "by_state": {
+   "FILLED": 538
+  },
+  "filled_with_a_send_time": 538,
+  "filled_base": 4969.590000000023,
+  "slip_bps_mean": -0.34925903871019565,
+  "slip_bps_qty_weighted": -0.4309473897000189,
+  "slip_bps_p5": -1.9910403185660548,
+  "slip_bps_p50": 0.0,
+  "slip_bps_p95": 0.0,
+  "share_below_bid_at_send": 0.25464684014869887,
+  "send_to_terminal_ms_p50": 4.003922,
+  "send_to_terminal_ms_p95": 10.702797
+ }
+}

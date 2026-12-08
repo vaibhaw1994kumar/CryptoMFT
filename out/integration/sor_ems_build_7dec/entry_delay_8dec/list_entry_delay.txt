@@ -1,0 +1,4 @@
+29 w1 twap
+29 w2 twap
+30 w1 twap
+30 w2 twap
