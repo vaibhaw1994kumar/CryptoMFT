@@ -1,0 +1,35 @@
+{
+ "label": "read-only measurement; EXPLORATORY; recorded host receive times (ns)",
+ "run": "/Users/vaibhav/cmft_mac_runs_20261208/s3/out_30_w2_fixed_twap",
+ "hedge_decisions": 969,
+ "binance_book_events_in_window": 31264,
+ "exact_ties_with_a_binance_book_event": 0,
+ "within": {
+  "0.1_ms": 0,
+  "1_ms": 13,
+  "5_ms": 69
+ },
+ "gap_to_nearest_binance_book_event_ms": {
+  "p5": 3.65018,
+  "p50": 28.950241,
+  "p95": 87.121139
+ },
+ "best_bid_move_bps_before_t_to_after_t_plus_1ms": {
+  "n": 969,
+  "nonzero": 5,
+  "mean": -0.007417432750926056,
+  "p5": 0.0,
+  "p95": 0.0,
+  "mean_abs_nonzero": 1.4374984671294697
+ },
+ "best_bid_move_bps_before_t_to_after_t_plus_5ms": {
+  "n": 969,
+  "nonzero": 22,
+  "mean": -0.03605608322535932,
+  "p5": 0.0,
+  "p95": 0.0,
+  "mean_abs_nonzero": 1.58810657478969
+ },
+ "bybit_prints_in_window": 14883,
+ "bybit_prints_tied_exactly_with_a_binance_event": 0
+}
