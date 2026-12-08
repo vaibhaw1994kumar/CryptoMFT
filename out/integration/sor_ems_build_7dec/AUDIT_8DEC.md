@@ -148,7 +148,80 @@ Findings:
   - key withdrawal rights;
   - whether the disconnect injection works (finding 2).
 
+## 6. Update, 8 Dec 2026 (after the owner's order "Run and close all gaps ...")
+
+Details, reuse notes and gates per batch: `GAPS_8DEC_RESULTS.md`. S2/S3/S4: `speed_s3/SPEED_RESULTS.md`. Steps 2 and 8a: `STEP2_STEP8A_RESULTS.md`. Every new switch is OFF in every profile. The pinned v1_20 is not edited. Each batch passed:
+- the tests (one file of wall-clock tests passes alone, quiet);
+- the v1_18 3-hour identity, 26/26;
+- G0;
+- its own pair script.
+
+G1 and G3 were not run (owner rule of 1 Dec).
+
+### 6.1 Gaps closed, with commits (core / outer)
+
+| Audit row | Now | Commit |
+|---|---|---|
+| 3a far-touch and consolidated-mid benchmark columns | BUILT | 57434e4 / 5b2538f |
+| 3c a gap class refuses | BUILT (`DEPTH_GAP`, `gap_refused`) | 57434e4 / 5b2538f |
+| 5b/5c regime cells; impact in the estimate | BUILT (regime cells at the decision, record only; the fitted curve's peak per venue) | 57434e4 / 5b2538f |
+| 7e enforce never splits or chunks | BUILT (`enforce_scope: plan` sends the winner's venue pieces and chunks) | f1c94cd / de6a779 |
+| 7a-c unknown risk term counted as 0 | BUILT (`weights.unknown_term_bps`) | f1c94cd / de6a779 |
+| 1g increase refused | BUILT (`amend.increase: admit` re-runs the start checks) | f1c94cd / de6a779 |
+| 2.3 fault kinds (duplicate fill, late fill after cancel, rejected amend) | BUILT and injected in replay | 3952666 / 49f029e |
+| Section 3 finding 1: unknown-state economics FAIL | FIXED (an unreported IOC fill is `LIQUIDITY_FROM_IOC`): gate PASS | 3952666 / 49f029e |
+| Section 3 finding 2: the disconnect arms injected nothing | EXPLAINED AND FIXED: seed-placed windows fell where nothing was sent; static `outages` are parsed now and placed by a rule fixed before the runs (3 injected in the gate) | 3952666 / 49f029e |
+| EMS #4 risk verdict, EMS #9 book identity | BUILT (`ORDER_VERDICT`) | 3952666 / 49f029e |
+| EMS #8 named session states | BUILT (`SESSION_STATE`, read only) | 3952666 / 49f029e |
+| EMS #5 stop new exposure at once | WAS BUILT for strategies (audit wrong); a desk parent now honours the same stops (`new_risk_hold`) | 3952666 / 49f029e |
+| EMS #6 separate price budgets | WAS BUILT (`execution.budgets`, entry absent by owner decision); audit row wrong | none |
+| Result contract (p90/p99, probabilities, residual-risk and capital cost, request) | BUILT (record only) | 3952666 / 49f029e |
+| Tier 2 cell rule | BUILT (`quantile_min_samples`, fallback to "all" labelled extrapolated) | 3952666 / 49f029e |
+| `consolidated_levels` | BUILT; the consolidated mid already existed (audit wrong) | 3952666 / 49f029e |
+| `hedge_tca` all benchmarks | BUILT since 3a | 57434e4 |
+| `model_monitor` drift | BUILT (`prediction_drift`) | 3952666 / 49f029e |
+| EMS #1 health inputs (acknowledgement delay, reject rate) | BUILT (`sor.route_health`) | 2c588f0 / 735d465 |
+| 13c no hedge-path stage | BUILT (`operations.hedge_path_timing`, stage `hedge_fill_to_submit_ns`); the 13c rerun sets it on every arm | 2c588f0 / 735d465, 4ed6082 |
+| Workstreams: time to detect and to a safe state | BUILT (collector) and measured on the Mac fault arms and the Tokyo Step 2/8a runs | 735d465 |
+| 5b refit with regime cells and Tier 2 | RUN: every cell FITTED (smallest 3,907 samples) | 49f029e |
+| 4 larger sizes | RUNNING on Tokyo (20 and 100 SOL) | bd9ca33 |
+| Optimal-execution S1 (speed controller) | BUILT, gated | 6c75f1f / eaaabb7 |
+| Optimal-execution S4 (learnt table) | BUILT and RUN offline: not adopted (loses held out, cuts the tail) | 735d465 |
+
+### 6.2 Corrections to this audit
+
+- EMS #5 and EMS #6 were already built (rows above).
+- "No consolidated mid exists" was wrong: Step 11a and Step 3a had one.
+- The `hedge_tca` row was partly wrong after 3a.
+
+### 6.3 New finding: the S1 enforce path was blocked by the OMS
+
+The first S3 runs showed the OMS refusing 75 to 95% of the enforced adaptive children:
+- The OMS ahead check (`IntentObserver._parent_refusal`) still read the fixed TWAP schedule.
+- The S1 gate counted enforced decisions, not refused sends, so it passed.
+- The S1 smoke's enforce figures (completion 94.1%) were affected.
+
+Fixed (`IntentObserver.adaptive_due`); details in `GAPS_8DEC_RESULTS.md`, "S3 finding". The S3 enforce arms are being rerun, and the first runs are kept apart, not as results.
+
+### 6.4 Still open, with the reason
+
+| Item | Why open |
+|---|---|
+| 2.4 kill and restart in replay | A second session over the same adapters, with the feeder, shim and clock re-wired: structural, no S-step depends on it. Unit tests and the testnet drill remain the evidence. |
+| `submit_parent` queue, shared reservations (EMS #7, 13a) | Structural (priorities and shared reservations across parents). One parent at a time today. |
+| 5b hour-of-day, book-age and size-over-depth buckets | The table uses the existing regime dimensions and size bands. Not built. |
+| 1a caps per instrument and purpose | One band in USD and one window. Not built. |
+| 1c full order identity on arbitrage orders (strategy id, risk class, self-trade policy) and an internal cross check between flows | Purpose only. The cross check exists for SOR parents only. |
+| J's residual term and the Almgren-Chriss deadline weight | The sigma-based residual cost is in the estimate (record). J is unchanged until S3 gives evidence. |
+| 9a test alert | BLOCKED: the owner's destination and a yes. |
+| 9b key withdrawal rights | Not checked (needs the keys; owner). |
+| 6 held-out calibration gate | Data-limited: one clean held-out day does not exist (30 Oct was used before). |
+| Step 2 (30 Oct), Step 8a (enforce, s2_stressed, three-venue rotation), Step 4 at size, 13c, S3 on 3 Dec | RUNNING on Tokyo; 13c waits for an idle host. |
+| Mac cross-host copy of the Tokyo fault arms (s2s8) | NOT RUN: the disk guard needs 4.5 GB free, the Mac had 4.3 GB. |
+| Phase gates 0 to 5 | None is met yet. 0: Step 2 30 Oct and 8a pending (the unknown-state FAIL is fixed). 1: one three-venue day. 2: Step 6 data-limited. 3: S3 rerunning, no cost advantage shown. 4: no own fills. 5: no live evidence; 13c rerunning. |
+
 ## Added in this order
 
 - New files: this report (results only).
 - New source files, classes or functions: none.
+- 8 Dec update: section 6 (results only).

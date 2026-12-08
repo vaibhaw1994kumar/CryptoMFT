@@ -226,9 +226,56 @@ EXPLORATORY: offline, simulated resting fills from recorded Bybit prints (fill r
 
 Reading: in sample the table now beats every constant policy, as backward induction should. On the held-out day it is the dearest of the passive choices: it loses to the offline TWAP and to resting one or two ticks through the touch, and every interval against TWAP includes zero. One fit day is too little; the table learnt 29 Oct's falling market (offline TWAP's -6.7 bps in sample is that fall, not skill). What it does do is cut the tail: p95 10 to 36 bps against TWAP's 70 to 73, because it does not leave a large remainder to the end of the hour. The offline TWAP is not the replay's TWAP (no behind IOC, no hedge, one venue): no like-for-like claim against S3. **Verdict: S4 is not adopted; the table stays research only, read by nothing.** A second fit day and a held-out day outside 29 and 30 Oct are the next data it needs.
 
+## S3 finding: the OMS ahead check refused the adaptive children
+
+Found while checking the mechanics of the first S3 runs (see `speed_s3/S3_PREREGISTRATION.md`, dated note of about 07:45 UTC, and `speed_s3/SPEED_RESULTS.md`).
+- In every enforce run, 75 to 95% of slices were refused `PARENT_AHEAD_OF_SCHEDULE`: 166 to 452 per run.
+- The S1 gate had counted decisions as enforced, never sends refused, so it missed this. Its enforce smoke (completion 94.1%) was already affected.
+
+### Reuse note
+
+| Item | EXISTS (how found) | CHANGE | NEW |
+|---|---|---|---|
+| The ahead check | `grep -rn PARENT_AHEAD_OF_SCHEDULE` over the core: one place, `ems/layer.IntentObserver._parent_refusal`. It pauses every increment of a parent whose fills are ahead of the observer's fixed `schedule` (`schedule_urgency`). | When the observer holds an adaptive due, ahead = the parent's fills reach what the adaptive path has asked for (`PARENT_AHEAD_OF_ADAPTIVE_PATH`). Otherwise the fixed schedule's check runs, as before. | Field `IntentObserver.adaptive_due` (None = as before). |
+| What the path asked for | `TradingSession._sor_slice` already keeps `_sor_adaptive_due` (filled + working + child at each enforced decision; None on a fallback) for its own resend rule. | Under `adaptive: enforce` the session copies it to the observer at each decision. | None. |
+
+### Tests
+
+`test_s1_enforce_the_oms_ahead_check_reads_the_adaptive_path_not_the_fixed_schedule` in `tests/test_phase3.py`. A parent of 150 with 60 filled at 1 s, where the fixed schedule has 50 due:
+- The adaptive child passes the OMS.
+- With the observer's due cleared (the old check), the same child is refused `PARENT_AHEAD_OF_SCHEDULE`.
+- With the due at 60, an increment is refused `PARENT_AHEAD_OF_ADAPTIVE_PATH`.
+- A fallback and shadow leave the due unset.
+
+Targeted run: S1, pacing and batch 6 tests, 21 passed.
+
+### Gates (`gates/s3fix/`)
+
+Tree: committed heads (outer 4ed6082, core 2c588f0) plus the fix's three files.
+- Tests (99 files, -n 4): **3,153 passed**, 4 skipped, 13 xfailed, 0 failed. The recorder timing file alone: 33 passed.
+- v1_18 3-hour identity: **26/26 equal**. G0: **PASS**.
+- Pair (`pair_s3fix.sh`, `runs/s3fix_summary.json`):
+  - v1_20, 180 minutes, HEAD vs new: **identical, 31 files**.
+  - The S3 parent, arm twap (no enforce), 29 Oct w1, HEAD vs new: orders, fills, signals and routing rows **equal** apart from the ledger row id. So the first S3 twap and chunks runs stand.
+  - Arm adaptive, 29 Oct w1:
+
+    | | Old tree (first S3 run) | New tree |
+    |---|---|---|
+    | Slices | 299 | 77 |
+    | Refused `PARENT_AHEAD_OF_SCHEDULE` | 232 | **0** |
+    | Other refusals | 0 | 1 insufficient margin |
+    | Fills | 712 | 983 |
+    | Parent filled at expiry | 4,610.8 SOL | 4,913.7 SOL |
+    | Economics gate | PASS | PASS |
+
+    Every decision on both trees is enforced.
+- Not run: G1, G3 (owner rule of 1 Dec).
+
 ## Added in this order
 
 Filled per batch.
+
+- S3 finding: no new source file, class or function. New field `IntentObserver.adaptive_due`; new refusal text `PARENT_AHEAD_OF_ADAPTIVE_PATH`. One test. Run wrappers `gates/pair_s3fix.sh`, `speed_s3/queue_speed_tokyo.sh`, `speed_s3/list_s3_rerun.txt`, `speed_s3/list_s3_tokyo_03dec.txt`. Results `speed_s3/SPEED_RESULTS.md`, `speed_s3/s2_summary_mac_8dec.json`.
 
 - Batch 6 and S4: no new source file or class.
   - Batch 6: functions `venue_selector._state_row`, `OMS._venue_health_observe`, `OMS.venue_health_stats`; tuple `venue_selector.HEALTH_CHECKS`; fields `VenueRoleState.ack_delay_ok`, `reject_rate_ok`, `health_evaluated`, `OMS.stage_hook`, `OMS._hedge_path_t0`, `OMS.hedge_path_deferred`, `OMS.venue_health`; keys `operations.hedge_path_timing`, `sor.route_health` (schema, registry); codes `ACK_DELAY_HIGH`, `REJECT_RATE_HIGH`; stage `hedge_fill_to_submit_ns`. Run-wrapper function `step2_tokyo/collect.fault_drill_timing` (records only). Tests: class `GapsBatch6_8Dec` (five). Wrappers `gates/pair_gaps8b6.sh`, `speed_s3/outages_s3.py` (S3 venue-down windows), `speed_s3/list_s3_stress.txt`; `run_speed.sh` gains the stress arms `<arm>_thin`, `<arm>_down`. Results `step2_tokyo/fault_drill_timing_8dec.json`.

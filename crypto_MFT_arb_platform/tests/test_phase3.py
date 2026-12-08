@@ -3078,6 +3078,29 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual((ad["status"], ad["enforced"], opp.quantity), ("fallback", False, D("50.0")))
         self.assertIn("sigma", ad["reason"])
 
+    def test_s1_enforce_the_oms_ahead_check_reads_the_adaptive_path_not_the_fixed_schedule(self):
+        """8 Dec fix, found in the S3 runs: the OMS refused an enforced adaptive child as PARENT_AHEAD_OF_SCHEDULE whenever the parent's fills had passed the FIXED schedule's due (75-95% of the
+        adaptive slices), so the controller never acted. Now the ahead check reads what the adaptive path asked for."""
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce", filled=60.0)        # 60 filled at 1 s: ahead of the fixed schedule (50 due)
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ((opp, _cap),) = sent
+        self.assertTrue(recs[-1][1]["adaptive"]["enforced"])
+        q, obs = float(opp.quantity), fake.intent_observer
+        self.assertGreater(q, 0.0)
+        self.assertAlmostEqual(obs.adaptive_due, 60.0 + q)
+        self.assertIsNone(obs.admit(self._pkg("BUY", q), 1.0))                             # the adaptive child passes the OMS
+        obs.adaptive_due = None                                                           # the check before the fix (the fixed schedule): the same child refused
+        self.assertTrue(obs.admit(self._pkg("BUY", q, venue="OKX"), 1.0).startswith("PARENT_AHEAD_OF_SCHEDULE"))
+        obs.adaptive_due = 60.0                                                           # the path asked for nothing more: ahead of the adaptive path
+        self.assertTrue(obs.admit(self._pkg("BUY", 1.0), 1.0).startswith("PARENT_AHEAD_OF_ADAPTIVE_PATH"))
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce", {"risk_basis": "gap"}, filled=60.0)     # a fallback: the fixed schedule's check, as before
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertIsNone(fake.intent_observer.adaptive_due)
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", filled=60.0)          # shadow never sets it
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertIsNone(fake.intent_observer.adaptive_due)
+
     def test_s1_enforce_takes_at_the_last_decision_and_never_below_the_minimum_notional(self):
         from crypto_stat_arb.session import TradingSession
         sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce", {"min_notional_usd": 20000.0})

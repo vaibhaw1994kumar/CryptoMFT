@@ -1,0 +1,49 @@
+{
+ "v120_off_equal": true,
+ "twap_HEAD_vs_new_equal_apart_from_the_ledger_row_id": {
+  "session_orders.jsonl": true,
+  "session_fills.jsonl": true,
+  "session_signals.jsonl": true,
+  "routing_events.jsonl": true
+ },
+ "adaptive_old_tree_s3_run": {
+  "slices": 299,
+  "sent": 297,
+  "refused_by": {
+   "oms:PARENT_AHEAD_OF_SCHEDULE": 232
+  },
+  "enforced": 299,
+  "orders": 653,
+  "fills": 712,
+  "parent_end": [
+   {
+    "event_type": "PARENT_EXPIRED",
+    "filled": "4610.800000000003"
+   }
+  ],
+  "economics_gate": {
+   "decision": "PASS",
+   "failures": []
+  }
+ },
+ "adaptive_new_tree": {
+  "slices": 77,
+  "sent": 75,
+  "refused_by": {
+   "oms:insufficient margin": 1
+  },
+  "enforced": 77,
+  "orders": 566,
+  "fills": 983,
+  "parent_end": [
+   {
+    "event_type": "PARENT_EXPIRED",
+    "filled": "4913.703498547705"
+   }
+  ],
+  "economics_gate": {
+   "decision": "PASS",
+   "failures": []
+  }
+ }
+}

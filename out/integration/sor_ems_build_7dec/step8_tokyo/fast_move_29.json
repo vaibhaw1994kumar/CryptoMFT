@@ -1,0 +1,19 @@
+{
+ "schema": "fast_move_thresholds/v1",
+ "venue": "binance",
+ "pair": "SOLUSDT",
+ "unit": "bps of mid over 1 s",
+ "days": {
+  "2026-10-29": {
+   "seconds": 50570,
+   "pairs": 50566,
+   "truncated_files": 0,
+   "source": "recording:e9b81728a3054812a48035a1b3e02d42 (core book, last VALID mid per exchange second)",
+   "p50": 0.0,
+   "p90": 2.05,
+   "p99": 6.16,
+   "p99.9": 13.2,
+   "max": 24.21
+  }
+ }
+}

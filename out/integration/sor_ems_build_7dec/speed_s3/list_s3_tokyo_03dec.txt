@@ -1,0 +1,23 @@
+# 8 Dec, Tokyo, 3 Dec windows (WINDOW ARM), on the fixed tree: S2 shadow, the S3 primary arms, the S2 rerun, then the sensitivity arms.
+w1 shadow
+w2 shadow
+w1 twap
+w2 twap
+w1 adaptive
+w2 adaptive
+w1 fixed_kappa
+w2 fixed_kappa
+w1 sweep
+w2 sweep
+w1 chunks
+w2 chunks
+w1 shadow_r2
+w2 shadow_r2
+w1 adaptive_d05
+w2 adaptive_d05
+w1 adaptive_d08
+w2 adaptive_d08
+w1 adaptive_lam05
+w2 adaptive_lam05
+w1 adaptive_lam2
+w2 adaptive_lam2
