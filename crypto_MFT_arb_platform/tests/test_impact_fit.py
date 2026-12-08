@@ -860,5 +860,77 @@ class CrossVenueClose(unittest.TestCase):
         self.assertIn("predictive", row["timing"])
 
 
+class S4LearntTable8Dec(unittest.TestCase):
+    """S4 of the optimal-execution note (8 Dec): the offline fill rule and the backward induction on a small synthetic tape (mechanics only, no profit figure)."""
+
+    def tape(self, n=4000, sell_every=10, sell_px=99.99):
+        from new_backtest import impact_prep as P
+        t = np.arange(n, dtype=float)
+        bid_px = np.full((n, 3), np.nan); bid_qty = np.zeros((n, 3)); ask_px = np.full((n, 3), np.nan); ask_qty = np.zeros((n, 3))
+        bid_px[:, 0], bid_px[:, 1], bid_px[:, 2] = 99.99, 99.98, 99.97
+        ask_px[:, 0], ask_px[:, 1], ask_px[:, 2] = 100.00, 100.01, 100.02
+        bid_qty[:] = 5.0; ask_qty[:] = 5.0
+        pt = np.arange(0.5, n, sell_every, dtype=float)
+        return P, {"t": t, "bid_px": bid_px, "bid_qty": bid_qty, "ask_px": ask_px, "ask_qty": ask_qty, "pt": pt, "pp": np.full(len(pt), sell_px), "pq": np.full(len(pt), 2.0), "ps": np.full(len(pt), -1.0)}
+
+    def test_a_resting_order_fills_only_from_prints_after_the_queue_ahead(self):
+        P, tp = self.tape()
+        r = P.s4_period(tp, 100.0, 100.0, 4.0, 0, tick=0.01, delay_s=0.005)        # joins the bid (5 ahead); 10 sell prints of 2 at the bid in 100 s: 20 - 5 = 15 >= 4
+        self.assertEqual((r["taker"], r["maker"], r["limit"]), (0.0, 4.0, 99.99))
+        r = P.s4_period(tp, 100.0, 25.0, 4.0, 0, tick=0.01, delay_s=0.005)         # 3 prints (6) in 25 s, 5 ahead: 1 filled
+        self.assertAlmostEqual(r["maker"], 1.0)
+        r = P.s4_period(tp, 100.0, 25.0, 4.0, -1, tick=0.01, delay_s=0.005)        # one tick below the bid: no print reaches it
+        self.assertEqual(r["maker"], 0.0)
+
+    def test_an_offset_at_the_spread_takes_and_the_rest_rests(self):
+        P, tp = self.tape()
+        r = P.s4_period(tp, 100.0, 1.0, 12.0, 2, tick=0.01, delay_s=0.005)         # limit 100.01: takes 5 at 100.00 and 5 at 100.01, 2 rest (no print in 1 s after 100.005)
+        self.assertEqual(r["taker"], 10.0)
+        self.assertAlmostEqual(r["taker_cash"], 5 * 100.00 + 5 * 100.01)
+        r = P.s4_period(tp, 100.0, 1.0, 20.0, 0, tick=0.01, delay_s=0.005, take_all=True)   # deeper than the 3 levels read: the rest at the last level
+        self.assertEqual(r["taker"], 20.0)
+        self.assertAlmostEqual(r["taker_cash"], 5 * 100.00 + 5 * 100.01 + 10 * 100.02)
+
+    def test_the_table_prefers_resting_when_prints_come_and_taking_when_none_do(self):
+        P, tp = self.tape()
+        kw = dict(qty=4.0, horizon_s=400.0, steps=4, inv_levels=4, actions=(0, 1), tick=0.01, delay_s=0.005, maker_bps=0.0, taker_bps=3.0, episode_step_s=500.0, log=lambda *a: None)
+        tab = P.s4_learnt_table(tp, **kw)
+        self.assertTrue(tab["rows"])
+        self.assertTrue(all(r["action_ticks"] == 0 for r in tab["rows"]))         # prints at the bid every 10 s: resting costs - half a spread, taking + half a spread + fee
+        ev = P.s4_evaluate(tp, tab, constant_actions=(0, 1), **{k: v for k, v in kw.items() if k not in ("actions", "log")})
+        self.assertLess(np.mean([r["cost_bps"] for r in ev["table"]]), np.mean([r["cost_bps"] for r in ev["sweep"]]))
+        _, dry = self.tape(sell_every=10_000_000)                                  # no print at all: resting never fills, the end take pays the spread anyway
+        ev = P.s4_evaluate(dry, tab, constant_actions=(0,), **{k: v for k, v in kw.items() if k not in ("actions", "log")})
+        self.assertTrue(all(r["end_take_share"] == 1.0 for r in ev["const_0"]))
+
+
+    def test_the_wait_is_charged_to_the_episode_that_waited(self):
+        """8 Dec fix. Two kinds of episode meet in the same state after the first step: in "up" blocks the bid starts two ticks low and rises to 99.99 by the second decision with
+        no print; in "down" blocks it starts three ticks high and falls to 99.99 while sell prints fill a resting bid; after that both are flat with no prints. The first version
+        priced each decision against the arrival mid and added the next state's value averaged over both kinds, so an up episode's rise on its unfilled units was averaged with the
+        down episodes' larger fall: resting looked cheaper than taking (3.0 against 3.5 bps) and the table rested in the up kind, paying 5.5 (2.5 a run in total, no better than
+        resting always). Each decision against its own mid plus the move on the units left charges the rise to the up episode: the table takes there (3.5) and rests in the down
+        kind (-0.5), 1.5 bps a run."""
+        from new_backtest import impact_prep as P
+        n, block = 8000, 1000
+        t = np.arange(n, dtype=float)
+        k = np.floor(t / block).astype(int)
+        into = t - k * block
+        up_step, down_step = np.clip(np.floor(into / 50.0), 0, 2), np.clip(np.floor(into / 30.0), 0, 3)      # up: 2 ticks by +100 s; down: 3 ticks by +90 s; then flat at 99.99
+        bid0 = np.round(np.where(k % 2 == 0, 99.97 + 0.01 * up_step, 100.02 - 0.01 * down_step), 2)      # rounded: both kinds must read the same book after the first step
+        bid_px = np.round(np.stack([bid0, bid0 - 0.01, bid0 - 0.02], axis=1), 2); ask_px = np.round(bid_px + 0.01 + np.array([0.0, 0.01, 0.02]), 2)
+        pt = np.array([b * block + x for b in range(1, n // block, 2) for x in (10.0, 30.0, 50.0, 70.0, 90.0)])      # down blocks only, inside the first step
+        pp = np.array([np.round(100.02 - 0.01 * min(3, np.floor((x % block) / 30.0)) - 0.01, 2) for x in pt])
+        tp = {"t": t, "bid_px": bid_px, "bid_qty": np.full((n, 3), 5.0), "ask_px": ask_px, "ask_qty": np.full((n, 3), 5.0), "pt": pt, "pp": pp, "pq": np.full(len(pt), 1.0), "ps": np.full(len(pt), -1.0)}
+        kw = dict(qty=4.0, horizon_s=200.0, steps=2, inv_levels=4, tick=0.01, delay_s=0.005, maker_bps=0.0, taker_bps=3.0, episode_step_s=float(block))
+        tab = P.s4_learnt_table(tp, actions=(0, 2), log=lambda *a: None, **kw)
+        ev = P.s4_evaluate(tp, tab, constant_actions=(0, 2), **kw)
+        cost = {p: float(np.mean([r["cost_bps"] for r in v])) for p, v in ev.items()}
+        self.assertAlmostEqual(cost["const_0"], 2.5, delta=0.02)
+        self.assertAlmostEqual(cost["const_2"], 3.5, delta=0.02)
+        self.assertAlmostEqual(cost["table"], 1.5, delta=0.02)                          # take in the up kind, rest in the down kind
+        up = [r["cost_bps"] for r in ev["table"] if int(r["t0"]) // block % 2 == 0]
+        self.assertTrue(all(abs(c - 3.5) < 0.02 for c in up))
+
 if __name__ == "__main__":
     unittest.main()

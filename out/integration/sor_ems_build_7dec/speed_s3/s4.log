@@ -1,0 +1,40 @@
+1000000 events 110 s
+2000000 events 227 s
+3000000 events 329 s
+4000000 events 416 s
+1000000 events 105 s
+2000000 events 227 s
+3000000 events 347 s
+4000000 events 486 s
+5000000 events 617 s
+6000000 events 745 s
+7000000 events 842 s
+S4 fit: step 3 done, 40 state-actions
+S4 fit: step 2 done, 40 state-actions
+S4 fit: step 1 done, 40 state-actions
+S4 fit: step 0 done, 40 state-actions
+S4 steps 4 levels 4: held-out mean cost bps {'table': 4.753, 'sweep': 4.2, 'twap_offline': 3.698, 'const_-1': 4.109, 'const_0': 4.295, 'const_1': 4.048, 'const_2': 3.893, 'const_5': 4.2}
+S4 fit: step 3 done, 80 state-actions
+S4 fit: step 2 done, 80 state-actions
+S4 fit: step 1 done, 80 state-actions
+S4 fit: step 0 done, 80 state-actions
+S4 steps 4 levels 8: held-out mean cost bps {'table': 4.753, 'sweep': 4.2, 'twap_offline': 3.698, 'const_-1': 4.109, 'const_0': 4.295, 'const_1': 4.048, 'const_2': 3.893, 'const_5': 4.2}
+S4 fit: step 7 done, 60 state-actions
+S4 fit: step 6 done, 40 state-actions
+S4 fit: step 5 done, 40 state-actions
+S4 fit: step 4 done, 40 state-actions
+S4 fit: step 3 done, 60 state-actions
+S4 fit: step 2 done, 40 state-actions
+S4 fit: step 1 done, 40 state-actions
+S4 fit: step 0 done, 40 state-actions
+S4 steps 8 levels 4: held-out mean cost bps {'table': 4.3, 'sweep': 4.196, 'twap_offline': 3.659, 'const_-1': 4.69, 'const_0': 4.601, 'const_1': 3.971, 'const_2': 4.077, 'const_5': 4.196}
+S4 fit: step 7 done, 120 state-actions
+S4 fit: step 6 done, 80 state-actions
+S4 fit: step 5 done, 80 state-actions
+S4 fit: step 4 done, 80 state-actions
+S4 fit: step 3 done, 120 state-actions
+S4 fit: step 2 done, 80 state-actions
+S4 fit: step 1 done, 80 state-actions
+S4 fit: step 0 done, 80 state-actions
+S4 steps 8 levels 8: held-out mean cost bps {'table': 4.285, 'sweep': 4.196, 'twap_offline': 3.659, 'const_-1': 4.69, 'const_0': 4.601, 'const_1': 3.971, 'const_2': 4.077, 'const_5': 4.196}
+saved ../out/integration/sor_ems_build_7dec/speed_s3/s4_learnt_table_29oct_fit_30oct_heldout.json

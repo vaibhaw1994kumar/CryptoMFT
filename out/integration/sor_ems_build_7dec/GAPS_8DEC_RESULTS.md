@@ -157,9 +157,82 @@ Tree: committed heads (outer eaaabb7, core 6c75f1f) plus the batch 3 and 5 files
 
 `step6_fit/run_fit_regimes_tier2.sh` (the replay-delays fit of 7 Dec with `--regimes --tier2`; the fit day only). Table `crypto_MFT_arb_platform/config/arrival_cost_table_2026-10-29_replay_delays_regimes_tier2.json`: 50 cells (Binance, 5 sizes x {all, 3 volatility, 3 spread, 3 liquidity terciles}), quantiles p50, p75, p90, p95, p99 with p95 needing 200 samples and p99 1,000; every cell FITTED (the smallest cell has 3,907 samples: every print is a decision). 1 SOL cells: all p95 1.04, p99 3.98 bps; spread high p95 2.03 bps, spread low 0.98; liquidity low p99 4.14, high 3.04. Boundaries (the Bybit book once a second, terciles of 50,589 seconds): volatility [0.0, 0.98] bps of 1 s mid change (the lower cut is 0: more than a third of seconds have no move), spread [0.993, 0.999] bps, liquidity [995, 1,410] SOL of bid plus ask size at the touch. The cells separate the tail (p95 and p99), not the median (p50 = 0 everywhere). EXPLORATORY, PROXY: public prints and books; every print stands for a maker fill; delays are simulator delays.
 
+## Batch 6: Step 13c hedge-path stage, EMS #1 venue health inputs, fault-drill timing
+
+Audit rows closed: Step 13c "the hedge path is not a timed stage", Implementation Plan EMS #1 "venue health (acknowledgement delay, reject rate) is not a route input", workstreams "fault drills with time to detect and time to a safe state".
+
+### Reuse note
+
+| Gap | EXISTS | CHANGE | NEW |
+|---|---|---|---|
+| 13c hedge path stage | `session.StageTimer` (bounded wall-clock samples per stage, MR-14) and `TradingSession.latency_report` (`wall_clock_stages`); the replay writes counts only (`session_replay.replay_latency_report`). The 13c harness (`step13c/run_burst_timing.py`) swaps the timer after start. | Key `operations.hedge_path_timing` (absent = off). On, the OMS gets a `stage_hook` (a lambda that reads `session.stage_timer` at each call, so a swapped timer is used) and times `hedge_fill_to_submit_ns`: wall clock from `HEDGE_CHAIN_OPENED` to the chain's first `HEDGE_SUBMIT` when both are in the same event; a first send at a later event (a timer or a deferred schedule) is counted, not timed (`first_sends_at_a_later_event`). The latency report gains `hedge_path` only when on. | Fields `OMS.stage_hook`, `_hedge_path_t0`, `hedge_path_deferred`. No new function. |
+| EMS #1 health inputs | `ems/venue_selector.VenueRoleState` and `eligible` (the eligibility checks and their codes), `TradingSession.route_inputs.checks` (per venue and role, with sources), `OMS._classify_reject` (the place every reject passes). | Key `sor.route_health {ack_ms_max, reject_rate_max, window=200, min_answers=20, label}` (absent = off; checked at start). On, the OMS keeps each venue's last `window` first answers (any state past SENT; delay from the order's SENT row; rejected or not); the route inputs add `ack_delay_ok` (median delay <= bound) and `reject_rate_ok` (share <= bound), codes `ACK_DELAY_HIGH`, `REJECT_RATE_HIGH`; fewer than `min_answers` = not judged, passes, and the source says so. Off, the state's three new fields are left out of the record (`_state_row`, used by both writers of a state: `route_inputs_record` and the layer's route record in `ems/layer.py`), so every route record is as before. The first gate run found the layer's writer still used `dataclasses.asdict` (`health_evaluated: false` in every v1_18 route record, identity FAIL on `session_route_decisions.jsonl`); fixed before the gate was rerun, and the test now reads the layer's records on and off. | Tuple `venue_selector.HEALTH_CHECKS`; functions `venue_selector._state_row`, `OMS._venue_health_observe`, `OMS.venue_health_stats`; fields `VenueRoleState.ack_delay_ok`, `reject_rate_ok`, `health_evaluated`; `OMS.venue_health`. Thresholds are the desk's: no default. |
+| Fault-drill timing | `step2_tokyo/collect.py` (the Step 2 / 8a collector: hedge-state transitions, residual breaches, unwinds) reads the same safety rows. | Function `fault_drill_timing(safety, fills)` in the collector (a run wrapper, record reading only). Faulted chain = a chain that entered a state outside MAKER_FILLED, HEDGE_PENDING, SUBMITTED, HEDGED, RECONCILED. Time to detect = that state minus the send before it. Time to new risk stopped = to the first HEDGE_ALARM, kill ACTIVE or breaker TRIPPED before the next chain opens. Time to safe = to the booked net position across venues back at zero and held until the next chain opens (an upper bound when other chains are in flight). | Function `collect.fault_drill_timing`, constant `NORMAL_HEDGE_STATES`. |
+
+### Tests
+
+Class `GapsBatch6_8Dec` (five) in `tests/test_phase3.py`: the stage is recorded only when on and the ledger events are identical on and off (the v1_5 test replay); the first answer and its delay are counted once, the window keeps the last N; a slow venue gets ACK_DELAY_HIGH and a rejecting one REJECT_RATE_HIGH, no answers = passes, absent = records as before; bad settings refused at start; schema and registry rows. Related files before the gate: 564 passed (test_phase3, test_impact_fit, test_queue_adapter, test_session_replay); after the layer fix: batch 6 class 5 passed, S4 class 4 passed; the full suite in the gate below.
+
+### Fault-drill timing on the 7 and 8 Dec Mac fault arms (`step2_tokyo/fault_drill_timing_8dec.json`)
+
+Event time, v1_20 replay, 29 and 30 Oct, EXPLORATORY simulated faults. Median seconds.
+
+| Arm | Faulted chains | First abnormal state | Detect | New risk stopped (chains with a stop) | Safe (median / max) |
+|---|---|---|---|---|---|
+| 29 ghost hedge | 1 | UNKNOWN | 2.0 (the report deadline) | 1.0 (1) | 58.0 / 58.0 (the late fill re-opens the net; its flatten ends it) |
+| 30 ghost hedge | 1 | UNKNOWN | 2.0 | 1.0 (1) | 58.1 / 58.1 |
+| 29 unknown state | 8 | UNKNOWN | 2.0 | 0.013 (1) | 0.0 / 0.0 (resolved at the query) |
+| 30 unknown state | 4 | UNKNOWN | 2.0 | 0.014 (1) | 0.0 / 0.006 |
+| 29 hedge down 30 s and 5 min | 3 | REJECTED | 0.007 | 0.029 (1) | 0.002 / 0.006 (unwound) |
+| 30 hedge down 30 s and 5 min | 4 | REJECTED | 0.006 | 0.007 (1) | 0.012 / 0.020 |
+| 29 disconnect, maker stream gap (seed-placed: the same hash, see batch 3) | 2 | REJECTED | 0.004 | none | 0.26 / 0.26 (retried) |
+| 30 maker stream gap | 7 | REJECTED | 0.006 | none | 0.26 / 0.26 |
+
+Every faulted chain reached a safe state before the next chain opened. Detection of a lost report is the 2 s report deadline by construction; a gateway reject is seen at the venue's answer (3 to 12 ms simulated). The rule-placed outage arms of 8 Dec (`f_hedge_disconnect_r`, `f_maker_stream_gap_r`) and the three new fault kinds ran in the Mac s2s8 queue that the disk guard stopped (NOT RUN); they are read with this collector when rerun.
+
+### Gates (`gates/gaps8b6/`)
+
+Tree: committed heads (outer 766b876, core 3952666) plus the batch 6 files (`tree.txt`).
+- Tests (99 files, -n 4): 3150 passed, 2 failed, both wall-clock timing tests in `test_live_feed_a9.py` (rotation bound 5 ms, arrival stamp) while S4, three S2 replays and the gate ran (load 8 to 10). `test_live_feed_a9.py` alone under that load: 1 failed (one rotation 7.7 ms). Alone again with my S3 replays paused (SIGSTOP, then SIGCONT; event-time replays, nothing they write depends on wall time): **33 passed** (`tests_a9_alone_quiet.out`). Batch 6 does not touch the recorder.
+- v1_18 3-hour identity: **26/26 equal**. (The first gate run of this batch FAILED here: `session_route_decisions.jsonl` carried `health_evaluated: false`; see the reuse note. That run is kept outside the repo, not as a result.)
+- G0: PASS.
+- Pair (`pair_gaps8b6.sh`, `runs/gaps8b6_summary.json`): v1_20 off, HEAD vs new: **identical, 31 files**. The v1_22 parent (29 Oct w1) off, HEAD vs new: orders, fills, signals and routing rows **equal** apart from the ledger row id (736 orders, 1,078 fills each). The parent with `operations.hedge_path_timing`, `latency_report` and `sor.route_health` (bounds no venue can fail): orders, fills and signals **equal to off**; latency report `hedge_path` present, 538 `hedge_fill_to_submit_ns` samples, 0 first sends at a later event; 2,260 route states, all with the health fields, 0 failed; economics gate PASS on and off.
+- Not run: G1, G3 (owner rule of 1 Dec).
+
+## S4: the learnt table (offline, recorded prints)
+
+### Reuse note
+
+| Job | EXISTS | CHANGE | NEW |
+|---|---|---|---|
+| Per-second book and prints of a recorded session | `impact_prep.prep_capture(observer=)`: the walk of a recorded session that the impact fit uses. | Read through its observer. | Function `book_tape`. |
+| Fill of a resting child in one period | The core's maker fill path (`simulation/queue_adapter`, `fill_engine.MakerExecutor`, queue v2) runs inside a replay, one session at a time. A learnt table needs every (state, action) pair of every period of a day evaluated, millions of evaluations: a replay per cell is not practical. | none in the core. | `s4_period`: an offline counterfactual with the same rule as the replay's: a fill needs a recorded print (a print through the price fills up to its size; a print at the price only after the displayed queue ahead at arrival); cancels never credited; the rest is taken by walking the recorded levels. Labelled as an offline approximation, not the replay's fill engine. |
+| Backward induction over (time left, units left, spread, take cost) | none (S1 is a closed-form schedule, `venue_selector.adaptive_child`). | none | `s4_learnt_table`, `s4_evaluate`, `_s4_buckets`, `_tape_at`, `_walk`; CLI `impact_prep learnt-table`. |
+
+Tests: class `S4LearntTable8Dec` (four) in `tests/test_impact_fit.py`. Run: `speed_s3/run_s4.sh` (fit 29 Oct, held out 30 Oct, 735 SOL, one hour, actions -1, 0, +1, +2, +5 ticks, fees bybit_perp_supreme_vip 0.00 / 3.00 bps, delay 5 ms ASSUMED).
+
+**A flaw in the first version, found in its own output and fixed before any S4 result is reported.** In sample, the learnt table should cost no more than any constant policy; the first run's table cost 3.31 bps (4 steps) against 2.16 for resting at the touch, and its root value said -1.72 bps. Cause: each decision was priced against the episode's arrival mid and the next state's value was averaged over all episodes, so the price move that left a resting order unfilled was averaged away instead of being charged to the episode that waited (the adverse selection of waiting). Fix (`s4_learnt_table`): each decision is priced against the mid at that decision plus the mid's move to the next decision on the units left; summed over an episode this is the cost against the arrival mid. Test `test_the_wait_is_charged_to_the_episode_that_waited` (two kinds of episode meeting in one state): the first version pays 2.50 bps, the fix 1.50 (checked by loading the first version into the test). The first run's output is kept, renamed `speed_s3/s4_first_version_wait_not_charged*`; it is not a result.
+
+### S4 results (`speed_s3/s4_learnt_table_29oct_fit_30oct_heldout.json`, `s4.log`)
+
+EXPLORATORY: offline, simulated resting fills from recorded Bybit prints (fill rule unvalidated), buy 735 SOL in one hour, one episode every 600 s (episodes overlap: the hour blocks of the bootstrap are the unit), fees 0.00 / 3.00 bps, delay 5 ms ASSUMED. Cost in bps of quantity x arrival mid, fees in, + = a cost. Fit 29 Oct (77 to 78 episodes), held out 30 Oct (136 to 137). No missing next state, no decision without a book.
+
+| Steps x levels | Table, fit | Best constant, fit | Table, held out | Offline TWAP, held out | Best constant, held out | Table p95 / TWAP p95, held out | Table - TWAP, held out (95% CI, 23 hour blocks) |
+|---|---|---|---|---|---|---|---|
+| 4 x 4 | 1.48 | 2.16 (rest at the touch) | 4.75 | 3.70 | 3.89 (+2 ticks) | 36.4 / 72.7 | +1.06 (-9.9, +11.9) |
+| 4 x 8 | 1.72 | 2.16 | 4.75 | 3.70 | 3.89 | 36.4 / 72.7 | +1.06 (-9.9, +11.9) |
+| 8 x 4 | 2.81 | 2.92 (+1 tick) | 4.30 | 3.66 | 3.97 (+1 tick) | 10.5 / 70.4 | +0.64 (-12.1, +13.5) |
+| 8 x 8 | 2.83 | 2.92 | 4.28 | 3.66 | 3.97 | 10.8 / 70.4 | +0.63 (-12.1, +13.5) |
+
+Reading: in sample the table now beats every constant policy, as backward induction should. On the held-out day it is the dearest of the passive choices: it loses to the offline TWAP and to resting one or two ticks through the touch, and every interval against TWAP includes zero. One fit day is too little; the table learnt 29 Oct's falling market (offline TWAP's -6.7 bps in sample is that fall, not skill). What it does do is cut the tail: p95 10 to 36 bps against TWAP's 70 to 73, because it does not leave a large remainder to the end of the hour. The offline TWAP is not the replay's TWAP (no behind IOC, no hedge, one venue): no like-for-like claim against S3. **Verdict: S4 is not adopted; the table stays research only, read by nothing.** A second fit day and a held-out day outside 29 and 30 Oct are the next data it needs.
+
 ## Added in this order
 
 Filled per batch.
+
+- Batch 6 and S4: no new source file or class.
+  - Batch 6: functions `venue_selector._state_row`, `OMS._venue_health_observe`, `OMS.venue_health_stats`; tuple `venue_selector.HEALTH_CHECKS`; fields `VenueRoleState.ack_delay_ok`, `reject_rate_ok`, `health_evaluated`, `OMS.stage_hook`, `OMS._hedge_path_t0`, `OMS.hedge_path_deferred`, `OMS.venue_health`; keys `operations.hedge_path_timing`, `sor.route_health` (schema, registry); codes `ACK_DELAY_HIGH`, `REJECT_RATE_HIGH`; stage `hedge_fill_to_submit_ns`. Run-wrapper function `step2_tokyo/collect.fault_drill_timing` (records only). Tests: class `GapsBatch6_8Dec` (five). Wrappers `gates/pair_gaps8b6.sh`, `speed_s3/outages_s3.py` (S3 venue-down windows), `speed_s3/list_s3_stress.txt`; `run_speed.sh` gains the stress arms `<arm>_thin`, `<arm>_down`. Results `step2_tokyo/fault_drill_timing_8dec.json`.
+  - S4: functions `impact_prep.book_tape`, `_tape_at`, `_walk`, `s4_period`, `_s4_buckets`, `s4_learnt_table`, `s4_evaluate`, CLI `learnt-table` (an offline counterfactual; see the S4 reuse note for why not the replay's fill engine). Tests: class `S4LearntTable8Dec` (four). Wrapper `speed_s3/run_s4.sh`.
 
 - Batches 3 and 5: no new source file or class.
   - Batch 3 functions: adapter method `_duplicated` and set `_race_cancels` (fault kinds), `TradingSession._sor_require_test_profile` (the TEST-profile check, written twice before, now one). Summarizer functions `arrival_cost`, `unhedged_time_weighted`, `_life` (step8b/summarize.py, a run wrapper). Fields `HedgeFaultConfig.duplicate_report_prob`, `cancel_race_prob`, `cancel_race_s`, `amend_reject_prob`; `VenueOrderStatus.liquidity`; marker `LIQUIDITY_FROM_IOC`. Keys `sor.parent.algo.child_tactic`, `adaptive_settings.fixed_inputs` (registry rows, and rows for the four fault keys and `hedge_faults.outages`). Record field `PARENT_OPENED.arrival_mids`.

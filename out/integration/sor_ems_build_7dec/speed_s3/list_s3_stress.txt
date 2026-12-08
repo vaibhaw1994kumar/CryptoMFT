@@ -1,0 +1,9 @@
+# S3 stress (pre-registration dated note of 8 Dec): twap and adaptive, thin book and venue down, 29 and 30 Oct w1. The _down arms need the twap run of the same window in OUTROOT.
+29 w1 twap_thin
+29 w1 adaptive_thin
+30 w1 twap_thin
+30 w1 adaptive_thin
+29 w1 twap_down
+29 w1 adaptive_down
+30 w1 twap_down
+30 w1 adaptive_down

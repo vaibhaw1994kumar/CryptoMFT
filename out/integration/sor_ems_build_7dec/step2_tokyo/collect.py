@@ -123,6 +123,9 @@ def one(d):
                                "longest_breach_elapsed_s": max((float(x.get("elapsed_ns") or 0) / 1e9 for x in breach), default=0.0),
                                "unwind_intents": sum(1 for x in safety if x.get("event_type") == "UNWIND_INTENT"),
                                "rejects_classified": dict(collections.Counter(str(x.get("classified")) for x in safety if x.get("event_type") == "ORDER_REJECT_CLASSIFIED"))}
+    drill = fault_drill_timing(safety, list(rows(os.path.join(d, "session_fills.jsonl"))))          # 8 Dec gaps, batch 6: time to detect and time to a safe state, per faulted chain
+    if drill:
+        out["fault_drill_timing"] = drill
     est = [x["estimate"] for x in cost if x.get("estimate")]                  # Step 6: the hedge-cost estimate rows and the calibration block of the lifecycle report (aggregates)
     if est:
         out["hedge_cost_estimate"] = {"rows": len(est), "confidence_overall": dict(collections.Counter(str((e.get("confidence") or {}).get("overall")) for e in est))}
@@ -148,6 +151,58 @@ def one(d):
         out["cost_chain"] = {"rows": len(chain), "keys": sorted(chain[0])[:60],
                              "calculator_minus_realised_bps_by_venue_and_size": {"%s|%s" % k: quantiles(v) for k, v in sorted(by.items())}}
     return out
+
+
+NORMAL_HEDGE_STATES = ("MAKER_FILLED", "HEDGE_PENDING", "SUBMITTED", "HEDGED", "RECONCILED")
+
+
+def fault_drill_timing(safety, fills):
+    """8 Dec gaps, batch 6 (audit: fault drills with time to detect and time to a safe state). Records only; event time (the replay clock), seconds.
+    A faulted chain = a hedge chain that entered any state outside MAKER_FILLED, HEDGE_PENDING, SUBMITTED, HEDGED, RECONCILED.
+    time to detect = its first such state minus the hedge send (SUBMITTED) before it: how long the fault went unseen.
+    time to new risk stopped = from that state to the first HEDGE_ALARM, kill switch ACTIVE or breaker TRIPPED at or after it and before the next chain opens (only where one came).
+    time to safe = from that state to the first time the booked net position across venues (signed fills) is zero and stays zero until the next chain opens (or the run ends):
+    a late fill that re-opens the net (a ghost hedge) moves the safe time to its flatten. With the strategy's other chains in flight this is an upper bound."""
+    hs = sorted((x for x in safety if x.get("event_type") == "HEDGE_STATE"), key=lambda x: x["ts_ns"])
+    sent, abnormal = {}, {}
+    for x in hs:
+        c, to = x.get("chain_id"), str(x.get("to_state"))
+        if to == "SUBMITTED":
+            sent[c] = x["ts_ns"]
+        elif to not in NORMAL_HEDGE_STATES and c not in abnormal:
+            abnormal[c] = (x["ts_ns"], to, sent.get(c))
+    if not abnormal:
+        return None
+    opens = sorted(x["ts_ns"] for x in safety if x.get("event_type") == "HEDGE_CHAIN_OPENED")
+    stops = sorted(x["ts_ns"] for x in safety if x.get("event_type") == "HEDGE_ALARM" or (x.get("event_type") == "KILL_SWITCH_STATE_TRANSITION" and x.get("state") == "ACTIVE")
+                   or (x.get("event_type") == "BREAKER_STATE_TRANSITION" and x.get("state") == "TRIPPED"))
+    net, path = 0.0, []
+    for f in sorted(fills, key=lambda f: f["ts_ns"]):
+        net += float(f.get("fill_quantity") or 0.0) * (1.0 if str(f.get("side")).upper() == "BUY" else -1.0)
+        path.append((f["ts_ns"], round(net, 9)))
+    detect, stopped, safe, first_state, never = [], [], [], collections.Counter(), 0
+    for c, (t, to, s) in abnormal.items():
+        first_state[to] += 1
+        if s is not None:
+            detect.append((t - s) / 1e9)
+        nxt = next((o for o in opens if o > t), None)
+        st = next((u for u in stops if u >= t and (nxt is None or u < nxt)), None)      # a stop after the next chain opens belongs to something else
+        if st is not None:
+            stopped.append((st - t) / 1e9)
+        before = [n for ts, n in path if ts <= t]
+        flat_at = t if (before[-1] if before else 0.0) == 0.0 else None
+        for ts, n in path:
+            if ts <= t or (nxt is not None and ts >= nxt):
+                continue
+            flat_at = ts if n == 0.0 else None
+        if flat_at is None:
+            never += 1
+        else:
+            safe.append((flat_at - t) / 1e9)
+    return {"faulted_chains": len(abnormal), "first_abnormal_state": dict(first_state), "seconds_to_detect": quantiles(detect),
+            "seconds_to_new_risk_stopped": quantiles(stopped), "chains_with_a_stop": len(stopped),
+            "seconds_to_safe": quantiles(safe), "not_safe_before_the_next_chain_or_end": never,
+            "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"}
 
 
 def main(root):

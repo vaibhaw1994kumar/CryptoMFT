@@ -1,0 +1,357 @@
+{
+ "source": "step2_tokyo/collect.py fault_drill_timing over the 7-8 Dec Mac fault arms (folder tree of cmft_mac_runs_20261207); event time, seconds",
+ "heads": [
+  "outer 30141855bc25a7942510ec5c7bce1cc09fcdeeec core 11fb23ce0a7adf5c6d841500ad6bc3c221ded103",
+  ""
+ ],
+ "runs": {
+  "out_29_f_ghost_hedge": {
+   "faulted_chains": 1,
+   "first_abnormal_state": {
+    "UNKNOWN": 1
+   },
+   "seconds_to_detect": {
+    "n": 1,
+    "mean": 2.0,
+    "median": 2.0,
+    "p95": 2.0,
+    "min": 2.0,
+    "max": 2.0
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 1.000000001,
+    "median": 1.000000001,
+    "p95": 1.000000001,
+    "min": 1.000000001,
+    "max": 1.000000001
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 1,
+    "mean": 58.008244012,
+    "median": 58.008244012,
+    "p95": 58.008244012,
+    "min": 58.008244012,
+    "max": 58.008244012
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_29_f_hedge_disconnect": {
+   "faulted_chains": 2,
+   "first_abnormal_state": {
+    "REJECTED": 2
+   },
+   "seconds_to_detect": {
+    "n": 2,
+    "mean": 0.004146708,
+    "median": 0.004146708,
+    "p95": 0.005112189,
+    "min": 0.003181227,
+    "max": 0.005112189
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 0
+   },
+   "chains_with_a_stop": 0,
+   "seconds_to_safe": {
+    "n": 2,
+    "mean": 0.2576583845,
+    "median": 0.2576583845,
+    "p95": 0.260331254,
+    "min": 0.254985515,
+    "max": 0.260331254
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_29_f_hedge_down_30s": {
+   "faulted_chains": 3,
+   "first_abnormal_state": {
+    "REJECTED": 3
+   },
+   "seconds_to_detect": {
+    "n": 3,
+    "mean": 0.006024606666666667,
+    "median": 0.006873801,
+    "p95": 0.008228457,
+    "min": 0.002971562,
+    "max": 0.008228457
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 0.029380191,
+    "median": 0.029380191,
+    "p95": 0.029380191,
+    "min": 0.029380191,
+    "max": 0.029380191
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 3,
+    "mean": 0.0030638896666666665,
+    "median": 0.002428332,
+    "p95": 0.005585738,
+    "min": 0.001177599,
+    "max": 0.005585738
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_29_f_hedge_down_5min": {
+   "faulted_chains": 3,
+   "first_abnormal_state": {
+    "REJECTED": 3
+   },
+   "seconds_to_detect": {
+    "n": 3,
+    "mean": 0.006024606666666667,
+    "median": 0.006873801,
+    "p95": 0.008228457,
+    "min": 0.002971562,
+    "max": 0.008228457
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 0.029380191,
+    "median": 0.029380191,
+    "p95": 0.029380191,
+    "min": 0.029380191,
+    "max": 0.029380191
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 3,
+    "mean": 0.0030638896666666665,
+    "median": 0.002428332,
+    "p95": 0.005585738,
+    "min": 0.001177599,
+    "max": 0.005585738
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_29_f_maker_stream_gap": {
+   "faulted_chains": 2,
+   "first_abnormal_state": {
+    "REJECTED": 2
+   },
+   "seconds_to_detect": {
+    "n": 2,
+    "mean": 0.004146708,
+    "median": 0.004146708,
+    "p95": 0.005112189,
+    "min": 0.003181227,
+    "max": 0.005112189
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 0
+   },
+   "chains_with_a_stop": 0,
+   "seconds_to_safe": {
+    "n": 2,
+    "mean": 0.2576583845,
+    "median": 0.2576583845,
+    "p95": 0.260331254,
+    "min": 0.254985515,
+    "max": 0.260331254
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_29_f_unknown_state": {
+   "faulted_chains": 8,
+   "first_abnormal_state": {
+    "UNKNOWN": 8
+   },
+   "seconds_to_detect": {
+    "n": 8,
+    "mean": 2.0,
+    "median": 2.0,
+    "p95": 2.0,
+    "min": 2.0,
+    "max": 2.0
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 0.012826376,
+    "median": 0.012826376,
+    "p95": 0.012826376,
+    "min": 0.012826376,
+    "max": 0.012826376
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 8,
+    "mean": 9.375e-09,
+    "median": 7.500000000000001e-09,
+    "p95": 2.5e-08,
+    "min": 0.0,
+    "max": 2.5e-08
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_30_f_ghost_hedge": {
+   "faulted_chains": 1,
+   "first_abnormal_state": {
+    "UNKNOWN": 1
+   },
+   "seconds_to_detect": {
+    "n": 1,
+    "mean": 2.0,
+    "median": 2.0,
+    "p95": 2.0,
+    "min": 2.0,
+    "max": 2.0
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 1.000000001,
+    "median": 1.000000001,
+    "p95": 1.000000001,
+    "min": 1.000000001,
+    "max": 1.000000001
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 1,
+    "mean": 58.081088049,
+    "median": 58.081088049,
+    "p95": 58.081088049,
+    "min": 58.081088049,
+    "max": 58.081088049
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_30_f_hedge_down_30s": {
+   "faulted_chains": 4,
+   "first_abnormal_state": {
+    "REJECTED": 4
+   },
+   "seconds_to_detect": {
+    "n": 4,
+    "mean": 0.00579601925,
+    "median": 0.005992028999999999,
+    "p95": 0.008228457,
+    "min": 0.002971562,
+    "max": 0.008228457
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 0.006933049,
+    "median": 0.006933049,
+    "p95": 0.006933049,
+    "min": 0.006933049,
+    "max": 0.006933049
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 4,
+    "mean": 0.01146666625,
+    "median": 0.011959524499999999,
+    "p95": 0.020372933,
+    "min": 0.001574683,
+    "max": 0.020372933
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_30_f_hedge_down_5min": {
+   "faulted_chains": 4,
+   "first_abnormal_state": {
+    "REJECTED": 4
+   },
+   "seconds_to_detect": {
+    "n": 4,
+    "mean": 0.00579601925,
+    "median": 0.005992028999999999,
+    "p95": 0.008228457,
+    "min": 0.002971562,
+    "max": 0.008228457
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 0.006933049,
+    "median": 0.006933049,
+    "p95": 0.006933049,
+    "min": 0.006933049,
+    "max": 0.006933049
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 4,
+    "mean": 0.01146666625,
+    "median": 0.011959524499999999,
+    "p95": 0.020372933,
+    "min": 0.001574683,
+    "max": 0.020372933
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_30_f_maker_stream_gap": {
+   "faulted_chains": 7,
+   "first_abnormal_state": {
+    "REJECTED": 7
+   },
+   "seconds_to_detect": {
+    "n": 7,
+    "mean": 0.0067412657142857145,
+    "median": 0.005751274,
+    "p95": 0.012068843,
+    "min": 0.00363256,
+    "max": 0.012068843
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 0
+   },
+   "chains_with_a_stop": 0,
+   "seconds_to_safe": {
+    "n": 7,
+    "mean": 0.25715660785714284,
+    "median": 0.258568247,
+    "p95": 0.262283787,
+    "min": 0.251382572,
+    "max": 0.262283787
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  },
+  "out_30_f_unknown_state": {
+   "faulted_chains": 4,
+   "first_abnormal_state": {
+    "UNKNOWN": 4
+   },
+   "seconds_to_detect": {
+    "n": 4,
+    "mean": 2.0,
+    "median": 2.0,
+    "p95": 2.0,
+    "min": 2.0,
+    "max": 2.0
+   },
+   "seconds_to_new_risk_stopped": {
+    "n": 1,
+    "mean": 0.013625753,
+    "median": 0.013625753,
+    "p95": 0.013625753,
+    "min": 0.013625753,
+    "max": 0.013625753
+   },
+   "chains_with_a_stop": 1,
+   "seconds_to_safe": {
+    "n": 4,
+    "mean": 0.00162247075,
+    "median": 0.0,
+    "p95": 0.006489883,
+    "min": 0.0,
+    "max": 0.006489883
+   },
+   "not_safe_before_the_next_chain_or_end": 0,
+   "rule": "detect = first abnormal hedge state - the send before it; stopped = to the first HEDGE_ALARM / kill ACTIVE / breaker TRIPPED before the next chain opens; safe = to booked net zero, held until the next chain opens"
+  }
+ }
+}

@@ -1181,6 +1181,111 @@ class D1D2CandidateReservationsAndFallback(unittest.TestCase):
         self.assertEqual(hedge_order_problems(**{**base, "time_in_force": "GTC"}), ["HEDGE_TIME_IN_FORCE_GTC"])
         self.assertEqual(hedge_order_problems(**{**base, "order_type": "MARKET", "limit_price": None}), ["HEDGE_NOT_CAPPED"])
 
+class GapsBatch6_8Dec(unittest.TestCase):
+    """8 Dec audit gaps, batch 6: Step 13c the hedge-path stage (operations.hedge_path_timing) and EMS #1 the venue health inputs (sor.route_health). The v1_5 test replay; synthetic answers."""
+
+    def _run(self, out, ops=None, sor=None):
+        import dataclasses
+        from test_session_replay import RunRecordInterlockAndCompare as W, SLICES
+        from new_backtest.profiles import apply_profile, load_profile
+        cap = out.parent / "capture"
+        if not cap.exists():
+            W._record(cap)
+        profile = dict(load_profile("perp_perp_maker_taker_v1_5"))
+        if ops is not None:                                                                # the switches go in through the profile document, as a run sets them
+            profile["operations"] = {**(profile.get("operations") or {}), **ops}
+        if sor is not None:
+            profile["sor"] = {**(profile.get("sor") or {}), **sor}
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_b6")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        cfg.execution = dataclasses.replace(cfg.execution, routing={"mode": "shadow"})
+        replay = sr.SessionReplay(cfg, profile, recorded=True)
+        result = replay.run_recorded(sr.iter_recorded_events(cap))
+        sr.write_result(result, out)
+        return replay, result
+
+    def test_hedge_path_stage_is_recorded_only_when_on_and_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            off, r_off = self._run(Path(tmp) / "off")
+            on, r_on = self._run(Path(tmp) / "on", ops={"hedge_path_timing": True})
+            rep_off, rep_on = off.session.latency_report(), on.session.latency_report()
+            self.assertNotIn("hedge_path", rep_off)
+            self.assertIsNone(off.session.oms.stage_hook)
+            chains = sum(1 for e in on.session.ledger.events if e["event_type"] == "HEDGE_CHAIN_OPENED")
+            self.assertGreater(chains, 0)
+            timed = on.session.stage_timer.report().get("hedge_fill_to_submit_ns", {}).get("count", 0)
+            self.assertGreater(timed + rep_on["hedge_path"]["first_sends_at_a_later_event"], 0)
+            self.assertLessEqual(timed + rep_on["hedge_path"]["first_sends_at_a_later_event"], chains)
+            self.assertNotIn("hedge_fill_to_submit_ns", off.session.stage_timer.report())
+            strip = lambda rows: [(e["event_type"], e.get("ts_ns")) for e in rows]
+            self.assertEqual(strip(off.session.ledger.events), strip(on.session.ledger.events))     # record only: the same events at the same times
+
+    def test_venue_health_counts_the_first_answer_with_its_delay(self):
+        from collections import deque
+        from types import SimpleNamespace
+        from crypto_stat_arb.oms import OMS
+        from crypto_stat_arb.oms import OrderState
+        o = SimpleNamespace(venue_health={}, _health_seen=set(), _venue_health_window=3)
+        mk = lambda oid, state, sent=1_000: SimpleNamespace(order_id=oid, venue="BYBIT", state=state, state_updates=[{"state": "SENT", "event_ts_ns": sent}])
+        OMS._venue_health_observe(o, mk("a", OrderState.SENT), 2_000)                 # no answer yet: not counted
+        OMS._venue_health_observe(o, mk("a", OrderState.ACKNOWLEDGED), 3_001_000)     # 3 ms
+        OMS._venue_health_observe(o, mk("a", OrderState.FILLED), 9_000_000)           # not the first answer: not counted
+        OMS._venue_health_observe(o, mk("b", OrderState.REJECTED), 5_001_000)        # 5 ms, rejected
+        st = OMS.venue_health_stats(o, "BYBIT")
+        self.assertEqual((st["answers"], st["ack_p50_ms"], st["reject_rate"]), (2, 3.0, 0.5))
+        for i in range(3):
+            OMS._venue_health_observe(o, mk(f"c{i}", OrderState.ACKNOWLEDGED), 1_000 + 1_000_000)
+        self.assertEqual(OMS.venue_health_stats(o, "BYBIT"), {"answers": 3, "ack_p50_ms": 1.0, "reject_rate": 0.0})     # the window keeps the last 3
+        self.assertEqual(OMS.venue_health_stats(o, "OKX"), {"answers": 0, "ack_p50_ms": None, "reject_rate": None})
+
+    def test_route_health_refuses_a_slow_or_rejecting_venue_and_absent_is_as_before(self):
+        from crypto_stat_arb.ems.venue_selector import eligible, route_inputs_record
+        with tempfile.TemporaryDirectory() as tmp:
+            off, _ = self._run(Path(tmp) / "off")
+            s0 = off.session
+            got0 = s0.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s0.last_event_ts_ns)
+            rec0 = route_inputs_record(got0)
+            self.assertTrue(all("ack_delay_ok" not in r and "health_evaluated" not in r for r in rec0["states"]))     # absent: the record as before
+            layer_recs = s0.intent_observer.layer.route_records                            # the layer's own route records (session_route_decisions.jsonl): as before too
+            self.assertTrue(layer_recs)
+            self.assertTrue(all(not {"ack_delay_ok", "reject_rate_ok", "health_evaluated"} & set(st) for r in layer_recs for st in r["inputs"]["states"]))
+            on, _ = self._run(Path(tmp) / "on", sor={"route_health": {"ack_ms_max": 50, "reject_rate_max": 0.2, "min_answers": 4, "label": "test"}})
+            s = on.session
+            self.assertIsNotNone(s.oms.venue_health)
+            s.oms.venue_health.clear()
+            ask = lambda: {(x.venue, x.role): x for x in s.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s.last_event_ts_ns)["states"]}
+            st = ask()                                                                     # no answers yet: not judged, passes
+            x = st[("BYBIT", "rest")]
+            self.assertEqual((x.health_evaluated, x.ack_delay_ok, x.reject_rate_ok), (True, True, True))
+            self.assertIn("not judged", dict(x.sources)["ack_delay_ok"])
+            from collections import deque
+            s.oms.venue_health["BYBIT"] = deque([(0, 80_000_000, False)] * 4)              # median 80 ms against 50
+            s.oms.venue_health["BINANCE"] = deque([(0, 1_000_000, True)] * 1 + [(0, 1_000_000, False)] * 3)     # 25% rejected against 20%
+            st = ask()
+            self.assertIn("ACK_DELAY_HIGH", eligible(st[("BYBIT", "rest")], not_evaluable_passes=())[1])
+            self.assertIn("REJECT_RATE_HIGH", eligible(st[("BINANCE", "hedge")], not_evaluable_passes=())[1])
+            self.assertNotIn("ACK_DELAY_HIGH", eligible(st[("BINANCE", "hedge")], not_evaluable_passes=())[1])
+            rec = route_inputs_record(s.route_inputs(role="rest", side="sell", qty=1.0, now_ns=s.last_event_ts_ns))
+            self.assertTrue(all(r["health_evaluated"] for r in rec["states"]))
+            self.assertTrue(all(st.get("health_evaluated") is True for r in s.intent_observer.layer.route_records for st in r["inputs"]["states"]))
+
+    def test_route_health_settings_are_checked_at_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for bad in ({"ack_ms_max": 0, "reject_rate_max": 0.1}, {"ack_ms_max": 10, "reject_rate_max": 1.5}, {"ack_ms_max": 10, "reject_rate_max": 0.1, "window": True},
+                        {"ack_ms_max": 10, "reject_rate_max": 0.1, "other": 1}, "on"):
+                with self.assertRaises(ValueError):
+                    self._run(Path(tmp) / "bad", sor={"route_health": bad})
+
+    def test_schema_and_registry_rows(self):
+        from crypto_stat_arb.config_schema import SCHEMA
+        from new_backtest.profiles import SWITCHES
+        self.assertIn("route_health", SCHEMA["sor"])
+        self.assertIn("hedge_path_timing", SCHEMA["operations"])
+        keys = {sw.key for sw in SWITCHES}
+        self.assertIn("sor.route_health", keys)
+        self.assertIn("hedge_path_timing", next(sw.note for sw in SWITCHES if sw.key == "operations"))
+
 
 if __name__ == "__main__":
     unittest.main()

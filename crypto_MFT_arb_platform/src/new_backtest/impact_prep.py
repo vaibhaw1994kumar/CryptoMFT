@@ -451,6 +451,269 @@ def replay_arrival_delays(cost_chain_path, max_s=None):
     return out
 
 
+# ---- S4 of the optimal-execution note (8 Dec): the learnt table as a comparison arm. Research only: nothing here is read by the core, a replay, paper or live. ----
+# The pattern is ems/ioc_policy.solve (backward induction over attempts left); this is the Nevmyvaka, Feng and Kearns (2006) table over (decision points left, quantity left, spread bucket,
+# take-cost bucket), with the venue's fees charged and an order delay applied. Resting fills come from the RECORDED prints only, never from simulated fills.
+
+def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, every_s=1.0, log=print):
+    """S4: one venue's book once every `every_s` s (the best `n_levels` a side, only when the book is valid: validity_code without the depth bit) and every print, from a recorded session,
+    through prep_capture's one walk (its observer). Returns numpy arrays: t (receive time, s), bid_px, bid_qty, ask_px, ask_qty [n x n_levels] (NaN / 0 past the book's depth) and the prints
+    pt, pp, pq, ps (ps = the aggressor: +1 buy, -1 sell). The book is the one standing before the event at that time (the observer runs before the event is applied). Read only."""
+    from crypto_stat_arb.models import TradeEvent
+    snap, prints, last = [], [], [None]
+
+    def observer(ev, ts, fv, views):
+        if fv == venue and isinstance(ev, TradeEvent) and ev.aggressor_side in ("BUY", "SELL"):
+            p, q = float(ev.price), float(ev.quantity)
+            if p > 0 and q > 0:
+                prints.append((ts, p, q, 1 if ev.aggressor_side == "BUY" else -1))
+        k = int(ts // every_s)
+        if k != last[0]:
+            v = views[venue]
+            b, a = v.levels("bid", n_levels), v.levels("ask", n_levels)
+            if b and a and validity_code(v, ts, depth=False) == 0:
+                last[0] = k
+                snap.append((ts, b, a))
+    prep_capture(session_dir, None, False, day=day, log=log, observer=observer)
+    n = len(snap)
+    out = {"t": np.array([s[0] for s in snap]), **{k: np.full((n, n_levels), np.nan if k.endswith("px") else 0.0) for k in ("bid_px", "bid_qty", "ask_px", "ask_qty")}}
+    for i, (_, b, a) in enumerate(snap):
+        for side, lv in (("bid", b), ("ask", a)):
+            for j, (p, q) in enumerate(lv[:n_levels]):
+                out[f"{side}_px"][i, j], out[f"{side}_qty"][i, j] = float(p), float(q)
+    pr = np.array(prints) if prints else np.zeros((0, 4))
+    out.update(pt=pr[:, 0], pp=pr[:, 1], pq=pr[:, 2], ps=pr[:, 3])
+    return out
+
+
+def _tape_at(tape, ts, max_gap_s=5.0):
+    """The index of the last book snapshot at or before ts, or None when there is none within max_gap_s."""
+    i = int(np.searchsorted(tape["t"], ts, side="right")) - 1
+    return i if i >= 0 and ts - tape["t"][i] <= max_gap_s else None
+
+
+def _walk(px, qty, want, limit, sgn):
+    """Take up to `want` base from the opposite levels (px, qty), at prices no worse than `limit` (None = any). Returns (base, cash). sgn +1 = a buy (asks rising), -1 = a sell (bids falling)."""
+    got = cash = 0.0
+    for p, q in zip(px, qty):
+        if not (p == p) or q <= 0 or got >= want - 1e-12 or (limit is not None and sgn * (p - limit) > 1e-9):
+            break
+        x = min(q, want - got)
+        got, cash = got + x, cash + x * p
+    return got, cash
+
+
+def s4_period(tape, t, dt, inv, offset_ticks, *, tick, delay_s, side="buy", take_all=False):
+    """One S4 decision on the recorded tape: an order for `inv` base placed at t, arriving at t + delay_s, priced `offset_ticks` from our own touch at arrival (a buy: best bid + offset x tick;
+    an offset at or beyond the spread crosses). At arrival it takes what the opposite levels hold at or better than its price (taker); the rest rests until t + dt, then is cancelled.
+    Resting fills come from the public prints of the opposite aggressor in (t + delay_s, t + dt) only: a print strictly through the price fills up to its quantity; a print at the price fills
+    only after the quantity displayed at that price at arrival (the queue ahead) has traded; cancels ahead are never credited (conservative); each print is spent once.
+    `take_all`: take inv across every level read, at any price (the sweep and the end-of-horizon take). Returns {"taker", "taker_cash", "maker", "maker_cash", "arrival_index"} or None (no book)."""
+    sgn = 1 if side == "buy" else -1
+    i = _tape_at(tape, t + delay_s)
+    if i is None:
+        return None
+    opp_px, opp_q = (tape["ask_px"][i], tape["ask_qty"][i]) if sgn > 0 else (tape["bid_px"][i], tape["bid_qty"][i])
+    own_px, own_q = (tape["bid_px"][i], tape["bid_qty"][i]) if sgn > 0 else (tape["ask_px"][i], tape["ask_qty"][i])
+    if take_all:
+        got, cash = _walk(opp_px, opp_q, inv, None, sgn)
+        if got < inv - 1e-12:                                          # deeper than the levels read: the rest at the last level read (counted by the caller as depth short)
+            last = opp_px[~np.isnan(opp_px)][-1]
+            cash, got = cash + (inv - got) * last, inv
+        return {"taker": got, "taker_cash": cash, "maker": 0.0, "maker_cash": 0.0, "arrival_index": i, "limit": None}
+    limit = round(own_px[0] + sgn * offset_ticks * tick, 10)
+    got, cash = _walk(opp_px, opp_q, inv, limit, sgn)
+    rest = inv - got
+    maker = 0.0
+    if rest > 1e-12:
+        ahead = float(sum(q for p, q in zip(own_px, own_q) if p == p and abs(p - limit) < tick / 2))
+        lo, hi = np.searchsorted(tape["pt"], t + delay_s, side="right"), np.searchsorted(tape["pt"], t + dt, side="left")
+        pp, pq, ps = tape["pp"][lo:hi], tape["pq"][lo:hi], tape["ps"][lo:hi]
+        hit = ps == -sgn
+        through = float(pq[hit & (sgn * (limit - pp) > tick / 2)].sum())
+        at = float(pq[hit & (np.abs(pp - limit) < tick / 2)].sum())
+        maker = min(rest, through + max(0.0, at - ahead))
+    return {"taker": got, "taker_cash": cash, "maker": maker, "maker_cash": maker * limit, "arrival_index": i, "limit": limit}
+
+
+def _s4_buckets(tape, t, inv, tick, side, cost_cuts):
+    """The two market buckets of an S4 state at decision time t: spread (1 tick or wider) and the cost of taking `inv` now (walking the opposite levels) against the median of the fit day
+    at that quantity level (cost_cuts: {inventory level: median bps}; None while the cuts are being measured). Returns (spread_bucket, cost_bucket, take_cost_bps) or None (no book)."""
+    i = _tape_at(tape, t)
+    if i is None:
+        return None
+    sgn = 1 if side == "buy" else -1
+    bid, ask = tape["bid_px"][i][0], tape["ask_px"][i][0]
+    mid = (bid + ask) / 2
+    px, q = (tape["ask_px"][i], tape["ask_qty"][i]) if sgn > 0 else (tape["bid_px"][i], tape["bid_qty"][i])
+    got, cash = _walk(px, q, inv, None, sgn)
+    if got < inv - 1e-12:
+        cash, got = cash + (inv - got) * px[~np.isnan(px)][-1], inv
+    cost = sgn * (cash / got - mid) / mid * 1e4 if got > 0 else 0.0
+    sb = "1tick" if (ask - bid) < 1.5 * tick else "wide"
+    return sb, cost, mid
+
+
+def s4_learnt_table(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, delay_s, maker_bps, taker_bps, side="buy", episode_step_s=600.0, log=print):
+    """S4: the table by backward induction on one fit day (Nevmyvaka, Feng and Kearns 2006, with the venue's fees and an order delay). An episode starts every episode_step_s; it has
+    `steps` decision points dt = horizon_s / steps apart; inventory is in `inv_levels` units of qty / inv_levels; after the last decision the rest is taken across the book (end of horizon).
+    State (steps left, units left, spread bucket, take-cost bucket); action an offset in ticks from our own touch for ALL that is left. Cost: bps of qty x mid, fees in, + = a cost.
+    Each decision is priced against the mid AT that decision, plus the move of the mid to the next decision on the units left (the arrival-mid cost telescoped: summed over an
+    episode it equals the cost against the episode's arrival mid). So the price move that leaves a resting order unfilled is charged to the action that waited, in that episode;
+    the next state's value V is then a value against the next decision's own mid, comparable across episodes. (Fix of 8 Dec: the first version priced each decision against the
+    episode's arrival mid and added V averaged over other episodes, which dropped the adverse move on the units left: resting looked cheap in the table and was not.)
+    Q(state, action) = the mean over the episodes that visit the state of (this decision's cost + the move on the units left + V of the next state, V = min over actions of Q, or
+    the end take). Returns the table document (every state with its best action, its mean, its count and every action's mean) and the take-cost cuts."""
+    unit, dt = qty / inv_levels, horizon_s / steps
+    t0s = np.arange(tape["t"][0], tape["t"][-1] - horizon_s - dt, episode_step_s)
+    mids = {}
+    cuts_samples = {i: [] for i in range(1, inv_levels + 1)}
+    for e, t0 in enumerate(t0s):                                       # pass 1: the arrival mid of each episode and the fit day's take-cost medians per inventory level
+        b = _s4_buckets(tape, t0, qty, tick, side, None)
+        if b is None:
+            continue
+        mids[e] = b[2]
+        for k in range(steps):
+            for i in range(1, inv_levels + 1):
+                bb = _s4_buckets(tape, t0 + k * dt, i * unit, tick, side, None)
+                if bb is not None:
+                    cuts_samples[i].append(bb[1])
+    cuts = {i: float(np.median(v)) if v else 0.0 for i, v in cuts_samples.items()}
+    sgn = 1 if side == "buy" else -1
+
+    def state_of(e, k, i):
+        b = _s4_buckets(tape, t0s[e] + k * dt, i * unit, tick, side, cuts)
+        return None if b is None else (steps - k, i, b[0], "high" if b[1] > cuts[i] else "low")
+
+    mid_cache = {}
+
+    def mid_at(e, k):                                                  # the mid at decision k of episode e (k = steps: the end of the horizon)
+        if (e, k) not in mid_cache:
+            b = _s4_buckets(tape, t0s[e] + k * dt, unit, tick, side, None)
+            mid_cache[(e, k)] = None if b is None else b[2]
+        return mid_cache[(e, k)]
+
+    def cost_bps(r, m, fill_scale=1.0):                                # against the mid m of the decision, bps of qty x m
+        c = sgn * ((r["taker_cash"] + r["maker_cash"]) - (r["taker"] + r["maker"]) * m) + (r["taker_cash"] * taker_bps + r["maker_cash"] * maker_bps) / 1e4
+        return c * fill_scale / (qty * m) * 1e4
+
+    def end_take(e, i, k=steps):                                       # take i units across the book at decision k (default: the end of the horizon), against that decision's mid
+        if i == 0:
+            return 0.0
+        m = mid_at(e, k)
+        r = s4_period(tape, t0s[e] + k * dt, dt, i * unit, 0, tick=tick, delay_s=delay_s, side=side, take_all=True)
+        return None if r is None or m is None else cost_bps(r, m)
+
+    Q, V, counts = {}, {}, {"episodes": len(t0s), "episodes_with_a_book": len(mids), "next_state_missing": 0, "no_book_at_a_decision": 0}
+    for k in reversed(range(steps)):
+        acc = {}
+        for e in mids:
+            for i in range(1, inv_levels + 1):
+                st = state_of(e, k, i)
+                if st is None:
+                    counts["no_book_at_a_decision"] += 1
+                    continue
+                for a in actions:
+                    r = s4_period(tape, t0s[e] + k * dt, dt, i * unit, a, tick=tick, delay_s=delay_s, side=side)
+                    if r is None:
+                        continue
+                    filled = r["taker"] + r["maker"]
+                    j = max(0, min(inv_levels, int(round((i * unit - filled) / unit))))      # units left, rounded to the nearest unit as the paper does
+                    eff = (i - j) * unit
+                    m0, m1 = mid_at(e, k), mid_at(e, k + 1)
+                    if m0 is None or (j > 0 and m1 is None):
+                        continue
+                    now = cost_bps(r, m0, eff / filled) if filled > 1e-12 and eff > 0 else 0.0
+                    move = sgn * j * unit * (m1 - m0) / (qty * m0) * 1e4 if j > 0 else 0.0          # the mid's move to the next decision on the units left
+                    if k == steps - 1 or j == 0:
+                        nxt = end_take(e, j) if k == steps - 1 else 0.0
+                    else:
+                        s2 = state_of(e, k + 1, j)
+                        nxt = V.get(s2) if s2 is not None else None
+                        if nxt is None:
+                            counts["next_state_missing"] += 1
+                            nxt = end_take(e, j, k + 1)               # a state never seen at the next decision: its value is a take there (conservative), counted
+                    if nxt is None:
+                        continue
+                    acc.setdefault((st, a), []).append(now + move + (nxt * m1 / m0 if j > 0 else 0.0))
+        for (st, a), v in acc.items():
+            Q[(st, a)] = (float(np.mean(v)), len(v))
+        for st in {s for s, _ in acc}:
+            best = min((Q[(st, a)][0], a) for a in actions if (st, a) in Q)
+            V[st] = best[0]
+        log(f"S4 fit: step {k} done, {len(acc)} state-actions")
+    rows = []
+    for st in sorted(V, key=lambda s: (-s[0], -s[1], s[2], s[3])):
+        per = {str(a): {"mean_bps": round(Q[(st, a)][0], 4), "n": Q[(st, a)][1]} for a in actions if (st, a) in Q}
+        best = min(per.items(), key=lambda kv: kv[1]["mean_bps"])
+        rows.append({"steps_left": st[0], "units_left": st[1], "spread": st[2], "take_cost": st[3], "action_ticks": int(best[0]), "value_bps": best[1]["mean_bps"],
+                     "n": best[1]["n"], "actions": per})
+    return {"rows": rows, "take_cost_cuts_bps": cuts, "counts": counts}
+
+
+def s4_evaluate(tape, table, *, qty, horizon_s, steps, inv_levels, tick, delay_s, maker_bps, taker_bps, side="buy", episode_step_s=600.0, constant_actions=(), fallback_action=0):
+    """S4: run policies forward on a tape (the held-out day, or the fit day for the in-sample row), one episode every episode_step_s, on the same simulator as the fit (s4_period).
+    Policies: "table" (the learnt action of the nearest state; a state the table lacks takes fallback_action, counted), "sweep" (take all at the first decision), "twap_offline" (at each
+    decision rest the schedule's due quantity at our touch, offset 0, for dt; the rest is taken at the end: the offline cousin of the replay's TWAP, without its behind IOC), and
+    "const_<a>" (offset a for all that is left at every decision). The quantity is not rounded to units here; the state looks up the nearest unit. Per episode: cost bps of qty x arrival
+    mid, fees in (+ = a cost), the fee part, the maker share, and the share taken at the end. Returns {policy: [episode rows]}, with each episode's start time."""
+    unit, dt = qty / inv_levels, horizon_s / steps
+    sgn = 1 if side == "buy" else -1
+    best = {(r["steps_left"], r["units_left"], r["spread"], r["take_cost"]): r["action_ticks"] for r in table["rows"]}
+    cuts = {int(k): v for k, v in table["take_cost_cuts_bps"].items()}
+    t0s = np.arange(tape["t"][0], tape["t"][-1] - horizon_s - dt, episode_step_s)
+    out = {p: [] for p in ("table", "sweep", "twap_offline", *[f"const_{a}" for a in constant_actions])}
+    for t0 in t0s:
+        b0 = _s4_buckets(tape, t0, qty, tick, side, None)
+        if b0 is None:
+            continue
+        mid0 = b0[2]
+        for pol in out:
+            left, cash, fee, maker, end_base, missing = qty, 0.0, 0.0, 0.0, 0.0, 0
+            ok = True
+            for k in range(steps):
+                if left <= 1e-9:
+                    break
+                t = t0 + k * dt
+                if pol == "sweep":
+                    r = s4_period(tape, t, dt, left, 0, tick=tick, delay_s=delay_s, side=side, take_all=True)
+                elif pol == "twap_offline":
+                    due = max(0.0, qty * (k + 1) / steps - (qty - left))
+                    r = s4_period(tape, t, dt, min(due, left), 0, tick=tick, delay_s=delay_s, side=side) if due > 1e-9 else {"taker": 0, "taker_cash": 0, "maker": 0, "maker_cash": 0}
+                else:
+                    if pol == "table":
+                        i = max(1, min(inv_levels, int(round(left / unit))))
+                        bb = _s4_buckets(tape, t, i * unit, tick, side, cuts)
+                        st = None if bb is None else (steps - k, i, bb[0], "high" if bb[1] > cuts[i] else "low")
+                        a = best.get(st)
+                        if a is None:
+                            a, missing = fallback_action, missing + 1
+                    else:
+                        a = int(pol.split("_")[1])
+                    r = s4_period(tape, t, dt, left, a, tick=tick, delay_s=delay_s, side=side)
+                if r is None:
+                    ok = False
+                    break
+                got = r["taker"] + r["maker"]
+                cash += r["taker_cash"] + r["maker_cash"]
+                fee += (r["taker_cash"] * taker_bps + r["maker_cash"] * maker_bps) / 1e4
+                maker += r["maker"]
+                left -= got
+            if ok and left > 1e-9:
+                r = s4_period(tape, t0 + horizon_s, dt, left, 0, tick=tick, delay_s=delay_s, side=side, take_all=True)
+                if r is None:
+                    ok = False
+                else:
+                    cash += r["taker_cash"]
+                    fee += r["taker_cash"] * taker_bps / 1e4
+                    end_base, left = left, 0.0
+            if not ok:
+                continue
+            out[pol].append({"t0": float(t0), "cost_bps": (sgn * (cash - qty * mid0) + fee) / (qty * mid0) * 1e4, "fee_bps": fee / (qty * mid0) * 1e4,
+                             "maker_share": maker / qty, "end_take_share": end_base / qty, "states_missing": missing})
+    return out
+
+
 def _save_new(out_npz, res):
     out_npz = Path(out_npz)
     if out_npz.exists():
@@ -480,8 +743,76 @@ def main(argv=None):
     t.add_argument("--min-samples", type=int, default=456, help="a cell with fewer samples is INSUFFICIENT and carries no number (default: the plan's 456)")
     t.add_argument("--tier2", action="store_true", help="8 Dec gaps, batch 5 (plan Tier 2): quantiles p50, p75, p90, p95, p99, with p95 given only from 200 samples and p99 from 1,000")
     t.add_argument("--regimes", action="store_true", help="Step 5b (8 Dec): also the regime cells (volatility, spread, liquidity terciles of the maker venue's book), with their boundaries in the table")
+    lt = sp.add_parser("learnt-table", help="S4 of the optimal-execution note (8 Dec): the learnt table fitted on one recorded day, evaluated on another (research only), written as a NEW file")
+    lt.add_argument("fit_session"); lt.add_argument("eval_session"); lt.add_argument("out_json")
+    lt.add_argument("--fit-day", required=True); lt.add_argument("--eval-day", required=True); lt.add_argument("--venue", default="bybit"); lt.add_argument("--side", default="buy")
+    lt.add_argument("--qty", type=float, required=True, help="the parent's quantity in base units")
+    lt.add_argument("--horizon-s", type=float, required=True)
+    lt.add_argument("--steps", type=int, action="append", required=True, help="decision points (the note: 4 or 8); repeat")
+    lt.add_argument("--inv-levels", type=int, action="append", required=True, help="quantity levels (the note: 4 or 8); repeat")
+    lt.add_argument("--action", type=int, action="append", required=True, help="an offset in ticks from our own touch; repeat")
+    lt.add_argument("--maker-bps", type=float, required=True); lt.add_argument("--taker-bps", type=float, required=True); lt.add_argument("--fees-basis", required=True)
+    lt.add_argument("--delay-s", type=float, required=True); lt.add_argument("--delay-basis", required=True)
+    lt.add_argument("--episode-step-s", type=float, default=600.0)
     args = ap.parse_args(argv)
-    if args.mode == "march":
+    if args.mode == "learnt-table":
+        import json
+        import random
+        from new_backtest.session_replay import dated_ticks
+        if Path(args.out_json).exists():
+            ap.error(f"{args.out_json} exists: a result is never replaced")
+        tick = float(dated_ticks(args.fit_day)[args.venue])
+        if float(dated_ticks(args.eval_day)[args.venue]) != tick:
+            ap.error("the fit day and the held-out day have different ticks")
+        tapes = {"fit": book_tape(args.fit_session, args.venue, day=args.fit_day), "held_out": book_tape(args.eval_session, args.venue, day=args.eval_day)}
+        common = dict(qty=args.qty, horizon_s=args.horizon_s, tick=tick, delay_s=args.delay_s, maker_bps=args.maker_bps, taker_bps=args.taker_bps, side=args.side, episode_step_s=args.episode_step_s)
+
+        def block_boot(diffs, starts, n=10000, seed=7):
+            """Percentile bootstrap of the mean difference, resampling whole hours of episode starts (overlapping episodes are not independent). Descriptive only."""
+            blocks = {}
+            for d, s in zip(diffs, starts):
+                blocks.setdefault(int(s // 3600), []).append(d)
+            bl = list(blocks.values())
+            if len(bl) < 2:
+                return None
+            rnd = random.Random(seed)
+            means = sorted(float(np.mean([x for b in (rnd.choice(bl) for _ in bl) for x in b])) for _ in range(n))
+            return {"blocks": len(bl), "mean": float(np.mean(diffs)), "ci95": [means[int(0.025 * n)], means[int(0.975 * n) - 1]],
+                    "includes_zero": means[int(0.025 * n)] <= 0.0 <= means[int(0.975 * n) - 1], "method": f"block bootstrap by hour of the episode start, {n} resamples, seed {seed}"}
+
+        def summ(rows):
+            c = [r["cost_bps"] for r in rows]
+            return {"episodes": len(rows), "mean_cost_bps": float(np.mean(c)) if c else None, "p95_cost_bps": float(np.percentile(c, 95)) if c else None,
+                    "fee_bps": float(np.mean([r["fee_bps"] for r in rows])) if rows else None, "maker_share": float(np.mean([r["maker_share"] for r in rows])) if rows else None,
+                    "end_take_share": float(np.mean([r["end_take_share"] for r in rows])) if rows else None, "episodes_with_a_missing_state": sum(1 for r in rows if r["states_missing"])}
+        doc = {"label": "S4 LEARNT TABLE, RESEARCH ONLY (not a live policy, read by nothing): simulated resting fills from recorded public prints, fill model unvalidated; EXPLORATORY",
+               "method": "Nevmyvaka, Feng and Kearns (2006) backward induction, with the venue's fees and an order delay (impact_prep.s4_learnt_table / s4_evaluate / s4_period)",
+               "fill_rule": s4_period.__doc__.split("Resting fills", 1)[1].split("`take_all`")[0].strip(),
+               "fit_day": args.fit_day, "held_out_day": args.eval_day, "venue": args.venue, "side": args.side, "tick": tick, "fees_bps": {"maker": args.maker_bps, "taker": args.taker_bps},
+               "fees_basis": args.fees_basis, "delay_s": args.delay_s, "delay_basis": args.delay_basis, "qty_base": args.qty, "horizon_s": args.horizon_s, "actions_ticks": args.action,
+               "episode_step_s": args.episode_step_s, "sources": {k: Path(v).name[:8] for k, v in (("fit", args.fit_session), ("held_out", args.eval_session))},
+               "tape_counts": {k: {"book_seconds": int(len(t["t"])), "prints": int(len(t["pt"]))} for k, t in tapes.items()}, "configs": []}
+        for steps in args.steps:
+            for inv in args.inv_levels:
+                table = s4_learnt_table(tapes["fit"], steps=steps, inv_levels=inv, actions=args.action, **common)
+                cfg = {"steps": steps, "inv_levels": inv, "table": table, "evaluation": {}}
+                for name, tp in tapes.items():
+                    ev = s4_evaluate(tp, table, steps=steps, inv_levels=inv, constant_actions=args.action, **common)
+                    base = {r["t0"]: r["cost_bps"] for r in ev["twap_offline"]}
+                    cmp_ = {}
+                    for pol, rows in ev.items():
+                        if pol == "twap_offline":
+                            continue
+                        pairs = [(r["cost_bps"] - base[r["t0"]], r["t0"]) for r in rows if r["t0"] in base]
+                        cmp_[f"{pol}_minus_twap_offline:cost_bps"] = block_boot([d for d, _ in pairs], [s for _, s in pairs])
+                    cfg["evaluation"][name] = {"policies": {p: summ(r) for p, r in ev.items()}, "against_twap_offline": cmp_}
+                doc["configs"].append(cfg)
+                print(f"S4 steps {steps} levels {inv}: held-out mean cost bps",
+                      {p: round(v["mean_cost_bps"], 3) for p, v in cfg["evaluation"]["held_out"]["policies"].items() if v["mean_cost_bps"] is not None})
+        with open(args.out_json, "x") as f:
+            json.dump(doc, f, indent=1, default=str)
+        print("saved", args.out_json)
+    elif args.mode == "march":
         _, stats = prep_march(args.root, args.day, args.out_npz, args.start_s, args.end_s, args.validity, touch=args.touch)
         print("saved", args.out_npz, stats)
     elif args.mode == "arrival-table":
