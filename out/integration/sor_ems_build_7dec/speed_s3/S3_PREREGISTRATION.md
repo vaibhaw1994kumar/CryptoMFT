@@ -80,6 +80,9 @@ Signs in the summarizer: `arrival_cost_bps_fees_in`, `arrival_impact_bps`, `fee_
 
 Each stress run reports duplicates 0, depth used twice 0, and whether the residual stayed bounded.
 
+**Dated note, 8 Dec 2026, written before any S3 run started (no S3 result exists; S2 shadow runs only).** The venue-down stress above cannot run as written: every window in `step2_tokyo/disconnect_windows_rule_8dec.json` lies outside the parent's hour (29 Oct w1 opens at host second 1793275914, the first 29 Oct window starts at 1793284606; 30 Oct w1 opens at 1793326506, its windows are at 1793318406, 1793320044 and after 1793370705), so it would inject nothing, which that file itself names as an invalid arm. The old text stays; the venue-down stress uses this rule instead, fixed now: from the S3 `twap` run of the same day and window (the no-fault equivalent), four 60 s Binance gateway outages, each starting 1 s before the first Binance order sent at or after the parent's open + 600, 1500, 2400 and 3300 s (`speed_s3/outages_s3.py`, written to `speed_s3/outages_s3_<day>_<window>.json` before the stress runs). The same windows apply to every arm of that day and window. An arm with 0 injected is reported invalid, not as a result. Stress arms: `twap` and `adaptive`, on 29 Oct w1 and 30 Oct w1, for thin book and venue down (8 runs). The volatility-spike stress is the S3 primary runs of the w2 window of the day whose S2 shadow records show the larger 30 s volatility (the records' `sigma`, median over the window): no extra run, reported as its own row.
+
+
 ## Labels
 
 Every table: EXPLORATORY, simulated fills only, fill model unvalidated. No arm is promoted from replay alone.
