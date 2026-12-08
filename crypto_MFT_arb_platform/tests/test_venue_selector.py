@@ -159,8 +159,6 @@ class SplitTests(unittest.TestCase):
         self.assertAlmostEqual(r.unfilled, 3.0, places=12)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class D4SplitHedgeCorrelatedFailures(unittest.TestCase):
@@ -366,3 +364,82 @@ class Step7PlanChoice(unittest.TestCase):
         self.assertAlmostEqual(obj[("B", "A")]["j_bps"], 2.5 + 2.0 + 0.1 + 0.2)
         self.assertEqual((obj[("B", "A")]["unknown_penalty_bps"], "unknown_penalty_bps" in obj[("A", "B")]), (2.0, False))
         self.assertEqual(got["best"], {"rest": "A", "hedge": "B"})
+
+
+class AdaptiveChildS1(unittest.TestCase):
+    """Optimal-execution note of 8 Dec, Step S1: the adaptive child (venue_selector.adaptive_child), hand-calculated."""
+
+    def test_s1_a_the_films_case_gives_kappa_0433_per_minute_and_t_star_4_minutes(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        # eta 1.2e-5 and lambda sigma^2 2.25e-6 in minutes: sigma 1.5e-3, lambda 1. kappa = sqrt(2.25e-6 / 1.2e-5) = 0.4330; T* = sqrt(3 x 1.2e-5 / 2.25e-6) = 4.00
+        r = adaptive_child(10000, 10, 0.5, 1.5e-3, 1.2e-5, 1.0)
+        self.assertEqual(r["status"], "ok")
+        self.assertAlmostEqual(r["kappa"], 0.4330, places=4)
+        self.assertAlmostEqual(r["T_star_s"], 4.00, places=6)
+        self.assertEqual(r["tau_s"], 4.0)                                  # min(T*, time left 10)
+        self.assertIn("units", r)
+
+    def test_s1_b_kappa_zero_splits_what_is_left_evenly_over_the_time_left(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        r = adaptive_child(6000, 2, 0.5, 1.5e-3, 1.2e-5, 0.0)              # lambda 0: kappa 0, T* infinite, tau = 2; child = 6000 x 0.5 / 2
+        self.assertEqual((r["status"], r["kappa"], r["child"]), ("ok", 0.0, 1500.0))
+        r = adaptive_child(6000, 2, 0.5, 0.0, 1.2e-5, 1.0, discrete=False)  # no volatility: the same
+        self.assertEqual(r["child"], 1500.0)
+
+    def test_s1_c_constant_inputs_reproduce_hedge_schedule_slices_to_the_lot(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child, hedge_schedule
+        H, n, dt = 4.0, 8, 0.5                                             # the horizon equal to T* (4), so tau = time left at every slice
+        x, left, kids = 10000.0, H, []
+        for _ in range(n):
+            r = adaptive_child(x, left, dt, 1.5e-3, 1.2e-5, 1.0, lot=1.0)
+            kids.append(r["child"])
+            x, left = x - r["child"], left - dt
+        k = adaptive_child(10000, H, dt, 1.5e-3, 1.2e-5, 1.0)["k_discrete"]
+        ref = [q for _o, q in hedge_schedule(10000.0, "slices", lot=1.0, slices=n, horizon_s=H, kappa_h=k * H)]
+        self.assertEqual(sum(kids), 10000.0)
+        cum_a = cum_r = 0.0
+        for a, b in zip(kids, ref):                                        # the re-solved path is the fixed path: cumulative quantities equal to within one lot of rounding
+            cum_a, cum_r = cum_a + a, cum_r + b
+            self.assertLessEqual(abs(cum_a - cum_r), 1.0 + 1e-9)
+
+    def test_s1_d_more_volatility_raises_the_first_child_more_impact_lowers_it(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        base = adaptive_child(10000, 10, 0.5, 1.5e-3, 1.2e-5, 1.0)["child"]
+        self.assertGreater(adaptive_child(10000, 10, 0.5, 3.0e-3, 1.2e-5, 1.0)["child"], base)
+        self.assertLess(adaptive_child(10000, 10, 0.5, 1.5e-3, 2.4e-5, 1.0)["child"], base)
+
+    def test_s1_e_a_missing_or_bad_input_gives_fallback_and_no_child(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        for args, why in (((10000, 10, 0.5, None, 1.2e-5, 1.0), "sigma"), ((10000, 10, 0.5, 1.5e-3, float("nan"), 1.0), "eta"),
+                          ((10000, 10, 0.5, 1.5e-3, 0.0, 1.0), "eta"), ((10000, 0, 0.5, 1.5e-3, 1.2e-5, 1.0), "time_left_s")):
+            r = adaptive_child(*args)
+            self.assertEqual(r["status"], "fallback")
+            self.assertNotIn("child", r)
+            self.assertIn(why, r["reason"])
+
+    def test_s1_g_lambda_zero_is_an_even_split_to_the_deadline_and_a_child_is_never_below_the_minimum(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        x, left, kids = 1000.0, 10.0, []
+        while x > 1e-9:
+            r = adaptive_child(x, left, 2.0, 1.5e-3, 1.2e-5, 0.0, lot=1.0)
+            kids.append(r["child"])
+            x, left = x - r["child"], left - 2.0
+        self.assertEqual(kids, [200.0] * 5)
+        r = adaptive_child(100, 10, 0.5, 1.5e-3, 1.2e-5, 0.0, lot=1.0, min_child=20.0)      # even split 5 -> raised to the minimum child 20
+        self.assertEqual(r["child"], 20.0)
+        r = adaptive_child(10, 10, 0.5, 1.5e-3, 1.2e-5, 0.0, lot=1.0, min_child=20.0)       # less than the minimum left: all of it
+        self.assertEqual(r["child"], 10.0)
+
+    def test_s1_clamp_and_change_band(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        r = adaptive_child(10000, 10, 0.5, 1.5e-3, 1.2e-5, 1.0, kappa_tau_max=1.0)          # kappa tau 0.433 x 4 = 1.73 > 1: clamped
+        self.assertAlmostEqual(r["kappa_tau"], 1.0)
+        self.assertTrue(any(n.startswith("clamped") for n in r["notes"]))
+        prev = adaptive_child(10000, 10, 0.5, 1.5e-3, 1.2e-5, 1.0)
+        r = adaptive_child(10000, 10, 0.5, 1.55e-3, 1.2e-5, 1.0, prev={"sigma": 1.5e-3, "eta": 1.2e-5, "kappa": prev["kappa"]}, change_band=0.05)
+        self.assertEqual(r["kappa"], prev["kappa"])
+        self.assertTrue(any(n.startswith("held") for n in r["notes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

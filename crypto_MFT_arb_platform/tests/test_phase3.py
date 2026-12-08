@@ -2906,6 +2906,107 @@ class SorPart7Fix(unittest.TestCase):
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         self.assertEqual((len(sent), [kw.get("why") for name, kw in recs if name == "PARENT_SLICE"]), (1, [None]))
 
+    def _adaptive_fake(self, mode, settings_extra=None, filled=0.0):
+        """S1 (optimal-execution note of 8 Dec): an algo parent of 150 (deadline 5000 s) with sor.parent.algo.adaptive = mode, slices every 300 s, the hedge (BINANCE) bids 10 @ 199.95, 100 @ 199.90,
+        1000 @ 199.85 and a 30 s volatility tracker fed with BINANCE mids. eta0 and sigma0 are set equal to what the book and the tracker give, so T* = T0 = 1800 s."""
+        from crypto_stat_arb.ems.venue_selector import book_eta
+        from crypto_stat_arb.strategies.edge import AdverseFeatures
+        sent, recs = [], []
+        obs = self._obs()
+        p = self._parent(obs, qty=150.0)
+        p.filled_qty = filled
+        p.worst_price = 200.0345
+        obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+        tracker = AdverseFeatures(30.0)
+        for i, m in enumerate([200.0, 200.1, 200.0, 200.2, 200.1, 200.0, 200.1]):
+            tracker.on_mid("BINANCE", float(i), m)
+        sigma = tracker.vol_abs("BINANCE")
+        eta = book_eta([(D("199.95"), D("10")), (D("199.90"), D("100")), (D("199.85"), D("1000"))], 50.0, 300.0)["eta"]
+        st = {"risk_basis": "outright", "normal_horizon_s": 1800.0, "eta0": eta, "sigma0": sigma, "label": "test, 8 Dec", **(settings_extra or {})}
+        book = lambda bids, asks: SimpleNamespace(bids={D(k): D(v) for k, v in bids.items()}, asks={D(k): D(v) for k, v in asks.items()}, best_bid=D(max(bids, key=float)),
+                                                  best_ask=D(min(asks, key=float)), last_event_id="e")
+        fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "behind_ioc": True, "adaptive": mode, "adaptive_settings": st},
+                               _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                               cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01"))), sor={}),
+                               books={("BYBIT", "SOL-USDT-PERP"): book({"199.9": "5"}, {"200.0": "5"}),
+                                      ("BINANCE", "SOL-USDT-PERP"): book({"199.95": "10", "199.90": "100", "199.85": "1000"}, {"200.05": "10"})},
+                               _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((opp, primary_ioc_cap)) or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[]),
+                               _sor_parent_cfg={"lookback_s": 300.0}, _sor_volume=30000.0, _sor_room_out=False, _dispatch_stop="",
+                               _sor_adaptive_vol=tracker, _sor_adaptive_dt=300.0, _sor_adaptive_prev=None, _sor_adaptive_due=None,
+                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))),
+                               oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans={}, realism_counters={}, _decision_book=lambda b: b))
+        return sent, recs, fake, p, sigma, eta
+
+    def test_s1_shadow_records_the_adaptive_child_beside_the_fixed_one_and_sends_the_fixed_one(self):
+        import math
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, sigma, eta = self._adaptive_fake("shadow")
+        TradingSession._sor_slice(fake, p, 1_000_000_000)                                 # 1 s: slice 1, 50 due, nothing filled
+        ((opp, _cap),) = sent
+        self.assertEqual(opp.quantity, D("50.0"))                                         # shadow: the fixed child is sent
+        ad = recs[-1][1]["adaptive"]
+        self.assertAlmostEqual(eta, 300.0 / (2 * 110 / 0.10))                             # 110 ahead of the third level, 0.10 from the touch: eta = dt / (2 rho)
+        self.assertEqual((ad["status"], ad["mode"], ad["risk_basis"], ad["fixed_child"]), ("ok", "shadow", "outright", 50.0))
+        self.assertAlmostEqual(ad["T_star_s"], 1800.0, places=6)                          # inputs at their normal values: T* = T0
+        self.assertAlmostEqual(ad["kappa"], math.sqrt(3.0) / 1800.0)
+        k = math.acosh(1 + ad["kappa"] ** 2 * 300.0 ** 2 / 2) / 300.0                      # the discrete urgency (amendment f)
+        child = math.floor((150.0 - 150.0 * math.sinh(k * 1500.0) / math.sinh(k * 1800.0)) / 0.1 + 0.5) * 0.1      # to the nearest lot
+        self.assertAlmostEqual(ad["child"], child)
+        self.assertEqual(ad["eta_flow"]["status"], "missing")                             # no flow_y for BINANCE in the settings: recorded missing, never zero
+        self.assertIn("units", ad)
+        self.assertEqual(ad["lambda"], 3 * eta / (sigma ** 2 * 1800.0 ** 2))
+
+    def test_s1_enforce_sends_the_adaptive_child_and_a_missing_input_falls_back_to_the_fixed_schedule(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce")
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ((opp, cap),) = sent
+        ad = recs[-1][1]["adaptive"]
+        self.assertTrue(ad["enforced"])
+        self.assertEqual((opp.quantity, cap, recs[-1][1]["urgency"]), (D(str(round(ad["child"], 1))), None, "on_schedule"))     # the child rests (not the last decision)
+        self.assertNotEqual(float(opp.quantity), 50.0)
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce", {"risk_basis": "gap"})                                   # gap basis with no gap measure: fallback
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ((opp, _cap),) = sent
+        ad = recs[-1][1]["adaptive"]
+        self.assertEqual((ad["status"], ad["enforced"], opp.quantity), ("fallback", False, D("50.0")))
+        self.assertIn("sigma", ad["reason"])
+
+    def test_s1_enforce_takes_at_the_last_decision_and_never_below_the_minimum_notional(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce", {"min_notional_usd": 20000.0})
+        p.deadline_ts = 200.0                                                             # less than one slice interval left: the last decision takes the rest as a capped IOC
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ((opp, cap),) = sent
+        self.assertEqual((opp.quantity, recs[-1][1]["urgency"], cap), (D("150.0"), "behind", D("200.03")))
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", {"min_notional_usd": 20010.0})
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ad = recs[-1][1]["adaptive"]
+        self.assertEqual(ad["min_child"], 100.1)                                          # 20010 / 200.0 (the hedge mid) = 100.05 -> up to 100.1 on the 0.1 lot
+        self.assertGreaterEqual(ad["child"], 100.1)
+
+    def test_s1_adaptive_settings_are_checked_and_enforce_is_for_test_profiles_only(self):
+        from crypto_stat_arb.session import TradingSession
+        good = {"risk_basis": "gap", "normal_horizon_s": 1800, "eta0": 0.1, "sigma0": 0.05, "label": "ASSUMED, 8 Dec"}
+        fake = SimpleNamespace(_sor_adaptive_vol=None, _sor_adaptive_dt=0.0)
+        cfg = SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_20")
+        TradingSession._sor_adaptive_check(fake, cfg, {"adaptive": "shadow", "adaptive_settings": good}, 300.0)
+        self.assertEqual((fake._sor_adaptive_dt, fake._sor_adaptive_vol is not None), (300.0, True))
+        TradingSession._sor_adaptive_check(fake, cfg, {}, 300.0)                         # absent = off
+        for algo in ({"adaptive": "on"}, {"adaptive": "off", "adaptive_settings": good}, {"adaptive": "shadow"},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "risk_basis": "pair"}}, {"adaptive": "shadow", "adaptive_settings": {**good, "eta0": 0}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "lambda": 1.0}}, {"adaptive": "shadow", "adaptive_settings": {**good, "label": " "}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "eta_source": "flow"}}, {"adaptive": "shadow", "adaptive_settings": {**good, "change_band": 1.0}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "delta": 1.5}}, {"adaptive": "shadow", "adaptive_settings": {**good, "flow_y": {"BINANCE": {"y": 0.13}}}},
+                     {"adaptive": "enforce", "adaptive_settings": good}):
+            with self.assertRaises(ValueError, msg=str(algo)):
+                TradingSession._sor_adaptive_check(SimpleNamespace(), cfg, algo, 300.0)
+        TradingSession._sor_adaptive_check(SimpleNamespace(), SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_22"), {"adaptive": "enforce", "adaptive_settings": good}, 300.0)
+
+    def test_s1_registry_rows(self):
+        from new_backtest.profiles import SWITCHES
+        self.assertTrue({"sor.parent.algo.adaptive", "sor.parent.algo.adaptive_settings"} <= {s.key for s in SWITCHES})
+
     def test_breaker_hold_registry_row(self):
         from new_backtest.profiles import SWITCHES
         self.assertIn("sor.parent.breaker_hold", {s.key for s in SWITCHES})

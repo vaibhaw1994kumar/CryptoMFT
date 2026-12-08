@@ -1,0 +1,194 @@
+{
+ "v120_off_equal": true,
+ "off_vs_shadow_equal_apart_from_the_ledger_row_id": {
+  "session_orders.jsonl": true,
+  "session_fills.jsonl": true,
+  "session_signals.jsonl": true
+ },
+ "off": {
+  "parent_slice_rows": 210,
+  "rows_with_adaptive": 0,
+  "status": {},
+  "fallback_reasons": {},
+  "eta_book_status": {},
+  "eta_flow_status": {},
+  "sigma": {
+   "n": 0,
+   "p5": null,
+   "median": null,
+   "p95": null
+  },
+  "eta_used": {
+   "n": 0,
+   "p5": null,
+   "median": null,
+   "p95": null
+  },
+  "kappa_tau": {
+   "n": 0,
+   "p5": null,
+   "median": null,
+   "p95": null
+  },
+  "T_star_s": {
+   "n": 0,
+   "p5": null,
+   "median": null,
+   "p95": null
+  },
+  "child": {
+   "n": 0,
+   "p5": null,
+   "median": null,
+   "p95": null
+  },
+  "fixed_child": {
+   "n": 0,
+   "p5": null,
+   "median": null,
+   "p95": null
+  },
+  "differs_by_more_than_a_lot": 0,
+  "ok_rows": 0,
+  "enforced": 0,
+  "sent_rows": 198,
+  "urgency": {
+   "on_schedule": 41,
+   "behind": 169
+  },
+  "funding_in_horizon_rows": 0,
+  "notes": {},
+  "orders": 736,
+  "fills": 1078
+ },
+ "shadow": {
+  "parent_slice_rows": 210,
+  "rows_with_adaptive": 210,
+  "status": {
+   "ok": 210
+  },
+  "fallback_reasons": {},
+  "eta_book_status": {
+   "ok": 210
+  },
+  "eta_flow_status": {
+   "ok": 208,
+   "missing": 2
+  },
+  "sigma": {
+   "n": 210,
+   "p5": 0.0018257418583514878,
+   "median": 0.004138409933973125,
+   "p95": 0.006948083337797245
+  },
+  "eta_used": {
+   "n": 210,
+   "p5": 0.0004159872208727876,
+   "median": 0.0009549943018678208,
+   "p95": 0.0024490195758310623
+  },
+  "kappa_tau": {
+   "n": 210,
+   "p5": 0.009192415813766331,
+   "median": 0.7173209654049806,
+   "p95": 1.68669061379609
+  },
+  "T_star_s": {
+   "n": 202,
+   "p5": 1631.715519631145,
+   "median": 3155.2419539956068,
+   "p95": 6490.611311447238
+  },
+  "child": {
+   "n": 210,
+   "p5": 23.1,
+   "median": 624.9,
+   "p95": 829.7
+  },
+  "fixed_child": {
+   "n": 210,
+   "p5": 19.400727724,
+   "median": 854.696501452,
+   "p95": 1311.996501452
+  },
+  "differs_by_more_than_a_lot": 196,
+  "ok_rows": 210,
+  "enforced": 0,
+  "sent_rows": 198,
+  "urgency": {
+   "on_schedule": 41,
+   "behind": 169
+  },
+  "funding_in_horizon_rows": 0,
+  "notes": {
+   "held": 21
+  },
+  "orders": 736,
+  "fills": 1078
+ },
+ "enforce": {
+  "parent_slice_rows": 360,
+  "rows_with_adaptive": 360,
+  "status": {
+   "ok": 360
+  },
+  "fallback_reasons": {},
+  "eta_book_status": {
+   "ok": 360
+  },
+  "eta_flow_status": {
+   "ok": 358,
+   "missing": 2
+  },
+  "sigma": {
+   "n": 360,
+   "p5": 0.0018257418583515774,
+   "median": 0.004548588261473593,
+   "p95": 0.007648904962569363
+  },
+  "eta_used": {
+   "n": 360,
+   "p5": 0.0004532009583691918,
+   "median": 0.001028573779597737,
+   "p95": 0.0037729204919854003
+  },
+  "kappa_tau": {
+   "n": 360,
+   "p5": 0.028872481242260578,
+   "median": 0.775830441844394,
+   "p95": 1.7320508075688774
+  },
+  "T_star_s": {
+   "n": 359,
+   "p5": 1523.992663423401,
+   "median": 3126.3892548091976,
+   "p95": 7844.459167026319
+  },
+  "child": {
+   "n": 360,
+   "p5": 234.0,
+   "median": 338.1,
+   "p95": 766.8
+  },
+  "fixed_child": {
+   "n": 360,
+   "p5": 0.0,
+   "median": 0.0,
+   "p95": 293.396501452
+  },
+  "differs_by_more_than_a_lot": 308,
+  "ok_rows": 360,
+  "enforced": 360,
+  "sent_rows": 360,
+  "urgency": {
+   "on_schedule": 300,
+   "behind": 60
+  },
+  "funding_in_horizon_rows": 0,
+  "notes": {
+   "held": 37
+  },
+  "orders": 736,
+  "fills": 753
+ }
+}
