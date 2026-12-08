@@ -699,13 +699,25 @@ class TradingSession:
         if not isinstance(hold, bool) or (hold and self.breaker is None):
             raise ValueError("sor.parent.breaker_hold must be true or false, and true needs the session's circuit breaker (a PAUSED or TRIPPED breaker holds the parent's new-risk slices); absent = off")
         ops = dict(getattr(cfg, "operations", None) or {})                    # 8 Dec gaps, batch 5 (EMS #8 and #4 / #9): record only, absent = off
-        for key in ("session_states", "order_verdict_record"):
+        for key in ("session_states", "order_verdict_record", "hedge_path_timing"):
             if not isinstance(ops.get(key, False), bool):
                 raise ValueError(f"operations.{key} must be true or false; absent = off")
         self._session_state: str | None = "STARTING" if ops.get("session_states") else None
         self._session_state_why, self.session_state_transitions = "a venue's book is not valid yet", 0
         self._order_verdicts = bool(ops.get("order_verdict_record"))
+        if ops.get("hedge_path_timing"):                     # 8 Dec gaps, batch 6 (Step 13c): the stage hedge_fill_to_submit_ns in the wall-clock stages; record only, absent = off
+            self.oms.stage_hook = lambda stage, ns: self.stage_timer.add(stage, ns)     # read at each call: a harness may replace the timer after start (step13c/run_burst_timing.py)
         self.order_verdicts: dict[str, int] = {}
+        rh = (getattr(cfg, "sor", None) or {}).get("route_health")                # 8 Dec gaps, batch 6 (EMS #1 health inputs): absent = off (the checks and records as before)
+        self._route_health = None
+        if rh is not None:
+            num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+            if not isinstance(rh, dict) or set(rh) - {"ack_ms_max", "reject_rate_max", "window", "min_answers", "label"} or not num(rh.get("ack_ms_max")) or rh["ack_ms_max"] <= 0 \
+                    or not num(rh.get("reject_rate_max")) or not 0 <= rh["reject_rate_max"] <= 1 or not isinstance(rh.get("window", 200), int) or isinstance(rh.get("window", 200), bool) \
+                    or rh.get("window", 200) < 1 or not isinstance(rh.get("min_answers", 20), int) or isinstance(rh.get("min_answers", 20), bool) or rh.get("min_answers", 20) < 1:
+                raise ValueError("sor.route_health: {ack_ms_max > 0, reject_rate_max in [0, 1], window (answers, default 200), min_answers (default 20), label}; absent = off")
+            self._route_health = {"window": 200, "min_answers": 20, **rh}
+            self.oms.venue_health, self.oms._venue_health_window = {}, int(self._route_health["window"])
         if not isinstance((self._sor_parent_cfg or {}).get("new_risk_hold", False), bool):      # 8 Dec gaps, batch 5 (EMS #5): absent = off
             raise ValueError("sor.parent.new_risk_hold must be true or false (true: every stop that blocks a new quote, _quote_new_risk_block, also holds a new-risk parent's slices); absent = off")
         self.risk_gate_mode = risk_gate_mode
@@ -2330,6 +2342,16 @@ class TradingSession:
                     mine = sum((abs(leg.get(v, Decimal("0"))) for leg in pair_legs.values() if leg.get(v, Decimal("0")) != 0 and (leg.get(v, Decimal("0")) > 0) == (held > 0)), Decimal("0"))
                     out["pair_owner_ok"] = mine >= min(q, abs(held))
                 src[next(i for i, x in enumerate(src) if x[0] == "pair_owner_ok")] = ("pair_owner_ok", "a leg that adds is free; a reducing leg needs the open pairs (oms.pair_positions) to hold that quantity on this venue")
+            rh = self._route_health
+            if rh is not None:                                      # batch 6 (EMS #1): the venue's last answers; fewer than min_answers = not judged (passes, and the source says so)
+                st = self.oms.venue_health_stats(v)
+                thin = st["answers"] < rh["min_answers"]
+                out["ack_delay_ok"] = True if thin or st["ack_p50_ms"] is None else st["ack_p50_ms"] <= rh["ack_ms_max"]
+                out["reject_rate_ok"] = True if thin else st["reject_rate"] <= rh["reject_rate_max"]
+                out["health_evaluated"] = True
+                why = f"{st['answers']} answers" + (f" (< {rh['min_answers']}: not judged, passes)" if thin else f", median {st['ack_p50_ms']} ms, rejected {st['reject_rate']}")
+                src += [("ack_delay_ok", f"the venue's last {rh['window']} first answers (oms.venue_health_stats): {why}; bound {rh['ack_ms_max']} ms"),
+                        ("reject_rate_ok", f"the same answers: rejected share against {rh['reject_rate_max']}")]
             return VenueRoleState(v, r, **out, sources=tuple(src))
 
         def bps(x):
@@ -3706,6 +3728,8 @@ class TradingSession:
             "model": self.latency_model.report() if self.latency_model else None,
             "measured": self.measured_latency.report(),
             "wall_clock_stages": self.stage_timer.report(),
+            **({"hedge_path": {"stage": "hedge_fill_to_submit_ns: host wall clock from a maker fill's hedge chain opening to its first hedge send, both in the same event",
+                               "first_sends_at_a_later_event": self.oms.hedge_path_deferred}} if self.oms.stage_hook is not None else {}),
             "limitations": [
                 "Market-data latency is measured from recorded receive and "
                 "exchange timestamps after host-offset correction; it is not "

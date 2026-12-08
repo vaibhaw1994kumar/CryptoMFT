@@ -379,6 +379,11 @@ ELIGIBILITY_CHECKS = (
     ("message_budget_ok", "MESSAGE_BUDGET_EXHAUSTED"),       # rate limits leave room for this order
     ("pair_owner_ok", "PAIR_OWNED_ELSEWHERE"),               # the open pair's legs belong to this assignment (a reducing order keeps its venue)
 )
+# 8 Dec gaps, batch 6 (Implementation Plan EMS #1, the two health inputs): evaluated only when the caller sets health_evaluated (sor.route_health); absent = the checks and records as before.
+HEALTH_CHECKS = (
+    ("ack_delay_ok", "ACK_DELAY_HIGH"),                       # the venue's recent median send-to-first-answer delay is at or below the bound
+    ("reject_rate_ok", "REJECT_RATE_HIGH"),                   # the venue's recent share of orders answered REJECTED is at or below the bound
+)
 
 
 @dataclass(frozen=True)
@@ -397,6 +402,9 @@ class VenueRoleState:
     message_budget_ok: bool | None = None
     pair_owner_ok: bool | None = None
     sources: tuple = ()
+    ack_delay_ok: bool | None = None          # batch 6: read only with health_evaluated
+    reject_rate_ok: bool | None = None
+    health_evaluated: bool = False
 
 
 def eligible(state: VenueRoleState, *, not_evaluable_passes: tuple = ()) -> tuple[bool, tuple[str, ...]]:
@@ -412,7 +420,24 @@ def eligible(state: VenueRoleState, *, not_evaluable_passes: tuple = ()) -> tupl
                 reasons.append(f"{code}:NOT_EVALUABLE")
         elif not value:
             reasons.append(code)
+    for name, code in (HEALTH_CHECKS if state.health_evaluated else ()):         # batch 6: the same rule (None = NOT_EVALUABLE, never a silent pass)
+        value = getattr(state, name)
+        if value is None:
+            if name not in not_evaluable_passes:
+                reasons.append(f"{code}:NOT_EVALUABLE")
+        elif not value:
+            reasons.append(code)
     return not reasons, tuple(reasons)
+
+
+def _state_row(state: "VenueRoleState") -> dict:
+    """The record form of one state; without health_evaluated the three health fields are left out, so every record without sor.route_health is as before."""
+    from dataclasses import asdict
+    row = asdict(state)
+    if not row.get("health_evaluated"):
+        for k in ("ack_delay_ok", "reject_rate_ok", "health_evaluated"):
+            row.pop(k, None)
+    return row
 
 
 # B2: the cost terms of a (rest venue, hedge venue) route, per filled unit, bps. "already_in" says where each term already lives so no term is counted twice: the hedge slippage is the walk of
@@ -633,7 +658,7 @@ SKIP_OTHER_DIRECTION = "FALLBACK_FIXED_HEALTHY_BUT_SIGNAL_PRICED_FOR_THE_OTHER_D
 def route_inputs_record(got: dict) -> dict:
     """The record form of a route_inputs(...) result: plain dicts and lists, copied as of the decision."""
     from dataclasses import asdict
-    return {"states": [asdict(s) for s in got["states"]], "costs": [asdict(c) for c in got["costs"]], "not_evaluable_passes": list(got.get("not_evaluable_passes", ())),
+    return {"states": [_state_row(s) for s in got["states"]], "costs": [asdict(c) for c in got["costs"]], "not_evaluable_passes": list(got.get("not_evaluable_passes", ())),
             **({"hedge_cost_estimate": got["hedge_cost_estimate"]} if "hedge_cost_estimate" in got else {})}      # Step 5c (7 Dec): beside the cost terms, never in them; absent = the record as before
 
 

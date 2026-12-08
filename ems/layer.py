@@ -27,7 +27,7 @@ from .config import ExecutionConfig
 from .intent import ExecutionIntent, IntentError, IntentState, RiskRefused, Role, purpose_reduces_risk
 from .risk import ReservationBook, RiskLimits
 from .tactics import get_tactic
-from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, assign_rest_hedge, rank_routes, route_record, schedule_refusal, schedule_urgency
+from .venue_selector import ROUTE_CHAIN_GENESIS, RestHedgeVenue, _state_row, assign_rest_hedge, rank_routes, route_record, schedule_refusal, schedule_urgency
 
 JOURNAL_MAX = 200_000
 ROUTE_RECORDS_MAX = JOURNAL_MAX              # Phase 3 Part 4 (owner decision 3): no silent cap: past it a record is counted as dropped and the file ends with a TRUNCATED marker
@@ -472,7 +472,7 @@ class ExecutionLayer:
             got = self._route_inputs_fn(role=leg, side=side, qty=qty, now_ns=now_ns)
             passes = tuple(got.get("not_evaluable_passes", ()))
             ranked = rank_routes(got["states"], got["costs"], fixed=fixed, not_evaluable_passes=passes)
-            inputs = {"states": [dataclasses.asdict(s) for s in got["states"]], "costs": [dataclasses.asdict(c) for c in got["costs"]], "fixed": list(fixed),
+            inputs = {"states": [_state_row(s) for s in got["states"]], "costs": [dataclasses.asdict(c) for c in got["costs"]], "fixed": list(fixed),      # batch 6: health fields only when evaluated
                       "not_evaluable_passes": list(passes), "context": got.get("context", {}),
                       "order": {"order_id": order_id, "leg": leg, "side": side, "qty": qty, "decided_venue": decision.venue, "reason": decision.reason}}
             versions = {"execution_config_sha256": self.cfg.sha256(), "model": "crypto_stat_arb.ems.venue_selector rank_routes (B1 eligibility, B2 cost terms)",

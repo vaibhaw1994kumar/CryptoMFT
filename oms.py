@@ -6,6 +6,7 @@ from pathlib import Path
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 import math
+import time
 from dataclasses import replace
 from typing import Any
 
@@ -426,6 +427,12 @@ class OMS:
         self.hedge_short_vol_bps = None       # owner 12 Nov (cap size_aware): an optional callable(venue, ts_ns) -> the short-horizon volatility in bps per sqrt(second); None = no source (the volatility term is then 0, labelled in the cap event)
         self.hedge_gate = None                # E0 step (c): a callable(child, ts_ns) the session sets; it only OBSERVES the hedge child against the risk gate (count: what it would refuse); a hedge is never blocked, it reduces exposure
         self.cancel_live_only = False         # owner 6 Dec (cancel sweep; oms.session_limits.cancel_sweep_live_only): the sweep uses order_may_be_live (a never-sent CREATED child of a CLOSED plan gets no CANCEL); False = as before
+        self.stage_hook = None                # 8 Dec gaps, batch 6 (Step 13c): the session's StageTimer.add when operations.hedge_path_timing is on; record only, None = off
+        self._hedge_path_t0: dict[str, tuple[int, int]] = {}      # chain id -> (wall clock ns at the chain's opening, its event time ns)
+        self.hedge_path_deferred = 0          # first hedge sends at a later event time than the chain's opening (not a processing delay: not timed)
+        self.venue_health: dict | None = None    # batch 6 (EMS #1 health inputs): {venue: deque of (answer time ns, send-to-answer ns or None, rejected)} when sor.route_health is set; None = off
+        self._health_seen: set[str] = set()      # order ids whose first answer is counted
+        self._venue_health_window = 200          # answers kept per venue (sor.route_health window)
         self.observer = None                  # E0 steps (a)-(d): an ems IntentObserver; the OMS reads back admit / plan_opened (the layer's risk gates), route_venue and pairing (see its docstring); None = off
         self.restart_default_lookback_ns = 24 * 3_600 * 1_000_000_000      # the account snapshot's window when there is nothing persisted to start from (no plan, no execution): the last 24 hours; and the longest gap since the last persisted state that is reconciled automatically (a longer one keeps the gate closed)
         self._flatten_shadow: set[str] = set()                              # owner 13 Nov: breaker flatten plans whose inherited exposure is already carried by other plans: only their OWN fills count toward the residual
@@ -2571,6 +2578,21 @@ class OMS:
         )
         self._fee_priced[order.order_id] = (order.filled_quantity, notional)
 
+    def _venue_health_observe(self, order: Any, ts_ns: int) -> None:
+        """Batch 6 (EMS #1): the venue's FIRST answer to each order (any state past SENT), with its delay from the order's SENT row and whether it was REJECTED. Record only."""
+        if order.order_id in self._health_seen or order.state in (OrderState.CREATED, OrderState.SENT):
+            return
+        self._health_seen.add(order.order_id)
+        sent = min((int(u["event_ts_ns"]) for u in order.state_updates if str(u.get("state")) == "SENT" and u.get("event_ts_ns") is not None), default=None)
+        self.venue_health.setdefault(order.venue, deque(maxlen=self._venue_health_window)).append((ts_ns, None if sent is None else max(0, ts_ns - sent), order.state == OrderState.REJECTED))
+
+    def venue_health_stats(self, venue: str) -> dict:
+        """Batch 6: the last answers of a venue (sor.route_health window): count, the median send-to-answer delay in ms over those with a SENT time, the share rejected."""
+        rows = list((self.venue_health or {}).get(venue, ()))
+        delays = sorted(d for _, d, _ in rows if d is not None)
+        return {"answers": len(rows), "ack_p50_ms": (delays[(len(delays) - 1) // 2] / 1e6) if delays else None,
+                "reject_rate": (sum(1 for *_, r in rows if r) / len(rows)) if rows else None}
+
     def _ingest_request_callback(
         self, plan: ParentPlan, order: ChildOrder, request: CanonicalOrderRequest,
         callback: ExecutionCallback, observed_ts_ns: int,
@@ -3291,6 +3313,8 @@ class OMS:
             self.ledger.record("SELF_TRADE_EXPIRED", update.observed_ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, source="venue_report", reason=order.reject_reason)
         if order.state == OrderState.REJECTED:
             self._classify_reject(plan, order, update.observed_ts_ns)
+        if self.venue_health is not None:
+            self._venue_health_observe(order, update.observed_ts_ns)
 
         terminal_claims = sorted({
             str(item["resolved_order_state"]) for item in order.state_updates
@@ -4932,6 +4956,8 @@ class OMS:
         if plan_limit is not None:
             extra.update(plan_limit=str(plan_limit))
         if not dry:
+            if self.stage_hook is not None:                       # batch 6 (Step 13c): the host's processing time from the maker fill's chain to its first hedge send
+                self._hedge_path_t0[chain.chain_id] = (time.perf_counter_ns(), ts_ns)
             self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
                            maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra, **clock)
         if self.hedge_policy.full_book_cost == "record" or self.hedge_policy.cost_estimate == "record" or self.hedge_policy.plan_choice != "off":
@@ -5863,6 +5889,12 @@ class OMS:
         was = chain.state
         self._hedge_move(plan, chain, HedgeState.SUBMITTED, ts_ns, f"send {child.order_id}" + (" (retry)" if was is HedgeState.RETRYING else ""))
         self.ledger.record("HEDGE_SUBMIT", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, client_order_id=child.order_id, quantity=str(qty), attempt=attempt)
+        if self.stage_hook is not None and chain.chain_id in self._hedge_path_t0:
+            wall0, ev0 = self._hedge_path_t0.pop(chain.chain_id)
+            if ev0 == ts_ns:                                       # sent while the fill's event is processed: host time only
+                self.stage_hook("hedge_fill_to_submit_ns", time.perf_counter_ns() - wall0)
+            else:
+                self.hedge_path_deferred += 1
         self._hedge_dispatching += 1
         if self._chain_plan_record:                               # Step 7b: this chain's plan choice, read by the session's route inputs while its first child is routed
             self.hedge_plan_now = self._chain_plan_record.pop(chain.chain_id, None)
