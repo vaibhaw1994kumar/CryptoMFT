@@ -2502,6 +2502,7 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual((it.qty, opened["qty"], opened["lot"]), (6879.4, "6879.4", "0.1"))            # 500,000 / 72.68 = 6879.47 -> 6879.4
         self.assertAlmostEqual(sum(q for _o, q in obs.schedule), it.qty, places=9)
         self.assertEqual([r["lot_floor"] for r in obs.layer.journal if r.get("event") == "parent_start"], [round(500_000.0 / 72.68 - 6879.4, 12)])
+        self.assertEqual(opened["arrival_mids"], {"BYBIT": "72.68", "BINANCE": "72.68"})             # S3 (8 Dec, record only): each venue's mid at the open, the benchmark
 
     def test_d12_answer_long_side_over_the_cap_reduces(self):
         """Owner's D12 answer 5 Dec: long side = longs on all venues + long reservations + the parent's long leg, at or under the USD cap (converted at the admission mid)."""
@@ -3006,6 +3007,45 @@ class SorPart7Fix(unittest.TestCase):
     def test_s1_registry_rows(self):
         from new_backtest.profiles import SWITCHES
         self.assertTrue({"sor.parent.algo.adaptive", "sor.parent.algo.adaptive_settings"} <= {s.key for s in SWITCHES})
+
+    def test_s3_child_tactic_ioc_sends_every_child_as_the_capped_ioc(self):
+        """S3 arm chunks (8 Dec): child_tactic ioc turns an on-schedule child into the behind path's price-capped IOC; rest (absent) leaves it resting."""
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow")
+        fake._sor_algo["child_tactic"] = "ioc"
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ((opp, cap),) = sent
+        self.assertEqual((opp.quantity, cap, recs[-1][1]["urgency"], recs[-1][1]["tactic"]), (D("50.0"), D("200.03"), "behind", "IOC_CAPPED"))
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow")
+        fake._sor_algo["child_tactic"] = "rest"
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertEqual((sent[0][1], recs[-1][1]["tactic"]), (None, "PASSIVE"))
+
+    def test_s3_fixed_inputs_use_sigma0_and_eta0_and_record_the_measured_ones(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, sigma, eta = self._adaptive_fake("shadow", {"fixed_inputs": True, "eta0": 0.5, "sigma0": 0.2})
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ad = recs[-1][1]["adaptive"]
+        self.assertEqual((ad["status"], ad["sigma"], ad["eta_used"]), ("ok", 0.2, 0.5))
+        self.assertAlmostEqual(ad["eta_book"]["eta"], eta)                                # the measured eta is still recorded
+        self.assertIn("fixed_inputs", ad["sigma_source"])
+        self.assertAlmostEqual(ad["T_star_s"], 1800.0, places=6)                          # inputs at sigma0, eta0: T* = T0 whatever the market did
+
+    def test_s3_settings_and_test_profile_rule(self):
+        from crypto_stat_arb.session import TradingSession
+        good = {"risk_basis": "gap", "normal_horizon_s": 1800, "eta0": 0.1, "sigma0": 0.05, "label": "ASSUMED, 8 Dec"}
+        v120, v122 = SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_20"), SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_22")
+        TradingSession._sor_adaptive_check(SimpleNamespace(), v120, {"adaptive": "shadow", "adaptive_settings": {**good, "fixed_inputs": True}}, 300.0)
+        with self.assertRaises(ValueError):
+            TradingSession._sor_adaptive_check(SimpleNamespace(), v120, {"adaptive": "shadow", "adaptive_settings": {**good, "fixed_inputs": "yes"}}, 300.0)
+        TradingSession._sor_require_test_profile(v122, "sor.parent.algo.child_tactic ioc")
+        with self.assertRaises(ValueError):
+            TradingSession._sor_require_test_profile(v120, "sor.parent.algo.child_tactic ioc")
+
+    def test_s3_and_fault_registry_rows(self):
+        from new_backtest.profiles import SWITCHES
+        self.assertTrue({"sor.parent.algo.child_tactic", "hedge_faults.duplicate_report_prob", "hedge_faults.cancel_race_prob", "hedge_faults.amend_reject_prob",
+                         "hedge_faults.outages"} <= {s.key for s in SWITCHES})
 
     def test_breaker_hold_registry_row(self):
         from new_backtest.profiles import SWITCHES
@@ -3621,3 +3661,134 @@ class Step7PlanChoiceInTheRouteRecord(unittest.TestCase):
                 if applied:
                     lim, rule = D(e["plan_enforced"]["limit"]), D(e["plan_enforced"]["rule_cap"])
                     self.assertTrue(lim <= rule if e["side"] == "BUY" else lim >= rule)                   # never looser than the cap rule's price
+
+
+class GapsBatch5_8Dec(unittest.TestCase):
+    """8 Dec audit gaps, batch 5 (Implementation Plan rows): EMS #5 the parent new-risk hold, EMS #8 named session states, EMS #4 / #9 the order verdict with book identity, Tier 2 (tail
+    quantiles need their samples; a thin regime cell falls back to "all", labelled extrapolated), the estimate's result-contract fields, consolidated_levels, the drift monitor. Synthetic inputs."""
+
+    def test_new_risk_hold_holds_a_parent_slice_on_any_new_quote_stop(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, brk = SorPart7Fix()._hold_fake(False)
+        brk.ok = True
+        fake._sor_parent_cfg = {"new_risk_hold": True}
+        fake.flattening, fake.margin_price_paused, fake.feed_health, fake.recorder_lag_hold, fake.private_stream = False, True, None, None, None
+        fake._new_quote_stop = lambda now: None
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertEqual((sent, [kw["why"] for name, kw in recs if name == "PARENT_SLICE"], fake.parent_slices_held_new_risk), ([], ["NEW_RISK_HOLD:margin_price_missing"], 1))
+        fake.margin_price_paused = False                                                   # the price is back: the hold ends, the slice goes
+        TradingSession._sor_slice(fake, p, 2_000_000_000)
+        self.assertEqual((len(sent), [name for name, _kw in recs][-2]), (1, "PARENT_BREAKER_HOLD_END"))
+        sent, recs, fake, p, brk = SorPart7Fix()._hold_fake(False)                        # switch absent: the stop does not touch the slice (as before)
+        brk.ok, fake.margin_price_paused = True, True
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertEqual(len(sent), 1)
+
+    def _state_fake(self):
+        from types import SimpleNamespace
+        recs = []
+        book = SimpleNamespace(bids={1: 1}, asks={2: 1}, state=SimpleNamespace(value="VALID"))
+        brk = SimpleNamespace(st="OK")
+        brk.state = lambda: brk.st
+        return recs, SimpleNamespace(oms=SimpleNamespace(risk=SimpleNamespace(kill_switch=False, kill_switch_reason="")), flattening=False, books={}, cfg=SimpleNamespace(venues=("A", "B"), instrument_id="I"),
+                                     breaker=brk, margin_price_paused=False, feed_health=None, private_stream=None, _session_state="STARTING", _session_state_why="a venue's book is not valid yet",
+                                     session_state_transitions=0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append(kw))), book
+
+    def test_session_states_are_named_and_each_change_is_one_row(self):
+        from crypto_stat_arb.session import TradingSession
+        recs, s, book = self._state_fake()
+        TradingSession._session_state_step(s, 1)                                          # no book yet: STARTING, nothing written
+        self.assertEqual(recs, [])
+        s.books = {("A", "I"): book, ("B", "I"): book}
+        for t in (2, 3):
+            TradingSession._session_state_step(s, t)
+        s.margin_price_paused, s.breaker.st = True, "PAUSED"
+        TradingSession._session_state_step(s, 4)
+        s.oms.risk.kill_switch, s.oms.risk.kill_switch_reason = True, "daily loss stop"
+        TradingSession._session_state_step(s, 5)
+        self.assertEqual([(r["previous"], r["state"], r["why"]) for r in recs], [("STARTING", "RUNNING", ""), ("RUNNING", "NEW_RISK_BLOCKED", "breaker_paused,margin_price_missing"),
+                                                                                ("NEW_RISK_BLOCKED", "KILLED", "daily loss stop")])
+        self.assertEqual(s.session_state_transitions, 3)
+
+    def test_order_verdict_names_the_stop_and_the_books_read(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.session import TradingSession
+        recs = []
+        b = SimpleNamespace(sequence=41, last_event_id="e9", last_exchange_ts_ns=900, last_receive_ts_ns=1_000, state=SimpleNamespace(value="VALID"))
+        s = SimpleNamespace(_dispatch_stop="order_rate", order_verdicts={}, books={("BYBIT", "I"): b, ("BINANCE", "I"): b}, feed_health=None, _last_dispatch_ts=None,
+                            ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))))
+        opp = SimpleNamespace(opportunity_id="o1", strategy_id="arb", buy_venue="BYBIT", sell_venue="BINANCE", instrument_id="I")
+        TradingSession._order_verdict(s, opp, None, 3_001_000)
+        name, row = recs[0]
+        self.assertEqual((name, row["verdict"], row["stop"], row["books"]["BYBIT"]["sequence"], row["books"]["BYBIT"]["age_ms"]), ("ORDER_VERDICT", "REFUSE", "order_rate", 41, 3.0))
+        plan = SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[])
+        s._last_dispatch_ts = 3_001_000 + 2_500_000
+        TradingSession._order_verdict(s, opp, plan, 3_001_000)
+        self.assertEqual((recs[1][1]["verdict"], recs[1][1]["expected_arrival_ms"], s.order_verdicts), ("ALLOW", 2.5, {"REFUSE": 1, "ALLOW": 1}))
+
+    def test_tier2_tail_quantiles_need_their_samples_and_a_thin_cell_falls_back_to_all(self):
+        from decimal import Decimal
+        from crypto_stat_arb.ems.layer import dynamic_cap_table_from_doc, fit_dynamic_cap_table
+        xs = [float(i) for i in range(300)]
+        doc = fit_dynamic_cap_table({}, 0.95, status="REPLAY_FIT", source="s", delay_basis="d", min_samples=30, arrival_quantiles=(0.5, 0.9, 0.95, 0.99),
+                                    quantile_min_samples={0.95: 200, 0.99: 1000}, arrival={("BINANCE", "10", "all"): xs, ("BINANCE", "10", "volatility:high"): xs[:20]})
+        cell = next(r for r in doc["arrival_cost"]["rows"] if r["regime"] == "all")
+        self.assertEqual((cell["p95"], "p99" in cell, cell["quantiles_dropped"]["p99"]), (284.0, False, "needs 1000 samples, the cell has 300"))
+        t = dynamic_cap_table_from_doc({**doc, "status": "REPLAY_FIT"}, "x" * 64, arrival_only=True)
+        thin = t.row_for(Decimal("5"), "volatility:high", "BINANCE")
+        self.assertEqual(thin["confidence"], "insufficient")                               # as before without the fallback
+        up = t.row_for(Decimal("5"), "volatility:high", "BINANCE", fallback_to_all=True)
+        self.assertEqual((up["confidence"], up["fallback_from"], up["arrival_bps"]["p95"]), ("extrapolated", "volatility:high", 284.0))
+        old = fit_dynamic_cap_table({}, 0.95, status="REPLAY_FIT", source="s", delay_basis="d", min_samples=30, arrival={("BINANCE", "10", "all"): xs})
+        self.assertNotIn("quantiles_dropped", old["arrival_cost"]["rows"][0])               # no minimums given: the fit as before
+
+    def test_estimate_contract_fields(self):
+        from types import SimpleNamespace
+        from decimal import Decimal
+        from crypto_stat_arb.oms import OMS
+        miss = lambda why: {"missing": why}
+        book = SimpleNamespace(bids={Decimal("99.9"): 1}, asks={Decimal("100.1"): 1}, best_bid=Decimal("99.9"), best_ask=Decimal("100.1"), sequence=7, last_event_id="e",
+                               last_exchange_ts_ns=None, last_receive_ts_ns=0)
+        s = SimpleNamespace(hedge_policy=SimpleNamespace(capital_rate_bps_per_day=None, cost_table=None), residual_policy=SimpleNamespace(max_residual_age_ns=4_000_000_000),
+                            _chain_first_result={"c1": "hedged", "c2": "failed", "c3": "hedged", "c4": "hedged"}, _books={("BINANCE", "I"): book},
+                            _vol_1s={"BINANCE": [1.0] * 30}, impact_model=None)
+        res = SimpleNamespace(quantity=10.0, unfilled=2.0, per_venue={"BINANCE": {"quantity": 8.0, "average_price": 100.0}})
+        out = OMS._estimate_contract(s, res, 10.0, {"venue": "BINANCE", "instrument_id": "I"}, 1_000_000, miss)
+        self.assertEqual((out["completion_probability"]["value"], out["failure_probability"]["value"]), (0.8, 0.25))
+        self.assertAlmostEqual(out["residual_risk_usd"]["value"], 1.645 * 1.0 / 1e4 * 2.0 * 2.0 * 100.0)      # z sigma sqrt(4 s) q P
+        self.assertIn("missing", out["capital_cost_usd"])
+        self.assertEqual((out["request"]["books"]["BINANCE"]["sequence"], out["request"]["deadline_s"]), (7, 4.0))
+        s.hedge_policy.capital_rate_bps_per_day = 10.0
+        self.assertAlmostEqual(OMS._estimate_contract(s, res, 10.0, {"venue": "BINANCE", "instrument_id": "I"}, 1_000_000, miss)["capital_cost_usd"]["value"], 800.0 * 10 / 1e4 * 4 / 86400)
+
+    def test_capital_rate_key_is_checked(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        from new_backtest.profiles import load_profile
+        ex = load_profile("perp_perp_maker_taker_v1_22")["execution"]
+        ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "cost_estimate": "record", "capital_rate_bps_per_day": 5}})
+        for bad in ({"capital_rate_bps_per_day": 5}, {"cost_estimate": "record", "capital_rate_bps_per_day": -1}):
+            with self.assertRaises(ExecutionConfigError):
+                ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], **bad}})
+        self.assertEqual(hedge_policy_fields({"cost_estimate": "record", "capital_rate_bps_per_day": 5}, 2.0)["capital_rate_bps_per_day"], 5.0)
+
+    def test_consolidated_levels_and_the_fair_value_touch_agree(self):
+        from crypto_stat_arb.ems.venue_selector import consolidated_levels, fair_value_signal
+        fees = {"A": 2.0, "B": 5.0}
+        got = consolidated_levels({"A": [(100.0, 1.0), (100.2, 2.0)], "B": [(99.99, 3.0)], "C": [(90.0, 9.0)]}, "buy", fees)
+        self.assertEqual([(v, p) for _n, _q, v, p in got], [("A", 100.0), ("B", 99.99), ("A", 100.2)])     # net of fee A 100.02 beats B 100.04; C has no fee: left out
+        fv = fair_value_signal({"A": (99.9, 100.0), "B": (99.95, 99.99)}, "A", fees)
+        self.assertEqual((fv["net_bid"], fv["net_ask"]), (max(99.9 * (1 - 2e-4), 99.95 * (1 - 5e-4)), min(100.0 * (1 + 2e-4), 99.99 * (1 + 5e-4))))
+
+    def test_prediction_drift_names_two_periods_in_a_row(self):
+        from crypto_stat_arb.metrics import prediction_drift
+        mk = lambda ts, real: {"ts": ts, "venue": "BINANCE", "predicted": {"p50": 1.0, "p95": 5.0}, "realised_bps": real}
+        rows = [mk(10.0 + i, 9.0) for i in range(30)] + [mk(3_610.0 + i, 9.0) for i in range(30)] + [mk(7_210.0 + i, 1.0) for i in range(30)]
+        got = prediction_drift(rows)
+        self.assertEqual(([p["flag"] for p in got["periods"]["BINANCE"]], got["drift"]), (["low", "low", "high"], {"BINANCE": True}))
+
+    def test_batch5_registry_rows_and_schema(self):
+        from crypto_stat_arb.config_schema import SCHEMA
+        from new_backtest.profiles import SWITCHES
+        self.assertIn("sor.parent.new_risk_hold", {s.key for s in SWITCHES})
+        self.assertTrue({"session_states", "order_verdict_record"} <= set(SCHEMA["operations"]))

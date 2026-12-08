@@ -1,0 +1,9 @@
+# S2: the shadow on the Mac windows, run twice (determinism); 3 Dec windows on a VM
+29 w1 shadow
+29 w2 shadow
+30 w1 shadow
+30 w2 shadow
+29 w1 shadow_r2
+29 w2 shadow_r2
+30 w1 shadow_r2
+30 w2 shadow_r2

@@ -478,6 +478,7 @@ def main(argv=None):
     t.add_argument("--delay-basis", required=True, help="where that delay comes from, in words (written into the table)")
     t.add_argument("--maker", default="bybit"); t.add_argument("--hedge", default="binance"); t.add_argument("--day", default="2026-10-29")
     t.add_argument("--min-samples", type=int, default=456, help="a cell with fewer samples is INSUFFICIENT and carries no number (default: the plan's 456)")
+    t.add_argument("--tier2", action="store_true", help="8 Dec gaps, batch 5 (plan Tier 2): quantiles p50, p75, p90, p95, p99, with p95 given only from 200 samples and p99 from 1,000")
     t.add_argument("--regimes", action="store_true", help="Step 5b (8 Dec): also the regime cells (volatility, spread, liquidity terciles of the maker venue's book), with their boundaries in the table")
     args = ap.parse_args(argv)
     if args.mode == "march":
@@ -508,7 +509,8 @@ def main(argv=None):
         samples, counts = arrival_samples(args.session_dir, args.size, delays, maker=args.maker, hedge=args.hedge, day=args.day, regimes=args.regimes, **({"reject_rule": rule} if rule else {}))
         by_send = {k: v for k, v in samples.items() if k[2].startswith("hedge_send:")}
         samples = {k: v for k, v in samples.items() if k not in by_send}
-        doc = fit_dynamic_cap_table({}, 0.95, status=ARRIVAL_TABLE_STATUS, delay_basis=args.delay_basis, arrival=samples, min_samples=args.min_samples,
+        tier2 = {"arrival_quantiles": (0.5, 0.75, 0.9, 0.95, 0.99), "quantile_min_samples": {0.95: 200, 0.99: 1000}} if args.tier2 else {}
+        doc = fit_dynamic_cap_table({}, 0.95, status=ARRIVAL_TABLE_STATUS, delay_basis=args.delay_basis, arrival=samples, min_samples=args.min_samples, **tier2,
                                     source=(f"recorded session of {args.day} (id {Path(args.session_dir).name[:8]}): public prints on {args.maker} (one decision per print message and side) and "
                                             f"the {args.hedge} book, at the recording host's receive time. EXPLORATORY, PROXY: every print stands for a maker fill; no simulated fill is read"))
         if rule:

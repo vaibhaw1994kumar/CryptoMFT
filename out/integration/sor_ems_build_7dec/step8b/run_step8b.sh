@@ -12,6 +12,7 @@
 # Run from crypto_MFT_arb_platform/ of a tree with Step 8b's core change.
 # Optional reruns (8 Dec, the owner's fixes): PARENT_EXTRA = a JSON fragment added inside sor.parent (e.g. '"breaker_hold":true'); EXTRA_SET = more --set arguments, space-separated, no
 #   spaces inside one (e.g. 'oms.unwind_leave_closable=true'); TAG = a suffix of the output folder and the case label. All absent = the 8b run as committed.
+# 8 Dec (audit gaps, batches 3 and 5): XARGS = more raw arguments, space-separated (e.g. '--hedge-faults'), for the fault smokes on a parent run. Absent = unchanged.
 OUT=$1; DAY=$2; REC=$3; F=$4; WIN=$5; ARM=$6; PY=${7:-python3.12}
 case $DAY in
   29) DATE=2026-10-29; SFX=20261029; XV=() ;;
@@ -33,6 +34,7 @@ case $ARM in
   *) echo "unknown arm"; exit 2 ;;
 esac
 for kv in $EXTRA_SET; do X+=(--set "$kv"); done
+for a in $XARGS; do X+=("$a"); done
 O=$OUT/out_${DAY}_${WIN}_$ARM${TAG:+_$TAG}; RUNOBS=${RUNOBS:-../out/integration/sor_desk_5dec/tokyo_part9/run_obs_ems.py}
 test -f $RUNOBS || { echo "observer wrapper missing: $RUNOBS"; exit 2; }
 mkdir -p $OUT

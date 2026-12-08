@@ -231,6 +231,7 @@ class FeeAccountingTests(unittest.TestCase):
         # No dated schedule rule (instrument default) and no venue maker/taker label.
         oms = oms_with(instrument_master(), opening=[("BINANCE", "USDT", Decimal("10000"))])
         order = child(post_only=False)
+        order.time_in_force = "GTC"                                       # 8 Dec: a GTC order may rest or take, so an unlabelled fill's liquidity is inferred (an IOC's is not: below)
         fill(oms, order, "0.01", labelled=False)
         self.assertEqual(order.fee, Decimal("0.24"))
         self.assertEqual(order.fee_source, "ASSUMED|NO_SCHEDULE_RULE|LIQUIDITY_INFERRED")
@@ -239,6 +240,16 @@ class FeeAccountingTests(unittest.TestCase):
         self.assertEqual(report["status"], "INCOMPLETE")
         self.assertEqual(report["venues"]["BINANCE"]["fee_fallbacks"],
                          {"NO_SCHEDULE_RULE": 1, "LIQUIDITY_INFERRED": 1})
+
+    def test_an_unlabelled_ioc_fill_is_a_taker_fill_by_its_time_in_force_and_not_a_fee_fallback(self):
+        """8 Dec (audit finding 1, unknown order state): an IOC cannot rest, so its fill is taker; marked LIQUIDITY_FROM_IOC, which the economics gate does not count as a fallback."""
+        oms = oms_with(fee_master(maker_bps=Decimal("2"), taker_bps=Decimal("5"), source=FeeSource.VERIFIED), opening=[("BINANCE", "USDT", Decimal("10000"))])
+        order = child(post_only=False)
+        self.assertEqual(order.time_in_force, "IOC")
+        fill(oms, order, "0.01", labelled=False)
+        self.assertEqual(order.fee, Decimal("0.30"))                     # 600 x 5 bps: the taker rate
+        self.assertTrue(order.fee_source.endswith("|LIQUIDITY_FROM_IOC"))
+        self.assertNotIn("LIQUIDITY_INFERRED", order.fee_source)
 
     def test_mixed_liquidity_order_is_priced_per_fill(self):
         oms = oms_with(fee_master(maker_bps=Decimal("2"), taker_bps=Decimal("5"), source=FeeSource.VERIFIED))

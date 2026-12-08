@@ -367,6 +367,75 @@ class ThinnedHedgeBookTests(unittest.TestCase):
         self.assertEqual(self.sell(a, "h1", book)[-1].event_type, ExecutionEventType.FILLED)
 
 
+
+class FaultKinds8Dec(unittest.TestCase):
+    """8 Dec (audit 2.3): the three fault kinds that had no replay arm, on the session path's venue simulator. Probability 1.0 makes every draw fire; 0 (the default) is off."""
+
+    def _faulty(self, **kw):
+        from crypto_stat_arb.simulation.hedge_faults import HedgeFaultConfig
+        a = adapter()
+        a._fault_config = HedgeFaultConfig(**kw)
+        return a
+
+    def test_duplicate_report_delivers_a_resting_fill_and_a_taker_fill_twice(self):
+        a = self._faulty(duplicate_report_prob=1.0)
+        a.handle(request("m1", Side.BUY, "100.00", "10"), core_book([["100.00", "5"]], ASKS))
+        out = a.on_trade(sell_print("100.00", "20", 3 * S))
+        self.assertEqual([cb.event_type for _r, cb in out], [ExecutionEventType.FILLED, ExecutionEventType.FILLED])
+        self.assertEqual(out[0][1], out[1][1])                                                     # the copy is identical (same callback id): the OMS must take it once
+        taker = a.handle(request("t1", Side.BUY, "100.02", "5", tif=TimeInForce.IOC, post_only=False), core_book(BIDS, ASKS))
+        fills = [cb for cb in taker if cb.event_type in (ExecutionEventType.FILLED, ExecutionEventType.PARTIAL)]
+        self.assertEqual(len(fills), 2)
+        self.assertEqual(fills[0], fills[1])
+        self.assertEqual(a.hedge_faults_injected["fault:duplicate_report"], 2)
+        self.assertEqual(self._faulty().on_trade(sell_print("100.00", "1", 3 * S)), ())             # off: nothing
+
+    def test_cancel_race_lets_the_order_fill_first_and_the_cancel_is_rejected(self):
+        a = self._faulty(cancel_race_prob=1.0, cancel_race_s=0.5)
+        a.driver_fed = True
+        a.handle(request("m1", Side.BUY, "100.00", "10"), core_book([["100.00", "5"]], ASKS))
+        self.assertEqual(a.handle(request("c1", Side.BUY, "100.00", "10", action=OrderAction.CANCEL, target="m1", ts=3 * S), None), ())   # held 0.5 s
+        produced = a.feed_trade(100.00, 20.0, -1, 3.2, 3.2)                                        # inside the race: the order fills
+        self.assertEqual([cb.event_type for _r, cb in produced], [ExecutionEventType.FILLED])
+        late = a.feed_trade(100.00, 1.0, -1, 3.6, 3.6)                                             # the cancel's time is reached: the order has ended, the cancel is answered REJECTED
+        self.assertEqual([(cb.event_type, cb.reason) for _r, cb in late], [(ExecutionEventType.REJECTED, "cancel target is not open")])
+        self.assertEqual((a.hedge_faults_injected["fault:cancel_race"], a.hedge_faults_injected["fault:cancel_race:order_ended_first"]), (1, 1))
+        b = self._faulty(cancel_race_prob=1.0, cancel_race_s=0.5)                                  # no print inside the race: the cancel takes effect late, as a CANCELLED
+        b.driver_fed = True
+        b.handle(request("m1", Side.BUY, "100.00", "10"), core_book([["100.00", "5"]], ASKS))
+        b.handle(request("c1", Side.BUY, "100.00", "10", action=OrderAction.CANCEL, target="m1", ts=3 * S), None)
+        self.assertEqual([cb.event_type for _r, cb in b.feed_trade(100.10, 1.0, 1, 3.6, 3.6)], [ExecutionEventType.CANCELLED])
+
+    def test_amend_reject_keeps_the_order_unchanged(self):
+        a = self._faulty(amend_reject_prob=1.0)
+        book = core_book([["100.00", "5"]], ASKS)
+        a.handle(request("m1", Side.BUY, "100.00", "10"), book)
+        out = a.handle(request("m2", Side.BUY, "100.01", "10", action=OrderAction.REPLACE, target="m1", ts=3 * S), book)
+        self.assertEqual([(c.event_type, c.order_id) for c in out], [(ExecutionEventType.REJECTED, "m2")])
+        self.assertIn("fault:amend_reject", out[0].reason)
+        (maker,) = a.executor.live_orders(VENUE)
+        self.assertEqual(maker.price, 100.00)
+
+    def test_the_config_checks_and_reports_the_new_kinds_only_when_on(self):
+        from crypto_stat_arb.simulation.hedge_faults import HedgeFaultConfig
+        self.assertFalse(HedgeFaultConfig().injects)
+        self.assertNotIn("duplicate_report_prob", HedgeFaultConfig().as_dict())
+        for kw in ({"duplicate_report_prob": 1.0}, {"cancel_race_prob": 0.5}, {"amend_reject_prob": 0.2}):
+            self.assertTrue(HedgeFaultConfig(**kw).injects)
+            self.assertEqual({k: HedgeFaultConfig(**kw).as_dict()[k] for k in kw}, kw)
+        for kw in ({"duplicate_report_prob": 1.5}, {"cancel_race_prob": -0.1}, {"cancel_race_s": 0.0}):
+            with self.assertRaises(ValueError):
+                HedgeFaultConfig(**kw)
+
+    def test_a_query_answer_carries_the_fills_liquidity(self):
+        a = adapter()
+        a.handle(request("t1", Side.BUY, "100.02", "5", tif=TimeInForce.IOC, post_only=False), core_book(BIDS, ASKS))
+        self.assertEqual(a.query_order("t1").liquidity, "TAKER")
+        a.handle(request("m1", Side.BUY, "100.00", "10"), core_book([["100.00", "5"]], ASKS))
+        self.assertEqual(a.query_order("m1").liquidity, "")                                        # resting, nothing filled: no flag yet
+        a.on_trade(sell_print("100.00", "20", 3 * S))
+        self.assertEqual(a.query_order("m1").liquidity, "MAKER")
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -3951,3 +3951,14 @@ class StressedPresetFromTheCommand(unittest.TestCase):
         cfg = apply_profile(p, pair="SOLUSDT", start_date="2026-10-30", end_date="2026-10-30", data_root="", output_dir="")
         self.assertEqual(cfg.hedge_faults.reject_prob_by_venue, (("bybit", 0.01),))
         self.assertEqual(cfg.hedge_faults.disconnects, (DisconnectSpec("binance", rate_per_day=2.0, median_s=300.0),))
+
+    def test_the_profile_reads_static_outages_as_written_in_yaml(self):
+        """8 Dec (audit 2.3): the rule-placed windows of step2_tokyo/disconnect_windows_rule_8dec.json reach the venues as hedge_faults.Outage; before, a dict list failed in the venue."""
+        from crypto_stat_arb.simulation.hedge_faults import Outage
+        p = load_profile("perp_perp_maker_taker_v1_19")
+        p["hedge_faults"] = {**p["hedge_faults"], "outages": [{"venue": "binance", "start_ts": 1793284606.053, "end_ts": 1793284666.053}]}
+        cfg = apply_profile(p, pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", data_root="", output_dir="")
+        self.assertEqual(cfg.hedge_faults.outages, (Outage("binance", 1793284606.053, 1793284666.053),))
+        p["hedge_faults"]["outages"] = [{"venue": "binance", "start_ts": 5.0, "end_ts": 4.0}]
+        with self.assertRaises(ValueError):
+            apply_profile(p, pair="SOLUSDT", start_date="2026-10-29", end_date="2026-10-29", data_root="", output_dir="")

@@ -1,0 +1,271 @@
+{
+ "v120_off_equal": true,
+ "parent_off_HEAD_vs_new_equal_apart_from_the_ledger_row_id": {
+  "session_orders.jsonl": true,
+  "session_fills.jsonl": true,
+  "session_signals.jsonl": true,
+  "routing_events.jsonl": false
+ },
+ "off_base": {
+  "orders": 736,
+  "fills": 1078,
+  "row_types": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "OPPORTUNITY": 198,
+   "PLAN_STATE_TRANSITION": 1418,
+   "ROUTE_ELIGIBILITY": 198,
+   "PARENT_SLICE": 210,
+   "CHILD_REPORT_OBSERVED": 1828,
+   "PLAN_CLOSED": 198,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "session_states": [],
+  "session_state_rows": 0,
+  "order_verdicts": 0,
+  "order_verdict_values": {},
+  "order_verdict_with_books": 0,
+  "estimate_rows": 0,
+  "estimate_contract_keys_present": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0,
+   "request": 0
+  },
+  "estimate_numbers": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0
+  },
+  "slices_held": {
+   "SHORTFALL_BELOW_MINIMUM": 6,
+   "nothing due after fills, working and cap": 6
+  },
+  "injected_by_venue": null,
+  "economics_gate": {
+   "failures": []
+  }
+ },
+ "off_new": {
+  "orders": 736,
+  "fills": 1078,
+  "row_types": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "OPPORTUNITY": 198,
+   "PLAN_STATE_TRANSITION": 1418,
+   "ROUTE_ELIGIBILITY": 198,
+   "PARENT_SLICE": 210,
+   "CHILD_REPORT_OBSERVED": 1828,
+   "PLAN_CLOSED": 198,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "session_states": [],
+  "session_state_rows": 0,
+  "order_verdicts": 0,
+  "order_verdict_values": {},
+  "order_verdict_with_books": 0,
+  "estimate_rows": 0,
+  "estimate_contract_keys_present": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0,
+   "request": 0
+  },
+  "estimate_numbers": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0
+  },
+  "slices_held": {
+   "SHORTFALL_BELOW_MINIMUM": 6,
+   "nothing due after fills, working and cap": 6
+  },
+  "injected_by_venue": null,
+  "economics_gate": {
+   "failures": []
+  }
+ },
+ "on": {
+  "orders": 0,
+  "fills": 0,
+  "row_types": {
+   "SESSION_STATE": 3,
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "PARENT_SLICE": 12,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "session_states": [
+   [
+    "STARTING",
+    "NEW_RISK_BLOCKED",
+    "margin_warning"
+   ],
+   [
+    "NEW_RISK_BLOCKED",
+    "NEW_RISK_BLOCKED",
+    "margin_warning,feed_unsafe"
+   ],
+   [
+    "NEW_RISK_BLOCKED",
+    "NEW_RISK_BLOCKED",
+    "margin_warning"
+   ]
+  ],
+  "session_state_rows": 3,
+  "order_verdicts": 0,
+  "order_verdict_values": {},
+  "order_verdict_with_books": 0,
+  "estimate_rows": 0,
+  "estimate_contract_keys_present": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0,
+   "request": 0
+  },
+  "estimate_numbers": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0
+  },
+  "slices_held": {
+   "NEW_RISK_HOLD:margin_warning": 12
+  },
+  "injected_by_venue": null,
+  "economics_gate": {
+   "failures": []
+  }
+ },
+ "faults": {
+  "orders": 737,
+  "fills": 1079,
+  "row_types": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "OPPORTUNITY": 198,
+   "PLAN_STATE_TRANSITION": 1418,
+   "ROUTE_ELIGIBILITY": 198,
+   "PARENT_SLICE": 210,
+   "CHILD_REPORT_OBSERVED": 2367,
+   "PLAN_CLOSED": 198,
+   "LATE_REPORT_FOR_CLOSED_PLAN": 4,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "session_states": [],
+  "session_state_rows": 0,
+  "order_verdicts": 0,
+  "order_verdict_values": {},
+  "order_verdict_with_books": 0,
+  "estimate_rows": 0,
+  "estimate_contract_keys_present": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0,
+   "request": 0
+  },
+  "estimate_numbers": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0
+  },
+  "slices_held": {
+   "SHORTFALL_BELOW_MINIMUM": 6,
+   "nothing due after fills, working and cap": 6
+  },
+  "injected_by_venue": {
+   "BYBIT": {
+    "fault:duplicate_report": 273,
+    "fault:cancel_race": 16
+   },
+   "BINANCE": {
+    "fault:duplicate_report": 264
+   }
+  },
+  "economics_gate": {
+   "failures": []
+  }
+ },
+ "unknown": {
+  "orders": 304,
+  "fills": 558,
+  "row_types": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "OPPORTUNITY": 25,
+   "PLAN_STATE_TRANSITION": 203,
+   "ROUTE_ELIGIBILITY": 25,
+   "PARENT_SLICE": 29,
+   "CHILD_REPORT_OBSERVED": 314,
+   "PLAN_CLOSED": 25,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "session_states": [],
+  "session_state_rows": 0,
+  "order_verdicts": 0,
+  "order_verdict_values": {},
+  "order_verdict_with_books": 0,
+  "estimate_rows": 0,
+  "estimate_contract_keys_present": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0,
+   "request": 0
+  },
+  "estimate_numbers": {
+   "completion_probability": 0,
+   "failure_probability": 0,
+   "residual_risk_usd": 0,
+   "capital_cost_usd": 0,
+   "funding_usd": 0
+  },
+  "slices_held": {
+   "SHORTFALL_BELOW_MINIMUM": 3,
+   "books not eligible: BYBIT:book_stale": 1
+  },
+  "injected_by_venue": {
+   "BYBIT": {
+    "fault:ack_unknown": 7
+   },
+   "BINANCE": {
+    "fault:ack_unknown": 279
+   }
+  },
+  "economics_gate": {
+   "failures": []
+  }
+ }
+}

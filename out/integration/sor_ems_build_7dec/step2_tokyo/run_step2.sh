@@ -42,6 +42,15 @@ case $ARM in
   f_unknown_state)   X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.ack_unknown_prob=1.0 --set hedge_faults.ack_unknown_scope=hedge --set hedge_faults.unknown_resolve_s=10 --case step2_fault_unknown_state) ;;
   f_maker_stream_gap) X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set 'hedge_faults.disconnects=[{"venue":"bybit","guaranteed_per_day":4,"median_s":60.0,"sigma":0.5}]' --case step2_fault_maker_stream_gap) ;;
   f_hedge_disconnect) X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set 'hedge_faults.disconnects=[{"venue":"binance","guaranteed_per_day":4,"median_s":60.0,"sigma":0.5}]' --case step2_fault_hedge_disconnect) ;;
+  # 8 Dec (audit 2.3 and finding 2): the disconnect arms again, with static outages placed by the rule in disconnect_windows_rule_8dec.json (fixed before any run), and the three new fault kinds
+  # (core hedge_faults: duplicate_report_prob, cancel_race_prob, amend_reject_prob; probabilities ASSUMED 8 Dec, chosen so each fires on a 1 SOL day). An arm with injected 0 is not evidence.
+  f_hedge_disconnect_r|f_maker_stream_gap_r)
+                     V=binance; [ $ARM = f_maker_stream_gap_r ] && V=bybit
+                     OUT=$(python3 -c "import json,sys; w=json.load(open('$C/out/integration/sor_ems_build_7dec/step2_tokyo/disconnect_windows_rule_8dec.json'))['windows']['$DAY']; print(json.dumps([{'venue':'$V','start_ts':a,'end_ts':b} for a,b in w]).replace(' ',''))")
+                     X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set "hedge_faults.outages=$OUT" --case step2_fault_${ARM}) ;;
+  f_duplicate_report) X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.duplicate_report_prob=0.5 --case step2_fault_duplicate_report) ;;
+  f_cancel_race)     X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.cancel_race_prob=1.0 --set hedge_faults.cancel_race_s=0.5 --case step2_fault_cancel_race) ;;
+  f_amend_reject)    X=("${BASE[@]}" "${ALL[@]}" --hedge-faults --set hedge_faults.amend_reject_prob=0.5 --case step2_fault_amend_reject) ;;
   p_off)             P=perp_perp_maker_taker_v1_22; X=("${PB[@]}" --set "sor.parent={$PARENT,$TWAP}" --case step2_parent_off) ;;
   p_1a)              P=perp_perp_maker_taker_v1_22; X=("${PB[@]}" --set "sor.parent={$PARENT,$TWAP,\"child_caps\":{\"band_usd\":50000,\"printed_window_s\":60}}" --case step2_parent_child_caps) ;;      # ASSUMED caps
   p_1g_amend)        P=perp_perp_maker_taker_v1_22; X=("${PB[@]}" --set "sor.parent={$PARENT,$TWAP,\"amend\":{\"at_s\":1200,\"target_usd\":300000}}" --case step2_parent_amend) ;;

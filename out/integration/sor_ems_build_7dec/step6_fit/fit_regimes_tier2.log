@@ -1,0 +1,5 @@
+1000000 events 63 s
+2000000 events 120 s
+3000000 events 180 s
+4000000 events 235 s
+saved config/arrival_cost_table_2026-10-29_replay_delays_regimes_tier2.json {'decisions': 153130, 'samples': 713650, 'hedge_book_not_valid_at_decision': 10133, 'size_not_fillable_at_decision': 0, 'hedge_book_not_valid_at_arrival': 267, 'size_not_fillable_at_arrival': 0, 'no_data_after_the_decision': 0, 'last_ts': 1793318400.8718135, 'regime_boundaries': {'volatility': [0.0, 0.9811135638941284], 'spread': [0.9931966032667136, 0.9985520994562999], 'liquidity': [995.2, 1410.3]}, 'regime_seconds': 50589, 'regime_unbucketed': 0, 'regime_basis': "the bybit book once a second (metrics.regime_sample), terciles of this day's 50589 seconds; a sample takes the bucket of its decision second"}

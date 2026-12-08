@@ -1,0 +1,10 @@
+parent opened at 1793275914.580243 (host clock, s)
+v120_base: }
+v120_new: }
+base off: rc=0 Tue Dec  8 02:56:48 UTC 2026 session economics: reconciliation RECONCILED, gate failures 0
+g35_off: rc=0 Tue Dec  8 02:56:48 UTC 2026 session economics: reconciliation RECONCILED, gate failures 0
+g35_on: rc=0 Tue Dec  8 02:54:51 UTC 2026 session economics: reconciliation RECONCILED, gate failures 0
+g35_faults: rc=0 Tue Dec  8 03:03:10 UTC 2026 session economics: reconciliation RECONCILED, gate failures 0
+g35_unknown: rc=0 Tue Dec  8 03:02:40 UTC 2026 session economics: reconciliation RECONCILED, gate failures 0
+v1_20 off: HEAD vs new True 31 []
+{"v120_off_equal": true, "parent_off_HEAD_vs_new_equal_apart_from_the_ledger_row_id": {"session_orders.jsonl": true, "session_fills.jsonl": true, "session_signals.jsonl": true, "routing_events.jsonl": false}, "off_base": {"orders": 736, "fills": 1078, "session_state_rows": 0, "order_verdicts": 0, "estimate_rows": 0, "injected_by_venue": null, "economics_gate": {"failures": []}}, "off_new": {"orders": 736, "fills": 1078, "session_state_rows": 0, "order_verdicts": 0, "estimate_rows": 0, "injected_by_venue": null, "economics_gate": {"failures": []}}, "on": {"orders": 0, "fills": 0, "session_state_rows": 3, "order_verdicts": 0, "estimate_rows": 0, "injected_by_venue": null, "economics_gate": {"failures": []}}, "faults": {"orders": 737, "fills": 1079, "session_state_rows": 0, "order_verdicts": 0, "estimate_rows": 0, "injected_by_venue": {"BYBIT": {"fault:duplicate_report": 273, "fault:cancel_race": 16}, "BINANCE": {"fault:duplicate_report": 264}}, "economics_gate": {"failures": []}}, "unknown": {"orders": 304, "fills": 558, "session_state_rows": 0, "order_verdicts": 0, "estimate_rows": 0, "injected_by_venue": {"BYBIT": {"fault:ack_unknown": 7}, "BINANCE": {"fault:ack_unknown": 279}}, "economics_gate": {"failures": []}}}

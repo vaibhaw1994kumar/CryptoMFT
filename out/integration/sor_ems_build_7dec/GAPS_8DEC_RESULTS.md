@@ -96,7 +96,7 @@ The note lists both as changes. The S1 steps do not ask for them. S3 can measure
 
 ## Batch 3: fault kinds (audit 2.3), the disconnect finding, the IOC liquidity (unknown-state economics FAIL), the S3 arm keys
 
-Status: built, NOT YET GATED OR COMMITTED (gated together after the S1 commit).
+Status: built and gated together with batch 5 (gates `gaps8b35`, below).
 
 ### Reuse note
 
@@ -114,7 +114,7 @@ Not built in batch 3: restart in replay (audit 2.4). The OMS already reloads pla
 
 ## Batch 5: the Implementation Plan rows (section 2 of the audit)
 
-Status: built, NOT YET GATED OR COMMITTED (gated together after the S1 commit).
+Status: built and gated together with batch 3 (gates `gaps8b35`, below).
 
 ### Reuse note
 
@@ -135,9 +135,37 @@ Searched: `grep -n "missing_marks\|margin_price_paused\|BUDGET_BLOCK\|def state\
 | Capital cost; funding in the estimate | NOT BUILT | — | See the result-contract row. | — |
 | `submit_parent` queue (EMS #7) and restart in replay (audit 2.4) | NOT BUILT / PARTIAL | `sor.strategy_parents` opens parents through the one path; the OMS reloads plans (`plan_store`, `reconcile_plan`). | Not built in this order. Both are structural (a queue with priorities and shared reservations; a second session over the same adapters). No S-step needs them. They stay open with this reason. | None. |
 
+## Gates of batches 3 and 5 (`gates/gaps8b35/`)
+
+Tree: committed heads (outer eaaabb7, core 6c75f1f) plus the batch 3 and 5 files (`gates/gaps8b35/tree.txt`).
+
+- Tests (99 files, -n 4): **3,143 passed**, 4 skipped, 13 xfailed, 0 failed. The recorder timing file alone: 33 passed.
+- v1_18 3-hour identity against `identity_baselines_3dec`: **26/26 equal**. G0: **PASS** (32 pass, 0 fail).
+- `pair_gaps8b35.sh` (29 Oct; summary `runs/gaps8b35_summary.json`):
+  - v1_20, 180 minutes, every new key absent: committed HEAD tree vs the new tree, **31 files equal**.
+  - The Step 8b parent (v1_22, USD 500k TWAP, 12 slices, 735 SOL, window w1), every new key absent: HEAD tree vs new tree, orders (736), fills (1,078) and signals **equal**. The routing rows differ in one place only, as intended: `PARENT_OPENED` gains `arrival_mids`.
+  - Switches on (`sor.parent.new_risk_hold`, `operations.session_states`, `operations.order_verdict_record`, `execution.hedge.cost_estimate record`, `capital_rate_bps_per_day 5`): all 12 slices held, `NEW_RISK_HOLD:margin_warning`. **Not a fault: a finding about the Step 8b setup.** Its `arb.max_venue_imbalance_base` of 8,000 SOL is beyond Bybit's last risk tier, so the strategy's margin warning (`beyond_tiers_reason`) is on from the first second; the strategy never quotes in any 8b run, and until this key a parent ignored that stop. Raising capital to USD 5M per venue does not clear it (beyond tiers is not a capital question; `pair_gaps8b35_supp.sh` run a). The SESSION_STATE rows name it: STARTING -> NEW_RISK_BLOCKED (margin_warning).
+  - Fault smoke (a): `duplicate_report_prob` 0.5 and `cancel_race_prob` 1.0: injected 273 + 264 duplicate reports and 16 cancel races; 737 orders, 1,079 fills; **economics gate PASS**. The static outage of that run (600 to 660 s after the open) met no Binance order (0 injected), and no parent child is ever amended (0 amend rejects): both are shown by the supplement.
+  - Fault smoke (b), the unknown-state arm that FAILED on 8 Dec (fee liquidity inferred): `ack_unknown_prob` 1.0 on hedges, resolved after 10 s: 286 injected (Binance 279, Bybit 7), **economics gate PASS** (was FAIL): the IOC fills are now `LIQUIDITY_FROM_IOC`.
+- `pair_gaps8b35_supp.sh` (written after reading the pair; summary `runs/gaps8b35_supp_summary.json`):
+  - (b) The switches without the hold: 198 `ORDER_VERDICT` rows (196 ALLOW, 2 REFUSE "oms:insufficient margin: BYBIT, exposure above the last risk tier"), **every row with each venue book's sequence, event id, exchange and receive time, age and state**; 538 `HEDGE_CHAIN_BOOK_COST` rows, **every one with the six contract fields** (example: completion 1.0 static walk, failure 0.0 over 268 chains, residual 0 USD at 60 samples, capital USD 0.0000285 at 5 bps a day for 5 s, funding named missing, the request). Orders and fills equal the off run (736 / 1,078). States: NEW_RISK_BLOCKED at the start, KILLED (margin breach, Binance then Bybit) at 3,718 s, after the parent's last slice (3,594 s): no slice after the kill.
+  - (c) The outage placed by a rule on the pair's off run (it starts 1 s before the first Binance order ending 600 s or more after the open; 60 s): **3 injected** (`outage:gateway:blackhole`), 698 orders, 1,001 fills, economics gate PASS.
+  - (d) v1_22's own strategy, 180 minutes at 1 SOL, `amend_reject_prob` 0.5: 5 amend requests, 3 confirmed, **2 rejected by the fault**, 0 fallback cancels, 0 fills booked twice, 0 two-live orders, hedged equals filled, economics gate PASS.
+- Not run: G1, G3 (owner rule of 1 Dec). A replay positive control of `new_risk_hold` (a run where no stop is on and the slices go out) does not exist in the 8b setup (above); the unit test `test_new_risk_hold_holds_a_parent_slice_on_any_new_quote_stop` covers both sides.
+
+## Step 6 refit with regime cells and Tier 2 quantiles
+
+`step6_fit/run_fit_regimes_tier2.sh` (the replay-delays fit of 7 Dec with `--regimes --tier2`; the fit day only). Table `crypto_MFT_arb_platform/config/arrival_cost_table_2026-10-29_replay_delays_regimes_tier2.json`: 50 cells (Binance, 5 sizes x {all, 3 volatility, 3 spread, 3 liquidity terciles}), quantiles p50, p75, p90, p95, p99 with p95 needing 200 samples and p99 1,000; every cell FITTED (the smallest cell has 3,907 samples: every print is a decision). 1 SOL cells: all p95 1.04, p99 3.98 bps; spread high p95 2.03 bps, spread low 0.98; liquidity low p99 4.14, high 3.04. Boundaries (the Bybit book once a second, terciles of 50,589 seconds): volatility [0.0, 0.98] bps of 1 s mid change (the lower cut is 0: more than a third of seconds have no move), spread [0.993, 0.999] bps, liquidity [995, 1,410] SOL of bid plus ask size at the touch. The cells separate the tail (p95 and p99), not the median (p50 = 0 everywhere). EXPLORATORY, PROXY: public prints and books; every print stands for a maker fill; delays are simulator delays.
+
 ## Added in this order
 
 Filled per batch.
+
+- Batches 3 and 5: no new source file or class.
+  - Batch 3 functions: adapter method `_duplicated` and set `_race_cancels` (fault kinds), `TradingSession._sor_require_test_profile` (the TEST-profile check, written twice before, now one). Summarizer functions `arrival_cost`, `unhedged_time_weighted`, `_life` (step8b/summarize.py, a run wrapper). Fields `HedgeFaultConfig.duplicate_report_prob`, `cancel_race_prob`, `cancel_race_s`, `amend_reject_prob`; `VenueOrderStatus.liquidity`; marker `LIQUIDITY_FROM_IOC`. Keys `sor.parent.algo.child_tactic`, `adaptive_settings.fixed_inputs` (registry rows, and rows for the four fault keys and `hedge_faults.outages`). Record field `PARENT_OPENED.arrival_mids`.
+  - Batch 5 functions: `TradingSession._session_state_step`, `_order_verdict`, `_plan_refusal` (three copies became one), `_dispatch_checked` (the old `_dispatch` body, renamed; `_dispatch` wraps it); `OMS._estimate_contract`; `venue_selector.consolidated_levels`; `metrics.prediction_drift`. Tuple `SESSION_STATES`; rows `SESSION_STATE`, `ORDER_VERDICT`; keys `sor.parent.new_risk_hold`, `operations.session_states`, `operations.order_verdict_record`, `execution.hedge.capital_rate_bps_per_day`; field `HedgePolicy.capital_rate_bps_per_day`; arguments `fit_dynamic_cap_table(quantile_min_samples=)`, `row_for(fallback_to_all=)`; `impact_prep arrival-table --tier2`.
+  - Tests: class `FaultKinds8Dec` (four) in test_queue_adapter.py, one in test_economic_ledger.py, one in test_session_replay.py, four S3 tests in test_phase3.py, class `GapsBatch5_8Dec` (nine) in test_phase3.py; the regime-cell test in test_core_hedge_scenarios.py now expects the Tier 2 fallback.
+  - Run wrappers and results: `gates/pair_gaps8b35.sh`, `gates/pair_gaps8b35_supp.sh`, `step6_fit/run_fit_regimes_tier2.sh`, `speed_s3/run_speed.sh`, `speed_s3/queue_mac.sh`, `speed_s3/list_s2.txt`, `speed_s3/list_s3.txt`, `step2_tokyo/disconnect_windows_rule_8dec.json`; env hooks `XARGS` (step8b/run_step8b.sh) and `OBS_KEEP_EXTRA` (sor_desk_5dec/tokyo_part9/run_obs_ems.py), both unchanged when absent. Table `config/arrival_cost_table_2026-10-29_replay_delays_regimes_tier2.json`.
 
 - Batch 4 (S1): no new source file or class. New functions: `venue_selector.adaptive_child` (the speed rule), `venue_selector.book_eta` (eta from the book), `venue_selector.flow_cost_bps` (the flow cost law, record only), `AdverseFeatures.on_value` and `AdverseFeatures.vol_abs` (the net-gap series and its sigma), `TradingSession._sor_adaptive` (the child of a slice), `TradingSession._sor_adaptive_check` (the settings). New tuples `ADAPTIVE_*` in venue_selector. New keys `sor.parent.algo.adaptive`, `sor.parent.algo.adaptive_settings` (registry rows). New run wrapper `gates/pair_s1.sh`. New tests: class `AdaptiveChildS1` in test_venue_selector.py (seven), five in test_phase3.py.
 - Batch 2: no new file or class. New functions: `OMS._hedge_plan_dispatch` (sends an enforced plan's venue pieces and chunks), `ExecutionLayer._parent_caps` (the start caps, moved out of `_open_parent` unchanged), `ExecutionLayer.admit_parent_increase` (an increase passes the start checks for the time left). New ledger row `HEDGE_PLAN_DISPATCH`; new field `OMS.plan_stats`; new keys `execution.hedge.plan.enforce_scope`, `execution.hedge.plan.weights.unknown_term_bps`, `sor.parent.amend.increase`. New tests: eight (above).

@@ -2154,7 +2154,8 @@ class Step5HedgeCostEstimate(Scenario):
         self.assertAlmostEqual(est["regime_sample"]["spread_bps"], 0.1 / 100.05 * 1e4)
         cells = est["arrival_by_regime"]["BINANCE"]
         self.assertEqual(cells["spread:high"]["arrival_bps"], {"p50": 1.0, "p75": 2.0, "p95": 3.0})
-        self.assertEqual((cells["volatility:low"]["confidence"], set(cells["volatility:low"]["arrival_bps"])), ("insufficient", {"missing"}))      # no such cell: said, never a number
+        self.assertEqual((cells["volatility:low"]["confidence"], cells["volatility:low"]["fallback_from"], cells["volatility:low"]["fallback_reason"]),
+                         ("extrapolated", "volatility:low", "no cell"))      # 8 Dec gaps, batch 5 (plan Tier 2): no such cell -> its parent cell (all), labelled extrapolated
         self.assertEqual(est["arrival_bps"]["BINANCE"], {"p50": 0.4, "p75": 0.9, "p95": 2.1})                  # the "all" cell is unchanged
         row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": table})
         self.assertEqual(set(row["estimate"]["regime"]), {"missing"})                       # no maker-venue sample: unknown, never a bucket
