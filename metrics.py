@@ -188,6 +188,8 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("hedge_vs_interval_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (the hedge venue's interval VWAP - He): public prints on the hedge venue from the signal to the pair's last hedge fill, before fees. Null when the window has no print", _BPS_P, _COST, "signal to the last hedge fill"),
     ("maker_vs_pre_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (P - the maker venue's pre-order VWAP): public prints on the maker venue in the 300 s before the signal, before fees. Null when the window has no print", _BPS_P, _COST, "300 s before the signal"),
     ("hedge_vs_pre_vwap_bps", "execution benchmarks (7 Dec)", "sgn x (the hedge venue's pre-order VWAP - He): public prints on the hedge venue in the 300 s before the signal, before fees. Null when the window has no print", _BPS_P, _COST, "300 s before the signal"),
+    ("hedge_vs_far_touch_bps", "execution benchmarks (7 Dec)", "sgn x (far touch - He), before fees. Far touch (build instructions of 7 Dec, Step 3a; the plan's far-side benchmark): the best price on the side the hedge consumes over the cost calculator's venues (every venue of the session but the maker venue), from the same books as the cost calculator. Null when no such book was recorded", _BPS_P, _COST, "hedge intent created"),
+    ("hedge_vs_consolidated_mid_bps", "execution benchmarks (7 Dec)", "sgn x (consolidated mid - He), before fees. Consolidated mid (Step 3a): (highest bid + lowest ask) / 2 over every venue of the session with a two-sided book in the same snapshot as the cost calculator, the maker venue included. Null when the snapshot holds no two-sided book", _BPS_P, _COST, "hedge intent created"),
     ("realised_bps", "partial pairs (7 Dec)", "a maker fill NOT fully hedged: sgn x (hedge average - P) x hedged qty - the maker fee's share (hedged / qty) - the hedge fills' fees, over P x qty; 0 when nothing was hedged", "bps of the maker notional P x qty", "positive = money made", "maker fill to the last hedge fill"),
     ("outstanding_qty", "partial pairs (7 Dec)", "the maker quantity not hedged: qty - hedged qty", "base", "none", "the last hedge fill (the maker fill when nothing was hedged)"),
     ("marked_residual_bps", "partial pairs (7 Dec)", "sgn x (mark - P) x outstanding qty - the maker fee's share, over P x qty. mark = the walk of the hedge venue's view book for the outstanding size when the hedge stopped (OBSERVED), else its touch (ESTIMATED), else null (UNKNOWN, never 0); before the hedge fee. Not a P&L line: the pair ledger and the equity bridge carry these fills and any unwind", "bps of the maker notional P x qty", "positive = money made", "the last hedge fill (the maker fill when nothing was hedged)"),
@@ -859,7 +861,8 @@ CHAIN_TERMS = ("delay_size_basis_bps", "delay_market_bps", "notification_process
 QUOTE_PRICE_REST_PARTS = ("quote_price_basis_bps", "quote_price_placement_bps", "quote_price_improvement_bps", "quote_price_unattributed_bps")
 # User 7 Dec ("Yes, add them"): three execution benchmarks beside the chain, as CoinRoutes' public benchmark list defines them (cost calculator, interval VWAP, pre-order VWAP). Comparisons, not
 # parts of the shortfall: CHAIN_TERMS, every existing value and residual_bps are unchanged. Emitted only for a chain that carries `benchmarks` inputs (the replay's, see session_replay._cost_chain).
-BENCHMARK_TERMS = ("vs_cost_calculator_bps", "cost_calculator_routing_gain_bps", "maker_vs_interval_vwap_bps", "hedge_vs_interval_vwap_bps", "maker_vs_pre_vwap_bps", "hedge_vs_pre_vwap_bps")
+BENCHMARK_TERMS = ("vs_cost_calculator_bps", "cost_calculator_routing_gain_bps", "maker_vs_interval_vwap_bps", "hedge_vs_interval_vwap_bps", "maker_vs_pre_vwap_bps", "hedge_vs_pre_vwap_bps",
+                   "hedge_vs_far_touch_bps", "hedge_vs_consolidated_mid_bps")      # Step 3a (8 Dec): far touch and consolidated mid
 
 
 def window_vwap(ts, cum_qty, cum_notional, t0: float, t1: float) -> dict[str, Any]:
@@ -874,8 +877,8 @@ def window_vwap(ts, cum_qty, cum_notional, t0: float, t1: float) -> dict[str, An
 
 
 def _chain_benchmarks(bench: Mapping[str, Any], *, sgn: float, k: float, P: float, he: float, q: float, hedge_fee: float, hedge_venue: str | None) -> dict[str, Any]:
-    """User 7 Dec: the six BENCHMARK_TERMS of one hedge child (bps of P, positive = cost) and their detail under "benchmarks". Pure. `bench`:
-      cost_calculator  {"basis", "ts", "venues": {venue: {"taker_bps", "levels"}}}: the hedge-side levels of every venue but the maker venue when the hedge was sent; walked for the child's
+    """User 7 Dec: the BENCHMARK_TERMS of one hedge child (bps of P, positive = cost) and their detail under "benchmarks". Pure. `bench`:
+      cost_calculator  {"basis", "ts", "venues": {venue: {"taker_bps", "levels"}}, "touch": {venue: [best bid, best ask]} (Step 3a, 8 Dec; absent = no consolidated mid)}: the hedge-side levels of every venue but the maker venue when the hedge was sent; walked for the child's
                        size by ems.venue_selector.split_taker (the next unit from the venue where it is cheapest after its taker fee), against the child's average fill after its own fee
       vwap             {"window", "pre_window", "maker": {"venue", "interval", "pre"}, "hedge": {...}} with window_vwap results: prices before fees
     A term with nothing observed is None, never 0."""
@@ -899,6 +902,16 @@ def _chain_benchmarks(bench: Mapping[str, Any], *, sgn: float, k: float, P: floa
             detail_cc["basis"] = f"NOT OBSERVED (the recorded levels could not fill the size); {cc.get('basis')}"
     else:
         detail_cc["basis"] = "NOT OBSERVED (no book recorded when the hedge was sent)"
+    if venues:                                                                           # Step 3a (8 Dec): the far touch, the best hedge-side price over the same venues, before fee
+        far = (max if sgn > 0 else min)(v.levels[0][0] for v in venues)
+        detail_cc["far_touch"] = far
+        out["hedge_vs_far_touch_bps"] = sgn * (far - he) * k
+    touch = cc.get("touch") or {}                                                        # Step 3a (8 Dec): {venue: [best bid, best ask]} of every two-sided book in the same snapshot
+    bids, asks = [float(b) for b, a in touch.values()], [float(a) for b, a in touch.values()]
+    if bids and asks:
+        mid = (max(bids) + min(asks)) / 2.0
+        detail_cc["consolidated_mid"] = {"mid": mid, "venues": sorted(touch)}
+        out["hedge_vs_consolidated_mid_bps"] = sgn * (mid - he) * k
     vw = bench.get("vwap") or {}
     for leg, mine, s in (("maker", P, 1.0), ("hedge", he, -1.0)):                         # maker: sgn x (P - VWAP); hedge: sgn x (VWAP - He)
         for name in ("interval", "pre"):

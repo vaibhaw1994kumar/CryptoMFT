@@ -394,14 +394,24 @@ class CurveImpact(ImpactModel):
             return "UNCALIBRATED_RANGE"
         return "IN_CALIBRATED_RANGE" if c["in_range"] else "NO_PREDICTION"
 
+    def range_status(self, qty: float, ratio: float) -> str:
+        """Where an order lies against the fit's recorded range: in_range, out_of_range or uncalibrated. Pure: counts nothing (build instructions of 7 Dec, Step 5c, 8 Dec: the record-only
+        hedge-cost estimate reads the curve without touching the run's range counts or its refuse rule)."""
+        c = self.cfg
+        rng = c.calibrated_q_over_d_range if c.form == "depth" else c.calibrated_q_over_v_range
+        if rng is None and c.calibrated_q_max_base is None:
+            return "uncalibrated"
+        outside = (rng is not None and not rng[0] <= ratio <= rng[1]) or (c.calibrated_q_max_base is not None and qty > c.calibrated_q_max_base)
+        return "out_of_range" if outside else "in_range"
+
     def _check_range(self, qty: float, ratio: float) -> None:
         c = self.cfg
         rng, name = (c.calibrated_q_over_d_range, "Q/D_k") if c.form == "depth" else (c.calibrated_q_over_v_range, "Q/V_daily")
-        if rng is None and c.calibrated_q_max_base is None:
+        status = self.range_status(qty, ratio)
+        if status == "uncalibrated":
             self.range_counts["uncalibrated"] += 1
             return
-        outside = (rng is not None and not rng[0] <= ratio <= rng[1]) or (c.calibrated_q_max_base is not None and qty > c.calibrated_q_max_base)
-        if not outside:
+        if status == "in_range":
             self.range_counts["in_range"] += 1
             return
         if c.out_of_range == "refuse":
@@ -413,21 +423,24 @@ class CurveImpact(ImpactModel):
         """Old name, kept: the fitted PEAK mid move (peak_mid_move_bps), NOT an average execution cost."""
         return self.peak_mid_move_bps(qty, depth_k=depth_k, daily_volume=daily_volume, sigma_daily_bps=sigma_daily_bps)
 
-    def peak_mid_move_bps(self, qty: float, *, depth_k: float | None = None, daily_volume: float | None = None, sigma_daily_bps: float | None = None, **_) -> float | None:
-        """The peak side-signed mid move after a run of `qty` (IMPACT_FIT_RULES.md: "This is the PEAK"), in bps."""
+    def peak_mid_move_bps(self, qty: float, *, depth_k: float | None = None, daily_volume: float | None = None, sigma_daily_bps: float | None = None, count: bool = True, **_) -> float | None:
+        """The peak side-signed mid move after a run of `qty` (IMPACT_FIT_RULES.md: "This is the PEAK"), in bps. `count` False (Step 5c, 8 Dec): no range count and no refusal; the caller
+        reads range_status itself."""
         c = self.cfg
         if qty <= 0:
             raise ValueError("qty must be positive")
         if c.form == "depth":
             if not depth_k or depth_k <= 0:
                 return None
-            self._check_range(qty, qty / depth_k)
+            if count:
+                self._check_range(qty, qty / depth_k)
             return c.a_bps + c.b_bps * (qty / depth_k) ** c.delta
         vol = daily_volume or c.daily_volume
         sig = sigma_daily_bps or c.sigma_daily_bps
         if not vol or vol <= 0 or not sig or sig <= 0:
             return None
-        self._check_range(qty, qty / vol)
+        if count:
+            self._check_range(qty, qty / vol)
         return c.y * sig * (qty / vol) ** c.delta_volume
 
     def size_for_peak_bps(self, target_bps: float, *, depth_k: float | None = None, daily_volume: float | None = None, sigma_daily_bps: float | None = None) -> float | None:

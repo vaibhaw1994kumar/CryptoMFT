@@ -180,6 +180,7 @@ class DynamicCapTable(NamedTuple):
     rows: tuple            # ((regime, size_max_base: Decimal, cap_bps: float), ...): regime then size ascending
     arrival: tuple = ()    # build instructions of 7 Dec, Step 5c: ((venue, regime, size_max_base: Decimal, status, samples, {"p50": bps, ...}), ...), venue, regime then size ascending; () = no arrival rows
     fit_end_ts: float | None = None      # epoch seconds of the last sample the table was fitted from, when the document says (the stale test); None = not said
+    regime_boundaries: dict | None = None  # Step 5b/5c (8 Dec): {dimension: [c1, c2]} tercile cuts of the fit day's maker-venue seconds (impact_prep --regimes); None = the table has no regime cells to look up
 
     def row_for(self, qty: Decimal, regime: str = "all", venue: str | None = None, *, now_s: float | None = None, max_age_s: float | None = None):
         """The first row of `regime` whose size bound covers `qty`; None when `qty` is above every bound (the caller then caps at the absolute limit and records it).
@@ -216,10 +217,17 @@ def dynamic_cap_table_from_doc(doc: dict, sha256: str, *, arrival_only: bool = F
     arrival.sort(key=lambda x: (x[0], x[1], x[2]))
     end = doc.get("fit_end_ts")
     end = float(end) if isinstance(end, (int, float)) and not isinstance(end, bool) else None
+    bounds = (doc.get("arrival_cost") or {}).get("regime_boundaries")
+    if bounds is not None:                                         # Step 5c (8 Dec): the cuts a run buckets its own decision with
+        from ..metrics import REGIME_DIMS
+        if not isinstance(bounds, dict) or any(d not in REGIME_DIMS or not isinstance(c, list) or len(c) != 2 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in c)
+                                               for d, c in bounds.items()):
+            raise ValueError(f"arrival-cost regime_boundaries must be {{dimension of {REGIME_DIMS}: [c1, c2]}}")
+        bounds = {d: [float(x) for x in c] for d, c in bounds.items()} or None
     if arrival_only:
         if not arrival:
             raise ValueError("arrival-cost table: no arrival_cost rows")
-        return DynamicCapTable(sha256, str(doc.get("source") or ""), str(doc.get("delay_basis") or ""), float(doc.get("quantile") or 0.0), (), tuple(arrival), end)
+        return DynamicCapTable(sha256, str(doc.get("source") or ""), str(doc.get("delay_basis") or ""), float(doc.get("quantile") or 0.0), (), tuple(arrival), end, bounds)
     if doc.get("status") != DYNAMIC_CAP_STATUS:
         raise ValueError(f"cap dynamic table: status must be {DYNAMIC_CAP_STATUS!r} (a fitted table), got {doc.get('status')!r}: no value is invented")
     for k in ("source", "delay_basis"):
@@ -244,7 +252,7 @@ def dynamic_cap_table_from_doc(doc: dict, sha256: str, *, arrival_only: bool = F
         sizes = [r[1] for r in rows if r[0] == regime]
         if sizes != sorted(sizes) or len(set(sizes)) != len(sizes):
             raise ValueError(f"cap dynamic table: regime {regime!r} sizes must be strictly increasing")
-    return DynamicCapTable(sha256, doc["source"], doc["delay_basis"], float(q), tuple(rows), tuple(arrival), end)
+    return DynamicCapTable(sha256, doc["source"], doc["delay_basis"], float(q), tuple(rows), tuple(arrival), end, bounds)
 
 
 def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: str, source: str, delay_basis: str, arrival: dict | None = None,
