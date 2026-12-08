@@ -492,6 +492,10 @@ def rank_routes(states: list[VenueRoleState], costs: list[RouteCost], *, fixed: 
                     plain = entry["score"]["total_bps"] - sum(parts.get(t, 0.0) for t in PLAN_RISK_TERMS)
                     entry["objective"] = {"j_bps": float(weights.get("cost", 1.0)) * plain + sum(float(weights[w]) * parts.get(t, 0.0) for w, t in risk.items()), "unweighted_bps": plain,
                                           "risk_terms": {t: parts.get(t) for t in PLAN_RISK_TERMS}, "not_evaluable": [t for t in PLAN_RISK_TERMS if t not in parts]}
+                    unknown = float(weights.get("unknown_term_bps", 0.0))
+                    if unknown > 0 and entry["objective"]["not_evaluable"]:      # 8 Dec gap (plan: "unknown is never zero"): a risk term with no value is priced at unknown_term_bps (ASSUMED)
+                        pen = sum(float(weights[w]) * unknown for w, t in risk.items() if t not in parts)
+                        entry["objective"] = {**entry["objective"], "j_bps": entry["objective"]["j_bps"] + pen, "unknown_penalty_bps": pen}
             routes.append(entry)
     usable = [r for r in routes if r["eligible"]]
     best = min(usable, key=lambda r: (r["objective"]["j_bps"] if weights is not None else r["score"]["total_bps"], r["rest"], r["hedge"])) if usable else None
@@ -755,8 +759,8 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
             raise ValueError("plans.chunks needs whole numbers >= 1")
         if deadline <= 0 or interval < 0:
             raise ValueError("plans.deadline_s must be > 0 and plans.chunk_interval_s >= 0")
-        if any(not isinstance(w.get(k), (int, float)) or isinstance(w.get(k), bool) or w[k] < 0 for k in PLAN_WEIGHTS) or float(w.get("cost", 1.0)) < 0:
-            raise ValueError(f"plans.weights needs a number >= 0 for each of {PLAN_WEIGHTS} (and optionally cost)")
+        if any(not isinstance(w.get(k), (int, float)) or isinstance(w.get(k), bool) or w[k] < 0 for k in PLAN_WEIGHTS) or float(w.get("cost", 1.0)) < 0 or float(w.get("unknown_term_bps", 0.0)) < 0:
+            raise ValueError(f"plans.weights needs a number >= 0 for each of {PLAN_WEIGHTS} (and optionally cost and unknown_term_bps)")
         sign, dropped, arrival, lat = (1.0 if side == "buy" else -1.0), dict(plans.get("dropped") or {}), plans.get("arrival") or {}, plans.get("latency_s") or 0.0
         touches = [v.levels[0][0] for v in usable if v.levels and v.levels[0][1] > 0]
         ref = (min(touches) if side == "buy" else max(touches)) if touches else float("nan")
@@ -791,7 +795,9 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
                     slowest = max((float(lat.get(v, 0.0)) if isinstance(lat, dict) else float(lat)) for v in got)
                     miss = 1.0 if (n - 1) * interval + slowest > deadline + 1e-12 else 0.0
                     j = float(w.get("cost", 1.0)) * expected + float(w["tail"]) * tail + float(w["residual"]) * residual + float(w["deadline"]) * miss
-                    cands.append({**c, "eligible": True, "pieces": {v: round(q * n, 12) for v, q in got.items()}, "filled": round(filled * n, 12), "walk_bps": walk, "expected_cost_bps": expected,
+                    unknown = {} if fitted or not float(w.get("unknown_term_bps", 0.0)) > 0 else {"unknown_penalty_bps": float(w.get("cost", 1.0)) * float(w["unknown_term_bps"])}
+                    j += unknown.get("unknown_penalty_bps", 0.0)          # 8 Dec gap: with no fitted arrival row the arrival term is unknown, priced at unknown_term_bps (ASSUMED; absent or 0 = as before)
+                    cands.append({**c, **unknown, "eligible": True, "pieces": {v: round(q * n, 12) for v, q in got.items()}, "filled": round(filled * n, 12), "walk_bps": walk, "expected_cost_bps": expected,
                                   "ceiling_bps": ceiling, "tail_bps": tail, "tail_basis": "FITTED" if fitted else "BOUND", "residual_share": residual, "p_miss_deadline": miss, "j_bps": j,
                                   "assumed": ("the book refills between chunks; " if n > 1 else "") + "P(miss the deadline) from timing only"})
         cands.sort(key=lambda c: (0, c["j_bps"], -c["filled"], len(c["pieces"]), c["name"]) if c["eligible"] else (1, 0.0, 0.0, 0, c["name"]))

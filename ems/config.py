@@ -209,14 +209,17 @@ class ExecutionConfig:
         if block is not None:
             number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
             w = block.get("weights") if isinstance(block, dict) else None
-            if (not isinstance(block, dict) or set(block) - {"caps_bps", "chunks", "chunk_interval_s", "deadline_s", "weights"}
+            if (not isinstance(block, dict) or set(block) - {"caps_bps", "chunks", "chunk_interval_s", "deadline_s", "weights", "enforce_scope"}
                     or not isinstance(block.get("caps_bps"), list) or not 2 <= len(block["caps_bps"]) <= 3 or not all(number(c) and c >= 0 for c in block["caps_bps"])
                     or not all(isinstance(n, int) and not isinstance(n, bool) and n >= 1 for n in block.get("chunks", [1])) or not isinstance(block.get("chunks", [1]), list)
                     or not number(block.get("chunk_interval_s", 0.0)) or block.get("chunk_interval_s", 0.0) < 0 or not number(block.get("deadline_s")) or block["deadline_s"] <= 0
-                    or not isinstance(w, dict) or set(w) - {"cost", "tail", "residual", "deadline", "label"} or not all(number(w.get(k)) and w[k] >= 0 for k in ("tail", "residual", "deadline"))
-                    or not (number(w.get("cost", 1.0)) and w.get("cost", 1.0) >= 0) or not isinstance(w.get("label"), str) or not w["label"].strip()):
+                    or not isinstance(w, dict) or set(w) - {"cost", "tail", "residual", "deadline", "label", "unknown_term_bps"} or not all(number(w.get(k)) and w[k] >= 0 for k in ("tail", "residual", "deadline"))
+                    or not (number(w.get("cost", 1.0)) and w.get("cost", 1.0) >= 0) or not (number(w.get("unknown_term_bps", 0.0)) and w.get("unknown_term_bps", 0.0) >= 0)
+                    or not isinstance(w.get("label"), str) or not w["label"].strip()
+                    or block.get("enforce_scope", "cap") not in ("cap", "plan") or (block.get("enforce_scope", "cap") == "plan" and mode != "enforce")):
                 raise ExecutionConfigError("execution.hedge.plan needs caps_bps (two or three numbers >= 0), deadline_s > 0, weights {tail, residual, deadline >= 0, label: who assumed them and "
-                                           "when[, cost]}, and optionally chunks (whole numbers >= 1) and chunk_interval_s >= 0; no other key")
+                                           "when[, cost, unknown_term_bps >= 0]}, and optionally chunks (whole numbers >= 1), chunk_interval_s >= 0 and enforce_scope cap|plan (plan: with "
+                                           "plan_choice enforce only); no other key")
         ioc = self.hedge.get("ioc_policy", "off")                                       # Step 7d: the latency-aware IOC cap on the session hedge path
         if ioc not in ("off", "shadow", "enforce"):
             raise ExecutionConfigError("execution.hedge.ioc_policy must be off, shadow or enforce (enforce: a TEST profile only)")

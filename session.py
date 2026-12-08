@@ -480,9 +480,11 @@ class TradingSession:
             if float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != -1.0:     # owner 6 Dec (rethink): every increment is a hedged pair (one for one); a one-leg parent is not built
                 raise ValueError("sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair (the OMS hedges each fill one for one); a one-leg parent is not built")
             amend = self._sor_parent_cfg.get("amend")                   # Step 1g (7 Dec; absent = off): one change of the parent's target, at_s seconds after it opened (ExecutionLayer.retarget)
-            if amend is not None and not (isinstance(amend, dict) and set(amend) == {"at_s", "target_usd"} and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in amend.values())
-                                          and amend["at_s"] >= 0 and amend["target_usd"] > 0):
-                raise ValueError("sor.parent.amend must be {at_s: >= 0, target_usd: > 0}: one change of the parent's target, applied once; absent = off")
+            if amend is not None and not (isinstance(amend, dict) and {"at_s", "target_usd"} <= set(amend) <= {"at_s", "target_usd", "increase"}
+                                          and all(isinstance(amend[k], (int, float)) and not isinstance(amend[k], bool) for k in ("at_s", "target_usd"))
+                                          and amend["at_s"] >= 0 and amend["target_usd"] > 0 and amend.get("increase", "refuse") in ("refuse", "admit")):
+                raise ValueError("sor.parent.amend must be {at_s: >= 0, target_usd: > 0[, increase: refuse|admit]}: one change of the parent's target, applied once; absent = off. "
+                                 "increase admit (8 Dec gap 1g): a larger target passes the admission checks of a new parent for the time left (ExecutionLayer.admit_parent_increase)")
             algo = self._sor_parent_cfg.get("algo")                     # owner 5 Dec part 7 fix: the parent sends its own slices (absent = the part 2 path: strategy packages are the increments)
             if algo is not None:
                 name = str(algo.get("name", ""))
@@ -2552,13 +2554,29 @@ class TradingSession:
                 mid = sum(mids) / len(mids) if mids else None
                 new_q = round(math.floor(float(am["target_usd"]) / mid / lot + 1e-9) * lot, 12) if mid else None
                 why = ("no two-sided book to convert the new target" if new_q is None
-                       else f"an increase ({it.qty} to {new_q}) needs the admission checks of a new parent: not applied" if new_q > it.qty + 1e-9
+                       else f"an increase ({it.qty} to {new_q}) needs the admission checks of a new parent: not applied" if new_q > it.qty + 1e-9 and am.get("increase", "refuse") != "admit"
                        else f"the new target {new_q} is below the {it.filled_qty} already filled" if new_q < it.filled_qty - 1e-9 else "")
+                if not why and new_q > it.qty + 1e-9:          # 8 Dec gap 1g (sor.parent.amend.increase admit): the increase passes the checks a new parent passes, for the time left
+                    from .ems.intent import RiskRefused
+                    left = max(0.0, it.deadline_ts - now / 1e9)
+                    chk = {"mid": mid, "lot": lot, "entry_min_usd": float(c.get("entry_min_usd", 20000.0)),
+                           "participation_qty": float(c.get("participation", 0.05)) * self._sor_volume / float(c["lookback_s"]) * left, "time_left_s": left}
+                    if c.get("admission_limits"):
+                        chk.update(gross_limit_usd=float(self.oms.risk.limits.max_gross_notional), gross_now_usd=sum(abs(b) for b in self._base_by_venue().values()) * mid,
+                                   symbol_cap_usd=c["symbol_cap_usd"])
+                    why = self._sor_bracket_refusal(venues, now)
+                    if not why:
+                        try:
+                            new_q = layer.admit_parent_increase(it, new_q, chk, now=now / 1e9)
+                        except RiskRefused as exc:
+                            why = f"increase refused by the admission checks: {exc}"
                 if why:
                     self.ledger.record("PARENT_AMEND_REFUSED", now, parent_order=it.intent_id, reason=why, target_usd=str(float(am["target_usd"])))
                 else:
                     old_q, rescaled = it.qty, 0
                     layer.retarget(it, it.worst_price, qty=new_q, reason="parent amend (sor.parent.amend)")
+                    if new_q > old_q + 1e-9 and it.intent_id in layer.parent_holds:
+                        layer._parent_hold_sync(it.intent_id)                 # 8 Dec gap 1g: an admitted increase re-sizes the parent's hold (D11) to its new target
                     if obs.schedule:
                         elapsed = now / 1e9 - obs.schedule_t0
                         k = sum(1 for o, _q in obs.schedule if o <= elapsed + 1e-9)

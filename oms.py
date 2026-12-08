@@ -380,6 +380,13 @@ class OMS:
             if self.sched_on or self.dust_on:
                 raise ValueError("hedge split with a hedge schedule (9B) or dust_carry next_hedge is not built (D4): one switch at a time")
         self._split_groups: dict[str, str] = dict(self.hedge_policy.split_groups)
+        # 8 Dec audit gap 7e (execution.hedge.plan.enforce_scope plan; "cap" or absent = as before): enforce SENDS the winning plan: one hedge chain per venue piece, bound to its venue, at the plan's
+        # price limit (never looser than the rule's cap), the first chunk now and each later chunk as a scheduled row (the 9B rows, [due, qty, start, bind, limit]). TEST profiles only (enforce).
+        self.plan_scope = self.hedge_policy.plan_choice == "enforce" and (self.hedge_policy.plan or {}).get("enforce_scope", "cap") == "plan"
+        if self.plan_scope and (self.split_on or self.sched_on):
+            raise ValueError("execution.hedge.plan.enforce_scope plan with a hedge split (D4) or a hedge schedule (9B) is not built: one switch at a time")
+        self.sched_rows = self.sched_on or self.plan_scope          # the scheduled-row structures are read when either writes them (empty otherwise: as before)
+        self.plan_stats: dict[str, int] = {"dispatched": 0, "venue_pieces": 0, "chunks_scheduled": 0, "fixed_one_shot": 0, "below_lot": 0}
         self._split_handed: dict[str, set[str]] = {}
         self._split_unwind: set[str] = set()
         self._split_restored: set[str] = set()
@@ -748,7 +755,7 @@ class OMS:
             self.order_owner_guard()
         cancelled = 0
         cancel_errors = 0
-        if self.sched_on and venue is None and not preserve_risk_reducing and keep is None:      # not the shutdown quote sweep, which lets hedges finish
+        if self.sched_rows and venue is None and not preserve_risk_reducing and keep is None:      # not the shutdown quote sweep, which lets hedges finish
             for pid in list(self._hedge_sched):                                  # 9B: a cancel-all sends no further piece; what was not sent is the plan's residual (ordinary unwind)
                 if pid in self.plans:
                     self._hedge_schedule_cancel(self.plans[pid], now_ns, f"cancel all: {reason}")
@@ -1350,7 +1357,7 @@ class OMS:
         waiting out the retries. A chain with an order in flight or unknown stays as it is (the order may still fill). Returns the chain ids escalated."""
         moved: list[str] = []
         dropped = 0
-        if self.sched_on:                                                        # 9B: a piece not yet sent is a hedge with nothing in flight: dropped, so the plan's own unwind closes that exposure NOW
+        if self.sched_rows:                                                      # 9B: a piece not yet sent is a hedge with nothing in flight: dropped, so the plan's own unwind closes that exposure NOW
             for pid in list(self._hedge_sched):
                 if pid in self.plans:
                     dropped += len(self._hedge_sched.get(pid, []))
@@ -4518,12 +4525,12 @@ class OMS:
         if spec.get("split"):
             return self._split_settled(plan, spec, chains)
         if any(c.state in (HedgeState.UNWINDING, HedgeState.ESCALATED, HedgeState.FAILED) for c in chains):
-            if self.sched_on and self._hedge_sched.get(plan.parent_id):
+            if self.sched_rows and self._hedge_sched.get(plan.parent_id):
                 self._hedge_schedule_cancel(plan, ts_ns, "a hedge chain escalated: the pieces not yet sent go to the plan's unwind")
             if ts_ns is not None:
                 self._drop_sibling_retries(plan, chains, ts_ns)
             return True
-        if self.sched_on and self._hedge_sched.get(plan.parent_id):
+        if self.sched_rows and self._hedge_sched.get(plan.parent_id):
             return False                     # 9B: pieces still due; the plan settles once they have opened and settled
         maker = next((o for o in plan.children if o.order_id == spec["maker_order_id"]), None)
         maker_done = bool(spec.get("dust_host")) or (maker is not None and maker.state in TERMINAL_ORDER_STATES and maker.state != OrderState.TIMED_OUT)      # a dust host has no maker: its chain is all there is
@@ -4745,9 +4752,11 @@ class OMS:
                     self.lot_residual_alarm = {"ts_ns": ts_ns, "venue": spec["venue"], "total_residual_base": str(total), "lot": str(lot), "parent_id": plan.parent_id}
                     self.ledger.record("HEDGE_LOT_RESIDUAL_ALARM", ts_ns, persistent=True, **{k: v for k, v in self.lot_residual_alarm.items() if k != "ts_ns"})
         delta = target - spec["requested_qty"]
-        if self.sched_on:
+        if self.sched_rows:
             delta -= sum((p[1] for p in self._hedge_sched.get(plan.parent_id, [])), Decimal("0"))        # 9B: pieces already scheduled are not requested yet, and must not be hedged twice
         if delta <= 0:
+            return
+        if self.plan_scope and self._hedge_plan_dispatch(plan, spec, maker, delta, ts_ns):
             return
         if self.sched_on:
             self._hedge_schedule_start(plan, spec, maker, delta, ts_ns)
@@ -4800,9 +4809,14 @@ class OMS:
         rows = self._hedge_sched.get(plan.parent_id, [])
         maker = next((o for o in plan.children if o.order_id == spec["maker_order_id"]), None)
         while rows and rows[0][0] <= ts_ns:
-            due_ns, qty, start_ns = rows.pop(0)
+            row = rows.pop(0)
+            due_ns, qty, start_ns = row[:3]
             self.sched_stats["pieces_opened"] += 1
-            spec["requested_qty"] += qty
+            if not (len(row) > 5 and row[5]):
+                spec["requested_qty"] += qty
+            if len(row) > 3:                                     # 8 Dec gap 7e: a later chunk of an enforced plan, on its venue at the plan's limit
+                self._hedge_open_chain(plan, spec, maker, qty, ts_ns, opened_ts_ns=start_ns, bind=row[3], reason="enforced plan chunk", plan_limit=row[4])
+                continue
             self._hedge_open_chain(plan, spec, maker, qty, ts_ns, opened_ts_ns=start_ns)
         if not rows:
             self._hedge_sched.pop(plan.parent_id, None)
@@ -4815,12 +4829,74 @@ class OMS:
         self.ledger.record("HEDGE_SCHEDULE_CANCELLED", ts_ns if ts_ns is not None else rows[0][2], parent_id=plan.parent_id, pieces=len(rows),
                            quantity=str(sum((r[1] for r in rows), Decimal("0"))), reason=reason)
 
+    def _hedge_plan_dispatch(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder, delta: Decimal, ts_ns: int, dust_included: Decimal | None = None) -> bool:
+        """8 Dec audit gap 7e (plan.enforce_scope plan): run the plan chooser on the hedge of this maker fill and SEND its winner when it needs another venue or chunks. Returns False when the winner is
+        the fixed hedge venue in one shot (or there is none): the ordinary chain then runs, with the plan's cap tightening as before. Otherwise each venue piece is cut into the plan's chunks on that
+        venue's lot; the first chunk of every piece opens now as a chain bound to its venue, the later chunks are scheduled rows due every chunk_interval_s, and each chain's cap is the plan's limit
+        on that venue's tick grid (never looser than the rule's cap). Every chain's residual clock starts at this maker fill. What the plan cannot place on a lot is left unrequested (the next maker
+        fill or the plan's unwind covers it), as the D4 split does. With dust carry on, the quantity is already requested (the dust rule counts it before the hedge) and anything the pieces cannot place on
+        a lot makes the plan fall back to the ordinary chain (the dust balance stays the dust rule's)."""
+        picked = self._hedge_open_chain(plan, spec, maker, delta, ts_ns, dry=True)
+        if not picked or picked.get("chosen") is None or (picked.get("on_fixed_pair") or {}).get("dynamic_failure") not in ("PLAN_NEEDS_CHUNKS", "PLAN_NEEDS_OTHER_VENUES"):
+            self.plan_stats["fixed_one_shot"] += 1
+            return False
+        won = next(c for c in picked["candidates"] if c["name"] == picked["chosen"])
+        side, inst_id, n = spec["side"], spec["instrument_id"], int(won["chunks"])
+        lots = {v: self.instruments.get(v, inst_id, ts_ns).quantity_step for v in won["pieces"]}
+        pieces = {v: (Decimal(str(q)) / lots[v]).to_integral_value(rounding="ROUND_FLOOR") * lots[v] if lots[v] > 0 else Decimal(str(q)) for v, q in sorted(won["pieces"].items())}
+        rest = delta - sum(pieces.values(), Decimal("0"))
+        if rest > 0:                                              # what the books inside the cap could not fill goes to the venue with the finest lot (its IOC finds what it finds; the retries do the rest)
+            fine = min(pieces, key=lambda v: (lots[v], v))
+            add = (rest / lots[fine]).to_integral_value(rounding="ROUND_FLOOR") * lots[fine] if lots[fine] > 0 else rest
+            pieces[fine] += add
+        while sum(pieces.values(), Decimal("0")) > delta:         # float rounding never sends more than asked
+            big = max(pieces, key=lambda v: (pieces[v], v))
+            pieces[big] -= lots[big]
+        pieces = {v: q for v, q in pieces.items() if q > 0}
+        if not pieces or (self.dust_on and sum(pieces.values(), Decimal("0")) != delta):
+            self.plan_stats["fixed_one_shot"] += 1
+            return False
+        limit = {v: limit_on_grid(side.value, Decimal(str(won["limit_price"])), self.instruments.get(v, inst_id, ts_ns).tick_size) for v in pieces}
+        chunks: dict[str, list[Decimal]] = {}
+        for v, q in pieces.items():
+            each = (q / n / lots[v]).to_integral_value(rounding="ROUND_FLOOR") * lots[v] if lots[v] > 0 else q / n
+            cut = [each] * (n - 1) + [q - each * (n - 1)]
+            chunks[v] = [c for c in cut if c > 0]
+        placed = sum(pieces.values(), Decimal("0"))
+        interval_ns = int(round(float(picked.get("chunk_interval_s") or 0.0) * 1e9))
+        self.plan_stats["dispatched"] += 1
+        self.plan_stats["venue_pieces"] += len(pieces)
+        self.ledger.record("HEDGE_PLAN_DISPATCH", ts_ns, parent_id=plan.parent_id, maker_order_id=maker.order_id, quantity=str(delta), chosen=picked["chosen"],
+                           reason=picked["on_fixed_pair"]["dynamic_failure"], chunks={v: [str(c) for c in cs] for v, cs in sorted(chunks.items())}, chunk_interval_s=float(picked.get("chunk_interval_s") or 0.0),
+                           limit={v: str(x) for v, x in sorted(limit.items())}, unplaced=str(delta - placed), j_bps=won.get("j_bps"),
+                           plan_choice=picked)                     # the decision that was SENT, every candidate and why (each piece's own chain row re-scores at its piece size, on its venue)
+        if delta - placed > 0:
+            self.plan_stats["below_lot"] += 1
+        rows = []
+        for v in sorted(chunks):
+            bind = (v, inst_id, limit[v])                         # the piece's planned price is the plan's limit (a touch_slack rule still re-takes its cap from the touch; the tighter stands)
+            for k, c in enumerate(chunks[v][1:], start=1):
+                rows.append([ts_ns + k * interval_ns, c, ts_ns, bind, limit[v], self.dust_on])      # the last field: already requested (dust carry counts before the hedge)
+                self.plan_stats["chunks_scheduled"] += 1
+            if not self.dust_on:
+                spec["requested_qty"] += chunks[v][0]
+            self._hedge_open_chain(plan, spec, maker, chunks[v][0], ts_ns, opened_ts_ns=ts_ns, bind=bind, reason="enforced plan", plan_limit=limit[v],
+                                   dust_included=dust_included if v == min(chunks) else None)
+        if rows:
+            self._hedge_sched.setdefault(plan.parent_id, []).extend(rows)
+            self._hedge_sched[plan.parent_id].sort(key=lambda r: (r[0], r[3][0]))
+            self._hedge_schedule_open_due(plan, spec, ts_ns)
+        return True
+
     def _hedge_open_chain(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder | None, delta: Decimal, ts_ns: int, dust_included: Decimal | None = None,
-                          opened_ts_ns: int | None = None, bind: tuple[str, str, Decimal] | None = None, reason: str | None = None) -> None:
+                          opened_ts_ns: int | None = None, bind: tuple[str, str, Decimal] | None = None, reason: str | None = None, plan_limit: Decimal | None = None,
+                          dry: bool = False) -> dict | None:
         """Open one hedge chain for `delta` and try to send it. `dust_included` (dust carry only) is the signed carried exposure taken into this hedge; `maker` is None for the hedge of the carried balance alone (the dust host plan).
-        `bind` (D4 split only): (venue, instrument, planned price) of this piece; the chain then hedges there instead of on the spec's venue."""
+        `bind` (D4 split only): (venue, instrument, planned price) of this piece; the chain then hedges there instead of on the spec's venue.
+        8 Dec gap 7e: `plan_limit` = the enforced plan's price limit for this piece (the chain's cap is never looser); `dry` = run the plan chooser only and return its plan_choice (no chain, no record, nothing sent)."""
         seq = spec["chain_seq"]
-        spec["chain_seq"] = seq + 1
+        if not dry:
+            spec["chain_seq"] = seq + 1
         chain = HedgeLifecycle(
             chain_id=stable_id("hedge-chain", plan.parent_id, seq), exposure_qty=float(delta), retry_limit=self.hedge_policy.retry_limit,
             unwind_attempt_limit=max(1, self.residual_policy.max_unwind_attempts), max_residual_age_s=self.residual_policy.max_residual_age_ns / 1e9,
@@ -4833,12 +4909,18 @@ class OMS:
             clock = {"clock_basis": "venue_execution_time" if start < ts_ns else "local_receipt", "clock_start_ts_ns": start, "notification_delay_ns": ts_ns - start}
         if bind is not None:
             chain.venue, chain.instrument_id, chain.planned_limit = bind[0], bind[1], str(bind[2])
-        self.hedge_chains.setdefault(plan.parent_id, {})[chain.chain_id] = chain
-        self._chain_children[chain.chain_id] = []
+        if not dry:
+            self.hedge_chains.setdefault(plan.parent_id, {})[chain.chain_id] = chain
+            self._chain_children[chain.chain_id] = []
+        if plan_limit is not None:
+            self._chain_plan[chain.chain_id] = plan_limit          # read by _hedge_cap_value: tighten only
         extra = {"dust_included": str(dust_included)} if dust_included else {}
         if bind is not None:
             extra.update(venue=bind[0], instrument_id=bind[1])
-        self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
+        if plan_limit is not None:
+            extra.update(plan_limit=str(plan_limit))
+        if not dry:
+            self.ledger.record("HEDGE_CHAIN_OPENED", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, exposure_qty=str(delta),
                            maker_order_id=maker.order_id if maker is not None else "", maker_filled=str(maker.filled_quantity) if maker is not None else "0", **extra, **clock)
         if self.hedge_policy.full_book_cost == "record" or self.hedge_policy.cost_estimate == "record" or self.hedge_policy.plan_choice != "off":
             # Build instructions of 7 Dec, Steps 3b to 3d, 5c/5d and 7. Record only, except the one value an ENFORCED plan leaves in _chain_plan (the cap of this chain's hedge, tighten only).
@@ -4933,8 +5015,13 @@ class OMS:
                                      [TakerVenue(x["venue"], True, x["taker_bps"], tuple(tuple(lv) for lv in x["levels"]), float("inf") if x["max_notional"] is None else x["max_notional"]) for x in venues_in],
                                      None, {v: tuple(r) for v, r in rules.items()}, plans=asked)["plan_choice"]
                 estimate = {**estimate, "plan_mode": pol.plan_choice, "plan_choice": picked}
+                if dry:
+                    return picked
                 self._chain_plan_record[chain.chain_id] = {"inputs": given, "choice": picked}
-                if pol.plan_choice == "enforce" and picked["on_fixed_pair"]["reason"] == "DYNAMIC_CHOICE" and view["venue"] in caps:
+                if plan_limit is not None:                        # 8 Dec gap 7e: a piece of an enforced plan; its limit was set when the plan was dispatched
+                    estimate["plan_enforced"] = {"limit": str(min(Decimal(caps[view["venue"]]), plan_limit) if buy else max(Decimal(caps[view["venue"]]), plan_limit)) if view["venue"] in caps
+                                                 else str(plan_limit), "rule_cap": caps.get(view["venue"]), "dispatched": True}
+                elif pol.plan_choice == "enforce" and picked["on_fixed_pair"]["reason"] == "DYNAMIC_CHOICE" and view["venue"] in caps:
                     won = next(c for c in picked["candidates"] if c["name"] == picked["chosen"])
                     grid = limit_on_grid(side.value, Decimal(str(won["limit_price"])), self.instruments.get(view["venue"], view["instrument_id"]).tick_size)
                     rule = Decimal(caps[view["venue"]])
@@ -4946,6 +5033,8 @@ class OMS:
                                refusal=("DEPTH_GAP" if res.refusal == "DEPTH_SHORT" and gap_refused else res.refusal), gap_refused=gap_refused, average_price_after_fee=number(res.average_effective_price),
                                far_touch=number(res.far_touch), per_venue=res.per_venue, levels_consumed=[list(x) for x in res.levels_consumed],
                                quantity_on_lot={v: str(q) for v, q in sorted(on_lot.items())}, remainder_on_lot=str(delta - sum(on_lot.values(), Decimal("0"))), **estimate)
+        if dry:
+            return None
         self._hedge_move(plan, chain, HedgeState.HEDGE_PENDING, ts_ns, reason or ("maker fill" if maker is not None else "carried dust"))
         if self.observer is not None:
             view = self._chain_spec(spec, chain)
@@ -5272,6 +5361,8 @@ class OMS:
             self.dust_stats["carried_events"] += 1
             self.ledger.record("HEDGE_DUST_CARRIED", ts_ns, parent_id=plan.parent_id, maker_order_id=maker.order_id, venue=spec["venue"], instrument_id=spec["instrument_id"], hedge_side=side.value,
                                signed_exposure=str(after), price=str(cap), balance_before=str(before), balance_after=str(after), reason="lot_remainder")
+        if self.plan_scope and self._hedge_plan_dispatch(plan, spec, maker, send, ts_ns, dust_included=taken if taken else None):
+            return
         self._hedge_open_chain(plan, spec, maker, send, ts_ns, dust_included=taken if taken else None)
 
     def _dust_check(self, now_ns: int) -> None:
@@ -5854,7 +5945,7 @@ class OMS:
 
     def _hedge_timer_candidates(self) -> list[int]:
         out = list(self._hedge_retry_due.values())
-        if self.sched_on:
+        if self.sched_rows:
             out += [rows[0][0] for pid, rows in self._hedge_sched.items() if rows and pid in self.plans and self.plans[pid].state != PlanState.CLOSED]      # 9B: the next piece opens on time
         if self.dust_on:
             out += [row["since_ns"] + int(self.hedge_policy.dust_alarm_after_s * 1e9) + 1 for row in self._dust.values()
@@ -5877,7 +5968,7 @@ class OMS:
     def _hedge_progress_all(self, now_ns: int) -> None:
         if self._hedge_dispatching or self._hedge_finalizing or self._venue_state_applying:
             return
-        if self.sched_on:
+        if self.sched_rows:
             for pid in [p for p in self._hedge_sched if p not in self.plans or self.plans[p].state == PlanState.CLOSED]:
                 if pid in self.plans:
                     self._hedge_schedule_cancel(self.plans[pid], now_ns, "the plan closed with pieces still due")
@@ -5893,7 +5984,7 @@ class OMS:
     def _fill_triggered_settle(self, plan: ParentPlan, spec: dict[str, Any], ts_ns: int) -> None:
         if self._hedge_dispatching or self._hedge_finalizing or self._venue_state_applying:
             return
-        if self.sched_on and self._hedge_sched.get(plan.parent_id):
+        if self.sched_rows and self._hedge_sched.get(plan.parent_id):
             if any(c.state in (HedgeState.UNWINDING, HedgeState.ESCALATED, HedgeState.FAILED) for c in self.hedge_chains.get(plan.parent_id, {}).values()):
                 self._hedge_schedule_cancel(plan, ts_ns, "a hedge chain escalated: the pieces not yet sent go to the plan's unwind")
             else:

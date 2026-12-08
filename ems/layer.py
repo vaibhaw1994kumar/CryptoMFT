@@ -377,6 +377,7 @@ class ExecutionLayer:
         self._parent_hold_legs: dict[str, list[tuple[str, str, str, float]]] = {}   # D11: parent id -> its hold legs (key, venue, side, ratio): the maker leg (ratio 1) and, hedged, the hedge leg (|hedge_ratio|)
         self._parent_hold_view: dict[str, list[dict]] = {}   # owner 5 Dec B: parent id -> per hold leg {venue, side, wanted, held} at its last sync (kept after release, for the parent's records)
         self.strategy_parents = False                        # Step 13a (owner 7 Dec "parents should come from strategies"; session sets it from sor.strategy_parents): a parent naming a strategy_id is refused while False
+        self._parent_admission: dict[str, dict] = {}         # 8 Dec gap 1g: parent id -> the inputs its start checks used (hedge ratio, venues, legs, which limits), for an admitted increase
         self._parent_priority: dict[str, int] = {}           # Step 13a: parent id -> its priority (lower first; 0 when not given); read only when two or more parents hold room
         self._last_now: float | None = None                 # the latest time a fill or an expiry was seen (the hold is released once the parent's deadline is past)
         self.violations: list[dict] = []
@@ -724,6 +725,69 @@ class ExecutionLayer:
         self._last_now = now
         self._parent_hold_sync(parent_id)
 
+    def _parent_caps(self, side: str, purpose: str, hr: float, hv_given: dict, leg_venues: list, chk: dict, admission_limits: bool, admission_venue_room: bool) -> dict:
+        """The start-check caps of a parent (participation; with admission_limits the symbol cap per side and the gross limit; with admission_venue_room the venues' room), in parent units.
+        Moved out of _open_parent as it was (8 Dec gap 1g), so an admitted increase of a parent runs the same checks (admit_parent_increase)."""
+        mid, cap, opp = chk.get("mid"), chk.get("participation_qty"), ("sell" if side == "buy" else "buy")
+        caps = {"participation": cap} if cap is not None else {}
+        if admission_limits:                                              # D12 (owner's answer 5 Dec): the symbol cap per side and the gross limit, in the SAME minimum as the participation cap
+            if chk.get("symbol_cap_usd") is None:
+                raise ValueError("sor.parent.admission_limits needs the symbol cap (sor.symbol_cap_usd for the parent's underlying) in the start check")
+            if not purpose_reduces_risk(purpose, False) and mid and self._base_fn is not None:
+                base = self._base_fn()                                    # one USD cap per underlying, NOT scaled by the venue count; each side at or under it; converted at the admission mid
+                buys, sells = self.reservations.totals()
+                cap_base = float(chk["symbol_cap_usd"]) / float(mid)
+                side_now = {"buy": sum(max(0.0, b) for b in base.values()) + sum(buys.values()), "sell": sum(max(0.0, -b) for b in base.values()) + sum(sells.values())}
+                ratio = {side: 1.0, opp: abs(hr)}                   # the parent's long and short legs per unit (a hedged parent adds |hedge_ratio| on the other side)
+                for sd, name in (("buy", "symbol_cap_long"), ("sell", "symbol_cap_short")):
+                    if ratio[sd] > 1e-9:
+                        caps[name] = max(0.0, cap_base - side_now[sd]) / ratio[sd]
+            g_lim, g_now = chk.get("gross_limit_usd"), chk.get("gross_now_usd")
+            if g_lim is not None and g_now is not None and mid:
+                caps["gross"] = max(0.0, float(g_lim) - float(g_now)) / (float(mid) * (1.0 + abs(hr)))
+        if admission_venue_room:                                          # owner 6 Dec (Ariel 3; desk 5): what the parent's venues can hold, both legs: min(sum of the rest set's rooms, sum of the hedge set's / |ratio|)
+            rests = [str(v).upper() for v in (hv_given.get("rests") or [leg_venues[0][0]])]
+            hedges = [str(v).upper() for v in (hv_given.get("hedges") or ([hv_given["hedge"]] if hv_given.get("hedge") else []))]
+            rr = self.leg_venue_rooms([(v, side, 1.0) for v in rests])
+            hr_rooms = self.leg_venue_rooms([(v, opp, abs(hr)) for v in hedges]) if hedges and abs(hr) > 1e-9 else []
+            if rr is not None and hr_rooms is not None:
+                caps["venue_room"] = min([sum(rr)] + ([sum(hr_rooms)] if hr_rooms else []))
+        return caps
+
+    def admit_parent_increase(self, intent: ExecutionIntent, new_qty: float, chk: dict, *, now: float) -> float:
+        """8 Dec audit gap 1g (sor.parent.amend.increase admit): a larger target for an open parent passes the checks a new parent passes, for the time left. The parent's quantity still to
+        trade (new target less filled) is checked against the participation quantity over the time left; the INCREASE is checked against the symbol cap per side, the gross limit and the
+        venues' room when the parent was admitted with them. An entry parent over a cap is reduced to fit (as at admission), any other purpose is admitted whole (stretch). The business minimum
+        is not asked again (the parent passed it). Returns the admitted target on the parent's lot; raises RiskRefused when nothing can be added. Journalled as parent_increase."""
+        adm = self._parent_admission.get(intent.intent_id)
+        if adm is None or intent.terminal:
+            raise RiskRefused(f"parent {intent.intent_id} has no admission record or has ended")
+        add = new_qty - intent.qty
+        caps = self._parent_caps(intent.side, intent.purpose, adm["hr"], adm["hv"], adm["legs"], {**chk, "participation_qty": None}, adm["limits"], adm["venue_room"])
+        part = chk.get("participation_qty")
+        if part is not None:                                              # participation is on what is left to trade, not on the increase alone
+            caps["participation"] = max(0.0, float(part) - (intent.qty - intent.filled_qty))
+        binding = min(caps, key=caps.get) if caps else ""
+        verdict = "PASS"
+        if caps and add > caps[binding] + 1e-12:
+            if intent.purpose == "entry" or binding.startswith("symbol_cap"):
+                add, verdict = caps[binding], "REDUCE"
+            else:
+                verdict = "STRETCH"
+        if chk.get("lot") and add > 0:
+            import math
+            lot = float(chk["lot"])
+            add = float(Decimal(str(chk["lot"])) * math.floor(add / lot + 1e-9))
+        rec = {"event": "parent_increase", "intent_id": intent.intent_id, "qty_from": intent.qty, "requested_qty": new_qty, "admitted_qty": intent.qty + max(add, 0.0) if add > 0 else intent.qty,
+               "verdict": verdict if add > 0 else "DECLINE", "caps": {k: round(v, 9) for k, v in caps.items()}, "binding_cap": binding, "ts": now}
+        if self.journal.room():
+            self.journal.append({"seq": len(self.journal), **rec})
+        if add <= 0:
+            self.counts["parent_increases_refused"] += 1
+            raise RiskRefused(f"{(binding or 'participation').upper()}_NOTHING_LEFT: no room for an increase ({rec['caps']})")
+        self.counts["parent_increases_" + verdict.lower()] += 1
+        return round(intent.qty + add, 12)
+
     def _open_parent(self, sp: dict, *, now: float, signal_id: int) -> ExecutionIntent:
         """SOR AND DESK ORDER (owner 5 Dec) part 1: open a parent order. It reserves nothing and sends nothing (each increment reserves for itself). The start checks (schedule_refusal): the USD business
         minimum (ENTRY only) and participation to expiry: an ENTRY parent larger than the participation quantity is REDUCED to it, then declined if it is under the minimum; any other purpose is never
@@ -745,30 +809,8 @@ class ExecutionLayer:
         leg_venues = [(str(hv_given.get("maker") or sp["venues"][0]).upper(), sp["side"], 1.0)]
         if hv_given.get("hedge") and abs(hr) > 1e-9:
             leg_venues.append((str(hv_given["hedge"]).upper(), opp, abs(hr)))
-        qty, mid, cap = sp["qty"], chk.get("mid"), chk.get("participation_qty")
-        caps = {"participation": cap} if cap is not None else {}
-        if admission_limits:                                              # D12 (owner's answer 5 Dec): the symbol cap per side and the gross limit, in the SAME minimum as the participation cap
-            if chk.get("symbol_cap_usd") is None:
-                raise ValueError("sor.parent.admission_limits needs the symbol cap (sor.symbol_cap_usd for the parent's underlying) in the start check")
-            if not purpose_reduces_risk(sor.get("purpose", ""), False) and mid and self._base_fn is not None:
-                base = self._base_fn()                                    # one USD cap per underlying, NOT scaled by the venue count; each side at or under it; converted at the admission mid
-                buys, sells = self.reservations.totals()
-                cap_base = float(chk["symbol_cap_usd"]) / float(mid)
-                side_now = {"buy": sum(max(0.0, b) for b in base.values()) + sum(buys.values()), "sell": sum(max(0.0, -b) for b in base.values()) + sum(sells.values())}
-                ratio = {sp["side"]: 1.0, opp: abs(hr)}                   # the parent's long and short legs per unit (a hedged parent adds |hedge_ratio| on the other side)
-                for sd, name in (("buy", "symbol_cap_long"), ("sell", "symbol_cap_short")):
-                    if ratio[sd] > 1e-9:
-                        caps[name] = max(0.0, cap_base - side_now[sd]) / ratio[sd]
-            g_lim, g_now = chk.get("gross_limit_usd"), chk.get("gross_now_usd")
-            if g_lim is not None and g_now is not None and mid:
-                caps["gross"] = max(0.0, float(g_lim) - float(g_now)) / (float(mid) * (1.0 + abs(hr)))
-        if admission_venue_room:                                          # owner 6 Dec (Ariel 3; desk 5): what the parent's venues can hold, both legs: min(sum of the rest set's rooms, sum of the hedge set's / |ratio|)
-            rests = [str(v).upper() for v in (hv_given.get("rests") or [leg_venues[0][0]])]
-            hedges = [str(v).upper() for v in (hv_given.get("hedges") or ([hv_given["hedge"]] if hv_given.get("hedge") else []))]
-            rr = self.leg_venue_rooms([(v, sp["side"], 1.0) for v in rests])
-            hr_rooms = self.leg_venue_rooms([(v, opp, abs(hr)) for v in hedges]) if hedges and abs(hr) > 1e-9 else []
-            if rr is not None and hr_rooms is not None:
-                caps["venue_room"] = min([sum(rr)] + ([sum(hr_rooms)] if hr_rooms else []))
+        qty, mid = sp["qty"], chk.get("mid")
+        caps = self._parent_caps(sp["side"], sor.get("purpose", ""), hr, hv_given, leg_venues, chk, admission_limits, admission_venue_room)
         binding = min(caps, key=caps.get) if caps else ""
         cap = caps[binding] if caps else None
         if admission_limits or admission_venue_room:
@@ -806,6 +848,7 @@ class ExecutionLayer:
         if verdict != "STRETCH":
             self.counts["parents_" + verdict.lower()] += 1
         self.counts["parents_opened"] += 1
+        self._parent_admission[it.intent_id] = {"hr": hr, "hv": hv_given, "legs": leg_venues, "limits": admission_limits, "venue_room": admission_venue_room}      # 8 Dec gap 1g
         if priority:
             self._parent_priority[it.intent_id] = priority
         if reserve_at_admission:
