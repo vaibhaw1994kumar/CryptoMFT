@@ -1,0 +1,1602 @@
+{
+ "folder": "tree",
+ "heads": [
+  "outer 30141855bc25a7942510ec5c7bce1cc09fcdeeec core 11fb23ce0a7adf5c6d841500ad6bc3c221ded103",
+  ""
+ ],
+ "all_done": false,
+ "runs": {
+  "out_29_f_ghost_hedge": {
+   "done": "rc=0 Mon Dec  7 21:13:12 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 14328077,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "cf8f0cc5a9d8777dc185129d96367b86d64abb4109b6f537c66c387447198765",
+   "orders": 30,
+   "fills": 4,
+   "equity_at_book_mids_EXPLORATORY": "-0.0152716",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0",
+    "BINANCE:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 2
+   },
+   "ledger_events": {
+    "BREAKER_FLATTEN": 2,
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_ALARM": 1,
+    "HEDGE_CAP_SIZE_AWARE": 1,
+    "HEDGE_CHAIN_OPENED": 1,
+    "HEDGE_LATE_FILL": 1,
+    "HEDGE_STATE": 4,
+    "HEDGE_SUBMIT": 1,
+    "KILL_SWITCH_STATE_TRANSITION": 1,
+    "LATE_EVIDENCE_AFTER_TIMEOUT": 2,
+    "RESIDUAL_DETECTED": 2,
+    "RESIDUAL_LIMIT_BREACH": 2,
+    "RISK_REDUCING_STOP_OVERRIDE": 2,
+    "UNWIND_INTENT": 2,
+    "UNWIND_IN_FLIGHT": 2
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade": 1
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 2228.337205541,
+    "data_span_s": 50588.458033888,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "16641d36e0433855ebf8740533d33f522910dbd6d42a5da3ed6c0e7f23c92a09",
+     "accounting_sha256": "ed46de0c06ed44d130ec8ff19cbf7755643e7676b1e062c47b4156e119852ae9"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 1,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 1,
+    "transitions": {
+     "HEDGE_PENDING>SUBMITTED": 1,
+     "MAKER_FILLED>HEDGE_PENDING": 1,
+     "SUBMITTED>UNKNOWN": 1,
+     "UNKNOWN>FAILED": 1
+    },
+    "chains_not_closed_at_end": {
+     "FAILED": 1
+    },
+    "seconds_from_maker_fill_to_closed": {
+     "n": 0
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 2,
+    "residual_limit_breaches": 2,
+    "largest_breach_residual_base": 1.0,
+    "longest_breach_elapsed_s": 0.0,
+    "unwind_intents": 2,
+    "rejects_classified": {
+     "False": 2
+    }
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 1,
+     "mean": 30000.0,
+     "median": 30000.0,
+     "p95": 30000.0,
+     "min": 30000.0,
+     "max": 30000.0
+    },
+    "children_over_20_ms": 1,
+    "routing_drift_bps": {
+     "n": 1,
+     "mean": -16.679748822606133,
+     "median": -16.679748822606133,
+     "p95": -16.679748822606133,
+     "min": -16.679748822606133,
+     "max": -16.679748822606133
+    },
+    "routing_drift_zero": 0,
+    "routing_drift_against_us": 0
+   },
+   "cost_chain": {
+    "rows": 1,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 1,
+      "mean": -16.67691326530592,
+      "median": -16.67691326530592,
+      "p95": -16.67691326530592,
+      "min": -16.67691326530592,
+      "max": -16.67691326530592
+     }
+    }
+   }
+  },
+  "out_29_f_hedge_disconnect": {
+   "done": "rc=0 Mon Dec  7 22:30:37 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 19675306,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "54e59d0bdce63559ada37ebda6e4b3800abd433e913ca034c4d39ebeeb11cd04",
+   "orders": 276,
+   "fills": 88,
+   "equity_at_book_mids_EXPLORATORY": "0.04202610592000000",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "2.0",
+    "BINANCE:SOL-USDT-PERP": "-2.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "ledger_events": {
+    "HEDGE_CAP_SIZE_AWARE": 46,
+    "HEDGE_CHAIN_OPENED": 44,
+    "HEDGE_STATE": 182,
+    "HEDGE_SUBMIT": 46,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 26
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade": 33,
+     "trade_confirmed_cross_before": 3,
+     "trade_confirmed_cross_after": 8
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 3855.5254432920046,
+    "data_span_s": 50588.458033888,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "fb36e8ba845f936631a470469594ef0176251554bc5b5c3253ec2c231a9dde48",
+     "accounting_sha256": "372bf5ff93177441501802f15da713a445742eb23cd7feada4067f17ba576bca"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 44,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 44,
+    "transitions": {
+     "HEDGED>RECONCILED": 44,
+     "HEDGE_PENDING>SUBMITTED": 44,
+     "MAKER_FILLED>HEDGE_PENDING": 44,
+     "REJECTED>RETRYING": 2,
+     "RETRYING>SUBMITTED": 2,
+     "SUBMITTED>HEDGED": 44,
+     "SUBMITTED>REJECTED": 2
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 44,
+     "mean": 0.01627536025,
+     "median": 0.004134484000000001,
+     "p95": 0.012559575,
+     "min": 0.001382573,
+     "max": 0.263512481
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 0,
+    "residual_limit_breaches": 0,
+    "largest_breach_residual_base": 0.0,
+    "longest_breach_elapsed_s": 0.0,
+    "unwind_intents": 0,
+    "rejects_classified": {
+     "False": 21,
+     "True": 2
+    }
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 44,
+     "mean": 16.853489659049295,
+     "median": 4.765510559082031,
+     "p95": 12.55941390991211,
+     "min": 1.4123916625976562,
+     "max": 263.51237297058105
+    },
+    "children_over_20_ms": 2,
+    "routing_drift_bps": {
+     "n": 44,
+     "mean": 0.658103065721444,
+     "median": 0.0,
+     "p95": 1.0296540362443487,
+     "min": 0.0,
+     "max": 12.42493269828169
+    },
+    "routing_drift_zero": 32,
+    "routing_drift_against_us": 12
+   },
+   "cost_chain": {
+    "rows": 44,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 44,
+      "mean": 1.4508047631418615,
+      "median": 1.0104396159668878,
+      "p95": 4.154392523364534,
+      "min": -1.4561793949382112e-12,
+      "max": 11.391457858769694
+     }
+    }
+   }
+  },
+  "out_29_f_hedge_down_30s": {
+   "done": "rc=0 Mon Dec  7 20:35:29 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 15109673,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "3bc6968d2545639f6f7652e03fe8cb3a59bd3c8feed0b0048a2b3751655ec98e",
+   "orders": 59,
+   "fills": 6,
+   "equity_at_book_mids_EXPLORATORY": "-0.099931",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 3
+   },
+   "ledger_events": {
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 3,
+    "HEDGE_CHAIN_OPENED": 3,
+    "HEDGE_STATE": 15,
+    "HEDGE_SUBMIT": 3,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 2,
+    "RESIDUAL_DETECTED": 3,
+    "RESIDUAL_LIMIT_BREACH": 3,
+    "UNWIND_INTENT": 3,
+    "UNWIND_IN_FLIGHT": 3
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade": 3
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 2543.2120121249973,
+    "data_span_s": 50588.458033888,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "0463ed8698a25d0f334498c80b1a74b959c7de2fb1b67d06bb1f945f145ac2f3",
+     "accounting_sha256": "f8476ca59cbde4b99af101528e0d6958820332e7f2ee488682ef3e2ee506ca56"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 3,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 3,
+    "transitions": {
+     "HEDGE_PENDING>SUBMITTED": 3,
+     "MAKER_FILLED>HEDGE_PENDING": 3,
+     "REJECTED>UNWINDING": 3,
+     "SUBMITTED>REJECTED": 3,
+     "UNWINDING>RECONCILED": 3
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 3,
+     "mean": 0.009088496333333333,
+     "median": 0.009406056,
+     "p95": 0.012459539,
+     "min": 0.005399894,
+     "max": 0.012459539
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 3,
+    "residual_limit_breaches": 3,
+    "largest_breach_residual_base": 1.0,
+    "longest_breach_elapsed_s": 0.008228457,
+    "unwind_intents": 3,
+    "rejects_classified": {
+     "False": 7
+    }
+   }
+  },
+  "out_29_f_hedge_down_5min": {
+   "done": "rc=0 Mon Dec  7 20:35:29 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 15109680,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "3bc6968d2545639f6f7652e03fe8cb3a59bd3c8feed0b0048a2b3751655ec98e",
+   "orders": 59,
+   "fills": 6,
+   "equity_at_book_mids_EXPLORATORY": "-0.099931",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 3
+   },
+   "ledger_events": {
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 3,
+    "HEDGE_CHAIN_OPENED": 3,
+    "HEDGE_STATE": 15,
+    "HEDGE_SUBMIT": 3,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 2,
+    "RESIDUAL_DETECTED": 3,
+    "RESIDUAL_LIMIT_BREACH": 3,
+    "UNWIND_INTENT": 3,
+    "UNWIND_IN_FLIGHT": 3
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade": 3
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 2543.2140477499997,
+    "data_span_s": 50588.458033888,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "0463ed8698a25d0f334498c80b1a74b959c7de2fb1b67d06bb1f945f145ac2f3",
+     "accounting_sha256": "f8476ca59cbde4b99af101528e0d6958820332e7f2ee488682ef3e2ee506ca56"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 3,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 3,
+    "transitions": {
+     "HEDGE_PENDING>SUBMITTED": 3,
+     "MAKER_FILLED>HEDGE_PENDING": 3,
+     "REJECTED>UNWINDING": 3,
+     "SUBMITTED>REJECTED": 3,
+     "UNWINDING>RECONCILED": 3
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 3,
+     "mean": 0.009088496333333333,
+     "median": 0.009406056,
+     "p95": 0.012459539,
+     "min": 0.005399894,
+     "max": 0.012459539
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 3,
+    "residual_limit_breaches": 3,
+    "largest_breach_residual_base": 1.0,
+    "longest_breach_elapsed_s": 0.008228457,
+    "unwind_intents": 3,
+    "rejects_classified": {
+     "False": 7
+    }
+   }
+  },
+  "out_29_f_maker_stream_gap": {
+   "done": "rc=0 Mon Dec  7 22:15:56 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 19675295,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "54e59d0bdce63559ada37ebda6e4b3800abd433e913ca034c4d39ebeeb11cd04",
+   "orders": 276,
+   "fills": 88,
+   "equity_at_book_mids_EXPLORATORY": "0.04202610592000000",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "2.0",
+    "BINANCE:SOL-USDT-PERP": "-2.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "ledger_events": {
+    "HEDGE_CAP_SIZE_AWARE": 46,
+    "HEDGE_CHAIN_OPENED": 44,
+    "HEDGE_STATE": 182,
+    "HEDGE_SUBMIT": 46,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 26
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade": 33,
+     "trade_confirmed_cross_before": 3,
+     "trade_confirmed_cross_after": 8
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 3729.0094936669993,
+    "data_span_s": 50588.458033888,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "fb36e8ba845f936631a470469594ef0176251554bc5b5c3253ec2c231a9dde48",
+     "accounting_sha256": "372bf5ff93177441501802f15da713a445742eb23cd7feada4067f17ba576bca"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 44,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 44,
+    "transitions": {
+     "HEDGED>RECONCILED": 44,
+     "HEDGE_PENDING>SUBMITTED": 44,
+     "MAKER_FILLED>HEDGE_PENDING": 44,
+     "REJECTED>RETRYING": 2,
+     "RETRYING>SUBMITTED": 2,
+     "SUBMITTED>HEDGED": 44,
+     "SUBMITTED>REJECTED": 2
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 44,
+     "mean": 0.01627536025,
+     "median": 0.004134484000000001,
+     "p95": 0.012559575,
+     "min": 0.001382573,
+     "max": 0.263512481
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 0,
+    "residual_limit_breaches": 0,
+    "largest_breach_residual_base": 0.0,
+    "longest_breach_elapsed_s": 0.0,
+    "unwind_intents": 0,
+    "rejects_classified": {
+     "False": 21,
+     "True": 2
+    }
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 44,
+     "mean": 16.853489659049295,
+     "median": 4.765510559082031,
+     "p95": 12.55941390991211,
+     "min": 1.4123916625976562,
+     "max": 263.51237297058105
+    },
+    "children_over_20_ms": 2,
+    "routing_drift_bps": {
+     "n": 44,
+     "mean": 0.658103065721444,
+     "median": 0.0,
+     "p95": 1.0296540362443487,
+     "min": 0.0,
+     "max": 12.42493269828169
+    },
+    "routing_drift_zero": 32,
+    "routing_drift_against_us": 12
+   },
+   "cost_chain": {
+    "rows": 44,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 44,
+      "mean": 1.4508047631418615,
+      "median": 1.0104396159668878,
+      "p95": 4.154392523364534,
+      "min": -1.4561793949382112e-12,
+      "max": 11.391457858769694
+     }
+    }
+   }
+  },
+  "out_29_f_unknown_state": {
+   "done": "rc=0 Mon Dec  7 21:25:32 UTC 2026",
+   "err_tail": "session economics: reconciliation INCOMPLETE, gate failures 1\n",
+   "bytes": 15798444,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "830e9aed4b01ace1bcd3baa9486ba400399d3e82a0f605f96912682925ef800a",
+   "orders": 91,
+   "fills": 16,
+   "equity_at_book_mids_EXPLORATORY": "-0.01503721785600000",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "1.4",
+    "BINANCE:SOL-USDT-PERP": "-1.4"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "ledger_events": {
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 8,
+    "HEDGE_CHAIN_OPENED": 8,
+    "HEDGE_STATE": 40,
+    "HEDGE_SUBMIT": 8,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 7
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade": 7,
+     "trade_confirmed_cross_before": 1
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "FAIL",
+    "failures": 1
+   },
+   "run_record": {
+    "wall_s": 2963.813803083998,
+    "data_span_s": 50588.458033888,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "7d7768fcddd2a19fbf74c4f49df9cb053804d6c5661c01ac82f3c6630e1bddda",
+     "accounting_sha256": "b6612ab1ffd075b696e38828690c4e17db28ff5c00dddf84b260b505d6c8f8ad"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 8,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 8,
+    "transitions": {
+     "HEDGED>RECONCILED": 8,
+     "HEDGE_PENDING>SUBMITTED": 8,
+     "MAKER_FILLED>HEDGE_PENDING": 8,
+     "SUBMITTED>UNKNOWN": 8,
+     "UNKNOWN>HEDGED": 8
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 8,
+     "mean": 2.0,
+     "median": 2.0,
+     "p95": 2.0,
+     "min": 2.0,
+     "max": 2.0
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 0,
+    "residual_limit_breaches": 0,
+    "largest_breach_residual_base": 0.0,
+    "longest_breach_elapsed_s": 0.0,
+    "unwind_intents": 0,
+    "rejects_classified": {
+     "False": 6
+    }
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 8,
+     "mean": 2000.0,
+     "median": 2000.0,
+     "p95": 2000.0,
+     "min": 2000.0,
+     "max": 2000.0
+    },
+    "children_over_20_ms": 8,
+    "routing_drift_bps": {
+     "n": 8,
+     "mean": 5.4370381170710065,
+     "median": 5.0530570995449375,
+     "p95": 8.272153862061659,
+     "min": 4.90580847723677,
+     "max": 8.272153862061659
+    },
+    "routing_drift_zero": 0,
+    "routing_drift_against_us": 8
+   },
+   "cost_chain": {
+    "rows": 8,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 8,
+      "mean": 1.63615029196511,
+      "median": 1.0104396159668878,
+      "p95": 3.9239795918365226,
+      "min": 1.0104396159668878,
+      "max": 3.9239795918365226
+     }
+    }
+   }
+  },
+  "out_30_f_ghost_hedge": {
+   "done": "rc=0 Mon Dec  7 23:53:25 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 7128127,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "2a85d2f8cd1e517eebd80f6e9eb792006f02c765b2955d67715a815da6b5eddc",
+   "orders": 5,
+   "fills": 4,
+   "equity_at_book_mids_EXPLORATORY": "0.2887955",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0",
+    "BINANCE:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 2
+   },
+   "ledger_events": {
+    "BREAKER_FLATTEN": 2,
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_ALARM": 1,
+    "HEDGE_CAP_SIZE_AWARE": 1,
+    "HEDGE_CHAIN_OPENED": 1,
+    "HEDGE_LATE_FILL": 1,
+    "HEDGE_STATE": 4,
+    "HEDGE_SUBMIT": 1,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 1,
+    "KILL_SWITCH_STATE_TRANSITION": 1,
+    "LATE_EVIDENCE_AFTER_TIMEOUT": 2,
+    "RESIDUAL_DETECTED": 2,
+    "RESIDUAL_LIMIT_BREACH": 2,
+    "RISK_REDUCING_STOP_OVERRIDE": 2,
+    "UNWIND_INTENT": 2,
+    "UNWIND_IN_FLIGHT": 2
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 1
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 2718.9825669170023,
+    "data_span_s": 86394.277816864,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "cb0ef188b6b9075dec2f11459770047c55353d3514363384d0c4a5e67e3a9034",
+     "accounting_sha256": "acc14089246ef8c67b31e530450ca0a109121fbe6832b8427c49caed9e89dea1"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 1,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 1,
+    "transitions": {
+     "HEDGE_PENDING>SUBMITTED": 1,
+     "MAKER_FILLED>HEDGE_PENDING": 1,
+     "SUBMITTED>UNKNOWN": 1,
+     "UNKNOWN>FAILED": 1
+    },
+    "chains_not_closed_at_end": {
+     "FAILED": 1
+    },
+    "seconds_from_maker_fill_to_closed": {
+     "n": 0
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 2,
+    "residual_limit_breaches": 2,
+    "largest_breach_residual_base": 1.0,
+    "longest_breach_elapsed_s": 0.0,
+    "unwind_intents": 2,
+    "rejects_classified": {}
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 1,
+     "mean": 30000.0,
+     "median": 30000.0,
+     "p95": 30000.0,
+     "min": 30000.0,
+     "max": 30000.0
+    },
+    "children_over_20_ms": 1,
+    "routing_drift_bps": {
+     "n": 1,
+     "mean": -18.844221105526866,
+     "median": -18.844221105526866,
+     "p95": -18.844221105526866,
+     "min": -18.844221105526866,
+     "max": -18.844221105526866
+    },
+    "routing_drift_zero": 0,
+    "routing_drift_against_us": 0
+   },
+   "cost_chain": {
+    "rows": 1,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 1,
+      "mean": -18.841017587938683,
+      "median": -18.841017587938683,
+      "p95": -18.841017587938683,
+      "min": -18.841017587938683,
+      "max": -18.841017587938683
+     }
+    }
+   }
+  },
+  "out_30_f_hedge_down_30s": {
+   "done": "rc=0 Mon Dec  7 23:07:20 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 7316930,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "ff751e17072f233ad244384467fb27835fe1453355ad21e59d37f51699fbc68e",
+   "orders": 25,
+   "fills": 7,
+   "equity_at_book_mids_EXPLORATORY": "-0.0945092",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 3
+   },
+   "ledger_events": {
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 4,
+    "HEDGE_CHAIN_OPENED": 4,
+    "HEDGE_STATE": 20,
+    "HEDGE_SUBMIT": 4,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 4,
+    "RESIDUAL_DETECTED": 3,
+    "RESIDUAL_LIMIT_BREACH": 3,
+    "UNWIND_INTENT": 3,
+    "UNWIND_IN_FLIGHT": 3
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 2,
+     "trade": 2
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 3031.332040583002,
+    "data_span_s": 86394.277816864,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "9fc99e1bb480e140f12ae981c43a653c1279c8162e7149159cb670b76b94d46f",
+     "accounting_sha256": "227b74d38ca650ed1af412ee5a98230e7abfb4bf68479377c7c7391ec293adb0"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 4,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 4,
+    "transitions": {
+     "HEDGE_PENDING>SUBMITTED": 4,
+     "MAKER_FILLED>HEDGE_PENDING": 4,
+     "REJECTED>UNWINDING": 4,
+     "SUBMITTED>REJECTED": 4,
+     "UNWINDING>RECONCILED": 4
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 4,
+     "mean": 0.0172626855,
+     "median": 0.016882206,
+     "p95": 0.02860139,
+     "min": 0.00668494,
+     "max": 0.02860139
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 3,
+    "residual_limit_breaches": 3,
+    "largest_breach_residual_base": 1.0,
+    "longest_breach_elapsed_s": 0.013363684,
+    "unwind_intents": 3,
+    "rejects_classified": {
+     "False": 4
+    }
+   }
+  },
+  "out_30_f_hedge_down_5min": {
+   "done": "rc=0 Mon Dec  7 23:19:22 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 7316939,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "ff751e17072f233ad244384467fb27835fe1453355ad21e59d37f51699fbc68e",
+   "orders": 25,
+   "fills": 7,
+   "equity_at_book_mids_EXPLORATORY": "-0.0945092",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "0.0"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 3
+   },
+   "ledger_events": {
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 4,
+    "HEDGE_CHAIN_OPENED": 4,
+    "HEDGE_STATE": 20,
+    "HEDGE_SUBMIT": 4,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 4,
+    "RESIDUAL_DETECTED": 3,
+    "RESIDUAL_LIMIT_BREACH": 3,
+    "UNWIND_INTENT": 3,
+    "UNWIND_IN_FLIGHT": 3
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 2,
+     "trade": 2
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 2877.9600202920046,
+    "data_span_s": 86394.277816864,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "9fc99e1bb480e140f12ae981c43a653c1279c8162e7149159cb670b76b94d46f",
+     "accounting_sha256": "227b74d38ca650ed1af412ee5a98230e7abfb4bf68479377c7c7391ec293adb0"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 4,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 4,
+    "transitions": {
+     "HEDGE_PENDING>SUBMITTED": 4,
+     "MAKER_FILLED>HEDGE_PENDING": 4,
+     "REJECTED>UNWINDING": 4,
+     "SUBMITTED>REJECTED": 4,
+     "UNWINDING>RECONCILED": 4
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 4,
+     "mean": 0.0172626855,
+     "median": 0.016882206,
+     "p95": 0.02860139,
+     "min": 0.00668494,
+     "max": 0.02860139
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 3,
+    "residual_limit_breaches": 3,
+    "largest_breach_residual_base": 1.0,
+    "longest_breach_elapsed_s": 0.013363684,
+    "unwind_intents": 3,
+    "rejects_classified": {
+     "False": 4
+    }
+   }
+  },
+  "out_30_f_unknown_state": {
+   "done": "rc=0 Tue Dec  8 00:06:26 UTC 2026",
+   "err_tail": "session economics: reconciliation INCOMPLETE, gate failures 1\n",
+   "bytes": 7432816,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_decision_events.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "882c3e121a956e61b8980cd691ee18c43ed066cfe6e71479e83dbfb278d49ebf",
+   "orders": 18,
+   "fills": 8,
+   "equity_at_book_mids_EXPLORATORY": "0.02236885681391974",
+   "positions": {
+    "BYBIT:SOL-USDT-PERP": "1.3",
+    "BINANCE:SOL-USDT-PERP": "-1.3"
+   },
+   "residual_at_end": {
+    "net_position_base": "0.0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0.0",
+    "open_residual_base": "0",
+    "total_residual_base": "0.0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "ledger_events": {
+    "BREAKER_STATE_TRANSITION": 1,
+    "BREAKER_TRIP": 1,
+    "HEDGE_CAP_SIZE_AWARE": 4,
+    "HEDGE_CHAIN_OPENED": 4,
+    "HEDGE_STATE": 20,
+    "HEDGE_SUBMIT": 4,
+    "HEDGE_TOUCH_PAST_PLANNED_LIMIT": 4
+   },
+   "fills_by_source": {
+    "BYBIT": {
+     "trade_confirmed_cross_before": 3,
+     "trade": 1
+    },
+    "BINANCE": {}
+   },
+   "economics_gate": {
+    "decision": "FAIL",
+    "failures": 1
+   },
+   "run_record": {
+    "wall_s": 2780.378687917,
+    "data_span_s": 86394.277816864,
+    "replay_hashes": {
+     "decision_files": [
+      "session_decision_events.jsonl",
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "fadafae7ded76df56ffd1d96c0c096585b19168977e30deaa4105a22ab1d6ea3",
+     "accounting_sha256": "6fb3cf861bd0230e3bf22a31fc714412ecf6ab74fa310281f26a1199036d3744"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 4,
+    "chain_ids_opened_twice": 0
+   },
+   "hedge_stress": {
+    "chains": 4,
+    "transitions": {
+     "HEDGED>RECONCILED": 4,
+     "HEDGE_PENDING>SUBMITTED": 4,
+     "MAKER_FILLED>HEDGE_PENDING": 4,
+     "SUBMITTED>UNKNOWN": 4,
+     "UNKNOWN>HEDGED": 4
+    },
+    "chains_not_closed_at_end": {},
+    "seconds_from_maker_fill_to_closed": {
+     "n": 4,
+     "mean": 2.0,
+     "median": 2.0,
+     "p95": 2.0,
+     "min": 2.0,
+     "max": 2.0
+    },
+    "chains_over_the_2s_deadline": 0,
+    "largest_residual_after_the_first_send_base": 1.0,
+    "residual_detected": 0,
+    "residual_limit_breaches": 0,
+    "largest_breach_residual_base": 0.0,
+    "longest_breach_elapsed_s": 0.0,
+    "unwind_intents": 0,
+    "rejects_classified": {
+     "False": 2
+    }
+   },
+   "routing": {
+    "decision_to_arrival_ms": {
+     "n": 4,
+     "mean": 2000.0,
+     "median": 2000.0,
+     "p95": 2000.0,
+     "min": 2000.0,
+     "max": 2000.0
+    },
+    "children_over_20_ms": 4,
+    "routing_drift_bps": {
+     "n": 4,
+     "mean": -0.5539422845909538,
+     "median": -0.5247646881543848,
+     "p95": 3.1380753138076507,
+     "min": -4.3043150758626965,
+     "max": 3.1380753138076507
+    },
+    "routing_drift_zero": 0,
+    "routing_drift_against_us": 2
+   },
+   "cost_chain": {
+    "rows": 4,
+    "keys": [
+     "basis",
+     "believed_allowances_ex_funding_bps",
+     "believed_net_bps",
+     "benchmarks",
+     "cost_calculator_routing_gain_bps",
+     "delay_drift_bps",
+     "delay_market_bps",
+     "delay_size_basis_bps",
+     "execution_walk_bps",
+     "fee_diff_bps",
+     "fill_message_delay_s",
+     "fill_message_ts",
+     "fill_venue_ts",
+     "filled_limit",
+     "funding_actual_bps",
+     "funding_bps",
+     "funding_expected_bps",
+     "h0",
+     "h0_at_filled_size",
+     "h0_touch",
+     "h1_touch",
+     "h1_ts",
+     "h1_vwap",
+     "h2_touch",
+     "h2_ts",
+     "h2_vwap",
+     "h3_touch",
+     "h3_ts",
+     "h3_vwap",
+     "he",
+     "hedge_vs_interval_vwap_bps",
+     "hedge_vs_pre_vwap_bps",
+     "m0",
+     "maker_intent_id",
+     "maker_price",
+     "maker_side",
+     "maker_vs_interval_vwap_bps",
+     "maker_vs_pre_vwap_bps",
+     "notification_processing_drift_bps",
+     "order_id",
+     "placed_limit",
+     "qty",
+     "quote_price_amend_bps",
+     "quote_price_basis_bps",
+     "quote_price_improvement_bps",
+     "quote_price_placement_bps",
+     "quote_price_rest_bps",
+     "quote_price_term_bps",
+     "quote_price_unattributed_bps",
+     "realised_net_bps",
+     "residual_bps",
+     "routing_drift_bps",
+     "shortfall_bps",
+     "vs_cost_calculator_bps"
+    ],
+    "calculator_minus_realised_bps_by_venue_and_size": {
+     "None|<=1": {
+      "n": 4,
+      "mean": 0.8071962767673728,
+      "median": 0.0,
+      "p95": 3.2287851070694913,
+      "min": 0.0,
+      "max": 3.2287851070694913
+     }
+    }
+   }
+  },
+  "out_30_f_hedge_disconnect": {
+   "done": null,
+   "err_tail": "",
+   "bytes": null
+  },
+  "out_30_f_maker_stream_gap": {
+   "done": null,
+   "err_tail": "",
+   "bytes": null
+  }
+ },
+ "equal_decision_hash": {}
+}
