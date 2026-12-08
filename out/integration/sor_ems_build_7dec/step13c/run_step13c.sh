@@ -4,8 +4,9 @@
 # (feed_to_strategy, strategy_eval, route_decision: count, p50, p99, p99.9, max) and the multiple of the busiest recorded second this host keeps up with.
 # Arms: base (v1_20 as pinned) | fbc (execution.hedge.full_book_cost record, Step 3) | est (execution.hedge.cost_estimate record with the 29 Oct 5 ms table, Step 5) |
 #       plan (execution.hedge.plan_choice shadow with the Step 8a plan, Step 7) | all (the three together). The added cost of a switch = its arm minus base.
-# THROUGHPUT ONLY (8 Dec): the session's StageTimer has no hedge-path stage (route_decision_ns brackets oms.execute in _dispatch only), so a switch's cost on the hedge path
-# shows only in the arm's whole wall_s and cpu_s against base, not in a stage. Size = the Step 6 clip (100 SOL, 500 gross, 25,000 USDT per venue): at 1 SOL there are too few
+# 8 Dec (audit gap, batch 6): every arm sets operations.hedge_path_timing (record only), so the hedge path is a timed stage: hedge_fill_to_submit_ns, the host time from a maker
+# fill's hedge chain opening to its first hedge send in the same event (the plan's "added delay from fill to hedge, under 1 ms median and 5 ms p99"). A switch's cost on the
+# hedge path = its arm's stage minus base's. (Before batch 6 the StageTimer had no hedge-path stage; the 7 Dec base run is therefore throughput only.) Size = the Step 6 clip (100 SOL, 500 gross, 25,000 USDT per venue): at 1 SOL there are too few
 # hedges for the three hedge switches to cost anything measurable.
 # Refuses to start a replay while the host's 1-minute load is above IDLE_LOAD (default 1.5): a busy host's times are not valid.
 # Usage: run_step13c.sh <code dir holding crypto_MFT_arb_platform and out> <out root> <recording> [PYTHON]   (all arms; a sequential queue)
@@ -16,7 +17,7 @@ TABLE="{\"path\":\"config/arrival_cost_table_2026-10-29_5ms.json\",\"sha256\":\"
 PLAN='{"caps_bps":[2,5,15],"chunks":[1,2],"chunk_interval_s":0.5,"deadline_s":2.0,"weights":{"tail":1.0,"residual":1.0,"deadline":1.0,"label":"ASSUMED 7 Dec 2026, owner: not fitted"}}'
 F=$C/out/integration/sor_desk_5dec/funding_29oct
 BASE=(--recording $REC --date 2026-10-29 --dataset mar2024 --size 100 --gross 500 --set margin.venues.bybit.initial_capital=25000 --set margin.venues.binance.initial_capital=25000 --hedge-min-notional 5 --regime-boundaries $RB
-      --funding-rates $F/funding_BINANCE_SOLUSDT_20261029.jsonl --funding-rates $F/funding_BYBIT_SOLUSDT_20261029.jsonl)
+      --funding-rates $F/funding_BINANCE_SOLUSDT_20261029.jsonl --funding-rates $F/funding_BYBIT_SOLUSDT_20261029.jsonl --set operations.hedge_path_timing=true)
 FBC=(--set execution.hedge.full_book_cost=record)
 EST=(--set execution.hedge.cost_estimate=record --set venue_state.ofi_window_s=1 --set "execution.hedge.cost_table=$TABLE")
 PLN=(--set execution.hedge.plan_choice=shadow --set "execution.hedge.plan=$PLAN")
