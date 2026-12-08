@@ -4,6 +4,9 @@ Per run: completion % (the parent's confirmed fills / its target), cost per comp
 pair net bps, i.e. the worst 5%), residual time (the p95 unhedged interval of a pair, s), maker share (maker fill base / all fill base on the maker venue's parent side).
 Since 8 Dec (optimal-execution note, S3 pre-registration speed_s3/S3_PREREGISTRATION.md) also, per run: arrival cost per completed unit, fees in (each fill of the parent's plans against its
 venue's mid at PARENT_OPENED, arrival_mids; older runs: the one mid, flagged), the fee apart, time-weighted unhedged quantity over the parent's life, deadline miss.
+Since 8 Dec (S2, the shadow measurement): per run, the speed controller's records on PARENT_SLICE (adaptive_record): status and fallback reasons, kappa*tau quantiles, the share of
+decisions where the adaptive child differs from the fixed one by more than a lot, the Spearman correlation of the rate multiplier (adaptive child / fixed child) with sigma and with
+book depth (the linear-book density), and an id-free hash of the records (the decision hash, for the run-twice check).
 Usage: python summarize.py <out.json> [--baseline ARM] <run folder> [<run folder> ...]   (folders named out_<day>_<window>_<arm>; baseline default fixed; every other arm is compared to it)"""
 import gzip
 import hashlib
@@ -123,6 +126,66 @@ def unhedged_time_weighted(fills, t0, t1):
     return area / (t1 - t0)
 
 
+def _rank(v):
+    o = sorted(range(len(v)), key=lambda i: v[i])
+    r = [0.0] * len(v)
+    i = 0
+    while i < len(o):
+        j = i
+        while j + 1 < len(o) and v[o[j + 1]] == v[o[i]]:
+            j += 1
+        for k in range(i, j + 1):
+            r[o[k]] = (i + j) / 2.0
+        i = j + 1
+    return r
+
+
+def spearman(x, y):
+    """Rank correlation (ties averaged); None below 5 pairs or with no spread."""
+    pairs = [(a, b) for a, b in zip(x, y) if isinstance(a, (int, float)) and isinstance(b, (int, float))]
+    if len(pairs) < 5:
+        return None
+    rx, ry = _rank([a for a, _ in pairs]), _rank([b for _, b in pairs])
+    mx, my = statistics.mean(rx), statistics.mean(ry)
+    sx, sy = sum((a - mx) ** 2 for a in rx) ** 0.5, sum((b - my) ** 2 for b in ry) ** 0.5
+    return None if sx == 0 or sy == 0 else sum((a - mx) * (b - my) for a, b in zip(rx, ry)) / (sx * sy)
+
+
+def adaptive_record(ev):
+    """S2: the speed controller's records (PARENT_SLICE adaptive, shadow or enforce). None when the run has none. The rate multiplier is child / fixed_child (the fixed child is the
+    schedule's due quantity at the same decision, so time left is controlled for); depth is eta_book's density (units per price), sigma the record's own. Model signs: + and +."""
+    ad = [r["adaptive"] for r in ev if r.get("event_type") == "PARENT_SLICE" and isinstance(r.get("adaptive"), dict)]
+    if not ad:
+        return None
+    ok = [a for a in ad if a.get("status") == "ok"]
+    q = lambda v, p: (sorted(v)[max(0, -(-p * len(v) // 100) - 1)] if v else None)
+    kt = [a["kappa_tau"] for a in ok if isinstance(a.get("kappa_tau"), (int, float))]
+    mult = [(a["child"] / a["fixed_child"]) if isinstance(a.get("child"), (int, float)) and a.get("fixed_child") else None for a in ok]
+    dens = [((a.get("eta_book") or {}).get("density_units_per_price")) for a in ok]
+    reasons = {}
+    for a in ad:
+        if a.get("status") != "ok":
+            k = str(a.get("reason") or a.get("status"))[:80]
+            reasons[k] = reasons.get(k, 0) + 1
+    clamp = sum(1 for a in ok if any(str(n).startswith("clamped") for n in a.get("notes") or []))          # the clamp at kappa_tau_max (venue_selector.adaptive_child's note)
+    held = sum(1 for a in ok if any(str(n).startswith("held") for n in a.get("notes") or []))
+    free = [a for a in ok if not any(str(n).startswith(("held", "clamped")) for n in a.get("notes") or [])]
+    return {"records": len(ad), "ok": len(ok), "fallback_share": (len(ad) - len(ok)) / len(ad), "fallback_reasons": reasons,
+            "enforced": sum(1 for a in ad if a.get("enforced")), "ok_rows_at_the_clamp": clamp, "ok_rows_held_in_the_change_band": held,
+            "kappa_tau": {"n": len(kt), "p5": q(kt, 5), "p50": q(kt, 50), "p95": q(kt, 95), "max": max(kt) if kt else None},
+            "differs_by_more_than_a_lot_share": (sum(1 for a in ok if a.get("differs_by_more_than_a_lot")) / len(ok)) if ok else None,
+            "rate_multiplier": {"p5": q([m for m in mult if m is not None], 5), "p50": q([m for m in mult if m is not None], 50), "p95": q([m for m in mult if m is not None], 95)},
+            "spearman_rate_vs_sigma": spearman(mult, [a.get("sigma") for a in ok]), "spearman_rate_vs_depth": spearman(mult, dens),
+            # the model's own check (advisor 8 Dec): kappa = sqrt(lambda sigma^2 / eta) rises with sigma and with depth by construction, on rows neither held in the change band nor clamped
+            # (a held row carries the previous kappa); the child-ratio version above also moves with the schedule, lot rounding, the minimum child and the last slice
+            "spearman_kappa_vs_sigma_free_rows": spearman([a.get("kappa") for a in free], [a.get("sigma") for a in free]),
+            "spearman_kappa_vs_depth_free_rows": spearman([a.get("kappa") for a in free], [((a.get("eta_book") or {}).get("density_units_per_price")) for a in free]),
+            "free_rows": len(free), "distinct_sigma_values": len({a.get("sigma") for a in ok}), "distinct_depth_values": len({d for d in dens if d is not None}),
+            "sigma_p50": q([a["sigma"] for a in ok if isinstance(a.get("sigma"), (int, float))], 50), "eta_used_p50": q([a["eta_used"] for a in ok if isinstance(a.get("eta_used"), (int, float))], 50),
+            "eta_source": {k: sum(1 for a in ok if a.get("eta_source") == k) for k in sorted({str(a.get("eta_source")) for a in ok})},
+            "records_hash_no_ids": id_free_hash(ad)}
+
+
 def run_summary(d):
     d = Path(d)
     done = (d.parent / (d.name + ".done")).read_text().strip() if (d.parent / (d.name + ".done")).exists() else None
@@ -152,7 +215,7 @@ def run_summary(d):
             "decisions_hash_no_ids": id_free_hash(rows(d / "session_decision_events.jsonl")),
             "arrival": arrival_cost(fills, opened), "deadline_miss": bool("PARENT_EXPIRED" in par and float(end.get("remaining") or 0.0) > float(opened.get("lot") or 0.0) + 1e-9),
             "unhedged_qty_time_weighted_base": unhedged_time_weighted(fills, *_life(ev)),
-            "breaker_after_trip": after_breaker_trip(d, ev, fills), "duplicate_fill_ids": len(fill_ids) - len(set(fill_ids)), "pairs_closed_beyond_qty": double_use, **residual_path(fills, end_s=max((int(r["ts_ns"]) for r in ev if r.get("ts_ns")), default=None) and max(int(r["ts_ns"]) for r in ev if r.get("ts_ns")) / 1e9)}
+            "adaptive": adaptive_record(ev), "breaker_after_trip": after_breaker_trip(d, ev, fills), "duplicate_fill_ids": len(fill_ids) - len(set(fill_ids)), "pairs_closed_beyond_qty": double_use, **residual_path(fills, end_s=max((int(r["ts_ns"]) for r in ev if r.get("ts_ns")), default=None) and max(int(r["ts_ns"]) for r in ev if r.get("ts_ns")) / 1e9)}
 
 
 def _life(ev):

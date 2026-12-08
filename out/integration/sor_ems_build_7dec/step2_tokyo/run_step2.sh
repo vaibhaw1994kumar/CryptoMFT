@@ -64,7 +64,9 @@ PYTHONPATH=src nice -n 10 $PY -B -m new_backtest.batch_backtest session $P $O 14
   --label EXPLORATORY --label "Step 2 on/off matrix (build instructions of 7 Dec), day $DATE, arm $ARM; simulated fills: mechanics only" > $O.log 2> $O.err &
 PID=$!; echo $PID > $O.pid
 while kill -0 $PID 2>/dev/null; do
-  FREE=$(df -k ~ | awk 'NR==2{print $4}'); AVAIL=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  FREE=$(df -k ~ | awk 'NR==2{print $4}')
+  if [ -r /proc/meminfo ]; then AVAIL=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  else AVAIL=$(vm_stat | awk '/page size of/ {ps=$8} /Pages free|Pages inactive|Pages speculative/ {gsub("\\.","",$NF); n+=$NF} END {print int(n*ps/1048576)}'); fi    # 8 Dec: macOS has no /proc/meminfo (the guard read empty and never acted on the Mac)
   if [ "$FREE" -lt 4194304 ]; then echo "STOPPED: free disk $FREE kB < 4 GB $(date -u)" >> $O.err; kill $PID; fi
   if [ "$AVAIL" -lt 3072 ]; then echo "STOPPED: MemAvailable $AVAIL MB < 3072 $(date -u)" >> $O.err; kill $PID; fi
   sleep 20
