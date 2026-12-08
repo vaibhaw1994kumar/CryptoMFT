@@ -49,7 +49,65 @@ User, 8 Dec: "run the entry delay sensitivity at 1, 5 and 10 ms". It follows the
 
 ## Results
 
-(filled below when run)
+Runs:
+- Mac, tree3 = outer e7a8520 / core ee73028, 8 Dec 10:30 to 11:53 UTC. All 8 runs rc=0 and economics gate PASS.
+- 0 duplicate fill ids, 0 pairs closed beyond their quantity.
+- The 5 ms arm is the S3 twap run of each window (tree2, outer 715071a). The gate showed twap equal on that tree and on HEAD.
+- Files: `hedge_d{1,5,10}_<window>.json` (per hedge) and `parent_summary.json` (the step8b summarizer, baseline d5, bootstrap over the 4 windows).
+- EXPLORATORY.
+
+### Per hedge: Binance taker sells against the recorded best bid just before send (qty-weighted bps; − = sold below that bid)
+
+| Window | Hedges | Delay | Send to end, p50 / p95 (ms) | Total slip | Touch move during the delay | Fill vs touch at the end | Hedges whose touch moved (adverse) |
+|---|---|---|---|---|---|---|---|
+| 29 Oct w1 | 537-538 | 1 ms | 0.80 / 2.14 | −0.428 | −0.000 | −0.428 | 6 (6) |
+| | | 5 ms | 4.00 / 10.70 | −0.431 | −0.016 | −0.415 | 17 (17) |
+| | | 10 ms | 8.01 / 21.41 | −0.431 | −0.029 | −0.402 | 22 (22) |
+| 29 Oct w2 | 595 | 1 ms | 0.80 / 2.17 | −0.139 | −0.001 | −0.138 | 2 (2) |
+| | | 5 ms | 3.97 / 10.85 | −0.151 | −0.031 | −0.120 | 34 (34) |
+| | | 10 ms | 7.95 / 21.71 | −0.167 | −0.118 | −0.049 | 49 (49) |
+| 30 Oct w1 | 131 | 1 ms | 0.81 / 2.14 | −0.951 | −0.003 | −0.948 | 1 (1) |
+| | | 5 ms | 4.04 / 10.70 | −0.955 | −0.011 | −0.944 | 8 (8) |
+| | | 10 ms | 8.08 / 21.41 | −0.955 | −0.011 | −0.944 | 9 (9) |
+| 30 Oct w2 | 969 | 1 ms | 0.79 / 2.37 | −0.760 | −0.002 | −0.758 | 6 (6) |
+| | | 5 ms | 3.94 / 11.84 | −0.764 | −0.022 | −0.743 | 19 (19) |
+| | | 10 ms | 7.87 / 23.69 | −0.828 | −0.039 | −0.789 | 35 (35) |
+
+All hedges filled in every arm (state FILLED). The order counts are equal across delays apart from one hedge in 29 Oct w1.
+
+### Per parent (step8b summarizer; arrival cost + = a cost, pair net + = a gain; bootstrap over the 4 windows, 10,000 resamples)
+
+| Difference against 5 ms | Per window (29 w1, 29 w2, 30 w1, 30 w2) | Mean | 95% CI |
+|---|---|---|---|
+| 1 ms: arrival cost, fees in (bps) | −0.003, −0.012, −0.004, −0.005 | −0.006 | −0.010 to −0.004 |
+| 1 ms: pair net (bps) | +0.018, +0.015, +0.037, +0.007 | +0.019 | +0.009 to +0.031 |
+| 1 ms: residual time p95 (s) | −0.0085 to −0.0091 | −0.0087 | |
+| 10 ms: arrival cost, fees in (bps) | +0.000, +0.016, +0.000, +0.064 | +0.020 | +0.0003 to +0.048 |
+| 10 ms: pair net (bps) | −0.004, −0.010, −0.023, −0.012 | −0.012 | −0.019 to −0.006 |
+| 10 ms: residual time p95 (s) | +0.0105 to +0.0114 | +0.0108 | |
+| Completion, either arm | 0 in every window (30 Oct w1 is 16% in all three arms) | 0 | |
+
+Levels at 5 ms:
+- Arrival cost, fees in, in bps: 4.79, 4.35, 3.88, 5.31.
+- Of that, fees: 2.75, 2.19, 1.70, 1.70.
+
+## Reading
+
+- **The entry delay costs little in these windows, and it always goes one way.**
+  - From 1 to 10 ms, the parent's arrival cost rises by about 0.026 bps, about $1.3 on the $500k parent. Pair net falls by about 0.03 bps.
+  - The ordering is the same in all four windows.
+  - Every touch move seen during a delay was adverse: 208 of 208 across the 12 runs.
+- **The hedge's cost is walking the depth, not the delay.** About 0.1 to 0.95 bps per window is the fill against the touch at arrival: the clip is larger than the touch.
+  - The move during the delay adds 0.000 to 0.003 bps at 1 ms, 0.011 to 0.031 at 5 ms and 0.011 to 0.118 at 10 ms.
+  - So hedge cost will respond more to the clip size and the hedge venue's depth than to a faster path.
+- **The split between move and walk is not additive per hedge.** When the touch drops, the fill against the new touch looks better (29 Oct w2: at 10 ms the move is −0.118 and the walk only −0.049). Read the total slip column as the result.
+- **Limits:**
+  - The 5 ms preset itself is ASSUMED, not measured on mainnet.
+  - The lognormal shape is kept; only the scale moves.
+  - Tail events slower than the p95 of about 22 ms at 10 ms are not modelled beyond the lognormal tail (max 2000 ms).
+  - These are four 1-hour windows on two days with simulated maker fills.
+  - The earlier Step 6 finding stands: slow hedge children (over 20 ms) carry most of the drift. That tail is what a faster path would buy, not the median.
+- No decision follows from this run: v1_20 is pinned and keeps the preset. A different Binance entry in a profile would need the owner's exception.
 
 ## Added in this order
 

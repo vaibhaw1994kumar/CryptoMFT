@@ -109,6 +109,7 @@ for f in fills:
             sent.setdefault(o["order_id"], int(u["event_ts_ns"]))
 hedge = [o for o in orders if o.get("venue") == "BINANCE" and o.get("side") == "SELL" and not o.get("post_only")]
 slip, wslip, wq, delay, states = [], 0.0, 0.0, [], {}
+move, walk, wmove, wwalk, wq2 = [], [], 0.0, 0.0, 0.0    # slip = touch move from send to the order's end + the fill against the touch at its end (depth walked, or price improvement)
 for o in hedge:
     states[o.get("state")] = states.get(o.get("state"), 0) + 1
     t = sent.get(o["order_id"]); fq = float(o.get("filled_quantity") or 0)
@@ -120,9 +121,15 @@ for o in hedge:
     s = (float(o["average_price"]) - b0) / b0 * 1e4
     slip.append(s); wslip += s * fq; wq += fq
     if o.get("terminal_ts_ns"):
-        delay.append((int(o["terminal_ts_ns"]) - t) / 1e6)
+        te = int(o["terminal_ts_ns"]); delay.append((te - t) / 1e6)
+        b1 = bid_at(te, inclusive=True)               # the recorded touch when the order ended (the replay fills a taker at its arrival on the recorded book)
+        if b1:
+            mv = (b1 - b0) / b0 * 1e4; wk = (float(o["average_price"]) - b1) / b1 * 1e4
+            move.append(mv); walk.append(wk); wmove += mv * fq; wwalk += wk * fq; wq2 += fq
 res["hedge_orders_vs_recorded_bid_at_send"] = {
     "orders": len(hedge), "by_state": states, "filled_with_a_send_time": len(slip), "filled_base": wq,
+    "split_touch_move_during_delay_bps_qty_weighted": wmove / wq2 if wq2 else None, "split_vs_touch_at_end_bps_qty_weighted": wwalk / wq2 if wq2 else None,
+    "touch_moved_during_delay": sum(1 for x in move if abs(x) > 1e-9), "touch_moved_adverse": sum(1 for x in move if x < -1e-9),
     "slip_bps_mean": statistics.mean(slip) if slip else None, "slip_bps_qty_weighted": wslip / wq if wq else None,
     "slip_bps_p5": q(slip, .05), "slip_bps_p50": q(slip, .5), "slip_bps_p95": q(slip, .95),
     "share_below_bid_at_send": sum(1 for x in slip if x < -1e-9) / len(slip) if slip else None,
