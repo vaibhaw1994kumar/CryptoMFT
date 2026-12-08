@@ -1946,7 +1946,7 @@ class Step3FullBookCostRecord(Scenario):
                                        "bids": [list(x) for x in bids], "asks": [list(x) for x in asks]}))
         return b
 
-    def _row(self, *, on=True, books=None, policy=None, gap=None, net=None, reasons=None):
+    def _row(self, *, on=True, books=None, policy=None, gap=None, net=None, reasons=None, pre=None):
         from crypto_stat_arb.instruments import InstrumentMaster
         from crypto_stat_arb.models import Instrument
         self.build(hedge=["ack"], policy=HedgePolicy(**({"full_book_cost": "record"} if on else {}), **(policy or {})))
@@ -1962,6 +1962,8 @@ class Step3FullBookCostRecord(Scenario):
             self.oms.net_book = net
         if reasons is not None:                                   # Step 7c: the session's hook (the hedge-role eligibility of each venue), faked
             self.oms.hedge_venue_reasons = lambda side, qty, now_ns: reasons
+        if pre is not None:                                       # Step 5c (8 Dec): anything the test sets up on the OMS before the maker fill
+            pre(self.oms)
         self.maker_fill("2.0", 5 * S, ExecutionEventType.FILLED)
         rows = [e for e in self.ledger.events if e["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
         return rows[0] if rows else None
@@ -2010,11 +2012,12 @@ class Step3FullBookCostRecord(Scenario):
     def test_a_hole_older_than_one_second_cuts_the_venue_to_the_size_before_it(self):
         books = lambda: {"BINANCE": self._book("BINANCE", self.BIN)}
         row = self._row(books=books(), gap={("BINANCE", "bid"): {"status": "GAP", "depth": 0.8, "persistence": "1-10s"}})
-        self.assertEqual((row["gap_class"], row["gap_cut"], row["refusal"]), ({"BINANCE": "1-10s"}, {"BINANCE": 0.8}, "DEPTH_SHORT"))
+        self.assertEqual((row["gap_class"], row["gap_cut"], row["refusal"]), ({"BINANCE": "1-10s"}, {"BINANCE": 0.8}, "DEPTH_GAP"))   # Step 3c (8 Dec): the hole is the reason
+        self.assertEqual(row["gap_refused"], {"BINANCE": {"class": "1-10s", "quantity_beyond_gap": 0.5}})
         self.assertAlmostEqual(row["expected_quantity"], 0.8)                               # the 0.5 at 99.2 lies beyond the hole
         self.assertAlmostEqual(row["displayed_inside_cap"]["BINANCE"], 1.3)
         row = self._row(books=books(), gap={("BINANCE", "bid"): {"status": "GAP", "depth": 0.8, "persistence": "<1s"}})
-        self.assertEqual((row["gap_class"], row["gap_cut"]), ({"BINANCE": "<1s"}, {}))      # a hole younger than 1 s is recorded, not applied
+        self.assertEqual((row["gap_class"], row["gap_cut"], row["gap_refused"]), ({"BINANCE": "<1s"}, {}, {}))      # a hole younger than 1 s is recorded, not applied
         self.assertAlmostEqual(row["expected_quantity"], 1.3)
 
     def test_3b_the_row_reads_the_decision_book_so_depth_we_already_took_is_not_counted_again(self):
@@ -2132,6 +2135,45 @@ class Step5HedgeCostEstimate(Scenario):
         row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record"})
         self.assertEqual(row["estimate"]["confidence"]["overall"], "insufficient")
         self.assertTrue(all(set(v) == {"missing"} for v in row["estimate"]["arrival_bps"].values()))
+
+    def test_step5c_the_regime_cells_of_the_maker_venues_second_are_looked_up_beside_all(self):
+        """Gap closed 8 Dec: the table carries the fit day's tercile cuts; the OMS samples the maker venue's book once a second (metrics.regime_sample) and looks up the cell of each dimension."""
+        doc = {**self.DOC, "arrival_cost": {**self.DOC["arrival_cost"], "regime_boundaries": {"volatility": [0.5, 1.0], "spread": [5.0, 8.0], "liquidity": [4.0, 10.0]},
+                                            "rows": self.DOC["arrival_cost"]["rows"] + [{"venue": "BINANCE", "size_max_base": "1", "regime": "spread:high", "samples": 12, "status": "FITTED",
+                                                                                         "p50": 1.0, "p75": 2.0, "p95": 3.0}]}}
+        from crypto_stat_arb.ems.layer import dynamic_cap_table_from_doc
+        table = dynamic_cap_table_from_doc(doc, "h", arrival_only=True)
+        self.assertEqual(table.regime_boundaries, {"volatility": [0.5, 1.0], "spread": [5.0, 8.0], "liquidity": [4.0, 10.0]})
+
+        def bybit(oms):                                                                     # the maker venue at 4.5 s: bid 100.0 x 2, ask 100.1 x 3
+            oms._books[("BYBIT", INSTR)] = self._book("BYBIT", (("100.0", "2"),), (("100.1", "3"),), ts_ns=int(4.5 * S))
+            oms.on_book_update("BYBIT", INSTR, int(4.5 * S))
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": table}, pre=bybit)
+        est = row["estimate"]
+        self.assertEqual(est["regime"], {"volatility": "low", "spread": "high", "liquidity": "mid"})     # vol 0 (first sample); spread 0.1 / 100.05 = 9.995 bps > 8; touch sizes 5 in (4, 10]
+        self.assertAlmostEqual(est["regime_sample"]["spread_bps"], 0.1 / 100.05 * 1e4)
+        cells = est["arrival_by_regime"]["BINANCE"]
+        self.assertEqual(cells["spread:high"]["arrival_bps"], {"p50": 1.0, "p75": 2.0, "p95": 3.0})
+        self.assertEqual((cells["volatility:low"]["confidence"], set(cells["volatility:low"]["arrival_bps"])), ("insufficient", {"missing"}))      # no such cell: said, never a number
+        self.assertEqual(est["arrival_bps"]["BINANCE"], {"p50": 0.4, "p75": 0.9, "p95": 2.1})                  # the "all" cell is unchanged
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": table})
+        self.assertEqual(set(row["estimate"]["regime"]), {"missing"})                       # no maker-venue sample: unknown, never a bucket
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": self.table()})
+        self.assertNotIn("regime", row["estimate"])                                         # a table without cuts: the estimate as before
+
+    def test_step5c_impact_reads_the_runs_curve_without_counting_and_says_its_range(self):
+        from crypto_stat_arb.simulation.impact import CurveImpact, ImpactConfig
+        model = CurveImpact(ImpactConfig(level=2, form="depth", a_bps=0.5, b_bps=10.0, delta=0.5, depth_k_bps=50.0, calibrated_q_over_d_range=[0.0, 0.7], out_of_range="refuse"))
+
+        def curve(oms):
+            oms.impact_model = (model, 50.0, "PROXY test")
+        row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": self.table()}, pre=curve)
+        imp = row["estimate"]["impact_bps"]
+        # the hedge sells: depth within 50 bps of each top bid. BINANCE 99.5 -> edge 99.0025: 0.8 + 0.5 = 1.3. OKX 99.6 -> edge 99.102: 0.4 + 1.0 = 1.4
+        self.assertAlmostEqual(imp["BINANCE"]["peak_bps"], 0.5 + 10.0 * (0.8 / 1.3) ** 0.5)
+        self.assertAlmostEqual(imp["OKX"]["peak_bps"], 0.5 + 10.0 * (1.2 / 1.4) ** 0.5)
+        self.assertEqual((imp["BINANCE"]["range"], imp["OKX"]["range"], imp["OKX"]["depth_k"]), ("in_range", "out_of_range", 1.4))     # 0.857 > 0.7: said, the run is not stopped
+        self.assertEqual(model.range_counts, {"in_range": 0, "out_of_range": 0, "uncalibrated": 0})       # the run's own range counts are untouched
 
     def test_record_only_and_absent_without_the_switch(self):
         self.assertIsNone(self._row(on=False, books=self.three()))                          # both switches off: no row

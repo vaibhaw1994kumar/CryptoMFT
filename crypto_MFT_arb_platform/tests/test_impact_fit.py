@@ -557,6 +557,45 @@ class Step6ArrivalSamples(unittest.TestCase):
                           "size_not_fillable_at_arrival": 0, "no_data_after_the_decision": 1})
         self.assertAlmostEqual(counts["last_ts"], 30.07, places=6)
 
+    def test_step5b_regime_cells_take_the_bucket_of_the_decision_second(self):
+        """Gap closed 8 Dec: with regimes=True every sample is also kept under '<dimension>:<bucket>' of its DECISION second, the maker venue's book sampled once a second (as the replay's
+        lifecycle report), bucketed by the terciles of the day's seconds. Maker book: bid 100.00 x 1 / ask 100.02 x 1 (spread 2.0 bps) until 29.98 s, then 100.00 x 10 / 100.10 x 10
+        (spread 9.995 bps). Seconds sampled: 9, 10, 20, 29 at 2.0 bps, 30 at 9.995 bps: the cuts are (2.0, 2.0), so the 10 s decision is spread:low and the 30 s decision spread:high."""
+        from unittest import mock
+        from crypto_stat_arb.models import TradeEvent
+        from new_backtest import impact_prep as P
+        hedge, maker = FloatBook("binance", "SOLUSDT"), FloatBook("bybit", "SOLUSDT")
+        views = {"bybit": maker, "binance": hedge}
+        b0, a0 = [[100.00, 2.0], [99.90, 10.0]], [[100.10, 2.0], [100.20, 10.0]]
+        b1, a1 = [[99.95, 2.0], [99.90, 10.0]], [[100.05, 2.0], [100.20, 10.0]]
+        script = [("mbook", 9.98, [[100.00, 1.0]], [[100.02, 1.0]]), ("book", 9.99, b0, a0), ("trade", 10.000, "SELL", 100.0), ("book", 10.020, b1, a0), ("book", 10.050, b1, a0),
+                  ("trade", 20.000, "BUY", 100.1), ("mbook", 29.98, [[100.00, 10.0]], [[100.10, 10.0]]),
+                  ("book", 29.99, b1, a0), ("trade", 30.000, "BUY", 100.1), ("book", 30.020, b1, a1), ("book", 30.060, b1, a1)]
+
+        def walk(session_dir, out_npz=None, validity=False, observer=None, **kw):
+            for kind, ts, x, y in script:
+                if kind == "trade":
+                    ev = TradeEvent(event_id="e", venue="bybit", instrument_id="SOLUSDT", trade_id="t", exchange_ts_ns=round(ts * 1e9), source_ts_ns=round(ts * 1e9),
+                                    receive_ts_ns=round(ts * 1e9), price=Decimal(str(y)), quantity=Decimal("1"), aggressor_side=x)
+                    observer(ev, ts, "bybit", views)
+                else:
+                    observer(object(), ts, "bybit" if kind == "mbook" else "binance", views)
+                    (maker if kind == "mbook" else hedge).apply_snapshot(x, y, ts)
+            return {}
+        with mock.patch.object(P, "prep_capture", side_effect=walk):
+            samples, counts = P.arrival_samples("rec", [1], 0.040, regimes=True)
+            plain, _ = P.arrival_samples("rec", [1], 0.040)
+        self.assertEqual(sorted(plain), [("BINANCE", "1", "all")])                         # without regimes: as before
+        self.assertEqual(plain[("BINANCE", "1", "all")], samples[("BINANCE", "1", "all")])
+        self.assertEqual(counts["regime_seconds"], 5)
+        for cut in counts["regime_boundaries"]["spread"]:
+            self.assertAlmostEqual(cut, 0.02 / 100.01 * 1e4)                               # the four seconds at 2.0 bps set both cuts
+        self.assertEqual(len(samples[("BINANCE", "1", "spread:low")]), 1)
+        self.assertAlmostEqual(samples[("BINANCE", "1", "spread:low")][0], 5.0, places=7)  # the 10 s sell
+        self.assertAlmostEqual(samples[("BINANCE", "1", "spread:high")][0], -0.05 / 100.1 * 1e4, places=7)     # the 30 s buy
+        self.assertEqual(sum(len(v) for k, v in samples.items() if k[2].startswith("liquidity:")), 2)      # each sample once per dimension
+        self.assertEqual(counts["regime_unbucketed"], 0)
+
     def test_a_book_that_goes_bad_or_thin_before_arrival_gives_no_sample(self):
         b0, a0 = [[100.00, 2.0], [99.90, 10.0]], [[100.10, 2.0], [100.20, 10.0]]
         thin = [[100.00, 2.0]]                                                          # 5 SOL cannot be sold into it any more

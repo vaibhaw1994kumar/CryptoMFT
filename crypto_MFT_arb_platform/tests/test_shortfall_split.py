@@ -257,6 +257,30 @@ class CostChainP3(unittest.TestCase):
         self.assertAlmostEqual(c["hedge_vs_interval_vwap_bps"], (99.975 - 99.96) * k, places=9)  # bought above it: a cost
         self.assertAlmostEqual(c["maker_vs_pre_vwap_bps"], (99.99 - 100.0) * k, places=9)        # sold above the pre-order VWAP: a gain
         self.assertAlmostEqual(c["hedge_vs_pre_vwap_bps"], (99.975 - 99.99) * k, places=9)       # bought below it: a gain
+        self.assertAlmostEqual(c["hedge_vs_far_touch_bps"], (99.975 - 99.96) * k, places=9)      # Step 3a (8 Dec): bought 1.5 ticks above the best ask
+        self.assertIsNone(c["hedge_vs_consolidated_mid_bps"])                                   # no two-sided touch recorded: unknown, never 0
+
+    def test_step3a_far_touch_and_consolidated_mid_are_hand_calculated(self):
+        """Build instructions of 7 Dec, Step 3a (gap found 8 Dec): the far touch (best hedge-side price over the cost calculator's venues, before fee) and the consolidated mid (highest bid and
+        lowest ask over every two-sided book of the same snapshot, the maker venue included) beside the other benchmarks."""
+        sig, r, chains = self._case()
+        chains["sig1-P1"]["benchmarks"] = {
+            "cost_calculator": {"basis": "H2", "ts": 1000.002, "venues": {"BINANCE": {"taker_bps": 1.7, "levels": [(100.02, 0.6), (100.01, 1.0)]},
+                                                                         "OKX": {"taker_bps": 5.0, "levels": [(100.08, 0.3), (100.00, 5.0)]}},
+                                "touch": {"BYBIT": [99.99, 100.01], "BINANCE": [100.02, 100.03], "OKX": [100.08, 100.10]}},
+            "vwap": {}}
+        c1, c2 = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)["chains"]
+        k = 1e4 / 100.0
+        self.assertAlmostEqual(c1["hedge_vs_far_touch_bps"], (100.08 - 99.99) * k, places=9)    # the hedge sells: the best bid is OKX's 100.08, before fee
+        self.assertAlmostEqual(c2["hedge_vs_far_touch_bps"], (100.08 - 99.98) * k, places=9)
+        mid = (100.08 + 100.01) / 2.0                                                            # highest bid OKX, lowest ask BYBIT (crossed across venues: still defined)
+        self.assertAlmostEqual(c1["hedge_vs_consolidated_mid_bps"], (mid - 99.99) * k, places=9)
+        cc = c1["benchmarks"]["cost_calculator"]
+        self.assertEqual((cc["far_touch"], cc["consolidated_mid"]["venues"]), (100.08, ["BINANCE", "BYBIT", "OKX"]))
+        chains["sig1-P1"]["benchmarks"]["cost_calculator"]["venues"] = {}
+        chains["sig1-P1"]["benchmarks"]["cost_calculator"]["touch"] = {}
+        c1, _ = shortfall_split([r], {"sig1-P1": sig}, lambda *a: 1.0, ASSUMED_FEES, chains=chains)["chains"]
+        self.assertEqual((c1["hedge_vs_far_touch_bps"], c1["hedge_vs_consolidated_mid_bps"]), (None, None))   # nothing recorded: unknown, never 0
 
     def test_books_that_cannot_fill_the_size_give_no_cost_calculator_value_and_window_vwap_keeps_its_edges(self):
         from crypto_stat_arb.metrics import window_vwap

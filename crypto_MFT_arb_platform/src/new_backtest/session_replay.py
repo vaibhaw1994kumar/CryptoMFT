@@ -691,6 +691,8 @@ class SessionReplay:
                                                                 "prices). Timed by exchange time (receive time, counted, before the clock has a sample); our own shift is visible from the fill's arrival "
                                                                 "(Q-T1: 0). NOT shifted: the recorded exchange mark price stream. Each core book's last_event_id carries its shift")
         self._impact_model = CurveImpact(config.impact) if getattr(config, "impact", None) is not None and config.impact.level >= 2 else None       # step C level 2: the peak estimate journaled with each decision
+        if self._impact_model is not None and self.session.oms.hedge_policy.cost_estimate == "record":     # Step 5c (8 Dec): the record-only hedge-cost estimate reads the same curve, counting nothing
+            self.session.oms.impact_model = (self._impact_model, float(config.impact.depth_k_bps), config.impact.label + " (a fitted curve, a PROXY: not checked against real fills)")
         self._split_cfg = getattr(config, "split", None)                                                                                      # step E/F: the order-split evidence (observation only)
         self._outflow_ratios: tuple = ()
         if self._split_cfg is not None:
@@ -1179,7 +1181,8 @@ class SessionReplay:
             t_sig = float(sig["ts"])
             t_end = max([int(fill_by[h]["ts_ns"]) for h in hedge_ids if h in fill_by] + [int(mf["ts_ns"])]) / _NS
             benchmarks = {"cost_calculator": {"basis": cc_basis, "ts": cc_ts, "venues": {v: {"taker_bps": fees[v][1], "levels": b[side]} for v, b in sorted((cc_snap or {}).items())
-                                                                                         if v != mvn and v in fees and b.get(side)}},
+                                                                                         if v != mvn and v in fees and b.get(side)},
+                                                 "touch": {v: [b["bid"][0][0], b["ask"][0][0]] for v, b in sorted((cc_snap or {}).items()) if b.get("bid") and b.get("ask")}},   # Step 3a (8 Dec): consolidated mid
                           "vwap": {"window": [t_sig, t_end], "pre_window": [t_sig - self.CC_PRE_VWAP_S, t_sig],
                                    **{leg: {"venue": v, "interval": vwap(v, t_sig, t_end), "pre": vwap(v, t_sig - self.CC_PRE_VWAP_S, t_sig)} for leg, v in (("maker", mvn), ("hedge", hv))}}}
             chains[row["maker_intent_id"]] = {
