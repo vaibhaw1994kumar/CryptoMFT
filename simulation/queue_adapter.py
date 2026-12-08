@@ -353,12 +353,21 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
                 if fault_cb is not None:
                     self._remember(fault_cb)
                     return fault_cb
-            return self._taker_fill(request, book)
+            return self._duplicated(request.order_id, self._taker_fill(request, book))
         if resting and not request.post_only:
             callbacks: tuple[ExecutionCallback, ...] = (self._callback(
                 request, ExecutionEventType.REJECTED,
                 reason="queue adapter rests post-only orders only; a marketable order is a taker fill",
             ),)
+        elif mine and self._fault_config is not None and self._fault_config.cancel_race_prob and self._fault_draw(request.target_order_id or request.order_id, "cancel_race") < self._fault_config.cancel_race_prob:
+            # 8 Dec (fault cancel_race): the cancel takes effect cancel_race_s after it reaches the venue; until then the order rests and can fill. Its answer comes through the held-cancel
+            # delivery (_due_cancels); a filled order's cancel is answered REJECTED.
+            target = request.target_order_id or request.order_id
+            self.pending_cancels = getattr(self, "pending_cancels", {})
+            self.pending_cancels[target] = (request, self._at(request) + self._fault_config.cancel_race_s)
+            self._race_cancels = getattr(self, "_race_cancels", set()) | {target}
+            self._count_fault("fault:cancel_race")
+            callbacks = ()
         elif mine and getattr(self, "cancel_time_basis", "receive") == "exchange":
             # W12 item 2b (switch session_cancel_time_basis, OFF): the cancel takes effect at the venue before the first venue event stamped at or after its effective (arrival) time; until then the
             # order rests and can still fill. Its answer comes with that event (_due_cancels), through the resting-fill delivery.
@@ -681,6 +690,10 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
         old = self.executor.orders.get(maker_id) if maker_id is not None else None
         if old is None:
             return (self._callback(request, ExecutionEventType.REJECTED, reason="replace target is not open"),)
+        fc = self._fault_config
+        if fc is not None and fc.amend_reject_prob and self._fault_draw(request.order_id, "amend_reject") < fc.amend_reject_prob:
+            self._count_fault("fault:amend_reject")                    # 8 Dec (fault amend_reject): the venue rejects the amend; the order rests unchanged
+            return (self._callback(request, ExecutionEventType.REJECTED, reason="amend rejected, order unchanged: fault:amend_reject"),)
         left = request.quantity - self._reported_filled(target, old.filled_qty)         # the REPLACE carries the quote's total (owner 12 Nov): what the old order filled before the venue processed the amend is not offered again (lineage)
         if left <= 0:
             return (self._callback(request, ExecutionEventType.REJECTED, reason="replace target is already filled"),)
@@ -752,7 +765,13 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
             if t > effective or (t == effective and not getattr(self, "market_first_ties", True)):
                 del pending[target]
                 if self._maker_id.get(target) is None or self.executor.orders.get(self._maker_id[target]) is None:
+                    if target in getattr(self, "_race_cancels", ()):          # a raced cancel is answered, as a venue answers a cancel of an order that has ended
+                        self._race_cancels.discard(target)
+                        self._count_fault("fault:cancel_race:order_ended_first")
+                        callbacks = (self._callback(request, ExecutionEventType.REJECTED, reason="cancel target is not open"),)
+                        out.extend((request, cb) for cb in callbacks)
                     continue
+                getattr(self, "_race_cancels", set()).discard(target)
                 callbacks = self._cancel_own(request, at=effective)
                 self._remember(callbacks)
                 out.extend((request, cb) for cb in callbacks)
@@ -810,7 +829,22 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
                 self.terminal_orders.add(request.order_id)
             self._remember((callback,))
             out.append((request, callback))
+            fc = self._fault_config
+            if fc is not None and fc.duplicate_report_prob and self._fault_draw(f"{request.order_id}:{cumulative}", "duplicate") < fc.duplicate_report_prob:
+                self._count_fault("fault:duplicate_report")          # 8 Dec (fault duplicate_report): the same fill report again
+                out.append((request, callback))
         return tuple(out)
+
+    def _duplicated(self, order_id: str, callbacks: tuple) -> tuple:
+        """8 Dec (fault duplicate_report): a taker order's fill report delivered twice (the last fill report, identical), drawn once per order."""
+        fc = self._fault_config
+        if fc is None or not fc.duplicate_report_prob or not callbacks:
+            return callbacks
+        fills = [cb for cb in callbacks if cb.event_type in (ExecutionEventType.FILLED, ExecutionEventType.PARTIAL)]
+        if fills and self._fault_draw(order_id, "duplicate") < fc.duplicate_report_prob:
+            self._count_fault("fault:duplicate_report")
+            return (*callbacks, fills[-1])
+        return callbacks
 
 
 _NS_PER_S = 1_000_000_000

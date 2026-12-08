@@ -101,7 +101,8 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
     full_book = {"full_book_cost": "record"} if hedge_cfg.get("full_book_cost") == "record" else {}       # build instructions of 7 Dec, Step 3d (record only; absent = the policy as before)
     if hedge_cfg.get("cost_estimate") == "record":                  # Step 5d (record only): the hedge-cost estimate, with the arrival-cost table when one is named (read for its arrival rows alone)
         full_book = {**full_book, "cost_estimate": "record", **({"cost_table": load_dynamic_cap_table(hedge_cfg["cost_table"], arrival_only=True)} if hedge_cfg.get("cost_table") else {}),
-                     **({"cost_table_max_age_s": float(hedge_cfg["cost_table_max_age_days"]) * 86400.0} if "cost_table_max_age_days" in hedge_cfg else {})}
+                     **({"cost_table_max_age_s": float(hedge_cfg["cost_table_max_age_days"]) * 86400.0} if "cost_table_max_age_days" in hedge_cfg else {}),
+                     **({"capital_rate_bps_per_day": float(hedge_cfg["capital_rate_bps_per_day"])} if "capital_rate_bps_per_day" in hedge_cfg else {})}
     if hedge_cfg.get("plan_choice", "off") != "off":                # Step 7e: the plan chooser, shadow or enforce (absent = the policy as before)
         full_book = {**full_book, "plan_choice": str(hedge_cfg["plan_choice"]), "plan": dict(hedge_cfg["plan"])}
     if hedge_cfg.get("ioc_policy", "off") != "off":                 # Step 7d: the latency-aware IOC cap, through the runtime object the old engine built (ems.ioc_runtime.IocRuntime)
@@ -182,7 +183,7 @@ class DynamicCapTable(NamedTuple):
     fit_end_ts: float | None = None      # epoch seconds of the last sample the table was fitted from, when the document says (the stale test); None = not said
     regime_boundaries: dict | None = None  # Step 5b/5c (8 Dec): {dimension: [c1, c2]} tercile cuts of the fit day's maker-venue seconds (impact_prep --regimes); None = the table has no regime cells to look up
 
-    def row_for(self, qty: Decimal, regime: str = "all", venue: str | None = None, *, now_s: float | None = None, max_age_s: float | None = None):
+    def row_for(self, qty: Decimal, regime: str = "all", venue: str | None = None, *, now_s: float | None = None, max_age_s: float | None = None, fallback_to_all: bool = False):
         """The first row of `regime` whose size bound covers `qty`; None when `qty` is above every bound (the caller then caps at the absolute limit and records it).
         With `venue` (Step 5c) the answer is the ARRIVAL-COST estimate of that venue, regime and size instead, as a dict: {"arrival_bps": the cell's quantiles or {"missing": why},
         "confidence": fitted | stale | insufficient, "samples", "size_max_base"}. insufficient = no cell covers it or the cell holds too few samples (then no number is given);
@@ -190,6 +191,11 @@ class DynamicCapTable(NamedTuple):
         if venue is None:
             return next((r for r in self.rows if r[0] == regime and qty <= r[1]), None)
         row = next((r for r in self.arrival if r[0] == venue and r[1] == regime and qty <= r[2]), None)
+        if fallback_to_all and regime != "all" and (row is None or row[3] != "FITTED"):
+            # 8 Dec gaps, batch 5 (plan Tier 2): a thin or absent regime cell falls back to its parent cell (regime all), labelled extrapolated; never a number from nothing
+            up = self.row_for(qty, "all", venue, now_s=now_s, max_age_s=max_age_s)
+            if up["confidence"] in ("fitted", "stale"):
+                return {**up, "confidence": "extrapolated", "fallback_from": regime, "fallback_reason": "no cell" if row is None else f"insufficient samples in the cell ({row[4]})"}
         if row is None:
             return {"arrival_bps": {"missing": f"no arrival-cost cell for {venue}, regime {regime}, size {qty}"}, "confidence": "insufficient"}
         if row[3] != "FITTED":
@@ -256,7 +262,7 @@ def dynamic_cap_table_from_doc(doc: dict, sha256: str, *, arrival_only: bool = F
 
 
 def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: str, source: str, delay_basis: str, arrival: dict | None = None,
-                          arrival_quantiles: tuple = (0.5, 0.75, 0.95), min_samples: int = 30) -> dict:
+                          arrival_quantiles: tuple = (0.5, 0.75, 0.95), min_samples: int = 30, quantile_min_samples: dict | None = None) -> dict:
     """Phase 3 C1 (owner 25 Nov: "fit it only from timings you really have"): the fitting procedure. `moves_bps_by_size` {size_max_base: [adverse moves of the hedge touch over the measured delay,
     in bps, one per sample]}; each row's cap_bps is the `quantile` of its samples (nearest-rank, no interpolation). `status` says what the table is fitted from: only a table fitted from production
     send-to-fill timings may be called FITTED (the loader refuses any other status, so a table fitted from testnet timings never turns the cap on). Returns the table document (JSON-ready). Pure."""
@@ -289,9 +295,14 @@ def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: s
             cell = {"venue": str(venue), "size_max_base": str(size), "regime": str(regime), "samples": len(xs), "status": "FITTED" if len(xs) >= min_samples else "INSUFFICIENT"}
             if cell["status"] == "FITTED":
                 for x in qs:
-                    cell["p" + format(x * 100, "g").replace(".", "_")] = round(xs[max(0, min(len(xs) - 1, math.ceil(x * len(xs)) - 1))], 4)
+                    key, need = "p" + format(x * 100, "g").replace(".", "_"), int((quantile_min_samples or {}).get(x, 0))
+                    if len(xs) < need:                # 8 Dec gaps, batch 5 (plan Tier 2): a tail quantile needs its own sample count (p95 200, p99 1,000); below it the number is not given
+                        cell.setdefault("quantiles_dropped", {})[key] = f"needs {need} samples, the cell has {len(xs)}"
+                        continue
+                    cell[key] = round(xs[max(0, min(len(xs) - 1, math.ceil(x * len(xs)) - 1))], 4)
             cells.append(cell)
-        doc["arrival_cost"] = {"quantiles": qs, "min_samples": min_samples, "rows": cells}
+        doc["arrival_cost"] = {"quantiles": qs, "min_samples": min_samples, "rows": cells, **({"quantile_min_samples": {format(k, "g"): int(v) for k, v in quantile_min_samples.items()}}
+                                                                                              if quantile_min_samples else {})}
     return doc
 
 

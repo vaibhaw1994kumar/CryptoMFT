@@ -1079,7 +1079,7 @@ ADAPTIVE_MODES = ("off", "shadow", "enforce")
 # sor.parent.algo.adaptive_settings (shadow / enforce only). Required: risk_basis outright | gap (amendment a: pair parents gap, hedge legs outright); normal_horizon_s (T0), eta0 and sigma0
 # (amendment c: lambda = 3 eta0 / (sigma0^2 T0^2), never typed in; eta0 and sigma0 the medians of the fit days, in ADAPTIVE_UNITS); label (who set them, when, from which days).
 ADAPTIVE_SETTINGS_REQUIRED = ("risk_basis", "normal_horizon_s", "eta0", "sigma0", "label")
-ADAPTIVE_SETTINGS_OPTIONAL = ("kappa_tau_max", "change_band", "delta", "eta_source", "flow_y", "dt_s", "min_notional_usd", "max_children", "own_refill_tau_s")
+ADAPTIVE_SETTINGS_OPTIONAL = ("kappa_tau_max", "change_band", "delta", "eta_source", "flow_y", "dt_s", "min_notional_usd", "max_children", "own_refill_tau_s", "fixed_inputs")
 ADAPTIVE_RISK_BASES = ("outright", "gap")
 ADAPTIVE_ETA_SOURCES = ("book", "flow")
 ADAPTIVE_UNITS = {"remaining": "base units", "time_left_s": "seconds", "dt_s": "seconds (time to the next decision)", "sigma": "price units per square root of a second",
@@ -1180,12 +1180,23 @@ def fair_value_signal(books: dict, maker_venue: str, taker_bps: dict) -> dict | 
     rows = {v: (float(b), float(a)) for v, (b, a) in books.items() if b is not None and a is not None and float(a) >= float(b) > 0 and v in taker_bps}
     if maker_venue not in rows:
         return None
-    net_bid = max(b * (1.0 - float(taker_bps[v]) / 1e4) for v, (b, _a) in rows.items())
-    net_ask = min(a * (1.0 + float(taker_bps[v]) / 1e4) for v, (_b, a) in rows.items())
+    net_bid = consolidated_levels({v: [(b, 1.0)] for v, (b, _a) in rows.items()}, "sell", taker_bps)[0][0]      # the consolidated net touch (one place since 8 Dec, batch 5)
+    net_ask = consolidated_levels({v: [(a, 1.0)] for v, (_b, a) in rows.items()}, "buy", taker_bps)[0][0]
     fv = (net_bid + net_ask) / 2.0
     mb, ma = rows[maker_venue]
     mid = (mb + ma) / 2.0
     return {"fair_value": fv, "net_bid": net_bid, "net_ask": net_ask, "venues": sorted(rows), "maker_mid": mid, "signal_bps": (mid - fv) / fv * 1e4}
+
+
+def consolidated_levels(ladders: dict, side: str, taker_bps: dict) -> list:
+    """8 Dec gaps, batch 5 (the Implementation Plan's consolidated_levels): one merged ladder over the venues, net of each venue's taker fee, best first. `ladders` = {venue: [(price, qty), ...]}
+    of the side a taker consumes (asks for a buy, bids for a sell); `taker_bps` = {venue: fee}. A buyer pays price * (1 + fee), a seller receives price * (1 - fee). Returns
+    [(net_price, qty, venue, price), ...]; ties keep the venue order by name. A venue without a fee is left out (never priced at zero fee). The consolidated net touch of both sides is
+    fair_value_signal's net_bid / net_ask. Pure."""
+    buy = side == "buy"
+    rows = [((float(p) * (1.0 + float(taker_bps[v]) / 1e4)) if buy else (float(p) * (1.0 - float(taker_bps[v]) / 1e4)), float(q), v, float(p))
+            for v, lv in sorted(ladders.items()) if v in taker_bps for p, q in lv if float(q) > 0]
+    return sorted(rows, key=lambda r: (r[0] if buy else -r[0], r[2]))
 
 
 PASSIVE_SEEK_KEYS = ("mode", "fill_prob", "wait_cost_bps", "favour_bps", "deadline_s")

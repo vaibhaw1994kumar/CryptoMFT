@@ -594,7 +594,8 @@ def lifecycle_report(orders: list[Mapping[str, Any]], pairs: list[Mapping[str, A
         hedge_end[str(c.get("state"))] = hedge_end.get(str(c.get("state")), 0) + 1
     return {"label": "EXPLORATORY: lifecycle report by regime (definitions: v1_9_TOLERANCES.md section D)", "total": total, "by_regime": by_regime, "hedge_chains_by_final_state": hedge_end,
             "regime_boundaries": dict(boundaries) if boundaries else None, "partition_check": check, "partition_ok": all(all(v.values()) for v in check.values()), "min_bucket": min_bucket,
-            **({"hedge_cost_calibration": prediction_calibration([{**p, "regime": {d: b for d, b in regimes_at(p.get("ts")).items() if d in REGIME_DIMS}} for p in predictions])}
+            **({"hedge_cost_calibration": prediction_calibration([{**p, "regime": {d: b for d, b in regimes_at(p.get("ts")).items() if d in REGIME_DIMS}} for p in predictions]),
+                "hedge_cost_drift": prediction_drift(predictions)}
                if predictions is not None else {})}
 
 
@@ -744,6 +745,29 @@ def prediction_calibration(samples: Iterable[Mapping[str, Any]], *, quantiles: t
     return {"label": "EXPLORATORY: predicted hedge-cost quantiles against the realised cost (SIMULATED fills); coverage = the share of realised values at or below the predicted quantile",
             "quantiles": list(quantiles), "acceptance_rule": f"{acceptance_quantile} coverage between {band[0]:.0%} and {band[1]:.0%} on at least {min_samples} samples per cell (the plan's rule)",
             "samples": total, "without_prediction": bare, "cells": out}
+
+
+def prediction_drift(samples: Iterable[Mapping[str, Any]], *, period_s: float = 3_600.0, quantile: str = "p95", band: tuple[float, float] = (0.93, 0.97), min_samples: int = 30) -> dict[str, Any]:
+    """8 Dec gaps, batch 5 (the Implementation Plan's model_monitor): the hedge-cost prediction over time, per venue and period of `period_s` (by the sample's ts): samples, the `quantile`
+    coverage (the share of realised values at or below it), the mean error against p50, and a flag per period: low / high when the coverage is outside `band`, thin below `min_samples`.
+    DRIFT is named when two periods in a row are outside the band on enough samples. Same samples as prediction_calibration. Nothing is adjusted. Pure."""
+    by: dict[tuple, list] = {}
+    for smp in samples:
+        p = smp.get("predicted")
+        if smp.get("ts") is None or smp.get("realised_bps") is None or not isinstance(p, Mapping) or not isinstance(p.get(quantile), (int, float)) or not isinstance(p.get("p50"), (int, float)):
+            continue
+        by.setdefault((str(smp.get("venue")), int(float(smp["ts"]) // period_s)), []).append(smp)
+    out: dict[str, list] = {}
+    for (venue, k), rows in sorted(by.items()):
+        n = len(rows)
+        cov = sum(1 for r in rows if float(r["realised_bps"]) <= float(r["predicted"][quantile])) / n
+        out.setdefault(venue, []).append({"period_start_ts": k * period_s, "samples": n, "coverage": cov,
+                                          "mean_error_bps": sum(float(r["realised_bps"]) - float(r["predicted"]["p50"]) for r in rows) / n,
+                                          "flag": "thin" if n < min_samples else ("low" if cov < band[0] else "high" if cov > band[1] else "ok")})
+    drift = {v: any(a["flag"] in ("low", "high") and b["flag"] in ("low", "high") and b["period_start_ts"] - a["period_start_ts"] == period_s for a, b in zip(rows, rows[1:]))
+             for v, rows in out.items()}
+    return {"label": f"EXPLORATORY: {quantile} coverage of the hedge-cost prediction per {period_s:g} s period (SIMULATED fills); DRIFT = two periods in a row outside {band[0]:.0%} to {band[1]:.0%}",
+            "periods": out, "drift": drift}
 
 
 def shortfall_split(rows: Iterable[Mapping[str, Any]], signal_of: Mapping[str, Mapping[str, Any]], touch_at: Callable[[str, float, str], float | None],

@@ -134,6 +134,7 @@ class HedgePolicy:
     cost_estimate: str = "off"
     cost_table: Any = None
     cost_table_max_age_s: float = 30 * 86400.0
+    capital_rate_bps_per_day: float | None = None   # 8 Dec gaps, batch 5: the capital cost of the estimate (execution.hedge.capital_rate_bps_per_day); None = the field says missing
     # Step 7 (execution.hedge.plan_choice; "off" in every profile): "shadow" = at every hedge decision the candidate plans (each venue alone, all together, each price cap, one shot or chunks) are
     # scored by ems.venue_selector.split_hedge(plans=...) and written beside what was done (the HEDGE_CHAIN_BOOK_COST row; the hash-chained route record under routing.mode shadow); nothing that
     # trades reads it. "enforce" (a TEST profile only; the session refuses it elsewhere) = when the winner is the fixed hedge venue alone in one shot, its price cap tightens the hedge child's cap

@@ -530,6 +530,9 @@ class VenueOrderStatus:
     reason: str = ""
     venue_ts_ns: int = 0
     venue_order_id: str = ""
+    # 8 Dec (audit finding 1, unknown order state): the fills' maker / taker flag, as a venue's trade list gives it (Binance GET /fapi/v1/userTrades "maker"; the order query itself has none).
+    # "" = the answer did not say. The simulator keeps the flag of the fill reports it produced, so a fill learned only through the query is booked at the liquidity it executed at.
+    liquidity: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -652,6 +655,7 @@ class DeterministicVenueAdapter:
                 cumulative_filled_quantity=callback.cumulative_filled_quantity,
                 average_price=callback.average_price, reason=callback.reason,
                 venue_ts_ns=callback.event_ts_ns,
+                liquidity=callback.liquidity or (previous.liquidity if previous is not None else ""),
             )
 
     def query_order(self, order_id: str) -> VenueOrderStatus:

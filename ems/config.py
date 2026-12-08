@@ -51,7 +51,7 @@ RUNTIME_REFUSED_SCHEDULE = ("execution.hedge.schedule {}: only the session runti
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", "cost_estimate", "cost_table", "cost_table_max_age_days", "plan_choice", "plan", "ioc_policy", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", "cost_estimate", "cost_table", "cost_table_max_age_days", "capital_rate_bps_per_day", "plan_choice", "plan", "ioc_policy", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -225,6 +225,10 @@ class ExecutionConfig:
             raise ExecutionConfigError("execution.hedge.ioc_policy must be off, shadow or enforce (enforce: a TEST profile only)")
         if ioc != "off" and (not self.hedge.get("flicker_model") or "v0_bps" not in self.hedge):
             raise ExecutionConfigError("execution.hedge.ioc_policy needs flicker_model (the fitted flicker law file) and v0_bps (the value when the attempts are used up)")
+        if "capital_rate_bps_per_day" in self.hedge:                                     # 8 Dec gaps, batch 5 (plan: capital cost in the estimate); the owner's rate, no default
+            r = self.hedge["capital_rate_bps_per_day"]
+            if self.hedge.get("cost_estimate") != "record" or isinstance(r, bool) or not isinstance(r, (int, float)) or r < 0:
+                raise ExecutionConfigError("execution.hedge.capital_rate_bps_per_day is a number >= 0 (bps of the hedge notional per day held), read only with cost_estimate record")
         if "cost_table" in self.hedge or "cost_table_max_age_days" in self.hedge:
             if self.hedge.get("cost_estimate") != "record":
                 raise ExecutionConfigError("execution.hedge.cost_table and cost_table_max_age_days are read only with cost_estimate record")

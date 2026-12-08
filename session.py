@@ -459,6 +459,7 @@ class TradingSession:
         self._sor_slice_k, self._sor_expiring_since, self._sor_last_send_ns, self._sor_sends = 0, None, 0, 0
         self._sor_breaker_held: dict | None = None     # owner 8 Dec (sor.parent.breaker_hold): the open hold (since, first / last slice, slices held); None = no hold
         self.parent_slices_held_by_breaker = 0          # owner 8 Dec: slice times a PAUSED or TRIPPED breaker held (sor.parent.breaker_hold)
+        self.parent_slices_held_new_risk = 0            # 8 Dec gaps, batch 5: slice times another new-risk stop held (sor.parent.new_risk_hold)
         # Optimal-execution note of 8 Dec, S1 (sor.parent.algo.adaptive, absent = off): the 30 s volatility tracker of the hedge mid and the net gap, the slice interval, the last kappa inputs
         # (change band) and, under enforce, the quantity the adaptive path has asked for so far. None / 0 when off.
         self._sor_adaptive_vol, self._sor_adaptive_dt, self._sor_adaptive_prev, self._sor_adaptive_due = None, 0.0, None, None
@@ -533,6 +534,12 @@ class TradingSession:
                     if not isinstance(algo.get(key, True), bool):
                         raise ValueError(f"sor.parent.algo.{key} must be true or false")
                 self._sor_algo["behind_ioc"] = bool(algo.get("behind_ioc", True))           # behind by more than one slice -> price-capped IOC (Ariel 7.1); false keeps the old rest
+                ct = algo.get("child_tactic", "rest")                   # optimal-execution note of 8 Dec, S3 arm "chunks" (absent = rest, today): ioc sends every child as the behind path's
+                if ct not in ("rest", "ioc"):                           # price-capped IOC; it changes what is sent, so TEST profiles only
+                    raise ValueError(f"sor.parent.algo.child_tactic must be rest or ioc, got {ct!r}")
+                if ct == "ioc":
+                    TradingSession._sor_require_test_profile(cfg, "sor.parent.algo.child_tactic ioc")
+                self._sor_algo["child_tactic"] = ct
                 rules = algo.get("child_rules", "parent")
                 if rules not in ("parent", "strategy"):
                     raise ValueError(f"sor.parent.algo.child_rules must be parent or strategy, got {rules!r}")
@@ -691,6 +698,16 @@ class TradingSession:
         hold = (self._sor_parent_cfg or {}).get("breaker_hold", False)                  # owner 8 Dec ("Yes, hold them"): absent = off
         if not isinstance(hold, bool) or (hold and self.breaker is None):
             raise ValueError("sor.parent.breaker_hold must be true or false, and true needs the session's circuit breaker (a PAUSED or TRIPPED breaker holds the parent's new-risk slices); absent = off")
+        ops = dict(getattr(cfg, "operations", None) or {})                    # 8 Dec gaps, batch 5 (EMS #8 and #4 / #9): record only, absent = off
+        for key in ("session_states", "order_verdict_record"):
+            if not isinstance(ops.get(key, False), bool):
+                raise ValueError(f"operations.{key} must be true or false; absent = off")
+        self._session_state: str | None = "STARTING" if ops.get("session_states") else None
+        self._session_state_why, self.session_state_transitions = "a venue's book is not valid yet", 0
+        self._order_verdicts = bool(ops.get("order_verdict_record"))
+        self.order_verdicts: dict[str, int] = {}
+        if not isinstance((self._sor_parent_cfg or {}).get("new_risk_hold", False), bool):      # 8 Dec gaps, batch 5 (EMS #5): absent = off
+            raise ValueError("sor.parent.new_risk_hold must be true or false (true: every stop that blocks a new quote, _quote_new_risk_block, also holds a new-risk parent's slices); absent = off")
         self.risk_gate_mode = risk_gate_mode
         self.hedge_gate_would_refuse: dict[str, int] = {}
         if risk_gate_mode != "off":
@@ -848,6 +865,8 @@ class TradingSession:
             self._sor_step(now)
         if self._limits is not None:
             self._limits_step(now)
+        if self._session_state is not None:
+            self._session_state_step(now)
         if gate_allowed is None:
             required = tuple(
                 self.books[(venue, self.cfg.instrument_id)] for venue in self.cfg.venues
@@ -1005,6 +1024,41 @@ class TradingSession:
         self, strategy: Any, opportunity: Opportunity, now: int,
         wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None, rest_venue: str | None = None,
     ):
+        plan = self._dispatch_checked(strategy, opportunity, now, wall_decision, event, primary_ioc_cap, rest_venue)
+        if self._order_verdicts:
+            self._order_verdict(opportunity, plan, now)
+        return plan
+
+    def _plan_refusal(self, plan: Any) -> str:
+        """The stop that refused a package: the _dispatch stop when no plan came back, the OMS / layer rejection reason of a REJECTED plan, else "" (owner 5 Dec; one place since 8 Dec)."""
+        if plan is None:
+            return self._dispatch_stop
+        return "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else ""
+
+    def _order_verdict(self, opportunity: Opportunity, plan: Any, now: int) -> None:
+        """8 Dec gaps, batch 5 (Implementation Plan EMS #4 and #9; operations.order_verdict_record, absent = off): ONE verdict row per package the session decided (ORDER_VERDICT): ALLOW or
+        REFUSE with the stop that refused it (a session stop of _dispatch, or the OMS / layer rejection of its plan), and the identity of every venue book the decision read: sequence, last event id,
+        exchange and receive times, its age, its state; the worst feed-health state and the expected arrival (the drawn strategy + risk latency, when the replay draws one). Record only."""
+        refused = TradingSession._plan_refusal(self, plan)
+        verdict = "REFUSE" if refused else "ALLOW"
+        self.order_verdicts[verdict] = self.order_verdicts.get(verdict, 0) + 1
+        books = {}
+        for v in sorted({opportunity.buy_venue, opportunity.sell_venue}):
+            b = self.books.get((v, opportunity.instrument_id))
+            if b is not None:
+                rcv = getattr(b, "last_receive_ts_ns", None)
+                books[v] = {"sequence": getattr(b, "sequence", None), "event_id": getattr(b, "last_event_id", None), "exchange_ts_ns": getattr(b, "last_exchange_ts_ns", None),
+                            "receive_ts_ns": rcv, "age_ms": round((now - rcv) / 1e6, 3) if rcv is not None else None, "state": getattr(getattr(b, "state", None), "value", None)}
+        arrival = getattr(self, "_last_dispatch_ts", None)
+        self.ledger.record("ORDER_VERDICT", now, opportunity_id=opportunity.opportunity_id, strategy_id=opportunity.strategy_id, verdict=verdict, stop=refused,
+                           plan_state=plan.state.value if plan is not None else "", books=books,
+                           feed_health=self.feed_health.worst()[0] if self.feed_health is not None else None,
+                           expected_arrival_ms=round((arrival - now) / 1e6, 3) if arrival is not None else None)
+
+    def _dispatch_checked(
+        self, strategy: Any, opportunity: Opportunity, now: int,
+        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None, rest_venue: str | None = None,
+    ):
         self.opportunities += 1
         strategy_id = opportunity.strategy_id
         self.opportunities_by_strategy[strategy_id] = (
@@ -1023,6 +1077,7 @@ class TradingSession:
                 + self.latency_model.draw(opportunity.buy_venue, "risk")
             )
         maker_venue = None
+        self._last_dispatch_ts = dispatch_ts             # 8 Dec gaps, batch 5: the expected arrival, read only by the ORDER_VERDICT row
         self._dispatch_stop = ""                         # owner 5 Dec ("Fix only, no rerun"): each None return below names its stop here (read by the parent slice's record only)
         if self.oms.dispatch_policy == DispatchPolicy.FILL_TRIGGERED and self._dynamic_role:
             maker_venue = self._dynamic_route(strategy, opportunity, now)        # Phase 3 D3 (owner 25 Nov): the strategy's priced roles, checked; None = no route now (on record)
@@ -1108,6 +1163,40 @@ class TradingSession:
         if maker is None:
             return False
         return self.oms.dust_reduces(opportunity.instrument_id, Side.SELL if maker == opportunity.buy_venue else Side.BUY)
+
+    SESSION_STATES = ("STARTING", "RUNNING", "NEW_RISK_BLOCKED", "FLATTENING", "KILLED")
+
+    def _session_state_step(self, now: int) -> None:
+        """8 Dec gaps, batch 5 (Implementation Plan EMS #8; operations.session_states, absent = off): one named session state, recorded as a SESSION_STATE row (from, to, why) at each change.
+        Read only: it reads the flags the stops already keep (kill switch, flattening, breaker state, missing margin price, dust bound, margin warning, feed health, private stream) and calls none of
+        the stop functions, which count. STARTING lasts until every venue's book is VALID and two-sided; NEW_RISK_BLOCKED names every stop that holds new risk (hedges, unwinds and cancels go on)."""
+        risk = self.oms.risk
+        if getattr(risk, "kill_switch", False):
+            st, why = "KILLED", str(getattr(risk, "kill_switch_reason", "") or "")
+        elif self.flattening:
+            st, why = "FLATTENING", ""
+        elif self._session_state == "STARTING" and not all((b := self.books.get((v, self.cfg.instrument_id))) is not None and b.bids and b.asks and b.state.value == "VALID"
+                                                           for v in self.cfg.venues):
+            st, why = "STARTING", "a venue's book is not valid yet"
+        else:
+            stops = []
+            if self.breaker is not None and self.breaker.state() != "OK":
+                stops.append("breaker_" + self.breaker.state().lower())
+            if self.margin_price_paused:
+                stops.append("margin_price_missing")
+            if getattr(self.oms, "dust_bound", None) is not None:
+                stops.append("dust_bound")
+            if getattr(self, "_margin_warn_active", False):
+                stops.append("margin_warning")
+            if self.feed_health is not None and self.feed_health.worst()[0] == "UNSAFE":
+                stops.append("feed_unsafe")
+            if self.private_stream is not None and any(self.private_stream.blocks_new_risk(v) for v in self.private_stream.venues):
+                stops.append("private_stream")
+            st, why = ("NEW_RISK_BLOCKED", ",".join(stops)) if stops else ("RUNNING", "")
+        if (st, why) != (self._session_state, self._session_state_why):
+            self.ledger.record("SESSION_STATE", now, previous=self._session_state, state=st, why=why)
+            self._session_state, self._session_state_why = st, why
+            self.session_state_transitions += 1
 
     def _quote_new_risk_block(self, now: int) -> str | None:
         """Why a NEW quote may not go out now (the stops an arb strategy honours): flattening, a paused or tripped breaker, a missing margin price. Cancels, amends and exits are never blocked by these."""
@@ -2411,6 +2500,8 @@ class TradingSession:
             self._sor_step(now_ns)
         if self._limits is not None:
             self._limits_step(now_ns)
+        if self._session_state is not None:
+            self._session_state_step(now_ns)
         if self.feed_health is not None:
             self._feed_health_changed(self.feed_health.tick(now_ns), now_ns)
         if self.flattening:
@@ -2528,8 +2619,9 @@ class TradingSession:
                 return
             self._sor_parent_id = self.intent_observer.parent_order = it.intent_id
             self._sor_parent_state = "open"
+            arrival = {v: str((b.best_bid + b.best_ask) / 2) for v in venues for (bv, _i), b in self.books.items() if bv == v and b.bids and b.asks}
             self.ledger.record("PARENT_OPENED", now, parent_order=it.intent_id, purpose=it.purpose, side=side, qty=str(it.qty), target_usd=str(c["target_usd"]),
-                               expiry_ns=int(it.deadline_ts * 1e9), **{k: str(v) for k, v in start.items()})
+                               expiry_ns=int(it.deadline_ts * 1e9), arrival_mids=arrival, **{k: str(v) for k, v in start.items()})   # S3 (8 Dec, record only): each venue's mid at the open, the benchmark
             if self._sor_algo:                                          # part 7 fix: the schedule, fixed at the start (twap jitter seeded; vwap shares from EARLIER days, sliced by time of day)
                 from .ems.venue_selector import hedge_schedule
                 a, h = self._sor_algo, float(c["duration_s"])
@@ -2672,18 +2764,28 @@ class TradingSession:
         k = sum(1 for o, _q in obs.schedule if o <= elapsed + 1e-9)
         working = obs.layer._parent_working(it.intent_id)
         due = sum(q for _o, q in obs.schedule[:k])
-        if (self._sor_parent_cfg or {}).get("breaker_hold") and not purpose_reduces_risk(it.purpose, False):
+        pcfg = self._sor_parent_cfg or {}
+        if (pcfg.get("breaker_hold") or pcfg.get("new_risk_hold")) and not purpose_reduces_risk(it.purpose, False):
             # Owner 8 Dec ("Yes, hold them"; sor.parent.breaker_hold, absent = off): a PAUSED or TRIPPED breaker (allow_signal, as for a strategy signal and a new quote) holds a new-risk parent's
             # slices. Checked BEFORE the slice index is marked handled, so nothing is lost; one row per slice time held, one end row when the breaker allows again. Hedges, unwinds and flattens
             # of the parent's fills are the OMS's and never pass here; a risk-reducing parent (ems/intent.PURPOSE_REDUCES_RISK) is never held.
+            # 8 Dec gaps, batch 5 (EMS #5; sor.parent.new_risk_hold, absent = off): every stop that blocks a new quote (_quote_new_risk_block: flattening, breaker, a missing margin price, the
+            # dust bound, feed health, recorder lag, a private stream gap, the session stops) holds the slice the same way, named NEW_RISK_HOLD:<stop>. Before, a parent slice passed them all.
             b, h = self.breaker, self._sor_breaker_held
-            if b is not None and not b.allow_signal(now / 1e9, self._net_abs()):
+            why = "BREAKER_HOLD" if pcfg.get("breaker_hold") and b is not None and not b.allow_signal(now / 1e9, self._net_abs()) else ""
+            if not why and pcfg.get("new_risk_hold"):
+                stop = TradingSession._quote_new_risk_block(self, now)
+                why = f"NEW_RISK_HOLD:{stop}" if stop else ""
+            if why:
                 if h is None or h["last_slice"] != k:
                     if h is None:
-                        h = self._sor_breaker_held = {"since_ns": now, "first_slice": k, "last_slice": k, "slices_held": 0, "state_at_start": b.state()}
+                        h = self._sor_breaker_held = {"since_ns": now, "first_slice": k, "last_slice": k, "slices_held": 0, "state_at_start": b.state() if b is not None else ""}
                     h["last_slice"], h["slices_held"] = k, h["slices_held"] + 1
-                    self.parent_slices_held_by_breaker += 1
-                    self.ledger.record("PARENT_SLICE", now, sent=False, why="BREAKER_HOLD", breaker_state=b.state(), parent_order=it.intent_id, slice=k, due=round(due, 9),
+                    if why == "BREAKER_HOLD":
+                        self.parent_slices_held_by_breaker += 1
+                    else:
+                        self.parent_slices_held_new_risk = getattr(self, "parent_slices_held_new_risk", 0) + 1
+                    self.ledger.record("PARENT_SLICE", now, sent=False, why=why, breaker_state=b.state() if b is not None else "", parent_order=it.intent_id, slice=k, due=round(due, 9),
                                        filled=round(it.filled_qty, 9))
                 return
             if h is not None:
@@ -2710,6 +2812,8 @@ class TradingSession:
                 ad["enforced"] = True
             elif a["adaptive"] == "enforce":
                 self._sor_adaptive_due, ad["enforced"] = None, False      # fallback: the fixed schedule, as before
+        if a.get("child_tactic") == "ioc" and u != "ahead":                # S3 arm chunks (TEST profiles only): every child takes, as the behind path's price-capped IOC
+            u = "behind"
         caps = {**obs.child_caps, **({"child_ceiling": it.child_ceiling} if it.child_ceiling else {})}
         if obs.live_cap is not None:
             caps["live_volume"] = obs.live_cap["share"] * obs.live_cap["volume"] - obs.live_cap["sent"]
@@ -2806,8 +2910,7 @@ class TradingSession:
         else:
             tactic = "PASSIVE_BEHIND_IOC_OFF"                             # behind_ioc off: behind still rests post-only (the IOC is built; switched off). Before 6 Dec: PASSIVE_IOC_CAPPED_NOT_BUILT
         plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap)
-        refused = self._dispatch_stop if plan is None else (                 # owner 5 Dec: the stop that refused this slice (the _dispatch stop, or the OMS / layer rejection of its plan)
-            "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")
+        refused = TradingSession._plan_refusal(self, plan)                   # owner 5 Dec: the stop that refused this slice (the _dispatch stop, or the OMS / layer rejection of its plan)
         self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
                            plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **rec)
 
@@ -2853,6 +2956,8 @@ class TradingSession:
             eta = (ef["cost_bps"] / 1e4 * mid * dt / q) if ef["status"] == "ok" and mid else None
         else:
             eta = eb.get("eta")
+        if st.get("fixed_inputs"):                                       # S3 arm fixed kappa: the settings' sigma0 and eta0 in place of the measured ones (both still recorded)
+            sigma, eta, sigma_src = float(st["sigma0"]), float(st["eta0"]), f"sigma0 (fixed_inputs; measured {sigma_src}: {sigma})"
         lam = 3.0 * float(st["eta0"]) / (float(st["sigma0"]) ** 2 * float(st["normal_horizon_s"]) ** 2)
         min_notional = float(st.get("min_notional_usd", 0.0))
         min_child = lot
@@ -2910,13 +3015,20 @@ class TradingSession:
                              f"venue_selector.ADAPTIVE_UNITS; label: who set them, when, from which days) and may hold {ADAPTIVE_SETTINGS_OPTIONAL} (kappa_tau_max, dt_s, min_notional_usd, "
                              f"own_refill_tau_s > 0; 0 <= change_band < 1; 0 < delta <= 1; eta_source {ADAPTIVE_ETA_SOURCES}, flow needs flow_y; max_children an integer >= 1; "
                              "flow_y {VENUE: {y: > 0, delta: 0..1}})")
+        if "fixed_inputs" in st and not isinstance(st["fixed_inputs"], bool):
+            raise ValueError("sor.parent.algo.adaptive_settings.fixed_inputs must be true or false (true: sigma0 and eta0 in place of the measured sigma and eta; S3 arm fixed kappa)")
         if mode == "enforce":
-            from .config import TEST, profile_lifecycle
-            origin = str(getattr(cfg, "origin", ""))
-            if profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) != TEST:
-                raise ValueError("sor.parent.algo.adaptive enforce is allowed in a TEST profile only (optimal-execution note of 8 Dec, S1); use shadow")
+            TradingSession._sor_require_test_profile(cfg, "sor.parent.algo.adaptive enforce")
         from .strategies.edge import AdverseFeatures
         self._sor_adaptive_vol, self._sor_adaptive_dt = AdverseFeatures(30.0), float(interval)
+
+    @staticmethod
+    def _sor_require_test_profile(cfg, what: str) -> None:
+        """A parent setting that changes what is sent outside today's rules (S1 adaptive enforce, S3 child_tactic ioc) is allowed in a TEST profile only (config.PROFILE_LIFECYCLE)."""
+        from .config import TEST, profile_lifecycle
+        origin = str(getattr(cfg, "origin", ""))
+        if profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) != TEST:
+            raise ValueError(f"{what} is allowed in a TEST profile only (optimal-execution note of 8 Dec); use shadow or leave it off")
 
     def _sor_passive_shadow(self, it, now: int, u: str, k: int, size: float) -> None:
         """Build instructions of 7 Dec, Step 11 (shadow): one PARENT_PASSIVE_SHADOW row per slice about to be sent. Fair value = the net-of-fee consolidated mid over the parent's venues with a
@@ -3044,8 +3156,7 @@ class TradingSession:
                 tick = self.cfg.instruments.get(rv, inst).tick_size
                 cap = TradingSession._sor_self_cross_cap(self, it, rv, limit_on_grid(it.side, Decimal(str(it.worst_price)), tick), tick, now)
             plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid, v=rv: v), opp, now, self.wall_ns(), primary_ioc_cap=cap, rest_venue=rv)
-            refused = self._dispatch_stop if plan is None else (
-                "oms:" + next((t["reason"] for t in reversed(plan.transitions) if t["state"] == "REJECTED"), "") if plan.terminal_outcome == "REJECTED" else "")
+            refused = TradingSession._plan_refusal(self, plan)
             self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=ch["tactic"], maker_venue=rv, hedge_venue=hv, plan_state=plan.state.value if plan is not None else "",
                                **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **crec)
 

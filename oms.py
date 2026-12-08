@@ -3,7 +3,9 @@ from __future__ import annotations
 from decimal import Decimal
 import json
 from pathlib import Path
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping
+import math
 from dataclasses import replace
 from typing import Any
 
@@ -343,6 +345,8 @@ class OMS:
         self.parent_of_plan: dict[str, str] = {}                            # SOR AND DESK ORDER (owner 5 Dec) part 2: plan parent_id -> its parent order (a parent's increments only; empty today)
         self._parent_residual_breach: dict[str, str] = {}                  # parent order -> breach kind, while it lasts (holds new risk)
         self.impact_model = None                                           # Step 5c (8 Dec): (CurveImpact, depth_k_bps, label) set by a replay with a level-2+ impact curve; None = impact stays "missing"
+        self._vol_1s: dict = {}                                             # 8 Dec gaps, batch 5: venue -> the last 60 one-second |mid changes| in bps (estimate on only)
+        self._chain_first_result: dict = {}                                 # 8 Dec gaps, batch 5: chain id -> "hedged" | "failed", the first result of each hedge chain (estimate on only)
         self._regime_now: dict = {}                                        # Step 5c (8 Dec): venue -> (second, previous mid, (volatility, spread, liquidity)); filled only when the cost table has regime cuts
         self.purpose_of = None                                             # SOR AND DESK ORDER (owner 5 Dec) part 1: (plan, order) -> the parent order's purpose for this child; None (every session today) = no purpose on any request
         self.exposure_open_not_flattened: dict[str, dict[str, object]] = {}
@@ -2538,7 +2542,9 @@ class OMS:
         if self.instruments.fee_schedule.rule(order.venue, order.instrument_id, ts_ns) is None:
             source = f"{source}|NO_SCHEDULE_RULE"
         if not reported:
-            source = f"{source}|LIQUIDITY_INFERRED"
+            # 8 Dec (audit finding 1): an IOC order cannot rest, so every fill of it is a taker fill: the liquidity follows from the order itself and is marked so (LIQUIDITY_FROM_IOC).
+            # Anything else the venue did not flag stays LIQUIDITY_INFERRED, which the economics gate counts as a fee fallback.
+            source = f"{source}|LIQUIDITY_FROM_IOC" if order.time_in_force == TimeInForce.IOC.value else f"{source}|LIQUIDITY_INFERRED"
         base, quote = self._assets(order.venue, order.instrument_id)
         value = delta_notional * bps / Decimal("10000")
         quantity: Decimal | None
@@ -2787,7 +2793,7 @@ class OMS:
             event_ts_ns=status.venue_ts_ns or ts_ns, observed_ts_ns=ts_ns,
             cumulative_filled_quantity=cumulative,
             average_price=status.average_price, reason=reason,
-            venue_order_id=status.venue_order_id,
+            venue_order_id=status.venue_order_id, liquidity=getattr(status, "liquidity", ""),
         ))
         if order.filled_quantity:
             self._price_fills(order, ts_ns)
@@ -2955,7 +2961,8 @@ class OMS:
         if book is None:
             return 0
         table = self.hedge_policy.cost_table
-        if table is not None and table.regime_boundaries:                  # Step 5c (8 Dec): once a second per venue, the regime sample the fit bucketed its decisions by
+        if self.hedge_policy.cost_estimate == "record":                    # Step 5c (8 Dec): once a second per venue, the regime sample the fit bucketed its decisions by (since batch 5 of the
+            # 8 Dec gaps with the estimate on, table or not: its 1 s mid changes give the residual-risk sigma)
             self._regime_sample(venue, book, now_ns)
         produced = self.router.on_book_update(venue, book, now_ns)
         if produced:
@@ -2974,6 +2981,8 @@ class OMS:
         bid, ask = max(book.bids), min(book.asks)
         vol, spread, liq, mid = regime_sample(prev[1] if prev is not None else None, float(bid), float(ask), float(book.bids[bid]), float(book.asks[ask]))
         self._regime_now[venue] = (sec, mid, (vol, spread, liq))
+        if prev is not None and prev[0] == sec - 1:                         # 8 Dec gaps, batch 5: consecutive seconds only, so each sample is a 1 s change (60 kept per venue)
+            self._vol_1s.setdefault(venue, deque(maxlen=60)).append(vol)
 
     def on_trade(self, venue: str, trade: TradeEvent, now_ns: int) -> int:
         """Phase D (D2): route a public trade print to the venue simulator, like ``on_book_update``. No consumer yet: only an adapter with an ``on_trade`` hook reacts."""
@@ -4552,6 +4561,9 @@ class OMS:
     def _hedge_move(self, plan: ParentPlan, chain: HedgeLifecycle, to: HedgeState, ts_ns: int, reason: str, **kw: Any) -> None:
         frm = chain.state
         chain.move(to, ts_ns / 1e9, reason, **kw)
+        if self.hedge_policy.cost_estimate == "record" and chain.chain_id not in self._chain_first_result and to in (
+                HedgeState.HEDGED, HedgeState.UNWINDING, HedgeState.ESCALATED, HedgeState.FAILED):     # 8 Dec gaps, batch 5: the failure rate of the estimate
+            self._chain_first_result[chain.chain_id] = "hedged" if to is HedgeState.HEDGED else "failed"
         if to is HedgeState.RECONCILED and self.split_on and chain.chain_id in self._split_handed.get(plan.parent_id, ()):
             chain.outcome = "handed_to_split_retry_reconciled"         # D4: its residual was hedged by a retry on the venues left, not unwound
         if to is not HedgeState.RETRYING:
@@ -4997,7 +5009,8 @@ class OMS:
                     "latency_used_s": ({"value": pol.latency_s, "status": "assumed", "delay_basis": pol.cost_table.delay_basis if pol.cost_table is not None else None} if pol.latency_s > 0
                                        else missing("execution.hedge.latency_s is not set")),
                     "confidence": {**{v: e["confidence"] for v, e in by_venue.items()}, "overall": max((e["confidence"] for e in by_venue.values()), key=worst.index, default="insufficient")},
-                    **self._estimate_regime_cells(res, maker, ts_ns, missing)}}
+                    **self._estimate_regime_cells(res, maker, ts_ns, missing),
+                    **self._estimate_contract(res, float(delta), view, ts_ns, missing)}}
             if self.hedge_policy.plan_choice != "off":            # Step 7a to 7c, 7e: the candidate plans of this hedge, scored; every candidate, the winner and why go on the row
                 pol, cfg, sgn = self.hedge_policy, self.hedge_policy.plan, (1.0 if buy else -1.0)
                 more = self.hedge_venue_reasons(side.value.lower(), float(delta), ts_ns) if self.hedge_venue_reasons is not None else {}
@@ -5060,6 +5073,47 @@ class OMS:
                       if peak is not None else missing(f"the curve has no input for {v} (depth within the band {dk})"))
         return out or missing("no venue was walked")
 
+    def _estimate_contract(self, res, qty: float, view: dict, ts_ns: int, missing) -> dict:
+        """8 Dec gaps, batch 5 (the Implementation Plan's hedge_cost_estimate result contract): the fields the Step 5c estimate lacked, each a number with its basis and confidence, or
+        {"missing": why}. completion probability: the static walk's share inside the caps (displayed depth only: no survival, latency or refill). failure probability: this session's hedge
+        chains whose first result was a failure (UNWINDING / ESCALATED / FAILED before HEDGED), with the count. residual risk: z sigma sqrt(T) q P, z = 1.645 (one-sided 95%, ASSUMED), sigma =
+        the RMS of the hedge venue's last 60 one-second mid changes, T = the residual clock, q = the remainder the walk could not place, P = the hedge venue's mid. capital cost: the hedge
+        notional x the owner's rate (execution.hedge.capital_rate_bps_per_day) over the residual clock. funding: not in a hedge of seconds (the pair's funding is the parent's, funding.py).
+        request: the books the walk read (sequence, event id, exchange and receive time, age), the deadline, and the model versions. Record only."""
+        pol, v = self.hedge_policy, view["venue"]
+        clock_s = self.residual_policy.max_residual_age_ns / 1e9
+        out: dict = {}
+        out["completion_probability"] = ({"value": (res.quantity - res.unfilled) / qty, "basis": "static walk: displayed depth inside the caps at the decision; no survival, latency or refill",
+                                          "confidence": "assumed"} if qty > 0 else missing("no quantity"))
+        done = list(self._chain_first_result.values())
+        out["failure_probability"] = ({"value": done.count("failed") / len(done), "chains": len(done), "basis": "this session's hedge chains, first result", "confidence": "session_empirical"}
+                                      if done else missing("no hedge chain of this session has a result yet"))
+        b = self._books.get((v, view["instrument_id"])) if isinstance(self._books, dict) else None
+        vols = list(self._vol_1s.get(v, ()))
+        mid = float((b.best_bid + b.best_ask) / 2) if b is not None and b.bids and b.asks else None
+        if len(vols) < 10 or mid is None:
+            out["residual_risk_usd"] = missing(f"fewer than 10 one-second samples of {v} ({len(vols)})" if mid is not None else f"no two-sided {v} book")
+        else:
+            sigma_bps = math.sqrt(sum(x * x for x in vols) / len(vols))
+            out["residual_risk_usd"] = {"value": 1.645 * sigma_bps / 1e4 * math.sqrt(clock_s) * float(res.unfilled) * mid, "z": 1.645, "sigma_bps_per_sqrt_s": sigma_bps, "samples": len(vols),
+                                        "horizon_s": clock_s, "quantity": float(res.unfilled), "confidence": "assumed"}
+        notional = sum(got["quantity"] * got["average_price"] for got in res.per_venue.values())
+        out["capital_cost_usd"] = ({"value": notional * pol.capital_rate_bps_per_day / 1e4 * clock_s / 86400.0, "rate_bps_per_day": pol.capital_rate_bps_per_day, "horizon_s": clock_s,
+                                    "confidence": "assumed"} if pol.capital_rate_bps_per_day is not None else missing("execution.hedge.capital_rate_bps_per_day is not set (the owner's rate)"))
+        out["funding_usd"] = missing("a hedge holds for seconds; the pair's funding is in the parent's economics (funding.py)")
+        books = {}
+        for (bv, bi), bk in sorted(self._books.items()) if isinstance(self._books, dict) else ():
+            if bv in res.per_venue or bv == v:
+                rcv = getattr(bk, "last_receive_ts_ns", None)
+                books[bv] = {"sequence": getattr(bk, "sequence", None), "event_id": getattr(bk, "last_event_id", None), "exchange_ts_ns": getattr(bk, "last_exchange_ts_ns", None),
+                             "receive_ts_ns": rcv, "age_ms": round((ts_ns - rcv) / 1e6, 3) if rcv is not None else None}
+        t = pol.cost_table
+        out["request"] = {"books": books, "deadline_s": clock_s,
+                          "model": {"cost_table": {"sha256": t.sha256, "fit_end_ts": t.fit_end_ts} if t is not None else None,
+                                    "impact": {"label": str(self.impact_model[2])} if self.impact_model is not None else None},
+                          "margin": missing("the OMS does not read margin at a hedge decision (the session's margin check does)")}
+        return out
+
     def _estimate_regime_cells(self, res, maker, ts_ns: int, missing) -> dict:
         """Step 5c (8 Dec): the maker venue's regime now (its once-a-second sample, bucketed by the table's own cuts) and, per venue of the walk, the arrival-cost cell of each regime dimension
         beside the "all" cell. Empty when the table has no regime cuts (the estimate as before)."""
@@ -5071,7 +5125,7 @@ class OMS:
         if now is None or now[0] < ts_ns // 1_000_000_000 - 1:
             return {"regime": missing("no regime sample of the maker venue in the last second")}
         regime = {d: regime_bucket(now[2][i], table.regime_boundaries.get(d)) for i, d in enumerate(REGIME_DIMS)}
-        cells = {v: {f"{d}:{b}": table.row_for(Decimal(str(round(got["quantity"], 9))), f"{d}:{b}", v, now_s=ts_ns / 1e9, max_age_s=self.hedge_policy.cost_table_max_age_s)
+        cells = {v: {f"{d}:{b}": table.row_for(Decimal(str(round(got["quantity"], 9))), f"{d}:{b}", v, now_s=ts_ns / 1e9, max_age_s=self.hedge_policy.cost_table_max_age_s, fallback_to_all=True)
                      for d, b in regime.items() if b != "unbucketed"} for v, got in sorted(res.per_venue.items())}
         return {"regime": regime, "regime_sample": {"volatility_bps": now[2][0], "spread_bps": now[2][1], "liquidity": now[2][2], "second": now[0]}, "arrival_by_regime": cells}
 

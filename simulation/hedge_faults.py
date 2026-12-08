@@ -185,6 +185,14 @@ class HedgeFaultConfig:
     # hedge), resting orders keep their exchange-side life, and the circuit breaker's state persists across the restart.
     restart_s: float = 0.0
     restart_at_fills: tuple[int, ...] = ()
+    # 8 Dec (audit 2.3: no replay arm for a duplicate fill, a late fill after a cancel or a rejected amend). Session path only (queue_adapter); hash draws per order with their own
+    # suffixes, so no other draw moves. duplicate_report_prob: a fill report (resting or taker) is delivered twice, the copy identical. cancel_race_prob / cancel_race_s: a cancel of a
+    # resting order takes effect cancel_race_s later than it reaches the venue, so the order can still fill meanwhile; a cancel that finds the order filled is answered REJECTED
+    # ("cancel target is not open"), as a venue answers it. amend_reject_prob: an amend is rejected and the order rests unchanged. All 0 = off (and absent from as_dict).
+    duplicate_report_prob: float = 0.0
+    cancel_race_prob: float = 0.0
+    cancel_race_s: float = 0.5
+    amend_reject_prob: float = 0.0
 
     def __post_init__(self) -> None:
         for name in ("reject_prob", "delay_prob", "partial_prob"):
@@ -210,7 +218,9 @@ class HedgeFaultConfig:
             raise ValueError("unwind_max_attempts must be >= 1 or None")
         if self.restart_s < 0.0 or any(n < 1 for n in self.restart_at_fills):
             raise ValueError("restart_s >= 0 and restart_at_fills are 1-based fill numbers")
-        for name in ("ack_unknown_prob", "fast_move_reject_prob"):
+        if self.cancel_race_s <= 0.0:
+            raise ValueError("cancel_race_s must be > 0")
+        for name in ("ack_unknown_prob", "fast_move_reject_prob", "duplicate_report_prob", "cancel_race_prob", "amend_reject_prob"):
             if not 0.0 <= getattr(self, name) <= 1.0:
                 raise ValueError(f"{name} must be in [0, 1]")
         for v, p in self.reject_prob_by_venue:
@@ -224,7 +234,7 @@ class HedgeFaultConfig:
         return bool(self.reject_prob or (self.delay_prob and self.extra_delay_s) or self.partial_prob
                     or self.outages or self.outage_on_fill_s or any(p for _, p in self.reject_prob_by_venue) or self.disconnects
                     or self.ack_unknown_prob or (self.fast_move_reject_prob and self.fast_move_bps) or self.latency_scale != 1.0
-                    or (self.restart_s and self.restart_at_fills))
+                    or (self.restart_s and self.restart_at_fills) or self.duplicate_report_prob or self.cancel_race_prob or self.amend_reject_prob)
 
     def as_dict(self) -> dict:
         return {
@@ -243,6 +253,9 @@ class HedgeFaultConfig:
             "fast_move_reject_prob": self.fast_move_reject_prob, "fast_move_bps": self.fast_move_bps,
             "fast_move_window_s": self.fast_move_window_s, "label": self.label,
             **({"query_before_replace": True} if self.query_before_replace else {}),
+            **({"duplicate_report_prob": self.duplicate_report_prob} if self.duplicate_report_prob else {}),
+            **({"cancel_race_prob": self.cancel_race_prob, "cancel_race_s": self.cancel_race_s} if self.cancel_race_prob else {}),
+            **({"amend_reject_prob": self.amend_reject_prob} if self.amend_reject_prob else {}),
         }
 
 
