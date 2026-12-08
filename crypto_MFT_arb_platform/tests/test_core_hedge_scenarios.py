@@ -2403,6 +2403,123 @@ class Step7PlanChoiceAtTheHedge(Scenario):
         self.assertEqual({k: Decimal(v) for k, v in wide["plan_enforced"].items()}, {"limit": Decimal("99.0"), "rule_cap": Decimal("99.0")})               # both plan caps (98.903, 98.8035) are looser than the rule's 99.0: the rule's cap stands
         self.assertEqual(self.hedge_child().limit_price, Decimal("99.0"))
 
+    def test_8dec_an_unknown_arrival_term_carries_unknown_term_bps_so_a_fitted_plan_can_win(self):
+        """8 Dec audit gap: with no fitted arrival row a candidate's arrival term is unknown. unknown_term_bps 10 adds 10 x cost weight 1 to every BOUND candidate's J. Without a table every
+        candidate is BOUND: the winner is the same (split@70/1). With the table OKX alone is fitted (35.4259, no penalty) and the split, BOUND, rises to 33.3794 + 10 = 43.3794: OKX alone wins."""
+        plan = {**self.PLAN, "weights": {**self.PLAN["weights"], "unknown_term_bps": 10.0}}
+        base = {x["name"]: x for x in self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": self.PLAN})["plan_choice"]["candidates"]}
+        row = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": plan})
+        c = {x["name"]: x for x in row["plan_choice"]["candidates"]}
+        for name in ("single:BINANCE@70/1", "single:OKX@70/1", "split@70/1"):
+            self.assertAlmostEqual(c[name]["j_bps"], base[name]["j_bps"] + 10.0)
+            self.assertEqual(c[name]["unknown_penalty_bps"], 10.0)
+        self.assertEqual(row["plan_choice"]["chosen"], "split@70/1")
+        fitted = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": plan, "cost_estimate": "record", "cost_table": self.table()})
+        f = {x["name"]: x for x in fitted["plan_choice"]["candidates"]}
+        self.assertNotIn("unknown_penalty_bps", f["single:OKX@70/1"])
+        self.assertAlmostEqual(f["split@70/1"]["j_bps"], 33.3794 + 10.0, places=3)
+        self.assertEqual(fitted["plan_choice"]["chosen"], "single:OKX@70/1")
+
+    def _scope_plan(self, plan, books, okx_script=("ack",)):
+        """enforce_scope plan: an OKX venue is wired into the router so a piece can be sent there."""
+        def pre(oms):
+            self.okx = Venue("OKX", list(okx_script), price="99.3")
+            oms.router.adapters["OKX"] = self.okx
+        return self._row(on=False, books=books, policy={"plan_choice": "enforce", "plan": {**plan, "enforce_scope": "plan"}}, pre=pre)
+
+    def test_8dec_enforce_scope_plan_sends_the_winning_split_one_chain_per_venue_at_the_plans_limit(self):
+        """8 Dec audit gap 7e. The winner is split@70/1 (above): BINANCE 0.8, OKX 1.0, limit 98.9028 (cap 70 bps through 99.6). On each venue's 0.10 grid a sell rounds UP: 99.0 on both;
+        the rule's cap on the fixed venue is 99.0, so the plan's 99.0 stands. The 0.2 the books could not fill inside the cap goes to the finest lot (BINANCE 0.001): BINANCE 1.0, OKX 1.0."""
+        self._scope_plan(self.PLAN, self.three())
+        disp = [e for e in self.ledger.events if e["event_type"] == "HEDGE_PLAN_DISPATCH"]
+        self.assertEqual(len(disp), 1)
+        self.assertEqual((disp[0]["chosen"], disp[0]["reason"], Decimal(disp[0]["unplaced"])), ("split@70/1", "PLAN_NEEDS_OTHER_VENUES", 0))
+        self.assertEqual({v: [Decimal(x) for x in xs] for v, xs in disp[0]["chunks"].items()}, {"BINANCE": [Decimal("1")], "OKX": [Decimal("1")]})
+        self.assertEqual({v: Decimal(x) for v, x in disp[0]["limit"].items()}, {"BINANCE": Decimal("99"), "OKX": Decimal("99")})
+        self.assertEqual((disp[0]["plan_choice"]["chosen"], len(disp[0]["plan_choice"]["candidates"])), ("split@70/1", 6))      # the decision sent, every candidate, on the record
+        hedges = sorted((o.venue, o.quantity, o.limit_price) for o in self.plan.children if o.order_role == "HEDGE")
+        self.assertEqual(hedges, [("BINANCE", Decimal("1"), Decimal("99")), ("OKX", Decimal("1"), Decimal("99"))])
+        chains = list(self.oms.hedge_chains[self.plan.parent_id].values())
+        self.assertEqual(sorted(c.venue for c in chains), ["BINANCE", "OKX"])
+        self.assertEqual(self.oms.plan_stats["dispatched"], 1)
+        self.assertEqual(self.oms._hedge_specs[self.plan.parent_id]["requested_qty"], Decimal("2.0"))
+        rows = [e for e in self.ledger.events if e["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
+        self.assertTrue(all(r["plan_enforced"]["dispatched"] for r in rows))
+
+    def test_8dec_enforce_scope_plan_sends_chunks_on_time_and_a_fixed_one_shot_winner_takes_the_ordinary_path(self):
+        """Chunks [2] every 0.5 s, one venue (BINANCE). Winner single:BINANCE@35/2: two chunks of 1.0, the first now, the second a scheduled row due 0.5 s later on the same venue and limit.
+        A plan whose winner is BINANCE in one shot dispatches nothing: the ordinary chain runs with the cap tightened as before (scope cap)."""
+        plan = {**self.PLAN, "caps_bps": [5.0, 35.0], "chunks": [2], "chunk_interval_s": 0.5, "deadline_s": 5.0}
+        self._scope_plan(plan, {"BINANCE": self._book("BINANCE", self.BIN)})
+        (disp,) = [e for e in self.ledger.events if e["event_type"] == "HEDGE_PLAN_DISPATCH"]
+        self.assertEqual((disp["reason"], disp["chunk_interval_s"]), ("PLAN_NEEDS_CHUNKS", 0.5))
+        self.assertEqual({v: [Decimal(x) for x in xs] for v, xs in disp["chunks"].items()}, {"BINANCE": [Decimal("1"), Decimal("1")]})
+        self.assertEqual(len([o for o in self.plan.children if o.order_role == "HEDGE"]), 1)
+        (row,) = self.oms._hedge_sched[self.plan.parent_id]
+        self.assertEqual((row[0] - row[2], row[1], row[3][0], row[4]), (500 * MS, Decimal("1"), "BINANCE", Decimal(disp["limit"]["BINANCE"])))
+        self.oms.advance_time(row[0] - 1)
+        self.assertEqual(len([o for o in self.plan.children if o.order_role == "HEDGE"]), 1)
+        self.oms.advance_time(row[0])
+        hedges = [o for o in self.plan.children if o.order_role == "HEDGE"]
+        self.assertEqual([(o.venue, o.quantity, o.limit_price) for o in hedges], [("BINANCE", Decimal("1"), Decimal("99.2"))] * 2)
+        self.assertNotIn(self.plan.parent_id, self.oms._hedge_sched)
+        one = {**self.PLAN, "caps_bps": [5.0, 35.0]}
+        self._scope_plan(one, {"BINANCE": self._book("BINANCE", self.BIN)})
+        self.assertEqual([e for e in self.ledger.events if e["event_type"] == "HEDGE_PLAN_DISPATCH"], [])
+        self.assertEqual((self.oms.plan_stats["fixed_one_shot"], self.hedge_child().limit_price), (1, Decimal("99.2")))
+
+    def test_8dec_enforce_scope_plan_a_failed_piece_goes_to_the_plans_unwind_and_every_venue_nets_flat(self):
+        """The split above with OKX rejecting every send and BINANCE filling its 1.0: the OKX chain unwinds, and the plan's unwind sells the whole residual (1.0) on the maker venue: BYBIT +1.0,
+        BINANCE -1.0, OKX 0, net flat. With chunks, a rejected first chunk escalates at once: the chunk still scheduled is cancelled (never sent) and the unwind covers the whole 2.0."""
+        def pre(oms):
+            oms.router.adapters["OKX"] = Venue("OKX", [("reject", "venue error")] * 5, price="99.3")
+            self.binance.script, self.bybit.script = [("fill", None)] * 5, [("fill", None)] * 5
+        self._row(on=False, books=self.three(), policy={"plan_choice": "enforce", "plan": {**self.PLAN, "enforce_scope": "plan"}}, pre=pre)
+        for t in range(1, 40):
+            self.oms.advance_time(5 * S + t * 250 * MS)
+        self.assertEqual(sorted((c.venue, c.state) for c in self.oms.hedge_chains[self.plan.parent_id].values()), [("BINANCE", H.RECONCILED), ("OKX", H.RECONCILED)])
+        self.assertEqual([(o.venue, o.quantity) for o in self.unwinds()], [("BYBIT", Decimal("1.0"))])
+        self.assertEqual((self.position("BYBIT"), self.position("BINANCE"), self.position("OKX")), (1.0, -1.0, 0.0))
+        def pre2(oms):
+            self.binance.script, self.bybit.script = [("reject", "venue error")] * 5, [("fill", None)] * 5
+        plan = {**self.PLAN, "caps_bps": [5.0, 35.0], "chunks": [2], "chunk_interval_s": 0.5, "deadline_s": 5.0, "enforce_scope": "plan"}
+        self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN)}, policy={"plan_choice": "enforce", "plan": plan}, pre=pre2)
+        for t in range(1, 40):
+            self.oms.advance_time(5 * S + t * 250 * MS)
+        self.assertEqual([e["event_type"] for e in self.ledger.events if e["event_type"].startswith("HEDGE_SCHEDULE")], ["HEDGE_SCHEDULE_CANCELLED"])
+        self.assertEqual(len([o for o in self.plan.children if o.order_role == "HEDGE"]), 1)
+        self.assertEqual([(o.venue, o.quantity) for o in self.unwinds()], [("BYBIT", Decimal("2.0"))])
+        self.assertEqual((self.position("BYBIT"), self.position("BINANCE")), (0.0, 0.0))
+
+    def test_8dec_enforce_scope_plan_runs_with_dust_carry_and_counts_each_chunk_once(self):
+        """The candidate profiles carry dust (hedge_faults.dust_carry next_hedge): the dust rule counts the hedge before it opens, so a scheduled chunk opens without being counted again.
+        Two chunks of 1.0, both fill: requested 2.0 (not 3.0), BYBIT +2.0 / BINANCE -2.0, the plan closes."""
+        plan = {**self.PLAN, "caps_bps": [5.0, 35.0], "chunks": [2], "chunk_interval_s": 0.5, "deadline_s": 5.0, "enforce_scope": "plan"}
+        def pre(oms):
+            self.binance.script = [("fill", None)] * 5
+        self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN)}, policy={"plan_choice": "enforce", "plan": plan, "dust_carry": "next_hedge", "dust_alarm_after_s": 60.0}, pre=pre)
+        (row,) = self.oms._hedge_sched[self.plan.parent_id]
+        self.assertTrue(row[5])
+        for t in range(1, 12):
+            self.oms.advance_time(5 * S + t * 250 * MS)
+        self.assertEqual([(o.venue, o.quantity, o.filled_quantity) for o in self.plan.children if o.order_role == "HEDGE"], [("BINANCE", Decimal("1.0"), Decimal("1.0"))] * 2)
+        self.assertEqual(self.oms._hedge_specs[self.plan.parent_id]["requested_qty"], Decimal("2.0"))
+        self.assertEqual((self.position("BYBIT"), self.position("BINANCE"), self.plan.state.value), (2.0, -2.0, "CLOSED"))
+
+    def test_8dec_enforce_scope_is_checked(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from new_backtest.profiles import load_profile
+        ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
+        ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "plan_choice": "enforce", "plan": {**self.PLAN, "enforce_scope": "plan"}}})
+        for mode, scope in (("shadow", "plan"), ("enforce", "all")):
+            with self.assertRaises(ExecutionConfigError, msg=(mode, scope)):
+                ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "plan_choice": mode, "plan": {**self.PLAN, "enforce_scope": scope}}})
+        with self.assertRaises(ValueError):
+            self.build(hedge=["ack"], policy=HedgePolicy(plan_choice="enforce", plan={**self.PLAN, "enforce_scope": "plan"}, schedule="capped_chunks", schedule_chunk_qty=1.0,
+                                                         schedule_round_trip_s=0.1))
+        with self.assertRaises(ValueError):
+            self.build(hedge=["ack"], policy=HedgePolicy(plan_choice="enforce", plan={**self.PLAN, "enforce_scope": "plan"}, split_venues=(("BINANCE", INSTR), ("OKX", INSTR))))
+
     def test_the_switch_is_off_by_default_and_its_block_is_checked(self):
         from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
         from crypto_stat_arb.ems.layer import hedge_policy_fields

@@ -3196,6 +3196,27 @@ class SorPart7Fix(unittest.TestCase):
         self.assertIn("filled", recs[0][1]["reason"])
         self.assertEqual(obs.schedule, [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)])                        # a refused amend leaves the schedule alone
 
+    def test_8dec_gap_1g_an_increase_with_increase_admit_passes_the_start_checks_for_the_time_left(self):
+        """150 SOL, 60 filled, deadline 5000 s. At 400 s the desk asks for USD 40,000 at mid 200 = 200 SOL (an increase of 50). Time left 4,600 s; participation 0.05 of the forecast volume
+        (volume / lookback x time left). Still to trade before the increase: 90. Rate 1.0/s: 230 allowed, room 140: 200 admitted. Rate 0.5/s: 115, room 25: an ENTRY parent is reduced to 175.
+        Rate 0.3/s: 69 < 90: nothing can be added, refused. Without increase admit the increase is refused as before."""
+        from crypto_stat_arb.session import TradingSession
+        for rate, want, kind in ((1.0, 200.0, "PARENT_AMENDED"), (0.5, 175.0, "PARENT_AMENDED"), (0.3, 150.0, "PARENT_AMEND_REFUSED")):
+            fake, obs, p, recs, _ = self._amend_fake({"at_s": 400.0, "target_usd": 40000.0, "increase": "admit"}, filled=60.0)
+            p.deadline_ts = 5000.0
+            fake._sor_parent_cfg.update(lookback_s=100.0, participation=0.05)
+            fake._sor_volume, fake._sor_bracket_refusal = rate * 100.0, (lambda venues, now: "")
+            TradingSession._sor_step(fake, int(400e9))
+            self.assertEqual((p.qty, recs[0][0]), (want, kind), rate)
+            inc = [j for j in obs.layer.journal if j.get("event") == "parent_increase"]
+            self.assertEqual(len(inc), 1)
+            self.assertAlmostEqual(inc[0]["caps"]["participation"], max(0.0, 0.05 * rate * 4600.0 - 90.0))
+            if kind == "PARENT_AMEND_REFUSED":
+                self.assertIn("increase refused by the admission checks", recs[0][1]["reason"])
+            else:
+                self.assertAlmostEqual(sum(q for _o, q in obs.schedule), want)                      # the slices not yet due are rescaled up to the new target
+        self.assertEqual(obs.layer.counts["parent_increases_refused"], 1)
+
     def test_step1g_volume_profile_reads_recorded_days_itself_and_says_which_days_it_saw(self):
         """Two recorded sessions, half-day buckets. Day 20000: 3 + 1 in the first half, 4 in the second. Day 20001 (gzip): 2 in the first half. Totals 6 and 4: shares 0.6 and 0.4.
         Rows of another instrument or type are not counted. Funding times default to 00:00, 08:00 and 16:00 UTC of each day seen (ASSUMED 8-hour funding): buckets 0 and 1."""

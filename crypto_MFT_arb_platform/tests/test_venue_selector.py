@@ -347,3 +347,22 @@ class Step7PlanChoice(unittest.TestCase):
         self.assertNotIn("objective_weights", plain)
         with self.assertRaises(ValueError):
             rank_routes(states, costs, fixed=("A", "B"), weights={"tail": 0.1})
+
+    def test_8dec_an_unknown_risk_term_is_priced_at_unknown_term_bps_never_zero(self):
+        """8 Dec audit gap (plan: "unknown is never zero"). Route B->A has no tail value. Without unknown_term_bps it counts 0 and B->A wins (2.5 + 0.3 = 2.8 against 3.7); with
+        unknown_term_bps 20 its tail is priced 0.1 x 20 = 2.0: J 4.8, so A->B (3.7) wins. Absent or 0 = exactly as before."""
+        from crypto_stat_arb.ems.venue_selector import RouteCost, VenueRoleState, rank_routes
+        ok = dict(feed_healthy=True, account_confirmed=True, contract_permitted=True, lot_tick_notional_ok=True, position_mode_ok=True, message_budget_ok=True, inventory_ok=True,
+                  margin_reserved=True, pair_owner_ok=True)
+        states = [VenueRoleState(v, r, **ok) for v in ("A", "B") for r in ("rest", "hedge")]
+        costs = [RouteCost("A", "B", {"maker_bps": 1.0, "hedge_taker_bps": 2.0, "tail_risk_bps": 4.0, "residual_risk_bps": 0.1, "miss_cost_bps": 0.2}),
+                 RouteCost("B", "A", {"maker_bps": 0.5, "hedge_taker_bps": 2.0, "tail_risk_bps": None, "residual_risk_bps": 0.1, "miss_cost_bps": 0.2})]
+        w = {"tail": 0.1, "residual": 1.0, "deadline": 1.0}
+        zero = rank_routes(states, costs, fixed=("A", "B"), weights=w)
+        self.assertEqual(zero["best"], {"rest": "B", "hedge": "A"})
+        self.assertEqual(rank_routes(states, costs, fixed=("A", "B"), weights={**w, "unknown_term_bps": 0.0})["routes"], zero["routes"])
+        got = rank_routes(states, costs, fixed=("A", "B"), weights={**w, "unknown_term_bps": 20.0})
+        obj = {(r["rest"], r["hedge"]): r["objective"] for r in got["routes"]}
+        self.assertAlmostEqual(obj[("B", "A")]["j_bps"], 2.5 + 2.0 + 0.1 + 0.2)
+        self.assertEqual((obj[("B", "A")]["unknown_penalty_bps"], "unknown_penalty_bps" in obj[("A", "B")]), (2.0, False))
+        self.assertEqual(got["best"], {"rest": "A", "hedge": "B"})
