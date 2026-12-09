@@ -1,0 +1,1412 @@
+{
+ "label": "EXPLORATORY: simulated fills; v1_22 TEST profile, TWAP parent USD 500k at 735 SOL, two venues (Bybit maker, Binance hedge); caps and weights ASSUMED (7 Dec 2026)",
+ "baseline": "fixed_twap",
+ "runs": {
+  "out_29_w1_fixed_adaptive": {
+   "done": "rc=0 Tue Dec  8 08:02:05 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "4989.0",
+   "filled_qty": "4913.703498547705",
+   "completion": 0.9849074962011836,
+   "cost_per_unit_bps": -3.746420045148354,
+   "pair_net_median_bps": -3.692884193742299,
+   "p95_cost_bps": -7.686408542060479,
+   "pairs": 482,
+   "residual_time_p95_s": 0.010698378086090086,
+   "residual_time_mean_s": 0.004895225600088286,
+   "maker_share": 1.0,
+   "maker_base": 4913.703498547701,
+   "taker_on_maker_venue_base": 0,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "225242356de9a0f3",
+   "fills_hash_no_ids": "d406b09a77e4d957",
+   "decisions_hash_no_ids": "e27ae5d38623bc55",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 4.093342274840413,
+    "impact_bps": 2.390620763016182,
+    "fee_bps": 1.7027215118242318,
+    "fee_usd": 83.84656987299994,
+    "completed_notional_usd": 492426.7961069563,
+    "parent_fills": 983
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.00928301460866096,
+   "adaptive": {
+    "records": 77,
+    "ok": 77,
+    "fallback_share": 0.0,
+    "fallback_reasons": {},
+    "enforced": 77,
+    "ok_rows_at_the_clamp": 0,
+    "ok_rows_held_in_the_change_band": 4,
+    "kappa_tau": {
+     "n": 77,
+     "p5": 1.0894928098025423e-13,
+     "p50": 0.1535031646116792,
+     "p95": 1.7320508075688774,
+     "max": 1.8047742129400648
+    },
+    "differs_by_more_than_a_lot_share": 0.2987012987012987,
+    "rate_multiplier": {
+     "p5": 1.00000000000392,
+     "p50": 1.00000000000392,
+     "p95": 1.00000000000392
+    },
+    "spearman_rate_vs_sigma": 0.22691598566232227,
+    "spearman_rate_vs_depth": -0.17224395951980004,
+    "spearman_kappa_vs_sigma_free_rows": 0.7283028737245104,
+    "spearman_kappa_vs_depth_free_rows": 0.5675058620264101,
+    "free_rows": 73,
+    "distinct_sigma_values": 47,
+    "distinct_depth_values": 77,
+    "sigma_p50": 0.0041384099339742695,
+    "eta_used_p50": 0.0011191357287801689,
+    "eta_source": {
+     "book": 77
+    },
+    "records_hash_no_ids": "54126cdd2e9a0a33"
+   },
+   "breaker_after_trip": null,
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 724.403499,
+   "longest_residual_lot_or_more_s": 0.026,
+   "residual_open_at_end": false,
+   "net_at_end_base": 0.003499
+  },
+  "out_29_w1_fixed_adaptive_down": {
+   "done": "rc=0 Tue Dec  8 11:52:36 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "4989.0",
+   "filled_qty": "3834.47451425555",
+   "completion": 0.7685857915926138,
+   "cost_per_unit_bps": -3.5867685834823835,
+   "pair_net_median_bps": -3.6938777545129353,
+   "p95_cost_bps": -7.686408542060479,
+   "pairs": 315,
+   "residual_time_p95_s": 0.010632586479187012,
+   "residual_time_mean_s": 0.0049081908331977,
+   "maker_share": 0.9731737770452611,
+   "maker_base": 3834.474514255556,
+   "taker_on_maker_venue_base": 105.7,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "53ac729aee62dd69",
+   "fills_hash_no_ids": "004b56b7a4e76886",
+   "decisions_hash_no_ids": "6dfb9a8081226241",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 3.8924155954115975,
+    "impact_bps": 2.1555676983664873,
+    "fee_bps": 1.7368478970451104,
+    "fee_usd": 66.74217779199999,
+    "completed_notional_usd": 384271.8634461203,
+    "parent_fills": 650
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.046434336416715155,
+   "adaptive": {
+    "records": 26,
+    "ok": 26,
+    "fallback_share": 0.0,
+    "fallback_reasons": {},
+    "enforced": 26,
+    "ok_rows_at_the_clamp": 0,
+    "ok_rows_held_in_the_change_band": 1,
+    "kappa_tau": {
+     "n": 26,
+     "p5": 1.3391722953308633e-12,
+     "p50": 1.5632542058219792,
+     "p95": 1.7320508075688776,
+     "max": 1.8047742129400648
+    },
+    "differs_by_more_than_a_lot_share": 0.8461538461538461,
+    "rate_multiplier": {
+     "p5": 1.6039255507231558,
+     "p50": 2.1678770518173476,
+     "p95": 3.3376590965809836
+    },
+    "spearman_rate_vs_sigma": null,
+    "spearman_rate_vs_depth": null,
+    "spearman_kappa_vs_sigma_free_rows": 0.9314340794948639,
+    "spearman_kappa_vs_depth_free_rows": 0.37846153846153846,
+    "free_rows": 25,
+    "distinct_sigma_values": 20,
+    "distinct_depth_values": 26,
+    "sigma_p50": 0.0037139067635402986,
+    "eta_used_p50": 0.0010197491417102116,
+    "eta_source": {
+     "book": 26
+    },
+    "records_hash_no_ids": "c23b804499b86958"
+   },
+   "breaker_after_trip": {
+    "trip_cause": "consecutive_failures: 3 >= 3",
+    "trip_s_after_parent_open": 761.935,
+    "slices_sent_after_trip": {
+     "PASSIVE": 13,
+     "IOC_CAPPED": 1
+    },
+    "slices_held_rows": 0,
+    "hold_end_rows": 0,
+    "primary_fill_base_after_trip_order_sent_before": 0,
+    "primary_fill_base_after_trip_order_sent_after": 1930.274514
+   },
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 731.003499,
+   "longest_residual_lot_or_more_s": 1897.889,
+   "residual_open_at_end": true,
+   "net_at_end_base": 0.074514
+  },
+  "out_29_w1_fixed_adaptive_thin": {
+   "done": "rc=0 Tue Dec  8 11:30:28 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "4989.0",
+   "filled_qty": "4913.703498547707",
+   "completion": 0.9849074962011839,
+   "cost_per_unit_bps": -3.768262146656571,
+   "pair_net_median_bps": -3.692884193742299,
+   "p95_cost_bps": -7.686408542060479,
+   "pairs": 480,
+   "residual_time_p95_s": 0.01662560701370238,
+   "residual_time_mean_s": 0.016599702835083007,
+   "maker_share": 0.9968959242969683,
+   "maker_base": 4913.703498547701,
+   "taker_on_maker_venue_base": 15.3,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "e7bcc392c52613da",
+   "fills_hash_no_ids": "6e78b6ba57272e10",
+   "decisions_hash_no_ids": "6c65ae9a7e48dc37",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 4.274079291537331,
+    "impact_bps": 2.5673353542771564,
+    "fee_bps": 1.7067439372601738,
+    "fee_usd": 84.04464487999995,
+    "completed_notional_usd": 492426.7961069563,
+    "parent_fills": 992
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.0589828701252504,
+   "adaptive": {
+    "records": 78,
+    "ok": 78,
+    "fallback_share": 0.0,
+    "fallback_reasons": {},
+    "enforced": 78,
+    "ok_rows_at_the_clamp": 0,
+    "ok_rows_held_in_the_change_band": 4,
+    "kappa_tau": {
+     "n": 78,
+     "p5": 1.0894928098025423e-13,
+     "p50": 0.15124049451495772,
+     "p95": 1.7320508075688774,
+     "max": 1.8047742129400648
+    },
+    "differs_by_more_than_a_lot_share": 0.3076923076923077,
+    "rate_multiplier": {
+     "p5": 1.0000000000038958,
+     "p50": 1.0000000000038958,
+     "p95": 1.0000000000038958
+    },
+    "spearman_rate_vs_sigma": 0.22691598566232227,
+    "spearman_rate_vs_depth": -0.17224395951980004,
+    "spearman_kappa_vs_sigma_free_rows": 0.7352870720619551,
+    "spearman_kappa_vs_depth_free_rows": 0.5753572750833025,
+    "free_rows": 74,
+    "distinct_sigma_values": 46,
+    "distinct_depth_values": 78,
+    "sigma_p50": 0.0041384099339730855,
+    "eta_used_p50": 0.001068543503968405,
+    "eta_source": {
+     "book": 78
+    },
+    "records_hash_no_ids": "453b23d7ce1129a5"
+   },
+   "breaker_after_trip": {
+    "trip_cause": "consecutive_failures: 3 >= 3",
+    "trip_s_after_parent_open": 745.417,
+    "slices_sent_after_trip": {
+     "PASSIVE": 18,
+     "IOC_CAPPED": 52
+    },
+    "slices_held_rows": 0,
+    "hold_end_rows": 0,
+    "primary_fill_base_after_trip_order_sent_before": 0,
+    "primary_fill_base_after_trip_order_sent_after": 3058.003499
+   },
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 724.403499,
+   "longest_residual_lot_or_more_s": 0.519,
+   "residual_open_at_end": false,
+   "net_at_end_base": 0.003499
+  },
+  "out_29_w1_fixed_twap": {
+   "done": "rc=0 Tue Dec  8 04:55:34 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "4989.0",
+   "filled_qty": "4969.59927227616",
+   "completion": 0.9961112993137222,
+   "cost_per_unit_bps": -3.289913013186399,
+   "pair_net_median_bps": -2.696342800198396,
+   "p95_cost_bps": -7.669728331176043,
+   "pairs": 529,
+   "residual_time_p95_s": 0.010666894912719724,
+   "residual_time_mean_s": 0.004884110957327772,
+   "maker_share": 0.6502937350109478,
+   "maker_base": 3231.699272276137,
+   "taker_on_maker_venue_base": 1737.9,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "c8c16063bfbd0332",
+   "fills_hash_no_ids": "513a29334fcc7ca7",
+   "decisions_hash_no_ids": "5a13feeac2f98b0a",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 4.78591117616507,
+    "impact_bps": 2.031665740177394,
+    "fee_bps": 2.754245435987676,
+    "fee_usd": 137.16924231000013,
+    "completed_notional_usd": 498028.39107115037,
+    "parent_fills": 1078
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.008828734826281754,
+   "adaptive": null,
+   "breaker_after_trip": null,
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 1311.903499,
+   "longest_residual_lot_or_more_s": 0.026,
+   "residual_open_at_end": false,
+   "net_at_end_base": 0.009272
+  },
+  "out_29_w1_fixed_twap_down": {
+   "done": "rc=0 Tue Dec  8 11:48:46 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "4989.0",
+   "filled_qty": "2259.7745142555555",
+   "completion": 0.4529513959221398,
+   "cost_per_unit_bps": -4.045388396611593,
+   "pair_net_median_bps": -3.69546951402016,
+   "p95_cost_bps": -7.686408542060479,
+   "pairs": 239,
+   "residual_time_p95_s": 0.0125640869140625,
+   "residual_time_mean_s": 0.005137661012146762,
+   "maker_share": 0.7752248029747502,
+   "maker_base": 1833.774514255556,
+   "taker_on_maker_venue_base": 531.7,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "507a561606282117",
+   "fills_hash_no_ids": "d4a1ba88837e1a58",
+   "decisions_hash_no_ids": "7f9982fd9b9310de",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 4.348587447963237,
+    "impact_bps": 2.0208396251496765,
+    "fee_bps": 2.3277478228135617,
+    "fee_usd": 52.71494603800008,
+    "completed_notional_usd": 226463.30294612082,
+    "parent_fills": 496
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.04401755975220612,
+   "adaptive": null,
+   "breaker_after_trip": {
+    "trip_cause": "consecutive_failures: 3 >= 3",
+    "trip_s_after_parent_open": 761.921,
+    "slices_sent_after_trip": {
+     "PASSIVE": 10,
+     "IOC_CAPPED": 7
+    },
+    "slices_held_rows": 0,
+    "hold_end_rows": 0,
+    "primary_fill_base_after_trip_order_sent_before": 0,
+    "primary_fill_base_after_trip_order_sent_after": 1399.674514
+   },
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 426.003499,
+   "longest_residual_lot_or_more_s": 1897.889,
+   "residual_open_at_end": true,
+   "net_at_end_base": 0.074514
+  },
+  "out_29_w1_fixed_twap_thin": {
+   "done": "rc=0 Tue Dec  8 11:29:49 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "4989.0",
+   "filled_qty": "4985.199272276162",
+   "completion": 0.9992381784478177,
+   "cost_per_unit_bps": -3.355921742667714,
+   "pair_net_median_bps": -2.6964420968697334,
+   "p95_cost_bps": -7.620675603869866,
+   "pairs": 542,
+   "residual_time_p95_s": 0.016568398475646916,
+   "residual_time_mean_s": 0.018608351915085006,
+   "maker_share": 0.6493950094703294,
+   "maker_base": 3247.299272276137,
+   "taker_on_maker_venue_base": 1753.2,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "4471275e7bfe53ab",
+   "fills_hash_no_ids": "40b68db636c006eb",
+   "decisions_hash_no_ids": "bbced09746c2de21",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 4.584505632391102,
+    "impact_bps": 1.8295082510713132,
+    "fee_bps": 2.754997381319789,
+    "fee_usd": 137.63739494000023,
+    "completed_notional_usd": 499591.7450711502,
+    "parent_fills": 1119
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.28052558282640117,
+   "adaptive": null,
+   "breaker_after_trip": {
+    "trip_cause": "consecutive_failures: 3 >= 3",
+    "trip_s_after_parent_open": 745.418,
+    "slices_sent_after_trip": {
+     "PASSIVE": 23,
+     "IOC_CAPPED": 169
+    },
+    "slices_held_rows": 0,
+    "hold_end_rows": 0,
+    "primary_fill_base_after_trip_order_sent_before": 0,
+    "primary_fill_base_after_trip_order_sent_after": 4173.599272
+   },
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 1311.903499,
+   "longest_residual_lot_or_more_s": 0.527,
+   "residual_open_at_end": false,
+   "net_at_end_base": 0.009272
+  },
+  "out_30_w1_fixed_adaptive": {
+   "done": "rc=0 Tue Dec  8 08:17:01 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "5294.6",
+   "filled_qty": "3314.5055234428255",
+   "completion": 0.6260162285050477,
+   "cost_per_unit_bps": -1.8027156133264186,
+   "pair_net_median_bps": -0.6496480722759623,
+   "p95_cost_bps": -8.038736263736503,
+   "pairs": 409,
+   "residual_time_p95_s": 0.011210823059082024,
+   "residual_time_mean_s": 0.004967843407815127,
+   "maker_share": 1.0,
+   "maker_base": 3314.5055234428382,
+   "taker_on_maker_venue_base": 0,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "fa38fa03c4b13af4",
+   "fills_hash_no_ids": "e060d9cb565cfa0a",
+   "decisions_hash_no_ids": "ab6ef0e71ef60e13",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 6.288257772674339,
+    "impact_bps": 4.5837814107556065,
+    "fee_bps": 1.7044763619187335,
+    "fee_usd": 53.3397194689998,
+    "completed_notional_usd": 312939.0389958541,
+    "parent_fills": 828
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.011174416857027948,
+   "adaptive": {
+    "records": 506,
+    "ok": 506,
+    "fallback_share": 0.0,
+    "fallback_reasons": {},
+    "enforced": 506,
+    "ok_rows_at_the_clamp": 0,
+    "ok_rows_held_in_the_change_band": 57,
+    "kappa_tau": {
+     "n": 506,
+     "p5": 0.11371991651840893,
+     "p50": 1.1351091960735993,
+     "p95": 1.7320508075688774,
+     "max": 1.8921584345804452
+    },
+    "differs_by_more_than_a_lot_share": 0.8972332015810277,
+    "rate_multiplier": {
+     "p5": 0.7541467012990924,
+     "p50": 1.0000000000000884,
+     "p95": 3.2062542170915194
+    },
+    "spearman_rate_vs_sigma": -0.042698345255929034,
+    "spearman_rate_vs_depth": -0.0870162830433701,
+    "spearman_kappa_vs_sigma_free_rows": 0.7246072895436599,
+    "spearman_kappa_vs_depth_free_rows": 0.6533410223777706,
+    "free_rows": 449,
+    "distinct_sigma_values": 289,
+    "distinct_depth_values": 506,
+    "sigma_p50": 0.006149478998586157,
+    "eta_used_p50": 0.0016508793684103028,
+    "eta_source": {
+     "book": 506
+    },
+    "records_hash_no_ids": "7da16b243fc570fc"
+   },
+   "breaker_after_trip": null,
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 550.7,
+   "longest_residual_lot_or_more_s": 301.096,
+   "residual_open_at_end": false,
+   "net_at_end_base": 0.005523
+  },
+  "out_30_w1_fixed_adaptive_thin": {
+   "done": "rc=0 Tue Dec  8 11:52:09 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "5294.6",
+   "filled_qty": "3314.5055234428255",
+   "completion": 0.6260162285050477,
+   "cost_per_unit_bps": -1.8528512697565613,
+   "pair_net_median_bps": -1.4001638794812399,
+   "p95_cost_bps": -8.038736263736503,
+   "pairs": 409,
+   "residual_time_p95_s": 0.01260848045349121,
+   "residual_time_mean_s": 0.009361077054497083,
+   "maker_share": 1.0,
+   "maker_base": 3314.5055234428382,
+   "taker_on_maker_venue_base": 0,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "a1f741661e4a38f9",
+   "fills_hash_no_ids": "09cf5904a9821f3a",
+   "decisions_hash_no_ids": "d73d94c2e833df60",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 6.301596761198677,
+    "impact_bps": 4.597122667293555,
+    "fee_bps": 1.704474093905122,
+    "fee_usd": 53.3396484939998,
+    "completed_notional_usd": 312939.0389958541,
+    "parent_fills": 831
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.013489850945497213,
+   "adaptive": {
+    "records": 506,
+    "ok": 506,
+    "fallback_share": 0.0,
+    "fallback_reasons": {},
+    "enforced": 506,
+    "ok_rows_at_the_clamp": 0,
+    "ok_rows_held_in_the_change_band": 57,
+    "kappa_tau": {
+     "n": 506,
+     "p5": 0.11371991651840893,
+     "p50": 1.1351091960735993,
+     "p95": 1.7320508075688774,
+     "max": 1.8921584345804452
+    },
+    "differs_by_more_than_a_lot_share": 0.8972332015810277,
+    "rate_multiplier": {
+     "p5": 0.7541467012990924,
+     "p50": 1.0000000000000884,
+     "p95": 3.2062542170915194
+    },
+    "spearman_rate_vs_sigma": -0.042698345255929034,
+    "spearman_rate_vs_depth": -0.0870162830433701,
+    "spearman_kappa_vs_sigma_free_rows": 0.7246072895436599,
+    "spearman_kappa_vs_depth_free_rows": 0.6533410223777706,
+    "free_rows": 449,
+    "distinct_sigma_values": 289,
+    "distinct_depth_values": 506,
+    "sigma_p50": 0.006149478998586157,
+    "eta_used_p50": 0.0016508793684103028,
+    "eta_source": {
+     "book": 506
+    },
+    "records_hash_no_ids": "7da16b243fc570fc"
+   },
+   "breaker_after_trip": null,
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 550.7,
+   "longest_residual_lot_or_more_s": 301.601,
+   "residual_open_at_end": false,
+   "net_at_end_base": 0.005523
+  },
+  "out_30_w1_fixed_twap": {
+   "done": "rc=0 Tue Dec  8 05:06:24 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "5294.6",
+   "filled_qty": "844.6000000000004",
+   "completion": 0.15952102141804864,
+   "cost_per_unit_bps": 0.7822725871667653,
+   "pair_net_median_bps": 0.412912087910166,
+   "p95_cost_bps": -0.6435439560434157,
+   "pairs": 131,
+   "residual_time_p95_s": 0.010516881942749023,
+   "residual_time_mean_s": 0.0048491554405853034,
+   "maker_share": 1.0,
+   "maker_base": 844.6,
+   "taker_on_maker_venue_base": 0,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "d7b0a1da545e9c41",
+   "fills_hash_no_ids": "e61c38a2ef217517",
+   "decisions_hash_no_ids": "44ac732a3148f538",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 3.8826926513299385,
+    "impact_bps": 2.179742401922808,
+    "fee_bps": 1.70295024940713,
+    "fee_usd": 13.579820677000015,
+    "completed_notional_usd": 79742.90900000004,
+    "parent_fills": 262
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.0011395628094484807,
+   "adaptive": null,
+   "breaker_after_trip": null,
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 263.8,
+   "longest_residual_lot_or_more_s": 0.028,
+   "residual_open_at_end": false,
+   "net_at_end_base": -0.0
+  },
+  "out_30_w1_fixed_twap_thin": {
+   "done": "rc=0 Tue Dec  8 11:34:49 UTC 2026",
+   "parent_states": [
+    "PARENT_EXPIRED",
+    "PARENT_OPENED"
+   ],
+   "parent_end_keys": [
+    "event_type",
+    "expiry",
+    "filled",
+    "final_states_confirmed",
+    "hold_legs",
+    "ledger_event_id",
+    "live_orders",
+    "parent_id",
+    "purpose",
+    "remaining",
+    "state",
+    "target",
+    "ts_ns",
+    "waited_s",
+    "working"
+   ],
+   "target_qty": "5294.6",
+   "filled_qty": "844.6000000000004",
+   "completion": 0.15952102141804864,
+   "cost_per_unit_bps": 0.772089895626836,
+   "pair_net_median_bps": 0.4129120879116672,
+   "p95_cost_bps": -0.6435439560434157,
+   "pairs": 131,
+   "residual_time_p95_s": 0.012973785400390625,
+   "residual_time_mean_s": 0.010709101917179486,
+   "maker_share": 1.0,
+   "maker_base": 844.6,
+   "taker_on_maker_venue_base": 0,
+   "economics_gate": "PASS",
+   "orders_hash_no_ids": "5b65ad8319a1c7a9",
+   "fills_hash_no_ids": "71627b9c38464bbb",
+   "decisions_hash_no_ids": "f930fdba8944e72a",
+   "arrival": {
+    "status": "ok",
+    "benchmark": "each venue's mid at PARENT_OPENED",
+    "cost_bps_fees_in": 3.92342915957539,
+    "impact_bps": 2.220485836552147,
+    "fee_bps": 1.702943323023243,
+    "fee_usd": 13.579765444000014,
+    "completed_notional_usd": 79742.90900000004,
+    "parent_fills": 263
+   },
+   "deadline_miss": true,
+   "unhedged_qty_time_weighted_base": 0.0023128485901497665,
+   "adaptive": null,
+   "breaker_after_trip": null,
+   "duplicate_fill_ids": 0,
+   "pairs_closed_beyond_qty": 0,
+   "max_abs_residual_base": 237.8,
+   "longest_residual_lot_or_more_s": 0.266,
+   "residual_open_at_end": false,
+   "net_at_end_base": -0.0
+  }
+ },
+ "windows": [
+  "29_w1",
+  "30_w1"
+ ],
+ "same_as_fixed_ids_stripped": {
+  "29_w1": {
+   "fixed_adaptive": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   },
+   "fixed_adaptive_down": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   },
+   "fixed_adaptive_thin": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   },
+   "fixed_twap_down": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   },
+   "fixed_twap_thin": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   }
+  },
+  "30_w1": {
+   "fixed_adaptive": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   },
+   "fixed_adaptive_thin": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   },
+   "fixed_twap_thin": {
+    "orders_hash_no_ids": false,
+    "fills_hash_no_ids": false,
+    "decisions_hash_no_ids": false
+   }
+  }
+ },
+ "difference_arm_minus_fixed": {
+  "fixed_adaptive_minus_fixed_twap:completion": {
+   "per_window": [
+    -0.011203803112538657,
+    0.46649520708699904
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.2276457019872302,
+    "ci95": [
+     -0.011203803112538657,
+     0.46649520708699904
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:cost_per_unit_bps": {
+   "per_window": [
+    -0.4565070319619551,
+    -2.584988200493184
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -1.5207476162275695,
+    "ci95": [
+     -2.584988200493184,
+     -0.4565070319619551
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:p95_cost_bps": {
+   "per_window": [
+    -0.016680210884436164,
+    -7.395192307693087
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -3.7059362592887615,
+    "ci95": [
+     -7.395192307693087,
+     -0.016680210884436164
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:residual_time_p95_s": {
+   "per_window": [
+    3.148317337036202e-05,
+    0.0006939411163330005
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.0003627121448516813,
+    "ci95": [
+     3.148317337036202e-05,
+     0.0006939411163330005
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:maker_share": {
+   "per_window": [
+    0.3497062649890522,
+    0.0
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.1748531324945261,
+    "ci95": [
+     0.0,
+     0.3497062649890522
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:arrival_cost_bps_fees_in": {
+   "per_window": [
+    -0.6925689013246563,
+    2.405565121344401
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.8564981100098723,
+    "ci95": [
+     -0.6925689013246563,
+     2.405565121344401
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:arrival_impact_bps": {
+   "per_window": [
+    0.3589550228387881,
+    2.4040390088327985
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 1.3814970158357933,
+    "ci95": [
+     0.3589550228387881,
+     2.4040390088327985
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:fee_bps": {
+   "per_window": [
+    -1.051523924163444,
+    0.0015261125116035057
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -0.5249989058259202,
+    "ci95": [
+     -1.051523924163444,
+     0.0015261125116035057
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_minus_fixed_twap:unhedged_qty_time_weighted_base": {
+   "per_window": [
+    0.00045427978237920497,
+    0.010034854047579467
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.005244566914979336,
+    "ci95": [
+     0.00045427978237920497,
+     0.010034854047579467
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_down_minus_fixed_twap:completion": {
+   "per_window": [
+    -0.22752550772110847
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:cost_per_unit_bps": {
+   "per_window": [
+    -0.2968555702959845
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:p95_cost_bps": {
+   "per_window": [
+    -0.016680210884436164
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:residual_time_p95_s": {
+   "per_window": [
+    -3.430843353271172e-05
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:maker_share": {
+   "per_window": [
+    0.3228800420343133
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:arrival_cost_bps_fees_in": {
+   "per_window": [
+    -0.8934955807534721
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:arrival_impact_bps": {
+   "per_window": [
+    0.12390195818909344
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:fee_bps": {
+   "per_window": [
+    -1.0173975389425653
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_down_minus_fixed_twap:unhedged_qty_time_weighted_base": {
+   "per_window": [
+    0.0376056015904334
+   ],
+   "bootstrap": null
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:completion": {
+   "per_window": [
+    -0.011203803112538324,
+    0.46649520708699904
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.22764570198723036,
+    "ci95": [
+     -0.011203803112538324,
+     0.46649520708699904
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:cost_per_unit_bps": {
+   "per_window": [
+    -0.47834913347017194,
+    -2.6351238569233266
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -1.5567364951967493,
+    "ci95": [
+     -2.6351238569233266,
+     -0.47834913347017194
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:p95_cost_bps": {
+   "per_window": [
+    -0.016680210884436164,
+    -7.395192307693087
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -3.7059362592887615,
+    "ci95": [
+     -7.395192307693087,
+     -0.016680210884436164
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:residual_time_p95_s": {
+   "per_window": [
+    0.005958712100982656,
+    0.0020915985107421865
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.004025155305862421,
+    "ci95": [
+     0.0020915985107421865,
+     0.005958712100982656
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:maker_share": {
+   "per_window": [
+    0.3466021892860205,
+    0.0
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.17330109464301025,
+    "ci95": [
+     0.0,
+     0.3466021892860205
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:arrival_cost_bps_fees_in": {
+   "per_window": [
+    -0.511831884627739,
+    2.418904109868739
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.9535361126205,
+    "ci95": [
+     -0.511831884627739,
+     2.418904109868739
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:arrival_impact_bps": {
+   "per_window": [
+    0.5356696140997625,
+    2.4173802653707472
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 1.476524939735255,
+    "ci95": [
+     0.5356696140997625,
+     2.4173802653707472
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:fee_bps": {
+   "per_window": [
+    -1.047501498727502,
+    0.001523844497991922
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -0.522988827114755,
+    "ci95": [
+     -1.047501498727502,
+     0.001523844497991922
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_adaptive_thin_minus_fixed_twap:unhedged_qty_time_weighted_base": {
+   "per_window": [
+    0.050154135298968644,
+    0.012350288136048732
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.031252211717508686,
+    "ci95": [
+     0.012350288136048732,
+     0.050154135298968644
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_down_minus_fixed_twap:completion": {
+   "per_window": [
+    -0.5431599033915824
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:cost_per_unit_bps": {
+   "per_window": [
+    -0.7554753834251944
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:p95_cost_bps": {
+   "per_window": [
+    -0.016680210884436164
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:residual_time_p95_s": {
+   "per_window": [
+    0.0018971920013427755
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:maker_share": {
+   "per_window": [
+    0.12493106796380238
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:arrival_cost_bps_fees_in": {
+   "per_window": [
+    -0.4373237282018323
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:arrival_impact_bps": {
+   "per_window": [
+    -0.010826115027717353
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:fee_bps": {
+   "per_window": [
+    -0.42649761317411405
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_down_minus_fixed_twap:unhedged_qty_time_weighted_base": {
+   "per_window": [
+    0.035188824925924365
+   ],
+   "bootstrap": null
+  },
+  "fixed_twap_thin_minus_fixed_twap:completion": {
+   "per_window": [
+    0.003126879134095484,
+    0.0
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.001563439567047742,
+    "ci95": [
+     0.0,
+     0.003126879134095484
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:cost_per_unit_bps": {
+   "per_window": [
+    -0.06600872948131498,
+    -0.010182691539929234
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -0.038095710510622105,
+    "ci95": [
+     -0.06600872948131498,
+     -0.010182691539929234
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:p95_cost_bps": {
+   "per_window": [
+    0.04905272730617671,
+    0.0
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.024526363653088357,
+    "ci95": [
+     0.0,
+     0.04905272730617671
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:residual_time_p95_s": {
+   "per_window": [
+    0.005901503562927192,
+    0.0024569034576416016
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.004179203510284397,
+    "ci95": [
+     0.0024569034576416016,
+     0.005901503562927192
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:maker_share": {
+   "per_window": [
+    -0.000898725540618428,
+    0.0
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -0.000449362770309214,
+    "ci95": [
+     -0.000898725540618428,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:arrival_cost_bps_fees_in": {
+   "per_window": [
+    -0.20140554377396747,
+    0.040736508245451386
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -0.08033451776425804,
+    "ci95": [
+     -0.20140554377396747,
+     0.040736508245451386
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:arrival_impact_bps": {
+   "per_window": [
+    -0.20215748910608067,
+    0.04074343462933916
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": -0.08070702723837075,
+    "ci95": [
+     -0.20215748910608067,
+     0.04074343462933916
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:fee_bps": {
+   "per_window": [
+    0.0007519453321132019,
+    -6.926383887106979e-06
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.00037250947411304747,
+    "ci95": [
+     -6.926383887106979e-06,
+     0.0007519453321132019
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  },
+  "fixed_twap_thin_minus_fixed_twap:unhedged_qty_time_weighted_base": {
+   "per_window": [
+    0.2716968480001194,
+    0.0011732857807012858
+   ],
+   "bootstrap": {
+    "n_windows": 2,
+    "mean": 0.13643506689041035,
+    "ci95": [
+     0.0011732857807012858,
+     0.2716968480001194
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   }
+  }
+ }
+}

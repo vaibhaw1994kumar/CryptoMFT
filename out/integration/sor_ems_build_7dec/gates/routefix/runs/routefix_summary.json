@@ -1,0 +1,25 @@
+{
+ "v120_off_equal": true,
+ "step8b_enforce_29w1_HEAD_vs_new_rows_and_equal": {
+  "session_orders.jsonl": [
+   753,
+   true
+  ],
+  "session_fills.jsonl": [
+   1078,
+   true
+  ],
+  "routing_events.jsonl": [
+   4031,
+   true
+  ],
+  "session_safety_events.jsonl": [
+   4281,
+   true
+  ],
+  "session_decision_events.jsonl": [
+   561,
+   true
+  ]
+ }
+}

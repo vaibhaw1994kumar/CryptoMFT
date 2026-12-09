@@ -271,6 +271,38 @@ Tree: committed heads (outer 4ed6082, core 2c588f0) plus the fix's three files.
     Every decision on both trees is enforced.
 - Not run: G1, G3 (owner rule of 1 Dec).
 
+## Tokyo finding of 9 Dec: the plan record crashed when the fixed hedge venue was refused
+
+Found while collecting the Tokyo Step 8a queue (folder `~/cmft_step8p_20261207T171734`, core f5c69f7).
+- The arm 30 Oct `stressed_enforce` ended rc=1 twice, the run and its `_r2`, with `KeyError: 'reasons'`.
+- The path: `oms._hedge_open_chain`, then `venue_selector.split_hedge`, then `route_fallback`.
+
+Cause:
+- `split_hedge` (7c/7e, the plan's record of what it means for the fixed pair) passed `route_fallback` a fixed-pair entry with only `rest`, `hedge` and `eligible`.
+- When the fixed hedge venue was not scored at that moment (refused by the risk checks under the stressed faults), `route_fallback` took the NO_ROUTE branch. That branch reads `fixed_route_now["reasons"]`, and the replay stopped.
+- The same function exists unchanged at HEAD (core ee73028), so any plan_choice run where the checks refuse the fixed hedge venue would crash.
+
+Reuse note:
+- EXISTS: `ems/venue_selector.route_fallback` (D2) and `rank_routes`, whose route entries carry `reasons`. `split_hedge` builds the only entry without them (searched: `grep route_fallback(` in `src/crypto_stat_arb`, three call sites).
+- CHANGE: `split_hedge` gives the entry `reasons`:
+  - `DROPPED:<reason>` for each reason the checks gave;
+  - `NO_BOOK` when the venue is usable but has no levels;
+  - `NOT_AVAILABLE` otherwise.
+  It is empty when the venue is scored, so a healthy fixed pair is recorded as before.
+- NEW: none (one test).
+
+Test: `Step7PlanChoiceAtTheHedge.test_the_fixed_hedge_venue_refused_by_the_checks_is_recorded_not_a_crash`. It fails without the change and passes with it. The 28 plan tests of that class pass.
+
+The same queue also showed the disk guard at work, which is not a code change:
+- At 20:17 to 20:18 UTC on 8 Dec, Tokyo's free disk fell below 4 GB, and every queue's guard stopped its runs (rc=143):
+  - Step 8a: 6 runs;
+  - Step 2: 4 runs;
+  - Step 4: the 100 SOL arm;
+  - the 3 Dec S3 queue.
+- The cause was one run, Step 8a 30 Oct `stressed_fixed`. Its `session_safety_events.jsonl` reached 4.36 GB.
+- What flooded the log: in the first 300 MB, UNWIND_VENUE_SKIPPED and UNWIND_VENUE_AVAILABLE about 388k times each, and RESIDUAL_DETECTED about 194k times, on a 0.01 SOL residual.
+- This is the one-lot residual of the 7 Dec 8b finding: below Binance's minimum and unclosable on Bybit. The fix there is `oms.unwind_leave_closable`, OFF in v1_22; turning it on in a profile needs the owner. The records are written at every evaluation, with no rate limit.
+
 ## Added in this order
 
 Filled per batch.
@@ -287,6 +319,7 @@ Filled per batch.
   - Tests: class `FaultKinds8Dec` (four) in test_queue_adapter.py, one in test_economic_ledger.py, one in test_session_replay.py, four S3 tests in test_phase3.py, class `GapsBatch5_8Dec` (nine) in test_phase3.py; the regime-cell test in test_core_hedge_scenarios.py now expects the Tier 2 fallback.
   - Run wrappers and results: `gates/pair_gaps8b35.sh`, `gates/pair_gaps8b35_supp.sh`, `step6_fit/run_fit_regimes_tier2.sh`, `speed_s3/run_speed.sh`, `speed_s3/queue_mac.sh`, `speed_s3/list_s2.txt`, `speed_s3/list_s3.txt`, `step2_tokyo/disconnect_windows_rule_8dec.json`; env hooks `XARGS` (step8b/run_step8b.sh) and `OBS_KEEP_EXTRA` (sor_desk_5dec/tokyo_part9/run_obs_ems.py), both unchanged when absent. Table `config/arrival_cost_table_2026-10-29_replay_delays_regimes_tier2.json`.
 
+- Tokyo finding of 9 Dec: no new file, class or function; one test (`test_the_fixed_hedge_venue_refused_by_the_checks_is_recorded_not_a_crash`).
 - Batch 4 (S1): no new source file or class. New functions: `venue_selector.adaptive_child` (the speed rule), `venue_selector.book_eta` (eta from the book), `venue_selector.flow_cost_bps` (the flow cost law, record only), `AdverseFeatures.on_value` and `AdverseFeatures.vol_abs` (the net-gap series and its sigma), `TradingSession._sor_adaptive` (the child of a slice), `TradingSession._sor_adaptive_check` (the settings). New tuples `ADAPTIVE_*` in venue_selector. New keys `sor.parent.algo.adaptive`, `sor.parent.algo.adaptive_settings` (registry rows). New run wrapper `gates/pair_s1.sh`. New tests: class `AdaptiveChildS1` in test_venue_selector.py (seven), five in test_phase3.py.
 - Batch 2: no new file or class. New functions: `OMS._hedge_plan_dispatch` (sends an enforced plan's venue pieces and chunks), `ExecutionLayer._parent_caps` (the start caps, moved out of `_open_parent` unchanged), `ExecutionLayer.admit_parent_increase` (an increase passes the start checks for the time left). New ledger row `HEDGE_PLAN_DISPATCH`; new field `OMS.plan_stats`; new keys `execution.hedge.plan.enforce_scope`, `execution.hedge.plan.weights.unknown_term_bps`, `sor.parent.amend.increase`. New tests: eight (above).
 - Batch 1: no new file or class. New functions: `OMS._regime_sample` (one regime sample per venue per second), `OMS._estimate_regime_cells` (the regime cells beside "all"), `OMS._estimate_impact` (the fitted curve's peak per venue), `CurveImpact.range_status` (pure form of the range check, so the estimate does not count). New field `DynamicCapTable.regime_boundaries`. New tests: one in `test_shortfall_split.py`, two in `test_core_hedge_scenarios.py`, one in `test_impact_fit.py`.

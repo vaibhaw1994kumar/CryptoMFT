@@ -2386,6 +2386,15 @@ class Step7PlanChoiceAtTheHedge(Scenario):
         stale = self._row(on=False, books={"BINANCE": self._book("BINANCE", self.BIN), "OKX": self._book("OKX", (("101.5", "1"),))}, policy={"plan_choice": "shadow", "plan": self.PLAN})
         self.assertEqual(stale["plan_choice"]["dropped"], {"OKX": ["hedge_book_crossed"]})           # a crossed book (bid 101.5 over ask 101.0) is refused by the OMS itself
 
+    def test_the_fixed_hedge_venue_refused_by_the_checks_is_recorded_not_a_crash(self):
+        # 9 Dec (Tokyo Step 8a, 30 Oct stressed enforce, KeyError 'reasons' twice): the fixed pair's entry for route_fallback had no reasons
+        self.build(hedge=["ack"], policy=HedgePolicy(plan_choice="shadow", plan=self.PLAN))
+        row = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": self.PLAN}, reasons={"BINANCE": ["MARGIN_NOT_RESERVABLE"]})
+        pc = row["plan_choice"]
+        self.assertEqual(pc["dropped"], {"BINANCE": ["MARGIN_NOT_RESERVABLE"]})
+        self.assertEqual(pc["on_fixed_pair"]["action"], "NO_ROUTE")
+        self.assertEqual(pc["on_fixed_pair"]["fixed_reasons"], ["DROPPED:MARGIN_NOT_RESERVABLE"])
+
     def test_enforce_tightens_the_cap_on_the_fixed_hedge_venue_and_never_loosens_it(self):
         # one hedge venue. Reference 99.5. Cap 5 = 99.45025: 0.8 at 99.5, fee only = 5 bps, 0.6 left: J = 5 + 0.1 x (9.9975 - 5) + 60 = 65.49975.
         # Cap 35 = 99.15175: 0.8 and 0.5 = 99.3349231, 16.5907 bps, 0.35 left: J = 16.5907 + 0.1 x (39.9825 - 16.5907) + 35 = 53.9299: the winner. Its limit on the 0.10 grid, never looser: 99.2.
