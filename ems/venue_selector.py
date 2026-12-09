@@ -842,8 +842,12 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
             # another venue or chunks, and no winner at all, fall back to the fixed pair (route_fallback), which must itself be usable now. The chooser never stops a hedge: it reduces risk.
             top = ok[0] if ok else None
             failure = "NO_ELIGIBLE_PLAN" if top is None else "PLAN_NEEDS_CHUNKS" if top["chunks"] > 1 else "" if set(top["pieces"]) == {fixed_hedge} else "PLAN_NEEDS_OTHER_VENUES"
+            # 9 Dec (Tokyo Step 8a, 30 Oct stressed enforce crashed twice with KeyError 'reasons'): the fixed pair's entry names why its hedge venue is not usable now, as rank_routes does
+            fixed_ok = any(v.venue == fixed_hedge for v in scored)
+            fixed_why = [] if fixed_ok else ([f"DROPPED:{r}" for r in dropped[fixed_hedge]] if fixed_hedge in dropped
+                                             else ["NO_BOOK"] if any(v.venue == fixed_hedge for v in usable) else ["NOT_AVAILABLE"])
             choice["plan_choice"]["on_fixed_pair"] = route_fallback({"rest": maker_venue, "hedge": fixed_hedge} if top is not None else None, failure,
-                                                                    {"rest": maker_venue, "hedge": fixed_hedge, "eligible": any(v.venue == fixed_hedge for v in scored)})
+                                                                    {"rest": maker_venue, "hedge": fixed_hedge, "eligible": fixed_ok, "reasons": fixed_why})
     if not usable:
         return {"pieces": {}, "unplaced": float(quantity), "excluded": excluded, "reason": "NO_HEDGE_VENUE", **choice}
     res = split_taker(side, quantity, usable)
