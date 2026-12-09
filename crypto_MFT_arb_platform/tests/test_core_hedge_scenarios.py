@@ -1868,15 +1868,20 @@ class UnwindLeavesAClosableRemainder(Scenario):
         self.assertNotIn("remainder_not_closable", {e.get("reason") for e in self.events("UNWIND_VENUE_SKIPPED")})
         self.assertFalse(self.oms.risk.kill_switch)
 
-    def test_the_key_reaches_the_policy_and_no_profile_sets_it(self):
+    def test_the_key_reaches_the_policy_and_only_v1_20_sets_it(self):
         from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
         from crypto_stat_arb.config_schema import unknown_keys
         from new_backtest.profiles import load_profile
         kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
-        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
             raw, _ = raw_config_from_profile(load_profile(name), **kw)
             self.assertNotIn("unwind_leave_closable", raw["oms"]["residual"], name)
             self.assertFalse(config_from_raw(raw)[0].residual_policy.unwind_leave_closable)
+        raw, _ = raw_config_from_profile(load_profile("perp_perp_maker_taker_v1_20"), **kw)   # owner 9 Dec ("yes turn both switches on in v1_20"): v1_20 sets both
+        self.assertIs(raw["oms"]["residual"]["unwind_leave_closable"], True)
+        self.assertIs(raw["oms"]["residual"]["events_on_change"], True)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.unwind_leave_closable)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.events_on_change)
         prof = load_profile("perp_perp_maker_taker_v1_20")
         raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "unwind_leave_closable": True}), **kw)
         self.assertEqual([k for k in unknown_keys(raw) if "unwind_leave_closable" in k], [])

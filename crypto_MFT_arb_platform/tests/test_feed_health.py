@@ -212,13 +212,16 @@ class ProfileBlock(unittest.TestCase):
         rec = {k for k in b if k.startswith(("impact.", "split."))}                  # owner 6 Dec ("Tier 2 curve (record), Split evidence (record)"): two record-only blocks, in v1_21 only
         self.assertTrue(rec and not any(k.startswith(("impact.", "split.")) for k in a))
         changed -= rec
-        self.assertEqual(changed, {"name", "description", "operations.paper_events_from_recording", "operations.persist_stops", "operations.operator_control", "maker.fill_lot_floor"})   # owner 6 Dec: v1_20 now sets the two recorder switches, the unwind rule, persist_stops and operator_control (the last two not set in v1_21)
+        self.assertEqual(changed, {"name", "description", "operations.paper_events_from_recording", "operations.persist_stops", "operations.operator_control", "maker.fill_lot_floor", "oms.unwind_leave_closable", "oms.residual_events_on_change"})   # owner 6 Dec: v1_20 now sets the two recorder switches, the unwind rule, persist_stops and operator_control (the last two not set in v1_21)
         for key in ("operations.monitor_session_state", "operations.economics_open_basis", "incident_capture.risk_state", "incident_capture.rules.unwind_no_venue"):
             self.assertIs(a[key], True, key)                                        # owner 7 Dec ("Yes, all four", then "Yes, both"): the four observe-only switches, in v1_20 and in v1_21 (and v1_22)
             self.assertIs(b[key], True, key)
         self.assertIs(a["oms.unwind_maker_venue_first"], True)
         self.assertIs(a["maker.fill_lot_floor"], True)                              # owner 7 Dec ("Yes, with a re-measure"): v1_20 only
         self.assertNotIn("maker.fill_lot_floor", b)
+        for key in ("oms.unwind_leave_closable", "oms.residual_events_on_change"):   # owner 9 Dec ("yes turn both switches on in v1_20"): v1_20 only
+            self.assertIs(a[key], True, key)
+            self.assertNotIn(key, b)
         self.assertIs(a["operations.persist_stops"], True)
         self.assertNotIn("operations.persist_stops", b)
         self.assertIs(a["operations.operator_control"], True)
