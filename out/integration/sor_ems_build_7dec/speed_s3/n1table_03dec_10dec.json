@@ -1,0 +1,2605 @@
+{
+ "label": "N1f, EXPLORATORY; + = arm worse than twap for costs, unhedged and escalation; + = better for P&L and completion",
+ "rows": {
+  "adaptive|is_bps": {
+   "per_window": {
+    "03_w1": -0.5219344517519371,
+    "03_w2": -0.6843356106210319
+   },
+   "day_means": {
+    "03": -0.6031350311864845
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.6031350311864845,
+    "ci95": [
+     -0.6843356106210319,
+     -0.5219344517519371
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": -0.33567246405745665,
+    "03_w2": -0.30839276216678524
+   },
+   "day_means": {
+    "03": -0.32203261311212095
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.32203261311212095,
+    "ci95": [
+     -0.33567246405745665,
+     -0.30839276216678524
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 0.6071288641262356,
+    "03_w2": 0.15414563694486416
+   },
+   "day_means": {
+    "03": 0.38063725053554986
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.38063725053554986,
+    "ci95": [
+     0.15414563694486416,
+     0.6071288641262356
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.2353762879812558,
+    "03_w2": 0.19480172204007873
+   },
+   "day_means": {
+    "03": 0.21508900501066724
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.21508900501066724,
+    "ci95": [
+     0.19480172204007873,
+     0.2353762879812558
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|fees_bps": {
+   "per_window": {
+    "03_w1": -1.3644575141527773,
+    "03_w2": -1.033282903986312
+   },
+   "day_means": {
+    "03": -1.1988702090695447
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.1988702090695447,
+    "ci95": [
+     -1.3644575141527773,
+     -1.033282903986312
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|opportunity_bps": {
+   "per_window": {
+    "03_w1": 1.7910293348569475e-05,
+    "03_w2": -6.561966177941337e-08
+   },
+   "day_means": {
+    "03": 8.922336843395032e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 8.922336843395032e-06,
+    "ci95": [
+     -6.561966177941337e-08,
+     1.7910293348569475e-05
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|increment_p95_bps": {
+   "per_window": {
+    "03_w1": -0.13741763834331167,
+    "03_w2": -1.486122210739306
+   },
+   "day_means": {
+    "03": -0.8117699245413088
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.8117699245413088,
+    "ci95": [
+     -1.486122210739306,
+     -0.13741763834331167
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|increment_p99_bps": {
+   "per_window": {
+    "03_w1": -0.13741763834331167,
+    "03_w2": -0.3436818635699552
+   },
+   "day_means": {
+    "03": -0.24054975095663345
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.24054975095663345,
+    "ci95": [
+     -0.3436818635699552,
+     -0.13741763834331167
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": -0.13741763834331167,
+    "03_w2": -0.7308525161799047
+   },
+   "day_means": {
+    "03": -0.43413507726160816
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.43413507726160816,
+    "ci95": [
+     -0.7308525161799047,
+     -0.13741763834331167
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 18.278968350855507,
+    "03_w2": 0.516995918494267
+   },
+   "day_means": {
+    "03": 9.397982134674887
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 9.397982134674887,
+    "ci95": [
+     0.516995918494267,
+     18.278968350855507
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|escalation_share": {
+   "per_window": {
+    "03_w1": -0.8976190476190476,
+    "03_w2": -0.08181818181818182
+   },
+   "day_means": {
+    "03": -0.4897186147186147
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.4897186147186147,
+    "ci95": [
+     -0.8976190476190476,
+     -0.08181818181818182
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": 26.09660389970739,
+    "03_w2": 34.216301016838145
+   },
+   "day_means": {
+    "03": 30.156452458272767
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 30.156452458272767,
+    "ci95": [
+     26.09660389970739,
+     34.216301016838145
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive|completion": {
+   "per_window": {
+    "03_w1": -2.8586130009777833e-06,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": -1.4293065004888916e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.4293065004888916e-06,
+    "ci95": [
+     -2.8586130009777833e-06,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|is_bps": {
+   "per_window": {
+    "03_w1": 0.4553820671234945,
+    "03_w2": -0.6207847982986525
+   },
+   "day_means": {
+    "03": -0.08270136558757901
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.08270136558757901,
+    "ci95": [
+     -0.6207847982986525,
+     0.4553820671234945
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": 0.19741970719663327,
+    "03_w2": -0.2924883736631827
+   },
+   "day_means": {
+    "03": -0.04753433323327472
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.04753433323327472,
+    "ci95": [
+     -0.2924883736631827,
+     0.19741970719663327
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 1.6628516119561232,
+    "03_w2": 0.3607694365834422
+   },
+   "day_means": {
+    "03": 1.0118105242697828
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 1.0118105242697828,
+    "ci95": [
+     0.3607694365834422,
+     1.6628516119561232
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.19664616543372654,
+    "03_w2": 0.05221682022685015
+   },
+   "day_means": {
+    "03": 0.12443149283028834
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.12443149283028834,
+    "ci95": [
+     0.05221682022685015,
+     0.19664616543372654
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|fees_bps": {
+   "per_window": {
+    "03_w1": -1.4041336205597088,
+    "03_w2": -1.0337709894892702
+   },
+   "day_means": {
+    "03": -1.2189523050244895
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.2189523050244895,
+    "ci95": [
+     -1.4041336205597088,
+     -1.0337709894892702
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|opportunity_bps": {
+   "per_window": {
+    "03_w1": 1.791029335275317e-05,
+    "03_w2": -6.561967342095966e-08
+   },
+   "day_means": {
+    "03": 8.922336839666105e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 8.922336839666105e-06,
+    "ci95": [
+     -6.561967342095966e-08,
+     1.791029335275317e-05
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|increment_p95_bps": {
+   "per_window": {
+    "03_w1": 3.7206285715934557,
+    "03_w2": -1.486122210739306
+   },
+   "day_means": {
+    "03": 1.1172531804270749
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 1.1172531804270749,
+    "ci95": [
+     -1.486122210739306,
+     3.7206285715934557
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|increment_p99_bps": {
+   "per_window": {
+    "03_w1": 3.7206285715934557,
+    "03_w2": -0.3980612632848679
+   },
+   "day_means": {
+    "03": 1.661283654154294
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 1.661283654154294,
+    "ci95": [
+     -0.3980612632848679,
+     3.7206285715934557
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": 3.7206285715934557,
+    "03_w2": -0.7607700451598749
+   },
+   "day_means": {
+    "03": 1.4799292632167904
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 1.4799292632167904,
+    "ci95": [
+     -0.7607700451598749,
+     3.7206285715934557
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 18.70432070860045,
+    "03_w2": 0.6089997015449171
+   },
+   "day_means": {
+    "03": 9.656660205072683
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 9.656660205072683,
+    "ci95": [
+     0.6089997015449171,
+     18.70432070860045
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|escalation_share": {
+   "per_window": {
+    "03_w1": -0.8976190476190476,
+    "03_w2": -0.08113207547169812
+   },
+   "day_means": {
+    "03": -0.4893755615453729
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.4893755615453729,
+    "ci95": [
+     -0.8976190476190476,
+     -0.08113207547169812
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": -22.768999802292598,
+    "03_w2": 31.038804949838152
+   },
+   "day_means": {
+    "03": 4.134902573772777
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 4.134902573772777,
+    "ci95": [
+     -22.768999802292598,
+     31.038804949838152
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d05|completion": {
+   "per_window": {
+    "03_w1": -2.8586130015328948e-06,
+    "03_w2": -7.771561172376096e-16
+   },
+   "day_means": {
+    "03": -1.4293065011550254e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.4293065011550254e-06,
+    "ci95": [
+     -2.8586130015328948e-06,
+     -7.771561172376096e-16
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|is_bps": {
+   "per_window": {
+    "03_w1": -0.42839728950487466,
+    "03_w2": -0.6657289464355713
+   },
+   "day_means": {
+    "03": -0.547063117970223
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.547063117970223,
+    "ci95": [
+     -0.6657289464355713,
+     -0.42839728950487466
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": -0.34486318300721974,
+    "03_w2": -0.31315295917218844
+   },
+   "day_means": {
+    "03": -0.3290080710897041
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.3290080710897041,
+    "ci95": [
+     -0.34486318300721974,
+     -0.31315295917218844
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 0.6972328451858207,
+    "03_w2": 0.1823373751811137
+   },
+   "day_means": {
+    "03": 0.4397851101834672
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.4397851101834672,
+    "ci95": [
+     0.1823373751811137,
+     0.6972328451858207
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.24886077804208337,
+    "03_w2": 0.1872742735171643
+   },
+   "day_means": {
+    "03": 0.21806752577962385
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.21806752577962385,
+    "ci95": [
+     0.1872742735171643,
+     0.24886077804208337
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|fees_bps": {
+   "per_window": {
+    "03_w1": -1.3745088230261309,
+    "03_w2": -1.0353405295142217
+   },
+   "day_means": {
+    "03": -1.2049246762701764
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.2049246762701764,
+    "ci95": [
+     -1.3745088230261309,
+     -1.0353405295142217
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|opportunity_bps": {
+   "per_window": {
+    "03_w1": 1.791029335202557e-05,
+    "03_w2": -6.561962685422393e-08
+   },
+   "day_means": {
+    "03": 8.922336862585673e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 8.922336862585673e-06,
+    "ci95": [
+     -6.561962685422393e-08,
+     1.791029335202557e-05
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|increment_p95_bps": {
+   "per_window": {
+    "03_w1": 0.14288546703914928,
+    "03_w2": -1.486122210739306
+   },
+   "day_means": {
+    "03": -0.6716183718500783
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.6716183718500783,
+    "ci95": [
+     -1.486122210739306,
+     0.14288546703914928
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|increment_p99_bps": {
+   "per_window": {
+    "03_w1": 0.14288546703914928,
+    "03_w2": -0.32848241760998675
+   },
+   "day_means": {
+    "03": -0.09279847528541874
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.09279847528541874,
+    "ci95": [
+     -0.32848241760998675,
+     0.14288546703914928
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": 0.14288546703914928,
+    "03_w2": -0.7269720542016938
+   },
+   "day_means": {
+    "03": -0.29204329358127223
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.29204329358127223,
+    "ci95": [
+     -0.7269720542016938,
+     0.14288546703914928
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 17.944574927731466,
+    "03_w2": 2.1020169329265315
+   },
+   "day_means": {
+    "03": 10.023295930328999
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 10.023295930328999,
+    "ci95": [
+     2.1020169329265315,
+     17.944574927731466
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|escalation_share": {
+   "per_window": {
+    "03_w1": -0.8976190476190476,
+    "03_w2": -0.08181818181818182
+   },
+   "day_means": {
+    "03": -0.4897186147186147
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.4897186147186147,
+    "ci95": [
+     -0.8976190476190476,
+     -0.08181818181818182
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": 21.41976705770739,
+    "03_w2": 33.28598085083814
+   },
+   "day_means": {
+    "03": 27.352873954272766
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 27.352873954272766,
+    "ci95": [
+     21.41976705770739,
+     33.28598085083814
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_d08|completion": {
+   "per_window": {
+    "03_w1": -2.8586130010888056e-06,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": -1.4293065005444028e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.4293065005444028e-06,
+    "ci95": [
+     -2.8586130010888056e-06,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|is_bps": {
+   "per_window": {
+    "03_w1": -0.8219705767364998,
+    "03_w2": -0.7784901718679924
+   },
+   "day_means": {
+    "03": -0.8002303743022461
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.8002303743022461,
+    "ci95": [
+     -0.8219705767364998,
+     -0.7784901718679924
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": -0.5017076059538366,
+    "03_w2": -0.2999264939404247
+   },
+   "day_means": {
+    "03": -0.40081704994713063
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.40081704994713063,
+    "ci95": [
+     -0.5017076059538366,
+     -0.2999264939404247
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 0.304871013505859,
+    "03_w2": 0.05818152068795035
+   },
+   "day_means": {
+    "03": 0.18152626709690467
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.18152626709690467,
+    "ci95": [
+     0.05818152068795035,
+     0.304871013505859
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.19937860021517445,
+    "03_w2": 0.17244417942733625
+   },
+   "day_means": {
+    "03": 0.18591138982125535
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.18591138982125535,
+    "ci95": [
+     0.17244417942733625,
+     0.19937860021517445
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|fees_bps": {
+   "per_window": {
+    "03_w1": -1.326238100750886,
+    "03_w2": -1.009115806363604
+   },
+   "day_means": {
+    "03": -1.167676953557245
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.167676953557245,
+    "ci95": [
+     -1.326238100750886,
+     -1.009115806363604
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|opportunity_bps": {
+   "per_window": {
+    "03_w1": 1.791029335202557e-05,
+    "03_w2": -6.561967342109857e-08
+   },
+   "day_means": {
+    "03": 8.922336839302236e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 8.922336839302236e-06,
+    "ci95": [
+     -6.561967342109857e-08,
+     1.791029335202557e-05
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|increment_p95_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765162,
+    "03_w2": -1.486122210739306
+   },
+   "day_means": {
+    "03": -1.449819658507911
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.449819658507911,
+    "ci95": [
+     -1.486122210739306,
+     -1.4135171062765162
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|increment_p99_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765162,
+    "03_w2": -0.3892341221691016
+   },
+   "day_means": {
+    "03": -0.9013756142228089
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.9013756142228089,
+    "ci95": [
+     -1.4135171062765162,
+     -0.3892341221691016
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765162,
+    "03_w2": -0.74571027185943
+   },
+   "day_means": {
+    "03": -1.079613689067973
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.079613689067973,
+    "ci95": [
+     -1.4135171062765162,
+     -0.74571027185943
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 16.048383191437964,
+    "03_w2": 2.488818276999467
+   },
+   "day_means": {
+    "03": 9.268600734218715
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 9.268600734218715,
+    "ci95": [
+     2.488818276999467,
+     16.048383191437964
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|escalation_share": {
+   "per_window": {
+    "03_w1": -0.8976190476190476,
+    "03_w2": -0.08181818181818182
+   },
+   "day_means": {
+    "03": -0.4897186147186147
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.4897186147186147,
+    "ci95": [
+     -0.8976190476190476,
+     -0.08181818181818182
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": 41.09834192070741,
+    "03_w2": 38.923963076838106
+   },
+   "day_means": {
+    "03": 40.01115249877276
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 40.01115249877276,
+    "ci95": [
+     38.923963076838106,
+     41.09834192070741
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam05|completion": {
+   "per_window": {
+    "03_w1": -2.8586130010888056e-06,
+    "03_w2": -1.7763568394002505e-15
+   },
+   "day_means": {
+    "03": -1.4293065014325812e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.4293065014325812e-06,
+    "ci95": [
+     -2.8586130010888056e-06,
+     -1.7763568394002505e-15
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|is_bps": {
+   "per_window": {
+    "03_w1": -0.5522782150646304,
+    "03_w2": -0.628612620484688
+   },
+   "day_means": {
+    "03": -0.5904454177746592
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.5904454177746592,
+    "ci95": [
+     -0.628612620484688,
+     -0.5522782150646304
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": -0.6687184895286893,
+    "03_w2": -0.33145638059431093
+   },
+   "day_means": {
+    "03": -0.5000874350615001
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.5000874350615001,
+    "ci95": [
+     -0.6687184895286893,
+     -0.33145638059431093
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 0.4823255419542136,
+    "03_w2": 0.3369318571300872
+   },
+   "day_means": {
+    "03": 0.4096286995421504
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.4096286995421504,
+    "ci95": [
+     0.3369318571300872,
+     0.4823255419542136
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.38057803564361653,
+    "03_w2": 0.0712063317102879
+   },
+   "day_means": {
+    "03": 0.2258921836769522
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.2258921836769522,
+    "ci95": [
+     0.0712063317102879,
+     0.38057803564361653
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|fees_bps": {
+   "per_window": {
+    "03_w1": -1.4151958740508384,
+    "03_w2": -1.0367507437054242
+   },
+   "day_means": {
+    "03": -1.2259733088781313
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.2259733088781313,
+    "ci95": [
+     -1.4151958740508384,
+     -1.0367507437054242
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|opportunity_bps": {
+   "per_window": {
+    "03_w1": 1.4081388376775018e-05,
+    "03_w2": -6.561963849590744e-08
+   },
+   "day_means": {
+    "03": 7.007884369139555e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 7.007884369139555e-06,
+    "ci95": [
+     -6.561963849590744e-08,
+     1.4081388376775018e-05
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|increment_p95_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765135,
+    "03_w2": -1.486122210739306
+   },
+   "day_means": {
+    "03": -1.4498196585079097
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.4498196585079097,
+    "ci95": [
+     -1.486122210739306,
+     -1.4135171062765135
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|increment_p99_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765135,
+    "03_w2": -0.5784768421945241
+   },
+   "day_means": {
+    "03": -0.9959969742355188
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.9959969742355188,
+    "ci95": [
+     -1.4135171062765135,
+     -0.5784768421945241
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765135,
+    "03_w2": -0.8125931806614872
+   },
+   "day_means": {
+    "03": -1.1130551434690004
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.1130551434690004,
+    "ci95": [
+     -1.4135171062765135,
+     -0.8125931806614872
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 18.132629407373898,
+    "03_w2": 1.214633897481626
+   },
+   "day_means": {
+    "03": 9.673631652427762
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 9.673631652427762,
+    "ci95": [
+     1.214633897481626,
+     18.132629407373898
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|escalation_share": {
+   "per_window": {
+    "03_w1": -0.9054621848739496,
+    "03_w2": -0.08076923076923077
+   },
+   "day_means": {
+    "03": -0.4931157078215902
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.4931157078215902,
+    "ci95": [
+     -0.9054621848739496,
+     -0.08076923076923077
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": 27.613785165153672,
+    "03_w2": 31.430190571838125
+   },
+   "day_means": {
+    "03": 29.5219878684959
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 29.5219878684959,
+    "ci95": [
+     27.613785165153672,
+     31.430190571838125
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "adaptive_lam2|completion": {
+   "per_window": {
+    "03_w1": 2.6645352591003757e-15,
+    "03_w2": -1.6653345369377348e-15
+   },
+   "day_means": {
+    "03": 4.996003610813204e-16
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 4.996003610813204e-16,
+    "ci95": [
+     -1.6653345369377348e-15,
+     2.6645352591003757e-15
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|is_bps": {
+   "per_window": {
+    "03_w1": 1.7074222560093002,
+    "03_w2": 1.3554496569369512
+   },
+   "day_means": {
+    "03": 1.5314359564731257
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 1.5314359564731257,
+    "ci95": [
+     1.3554496569369512,
+     1.7074222560093002
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": 2.5594534086540395,
+    "03_w2": 2.6764639327306865
+   },
+   "day_means": {
+    "03": 2.6179586706923628
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 2.6179586706923628,
+    "ci95": [
+     2.5594534086540395,
+     2.6764639327306865
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 0.18466108948715299,
+    "03_w2": -0.5584709413994662
+   },
+   "day_means": {
+    "03": -0.1869049259561566
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.1869049259561566,
+    "ci95": [
+     -0.5584709413994662,
+     0.18466108948715299
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|timing_drift_bps": {
+   "per_window": {
+    "03_w1": -0.04383970319270457,
+    "03_w2": -0.03142473788327538
+   },
+   "day_means": {
+    "03": -0.03763222053798997
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.03763222053798997,
+    "ci95": [
+     -0.04383970319270457,
+     -0.03142473788327538
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|fees_bps": {
+   "per_window": {
+    "03_w1": 1.5666066600270887,
+    "03_w2": 1.945360467433753
+   },
+   "day_means": {
+    "03": 1.7559835637304209
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 1.7559835637304209,
+    "ci95": [
+     1.5666066600270887,
+     1.945360467433753
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|opportunity_bps": {
+   "per_window": {
+    "03_w1": -5.790312237069208e-06,
+    "03_w2": -1.5131214059128751e-05
+   },
+   "day_means": {
+    "03": -1.046076314809898e-05
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.046076314809898e-05,
+    "ci95": [
+     -1.5131214059128751e-05,
+     -5.790312237069208e-06
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|increment_p95_bps": {
+   "per_window": {
+    "03_w1": -0.0072343105016434706,
+    "03_w2": 0.5004725871535634
+   },
+   "day_means": {
+    "03": 0.24661913832595994
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.24661913832595994,
+    "ci95": [
+     -0.0072343105016434706,
+     0.5004725871535634
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|increment_p99_bps": {
+   "per_window": {
+    "03_w1": -0.0072343105016434706,
+    "03_w2": -0.7956145084652473
+   },
+   "day_means": {
+    "03": -0.4014244094834454
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.4014244094834454,
+    "ci95": [
+     -0.7956145084652473,
+     -0.0072343105016434706
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": -0.0072343105016434706,
+    "03_w2": -0.14757096065584108
+   },
+   "day_means": {
+    "03": -0.07740263557874227
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.07740263557874227,
+    "ci95": [
+     -0.14757096065584108,
+     -0.0072343105016434706
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": -22.626335788456934,
+    "03_w2": -13.506669850994314
+   },
+   "day_means": {
+    "03": -18.066502819725624
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -18.066502819725624,
+    "ci95": [
+     -22.626335788456934,
+     -13.506669850994314
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|escalation_share": {
+   "per_window": {
+    "03_w1": 0.0357142857142857,
+    "03_w2": 0.9
+   },
+   "day_means": {
+    "03": 0.46785714285714286
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.46785714285714286,
+    "ci95": [
+     0.0357142857142857,
+     0.9
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": -85.37072453263158,
+    "03_w2": -67.7722853922611
+   },
+   "day_means": {
+    "03": -76.57150496244634
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -76.57150496244634,
+    "ci95": [
+     -85.37072453263158,
+     -67.7722853922611
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "chunks|completion": {
+   "per_window": {
+    "03_w1": 1.4293064983794679e-06,
+    "03_w2": 1.140575990155046e-05
+   },
+   "day_means": {
+    "03": 6.417533199964964e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 6.417533199964964e-06,
+    "ci95": [
+     1.4293064983794679e-06,
+     1.140575990155046e-05
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|is_bps": {
+   "per_window": {
+    "03_w1": -1.3903338217122903,
+    "03_w2": -1.961302959963418
+   },
+   "day_means": {
+    "03": -1.675818390837854
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.675818390837854,
+    "ci95": [
+     -1.961302959963418,
+     -1.3903338217122903
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": -0.77804027405907,
+    "03_w2": -0.6124447033118399
+   },
+   "day_means": {
+    "03": -0.6952424886854549
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.6952424886854549,
+    "ci95": [
+     -0.77804027405907,
+     -0.6124447033118399
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|impact_walk_bps": {
+   "per_window": {
+    "03_w1": -0.44207865588462614,
+    "03_w2": 0.02175361749580551
+   },
+   "day_means": {
+    "03": -0.2101625191944103
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.2101625191944103,
+    "ci95": [
+     -0.44207865588462614,
+     0.02175361749580551
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.41852386915148887,
+    "03_w2": -0.9438860790501036
+   },
+   "day_means": {
+    "03": -0.26268110494930735
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.26268110494930735,
+    "ci95": [
+     -0.9438860790501036,
+     0.41852386915148887
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|fees_bps": {
+   "per_window": {
+    "03_w1": -1.3667969452725113,
+    "03_w2": -1.039170432789468
+   },
+   "day_means": {
+    "03": -1.2029836890309897
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.2029836890309897,
+    "ci95": [
+     -1.3667969452725113,
+     -1.039170432789468
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|opportunity_bps": {
+   "per_window": {
+    "03_w1": 1.791029335730066e-05,
+    "03_w2": -6.561965013772986e-08
+   },
+   "day_means": {
+    "03": 8.922336853581465e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 8.922336853581465e-06,
+    "ci95": [
+     -6.561965013772986e-08,
+     1.791029335730066e-05
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|increment_p95_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765162,
+    "03_w2": -1.852231107055598
+   },
+   "day_means": {
+    "03": -1.632874106666057
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.632874106666057,
+    "ci95": [
+     -1.852231107055598,
+     -1.4135171062765162
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|increment_p99_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765162,
+    "03_w2": -1.0491066883739926
+   },
+   "day_means": {
+    "03": -1.2313118973252544
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.2313118973252544,
+    "ci95": [
+     -1.4135171062765162,
+     -1.0491066883739926
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": -1.4135171062765162,
+    "03_w2": -1.6785011846594333
+   },
+   "day_means": {
+    "03": -1.5460091454679747
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.5460091454679747,
+    "ci95": [
+     -1.6785011846594333,
+     -1.4135171062765162
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 17.262350570681136,
+    "03_w2": 3.7399187537185767
+   },
+   "day_means": {
+    "03": 10.501134662199856
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 10.501134662199856,
+    "ci95": [
+     3.7399187537185767,
+     17.262350570681136
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|escalation_share": {
+   "per_window": {
+    "03_w1": -0.9017857142857143,
+    "03_w2": -0.08181818181818182
+   },
+   "day_means": {
+    "03": -0.49180194805194805
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.49180194805194805,
+    "ci95": [
+     -0.9017857142857143,
+     -0.08181818181818182
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": 69.5163749237074,
+    "03_w2": 98.06377332983811
+   },
+   "day_means": {
+    "03": 83.79007412677277
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 83.79007412677277,
+    "ci95": [
+     69.5163749237074,
+     98.06377332983811
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "fixed_kappa|completion": {
+   "per_window": {
+    "03_w1": -2.85861300131085e-06,
+    "03_w2": 1.1102230246251565e-15
+   },
+   "day_means": {
+    "03": -1.4293065001003136e-06
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -1.4293065001003136e-06,
+    "ci95": [
+     -2.85861300131085e-06,
+     1.1102230246251565e-15
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|is_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|fees_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|opportunity_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|increment_p95_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|increment_p99_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|escalation_share": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow|completion": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|is_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|timing_drift_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|fees_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|opportunity_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|increment_p95_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|increment_p99_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|escalation_share": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "shadow_r2|completion": {
+   "per_window": {
+    "03_w1": 0.0,
+    "03_w2": 0.0
+   },
+   "day_means": {
+    "03": 0.0
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|is_bps": {
+   "per_window": {
+    "03_w1": 6.977492817130346,
+    "03_w2": 5.417201407077092
+   },
+   "day_means": {
+    "03": 6.197347112103719
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 6.197347112103719,
+    "ci95": [
+     5.417201407077092,
+     6.977492817130346
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|cost_per_completed_unit_bps": {
+   "per_window": {
+    "03_w1": 8.009504271907,
+    "03_w2": 6.739230162332164
+   },
+   "day_means": {
+    "03": 7.374367217119582
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 7.374367217119582,
+    "ci95": [
+     6.739230162332164,
+     8.009504271907
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|impact_walk_bps": {
+   "per_window": {
+    "03_w1": 5.459113077694932,
+    "03_w2": 4.428664978246374
+   },
+   "day_means": {
+    "03": 4.943889027970653
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 4.943889027970653,
+    "ci95": [
+     4.428664978246374,
+     5.459113077694932
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|timing_drift_bps": {
+   "per_window": {
+    "03_w1": -0.044339705466715305,
+    "03_w2": -0.9658378383545859
+   },
+   "day_means": {
+    "03": -0.5050887719106506
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.5050887719106506,
+    "ci95": [
+     -0.9658378383545859,
+     -0.044339705466715305
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|fees_bps": {
+   "per_window": {
+    "03_w1": 1.5624252338499613,
+    "03_w2": 1.9543893983993659
+   },
+   "day_means": {
+    "03": 1.7584073161246636
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 1.7584073161246636,
+    "ci95": [
+     1.5624252338499613,
+     1.9543893983993659
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|opportunity_bps": {
+   "per_window": {
+    "03_w1": 0.0002942110521688633,
+    "03_w2": -1.5131214059128751e-05
+   },
+   "day_means": {
+    "03": 0.00013953991905486728
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.00013953991905486728,
+    "ci95": [
+     -1.5131214059128751e-05,
+     0.0002942110521688633
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|increment_p95_bps": {
+   "per_window": {
+    "03_w1": 4.323665437682696,
+    "03_w2": 3.2983123193911705
+   },
+   "day_means": {
+    "03": 3.8109888785369335
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 3.8109888785369335,
+    "ci95": [
+     3.2983123193911705,
+     4.323665437682696
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|increment_p99_bps": {
+   "per_window": {
+    "03_w1": 4.323665437682696,
+    "03_w2": 2.00222522377236
+   },
+   "day_means": {
+    "03": 3.162945330727528
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 3.162945330727528,
+    "ci95": [
+     2.00222522377236,
+     4.323665437682696
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|tail_mean_beyond_p95_bps": {
+   "per_window": {
+    "03_w1": 4.323665437682696,
+    "03_w2": 2.650268771581766
+   },
+   "day_means": {
+    "03": 3.4869671046322313
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 3.4869671046322313,
+    "ci95": [
+     2.650268771581766,
+     4.323665437682696
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|amount_time_unhedged_base_s": {
+   "per_window": {
+    "03_w1": -34.48071236678793,
+    "03_w2": -31.187234969783987
+   },
+   "day_means": {
+    "03": -32.83397366828596
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -32.83397366828596,
+    "ci95": [
+     -34.48071236678793,
+     -31.187234969783987
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|escalation_share": {
+   "per_window": {
+    "03_w1": 0.0357142857142857,
+    "03_w2": 0.9
+   },
+   "day_means": {
+    "03": 0.46785714285714286
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": 0.46785714285714286,
+    "ci95": [
+     0.0357142857142857,
+     0.9
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|paired_lifecycle_pnl_usd": {
+   "per_window": {
+    "03_w1": -348.8730541746316,
+    "03_w2": -270.8570256112611
+   },
+   "day_means": {
+    "03": -309.86503989294636
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -309.86503989294636,
+    "ci95": [
+     -348.8730541746316,
+     -270.8570256112611
+    ],
+    "includes_zero": false,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  },
+  "sweep|completion": {
+   "per_window": {
+    "03_w1": -0.00021296666857473223,
+    "03_w2": 1.1405759901661483e-05
+   },
+   "day_means": {
+    "03": -0.00010078045433653537
+   },
+   "bootstrap_over_windows": {
+    "n_windows": 2,
+    "mean": -0.00010078045433653537,
+    "ci95": [
+     -0.00021296666857473223,
+     1.1405759901661483e-05
+    ],
+    "includes_zero": true,
+    "method": "percentile bootstrap over windows, 10000 resamples, seed 7"
+   },
+   "independent_days": 1
+  }
+ }
+}

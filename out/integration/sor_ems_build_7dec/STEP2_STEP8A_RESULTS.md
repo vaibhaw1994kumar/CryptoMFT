@@ -131,6 +131,42 @@ Fast-move threshold on 29 Oct, measured again from the recording (Binance, bps o
 
 Full-day arms take 5 to 12 hours on Tokyo, so the queue runs well into 10 Dec UTC.
 
+## Requeue results (collected 10 Dec; collector on Tokyo, aggregates only)
+- Files:
+  - `step2_tokyo/tokyo_step2p_collect_10dec.json`;
+  - `step8_tokyo/tokyo_step8p_collect_10dec.json`;
+  - `step8_tokyo/tokyo_step8fix_collect_10dec.json` (30 Oct stressed enforce on the fixed tree, outer 84d82d7 / core e27b510);
+  - `step4_3v/tokyo_step4s_collect_10dec.json`.
+- Every requeued run exited 0, and every economics gate PASSes.
+- The "order_id" strings in the files are cost-chain column names, not ids.
+
+| Run | Decision hash | Orders / fills | Chains (rejected, to unwind, failed) | Equity (USDT, EXPLORATORY) | End | Breaker trips |
+|---|---|---|---|---|---|---|
+| Step 2: 30 off_r2 | 9723e953 (= off) | 381 / 28 | 14 (7, 0, 0) | −0.1599 | flat | 0 |
+| Step 2: 30 all_on_r2 | 913ceaab (= all_on) | 381 / 28 | 14 (7, 0, 0) | −0.1599 | flat | 0 |
+| Step 2: 30 thin_book | 8656358f | 42 / 12 | 5 (4, 1, 0) | −0.0361 | flat | 1 |
+| Step 2: 30 p_vwap_sessions | 157e5db1 | **0 / 0** | none | 0 | flat | 0 |
+| Step 8a: 29 s2_stressed fixed | 9e65d50b | 226 / 70 | 37 (10, 7, 0) | −0.0798 | flat | 0 |
+| Step 8a: 30 s2_stressed fixed | 1429a712 | 52 / 17 | 9 (5, 2, 0) | −0.0776 | flat | 1 |
+| Step 8a: 3v rotation fixed | 8fbe0f6b | 346 / 68 | 34 (2, 0, 0) | +0.0514 | flat | 1 |
+| Step 8a: 3v rotation enforce, enforce_r2 | 5e3ca3f4 (r2 = first) | 337 / 76 | 39 (15, 6, 0) | +0.0246 | flat | 1 |
+| Step 8a: 30 stressed enforce, enforce_r2 (fixed tree) | 6cf57d72 (r2 = first) | 334 / 355 | 247 (202, 158, **10 failed**) | −51.64 | **0.01 SOL open residual, 15 limit breaches** | 1 |
+| Step 4: r1 at 100 SOL (3 Dec three-venue day) | 16c4f54f (= the 20 SOL arms) | **0 / 0** | none | 0 | flat | 0 |
+
+Reading:
+- **Run twice is now identical everywhere it was asked**, on 30 Oct (off, all_on), in the three-venue rotation and in 30 Oct stressed enforce. With 29 Oct, the Step 2 run-twice check is complete for both days.
+- **The plan-record crash is fixed:** 30 Oct stressed enforce completes on the fixed tree, the crash of 8 Dec does not recur, and no chain id opens twice.
+- **The one-lot residual is still open in that run:**
+  - It ends with 0.01 SOL open, 15 residual-limit breaches and 10 FAILED chains.
+  - This is the 8b one-lot unwind case. The fix (`oms.unwind_leave_closable`) is on in v1_20 only; this arm runs v1_22 TEST, where it is off.
+  - Not rerun with the switch on.
+- **Three-venue rotation:** enforce has more rejects (15 against 2) and 6 unwinds, and ends flat. Equity is +0.025 against fixed's +0.051 USDT, at 1 SOL, one day.
+- **Two arms sent nothing at all: Step 4 at 20 and 100 SOL, and p_vwap_sessions.**
+  - Their signal, route and decision files are empty, and the ledger has no events. So nothing was refused: the strategy or parent never produced a signal.
+  - Step 4 at 1 SOL (7 Dec) did trade, so the size is the trigger.
+  - Cause NOT TRACED. The likely suspect (unverified) is a start-time or size check that suppresses every signal without a record.
+- **Not rerun:** 30 Oct stressed fixed (it would fill the disk again).
+
 ## Added in this order
 
 - New files: this results file. No new source file, class or function.

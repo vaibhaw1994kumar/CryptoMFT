@@ -1,0 +1,185 @@
+{
+ "folder": "cmft_step4s_20261208T034231",
+ "heads": [
+  "outer bd9ca336c6dc6195fa76a526f94e3219a4009e18 (pushed)",
+  "core 3952666b904e599e2c1d572c52e66b3e9c3d6fe1 (pushed)"
+ ],
+ "all_done": true,
+ "runs": {
+  "out_step4_r1_s100": {
+   "done": "rc=0 Wed Dec  9 12:22:44 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 56838939,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "16c4f54f72704631f7ac9327acf2698591874a091529eccb6010afdda9ca7e75",
+   "orders": 0,
+   "fills": 0,
+   "equity_at_book_mids_EXPLORATORY": "0",
+   "positions": {},
+   "residual_at_end": {
+    "net_position_base": "0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0",
+    "open_residual_base": "0",
+    "total_residual_base": "0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "ledger_events": {},
+   "fills_by_source": {
+    "BYBIT": {},
+    "BINANCE": {},
+    "OKX": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 22834.085128069855,
+    "data_span_s": 80690.549841124,
+    "replay_hashes": {
+     "decision_files": [
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "aa58ccdcf9b0ed4b44c77ab04389c0549ffcb021c838e4a1eec19c06676c4505",
+     "accounting_sha256": "de874623732af743cc37cf9a50f55a3ee6ebf60a47c28a516d132b07e2fae515"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 0,
+    "chain_ids_opened_twice": 0
+   }
+  },
+  "out_step4_r1_s20": {
+   "done": "rc=0 Tue Dec  8 17:06:04 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 56838930,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "16c4f54f72704631f7ac9327acf2698591874a091529eccb6010afdda9ca7e75",
+   "orders": 0,
+   "fills": 0,
+   "equity_at_book_mids_EXPLORATORY": "0",
+   "positions": {},
+   "residual_at_end": {
+    "net_position_base": "0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0",
+    "open_residual_base": "0",
+    "total_residual_base": "0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "ledger_events": {},
+   "fills_by_source": {
+    "BYBIT": {},
+    "BINANCE": {},
+    "OKX": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 22149.80624288693,
+    "data_span_s": 80690.549841124,
+    "replay_hashes": {
+     "decision_files": [
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "aa58ccdcf9b0ed4b44c77ab04389c0549ffcb021c838e4a1eec19c06676c4505",
+     "accounting_sha256": "de874623732af743cc37cf9a50f55a3ee6ebf60a47c28a516d132b07e2fae515"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 0,
+    "chain_ids_opened_twice": 0
+   }
+  },
+  "out_step4_r2_s20": {
+   "done": "rc=0 Tue Dec  8 18:55:07 UTC 2026",
+   "err_tail": "session economics: reconciliation RECONCILED, gate failures 0\n",
+   "bytes": 56838932,
+   "decision_files": [
+    "session_orders.jsonl",
+    "session_fills.jsonl",
+    "session_signals.jsonl",
+    "session_safety_events.jsonl",
+    "session_intent_journal.jsonl",
+    "session_route_decisions.jsonl"
+   ],
+   "decision_sha256": "16c4f54f72704631f7ac9327acf2698591874a091529eccb6010afdda9ca7e75",
+   "orders": 0,
+   "fills": 0,
+   "equity_at_book_mids_EXPLORATORY": "0",
+   "positions": {},
+   "residual_at_end": {
+    "net_position_base": "0",
+    "flag": "FLAT_NET",
+    "carried_residual_base": "0",
+    "open_residual_base": "0",
+    "total_residual_base": "0",
+    "open_residual_plans": 0,
+    "limit_breaches": 0
+   },
+   "ledger_events": {},
+   "fills_by_source": {
+    "BYBIT": {},
+    "BINANCE": {},
+    "OKX": {}
+   },
+   "economics_gate": {
+    "decision": "PASS",
+    "failures": 0
+   },
+   "run_record": {
+    "wall_s": 21982.454150062054,
+    "data_span_s": 80690.549841124,
+    "replay_hashes": {
+     "decision_files": [
+      "session_fills.jsonl",
+      "session_intent_journal.jsonl",
+      "session_orders.jsonl",
+      "session_route_decisions.jsonl",
+      "session_safety_events.jsonl",
+      "session_signals.jsonl"
+     ],
+     "decision_sha256": "aa58ccdcf9b0ed4b44c77ab04389c0549ffcb021c838e4a1eec19c06676c4505",
+     "accounting_sha256": "de874623732af743cc37cf9a50f55a3ee6ebf60a47c28a516d132b07e2fae515"
+    },
+    "accounting_views_status": "RECONCILED"
+   },
+   "hedge_chains": {
+    "opened": 0,
+    "chain_ids_opened_twice": 0
+   }
+  }
+ },
+ "equal_decision_hash": {}
+}

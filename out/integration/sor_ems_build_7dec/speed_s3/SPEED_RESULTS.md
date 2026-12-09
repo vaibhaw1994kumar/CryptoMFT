@@ -165,6 +165,46 @@ So every enforce run counts.
 
 Tokyo `~/cmft_speed_20261208T075413` (tree2) finished 4 of 22 runs (shadow and twap, w1 and w2) before the disk guard stopped the queue at 20:17 UTC on 8 Dec (see `GAPS_8DEC_RESULTS.md`, Tokyo finding of 9 Dec). The enforce arms on 3 Dec are NOT RUN in this report.
 
+**Update 10 Dec: all 22 runs finished.**
+- The 9 Dec requeue ran the 18 runs that were left. Every run exited 0. They used the same tree as the 8 Dec queue: outer 715071a / core ee73028, which includes the ahead-check fix.
+- Measured with the N1 measure (`s3_report.py n1`, on Tokyo, read-only): `n1_03dec_10dec.json` and `n1table_03dec_10dec.json`.
+- The fills of all 22 runs reconcile exactly.
+- shadow and shadow_r2 equal twap in both windows (same IS to the last digit).
+- 3 Dec is the only day held out from every S1 input.
+- EXPLORATORY: v1_22 TEST, USD 500k parent over 1 h, 12 slices; S3 settings with the ASSUMED margin tiers, as on 29 and 30 Oct; simulated fills.
+
+| 3 Dec | twap | adaptive | adaptive lam05 | adaptive lam2 | adaptive d05 | adaptive d08 | fixed_kappa | chunks | sweep |
+|---|---|---|---|---|---|---|---|---|---|
+| w1 IS, bps | 4.85 | 4.33 | 4.03 | 4.30 | 5.30 | 4.42 | 3.46 | 6.56 | 11.83 |
+| w1 cost per completed unit | 3.82 | 3.48 | 3.32 | 3.15 | 4.02 | 3.47 | 3.04 | 6.38 | 11.83 |
+| w1 increment p95 | 7.51 | 7.37 | 6.09 | 6.09 | 11.23 | 7.65 | 6.09 | 7.50 | 11.83 |
+| w2 IS | 6.12 | 5.43 | 5.34 | 5.49 | 5.50 | 5.45 | 4.16 | 7.47 | 11.53 |
+| w2 cost per completed unit | 4.80 | 4.49 | 4.50 | 4.46 | 4.50 | 4.48 | 4.18 | 7.47 | 11.53 |
+| w2 increment p95 | 8.24 | 6.75 | 6.75 | 6.75 | 6.75 | 6.75 | 6.38 | 8.74 | 11.53 |
+
+- Completion is 1.00 in every 3 Dec run, so IS and cost per completed unit compare like for like.
+- **On 3 Dec, every adaptive arm except d05 w1 beats twap in both windows,** without a worse p95:
+  - IS minus twap: −0.4 to −0.8 bps;
+  - fixed_kappa: −1.4 and −2.0.
+- chunks and sweep are dearer, as on 29 and 30 Oct.
+
+**Six windows (29 Oct, 30 Oct, 3 Dec; `n1_s3_6win.json`, `n1table_6win.json`), arm minus twap by day:**
+
+| Arm | 29 Oct | 30 Oct | 3 Dec | Mean of 6 windows [bootstrap over windows, descriptive] |
+|---|---|---|---|---|
+| adaptive, IS | −0.86 | +2.84 | −0.60 | +0.46 [−0.78, 1.97] |
+| adaptive, cost per completed unit | −0.40 | +0.98 | −0.32 | |
+| fixed_kappa, IS | −0.82 | +3.16 | −1.68 | +0.22 [−1.33, 2.18] |
+| fixed_kappa, cost per completed unit | −0.24 | +0.56 | −0.70 | |
+| adaptive lam05, IS | −0.75 | +2.74 | −0.80 | +0.39 [−0.79, 2.03] |
+| chunks, IS | +0.60 | +0.52 | +1.53 | +0.88 [0.40, 1.35] |
+| sweep, IS | +3.66 | +8.11 | +6.20 | +5.99 [3.91, 8.74] |
+
+**Verdict unchanged: nothing adopted.**
+- The adaptive arms gain on 29 Oct and on the held-out 3 Dec, and lose on 30 Oct, by IS, by cost per completed unit and by p95. So no arm beats twap on every day. The interval over six windows contains zero.
+- On 30 Oct, part of the IS loss is completion luck: twap completed 16% in w1 while the gap held (N1f). But 30 Oct w2 completes equally and still loses about 0.9 bps per unit.
+- The held-out day leans towards the controller. Three days cannot decide it: it needs the D3 recording days.
+
 ## S4: the learnt table
 
 See `GAPS_8DEC_RESULTS.md`, section S4. Summary:

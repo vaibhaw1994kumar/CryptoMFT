@@ -1,0 +1,4704 @@
+{
+ "label": "EXPLORATORY: N1 re-measure of the stored S3 runs (simulated fills; v1_22 TEST profile; pair parent USD 500k / 735 SOL strategy size; Bybit Supreme 0.00/3.00, Binance VIP 9; 2 independent days, 29 and 30 Oct 2026; the 29 Oct recording is catalogued REJECTED/CRITICAL, waiver: mechanics and validation only) | + 3 Dec w1/w2 (Tokyo, S3 tree outer 715071a / core ee73028), measured 10 Dec",
+ "benchmark_note": "mids are the raw recorded books by receive time (our own unrefilled takes are not in them); a run's own replay book can differ after our takes",
+ "runs": {
+  "out_29_w1_fixed_adaptive": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4913.703498547705,
+    "BINANCE": 4913.700000000004
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 75.29650145229516,
+    "BINANCE": 75.29999999999563
+   },
+   "is_usd": 201.56581272875673,
+   "is_bps": 4.031536900589703,
+   "terms_usd": {
+    "delay_drift": 112.50098979661163,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -111.01183662083535,
+    "routing_drift": 1.0189999999998463,
+    "execution_walk": 115.21241912810683,
+    "fees": 83.84656987299994,
+    "funding": -0.0,
+    "opportunity": -0.0013294481261780788
+   },
+   "terms_bps": {
+    "delay_drift": 2.2501429462556812,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.220358252623873,
+    "routing_drift": 0.020381115458445967,
+    "execution_walk": 2.304374500978575,
+    "fees": 1.6770231809386915,
+    "funding": -0.0,
+    "opportunity": -2.6590417817128705e-05
+   },
+   "opportunity_at_expiry_mid_bps": -2.6590417817128705e-05,
+   "fill_part_ledger_usd": 201.56714217697552,
+   "unexplained_residual_usd": 9.262635103368666e-11,
+   "unexplained_residual_bps": 1.8526284150268876e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 16,
+    "p50": 2.776352384428672,
+    "p95": 6.981310177881943,
+    "p99": 6.981310177881943,
+    "tail_mean_beyond_p95": 6.981310177881943,
+    "mean": 3.3465752672205538
+   },
+   "amount_time_unhedged_base_s": 33.419057316171084,
+   "time_weighted_unhedged_base": 0.00928301460866096,
+   "escalation": {
+    "slices": 77,
+    "sent": 75,
+    "escalated_sent": 52,
+    "share_of_sent": 0.6933333333333334
+   },
+   "missed_opportunity_usd": -0.0013294481261780788,
+   "opportunity_maker_leg_only_bps": 0.5722847321808286,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 66,
+    "unfilled_qty": 9079.7965014523,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -152.42842788856615,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 983,
+    "ledger_trade_fill_rows": 983,
+    "base_fills": 9827.403498547701,
+    "base_ledger": 9827.403498547701,
+    "quote_fills": 986499.1679792617,
+    "quote_ledger": 986499.1679792618,
+    "fee_fills": 83.84656987299999,
+    "fee_ledger": 83.84656987299999,
+    "base_diff": 0.0,
+    "quote_diff": 1.1641532182693481e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_adaptive_d05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4964.803498547712,
+    "BINANCE": 4964.800000000013
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 24.19650145228843,
+    "BINANCE": 24.199999999987085
+   },
+   "is_usd": 221.99323010275168,
+   "is_bps": 4.440107609144482,
+   "terms_usd": {
+    "delay_drift": 130.8249897966068,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -134.08869703148017,
+    "routing_drift": 0.6229999999999933,
+    "execution_walk": 139.95907953875042,
+    "fees": 84.67618724700014,
+    "funding": -0.0,
+    "opportunity": -0.0013294481254888524
+   },
+   "terms_bps": {
+    "delay_drift": 2.6166430048037888,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.6819207221507266,
+    "routing_drift": 0.012460681973124256,
+    "execution_walk": 2.799334798368523,
+    "fees": 1.693616436567576,
+    "funding": -0.0,
+    "opportunity": -2.6590417803343423e-05
+   },
+   "opportunity_at_expiry_mid_bps": -2.6590417803343423e-05,
+   "fill_part_ledger_usd": 221.99455955109283,
+   "unexplained_residual_usd": 2.156639311579056e-10,
+   "unexplained_residual_bps": 4.313514701817742e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 17,
+    "p50": 2.905829884683418,
+    "p95": 6.942853281894706,
+    "p99": 6.942853281894706,
+    "tail_mean_beyond_p95": 6.942853281894706,
+    "mean": 3.2441993776874565
+   },
+   "amount_time_unhedged_base_s": 35.071211780570664,
+   "time_weighted_unhedged_base": 0.009741943592913437,
+   "escalation": {
+    "slices": 133,
+    "sent": 107,
+    "escalated_sent": 58,
+    "share_of_sent": 0.5420560747663551
+   },
+   "missed_opportunity_usd": -0.0013294481254888524,
+   "opportunity_maker_leg_only_bps": 0.1839034760746354,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 14,
+    "unfilled_qty": 5179.196501452299,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -172.34484526256614,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 930,
+    "ledger_trade_fill_rows": 930,
+    "base_fills": 9929.603498547702,
+    "base_ledger": 9929.603498547702,
+    "quote_fills": 996278.4591792618,
+    "quote_ledger": 996278.4591792618,
+    "fee_fills": 84.676187247,
+    "fee_ledger": 84.676187247,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_adaptive_d08": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4922.803498547706,
+    "BINANCE": 4922.800000000007
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 66.19650145229389,
+    "BINANCE": 66.19999999999345
+   },
+   "is_usd": 204.1228048687563,
+   "is_bps": 4.082679542426483,
+   "terms_usd": {
+    "delay_drift": 115.05398979661022,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -114.21208696094426,
+    "routing_drift": 1.287999999999826,
+    "execution_walk": 117.99966946821637,
+    "fees": 83.99456201299998,
+    "funding": -0.0,
+    "opportunity": -0.0013294481258334656
+   },
+   "terms_bps": {
+    "delay_drift": 2.301205740922405,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.284366762611803,
+    "routing_drift": 0.025761409921961548,
+    "execution_walk": 2.3601225588719745,
+    "fees": 1.6799831857397551,
+    "funding": -0.0,
+    "opportunity": -2.6590417810236066e-05
+   },
+   "opportunity_at_expiry_mid_bps": -2.6590417810236066e-05,
+   "fill_part_ledger_usd": 204.1241343170466,
+   "unexplained_residual_usd": 1.64476432473748e-10,
+   "unexplained_residual_bps": 3.28970869523185e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 16,
+    "p50": 2.7064211944310546,
+    "p95": 6.95931976885775,
+    "p99": 6.95931976885775,
+    "tail_mean_beyond_p95": 6.95931976885775,
+    "mean": 3.3338515029751377
+   },
+   "amount_time_unhedged_base_s": 35.43792134494563,
+   "time_weighted_unhedged_base": 0.009843806736778397,
+   "escalation": {
+    "slices": 77,
+    "sent": 75,
+    "escalated_sent": 52,
+    "share_of_sent": 0.6933333333333334
+   },
+   "missed_opportunity_usd": -0.0013294481258334656,
+   "opportunity_maker_leg_only_bps": 0.5031209468468485,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 66,
+    "unfilled_qty": 8486.7965014523,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -154.89442002856615,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 966,
+    "ledger_trade_fill_rows": 966,
+    "base_fills": 9845.603498547702,
+    "base_ledger": 9845.603498547702,
+    "quote_fills": 988242.5699792617,
+    "quote_ledger": 988242.5699792618,
+    "fee_fills": 83.99456201299999,
+    "fee_ledger": 83.99456201299999,
+    "base_diff": 0.0,
+    "quote_diff": 1.1641532182693481e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_adaptive_lam05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4848.50349854771,
+    "BINANCE": 4848.500000000008
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 140.49650145229043,
+    "BINANCE": 140.49999999999181
+   },
+   "is_usd": 197.61554398076123,
+   "is_bps": 3.9525272014289587,
+   "terms_usd": {
+    "delay_drift": 107.92198979661802,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -104.72409018492911,
+    "routing_drift": 1.6419999999995718,
+    "execution_walk": 110.01507269219937,
+    "fees": 82.76190112499992,
+    "funding": -0.0,
+    "opportunity": -0.0013294481265262448
+   },
+   "terms_bps": {
+    "delay_drift": 2.1585579338080776,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.094596440961796,
+    "routing_drift": 0.032841797431564866,
+    "execution_walk": 2.2004218829336404,
+    "fees": 1.6553286186352962,
+    "funding": -0.0,
+    "opportunity": -2.659041782409241e-05
+   },
+   "opportunity_at_expiry_mid_bps": -2.659041782409241e-05,
+   "fill_part_ledger_usd": 197.61687342885924,
+   "unexplained_residual_usd": -2.8535396268125623e-11,
+   "unexplained_residual_bps": -5.707391619168441e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 17,
+    "p50": 2.882537628404057,
+    "p95": 7.087116538000405,
+    "p99": 7.087116538000405,
+    "tail_mean_beyond_p95": 7.087116538000405,
+    "mean": 3.431459586169317
+   },
+   "amount_time_unhedged_base_s": 33.827310912421275,
+   "time_weighted_unhedged_base": 0.009396417690686108,
+   "escalation": {
+    "slices": 77,
+    "sent": 76,
+    "escalated_sent": 52,
+    "share_of_sent": 0.6842105263157895
+   },
+   "missed_opportunity_usd": -0.0013294481265262448,
+   "opportunity_maker_leg_only_bps": 1.067831853474735,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 68,
+    "unfilled_qty": 14770.596501452299,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -149.13015914056615,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1085,
+    "ledger_trade_fill_rows": 1085,
+    "base_fills": 9697.003498547701,
+    "base_ledger": 9697.003498547701,
+    "quote_fills": 973736.1455792618,
+    "quote_ledger": 973736.1455792618,
+    "fee_fills": 82.761901125,
+    "fee_ledger": 82.761901125,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_adaptive_lam2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4961.90349854771,
+    "BINANCE": 4961.900000000011
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 27.096501452289885,
+    "BINANCE": 27.09999999998945
+   },
+   "is_usd": 211.69758566175176,
+   "is_bps": 4.234183450095259,
+   "terms_usd": {
+    "delay_drift": 121.72888979660573,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -123.30241630668168,
+    "routing_drift": 0.3910000000000054,
+    "execution_walk": 128.24519881395344,
+    "fees": 84.6362428060001,
+    "funding": -0.0,
+    "opportunity": -0.001329448125835242
+   },
+   "terms_bps": {
+    "delay_drift": 2.4347110476677534,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.4661833003456612,
+    "routing_drift": 0.007820428012025206,
+    "execution_walk": 2.565044361156955,
+    "fees": 1.692817504021997,
+    "funding": -0.0,
+    "opportunity": -2.6590417810271594e-05
+   },
+   "opportunity_at_expiry_mid_bps": -2.6590417810271594e-05,
+   "fill_part_ledger_usd": 211.69891511004965,
+   "unexplained_residual_usd": 1.7206502889166586e-10,
+   "unexplained_residual_bps": 3.4414889305224847e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 16,
+    "p50": 2.70642119443107,
+    "p95": 6.90676371906583,
+    "p99": 6.90676371906583,
+    "tail_mean_beyond_p95": 6.90676371906583,
+    "mean": 3.266157262828377
+   },
+   "amount_time_unhedged_base_s": 33.47947811899566,
+   "time_weighted_unhedged_base": 0.00929979806218513,
+   "escalation": {
+    "slices": 77,
+    "sent": 75,
+    "escalated_sent": 52,
+    "share_of_sent": 0.6933333333333334
+   },
+   "missed_opportunity_usd": -0.001329448125835242,
+   "opportunity_maker_leg_only_bps": 0.20594468238986785,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 14,
+    "unfilled_qty": 6185.4965014522995,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -162.07820082156616,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 934,
+    "ledger_trade_fill_rows": 934,
+    "base_fills": 9923.8034985477,
+    "base_ledger": 9923.8034985477,
+    "quote_fills": 995798.2978792618,
+    "quote_ledger": 995798.2978792618,
+    "fee_fills": 84.636242806,
+    "fee_ledger": 84.636242806,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_chunks": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 3766.9,
+    "BINANCE": 3766.9
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 1222.1,
+    "BINANCE": 1222.1
+   },
+   "is_usd": 236.10716759297037,
+   "is_bps": 4.7224018089104085,
+   "terms_usd": {
+    "delay_drift": -7.915000000046945,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 66.41010000001731,
+    "fees": 177.612067593,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": -0.15830866423413242,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 1.3282746964744843,
+    "fees": 3.5524357766700576,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 236.1071675930001,
+   "unexplained_residual_usd": 2.972910806420259e-11,
+   "unexplained_residual_bps": 5.946147045468317e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 7,
+    "p50": 6.006663242140673,
+    "p95": 6.7228922760037255,
+    "p99": 6.7228922760037255,
+    "tail_mean_beyond_p95": 6.7228922760037255,
+    "mean": 6.098448328388592
+   },
+   "amount_time_unhedged_base_s": 10.66625361442566,
+   "time_weighted_unhedged_base": 0.002962830075834724,
+   "escalation": {
+    "slices": 383,
+    "sent": 383,
+    "escalated_sent": 383,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": 9.288468357873114,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 376,
+    "unfilled_qty": 291096.3,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -198.438167593,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 14,
+    "ledger_trade_fill_rows": 14,
+    "base_fills": 7533.8,
+    "base_ledger": 7533.8,
+    "quote_fills": 755790.2718999999,
+    "quote_ledger": 755790.2718999999,
+    "fee_fills": 177.612067593,
+    "fee_ledger": 177.612067593,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_fixed_kappa": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4898.003498547702,
+    "BINANCE": 4898.000000000001
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 90.99650145229771,
+    "BINANCE": 90.99999999999909
+   },
+   "is_usd": 201.80821604575675,
+   "is_bps": 4.036385232278898,
+   "terms_usd": {
+    "delay_drift": 112.93388979661265,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -109.21031619619781,
+    "routing_drift": 0.656999999999914,
+    "execution_walk": 113.84989870346855,
+    "fees": 83.57907318999997,
+    "funding": -0.0,
+    "opportunity": -0.0013294481265262448
+   },
+   "terms_bps": {
+    "delay_drift": 2.2588014201339766,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.184325872078935,
+    "routing_drift": 0.013140719191559633,
+    "execution_walk": 2.277122600989323,
+    "fees": 1.6716729544607971,
+    "funding": -0.0,
+    "opportunity": -2.659041782409241e-05
+   },
+   "opportunity_at_expiry_mid_bps": -2.659041782409241e-05,
+   "fill_part_ledger_usd": 201.80954549385177,
+   "unexplained_residual_usd": -3.149125404888764e-11,
+   "unexplained_residual_bps": -6.29859553191099e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 18,
+    "p50": 2.7390999547043378,
+    "p95": 6.980197863233069,
+    "p99": 6.980197863233069,
+    "tail_mean_beyond_p95": 6.980197863233069,
+    "mean": 3.295589770513059
+   },
+   "amount_time_unhedged_base_s": 34.21133036748504,
+   "time_weighted_unhedged_base": 0.009503089108064538,
+   "escalation": {
+    "slices": 77,
+    "sent": 77,
+    "escalated_sent": 52,
+    "share_of_sent": 0.6753246753246753
+   },
+   "missed_opportunity_usd": -0.0013294481265262448,
+   "opportunity_maker_leg_only_bps": 0.691611262921874,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 68,
+    "unfilled_qty": 12138.496501452299,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -152.82783120556616,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 945,
+    "ledger_trade_fill_rows": 945,
+    "base_fills": 9796.003498547701,
+    "base_ledger": 9796.003498547701,
+    "quote_fills": 983352.8150792618,
+    "quote_ledger": 983352.8150792618,
+    "fee_fills": 83.57907319,
+    "fee_ledger": 83.57907319,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_sweep": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4989.0,
+    "BINANCE": 4989.0
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 416.35860836495317,
+   "is_bps": 8.32762793837613,
+   "terms_usd": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 181.3584999999532,
+    "fees": 235.000108365,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 3.6273685258784854,
+    "fees": 4.700259412497646,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 416.35860836497295,
+   "unexplained_residual_usd": 1.978150976356119e-11,
+   "unexplained_residual_bps": 3.956518492969358e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 1,
+    "p50": 8.32762793837613,
+    "p95": 8.32762793837613,
+    "p99": 8.32762793837613,
+    "tail_mean_beyond_p95": 8.32762793837613,
+    "mean": 8.32762793837613
+   },
+   "amount_time_unhedged_base_s": 8.489249467849731,
+   "time_weighted_unhedged_base": 222.86373366381252,
+   "escalation": {
+    "slices": 1,
+    "sent": 1,
+    "escalated_sent": 1,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": 0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 0,
+    "unfilled_qty": 0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -366.468608365,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2,
+    "ledger_trade_fill_rows": 2,
+    "base_fills": 9978.0,
+    "base_ledger": 9978.0,
+    "quote_fills": 999964.0974999999,
+    "quote_ledger": 999964.0974999999,
+    "fee_fills": 235.000108365,
+    "fee_ledger": 235.000108365,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w1_fixed_twap": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4989.0,
+   "target_notional_usd": 499972.635,
+   "executed_qty_per_leg": {
+    "BYBIT": 4969.599272276159,
+    "BINANCE": 4969.590000000023
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 19.400727723840646,
+    "BINANCE": 19.409999999977117
+   },
+   "is_usd": 238.3484408225613,
+   "is_bps": 4.767229726934181,
+   "terms_usd": {
+    "delay_drift": 59.63696833884497,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -54.37012375365574,
+    "routing_drift": 0.7889999999997941,
+    "execution_walk": 95.12687739230397,
+    "fees": 137.16924231000013,
+    "funding": -0.0,
+    "opportunity": -0.003523464931858733
+   },
+   "terms_bps": {
+    "delay_drift": 1.1928046489753379,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.0874619918679298,
+    "routing_drift": 0.015780863686665453,
+    "execution_walk": 1.9026416794251941,
+    "fees": 2.7435349998705454,
+    "funding": -0.0,
+    "opportunity": -7.047315563298245e-05
+   },
+   "opportunity_at_expiry_mid_bps": -7.047315563298245e-05,
+   "fill_part_ledger_usd": 238.35196428755603,
+   "unexplained_residual_usd": 6.289724296948407e-11,
+   "unexplained_residual_bps": 1.258013710480056e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 22,
+    "p50": 3.18297691439082,
+    "p95": 6.7228922760037255,
+    "p99": 7.573404241025231,
+    "tail_mean_beyond_p95": 7.148148258514478,
+    "mean": 3.606255133954666
+   },
+   "amount_time_unhedged_base_s": 31.783962609622836,
+   "time_weighted_unhedged_base": 0.008828734826281754,
+   "escalation": {
+    "slices": 210,
+    "sent": 198,
+    "escalated_sent": 169,
+    "share_of_sent": 0.8535353535353535
+   },
+   "missed_opportunity_usd": -0.003523464931858733,
+   "opportunity_maker_leg_only_bps": 0.14745360083676093,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 183,
+    "unfilled_qty": 144122.30072772386,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -188.65152087222728,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1078,
+    "ledger_trade_fill_rows": 1078,
+    "base_fills": 9939.189272276137,
+    "base_ledger": 9939.189272276137,
+    "quote_fills": 998229.2220431305,
+    "quote_ledger": 998229.2220431305,
+    "fee_fills": 137.16924231,
+    "fee_ledger": 137.16924231,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_adaptive": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 4234.899999999982,
+    "BINANCE": 4234.889999999983
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 717.3000000000175,
+    "BINANCE": 717.3100000000168
+   },
+   "is_usd": 167.96057799598023,
+   "is_bps": 3.359219131599527,
+   "terms_usd": {
+    "delay_drift": 94.23570000000672,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -111.29900000000137,
+    "routing_drift": 1.4769999999991867,
+    "execution_walk": 118.10284999999024,
+    "fees": 72.6113279959999,
+    "funding": -0.0,
+    "opportunity": -7.16730000001445
+   },
+   "terms_bps": {
+    "delay_drift": 1.8847182481550657,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.2259850173702564,
+    "routing_drift": 0.029540066583293813,
+    "execution_walk": 2.362062324088283,
+    "fees": 1.452229833246042,
+    "funding": -0.0,
+    "opportunity": -0.14334632310290127
+   },
+   "opportunity_at_expiry_mid_bps": -0.14335832312974395,
+   "fill_part_ledger_usd": 175.12787799598652,
+   "unexplained_residual_usd": -8.15703060652595e-12,
+   "unexplained_residual_bps": -1.6314097985028758e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 8,
+    "p50": 2.63326469222033,
+    "p95": 10.06644482907546,
+    "p99": 10.06644482907546,
+    "tail_mean_beyond_p95": 10.06644482907546,
+    "mean": 3.6196376947865003
+   },
+   "amount_time_unhedged_base_s": 48.315072198053656,
+   "time_weighted_unhedged_base": 0.01330977762336901,
+   "escalation": {
+    "slices": 256,
+    "sent": 255,
+    "escalated_sent": 60,
+    "share_of_sent": 0.23529411764705882
+   },
+   "missed_opportunity_usd": -7.16730000001445,
+   "opportunity_maker_leg_only_bps": -8.320698754855375,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 2,
+    "unfilled_qty": 243.90000000000103,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -175.1344779959992,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1010,
+    "ledger_trade_fill_rows": 1010,
+    "base_fills": 8469.789999999999,
+    "base_ledger": 8469.789999999999,
+    "quote_fills": 854354.4437999999,
+    "quote_ledger": 854354.4437999999,
+    "fee_fills": 72.611327996,
+    "fee_ledger": 72.611327996,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_adaptive_d05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 3318.6999999999866,
+    "BINANCE": 3318.6899999999882
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 1633.5000000000132,
+    "BINANCE": 1633.5100000000116
+   },
+   "is_usd": 109.29766219895627,
+   "is_bps": 2.185958171128843,
+   "terms_usd": {
+    "delay_drift": 67.09370000000453,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -74.06350000000012,
+    "routing_drift": 0.4460000000000804,
+    "execution_walk": 75.18844999998447,
+    "fees": 56.96231219899993,
+    "funding": -0.0,
+    "opportunity": -16.329300000032617
+   },
+   "terms_bps": {
+    "delay_drift": 1.341877024590904,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.481273338790108,
+    "routing_drift": 0.008920020105726926,
+    "execution_walk": 1.5037723895026553,
+    "fees": 1.1392488118468205,
+    "funding": -0.0,
+    "opportunity": -0.3265867361271556
+   },
+   "opportunity_at_expiry_mid_bps": -0.326598736153739,
+   "fill_part_ledger_usd": 125.62696219894599,
+   "unexplained_residual_usd": -4.290257038519485e-11,
+   "unexplained_residual_bps": -8.580533417561293e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 4,
+    "p50": 2.264505914214421,
+    "p95": 8.022686477437661,
+    "p99": 8.022686477437661,
+    "tail_mean_beyond_p95": 8.022686477437661,
+    "mean": 3.994370037729244
+   },
+   "amount_time_unhedged_base_s": 56.01779431068388,
+   "time_weighted_unhedged_base": 0.015431714189943062,
+   "escalation": {
+    "slices": 500,
+    "sent": 500,
+    "escalated_sent": 60,
+    "share_of_sent": 0.12
+   },
+   "missed_opportunity_usd": -16.329300000032617,
+   "opportunity_maker_leg_only_bps": -18.948642710241227,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 2,
+    "unfilled_qty": 350.0000000000018,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -125.63356219899869,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 712,
+    "ledger_trade_fill_rows": 712,
+    "base_fills": 6637.389999999998,
+    "base_ledger": 6637.389999999998,
+    "quote_fills": 670214.5236999998,
+    "quote_ledger": 670214.5236999998,
+    "fee_fills": 56.962312199,
+    "fee_ledger": 56.962312199,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_adaptive_d08": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 4277.3999999999805,
+    "BINANCE": 4277.389999999982
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 674.8000000000193,
+    "BINANCE": 674.8100000000177
+   },
+   "is_usd": 166.52527747597972,
+   "is_bps": 3.3305130564960237,
+   "terms_usd": {
+    "delay_drift": 93.31860000001124,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -110.44300000000463,
+    "routing_drift": 0.49600000000010586,
+    "execution_walk": 116.54894999998729,
+    "fees": 73.34702747599987,
+    "funding": -0.0,
+    "opportunity": -6.742300000014154
+   },
+   "terms_bps": {
+    "delay_drift": 1.866376206812195,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.208864978781755,
+    "routing_drift": 0.009920022359732515,
+    "execution_walk": 2.3309842540382544,
+    "fees": 1.4669438560114487,
+    "funding": -0.0,
+    "opportunity": -0.13484630394385216
+   },
+   "opportunity_at_expiry_mid_bps": -0.13485830397070736,
+   "fill_part_ledger_usd": 173.267577476057,
+   "unexplained_residual_usd": 6.31246166449273e-11,
+   "unexplained_residual_bps": 1.2624951785626784e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 7,
+    "p50": 2.951950214381014,
+    "p95": 10.059567313420493,
+    "p99": 10.059567313420493,
+    "tail_mean_beyond_p95": 10.059567313420493,
+    "mean": 3.5409821469963405
+   },
+   "amount_time_unhedged_base_s": 51.45784339085451,
+   "time_weighted_unhedged_base": 0.014175544428515057,
+   "escalation": {
+    "slices": 327,
+    "sent": 327,
+    "escalated_sent": 60,
+    "share_of_sent": 0.1834862385321101
+   },
+   "missed_opportunity_usd": -6.742300000014154,
+   "opportunity_maker_leg_only_bps": -7.827697643630882,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 1,
+    "unfilled_qty": 1.0231815394945443e-12,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -173.2741774759992,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1012,
+    "ledger_trade_fill_rows": 1012,
+    "base_fills": 8554.789999999999,
+    "base_ledger": 8554.789999999999,
+    "quote_fills": 863007.1357999999,
+    "quote_ledger": 863007.1357999999,
+    "fee_fills": 73.347027476,
+    "fee_ledger": 73.347027476,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_adaptive_lam05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 4280.399999999991,
+    "BINANCE": 4280.389999999993
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 671.8000000000084,
+    "BINANCE": 671.8100000000068
+   },
+   "is_usd": 182.77891025197928,
+   "is_bps": 3.6555864447314317,
+   "terms_usd": {
+    "delay_drift": 108.47770000000698,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -129.12050000000005,
+    "routing_drift": 1.5319999999992076,
+    "execution_walk": 135.2515499999871,
+    "fees": 73.35046025199999,
+    "funding": -0.0,
+    "opportunity": -6.712300000013954
+   },
+   "terms_bps": {
+    "delay_drift": 2.1695588901858778,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.5824158207652608,
+    "routing_drift": 0.030640069062699817,
+    "execution_walk": 2.7050370971533586,
+    "fees": 1.4670125116862012,
+    "funding": -0.0,
+    "opportunity": -0.13424630259144513
+   },
+   "opportunity_at_expiry_mid_bps": -0.1342583026183003,
+   "fill_part_ledger_usd": 189.4912102520421,
+   "unexplained_residual_usd": 4.885691851086449e-11,
+   "unexplained_residual_bps": 9.771405726921406e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 10,
+    "p50": 2.9519502143810143,
+    "p95": 10.035727390069088,
+    "p99": 10.035727390069088,
+    "tail_mean_beyond_p95": 10.035727390069088,
+    "mean": 4.647358536826732
+   },
+   "amount_time_unhedged_base_s": 50.29212179509814,
+   "time_weighted_unhedged_base": 0.01385441285394812,
+   "escalation": {
+    "slices": 122,
+    "sent": 121,
+    "escalated_sent": 60,
+    "share_of_sent": 0.49586776859504134
+   },
+   "missed_opportunity_usd": -6.712300000013954,
+   "opportunity_maker_leg_only_bps": -7.792897565191376,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 4,
+    "unfilled_qty": 1101.300000000001,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -189.4978102519992,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1216,
+    "ledger_trade_fill_rows": 1216,
+    "base_fills": 8560.789999999999,
+    "base_ledger": 8560.789999999999,
+    "quote_fills": 863063.7415999998,
+    "quote_ledger": 863063.7416,
+    "fee_fills": 73.350460252,
+    "fee_ledger": 73.350460252,
+    "base_diff": 0.0,
+    "quote_diff": 1.1641532182693481e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_adaptive_lam2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 3410.3999999999837,
+    "BINANCE": 3410.3899999999862
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 1541.800000000016,
+    "BINANCE": 1541.8100000000136
+   },
+   "is_usd": 146.74718255895644,
+   "is_bps": 2.9349502665570295,
+   "terms_usd": {
+    "delay_drift": 102.47470000000285,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -109.33499999999721,
+    "routing_drift": 0.5540000000001356,
+    "execution_walk": 109.91894999998208,
+    "fees": 58.54683255899992,
+    "funding": -0.0,
+    "opportunity": -15.412300000031337
+   },
+   "terms_bps": {
+    "delay_drift": 2.0494986195699454,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.1867049288328535,
+    "routing_drift": 0.011080024974379004,
+    "execution_walk": 2.1983839551570763,
+    "fees": 1.170939290477159,
+    "funding": -0.0,
+    "opportunity": -0.3082466947886768
+   },
+   "opportunity_at_expiry_mid_bps": -0.30825869481528295,
+   "fill_part_ledger_usd": 162.1594825589256,
+   "unexplained_residual_usd": -6.218670023372397e-11,
+   "unexplained_residual_bps": -1.2437368080572447e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 3,
+    "p50": 3.8682023520103064,
+    "p95": 10.151465770336404,
+    "p99": 10.151465770336404,
+    "tail_mean_beyond_p95": 10.151465770336404,
+    "mean": 5.432495263077852
+   },
+   "amount_time_unhedged_base_s": 58.39847706267233,
+   "time_weighted_unhedged_base": 0.01608754179361231,
+   "escalation": {
+    "slices": 556,
+    "sent": 556,
+    "escalated_sent": 60,
+    "share_of_sent": 0.1079136690647482
+   },
+   "missed_opportunity_usd": -15.412300000031337,
+   "opportunity_maker_leg_only_bps": -17.884920312610955,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 2,
+    "unfilled_qty": 2.9558577807620168e-12,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -162.16608255899789,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 728,
+    "ledger_trade_fill_rows": 728,
+    "base_fills": 6820.789999999997,
+    "base_ledger": 6820.789999999997,
+    "quote_fills": 688890.8876999997,
+    "quote_ledger": 688890.8876999997,
+    "fee_fills": 58.546832559,
+    "fee_ledger": 58.546832559,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_chunks": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 4952.2,
+    "BINANCE": 4952.2
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 279.2015231149969,
+   "is_bps": 5.584043048732971,
+   "terms_usd": {
+    "delay_drift": -8.265000000006012,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": -1.4460000000027946,
+    "execution_walk": 54.63750000000571,
+    "fees": 234.275023115,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": -0.16530037258716002,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": -0.028920065185882818,
+    "execution_walk": 1.0927524630641658,
+    "fees": 4.685511023441847,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 279.2015231150087,
+   "unexplained_residual_usd": 1.1766587704187259e-11,
+   "unexplained_residual_bps": 2.353322845227145e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 5.6718862972308095,
+    "p95": 6.653781013222016,
+    "p99": 6.653781013222016,
+    "tail_mean_beyond_p95": 6.653781013222016,
+    "mean": 5.5166769672289835
+   },
+   "amount_time_unhedged_base_s": 20.582588934898375,
+   "time_weighted_unhedged_base": 0.006156774791194227,
+   "escalation": {
+    "slices": 13,
+    "sent": 13,
+    "escalated_sent": 13,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 1,
+    "unfilled_qty": 144.59999999999997,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -279.201523115,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 26,
+    "ledger_trade_fill_rows": 26,
+    "base_fills": 9904.4,
+    "base_ledger": 9904.4,
+    "quote_fills": 996902.5655,
+    "quote_ledger": 996902.5655,
+    "fee_fills": 234.275023115,
+    "fee_ledger": 234.275023115,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_fixed_kappa": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 4197.099999999984,
+    "BINANCE": 4197.089999999985
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 755.1000000000158,
+    "BINANCE": 755.1100000000151
+   },
+   "is_usd": 171.6469609489783,
+   "is_bps": 3.4329469568420063,
+   "terms_usd": {
+    "delay_drift": 100.97970000000964,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -117.63150000000478,
+    "routing_drift": 0.4680000000000916,
+    "execution_walk": 123.38644999998844,
+    "fees": 71.989610949,
+    "funding": -0.0,
+    "opportunity": -7.545300000015118
+   },
+   "terms_bps": {
+    "delay_drift": 2.0195985521753297,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.352635302840068,
+    "routing_drift": 0.009360021097489386,
+    "execution_walk": 2.4677345622734723,
+    "fees": 1.4397954642789763,
+    "funding": -0.0,
+    "opportunity": -0.150906340143193
+   },
+   "opportunity_at_expiry_mid_bps": -0.15091834017002662,
+   "fill_part_ledger_usd": 179.19226094898107,
+   "unexplained_residual_usd": -1.233502189279534e-11,
+   "unexplained_residual_bps": -2.4670099391994706e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 6,
+    "p50": 2.6858119150205613,
+    "p95": 10.085336782392261,
+    "p99": 10.085336782392261,
+    "tail_mean_beyond_p95": 10.085336782392261,
+    "mean": 3.998403165919997
+   },
+   "amount_time_unhedged_base_s": 54.128827979847145,
+   "time_weighted_unhedged_base": 0.01491134403094988,
+   "escalation": {
+    "slices": 369,
+    "sent": 369,
+    "escalated_sent": 60,
+    "share_of_sent": 0.16260162601626016
+   },
+   "missed_opportunity_usd": -7.545300000015118,
+   "opportunity_maker_leg_only_bps": -8.759179743191513,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 1,
+    "unfilled_qty": 1.0231815394945443e-12,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -179.1988609489992,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 888,
+    "ledger_trade_fill_rows": 888,
+    "base_fills": 8394.189999999999,
+    "base_ledger": 8394.189999999999,
+    "quote_fills": 847044.8116999998,
+    "quote_ledger": 847044.8116999998,
+    "fee_fills": 71.989610949,
+    "fee_ledger": 71.989610949,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_sweep": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 4952.2,
+    "BINANCE": 4952.2
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 405.43524303805293,
+   "is_bps": 8.108723137823011,
+   "terms_usd": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 170.4236000000529,
+    "fees": 235.01164303800002,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 3.4084796827142623,
+    "fees": 4.7002434551087475,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 405.43524303801223,
+   "unexplained_residual_usd": -4.069988790433854e-11,
+   "unexplained_residual_bps": -8.139995928418531e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 2,
+    "p50": 5.690506611202409,
+    "p95": 8.108869640167159,
+    "p99": 8.108869640167159,
+    "tail_mean_beyond_p95": 8.108869640167159,
+    "mean": 6.899688125684784
+   },
+   "amount_time_unhedged_base_s": 8.427389001846313,
+   "time_weighted_unhedged_base": 1.646104070922075,
+   "escalation": {
+    "slices": 2,
+    "sent": 2,
+    "escalated_sent": 2,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": 0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 0,
+    "unfilled_qty": 0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -405.435243038,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 4,
+    "ledger_trade_fill_rows": 4,
+    "base_fills": 9904.4,
+    "base_ledger": 9904.4,
+    "quote_fills": 1000002.4064,
+    "quote_ledger": 1000002.4064,
+    "fee_fills": 235.011643038,
+    "fee_ledger": 235.011643038,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_29_w2_fixed_twap": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 4952.2,
+   "target_notional_usd": 499998.873,
+   "executed_qty_per_leg": {
+    "BYBIT": 4952.200000000005,
+    "BINANCE": 4952.200000000006
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 217.42599377899853,
+   "is_bps": 4.348529677165863,
+   "terms_usd": {
+    "delay_drift": 88.91730000000177,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -113.19349999999318,
+    "routing_drift": 1.5549999999992135,
+    "execution_walk": 130.72649999999084,
+    "fees": 109.42069377899989,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 1.7783500084009543,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.263875102774345,
+    "routing_drift": 0.031100070099542274,
+    "execution_walk": 2.61453589316372,
+    "fees": 2.1884188082759914,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 217.42599377911225,
+   "unexplained_residual_usd": 1.1371525943104643e-10,
+   "unexplained_residual_bps": 2.2743103149163784e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 3.5111433803843375,
+    "p95": 9.515081472599336,
+    "p99": 9.515081472599336,
+    "tail_mean_beyond_p95": 9.515081472599336,
+    "mean": 4.160242759866739
+   },
+   "amount_time_unhedged_base_s": 24.915554793000535,
+   "time_weighted_unhedged_base": 0.007361870067143567,
+   "escalation": {
+    "slices": 15,
+    "sent": 15,
+    "escalated_sent": 2,
+    "share_of_sent": 0.13333333333333333
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1349.4,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -217.425993779,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1190,
+    "ledger_trade_fill_rows": 1190,
+    "base_fills": 9904.4,
+    "base_ledger": 9904.4,
+    "quote_fills": 996982.6427,
+    "quote_ledger": 996982.6427,
+    "fee_fills": 109.420693779,
+    "fee_ledger": 109.420693779,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_adaptive": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 3314.5055234428237,
+    "BINANCE": 3314.499999999987
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 1980.0944765571767,
+    "BINANCE": 1980.1000000000136
+   },
+   "is_usd": 216.57911388118194,
+   "is_bps": 4.33253839086081,
+   "terms_usd": {
+    "delay_drift": 128.9373425821038,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -151.11844895588726,
+    "routing_drift": 0.3279999999999248,
+    "execution_walk": 165.29752133867547,
+    "fees": 53.3397194689998,
+    "funding": -0.0,
+    "opportunity": 19.79497944729019
+   },
+   "terms_bps": {
+    "delay_drift": 2.579316060268888,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -3.0230361087723012,
+    "routing_drift": 0.006561447993464589,
+    "execution_walk": 3.306680151562716,
+    "fees": 1.0670298636643691,
+    "funding": -0.0,
+    "opportunity": 0.3959869761436731
+   },
+   "opportunity_at_expiry_mid_bps": -0.00012596229429305,
+   "fill_part_ledger_usd": 196.78413443400012,
+   "unexplained_residual_usd": 1.0837197805813048e-10,
+   "unexplained_residual_bps": 2.1679179816386333e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 5,
+    "p50": 5.015571420779691,
+    "p95": 7.388106461850419,
+    "p99": 7.388106461850419,
+    "tail_mean_beyond_p95": 7.388106461850419,
+    "mean": 4.976209333358813
+   },
+   "amount_time_unhedged_base_s": 40.56336243111862,
+   "time_weighted_unhedged_base": 0.011174416857027948,
+   "escalation": {
+    "slices": 506,
+    "sent": 506,
+    "escalated_sent": 60,
+    "share_of_sent": 0.11857707509881422
+   },
+   "missed_opportunity_usd": 19.79497944729019,
+   "opportunity_maker_leg_only_bps": 43.17558766398289,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 4,
+    "unfilled_qty": 2125.8944765571623,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -130.48590450408636,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 828,
+    "ledger_trade_fill_rows": 828,
+    "base_fills": 6629.005523442838,
+    "base_ledger": 6629.005523442838,
+    "quote_fills": 627537.4973108205,
+    "quote_ledger": 627537.4973108205,
+    "fee_fills": 53.339719469,
+    "fee_ledger": 53.339719469,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_adaptive_d05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 4466.005523442817,
+    "BINANCE": 4465.999999999989
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 828.594476557183,
+    "BINANCE": 828.6000000000113
+   },
+   "is_usd": 228.02305574669012,
+   "is_bps": 4.561467748759534,
+   "terms_usd": {
+    "delay_drift": 123.7279425820974,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -156.10350000001353,
+    "routing_drift": 0.09570000000012753,
+    "execution_walk": 180.16437238529636,
+    "fees": 71.8585613319999,
+    "funding": -0.0,
+    "opportunity": 8.27997944730987
+   },
+   "terms_bps": {
+    "delay_drift": 2.475105062777412,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -3.1227591367320824,
+    "routing_drift": 0.0019144224785839692,
+    "execution_walk": 3.604082803907259,
+    "fees": 1.4374884544671065,
+    "funding": -0.0,
+    "opportunity": 0.1656361418612556
+   },
+   "opportunity_at_expiry_mid_bps": -0.00012596229409519123,
+   "fill_part_ledger_usd": 219.7430762995416,
+   "unexplained_residual_usd": 1.6135004443640355e-10,
+   "unexplained_residual_bps": 3.2277131869295887e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 7,
+    "p50": 4.163348260339725,
+    "p95": 6.5110041610622496,
+    "p99": 6.5110041610622496,
+    "tail_mean_beyond_p95": 6.5110041610622496,
+    "mean": 4.015824446058723
+   },
+   "amount_time_unhedged_base_s": 47.18287129265732,
+   "time_weighted_unhedged_base": 0.012997962711571743,
+   "escalation": {
+    "slices": 507,
+    "sent": 507,
+    "escalated_sent": 60,
+    "share_of_sent": 0.11834319526627218
+   },
+   "missed_opportunity_usd": 8.27997944730987,
+   "opportunity_maker_leg_only_bps": 18.067346727156853,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 5,
+    "unfilled_qty": 3018.89447655717,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -130.41484636959103,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1160,
+    "ledger_trade_fill_rows": 1160,
+    "base_fills": 8932.00552344283,
+    "base_ledger": 8932.00552344283,
+    "quote_fills": 845364.6052108222,
+    "quote_ledger": 845364.6052108222,
+    "fee_fills": 71.858561332,
+    "fee_ledger": 71.858561332,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_adaptive_d08": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 2785.899999999987,
+    "BINANCE": 2785.8899999999894
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 2508.7000000000135,
+    "BINANCE": 2508.710000000011
+   },
+   "is_usd": 195.40326029996433,
+   "is_bps": 3.9089278360119932,
+   "terms_usd": {
+    "delay_drift": 111.06399999998256,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -129.799448955893,
+    "routing_drift": 0.08900000000013931,
+    "execution_walk": 144.21189895589478,
+    "fees": 44.761610299999894,
+    "funding": -0.0,
+    "opportunity": 25.076199999979963
+   },
+   "terms_bps": {
+    "delay_drift": 2.221770304714036,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.5965619936117346,
+    "routing_drift": 0.0017803929006688915,
+    "execution_walk": 2.8848746190185697,
+    "fees": 0.8954298112416021,
+    "funding": -0.0,
+    "opportunity": 0.5016347017488506
+   },
+   "opportunity_at_expiry_mid_bps": -0.0002280503265449299,
+   "fill_part_ledger_usd": 170.32706030000347,
+   "unexplained_residual_usd": 1.9099388737231493e-11,
+   "unexplained_residual_bps": 3.820720911778552e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 3,
+    "p50": 4.945505168616985,
+    "p95": 6.950374199134043,
+    "p99": 6.950374199134043,
+    "tail_mean_beyond_p95": 6.950374199134043,
+    "mean": 5.594924713609154
+   },
+   "amount_time_unhedged_base_s": 50.23074739047074,
+   "time_weighted_unhedged_base": 0.01383759325510407,
+   "escalation": {
+    "slices": 546,
+    "sent": 546,
+    "escalated_sent": 60,
+    "share_of_sent": 0.10989010989010989
+   },
+   "missed_opportunity_usd": 25.076199999979963,
+   "opportunity_maker_leg_only_bps": 54.70173168755202,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1638.8000000000018,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -114.59436030000285,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 690,
+    "ledger_trade_fill_rows": 690,
+    "base_fills": 5571.789999999998,
+    "base_ledger": 5571.789999999998,
+    "quote_fills": 526622.2539999998,
+    "quote_ledger": 526622.2539999998,
+    "fee_fills": 44.7616103,
+    "fee_ledger": 44.7616103,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_adaptive_lam05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 5104.899999999998,
+    "BINANCE": 5104.899999999997
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 189.70000000000255,
+    "BINANCE": 189.70000000000346
+   },
+   "is_usd": 237.88302117796542,
+   "is_bps": 4.7587105853287,
+   "terms_usd": {
+    "delay_drift": 133.68939999997363,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -133.7052169470777,
+    "routing_drift": 1.0730000000004738,
+    "execution_walk": 154.41541694707016,
+    "fees": 82.4104211779999,
+    "funding": -0.0,
+    "opportunity": -1.0231815394945443e-12
+   },
+   "terms_bps": {
+    "delay_drift": 2.674378187126564,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.674694595894365,
+    "routing_drift": 0.021464736881073865,
+    "execution_walk": 3.088990023437755,
+    "fees": 1.6485722337776922,
+    "funding": -0.0,
+    "opportunity": -2.0468147741670813e-14
+   },
+   "opportunity_at_expiry_mid_bps": -2.0468147741670813e-14,
+   "fill_part_ledger_usd": 237.8830211778616,
+   "unexplained_residual_usd": -1.0484768608876038e-10,
+   "unexplained_residual_bps": -2.0974165838617675e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 12,
+    "p50": 4.261452300768904,
+    "p95": 6.636670859446407,
+    "p99": 6.636670859446407,
+    "tail_mean_beyond_p95": 6.636670859446407,
+    "mean": 4.298175500798721
+   },
+   "amount_time_unhedged_base_s": 27.027175348978503,
+   "time_weighted_unhedged_base": 0.007507534204598876,
+   "escalation": {
+    "slices": 67,
+    "sent": 66,
+    "escalated_sent": 52,
+    "share_of_sent": 0.7878787878787878
+   },
+   "missed_opportunity_usd": -1.0231815394945443e-12,
+   "opportunity_maker_leg_only_bps": 4.326114695643324,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 51,
+    "unfilled_qty": 8385.0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -135.785021178,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1180,
+    "ledger_trade_fill_rows": 1180,
+    "base_fills": 10209.8,
+    "base_ledger": 10209.8,
+    "quote_fills": 969485.6434000001,
+    "quote_ledger": 969485.6434000001,
+    "fee_fills": 82.41042117799999,
+    "fee_ledger": 82.41042117799999,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_adaptive_lam2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 4397.299999999977,
+    "BINANCE": 4397.289999999986
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 897.3000000000229,
+    "BINANCE": 897.310000000014
+   },
+   "is_usd": 230.61804018546727,
+   "is_bps": 4.613378893390296,
+   "terms_usd": {
+    "delay_drift": 125.51649999997244,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -159.4165000000188,
+    "routing_drift": 0.09870000000013333,
+    "execution_walk": 184.72285000251188,
+    "fees": 70.73429018299998,
+    "funding": -0.0,
+    "opportunity": 8.962200000001644
+   },
+   "terms_bps": {
+    "delay_drift": 2.5108841069259333,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -3.1890337623491187,
+    "routing_drift": 0.001974435722426763,
+    "execution_walk": 3.6952724801717065,
+    "fees": 1.4149980682637002,
+    "funding": -0.0,
+    "opportunity": 0.1792835646556482
+   },
+   "opportunity_at_expiry_mid_bps": -0.0002280503263993786,
+   "fill_part_ledger_usd": 221.65584018542393,
+   "unexplained_residual_usd": -4.169464773440268e-11,
+   "unexplained_residual_bps": -8.340770204730855e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 6,
+    "p50": 4.273733740218047,
+    "p95": 6.5110041610622496,
+    "p99": 6.5110041610622496,
+    "tail_mean_beyond_p95": 6.5110041610622496,
+    "mean": 4.3589375002312645
+   },
+   "amount_time_unhedged_base_s": 57.81846965969366,
+   "time_weighted_unhedged_base": 0.015927863058935832,
+   "escalation": {
+    "slices": 514,
+    "sent": 514,
+    "escalated_sent": 60,
+    "share_of_sent": 0.11673151750972763
+   },
+   "missed_opportunity_usd": 8.962200000001644,
+   "opportunity_maker_leg_only_bps": 19.56545774434624,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 4,
+    "unfilled_qty": 1901.4000000000092,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -133.6951401855061,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1168,
+    "ledger_trade_fill_rows": 1168,
+    "base_fills": 8794.589999999991,
+    "base_ledger": 8794.589999999991,
+    "quote_fills": 832144.0939000016,
+    "quote_ledger": 832144.0939000016,
+    "fee_fills": 70.734290183,
+    "fee_ledger": 70.734290183,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_chunks": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 844.6,
+    "BINANCE": 844.6
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 4450.0,
+    "BINANCE": 4450.0
+   },
+   "is_usd": 50.649302918989086,
+   "is_bps": 1.0132096555129795,
+   "terms_usd": {
+    "delay_drift": -4.193000000014145,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 17.324300000003234,
+    "fees": 37.518002919,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": -0.08387851047773213,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 0.34656248010129836,
+    "fees": 0.7505256858894134,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 50.649302918986365,
+   "unexplained_residual_usd": -2.7213786779611837e-12,
+   "unexplained_residual_bps": -5.4439587396249444e-14,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 2,
+    "p50": 4.708436159507044,
+    "p95": 7.971532001875656,
+    "p99": 7.971532001875656,
+    "tail_mean_beyond_p95": 7.971532001875656,
+    "mean": 6.33998408069135
+   },
+   "amount_time_unhedged_base_s": 2.4969362020492554,
+   "time_weighted_unhedged_base": 0.0006935920495404082,
+   "escalation": {
+    "slices": 614,
+    "sent": 614,
+    "escalated_sent": 614,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": 101.48239533796801,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 607,
+    "unfilled_qty": 1465767.2,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -33.757302919,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 4,
+    "ledger_trade_fill_rows": 4,
+    "base_fills": 1689.2,
+    "base_ledger": 1689.2,
+    "quote_fills": 159656.7887,
+    "quote_ledger": 159656.7887,
+    "fee_fills": 37.518002919,
+    "fee_ledger": 37.518002919,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_fixed_kappa": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 5222.599997049735,
+    "BINANCE": 5222.589999999995
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 72.0000029502653,
+    "BINANCE": 72.01000000000568
+   },
+   "is_usd": 257.70220024686057,
+   "is_bps": 5.155181660736465,
+   "terms_usd": {
+    "delay_drift": 152.09779840683336,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -168.4928173154899,
+    "routing_drift": 0.6969999999999246,
+    "execution_walk": 189.1478673302215,
+    "fees": 84.26374846199975,
+    "funding": -0.0,
+    "opportunity": -0.01139663670403479
+   },
+   "terms_bps": {
+    "delay_drift": 3.042627421241241,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -3.37060017709808,
+    "routing_drift": 0.01394307698611394,
+    "execution_walk": 3.7837923614703435,
+    "fees": 1.6856469611826825,
+    "funding": -0.0,
+    "opportunity": -0.0002279830458352168
+   },
+   "opportunity_at_expiry_mid_bps": -0.0002279830458352168,
+   "fill_part_ledger_usd": 257.71359688331165,
+   "unexplained_residual_usd": -2.5295321393059567e-10,
+   "unexplained_residual_bps": -5.0601809694686175e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 4.710015305473344,
+    "p95": 6.630931042560331,
+    "p99": 6.630931042560331,
+    "tail_mean_beyond_p95": 6.630931042560331,
+    "mean": 4.347511646984047
+   },
+   "amount_time_unhedged_base_s": 56.2417892238088,
+   "time_weighted_unhedged_base": 0.015622689048100751,
+   "escalation": {
+    "slices": 123,
+    "sent": 48,
+    "escalated_sent": 27,
+    "share_of_sent": 0.5625
+   },
+   "missed_opportunity_usd": -0.01139663670403479,
+   "opportunity_maker_leg_only_bps": 1.6419624188165587,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 6,
+    "unfilled_qty": 2583.800002950262,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -153.24690127949958,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1326,
+    "ledger_trade_fill_rows": 1326,
+    "base_fills": 10445.189997049738,
+    "base_ledger": 10445.189997049738,
+    "quote_fills": 991303.7073198727,
+    "quote_ledger": 991303.7073198726,
+    "fee_fills": 84.263748462,
+    "fee_ledger": 84.263748462,
+    "base_diff": 0.0,
+    "quote_diff": -1.1641532182693481e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_sweep": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 5292.1,
+    "BINANCE": 5292.1
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 2.5,
+    "BINANCE": 2.5
+   },
+   "is_usd": 663.563682460977,
+   "is_bps": 13.27420302689192,
+   "terms_usd": {
+    "delay_drift": 105.84199999997892,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 322.70669999999814,
+    "fees": 235.014982461,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 2.117307251598475,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 6.455558625588575,
+    "fees": 4.70133714970487,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 663.5636824609849,
+   "unexplained_residual_usd": 7.844391802791506e-12,
+   "unexplained_residual_bps": 1.5692246601947623e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 1,
+    "p50": 13.280473790401158,
+    "p95": 13.280473790401158,
+    "p99": 13.280473790401158,
+    "tail_mean_beyond_p95": 13.280473790401158,
+    "mean": 13.280473790401158
+   },
+   "amount_time_unhedged_base_s": 9.005002427101136,
+   "time_weighted_unhedged_base": 0.0025013847307766416,
+   "escalation": {
+    "slices": 724,
+    "sent": 7,
+    "escalated_sent": 7,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": 0.05701258165054383,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 0,
+    "unfilled_qty": 0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -557.721682461,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2,
+    "ledger_trade_fill_rows": 2,
+    "base_fills": 10584.2,
+    "base_ledger": 10584.2,
+    "quote_fills": 1000003.7713,
+    "quote_ledger": 1000003.7713,
+    "fee_fills": 235.014982461,
+    "fee_ledger": 235.014982461,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w1_fixed_twap": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5294.6,
+   "target_notional_usd": 499889.65900000004,
+   "executed_qty_per_leg": {
+    "BYBIT": 844.6000000000014,
+    "BINANCE": 844.6000000000012
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 4449.999999999999,
+    "BINANCE": 4449.999999999999
+   },
+   "is_usd": 30.961720676997153,
+   "is_bps": 0.6193710975925019,
+   "terms_usd": {
+    "delay_drift": 9.745999999995616,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -18.93300000000933,
+    "routing_drift": 0.08900000000012936,
+    "execution_walk": 26.479900000010723,
+    "fees": 13.579820677000015,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 0.19496302483015787,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -0.37874358189132545,
+    "routing_drift": 0.0017803929006686924,
+    "execution_walk": 0.5297148985434548,
+    "fees": 0.2716563632095461,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 30.961720676968188,
+   "unexplained_residual_usd": -2.8965274623260484e-11,
+   "unexplained_residual_bps": -5.794333629786184e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 2,
+    "p50": 3.474113703221945,
+    "p95": 4.285507494832578,
+    "p99": 4.285507494832578,
+    "tail_mean_beyond_p95": 4.285507494832578,
+    "mean": 3.8798105990272616
+   },
+   "amount_time_unhedged_base_s": 4.10243403929776,
+   "time_weighted_unhedged_base": 0.0011395628094484807,
+   "escalation": {
+    "slices": 546,
+    "sent": 546,
+    "escalated_sent": 542,
+    "share_of_sent": 0.9926739926739927
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": 101.482395337968,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 539,
+    "unfilled_qty": 1430536.4000000001,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -14.069720677,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 262,
+    "ledger_trade_fill_rows": 262,
+    "base_fills": 1689.2,
+    "base_ledger": 1689.2,
+    "quote_fills": 159746.1941,
+    "quote_ledger": 159746.1941,
+    "fee_fills": 13.579820677,
+    "fee_ledger": 13.579820677,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_adaptive": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.5,
+    "BINANCE": 5143.5
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 363.66659688201327,
+   "is_bps": 7.273711370793923,
+   "terms_usd": {
+    "delay_drift": 218.08190000001494,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -234.36942655276107,
+    "routing_drift": 1.270000000000276,
+    "execution_walk": 290.97892655275956,
+    "fees": 87.70519688199956,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 4.361865536716022,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -4.687633061433871,
+    "routing_drift": 0.025401325060127284,
+    "execution_walk": 5.819882125206253,
+    "fees": 1.7541954452453923,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 363.6665968820597,
+   "unexplained_residual_usd": 4.644107320928015e-11,
+   "unexplained_residual_bps": 9.288699186849112e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 5.736455172214207,
+    "p95": 11.053473751640132,
+    "p99": 11.053473751640132,
+    "tail_mean_beyond_p95": 11.053473751640132,
+    "mean": 6.040017823771441
+   },
+   "amount_time_unhedged_base_s": 26.074714519605322,
+   "time_weighted_unhedged_base": 0.007799702915915075,
+   "escalation": {
+    "slices": 15,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1554.0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -415.101596882,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1525,
+    "ledger_trade_fill_rows": 1525,
+    "base_fills": 10287.0,
+    "base_ledger": 10287.0,
+    "quote_fills": 1000683.0956,
+    "quote_ledger": 1000683.0956,
+    "fee_fills": 87.705196882,
+    "fee_ledger": 87.705196882,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_adaptive_d05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.500000000015,
+    "BINANCE": 5143.500000000014
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 393.57081051001626,
+   "is_bps": 7.871826844047645,
+   "terms_usd": {
+    "delay_drift": 243.3431000000157,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -255.27081000056708,
+    "routing_drift": 0.18500000000006625,
+    "execution_walk": 319.08671000056756,
+    "fees": 86.22681050999998,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 4.867115893100878,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -5.105682537940933,
+    "routing_drift": 0.003700193020570243,
+    "execution_walk": 6.382067120542695,
+    "fees": 1.7246261753244354,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 393.5708105099409,
+   "unexplained_residual_usd": -7.537437340943143e-11,
+   "unexplained_residual_bps": -1.5075661103747763e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 5.5071676768908375,
+    "p95": 11.210674622154643,
+    "p99": 11.210674622154643,
+    "tail_mean_beyond_p95": 11.210674622154643,
+    "mean": 5.787413930427185
+   },
+   "amount_time_unhedged_base_s": 25.86894312899284,
+   "time_weighted_unhedged_base": 0.007738150728482099,
+   "escalation": {
+    "slices": 15,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1737.3,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -445.00581051,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1544,
+    "ledger_trade_fill_rows": 1544,
+    "base_fills": 10287.0,
+    "base_ledger": 10287.0,
+    "quote_fills": 1000736.535,
+    "quote_ledger": 1000736.535,
+    "fee_fills": 86.22681050999999,
+    "fee_ledger": 86.22681050999999,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_adaptive_d08": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.500000000001,
+    "BINANCE": 5143.500000000001
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 371.5193050860125,
+   "is_bps": 7.430773728031773,
+   "terms_usd": {
+    "delay_drift": 223.52320000001524,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -239.46881017381273,
+    "routing_drift": 5.660000000002786,
+    "execution_walk": 294.3968101738075,
+    "fees": 87.40810508599965,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 4.470697213920469,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -4.7896260543193785,
+    "routing_drift": 0.1132059053861102,
+    "execution_walk": 5.888243363691218,
+    "fees": 1.7482532993533537,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 371.51930508600265,
+   "unexplained_residual_usd": -9.833911462919787e-12,
+   "unexplained_residual_bps": -1.9668848951345122e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 5.705554477777886,
+    "p95": 11.22395796166638,
+    "p99": 11.22395796166638,
+    "tail_mean_beyond_p95": 11.22395796166638,
+    "mean": 6.023270594208131
+   },
+   "amount_time_unhedged_base_s": 24.934235405169968,
+   "time_weighted_unhedged_base": 0.0074585525547974756,
+   "escalation": {
+    "slices": 15,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1597.0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -422.954305086,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1479,
+    "ledger_trade_fill_rows": 1479,
+    "base_fills": 10287.0,
+    "base_ledger": 10287.0,
+    "quote_fills": 1000692.7278,
+    "quote_ledger": 1000692.7278,
+    "fee_fills": 87.408105086,
+    "fee_ledger": 87.408105086,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_adaptive_lam05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.499999999977,
+    "BINANCE": 5143.49999999998
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 2.2737367544323206e-11,
+    "BINANCE": 2.000888343900442e-11
+   },
+   "is_usd": 332.24627312501207,
+   "is_bps": 6.645272113120022,
+   "terms_usd": {
+    "delay_drift": 193.18690000001047,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -211.64242672600085,
+    "routing_drift": 0.9300000000003366,
+    "execution_walk": 260.0070267260032,
+    "fees": 89.76477312499954,
+    "funding": -0.0,
+    "opportunity": -6.184563972055069e-13
+   },
+   "terms_bps": {
+    "delay_drift": 3.8639395624074826,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -4.2330693525827945,
+    "routing_drift": 0.018600970319623458,
+    "execution_walk": 5.200411814002341,
+    "fees": 1.7953891189733822,
+    "funding": -0.0,
+    "opportunity": -1.2369773213329813e-14
+   },
+   "opportunity_at_expiry_mid_bps": -1.2187864783713888e-14,
+   "fill_part_ledger_usd": 332.2462731252959,
+   "unexplained_residual_usd": 2.8319391276454553e-10,
+   "unexplained_residual_bps": 5.664173726913376e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 5.847621019390019,
+    "p95": 10.321681702521698,
+    "p99": 10.321681702521698,
+    "tail_mean_beyond_p95": 10.321681702521698,
+    "mean": 6.079504060478901
+   },
+   "amount_time_unhedged_base_s": 30.321482682871306,
+   "time_weighted_unhedged_base": 0.009070034370602172,
+   "escalation": {
+    "slices": 15,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": -6.184563972055069e-13,
+   "opportunity_maker_leg_only_bps": -3.6381685921562454e-14,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1390.8,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -383.681273125,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1795,
+    "ledger_trade_fill_rows": 1795,
+    "base_fills": 10287.0,
+    "base_ledger": 10287.0,
+    "quote_fills": 1000608.8515,
+    "quote_ledger": 1000608.8515,
+    "fee_fills": 89.764773125,
+    "fee_ledger": 89.764773125,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_adaptive_lam2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.500000000019,
+    "BINANCE": 5143.500000000018
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 379.4504868230202,
+   "is_bps": 7.589405637805499,
+   "terms_usd": {
+    "delay_drift": 229.37470000001878,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -244.01181017381265,
+    "routing_drift": 0.016000000000008185,
+    "execution_walk": 307.53421017381413,
+    "fees": 86.53738682299992,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 4.587733319108967,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -4.880490794278537,
+    "routing_drift": 0.00032001669367098904,
+    "execution_walk": 6.151005070655794,
+    "fees": 1.7308380256256053,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 379.4504868230424,
+   "unexplained_residual_usd": 2.2225776774575934e-11,
+   "unexplained_residual_bps": 4.4453872485410073e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 5.390440910666928,
+    "p95": 11.364013046456463,
+    "p99": 11.364013046456463,
+    "tail_mean_beyond_p95": 11.364013046456463,
+    "mean": 5.865492085031441
+   },
+   "amount_time_unhedged_base_s": 23.492633290835787,
+   "time_weighted_unhedged_base": 0.0070273275760423925,
+   "escalation": {
+    "slices": 15,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1722.4999999999989,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -430.8854868230004,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1429,
+    "ledger_trade_fill_rows": 1429,
+    "base_fills": 10287.000000000002,
+    "base_ledger": 10287.000000000002,
+    "quote_fills": 1000844.9819000001,
+    "quote_ledger": 1000844.9819000001,
+    "fee_fills": 86.537386823,
+    "fee_ledger": 86.537386823,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_chunks": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.5,
+    "BINANCE": 5143.5
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 297.2800863050244,
+   "is_bps": 5.945911894594469,
+   "terms_usd": {
+    "delay_drift": -30.31599999997814,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 92.57850000000249,
+    "fees": 235.017586305,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": -0.6063516303323591,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 1.8516665921878315,
+    "fees": 4.700596932738996,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 297.28008630506986,
+   "unexplained_residual_usd": 4.547473508864641e-11,
+   "unexplained_residual_bps": 9.095421480390807e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 6.0758637575529,
+    "p95": 6.65146959173958,
+    "p99": 6.65146959173958,
+    "tail_mean_beyond_p95": 6.65146959173958,
+    "mean": 5.876855250682787
+   },
+   "amount_time_unhedged_base_s": 19.676404237747192,
+   "time_weighted_unhedged_base": 0.005885782848839547,
+   "escalation": {
+    "slices": 33,
+    "sent": 33,
+    "escalated_sent": 33,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 21,
+    "unfilled_qty": 7578.7,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -348.715086305,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 26,
+    "ledger_trade_fill_rows": 26,
+    "base_fills": 10287.0,
+    "base_ledger": 10287.0,
+    "quote_fills": 1000071.8404999999,
+    "quote_ledger": 1000071.8405,
+    "fee_fills": 235.017586305,
+    "fee_ledger": 235.017586305,
+    "base_diff": 0.0,
+    "quote_diff": 1.1641532182693481e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_fixed_kappa": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.500000000012,
+    "BINANCE": 5143.500000000012
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 354.48193881101633,
+   "is_bps": 7.090008626520329,
+   "terms_usd": {
+    "delay_drift": 209.65820000001753,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -226.1173100005748,
+    "routing_drift": 0.16699999999997742,
+    "execution_walk": 282.6478100005735,
+    "fees": 88.12623881100015,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 4.19338274781139,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -4.5225821205078125,
+    "routing_drift": 0.0033401742401887877,
+    "execution_walk": 5.653251101855199,
+    "fees": 1.7626167231213647,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 354.4819388110766,
+   "unexplained_residual_usd": 6.02540239924565e-11,
+   "unexplained_residual_bps": 1.2051433461517819e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 5.248202678500328,
+    "p95": 11.64051243773669,
+    "p99": 11.64051243773669,
+    "tail_mean_beyond_p95": 11.64051243773669,
+    "mean": 5.834988237777531
+   },
+   "amount_time_unhedged_base_s": 24.119909070461077,
+   "time_weighted_unhedged_base": 0.007214963943978372,
+   "escalation": {
+    "slices": 15,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 3,
+    "unfilled_qty": 1986.599999999999,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -405.9169388110004,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1595,
+    "ledger_trade_fill_rows": 1595,
+    "base_fills": 10287.000000000002,
+    "base_ledger": 10287.000000000002,
+    "quote_fills": 1000758.9973000002,
+    "quote_ledger": 1000758.9973000002,
+    "fee_fills": 88.126238811,
+    "fee_ledger": 88.126238811,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_sweep": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5142.9,
+    "BINANCE": 5142.9
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.6000000000003638,
+    "BINANCE": 0.6000000000003638
+   },
+   "is_usd": 443.8621529260661,
+   "is_bps": 8.87770616406337,
+   "terms_usd": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 208.89820000006608,
+    "fees": 234.969952926,
+    "funding": -0.0,
+    "opportunity": -0.0059999999999896525
+   },
+   "terms_bps": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 4.178181954862997,
+    "fees": 4.699644215460499,
+    "funding": -0.0,
+    "opportunity": -0.00012000626012635255
+   },
+   "opportunity_at_expiry_mid_bps": -0.00012000626012635255,
+   "fill_part_ledger_usd": 443.8681529260542,
+   "unexplained_residual_usd": -1.1823431123048067e-11,
+   "unexplained_residual_bps": -2.3648095849016097e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 1,
+    "p50": 8.878861908078887,
+    "p95": 8.878861908078887,
+    "p99": 8.878861908078887,
+    "tail_mean_beyond_p95": 8.878861908078887,
+    "mean": 8.878861908078887
+   },
+   "amount_time_unhedged_base_s": 8.751124691963195,
+   "time_weighted_unhedged_base": 0.0024308127643834234,
+   "escalation": {
+    "slices": 723,
+    "sent": 330,
+    "escalated_sent": 330,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": -0.0059999999999896525,
+   "opportunity_maker_leg_only_bps": -0.0018000939018993818,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 0,
+    "unfilled_qty": 0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -495.297152926,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2,
+    "ledger_trade_fill_rows": 2,
+    "base_fills": 10285.8,
+    "base_ledger": 10285.8,
+    "quote_fills": 999828.5847999998,
+    "quote_ledger": 999828.5848000001,
+    "fee_fills": 234.969952926,
+    "fee_ledger": 234.969952926,
+    "base_diff": 0.0,
+    "quote_diff": 2.3283064365386963e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_30_w2_fixed_twap": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 5143.5,
+   "target_notional_usd": 499973.9175,
+   "executed_qty_per_leg": {
+    "BYBIT": 5143.500000000004,
+    "BINANCE": 5143.500000000004
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 265.3790849380155,
+   "is_bps": 5.307858583203304,
+   "terms_usd": {
+    "delay_drift": 142.09900000001426,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -168.77210588650107,
+    "routing_drift": 1.085000000000295,
+    "execution_walk": 205.9417058865021,
+    "fees": 85.02548493799996,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 2.8421282596209485,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -3.3756182068537823,
+    "routing_drift": 0.021701132039558743,
+    "execution_walk": 4.119048987920497,
+    "fees": 1.7005984104760818,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 265.3790849380638,
+   "unexplained_residual_usd": 4.8260062612826005e-11,
+   "unexplained_residual_bps": 9.652516046064744e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 13,
+    "p50": 4.947864910277472,
+    "p95": 8.515131782261895,
+    "p99": 8.515131782261895,
+    "tail_mean_beyond_p95": 8.515131782261895,
+    "mean": 5.175124908935709
+   },
+   "amount_time_unhedged_base_s": 25.689895581672854,
+   "time_weighted_unhedged_base": 0.0075891107825043986,
+   "escalation": {
+    "slices": 16,
+    "sent": 16,
+    "escalated_sent": 1,
+    "share_of_sent": 0.0625
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 4,
+    "unfilled_qty": 1389.8,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -316.814084938,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1939,
+    "ledger_trade_fill_rows": 1939,
+    "base_fills": 10287.0,
+    "base_ledger": 10287.0,
+    "quote_fills": 1000428.7414,
+    "quote_ledger": 1000428.7414,
+    "fee_fills": 85.025484938,
+    "fee_ledger": 85.025484938,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_adaptive": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.379833609904,
+    "BINANCE": 6996.370000000016
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.020166390095255338,
+    "BINANCE": 0.029999999983374437
+   },
+   "is_usd": 216.3492460456576,
+   "is_bps": 4.327004600130073,
+   "terms_usd": {
+    "delay_drift": 112.08677789581546,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -99.89304183083232,
+    "routing_drift": 1.7919999999984797,
+    "execution_walk": 113.7458926627863,
+    "fees": 88.61643229299992,
+    "funding": -0.0,
+    "opportunity": 0.0011850248897642241
+   },
+   "terms_bps": {
+    "delay_drift": 2.2417457533759957,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.9978699229290555,
+    "routing_drift": 0.03584016300103092,
+    "execution_walk": 2.2749281996291777,
+    "fees": 1.7723367064473392,
+    "funding": -0.0,
+    "opportunity": 2.3700605585638683e-05
+   },
+   "opportunity_at_expiry_mid_bps": 2.3700605585638683e-05,
+   "fill_part_ledger_usd": 216.34806102103178,
+   "unexplained_residual_usd": 2.63952415480162e-10,
+   "unexplained_residual_bps": 5.279072318824146e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 14,
+    "p50": 2.8746312321680647,
+    "p95": 7.367584810407268,
+    "p99": 7.367584810407268,
+    "tail_mean_beyond_p95": 7.367584810407268,
+    "mean": 3.4834911504688204
+   },
+   "amount_time_unhedged_base_s": 64.66215638464325,
+   "time_weighted_unhedged_base": 0.017961413212586364,
+   "escalation": {
+    "slices": 16,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.0011850248897642241,
+   "opportunity_maker_leg_only_bps": -3.629966726234769e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 5,
+    "unfilled_qty": 6002.9201663901085,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -146.38524604566103,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1338,
+    "ledger_trade_fill_rows": 1338,
+    "base_fills": 13992.74983360989,
+    "base_ledger": 13992.74983360989,
+    "quote_fills": 1001828.9201876586,
+    "quote_ledger": 1001828.9201876586,
+    "fee_fills": 88.616432293,
+    "fee_ledger": 88.616432293,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_adaptive_d05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.379833609902,
+    "BINANCE": 6996.370000000012
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.020166390097983822,
+    "BINANCE": 0.02999999998792191
+   },
+   "is_usd": 265.2148497476528,
+   "is_bps": 5.304321119005505,
+   "terms_usd": {
+    "delay_drift": 159.72157789582963,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -147.8053391509946,
+    "routing_drift": 0.13300000000002116,
+    "execution_walk": 166.53178998292782,
+    "fees": 86.63263599499993,
+    "funding": -0.0,
+    "opportunity": 0.001185024889973408
+   },
+   "terms_bps": {
+    "delay_drift": 3.194446086257393,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.9561202274546865,
+    "routing_drift": 0.0026600120977354432,
+    "execution_walk": 3.3306509474590653,
+    "fees": 1.7326606000404077,
+    "funding": -0.0,
+    "opportunity": 2.370060558982238e-05
+   },
+   "opportunity_at_expiry_mid_bps": 2.370060558982238e-05,
+   "fill_part_ledger_usd": 265.21366472279357,
+   "unexplained_residual_usd": 3.0752289603697136e-11,
+   "unexplained_residual_bps": 6.150485893149268e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 14,
+    "p50": 3.102973483522131,
+    "p95": 11.225631020344036,
+    "p99": 11.225631020344036,
+    "tail_mean_beyond_p95": 11.225631020344036,
+    "mean": 4.01658332172291
+   },
+   "amount_time_unhedged_base_s": 65.0875087423882,
+   "time_weighted_unhedged_base": 0.01807956469230131,
+   "escalation": {
+    "slices": 16,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.001185024889973408,
+   "opportunity_maker_leg_only_bps": -3.6299667267258984e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 4,
+    "unfilled_qty": 7876.520166390109,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -195.25084974766102,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1423,
+    "ledger_trade_fill_rows": 1423,
+    "base_fills": 13992.74983360989,
+    "base_ledger": 13992.74983360989,
+    "quote_fills": 1001885.0307876586,
+    "quote_ledger": 1001885.0307876586,
+    "fee_fills": 86.632635995,
+    "fee_ledger": 86.632635995,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_adaptive_d08": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.379833609905,
+    "BINANCE": 6996.370000000015
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.020166390094345843,
+    "BINANCE": 0.02999999998428393
+   },
+   "is_usd": 221.02608288766004,
+   "is_bps": 4.420541762377136,
+   "terms_usd": {
+    "delay_drift": 118.1297778958142,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -103.55582039416419,
+    "routing_drift": 0.0859999999999687,
+    "execution_walk": 118.25107122612026,
+    "fees": 88.11386913499987,
+    "funding": -0.0,
+    "opportunity": 0.001185024889937028
+   },
+   "terms_bps": {
+    "delay_drift": 2.36260630304975,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.0711258273635464,
+    "routing_drift": 0.001720007822594951,
+    "execution_walk": 2.365032180688763,
+    "fees": 1.7622853975739856,
+    "funding": -0.0,
+    "opportunity": 2.3700605589094777e-05
+   },
+   "opportunity_at_expiry_mid_bps": 2.3700605589094777e-05,
+   "fill_part_ledger_usd": 221.02489786281436,
+   "unexplained_residual_usd": 4.425260158313904e-11,
+   "unexplained_residual_bps": 8.850560568977275e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 14,
+    "p50": 2.8884941337667622,
+    "p95": 7.647887915789729,
+    "p99": 7.647887915789729,
+    "tail_mean_beyond_p95": 7.647887915789729,
+    "mean": 3.4743004315190573
+   },
+   "amount_time_unhedged_base_s": 64.32776296151921,
+   "time_weighted_unhedged_base": 0.01786852768596436,
+   "escalation": {
+    "slices": 16,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.001185024889937028,
+   "opportunity_maker_leg_only_bps": -3.629966726071059e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 5,
+    "unfilled_qty": 6635.320166390109,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -151.06208288766103,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1332,
+    "ledger_trade_fill_rows": 1332,
+    "base_fills": 13992.74983360989,
+    "base_ledger": 13992.74983360989,
+    "quote_fills": 1001839.4447876586,
+    "quote_ledger": 1001839.4447876586,
+    "fee_fills": 88.113869135,
+    "fee_ledger": 88.113869135,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_adaptive_lam05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.379833609905,
+    "BINANCE": 6996.370000000015
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.020166390094345843,
+    "BINANCE": 0.02999999998428393
+   },
+   "is_usd": 201.34750802464427,
+   "is_bps": 4.026968475145511,
+   "terms_usd": {
+    "delay_drift": 100.28377789580306,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -88.28091803325117,
+    "routing_drift": 0.18299999999988045,
+    "execution_walk": 98.6330688652027,
+    "fees": 90.52739427199987,
+    "funding": -0.0,
+    "opportunity": 0.001185024889937028
+   },
+   "terms_bps": {
+    "delay_drift": 2.0056846797699848,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.7656263907338483,
+    "routing_drift": 0.0036600166457533135,
+    "execution_walk": 1.9726703490088011,
+    "fees": 1.8105561198492304,
+    "funding": -0.0,
+    "opportunity": 2.3700605589094777e-05
+   },
+   "opportunity_at_expiry_mid_bps": 2.3700605589094777e-05,
+   "fill_part_ledger_usd": 201.34632299982906,
+   "unexplained_residual_usd": 7.472067409253214e-11,
+   "unexplained_residual_bps": 1.4944202784740693e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 14,
+    "p50": 2.7271103538987562,
+    "p95": 6.091485342474064,
+    "p99": 6.091485342474064,
+    "tail_mean_beyond_p95": 6.091485342474064,
+    "mean": 3.3174560085724405
+   },
+   "amount_time_unhedged_base_s": 62.43157122522571,
+   "time_weighted_unhedged_base": 0.01734181646552093,
+   "escalation": {
+    "slices": 16,
+    "sent": 15,
+    "escalated_sent": 1,
+    "share_of_sent": 0.06666666666666667
+   },
+   "missed_opportunity_usd": 0.001185024889937028,
+   "opportunity_maker_leg_only_bps": -3.629966726071059e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 5,
+    "unfilled_qty": 4496.620166390109,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -131.383508024661,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1396,
+    "ledger_trade_fill_rows": 1396,
+    "base_fills": 13992.74983360989,
+    "base_ledger": 13992.74983360989,
+    "quote_fills": 1001730.5248876587,
+    "quote_ledger": 1001730.5248876587,
+    "fee_fills": 90.527394272,
+    "fee_ledger": 90.527394272,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_adaptive_lam2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.399928672393,
+    "BINANCE": 6996.390000000035
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 7.132760674721794e-05,
+    "BINANCE": 0.009999999964747985
+   },
+   "is_usd": 214.8320647801947,
+   "is_bps": 4.29666083681738,
+   "terms_usd": {
+    "delay_drift": 123.33839500703921,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -102.32460457781687,
+    "routing_drift": 0.23199999999993395,
+    "execution_walk": 107.50575493446065,
+    "fees": 86.0795258359999,
+    "funding": -0.0,
+    "opportunity": 0.0009935805118674917
+   },
+   "terms_bps": {
+    "delay_drift": 2.4667791190522173,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.0465013990447,
+    "routing_drift": 0.004640021102814655,
+    "execution_walk": 2.1501248774571557,
+    "fees": 1.7215983465492781,
+    "funding": -0.0,
+    "opportunity": 1.9871700613844226e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.9871700613844226e-05,
+   "fill_part_ledger_usd": 214.83107119955093,
+   "unexplained_residual_usd": -1.31905153466505e-10,
+   "unexplained_residual_bps": -2.6381150674774265e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 15,
+    "p50": 3.103211362205991,
+    "p95": 6.0914853424740665,
+    "p99": 6.0914853424740665,
+    "tail_mean_beyond_p95": 6.0914853424740665,
+    "mean": 3.1504451249975878
+   },
+   "amount_time_unhedged_base_s": 64.51581744116164,
+   "time_weighted_unhedged_base": 0.017920764177974356,
+   "escalation": {
+    "slices": 17,
+    "sent": 17,
+    "escalated_sent": 1,
+    "share_of_sent": 0.058823529411764705
+   },
+   "missed_opportunity_usd": 0.0009935805118674917,
+   "opportunity_maker_leg_only_bps": -1.283902760639727e-07,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 5,
+    "unfilled_qty": 6378.400071327645,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -144.86806478021475,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1658,
+    "ledger_trade_fill_rows": 1658,
+    "base_fills": 13992.789928672355,
+    "base_ledger": 13992.789928672355,
+    "quote_fills": 1001673.9826979336,
+    "quote_ledger": 1001673.9826979337,
+    "fee_fills": 86.079525836,
+    "fee_ledger": 86.079525836,
+    "base_diff": 0.0,
+    "quote_diff": 1.1641532182693481e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_chunks": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.400000000001,
+    "BINANCE": 6996.400000000001
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 327.81657447800416,
+   "is_bps": 6.5563613078913106,
+   "terms_usd": {
+    "delay_drift": 0.025000000000019895,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 92.62260000000411,
+    "fees": 235.16897447800002,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 0.00050000227401074,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 1.8524604249900951,
+    "fees": 4.703400880627205,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 327.81657447801115,
+   "unexplained_residual_usd": 6.991740519879386e-12,
+   "unexplained_residual_bps": 1.398354463691978e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 10,
+    "p50": 6.105296298888283,
+    "p95": 7.4977681382489365,
+    "p99": 7.4977681382489365,
+    "tail_mean_beyond_p95": 7.4977681382489365,
+    "mean": 6.3786170231803165
+   },
+   "amount_time_unhedged_base_s": 23.756852245330812,
+   "time_weighted_unhedged_base": 0.007106361383101733,
+   "escalation": {
+    "slices": 254,
+    "sent": 254,
+    "escalated_sent": 254,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 245,
+    "unfilled_qty": 209373.4,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -257.852574478,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 20,
+    "ledger_trade_fill_rows": 20,
+    "base_fills": 13992.8,
+    "base_ledger": 13992.8,
+    "quote_fills": 1000693.4144,
+    "quote_ledger": 1000693.4144,
+    "fee_fills": 235.168974478,
+    "fee_ledger": 235.168974478,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_fixed_kappa": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.379833609906,
+    "BINANCE": 6996.3700000000135
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.020166390093436348,
+    "BINANCE": 0.02999999998610292
+   },
+   "is_usd": 172.92947502165666,
+   "is_bps": 3.45860523016972,
+   "terms_usd": {
+    "delay_drift": 78.20697789582675,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -55.118904420093365,
+    "routing_drift": 0.05499999999995425,
+    "execution_walk": 61.28575525203326,
+    "fees": 88.49946126899985,
+    "funding": -0.0,
+    "opportunity": 0.0011850248902007814
+   },
+   "terms_bps": {
+    "delay_drift": 1.5641466716555976,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.1023831020402153,
+    "routing_drift": 0.0011000050028218379,
+    "execution_walk": 1.225720679618316,
+    "fees": 1.7699972753276052,
+    "funding": -0.0,
+    "opportunity": 2.3700605594369868e-05
+   },
+   "opportunity_at_expiry_mid_bps": 2.3700605594369868e-05,
+   "fill_part_ledger_usd": 172.92828999665934,
+   "unexplained_residual_usd": -1.071214228431927e-10,
+   "unexplained_residual_bps": -2.1424382006727907e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 15,
+    "p50": 3.1029734835221308,
+    "p95": 6.091485342474064,
+    "p99": 6.091485342474064,
+    "tail_mean_beyond_p95": 6.091485342474064,
+    "mean": 3.041123340467207
+   },
+   "amount_time_unhedged_base_s": 63.64553860446888,
+   "time_weighted_unhedged_base": 0.01767902405252874,
+   "escalation": {
+    "slices": 16,
+    "sent": 16,
+    "escalated_sent": 1,
+    "share_of_sent": 0.0625
+   },
+   "missed_opportunity_usd": 0.0011850248902007814,
+   "opportunity_maker_leg_only_bps": -3.6299667259073494e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 5,
+    "unfilled_qty": 4530.4201663901085,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -102.96547502166102,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1418,
+    "ledger_trade_fill_rows": 1418,
+    "base_fills": 13992.74983360989,
+    "base_ledger": 13992.74983360989,
+    "quote_fills": 1001643.4229876586,
+    "quote_ledger": 1001643.4229876586,
+    "fee_fills": 88.499461269,
+    "fee_ledger": 88.499461269,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_shadow": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.392105714408,
+    "BINANCE": 6996.390000000016
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.007894285591646621,
+    "BINANCE": 0.009999999983847374
+   },
+   "is_usd": 242.44584994536015,
+   "is_bps": 4.84893905188201,
+   "terms_usd": {
+    "delay_drift": 27.118973236634293,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -24.988998046147472,
+    "routing_drift": 0.08699999999992089,
+    "execution_walk": 83.38958751757822,
+    "fees": 156.83899772300006,
+    "funding": -0.0,
+    "opportunity": 0.00028951429513645775
+   },
+   "terms_bps": {
+    "delay_drift": 0.5423819314857102,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -0.49978223393254934,
+    "routing_drift": 0.0017400079135544086,
+    "execution_walk": 1.6677993355029421,
+    "fees": 3.1367942206001165,
+    "funding": -0.0,
+    "opportunity": 5.790312237069208e-06
+   },
+   "opportunity_at_expiry_mid_bps": 5.790312237069208e-06,
+   "fill_part_ledger_usd": 242.44556043116515,
+   "unexplained_residual_usd": 1.0012968232331332e-10,
+   "unexplained_residual_bps": 2.002602754303593e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 12,
+    "p50": 2.769075785419181,
+    "p95": 7.50500244875058,
+    "p99": 7.50500244875058,
+    "tail_mean_beyond_p95": 7.50500244875058,
+    "mean": 3.819163614526277
+   },
+   "amount_time_unhedged_base_s": 46.38318803378775,
+   "time_weighted_unhedged_base": 0.012884005931324143,
+   "escalation": {
+    "slices": 259,
+    "sent": 252,
+    "escalated_sent": 243,
+    "share_of_sent": 0.9642857142857143
+   },
+   "missed_opportunity_usd": 0.00028951429513645775,
+   "opportunity_maker_leg_only_bps": -1.4209778691037943e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 244,
+    "unfilled_qty": 215812.1078942856,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -172.48184994536842,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 627,
+    "ledger_trade_fill_rows": 627,
+    "base_fills": 13992.782105714394,
+    "base_ledger": 13992.782105714394,
+    "quote_fills": 1000920.5608475872,
+    "quote_ledger": 1000920.5608475872,
+    "fee_fills": 156.838997723,
+    "fee_ledger": 156.838997723,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_shadow_r2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.392105714408,
+    "BINANCE": 6996.390000000016
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.007894285591646621,
+    "BINANCE": 0.009999999983847374
+   },
+   "is_usd": 242.44584994536015,
+   "is_bps": 4.84893905188201,
+   "terms_usd": {
+    "delay_drift": 27.118973236634293,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -24.988998046147472,
+    "routing_drift": 0.08699999999992089,
+    "execution_walk": 83.38958751757822,
+    "fees": 156.83899772300006,
+    "funding": -0.0,
+    "opportunity": 0.00028951429513645775
+   },
+   "terms_bps": {
+    "delay_drift": 0.5423819314857102,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -0.49978223393254934,
+    "routing_drift": 0.0017400079135544086,
+    "execution_walk": 1.6677993355029421,
+    "fees": 3.1367942206001165,
+    "funding": -0.0,
+    "opportunity": 5.790312237069208e-06
+   },
+   "opportunity_at_expiry_mid_bps": 5.790312237069208e-06,
+   "fill_part_ledger_usd": 242.44556043116515,
+   "unexplained_residual_usd": 1.0012968232331332e-10,
+   "unexplained_residual_bps": 2.002602754303593e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 12,
+    "p50": 2.769075785419181,
+    "p95": 7.50500244875058,
+    "p99": 7.50500244875058,
+    "tail_mean_beyond_p95": 7.50500244875058,
+    "mean": 3.819163614526277
+   },
+   "amount_time_unhedged_base_s": 46.38318803378775,
+   "time_weighted_unhedged_base": 0.012884005931324143,
+   "escalation": {
+    "slices": 259,
+    "sent": 252,
+    "escalated_sent": 243,
+    "share_of_sent": 0.9642857142857143
+   },
+   "missed_opportunity_usd": 0.00028951429513645775,
+   "opportunity_maker_leg_only_bps": -1.4209778691037943e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 244,
+    "unfilled_qty": 215812.1078942856,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -172.48184994536842,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 627,
+    "ledger_trade_fill_rows": 627,
+    "base_fills": 13992.782105714394,
+    "base_ledger": 13992.782105714394,
+    "quote_fills": 1000920.5608475872,
+    "quote_ledger": 1000920.5608475872,
+    "fee_fills": 156.838997723,
+    "fee_ledger": 156.838997723,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_sweep": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6994.9,
+    "BINANCE": 6994.9
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 1.5,
+    "BINANCE": 1.5
+   },
+   "is_usd": 591.3189041200109,
+   "is_bps": 11.826431869012357,
+   "terms_usd": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 356.34400000001096,
+    "fees": 234.95990411999998,
+    "funding": -0.0,
+    "opportunity": 0.014999999999986358
+   },
+   "terms_bps": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 7.126912413197874,
+    "fees": 4.699219454450078,
+    "funding": -0.0,
+    "opportunity": 0.0003000013644059325
+   },
+   "opportunity_at_expiry_mid_bps": 0.0003000013644059325,
+   "fill_part_ledger_usd": 591.3039041200409,
+   "unexplained_residual_usd": 3.001332515850663e-11,
+   "unexplained_residual_bps": 6.002692331946052e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 1,
+    "p50": 11.828667886433276,
+    "p95": 11.828667886433276,
+    "p99": 11.828667886433276,
+    "tail_mean_beyond_p95": 11.828667886433276,
+    "mean": 11.828667886433276
+   },
+   "amount_time_unhedged_base_s": 11.902475666999816,
+   "time_weighted_unhedged_base": 0.0033061885909903017,
+   "escalation": {
+    "slices": 724,
+    "sent": 133,
+    "escalated_sent": 133,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.014999999999986358,
+   "opportunity_maker_leg_only_bps": -0.00270001227965595,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 0,
+    "unfilled_qty": 0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -521.35490412,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2,
+    "ledger_trade_fill_rows": 2,
+    "base_fills": 13989.8,
+    "base_ledger": 13989.8,
+    "quote_fills": 999730.8159999999,
+    "quote_ledger": 999730.816,
+    "fee_fills": 234.95990411999998,
+    "fee_ledger": 234.95990411999998,
+    "base_diff": 0.0,
+    "quote_diff": 1.1641532182693481e-10,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w1_fixed_twap": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 6996.4,
+   "target_notional_usd": 499997.726,
+   "executed_qty_per_leg": {
+    "BYBIT": 6996.392105714408,
+    "BINANCE": 6996.390000000016
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.007894285591646621,
+    "BINANCE": 0.009999999983847374
+   },
+   "is_usd": 242.44584994536015,
+   "is_bps": 4.84893905188201,
+   "terms_usd": {
+    "delay_drift": 27.118973236634293,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -24.988998046147472,
+    "routing_drift": 0.08699999999992089,
+    "execution_walk": 83.38958751757822,
+    "fees": 156.83899772300006,
+    "funding": -0.0,
+    "opportunity": 0.00028951429513645775
+   },
+   "terms_bps": {
+    "delay_drift": 0.5423819314857102,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -0.49978223393254934,
+    "routing_drift": 0.0017400079135544086,
+    "execution_walk": 1.6677993355029421,
+    "fees": 3.1367942206001165,
+    "funding": -0.0,
+    "opportunity": 5.790312237069208e-06
+   },
+   "opportunity_at_expiry_mid_bps": 5.790312237069208e-06,
+   "fill_part_ledger_usd": 242.44556043116515,
+   "unexplained_residual_usd": 1.0012968232331332e-10,
+   "unexplained_residual_bps": 2.002602754303593e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 12,
+    "p50": 2.769075785419181,
+    "p95": 7.50500244875058,
+    "p99": 7.50500244875058,
+    "tail_mean_beyond_p95": 7.50500244875058,
+    "mean": 3.819163614526277
+   },
+   "amount_time_unhedged_base_s": 46.38318803378775,
+   "time_weighted_unhedged_base": 0.012884005931324143,
+   "escalation": {
+    "slices": 259,
+    "sent": 252,
+    "escalated_sent": 243,
+    "share_of_sent": 0.9642857142857143
+   },
+   "missed_opportunity_usd": 0.00028951429513645775,
+   "opportunity_maker_leg_only_bps": -1.4209778691037943e-05,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 244,
+    "unfilled_qty": 215812.1078942856,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -172.48184994536842,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 627,
+    "ledger_trade_fill_rows": 627,
+    "base_fills": 13992.782105714394,
+    "base_ledger": 13992.782105714394,
+    "quote_fills": 1000920.5608475872,
+    "quote_ledger": 1000920.5608475872,
+    "fee_fills": 156.838997723,
+    "fee_ledger": 156.838997723,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_adaptive": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921176983111,
+    "BINANCE": 7013.92000000005
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07882301688914595,
+    "BINANCE": 0.07999999994990503
+   },
+   "is_usd": 271.64441355956836,
+   "is_bps": 5.432964441352835,
+   "terms_usd": {
+    "delay_drift": 176.88019966934104,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -119.00603525793973,
+    "routing_drift": 0.1570000000000789,
+    "execution_walk": 127.94492937300798,
+    "fees": 85.6675665060001,
+    "funding": -0.0,
+    "opportunity": 0.0007532691588857943
+   },
+   "terms_bps": {
+    "delay_drift": 3.5376535912901708,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.380154074918925,
+    "routing_drift": 0.0031400440234187867,
+    "execution_walk": 2.558934463721341,
+    "fees": 1.713375351642432,
+    "funding": -0.0,
+    "opportunity": 1.5065594397349338e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5065594397349338e-05,
+   "fill_part_ledger_usd": 271.6436602905891,
+   "unexplained_residual_usd": 1.7962520360015333e-10,
+   "unexplained_residual_bps": 3.59255443961631e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 43,
+    "p50": 4.153833812021842,
+    "p95": 6.750066928920487,
+    "p99": 9.188594371708648,
+    "tail_mean_beyond_p95": 8.153380171289292,
+    "mean": 4.486878534552014
+   },
+   "amount_time_unhedged_base_s": 43.639206989199884,
+   "time_weighted_unhedged_base": 0.01212200011344981,
+   "escalation": {
+    "slices": 57,
+    "sent": 55,
+    "escalated_sent": 1,
+    "share_of_sent": 0.01818181818181818
+   },
+   "missed_opportunity_usd": 0.0007532691588857943,
+   "opportunity_maker_leg_only_bps": -0.0010089487616426849,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 44,
+    "unfilled_qty": 36035.77882301694,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -341.78366063890076,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2139,
+    "ledger_trade_fill_rows": 2139,
+    "base_fills": 14027.841176983064,
+    "base_ledger": 14027.841176983064,
+    "quote_fills": 999098.8235950221,
+    "quote_ledger": 999098.8235950221,
+    "fee_fills": 85.667566506,
+    "fee_ledger": 85.667566506,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_adaptive_d05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.9211769831045,
+    "BINANCE": 7013.920000000045
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07882301689551241,
+    "BINANCE": 0.079999999955362
+   },
+   "is_usd": 274.8219096265679,
+   "is_bps": 5.496515253675215,
+   "terms_usd": {
+    "delay_drift": 178.29819966934167,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -127.55918039658542,
+    "routing_drift": 0.16299999999988443,
+    "execution_walk": 138.27597451165335,
+    "fees": 85.64316257300013,
+    "funding": -0.0,
+    "opportunity": 0.0007532691583037252
+   },
+   "terms_bps": {
+    "delay_drift": 3.566013988902958,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.5512193760273605,
+    "routing_drift": 0.0032600457058384845,
+    "execution_walk": 2.765558263359919,
+    "fees": 1.7128872661394738,
+    "funding": -0.0,
+    "opportunity": 1.5065594385707791e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5065594385707791e-05,
+   "fill_part_ledger_usd": 274.8211563576342,
+   "unexplained_residual_usd": 2.2458834791905247e-10,
+   "unexplained_residual_bps": 4.491829933836722e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 41,
+    "p50": 4.153833812021842,
+    "p95": 6.750066928920487,
+    "p99": 9.134214971993735,
+    "tail_mean_beyond_p95": 8.123462642309322,
+    "mean": 4.502782923055617
+   },
+   "amount_time_unhedged_base_s": 43.731210772250535,
+   "time_weighted_unhedged_base": 0.012147556715998839,
+   "escalation": {
+    "slices": 56,
+    "sent": 53,
+    "escalated_sent": 1,
+    "share_of_sent": 0.018867924528301886
+   },
+   "missed_opportunity_usd": 0.0007532691583037252,
+   "opportunity_maker_leg_only_bps": -0.0010089487617241768,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 43,
+    "unfilled_qty": 49293.478823016936,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -344.96115670590075,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2065,
+    "ledger_trade_fill_rows": 2065,
+    "base_fills": 14027.841176983064,
+    "base_ledger": 14027.841176983064,
+    "quote_fills": 999215.6356950221,
+    "quote_ledger": 999215.6356950221,
+    "fee_fills": 85.643162573,
+    "fee_ledger": 85.643162573,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_adaptive_d08": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921176983114,
+    "BINANCE": 7013.92000000005
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07882301688641746,
+    "BINANCE": 0.07999999994990503
+   },
+   "is_usd": 272.5747337255698,
+   "is_bps": 5.451571105538296,
+   "terms_usd": {
+    "delay_drift": 178.0311996693413,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -121.00250240734387,
+    "routing_drift": 0.6260999999996523,
+    "execution_walk": 129.35449652241198,
+    "fees": 85.56468667200011,
+    "funding": -0.0,
+    "opportunity": 0.0007532691606320294
+   },
+   "terms_bps": {
+    "delay_drift": 3.560673914035101,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.420083977724245,
+    "routing_drift": 0.012522175560894409,
+    "execution_walk": 2.5871262019575907,
+    "fees": 1.7113177261145223,
+    "funding": -0.0,
+    "opportunity": 1.5065594432274527e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5065594432274527e-05,
+   "fill_part_ledger_usd": 272.57398045642753,
+   "unexplained_residual_usd": 1.836042429204099e-11,
+   "unexplained_residual_bps": 3.672136341759709e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 43,
+    "p50": 4.153833812021842,
+    "p95": 6.750066928920487,
+    "p99": 9.203793817668616,
+    "tail_mean_beyond_p95": 8.157260633267503,
+    "mean": 4.482118337546611
+   },
+   "amount_time_unhedged_base_s": 45.22422800363215,
+   "time_weighted_unhedged_base": 0.012562283662175234,
+   "escalation": {
+    "slices": 57,
+    "sent": 55,
+    "escalated_sent": 1,
+    "share_of_sent": 0.01818181818181818
+   },
+   "missed_opportunity_usd": 0.0007532691606320294,
+   "opportunity_maker_leg_only_bps": -0.0010089487616077597,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 44,
+    "unfilled_qty": 38736.578823016935,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -342.71398080490076,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2141,
+    "ledger_trade_fill_rows": 2141,
+    "base_fills": 14027.841176983064,
+    "base_ledger": 14027.841176983064,
+    "quote_fills": 999116.6963950221,
+    "quote_ledger": 999116.6963950221,
+    "fee_fills": 85.564686672,
+    "fee_ledger": 85.564686672,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_adaptive_lam05": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921176983097,
+    "BINANCE": 7013.920000000037
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07882301690278837,
+    "BINANCE": 0.07999999996263796
+   },
+   "is_usd": 266.9367514995678,
+   "is_bps": 5.338809880105875,
+   "terms_usd": {
+    "delay_drift": 172.05639966934052,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -115.33609671593892,
+    "routing_drift": 0.19300000000004613,
+    "execution_walk": 123.14679083100779,
+    "fees": 86.87590444600006,
+    "funding": -0.0,
+    "opportunity": 0.0007532691583037182
+   },
+   "terms_bps": {
+    "delay_drift": 3.4411762386776767,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.306754275013714,
+    "routing_drift": 0.0038600541179596567,
+    "execution_walk": 2.4629703474644273,
+    "fees": 1.73754244926514,
+    "funding": -0.0,
+    "opportunity": 1.5065594385707652e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5065594385707652e-05,
+   "fill_part_ledger_usd": 266.9359982306448,
+   "unexplained_residual_usd": 2.353317540837452e-10,
+   "unexplained_residual_bps": 4.7067010696239e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 43,
+    "p50": 4.153833812021842,
+    "p95": 6.750066928920487,
+    "p99": 9.143042113109502,
+    "tail_mean_beyond_p95": 8.138522415609767,
+    "mean": 4.495344802778375
+   },
+   "amount_time_unhedged_base_s": 45.611029347705085,
+   "time_weighted_unhedged_base": 0.012669728463770622,
+   "escalation": {
+    "slices": 57,
+    "sent": 55,
+    "escalated_sent": 1,
+    "share_of_sent": 0.01818181818181818
+   },
+   "missed_opportunity_usd": 0.0007532691583037182,
+   "opportunity_maker_leg_only_bps": -0.0010089487618173104,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 44,
+    "unfilled_qty": 28664.478823016936,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -337.0759985789008,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2157,
+    "ledger_trade_fill_rows": 2157,
+    "base_fills": 14027.841176983064,
+    "base_ledger": 14027.841176983064,
+    "quote_fills": 998958.0315950221,
+    "quote_ledger": 998958.0315950221,
+    "fee_fills": 86.875904446,
+    "fee_ledger": 86.875904446,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_adaptive_lam2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921176983101,
+    "BINANCE": 7013.920000000038
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07882301689915039,
+    "BINANCE": 0.07999999996172846
+   },
+   "is_usd": 274.43052400456946,
+   "is_bps": 5.488687431489179,
+   "terms_usd": {
+    "delay_drift": 177.35819966934034,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -126.14381813405932,
+    "routing_drift": 0.6370999999994533,
+    "execution_walk": 137.0841122491288,
+    "fees": 85.49417695100013,
+    "funding": -0.0,
+    "opportunity": 0.0007532691600499533
+   },
+   "terms_bps": {
+    "delay_drift": 3.547213725323236,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.5229117339036957,
+    "routing_drift": 0.012742178645333673,
+    "execution_walk": 2.741720683906564,
+    "fees": 1.7099075119233198,
+    "funding": -0.0,
+    "opportunity": 1.5065594420632844e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5065594420632844e-05,
+   "fill_part_ledger_usd": 274.4297707354069,
+   "unexplained_residual_usd": -2.5011104298755527e-12,
+   "unexplained_residual_bps": -5.0022909918708115e-14,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 40,
+    "p50": 4.117219669139871,
+    "p95": 6.750066928920487,
+    "p99": 8.95379939308408,
+    "tail_mean_beyond_p95": 8.07163950680771,
+    "mean": 4.463814916124488
+   },
+   "amount_time_unhedged_base_s": 44.33684496818724,
+   "time_weighted_unhedged_base": 0.012315788411723072,
+   "escalation": {
+    "slices": 55,
+    "sent": 52,
+    "escalated_sent": 1,
+    "share_of_sent": 0.019230769230769232
+   },
+   "missed_opportunity_usd": 0.0007532691600499533,
+   "opportunity_maker_leg_only_bps": -0.0010089487617707435,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 42,
+    "unfilled_qty": 45802.87882301694,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -344.5697710839008,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1969,
+    "ledger_trade_fill_rows": 1969,
+    "base_fills": 14027.841176983064,
+    "base_ledger": 14027.841176983064,
+    "quote_fills": 999265.8400950221,
+    "quote_ledger": 999265.8400950221,
+    "fee_fills": 85.494176951,
+    "fee_ledger": 85.494176951,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_chunks": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.999999999999,
+    "BINANCE": 7013.999999999999
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 9.094947017729282e-13,
+    "BINANCE": 9.094947017729282e-13
+   },
+   "is_usd": 373.63224704799495,
+   "is_bps": 7.472749708910818,
+   "terms_usd": {
+    "delay_drift": 46.71999999998209,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 92.31460000001289,
+    "fees": 234.59764704799997,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 0.9344131004713105,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 1.8463178853770108,
+    "fees": 4.692018723062497,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 373.6322470480063,
+   "unexplained_residual_usd": 1.1368683772161603e-11,
+   "unexplained_residual_bps": 2.2737686326685504e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 12,
+    "p50": 7.496920810829212,
+    "p95": 8.736661726813356,
+    "p99": 8.736661726813356,
+    "tail_mean_beyond_p95": 8.736661726813356,
+    "mean": 7.471735229449486
+   },
+   "amount_time_unhedged_base_s": 29.615541219711304,
+   "time_weighted_unhedged_base": 0.008858851014063618,
+   "escalation": {
+    "slices": 12,
+    "sent": 12,
+    "escalated_sent": 12,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": -6.002749190244942e-15,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 0,
+    "unfilled_qty": 0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -443.772247048,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 24,
+    "ledger_trade_fill_rows": 24,
+    "base_fills": 14028.0,
+    "base_ledger": 14028.0,
+    "quote_fills": 998249.4034,
+    "quote_ledger": 998249.4034,
+    "fee_fills": 234.597647048,
+    "fee_ledger": 234.597647048,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_fixed_kappa": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921176983119,
+    "BINANCE": 7013.920000000057
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0788230168809605,
+    "BINANCE": 0.07999999994262907
+   },
+   "is_usd": 207.79694124656098,
+   "is_bps": 4.155997092010449,
+   "terms_usd": {
+    "delay_drift": 111.41879966934502,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -110.57722709230407,
+    "routing_drift": 0.25599999999988937,
+    "execution_walk": 121.32542120736068,
+    "fees": 85.37319419299999,
+    "funding": -0.0,
+    "opportunity": 0.0007532691594678703
+   },
+   "terms_bps": {
+    "delay_drift": 2.2284072356563445,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -2.2115755481352664,
+    "routing_drift": 0.005120071783404191,
+    "execution_walk": 2.4265424442722825,
+    "fees": 1.707487822839276,
+    "funding": -0.0,
+    "opportunity": 1.5065594408991021e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5065594408991021e-05,
+   "fill_part_ledger_usd": 207.79618797747204,
+   "unexplained_residual_usd": 7.054268280626275e-11,
+   "unexplained_residual_bps": 1.4108734365708358e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 42,
+    "p50": 4.065490180718799,
+    "p95": 6.383958032604195,
+    "p99": 8.48316954690461,
+    "tail_mean_beyond_p95": 7.205731502809764,
+    "mean": 4.1828265934069595
+   },
+   "amount_time_unhedged_base_s": 46.862129824424194,
+   "time_weighted_unhedged_base": 0.01301725632156326,
+   "escalation": {
+    "slices": 56,
+    "sent": 55,
+    "escalated_sent": 1,
+    "share_of_sent": 0.01818181818181818
+   },
+   "missed_opportunity_usd": 0.0007532691594678703,
+   "opportunity_maker_leg_only_bps": -0.0010089487615379095,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 45,
+    "unfilled_qty": 37128.478823016936,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -277.9361883259008,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1867,
+    "ledger_trade_fill_rows": 1867,
+    "base_fills": 14027.841176983064,
+    "base_ledger": 14027.841176983064,
+    "quote_fills": 999328.772695022,
+    "quote_ledger": 999328.772695022,
+    "fee_fills": 85.373194193,
+    "fee_ledger": 85.373194193,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_shadow": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921182109575,
+    "BINANCE": 7013.92000000005
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07881789042494347,
+    "BINANCE": 0.07999999994990503
+   },
+   "is_usd": 305.8607143713569,
+   "is_bps": 6.117300051973867,
+   "terms_usd": {
+    "delay_drift": 134.14647635780528,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -86.1942614924008,
+    "routing_drift": 0.3390000000001294,
+    "execution_walk": 120.23775558185628,
+    "fees": 137.33098737400002,
+    "funding": -0.0,
+    "opportunity": 0.0007565500959753821
+   },
+   "terms_bps": {
+    "delay_drift": 2.6829671423554413,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.7239093990577907,
+    "routing_drift": 0.006780095056935286,
+    "execution_walk": 2.404788826776477,
+    "fees": 2.746658255628744,
+    "funding": -0.0,
+    "opportunity": 1.5131214059128751e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5131214059128751e-05,
+   "fill_part_ledger_usd": 305.85995782131346,
+   "unexplained_residual_usd": 5.2523319027386606e-11,
+   "unexplained_residual_bps": 1.0504811082928704e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 34,
+    "p50": 4.302482177359929,
+    "p95": 8.236189139659793,
+    "p99": 9.532276235278603,
+    "tail_mean_beyond_p95": 8.884232687469197,
+    "mean": 4.795271296718799
+   },
+   "amount_time_unhedged_base_s": 43.12221107070562,
+   "time_weighted_unhedged_base": 0.011978390157746637,
+   "escalation": {
+    "slices": 52,
+    "sent": 40,
+    "escalated_sent": 4,
+    "share_of_sent": 0.1
+   },
+   "missed_opportunity_usd": 0.0007565500959753821,
+   "opportunity_maker_leg_only_bps": -0.0010088831419809055,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 26,
+    "unfilled_qty": 8889.278817890476,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -375.9999616557389,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1694,
+    "ledger_trade_fill_rows": 1694,
+    "base_fills": 14027.841182109525,
+    "base_ledger": 14027.841182109525,
+    "quote_fills": 997996.8976371248,
+    "quote_ledger": 997996.8976371248,
+    "fee_fills": 137.330987374,
+    "fee_ledger": 137.330987374,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_shadow_r2": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921182109575,
+    "BINANCE": 7013.92000000005
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07881789042494347,
+    "BINANCE": 0.07999999994990503
+   },
+   "is_usd": 305.8607143713569,
+   "is_bps": 6.117300051973867,
+   "terms_usd": {
+    "delay_drift": 134.14647635780528,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -86.1942614924008,
+    "routing_drift": 0.3390000000001294,
+    "execution_walk": 120.23775558185628,
+    "fees": 137.33098737400002,
+    "funding": -0.0,
+    "opportunity": 0.0007565500959753821
+   },
+   "terms_bps": {
+    "delay_drift": 2.6829671423554413,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.7239093990577907,
+    "routing_drift": 0.006780095056935286,
+    "execution_walk": 2.404788826776477,
+    "fees": 2.746658255628744,
+    "funding": -0.0,
+    "opportunity": 1.5131214059128751e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5131214059128751e-05,
+   "fill_part_ledger_usd": 305.85995782131346,
+   "unexplained_residual_usd": 5.2523319027386606e-11,
+   "unexplained_residual_bps": 1.0504811082928704e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 34,
+    "p50": 4.302482177359929,
+    "p95": 8.236189139659793,
+    "p99": 9.532276235278603,
+    "tail_mean_beyond_p95": 8.884232687469197,
+    "mean": 4.795271296718799
+   },
+   "amount_time_unhedged_base_s": 43.12221107070562,
+   "time_weighted_unhedged_base": 0.011978390157746637,
+   "escalation": {
+    "slices": 52,
+    "sent": 40,
+    "escalated_sent": 4,
+    "share_of_sent": 0.1
+   },
+   "missed_opportunity_usd": 0.0007565500959753821,
+   "opportunity_maker_leg_only_bps": -0.0010088831419809055,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 26,
+    "unfilled_qty": 8889.278817890476,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -375.9999616557389,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1694,
+    "ledger_trade_fill_rows": 1694,
+    "base_fills": 14027.841182109525,
+    "base_ledger": 14027.841182109525,
+    "quote_fills": 997996.8976371248,
+    "quote_ledger": 997996.8976371248,
+    "fee_fills": 137.330987374,
+    "fee_ledger": 137.330987374,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_sweep": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7014.0,
+    "BINANCE": 7014.0
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.0,
+    "BINANCE": 0.0
+   },
+   "is_usd": 576.7169872670252,
+   "is_bps": 11.53450145905096,
+   "terms_usd": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 341.6679000000252,
+    "fees": 235.049087267,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "terms_bps": {
+    "delay_drift": 0.0,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": 0.0,
+    "routing_drift": 0.0,
+    "execution_walk": 6.833453805022851,
+    "fees": 4.70104765402811,
+    "funding": -0.0,
+    "opportunity": 0.0
+   },
+   "opportunity_at_expiry_mid_bps": 0.0,
+   "fill_part_ledger_usd": 576.7169872670004,
+   "unexplained_residual_usd": -2.4783730623312294e-11,
+   "unexplained_residual_bps": -4.956815619217441e-13,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 1,
+    "p50": 11.534501459050963,
+    "p95": 11.534501459050963,
+    "p99": 11.534501459050963,
+    "tail_mean_beyond_p95": 11.534501459050963,
+    "mean": 11.534501459050963
+   },
+   "amount_time_unhedged_base_s": 11.93497610092163,
+   "time_weighted_unhedged_base": 298.10993264689944,
+   "escalation": {
+    "slices": 1,
+    "sent": 1,
+    "escalated_sent": 1,
+    "share_of_sent": 1.0
+   },
+   "missed_opportunity_usd": 0.0,
+   "opportunity_maker_leg_only_bps": 0.0,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 0,
+    "unfilled_qty": 0,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -646.856987267,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 2,
+    "ledger_trade_fill_rows": 2,
+    "base_fills": 14028.0,
+    "base_ledger": 14028.0,
+    "quote_fills": 1000114.3781,
+    "quote_ledger": 1000114.3781,
+    "fee_fills": 235.049087267,
+    "fee_ledger": 235.049087267,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  },
+  "out_03_w2_fixed_twap": {
+   "status": "ok",
+   "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+   "target_qty_per_leg": 7014.0,
+   "target_notional_usd": 499992.99,
+   "executed_qty_per_leg": {
+    "BYBIT": 7013.921182109575,
+    "BINANCE": 7013.92000000005
+   },
+   "unfilled_qty_per_leg": {
+    "BYBIT": 0.07881789042494347,
+    "BINANCE": 0.07999999994990503
+   },
+   "is_usd": 305.8607143713569,
+   "is_bps": 6.117300051973867,
+   "terms_usd": {
+    "delay_drift": 134.14647635780528,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -86.1942614924008,
+    "routing_drift": 0.3390000000001294,
+    "execution_walk": 120.23775558185628,
+    "fees": 137.33098737400002,
+    "funding": -0.0,
+    "opportunity": 0.0007565500959753821
+   },
+   "terms_bps": {
+    "delay_drift": 2.6829671423554413,
+    "notification_processing_drift": 0.0,
+    "quote_rest_drift": -1.7239093990577907,
+    "routing_drift": 0.006780095056935286,
+    "execution_walk": 2.404788826776477,
+    "fees": 2.746658255628744,
+    "funding": -0.0,
+    "opportunity": 1.5131214059128751e-05
+   },
+   "opportunity_at_expiry_mid_bps": 1.5131214059128751e-05,
+   "fill_part_ledger_usd": 305.85995782131346,
+   "unexplained_residual_usd": 5.2523319027386606e-11,
+   "unexplained_residual_bps": 1.0504811082928704e-12,
+   "fills_without_a_mid": 0,
+   "increment_cost_bps": {
+    "n": 34,
+    "p50": 4.302482177359929,
+    "p95": 8.236189139659793,
+    "p99": 9.532276235278603,
+    "tail_mean_beyond_p95": 8.884232687469197,
+    "mean": 4.795271296718799
+   },
+   "amount_time_unhedged_base_s": 43.12221107070562,
+   "time_weighted_unhedged_base": 0.011978390157746637,
+   "escalation": {
+    "slices": 52,
+    "sent": 40,
+    "escalated_sent": 4,
+    "share_of_sent": 0.1
+   },
+   "missed_opportunity_usd": 0.0007565500959753821,
+   "opportunity_maker_leg_only_bps": -0.0010088831419809055,
+   "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference",
+   "censored_children": {
+    "orders": 26,
+    "unfilled_qty": 8889.278817890476,
+    "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"
+   },
+   "paired_lifecycle_pnl_usd": -375.9999616557389,
+   "funding_booked_usd": 0.0,
+   "fill_reconciliation": {
+    "fills": 1694,
+    "ledger_trade_fill_rows": 1694,
+    "base_fills": 14027.841182109525,
+    "base_ledger": 14027.841182109525,
+    "quote_fills": 997996.8976371248,
+    "quote_ledger": 997996.8976371248,
+    "fee_fills": 137.330987374,
+    "fee_ledger": 137.330987374,
+    "base_diff": 0.0,
+    "quote_diff": 0.0,
+    "fee_diff": 0.0,
+    "exact": true
+   }
+  }
+ }
+}
