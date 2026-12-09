@@ -1,0 +1,12 @@
+# N5 cut short (owner 10 Dec: "cut short N5 as well, accelerate"): the main arms only, the cells the Mac had not started, run on Tokyo
+29 w2 mr_lt_dd_ad
+30 w1 twap
+30 w1 adaptive
+30 w1 uz_lt
+30 w1 mr_lt
+30 w1 mr_lt_dd_ad
+30 w2 twap
+30 w2 adaptive
+30 w2 uz_lt
+30 w2 mr_lt
+30 w2 mr_lt_dd_ad
