@@ -275,4 +275,57 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
      - uz_lt, mr_lt and mr_lt_dd_ad never started.
 - What remains: 15 cells, all five arms on 29 Oct w1, 29 Oct w2 and 30 Oct w1. Two days, both IN-SAMPLE to the N4 inputs. The 3 Dec windows were NOT RUN (D3).
 - Where they ran: 9 cells on the Mac (29 Oct, except 29 w2 mr_lt_dd_ad) and 6 on Tokyo (`~/cmft_n5_<ts>`, frozen outer dd6110e = code of 1f32964 / core 1d2b768). Both used the same recordings; the 30 Oct part-000001 sha256 matches the Mac copy.
-- Results: below, when the measure is done.
+- **Third cut (owner, 10 Dec: "just cut them short"):** the five cells still running were stopped and moved aside on Tokyo to `cut_by_owner_2/`:
+  - 29 w2 mr_lt_dd_ad;
+  - 30 w1 adaptive and mr_lt_dd_ad;
+  - 30 w1 uz_lt and mr_lt, by mistake. Both had finished (rc=0 at 23:22 UTC) and were put back.
+- **Kept: 12 cells.**
+  - 29 Oct w1: all five arms.
+  - 29 Oct w2: twap, adaptive, uz_lt, mr_lt.
+  - 30 Oct w1: twap, uz_lt, mr_lt.
+- **Measure:** `s3_report.py n1` (N1a, arrival-mid IS) and `n1table`.
+  - Files: `n5/n5_n1_all.json` and `n5/n5_table.json`.
+  - Every cell's fills reconcile exactly.
+  - Both twap cells reproduce the 8 Dec S3 figures (`n1/n1_s3_10dec.json`): 29 w1 at 4.77 bps; 30 w1 at 0.62 bps with 16% completion.
+
+### N5 results (EXPLORATORY: v1_22 TEST, USD 500k parent, 1 h, 12 slices, Bybit Supreme / Binance VIP 9, D1 tiers, simulated fills; 29/30 Oct are IN-SAMPLE to every N4 input)
+| Window | Measure | twap | adaptive | uz_lt | mr_lt | mr_lt_dd_ad |
+|---|---|---|---|---|---|---|
+| 29 w1 | IS, bps | 4.77 | 4.03 | 3.84 | 3.82 | 5.00 |
+| 29 w1 | cost per acquired unit, bps | 3.61 | 3.35 | 3.59 | 3.56 | 3.07 |
+| 29 w1 | completion | 1.00 | 0.985 | 0.923 | 0.928 | 1.00 |
+| 29 w2 | IS | 4.35 | 4.24 | 5.12 | 5.10 | stopped |
+| 29 w2 | cost per acquired unit | 4.16 | 4.12 | 4.92 | 4.92 | |
+| 29 w2 | completion | 1.00 | 1.00 | 1.00 | 1.00 | |
+| 30 w1 | IS | 0.62 | (8 Dec: 4.33) | 3.78 | 3.84 | stopped |
+| 30 w1 | cost per acquired unit | 3.88 | (8 Dec: 4.98) | 4.10 | 4.13 | |
+| 30 w1 | completion | 0.16 | (8 Dec: 0.626) | 0.914 | 0.918 | |
+
+- **IS minus twap by window:**
+  - uz_lt: −0.93 / +0.77 / +3.16.
+  - mr_lt: −0.95 / +0.75 / +3.22.
+  - adaptive: −0.74 / −0.11 (30 w1 not run in N5).
+- IS is not comparable across arms here, because completion differs (Test D lesson). On 29 w1 the new arms look cheaper by IS only because they bought 92-93% of the parent. On 30 w1 twap looks cheapest because it bought 16%.
+- **Per acquired unit, uz_lt and mr_lt against twap:**
+  - 29 w1: about equal (−0.02 to −0.05 bps).
+  - 29 w2: dearer, +0.76.
+  - 30 w1: dearer, +0.22 to +0.25.
+- **uz_lt and mr_lt are the same to within 0.06 bps everywhere.** The measured waiting risk adds nothing, as pre-registered: the OU variance over the time left is too small to move kappa·tau.
+- mr_lt_dd_ad has one window only (29 w1). It is the cheapest per unit there (3.07), but its IS is the worst (5.00). One window, so no reading.
+- **The one difference that is large:** on 30 w1 the liquidity-timing arms bought 91-92% of the parent, against twap's 16% and the 8 Dec adaptive arm's 63%. They did it at about 0.2 bps more per unit. This is completion, not cost; it is in-sample and comes from one window.
+- **VERDICT:**
+  - No N4 arm is cheaper than twap per acquired unit in more than one window.
+  - Measured risk is indistinguishable from urgency zero.
+  - Nothing is adopted, as the gate requires.
+  - Intervals: two days, unequal arms per day, so no day-clustered interval is informative. The n1table bootstrap over windows is in `n5/n5_table.json` (descriptive only).
+- **NOT RUN (owner's cuts):**
+  - the 30 Oct w2 window;
+  - 29 w2 mr_lt_dd_ad, and 30 w1 adaptive and mr_lt_dd_ad;
+  - the 3 Dec windows (D3);
+  - sensitivity, stress and refill cells.
+- Worth a run only if the owner wants the completion finding tested out of sample: twap against uz_lt on the 3 Dec windows, once D3 gives Tokyo the room.
+
+### Added in this order (N5)
+- No source files, classes or functions.
+- Run wrappers only: `list_n5.txt`, `list_n5_refill.txt`, `queue_n5_mac.sh`, `list_n5_tokyo.txt`, `queue_n5_tokyo.sh`.
+- Results: `n5/`.
