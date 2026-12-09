@@ -1,0 +1,5 @@
+# N5 refill-time sensitivity (arm mr_lt only), run into OUTROOT/refill_<tau>
+29 w1 mr_lt
+29 w2 mr_lt
+30 w1 mr_lt
+30 w2 mr_lt
