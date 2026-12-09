@@ -330,6 +330,44 @@ def n1_main(argv):
         json.dump(doc, f, indent=1, default=str)
 
 
+
+def n1_table(argv):
+    """N1f: arm minus twap per window on the N1 measures, the bootstrap over windows (summarize.py's, descriptive) and the two day means side by side (2 independent days: a
+    day-clustered interval over two clusters is not informative, so none is given). Usage: python s3_report.py n1table <n1.json> <out.json>"""
+    src, outp = argv
+    runs = json.load(open(src))["runs"]
+    M = {"is_bps": lambda r: r["is_bps"], "cost_per_completed_unit_bps": lambda r: (r["increment_cost_bps"] or {}).get("mean"),
+         "impact_walk_bps": lambda r: r["terms_bps"]["execution_walk"], "timing_drift_bps": lambda r: r["terms_bps"]["delay_drift"] + r["terms_bps"]["quote_rest_drift"]
+         + r["terms_bps"]["routing_drift"] + r["terms_bps"]["notification_processing_drift"], "fees_bps": lambda r: r["terms_bps"]["fees"],
+         "opportunity_bps": lambda r: r["terms_bps"]["opportunity"], "increment_p95_bps": lambda r: (r["increment_cost_bps"] or {}).get("p95"),
+         "increment_p99_bps": lambda r: (r["increment_cost_bps"] or {}).get("p99"), "tail_mean_beyond_p95_bps": lambda r: (r["increment_cost_bps"] or {}).get("tail_mean_beyond_p95"),
+         "amount_time_unhedged_base_s": lambda r: r["amount_time_unhedged_base_s"], "escalation_share": lambda r: r["escalation"]["share_of_sent"],
+         "paired_lifecycle_pnl_usd": lambda r: r["paired_lifecycle_pnl_usd"], "completion": lambda r: (r["executed_qty_per_leg"] and min(r["executed_qty_per_leg"].values()) / r["target_qty_per_leg"])}
+    by = {}
+    for n, r in runs.items():
+        _, day, win, arm = n.split("_", 3)
+        by.setdefault(f"{day}_{win}", {})[arm.removeprefix("fixed_")] = r
+    arms = sorted({a for w in by.values() for a in w} - {"twap"})
+    res = {}
+    for arm in arms:
+        for m, g in M.items():
+            per = {w: g(v[arm]) - g(v["twap"]) for w, v in sorted(by.items()) if arm in v and "twap" in v and g(v[arm]) is not None and g(v["twap"]) is not None}
+            days = {}
+            for w, x in per.items():
+                days.setdefault(w.split("_")[0], []).append(x)
+            res[f"{arm}|{m}"] = {"per_window": per, "day_means": {k: sum(v) / len(v) for k, v in days.items()}, "bootstrap_over_windows": S["bootstrap"](list(per.values())),
+                                 "independent_days": len(days)}
+    with open(outp, "x") as f:
+        json.dump({"label": "N1f, EXPLORATORY; + = arm worse than twap for costs, unhedged and escalation; + = better for P&L and completion", "rows": res}, f, indent=1, default=str)
+    for arm in arms:
+        r = res[f"{arm}|is_bps"]; b = r["bootstrap_over_windows"] or {}
+        print(arm, "IS minus twap", {k: round(v, 2) for k, v in r["per_window"].items()}, "days", {k: round(v, 2) for k, v in r["day_means"].items()}, "mean", round(b.get("mean", 0), 2), "ci", [round(x, 2) for x in b.get("ci95", [])])
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "n1table":
+    n1_table(sys.argv[2:])
+    sys.exit(0)
+
 if len(sys.argv) > 1 and sys.argv[1] == "n1":
     n1_main(sys.argv[2:])
     sys.exit(0)
