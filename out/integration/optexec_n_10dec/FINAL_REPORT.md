@@ -37,12 +37,12 @@ Details are in `N_RESULTS.md`, `n3/N3_RESULTS.md` and `../sor_ems_build_7dec/ste
 ## Restart defects (Step 2.4)
 | Finding | Status | Switch (absent = off everywhere) | Commits |
 |---|---|---|---|
-| 1. The SOR parent over-executes after a restart | Owner chose "resume the parent". Built in the SOR session: killed arms now end at exactly the 997.4 SOL target (was up to 1,329). Its combined gate is running, and it commits next. | `sor.resume_after_restart` | pending (SOR session) |
+| 1. The SOR parent over-executes after a restart | DONE (owner chose "resume the parent"; built in the SOR session). Combined run with all three switches on (v1_22, 25 min): after_send:3, before_send:3, fill_before_hedge:3 and :20 all end at exactly the 997.4 SOL target (was up to 1,489), gate open, nothing resting, no duplicate ids, booked fills = venue fills. | `sor.resume_after_restart` | core 7327a6e; outer files in 295839b (see fd65db0) |
 | 2. Recovered resting orders are never cancelled | DONE: an adopted order keeps its original resting life | `oms.restart_adopt_resting_orders` | core 25015f2, outer 18416b1 |
 | 3. Risk is held for an order the venue never saw | DONE: marked NEVER_PLACED after a wait, which opens the gate | `oms.restart_never_placed_after_s` | core 25015f2, outer 18416b1 |
 
 - **Gates for 2 and 3:** 902 tests, v1_18 identity 26/26, G0 PASS.
-- **Do not turn 2 or 3 on before 1 lands.** Alone, they make a restart in the middle of a parent over-buy more: 1,489 SOL against the 997.4 target.
+- **Turn the three on together, never 2 or 3 alone.** Without 1, a restart in the middle of a parent over-buys more: 1,489 SOL against the 997.4 target.
 - Turning any of the three on in v1_20 needs the owner's exception to the pin.
 
 ## Owner decisions open
@@ -75,3 +75,9 @@ Details are in `N_RESULTS.md`, `n3/N3_RESULTS.md` and `../sor_ems_build_7dec/ste
   - Each is listed with its reason in N_RESULTS.md, N3_RESULTS.md and step24_restart/RESULTS.md.
 - **New files:** run wrappers and result files only (no logic).
 - **New classes:** none in `src/`. Tests only: `RestartFixes10Dec`, `ControllerCorrectionsN4`.
+
+## Commit note
+- Outer 295839b (this report's first commit) also carried the SOR session's staged finding-1 files: 36 files, including the test class, `gates/r6_24p`, `step24_resume/` and the RESULTS, REMAINING and AUDIT rows. The cause: I ran a plain `git commit`, which takes everything staged.
+- Its message calls finding 1 "pending"; that was true when written, and is superseded by the table above. Commit fd65db0 records the mix-up.
+- History is not rewritten: no force-push.
+- From now on, this session commits with `git commit -- <paths>`.
