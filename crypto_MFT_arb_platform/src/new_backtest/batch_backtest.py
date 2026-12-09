@@ -693,6 +693,9 @@ def build_session_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--recording-venues", default=None, metavar="A,B", help="close-out stage C: keep only these venues' recorded events (e.g. BINANCE,BYBIT); absent = every venue")
     p.add_argument("--funding-rates", dest="funding_rates", action="append", default=[], metavar="JSONL",
                    help="a settled funding-rate file (funding-history JSONL) for the session's funding engine (repeatable, e.g. one per venue); none = no rates, as before")
+    p.add_argument("--restart-at", default=None, metavar="POINT:N",
+                   help="Step 2.4 (owner 10 Dec): kill the session at the N-th maker order reaching POINT (before_send, after_send, fill_before_hedge) and restart it from the plan store "
+                        "(<out>/restart_plans.sqlite); never = the plan store and no kill (the uninterrupted arm). Absent = no plan store, as before")
     p.add_argument("--s0-audit", action="store_true")
     p.add_argument("--profile-safety", choices=("default", "on", "off"), default="default",
                    help="run with the profile's own safety values: default = session_replay.profile_safety_default (v1_9 and later)")
@@ -765,7 +768,8 @@ def session_main(argv: Iterable[str]) -> int:
     safety = profile_safety_default(profile) if args.profile_safety == "default" else args.profile_safety == "on"
     replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
                            regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional,
-                           funding_rate_files=tuple(args.funding_rates), **fault_opts)
+                           funding_rate_files=tuple(args.funding_rates), **fault_opts,
+                           **({"restart_at": args.restart_at, "restart_store": out / "restart_plans.sqlite"} if args.restart_at else {}))
     if fault_preset:
         replay.fault_preset = {"name": fault_preset, "sources": preset_sources, "applied": "before --set; the profile's response policy kept"}
     if args.samples:
@@ -820,6 +824,9 @@ def session_main(argv: Iterable[str]) -> int:
     if replay.recording_quality is not None:
         (out / "session_recording_quality.json").write_text(json.dumps(replay.recording_quality.report(), indent=1, default=str))
     write_evidence(replay, result, out, traded)
+    if replay.dead_sessions:                                                    # Step 2.4: each killed process's own ledger and economics
+        from .session_replay import write_restart_processes
+        write_restart_processes(replay, out)
     if args.s0_audit:
         (out / "session_s0_audit.json").write_text(json.dumps(s0_audit(replay.session.ledger.events, replay.session.oms.plans, replay.session.reprice_counters), indent=1, default=str))
     write_run_record(out, replay)

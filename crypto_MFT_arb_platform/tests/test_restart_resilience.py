@@ -1382,3 +1382,127 @@ class PersistentHttpTests(unittest.TestCase):
         self.assertTrue(persistent_http_from_profile({"oms": {"persistent_http": True}}))
         with self.assertRaises(ValueError):
             persistent_http_from_profile({"oms": {"persistent_http": "yes"}})
+
+
+class ReplayRestartStep24(unittest.TestCase):
+    """Step 2.4 (owner 10 Dec: "yes build 13a and 2.4 as proposed"): the simulated venue's own account for a restart inside a replay, and the --restart-at setting."""
+
+    @staticmethod
+    def _cb(oid, kind, cum, avg, ts, venue="BYBIT"):
+        return ExecutionCallback(schema_version="1", callback_id=f"{oid}-{cum}-{ts}", request_id="r", order_id=oid, parent_opportunity_id="", parent_order_id="", venue=venue,
+                                 instrument_id="SOL", event_type=kind, event_ts_ns=ts, cumulative_filled_quantity=Decimal(cum), average_price=Decimal(avg))
+
+    def test_the_venue_keeps_one_execution_per_fill_increase_priced_from_the_two_averages(self):
+        """By hand: 1 @ 100, then the cumulative reaches 3 at an average of 101: the second execution is 2 at (3 x 101 - 1 x 100) / 2 = 101.5. A report with no new fill adds none."""
+        from crypto_stat_arb.execution import DeterministicVenueAdapter
+        a = DeterministicVenueAdapter("BYBIT")
+        a._remember((self._cb("A", ExecutionEventType.ACKNOWLEDGED, "0", "0", 1),))
+        a._remember((self._cb("A", ExecutionEventType.PARTIAL, "1", "100", 2),))
+        a._remember((self._cb("A", ExecutionEventType.PARTIAL, "1", "100", 3),))
+        a._remember((self._cb("A", ExecutionEventType.FILLED, "3", "101", 4),))
+        self.assertEqual(a.executions, [("A", Decimal("1"), Decimal("100"), 2, 1), ("A", Decimal("2"), Decimal("101.5"), 4, 2)])
+
+    def test_account_snapshot_orders_since_or_open_executions_since_and_the_all_time_position(self):
+        """By hand, since 8: A (buy, filled 3 by ts 10) is listed and its executions at 9 and 10; B (sell, 2 filled at ts 5, still PARTIAL) is listed because it is open, its execution at 5 is not;
+        C (buy, cancelled unfilled at 1) is not listed. The position counts every fill: +3 - 2 = +1."""
+        from crypto_stat_arb.execution import DeterministicVenueAdapter
+        from crypto_stat_arb.models import Side
+        from crypto_stat_arb.simulation.queue_adapter import QueueAwareVenueAdapter
+        a = DeterministicVenueAdapter("BYBIT")
+        a.order_meta = {"A": (Side.BUY, "SOL"), "B": (Side.SELL, "SOL"), "C": (Side.BUY, "SOL")}
+        a._remember((self._cb("C", ExecutionEventType.CANCELLED, "0", "0", 1),))
+        a._remember((self._cb("B", ExecutionEventType.PARTIAL, "2", "99", 5),))
+        a._remember((self._cb("A", ExecutionEventType.PARTIAL, "1", "100", 9),))
+        a._remember((self._cb("A", ExecutionEventType.FILLED, "3", "100", 10),))
+        snap = QueueAwareVenueAdapter.account_snapshot(a, 8)
+        self.assertEqual(sorted((o.order_id, o.state, o.filled_quantity) for o in snap.orders), [("A", OrderState.FILLED, Decimal("3")), ("B", OrderState.PARTIAL, Decimal("2"))])
+        self.assertEqual([(e.execution_id, e.quantity, e.price) for e in snap.executions], [("A:2", Decimal("1"), Decimal("100")), ("A:3", Decimal("2"), Decimal("100"))])     # numbered in the venue's order: B's fill is 1
+        self.assertEqual(snap.positions, {"SOL": Decimal("1")})
+        a.order_meta.pop("B")
+        with self.assertRaisesRegex(ValueError, "no recorded side"):
+            QueueAwareVenueAdapter.account_snapshot(a, 8)
+
+    def test_restart_at_setting(self):
+        from new_backtest.session_replay import parse_restart_at
+        self.assertIsNone(parse_restart_at(None))
+        self.assertIsNone(parse_restart_at(""))
+        self.assertEqual(parse_restart_at("never"), ("never", 0))
+        self.assertEqual(parse_restart_at("fill_before_hedge:5"), ("fill_before_hedge", 5))
+        for bad in ("after_send", "after_send:0", "after_send:x", "kill:1", "before_send:-1"):
+            with self.assertRaises(ValueError):
+                parse_restart_at(bad)
+
+
+class ReplayRestartDriverStep24(unittest.TestCase):
+    """Step 2.4: the kill and restart inside a replay, on the synthetic stream of test_session_replay (one maker fill of 1.0 at t = 3 s, v1_9, size 1). Uninterrupted: +1.0 / -1.0, one hedge."""
+
+    def _run(self, arm):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_session_replay import SLICES, stream
+        if not SLICES.is_dir():
+            self.skipTest("March slices not available (the profile needs a data root)")
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_r24")
+        cfg.arb.max_position_base = 1.0
+        cfg.arb.participation_max = 0.0
+        d = tempfile.mkdtemp()
+        kw = {"restart_at": arm, "restart_store": Path(d) / "plans.sqlite"} if arm else {}
+        replay = SessionReplay(cfg, profile, stream=stream(), **kw)
+        return replay, replay.run()
+
+    def _recovered(self, arm):
+        replay, res = self._run(arm)
+        r = replay.restart_report
+        o = r["outcome"]
+        self.assertEqual(res["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})          # the uninterrupted run's positions
+        self.assertEqual(o["duplicate_order_ids_sent"], [])
+        self.assertEqual(o["orders_whose_booked_fill_differs_from_the_venue"], {})
+        self.assertEqual(o["ledger_positions_after_restart"], o["venue_positions"])
+        (plan,) = o["recovered_plans_at_end"].values()
+        self.assertEqual((plan["state"], plan["hedge_orders"], plan["hedge_filled"], plan["maker_filled"]), ("CLOSED", 1, "1.0", "1.0"))        # the hedge sent exactly once
+        self.assertTrue(o["gate_open_at_end"])
+        self.assertEqual(o["venue_orders_open_at_end"], {})
+        self.assertEqual(len(replay.dead_sessions), 1)
+        return r
+
+    def test_uninterrupted(self):
+        replay, res = self._run(None)
+        self.assertEqual(res["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})
+        self.assertIsNone(replay.restart_report)
+
+    def test_fill_before_hedge_the_new_process_books_the_fill_once_and_hedges_once(self):
+        r = self._recovered("fill_before_hedge:1")
+        self.assertGreaterEqual(r["reports_not_delivered"], 1)
+        self.assertEqual(list(r["open_plans_recovered"].values()), ["ACKNOWLEDGED"])     # the store had the maker order acknowledged; the fill came from the venue's account
+
+    def test_after_send_the_answer_was_waiting_and_is_recovered_from_the_venue(self):
+        r = self._recovered("after_send:1")
+        self.assertTrue(r["killed_order_answer_was_waiting"])
+        self.assertEqual(list(r["open_plans_recovered"].values()), ["DISPATCHED"])
+
+    def test_before_send_finding_the_order_the_venue_never_saw_keeps_new_risk_held(self):
+        """FINDING (10 Dec, for the owner): the store has the order DISPATCHED, the venue never saw it. The reconciliation reports plan_unreconciled and new risk stays held to the end of the run,
+        although the plan itself is closed. Pinned here as the behaviour today, not as the wanted one."""
+        replay, res = self._run("before_send:1")
+        o = replay.restart_report["outcome"]
+        self.assertEqual(res["positions"], {})
+        self.assertFalse(o["gate_open_at_end"])
+        self.assertEqual(list(o["problems_at_end"]), ["BYBIT"])
+        self.assertTrue(o["problems_at_end"]["BYBIT"][0].startswith("plan_unreconciled:"))
+        self.assertEqual([p["state"] for p in o["recovered_plans_at_end"].values()], ["CLOSED"])
+
+    def test_a_run_with_restart_needs_an_empty_store(self):
+        d = Path(tempfile.mkdtemp()) / "plans.sqlite"
+        d.write_text("")
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_session_replay import SLICES, stream
+        if not SLICES.is_dir():
+            self.skipTest("March slices not available")
+        from new_backtest.profiles import apply_profile, load_profile
+        from new_backtest.session_replay import SessionReplay
+        profile = load_profile("perp_perp_maker_taker_v1_9")
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_r24")
+        with self.assertRaisesRegex(ValueError, "exists already"):
+            SessionReplay(cfg, profile, stream=stream(), restart_at="after_send:1", restart_store=d)

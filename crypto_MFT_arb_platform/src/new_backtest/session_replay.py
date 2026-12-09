@@ -32,7 +32,7 @@ from crypto_stat_arb.config import book_gate_rule_from_profile, check_real_order
 from crypto_stat_arb.derivatives import DerivativeTicker
 from crypto_stat_arb.metrics import regime_sample
 from crypto_stat_arb.ems.layer import hedge_policy_fields
-from crypto_stat_arb.execution import DispatchPolicy
+from crypto_stat_arb.execution import DispatchPolicy, ExecutionEventType, OrderAction, ThrottleAction
 from crypto_stat_arb.hedge_lifecycle import HedgePolicy
 from crypto_stat_arb.models import EventType, MarketEvent, TradeEvent
 from crypto_stat_arb.session import ExecutionMode, TradingSession
@@ -241,6 +241,25 @@ def profile_safety_default(profile: dict) -> bool:
     return str((profile.get("hedge_faults") or {}).get("silent_carry_bound", "")) == "below_one_lot"
 
 
+RESTART_POINTS = ("before_send", "after_send", "fill_before_hedge")
+
+
+class ProcessKilled(Exception):
+    """Step 2.4: the replay's process dies here (raised by a restart hook; caught by the event loop, which starts a new process)."""
+
+
+def parse_restart_at(value: str | None) -> tuple[str, int] | None:
+    """Step 2.4: None or "" = off; "never" = a plan store and no kill (the uninterrupted arm); "<point>:N" = the kill at the N-th time the point is reached (N >= 1), point in RESTART_POINTS."""
+    if not value:
+        return None
+    if value == "never":
+        return ("never", 0)
+    point, _, n = value.partition(":")
+    if point not in RESTART_POINTS or not n.isdigit() or int(n) < 1:
+        raise ValueError(f"--restart-at must be never or <point>:N with point in {RESTART_POINTS} and N >= 1, got {value!r}")
+    return (point, int(n))
+
+
 def profile_session_rules(config, profile: dict, names: dict, *, hedge_policy, latency_model, layer_risk_mode: str, breaker_config, layer_route_mode: str = "count") -> dict:
     """W2a (owner 17 Nov): the TradingSession arguments that are RULES OF THE PROFILE, in one place, for the replay (`SessionReplay`) and the paper session (`live_paper_setup`) alike. Nothing here
     depends on where the events come from. A new profile rule is added HERE, once."""
@@ -299,7 +318,7 @@ class SessionReplay:
     def __init__(self, config, profile: dict, *, stream: Iterable | None = None, ticks: dict[str, float] | None = None, recorded: bool = False,
                  decompose_markouts: bool = False, mark_from_mid: bool = False, hedge_fault_injection: bool = False, hedge_thin_book: tuple = (), layer_risk_mode: str | None = None, reconcile_mode: str = "count", observations: bool = True, layer_route_mode: str = "count",
                  lifecycle_report: bool = False, regime_boundaries=None, breaker_config=None, profile_safety: bool = False, hedge_min_notional: float | None = None,
-                 funding_rate_files: tuple = ()) -> None:
+                 funding_rate_files: tuple = (), restart_at: str | None = None, restart_store: str | Path | None = None) -> None:
         if config.runtime != "session":
             raise ValueError("SessionReplay runs the session runtime only")
         refusal, self.routing_test_mode = replay_routing_mode_check(config, profile)
@@ -582,13 +601,24 @@ class SessionReplay:
         # W2a (owner 17 Nov; audit A2 12.2 finding 4): the session's PROFILE RULES come from one function, `profile_session_rules`, that the paper session (`live_paper_setup`) calls too, so a paper run of a
         # profile runs the same dispatch policy, hedge policy, breaker, execution config, layer modes, intent journal, markout horizons, feed health and limits as its replay. Only what belongs to the
         # replay itself is passed here: the simulated mode and adapters, and the resync rule of a recorded stream.
-        self.session = TradingSession(
-            self.app_config, execution_mode=ExecutionMode.INTERNAL_SIMULATION, adapters=self.adapters, strategies=[],
+        self._session_args = dict(
+            execution_mode=ExecutionMode.INTERNAL_SIMULATION, adapters=self.adapters, strategies=[],
             resync_delay_ns=int(self.resync_delay_s * _NS), resync_source=self.feed.resync_snapshot,
             resync_silence_ns=None if config.timing is None else int(config.timing.dead_feed_s * _NS),
             **profile_session_rules(config, profile, self.names, hedge_policy=hedge_policy, latency_model=self.latency_model, layer_risk_mode=layer_risk_mode, breaker_config=breaker_config,
                                     layer_route_mode=layer_route_mode),
         )
+        self._restart = parse_restart_at(restart_at)                       # Step 2.4 (owner 10 Dec): None = off (every run before it: no plan store, nothing below)
+        if self._restart is not None:
+            if restart_store is None or config.timing is None:
+                raise ValueError("--restart-at needs a plan-store path (the run folder) and the profile's timing block (orders in flight to a venue are what a kill interrupts)")
+            from crypto_stat_arb.plan_store import ParentPlanStore
+            self._restart_store = Path(restart_store)
+            self._restart_store.parent.mkdir(parents=True, exist_ok=True)
+            if self._restart_store.exists():
+                raise ValueError(f"--restart-at: the plan store {self._restart_store} exists already (a run starts with an empty store)")
+            self._session_args["plan_store"] = ParentPlanStore(self._restart_store)
+        self.session = TradingSession(self.app_config, **self._session_args)
         if self.session.feed_health is not None:                            # W1: the effective feed-health settings of the run, in the manifest only when the profile has the block
             self.config_notes["feed_health"] = feed_health_config_report(self.app_config, profile)
         if self.session._limits is not None:                                # owner 16 Nov (Order 3): recorded in the manifest only when the profile has the block
@@ -601,6 +631,7 @@ class SessionReplay:
             arb_cfg = dataclasses.replace(config.arb, venue_ticks={v: float(self.ticks[v]) for v in venues})
             self.config_notes["arb_ticks_from_dataset"] = (f"ON: the strategy rounds with the dated grid {arb_cfg.venue_ticks} (the instruments' tick), not the profile's arb.venue_ticks "
                                                            f"{dict(config.arb.venue_ticks or {})}; the S1 table's depth buckets are counted in these ticks")
+        self._arb_cfg = arb_cfg                                          # Step 2.4: a restarted process builds its own strategy from the same settings
         self.strategy = CrossVenueArbStrategy(config.pair, self.venue_specs, arb_cfg)
         self.shim = ArbSessionStrategy(self.strategy, ledger=self.session.ledger, oms=self.session.oms, states=self.states, instruments=self.app_config.instruments,
                                        instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=self.session.alignment_policy, view_books=self._decision_views)
@@ -714,6 +745,13 @@ class SessionReplay:
         if (getattr(config.venue_state, "depth_quality", False) or self._impact_model is not None) and self.session.intent_observer is not None:
             self.session.intent_observer.layer.set_evidence_provider(self._routing_evidence)
         self._stream = stream
+        self.restart_report: dict[str, Any] | None = None
+        self.dead_sessions: list = []
+        if self._restart is not None:
+            if getattr(config, "own_take_decisions", False) or self.impact is not None or getattr(config, "session_paper_processing_clock", False):
+                raise ValueError("--restart-at is wired for the session, its strategy, books, clock, depth quality and evidence only: own_take_decisions, an --impact level 3 overlay and "
+                                 "session_paper_processing_clock hold further references to the session and are refused")
+            self._restart_arm()
         self.events = {"book": 0, "trade": 0}
         self.last_ns = 0
 
@@ -859,10 +897,18 @@ class SessionReplay:
                 self._keepalive_until(event.receive_ts_ns)
             if self.recording_quality is not None:
                 self.recording_quality.observe(event)
-            if isinstance(event, TradeEvent):
-                self._trade(event)
-            else:
-                self._book(event)
+            try:
+                if isinstance(event, TradeEvent):
+                    self._trade(event)
+                else:
+                    self._book(event)
+            except ProcessKilled as killed:                               # Step 2.4: the process dies inside this event; a new one starts from the plan store at its time
+                self._restart_process(event.receive_ts_ns, str(killed))
+                if self._restart_refeed(event):                           # the event the dead process had not taken in yet: the new one takes it (the reconnect's snapshot has it)
+                    if isinstance(event, TradeEvent):
+                        self._trade(event)
+                    else:
+                        self._book(event)
             if self.cost_chain:
                 self._cost_chain_after()
             if self.quote_ends is not None:
@@ -878,8 +924,12 @@ class SessionReplay:
         if self.paper_times is not None:
             self._paper_ticks_upto(float("inf"))                          # the ticks after the last event
             self.config_notes["session_paper_processing_clock_counts"] = dict(self._paper_counts)
+        if self._restart is not None:
+            self._restart_disarm()
         self.session.drain()
         self.session.resolve_markouts(self.last_ns, finalize=True)
+        if self._restart is not None:
+            self.restart_report = self._restart_outcome()
         if self.decomp is not None:
             self._decomp_after(None)
             end = self.last_ns / _NS + 1e-9
@@ -891,6 +941,173 @@ class SessionReplay:
             self.quote_ends.resolve_asof(end, self._mid_pre)
             self.quote_ends.resolve_asof(end, self._mid_pre, finalize=True)
         return self.result()
+
+    # -- Step 2.4 (owner 10 Dec: "yes build 13a and 2.4 as proposed"): a kill and restart inside a replay ----------------------------------------------------------------------------------------
+    # The process dies at the N-th time a point is reached; a NEW TradingSession is built from the same settings and the plan store, over the SAME simulated venues, feed and clock, and
+    # OMS.reconcile_account_after_restart reads the venues' own accounts (QueueAwareVenueAdapter.account_snapshot). The points, on the maker (post-only) orders:
+    #   before_send       the order leaves the OMS but never reaches the venue;
+    #   after_send        the venue has the order; its answer is not delivered;
+    #   fill_before_hedge the venue filled it; the fill report is not delivered (the hedge is not sent by the first process).
+    # What dies with the process: its router (reports on their way to it, requests not yet sent), its timers, strategy and books. What survives: the venues (orders, fills, positions), the plan
+    # store, the recorded feed. Requests already on the wire reach the venue at the kill (ASSUMED: at the kill time). The new process's books are the old ones copied (ASSUMED: a snapshot on
+    # reconnect), and its marks too. Then it holds new risk until the accounts agree. "never" = the plan store only, no kill (the uninterrupted arm).
+    def _restart_arm(self) -> None:
+        point, n = self._restart
+        if point == "never":
+            return
+        router, seen = self.session.router, {"n": 0, "callbacks": set()}
+        maker = lambda request: request.action == OrderAction.SUBMIT and request.post_only           # noqa: E731
+        self._restart_hooks = {}
+
+        def count(why: str) -> None:
+            seen["n"] += 1
+            if seen["n"] == n:
+                raise ProcessKilled(why)
+        if point == "before_send":
+            orig = router._send_in_flight
+
+            def send(route_id, request, *a, **k):
+                if maker(request):
+                    count(f"before_send: maker order {request.order_id} built, not sent")
+                return orig(route_id, request, *a, **k)
+            self._restart_hooks["_send_in_flight"] = send
+        elif point == "after_send":
+            orig_arrive, orig_due, flag = router._arrive, router._deliver_due, {"why": "", "order": ""}
+
+            def arrive(pending):
+                orig_arrive(pending)
+                if maker(pending.request) and not flag["why"]:
+                    seen["n"] += 1
+                    if seen["n"] == n:
+                        flag["why"], flag["order"] = f"after_send: maker order {pending.request.order_id} at the venue, its answer not delivered", pending.request.order_id
+
+            def due(now_ns):                                               # the kill before the step's reports go out: every arrival of the step reaches its venue, no answer is delivered
+                if flag["why"]:
+                    why, flag["why"] = flag["why"], ""
+                    self._killed_order_answer_pending = any(item.callback.order_id == flag["order"] for item in router._deliveries)
+                    raise ProcessKilled(why)
+                return orig_due(now_ns)
+            self._restart_hooks["_arrive"], self._restart_hooks["_deliver_due"] = arrive, due
+        else:
+            orig_due = router._deliver_due
+
+            def due(now_ns):
+                for item in router._deliveries:
+                    cb = item.callback
+                    if (item.deliver_ts_ns <= now_ns and maker(item.request) and cb.event_type in (ExecutionEventType.PARTIAL, ExecutionEventType.FILLED)
+                            and cb.callback_id not in seen["callbacks"]):
+                        seen["callbacks"].add(cb.callback_id)
+                        count(f"fill_before_hedge: maker order {cb.order_id} filled {cb.cumulative_filled_quantity} at the venue, the report not delivered")
+                return orig_due(now_ns)
+            self._restart_hooks["_deliver_due"] = due
+        for name, fn in self._restart_hooks.items():
+            setattr(router, name, fn)
+        oms, orig_advance = self.session.oms, self.session.oms.advance_time
+
+        def advance(now_ns, *a, **k):                                      # which of the feeder's time steps a kill comes in (see _restart_refeed)
+            self._restart_last_advance_ns = now_ns
+            return orig_advance(now_ns, *a, **k)
+        oms.advance_time = advance
+
+    def _restart_refeed(self, event) -> bool:
+        """Whether the event in hand at the kill is handed to the new process. The kill points sit in the OMS's time step, which the feeder runs FIRST for a trade and a book event (at the event's
+        time, or 1 ns before it under market_first ties; nothing of the event taken in yet), in the strategy's dispatch after a book event was applied, or in the market_first SECOND time step at
+        the event's time, after the event was taken in. A book event is handed on when the dead process's core book did not apply it; a trade when the kill came in the first time step."""
+        if isinstance(event, TradeEvent):
+            last = getattr(self, "_restart_last_advance_ns", None)
+            again = not (getattr(self.feeder, "market_first_ties", False) and last == event.receive_ts_ns)
+        else:
+            book = self.dead_sessions[-1].books[(event.venue, event.instrument_id)]
+            again = not (book.sequence is not None and book.sequence >= event.sequence)          # the book's chain had reached this event: it was applied
+        self.restart_report["event_in_hand_handed_to_new_process"] = again
+        return again
+
+    def _restart_disarm(self) -> None:
+        for name in getattr(self, "_restart_hooks", {}):
+            self.session.router.__dict__.pop(name, None)
+        self._restart_hooks = {}
+        self.session.oms.__dict__.pop("advance_time", None)
+
+    def _restart_process(self, now_ns: int, why: str) -> None:
+        import copy
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        old = self.session
+        self._restart_disarm()
+        wire = [p for p in old.router._pending if p.throttle_action == ThrottleAction.IN_FLIGHT]
+        for pending in sorted(wire, key=lambda p: (p.release_ts_ns, p.queue_ordinal)):       # on the wire: it reaches the venue (at the kill time); its answer is lost
+            old.router._execute(pending.request, pending.book, deliver=False, venue_ts_ns=max(now_ns, pending.release_ts_ns))
+        lost = {"reports_not_delivered": len(old.router._deliveries), "requests_on_the_wire_delivered": len(wire),
+                "requests_not_sent": sum(1 for p in old.router._pending if p.throttle_action != ThrottleAction.IN_FLIGHT)}
+        old.oms.plan_store.close()
+        self.dead_sessions.append(old)
+        new = TradingSession(self.app_config, **{**self._session_args, "plan_store": ParentPlanStore(self._restart_store)})
+        for key, book in old.books.items():                               # ASSUMED: the venue's snapshot on reconnect = the book as it stands
+            new.books[key] = copy.deepcopy(book)
+        new.exchange_marks.update(old.exchange_marks)
+        if self.config.arb.maker_max_age_s > 0:
+            new.oms.order_lifetime_ns = int(self.config.arb.maker_max_age_s * _NS)
+        if self.decision_clock is not None:
+            new.clock_ns = self.decision_clock.now_ns
+        self.strategy = CrossVenueArbStrategy(self.config.pair, self.venue_specs, self._arb_cfg)
+        if self.reject_trace is not None:
+            self.strategy.rejects = TracedRejects(self.strategy.rejects, self.strategy, self.reject_trace)
+        self.shim = ArbSessionStrategy(self.strategy, ledger=new.ledger, oms=new.oms, states=self.states, instruments=self.app_config.instruments,
+                                       instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=new.alignment_policy, view_books=self._decision_views)
+        new.strategies.append(self.shim)
+        new.strategy = self.shim
+        if self._impact_model is not None and new.oms.hedge_policy.cost_estimate == "record":
+            new.oms.impact_model = old.oms.impact_model
+        if getattr(self.config.venue_state, "depth_quality", False):
+            new.attach_depth_quality(self.states, self._feed_venue)
+        if (getattr(self.config.venue_state, "depth_quality", False) or self._impact_model is not None) and new.intent_observer is not None:
+            new.intent_observer.layer.set_evidence_provider(self._routing_evidence)
+        self.session = self.feeder.session = new
+        replay_interlock(session=new)
+        recovered = {pid: p.state.value for pid, p in new.oms.plans.items() if p.state.value != "CLOSED"}
+        new.oms.hold_new_risk_until_restart_reconciled()
+        report = new.oms.reconcile_account_after_restart(dict(self.adapters), now_ns, books=new.books)
+        self.restart_report = {"point": self._restart[0], "n": self._restart[1], "kill_ts_ns": now_ns, "why": why, **lost,
+                               **({"killed_order_answer_was_waiting": self._killed_order_answer_pending} if hasattr(self, "_killed_order_answer_pending") else {}),
+                               "plans_in_store": len(new.oms.plans),
+                               "books_at_restart": {f"{v}:{i}": f"{b.state.value}:{b.invalid_reason or ''}" for (v, i), b in new.books.items()},
+                               "old_resync_waits": {f"{v}:{i}": str(w) for (v, i), w in old._resync_due.items()},
+                               "open_plans_recovered": recovered, "reconciliation": report}
+
+    def _restart_outcome(self) -> dict[str, Any]:
+        """What the restart recovered, against what the venues did (the expected state): duplicate client order ids sent to a venue, each order's booked fill against the venue's, the ledger's
+        position against the venue's, the hedge orders of each recovered plan, the residual left, and the new risk held for the reconciliation. The uninterrupted arm (`never`) reports the same."""
+        if self.restart_report is None:
+            self.restart_report = {"point": self._restart[0], "n": self._restart[1], "killed": False}
+        sessions = [*self.dead_sessions, self.session]
+        sent = Counter(r["request"]["order_id"] for s in sessions for r in s.router.trace if r.get("record_type") == "ORDER_REQUEST" and r["request"].get("action") == "SUBMIT")
+        status = {oid: st for a in self.adapters.values() for oid, st in a.order_status.items()}
+        booked = {o.order_id: o.filled_quantity for p in self.session.oms.plans.values() for o in p.children}
+        fills_differ = {oid: {"booked": str(q), "venue": str(status[oid].cumulative_filled_quantity)} for oid, q in booked.items() if oid in status and status[oid].cumulative_filled_quantity != q}
+        known = set(booked) | {o.order_id for p in self.session.oms.plans.values() for o in p.children}
+        open_at_venue = sorted(oid for oid, st in status.items() if st.state in (ExecutionEventType.ACKNOWLEDGED, ExecutionEventType.PARTIAL))
+        filled_unknown = {oid: str(st.cumulative_filled_quantity) for oid, st in status.items() if st.cumulative_filled_quantity > 0 and oid not in known}
+        venue_pos = {f"{v}:{i}": str(q) for v, a in self.adapters.items() for i, q in a.account_snapshot(0).positions.items()}
+        ledger_pos = {f"{v}:{i}": str(q) for (v, i), q in self.session.ledger.positions.items()}
+        recovered = (self.restart_report.get("open_plans_recovered") or {})
+        plans = {pid: {"state": self.session.oms.plans[pid].state.value, "residual_base": str(self.session.oms.plans[pid].residual_base),
+                       "hedge_orders": sum(1 for o in self.session.oms.plans[pid].children if str(o.order_role).upper() == "HEDGE"),
+                       "hedge_filled": str(sum((o.filled_quantity for o in self.session.oms.plans[pid].children if str(o.order_role).upper() == "HEDGE"), Decimal("0"))),
+                       "maker_filled": str(sum((o.filled_quantity for o in self.session.oms.plans[pid].children if str(o.order_role).upper() == "PRIMARY"), Decimal("0")))}
+                 for pid in recovered if pid in self.session.oms.plans}
+        held = sum(1 for e in self.session.ledger.events if e["event_type"] == "NEW_RISK_HELD_RESTART_RECONCILIATION")
+        watched = lambda t: t.startswith(("PARENT_", "RESTART_", "NEW_RISK_HELD"))          # noqa: E731
+        per_process = [{"process": k + 1, "ledger_events": len(s.ledger.events), "positions": {f"{v}:{i}": str(q) for (v, i), q in s.ledger.positions.items()},
+                        "events": dict(sorted(Counter(e["event_type"] for e in s.ledger.events if watched(e["event_type"])).items())),
+                        "parent_slices_not_sent_by_why": dict(Counter(e.get("why", "") for e in s.ledger.events if e["event_type"] == "PARENT_SLICE" and not e.get("sent")).most_common(6))}
+                       for k, s in enumerate(sessions)]
+        return {**self.restart_report, "outcome": {
+            "duplicate_order_ids_sent": sorted(oid for oid, k in sent.items() if k > 1), "orders_sent": len(sent),
+            "orders_whose_booked_fill_differs_from_the_venue": fills_differ, "venue_positions": venue_pos, "ledger_positions_after_restart": ledger_pos,
+            "recovered_plans_at_end": plans, "new_risk_held_events": held, "per_process": per_process,
+            "venue_orders_open_at_end": {oid: oid in known for oid in open_at_venue}, "venue_fills_on_orders_the_last_process_does_not_know": filled_unknown,
+            "gate_open_at_end": not (self.session.oms._restart_unreconciled or self.session.oms._restart_account_problems) if self.restart_report.get("reconciliation") else None,
+            "problems_at_end": {k: sorted(set(v)) for k, v in self.session.oms._restart_account_problems.items()},
+            "books_at_end": {f"{v}:{i}": f"{b.state.value}:{b.invalid_reason or ''}" for (v, i), b in self.session.books.items()}, "resync_log_last_process": self.session.resync_log[:10]}}
 
     def _regime_tick(self) -> None:
         """Once a second: the maker venue's view book as (volatility, spread, liquidity). Observation only."""
@@ -1656,6 +1873,7 @@ class SessionReplay:
             "events": dict(self.events), "signals": signals, "orders": orders, "fills": fills, "positions": positions, "cash_by_venue": cash, "equity_at_book_mids": str(equity),
             **({"impact_level3": self._level3_state()} if self.impact is not None else {}),          # owner 2 Dec (tiers, Instruction 7): every P&L figure says Level 3 was on; absent when off
             "residual_at_end": self._residual_at_end(),
+            **({"_restart": self.restart_report} if self.restart_report is not None else {}),        # Step 2.4: only with --restart-at
             **({"_lifecycle": self._lifecycle(fills, list(self.decomp.rows) if self.decomp is not None else [])} if self.lifecycle_report else {}),
             **({"_ems_coverage": self._ems_coverage()} if self.lifecycle_report else {}),
             **({"_dislocation_episodes": [e.record() for e in s.dislocation.episodes]} if getattr(s, "dislocation", None) is not None else {}),
@@ -2156,6 +2374,22 @@ def write_route_records(layer, out_dir: Path, ledger_events: list[dict] | None =
     return {"file": ROUTE_RECORD_FILE, "records": len(layer.route_records), "records_dropped": layer.route_records_dropped, "chain_head": layer._route_prev}
 
 
+def write_restart_processes(replay: "SessionReplay", out_dir: Path) -> None:
+    """Step 2.4: the run's files above are the LAST process's (its ledger, economics, P&L, reconciliation). Each process that was killed gets its own folder, restart_process<k>/: its ledger events, and
+    its economics by the core writer (write_economic_artifacts) at its books' mids at the kill. The two are not summed here."""
+    from crypto_stat_arb.runner import write_economic_artifacts
+    replay_interlock(out_dir=out_dir)
+    for k, sess in enumerate(replay.dead_sessions, start=1):
+        d = Path(out_dir) / f"restart_process{k}"
+        d.mkdir(parents=True, exist_ok=True)
+        with (d / "ledger_events.jsonl").open("w") as fh:
+            for e in sess.ledger.events:
+                fh.write(json.dumps(e, sort_keys=True, default=str) + "\n")
+        marks = {key: (book.best_bid + book.best_ask) / Decimal("2") for key, book in sess.books.items() if book.bids and book.asks}
+        account = sess.oms.recalculate_account_state(mark_prices=marks, initial_capital_by_venue=sess.cfg.initial_capital_by_venue)
+        write_economic_artifacts(sess, marks, account, d)
+
+
 def write_session_common(result: dict, out_dir: Path, *, write_intent: bool = True, hedge_price_basis: str = REPLAY_HEDGE_PRICE_BASIS) -> None:
     """Owner 21 Nov (item 6 b): the files of guard B's common set that come from the session records (signals, orders, fills, decision events, intent journal, pair economics), one writer for the replay
     (write_result) and the paper session (paper_session_writer). `write_intent` False: the paper session already streamed its intent journal per record (W2a), so it is not written twice."""
@@ -2227,6 +2461,8 @@ def write_result(result: dict, out_dir: Path) -> None:
                 fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
     if result.get("_lifecycle") is not None:             # owner 12 Nov: the lifecycle report by regime, a new file next to the statistics block; only when the replay was asked for it
         (out_dir / "session_lifecycle_report.json").write_text(json.dumps(result["_lifecycle"], indent=1, default=str))
+    if result.get("_restart") is not None:                # Step 2.4 (owner 10 Dec): the kill, what the restart recovered and against what the venues did; only with --restart-at
+        (out_dir / "session_restart.json").write_text(json.dumps(result["_restart"], indent=1, default=str))
     if result.get("_ems_coverage") is not None:           # owner 12 Nov (section J): the EMS path coverage table, tactic and placement of every order, the per-order checks
         (out_dir / "session_ems_path_coverage.json").write_text(json.dumps(result["_ems_coverage"], indent=1, default=str))
     if result.get("manifest", {}).get("dislocation") is not None and result.get("_dislocation_episodes") is not None:       # W6: the notify-only episode records, one per closed episode

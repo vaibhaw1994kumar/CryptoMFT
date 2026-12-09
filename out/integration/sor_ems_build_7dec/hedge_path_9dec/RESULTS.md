@@ -88,3 +88,47 @@ Reading:
 4. **Worst case and residual:** pair net p1 and the pairs not fully hedged are unchanged in every window. The worst pair is unchanged except 30 Oct w2 (above).
 5. **What to charge:** the profile above puts the live hedge path near 1.2 ms (to be confirmed by the evidence on/off timing), so p1 is the closer arm and p5 is pessimistic. Both cost about the same here.
 6. **Bootstrap:** not run. Four windows and differences of a few USDT, of one sign only in one window: an interval would not say more than the table.
+
+## Test D: the combined changes (run 9 Dec on the Mac, tree4; collected 10 Dec)
+
+Same four windows and USD 500k parent as Test A, now with the S1 speed controller in enforce (C), the hedge plan chooser in enforce with `enforce_scope plan` (B: caps 2/5/15 bps, chunks 1/2 at 0.5 s, deadline 2 s, weights ASSUMED, `unknown_term_bps` 5), and processing charged at 1 ms (dp1) or 5 ms (dp5). Rows for comparison: base (twap), p5 (twap + 5 ms, Test A), C alone (the S3 `adaptive` run). Every run RECONCILED. Net P&L is `strategy_equity_pnl`, the cost of buying the parent with simulated fills. **Acquired** = Bybit bought minus Bybit sold back: the arms acquire different amounts, so net P&L alone misleads; cost per acquired unit is shown beside it. EXPLORATORY. File: `test_d_summary.json`.
+
+| Window | Arm | Acquired (SOL) | Unwound on Bybit (SOL) | Net P&L (USDT) | Cost per acquired unit (bps) | Pairs | Pairs not fully hedged | Pair net, qty-weighted (bps) | Worst pair (USDT) | Fill to first hedge fill p50 / p95 / p99 (ms) | Max unhedged (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 29 Oct w1 | base_twap | 4969.6 | 0.0 | -188.65 | 3.78 | 540 | 11 | -3.749 | -75.27 | 4.0 / 10.7 / 15.8 | 23.7 |
+| 29 Oct w1 | p5 | 4970.1 | 0.0 | -188.63 | 3.78 | 533 | 11 | -3.746 | -75.27 | 9.0 / 15.7 / 20.8 | 28.7 |
+| 29 Oct w1 | adaptive_C | 4913.7 | 0.0 | -152.43 | 3.09 | 492 | 10 | -3.010 | -10.02 | 4.0 / 10.7 / 16.6 | 23.7 |
+| 29 Oct w1 | dp1 | 4879.3 | 33.7 | -151.92 | 3.10 | 491 | 22 | -2.990 | -10.02 | 5.0 / 11.8 / 17.6 | 24.7 |
+| 29 Oct w1 | dp5 | 4879.3 | 33.7 | -159.56 | 3.26 | 491 | 22 | -3.106 | -10.02 | 9.0 / 16.1 / 21.6 | 275.2 |
+| 29 Oct w2 | base_twap | 4952.2 | 0.0 | -217.43 | 4.36 | 595 | 4 | -4.302 | -23.04 | 4.0 / 10.9 / 15.8 | 23.7 |
+| 29 Oct w2 | p5 | 4952.2 | 0.0 | -217.55 | 4.36 | 595 | 4 | -4.304 | -23.04 | 9.0 / 15.9 / 20.8 | 28.7 |
+| 29 Oct w2 | adaptive_C | 4234.9 | 0.0 | -175.13 | 4.10 | 505 | 7 | -3.992 | -14.52 | 3.9 / 10.6 / 15.8 | 23.7 |
+| 29 Oct w2 | dp1 | 4234.9 | 0.0 | -175.13 | 4.10 | 505 | 7 | -3.992 | -14.52 | 4.9 / 11.6 / 16.8 | 24.7 |
+| 29 Oct w2 | dp5 | 4234.9 | 0.0 | -175.33 | 4.10 | 505 | 7 | -3.997 | -14.52 | 8.9 / 15.6 / 20.8 | 28.7 |
+| 30 Oct w1 | base_twap | 844.6 | 0.0 | -14.07 | 1.76 | 131 | 0 | 0.353 | -0.54 | 4.0 / 10.7 / 21.4 | 23.7 |
+| 30 Oct w1 | p5 | 844.6 | 0.0 | -14.07 | 1.76 | 131 | 0 | 0.353 | -0.54 | 9.0 / 15.7 / 26.4 | 28.7 |
+| 30 Oct w1 | adaptive_C | 3314.5 | 0.0 | -130.49 | 4.16 | 414 | 5 | -1.948 | -12.03 | 4.0 / 11.3 / 15.8 | 23.7 |
+| 30 Oct w1 | dp1 | 4953.6 | 294.9 | -68.06 | 1.45 | 605 | 68 | 0.848 | -5.13 | 4.9 / 13.3 / 20.2 | 267.4 |
+| 30 Oct w1 | dp5 | 1984.0 | 61.6 | -46.14 | 2.46 | 244 | 19 | -0.163 | -5.13 | 9.2 / 17.6 / 25.7 | 266.1 |
+| 30 Oct w2 | base_twap | 5143.5 | 0.0 | -316.81 | 6.33 | 970 | 9 | -4.249 | -10.53 | 3.9 / 11.8 / 17.6 | 24.2 |
+| 30 Oct w2 | p5 | 5143.5 | 0.0 | -319.88 | 6.39 | 970 | 9 | -4.319 | -11.35 | 8.9 / 16.8 / 22.6 | 29.2 |
+| 30 Oct w2 | adaptive_C | 5143.5 | 0.0 | -415.10 | 8.29 | 763 | 5 | -6.239 | -20.61 | 4.0 / 11.9 / 16.9 | 23.7 |
+| 30 Oct w2 | dp1 | 3140.1 | 2003.4 | -322.19 | 10.55 | 837 | 154 | -1.483 | -4.80 | 5.0 / 12.3 / 20.2 | 265.7 |
+| 30 Oct w2 | dp5 | 3117.5 | 2025.9 | -321.89 | 10.62 | 846 | 163 | -1.454 | -4.80 | 9.0 / 17.0 / 21.9 | 274.6 |
+
+Reading:
+1. **The plan chooser in enforce (B) turns hedges into unwinds.**
+   - In 30 Oct w2, 2,003 SOL (dp1) and 2,026 SOL (dp5) of maker fills were not hedged. They were sold back on Bybit, so the parent acquires 61% (3,118-3,140 SOL against 5,144) and 154-163 pairs end not fully hedged. Without B, 5 of those pairs are not fully hedged, holding about 0.03 SOL.
+   - The cost per acquired unit rises from 8.29 bps (C alone) to 10.55 and 10.62 bps.
+   - Smaller unwinds: 34 SOL in 29 Oct w1, and 295 / 62 SOL in 30 Oct w1.
+   - The longest unhedged interval goes from about 24 ms to about 270 ms: the 0.5 s chunk spacing.
+   - Likely cause (NOT verified): the 2 bps cap with chunks 0.5 s apart and a 2 s deadline leaves a remainder at the deadline, and the existing rule sends that to the unwind.
+   - The better pair-net bps and worst-pair figures with B are measured only over what was hedged. They are not a gain.
+2. **Processing 1 ms against 5 ms on top of B+C** is identical, or nearly so, in three windows. In 30 Oct w1 the two diverge (4,954 against 1,984 SOL acquired): a constant charge on every quote changes which quotes fill, and the parent's path forks. Test A saw the same on a smaller scale.
+3. **The registered differences (dp5 − p5 = B+C; dp1 − p5 = all three)** are not read as costs, because the arms acquire different quantities. Per acquired unit, C alone is cheaper than twap on 29 Oct (3.09 / 4.10 against 3.78 / 4.36 bps) and dearer on 30 Oct w2 (8.29 against 6.33). B makes 30 Oct w2 worse again.
+4. **Verdict:**
+   - Nothing in Test D is adopted.
+   - B at these ASSUMED settings fails the guards (completion and unhedged quantity) in 30 Oct w2.
+   - The plan chooser stays OFF in v1_20, as it is.
+   - Before any further B measurement: the unwind cause above, and settings fitted rather than assumed.
+5. **Bootstrap:** not run. Four windows, and unequal acquired quantities.
