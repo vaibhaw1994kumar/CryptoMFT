@@ -164,6 +164,20 @@ Every switch below is OFF or absent in every profile; v1_18, v1_20, v1_21 and v1
   3. An order the venue never saw (before_send) keeps new risk held to the end of the run.
 - Gate `gates/r6_24`: v1_18 3h identity 26/26, G0 PASS; tests 3177 passed, 3 failed (`test_live_feed_a9` timing under load; the file passes alone, 33).
 
+### 2.4 finding 1 fixed: the SOR parent resumes after a restart (owner 10 Dec: "Parent over-execution", "Resume the parent", "go with your recommendation, accelerate and close")
+- Switch `sor.resume_after_restart`: absent = off in every profile, so pinned v1_20 is unchanged. It has a config_schema entry, a schema test and a smoke run (the step24_resume arms).
+- How it works:
+  - The plan store saves each parent (session_stops row `sor_parent:<name>`) whenever its state changes.
+  - After a restart, no parent opens until the restart check has run.
+  - The parent is then resumed under its own id, deadline and schedule.
+  - Done = the venue-confirmed fills of its restored plans.
+  - Its restored orders that are still live count as its increments again.
+- Results (29 Oct, v1_22, one TWAP parent; EXPLORATORY; `step24_restart/RESULTS.md`):
+  - after_send:3, fill_before_hedge:3 and fill_before_hedge:20 end at exactly 997.4 SOL (target 997.4; before: 1329.3 / 1046.9 / 1069.3).
+  - Switch off: identical to before on all 31 files.
+  - With the coordinator's fixes 2 and 3 on as well (25 min), before_send:3 also ends at 997.4. In every killed arm the gate is open at the end and nothing is left resting.
+- Findings 2 and 3 were fixed by the coordinator session (core 25015f2, outer 18416b1).
+
 ### Commits (10 Dec, all pushed, 0 ahead)
 
 | Item | Core | Outer | Gate folder | Tests (parallel run) | v1_18 3h identity | G0 |
@@ -175,6 +189,7 @@ Every switch below is OFF or absent in every profile; v1_18, v1_20, v1_21 and v1
 | plan score | 33028e1 | 34fd196 | gates/r6_plan | 3167 passed, 2 a9 (passes alone) | 26/26 | PASS |
 | 13a | bb00599 | 4d971cc | gates/r6_13a | 3170 passed, 2 a9 | 26/26 | PASS |
 | 2.4 | 07095cc | bfeb36e | gates/r6_24 | 3177 passed, 3 a9 (passes alone, 33) | 26/26 | PASS |
+| 2.4 fix 1 (parent resume) | 7327a6e | the commit of this file | gates/r6_24p | 3225 passed, 3 a9 (passes alone, 33) | 26/26 | PASS |
 
 - Every failure is in `test_live_feed_a9` (recorder timing and backlog thresholds). Two gates and the other session's replays ran at once, so the host was loaded.
   - 10 Dec control: the same tests fail on the committed heads.
@@ -198,3 +213,9 @@ Every switch below is OFF or absent in every profile; v1_18, v1_20, v1_21 and v1
   - `CanonicalOrderRequest.strategy_id` / `risk_class`, `RoutingInstruction.risk_class` and `ResidualPolicy.order_identity` (1c);
   - `impact_prep.arrival_samples(features=)` and CLI `--features` (5b).
 - New config keys: `sor.parents` (13a; config_schema entry, test, smoke); `oms.order_identity` (with a config_schema entry); `execution.hedge.plan.risk_pricing` (checked in `ems.config`); keys inside `sor.parent.child_caps` (checked at session start).
+- 2.4 fix 1 (parent resume): no new file, class or table. New functions:
+  - `ExecutionLayer.parent_record`, `resume_parent` and `_parent_register` (the registration code of `_open_parent`, factored out unchanged);
+  - `IntentObserver.resume_increment`;
+  - `TradingSession._sor_persist`, `_sor_resume_all` and `_sor_resume_one`;
+  - `session.sor_resume_problem`.
+  - New parameter: `ExecutionLayer._create(intent_id=)`. New config key: `sor.resume_after_restart` (config_schema entry, test, smoke).

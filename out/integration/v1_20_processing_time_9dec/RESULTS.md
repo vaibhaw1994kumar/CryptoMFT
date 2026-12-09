@@ -67,3 +67,6 @@ The evidence on/off timing (`~/cmft_mac_runs_20261208/evidence_ab/{ev,noev}/stag
   - v1_18 3-hour identity: 26/26.
   - G0: FAIL only on the uncommitted v1_20 (disk matches the new pin, HEAD the old). Rerun after this commit.
 - Re-measure: `run.sh` on a tree of this commit (29 Oct and 30 Oct, before = the closable/dedupe after-arm). EXPLORATORY.
+
+## Full-day re-measure: STOPPED (owner 10 Dec: "cut short the v1_20 re-measure too")
+- `run.sh`: full-day replays of v1_20 with the processing time on, 30 Oct then 29 Oct. Stopped about 2 h into the 30 Oct day; the replay writes only at the end, so no output exists. NOT RUN. The earlier results above stand.

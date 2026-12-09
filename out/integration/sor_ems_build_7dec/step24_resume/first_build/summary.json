@@ -1,0 +1,193 @@
+{
+ "never_off": {
+  "killed": false,
+  "venue_positions": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "ledger_positions": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "duplicate_ids": [],
+  "booked_differs": {},
+  "new_risk_held_events": 0,
+  "parent_events": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_ENDED": 1
+  },
+  "layer_parents_last_process": [
+   {
+    "parent_id": "sig0-P1",
+    "state": "done",
+    "target": 997.4,
+    "filled": 997.4000000000004,
+    "remaining": 0.0
+   }
+  ]
+ },
+ "never_on": {
+  "killed": false,
+  "venue_positions": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "ledger_positions": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "duplicate_ids": [],
+  "booked_differs": {},
+  "new_risk_held_events": 0,
+  "parent_events": {
+   "PARENT_BRACKETS_NOT_REREAD": 1,
+   "PARENT_OPENED": 1,
+   "PARENT_SCHEDULE": 1,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_ENDED": 1
+  },
+  "layer_parents_last_process": [
+   {
+    "parent_id": "sig0-P1",
+    "state": "done",
+    "target": 997.4,
+    "filled": 997.4000000000004,
+    "remaining": 0.0
+   }
+  ]
+ },
+ "after_send_3": {
+  "killed": true,
+  "venue_positions": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "ledger_positions": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "duplicate_ids": [],
+  "booked_differs": {},
+  "new_risk_held_events": 0,
+  "parent_events": {
+   "PARENT_RESUMED": 1,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_ENDED": 1
+  },
+  "layer_parents_last_process": [
+   {
+    "parent_id": "sig0-P1",
+    "state": "done",
+    "target": 997.4,
+    "filled": 997.4000000000005,
+    "remaining": 0.0
+   }
+  ]
+ },
+ "fill_before_hedge_3": {
+  "killed": true,
+  "venue_positions": {
+   "BYBIT:SOL-USDT-PERP": "1109.900000000000",
+   "BINANCE:SOL-USDT-PERP": "-1109.90"
+  },
+  "ledger_positions": {
+   "BYBIT:SOL-USDT-PERP": "1109.900000000000",
+   "BINANCE:SOL-USDT-PERP": "-1109.90"
+  },
+  "duplicate_ids": [],
+  "booked_differs": {},
+  "new_risk_held_events": 0,
+  "parent_events": {
+   "PARENT_RESUMED": 1,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_ENDED": 1
+  },
+  "layer_parents_last_process": [
+   {
+    "parent_id": "sig0-P1",
+    "state": "done",
+    "target": 997.4,
+    "filled": 997.4000000000003,
+    "remaining": 0.0
+   }
+  ]
+ },
+ "fill_before_hedge_20": {
+  "killed": true,
+  "venue_positions": {
+   "BYBIT:SOL-USDT-PERP": "1087.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-1087.40"
+  },
+  "ledger_positions": {
+   "BYBIT:SOL-USDT-PERP": "1087.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-1087.40"
+  },
+  "duplicate_ids": [],
+  "booked_differs": {},
+  "new_risk_held_events": 0,
+  "parent_events": {
+   "PARENT_RESUMED": 1,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_ENDED": 1
+  },
+  "layer_parents_last_process": [
+   {
+    "parent_id": "sig0-P1",
+    "state": "done",
+    "target": 997.4,
+    "filled": 997.4000000000001,
+    "remaining": 0.0
+   }
+  ]
+ },
+ "before_send_3": {
+  "killed": true,
+  "venue_positions": {
+   "BYBIT:SOL-USDT-PERP": "331.7",
+   "BINANCE:SOL-USDT-PERP": "-331.7"
+  },
+  "ledger_positions": {
+   "BYBIT:SOL-USDT-PERP": "331.7",
+   "BINANCE:SOL-USDT-PERP": "-331.7"
+  },
+  "duplicate_ids": [],
+  "booked_differs": {},
+  "new_risk_held_events": 118,
+  "parent_events": {
+   "PARENT_RESUMED": 1,
+   "PARENT_EXPIRY_CANCEL": 1,
+   "PARENT_EXPIRY_PENDING": 1,
+   "PARENT_EXPIRED": 1
+  },
+  "layer_parents_last_process": [
+   {
+    "parent_id": "sig0-P1",
+    "state": "failed",
+    "target": 997.4,
+    "filled": 331.7,
+    "remaining": 665.7
+   }
+  ]
+ },
+ "never_off_vs_step24_never": {
+  "equal": true,
+  "files_compared": 31,
+  "different": []
+ },
+ "never_on_vs_never_off": {
+  "equal": false,
+  "files_compared": 32,
+  "different": [
+   "restart_plans.sqlite",
+   "session_manifest.json#effective_settings_sha256"
+  ]
+ }
+}

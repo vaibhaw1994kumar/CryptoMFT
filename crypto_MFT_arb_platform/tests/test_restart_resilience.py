@@ -1776,3 +1776,180 @@ class RestartFixes10Dec(unittest.TestCase):
                 raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), **bad}), **kw)
         keys = {s.key for s in SWITCHES}
         self.assertTrue({"oms.restart_adopt_resting_orders", "oms.restart_never_placed_after_s"} <= keys)
+
+
+class ParentResumeAfterRestartTests(unittest.TestCase):
+    """2.4 finding 1 fix (owner 10 Dec: "Parent over-execution", "Resume the parent"; switch sor.resume_after_restart, absent = off). A desk parent saved in the plan store's session_stops
+    row is resumed after a restart under its own id, creation time, deadline and schedule; the quantity done is the restored plans' increment fills after the restart check (venue truth)."""
+
+    BOOK = None
+
+    @staticmethod
+    def _obs():
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        from crypto_stat_arb.ems.layer import ExecutionLayer, IntentObserver
+        obs = IntentObserver(ExecutionLayer(ExecutionConfig(risk_reservation="off"), instrument="SOLUSDT"))
+        obs.parent_mode = True
+        return obs
+
+    @staticmethod
+    def _fake(obs, store, recs, problems=None, state="waiting"):
+        from types import SimpleNamespace
+        D = Decimal
+        bk = SimpleNamespace(bids={D("72.67"): D(1)}, asks={D("72.69"): D(1)}, best_bid=D("72.67"), best_ask=D("72.69"))
+        return SimpleNamespace(
+            _sor_parent_cfg={"side": "buy", "target_usd": 500_000.0, "purpose": "entry", "duration_s": 5400.0, "lookback_s": 1.0, "cost_band_bps": 50.0},
+            intent_observer=obs, _sor_parent_state=state, _sor_first_ns=0, _sor_volume=1e9, _sor_parent_id="", _sor_amended=False, _sor_expiring_since=None,
+            _sor_slice_k=0, _sor_sends=0, _sor_last_send_ns=0, _sor_resume=True, _sor_resume_pending=state == "waiting" and problems is not None, _sor_persisted={},
+            _sor_algo={"name": "twap", "slices": 12, "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "jitter_seed": 7},
+            cfg=SimpleNamespace(venues=("BYBIT", "BINANCE"), instrument_id="SOL-USDT-PERP",
+                                instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1") if v == "BYBIT" else D("0.01")))),
+            books={("BYBIT", "SOL-USDT-PERP"): bk, ("BINANCE", "SOL-USDT-PERP"): bk}, _sor_bracket_refusal=lambda venues, now: "",
+            oms=SimpleNamespace(plan_store=store, plans={}, _restart_account_problems=dict(problems or {}), parent_of_plan=obs.plan_parent),
+            ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))))
+
+    @staticmethod
+    def _plan(opp_id, ts_ns, fills):
+        """A restored plan: its opportunity id and time, and children (role, post_only, filled)."""
+        from types import SimpleNamespace
+        kids = [SimpleNamespace(order_id=f"{opp_id}-{i}", order_role=r, post_only=po, filled_quantity=Decimal(str(f)), state=OrderState.FILLED) for i, (r, po, f) in enumerate(fills)]
+        return SimpleNamespace(parent_id="plan-" + opp_id, opportunity=SimpleNamespace(opportunity_id=opp_id, observed_ts_ns=ts_ns), children=kids, state=PlanState.CLOSED)
+
+    def test_layer_record_and_resume_by_hand(self):
+        """Parent buy 150 on BYBIT, hedged one for one on BINANCE, held at admission, priority 2, opened at 1 s, deadline 5000 s. Resumed in a NEW layer with 40 done: the same id
+        sig0-P1, qty, creation time, deadline, purpose and algo; 40 filled (partially done); the hold is 150 - 40 = 110 on each leg; the next parent the new layer opens is sig0-P2."""
+        import json
+        from crypto_stat_arb.ems.intent import IntentState, Role
+        obs = self._obs()
+        p = obs.layer.open_intent(role=Role.PRIMARY, side="buy", qty=150.0, venues=("BYBIT",), worst_price=201.0, now=1.0, signal_id=0, deadline_ts=5000.0,
+                                  sor={"is_parent": True, "purpose": "entry", "hedge_ratio": -1.0, "start_check": {"mid": 200.0}, "reserve_at_admission": True, "priority": 2,
+                                       "hold_venues": {"maker": "BYBIT", "hedge": "BINANCE"}, "algo": {"name": "twap", "slices": 3}})
+        rec = json.loads(json.dumps(obs.layer.parent_record(p.intent_id)))
+        obs2 = self._obs()
+        q = obs2.layer.resume_parent(rec, 40.0, now=10.0)
+        self.assertEqual((q.intent_id, q.qty, q.created_ts, q.deadline_ts, q.purpose, q.algo, q.hedge_ratio), ("sig0-P1", 150.0, 1.0, 5000.0, "entry", {"name": "twap", "slices": 3}, -1.0))
+        self.assertEqual((q.filled_qty, q.state), (40.0, IntentState.PARTIALLY_DONE))
+        self.assertEqual(obs2.layer._parent_priority, {"sig0-P1": 2})
+        self.assertEqual([(v["venue"], v["side"], v["held"]) for v in obs2.layer._parent_hold_view["sig0-P1"]], [("BYBIT", "buy", 110.0), ("BINANCE", "sell", 110.0)])
+        nxt = obs2.layer.open_intent(role=Role.PRIMARY, side="buy", qty=10.0, venues=("BYBIT",), worst_price=201.0, now=11.0, signal_id=0, deadline_ts=5000.0,
+                                     sor={"is_parent": True, "purpose": "entry", "start_check": {"mid": 200.0, "entry_min_usd": 0.0}})
+        self.assertEqual(nxt.intent_id, "sig0-P2")
+        done = self._obs().layer.resume_parent(rec, 150.0, now=10.0)
+        self.assertEqual(done.state, IntentState.DONE)                                                # all done before the kill: nothing left to send
+
+    def test_parent_saved_at_open_and_resumed_from_venue_fills_by_hand(self):
+        """Process 1 opens the parent at 2 s: 500,000 / 72.68 = 6879.47 -> 6879.4 on 12 TWAP slices, deadline 5402 s; its row is saved (state open). Process 2 (new layer, same store)
+        restores three plans: slice1-send1 (maker 30.0 filled, hedge 30.0), slice2-send2 (maker 12.5, hedge 12.5), and a plan of another strategy (maker 99). Done = 30.0 + 12.5 = 42.5
+        (the hedges and the other plan do not count). Resumed at 500 s: same id, qty, deadline, schedule and start; sends 2, last slice 2, last send at 460 s; both plans map to the
+        parent; no PARENT_OPENED in process 2."""
+        from crypto_stat_arb.session import TradingSession
+        with tempfile.TemporaryDirectory() as d:
+            store = ParentPlanStore(Path(d) / "plans.sqlite")
+            recs1, recs2 = [], []
+            obs1 = self._obs()
+            f1 = self._fake(obs1, store, recs1)
+            f1._sor_resume_pending = False
+            TradingSession._sor_step(f1, 2_000_000_000)
+            row = store.load_stops()["sor_parent:"]
+            self.assertEqual((row["active"], row["payload"]["state"], row["payload"]["layer"]["intent_id"]), (True, "open", "sig0-P1"))
+            obs2 = self._obs()
+            f2 = self._fake(obs2, store, recs2, problems={})
+            pid = "sig0-P1"
+            f2.oms.plans = {p.parent_id: p for p in (self._plan(f"sor-{pid}-slice1-send1", 3_000_000_000, [("PRIMARY", True, 30.0), ("HEDGE", False, 30.0)]),
+                                                      self._plan(f"sor-{pid}-slice2-send2", 460_000_000_000, [("PRIMARY", True, 12.5), ("HEDGE", False, 12.5)]),
+                                                      self._plan("arb-xyz", 470_000_000_000, [("PRIMARY", True, 99.0)]))}
+            TradingSession._sor_resume_all(f2, 500_000_000_000)
+            it1, it2 = obs1.layer.intents[pid], obs2.layer.intents[pid]
+            self.assertEqual((f2._sor_parent_state, f2._sor_parent_id, f2._sor_resume_pending), ("open", pid, False))
+            self.assertEqual((it2.qty, it2.created_ts, it2.deadline_ts, it2.filled_qty), (6879.4, 2.0, 5402.0, 42.5))
+            self.assertEqual((it1.qty, it1.created_ts, it1.deadline_ts), (6879.4, 2.0, 5402.0))
+            self.assertEqual([tuple(x) for x in obs2.schedule], [tuple(x) for x in obs1.schedule])
+            self.assertEqual((obs2.schedule_t0, obs2.parent_order), (2.0, pid))
+            self.assertEqual((f2._sor_sends, f2._sor_slice_k, f2._sor_last_send_ns), (2, 2, 460_000_000_000))
+            self.assertEqual(obs2.plan_parent, {f"plan-sor-{pid}-slice1-send1": pid, f"plan-sor-{pid}-slice2-send2": pid})
+            names = [n for n, _kw in recs2]
+            self.assertNotIn("PARENT_OPENED", names)
+            resumed = dict(recs2)["PARENT_RESUMED"]
+            self.assertEqual((resumed["parent_order"], resumed["filled"], resumed["plans"], resumed["sends"], resumed["state"]), (pid, "42.5", 2, 2, "open"))
+            store.close()
+
+    def test_a_restored_live_parent_order_is_working_and_its_later_fills_roll_up_by_hand(self):
+        """The 2.4 rerun (fill_before_hedge:3) bought 1109.9 against 997.4: the slice order resting at the kill was restored live and filled on after the restart, but the resumed parent never
+        counted those fills. By hand: slice1-send1 filled 30.0 (closed); slice2-send2, a buy of 50.0 at 72.67 on BYBIT, PARTIAL with 5.0 filled and still resting. Done = 35.0; the live order is an
+        increment of the parent again: working = 50.0 - 5.0 = 45.0. The venue then fills it to 20.0: the parent's fill becomes 35.0 + 15.0 = 50.0 (the 5.0 is not counted twice)."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.models import Side
+        from crypto_stat_arb.session import TradingSession
+        with tempfile.TemporaryDirectory() as d:
+            store = ParentPlanStore(Path(d) / "plans.sqlite")
+            obs1 = self._obs()
+            f1 = self._fake(obs1, store, [])
+            f1._sor_resume_pending = False
+            TradingSession._sor_step(f1, 2_000_000_000)
+            recs = []
+            obs2 = self._obs()
+            f2 = self._fake(obs2, store, recs, problems={})
+            pid = "sig0-P1"
+            done = self._plan(f"sor-{pid}-slice1-send1", 3_000_000_000, [("PRIMARY", True, 30.0), ("HEDGE", False, 30.0)])
+            live = self._plan(f"sor-{pid}-slice2-send2", 460_000_000_000, [("PRIMARY", True, 5.0), ("HEDGE", False, 5.0)])
+            live.state = PlanState.PARTIAL
+            order = live.children[0]
+            order.state, order.quantity, order.side, order.venue, order.limit_price, order.average_price = OrderState.PARTIAL, Decimal("50.0"), Side.BUY, "BYBIT", Decimal("72.67"), Decimal("72.67")
+            f2.oms.plans = {done.parent_id: done, live.parent_id: live}
+            TradingSession._sor_resume_all(f2, 500_000_000_000)
+            parent = obs2.layer.intents[pid]
+            self.assertEqual((parent.filled_qty, obs2.layer._parent_working(pid)), (35.0, 45.0))
+            resumed = dict(recs)["PARENT_RESUMED"]
+            self.assertEqual((resumed["filled"], resumed["restored_orders_maybe_live"], resumed["increments_resumed"]), ("35.0", 1, 1))
+            order.filled_quantity = Decimal("20.0")
+            obs2.order_changed(live, order, False, False, 501.0)
+            self.assertEqual((parent.filled_qty, obs2.layer._parent_working(pid)), (50.0, 30.0))
+            store.close()
+
+    def test_no_fresh_open_before_the_restart_check_and_an_ended_parent_stays_ended(self):
+        """While the restart check is pending (OMS marker restart_reconciliation_pending), a step with the lookback long passed opens nothing. A parent saved as expired is not opened
+        again: the new process keeps it expired and records PARENT_NOT_RESUMED. No saved row: the parent starts as before (waiting, then opens)."""
+        from crypto_stat_arb.session import TradingSession
+        with tempfile.TemporaryDirectory() as d:
+            store = ParentPlanStore(Path(d) / "plans.sqlite")
+            recs = []
+            f = self._fake(self._obs(), store, recs, problems={"ALL": ["restart_reconciliation_pending"]})
+            TradingSession._sor_step(f, 2_000_000_000)
+            self.assertEqual((f._sor_parent_state, f._sor_resume_pending, recs), ("waiting", True, []))
+            f.oms._restart_account_problems = {}
+            TradingSession._sor_step(f, 3_000_000_000)                                               # nothing saved: starts as before
+            self.assertEqual((f._sor_parent_state, f._sor_resume_pending), ("open", False))
+            self.assertIn("PARENT_OPENED", [n for n, _ in recs])
+            store.save_stop("sor_parent:", False, 9, {"name": "", "state": "expired", "layer": {"intent_id": "sig0-P1"}})
+            recs2 = []
+            g = self._fake(self._obs(), store, recs2, problems={})
+            TradingSession._sor_step(g, 4_000_000_000)
+            self.assertEqual(g._sor_parent_state, "expired")
+            self.assertEqual([n for n, _ in recs2], ["PARENT_NOT_RESUMED"])
+            store.close()
+
+    def test_resume_setting_by_hand(self):
+        """sor.resume_after_restart: true / false / absent; refused when not a bool, without a plan store, or with a parent that has no algo (its slices are found by opportunity id)."""
+        from crypto_stat_arb.session import sor_resume_problem
+        algo = {"name": "twap", "slices": 4}
+        self.assertIsNone(sor_resume_problem({}, None))                                               # absent: off
+        self.assertIsNone(sor_resume_problem({"resume_after_restart": False}, None))
+        self.assertIsNone(sor_resume_problem({"resume_after_restart": True, "parent": {"algo": algo}}, object()))
+        self.assertIsNone(sor_resume_problem({"resume_after_restart": True, "parents": [{"name": "a", "algo": algo}, {"name": "b", "algo": algo}]}, object()))
+        for why, sor, store in (("not a bool", {"resume_after_restart": "yes", "parent": {"algo": algo}}, object()),
+                                ("no store", {"resume_after_restart": True, "parent": {"algo": algo}}, None),
+                                ("no algo", {"resume_after_restart": True, "parent": {"side": "buy"}}, object()),
+                                ("no parent", {"resume_after_restart": True}, object()),
+                                ("one without algo", {"resume_after_restart": True, "parents": [{"name": "a", "algo": algo}, {"name": "b"}]}, object())):
+            self.assertIsNotNone(sor_resume_problem(sor, store), why)
+
+    def test_resume_key_passes_the_config_schema_and_no_profile_sets_it(self):
+        import json as _json, yaml
+        from crypto_stat_arb.config_schema import validate_config_keys
+        root = Path(__file__).resolve().parents[1]
+        raw = _json.loads((root / "config" / "research.json").read_text())
+        raw["sor"] = {"resume_after_restart": True}
+        validate_config_keys(raw)
+        for f in sorted((root / "profiles").glob("*.yaml")):
+            doc = yaml.safe_load(f.read_text()) or {}
+            self.assertNotIn("resume_after_restart", dict((doc.get("sor") or {}) if isinstance(doc, dict) else {}), f.name)

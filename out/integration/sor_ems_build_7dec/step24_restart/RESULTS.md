@@ -128,6 +128,55 @@ The N=20 points for before_send and after_send were never reached: the parent se
 - The amount done after a restart comes from the restored plans after the restart check (venue truth): the increment children of the plans whose opportunity id starts `sor-<parent id>-`. It never comes from a saved counter, which would miss the fills whose reports the kill dropped.
 - Not in this fix: finding 2 (restored resting orders are not cancelled) and finding 3 (an order the venue never saw holds new risk). `PARENT_RESUMED` records how many restored orders may still be live.
 
+### Tests (written first)
+`tests/test_restart_resilience.py`, class `ParentResumeAfterRestartTests`, 6 hand-calculated tests:
+- the layer's parent record and resume: same id `sig0-P1`, size, creation time, deadline, purpose and algo; 40 of 150 done leaves a hold of 110 on each leg; the next parent minted is `sig0-P2`; all done gives DONE;
+- saved at open, resumed from the venue's fills: 6879.4 on 12 TWAP slices; restored plans with 30.0 and 12.5 maker fills give done = 42.5 (hedges and another strategy's plan not counted); same schedule and start; sends 2, last slice 2; no PARENT_OPENED in process 2;
+- a restored live parent order (50.0, 5.0 filled) gives done 35.0 and working 45.0; a later venue fill to 20.0 gives the parent 50.0, with the 5.0 not counted twice;
+- nothing opens while the restart check is pending; a parent saved as expired stays expired (PARENT_NOT_RESUMED); no saved row means it starts as before;
+- the setting's rules (bool; needs a plan store; every parent needs an algo);
+- the key passes the config schema, and no profile sets it.
+
+### Rerun (`out/integration/sor_ems_build_7dec/step24_resume/`; 29 Oct, 60 min, v1_22 TEST profile, the same TWAP parent; EXPLORATORY: mechanics only, not a P&L figure)
+`run.sh` is the wrapper, `check.py` the results reader, `summary.json` its output. The first build's runs are kept in `first_build/`.
+
+| Arm (switch on unless said) | Parent total, SOL (target 997.4) | Before the fix | Duplicate ids | Booked = venue | Ledger = venue position |
+|---|---|---|---|---|---|
+| never, switch off | 997.4 | 997.4 | none | yes | yes |
+| never, switch on | 997.4 | – | none | yes | yes |
+| after_send:3 | **997.4** | 1329.3 | none | yes | yes |
+| fill_before_hedge:3 | **997.4** | 1046.9 | none | yes | yes |
+| fill_before_hedge:20 | **997.4** | 1069.3 | none | yes | yes |
+| before_send:3 | 331.7 (held: finding 3) | 331.7 | none | yes | yes |
+
+- The killed arms each show one PARENT_RESUMED and no second PARENT_OPENED. The parent ends DONE at 997.4 in the last process, and no venue order is left open at the end.
+- Identity with the switch off: never (switch off) equals the earlier `step24_restart/never` on all 31 files compared.
+- Switch on, no kill: equals switch off except two files: the plan store, which holds the parent's row, and the settings hash in the manifest.
+- First build: it did not re-register restored live orders. fill_before_hedge:3 and :20 then bought 1109.9 and 1087.4. The slice order resting at the kill was restored live and filled on to 162.3, and the resumed parent never counted those fills. `resume_increment` fixed it; the runs in `first_build/` show the gap.
+- before_send:3 is still held by finding 3: the order the venue never saw keeps `plan_unreconciled`, and the gate stays closed. The coordinator session is fixing findings 2 and 3 in its own batch.
+- Side effect: with resume on, the parent's expiry also cancels the restored resting maker orders (they are its plans again). So finding 2 does not show in these arms.
+
+### Combined rerun: all three switches on (`step24_resume/all_on/`; rebased onto core 25015f2 / outer 18416b1; 29 Oct, 25 min on the owner's "cut short the replays", v1_22, the same parent; EXPLORATORY)
+On: `sor.resume_after_restart`, `oms.restart_adopt_resting_orders` and `oms.restart_never_placed_after_s 2`. `never_off` has all three off.
+
+| Arm | Parent total, SOL (target 997.4) | Gate open at end | Venue orders open at end | Duplicate ids | Booked = venue, ledger = venue position |
+|---|---|---|---|---|---|
+| never, all off | 997.4 | yes | none | none | yes |
+| never, all on | 997.4 | yes | none | none | yes |
+| after_send:3 | **997.4** | yes | none | none | yes |
+| fill_before_hedge:3 | **997.4** | yes | none | none | yes |
+| fill_before_hedge:20 | **997.4** | yes | none | none | yes |
+| before_send:3 | **997.4** (was held at 331.7) | yes | none | none | yes |
+
+- Each killed arm resumes the parent once (PARENT_RESUMED, no second PARENT_OPENED). It ends DONE at 997.4, with no new risk held.
+- All on with no kill equals all off, except the plan store (the parent's row) and the settings hash.
+- The coordinator's four notes on the combined fix:
+  - Its `parent_of_plan` entries (with adopt on) carry the same parent id as the resume. It is one dict, so there is no double entry.
+  - Adopted orders' later fills roll up into the parent through `resume_increment`.
+  - Sends carry on from the plan ids. The test asserts sends 2 after slice2-send2, and no arm logged a second open or a sent-but-not-sent slice.
+  - This combined run is the check.
+- The 60-minute all-on runs were stopped after about 3 minutes and relaunched at 25 minutes. Their partial outputs are in `step24_resume/stopped_all_on_60min/` (not results).
+
 ## Restart fixes (10 Dec)
 
 Owner, 10 Dec: "fix the three restart defects". Coordinator, same day: finding 1 (the SOR parent restarts from zero) is DROPPED here. The owner chose another design ("resume the parent"), which another session has built and will commit after this one, so nothing about the parent's opening, target, deadline or the layer is touched here. Findings 2 and 3 are fixed behind their own switches. Each is absent = off in every profile, so today's behaviour is unchanged: v1_20 is pinned and runs with a plan store live.
@@ -186,34 +235,6 @@ Each also gets:
 - a test.
 
 Not touched: `session.py` (the other session edits it next), `session_replay.py`, `paper_live.py` (both already call `hold_new_risk_until_restart_reconciled`, `reconcile_account_after_restart` and the OMS timers), and the layer.
-
-### Tests (written first)
-`tests/test_restart_resilience.py`, class `ParentResumeAfterRestartTests`, 6 hand-calculated tests:
-- the layer's parent record and resume: same id `sig0-P1`, size, creation time, deadline, purpose and algo; 40 of 150 done leaves a hold of 110 on each leg; the next parent minted is `sig0-P2`; all done gives DONE;
-- saved at open, resumed from the venue's fills: 6879.4 on 12 TWAP slices; restored plans with 30.0 and 12.5 maker fills give done = 42.5 (hedges and another strategy's plan not counted); same schedule and start; sends 2, last slice 2; no PARENT_OPENED in process 2;
-- a restored live parent order (50.0, 5.0 filled) gives done 35.0 and working 45.0; a later venue fill to 20.0 gives the parent 50.0, with the 5.0 not counted twice;
-- nothing opens while the restart check is pending; a parent saved as expired stays expired (PARENT_NOT_RESUMED); no saved row means it starts as before;
-- the setting's rules (bool; needs a plan store; every parent needs an algo);
-- the key passes the config schema, and no profile sets it.
-
-### Rerun (`out/integration/sor_ems_build_7dec/step24_resume/`; 29 Oct, 60 min, v1_22 TEST profile, the same TWAP parent; EXPLORATORY: mechanics only, not a P&L figure)
-`run.sh` is the wrapper, `check.py` the results reader, `summary.json` its output. The first build's runs are kept in `first_build/`.
-
-| Arm (switch on unless said) | Parent total, SOL (target 997.4) | Before the fix | Duplicate ids | Booked = venue | Ledger = venue position |
-|---|---|---|---|---|---|
-| never, switch off | 997.4 | 997.4 | none | yes | yes |
-| never, switch on | 997.4 | – | none | yes | yes |
-| after_send:3 | **997.4** | 1329.3 | none | yes | yes |
-| fill_before_hedge:3 | **997.4** | 1046.9 | none | yes | yes |
-| fill_before_hedge:20 | **997.4** | 1069.3 | none | yes | yes |
-| before_send:3 | 331.7 (held: finding 3) | 331.7 | none | yes | yes |
-
-- The killed arms each show one PARENT_RESUMED and no second PARENT_OPENED. The parent ends DONE at 997.4 in the last process, and no venue order is left open at the end.
-- Identity with the switch off: never (switch off) equals the earlier `step24_restart/never` on all 31 files compared.
-- Switch on, no kill: equals switch off except two files: the plan store, which holds the parent's row, and the settings hash in the manifest.
-- First build: it did not re-register restored live orders. fill_before_hedge:3 and :20 then bought 1109.9 and 1087.4. The slice order resting at the kill was restored live and filled on to 162.3, and the resumed parent never counted those fills. `resume_increment` fixed it; the runs in `first_build/` show the gap.
-- before_send:3 is still held by finding 3: the order the venue never saw keeps `plan_unreconciled`, and the gate stays closed. The coordinator session is fixing findings 2 and 3 in its own batch.
-- Side effect: with resume on, the parent's expiry also cancels the restored resting maker orders (they are its plans again). So finding 2 does not show in these arms.
 
 ### Tests (written first, by hand)
 In `tests/test_restart_resilience.py`, `RestartFixes10Dec` uses scripted venues:
@@ -298,3 +319,16 @@ What the table says:
 - New fields: `OrderTimeoutPolicy.restart_adopt_resting_orders`, `OrderTimeoutPolicy.restart_never_placed_after_ns`.
 - New config keys: profile `oms.restart_adopt_resting_orders`, `oms.restart_never_placed_after_s`; core `oms.timeouts.restart_adopt_resting_orders`, `oms.timeouts.restart_never_placed_after_ms`. Each has a SCHEMA entry, a SWITCHES row and a test.
 - New ledger rows: RESTART_PARENT_PLANS_RESTORED, RESTART_ORDER_ADOPTED, RESTART_ORDER_RECHECK_SET, RESTART_ORDER_SEEN_AT_VENUE, RESTART_ORDER_NEVER_PLACED.
+
+### Added in this order (2.4 fix 1, parent resume)
+- New files, classes or tables: none.
+- New functions:
+  - `ems/layer.py`: `ExecutionLayer.parent_record` (the parent as JSON for the plan store), `ExecutionLayer.resume_parent` (re-creates it under its saved id), `ExecutionLayer._parent_register` (the registration code of `_open_parent`, moved unchanged and shared), `IntentObserver.resume_increment` (a restored live parent order becomes its increment again).
+  - `session.py`: `TradingSession._sor_persist`, `_sor_resume_all` and `_sor_resume_one` (save and resume), and `sor_resume_problem` (the setting's rules).
+- New parameter: `ExecutionLayer._create(intent_id=)` (absent = minted as before).
+- New config key: `sor.resume_after_restart` (config_schema entry; schema and no-profile test; smoke = the step24_resume arms).
+- New result files: `step24_resume/` (run.sh wrapper, check.py results reader, summaries).
+
+### Gates and commits (2.4 fix 1)
+- Gate `gates/r6_24p` (tree = core 25015f2 + outer 18416b1 + this item's files): 3225 passed, 3 failed (`test_live_feed_a9` timing under load; the file passes alone, 33); v1_18 3h identity 26/26; G0 PASS. G1/G3 not run (the owner's gate rule).
+- Core 7327a6e. Outer: the commit that carries this file.
