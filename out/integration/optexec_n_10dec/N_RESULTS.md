@@ -113,7 +113,13 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
 ## N2 size ladder
 - Pre-registered before any run in `N2_PREREGISTRATION.md` (outer 69a3f33).
 - One dated note was added after the first smoke run and before any result (outer 9439539): every arm runs with `hedge_faults.dust_carry=off`, because the 9B schedule refuses it.
-- Runs on Tokyo in `~/cmft_n2_20261209T191456`, a frozen tree of the pushed heads with its manifest checked. Status and results: see the N2 section below once collected.
+- **Main queue:** 162 cells, running on Tokyo since 19:30 UTC in `~/cmft_n2_20261209T192952` (outer 637c4b6, core e27b510; manifest checked). Up to 7 cells at a time, with a 4 GB disk guard.
+- **Extension E:** 144 more single parents at 2,000 and 5,000 SOL. Dated before any cell was read: a per-bin decision with n >= 8 per arm per day, else NOT DECIDABLE. It is chained to start when the main queue ends, in `~/cmft_n2e_20261209T193827` (outer cca8a09, same core).
+- **Smoke run:** 29 w1, S buy, X = 1,000, slices arm.
+  - One 947.9 SOL Bybit fill was hedged in 5 front-loaded Binance pieces over 1.6 s, and the run reconciled.
+  - The n2 measure gives: impact 0.67, timing 0.00 (the raw Binance mid stayed at 100.225 over the 1.6 s), fees 1.70, total 2.37 bps.
+- **Recorded depth:** a 1,000-level Binance book. Base within 5 bps is p10 1,760 to 5,900 SOL, so large immediate hedges meet the 5 bps cap, not the end of the recorded book.
+- Results: NOT YET (the runs are in progress).
 
 ## Not done in this batch, and why
 - N3 fits: they need the research modules. `impact_prep.py` has uncommitted edits from another session. The holdout waits on D3.
@@ -127,5 +133,6 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
   - `out/integration/optexec_n_10dec/{N2_PREREGISTRATION.md, run_n2.sh, queue_n2_tokyo.sh, list_n2.txt, N_RESULTS.md}`: the pre-registration, run wrappers and this results file;
   - `out/integration/tokyo_d2_10dec/{d2_pack_tokyo.sh, d2_verify.py, d2_finish_tokyo.sh, d2_copy_mac.sh, d2_batch_mac.sh, MANIFEST.md}`: the D2 disk procedure (wrappers) and its manifest;
   - `crypto_MFT_arb_platform/data/margin_tiers/*`: the D1 pinned table (owner-approved download).
+- Also new: `optexec_n_10dec/list_n2e.txt` (the extension E list), and a `s<seconds>` window case in `sor_ems_build_7dec/step8b/run_step8b.sh` (a wrapper; w1 and w2 are unchanged).
 - New classes: none.
-- New functions: in `s3_report.py`, `_jl`, `_sgn`, `recording_dir`, `book_mids_at`, `n1_needs`, `n1_run`, `n1_fill_reconcile`, `n1_main`, `n1_table`: the N1 re-measure. No existing function measures per-parent IS against the raw mid with both legs marked.
+- New functions: in `s3_report.py`, `_jl`, `_sgn`, `recording_dir`, `book_mids_at`, `n1_needs`, `n1_run`, `n1_fill_reconcile`, `n1_main`, `n1_table`: the N1 re-measure. Also `n2_events`, `n2_run`, `n2_main`: the N2 per-hedge measure (whole-size impact, extra-unhedged-time cost and fees per hedge, against the raw mid). No existing function measures per-parent IS against the raw mid with both legs marked.
