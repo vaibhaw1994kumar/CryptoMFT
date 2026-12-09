@@ -109,6 +109,43 @@ Levels at 5 ms:
   - The earlier Step 6 finding stands: slow hedge children (over 20 ms) carry most of the drift. That tail is what a faster path would buy, not the median.
 - No decision follows from this run: v1_20 is pinned and keeps the preset. A different Binance entry in a profile would need the owner's exception.
 
+## Added 9 Dec: net P&L, residual exposure and worst case per delay (user, 9 Dec)
+
+The user asked for hedge cost, net P&L, residual exposure and worst-case losses at 1, 5 and 10 ms. Hedge cost and arrival cost are in the tables above. This section reads the same 12 runs again (read only, no new run):
+- Net P&L is `strategy_equity_pnl` from each run's `economic_reconciliation.json` (status RECONCILED). It is the cost of buying the USD 500k TWAP parent in that hour, with simulated fills; it is not a strategy P&L.
+- The pair columns come from `session_pair_economics.jsonl`, one row per maker fill: its hedge's net in bps and in USDT (bps × qty × maker price).
+- The unhedged interval is from the maker fill to the hedge's first fill.
+
+| Window | Delay | Net P&L (USDT, fees in) | Trading P&L | Fees | Pairs | Pair net p1 / worst (bps) | Worst pair (USDT) | Pairs not fully hedged | Max unhedged interval (ms) |
+|---|---|---|---|---|---|---|---|---|---|
+| 29 Oct w1 | 1 ms | -188.50 | -51.33 | -137.17 | 539 | -7.69 / -8.68 | -75.27 | 11 | 4.7 |
+| 29 Oct w1 | 5 ms | -188.65 | -51.48 | -137.17 | 540 | -7.69 / -8.68 | -75.27 | 11 | 23.7 |
+| 29 Oct w1 | 10 ms | -188.66 | -51.49 | -137.17 | 540 | -7.69 / -8.68 | -75.27 | 11 | 47.5 |
+| 29 Oct w2 | 1 ms | -216.83 | -107.40 | -109.42 | 595 | -15.59 / -15.59 | -23.04 | 4 | 4.7 |
+| 29 Oct w2 | 5 ms | -217.43 | -108.01 | -109.42 | 595 | -15.59 / -15.59 | -23.04 | 4 | 23.7 |
+| 29 Oct w2 | 10 ms | -218.23 | -108.81 | -109.42 | 595 | -15.59 / -15.59 | -23.04 | 4 | 47.5 |
+| 30 Oct w1 | 1 ms | -14.04 | -0.46 | -13.58 | 131 | -0.64 / -0.64 | -0.54 | 0 | 4.7 |
+| 30 Oct w1 | 5 ms | -14.07 | -0.49 | -13.58 | 131 | -0.64 / -0.64 | -0.54 | 0 | 23.7 |
+| 30 Oct w1 | 10 ms | -14.07 | -0.49 | -13.58 | 131 | -1.70 / -1.70 | -0.54 | 0 | 47.5 |
+| 30 Oct w2 | 1 ms | -316.57 | -231.54 | -85.03 | 970 | -15.06 / -15.07 | -10.53 | 9 | 4.8 |
+| 30 Oct w2 | 5 ms | -316.81 | -231.79 | -85.03 | 970 | -15.06 / -15.07 | -10.53 | 9 | 24.2 |
+| 30 Oct w2 | 10 ms | -320.01 | -234.98 | -85.02 | 970 | -15.06 / -15.07 | -11.35 | 9 | 48.3 |
+
+Reading:
+- **Net P&L:** from 1 to 10 ms the four windows lose 0.16, 1.40, 0.03 and 3.44 USDT more, 5.03 USDT in total over four hours of buying USD 500k each. It goes the same way in every window. Fees do not change.
+- **Worst case:**
+  - The worst single pair is the same at every delay in three windows. In 30 Oct w2 it goes from −10.53 to −11.35 USDT at 10 ms.
+  - The 1st percentile of pair net moves only in 30 Oct w1 at 10 ms (−0.64 to −1.70 bps).
+  - The worst pairs come from the book walk on large clips, not from the delay.
+- **Residual exposure:**
+  - The longest unhedged interval scales with the delay: about 4.7, 24 and 48 ms. That is the tail of the lognormal draw.
+  - The time-weighted residual p95 rises by about 0.011 s from 5 to 10 ms (table above).
+  - The pairs not fully hedged are the same in every arm (11, 4, 0 and 9). They come from the parent's own end, not from the delay.
+- **Live timing instead of the assumption:** not possible yet. No mainnet order has been sent, so there is no production distribution.
+  - What exists is Tokyo host processing measurements and testnet acknowledgement times. Testnet timings stay testnet; they are not production.
+  - `timing.overrides_ms` takes a measured mean and jitter per venue and timeline but keeps the lognormal shape. Replaying an empirical distribution, rather than fitting a lognormal to it, would need a new option in `simulation/timing.py` and the owner's yes.
+  - Putting a measured value into v1_20 would need the owner's exception (v1_20 is pinned).
+
 ## Added in this order
 
 - Source: the run setting `timing.overrides_ms` in `profiles.apply_profile`, and its registry row. These are not a new function or class.
@@ -117,3 +154,4 @@ Levels at 5 ms:
   - `gates/pair_entrydelay.sh`.
   - `entry_delay_8dec/run_entry_delay.sh` and `list_entry_delay.txt`.
   - The hedge-against-bid-at-send section of `tie_order_8dec/tie_measure.py`.
+- 9 Dec: the net P&L, residual and worst-case section (read only over the same runs; no new file, class or function).
