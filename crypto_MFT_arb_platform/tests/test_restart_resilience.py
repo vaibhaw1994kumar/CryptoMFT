@@ -1436,7 +1436,7 @@ class ReplayRestartStep24(unittest.TestCase):
 class ReplayRestartDriverStep24(unittest.TestCase):
     """Step 2.4: the kill and restart inside a replay, on the synthetic stream of test_session_replay (one maker fill of 1.0 at t = 3 s, v1_9, size 1). Uninterrupted: +1.0 / -1.0, one hedge."""
 
-    def _run(self, arm):
+    def _run(self, arm, oms=None):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from test_session_replay import SLICES, stream
         if not SLICES.is_dir():
@@ -1444,6 +1444,8 @@ class ReplayRestartDriverStep24(unittest.TestCase):
         from new_backtest.profiles import apply_profile, load_profile
         from new_backtest.session_replay import SessionReplay
         profile = load_profile("perp_perp_maker_taker_v1_9")
+        if oms:                                                       # restart fixes (10 Dec): the switches, as --set gives them
+            profile = dict(profile, oms={**(profile.get("oms") or {}), **oms})
         cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_r24")
         cfg.arb.max_position_base = 1.0
         cfg.arb.participation_max = 0.0
@@ -1482,9 +1484,9 @@ class ReplayRestartDriverStep24(unittest.TestCase):
         self.assertTrue(r["killed_order_answer_was_waiting"])
         self.assertEqual(list(r["open_plans_recovered"].values()), ["DISPATCHED"])
 
-    def test_before_send_finding_the_order_the_venue_never_saw_keeps_new_risk_held(self):
-        """FINDING (10 Dec, for the owner): the store has the order DISPATCHED, the venue never saw it. The reconciliation reports plan_unreconciled and new risk stays held to the end of the run,
-        although the plan itself is closed. Pinned here as the behaviour today, not as the wanted one."""
+    def test_before_send_switch_off_the_order_the_venue_never_saw_keeps_new_risk_held(self):
+        """FINDING 3 (10 Dec) with oms.restart_never_placed_after_s absent (every profile): the store has the order DISPATCHED, the venue never saw it. The reconciliation reports plan_unreconciled
+        and new risk stays held to the end of the run, although the plan itself is closed. Off = today's behaviour, unchanged."""
         replay, res = self._run("before_send:1")
         o = replay.restart_report["outcome"]
         self.assertEqual(res["positions"], {})
@@ -1492,6 +1494,34 @@ class ReplayRestartDriverStep24(unittest.TestCase):
         self.assertEqual(list(o["problems_at_end"]), ["BYBIT"])
         self.assertTrue(o["problems_at_end"]["BYBIT"][0].startswith("plan_unreconciled:"))
         self.assertEqual([p["state"] for p in o["recovered_plans_at_end"].values()], ["CLOSED"])
+        self.assertEqual([e for e in replay.session.ledger.events if e["event_type"].startswith(("RESTART_ORDER_", "RESTART_PARENT_"))], [])
+
+    def test_before_send_fixed_the_order_the_venue_never_saw_is_never_placed_after_the_wait_and_the_gate_opens(self):
+        """Restart fix 3 (owner 10 Dec), oms.restart_never_placed_after_s 2: the order is queried no earlier than its send time + 2 s; the venue does not know it: RESTART_ORDER_NEVER_PLACED
+        (terminal, zero fill), the plan leaves the restart gate, no problem is left and the gate is open at the end. Fills booked once and positions = the venue's, as in every arm."""
+        replay, res = self._run("before_send:1", oms={"restart_never_placed_after_s": 2.0})
+        o = replay.restart_report["outcome"]
+        rows = [e for e in replay.session.ledger.events if e["event_type"] == "RESTART_ORDER_NEVER_PLACED"]
+        self.assertEqual(len(rows), 1)
+        r = rows[0]
+        self.assertEqual((r["order_state"], r["filled"], r["plan_state"], r["plan_left_restart_gate"], r["via"]), ("REJECTED", "0", "CLOSED", True, "venue_query"))
+        self.assertGreaterEqual(r["ts_ns"], r["sent_ts_ns"] + 2_000_000_000)                   # not before the wait
+        self.assertEqual(r["wait_ns"], 2_000_000_000)
+        self.assertTrue(o["gate_open_at_end"])
+        self.assertEqual(o["problems_at_end"], {})
+        self.assertEqual(o["duplicate_order_ids_sent"], [])
+        self.assertEqual(o["orders_whose_booked_fill_differs_from_the_venue"], {})
+        self.assertEqual(o["ledger_positions_after_restart"], o["venue_positions"])
+
+    def test_after_send_and_fill_before_hedge_with_both_switches_on_hold_every_invariant(self):
+        """Restart fixes 2 and 3 on: the after_send and fill_before_hedge arms keep every invariant of the uninterrupted run (booked once, hedged once, positions, gate open, nothing resting)."""
+        for arm in ("after_send:1", "fill_before_hedge:1"):
+            replay, res = self._run(arm, oms={"restart_adopt_resting_orders": True, "restart_never_placed_after_s": 2.0})
+            o = replay.restart_report["outcome"]
+            self.assertEqual(res["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"}, arm)
+            self.assertEqual((o["duplicate_order_ids_sent"], o["orders_whose_booked_fill_differs_from_the_venue"], o["venue_orders_open_at_end"]), ([], {}, {}), arm)
+            self.assertEqual(o["ledger_positions_after_restart"], o["venue_positions"], arm)
+            self.assertTrue(o["gate_open_at_end"], arm)
 
     def test_a_run_with_restart_needs_an_empty_store(self):
         d = Path(tempfile.mkdtemp()) / "plans.sqlite"
@@ -1506,3 +1536,243 @@ class ReplayRestartDriverStep24(unittest.TestCase):
         cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_r24")
         with self.assertRaisesRegex(ValueError, "exists already"):
             SessionReplay(cfg, profile, stream=stream(), restart_at="after_send:1", restart_store=d)
+
+
+class _RestartAccountVenue:
+    """Restart fixes (10 Dec): a venue after the restart. SUBMITs are counted (and acknowledged), cancels answered; a status query answers from `known` (order id -> VenueOrderStatus), else
+    "order unknown to venue"; the account snapshot lists `orders` (VenueOrderSnapshot)."""
+    def __init__(self, venue, orders=(), known=None):
+        self.venue, self.orders, self.known = venue, tuple(orders), dict(known or {})
+        self.submits, self.cancels, self.queries = [], [], []
+
+    def handle(self, req, book):
+        if req.action == OrderAction.CANCEL:
+            self.cancels.append(req.target_order_id or req.order_id)
+            return (_cb(req, ExecutionEventType.CANCELLED),)
+        self.submits.append(req)
+        return (_cb(req, ExecutionEventType.ACKNOWLEDGED),)
+
+    def query_order(self, order_id):
+        from crypto_stat_arb.execution import VenueOrderStatus
+        self.queries.append(order_id)
+        return self.known.get(order_id) or VenueOrderStatus(order_id=order_id, venue=self.venue, instrument_id="", state=None, reason="order unknown to venue")
+
+    def account_snapshot(self, since_ns):
+        from crypto_stat_arb.plan_store import VenueAccountSnapshot
+        return VenueAccountSnapshot(self.venue, self.orders, (), {})
+
+
+class RestartFixes10Dec(unittest.TestCase):
+    """Restart fixes (owner 10 Dec, "fix the three restart defects"; findings 2 and 3 of Step 2.4, each behind its own switch, absent = off). Scripted venues, by hand.
+    Fix 2, oms.restart_adopt_resting_orders: a recovered post-only order the venue still holds keeps the resting life the first process gave it, from its ORIGINAL acknowledgement.
+    Fix 3, oms.restart_never_placed_after_s: a recovered order never acknowledged and unknown to the venue after its send time + the wait is never placed; its plan leaves the restart gate."""
+
+    def _first(self, plan_path, maker_venue, strategy_id="strategy-1", oid="opp-restart", lifetime_ns=None):
+        from dataclasses import replace as dc_replace
+        inst, store = _ft_instruments(), ParentPlanStore(plan_path)
+        oms = OMS(inst, risk(), Ledger(), plan_store=store, router=StrategyDirectedRouter(inst, adapters={"BYBIT": maker_venue, "BINANCE": ScriptedVenue("BINANCE", ["fill"], price="60000")}),
+                  dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=HedgePolicy(retry_limit=1))
+        oms.order_lifetime_ns = lifetime_ns
+        plan = oms.execute(dc_replace(_ft_opportunity(oid), strategy_id=strategy_id), _ft_books(), maker_venue="BYBIT")
+        maker = plan.children[0]
+        sent = next(int(r["event_ts_ns"]) for r in maker.state_updates if r["state"] == "SENT")
+        store.close()
+        return plan.parent_id, maker, sent
+
+    def _restart(self, plan_path, bybit, *, adopt=False, wait_s=None, lifetime_ns=None, parent_life_ns=None):
+        from crypto_stat_arb.execution import OrderTimeoutPolicy
+        inst, store = _ft_instruments(), ParentPlanStore(plan_path)
+        policy = OrderTimeoutPolicy(restart_adopt_resting_orders=adopt, restart_never_placed_after_ns=None if wait_s is None else int(wait_s * 1e9))
+        oms = OMS(inst, risk(), Ledger(), plan_store=store, router=StrategyDirectedRouter(inst, adapters={"BYBIT": bybit, "BINANCE": ScriptedVenue("BINANCE", ["fill"], price="60000")}),
+                  dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=HedgePolicy(retry_limit=1), order_timeout_policy=policy)
+        oms.order_lifetime_ns, oms.parent_child_lifetime_ns = lifetime_ns, parent_life_ns
+        oms.hold_new_risk_until_restart_reconciled()                  # what the replay driver and paper do, before the venue's account is read
+        return oms, store
+
+    @staticmethod
+    def _rows(oms, kind):
+        return [e for e in oms.ledger.events if e["event_type"] == kind]
+
+    @staticmethod
+    def _accounts(bybit):
+        from crypto_stat_arb.plan_store import VenueAccountSnapshot
+        return {"BYBIT": bybit, "BINANCE": ScriptedAccount(VenueAccountSnapshot("BINANCE", (), (), {}))}
+
+    def _gate_open(self, oms):
+        return not (oms._restart_unreconciled or oms._restart_account_problems)
+
+    # -- fix 3 -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    def test_fix3_a_dispatched_order_unknown_to_the_venue_is_never_placed_after_the_wait_and_the_gate_opens(self):
+        """By hand: sent at S; wait 2 s. A tick at S + 1.9 s (paper runs ticks before the reconciliation) asks nothing. The reconciliation at S + 0.5 s ... S + 1.9 s finds no trace: the plan is
+        unreconciled and a new package is held. At S + 2 s the recovery's query asks; unknown to the venue: REJECTED with zero fill, RESTART_ORDER_NEVER_PLACED, the plan closed and out of the
+        gate, no problem left, the gate open: the next package goes out."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oms.sqlite"
+            pid, maker, sent = self._first(path, _SilentMakerVenue("BYBIT"))
+            bybit = _RestartAccountVenue("BYBIT")
+            oms, store = self._restart(path, bybit, wait_s=2.0)
+            self.assertEqual([r["due_ns"] for r in self._rows(oms, "RESTART_ORDER_RECHECK_SET")], [sent + 2_000 * MS])
+            oms.advance_time(sent + 1_900 * MS, _ft_books())
+            self.assertEqual(bybit.queries, [])                                               # inside the wait: nothing asked, nothing decided
+            report = oms.reconcile_account_after_restart(self._accounts(bybit), sent + 1_900 * MS, books=_ft_books())
+            self.assertEqual(report["problems"], {"BYBIT": [f"plan_unreconciled:{pid}"]})
+            self.assertFalse(report["gate_open"])
+            oms.execute(_ft_opportunity("opp-held"), _ft_books(), maker_venue="BYBIT")
+            self.assertEqual(bybit.submits, [])                                               # held while the order may still land
+            oms.advance_time(sent + 2_000 * MS, _ft_books())
+            self.assertEqual(bybit.queries, [maker.order_id])
+            (row,) = self._rows(oms, "RESTART_ORDER_NEVER_PLACED")
+            self.assertEqual((row["order_id"], row["order_state"], row["filled"], row["plan_state"], row["plan_left_restart_gate"], row["gate_open"]),
+                             (maker.order_id, "REJECTED", "0", "CLOSED", True, True))
+            self.assertEqual((row["sent_ts_ns"], row["sent_basis"], row["wait_ns"]), (sent, "send_time", 2_000 * MS))
+            self.assertEqual(oms.plans[pid].state, PlanState.CLOSED)
+            self.assertEqual((oms._restart_unreconciled, oms._restart_account_problems), (set(), {}))
+            oms.execute(_ft_opportunity("opp-after"), _ft_books(), maker_venue="BYBIT")
+            self.assertEqual(len(bybit.submits), 1)                                           # the gate is open: new risk goes out
+            store.close()
+
+    def test_fix3_a_tick_before_the_reconciliation_after_the_wait_settles_the_plan_and_the_gate_opens_at_the_reconciliation(self):
+        """The order paper takes (ticks run before _reconcile_after_restart): restart at S + 10 s, so send time + 2 s is already past. The first tick queries the order before the venue's account
+        is read: unknown, RESTART_ORDER_NEVER_PLACED, the plan closed and out of the gate. The reconciliation then finds nothing open: the gate opens and new risk goes out."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oms.sqlite"
+            pid, maker, sent = self._first(path, _SilentMakerVenue("BYBIT"))
+            bybit = _RestartAccountVenue("BYBIT")
+            oms, store = self._restart(path, bybit, wait_s=2.0)
+            oms.advance_time(sent + 10_000 * MS, _ft_books())                                    # the first tick, before any reconciliation
+            self.assertEqual(bybit.queries, [maker.order_id])
+            (row,) = self._rows(oms, "RESTART_ORDER_NEVER_PLACED")
+            self.assertEqual((row["plan_state"], row["plan_left_restart_gate"], row["gate_open"]), ("CLOSED", True, False))     # still closed: the reconciliation has not run
+            self.assertEqual(oms.plans[pid].state, PlanState.CLOSED)
+            report = oms.reconcile_account_after_restart(self._accounts(bybit), sent + 10_100 * MS, books=_ft_books())
+            self.assertTrue(report["gate_open"], report)
+            oms.execute(_ft_opportunity("opp-after"), _ft_books(), maker_venue="BYBIT")
+            self.assertEqual(len(bybit.submits), 1)
+            store.close()
+
+    def test_fix3_an_order_the_venue_lists_before_the_wait_is_not_marked_never_placed(self):
+        """By hand: the reconciliation at S + 0.5 s finds the order resting at the venue (ACKNOWLEDGED, exchange id v-1): RESTART_ORDER_SEEN_AT_VENUE, the plan reconciled live, the gate open.
+        The query at S + 2 s finds it resting too. No RESTART_ORDER_NEVER_PLACED; the order stays ACKNOWLEDGED."""
+        from crypto_stat_arb.execution import VenueOrderStatus
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oms.sqlite"
+            pid, maker, sent = self._first(path, _SilentMakerVenue("BYBIT"))
+            snap = VenueOrderSnapshot(order_id=maker.order_id, venue="BYBIT", instrument_id=INSTR_FT, state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"),
+                                      average_price=Decimal("0"), venue_order_id="v-1", observed_ts_ns=sent + 3 * MS)
+            bybit = _RestartAccountVenue("BYBIT", orders=(snap,), known={maker.order_id: VenueOrderStatus(order_id=maker.order_id, venue="BYBIT", instrument_id=INSTR_FT,
+                                                                                                         state=ExecutionEventType.ACKNOWLEDGED, venue_order_id="v-1")})
+            oms, store = self._restart(path, bybit, wait_s=2.0)
+            report = oms.reconcile_account_after_restart(self._accounts(bybit), sent + 500 * MS, books=_ft_books())
+            self.assertTrue(report["gate_open"], report)
+            (seen,) = self._rows(oms, "RESTART_ORDER_SEEN_AT_VENUE")
+            self.assertEqual((seen["order_id"], seen["via"]), (maker.order_id, "account_snapshot"))
+            oms.advance_time(sent + 3_000 * MS, _ft_books())
+            self.assertEqual(self._rows(oms, "RESTART_ORDER_NEVER_PLACED"), [])
+            self.assertEqual(oms.plans[pid].children[0].state, OrderState.ACKNOWLEDGED)
+            store.close()
+
+    def test_fix3_off_today_the_order_is_queried_at_once_and_the_plan_stays_in_the_gate(self):
+        """Switch absent (every profile): the recovery queries the order at once (no wait), the plan closes before the reconciliation, and it never leaves the restart gate (today's finding 3)."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oms.sqlite"
+            pid, maker, sent = self._first(path, _SilentMakerVenue("BYBIT"))
+            bybit = _RestartAccountVenue("BYBIT")
+            oms, store = self._restart(path, bybit)
+            oms.advance_time(sent + 100 * MS, _ft_books())
+            self.assertEqual(bybit.queries, [maker.order_id])
+            oms.reconcile_account_after_restart(self._accounts(bybit), sent + 200 * MS, books=_ft_books())
+            self.assertEqual(oms.plans[pid].state, PlanState.CLOSED)
+            self.assertFalse(self._gate_open(oms))
+            self.assertEqual([e for e in oms.ledger.events if e["event_type"].startswith("RESTART_ORDER_")], [])
+            store.close()
+
+    # -- fix 2 -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    def _resting(self, maker, ts):
+        return VenueOrderSnapshot(order_id=maker.order_id, venue="BYBIT", instrument_id=INSTR_FT, state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"),
+                                  average_price=Decimal("0"), venue_order_id="v-1", observed_ts_ns=ts)
+
+    def test_fix2_a_recovered_resting_order_is_cancelled_when_its_original_life_ends(self):
+        """By hand: life 10 s, acknowledged at A by the first process. Restart at A + 3 s, the venue still holds it: adopted, deadline A + 10 s (basis first_process_ack). At A + 9.9 s nothing;
+        at A + 10 s ORDER_LIFETIME_EXPIRED and one cancel to the venue."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oms.sqlite"
+            pid, maker, sent = self._first(path, ScriptedVenue("BYBIT", ["ack"], price="60060"), lifetime_ns=10_000 * MS)
+            ack = next(int(r["event_ts_ns"]) for r in maker.state_updates if r["state"] == "ACKNOWLEDGED")
+            bybit = _RestartAccountVenue("BYBIT", orders=(self._resting(maker, ack),))
+            oms, store = self._restart(path, bybit, adopt=True, lifetime_ns=10_000 * MS)
+            oms.reconcile_account_after_restart(self._accounts(bybit), ack + 3_000 * MS, books=_ft_books())
+            (row,) = self._rows(oms, "RESTART_ORDER_ADOPTED")
+            self.assertEqual((row["order_id"], row["t0_ns"], row["t0_basis"], row["lifetime_ns"], row["deadline_ns"], row["action"], row["parent_child"]),
+                             (maker.order_id, ack, "first_process_ack", 10_000 * MS, ack + 10_000 * MS, "rests_until_deadline", False))
+            oms.advance_time(ack + 9_900 * MS, _ft_books())
+            self.assertEqual(bybit.cancels, [])
+            oms.advance_time(ack + 10_000 * MS, _ft_books())
+            self.assertEqual(bybit.cancels, [maker.order_id])
+            (exp,) = self._rows(oms, "ORDER_LIFETIME_EXPIRED")
+            self.assertEqual(exp["ts_ns"], ack + 10_000 * MS)
+            store.close()
+
+    def test_fix2_a_life_already_over_is_cancelled_at_the_restart_never_before_it(self):
+        """By hand: life 10 s, restart at A + 12 s: action cancel_at_restart, the cancel goes out at the restart time (A + 12 s), not at A + 10 s."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oms.sqlite"
+            pid, maker, sent = self._first(path, ScriptedVenue("BYBIT", ["ack"], price="60060"), lifetime_ns=10_000 * MS)
+            ack = next(int(r["event_ts_ns"]) for r in maker.state_updates if r["state"] == "ACKNOWLEDGED")
+            bybit = _RestartAccountVenue("BYBIT", orders=(self._resting(maker, ack),))
+            oms, store = self._restart(path, bybit, adopt=True, lifetime_ns=10_000 * MS)
+            now = ack + 12_000 * MS
+            oms.reconcile_account_after_restart(self._accounts(bybit), now, books=_ft_books())
+            (row,) = self._rows(oms, "RESTART_ORDER_ADOPTED")
+            self.assertEqual((row["deadline_ns"], row["action"]), (ack + 10_000 * MS, "cancel_at_restart: its life was over"))
+            oms.advance_time(now, _ft_books())
+            self.assertEqual(bybit.cancels, [maker.order_id])
+            self.assertEqual(self._rows(oms, "ORDER_LIFETIME_EXPIRED")[0]["ts_ns"], now)
+            store.close()
+
+    def test_fix2_a_recovered_parent_child_is_a_parent_child_again_with_the_parent_childs_life(self):
+        """By hand: a plan of strategy sor_parent (opportunity sor-sig0-P1-slice1-send1); parent child life 150 s, other orders 10 s. After the hold it is under parent order sig0-P1 again
+        (RESTART_PARENT_PLANS_RESTORED) and is adopted with 150 s: deadline A + 150 s. Switch off: nothing is restored."""
+        for adopt in (False, True):
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "oms.sqlite"
+                pid, maker, sent = self._first(path, ScriptedVenue("BYBIT", ["ack"], price="60060"), strategy_id="sor_parent", oid="sor-sig0-P1-slice1-send1", lifetime_ns=10_000 * MS)
+                ack = next(int(r["event_ts_ns"]) for r in maker.state_updates if r["state"] == "ACKNOWLEDGED")
+                bybit = _RestartAccountVenue("BYBIT", orders=(self._resting(maker, ack),))
+                oms, store = self._restart(path, bybit, adopt=adopt, lifetime_ns=10_000 * MS, parent_life_ns=150_000 * MS)
+                if not adopt:
+                    self.assertEqual((oms.parent_of_plan, self._rows(oms, "RESTART_PARENT_PLANS_RESTORED")), ({}, []))
+                    store.close()
+                    continue
+                self.assertEqual(oms.parent_of_plan, {pid: "sig0-P1"})
+                self.assertEqual(self._rows(oms, "RESTART_PARENT_PLANS_RESTORED")[0]["parent_orders"], ["sig0-P1"])
+                oms.reconcile_account_after_restart(self._accounts(bybit), ack + 3_000 * MS, books=_ft_books())
+                (row,) = self._rows(oms, "RESTART_ORDER_ADOPTED")
+                self.assertEqual((row["lifetime_ns"], row["deadline_ns"], row["parent_child"]), (150_000 * MS, ack + 150_000 * MS, True))
+                oms.advance_time(ack + 149_000 * MS, _ft_books())
+                self.assertEqual(bybit.cancels, [])
+                oms.advance_time(ack + 150_000 * MS, _ft_books())
+                self.assertEqual(bybit.cancels, [maker.order_id])
+                store.close()
+
+    # -- the switches ------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    def test_the_switches_reach_the_policy_only_when_set_and_are_registered(self):
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.config_schema import unknown_keys
+        from new_backtest.profiles import SWITCHES, load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            raw, _ = raw_config_from_profile(load_profile(name), **kw)
+            self.assertFalse({"restart_adopt_resting_orders", "restart_never_placed_after_ms"} & set(raw["oms"]["timeouts"]), name)       # absent in every profile: the core config unchanged
+            pol = config_from_raw(raw)[0].order_timeout_policy
+            self.assertEqual((pol.restart_adopt_resting_orders, pol.restart_never_placed_after_ns), (False, None), name)
+        prof = load_profile("perp_perp_maker_taker_v1_22")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "restart_adopt_resting_orders": True, "restart_never_placed_after_s": 2.5}), **kw)
+        self.assertEqual([k for k in unknown_keys(raw) if "restart_" in k], [])
+        self.assertEqual((raw["oms"]["timeouts"]["restart_adopt_resting_orders"], raw["oms"]["timeouts"]["restart_never_placed_after_ms"]), (True, 2500))
+        pol = config_from_raw(raw)[0].order_timeout_policy
+        self.assertEqual((pol.restart_adopt_resting_orders, pol.restart_never_placed_after_ns), (True, 2_500 * MS))
+        for bad in ({"restart_adopt_resting_orders": "yes"}, {"restart_never_placed_after_s": 0}, {"restart_never_placed_after_s": True}, {"restart_never_placed_after_s": -1}):
+            with self.assertRaises(ValueError):
+                raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), **bad}), **kw)
+        keys = {s.key for s in SWITCHES}
+        self.assertTrue({"oms.restart_adopt_resting_orders", "oms.restart_never_placed_after_s"} <= keys)

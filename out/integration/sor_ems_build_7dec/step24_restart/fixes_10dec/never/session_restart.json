@@ -1,0 +1,49 @@
+{
+ "point": "never",
+ "n": 0,
+ "killed": false,
+ "outcome": {
+  "duplicate_order_ids_sent": [],
+  "orders_sent": 121,
+  "orders_whose_booked_fill_differs_from_the_venue": {},
+  "venue_positions": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "ledger_positions_after_restart": {
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BINANCE:SOL-USDT-PERP": "-997.40"
+  },
+  "recovered_plans_at_end": {},
+  "new_risk_held_events": 0,
+  "per_process": [
+   {
+    "process": 1,
+    "ledger_events": 3299,
+    "positions": {
+     "BYBIT:SOL-USDT-PERP": "997.400000000000",
+     "BINANCE:SOL-USDT-PERP": "-997.40"
+    },
+    "events": {
+     "PARENT_BRACKETS_NOT_REREAD": 1,
+     "PARENT_ENDED": 1,
+     "PARENT_EXPIRY_CANCEL": 1,
+     "PARENT_EXPIRY_PENDING": 1,
+     "PARENT_OPENED": 1,
+     "PARENT_SCHEDULE": 1,
+     "PARENT_SLICE": 8
+    },
+    "parent_slices_not_sent_by_why": {}
+   }
+  ],
+  "venue_orders_open_at_end": {},
+  "venue_fills_on_orders_the_last_process_does_not_know": {},
+  "gate_open_at_end": null,
+  "problems_at_end": {},
+  "books_at_end": {
+   "BYBIT:SOL-USDT-PERP": "VALID:",
+   "BINANCE:SOL-USDT-PERP": "VALID:"
+  },
+  "resync_log_last_process": []
+ }
+}
