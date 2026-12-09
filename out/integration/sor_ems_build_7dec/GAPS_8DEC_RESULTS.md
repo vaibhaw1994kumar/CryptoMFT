@@ -301,7 +301,7 @@ The same queue also showed the disk guard at work, which is not a code change:
   - the 3 Dec S3 queue.
 - The cause was one run, Step 8a 30 Oct `stressed_fixed`. Its `session_safety_events.jsonl` reached 4.36 GB.
 - What flooded the log: in the first 300 MB, UNWIND_VENUE_SKIPPED and UNWIND_VENUE_AVAILABLE about 388k times each, and RESIDUAL_DETECTED about 194k times, on a 0.01 SOL residual.
-- This is the one-lot residual of the 7 Dec 8b finding: below Binance's minimum and unclosable on Bybit. The fix there is `oms.unwind_leave_closable`, OFF in v1_22; turning it on in a profile needs the owner. The records are written at every evaluation, with no rate limit.
+- This is the one-lot residual of the 7 Dec 8b finding: below Binance's minimum and unclosable on Bybit. The fix there is `oms.unwind_leave_closable`, OFF in v1_22; turning it on in a profile needs the owner. The records are written at every evaluation, with no rate limit. An existing switch already limits them: `oms.residual_events_on_change` (owner 3 Dec, queue item 4), a row only on a state change, repeats counted; it is OFF in v1_20, v1_21 and v1_22. Turning it on in the pinned v1_20 needs the owner's exception (added 9 Dec).
 
 ## Added in this order
 
