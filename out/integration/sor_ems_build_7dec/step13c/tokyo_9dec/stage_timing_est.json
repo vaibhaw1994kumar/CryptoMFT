@@ -1,0 +1,97 @@
+{
+ "label": "HOST WALL-CLOCK timing of one replay (Step 13c); valid only on an otherwise idle host; aggregates only",
+ "rc": 0,
+ "argv": [
+  "perp_perp_maker_taker_v1_20",
+  "840",
+  "--recording",
+  "/home/ec2-user/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42",
+  "--date",
+  "2026-10-29",
+  "--dataset",
+  "mar2024",
+  "--size",
+  "100",
+  "--gross",
+  "500",
+  "--set",
+  "margin.venues.bybit.initial_capital=25000",
+  "--set",
+  "margin.venues.binance.initial_capital=25000",
+  "--hedge-min-notional",
+  "5",
+  "--regime-boundaries",
+  "/home/ec2-user/cmft_step13c_20261208T072034/code/crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json",
+  "--funding-rates",
+  "/home/ec2-user/cmft_step13c_20261208T072034/code/out/integration/sor_desk_5dec/funding_29oct/funding_BINANCE_SOLUSDT_20261029.jsonl",
+  "--funding-rates",
+  "/home/ec2-user/cmft_step13c_20261208T072034/code/out/integration/sor_desk_5dec/funding_29oct/funding_BYBIT_SOLUSDT_20261029.jsonl",
+  "--set",
+  "operations.hedge_path_timing=true",
+  "--set",
+  "execution.hedge.cost_estimate=record",
+  "--set",
+  "venue_state.ofi_window_s=1",
+  "--set",
+  "execution.hedge.cost_table={\"path\":\"config/arrival_cost_table_2026-10-29_5ms.json\",\"sha256\":\"4e3baf5f579d626fb8d0f40555463234f7f8f9a5abb0b2cb7b5d0fec997ba84d\"}",
+  "--case",
+  "step13c_est",
+  "--label",
+  "EXPLORATORY",
+  "--label",
+  "Step 13c burst timing, arm est; 100 SOL clip; host wall-clock times; throughput only"
+ ],
+ "host": {
+  "node": "ip-...",
+  "cpus": 8,
+  "load_at_end": [
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ "wall_s": 5393.677,
+ "cpu_s": 5318.54,
+ "events_to_session": 2182874,
+ "events_per_wall_s": 404.7,
+ "busiest_recorded_second": {
+  "utc_s": 1793269508,
+  "events": 60
+ },
+ "multiple_of_busiest_second": 6.75,
+ "recorded_seconds_with_events": 50401,
+ "stages": {
+  "feed_to_strategy_ns": {
+   "count": 2135473,
+   "p50_ns": 247776,
+   "p99_ns": 3557783,
+   "p999_ns": 40997907,
+   "max_ns": 361470187,
+   "mean_ns": 756796
+  },
+  "strategy_eval_ns": {
+   "count": 162046,
+   "p50_ns": 869174,
+   "p99_ns": 4805669,
+   "p999_ns": 6245525,
+   "max_ns": 315186413,
+   "mean_ns": 1666752
+  },
+  "route_decision_ns": {
+   "count": 226,
+   "p50_ns": 105909282,
+   "p99_ns": 130607355,
+   "p999_ns": 135414318,
+   "max_ns": 135414318,
+   "mean_ns": 82100672
+  },
+  "hedge_fill_to_submit_ns": {
+   "count": 84,
+   "p50_ns": 13628643,
+   "p99_ns": 277157331,
+   "p999_ns": 277157331,
+   "max_ns": 277157331,
+   "mean_ns": 17320076
+  }
+ }
+}

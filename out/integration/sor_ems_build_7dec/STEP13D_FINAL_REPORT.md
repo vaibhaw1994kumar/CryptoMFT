@@ -2,6 +2,8 @@
 
 Written 7 Dec 2026, about 19:00 UTC, while runs were still in progress; Phase 3 updated at about 20:40 UTC with Step 8b, Phase 2 at about 22:00 UTC with the 3 Dec held-out day. Rows marked PENDING name the run folder and its expected finish. They are filled in, and this file is committed again, when those runs end.
 
+**Update of 9 Dec 2026, about 06:00 UTC.** Step 2 (29 Oct all arms, 30 Oct all but four), Step 8a (all but seven arms), S3 (29 and 30 Oct) and 13c are filled in below. A Tokyo disk-guard stop on 8 Dec and a crash found in Step 8a (fixed, core e27b510) sent the rest into one requeue, Tokyo `~/cmft_step8fix_20261209T053424`, started 05:35 UTC 9 Dec and running into 10 Dec UTC (table at the end). Details: `STEP2_STEP8A_RESULTS.md`, `speed_s3/SPEED_RESULTS.md`, `step13c/STEP13C_RESULTS.md`, `entry_delay_8dec/RESULTS.md`, `GAPS_8DEC_RESULTS.md`.
+
 Every P&L or cost figure here is EXPLORATORY: simulated fills, recorded books, profile and size as stated in each step's results file, fees Bybit Supreme 0 / 3.0 bps and Binance VIP 9 0 / 1.7 bps unless a step says otherwise. Aggregates only: no order id, no raw venue response, no host address.
 
 Candidate: `perp_perp_maker_taker_v1_20`, PINNED (sha256 ce1f11d9…, outer 8f4e728). It was not edited by this build. Every switch built here is off unless set per run.
@@ -12,13 +14,13 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 
 | Phase | Steps | Gate | Status |
 |---|---|---|---|
-| 0 | 1, 2 | no open defect in order state, accounting, duplicate orders or risk bypass | Step 1 MET; Step 2 PENDING (pinned matrix queued) |
+| 0 | 1, 2 | no open defect in order state, accounting, duplicate orders or risk bypass | NOT YET MET: Step 1 MET; Step 2 29 Oct done, every switch identical in orders, fills and equity, run twice identical; 30 Oct done but run-twice, thin_book and VWAP sessions (requeued); a crash in the plan record found by Step 8a, fixed (e27b510) |
 | 1 | 3, 4 | differences explained by fee and lot rounding only; zero double use | double use MET; "fee and lot only" NOT MET as worded (arrival cost explains all of it) |
 | 2 | 5, 6 | coverage at stated rates on held-out data | NOT MET: INSUFFICIENT on both held-out days (largest cell 90 rows against 456) |
-| 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | NOT MET: 8b done; zero duplicates and double use, but a one-lot residual no venue could close latched the kill switch (30 Oct w2, enforce); fix built (OFF) and verified on that window; no cost advantage; breaker hold built (OFF, owner 8 Dec) and verified: no slice after a trip; Step 8a stress PENDING |
+| 3 | 7, 8 | zero duplicates, zero double use, bounded residual; cost and completion with intervals | NOT MET: 8b done; zero duplicates and double use, but a one-lot residual no venue could close latched the kill switch (30 Oct w2, enforce); fix built (OFF) and verified on that window; no cost advantage; breaker hold built (OFF, owner 8 Dec) and verified: no slice after a trip; Step 8a done in 13 of 20 arms (enforce = fixed on 29 Oct; 30 Oct thin book enforce cheaper, one window), rest requeued; S3: no speed arm beats twapING |
 | Ops | 9, 10 | each item delivered or blocked with reason; conformance table with fixes or named items | MET, with 9a BLOCKED (owner: alert destination) and six named testnet items |
 | 4 | 11 | improvement on own fills | NOT MET: no own fills (built as shadow only) |
-| 5 | 12, 13 | one frozen candidate, robust net improvement on held-out data, bounded live evidence | NOT MET: no live evidence; 13c burst test PENDING |
+| 5 | 12, 13 | one frozen candidate, robust net improvement on held-out data, bounded live evidence | NOT MET: no live evidence; 13c done: throughput 6.75 to 7.55 × the busiest second, but the hedge path is 5.1 ms p50 / 13.3 ms max in base against the 1 ms / 5 ms threshold |
 
 ---
 
@@ -30,13 +32,21 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 - Step 1 (Mac, `STEP1_RESULTS.md`): seven items, each with its own switch (off by default), a test written first and its own commit.
   - The switches: 1a `sor.parent.child_caps`; 1b `sor.route_checks`; 1c `oms.order_purpose`; 1d the operator action `clear_liquidation_alarm`; 1e `oms.hedge_clock_venue_time`; 1f `oms.session_limits.loss_stop_abs_usdt`; 1g `sor.parent.amend` and `sor.parent.algo.profile_sessions`.
   - On/off pairs ran on 29 Oct, first 180 minutes. 1a: the largest Bybit child fell from USD 167,330 to USD 50,009 under the ASSUMED USD 50,000 cap. 1g: an amend to USD 300k stopped the parent at the new target. 1b, 1c and 1f: record-only differences. 1e: identity (no hedge on v1_20 in that window).
-- Step 2 on the pinned v1_20: PENDING.
+- Step 2 on the pinned v1_20 (queued 7 Dec as below; results 9 Dec, `STEP2_STEP8A_RESULTS.md`):
   - Tokyo `~/cmft_step2p_20261207T171734`: 27 full-day replays, 29 and 30 Oct × 13 arms, plus 30 Oct `p_vwap_sessions`. Started at 21:36 UTC on 7 Dec (8 replays on the host with Step 8a); the estimate is 8 to 9 Dec UTC.
   - Mac `~/cmft_mac_runs_20261207/step2f`: the six fault arms on 29 and 30 Oct (hedge venue down 30 s and 5 min, ghost hedge, unknown state, maker stream gap, hedge disconnect). They start after the Mac 8b windows.
   - Mac `s2s8`: the same matrix again, as a cross-host check.
   - The first, pre-pin Step 2 queue was stopped on the owner's word and is kept with `SUPERSEDED.txt`.
 
-**Result so far.** No defect was found in Step 1. Step 2 has no result on the pinned profile yet.
+**Result (9 Dec, EXPLORATORY, 1 SOL strategy arms, USD 500k TWAP parent arms on v1_22).**
+- No defect was found in Step 1.
+- Step 2, 29 Oct, all 13 arms: every switch leaves orders, fills, chains and equity equal to off (276 / 88, +0.0420 USDT, flat, economics gate PASS). Purpose (1c) and the loss stop (1f) leave the decision file byte-identical; the other switches add record rows only. Run twice: identical (off, all_on). thin_book: 4 faulted chains, detected in a median 3.7 ms, new risk stopped 0.49 s after the escalation.
+- Step 2, 30 Oct, nine arms: the same pattern (381 / 28, −0.1599 USDT, flat, gate PASS); 7 rejected hedges detected in a median 5.8 ms and retried.
+- Parent arms, both days: child caps (1a) change nothing on 30 Oct; the amend retarget (1g) costs less (−112.60 against −179.20 on 30 Oct, −166.61 against −220.47 on 29 Oct). Parent equity is the cost of buying USD 500k in that window with simulated fills, not a strategy P&L.
+- Still running: 30 Oct off_r2, all_on_r2, thin_book and `p_vwap_sessions` (stopped by the disk guard on 8 Dec, requeued).
+- Defect found by Step 8a and fixed: the plan record crashed (`KeyError: 'reasons'`) when the risk checks refused the fixed hedge venue (core e27b510, test, gates passed). It is in the route record, not in order state or accounting.
+
+**Gate status:** NOT YET MET. No open defect in order state, accounting, duplicate orders or risk bypass has been found, but the 30 Oct run-twice and thin-book arms are still running.
 
 **Simulated only.** Every replay. The fault arms inject faults in the simulated adapter.
 
@@ -131,7 +141,14 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - the latency-aware IOC cap is wired;
   - modes shadow and enforce, with enforce in TEST profiles only.
   - The weights and caps are ASSUMED (7 Dec, not fitted). Without a fitted table every tail is a bound, so the chooser picks the tightest cap that fills.
-- Step 8a (stress, Tokyo `~/cmft_step8p_20261207T171734`, and Mac `s2s8`): PENDING. The Tokyo queue started at 21:36 UTC on 7 Dec, when the Step 6 queue ended.
+- Step 8a (stress, Tokyo `~/cmft_step8p_20261207T171734`; results 9 Dec in `STEP2_STEP8A_RESULTS.md`; the Mac `s2s8` copy was NOT RUN, disk):
+  - Run twice is identical in every pair that finished.
+  - 29 Oct, stressed and thin book: enforce equals fixed (orders, fills, equity −186.19 and −189.70).
+  - 30 Oct thin book: enforce tightens the cap; 355 hedge IOCs refused against 30, the retries close every chain, and the parent ends 65.8 USDT cheaper (−280.89 against −346.73), 0.0026 SOL carried. One window, no claim beyond it.
+  - 30 Oct stressed fixed: stopped by the disk guard; its safety log reached 4.36 GB repeating three rows on a 0.01 SOL residual (the 8b dust). NOT rerun (it would fill the disk again).
+  - 30 Oct stressed enforce: crashed on the plan record (above); fixed and rerunning. s2_stressed and the three-venue rotation: requeued.
+- S3, the speed-controller comparison (Mac, 29 and 30 Oct w1 and w2, 36 runs, `speed_s3/SPEED_RESULTS.md`): no arm beats twap. Adaptive +0.86 bps against twap (95% CI over windows −0.47 to +2.19), +1.37 without the in-sample window; chunks and sweep clearly worse. Every enforce run is exercised (0 ahead refusals after the 8 Dec fix). Two windows are confounded by the ASSUMED margin tier table (it refused 89 to 99% of adaptive slices). Nothing is adopted. The 3 Dec windows are in the Tokyo requeue.
+- Hedge entry delay (8 Dec, user's request, `entry_delay_8dec/RESULTS.md`): Binance entry 1, 5 (preset) and 10 ms on the twap parent. Against 5 ms, 1 ms is −0.006 bps and 10 ms +0.020 bps of arrival cost (about USD 1.3 on USD 500k from 1 to 10 ms). Every touch move during a delay was adverse (208 of 208), but the hedge's cost is mostly the depth it walks (0.1 to 0.95 bps), not the delay.
 - Step 8b (six windows fixed before results: 29 Oct, 30 Oct and 3 Dec, at 2 h and 8 h into each recording; arms fixed, shadow and enforce; v1_22 TEST, TWAP parent USD 500k): DONE 7 Dec. Mac `~/cmft_mac_runs_20261207/step8b` (29 and 30 Oct); Tokyo `~/cmft_step8b_20261207T174734` (3 Dec).
 
 **Result of Step 8b (six windows, 18 runs, all rc 0 and economics gate PASS; `STEP8B_RESULTS.md`, EXPLORATORY).**
@@ -155,7 +172,7 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 - Second finding in that rerun: a tripped breaker (3 consecutive hedge failures) blocked the strategy's signals, but the desk parent bought 2,704 SOL more. Parent slices passed the risk gate, the kill switch and the residual-breach hold, but not the breaker.
 - Owner 8 Dec ("Yes, hold them"): built `sor.parent.breaker_hold` (core 8420ac9, outer 248ecf4; OFF unless a run sets it). Rerun with both fixes: the same path up to the trip, then 0 slices sent, 7 slice times held, 0 new parent fills (9.2 SOL from an order already resting), unwinds not held; the parent expired at 47.6% (the cost of the rule on this window). Open owner item: whether flattening, a missing margin price, the dust bound, feed health and recorder lag should also hold a parent's slices.
 
-**Gate status:** NOT MET. Zero duplicates and zero double use hold, and cost and completion are reported with intervals. But the residual was not bounded in age in one run. The fix is built and works on that window; it is off in every profile, so the gate is met only once a profile turns it on. Step 8a stress is still PENDING.
+**Gate status:** NOT MET. Zero duplicates and zero double use hold, and cost and completion are reported with intervals. But the residual was not bounded in age in one run. The fix is built and works on that window; it is off in every profile, so the gate is met only once a profile turns it on. Step 8a is done in 13 of 20 arms; the rest are requeued. S3 shows no cost advantage for any speed arm.
 
 **Simulated only.** Everything.
 
@@ -228,15 +245,14 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
   - Beta at the median depth moves 1.6 to 2.0 times between the days.
   - 12.3 (impact-consistent comparison) and 12.4 (level 3 refused in profiles) already exist; they were read, not rebuilt.
 - 13a: parents from strategies (`sor.strategy_parents`, off), with a priority order among parent holds. The session still works one parent at a time.
-- 13b: v1_20 PINNED by the pin session. Step 10 was rerun on the pinned version. The Step 2 rerun is PENDING (Phase 0).
-- 13c: PENDING. Tokyo `~/cmft_step13c_20261207T184155` (outer 9fb9ef2, core 3dd7f30).
-  - Five arms (base, full-book cost, cost estimate, plan shadow, all three) on 29 Oct, full day, 100 SOL clip.
-  - Each arm starts only on an idle host (1-minute load under 1.5), so it begins after the Tokyo queues: 8 to 9 Dec UTC or later.
-  - It reports the session's own stage times (p50, p99, p99.9 and max, with counts), and the replay rate as a multiple of the busiest recorded second.
-  - THROUGHPUT ONLY: no stage times the hedge path, so a switch's added cost shows only in the arm's whole wall and CPU time against base.
-  - A first 1 SOL queue was stopped before any arm started and is kept as `runs_stopped_8dec_size1`.
+- 13b: v1_20 PINNED by the pin session. Step 10 was rerun on the pinned version. The Step 2 rerun on the pinned version is done apart from four 30 Oct arms (Phase 0).
+- 13c (Tokyo, 8 to 9 Dec, idle host, `step13c/STEP13C_RESULTS.md`): five arms (base, full-book cost, cost estimate, plan shadow, all three) on 29 Oct, full day, 100 SOL clip, each with the hedge-path stage on (record only).
+  - Throughput: 6.75 to 7.55 times the busiest recorded second; the record switches cost 3% (full-book cost) to 11% (cost estimate).
+  - Hedge path (fill to first hedge send, host time, 84 hedges): base 5.12 ms p50, 13.3 ms max. The threshold is under 1 ms median and 5 ms p99: NOT MET, already in base.
+  - Each record switch adds to it: about +7 ms median (full-book cost), +8.5 ms (estimate), +19 ms (plan, and all three); single hedges of 277 to 349 ms with the estimate or the plan on.
+  - The desk parent's route decision takes about 100 ms median in every arm.
 
-**Gate status:** NOT MET. There is no live evidence, no robust improvement on held-out data (the Phase 2 and 3 intervals are pending or insufficient), and the burst test is pending.
+**Gate status:** NOT MET. There is no live evidence, no robust improvement on held-out data (Phase 2 insufficient, Phase 3 no advantage), and the burst test does not meet the hedge-path threshold.
 
 **Simulated only.** All replay evidence. The only venue evidence is testnet and demo (Step 10).
 
@@ -244,11 +260,17 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 
 ## Pending runs (to fill in)
 
-| Run | Host and folder | State at 19:00 UTC, 7 Dec | Fills in |
+| Run | Host and folder | State at 06:00 UTC, 9 Dec | Fills in |
 |---|---|---|---|
-| Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734`; Mac `step2f`, `s2s8` | queued | Phase 0 |
-| Step 8a, pinned stress | Tokyo `~/cmft_step8p_20261207T171734`; Mac `s2s8` | queued | Phase 3 |
-| Step 13c | Tokyo `~/cmft_step13c_20261207T184155` | queued for an idle host | Phase 5 |
+| Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734` | 29 Oct DONE; 30 Oct DONE but off_r2, all_on_r2, thin_book, p_vwap_sessions (requeued) | Phase 0 |
+| Step 8a, pinned stress | Tokyo `~/cmft_step8p_20261207T171734` | 13 of 20 arms DONE; 30 Oct stressed enforce (fixed tree), s2_stressed 29 / 30, 3v rotation × 3 requeued; 30 Oct stressed fixed NOT RERUN | Phase 3 |
+| S3, 3 Dec windows | Tokyo S3 queue | 18 arms requeued | Phase 3 |
+| Step 4 at 100 SOL | Tokyo step 4 folder | r1 requeued (the 20 SOL arm made 0 orders, cause not traced) | Phase 1 |
+| Step 13c | Tokyo `~/cmft_step13c_20261207T184155` | DONE | Phase 5 |
+| Mac `step2f` fault arms | Mac | 10 of 12 DONE and collected (`AUDIT_8DEC.md` section 3; the unknown-state FAIL fixed, 3952666 / 49f029e) | Phase 0 |
+| Mac `s2s8` cross-host copy | Mac | NOT RUN (Mac disk under the 4.5 GB guard) | Phase 0, 3 |
+
+All requeued runs are in one wrapper, `tokyo_requeue_9dec.sh`, folder `~/cmft_step8fix_20261209T053424`, host cap 8, started 05:35 UTC 9 Dec.
 
 ## Added in this order
 
@@ -256,3 +278,4 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 - Changed for 13c and 8b (run wrappers in `out/`, no decision logic):
   - `step13c/run_step13c.sh`: the 100 SOL clip, a case label on the base arm, and the throughput-only label.
   - `step8b/summarize.py`: id-free hashes of orders, fills and decisions per run, the same-as-fixed table, duplicate fill ids, pairs closed beyond their quantity, and the residual path (largest net, longest time above one lot).
+- 9 Dec: this update (results only), `step13c/STEP13C_RESULTS.md` (results only). No new source file, class or function for 13d.

@@ -1,6 +1,11 @@
 # Steps 2 and 8a on the pinned v1_20 (build instructions of 7 Dec)
 
-Status 8 Dec 2026, 07:25 UTC: 29 Oct Step 2 DONE; 30 Oct Step 2 and most of Step 8a RUNNING on Tokyo (results so far below). All results EXPLORATORY: simulated fills, mechanics only.
+Status 9 Dec 2026, 06:00 UTC:
+- Step 2: 29 Oct DONE; 30 Oct DONE apart from four arms.
+- Step 8a: DONE apart from seven arms.
+- On 8 Dec 20:17 to 20:18 UTC, Tokyo's disk guard stopped the open runs (one run's 4.36 GB safety log filled the disk). They are requeued on 9 Dec, see below.
+
+All results are EXPLORATORY: simulated fills, mechanics only.
 
 ## Order
 
@@ -69,23 +74,66 @@ Reading:
 - Fault-drill timing (collector, batch 6): the two rejects of the base day are detected in 3 to 5 ms and safe at the retry. thin_book: 4 faulted chains, detect median 3.7 ms, new risk stopped 0.49 s after the escalation (breaker).
 - The parent arms' equity is the cost of buying USD 500k through a TWAP parent in that hour, with simulated fills. It is not a strategy P&L.
 
-**Step 2, 30 Oct: RUNNING.** Seven arms are running (off, all_on, on_1b, on_1c, on_1e, on_1f, on_3). Still queued: p_off, p_1a, p_1g_amend, off_r2, all_on_r2, thin_book and p_vwap_sessions. Each takes several hours at load 9.
+**Step 2, 30 Oct (full day, v1_20, 1 SOL; collector of 9 Dec, `step2_tokyo/tokyo_step2p_collect_9dec.json`).**
 
-**Step 8a (180-minute parent arms, v1_22, fixed mode).**
-
-| Arm | Orders / fills | Chains | Faults | Equity (USDT) | End | Economics gate |
+| Arm | Decision hash | Orders / fills | Chains | Equity (USDT) | End | Economics gate |
 |---|---|---|---|---|---|---|
-| 29 stressed | 334 / 318 | 159; 3 rejected then unwound | detect median 19.6 ms | -186.19 | 0.0058 SOL carried | PASS |
-| 29 thin_book | 590 / 559 | 277; 10 faulted, 1 escalated, breaker trip, flatten dust | detect median 3.6 ms; new risk stopped 0.26 s | -189.70 | 0.0099 SOL carried | PASS |
-| 30 thin_book | 933 / 1,762 | 876; 30 faulted, 1 escalated, breaker trip | detect median 6.3 ms; new risk stopped 0.27 s | -346.73 | flat | PASS |
-| 30 stressed | RUNNING | | | | | |
+| off | 9723e953 | 381 / 28 | 14; 7 rejected then retried (detect median 5.8 ms), all closed | -0.1599 | flat | PASS |
+| on_1c (purpose) | 9723e953 (= off) | the same | the same | -0.1599 | flat | PASS |
+| on_1f (loss stop) | 9723e953 (= off) | the same | the same | -0.1599 | flat | PASS |
+| on_1e (hedge clock) | b05d9d18 | the same | the same | -0.1599 | flat | PASS |
+| on_1b (route checks) | 7d15bdb2 | the same | the same | -0.1599 | flat | PASS |
+| on_3 (full-book cost record) | d635b1fa | the same | the same | -0.1599 | flat | PASS |
+| all_on | 913ceaab | the same | the same | -0.1599 | flat | PASS |
+| p_off (v1_22 TWAP parent) | 24cc483a | 908 / 1,751 | 875; 11 rejected then retried | -179.20 | flat | PASS |
+| p_1a (child caps) | 24cc483a (= p_off) | the same | the same | -179.20 | flat | PASS |
+| p_1g_amend (retarget) | e9f11ede | 699 / 1,337 | 668; 11 rejected then retried | -112.60 | flat | PASS |
+| off_r2, all_on_r2, thin_book, p_vwap_sessions | stopped by the disk guard (rc=143), requeued 9 Dec | | | | | |
+
+Reading (30 Oct):
+- As on 29 Oct, every on arm has the same orders, fills, chains and equity as off. Purpose and the loss stop leave the decision files byte-identical; the other switches add record rows only.
+- The parent arms: child caps (1a) change nothing on 30 Oct (same hash as p_off). The amend retarget (1g) costs 66.6 USDT less than p_off (−112.60 against −179.20), as on 29 Oct (−166.61 against −220.47).
+  - Over the two days, retarget is the only Step 1 switch that moves the parent's cost.
+- The run-twice check for 30 Oct (off_r2, all_on_r2) is in the requeue.
+
+**Step 8a (180-minute parent arms, v1_22; collector of 9 Dec, `step8_tokyo/tokyo_step8p_collect_9dec.json`).**
+
+| Arm | Decision hash | Orders / fills | Chains | Faults | Equity (USDT) | End | Economics gate |
+|---|---|---|---|---|---|---|---|
+| 29 stressed fixed | 20b09f2d | 334 / 318 | 159; 3 rejected then unwound | detect median 19.6 ms | -186.19 | 0.0058 SOL carried | PASS |
+| 29 stressed enforce, enforce_r2 | 20b09f2d (= fixed; r2 = first) | the same | the same | the same | -186.19 | the same | PASS |
+| 29 thin_book fixed | | 590 / 559 | 277; 10 faulted, 1 escalated, breaker trip | detect median 3.6 ms | -189.70 | 0.0099 SOL carried | PASS |
+| 29 thin_book enforce, enforce_r2 | 10101624 (r2 = first) | 590 / 559 | the same | the same | -189.70 | the same | PASS |
+| 30 thin_book fixed | | 933 / 1,762 | 876; 30 faulted, 1 escalated, breaker trip | detect median 6.3 ms | -346.73 | flat | PASS |
+| 30 thin_book enforce, enforce_r2 | a42fd717 (r2 = first) | 1,339 / 1,607 | 890; **375 faulted (355 rejected, 20 partial)**, 1 escalated | detect median 6.5 ms | **-280.89** | 0.0026 SOL carried | PASS |
+| 30 stressed fixed | stopped (rc=143) | 356 / 596 at the stop | | | -51.17 at the stop | 0.01 SOL residual | none |
+| 30 stressed enforce, enforce_r2 | **crashed (rc=1), KeyError 'reasons'**; fixed in core e27b510, rerun on the fixed tree 9 Dec | | | | | | |
+| 29 / 30 s2_stressed, 3v rotation fixed / enforce / enforce_r2 | stopped by the disk guard, requeued 9 Dec | | | | | | |
+
+Reading (Step 8a):
+- Run twice is identical in every pair that finished.
+- Enforce changes nothing on 29 Oct in either stress: the same orders, fills and equity as fixed, and in stressed the same decision hash.
+- On 30 Oct with a thin book, enforce tightens the cap. Many more hedge IOCs are refused at the tighter cap: 355 rejects against 30. The retries still close the chains, and the parent ends 65.8 USDT cheaper (−280.89 against −346.73) with 0.0026 SOL carried. That is one window; no claim beyond it.
+- **30 Oct stressed fixed** is the run whose safety log reached 4.36 GB:
+  - It logged UNWIND_VENUE_SKIPPED / AVAILABLE and RESIDUAL_DETECTED on a 0.01 SOL residual, at every evaluation.
+  - That residual is the one-lot dust of the 7 Dec 8b finding (`oms.unwind_leave_closable` is OFF).
+  - It is NOT rerun: a rerun would fill the disk again. Its log is gzipped in place (sha checked), and `out_30_stressed_fixed.NOT_RERUN.txt` says why.
+- **30 Oct stressed enforce** found a bug: the plan record crashed when the risk checks refused the fixed hedge venue. Fixed (core e27b510), gated, and rerun. See `GAPS_8DEC_RESULTS.md`, "Tokyo finding of 9 Dec".
 
 Fast-move threshold on 29 Oct, measured again from the recording (Binance, bps of mid over 1 s): p50 0.0, p90 2.05, p99 6.16, p99.9 13.2, max 24.2.
 
-Still queued for Step 8a: the enforce and enforce_r2 arms (8), s2_stressed on both days, and the three-venue rotation (3 arms). With the 3 Dec speed runs and Step 4 at larger sizes sharing the 8-replay cap, the queue ends late on 8 Dec or on 9 Dec UTC.
+**Requeue of 9 Dec (05:35 UTC, `tokyo_requeue_9dec.sh`, folder `~/cmft_step8fix_20261209T053424`).** The killed outputs were moved into `killed_disk_8dec/` and the crashed pair into `crashed_keyerror_8dec/`; nothing was deleted. Queued behind the cap of 8, on the same frozen trees as their first runs:
+- first the 18 remaining 3 Dec S3 arms;
+- then 30 Oct stressed enforce / enforce_r2 on the fixed tree (outer 84d82d7 / core e27b510);
+- Step 8a s2_stressed 29 and 30, and the three 3v rotation arms;
+- Step 2's four 30 Oct arms;
+- Step 4 r1 at 100 SOL.
+
+Full-day arms take 5 to 12 hours on Tokyo, so the queue runs well into 10 Dec UTC.
 
 ## Added in this order
 
 - New files: this results file. No new source file, class or function.
 - 8 Dec: the collector summaries copied from the VM (above).
+- 9 Dec: `step2_tokyo/tokyo_step2p_collect_9dec.json`, `step8_tokyo/tokyo_step8p_collect_9dec.json`, `step4_3v/tokyo_step4s_collect_9dec.json` (collector on the VM, aggregates only); the run wrapper `tokyo_requeue_9dec.sh`.
 - Changed: `step2_tokyo/launch.sh` (a run wrapper; WAITFOR and the host-wide cap, fault arms left to Step 8a).

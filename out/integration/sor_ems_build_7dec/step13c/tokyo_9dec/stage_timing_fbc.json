@@ -1,0 +1,93 @@
+{
+ "label": "HOST WALL-CLOCK timing of one replay (Step 13c); valid only on an otherwise idle host; aggregates only",
+ "rc": 0,
+ "argv": [
+  "perp_perp_maker_taker_v1_20",
+  "840",
+  "--recording",
+  "/home/ec2-user/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42",
+  "--date",
+  "2026-10-29",
+  "--dataset",
+  "mar2024",
+  "--size",
+  "100",
+  "--gross",
+  "500",
+  "--set",
+  "margin.venues.bybit.initial_capital=25000",
+  "--set",
+  "margin.venues.binance.initial_capital=25000",
+  "--hedge-min-notional",
+  "5",
+  "--regime-boundaries",
+  "/home/ec2-user/cmft_step13c_20261208T072034/code/crypto_MFT_arb_platform/config/regime_boundaries_day1_2026-10-29_insample.json",
+  "--funding-rates",
+  "/home/ec2-user/cmft_step13c_20261208T072034/code/out/integration/sor_desk_5dec/funding_29oct/funding_BINANCE_SOLUSDT_20261029.jsonl",
+  "--funding-rates",
+  "/home/ec2-user/cmft_step13c_20261208T072034/code/out/integration/sor_desk_5dec/funding_29oct/funding_BYBIT_SOLUSDT_20261029.jsonl",
+  "--set",
+  "operations.hedge_path_timing=true",
+  "--set",
+  "execution.hedge.full_book_cost=record",
+  "--case",
+  "step13c_fbc",
+  "--label",
+  "EXPLORATORY",
+  "--label",
+  "Step 13c burst timing, arm fbc; 100 SOL clip; host wall-clock times; throughput only"
+ ],
+ "host": {
+  "node": "ip-...",
+  "cpus": 8,
+  "load_at_end": [
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ "wall_s": 4968.976,
+ "cpu_s": 4947.6,
+ "events_to_session": 2182874,
+ "events_per_wall_s": 439.3,
+ "busiest_recorded_second": {
+  "utc_s": 1793269508,
+  "events": 60
+ },
+ "multiple_of_busiest_second": 7.32,
+ "recorded_seconds_with_events": 50401,
+ "stages": {
+  "feed_to_strategy_ns": {
+   "count": 2135473,
+   "p50_ns": 196044,
+   "p99_ns": 2998490,
+   "p999_ns": 40130904,
+   "max_ns": 321297818,
+   "mean_ns": 683979
+  },
+  "strategy_eval_ns": {
+   "count": 162046,
+   "p50_ns": 771810,
+   "p99_ns": 4562837,
+   "p999_ns": 5189492,
+   "max_ns": 303270377,
+   "mean_ns": 1554482
+  },
+  "route_decision_ns": {
+   "count": 226,
+   "p50_ns": 104208729,
+   "p99_ns": 122601975,
+   "p999_ns": 130934505,
+   "max_ns": 130934505,
+   "mean_ns": 78174338
+  },
+  "hedge_fill_to_submit_ns": {
+   "count": 84,
+   "p50_ns": 12265806,
+   "p99_ns": 22561255,
+   "p999_ns": 22561255,
+   "max_ns": 22561255,
+   "mean_ns": 12853623
+  }
+ }
+}

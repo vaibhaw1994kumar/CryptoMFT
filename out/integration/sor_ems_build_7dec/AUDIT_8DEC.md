@@ -187,6 +187,11 @@ G1 and G3 were not run (owner rule of 1 Dec).
 | 4 larger sizes | RUNNING on Tokyo (20 and 100 SOL) | bd9ca33 |
 | Optimal-execution S1 (speed controller) | BUILT, gated | 6c75f1f / eaaabb7 |
 | Optimal-execution S4 (learnt table) | BUILT and RUN offline: not adopted (loses held out, cuts the tail) | 735d465 |
+| S1 enforce blocked by the OMS ahead check (6.3) | FIXED (`IntentObserver.adaptive_due`) | ee73028 / 715071a |
+| Optimal-execution S3 (arms comparison, 29 and 30 Oct) | RUN: no arm beats twap; nothing adopted (6.4) | 84d82d7 |
+| Hedge entry delay sensitivity (user, 8 Dec) | BUILT (`timing.overrides_ms`, a run setting) and RUN at 1, 5, 10 ms (6.4) | e7a8520 / 779edef |
+| Tokyo finding: the plan record crashed when the fixed hedge venue was refused | FIXED (`split_hedge` gives the fixed-pair entry its reasons) | e27b510 / 84d82d7 |
+| 13c burst test | RUN (6.4): threshold NOT MET in base | this update |
 
 ### 6.2 Corrections to this audit
 
@@ -203,7 +208,15 @@ The first S3 runs showed the OMS refusing 75 to 95% of the enforced adaptive chi
 
 Fixed (`IntentObserver.adaptive_due`); details in `GAPS_8DEC_RESULTS.md`, "S3 finding". The S3 enforce arms are being rerun, and the first runs are kept apart, not as results.
 
-### 6.4 Still open, with the reason
+### 6.4 Results of 8 to 9 Dec (EXPLORATORY)
+
+- S3 (`speed_s3/SPEED_RESULTS.md`): no arm beats twap on arrival cost. Adaptive +0.86 bps (95% CI over windows −0.47 to +2.19), +1.37 without the in-sample window; chunks +1.45, sweep +5.07. Every enforce run is exercised (0 ahead refusals). Confound: the ASSUMED margin tier table (last tier USD 500k) refused 89 to 99% of the adaptive slices in 29 Oct w2 and 30 Oct w1; a labelled diagnostic with a USD 1M tier brings adaptive level with twap in 29 Oct w2 (4.24 against 4.35 bps). In 30 Oct w1 the 15 bps cost band stops twap at 16% completion. The kill-switch trips seen in several enforce runs (refused shares in `SPEED_RESULTS.md`) are not traced.
+- Entry delay (`entry_delay_8dec/RESULTS.md`): 1 ms −0.006 bps, 10 ms +0.020 bps against the 5 ms preset; every touch move during a delay was adverse (208 of 208); the hedge's cost is mostly depth walked. Ticks and fills at the same instant (`tie_order_8dec/RESULTS.md`): 0 exact ties in host ns; the tie rule never acts.
+- Steps 2 and 8a (`STEP2_STEP8A_RESULTS.md`): every Step 1 switch leaves orders, fills and equity equal to off on 29 and 30 Oct; run twice identical; enforce equals fixed on 29 Oct; 30 Oct thin book enforce is 65.8 USDT cheaper in one window.
+- 13c (`step13c/STEP13C_RESULTS.md`): throughput 6.75 to 7.55 times the busiest recorded second; hedge path 5.12 ms p50, 13.3 ms max in base, against under 1 ms and 5 ms: NOT MET. The record switches add 7 to 19 ms at the median.
+- Tokyo disk guard, 8 Dec 20:17 UTC: one run's safety log (30 Oct stressed fixed) reached 4.36 GB, repeating UNWIND_VENUE_SKIPPED / AVAILABLE and RESIDUAL_DETECTED on a 0.01 SOL residual at every evaluation, and the guard stopped every open run. The flood log is gzipped in place; the run is not repeated; the rest is requeued (`tokyo_requeue_9dec.sh`, Tokyo `~/cmft_step8fix_20261209T053424`, from 05:35 UTC 9 Dec).
+
+### 6.5 Still open, with the reason
 
 | Item | Why open |
 |---|---|
@@ -216,12 +229,16 @@ Fixed (`IntentObserver.adaptive_due`); details in `GAPS_8DEC_RESULTS.md`, "S3 fi
 | 9a test alert | BLOCKED: the owner's destination and a yes. |
 | 9b key withdrawal rights | Not checked (needs the keys; owner). |
 | 6 held-out calibration gate | Data-limited: one clean held-out day does not exist (30 Oct was used before). |
-| Step 2 (30 Oct), Step 8a (enforce, s2_stressed, three-venue rotation), Step 4 at size, 13c, S3 on 3 Dec | RUNNING on Tokyo; 13c waits for an idle host. |
+| Step 2 (30 Oct: run twice, thin_book, VWAP sessions), Step 8a (30 Oct stressed enforce, s2_stressed, three-venue rotation), Step 4 at 100 SOL, S3 on 3 Dec | Stopped by the Tokyo disk guard on 8 Dec; RUNNING again in the 9 Dec requeue. 13c is DONE (6.4). |
+| 30 Oct stressed fixed (Step 8a) | NOT RERUN: it would fill the disk again (safety log 4.36 GB). |
+| Safety rows repeated at every evaluation, with no rate limit, on an unclosable residual | Open. The residual itself is prevented by `oms.unwind_leave_closable` (OFF; turning it on in a profile needs the owner). |
+| Step 4 at 20 SOL made 0 orders and 0 fills | Cause not traced. |
 | Mac cross-host copy of the Tokyo fault arms (s2s8) | NOT RUN: the disk guard needs 4.5 GB free, the Mac had 4.3 GB. |
-| Phase gates 0 to 5 | None is met yet. 0: Step 2 30 Oct and 8a pending (the unknown-state FAIL is fixed). 1: one three-venue day. 2: Step 6 data-limited. 3: S3 rerunning, no cost advantage shown. 4: no own fills. 5: no live evidence; 13c rerunning. |
+| Phase gates 0 to 5 | None is met yet. 0: Step 2 30 Oct and 8a pending (the unknown-state FAIL is fixed). 1: one three-venue day. 2: Step 6 data-limited. 3: S3 done on 29 and 30 Oct, no arm beats twap; 3 Dec windows and part of 8a requeued. 4: no own fills. 5: no live evidence; 13c hedge path NOT MET (5.1 ms p50 in base). |
 
 ## Added in this order
 
 - New files: this report (results only).
 - New source files, classes or functions: none.
 - 8 Dec update: section 6 (results only).
+- 9 Dec update: rows added to 6.1 and 6.5, section 6.4 (results only).

@@ -1,0 +1,57 @@
+# Step 13c: burst and hedge-path timing on the pinned v1_20 (Tokyo, 8 to 9 Dec 2026)
+
+EXPLORATORY. Host wall-clock times of a replay, not venue latency. Profile `perp_perp_maker_taker_v1_20` (PINNED, not edited), 29 Oct 2026 full recording (50,401 recorded seconds with events), 100 SOL clip, 500 gross, 25,000 USDT per venue, fees Bybit Supreme 0 / 3.0 bps and Binance VIP 9 0 / 1.7 bps. Aggregates only.
+
+## Reuse note
+
+- EXISTS: `step13c/run_step13c.sh` (the five-arm idle-host queue) and `step13c/run_burst_timing.py` (keeps the core `session.StageTimer` samples, unbounded); the hedge-path stage is the core key `operations.hedge_path_timing` (batch 6, core 2c588f0 / outer 735d465, 4ed6082).
+- CHANGE: none. This file only reports the run.
+- NEW: this results file.
+
+## How it ran
+
+- Host: the Tokyo VM, 8 CPUs, code held at the commits named in `GAPS_8DEC_RESULTS.md` batch 6 (run wrapper outer 4ed6082).
+- One replay at a time. Each arm started only when the 1-minute load was under 1.5; the load at each arm's end was 1.0 (the replay alone).
+- Arms: base (v1_20 as pinned), fbc (`execution.hedge.full_book_cost=record`), est (`execution.hedge.cost_estimate=record` with the 29 Oct 5 ms table), plan (`execution.hedge.plan_choice=shadow`), all (the three). Every arm sets `operations.hedge_path_timing=true` (record only).
+- All five ended rc 0. Same input in every arm: 2,182,874 events to the session.
+- Raw per-arm files: `tokyo_9dec/stage_timing_<arm>.json`; the queue's summary lines: `tokyo_step13c_9dec.jsonl`.
+
+## Result
+
+Throughput (replayed back to back; the busiest recorded second holds 60 session events):
+
+| Arm | Wall s | CPU s | Events / wall s | Multiple of the busiest second |
+|---|---|---|---|---|
+| base | 4,822 | 4,809 | 452.7 | 7.55 |
+| fbc | 4,969 | 4,948 | 439.3 | 7.32 |
+| est | 5,394 | 5,319 | 404.7 | 6.75 |
+| plan | 5,195 | 5,158 | 420.2 | 7.00 |
+| all | 5,213 | 5,173 | 418.8 | 6.98 |
+
+Stage times, p50 / p99 / max in ms (counts: feed 2,135,473; strategy 162,046; route 226; hedge 84):
+
+| Arm | feed_to_strategy | strategy_eval | route_decision | hedge_fill_to_submit |
+|---|---|---|---|---|
+| base | 0.19 / 2.89 / 225 | 0.71 / 4.30 / 305 | 97.7 / 114.6 / 116 | 5.12 / 13.32 / 13.3 |
+| fbc | 0.20 / 3.00 / 321 | 0.77 / 4.56 / 303 | 104.2 / 122.6 / 131 | 12.27 / 22.56 / 22.6 |
+| est | 0.25 / 3.56 / 361 | 0.87 / 4.81 / 315 | 105.9 / 130.6 / 135 | 13.63 / 277.16 / 277 |
+| plan | 0.22 / 3.14 / 369 | 0.83 / 4.95 / 237 | 103.0 / 123.7 / 126 | 23.95 / 349.00 / 349 |
+| all | 0.22 / 3.35 / 354 | 0.82 / 4.78 / 246 | 101.8 / 120.2 / 461 | 23.53 / 283.69 / 284 |
+
+p99.9 for each stage is in the raw files. With 84 hedges, the hedge p99 is the largest of the 84 (one sample).
+
+## Reading
+
+1. Throughput: every arm keeps up with the busiest recorded second 6.75 to 7.55 times over. The record switches cost 3% (fbc) to 11% (est) of replay throughput. No burst limit is in sight on this host at this size.
+2. Hedge path, against the plan's threshold ("added delay from fill to hedge, under 1 ms median and 5 ms p99"): **NOT MET, already in base.** Base takes 5.12 ms at the median and 13.3 ms at the largest of 84. This is replay host time, which includes the replay's own record writing on that path; it is not a live measurement, but nothing shows the live path is faster.
+3. Each record switch adds to the hedge path: about +7 ms at the median for fbc, +8.5 ms for est, +19 ms for plan and for all three together. est, plan and all show single hedges of 277 to 349 ms. These switches are record or shadow only and are OFF in v1_20; this is the measured cost of turning them on in a live session as built.
+4. route_decision (the desk parent's route choice) takes about 100 ms at the median in every arm, including base. It is on the parent path, not the hedge path, but it is the largest single stage.
+5. Not measured here: where inside the hedge path the time goes (no sub-stage timer), and whether the outliers are garbage collection. A hedge whose first send falls in a later event (timer or deferred schedule) is counted, not timed.
+
+## Gate
+
+Step 13c's threshold is NOT MET on the base profile. Phase 5 stays NOT MET for this reason as well as for the missing live evidence.
+
+## Added in this order
+
+- New files: this results file. New source files, classes or functions: none.
