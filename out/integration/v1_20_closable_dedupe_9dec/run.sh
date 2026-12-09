@@ -6,10 +6,12 @@
 #              plan chooser off (fixed), WITH --set oms.unwind_leave_closable=true and oms.residual_events_on_change=true. No "off" arm on the Mac: it would fill the disk (the Tokyo run is the reference).
 #              Guard: stopped if its safety log passes 800 MB or free disk falls below 3 GB.
 #   d30_before / d30_after, d29_before / d29_after   v1_20 full day, size 100 (gross 500, capital 25,000 USDT per venue, as v1_20_lot_floor_7dec), hedge-min-notional 5, in-sample regime boundaries, settled funding.
-R=/Users/vaibhav/Documents/Newproject; G=$R/out/integration/v1_20_closable_dedupe_9dec; SP=/private/tmp/claude-501/s/370287075747/scratchpad
+R=/Users/vaibhav/Documents/Newproject; G=$R/out/integration/v1_20_closable_dedupe_9dec; SP=/Users/vaibhav/cmft_mac_runs_20261208/v120cd_trees      # 9 Dec: rebuilt here (outer f9e39a1 / f23dffa, core e27b510) after the scratchpad copies were cleared
 REC29=$R/data/live_sessions/solusdt/2026-10-29/SOLUSDT/e9b81728a3054812a48035a1b3e02d42; REC30=/Users/vaibhav/cmft_rec_copy/solusdt_oct30/93e115d71676480a9bd269194e7d22b9
 PARENT='"side":"buy","target_usd":500000,"purpose":"entry","duration_s":3600,"lookback_s":900,"cost_band_bps":15,"hedge_ratio":-1.0,"reserve_at_admission":true,"admission_limits":true,"algo":{"name":"twap","slices":12,"jitter_seed":7,"behind_ioc":true}'
 run() { local name=$1 tree=$2; shift 2; local O=$G/$name
+  grep -q "^$name rc=0" $G/done.txt 2>/dev/null && { echo "skip $name (done)"; return; }      # 9 Dec: restart after the session exit killed the queue at 10:34 UTC; a finished arm is not rerun
+  grep -q "^$name rc=0" $G/done.txt 2>/dev/null && { echo "skip $name (done)"; return; }      # 9 Dec: restart after the session exit killed the queue at 10:34 UTC; a finished arm is not rerun
   (cd $SP/$tree/crypto_MFT_arb_platform && PYTHONPATH=src python3.12 -B -m new_backtest.batch_backtest session "$@" > $O.log 2> $O.err) &
   local PID=$!
   while kill -0 $PID 2>/dev/null; do
