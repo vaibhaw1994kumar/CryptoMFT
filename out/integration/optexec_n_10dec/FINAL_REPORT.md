@@ -54,8 +54,8 @@ Details are in `N_RESULTS.md`, `n3/N3_RESULTS.md` and `../sor_ems_build_7dec/ste
    - a redesign of the own-refill measure;
    - spread regimes in ticks rather than bps;
    - a bucket of its own for zero volatility.
-3. **Whether to test the completion finding out of sample:** twap against uz_lt on the 3 Dec windows, after D3 gives Tokyo room.
-4. **Whether to finish N2:** about 100 Tokyo cell-hours for 30 Oct plus extension E. Only that could show a crossover for the hedge-leg controller.
+3. ~~Whether to test the completion finding out of sample~~ **DECIDED (owner, 10 Dec: "test completion finding on 3 Dec later"):** twap against uz_lt on the 3 Dec windows, deferred until Tokyo has room. NOT STARTED.
+4. ~~Whether to finish N2~~ **DECIDED (owner, 10 Dec: "skip N2"):** N2 is closed at 66 cells; its verdict stays NOT DECIDABLE, and the hedge-leg controller stays NOT BUILT.
 
 ## Not run, by the owner's cuts
 - **N2:** 96 main cells (all of 30 Oct) and extension E (144 cells).
