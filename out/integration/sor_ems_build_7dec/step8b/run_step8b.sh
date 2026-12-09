@@ -20,7 +20,7 @@ case $DAY in
   03) DATE=2026-12-03; SFX=20261203; XV=(--recording-venues BINANCE,BYBIT --recording-instrument SOL-USDT-SWAP:SOL-USDT-PERP) ;;      # the 3 Dec recording names the swap SOL-USDT-SWAP (as Step 8a's 3v arms)
   *) echo "unknown day"; exit 2 ;;
 esac
-case $WIN in w1) START=7200 ;; w2) START=28800 ;; *) echo "unknown window"; exit 2 ;; esac
+case $WIN in w1) START=7200 ;; w2) START=28800 ;; s[0-9]*) START=${WIN#s} ;; *) echo "unknown window"; exit 2 ;; esac   # s<seconds>: N2 extension E (10 Dec), a parent start by rule; w1 / w2 unchanged
 MIN=$(( (START + 900 + 3600 + 600) / 60 ))
 test -d "$REC" || { echo "recording missing: $REC"; exit 2; }
 PLAN='{"caps_bps":[2,5,15],"chunks":[1,2],"chunk_interval_s":0.5,"deadline_s":2.0,"weights":{"tail":1.0,"residual":1.0,"deadline":1.0,"label":"ASSUMED 7 Dec 2026, owner: not fitted"}}'

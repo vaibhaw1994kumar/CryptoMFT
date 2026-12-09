@@ -61,3 +61,20 @@ A schedule that cannot finish inside min(residual clock, breaker net-exposure 5 
 
 ## Not in this pass
 Exit parents, if the smoke fails. One-leg parents (an owner decision). Anything that reacts to the price path.
+
+## Dated extension, 10 Dec 2026, about 19:45 UTC (before any ladder cell was read; the queue started 19:30 UTC)
+Why: as registered, each S cell makes ONE hedge. R and B children are USD 500k / ceil(5,300 / X), which is not X: X = 5,000 gives 2 hedges of about 2,600 SOL, and X = 2,000 gives 3 of about 1,770. So a hedge near 4,750 SOL exists only in S cells, 2 per arm per day. The within-day bootstrap could never exclude zero there, and "no crossover" would then come from the sample size, not from the market.
+1. **The crossover is decided per realised-size bin.** Edges: < 175, 175-375, 375-750, 750-1,500, 1,500-3,500 and >= 3,500 SOL. Kinds S, R, B and both sides are pooled within a day. n is reported per bin, arm and day.
+2. **Minimum n:** a bin needs >= 8 hedges per arm on each day. Below that, its verdict is **NOT DECIDABLE (n = ...)**, never "no crossover". A crossover needs a decidable bin that meets the rule above. "No crossover" needs every bin from 1,500 SOL up to be decidable and none to meet the rule.
+3. **Extension E (more large single parents):**
+   - X = 2,000 and 5,000 SOL, kind S, both sides, all three hedge arms, both days;
+   - six more parent start offsets per day: `start_after_s` 10,800, 18,000, 21,600, 36,000, 39,600 and 43,200. They do not overlap w1 or w2, and each parent ends before the 29 Oct recording ends (50,588 s);
+   - window names `s<seconds>`: `run_step8b.sh` gains that case, and w1 and w2 are unchanged;
+   - with w1 and w2 this gives 8 single parents per side per day, so 16 hedges per arm per bin per day;
+   - list `list_n2e.txt`, 144 runs (2 days × 6 offsets × 2 sizes × 2 sides × 3 arms). It runs in its own frozen folder after the main queue finishes.
+4. **Recorded depth (checked 19:40 UTC):**
+   - the Binance book in both recordings is a 1,000-level REST snapshot kept up by deltas, spanning about 10% of the price;
+   - base within 5 bps of mid: 29 Oct p10 5,900 / p50 9,400 SOL; 30 Oct p10 1,760 / p50 4,700 SOL;
+   - a 2,000-5,000 SOL immediate hedge meets the 5 bps cap, not the end of the recorded book;
+   - cells whose completion is below 1 are flagged, and no synthetic depth is added.
+5. **Tree pairing:** the queue tree is outer 637c4b6 with core e27b510. Outer `src/`, v1_22, `tokyo_part9` and `step8b` are byte-identical to the smoke tree (9439539 with e27b510). The core commits after e27b510 (a4ec48c, 9488905, f97605f, a245a06, 33028e1) add switches that are OFF and not set by any N2 cell. The pairing is kept, so all 162 + 144 cells run on one core.
