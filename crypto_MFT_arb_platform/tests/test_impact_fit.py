@@ -741,6 +741,39 @@ class Step6ArrivalSamples(unittest.TestCase):
         self.assertEqual({k: counts[k] for k in ("decisions", "samples", "sends_rejected", "rejected_after_the_last_retry", "filled_after_a_rejection")},
                          {"decisions": 3, "samples": 2, "sends_rejected": 4, "rejected_after_the_last_retry": 1, "filled_after_a_rejection": 1})
 
+    def test_10dec_arrival_features_label_each_sample_at_its_decision(self):
+        """Owner 10 Dec ("Yes, build them"; plan Tier 2), the rule of the test above. A, 10.000 s: bids 100.00 x 25 (received 9.99: 10 ms old); size 1, cap 99.95: depth inside 25, 1 / 25 = 4%:
+        lt5pct, lt50ms. Sample 0.0. B, 20.000 s: bids 100.00 x 2 received 19.85 (150 ms old): 1 / 2 = 50%: gt25pct, 50to200ms; filled after one rejection, +10.0 bps. Both in hour h00_04."""
+        bid = lambda p, q: [[p, q]]
+        ask = [[100.10, 10.0]]
+        script = [("book", 9.99, bid(100.00, 25.0), ask), ("trade", 10.000, "SELL", 100.0), ("book", 10.100, bid(100.00, 25.0), ask),
+                  ("book", 19.85, bid(100.00, 2.0), ask), ("trade", 20.000, "SELL", 100.0), ("book", 20.002, bid(99.90, 5.0), ask), ("book", 20.300, bid(99.90, 5.0), ask)]
+        samples, counts = self._run(script, [1], delay_s=[0.005], reject_rule=self.RULE, features=True)
+        plain, _ = self._run(script, [1], delay_s=[0.005], reject_rule=self.RULE)
+        self.assertEqual({k: v for k, v in samples.items() if ":" not in k[2] or k[2].startswith("hedge_send:")}, plain)      # the plain cells unchanged
+        got = {k[2]: [round(x, 6) for x in v] for k, v in samples.items() if k[2].split(":")[0] in ("size_depth", "book_age", "hour_block")}
+        self.assertEqual(got, {"size_depth:lt5pct": [0.0], "size_depth:gt25pct": [10.0], "book_age:lt50ms": [0.0], "book_age:50to200ms": [10.0], "hour_block:h00_04": [0.0, 10.0]})
+        self.assertEqual(counts["feature_unbucketed"], {})
+        samples, counts = self._run(script, [1], delay_s=[0.005], features=True)            # no rule, no cap: size over depth inside the cap is unbucketed and counted
+        self.assertFalse([k for k in samples if k[2].startswith("size_depth:")])
+        self.assertEqual(counts["feature_unbucketed"], {"size_depth": len(samples[("BINANCE", "1", "all")])})
+
+    def test_10dec_the_feature_buckets_by_hand_and_the_fit_accepts_only_their_names(self):
+        from crypto_stat_arb.ems.layer import fit_dynamic_cap_table
+        from crypto_stat_arb.metrics import arrival_feature_bucket, arrival_features
+        self.assertEqual([arrival_feature_bucket("size_depth", x) for x in (0.0, 0.0499, 0.05, 0.0999, 0.10, 0.25, float("inf"), None)],
+                         ["lt5pct", "lt5pct", "5to10pct", "5to10pct", "10to25pct", "gt25pct", "gt25pct", "unbucketed"])
+        self.assertEqual([arrival_feature_bucket("book_age", x) for x in (0.0, 0.0499, 0.05, 0.1999, 0.2, 3.0)], ["lt50ms", "lt50ms", "50to200ms", "50to200ms", "gt200ms", "gt200ms"])
+        self.assertEqual([arrival_feature_bucket("hour_block", h) for h in (0.0, 3.99, 4.0, 11.5, 16.0, 23.99)], ["h00_04", "h00_04", "h04_08", "h08_12", "h16_20", "h20_24"])
+        self.assertEqual(arrival_features(2.0, 0.0, None, 86400.0 + 13 * 3600.0), {"size_depth": "gt25pct", "book_age": "unbucketed", "hour_block": "h12_16"})      # no depth = infinite
+        self.assertEqual(arrival_features(2.0, None, 0.01, 0.0)["size_depth"], "unbucketed")
+        ok = fit_dynamic_cap_table({}, 0.95, status="REPLAY_FIT", source="s", delay_basis="d", min_samples=1,
+                                   arrival={("BINANCE", "1", "size_depth:lt5pct"): [1.0], ("BINANCE", "1", "hour_block:h20_24"): [2.0], ("BINANCE", "1", "all"): [1.0, 2.0]})
+        self.assertEqual(sorted(r["regime"] for r in ok["arrival_cost"]["rows"]), ["all", "hour_block:h20_24", "size_depth:lt5pct"])
+        for bad in ("size_depth:lt4pct", "book_age:", "minute:1"):
+            with self.assertRaises(ValueError):
+                fit_dynamic_cap_table({}, 0.95, status="REPLAY_FIT", source="s", delay_basis="d", min_samples=1, arrival={("BINANCE", "1", bad): [1.0]})
+
     def test_a_buy_hedge_and_the_absolute_limit(self):
         """A taker BUY at 100.1: the hedge buys 3 from asks 100.10 x 1, 100.30 x 5. Deepest level 100.30; 100.30 x (1 + 5 bps) = 100.35015 is beyond the absolute limit
         100.10 x (1 + 15 bps) = 100.25015, so the cap is the limit, rounded DOWN (a buy) to 100.25. At arrival the asks are unchanged, but only 1 lies inside 100.25: not the whole size, so

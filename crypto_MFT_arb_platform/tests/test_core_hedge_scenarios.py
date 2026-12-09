@@ -2227,6 +2227,28 @@ class Step5HedgeCostEstimate(Scenario):
         row = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": self.table()})
         self.assertNotIn("regime", row["estimate"])                                         # a table without cuts: the estimate as before
 
+    def test_10dec_the_three_arrival_features_are_bucketed_per_venue_and_looked_up(self):
+        """Owner 10 Dec ("Yes, build them"; plan Tier 2): a table with cells of metrics.ARRIVAL_FEATURES. The hedge sells 2.0 at 5 s: BINANCE takes 0.8 of 1.3 inside its cap (61.5%: gt25pct),
+        OKX 1.2 of 9.4 inside its cap (0.4 + 1.0 + 8; 12.8%: 10to25pct). BINANCE's book was last received 30 ms before (lt50ms), OKX's 150 ms before (50to200ms). 5 s UTC: h00_04."""
+        rows = self.DOC["arrival_cost"]["rows"] + [
+            {"venue": "BINANCE", "size_max_base": "1", "regime": "size_depth:gt25pct", "samples": 12, "status": "FITTED", "p50": 3.0, "p75": 4.0, "p95": 6.0},
+            {"venue": "OKX", "size_max_base": "5", "regime": "book_age:50to200ms", "samples": 4, "status": "INSUFFICIENT"}]
+        from crypto_stat_arb.ems.layer import dynamic_cap_table_from_doc
+        table = dynamic_cap_table_from_doc({**self.DOC, "arrival_cost": {**self.DOC["arrival_cost"], "rows": rows}}, "h", arrival_only=True)
+        books = {"BINANCE": self._book("BINANCE", self.BIN, ts_ns=5 * S - 30 * MS), "OKX": self._book("OKX", (("99.6", "0.4"), ("99.3", "1.0"), ("99.0", "8")), ts_ns=5 * S - 150 * MS)}
+        est = self._row(on=False, books=books, policy={"cost_estimate": "record", "cost_table": table})["estimate"]
+        self.assertEqual(est["arrival_features"], {"BINANCE": {"size_depth": "gt25pct", "book_age": "lt50ms", "hour_block": "h00_04"},
+                                                   "OKX": {"size_depth": "10to25pct", "book_age": "50to200ms", "hour_block": "h00_04"}})
+        cells = est["arrival_by_feature"]
+        self.assertEqual((cells["BINANCE"]["size_depth:gt25pct"]["arrival_bps"], cells["BINANCE"]["size_depth:gt25pct"]["confidence"]), ({"p50": 3.0, "p75": 4.0, "p95": 6.0}, "fitted"))
+        self.assertEqual((cells["BINANCE"]["book_age:lt50ms"]["confidence"], cells["BINANCE"]["book_age:lt50ms"]["fallback_reason"]), ("extrapolated", "no cell"))
+        okx = cells["OKX"]["book_age:50to200ms"]
+        self.assertEqual((okx["confidence"], okx["fallback_reason"], okx["arrival_bps"]), ("extrapolated", "insufficient samples in the cell (4)", {"p50": 0.2, "p75": 0.5, "p95": 1.2}))
+        self.assertEqual(est["arrival_bps"]["BINANCE"], {"p50": 0.4, "p75": 0.9, "p95": 2.1})                  # the "all" cell is unchanged
+        self.assertNotIn("regime", est)                                                     # no tercile cuts in this table
+        plain = self._row(on=False, books=self.three(), policy={"cost_estimate": "record", "cost_table": self.table()})["estimate"]
+        self.assertFalse({"arrival_features", "arrival_by_feature"} & set(plain))          # a table without feature cells: the estimate as before
+
     def test_step5c_impact_reads_the_runs_curve_without_counting_and_says_its_range(self):
         from crypto_stat_arb.simulation.impact import CurveImpact, ImpactConfig
         model = CurveImpact(ImpactConfig(level=2, form="depth", a_bps=0.5, b_bps=10.0, delta=0.5, depth_k_bps=50.0, calibrated_q_over_d_range=[0.0, 0.7], out_of_range="refuse"))

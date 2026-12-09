@@ -253,7 +253,7 @@ ARRIVAL_TABLE_STATUS = "ARRIVAL_COST_FROM_RECORDED_BOOKS_ASSUMED_DELAY"        #
 
 
 def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binance", day="2026-10-29", profile_name="perp_perp_maker_taker_v1_9", n_levels=50, log=print, reject_rule=None,
-                    regimes=False):
+                    regimes=False, features=False):
     """Step 6 (build instructions of 7 Dec; owner 7 Dec: "Yes, add it"): arrival-cost samples for the hedge-cost table (ems/layer.fit_dynamic_cap_table(arrival=)), from the RECORDED books and
     prints only, never from simulated fills.
     One decision per public print on the `maker` venue: a taker SELL there is a resting BUY filled, so the hedge SELLS on the `hedge` venue (sgn +1, its bids); a taker BUY is the mirror (sgn -1,
@@ -273,11 +273,14 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
     Returns ({(HEDGE VENUE, size, "all"): [bps, ...]}, counts): the first is the `arrival` argument of the fit; counts also carries last_ts, the receive time of the last event read.
     `regimes` (build instructions of 7 Dec, Step 5b, gap closed 8 Dec): also the cells (HEDGE VENUE, size, "<dimension>:<bucket>") for each metrics.REGIME_DIMS dimension. The regime of a sample is
     the one of its DECISION second: the maker venue's book sampled once a second as the replay's lifecycle report does (metrics.regime_sample: |mid change| bps, spread bps, touch sizes), bucketed
-    by the terciles of this day's seconds (metrics.tercile_cuts); counts["regime_boundaries"] carries those cuts so a run can bucket its own decisions the same way."""
+    by the terciles of this day's seconds (metrics.tercile_cuts); counts["regime_boundaries"] carries those cuts so a run can bucket its own decisions the same way.
+    `features` (owner 10 Dec, "Yes, build them"; plan Tier 2): also the cells (HEDGE VENUE, size, "<feature>:<bucket>") of metrics.ARRIVAL_FEATURES at the DECISION: the size over the hedge
+    book's depth inside the size_aware cap (needs `reject_rule`, the only path with a cap; without it that feature is unbucketed and counted), the hedge book's age, the UTC hour block.
+    The buckets are the plan's fixed starting buckets (ASSUMED)."""
     import heapq
     import math
     from decimal import Decimal
-    from crypto_stat_arb.metrics import REGIME_DIMS, _vwap_levels, regime_bucket, regime_sample, tercile_cuts
+    from crypto_stat_arb.metrics import REGIME_DIMS, _vwap_levels, arrival_features, regime_bucket, regime_sample, tercile_cuts
     from crypto_stat_arb.models import TradeEvent
     sizes = [float(x) for x in sizes]
     delays = [float(x) for x in delay_s] if isinstance(delay_s, (list, tuple)) else [float(delay_s)]
@@ -317,10 +320,12 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
     pending, last, queued = [], [None], [0]                          # pending: a heap of (due, queue number, sgn, price, h2[, (stage, attempt, cap)])
     secs = {k: [] for k in out}                                       # Step 5b regimes: the decision second of each sample, in step with out
     dsec_of, per_sec, reg = {}, {}, [None, None]                      # id(h2 of a decision) -> its second; second -> (volatility, spread, liquidity); [last second sampled, previous mid]
+    feat_of, feats = {}, {k: [] for k in out}                         # 10 Dec features: id(h2) -> {key of a size: its buckets at the decision}; in step with out
 
     def keep(k, v, h2):
         out[k].append(v)
         secs.setdefault(k, []).append(dsec_of.get(id(h2)))
+        feats.setdefault(k, []).append(feat_of.get(id(h2), {}).get(k))
 
     def push(due_base, item):
         k = queued[0]
@@ -405,13 +410,20 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
                 counts["size_not_fillable_at_decision"] += 1
             else:
                 h2[x] = a
+        age = hv.age_s(ts) if features else None
         if h2 and reject_rule is not None:
             for x, a in h2.items():
                 one = {x: a}
                 dsec_of[id(one)] = int(ts)
-                push(ts, (sgn, price, one, ("arrive", 0, cap_for(lv, x, sgn))))
+                cap = cap_for(lv, x, sgn)
+                if features:
+                    inside = None if cap is None else sum(q for p, q in lv if (Decimal(str(p)) >= cap if sgn > 0 else Decimal(str(p)) <= cap))
+                    feat_of[id(one)] = {key[x]: arrival_features(x, inside, age, ts)}
+                push(ts, (sgn, price, one, ("arrive", 0, cap)))
         elif h2:
             dsec_of[id(h2)] = int(ts)
+            if features:
+                feat_of[id(h2)] = {key[x]: arrival_features(x, None, age, ts) for x in h2}
             push(ts, (sgn, price, h2))
 
     prep_capture(session_dir, None, False, profile_name=profile_name, day=day, log=log, observer=observer)
@@ -428,6 +440,15 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
                     continue
                 for i, d in enumerate(REGIME_DIMS):
                     out.setdefault((k[0], k[1], f"{d}:{regime_bucket(sample[i], cuts[d])}"), []).append(v)
+    if features:                                                      # 10 Dec (plan Tier 2): each kept sample also under its decision's feature buckets
+        counts.update(feature_unbucketed={})
+        for k in [k for k in out if k[2] == "all"]:
+            for v, f in zip(out[k], feats.get(k, [])):
+                for d, b in (f or {}).items():
+                    if b == "unbucketed":
+                        counts["feature_unbucketed"][d] = counts["feature_unbucketed"].get(d, 0) + 1
+                    else:
+                        out.setdefault((k[0], k[1], f"{d}:{b}"), []).append(v)
     return out, counts
 
 
@@ -743,6 +764,7 @@ def main(argv=None):
     t.add_argument("--min-samples", type=int, default=456, help="a cell with fewer samples is INSUFFICIENT and carries no number (default: the plan's 456)")
     t.add_argument("--tier2", action="store_true", help="8 Dec gaps, batch 5 (plan Tier 2): quantiles p50, p75, p90, p95, p99, with p95 given only from 200 samples and p99 from 1,000")
     t.add_argument("--regimes", action="store_true", help="Step 5b (8 Dec): also the regime cells (volatility, spread, liquidity terciles of the maker venue's book), with their boundaries in the table")
+    t.add_argument("--features", action="store_true", help="10 Dec (plan Tier 2): also the cells of size over depth inside the cap (needs --reject-rule-from), book age and UTC hour block (fixed ASSUMED buckets)")
     lt = sp.add_parser("learnt-table", help="S4 of the optimal-execution note (8 Dec): the learnt table fitted on one recorded day, evaluated on another (research only), written as a NEW file")
     lt.add_argument("fit_session"); lt.add_argument("eval_session"); lt.add_argument("out_json")
     lt.add_argument("--fit-day", required=True); lt.add_argument("--eval-day", required=True); lt.add_argument("--venue", default="bybit"); lt.add_argument("--side", default="buy")
@@ -837,7 +859,8 @@ def main(argv=None):
             src = {"file": Path(args.delays_from).name, "sha256": hashlib.sha256(Path(args.delays_from).read_bytes()).hexdigest(), "n": len(delays), "kept_up_to_s": args.delays_max_s,
                    "median_s": srt[(len(srt) - 1) // 2], "min_s": srt[0], "max_s": srt[-1], "over_20_ms": sum(1 for x in delays if x > 0.020),
                    "rule": "the k-th queued decision waits delays[k mod n] (file order); SIMULATOR delays: latency preset and simulated reject-and-retry"}
-        samples, counts = arrival_samples(args.session_dir, args.size, delays, maker=args.maker, hedge=args.hedge, day=args.day, regimes=args.regimes, **({"reject_rule": rule} if rule else {}))
+        samples, counts = arrival_samples(args.session_dir, args.size, delays, maker=args.maker, hedge=args.hedge, day=args.day, regimes=args.regimes, features=args.features,
+                                          **({"reject_rule": rule} if rule else {}))
         by_send = {k: v for k, v in samples.items() if k[2].startswith("hedge_send:")}
         samples = {k: v for k, v in samples.items() if k not in by_send}
         tier2 = {"arrival_quantiles": (0.5, 0.75, 0.9, 0.95, 0.99), "quantile_min_samples": {0.95: 200, 0.99: 1000}} if args.tier2 else {}
@@ -853,6 +876,9 @@ def main(argv=None):
             doc["arrival_cost_by_hedge_send"] = {"rows": parts, "quantiles": doc["arrival_cost"]["quantiles"], "min_samples": args.min_samples,
                                                  "note": "NOT read by any run: the replay predicts once per hedge, before it can know whether the first send is rejected, and looks up regime all"}
             doc["reject_rule"] = rule
+        if args.features:                                             # 10 Dec (plan Tier 2): the fixed buckets the cells were labelled with
+            from crypto_stat_arb.metrics import ARRIVAL_FEATURES
+            doc["arrival_cost"]["arrival_features"] = {d: {"cuts": list(c), "buckets": list(n), "status": "ASSUMED (the plan's fixed starting buckets)"} for d, (c, n) in ARRIVAL_FEATURES.items()}
         if args.regimes:                                              # Step 5b (8 Dec): the cuts a run needs to put its own decision in a cell
             doc["arrival_cost"]["regime_boundaries"] = counts.get("regime_boundaries") or {}
             doc["arrival_cost"]["regime_basis"] = counts.get("regime_basis")
