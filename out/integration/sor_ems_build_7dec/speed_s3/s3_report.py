@@ -364,6 +364,141 @@ def n1_table(argv):
         print(arm, "IS minus twap", {k: round(v, 2) for k, v in r["per_window"].items()}, "days", {k: round(v, 2) for k, v in r["day_means"].items()}, "mean", round(b.get("mean", 0), 2), "ci", [round(x, 2) for x in b.get("ci95", [])])
 
 
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# N2 (owner's NEXT STEPS of 9 Dec; N2_PREREGISTRATION.md in out/integration/optexec_n_10dec): the per-hedge measures of the size ladder, read-only. Usage:
+#   python s3_report.py n2 <run root> <out.json> [--rec OLD=NEW] <run name> [...]
+# A hedge = the HEDGE fills of one opportunity; its trigger = the opportunity's first PRIMARY fill, its triggered base = the PRIMARY filled base. Benchmarks: the RAW recorded mid of the
+# hedge venue at the trigger and at each piece's send (book_mids_at). Signs: + = a cost, bps of the triggered base at the trigger mid.
+N2_EVENTS = ("HEDGE_SCHEDULE", "HEDGE_SCHEDULE_REFUSED", "HEDGE_SCHEDULE_CANCELLED", "RESIDUAL_BREACH", "RESIDUAL_DEADLINE", "HEDGE_RESIDUAL_BREACH", "KILL_SWITCH", "MARGIN_BREACH",
+             "UNWIND_STARTED", "HEDGE_ESCALATED")
+
+
+def n2_events(run_dir):
+    """Counts of the N2 event names anywhere in the run's jsonl files (a row counts once per name it carries as a value of event_type, kind, type, event or code)."""
+    c = {}
+    for f in sorted(Path(run_dir).glob("*.jsonl*")):
+        op = _gz.open if f.suffix == ".gz" else open
+        with op(f, "rt") as h:
+            for line in h:
+                if not any(n in line for n in N2_EVENTS) and "RESIDUAL" not in line and "KILL" not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                for k in ("event_type", "kind", "type", "event", "code"):
+                    v = r.get(k) if isinstance(r, dict) else None
+                    if isinstance(v, str) and (v in N2_EVENTS or "RESIDUAL" in v or "KILL" in v):
+                        c[v] = c.get(v, 0) + 1
+    lim = Path(run_dir) / "session_limits_and_stops.json"           # the ledger's own event counter (event name -> count); the OMS ledger rows (HEDGE_SCHEDULE*) are counted only there
+    if lim.exists():
+        def walk(x):
+            if isinstance(x, dict):
+                if "FILL" in x and all(isinstance(v, int) for v in x.values()):
+                    for k, v in x.items():
+                        if any(w in k for w in ("SCHEDULE", "RESIDUAL", "KILL", "MARGIN_BREACH", "UNWIND", "ESCALAT")):
+                            c["ledger:" + k] = max(c.get("ledger:" + k, 0), v)
+                    return
+                for v in x.values():
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(json.load(open(lim)))
+    return c
+
+
+def n2_run(run_dir, rec_map):
+    d = Path(run_dir)
+    fills = _jl(d / "session_fills.jsonl")
+    opp = {}
+    for f in fills:
+        role = (f.get("order") or {}).get("order_role")
+        if role in ("PRIMARY", "HEDGE"):
+            opp.setdefault(f.get("opportunity_id"), {"P": [], "H": []})["P" if role == "PRIMARY" else "H"].append(f)
+    want = {}
+    for g in opp.values():
+        if g["P"] and g["H"]:
+            hv = g["H"][0]["venue"].upper()
+            want.setdefault(hv, set()).add(min(int(f["ts_ns"]) for f in g["P"]))
+            for f in g["H"]:
+                want[hv].add(_first(f["order"], "SENT") or int(f["ts_ns"]))
+    rec = recording_dir(run_dir)
+    for a, b in rec_map:
+        rec = rec.replace(a, b)
+    mids = book_mids_at(rec, want) if want else {}
+    rows = []
+    for oid, g in opp.items():
+        if not g["P"]:
+            continue
+        trig = min(int(f["ts_ns"]) for f in g["P"])
+        qt = sum(float(f["fill_quantity"]) for f in g["P"])
+        if not g["H"]:
+            rows.append({"opportunity_id": oid, "triggered": qt, "hedged": 0.0, "total_bps": None})
+            continue
+        hv = g["H"][0]["venue"].upper()
+        m0 = mids[hv].get(trig)
+        if not m0:
+            continue
+        imp = tim = fee = 0.0
+        hq = 0.0
+        sends = set()
+        tw, last_t = 0.0, trig
+        for f in sorted(g["H"], key=lambda x: int(x["ts_ns"])):
+            s = _sgn(f["side"])
+            q, px = float(f["fill_quantity"]), float(f["fill_price"])
+            ts_send = _first(f["order"], "SENT") or int(f["ts_ns"])
+            ms = mids[hv].get(ts_send) or m0
+            imp += s * (px - ms) * q
+            tim += s * (ms - m0) * q
+            fee += float(f.get("fee_delta") or f.get("fee") or 0)
+            tw += (qt - hq) * (int(f["ts_ns"]) - last_t) / 1e9
+            last_t = int(f["ts_ns"])
+            hq += q
+            sends.add(f["order"]["order_id"])
+        n = qt * m0 / 1e4
+        life = (last_t - trig) / 1e9
+        rows.append({"opportunity_id": oid, "triggered": qt, "hedged": hq, "pieces": len(sends), "impact_bps": imp / n, "timing_bps": tim / n, "fees_bps": fee / n,
+                     "total_bps": (imp + tim + fee) / n, "life_s": life, "throughput_base_per_s": hq / life if life > 0 else None, "unhedged_base_s": tw})
+    tot = sorted(r["total_bps"] for r in rows if r["total_bps"] is not None)
+    over = [x for x in tot if x > _q(tot, 95)] if tot else []
+    qt = sum(r["triggered"] for r in rows)
+    rr = json.load(open(d / "session_run_record.json")) if (d / "session_run_record.json").exists() else {}
+    return {"hedges": len(tot), "triggered_base": qt, "hedged_base": sum(r["hedged"] for r in rows), "completion": (sum(r["hedged"] for r in rows) / qt) if qt else None,
+            "mean_bps": (sum(tot) / len(tot)) if tot else None, "p50_bps": _q(tot, 50), "p95_bps": _q(tot, 95), "p99_bps": _q(tot, 99),
+            "tail_mean_beyond_p95_bps": (sum(over) / len(over)) if over else None,
+            "mean_impact_bps": (sum(r["impact_bps"] for r in rows if r.get("impact_bps") is not None) / len(tot)) if tot else None,
+            "mean_timing_bps": (sum(r["timing_bps"] for r in rows if r.get("timing_bps") is not None) / len(tot)) if tot else None,
+            "mean_fees_bps": (sum(r["fees_bps"] for r in rows if r.get("fees_bps") is not None) / len(tot)) if tot else None,
+            "mean_pieces": (sum(r.get("pieces", 0) for r in rows if r["total_bps"] is not None) / len(tot)) if tot else None,
+            "unhedged_base_s": sum(r.get("unhedged_base_s", 0.0) for r in rows), "mean_life_s": (sum(r.get("life_s", 0.0) for r in rows if r["total_bps"] is not None) / len(tot)) if tot else None,
+            "events": n2_events(d), "wall_s": rr.get("wall_s"), "per_hedge": rows}
+
+
+def n2_main(argv):
+    root, outp, *rest = argv
+    rec_map = []
+    while rest and rest[0] == "--rec":
+        a, b = rest[1].split("=", 1)
+        rec_map.append((a, b))
+        rest = rest[2:]
+    out = {"label": "N2 size ladder, EXPLORATORY (simulated fills; v1_22 TEST; own refill tau 3.5 s ASSUMED; D1 tiers: Bybit read 9 Dec, Binance ASSUMED)", "runs": {}}
+    for n in rest:
+        try:
+            out["runs"][n] = n2_run(Path(root) / n, rec_map)
+        except Exception as e:                                  # a failed cell is reported, never dropped
+            out["runs"][n] = {"error": repr(e)}
+        r = out["runs"][n]
+        print(n, {k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items() if k not in ("per_hedge", "events")}, r.get("events"), flush=True)
+    with open(outp, "x") as f:
+        json.dump(out, f, indent=1, default=str)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "n2":
+    n2_main(sys.argv[2:])
+    sys.exit(0)
+
 if len(sys.argv) > 1 and sys.argv[1] == "n1table":
     n1_table(sys.argv[2:])
     sys.exit(0)
