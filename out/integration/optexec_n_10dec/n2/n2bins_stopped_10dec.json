@@ -1,0 +1,367 @@
+{
+ "label": "N2 per-bin crossover, EXPLORATORY",
+ "min_n": 8,
+ "bins_sol": [
+  "0.0",
+  "175.0",
+  "375.0",
+  "750.0",
+  "1500.0",
+  "3500.0",
+  "inf"
+ ],
+ "days": [
+  "29"
+ ],
+ "rows": [
+  {
+   "bin_sol": "0-175",
+   "arm": "chunks",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 22,
+     "n_fast": 22,
+     "mean_arm": 2.201469517149106,
+     "mean_fast": 2.24371508125833,
+     "p95_arm": 3.0631403082917457,
+     "p95_fast": 2.199241024616313,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.04224556410922409,
+      "ci95": [
+       -0.2792046917015547,
+       0.1704580573963801
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.5286419786029938,
+     "timing_arm": -0.027087197141039285,
+     "impact_fast": 0.5438075285381818,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "0-175",
+   "arm": "slices",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 22,
+     "n_fast": 22,
+     "mean_arm": 2.1881292643473844,
+     "mean_fast": 2.24371508125833,
+     "p95_arm": 2.894659588311646,
+     "p95_fast": 2.199241024616313,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.05558581691094577,
+      "ci95": [
+       -0.28430393695325806,
+       0.14003914296809716
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.4982588826617796,
+     "timing_arm": -0.010046622230121843,
+     "impact_fast": 0.5438075285381818,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "175-375",
+   "arm": "chunks",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 13,
+     "n_fast": 13,
+     "mean_arm": 2.164462014009515,
+     "mean_fast": 2.2098594489842855,
+     "p95_arm": 2.300749830023501,
+     "p95_fast": 2.3473322663199343,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.045397434974770334,
+      "ci95": [
+       -0.14047485735938725,
+       0.01579266902524612
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.4889512419834299,
+     "timing_arm": -0.024410256006298443,
+     "impact_fast": 0.5099461398280567,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "175-375",
+   "arm": "slices",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 13,
+     "n_fast": 13,
+     "mean_arm": 2.171109979894603,
+     "mean_fast": 2.2098594489842855,
+     "p95_arm": 2.3693749718506742,
+     "p95_fast": 2.3473322663199343,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.038749469089682353,
+      "ci95": [
+       -0.12849651838210185,
+       0.03942232410923907
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.5247697213507629,
+     "timing_arm": -0.053579639142184006,
+     "impact_fast": 0.5099461398280567,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "375-750",
+   "arm": "chunks",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 8,
+     "n_fast": 8,
+     "mean_arm": 2.311284326212613,
+     "mean_fast": 2.1983205444651044,
+     "p95_arm": 2.97452602655199,
+     "p95_fast": 2.1987927163876737,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": 0.11296378174750865,
+      "ci95": [
+       9.893132979499342e-09,
+       0.3070772547995624
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.5143181252432083,
+     "timing_arm": 0.09707013697398131,
+     "impact_fast": 0.49840527336157553,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "375-750",
+   "arm": "slices",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 8,
+     "n_fast": 8,
+     "mean_arm": 2.3328535195689866,
+     "mean_fast": 2.1983205444651044,
+     "p95_arm": 3.1037037829803884,
+     "p95_fast": 2.1987927163876737,
+     "completion_arm": 0.9999999999999999,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": 0.13453297510388218,
+      "ci95": [
+       0.0,
+       0.36100924350993946
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.5388418302290462,
+     "timing_arm": 0.09411929273084357,
+     "impact_fast": 0.49840527336157553,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "750-1500",
+   "arm": "chunks",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 9,
+     "n_fast": 9,
+     "mean_arm": 2.3894891899768385,
+     "mean_fast": 2.4172760100782114,
+     "p95_arm": 3.0948865799027634,
+     "p95_fast": 3.0948865799027634,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.0277868201013729,
+      "ci95": [
+       -0.34573937864039417,
+       0.2842810470344719
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.7003614537055077,
+     "timing_arm": -0.010755030636747504,
+     "impact_fast": 0.7173979677327261,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "750-1500",
+   "arm": "slices",
+   "status": "no gain",
+   "days": {
+    "29": {
+     "n_arm": 9,
+     "n_fast": 9,
+     "mean_arm": 2.078476409810782,
+     "mean_fast": 2.4172760100782114,
+     "p95_arm": 2.7377676433694473,
+     "p95_fast": 3.0948865799027634,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.3387996002674294,
+      "ci95": [
+       -0.8429359311105249,
+       0.06011428469324498
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.539590345644172,
+     "timing_arm": -0.16104958390389396,
+     "impact_fast": 0.7173979677327261,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "1500-3500",
+   "arm": "chunks",
+   "status": "NOT DECIDABLE",
+   "days": {
+    "29": {
+     "n_arm": 4,
+     "n_fast": 4,
+     "mean_arm": 2.7186386300872822,
+     "mean_fast": 2.750680520565109,
+     "p95_arm": 3.0424699249105656,
+     "p95_fast": 3.0424699249105656,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.03204189047782657,
+      "ci95": [
+       -0.35526599576081797,
+       0.3885966226228428
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 1.018811828098059,
+     "timing_arm": 0.0,
+     "impact_fast": 1.0508591666234348,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "1500-3500",
+   "arm": "slices",
+   "status": "NOT DECIDABLE",
+   "days": {
+    "29": {
+     "n_arm": 4,
+     "n_fast": 4,
+     "mean_arm": 2.5336970226648594,
+     "mean_fast": 2.750680520565109,
+     "p95_arm": 2.6628662182729794,
+     "p95_fast": 3.0424699249105656,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.2169834979002494,
+      "ci95": [
+       -0.5254554634674187,
+       0.142246607813441
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 0.8338387752566531,
+     "timing_arm": 0.0,
+     "impact_fast": 1.0508591666234348,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "3500-inf",
+   "arm": "chunks",
+   "status": "NOT DECIDABLE",
+   "days": {
+    "29": {
+     "n_arm": 1,
+     "n_fast": 1,
+     "mean_arm": 3.3886335630890065,
+     "mean_fast": 3.751748767087889,
+     "p95_arm": 3.3886335630890065,
+     "p95_fast": 3.751748767087889,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.3631152039988823,
+      "ci95": [
+       -0.3631152039988823,
+       -0.3631152039988823
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 1.6889206796045395,
+     "timing_arm": 0.0,
+     "impact_fast": 2.0520976236839155,
+     "timing_fast": 0.0
+    }
+   }
+  },
+  {
+   "bin_sol": "3500-inf",
+   "arm": "slices",
+   "status": "NOT DECIDABLE",
+   "days": {
+    "29": {
+     "n_arm": 1,
+     "n_fast": 1,
+     "mean_arm": 3.4599810753052065,
+     "mean_fast": 3.751748767087889,
+     "p95_arm": 3.4599810753052065,
+     "p95_fast": 3.751748767087889,
+     "completion_arm": 1.0,
+     "completion_fast": 1.0,
+     "diff": {
+      "diff": -0.29176769178268236,
+      "ci95": [
+       -0.29176769178268236,
+       -0.29176769178268236
+      ]
+     },
+     "meets_rule": false,
+     "impact_arm": 1.7602803229601094,
+     "timing_arm": 0.0,
+     "impact_fast": 2.0520976236839155,
+     "timing_fast": 0.0
+    }
+   }
+  }
+ ],
+ "verdict": "NOT DECIDABLE (bins from 1,500 SOL up lack n or a day)"
+}

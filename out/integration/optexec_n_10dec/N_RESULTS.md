@@ -119,7 +119,35 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
   - One 947.9 SOL Bybit fill was hedged in 5 front-loaded Binance pieces over 1.6 s, and the run reconciled.
   - The n2 measure gives: impact 0.67, timing 0.00 (the raw Binance mid stayed at 100.225 over the 1.6 s), fees 1.70, total 2.37 bps.
 - **Recorded depth:** a 1,000-level Binance book. Base within 5 bps is p10 1,760 to 5,900 SOL, so large immediate hedges meet the 5 bps cap, not the end of the recorded book.
-- Results: NOT YET (the runs are in progress).
+- **Stopped by the owner (10 Dec: "I think it has run enough on Tokyo, close it")** at 66 of 162 main cells.
+  - The 7 cells in flight were moved to `aborted_inflight/` on Tokyo; nothing was deleted.
+  - Extension E (144 cells) was NOT STARTED.
+  - The queue ran 29 Oct first, so **all 66 finished cells are 29 Oct w1**: 36 S cells and 30 R cells; sizes 100 to 5,000 SOL; arms fast, chunks and slices; buy and sell.
+- Measure (`s3_report.py n2`, committed code, run on Tokyo): `n2/n2_stopped_10dec.json`. All 66 cells measured, none in error.
+- Bin verdict (`n2bins`, the dated rule): `n2/n2bins_stopped_10dec.json`.
+- Per hedge on 29 Oct, sliced arm minus fast (immediate), bps of the triggered base, + = dearer. Fees are about 1.70 bps in every arm.
+
+| Realised size (SOL) | n per arm | Fast: mean (impact) | chunks − fast [95%] | slices − fast [95%] | Status |
+|---|---|---|---|---|---|
+| 0-175 | 22 | 2.24 (0.54) | −0.04 [−0.28, 0.17] | −0.06 [−0.28, 0.14] | no gain |
+| 175-375 | 13 | 2.21 (0.51) | −0.05 [−0.14, 0.02] | −0.04 [−0.13, 0.04] | no gain |
+| 375-750 | 8 | 2.20 (0.50) | +0.11 [0.00, 0.31] | +0.13 [0.00, 0.36] | no gain (slicing dearer) |
+| 750-1,500 | 9 | 2.42 (0.72) | −0.03 [−0.35, 0.28] | −0.34 [−0.84, 0.06] | no gain |
+| 1,500-3,500 | 4 | 2.75 (1.05) | −0.03 | −0.22 | NOT DECIDABLE (n < 8) |
+| 3,500 and up | 1 | 3.75 (2.05) | −0.36 | −0.29 | NOT DECIDABLE (n = 1) |
+
+- **VERDICT: NOT DECIDABLE.**
+  - The pre-registered rule needs both days, and 30 Oct never ran. No bin under 1,500 SOL shows a gain even on 29 Oct alone.
+  - Completion is 1.0 in every cell; only slices at 375-750 is fractionally below.
+- **Reading:**
+  - Below 1,500 SOL, slicing a hedge buys nothing: the differences are within ±0.1 bps and every interval contains zero, except 375-750, where slicing is dearer.
+  - Impact grows with size: about 0.5 bps up to 750 SOL, 0.7 at 750-1,500, 1.05 at 1,500-3,500 and 2.05 at the single 5,000 SOL hedge.
+  - Slices look cheaper only at 1,500 SOL and above (−0.22 and −0.29 bps), where n is 4 and 1. That is the region extension E was designed to fill, and it was not run.
+- **Consequence:** no crossover is established, so the hedge-leg controller stays NOT BUILT (order: it waits on an N2 crossover).
+- A crossover can only be shown by:
+  - running the 30 Oct cells of the main list, plus extension E at 2,000 and 5,000 SOL;
+  - roughly 100 more Tokyo cell-hours.
+- EXPLORATORY: simulated fills; v1_22 TEST; 29 Oct only (CRITICAL catalog flags); own refill 3.5 s ASSUMED.
 
 ## Not done in this batch, and why
 - ~~N3~~ **DONE, except the held-out test (10 Dec)**. See `n3/N3_RESULTS.md`; the tables are pinned in `n3/n3_pins.json`. Data split: fit on 29 Oct (with its CRITICAL catalog flags), selection on 30 Oct; the held-out test is NOT RUN until D3. Every number is OBSERVATIONAL. Results:
