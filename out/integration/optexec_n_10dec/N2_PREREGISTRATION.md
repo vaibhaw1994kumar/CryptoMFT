@@ -78,3 +78,9 @@ Why: as registered, each S cell makes ONE hedge. R and B children are USD 500k /
    - a 2,000-5,000 SOL immediate hedge meets the 5 bps cap, not the end of the recorded book;
    - cells whose completion is below 1 are flagged, and no synthetic depth is added.
 5. **Tree pairing:** the queue tree is outer 637c4b6 with core e27b510. Outer `src/`, v1_22, `tokyo_part9` and `step8b` are byte-identical to the smoke tree (9439539 with e27b510). The core commits after e27b510 (a4ec48c, 9488905, f97605f, a245a06, 33028e1) add switches that are OFF and not set by any N2 cell. The pairing is kept, so all 162 + 144 cells run on one core.
+
+## Dated note, 10 Dec 2026, about 19:55 UTC (mechanics only; no cost figure read)
+- **Single parents at X = 100 SOL are declined by the profile:** PARENT_DECLINED "BELOW_BUSINESS_MINIMUM: USD 9,491 < 20,000 (entry parents only)". Those 12 S cells (2 days, 2 sides, 3 arms) make no hedge, and the minimum is not changed.
+- At this size the hedges come from the R and B cells (children of about 94 SOL).
+- From X = 250 up (USD 23,750 and more), S parents are admitted.
+- The per-bin pooling and crossover rule of the dated extension are coded in `speed_s3/s3_report.py n2bins`, written before any cell's cost was read.

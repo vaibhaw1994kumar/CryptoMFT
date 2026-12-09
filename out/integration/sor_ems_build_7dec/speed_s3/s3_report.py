@@ -495,6 +495,78 @@ def n2_main(argv):
         json.dump(out, f, indent=1, default=str)
 
 
+
+N2_BINS = (0.0, 175.0, 375.0, 750.0, 1500.0, 3500.0, float("inf"))      # N2_PREREGISTRATION.md dated extension (10 Dec): realised-size bins, SOL
+N2_MIN_N = 8
+
+
+def _boot_diff(a, b, reps=2000, seed=7):
+    """Mean(a) - mean(b) with a percentile interval: each sample resampled with replacement on its own (hedges of different runs are not paired). Pure."""
+    import random
+    if not a or not b:
+        return None
+    rng = random.Random(seed)
+    d = sorted(sum(rng.choice(a) for _ in a) / len(a) - sum(rng.choice(b) for _ in b) / len(b) for _ in range(reps))
+    return {"diff": sum(a) / len(a) - sum(b) / len(b), "ci95": [d[int(0.025 * reps)], d[int(0.975 * reps) - 1]]}
+
+
+def n2_bins(argv):
+    """N2 crossover by realised-size bin (dated extension of 10 Dec): per day, bin and hedge arm, the hedges of every cell pooled (kinds and sides together); per sliced arm the difference to the
+    immediate arm with a within-day bootstrap. Rule: the smallest bin where a sliced arm's mean total is below immediate's on BOTH days, the interval excluding zero on both, its p95 not worse and
+    its completion not lower, with n >= N2_MIN_N per arm and day; a bin short of n is NOT DECIDABLE, never 'no crossover'. Usage: python s3_report.py n2bins <out.json> <n2.json> [...]"""
+    import re
+    outp, *srcs = argv
+    pool = {}
+    for src in srcs:
+        for name, r in json.load(open(src))["runs"].items():
+            m = re.match(r"out_(\d+)_(\w+?)_fixed_n2_([SRB])_(buy|sell)_x(\d+)_(fast|chunks|slices)$", name)
+            if not m or "per_hedge" not in r:
+                continue
+            day, arm = m.group(1), m.group(6)
+            for h in r["per_hedge"]:
+                if h.get("total_bps") is None:
+                    continue
+                b = next(i for i in range(len(N2_BINS) - 1) if N2_BINS[i] <= h["triggered"] < N2_BINS[i + 1])
+                pool.setdefault((day, b, arm), []).append(h)
+    days = sorted({k[0] for k in pool})
+    rows, verdict = [], {}
+    for b in range(len(N2_BINS) - 1):
+        label = f"{N2_BINS[b]:g}-{N2_BINS[b + 1]:g}"
+        for arm in ("chunks", "slices"):
+            per_day, ok_all, decidable = {}, True, True
+            for day in days:
+                A, F = pool.get((day, b, arm), []), pool.get((day, b, "fast"), [])
+                ta, tf = [h["total_bps"] for h in A], [h["total_bps"] for h in F]
+                ca = sum(h["hedged"] for h in A) / sum(h["triggered"] for h in A) if A else None
+                cf = sum(h["hedged"] for h in F) / sum(h["triggered"] for h in F) if F else None
+                bd = _boot_diff(ta, tf)
+                n_ok = len(ta) >= N2_MIN_N and len(tf) >= N2_MIN_N
+                decidable &= n_ok
+                win = bool(n_ok and bd and bd["diff"] < 0 and bd["ci95"][1] < 0 and (_q(sorted(ta), 95) or 0) <= (_q(sorted(tf), 95) or 0) and (ca or 0) >= (cf or 0) - 1e-9)
+                ok_all &= win
+                per_day[day] = {"n_arm": len(ta), "n_fast": len(tf), "mean_arm": (sum(ta) / len(ta)) if ta else None, "mean_fast": (sum(tf) / len(tf)) if tf else None,
+                                "p95_arm": _q(sorted(ta), 95), "p95_fast": _q(sorted(tf), 95), "completion_arm": ca, "completion_fast": cf, "diff": bd, "meets_rule": win,
+                                "impact_arm": (sum(h["impact_bps"] for h in A) / len(A)) if A else None, "timing_arm": (sum(h["timing_bps"] for h in A) / len(A)) if A else None,
+                                "impact_fast": (sum(h["impact_bps"] for h in F) / len(F)) if F else None, "timing_fast": (sum(h["timing_bps"] for h in F) / len(F)) if F else None}
+            status = "CROSSOVER" if (decidable and ok_all and len(days) >= 2) else ("NOT DECIDABLE" if not decidable else "no gain")
+            rows.append({"bin_sol": label, "arm": arm, "status": status, "days": per_day})
+            verdict.setdefault(arm, None)
+            if status == "CROSSOVER" and verdict[arm] is None:
+                verdict[arm] = label
+    big = [r for r in rows if N2_BINS[[f"{N2_BINS[i]:g}-{N2_BINS[i + 1]:g}" for i in range(len(N2_BINS) - 1)].index(r["bin_sol"])] >= 1500.0]
+    overall = ("CROSSOVER at " + ", ".join(f"{a}: {v}" for a, v in verdict.items() if v)) if any(verdict.values()) else \
+              ("NO CROSSOVER" if big and all(r["status"] == "no gain" for r in big) else "NOT DECIDABLE (bins from 1,500 SOL up lack n or a day)")
+    with open(outp, "x") as f:
+        json.dump({"label": "N2 per-bin crossover, EXPLORATORY", "min_n": N2_MIN_N, "bins_sol": [str(x) for x in N2_BINS], "days": days, "rows": rows, "verdict": overall}, f, indent=1, default=str)
+    for r in rows:
+        print(r["bin_sol"], r["arm"], r["status"], {d: (v["n_arm"], v["n_fast"], v["diff"] and round(v["diff"]["diff"], 2)) for d, v in r["days"].items()})
+    print("VERDICT:", overall)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "n2bins":
+    n2_bins(sys.argv[2:])
+    sys.exit(0)
+
 if len(sys.argv) > 1 and sys.argv[1] == "n2":
     n2_main(sys.argv[2:])
     sys.exit(0)
