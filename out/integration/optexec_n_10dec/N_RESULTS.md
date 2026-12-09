@@ -265,3 +265,14 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
     - `_sor_adaptive`, `_sor_adaptive_check`, `_sor_slice` (passes the enforced child) and `_sor_passive_shadow` (new `adaptive`);
     - `new_backtest/profiles.SWITCHES`: three rows and a note.
   - Wrapper: the N5 arms in `run_speed.sh`.
+
+
+## N5 cut short (owner, 10 Dec)
+- Two cuts:
+  1. "cut short N5 as well, accelerate": main arms only. The sensitivity cells (delta 0.40/0.48, lambda x0.5/x2), the stress cells (thin book, venue down) and the refill-time cells (1.5 s and 10 s) are NOT RUN.
+  2. "Accelerate and cutshort N5": the whole 30 Oct w2 window was dropped.
+     - twap and adaptive were stopped mid-run; their partial outputs were moved aside on Tokyo to `cut_by_owner_30w2/`, not deleted.
+     - uz_lt, mr_lt and mr_lt_dd_ad never started.
+- What remains: 15 cells, all five arms on 29 Oct w1, 29 Oct w2 and 30 Oct w1. Two days, both IN-SAMPLE to the N4 inputs. The 3 Dec windows were NOT RUN (D3).
+- Where they ran: 9 cells on the Mac (29 Oct, except 29 w2 mr_lt_dd_ad) and 6 on Tokyo (`~/cmft_n5_<ts>`, frozen outer dd6110e = code of 1f32964 / core 1d2b768). Both used the same recordings; the 30 Oct part-000001 sha256 matches the Mac copy.
+- Results: below, when the measure is done.
