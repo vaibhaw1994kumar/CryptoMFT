@@ -3124,7 +3124,7 @@ class TradingSession:
             self.ledger.record("PARENT_SLICE", now, sent=False, why="ahead: pause" if u == "ahead" else "nothing due after fills, working and caps", **rec)
             return
         if a.get("passive_seek"):                                         # Step 11 (shadow): what the passive-seeking rule would do, beside what is done
-            TradingSession._sor_passive_shadow(self, it, now, u, k, size)
+            TradingSession._sor_passive_shadow(self, it, now, u, k, size, adaptive=ad if (ad is not None and ad.get("enforced")) else None)
         if per_slice:
             return TradingSession._sor_route_children(self, it, now, u, size, k, rec)
         mv, hv = a["maker_venue"], a["hedge_venue"]
@@ -3170,7 +3170,7 @@ class TradingSession:
         hedge venue(s) the router can reach, net of our own unrefilled takes (OMS._decision_book), at the fixed child size; eta_flow (record only unless eta_source flow): Y sigma_daily (q/V)^delta
         with V the expected volume in one slice from the lookback. lambda (amendment c) = 3 eta0 / (sigma0^2 T0^2) from the settings. Minimum child (amendment e): one lot, the minimum notional and
         the message budget. A funding time inside the horizon (8 h UTC grid, ASSUMED) and dt below own_refill_tau_s are recorded. Returns the record; the child is in it when status is ok."""
-        from .ems.venue_selector import adaptive_child, book_eta, flow_cost_bps
+        from .ems.venue_selector import adaptive_child, book_eta, depth_form_eta, flow_cost_bps, liquidity_multiplier, measured_waiting_sigma
         a = self._sor_algo
         st, inst, now_s, buy = a["adaptive_settings"], self.cfg.instrument_id, now / 1e9, it.side == "buy"
         mv, hv = a["maker_venue"], a["hedge_venue"]
@@ -3190,7 +3190,8 @@ class TradingSession:
                     merged[p] = merged.get(p, Decimal("0")) + x
         levels = sorted(merged.items(), key=lambda px: -px[0] if buy else px[0])
         q = max(float(fixed_size), lot)
-        eb = book_eta(levels, q, dt)
+        arrival = a.get("arrival_depth")                                 # N4c (10 Dec): the displayed book scaled to the depth expected at arrival (N3e); absent = today
+        eb = book_eta(levels, q, dt, ratio=float(arrival["ratio"])) if arrival else book_eta(levels, q, dt)
         mid = None
         hb = self.books.get((hv, inst))
         if hb is not None and hb.bids and hb.asks:
@@ -3200,12 +3201,23 @@ class TradingSession:
         fy = (st.get("flow_y") or {}).get(hv) or {}
         sd_bps = (tracker.vol_abs(hv) / mid * 1e4 * math.sqrt(86400.0)) if (tracker.vol_abs(hv) is not None and mid) else None
         ef = flow_cost_bps(fy.get("y"), sd_bps, q, vol_slice, fy.get("delta"))
+        n4 = {}                                                          # N4 (10 Dec): each key written only when its own switch or setting is given
         if st.get("eta_source", "book") == "flow":
             eta = (ef["cost_bps"] / 1e4 * mid * dt / q) if ef["status"] == "ok" and mid else None
+        elif st.get("eta_source") == "book_fit" and eb.get("status") == "short":   # N4c: past the displayed book only, N3a's depth form; never both
+            df = st["depth_form"]
+            fe = depth_form_eta(levels, q, dt, mid, b=float(df["b"]), delta=float(df["delta"]), band_bps=float(df["band_bps"]), qd_max=float(df["qd_max"]))
+            eta, n4["eta_from"], n4["depth_form"] = fe.get("eta"), "depth_form", fe
         else:
             eta = eb.get("eta")
+            if st.get("eta_source") == "book_fit":
+                n4["eta_from"] = "book_walk"
         if st.get("fixed_inputs"):                                       # S3 arm fixed kappa: the settings' sigma0 and eta0 in place of the measured ones (both still recorded)
             sigma, eta, sigma_src = float(st["sigma0"]), float(st["eta0"]), f"sigma0 (fixed_inputs; measured {sigma_src}: {sigma})"
+        if st.get("risk_source", "settings") == "measured":             # N4a: the waiting risk from the measured table (N3b / N3c), the live sigma kept in the record
+            ms = measured_waiting_sigma(st.get("risk_table"), st["risk_basis"], left, mid)
+            n4["risk_measured"] = {**ms, "live_sigma": sigma}
+            sigma, sigma_src = ms["sigma"], f"measured table ({ms['why']})"
         lam = 3.0 * float(st["eta0"]) / (float(st["sigma0"]) ** 2 * float(st["normal_horizon_s"]) ** 2)
         min_notional = float(st.get("min_notional_usd", 0.0))
         min_child = lot
@@ -3215,8 +3227,21 @@ class TradingSession:
         if budget:
             left_msgs = max(1, int(budget) - self._sor_sends)
             min_child = max(min_child, math.ceil(remaining / left_msgs / lot - 1e-9) * lot)
+        extra = {}
+        lt = a.get("liquidity_timing")                                    # N4b: Almgren 2012 liquidity timing
+        if lt:
+            lm = liquidity_multiplier(eta, float(lt.get("eta_normal", st["eta0"])), float(lt["g"]), float(lt["m_min"]), float(lt["m_max"]), time_left_s=left, dt_s=dt,
+                                      half_life_s=float(lt["half_life_s"]), sigma=sigma, prev=self._sor_adaptive_prev, jump_band=float(lt["jump_band"]))
+            n4["liquidity_timing"], extra["m"] = lm, lm["m"]
+        dd = a.get("delay_drift")                                         # N4d: record, or use as a linear holding cost (the rate with its window, N3b is concave)
+        if isinstance(dd, dict) and dd["mode"] != "off":
+            mu = float(dd["rate_bps_per_s"]) / 1e4 * mid if mid else None
+            n4["delay_drift"] = {"mode": dd["mode"], "rate_bps_per_s": float(dd["rate_bps_per_s"]), "window_s": float(dd["window_s"]), "expected_wait_drift_bps": float(dd["rate_bps_per_s"]) * dt,
+                                 "per_fill_delay_drift_bps": float(dd["bps_at_delay"]), "delay_ms": float(dd["delay_ms"]), "mu_price_per_unit_s": mu, "label": dd["label"]}
+            if dd["mode"] == "use" and mu:
+                extra["drift"] = mu
         r = adaptive_child(remaining, left, dt, sigma, eta, lam, float(st.get("delta", 1.0)), kappa_tau_max=st.get("kappa_tau_max"), lot=lot, min_child=min_child,
-                           prev=self._sor_adaptive_prev, change_band=float(st.get("change_band", 0.0)))
+                           prev=self._sor_adaptive_prev, change_band=float(st.get("change_band", 0.0)), **extra)
         if r["status"] == "ok":
             self._sor_adaptive_prev = {"sigma": r["inputs"]["sigma"], "eta": r["inputs"]["eta"], "kappa": r["kappa"]}
         grid = 8 * 3600
@@ -3228,6 +3253,14 @@ class TradingSession:
                "funding_in_horizon": ({"at_s": nxt, "basis": "8 h UTC grid, ASSUMED"} if nxt <= now_s + horizon else None), "units": r["units"]}
         if st.get("own_refill_tau_s") is not None:
             rec["dt_below_own_refill_tau"] = dt < float(st["own_refill_tau_s"])
+        if arrival:
+            n4["arrival_ratio"] = float(arrival["ratio"])
+        cv = st.get("cross_venue")                                         # N4e: record only; the expected move of the maker venue per the child's hedge-venue cost (N3f)
+        if cv:
+            cost_bps = (eta * q / dt / mid * 1e4) if (eta and mid) else None
+            n4["cross_venue"] = {"child_cost_bps": cost_bps, **{f"maker_move_{h}_bps": (float(cv[f"coef_{h}"]) * cost_bps if cost_bps is not None else None) for h in ("now", "10s", "60s")},
+                                 "source": cv["source"], "label": "record only"}
+        rec.update(n4)
         if r["status"] == "ok":
             rec.update({key: r[key] for key in ("kappa", "k_discrete", "T_star_s", "tau_s", "kappa_tau", "child", "notes")})
             rec["T_star_s"] = None if math.isinf(r["T_star_s"]) else r["T_star_s"]
@@ -3242,9 +3275,12 @@ class TradingSession:
         mode, st = algo.get("adaptive", "off"), algo.get("adaptive_settings")
         if mode not in ADAPTIVE_MODES:
             raise ValueError(f"sor.parent.algo.adaptive must be one of {ADAPTIVE_MODES}, got {mode!r}")
+        n4_keys = [k for k in ("liquidity_timing", "arrival_depth", "delay_drift") if algo.get(k) not in (None, "off")]
         if mode == "off":
             if st is not None:
                 raise ValueError("sor.parent.algo.adaptive_settings is given with adaptive shadow or enforce, and only then")
+            if n4_keys:
+                raise ValueError(f"sor.parent.algo.{n4_keys[0]} acts on the adaptive child: it needs sor.parent.algo.adaptive shadow or enforce")
             return
         pos = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)) and float(v) > 0
         flow = (st or {}).get("flow_y") if isinstance(st, dict) else None
@@ -3265,10 +3301,56 @@ class TradingSession:
                              "flow_y {VENUE: {y: > 0, delta: 0..1}})")
         if "fixed_inputs" in st and not isinstance(st["fixed_inputs"], bool):
             raise ValueError("sor.parent.algo.adaptive_settings.fixed_inputs must be true or false (true: sigma0 and eta0 in place of the measured sigma and eta; S3 arm fixed kappa)")
+        TradingSession._sor_adaptive_check_n4(algo, st)
         if mode == "enforce":
             TradingSession._sor_require_test_profile(cfg, "sor.parent.algo.adaptive enforce")
         from .strategies.edge import AdverseFeatures
         self._sor_adaptive_vol, self._sor_adaptive_dt = AdverseFeatures(30.0), float(interval)
+
+    @staticmethod
+    def _sor_adaptive_check_n4(algo: dict, st: dict) -> None:
+        """N4 (10 Dec): validate the controller corrections; each absent = today. adaptive_settings: risk_source settings | measured with risk_table {var_bps2_per_s > 0,
+        half_life_s > 0 (optional), status OBSERVATIONAL, source} (outright needs it; gap without it = urgency zero; not with fixed_inputs); eta_source book_fit with depth_form
+        {b > 0, 0 < delta <= 1, band_bps > 0, qd_max > 0, status OBSERVATIONAL, source}; cross_venue {coef_now, coef_10s, coef_60s >= 0, source} (record only). sor.parent.algo:
+        liquidity_timing {g > 0, 0 < m_min <= 1 <= m_max, half_life_s > 0, jump_band > 0, label, eta_normal > 0 optional}; arrival_depth {ratio in (0, 1], label};
+        delay_drift {mode off | record | use, rate_bps_per_s >= 0, window_s > 0, bps_at_delay >= 0, delay_ms >= 0, label}. A table must be OBSERVATIONAL to steer anything."""
+        from .ems.venue_selector import ADAPTIVE_RISK_SOURCES, DELAY_DRIFT_MODES, LIQUIDITY_TIMING_KEYS
+        fin = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+        pos = lambda v: fin(v) and float(v) > 0
+        text = lambda v: isinstance(v, str) and v.strip() != ""
+        rs, rt = st.get("risk_source", "settings"), st.get("risk_table")
+        if rs not in ADAPTIVE_RISK_SOURCES:
+            raise ValueError(f"sor.parent.algo.adaptive_settings.risk_source must be one of {ADAPTIVE_RISK_SOURCES}, got {rs!r}")
+        if rt is not None and (rs != "measured" or not isinstance(rt, dict) or not {"var_bps2_per_s", "status", "source"} <= set(rt) <= {"var_bps2_per_s", "half_life_s", "status", "source"}
+                               or not pos(rt["var_bps2_per_s"]) or ("half_life_s" in rt and not pos(rt["half_life_s"])) or rt["status"] != "OBSERVATIONAL" or not text(rt["source"])):
+            raise ValueError("sor.parent.algo.adaptive_settings.risk_table goes with risk_source measured and is {var_bps2_per_s: > 0, half_life_s: > 0 (optional), status: OBSERVATIONAL, "
+                             "source: the table and its sha256}")
+        if rs == "measured" and (st.get("fixed_inputs") or (st["risk_basis"] == "outright" and rt is None)):
+            raise ValueError("sor.parent.algo.adaptive_settings.risk_source measured: not with fixed_inputs; risk_basis outright needs a risk_table (gap without one = urgency zero)")
+        df = st.get("depth_form")
+        if (st.get("eta_source") == "book_fit") != (df is not None) or (df is not None and (
+                not isinstance(df, dict) or set(df) != {"b", "delta", "band_bps", "qd_max", "status", "source"} or not all(pos(df[k]) for k in ("b", "delta", "band_bps", "qd_max"))
+                or float(df["delta"]) > 1.0 or df["status"] != "OBSERVATIONAL" or not text(df["source"]))):
+            raise ValueError("sor.parent.algo.adaptive_settings.eta_source book_fit goes with depth_form {b: > 0, delta: 0..1, band_bps: > 0, qd_max: > 0, status: OBSERVATIONAL, source}, "
+                             "and depth_form only with it")
+        cv = st.get("cross_venue")
+        if cv is not None and (not isinstance(cv, dict) or set(cv) != {"coef_now", "coef_10s", "coef_60s", "source"}
+                               or not all(fin(cv[k]) and float(cv[k]) >= 0 for k in ("coef_now", "coef_10s", "coef_60s")) or not text(cv["source"])):
+            raise ValueError("sor.parent.algo.adaptive_settings.cross_venue must be {coef_now, coef_10s, coef_60s: >= 0, source} (record only)")
+        lt = algo.get("liquidity_timing")
+        if lt is not None and (not isinstance(lt, dict) or not set(LIQUIDITY_TIMING_KEYS) <= set(lt) <= set(LIQUIDITY_TIMING_KEYS) | {"eta_normal"}
+                               or not all(pos(lt[k]) for k in ("g", "m_min", "m_max", "half_life_s", "jump_band")) or not float(lt["m_min"]) <= 1.0 <= float(lt["m_max"])
+                               or ("eta_normal" in lt and not pos(lt["eta_normal"])) or not text(lt["label"])):
+            raise ValueError("sor.parent.algo.liquidity_timing must be {g: > 0, m_min: (0, 1], m_max: >= 1, half_life_s: > 0, jump_band: > 0, label[, eta_normal: > 0]} (g, m_min, m_max ASSUMED)")
+        ad = algo.get("arrival_depth")
+        if ad is not None and (not isinstance(ad, dict) or set(ad) != {"ratio", "label"} or not pos(ad["ratio"]) or float(ad["ratio"]) > 1.0 or not text(ad["label"])):
+            raise ValueError("sor.parent.algo.arrival_depth must be {ratio: (0, 1], label} (N3e arrival-to-decision depth ratio)")
+        dd = algo.get("delay_drift")
+        if dd is not None and dd != "off" and (not isinstance(dd, dict) or set(dd) != {"mode", "rate_bps_per_s", "window_s", "bps_at_delay", "delay_ms", "label"}
+                                                or dd["mode"] not in DELAY_DRIFT_MODES or not all(fin(dd[k]) and float(dd[k]) >= 0 for k in ("rate_bps_per_s", "bps_at_delay", "delay_ms"))
+                                                or not pos(dd["window_s"]) or not text(dd["label"])):
+            raise ValueError(f"sor.parent.algo.delay_drift must be off or {{mode: {DELAY_DRIFT_MODES}, rate_bps_per_s: >= 0, window_s: > 0 (the rate's window; N3b is concave), "
+                             "bps_at_delay: >= 0, delay_ms: >= 0, label}")
 
     @staticmethod
     def _sor_require_test_profile(cfg, what: str) -> None:
@@ -3278,7 +3360,7 @@ class TradingSession:
         if profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) != TEST:
             raise ValueError(f"{what} is allowed in a TEST profile only (optimal-execution note of 8 Dec); use shadow or leave it off")
 
-    def _sor_passive_shadow(self, it, now: int, u: str, k: int, size: float) -> None:
+    def _sor_passive_shadow(self, it, now: int, u: str, k: int, size: float, adaptive: dict | None = None) -> None:
         """Build instructions of 7 Dec, Step 11 (shadow): one PARENT_PASSIVE_SHADOW row per slice about to be sent. Fair value = the net-of-fee consolidated mid over the parent's venues with a
         valid two-sided book (venue_selector.fair_value_signal); costs in bps against it, fees in: take = the maker venue's far touch at its taker fee, passive = its near touch at its maker
         fee; the rule is venue_selector.passive_seek_choice. Reads the books and fees only; sends nothing and changes nothing (p is configured, UNVALIDATED)."""
@@ -3296,7 +3378,8 @@ class TradingSession:
         sig = fair_value_signal(books, mv, taker)
         actual = "PASSIVE" if u == "on_schedule" else ("IOC_CAPPED" if a.get("behind_ioc", True) else "PASSIVE_BEHIND_IOC_OFF")
         row = {"parent_order": it.intent_id, "slice": k, "urgency": u, "size": round(size, 9), "actual_tactic": actual, "router": a.get("router") or "fixed",
-               "label": "SHADOW; fill_prob ASSUMED and UNVALIDATED (no own fills); C_take_later = C_take now (no drift, ASSUMED)"}
+               "label": "SHADOW; fill_prob ASSUMED and UNVALIDATED (no own fills); C_take_later = C_take now (no drift, ASSUMED)",
+               **({"adaptive_enforced": {"child": adaptive.get("child"), "increment": adaptive.get("increment"), "kappa_tau": adaptive.get("kappa_tau")}} if adaptive else {})}   # N4g
         if sig is None:
             self.ledger.record("PARENT_PASSIVE_SHADOW", now, would="UNKNOWN", why="no valid two-sided book on the maker venue", **row)
             return

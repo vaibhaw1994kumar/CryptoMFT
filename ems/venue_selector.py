@@ -1130,9 +1130,13 @@ ADAPTIVE_MODES = ("off", "shadow", "enforce")
 # sor.parent.algo.adaptive_settings (shadow / enforce only). Required: risk_basis outright | gap (amendment a: pair parents gap, hedge legs outright); normal_horizon_s (T0), eta0 and sigma0
 # (amendment c: lambda = 3 eta0 / (sigma0^2 T0^2), never typed in; eta0 and sigma0 the medians of the fit days, in ADAPTIVE_UNITS); label (who set them, when, from which days).
 ADAPTIVE_SETTINGS_REQUIRED = ("risk_basis", "normal_horizon_s", "eta0", "sigma0", "label")
-ADAPTIVE_SETTINGS_OPTIONAL = ("kappa_tau_max", "change_band", "delta", "eta_source", "flow_y", "dt_s", "min_notional_usd", "max_children", "own_refill_tau_s", "fixed_inputs")
+ADAPTIVE_SETTINGS_OPTIONAL = ("kappa_tau_max", "change_band", "delta", "eta_source", "flow_y", "dt_s", "min_notional_usd", "max_children", "own_refill_tau_s", "fixed_inputs",
+                              "risk_source", "risk_table", "depth_form", "cross_venue")       # N4 a, c, e (10 Dec; absent = today)
 ADAPTIVE_RISK_BASES = ("outright", "gap")
-ADAPTIVE_ETA_SOURCES = ("book", "flow")
+ADAPTIVE_ETA_SOURCES = ("book", "flow", "book_fit")                 # N4c (10 Dec): book_fit = the book walk inside the displayed book, N3a's depth form only past it (depth_form_eta)
+ADAPTIVE_RISK_SOURCES = ("settings", "measured")                     # N4a (10 Dec): settings = today (the live 30 s sigma); measured = adaptive_settings.risk_table (measured_waiting_sigma)
+LIQUIDITY_TIMING_KEYS = ("g", "m_min", "m_max", "half_life_s", "jump_band", "label")   # N4b (10 Dec), sor.parent.algo.liquidity_timing; optional eta_normal (default eta0)
+DELAY_DRIFT_MODES = ("off", "record", "use")                         # N4d (10 Dec), sor.parent.algo.delay_drift.mode
 ADAPTIVE_UNITS = {"remaining": "base units", "time_left_s": "seconds", "dt_s": "seconds (time to the next decision)", "sigma": "price units per square root of a second",
                   "eta": "price units per unit, per unit of trading rate (base per second): c(q) x dt / q", "lambda": "one over the quote currency", "kappa": "one over seconds",
                   "T_star_s": "seconds", "child": "base units"}
@@ -1140,7 +1144,7 @@ ADAPTIVE_UNITS = {"remaining": "base units", "time_left_s": "seconds", "dt_s": "
 
 def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: float | None, eta: float | None, lam: float | None, delta: float | None = 1.0, *,
                    kappa_tau_max: float | None = None, discrete: bool = True, lot: float = 0.0, min_child: float = 0.0, prev: dict | None = None,
-                   change_band: float = 0.0) -> dict:
+                   change_band: float = 0.0, m: float = 1.0, drift: float = 0.0) -> dict:
     """Optimal-execution note of 8 Dec, Step S1: the speed of a parent, re-solved at every slice from where it stands (Almgren-Chriss used as feedback; only the first step is sent). Pure.
     kappa = sqrt(lambda sigma^2 / eta); the horizon is tau = min(T*, time left), T* = (3 delta eta X^(delta-1) / (lambda sigma^2))^(1/(1+delta)) (delta 1: sqrt(3 eta / (lambda sigma^2)); the
     concave form is the note's own derivation, checked only at delta 1). What should remain after this slice: x_next = x sinh(k (tau - dt)) / sinh(k tau), with k the DISCRETE urgency
@@ -1149,15 +1153,21 @@ def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: flo
     Safety (the note's rules): any input missing, not a finite number, or out of range gives status "fallback" and no child (the caller keeps its fixed schedule; unknown is never zero).
     kappa x tau is clamped to `kappa_tau_max` (status note "clamped"); with `prev` ({"sigma", "eta", "kappa"} of the last slice) and `change_band` > 0 kappa is kept when sigma and eta each moved
     by less than that fraction (no flicker). The child is rounded to the nearest `lot` and never below `min_child` (minimum notional, lot and message budget, the caller's: amendment e/g) unless what is
-    left is smaller, then it is all of it. Units: ADAPTIVE_UNITS (the caller keeps them consistent)."""
+    left is smaller, then it is all of it. Units: ADAPTIVE_UNITS (the caller keeps them consistent).
+    N4 (10 Dec; both off at their defaults, the arithmetic then unchanged): `m` (liquidity timing, liquidity_multiplier) multiplies the child before the lot, except on the last decision
+    (dt >= tau takes the rest); `drift` (delay drift "use") is a linear holding cost mu in price units per unit per second: the trajectory solves x'' = k^2 x + mu / (2 eta), so
+    x(t) = [(X + c) sinh(k (tau - t)) + c sinh(k t)] / sinh(k tau) - c with c = mu / (2 eta k^2) (k tau ~ 0: x(t) = X (tau - t) / tau - mu t (tau - t) / (4 eta)), x_next clamped to [0, X].
+    mu > 0 front-loads. T* is not changed by the drift."""
     out = {"status": "fallback", "units": ADAPTIVE_UNITS}
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
-    named = {"remaining": remaining, "time_left_s": time_left_s, "dt_s": dt_s, "sigma": sigma, "eta": eta, "lambda": lam, "delta": delta}
+    named = {"remaining": remaining, "time_left_s": time_left_s, "dt_s": dt_s, "sigma": sigma, "eta": eta, "lambda": lam, "delta": delta, **({"m": m} if m != 1.0 else {}),
+             **({"drift": drift} if drift else {})}
     missing = [k for k, v in named.items() if not num(v)]
     if missing:
         return {**out, "reason": "missing or not a number: " + ", ".join(missing)}
     x, left, dt, sigma, eta, lam, delta = (float(v) for v in (remaining, time_left_s, dt_s, sigma, eta, lam, delta))
-    bad = [n for n, ok in (("remaining", x > 0), ("time_left_s", left > 0), ("dt_s", dt > 0), ("sigma", sigma >= 0), ("eta", eta > 0), ("lambda", lam >= 0), ("delta", 0 < delta <= 1))
+    bad = [n for n, ok in (("remaining", x > 0), ("time_left_s", left > 0), ("dt_s", dt > 0), ("sigma", sigma >= 0), ("eta", eta > 0), ("lambda", lam >= 0), ("delta", 0 < delta <= 1),
+                           ("m", float(m) > 0), ("drift", float(drift) >= 0))
            if not ok]
     if bad:
         return {**out, "reason": "out of range: " + ", ".join(bad)}
@@ -1174,11 +1184,22 @@ def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: flo
     k = math.acosh(1.0 + kappa * kappa * dt * dt / 2.0) / dt if discrete else kappa
     if dt >= tau:
         x_next = 0.0
+    elif drift:                                                       # N4d use: the trajectory with a linear holding cost (docstring)
+        mu = float(drift)
+        if k * tau < 1e-9:
+            x_next = x * (tau - dt) / tau - mu * dt * (tau - dt) / (4.0 * eta)
+        else:
+            c = mu / (2.0 * eta * k * k)
+            x_next = ((x + c) * math.sinh(k * (tau - dt)) + c * math.sinh(k * dt)) / math.sinh(k * tau) - c
+        x_next = min(max(x_next, 0.0), x)
+        notes = notes + [f"delay drift used: mu {mu:.6g} price units per unit per second"]
     elif k * tau < 1e-9:
         x_next = x * (tau - dt) / tau
     else:
         x_next = x * math.sinh(k * (tau - dt)) / math.sinh(k * tau)
     child = x - x_next
+    if m != 1.0 and dt < tau:                                         # N4b: the liquidity multiplier; never on the last decision (it takes the rest)
+        child, notes = min(child * float(m), x), notes + [f"liquidity timing m {float(m):.6g}"]
     if lot > 0:                                                       # to the NEAREST lot: a floor would lag the path by half a lot a slice on average and push it all into the last slice
         child = math.floor(child / lot + 0.5) * lot
     if min_child > 0 and child < min_child - 1e-12:
@@ -1188,12 +1209,14 @@ def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: flo
             "inputs": {"remaining": x, "time_left_s": left, "dt_s": dt, "sigma": sigma, "eta": eta, "lambda": lam, "delta": delta}}
 
 
-def book_eta(levels, q: float, dt_s: float) -> dict:
+def book_eta(levels, q: float, dt_s: float, ratio: float = 1.0) -> dict:
     """S1 step 5 / amendment d: eta from a book walk, in price units per unit, per unit of trading rate (ADAPTIVE_UNITS). `levels` = [(price, quantity)] of the side a take consumes, best first, already
     consolidated over the venues the router can reach and net of our own unrefilled takes (the caller's). A linear book with density rho (units per price unit) costs q / (2 rho) per unit to take q,
     so c(q) dt / q = dt / (2 rho). rho = the quantity ahead of the first level the walk of q does not reach, over that level's distance from the touch (a book shorter than q: all of it over the last
-    level's distance, status "short"). Fewer than two price levels, or no quantity: status "missing" and no eta (unknown is never zero). Pure."""
-    lv = [(float(p), float(x)) for p, x in levels if float(x) > 0]
+    level's distance, status "short"). Fewer than two price levels, or no quantity: status "missing" and no eta (unknown is never zero). Pure.
+    N4c (10 Dec, sor.parent.algo.arrival_depth): `ratio` (0 < ratio <= 1; default 1 = today) multiplies every displayed quantity: the depth expected at arrival, from N3e's
+    arrival-to-decision ratio (L2 depth persistence; not order survival)."""
+    lv = [(float(p), float(x) * ratio) for p, x in levels if float(x) > 0]
     if len(lv) < 2 or not q > 0 or not dt_s > 0:
         return {"status": "missing", "reason": "fewer than two price levels on the side taken" if len(lv) < 2 else "no child size or no slice interval"}
     p0, ahead, status = lv[0][0], 0.0, "ok"
@@ -1210,6 +1233,64 @@ def book_eta(levels, q: float, dt_s: float) -> dict:
     rho = qty / dist
     return {"status": status, "eta": dt_s / (2.0 * rho), "density_units_per_price": rho, "levels_used": j + 1, "distance": dist, "quantity_ahead": qty,
             "basis": "linear book: c(q) = q / (2 rho), eta = c(q) dt / q"}
+
+
+def liquidity_multiplier(eta: float | None, eta_normal: float, g: float, m_min: float, m_max: float, *, time_left_s: float, dt_s: float, half_life_s: float,
+                         sigma: float | None = None, prev: dict | None = None, jump_band: float | None = None) -> dict:
+    """N4b (10 Dec; Almgren 2012 liquidity timing; sor.parent.algo.liquidity_timing): m = clamp((eta_normal / eta)^g, m_min, m_max): faster when the book is cheaper than normal,
+    slower when dearer. m = 1 (and why) when: eta is unknown; this is the last decision (dt >= time left: the deadline rule takes the rest); the time left is not longer than the
+    depth's reversion half-life (N3d: waiting cannot outlast a thin book); sigma and eta both rose by more than jump_band against the last slice (`prev` {"sigma", "eta"}: a stress
+    jump, where slowing would only add risk). g, m_min, m_max ASSUMED (the caller's settings). Pure; reads no price."""
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)) and float(v) > 0
+    if not num(eta):
+        return {"m": 1.0, "why": "eta unknown"}
+    if dt_s >= time_left_s:
+        return {"m": 1.0, "why": "last decision: the deadline rule takes the rest"}
+    if time_left_s <= half_life_s:
+        return {"m": 1.0, "why": "time left not longer than the reversion half-life"}
+    if (jump_band is not None and prev and num(sigma) and num(prev.get("sigma")) and num(prev.get("eta"))
+            and float(sigma) / float(prev["sigma"]) - 1.0 > jump_band and float(eta) / float(prev["eta"]) - 1.0 > jump_band):
+        return {"m": 1.0, "why": "sigma and eta jumped together"}
+    raw = (float(eta_normal) / float(eta)) ** float(g)
+    m = min(max(raw, float(m_min)), float(m_max))
+    return {"m": m, "raw": raw, "why": "clamped" if m != raw else "in range"}
+
+
+def measured_waiting_sigma(table: dict | None, basis: str, horizon_s: float, mid: float | None) -> dict:
+    """N4a (10 Dec; adaptive_settings.risk_source measured): the waiting risk from measurement in place of the live 30 s sigma. `table` = {var_bps2_per_s, half_life_s?, status,
+    source} (N3b outright, N3c gap). outright: sigma^2 = var. gap with half_life_s: the gap is mean-reverting (Ornstein-Uhlenbeck, theta = ln 2 / half-life), so the variance of
+    waiting over the horizon, per second, is s^2 (1 - e^(-2 theta H)) / (2 theta H). gap with no table: sigma 0 (urgency zero: the even split of what is left). Converted from bps
+    to price units at `mid`. Pure."""
+    if basis == "gap" and not table:
+        return {"status": "ok", "sigma": 0.0, "why": "gap with no measured table: urgency zero"}
+    if not table or mid is None or not mid > 0 or not horizon_s > 0:
+        return {"status": "missing", "sigma": None, "why": "no table, no mid or no horizon"}
+    var = float(table["var_bps2_per_s"])
+    hl = table.get("half_life_s")
+    if basis == "gap" and hl:
+        theta = math.log(2.0) / float(hl)
+        var = var * (1.0 - math.exp(-2.0 * theta * horizon_s)) / (2.0 * theta * horizon_s)
+    sigma_bps = math.sqrt(var)
+    return {"status": "ok", "sigma": sigma_bps / 1e4 * float(mid), "sigma_bps_per_sqrt_s": sigma_bps, "var_bps2_per_s_used": var, "horizon_s": horizon_s,
+            "why": "OU gap over the horizon" if basis == "gap" and hl else ("measured variance" if basis == "outright" else "gap, no half-life: the variance as given"),
+            "table_status": table.get("status"), "source": table.get("source")}
+
+
+def depth_form_eta(levels, q: float, dt_s: float, mid: float | None, *, b: float, delta: float, band_bps: float, qd_max: float) -> dict:
+    """N4c (10 Dec; eta_source book_fit, used only where the book walk runs past the displayed book): N3a's admissible average-cost curve, b (Q/D)^delta / (1 + delta) bps (the
+    peak curve converted to the average paid over the take), with D the displayed quantity within band_bps of the touch of the side consumed (`levels` best first). As an eta
+    (ADAPTIVE_UNITS): cost per unit (price) x dt / q. Q/D above qd_max (outside the calibrated range) or no depth: status "missing" (unknown is never zero). Pure."""
+    lv = [(float(p), float(x)) for p, x in levels if float(x) > 0]
+    if not lv or not q > 0 or not dt_s > 0 or mid is None or not mid > 0:
+        return {"status": "missing", "reason": "no levels, child, slice interval or mid"}
+    p0 = lv[0][0]
+    d = sum(x for p, x in lv if abs(p - p0) / p0 * 1e4 <= band_bps + 1e-12)
+    qd = q / d if d > 0 else math.inf
+    if not qd <= qd_max:
+        return {"status": "missing", "reason": f"Q/D {qd:.6g} outside the calibrated range (<= {qd_max:g})", "depth_in_band": d}
+    cost_bps = float(b) * qd ** float(delta) / (1.0 + float(delta))
+    return {"status": "ok", "eta": cost_bps / 1e4 * float(mid) * dt_s / q, "avg_cost_bps": cost_bps, "q_over_d": qd, "depth_in_band": d,
+            "basis": "N3a b (Q/D)^delta / (1 + delta), a = 0; OBSERVATIONAL proxy (public runs)"}
 
 
 def flow_cost_bps(y: float | None, sigma_daily_bps: float | None, q: float, volume: float | None, delta: float | None) -> dict:
