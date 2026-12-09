@@ -70,3 +70,9 @@ The evidence on/off timing (`~/cmft_mac_runs_20261208/evidence_ab/{ev,noev}/stag
 
 ## Full-day re-measure: STOPPED (owner 10 Dec: "cut short the v1_20 re-measure too")
 - `run.sh`: full-day replays of v1_20 with the processing time on, 30 Oct then 29 Oct. Stopped about 2 h into the 30 Oct day; the replay writes only at the end, so no output exists. NOT RUN. The earlier results above stand.
+
+## Full-day re-measure on the Tokyo VM: RUNNING (owner 10 Dec: "rerun the v1_20 re-measure on the Tokyo VM")
+- Wrapper `run_tokyo.sh`, VM folder `~/cmft_v120pt_20261209T233342` (frozen copy of the VM tree synced from pushed tags b89a286 / 7327a6e), started 23:33 UTC 9 Dec: four full-day arms at once, nice 10.
+- Arms: 29 and 30 Oct, each `after` (v1_20 as pinned) and `before` (the same code with `timing.processing_ms` emptied). Both sides run on one host, from one code tree.
+- Why both sides again: the Mac `before` for 30 Oct (`v1_20_closable_dedupe_9dec/d30_after`) was STOPPED by the memory guard, so there was no 30 Oct baseline.
+- Funding files: the same sha256 as the Mac's.
