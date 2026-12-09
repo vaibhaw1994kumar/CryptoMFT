@@ -1,0 +1,1236 @@
+{
+ "label": "L2 depth persistence (displayed book, not order survival); OBSERVATIONAL (public prints and recorded books at the recording host's receive time, no trader ids), EXPLORATORY",
+ "split": {
+  "FIT": "2026-10-29 (recording e9b81728, 09:57-24:00 UTC, 14.05 h)",
+  "SELECTION": "2026-10-30 (recording 93e115d7, 24.0 h)",
+  "HOLDOUT": "NOT RUN: needs seven recorded days (owner decision D3 not yet possible)",
+  "N5": "the later evaluation step N5 runs on 29 and 30 Oct (IN-SAMPLE to every N3 input) and on 3 Dec (out of sample; not read here)",
+  "rule": "bucket edges and cuts from the FIT day only (edges_from_train, tercile_cuts); no cell is merged after looking; INSUFFICIENT is a valid answer"
+ },
+ "flag_29_oct": "29 Oct: catalog quality CRITICAL (STALE_INTERVALS 117, SCHEMA_EXCEPTIONS 12,564, INVALID_TRADES 12,564); REJECTED for recorder backlog (cross_venue_6dec); its files changed on 27 Nov (the 7 Dec grid is read); 14.05 h only, so any hour or regime cell of SELECT may hold hours FIT never saw",
+ "inputs": {
+  "data_capture_2026-10-29.npz": {
+   "sha256": "ca81e75a9605d07e5b6cfc88ce0bf2ebef6ab31c7f7098c35d0aab7b3d5fd7e2",
+   "resolved": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step12_capture/prep/data_capture_2026-10-29.npz"
+  },
+  "data_capture_2026-10-30.npz": {
+   "sha256": "2a07dc2b27896a8368c3fe3aa08a6af908d1645487d5dead9f6ed118f2fb9e32",
+   "resolved": "/Users/vaibhav/Documents/Newproject/discarded/v1.18/out_integration_cross_venue_6dec/data_capture_2026-10-30.npz"
+  },
+  "walk_2026-10-29.npz": {
+   "sha256": "e4d87381b17ece84e2bb70833483d2ba9096db74ec95697c81e3538a476c88b7"
+  },
+  "walk_2026-10-30.npz": {
+   "sha256": "20fa9692873a105b2b409068071afc44b0caaae96d5aca5c721cbfa0ba4df19a"
+  },
+  "replay_cost_chain": {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step6_fit/insample_29oct/session_cost_chain.jsonl",
+   "sha256": "b5f3f1cf1bf5eb5bdb7200e65b1485fe2983cecc6f783f793e5bc99d6b4b47c2"
+  }
+ },
+ "reps": 2000,
+ "seed": 1,
+ "block_s": 600.0,
+ "assumed": {
+  "MIN_CELL": 200,
+  "MIN_BLOCKS_CI": 10,
+  "SHRINK_K": 200.0
+ },
+ "table": "e. arrival depth: 'L2 depth persistence' (not order survival)",
+ "status": "OBSERVATIONAL; delays SIMULATOR (replay latency distribution)",
+ "definition": "arrival_samples rows: at each Bybit print message at the quote side, the Binance depth inside a cap of k bps from the touch on the side the hedge consumes (core effective_depth_within_cap, survival 1), the core VenueState survival() at that moment (causal, its own 10 s window), and at the arrival (a replay delay later) the depth at prices no worse than the same cap price",
+ "freeze": "the FIT table (quantiles per cell) is frozen; SELECT only reports coverage",
+ "delay_edges_s_from_FIT": [
+  0.004519939422607422,
+  0.005240917205810547
+ ],
+ "survival_edges_from_FIT": [
+  0.8763908735773105,
+  0.9495266853118198
+ ],
+ "by_cap": {
+  "2": {
+   "all": {
+    "n_fit": 142944,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9943432270659507,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9956675562861822,
+    "fit_share_below_1": 0.05394420192522946,
+    "survival_scaled_calibration": {
+     "n": 142944,
+     "sum_arrival_over_sum_predicted": 1.0687271379906855,
+     "ci95": [
+      1.0465490160818804,
+      1.0932264268628704
+     ]
+    },
+    "n_select": 178172,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9494252744538985,
+      "p10": 0.9452775969288104,
+      "p25": 0.9452775969288104,
+      "p50": 0.9452775969288104
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9912287793685268,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b0": {
+    "n_fit": 37876,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 1.0,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.999680852636437,
+    "fit_share_below_1": 0.02959657830816348,
+    "survival_scaled_calibration": {
+     "n": 37876,
+     "sum_arrival_over_sum_predicted": 1.075140821348412,
+     "ci95": [
+      1.054238884246952,
+      1.0985972457342452
+     ]
+    },
+    "n_select": 47223,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9685111068758867,
+      "p10": 0.9685111068758867,
+      "p25": 0.9685111068758867,
+      "p50": 0.9685111068758867
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b1": {
+    "n_fit": 37906,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9999478544515615,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9936086694957252,
+    "fit_share_below_1": 0.050730755025589616,
+    "survival_scaled_calibration": {
+     "n": 37906,
+     "sum_arrival_over_sum_predicted": 1.0679174931032052,
+     "ci95": [
+      1.0447022893782545,
+      1.0923394399057587
+     ]
+    },
+    "n_select": 47229,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9504118232441932,
+      "p10": 0.9496919265705392,
+      "p25": 0.9496919265705392,
+      "p50": 0.9496919265705392
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9999824336576982,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b2": {
+    "n_fit": 67162,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.8159765616996865,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9945662869689612,
+    "fit_share_below_1": 0.06948869896667759,
+    "survival_scaled_calibration": {
+     "n": 67162,
+     "sum_arrival_over_sum_predicted": 1.0656570571780803,
+     "ci95": [
+      1.042962891525201,
+      1.0910386534889642
+     ]
+    },
+    "n_select": 83720,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9472527472527472,
+      "p10": 0.9296822742474916,
+      "p25": 0.9296822742474916,
+      "p50": 0.9296822742474916
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.7465053288803903,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_none": {
+    "n_fit": 0,
+    "status": "INSUFFICIENT"
+   },
+   "survival_b0": {
+    "n_fit": 47634,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9996708377686159,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 1.0154686882616686,
+    "fit_share_below_1": 0.050090271654700425,
+    "survival_scaled_calibration": {
+     "n": 47634,
+     "sum_arrival_over_sum_predicted": 1.2467811923859022,
+     "ci95": [
+      1.1919192535918028,
+      1.306049069789522
+     ]
+    },
+    "n_select": 29646,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9526411657559198,
+      "p10": 0.9524050462119679,
+      "p25": 0.9524050462119679,
+      "p50": 0.9524050462119679
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_b1": {
+    "n_fit": 47660,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9744926416123109,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9888580309945422,
+    "fit_share_below_1": 0.056798153587914395,
+    "survival_scaled_calibration": {
+     "n": 47660,
+     "sum_arrival_over_sum_predicted": 1.0751645002590962,
+     "ci95": [
+      1.068866873147242,
+      1.0813117826020042
+     ]
+    },
+    "n_select": 74408,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9480432211590152,
+      "p10": 0.9421164390925707,
+      "p25": 0.9421164390925707,
+      "p50": 0.9421164390925707
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9506422313160007,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_b2": {
+    "n_fit": 47650,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9986667796701091,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9826840275323361,
+    "fit_share_below_1": 0.05494228751311647,
+    "survival_scaled_calibration": {
+     "n": 47650,
+     "sum_arrival_over_sum_predicted": 1.0117162437369622,
+     "ci95": [
+      1.007707553636324,
+      1.015883970644543
+     ]
+    },
+    "n_select": 74093,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9497523382775701,
+      "p10": 0.9455819038235731,
+      "p25": 0.9455819038235731,
+      "p50": 0.9455819038235731
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9984839354991426,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "hedge_sells_bids": {
+    "n_fit": 69058,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9921667559987479,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.992989276630965,
+    "fit_share_below_1": 0.05440354484636103,
+    "survival_scaled_calibration": {
+     "n": 69058,
+     "sum_arrival_over_sum_predicted": 1.0675903113138951,
+     "ci95": [
+      1.0448065634598416,
+      1.0920960916039015
+     ]
+    },
+    "n_select": 86864,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9488510775465094,
+      "p10": 0.9443037391784859,
+      "p25": 0.9443037391784859,
+      "p50": 0.9443037391784859
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9812258307646906,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "hedge_buys_asks": {
+    "n_fit": 73886,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9963506348216254,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9981708266815204,
+    "fit_share_below_1": 0.053514874265760765,
+    "survival_scaled_calibration": {
+     "n": 73886,
+     "sum_arrival_over_sum_predicted": 1.0701006126379506,
+     "ci95": [
+      1.0454416598733398,
+      1.0980283296081688
+     ]
+    },
+    "n_select": 91308,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9498729574626539,
+      "p10": 0.9462040565996408,
+      "p25": 0.9462040565996408,
+      "p50": 0.9462040565996408
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9957902230215978,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   }
+  },
+  "5": {
+   "all": {
+    "n_fit": 142944,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9963038820194542,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.991586394650141,
+    "fit_share_below_1": 0.05445489142601299,
+    "survival_scaled_calibration": {
+     "n": 142944,
+     "sum_arrival_over_sum_predicted": 1.0816188764258468,
+     "ci95": [
+      1.0567347552430175,
+      1.1086364624630385
+     ]
+    },
+    "n_select": 178172,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9496217138495386,
+      "p10": 0.9447387917293402,
+      "p25": 0.9447387917293402,
+      "p50": 0.9447387917293402
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9954464540452009,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b0": {
+    "n_fit": 37876,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 1.0,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9954674757629252,
+    "fit_share_below_1": 0.030124617171823846,
+    "survival_scaled_calibration": {
+     "n": 37876,
+     "sum_arrival_over_sum_predicted": 1.0864519983757128,
+     "ci95": [
+      1.061313731763784,
+      1.1134283679879327
+     ]
+    },
+    "n_select": 47223,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9684687546322767,
+      "p10": 0.9684687546322767,
+      "p25": 0.9684687546322767,
+      "p50": 0.9684687546322767
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b1": {
+    "n_fit": 37906,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9999559413331562,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9916765840805826,
+    "fit_share_below_1": 0.05107370864770749,
+    "survival_scaled_calibration": {
+     "n": 37906,
+     "sum_arrival_over_sum_predicted": 1.0817587097996626,
+     "ci95": [
+      1.0566722360404504,
+      1.1091197337592362
+     ]
+    },
+    "n_select": 47229,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9501365686336785,
+      "p10": 0.9492896313705562,
+      "p25": 0.9492896313705562,
+      "p50": 0.9492896313705562
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9999741200150509,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b2": {
+    "n_fit": 67162,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9281644064321664,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9893467569267541,
+    "fit_share_below_1": 0.0700842738453292,
+    "survival_scaled_calibration": {
+     "n": 67162,
+     "sum_arrival_over_sum_predicted": 1.0788361557895705,
+     "ci95": [
+      1.0544736841203057,
+      1.1059367906726465
+     ]
+    },
+    "n_select": 83720,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9502269469660773,
+      "p10": 0.928786430960344,
+      "p25": 0.928786430960344,
+      "p50": 0.928786430960344
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9307334260515843,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_none": {
+    "n_fit": 0,
+    "status": "INSUFFICIENT"
+   },
+   "survival_b0": {
+    "n_fit": 47634,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 1.0,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9945870204718562,
+    "fit_share_below_1": 0.0496704034933031,
+    "survival_scaled_calibration": {
+     "n": 47634,
+     "sum_arrival_over_sum_predicted": 1.2525112068166557,
+     "ci95": [
+      1.1942737736741946,
+      1.3015516013468549
+     ]
+    },
+    "n_select": 29646,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9524725089388113,
+      "p10": 0.9524725089388113,
+      "p25": 0.9524725089388113,
+      "p50": 0.9524725089388113
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_b1": {
+    "n_fit": 47660,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9866929535602115,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9901804410140089,
+    "fit_share_below_1": 0.05784725136382711,
+    "survival_scaled_calibration": {
+     "n": 47660,
+     "sum_arrival_over_sum_predicted": 1.0769173542096808,
+     "ci95": [
+      1.0728816493803084,
+      1.0807833476988469
+     ]
+    },
+    "n_select": 74408,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9494543597462638,
+      "p10": 0.9419820449414041,
+      "p25": 0.9419820449414041,
+      "p50": 0.9419820449414041
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9847895843446084,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_b2": {
+    "n_fit": 47650,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9987289189534732,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9899930250783987,
+    "fit_share_below_1": 0.05584470094438615,
+    "survival_scaled_calibration": {
+     "n": 47650,
+     "sum_arrival_over_sum_predicted": 1.01841513745353,
+     "ci95": [
+      1.0161045882160662,
+      1.0206573979027083
+     ]
+    },
+    "n_select": 74093,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9496443658645216,
+      "p10": 0.944407703831671,
+      "p25": 0.944407703831671,
+      "p50": 0.944407703831671
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9985076082397262,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "hedge_sells_bids": {
+    "n_fit": 69058,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.995953785787226,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9912542737001816,
+    "fit_share_below_1": 0.05443250600944134,
+    "survival_scaled_calibration": {
+     "n": 69058,
+     "sum_arrival_over_sum_predicted": 1.079873691498662,
+     "ci95": [
+      1.0566090659678653,
+      1.103695734527186
+     ]
+    },
+    "n_select": 86864,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9485978080677842,
+      "p10": 0.9436705654816725,
+      "p25": 0.9436705654816725,
+      "p50": 0.9436705654816725
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9916386156722962,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "hedge_buys_asks": {
+    "n_fit": 73886,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9965264060987302,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9918968135192407,
+    "fit_share_below_1": 0.05447581409197954,
+    "survival_scaled_calibration": {
+     "n": 73886,
+     "sum_arrival_over_sum_predicted": 1.083480827533105,
+     "ci95": [
+      1.055149712344393,
+      1.1146221433049515
+     ]
+    },
+    "n_select": 91308,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9506614973496298,
+      "p10": 0.9457550269417795,
+      "p25": 0.9457550269417795,
+      "p50": 0.9457550269417795
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9976212447103111,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   }
+  },
+  "10": {
+   "all": {
+    "n_fit": 142944,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9983379655442037,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.995156154434257,
+    "fit_share_below_1": 0.05411209984329528,
+    "survival_scaled_calibration": {
+     "n": 142944,
+     "sum_arrival_over_sum_predicted": 1.0924419778318586,
+     "ci95": [
+      1.0656456371960563,
+      1.1224488602276743
+     ]
+    },
+    "n_select": 178172,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9499753047616909,
+      "p10": 0.9450194194373975,
+      "p25": 0.9450194194373975,
+      "p50": 0.9450194194373975
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9983265400897877,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b0": {
+    "n_fit": 37876,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 1.0,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.997619902570964,
+    "fit_share_below_1": 0.029702186080895553,
+    "survival_scaled_calibration": {
+     "n": 37876,
+     "sum_arrival_over_sum_predicted": 1.0951756414841316,
+     "ci95": [
+      1.0669174344947976,
+      1.1255114773598998
+     ]
+    },
+    "n_select": 47223,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.969019333799208,
+      "p10": 0.969019333799208,
+      "p25": 0.969019333799208,
+      "p50": 0.969019333799208
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b1": {
+    "n_fit": 37906,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9999740810402894,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9951811909376586,
+    "fit_share_below_1": 0.05078351712130006,
+    "survival_scaled_calibration": {
+     "n": 37906,
+     "sum_arrival_over_sum_predicted": 1.0927413508801533,
+     "ci95": [
+      1.065617307380145,
+      1.1241071305105086
+     ]
+    },
+    "n_select": 47229,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9499883546126321,
+      "p10": 0.9492684579389782,
+      "p25": 0.9492684579389782,
+      "p50": 0.9492684579389782
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9999734829328997,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "delay_b2": {
+    "n_fit": 67162,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9712590748671119,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.993752593519992,
+    "fit_share_below_1": 0.06975670766207082,
+    "survival_scaled_calibration": {
+     "n": 67162,
+     "sum_arrival_over_sum_predicted": 1.0907418033465626,
+     "ci95": [
+      1.0626871813527274,
+      1.1206577860042208
+     ]
+    },
+    "n_select": 83720,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9519947443860487,
+      "p10": 0.9290850453893932,
+      "p25": 0.9290850453893932,
+      "p50": 0.9290850453893932
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9783248899724525,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_none": {
+    "n_fit": 0,
+    "status": "INSUFFICIENT"
+   },
+   "survival_b0": {
+    "n_fit": 47634,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 1.0,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9959529835568587,
+    "fit_share_below_1": 0.049334508964185245,
+    "survival_scaled_calibration": {
+     "n": 47634,
+     "sum_arrival_over_sum_predicted": 1.262642768764179,
+     "ci95": [
+      1.2008931606139739,
+      1.3166372372619415
+     ]
+    },
+    "n_select": 29646,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.953551912568306,
+      "p10": 0.953551912568306,
+      "p25": 0.953551912568306,
+      "p50": 0.953551912568306
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_b1": {
+    "n_fit": 47660,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9950588328477316,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9948646647012048,
+    "fit_share_below_1": 0.05711288292068821,
+    "survival_scaled_calibration": {
+     "n": 47660,
+     "sum_arrival_over_sum_predicted": 1.0817140133741903,
+     "ci95": [
+      1.0782172493257554,
+      1.0850977016817167
+     ]
+    },
+    "n_select": 74408,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9499381786904634,
+      "p10": 0.9423449091495538,
+      "p25": 0.9423449091495538,
+      "p50": 0.9423449091495538
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9949831473183096,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "survival_b2": {
+    "n_fit": 47650,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9991056695584059,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.9946511437784593,
+    "fit_share_below_1": 0.05588667366211962,
+    "survival_scaled_calibration": {
+     "n": 47650,
+     "sum_arrival_over_sum_predicted": 1.0228875280298335,
+     "ci95": [
+      1.0212308190980552,
+      1.0244754488669516
+     ]
+    },
+    "n_select": 74093,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9499277934487739,
+      "p10": 0.9442862348669915,
+      "p25": 0.9442862348669915,
+      "p50": 0.9442862348669915
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9990562872387942,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "hedge_sells_bids": {
+    "n_fit": 69058,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9983509396363339,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.994938927571,
+    "fit_share_below_1": 0.05389672449245562,
+    "survival_scaled_calibration": {
+     "n": 69058,
+     "sum_arrival_over_sum_predicted": 1.0907819119915005,
+     "ci95": [
+      1.066221992900635,
+      1.119482528524849
+     ]
+    },
+    "n_select": 86864,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9488395652974765,
+      "p10": 0.9440274452016946,
+      "p25": 0.9440274452016946,
+      "p50": 0.9440274452016946
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9974666249429687,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   },
+   "hedge_buys_asks": {
+    "n_fit": 73886,
+    "status": "OBSERVATIONAL, FROZEN ON FIT",
+    "fit_quantiles": {
+     "p05": 0.9983130943089007,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0
+    },
+    "fit_mean": 0.995359186845306,
+    "fit_share_below_1": 0.05431340172698482,
+    "survival_scaled_calibration": {
+     "n": 73886,
+     "sum_arrival_over_sum_predicted": 1.0940756098479534,
+     "ci95": [
+      1.064841670894407,
+      1.1249113442338952
+     ]
+    },
+    "n_select": 91308,
+    "select": {
+     "coverage_at_FIT_quantiles": {
+      "p05": 0.9510776711788671,
+      "p10": 0.9459631138563981,
+      "p25": 0.9459631138563981,
+      "p50": 0.9459631138563981
+     },
+     "expected": {
+      "p05": 0.95,
+      "p10": 0.9,
+      "p25": 0.75,
+      "p50": 0.5
+     },
+     "select_quantiles": {
+      "p05": 0.9990095330374245,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50": 1.0,
+      "p75": 1.0
+     }
+    }
+   }
+  }
+ },
+ "n4": {
+  "may_use": "the FIT p10 / p25 of the arrival-to-decision depth ratio per cap and delay bucket as the arrival depth of a hedge child, where SELECT coverage holds",
+  "may_not_use": "as order survival or queue position; a cell whose SELECT coverage misses its expected share; the survival-scaled depth as calibrated where its ratio interval excludes 1"
+ }
+}

@@ -122,7 +122,18 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
 - Results: NOT YET (the runs are in progress).
 
 ## Not done in this batch, and why
-- N3 fits: they need the research modules. `impact_prep.py` has uncommitted edits from another session. The holdout waits on D3.
+- ~~N3~~ **DONE, except the held-out test (10 Dec)**. See `n3/N3_RESULTS.md`; the tables are pinned in `n3/n3_pins.json`. Data split: fit on 29 Oct (with its CRITICAL catalog flags), selection on 30 Oct; the held-out test is NOT RUN until D3. Every number is OBSERVATIONAL. Results:
+  - **a. Binance depth form:** the free form is rejected (a < 0). With a = 0: b = 2.90 [2.07, 3.96], δ = 0.44 [0.40, 0.48]. The average cost paid is 0.18 bps at 100 SOL and 0.36 bps at 500 SOL.
+  - **b. Delay drift** after a Bybit print at our quote (Binance mid): 0.23 bps at 0.1 s, 0.83 at 1 s and 1.00 at 10 s. The curve is concave, so any rate holds only for its window. The cost-chain cut conditioned on simulated fills has n = 97 and is INSUFFICIENT.
+  - **c. Gap decay:** half-life 9.6 s [3.4, 15.6] in 1 s bins and 12.0 s in 5 s bins.
+  - **d. Binance depth reversion:** half-life 3.6–3.9 s at 2 bps and 8.6–11 s at 5 bps.
+  - **e. L2 depth persistence:** arrival depth over decision depth p05 = 0.82 at 2 bps. The survival-scaled depth is NOT calibrated (1.01–1.26).
+  - **f. Cross-venue response:** Bybit follows a Binance run by 0.44 at once and 0.90 by 60 s.
+  - **g. Own refill:** NOT IDENTIFIED from public sweeps, because withdrawal and price motion dominate. `own_refill_tau` stays 3.5 s ASSUMED.
+  - **h. δ:** Binance 0.44 [0.40, 0.48]; Bybit 0.22 [0.20, 0.25], with the lower end not identified.
+  - **Process breach:** three additions (`bootstrap_power`, the `refill_tau` range guard, the `depth_reversion` censoring keys) were coded before their reuse notes were written. The results file says so.
+  - **Owner decisions listed, not built:** a redesign of the refill measure; spread regimes in ticks rather than bps; a bucket of its own for zero volatility.
+  - Gates: `test_impact_fit` 80 passed (65 before), v1_18 3-hour identity 26/26, G0 PASS. No replay code imports these modules.
 - N4 controller corrections: core edits. Another session ([Build the six remaining SOR items]) holds the core now, and the rule is one editor at a time.
 - N5: waits on N4.
 - N6: needs at least three fit days and two held-out days; none recorded.

@@ -1,0 +1,441 @@
+{
+ "label": "OBSERVATIONAL (public prints and recorded books at the recording host's receive time, no trader ids), EXPLORATORY",
+ "split": {
+  "FIT": "2026-10-29 (recording e9b81728, 09:57-24:00 UTC, 14.05 h)",
+  "SELECTION": "2026-10-30 (recording 93e115d7, 24.0 h)",
+  "HOLDOUT": "NOT RUN: needs seven recorded days (owner decision D3 not yet possible)",
+  "N5": "the later evaluation step N5 runs on 29 and 30 Oct (IN-SAMPLE to every N3 input) and on 3 Dec (out of sample; not read here)",
+  "rule": "bucket edges and cuts from the FIT day only (edges_from_train, tercile_cuts); no cell is merged after looking; INSUFFICIENT is a valid answer"
+ },
+ "flag_29_oct": "29 Oct: catalog quality CRITICAL (STALE_INTERVALS 117, SCHEMA_EXCEPTIONS 12,564, INVALID_TRADES 12,564); REJECTED for recorder backlog (cross_venue_6dec); its files changed on 27 Nov (the 7 Dec grid is read); 14.05 h only, so any hour or regime cell of SELECT may hold hours FIT never saw",
+ "inputs": {
+  "data_capture_2026-10-29.npz": {
+   "sha256": "ca81e75a9605d07e5b6cfc88ce0bf2ebef6ab31c7f7098c35d0aab7b3d5fd7e2",
+   "resolved": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step12_capture/prep/data_capture_2026-10-29.npz"
+  },
+  "data_capture_2026-10-30.npz": {
+   "sha256": "2a07dc2b27896a8368c3fe3aa08a6af908d1645487d5dead9f6ed118f2fb9e32",
+   "resolved": "/Users/vaibhav/Documents/Newproject/discarded/v1.18/out_integration_cross_venue_6dec/data_capture_2026-10-30.npz"
+  },
+  "walk_2026-10-29.npz": {
+   "sha256": "e4d87381b17ece84e2bb70833483d2ba9096db74ec95697c81e3538a476c88b7"
+  },
+  "walk_2026-10-30.npz": {
+   "sha256": "20fa9692873a105b2b409068071afc44b0caaae96d5aca5c721cbfa0ba4df19a"
+  },
+  "replay_cost_chain": {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step6_fit/insample_29oct/session_cost_chain.jsonl",
+   "sha256": "b5f3f1cf1bf5eb5bdb7200e65b1485fe2983cecc6f783f793e5bc99d6b4b47c2"
+  }
+ },
+ "reps": 2000,
+ "seed": 1,
+ "block_s": 600.0,
+ "assumed": {
+  "MIN_CELL": 200,
+  "MIN_BLOCKS_CI": 10,
+  "SHRINK_K": 200.0
+ },
+ "table": "g. own refill time after large takes (public sweeps on Binance)",
+ "status": "OBSERVATIONAL PROXY (public sweeps, not our own takes)",
+ "replaces": "impact.own_refill_tau_s = 3.5 s (ASSUMED)",
+ "definition": "a sweep = one Binance taker order (prints with the same exchange time and side; start valid on the core bits); classes fixed before any number (100 SOL = the replay's clip). Band = prices no worse than its worst print price on the side it consumed. D_pre = the view book's band depth 100 ms before min(first print receive time, its exchange time); D(h) = the band depth at the last print's receive time + h (impact_prep.sweep_refill_samples; the book standing then). take = min(Q, D_pre); missing share m(h) = sum(D_pre - D(h)) / sum take.",
+ "by_day": {
+  "2026-10-29": {
+   "sweeps_found": 96273,
+   "pre_valid": 94848,
+   "Q_ge_100": {
+    "sweeps": 41978,
+    "n": 34041,
+    "status": "NOT IDENTIFIED (model misfit: the missing share leaves [0, 1]; the band moved for reasons other than the take)",
+    "range_ASSUMED": [
+     -0.1,
+     1.1
+    ],
+    "n_blocks": 85,
+    "horizons_s": [
+     0.0,
+     0.1,
+     0.25,
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "missing_share": [
+     2.1416646952214964,
+     4.205227458358755,
+     4.841676123128188,
+     5.035033931619987,
+     4.810722762308544,
+     3.7211566519104258,
+     2.5673586940554465,
+     1.1165319564258773,
+     -2.5780577553940422,
+     -7.675354189562317,
+     -12.025237352369814
+    ],
+    "missing_share_ci95": [
+     [
+      1.5390752385461859,
+      2.7883893114999068
+     ],
+     [
+      3.6224373600185547,
+      4.825671746418682
+     ],
+     [
+      4.245022276321849,
+      5.453269556076391
+     ],
+     [
+      4.3735975507882054,
+      5.692965256381683
+     ],
+     [
+      3.971378950001876,
+      5.635145110884874
+     ],
+     [
+      2.6636803251552017,
+      4.8688621548701985
+     ],
+     [
+      1.215218552575558,
+      4.003306840817612
+     ],
+     [
+      -0.3517632168051569,
+      2.7434794158521796
+     ],
+     [
+      -4.474680771281733,
+      -0.33915192542097183
+     ],
+     [
+      -10.770509964312728,
+      -4.065666097673006
+     ],
+     [
+      -15.622062359739518,
+      -8.072545385563455
+     ]
+    ],
+    "fit_horizons_s": [
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "tau_pure_exp_s": null,
+    "two_part": null,
+    "take_SOL_total": 13065034.92,
+    "take_SOL_median": 206.29
+   },
+   "Q_20_to_100": {
+    "sweeps": 54295,
+    "n": 44388,
+    "status": "NOT IDENTIFIED (model misfit: the missing share leaves [0, 1]; the band moved for reasons other than the take)",
+    "range_ASSUMED": [
+     -0.1,
+     1.1
+    ],
+    "n_blocks": 85,
+    "horizons_s": [
+     0.0,
+     0.1,
+     0.25,
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "missing_share": [
+     17.301292293033175,
+     28.66826211202251,
+     30.6396560954045,
+     29.853919775839522,
+     24.40304839606079,
+     14.922010773981023,
+     4.5883215534001325,
+     -5.729191795051007,
+     -37.19628889021694,
+     -75.81503279537142,
+     -110.17726475708146
+    ],
+    "missing_share_ci95": [
+     [
+      12.290641231690563,
+      22.516264813033754
+     ],
+     [
+      23.428207050799973,
+      34.11319654754348
+     ],
+     [
+      25.10400368743978,
+      36.18911406030951
+     ],
+     [
+      24.2189719693625,
+      35.79353413590283
+     ],
+     [
+      18.443101081736124,
+      30.907717993935663
+     ],
+     [
+      7.729205902386274,
+      23.349074917364632
+     ],
+     [
+      -5.527359399074868,
+      16.663316213357316
+     ],
+     [
+      -17.52817393316643,
+      8.71061680402418
+     ],
+     [
+      -53.57515165911766,
+      -16.195893899323327
+     ],
+     [
+      -100.94378683057593,
+      -42.81911757956861
+     ],
+     [
+      -135.59979328702687,
+      -76.13556697334303
+     ]
+    ],
+    "fit_horizons_s": [
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "tau_pure_exp_s": null,
+    "two_part": null,
+    "take_SOL_total": 2118039.7399999998,
+    "take_SOL_median": 42.7
+   }
+  },
+  "2026-10-30": {
+   "sweeps_found": 129755,
+   "pre_valid": 129130,
+   "Q_ge_100": {
+    "sweeps": 51026,
+    "n": 44805,
+    "status": "NOT IDENTIFIED (model misfit: the missing share leaves [0, 1]; the band moved for reasons other than the take)",
+    "range_ASSUMED": [
+     -0.1,
+     1.1
+    ],
+    "n_blocks": 144,
+    "horizons_s": [
+     0.0,
+     0.1,
+     0.25,
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "missing_share": [
+     1.4491357804263572,
+     3.798376319212374,
+     4.647917950521468,
+     4.88538424543747,
+     4.649084922305644,
+     3.727287992714513,
+     2.25954761802906,
+     0.982252800138004,
+     -3.104510594317813,
+     -9.440208472625265,
+     -14.867767426735607
+    ],
+    "missing_share_ci95": [
+     [
+      1.0642413877599501,
+      1.9799573659591923
+     ],
+     [
+      3.402351823757141,
+      4.319808632970952
+     ],
+     [
+      4.073770789729069,
+      5.268097145948721
+     ],
+     [
+      4.127801659090456,
+      5.689425104931908
+     ],
+     [
+      3.7084361999150826,
+      5.703700447102979
+     ],
+     [
+      2.6442922287411417,
+      4.924465021909048
+     ],
+     [
+      1.0550200432304981,
+      3.6903050468344003
+     ],
+     [
+      -0.2218771505936556,
+      2.4137445830172224
+     ],
+     [
+      -4.340675005073236,
+      -1.7320569286777294
+     ],
+     [
+      -10.946693441757253,
+      -7.849750247575467
+     ],
+     [
+      -16.89966515644051,
+      -12.735934516350982
+     ]
+    ],
+    "fit_horizons_s": [
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "tau_pure_exp_s": null,
+    "two_part": null,
+    "take_SOL_total": 15314329.14,
+    "take_SOL_median": 196.85999999999999
+   },
+   "Q_20_to_100": {
+    "sweeps": 78729,
+    "n": 70495,
+    "status": "NOT IDENTIFIED (model misfit: the missing share leaves [0, 1]; the band moved for reasons other than the take)",
+    "range_ASSUMED": [
+     -0.1,
+     1.1
+    ],
+    "n_blocks": 144,
+    "horizons_s": [
+     0.0,
+     0.1,
+     0.25,
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "missing_share": [
+     9.881046062343641,
+     19.671678492625386,
+     21.7278057800086,
+     20.91225808632416,
+     17.086786863683013,
+     9.881344939306967,
+     -0.8640071224205178,
+     -11.143064002599814,
+     -40.809612501485795,
+     -87.48560064826466,
+     -129.4051393878961
+    ],
+    "missing_share_ci95": [
+     [
+      7.428027392815858,
+      13.34189867270349
+     ],
+     [
+      16.699768949039672,
+      23.3735322095021
+     ],
+     [
+      18.41279155753811,
+      25.728422823753913
+     ],
+     [
+      17.015092459800265,
+      25.607656538461466
+     ],
+     [
+      12.764772439310521,
+      22.767089042639913
+     ],
+     [
+      4.425376182941055,
+      17.668515570440285
+     ],
+     [
+      -7.735800547126559,
+      8.718071301923638
+     ],
+     [
+      -18.999335872307523,
+      -1.2026614368333042
+     ],
+     [
+      -50.07923001923155,
+      -29.53406860311353
+     ],
+     [
+      -99.86732897448334,
+      -74.39203368973575
+     ],
+     [
+      -145.96772640388923,
+      -112.57911786381685
+     ]
+    ],
+    "fit_horizons_s": [
+     0.5,
+     1.0,
+     2.0,
+     3.5,
+     5.0,
+     10.0,
+     20.0,
+     30.0
+    ],
+    "tau_pure_exp_s": null,
+    "two_part": null,
+    "take_SOL_total": 3244144.31,
+    "take_SOL_median": 41.23
+   }
+  }
+ },
+ "n4": {
+  "may_use": "the FIT tau (pure exp, Q >= 100 SOL) with its interval in place of 3.5 s, labelled OBSERVATIONAL PROXY, ONLY where its status is OBSERVATIONAL; where NOT IDENTIFIED, 3.5 s stays ASSUMED",
+  "may_not_use": "as a measurement of our own takes (none exists); the 0 to 0.25 s horizons (feed lag of the depth stream)"
+ }
+}

@@ -1,0 +1,106 @@
+{
+ "decisions": 153130,
+ "samples": 714720,
+ "hedge_book_not_valid_at_decision": 10133,
+ "size_not_fillable_at_decision": 0,
+ "hedge_book_not_valid_at_arrival": 53,
+ "size_not_fillable_at_arrival": 0,
+ "no_data_after_the_decision": 0,
+ "rows_columns": [
+  "ts",
+  "sgn",
+  "delay_s",
+  "second",
+  "bps_size_1",
+  "bps_size_5",
+  "bps_size_20",
+  "bps_size_100",
+  "bps_size_500",
+  "dec_depth_cap_2",
+  "dec_depth_cap_5",
+  "dec_depth_cap_10",
+  "dec_depth_surv_cap_2",
+  "dec_depth_surv_cap_5",
+  "dec_depth_surv_cap_10",
+  "arr_depth_cap_2",
+  "arr_depth_cap_5",
+  "arr_depth_cap_10",
+  "surv_mean",
+  "surv_median",
+  "surv_p10",
+  "surv_n"
+ ],
+ "last_ts": 1793318400.8718135,
+ "regime_boundaries": {
+  "volatility": [
+   0.0,
+   0.9811135638941284
+  ],
+  "spread": [
+   0.9931966032667136,
+   0.9985520994562999
+  ],
+  "liquidity": [
+   995.2,
+   1410.3
+  ]
+ },
+ "regime_seconds": 50589,
+ "regime_unbucketed": 0,
+ "regime_basis": "the bybit book once a second (metrics.regime_sample), terciles of this day's 50589 seconds; a sample takes the bucket of its decision second",
+ "regime_cuts_used": {
+  "volatility": [
+   0.0,
+   0.9811135638941284
+  ],
+  "spread": [
+   0.9931966032667136,
+   0.9985520994562999
+  ],
+  "liquidity": [
+   995.2,
+   1410.3
+  ]
+ },
+ "fit_regime_cuts": {
+  "volatility": [
+   0.0,
+   0.9811135638941284
+  ],
+  "spread": [
+   0.9931966032667136,
+   0.9985520994562999
+  ],
+  "liquidity": [
+   995.2,
+   1410.3
+  ]
+ },
+ "sweeps": 96273,
+ "refill_columns": [
+  "t_pre",
+  "te_plus_0",
+  "te_plus_0.1",
+  "te_plus_0.25",
+  "te_plus_0.5",
+  "te_plus_1",
+  "te_plus_2",
+  "te_plus_3.5",
+  "te_plus_5",
+  "te_plus_10",
+  "te_plus_20",
+  "te_plus_30"
+ ],
+ "sweep_info_columns": [
+  "ts",
+  "te",
+  "sign",
+  "px_worst",
+  "Q",
+  "xts",
+  "D5_at_start"
+ ],
+ "delays_max_s": 0.1,
+ "delays_n": 83,
+ "recording": "e9b81728a3054812a48035a1b3e02d42"
+}

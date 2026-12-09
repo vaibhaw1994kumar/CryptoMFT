@@ -1,0 +1,339 @@
+{
+ "label": "OBSERVATIONAL (public prints and recorded books at the recording host's receive time, no trader ids), EXPLORATORY",
+ "split": {
+  "FIT": "2026-10-29 (recording e9b81728, 09:57-24:00 UTC, 14.05 h)",
+  "SELECTION": "2026-10-30 (recording 93e115d7, 24.0 h)",
+  "HOLDOUT": "NOT RUN: needs seven recorded days (owner decision D3 not yet possible)",
+  "N5": "the later evaluation step N5 runs on 29 and 30 Oct (IN-SAMPLE to every N3 input) and on 3 Dec (out of sample; not read here)",
+  "rule": "bucket edges and cuts from the FIT day only (edges_from_train, tercile_cuts); no cell is merged after looking; INSUFFICIENT is a valid answer"
+ },
+ "flag_29_oct": "29 Oct: catalog quality CRITICAL (STALE_INTERVALS 117, SCHEMA_EXCEPTIONS 12,564, INVALID_TRADES 12,564); REJECTED for recorder backlog (cross_venue_6dec); its files changed on 27 Nov (the 7 Dec grid is read); 14.05 h only, so any hour or regime cell of SELECT may hold hours FIT never saw",
+ "inputs": {
+  "data_capture_2026-10-29.npz": {
+   "sha256": "ca81e75a9605d07e5b6cfc88ce0bf2ebef6ab31c7f7098c35d0aab7b3d5fd7e2",
+   "resolved": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step12_capture/prep/data_capture_2026-10-29.npz"
+  },
+  "data_capture_2026-10-30.npz": {
+   "sha256": "2a07dc2b27896a8368c3fe3aa08a6af908d1645487d5dead9f6ed118f2fb9e32",
+   "resolved": "/Users/vaibhav/Documents/Newproject/discarded/v1.18/out_integration_cross_venue_6dec/data_capture_2026-10-30.npz"
+  },
+  "walk_2026-10-29.npz": {
+   "sha256": "e4d87381b17ece84e2bb70833483d2ba9096db74ec95697c81e3538a476c88b7"
+  },
+  "walk_2026-10-30.npz": {
+   "sha256": "20fa9692873a105b2b409068071afc44b0caaae96d5aca5c721cbfa0ba4df19a"
+  },
+  "replay_cost_chain": {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step6_fit/insample_29oct/session_cost_chain.jsonl",
+   "sha256": "b5f3f1cf1bf5eb5bdb7200e65b1485fe2983cecc6f783f793e5bc99d6b4b47c2"
+  }
+ },
+ "reps": 2000,
+ "seed": 1,
+ "block_s": 600.0,
+ "assumed": {
+  "MIN_CELL": 200,
+  "MIN_BLOCKS_CI": 10,
+  "SHRINK_K": 200.0
+ },
+ "table": "c. gap decay for pair parents: the net cross-venue gap (Bybit mid - Binance mid, bps of the mean mid)",
+ "status": "OBSERVATIONAL",
+ "by_day": {
+  "capture_2026-10-29": {
+   "0.1s": {
+    "gap_decay": {
+     "ar_coef_c": -0.011214228131717288,
+     "ar_coef_ci95": [
+      -0.0459458620511242,
+      -0.0066065205331054125
+     ],
+     "rho": 0.9887857718682828,
+     "rho_ci95": [
+      0.9540541379488757,
+      0.9933934794668946
+     ],
+     "half_life_s": 6.1462395094558735,
+     "half_life_ci95_s": [
+      1.47368931436659,
+      10.457170134539705
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -0.6826429683193684,
+     "gap_level_sd_bps": 3.632003338581109,
+     "gap_change_sd_per_bin_bps": 0.5439337144712734,
+     "gap_change_sd_per_sqrt_s_bps": 1.7200694338849136,
+     "innovation_sd_per_sqrt_s_bps": 1.715240343365683,
+     "bin_s": 0.1,
+     "n_bins": 505878
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 503446,
+    "bins_used": 505878
+   },
+   "1s": {
+    "gap_decay": {
+     "ar_coef_c": -0.06991940395262536,
+     "ar_coef_ci95": [
+      -0.18655874848974546,
+      -0.04339806625980038
+     ],
+     "rho": 0.9300805960473746,
+     "rho_ci95": [
+      0.8134412515102546,
+      0.9566019337401996
+     ],
+     "half_life_s": 9.562756660355978,
+     "half_life_ci95_s": [
+      3.3569458874365967,
+      15.62271017575186
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -0.6803682856686272,
+     "gap_level_sd_bps": 3.6387719732333137,
+     "gap_change_sd_per_bin_bps": 1.3607629246254875,
+     "gap_change_sd_per_sqrt_s_bps": 1.3607629246254875,
+     "innovation_sd_per_sqrt_s_bps": 1.3367669243761726,
+     "bin_s": 1.0,
+     "n_bins": 50586
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 50267,
+    "bins_used": 50586
+   },
+   "5s": {
+    "gap_decay": {
+     "ar_coef_c": -0.25000455530394544,
+     "ar_coef_ci95": [
+      -0.4273760958010783,
+      -0.1613314035708279
+     ],
+     "rho": 0.7499954446960546,
+     "rho_ci95": [
+      0.5726239041989217,
+      0.838668596429172
+     ],
+     "half_life_s": 12.04684985624713,
+     "half_life_ci95_s": [
+      6.21627523195237,
+      19.698435954786436
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -0.6895687498548613,
+     "gap_level_sd_bps": 3.690381605211392,
+     "gap_change_sd_per_bin_bps": 2.6096293646419975,
+     "gap_change_sd_per_sqrt_s_bps": 1.1670617310838185,
+     "innovation_sd_per_sqrt_s_bps": 1.0916915431441467,
+     "bin_s": 5.0,
+     "n_bins": 10115
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 10031,
+    "bins_used": 10115
+   },
+   "30s": {
+    "gap_decay": {
+     "ar_coef_c": -0.7325680047493398,
+     "ar_coef_ci95": [
+      -0.9020321221666172,
+      -0.30109794172274984
+     ],
+     "rho": 0.2674319952506602,
+     "rho_ci95": [
+      0.09796787783338283,
+      0.6989020582772502
+     ],
+     "half_life_s": 15.766603671385042,
+     "half_life_ci95_s": [
+      8.951083735002497,
+      58.045295461625955
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -0.6948579862375339,
+     "gap_level_sd_bps": 4.017825778671827,
+     "gap_change_sd_per_bin_bps": 4.8639287612450826,
+     "gap_change_sd_per_sqrt_s_bps": 0.8880278335440304,
+     "innovation_sd_per_sqrt_s_bps": 0.7069796765230176,
+     "bin_s": 30.0,
+     "n_bins": 1684
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 1666,
+    "bins_used": 1684
+   },
+   "60s": {
+    "gap_decay": {
+     "ar_coef_c": -1.1607353866870393,
+     "ar_coef_ci95": [
+      -1.3910972715996588,
+      -0.24592856489388515
+     ],
+     "rho": -0.16073538668703935,
+     "rho_ci95": [
+      -0.39109727159965885,
+      0.7540714351061149
+     ],
+     "half_life_s": null,
+     "half_life_ci95_s": null,
+     "share_draws_without_a_half_life": 0.703,
+     "gap_level_mean_bps": -0.6870558741829371,
+     "gap_level_sd_bps": 2.8428217317850266,
+     "gap_change_sd_per_bin_bps": 4.332019056851292,
+     "gap_change_sd_per_sqrt_s_bps": 0.5592612554212739,
+     "innovation_sd_per_sqrt_s_bps": 0.36235222484698315,
+     "bin_s": 60.0,
+     "n_bins": 841
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 835,
+    "bins_used": 841
+   }
+  },
+  "capture_2026-10-30": {
+   "0.1s": {
+    "gap_decay": {
+     "ar_coef_c": -0.014595716467443377,
+     "ar_coef_ci95": [
+      -0.039657229020031305,
+      -0.005986078243869379
+     ],
+     "rho": 0.9854042835325566,
+     "rho_ci95": [
+      0.9603427709799687,
+      0.9940139217561307
+     ],
+     "half_life_s": 4.71423445511239,
+     "half_life_ci95_s": [
+      1.712954638319478,
+      11.544628566037318
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -2.006723711698308,
+     "gap_level_sd_bps": 2.699396866842392,
+     "gap_change_sd_per_bin_bps": 0.4611995129393599,
+     "gap_change_sd_per_sqrt_s_bps": 1.4584409166486751,
+     "innovation_sd_per_sqrt_s_bps": 1.4531092862851223,
+     "bin_s": 0.1,
+     "n_bins": 863935
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 861833,
+    "bins_used": 863935
+   },
+   "1s": {
+    "gap_decay": {
+     "ar_coef_c": -0.07068807620523788,
+     "ar_coef_ci95": [
+      -0.19121096730784876,
+      -0.02619536731061205
+     ],
+     "rho": 0.9293119237947621,
+     "rho_ci95": [
+      0.8087890326921513,
+      0.973804632689388
+     ],
+     "half_life_s": 9.454907916226027,
+     "half_life_ci95_s": [
+      3.2662169987960357,
+      26.112607073034393
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -2.0065411087211698,
+     "gap_level_sd_bps": 2.7012899663826717,
+     "gap_change_sd_per_bin_bps": 1.0156262667021876,
+     "gap_change_sd_per_sqrt_s_bps": 1.0156262667021876,
+     "innovation_sd_per_sqrt_s_bps": 0.9975145093947222,
+     "bin_s": 1.0,
+     "n_bins": 86391
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 86128,
+    "bins_used": 86391
+   },
+   "5s": {
+    "gap_decay": {
+     "ar_coef_c": -0.19067337657337463,
+     "ar_coef_ci95": [
+      -0.5005509755338773,
+      -0.07419965108863634
+     ],
+     "rho": 0.8093266234266254,
+     "rho_ci95": [
+      0.4994490244661227,
+      0.9258003489113638
+     ],
+     "half_life_s": 16.382375653038622,
+     "half_life_ci95_s": [
+      4.992059483883329,
+      44.95349514862418
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -2.0103463393353387,
+     "gap_level_sd_bps": 2.7676340655282123,
+     "gap_change_sd_per_bin_bps": 1.7090833759175725,
+     "gap_change_sd_per_sqrt_s_bps": 0.7643253215533038,
+     "innovation_sd_per_sqrt_s_bps": 0.7269778236383428,
+     "bin_s": 5.0,
+     "n_bins": 17276
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 17213,
+    "bins_used": 17276
+   },
+   "30s": {
+    "gap_decay": {
+     "ar_coef_c": -0.49352691837644974,
+     "ar_coef_ci95": [
+      -0.9176445419996597,
+      -0.22463637158192296
+     ],
+     "rho": 0.5064730816235503,
+     "rho_ci95": [
+      0.08235545800034032,
+      0.775363628418077
+     ],
+     "half_life_s": 30.567251738606352,
+     "half_life_ci95_s": [
+      8.328724154533804,
+      81.73163854456637
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -1.9832852783982013,
+     "gap_level_sd_bps": 2.8568032066015943,
+     "gap_change_sd_per_bin_bps": 2.83825048590317,
+     "gap_change_sd_per_sqrt_s_bps": 0.5181912716597216,
+     "innovation_sd_per_sqrt_s_bps": 0.4497340560281907,
+     "bin_s": 30.0,
+     "n_bins": 2877
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 2864,
+    "bins_used": 2877
+   },
+   "60s": {
+    "gap_decay": {
+     "ar_coef_c": -0.4759133440872294,
+     "ar_coef_ci95": [
+      -0.8324015843118824,
+      -0.24041450276136142
+     ],
+     "rho": 0.5240866559127706,
+     "rho_ci95": [
+      0.16759841568811756,
+      0.7595854972386387
+     ],
+     "half_life_s": 64.3692067487372,
+     "half_life_ci95_s": [
+      23.28361385660251,
+      151.2418185911714
+     ],
+     "share_draws_without_a_half_life": 0.0,
+     "gap_level_mean_bps": -2.0024321374618803,
+     "gap_level_sd_bps": 3.161887008997418,
+     "gap_change_sd_per_bin_bps": 3.084335703871056,
+     "gap_change_sd_per_sqrt_s_bps": 0.3981860271735177,
+     "innovation_sd_per_sqrt_s_bps": 0.3475809542437134,
+     "bin_s": 60.0,
+     "n_bins": 1437
+    },
+    "bins_with_both_books_valid_at_every_edge_used": 1430,
+    "bins_used": 1437
+   }
+  }
+ },
+ "method": "impact_fit.cross_venue_close(gap_decay=True): AR(1) of the gap on the receive-time grid, predictive pairing, 10-minute block bootstrap (1,000 draws); the regressions use every bin",
+ "n4": {
+  "may_use": "the FIT half-life and innovation volatility at 1 s and 5 s bins as the pair parent's gap reversion and gap risk",
+  "may_not_use": "the 0.1 s bin as a venue property (the receive clock's feed delay dominates there); a half-life without its bin size"
+ }
+}

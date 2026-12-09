@@ -253,7 +253,7 @@ ARRIVAL_TABLE_STATUS = "ARRIVAL_COST_FROM_RECORDED_BOOKS_ASSUMED_DELAY"        #
 
 
 def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binance", day="2026-10-29", profile_name="perp_perp_maker_taker_v1_9", n_levels=50, log=print, reject_rule=None,
-                    regimes=False, features=False):
+                    regimes=False, features=False, rows=None, regime_cuts=None, depth_caps_bps=(), survival=False):
     """Step 6 (build instructions of 7 Dec; owner 7 Dec: "Yes, add it"): arrival-cost samples for the hedge-cost table (ems/layer.fit_dynamic_cap_table(arrival=)), from the RECORDED books and
     prints only, never from simulated fills.
     One decision per public print on the `maker` venue: a taker SELL there is a resting BUY filled, so the hedge SELLS on the `hedge` venue (sgn +1, its bids); a taker BUY is the mirror (sgn -1,
@@ -276,7 +276,17 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
     by the terciles of this day's seconds (metrics.tercile_cuts); counts["regime_boundaries"] carries those cuts so a run can bucket its own decisions the same way.
     `features` (owner 10 Dec, "Yes, build them"; plan Tier 2): also the cells (HEDGE VENUE, size, "<feature>:<bucket>") of metrics.ARRIVAL_FEATURES at the DECISION: the size over the hedge
     book's depth inside the size_aware cap (needs `reject_rule`, the only path with a cap; without it that feature is unbucketed and counted), the hedge book's age, the UTC hour block.
-    The buckets are the plan's fixed starting buckets (ASSUMED)."""
+    The buckets are the plan's fixed starting buckets (ASSUMED).
+    N3 opt-ins (10 Dec; with none of them every output is as before):
+    `rows` a list: one tuple per settled decision of the plain path (refused with `reject_rule`), columns in counts["rows_columns"]: the decision's receive time, sgn, the delay it waited,
+      its second, the sample of each size (NaN when that size was not fillable), and with `depth_caps_bps` / `survival` the depth columns below. With `regimes` counts also carries
+      "regime_per_second" (second -> (volatility, spread, liquidity)), so a caller can bucket the rows with another day's cuts.
+    `regime_cuts` {dimension: [c1, c2]}: use these cuts (a FIT day's) instead of the terciles of the walked day (which would bucket a SELECT day by its own terciles).
+    `depth_caps_bps` (k, ...): per k the cap price touch x (1 -/+ k / 10,000) on the side the hedge consumes at the decision; the displayed depth inside it at the decision
+      (core DisplayedDepthImpact.effective_depth_within_cap, survival 1), the survival-scaled depth (the same, at survival()["mean"]; NaN without survival) and the displayed depth at
+      prices no worse than the SAME cap price at the arrival. 'L2 depth persistence' of the displayed book, not order survival.
+    `survival`: a core VenueState(hedge, depth_quality on) fed with the hedge view book after every hedge BOOK event (the observer runs before an event is applied, so each state is fed
+      when the next event of any venue arrives); its survival() of the consumed side at the decision goes into the row (mean, median, p10, n; NaN before its minimum samples)."""
     import heapq
     import math
     from decimal import Decimal
@@ -290,6 +300,24 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
         raise ValueError("delay_s: one delay, or a list of one or more, each > 0")
     if maker == hedge:
         raise ValueError("maker and hedge must be different venues")
+    caps = tuple(float(k) for k in depth_caps_bps)
+    if rows is not None and reject_rule is not None:
+        raise ValueError("rows: the plain path only (not with reject_rule)")
+    if (caps or survival) and rows is None:
+        raise ValueError("depth_caps_bps and survival write into rows: pass rows")
+    if any(not k > 0 for k in caps):
+        raise ValueError("depth_caps_bps: each cap > 0 bps")
+    if caps:
+        from crypto_stat_arb.simulation.impact import DisplayedDepthImpact
+        depth_model = DisplayedDepthImpact()
+    if survival:
+        from crypto_stat_arb.models import EventType
+        from crypto_stat_arb.simulation.venue_state import VenueState, VenueStateConfig
+        vstate, book_pending = VenueState(hedge, VenueStateConfig(depth_quality=True)), [None]
+    dec_of = {}                                                       # N3 rows: id(h2) -> (decision ts, cap prices, displayed depths, survival-scaled depths, survival summary)
+    if rows is not None:
+        counts_cols = (["ts", "sgn", "delay_s", "second"] + [f"bps_size_{x:g}" for x in sizes] + [f"dec_depth_cap_{k:g}" for k in caps]
+                       + [f"dec_depth_surv_cap_{k:g}" for k in caps] + [f"arr_depth_cap_{k:g}" for k in caps] + (["surv_mean", "surv_median", "surv_p10", "surv_n"] if survival else []))
     if reject_rule is not None:
         from crypto_stat_arb.ems.layer import hedge_cap_size_aware
         rr = {k: reject_rule[k] for k in ("slack_bps", "max_slip_bps", "retry_limit", "backoff_s", "tick")}
@@ -315,6 +343,8 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
         out.update({k: [] for d in cond.values() for k in d.values()})
     counts = dict.fromkeys(("decisions", "samples", "hedge_book_not_valid_at_decision", "size_not_fillable_at_decision", "hedge_book_not_valid_at_arrival", "size_not_fillable_at_arrival",
                             "no_data_after_the_decision"), 0)
+    if rows is not None:
+        counts["rows_columns"] = counts_cols
     if reject_rule is not None:
         counts.update(dict.fromkeys(("sends_rejected", "rejected_after_the_last_retry", "filled_after_a_rejection", "hedge_book_not_valid_at_a_retry", "size_not_fillable_at_a_retry"), 0))
     pending, last, queued = [], [None], [0]                          # pending: a heap of (due, queue number, sgn, price, h2[, (stage, attempt, cap)])
@@ -367,6 +397,12 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
 
     def observer(ev, ts, fv, views):
         hv = views[hedge]
+        if survival:                                                  # the hedge book event before this one is applied by now: feed its state once
+            if book_pending[0] is not None:
+                vstate.on_book(hv, book_pending[0])
+                book_pending[0] = None
+            if fv == hedge and getattr(ev, "event_type", None) in (EventType.BOOK_SNAPSHOT, EventType.BOOK_DELTA):
+                book_pending[0] = ts
         while pending and pending[0][0] <= ts:                        # the hedge book still stands as it did at the due time: this event is not applied yet
             due, _, sgn, price, h2, *rule = heapq.heappop(pending)
             if rule:
@@ -374,15 +410,23 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
                 continue
             if validity_code(hv, due, depth=False) != 0:
                 counts["hedge_book_not_valid_at_arrival"] += 1
+                dec_of.pop(id(h2), None)
                 continue
             lv = hv.levels("bid" if sgn > 0 else "ask", n_levels)
+            vals = {}
             for x, a in h2.items():
                 b = _vwap_levels(lv, x)[0]
                 if b is None:
                     counts["size_not_fillable_at_arrival"] += 1
                 else:
-                    keep(key[x], sgn * (a - b) / price * 1e4, h2)
+                    vals[x] = sgn * (a - b) / price * 1e4
+                    keep(key[x], vals[x], h2)
                     counts["samples"] += 1
+            if rows is not None:
+                t0, cap_px, dec_d, dec_e, sv = dec_of.pop(id(h2))
+                arr_d = [depth_model.effective_depth_within_cap(lv, c, sgn < 0, 1.0) for c in cap_px]
+                rows.append((t0, float(sgn), due - t0, float(int(t0)), *[vals.get(x, math.nan) for x in sizes], *dec_d, *dec_e, *arr_d,
+                             *((sv["mean"], sv["median"], sv["p10"], float(sv["n"])) if sv else ((math.nan,) * 4 if survival else ()))))
         counts["last_ts"] = ts
         if regimes and int(ts) != reg[0]:                             # once a second, the maker venue's book (as the replay's _regime_tick)
             mb, ma = views[maker].levels("bid", 1), views[maker].levels("ask", 1)
@@ -424,14 +468,27 @@ def arrival_samples(session_dir, sizes, delay_s, *, maker="bybit", hedge="binanc
             dsec_of[id(h2)] = int(ts)
             if features:
                 feat_of[id(h2)] = {key[x]: arrival_features(x, None, age, ts) for x in h2}
+            if rows is not None:
+                touch = lv[0][0]
+                cap_px = [touch * (1 - k / 1e4) if sgn > 0 else touch * (1 + k / 1e4) for k in caps]
+                sv = vstate.survival("bid" if sgn > 0 else "ask", ts) if survival else None
+                dec_of[id(h2)] = (ts, cap_px, [depth_model.effective_depth_within_cap(lv, c, sgn < 0, 1.0) for c in cap_px],
+                                  [depth_model.effective_depth_within_cap(lv, c, sgn < 0, sv["mean"]) if sv else math.nan for c in cap_px], sv)
             push(ts, (sgn, price, h2))
 
     prep_capture(session_dir, None, False, profile_name=profile_name, day=day, log=log, observer=observer)
     counts["no_data_after_the_decision"] += len(pending)
     if regimes:
-        cuts = {d: tercile_cuts([v[i] for v in per_sec.values()]) for i, d in enumerate(REGIME_DIMS)} if len(per_sec) >= 3 else {}
+        if regime_cuts is not None:                                   # N3: another day's cuts (the FIT day's), never this day's terciles
+            cuts = {d: [float(c) for c in regime_cuts[d]] for d in REGIME_DIMS}
+        else:
+            cuts = {d: tercile_cuts([v[i] for v in per_sec.values()]) for i, d in enumerate(REGIME_DIMS)} if len(per_sec) >= 3 else {}
         counts.update(regime_boundaries=cuts, regime_seconds=len(per_sec), regime_unbucketed=0,
                       regime_basis=f"the {maker} book once a second (metrics.regime_sample), terciles of this day's {len(per_sec)} seconds; a sample takes the bucket of its decision second")
+        if regime_cuts is not None:
+            counts["regime_basis"] = f"the {maker} book once a second (metrics.regime_sample); cuts GIVEN by the caller (regime_cuts), not this day's terciles"
+        if rows is not None:
+            counts["regime_per_second"] = per_sec
         for k in [k for k in out if k[2] == "all"]:
             for v, sec in zip(out[k], secs.get(k, [])):
                 sample = per_sec.get(sec) if sec is not None else None
@@ -504,6 +561,31 @@ def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, ever
                 out[f"{side}_px"][i, j], out[f"{side}_qty"][i, j] = float(p), float(q)
     pr = np.array(prints) if prints else np.zeros((0, 4))
     out.update(pt=pr[:, 0], pp=pr[:, 1], pq=pr[:, 2], ps=pr[:, 3])
+    return out
+
+
+def sweep_refill_samples(session_dir, sweeps, horizons_s, *, venue="binance", day="2026-10-29", log=print):
+    """N3 g (10 Dec): the displayed depth left at FIXED prices after large public sweeps, read from a recorded session through prep_capture's one walk (its observer). Public data only.
+    `sweeps`: rows (t_pre, t_last, sign, limit): t_pre the time to read the book before the sweep, t_last the receive time of its last print, sign +1 a buy aggressor (it consumed the asks),
+    -1 a sell (the bids), limit its worst print price. At t_pre and at t_last + h for each h of `horizons_s` the view book's depth at prices no worse than `limit` on the consumed side
+    (OrderBook.depth_within: the band the sweep took) is read; NaN when the book is not valid then (validity_code without the depth bit) or the walk ends first. The book read is the one
+    standing at that time (the observer runs before the event at or after it is applied). Returns an array (n sweeps, 1 + len(horizons_s)): column 0 at t_pre. Read only."""
+    import heapq
+    sw = np.asarray(sweeps, float).reshape(-1, 4)
+    hs = [float(h) for h in horizons_s]
+    if any(not h >= 0 for h in hs):
+        raise ValueError("horizons_s: each >= 0")
+    out = np.full((len(sw), 1 + len(hs)), np.nan)
+    sched = [(sw[i, 0], i, 0) for i in range(len(sw))] + [(sw[i, 1] + h, i, j + 1) for i in range(len(sw)) for j, h in enumerate(hs)]
+    heapq.heapify(sched)
+
+    def observer(ev, ts, fv, views):
+        v = views[venue]
+        while sched and sched[0][0] <= ts:
+            due, i, j = heapq.heappop(sched)
+            if v.ready and validity_code(v, due, depth=False) == 0:
+                out[i, j] = v.depth_within("ask" if sw[i, 2] > 0 else "bid", sw[i, 3])
+    prep_capture(session_dir, None, False, day=day, log=log, observer=observer)
     return out
 
 

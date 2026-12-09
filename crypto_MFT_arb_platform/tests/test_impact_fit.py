@@ -965,5 +965,327 @@ class S4LearntTable8Dec(unittest.TestCase):
         up = [r["cost_bps"] for r in ev["table"] if int(r["t0"]) // block % 2 == 0]
         self.assertTrue(all(abs(c - 3.5) < 0.02 for c in up))
 
+
+class N3WalkOptIns(unittest.TestCase):
+    """N3 (10 Dec): the opt-in rows / regime_cuts / depth_caps_bps / survival of arrival_samples, and sweep_refill_samples. Hand-calculated on scripted books (prep_capture mocked)."""
+
+    @staticmethod
+    def _walk(script, views, hedge, maker=None):
+        from types import SimpleNamespace
+        from crypto_stat_arb.models import EventType, TradeEvent
+
+        def walk(session_dir, out_npz=None, validity=False, observer=None, **kw):
+            for kind, ts, x, y in script:
+                if kind == "trade":
+                    ev = TradeEvent(event_id="e", venue="bybit", instrument_id="SOLUSDT", trade_id="t", exchange_ts_ns=round(ts * 1e9), source_ts_ns=round(ts * 1e9),
+                                    receive_ts_ns=round(ts * 1e9), price=Decimal(str(y)), quantity=Decimal("1"), aggressor_side=x)
+                    observer(ev, ts, "bybit", views)
+                else:
+                    observer(SimpleNamespace(event_type=EventType.BOOK_SNAPSHOT), ts, "bybit" if kind == "mbook" else "binance", views)
+                    (maker if kind == "mbook" else hedge).apply_snapshot(x, y, ts)
+            return {}
+        return walk
+
+    B0, A0 = [[100.00, 2.0], [99.90, 10.0]], [[100.10, 2.0], [100.20, 10.0]]
+    B1, A1 = [[99.95, 2.0], [99.90, 10.0]], [[100.05, 2.0], [100.20, 10.0]]
+
+    def _step6_script(self):
+        return [("book", 9.99, self.B0, self.A0), ("trade", 10.000, "SELL", 100.0), ("trade", 10.000, "SELL", 99.99), ("book", 10.020, self.B1, self.A0), ("book", 10.050, self.B1, self.A0),
+                ("trade", 20.000, "BUY", 100.1), ("book", 29.99, self.B1, self.A0), ("trade", 30.000, "BUY", 100.1), ("book", 30.020, self.B1, self.A1), ("book", 30.060, self.B1, self.A1),
+                ("trade", 30.070, "SELL", 100.0)]
+
+    def _run(self, script, sizes, delay=0.040, **kw):
+        from unittest import mock
+        from new_backtest import impact_prep as P
+        hedge, maker = FloatBook("binance", "SOLUSDT"), FloatBook("bybit", "SOLUSDT")
+        with mock.patch.object(P, "prep_capture", side_effect=self._walk(script, {"bybit": maker, "binance": hedge}, hedge, maker)):
+            return P.arrival_samples("rec", sizes, delay, **kw)
+
+    def test_rows_and_depth_caps_by_hand_and_the_default_output_unchanged(self):
+        """The Step 6 script. 10.000 s SELL (sgn +1, the hedge sells the bids): touch 100.00; cap 3 bps = 99.97 holds 2.0 at the decision, and at the arrival (10.040 s, bids 99.95 x 2,
+        99.90 x 10) nothing at or above 99.97: 0.0; cap 20 bps = 99.80 holds 12.0 at both. 30.000 s BUY (sgn -1, the asks): touch 100.10; cap 3 bps = 100.13003 holds 2.0 at the decision
+        and 2.0 at the arrival (asks 100.05 x 2, 100.20 x 10); cap 20 bps = 100.3002 holds 12.0 at both. 500 SOL is never fillable: NaN. No survival: those columns are absent."""
+        plain = self._run(self._step6_script(), [1, 5, 500])
+        rows = []
+        got = self._run(self._step6_script(), [1, 5, 500], rows=rows, depth_caps_bps=(3, 20))
+        self.assertEqual(plain[0], got[0])                                                    # the samples are unchanged
+        self.assertEqual({k: v for k, v in got[1].items() if k != "rows_columns"}, plain[1])
+        self.assertEqual(got[1]["rows_columns"], ["ts", "sgn", "delay_s", "second", "bps_size_1", "bps_size_5", "bps_size_500", "dec_depth_cap_3", "dec_depth_cap_20",
+                                                  "dec_depth_surv_cap_3", "dec_depth_surv_cap_20", "arr_depth_cap_3", "arr_depth_cap_20"])
+        self.assertEqual(len(rows), 2)
+        r1, r2 = rows
+        self.assertEqual(r1[:4], (10.0, 1.0, r1[2], 10.0))
+        self.assertAlmostEqual(r1[2], 0.040, places=9)
+        self.assertAlmostEqual(r1[4], 5.0, places=7); self.assertAlmostEqual(r1[5], 2.0, places=7); self.assertTrue(np.isnan(r1[6]))
+        self.assertEqual(r1[7:9], (2.0, 12.0)); self.assertTrue(np.isnan(r1[9]) and np.isnan(r1[10])); self.assertEqual(r1[11:13], (0.0, 12.0))
+        self.assertEqual(r2[1], -1.0)
+        self.assertAlmostEqual(r2[4], -0.05 / 100.1 * 1e4, places=7)
+        self.assertEqual(r2[7:9], (2.0, 12.0)); self.assertEqual(r2[11:13], (2.0, 12.0))
+
+    def test_survival_fed_once_per_hedge_book_event_and_scaled_depth(self):
+        """Twelve hedge snapshots at 10.0 .. 11.1 s: bids 100.00 x 2, 99.90 x 10 eleven times, then 100.00 x 1. Each state is fed to the core VenueState when the next event arrives. Updates
+        2 to 11 give two bid ratios of 1.0 each (20 samples); the 12th (fed at the 11.2 s print) gives min(1, 2) / 2 = 0.5 and 1.0. At the 11.2 s SELL: n 22, mean 21.5 / 22, median and p10
+        1.0. Cap 3 bps = 99.97 holds 1.0; the survival-scaled depth is 1.0 x 21.5 / 22. Arrival 0.040 s later, settled at the 11.25 s snapshot (same bids): 1.0; VWAP of 1 SOL unchanged: 0 bps."""
+        b, a = [[100.00, 2.0], [99.90, 10.0]], [[100.10, 2.0], [100.20, 10.0]]
+        script = [("book", round(10.0 + 0.1 * i, 1), b, a) for i in range(11)] + [("book", 11.1, [[100.00, 1.0], [99.90, 10.0]], a), ("trade", 11.2, "SELL", 100.0),
+                                                                                  ("book", 11.25, [[100.00, 1.0], [99.90, 10.0]], a)]
+        rows = []
+        _, counts = self._run(script, [1], rows=rows, depth_caps_bps=(3,), survival=True)
+        self.assertEqual(counts["rows_columns"][-4:], ["surv_mean", "surv_median", "surv_p10", "surv_n"])
+        (r,) = rows
+        self.assertAlmostEqual(r[4], 0.0, places=9)
+        self.assertEqual(r[5], 1.0)                                                           # displayed inside the 3 bps cap at the decision
+        self.assertAlmostEqual(r[6], 21.5 / 22, places=12)                                    # effective_depth_within_cap at the survival mean
+        self.assertEqual(r[7], 1.0)                                                           # at the arrival
+        self.assertAlmostEqual(r[8], 21.5 / 22, places=12)
+        self.assertEqual((r[9], r[10], r[11]), (1.0, 1.0, 22.0))
+
+    def test_given_regime_cuts_replace_the_days_terciles_and_rows_need_the_plain_path(self):
+        """The Step 5b script: its own terciles put the 10 s decision in spread:low and the 30 s one in spread:high. With regime_cuts spread [20, 30] bps both are low; the per-second
+        values are returned for the caller. rows with reject_rule, or depth caps / survival without rows, are refused."""
+        script = [("mbook", 9.98, [[100.00, 1.0]], [[100.02, 1.0]]), ("book", 9.99, self.B0, self.A0), ("trade", 10.000, "SELL", 100.0), ("book", 10.020, self.B1, self.A0),
+                  ("book", 10.050, self.B1, self.A0), ("trade", 20.000, "BUY", 100.1), ("mbook", 29.98, [[100.00, 10.0]], [[100.10, 10.0]]),
+                  ("book", 29.99, self.B1, self.A0), ("trade", 30.000, "BUY", 100.1), ("book", 30.020, self.B1, self.A1), ("book", 30.060, self.B1, self.A1)]
+        own, _ = self._run(script, [1], regimes=True)
+        self.assertEqual(len(own[("BINANCE", "1", "spread:high")]), 1)
+        cuts = {"volatility": [0.0, 1.0], "spread": [20.0, 30.0], "liquidity": [1.0, 5.0]}
+        rows = []
+        given, counts = self._run(script, [1], regimes=True, regime_cuts=cuts, rows=rows)
+        self.assertEqual(len(given[("BINANCE", "1", "spread:low")]), 2)
+        self.assertNotIn(("BINANCE", "1", "spread:high"), given)
+        self.assertEqual(counts["regime_boundaries"], cuts)
+        self.assertEqual(sorted(counts["regime_per_second"]), [9, 10, 20, 29, 30])
+        with self.assertRaisesRegex(ValueError, "plain path"):
+            self._run(script, [1], rows=[], reject_rule={"slack_bps": 1, "max_slip_bps": 5, "retry_limit": 0, "backoff_s": 0.1, "tick": 0.01})
+        with self.assertRaisesRegex(ValueError, "pass rows"):
+            self._run(script, [1], depth_caps_bps=(2,))
+
+    def test_sweep_refill_reads_fixed_price_depth_at_each_time(self):
+        """A sell sweep (consumed the bids) with worst print 99.90. Bids 100.00 x 2, 99.90 x 10 at 9.99 s: 12.0 at t_pre 9.995. 9.999 s: 99.90 x 4 only, so at 10.0 + 0 (read before the
+        10.0 event) 4.0. 10.03 s: 100.00 x 1, 99.90 x 10: at 10.05 (read at the 10.06 event) 11.0. 12.0 s is after the last event: NaN. A buy sweep at 100.20 reads the asks <= 100.20: 12.0
+        at 9.995. A book older than 1 s at its time is not valid: NaN."""
+        from unittest import mock
+        from new_backtest import impact_prep as P
+        hedge = FloatBook("binance", "SOLUSDT")
+        views = {"bybit": FloatBook("bybit", "SOLUSDT"), "binance": hedge}
+        a = [[100.10, 2.0], [100.20, 10.0]]
+        script = [("book", 9.99, [[100.00, 2.0], [99.90, 10.0]], a), ("book", 9.999, [[99.90, 4.0]], a), ("trade", 10.0, "SELL", 99.9), ("book", 10.03, [[100.00, 1.0], [99.90, 10.0]], a),
+                  ("book", 10.06, [[100.00, 1.0], [99.90, 10.0]], a), ("book", 13.5, [[100.00, 1.0], [99.90, 10.0]], a)]
+        sweeps = [(9.995, 10.0, -1, 99.90), (9.995, 10.0, 1, 100.20), (10.0, 12.0, -1, 99.90)]
+        with mock.patch.object(P, "prep_capture", side_effect=self._walk(script, views, hedge)):
+            out = P.sweep_refill_samples("rec", sweeps, (0.0, 0.05, 2.0))
+        self.assertEqual(out.shape, (3, 4))
+        self.assertEqual(list(out[0, :3]), [12.0, 4.0, 11.0])
+        self.assertTrue(np.isnan(out[0, 3]))                                                  # 12.0 s: the 10.06 book is 1.94 s old at 12.0, not valid
+        self.assertEqual(out[1, 0], 12.0)
+        self.assertTrue(np.isnan(out[2, 3]))                                                  # 14.0 s: after the last event
+
+
+def n3_grid(t, mid, prints=None, dk=None):
+    """A hand-made window of one venue: the grid (t, mid, depth columns at 2 / 5 / 10 bps, validity code 0) and its prints (t, s, p, v, xt)."""
+    n = len(t)
+    g = {"t": np.asarray(t, float), "mid": np.asarray(mid, float), "dbid": np.ones((n, 3)) if dk is None else dk.copy(), "dask": np.ones((n, 3)) if dk is None else dk.copy(),
+         "vcode": np.zeros(n, np.uint8)}
+    pt, ps, pp, pv, px = prints if prints is not None else ([], [], [], [], [])
+    g.update(tr_t=np.asarray(pt, float), tr_s=np.asarray(ps, int), tr_p=np.asarray(pp, float), tr_v=np.asarray(pv, float), tr_xt=np.asarray(px, float))
+    return g
+
+
+class N3TableFunctions(unittest.TestCase):
+    """N3 (10 Dec): the table-side functions of impact_fit, each on hand-made data with hand-calculated answers."""
+
+    def setUp(self):
+        from new_backtest import impact_fit as F
+        self.F = F
+
+    def test_runs_of_carries_the_worst_print_price_and_the_first_exchange_time(self):
+        """Prints 1.00 s buy 100.00, 1.05 s buy 100.02 (one run at dt 0.1), 1.50 s sell 99.98: worst prices 100.02 and 99.98; exchange times of the first prints 0.99 and 1.49. sub() keeps them aligned."""
+        t = np.arange(31) / 10
+        g = n3_grid(t, np.full(31, 100.0), ([1.0, 1.05, 1.5], [1, 1, -1], [100.0, 100.02, 99.98], [1.0, 1.0, 1.0], [0.99, 0.99, 1.49]))
+        r = self.F.runs_of({"bybit": g, "binance": n3_grid(t, np.full(31, 100.0))}, 1.0, "bybit", "binance", 0.1, "w")
+        self.assertEqual(list(r["px_worst"]), [100.02, 99.98])
+        self.assertEqual(list(r["xts"]), [0.99, 1.49])
+        r["path"] = {k: v for k, v in r["path"].items()}
+        s2 = self.F.sub(r, np.array([False, True]))
+        self.assertEqual((list(s2["px_worst"]), list(s2["xts"])), ([99.98], [1.49]))
+
+    def test_bootstrap_a_draws_only_when_asked(self):
+        rng = np.random.default_rng(4)
+        Q, D, bl = rng.uniform(1, 20, 600), np.full(600, 10.0), np.arange(600) // 30
+        y = 0.5 + 2.0 * (Q / D) ** 0.6 + rng.normal(0, 0.1, 600)
+        plain = self.F.bootstrap_a(Q, D, y, bl, reps=100)
+        withd = self.F.bootstrap_a(Q, D, y, bl, reps=100, draws=True)
+        self.assertNotIn("draws", plain)
+        dr = withd.pop("draws")
+        self.assertEqual(plain, withd)
+        self.assertEqual(len(dr["delta"]), 100)
+        self.assertEqual(self.F._ci(dr["delta"]), plain["ci95"]["delta"])
+
+    def test_gap_decay_reads_the_level_only_regression_and_moves_no_other_number(self):
+        """Binance mid a random walk near 100; Bybit's gap x follows x[k+1] = 0.5 x[k] + e (e ~ N(0, 1) bps) once a second, held for the second's ten grid points: rho about 0.5, half-life about 1 s.
+        With gap_decay the report only gains the key: every other number is the same."""
+        rng = np.random.default_rng(11)
+        nsec = 3600
+        x = np.zeros(nsec)
+        for k in range(1, nsec):
+            x[k] = 0.5 * x[k - 1] + rng.normal(0, 1.0)
+        t = 1000.0 + np.arange(nsec * 10) / 10
+        bn = 100.0 * np.exp(np.cumsum(rng.normal(0, 2e-5, nsec * 10)))
+        by = bn * (1 + np.repeat(x, 10) / 1e4)
+        arrays = {}
+        for v, mid in (("bybit", by), ("binance", bn)):
+            m = 2 * nsec
+            arrays.update({f"{v}_t": t, f"{v}_mid": mid, f"{v}_dbid": rng.uniform(50, 150, (len(t), 3)), f"{v}_dask": rng.uniform(50, 150, (len(t), 3)),
+                           f"{v}_tr_t": np.sort(rng.uniform(t[0], t[-1], m)), f"{v}_tr_v": rng.exponential(1.0, m), f"{v}_tr_s": rng.choice([-1, 1], m)})
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "grid.npz"
+            np.savez(path, **arrays)
+            plain = self.F.cross_venue_close({"w": str(path)}, reps=100, deltas=(1.0,))
+            gd = self.F.cross_venue_close({"w": str(path)}, reps=100, deltas=(1.0,), gap_decay=True)
+        row = gd["windows"]["w"]["1s"].pop("gap_decay")
+        self.assertEqual(json.dumps(plain, sort_keys=True), json.dumps(gd, sort_keys=True))
+        self.assertAlmostEqual(row["rho"], 1 + row["ar_coef_c"], places=12)
+        self.assertLess(abs(row["rho"] - 0.5), 0.06)
+        self.assertAlmostEqual(row["half_life_s"], np.log(0.5) / np.log(row["rho"]), places=9)
+        self.assertTrue(0.75 < row["half_life_s"] < 1.3)
+        self.assertLessEqual(row["half_life_ci95_s"][0], row["half_life_s"])
+
+    def test_print_moves_by_hand(self):
+        """Grids every 0.1 s on 0..20 s. Bybit mid 100 until 10.0 s, 99.9 from 10.1 s; Binance mid 200 until 10.4 s, 199.8 from 10.5 s. Prints on Bybit: 10.0 s two taker SELLs of 1 and 2
+        (one decision, the hedge sells: sgn +1, Q 3) and 12.0 s a taker BUY of 4 (sgn -1).
+        10.0 s: after 0.1 s 0; after 1 s (200 - 199.8) / 200 = +10 bps; before 1 s 0; markout 1 s (100 - 99.9) / 100 = +10 bps. With Binance's 11.0 s point invalid, after 1 s is NaN.
+        12.0 s: after 1 s 0; before 5 s -1 x (200 - 199.8) / 199.8 = -10.01 bps (favourable); markout 0. 60 s after 12 s is past the grid: NaN. Volatility of the decision seconds 0 and 0;
+        second 11 (11 s against 10 s) 10 bps."""
+        t = np.arange(201) / 10
+        g_y = n3_grid(t, np.where(t >= 10.05, 99.9, 100.0), ([10.0, 10.0, 12.0], [-1, -1, 1], [100.0, 100.0, 100.0], [1.0, 2.0, 4.0], [10.0, 10.0, 12.0]))
+        g_b = n3_grid(t, np.where(t >= 10.45, 199.8, 200.0))
+        pm = self.F.print_moves({"bybit": g_y, "binance": g_b})
+        self.assertEqual(list(pm["sgn"]), [1.0, -1.0])
+        self.assertEqual(list(pm["Q"]), [3.0, 4.0])
+        self.assertEqual(pm["after"][0.1][0], 0.0)
+        self.assertAlmostEqual(pm["after"][1.0][0], 10.0, places=9)
+        self.assertEqual(pm["before"][1.0][0], 0.0)
+        self.assertAlmostEqual(pm["markout"][1.0][0], 10.0, places=9)
+        self.assertEqual(pm["after"][1.0][1], 0.0)
+        self.assertAlmostEqual(pm["before"][5.0][1], -0.2 / 199.8 * 1e4, places=9)
+        self.assertEqual(pm["markout"][1.0][1], 0.0)
+        self.assertTrue(np.isnan(pm["after"][60.0][1]))
+        self.assertEqual(list(pm["vol_bps"]), [0.0, 0.0])
+        self.assertAlmostEqual(pm["second_vol"][list(np.arange(1.0, 20.0)).index(11.0)], 0.1 / 100 * 1e4, places=9)
+        g_b["vcode"][110] = 4
+        self.assertTrue(np.isnan(self.F.print_moves({"bybit": g_y, "binance": g_b})["after"][1.0][0]))
+
+    def test_move_cell_by_hand(self):
+        """400 values 1, 3, 1, 3 ... in 20 blocks of 20 (ten of each in every block): mean 2, every block mean 2 so the interval is [2, 2]; sd sqrt(400 / 399); p5 1, p95 3.
+        199 values: INSUFFICIENT and nothing else."""
+        rng = np.random.default_rng(0)
+        x = np.tile([1.0, 3.0], 200)
+        c = self.F.move_cell(x, np.arange(400) // 20, rng, reps=200)
+        self.assertEqual((c["n"], c["status"], c["n_blocks"], c["mean_bps"], c["mean_ci95"]), (400, "OBSERVATIONAL", 20, 2.0, [2.0, 2.0]))
+        self.assertAlmostEqual(c["sd_bps"], np.sqrt(400 / 399), places=12)
+        self.assertEqual((c["quantiles_bps"]["p5"], c["quantiles_bps"]["p95"]), (1.0, 3.0))
+        self.assertEqual(self.F.move_cell(x[:199], np.zeros(199), rng), {"n": 199, "status": "INSUFFICIENT", "min_cell_ASSUMED": self.F.MIN_CELL})
+
+    def test_drift_variance_fit_by_hand(self):
+        """d = 1 s: values 0, 2 (mean 1, variance 1); d = 2 s: 2 - sqrt 2, 2 + sqrt 2 (mean 2, variance 2); one pair in every block, so every draw is the point.
+        mu = (1 x 1 + 2 x 2) / (1 + 4) = 1 bps/s; v(d) = 0 + 1 x d: 1 bps^2/s, floor 0."""
+        n = 100
+        moves = {1.0: np.tile([0.0, 2.0], n), 2.0: np.tile([2 - np.sqrt(2), 2 + np.sqrt(2)], n)}
+        r = self.F.drift_variance_fit(moves, np.arange(2 * n) // 2, np.random.default_rng(0), reps=50)
+        self.assertAlmostEqual(r["drift_bps_per_s"], 1.0, places=12)
+        self.assertAlmostEqual(r["var_bps2_per_s"], 1.0, places=9)
+        self.assertAlmostEqual(r["var_floor_bps2"], 0.0, places=9)
+        for lo, hi in (r["drift_ci95"], r["var_per_s_ci95"]):
+            self.assertAlmostEqual(lo, hi, places=9)
+        self.assertIsNone(self.F.drift_variance_fit(moves, np.zeros(2 * n), np.random.default_rng(0), max_h=1.0))
+
+    def test_depth_reversion_by_hand(self):
+        """D_5 on the bids: 10 SOL (= normal), dropping to 4 SOL at 5.0 s of every 20 s episode and back to 10 at 7.0 s; 300 episodes (6,000 s, 10 blocks).
+        Events: 300 entries, each back at or above 9 after exactly 2.0 s: median 2.0, interval [2, 2]. AR(1) at 1 s, per episode 20 pairs: x = L = log 0.4 at 5 and 6 s, else 0;
+        dx = L at 4 s, 0 at 5 s, -L at 6 s: cov = -L^2 / 20, var = 1.8 L^2 / 20, c = -1 / 1.8, rho = 0.8 / 1.8, half-life ln 0.5 / ln(0.8 / 1.8) s (the last episode has 19 pairs, not 20:
+        one (0, 0) pair fewer, so within 1e-4)."""
+        n = 300 * 200
+        t = np.arange(n) / 10
+        dk = np.full((n, 3), 10.0)
+        ph = np.arange(n) % 200
+        dk[(ph >= 50) & (ph < 70), 1] = 4.0
+        g = n3_grid(t, np.full(n, 100.0), dk=dk)
+        r = self.F.depth_reversion({"binance": g}, "binance", "bid", 5.0, 10.0, np.random.default_rng(0), reps=100)
+        ev = r["events"]
+        self.assertEqual((ev["entries"], ev["recovered"], ev["censored"]), (300, 300, 0))
+        self.assertAlmostEqual(ev["median_s"], 2.0, places=9)
+        self.assertAlmostEqual(ev["median_ci95_s"][0], 2.0, places=9); self.assertAlmostEqual(ev["median_ci95_s"][1], 2.0, places=9)
+        self.assertAlmostEqual(r["ar1"]["coef_c"], -1 / 1.8, places=4)
+        self.assertAlmostEqual(r["ar1"]["half_life_s"], np.log(0.5) / np.log(0.8 / 1.8), places=4)
+        self.assertEqual(r["pairs"], 5999)
+
+    def test_arrival_depth_table_by_hand(self):
+        """FIT: 400 decisions, decision depth 10 inside the 2 bps cap, arrival depth 5 for 100 of them and 10 for 300: ratio p10 0.5, p25 0.5 + 0.75 x 0.5 = 0.875, p50 1.0; survival mean 0.8,
+        so the survival-scaled calibration is (100 x 5 + 300 x 10) / (400 x 8) = 1.09375. SELECT: 400, half at 0.5: coverage 1.0 at FIT's p10 and 0.5 at its p50. 150 SELECT rows: INSUFFICIENT."""
+        def rows(n, half):
+            arr = np.full(n, 10.0)
+            arr[:half] = 5.0
+            return {"ts": np.arange(n) * 30.0, "sgn": np.tile([1.0, -1.0], n // 2), "delay_s": np.full(n, 0.005), "dec_depth_cap_2": np.full(n, 10.0), "arr_depth_cap_2": arr,
+                    "dec_depth_surv_cap_2": np.full(n, 8.0), "surv_mean": np.full(n, 0.8)}
+        r = self.F.arrival_depth_table(rows(400, 100), rows(400, 200), (2.0,), [0.005] * 5, np.random.default_rng(0), reps=100)
+        a = r["by_cap"]["2"]["all"]
+        self.assertEqual((a["fit_quantiles"]["p10"], a["fit_quantiles"]["p25"], a["fit_quantiles"]["p50"]), (0.5, 0.875, 1.0))
+        self.assertAlmostEqual(a["survival_scaled_calibration"]["sum_arrival_over_sum_predicted"], 1.09375, places=12)
+        self.assertEqual((a["select"]["coverage_at_FIT_quantiles"]["p10"], a["select"]["coverage_at_FIT_quantiles"]["p50"]), (1.0, 0.5))
+        small = self.F.arrival_depth_table(rows(400, 100), rows(150, 50), (2.0,), [0.005], np.random.default_rng(0), reps=50)
+        self.assertEqual(small["by_cap"]["2"]["all"]["select"]["status"], "INSUFFICIENT")
+
+    def test_refill_tau_recovers_an_exact_exponential(self):
+        """300 sweeps (10 blocks), D_pre 10, take 10, D(h) = 10 - 10 exp(-h / 2): the missing share is exp(-h / 2) at every h, so tau = 2.0 s (pure) and phi 0 with tau 2.0 (two-part); every draw is
+        the point. A sweep with a NaN horizon is left out."""
+        H = self.F.N3_REFILL_H
+        n = 300
+        after = np.tile([10 - 10 * np.exp(-h / 2.0) for h in H], (n, 1))
+        after[0, 3] = np.nan
+        r = self.F.refill_tau(np.full(n, 10.0), after, np.full(n, 10.0), H, np.arange(n) // 30, np.random.default_rng(0), reps=50)
+        self.assertEqual(r["n"], n - 1)
+        self.assertEqual((r["tau_pure_exp_s"], r["tau_pure_exp_ci95_s"]), (2.0, [2.0, 2.0]))
+        self.assertEqual((r["two_part"]["phi_never_back"], r["two_part"]["tau_s"]), (0.0, 2.0))
+        for h, m in zip(H, r["missing_share"]):
+            self.assertAlmostEqual(m, np.exp(-h / 2.0), places=12)
+
+    def test_refill_tau_refuses_a_missing_share_outside_zero_one(self):
+        """Guard: D_pre 100, take 10, D(h) = 70 at every h: the missing share is 30 / 10 = 3 everywhere (the band lost more than the take), outside [-0.1, 1.1]: NOT IDENTIFIED, no tau,
+        the share and its interval still reported (every draw is 3)."""
+        H = self.F.N3_REFILL_H
+        n = 300
+        r = self.F.refill_tau(np.full(n, 100.0), np.full((n, len(H)), 70.0), np.full(n, 10.0), H, np.arange(n) // 30, np.random.default_rng(0), reps=50)
+        self.assertTrue(r["status"].startswith("NOT IDENTIFIED"))
+        self.assertIsNone(r["tau_pure_exp_s"])
+        self.assertIsNone(r["two_part"])
+        self.assertEqual(r["n"], n)
+        for m, ci in zip(r["missing_share"], r["missing_share_ci95"]):
+            self.assertAlmostEqual(m, 3.0, places=12)
+            self.assertAlmostEqual(ci[0], 3.0, places=12)
+            self.assertAlmostEqual(ci[1], 3.0, places=12)
+
+    def test_bootstrap_power_exact_curve_and_equals_fit_power(self):
+        """y = 2 (Q/D)^0.5 exactly, 400 rows in 10 blocks, one row with D = 0 left out: b = 2, delta = 0.5 in the value and in every draw (interval degenerate); the value is fit_power's.
+        With noise, the point value still equals fit_power and the delta interval holds the point."""
+        rng = np.random.default_rng(3)
+        Q, D = rng.uniform(1, 50, 400), rng.uniform(100, 1000, 400)
+        D[7] = 0.0
+        y = 2.0 * (Q / np.where(D > 0, D, 1.0)) ** 0.5
+        bl = np.arange(400) // 40
+        r = self.F.bootstrap_power(Q, D, y, bl, reps=40, seed=1, draws=True)
+        self.assertEqual(r["n"], 399)
+        self.assertEqual(r["n_blocks"], 10)
+        self.assertAlmostEqual(r["value"]["b"], 2.0, places=9)
+        self.assertEqual(r["value"]["delta"], 0.5)
+        self.assertEqual(r["ci95"]["delta"], [0.5, 0.5])
+        self.assertTrue(np.allclose(r["draws"]["b"], 2.0))
+        yn = y + rng.normal(0, 0.05, 400)
+        r2 = self.F.bootstrap_power(Q, D, yn, bl, reps=200, seed=1)
+        fp = self.F.fit_power(Q, D, yn)
+        self.assertEqual((r2["value"]["b"], r2["value"]["delta"]), (fp["b"], fp["delta"]))
+        self.assertLessEqual(r2["ci95"]["delta"][0], fp["delta"])
+        self.assertGreaterEqual(r2["ci95"]["delta"][1], fp["delta"])
+        self.assertNotIn("draws", r2)
+
 if __name__ == "__main__":
     unittest.main()

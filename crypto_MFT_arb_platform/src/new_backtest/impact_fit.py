@@ -77,6 +77,7 @@ def runs_of(win, hours, venue, other, dt, name, mode="run", min_size=None, requi
     first = np.flatnonzero(brk)
     last = np.r_[first[1:] - 1, len(t) - 1]
     vol = np.add.reduceat(v, first)
+    p_hi, p_lo = np.maximum.reduceat(p, first), np.minimum.reduceat(p, first)        # N3 g: the worst print price of each run (the highest for a buy, the lowest for a sell)
     keep = vol >= (MIN_SIZE if min_size is None else min_size)
     dropped = 0
     if require_valid:
@@ -85,7 +86,7 @@ def runs_of(win, hours, venue, other, dt, name, mode="run", min_size=None, requi
         ok = valid[i_start] & valid[i_end]
         dropped = int((keep & ~ok).sum())
         keep = keep & ok
-    first, last, vol = first[keep], last[keep], vol[keep]
+    first, last, vol, p_hi, p_lo = first[keep], last[keep], vol[keep], p_hi[keep], p_lo[keep]
     sign = s[first].astype(float)
     ts, te = t[first], t[last]
     g, gm = d["t"], d["mid"]
@@ -122,7 +123,8 @@ def runs_of(win, hours, venue, other, dt, name, mode="run", min_size=None, requi
     one_min = gm[::600]
     sigma = float(np.std(np.diff(np.log(one_min[one_min > 0]))) * np.sqrt(1440) * 1e4)
     vday = float(v.sum() * 24.0 / hours)
-    out = dict(name=name, venue=venue, dt=dt, mode=mode, ts=ts, te=te, Q=vol, sign=sign, peak=peak, res=res, cross=cross, depth=dep, iso=iso, path=path, sigma=sigma, vday=vday, n=len(vol))
+    out = dict(name=name, venue=venue, dt=dt, mode=mode, ts=ts, te=te, Q=vol, sign=sign, peak=peak, res=res, cross=cross, depth=dep, iso=iso, path=path, sigma=sigma, vday=vday, n=len(vol),
+               px_worst=np.where(sign > 0, p_hi, p_lo), xts=xt[first])
     if require_valid:
         out["dropped_invalid"] = dropped
     if "reach_ask" in d:
@@ -208,8 +210,9 @@ def per_run(rs, key):
 def sub(r, mask):
     """A run dict restricted to a boolean mask."""
     out = dict(r)
-    for k in ("ts", "te", "Q", "sign", "peak", "iso"):
-        out[k] = r[k][mask]
+    for k in ("ts", "te", "Q", "sign", "peak", "iso", "px_worst", "xts"):
+        if k in r:
+            out[k] = r[k][mask]
     out["res"] = {h: v[mask] for h, v in r["res"].items()}
     out["cross"] = {h: v[mask] for h, v in r["cross"].items()}
     out["depth"] = {k: v[mask] for k, v in r["depth"].items()}
@@ -572,7 +575,7 @@ CVC_DELTAS = (0.1, 1.0, 5.0)        # bins of the 6 Dec cross-venue test (out/in
 CVC_MIN_R2_GAIN = 0.005              # a predictor survives only with at least this R2 gain over the simpler model (rules file, fixed before any number)
 
 
-def cross_venue_close(npz_paths: dict, out_path=None, reps: int = CV_REPS, deltas=CVC_DELTAS, clock: str = "receive"):
+def cross_venue_close(npz_paths: dict, out_path=None, reps: int = CV_REPS, deltas=CVC_DELTAS, clock: str = "receive", gap_decay: bool = False):
     """Owner 6 Dec ("falsify and rethink"): the four hypotheses of out/integration/cross_venue_6dec/CROSS_VENUE_RULES.md on each window's 100 ms grid (`impact_prep`), non-overlapping bins of `deltas` s.
       H1 the design (Makarov and Schoar): next deviation change on the deviation and venue-specific trade flow; survives if the flow interval excludes 0 and R2 gains >= CVC_MIN_R2_GAIN.
       H2 which venue closes the gap: each venue's next return on the deviation, with both venues' current returns as controls; Bybit's closing share s_Y = -a_Y / (-a_Y + a_B) with its interval from
@@ -580,6 +583,9 @@ def cross_venue_close(npz_paths: dict, out_path=None, reps: int = CV_REPS, delta
       H3 book flow (a PROXY of Cont, Kukanov and Stoikov's order-flow imbalance from the grid's depth within 2 bps): added to H1's model; same survival rule.
       H4 lagged cross-venue transfer: each venue's next return on the other's current return, own current return as control (Tier 3's 0.780 / 0.222 are contemporaneous co-movement).
     npz_paths: {window name: npz path}. Block bootstrap of 10-minute blocks by per-block sums (exactly the OLS of the resampled rows). EXPLORATORY, PROXY (public data); nothing reads it at run time.
+    gap_decay (N3 c, 10 Dec; default off, the output is then as before): each bin size also reports "gap_decay": the level-only regression dev[x+1] - dev[x] = c0 + c dev[x] read as an AR(1)
+    (rho = 1 + c, half-life = ln 0.5 / ln rho x bin, in s), with intervals from the SAME bootstrap draws (no extra random number is drawn from the shared generator, so no other number moves);
+    the gap's level mean and sd, the sd of its change per bin and per square-root second, and the innovation sd (the regression's residual) per square-root second.
     clock "receive" (the grid's mids at our receive time) | "exchange_trades" (rules ADDENDUM 1: each venue's last trade price at the VENUE's time `tr_xt`, flows on that clock; H3 is not run)."""
     if clock not in ("receive", "exchange_trades"):
         raise ValueError(f"clock must be receive or exchange_trades, not {clock!r}")
@@ -643,7 +649,9 @@ def cross_venue_close(npz_paths: dict, out_path=None, reps: int = CV_REPS, delta
             ddev = dev[x + 1] - dev[x]
             fs, bs = (fY[c] - fB[c]) / 2, (book["bybit"][c] - book["binance"][c]) / 2
             row = {"bins_used": int(len(c)), "timing": "predictive: known at the start of bin x (dev at edge x; bin x-1 flows and returns); predicted: bin x"}
-            (p0,), _, (r2_0,) = fit(dnow[:, None], [ddev], blocks)
+            (p0,), (d0,), (r2_0,) = fit(dnow[:, None], [ddev], blocks)
+            if gap_decay:
+                row["gap_decay"] = _gap_decay_row(p0, d0, dnow, ddev, delta)
             (p1,), (d1,), (r2_1,) = fit(np.c_[dnow, fs], [ddev], blocks)
             flow_ci = ci(d1[:, 2])
             row["H1_trade_flow"] = {"flow_coef": float(p1[2]), "flow_ci95": flow_ci, "r2_level_only": r2_0, "r2_with_flow": r2_1, "r2_gain": r2_1 - r2_0,
@@ -678,6 +686,22 @@ def cross_venue_close(npz_paths: dict, out_path=None, reps: int = CV_REPS, delta
     if out_path is not None:
         write_new_text(out_path, json.dumps(report, indent=1))
     return report
+
+
+def _gap_decay_row(p0, d0, dnow, ddev, delta):
+    """N3 c: the AR(1) reading of cross_venue_close's level-only regression (point p0 = [c0, c], draws d0 of the same), and the gap's volatility. Half-life only where 0 < rho < 1."""
+    def hl(c):
+        rho = 1.0 + np.asarray(c, float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where((rho > 0) & (rho < 1), np.log(0.5) / np.log(rho) * delta, np.nan)
+    hd = hl(d0[:, 1])
+    resid = ddev - (p0[0] + p0[1] * dnow)
+    return {"ar_coef_c": float(p0[1]), "ar_coef_ci95": _ci(d0[:, 1]), "rho": float(1 + p0[1]), "rho_ci95": _ci(1 + d0[:, 1]),
+            "half_life_s": (float(hl(p0[1])) if np.isfinite(hl(p0[1])) else None),
+            "half_life_ci95_s": _ci(hd[np.isfinite(hd)]) if np.isfinite(hd).all() else None, "share_draws_without_a_half_life": float((~np.isfinite(hd)).mean()),
+            "gap_level_mean_bps": float(dnow.mean()), "gap_level_sd_bps": float(dnow.std()),
+            "gap_change_sd_per_bin_bps": float(ddev.std()), "gap_change_sd_per_sqrt_s_bps": float(ddev.std() / np.sqrt(delta)),
+            "innovation_sd_per_sqrt_s_bps": float(resid.std() / np.sqrt(delta)), "bin_s": float(delta), "n_bins": int(len(dnow))}
 
 
 def _arb_delay_drift(npz_dir, report, shortfall_rows, E):
@@ -861,8 +885,9 @@ def _ci(vals):
     return [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))]
 
 
-def bootstrap_a(Q, D, y, blocks, reps=REPS, seed=SEED) -> dict:
-    """C3: 95% block-bootstrap intervals of a, b and delta of form (a): whole blocks resampled with replacement, the full delta grid refitted each time (from per-block sums: exact, fast)."""
+def bootstrap_a(Q, D, y, blocks, reps=REPS, seed=SEED, draws=False) -> dict:
+    """C3: 95% block-bootstrap intervals of a, b and delta of form (a): whole blocks resampled with replacement, the full delta grid refitted each time (from per-block sums: exact, fast).
+    draws (N3, 10 Dec; default off, the output is then as before): also "draws", the arrays of a, b and delta of every resample, for intervals of a prediction from the same draws."""
     sums = block_sums_a(Q, D, y, blocks)
     rng = np.random.default_rng(seed)
     full = fit_a_from_sums(sums.sum(0))
@@ -871,7 +896,7 @@ def bootstrap_a(Q, D, y, blocks, reps=REPS, seed=SEED) -> dict:
     edge = (arr["delta"] == DELTAS[0]) | (arr["delta"] == DELTAS[-1])
     return {"value": {p: full[p] for p in ("a", "b", "delta")}, "ci95": {p: _ci(arr[p]) for p in arr}, "n": full["n"], "n_blocks": int(len(sums)), "block_s": BLOCK_S, "reps": reps, "seed": seed,
             "share_delta_at_grid_edge": float(edge.mean()), "share_b_fallback": float(np.mean([bt["b_fallback"] for bt in boots])), "share_a_negative": float((arr["a"] < 0).mean()),
-            "value_b_fallback": full["b_fallback"]}
+            "value_b_fallback": full["b_fallback"], **({"draws": arr} if draws else {})}
 
 
 def bootstrap_b(Q, sig, V, y, blocks, reps=REPS, seed=SEED) -> dict:
@@ -884,6 +909,36 @@ def bootstrap_b(Q, sig, V, y, blocks, reps=REPS, seed=SEED) -> dict:
     edge = (arr["delta"] == DELTAS[0]) | (arr["delta"] == DELTAS[-1])
     return {"value": full, "ci95": {p: _ci(arr[p]) for p in arr}, "n": int(len(y)), "n_blocks": int(len(sums)), "block_s": BLOCK_S, "reps": reps, "seed": seed,
             "share_delta_at_grid_edge": float(edge.mean()), "share_Y_negative": float((arr["Y"] < 0).mean())}
+
+
+def bootstrap_power(Q, D, y, blocks, reps=REPS, seed=SEED, draws=False) -> dict:
+    """N3 (10 Dec): 95% block-bootstrap intervals of b and delta of fit_power (b (Q/D)^delta, no intercept, b >= 0; the admissible depth curve when form (a)'s intercept is negative).
+    Per block and per delta of the grid: sum x^2, sum xy, sum y^2 (x = (Q/D)^delta, rows with D finite and > 0); each resample of whole blocks refits every delta from the summed sums
+    (exact, as bootstrap_a). The point value is fit_power itself. draws: also the arrays of b and delta of every resample."""
+    ok = np.isfinite(D) & (D > 0)
+    Q, D, y, blocks = Q[ok], D[ok], y[ok], np.asarray(blocks)[ok]
+    ub, inv = np.unique(blocks, return_inverse=True)
+    base = Q / D
+    sxx, sxy = np.zeros((len(DELTAS), len(ub))), np.zeros((len(DELTAS), len(ub)))      # (n_deltas, n_blocks)
+    for i, dl in enumerate(DELTAS):
+        x = base ** dl
+        sxx[i], sxy[i] = np.bincount(inv, weights=x * x, minlength=len(ub)), np.bincount(inv, weights=x * y, minlength=len(ub))
+    syy = np.bincount(inv, weights=y * y, minlength=len(ub))
+
+    def fit(c):
+        a_xx, a_xy, a_yy = sxx @ c, sxy @ c, float(syy @ c)
+        b = np.maximum(a_xy / a_xx, 0.0)
+        j = int(np.argmin(a_yy - 2 * b * a_xy + b * b * a_xx))
+        return float(b[j]), float(DELTAS[j])
+    rng = np.random.default_rng(seed)
+    arr = np.array([fit(np.bincount(rng.integers(0, len(ub), len(ub)), minlength=len(ub)).astype(float)) for _ in range(reps)])
+    edge = (arr[:, 1] == DELTAS[0]) | (arr[:, 1] == DELTAS[-1])
+    full = fit_power(Q, D, y)
+    out = {"value": {"a": 0.0, "b": full["b"], "delta": full["delta"]}, "ci95": {"b": _ci(arr[:, 0]), "delta": _ci(arr[:, 1])}, "n": full["n"], "n_blocks": int(len(ub)), "block_s": BLOCK_S,
+           "reps": reps, "seed": seed, "share_delta_at_grid_edge": float(edge.mean()), "share_b_zero": float((arr[:, 0] == 0).mean())}
+    if draws:
+        out["draws"] = {"b": arr[:, 0], "delta": arr[:, 1]}
+    return out
 
 
 def calibrated_ranges(Q_a, D_a, Q_b, V_b) -> dict:
@@ -1589,6 +1644,633 @@ def _weak_flags(fits):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------
+# N3 FITS (optimal-execution N-block, 10 Dec 2026): the eight observational tables N4 reads. Research only: nothing in the core, a replay, paper or live reads them.
+# FIT = 29 Oct 2026, SELECTION = 30 Oct 2026, HOLDOUT = NOT RUN (seven recorded days are needed; owner decision D3). Every edge and cut comes from the FIT day only.
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+N3_LABEL = "OBSERVATIONAL (public prints and recorded books at the recording host's receive time, no trader ids), EXPLORATORY"
+N3_SPLIT = {"FIT": "2026-10-29 (recording e9b81728, 09:57-24:00 UTC, 14.05 h)", "SELECTION": "2026-10-30 (recording 93e115d7, 24.0 h)",
+            "HOLDOUT": "NOT RUN: needs seven recorded days (owner decision D3 not yet possible)",
+            "N5": "the later evaluation step N5 runs on 29 and 30 Oct (IN-SAMPLE to every N3 input) and on 3 Dec (out of sample; not read here)",
+            "rule": "bucket edges and cuts from the FIT day only (edges_from_train, tercile_cuts); no cell is merged after looking; INSUFFICIENT is a valid answer"}
+N3_FLAG_29 = ("29 Oct: catalog quality CRITICAL (STALE_INTERVALS 117, SCHEMA_EXCEPTIONS 12,564, INVALID_TRADES 12,564); REJECTED for recorder backlog (cross_venue_6dec); its files changed on "
+              "27 Nov (the 7 Dec grid is read); 14.05 h only, so any hour or regime cell of SELECT may hold hours FIT never saw")
+N3_AFTER_S = (0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0)
+N3_BEFORE_S = (1.0, 5.0, 10.0, 30.0, 60.0)
+N3_MARKOUT_S = (1.0, 5.0, 10.0, 30.0, 60.0)
+N3_SIZES = (1.0, 5.0, 20.0, 100.0, 500.0)               # the Step 6 arrival-table sizes (SOL)
+N3_CAPS_BPS = (2.0, 5.0, 10.0)                           # the grid's depth bands, as caps from the touch (a 0.01 tick is about 1 bps at 99 USD)
+N3_REFILL_H = (0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 3.5, 5.0, 10.0, 20.0, 30.0)
+N3_REFILL_FIT_H = (0.5, 1.0, 2.0, 3.5, 5.0, 10.0, 20.0, 30.0)      # fixed before any number: the shorter horizons show the feed lag only
+N3_SWEEP_CLASSES = {"Q_ge_100": (100.0, np.inf), "Q_20_to_100": (20.0, 100.0)}   # fixed before any number: 100 SOL is the replay's clip
+N3_TAUS = np.round(np.arange(0.05, 120.0001, 0.05), 2)
+N3_REFILL_RANGE = (-0.1, 1.1)     # ASSUMED (10 Dec): a missing share outside this at any fit horizon is not a refill curve (quotes pulled, or the price crossed the band); no tau then
+N3_ALL_BITS = 0xFF
+
+
+def print_moves(win, maker="bybit", hedge="binance", after=N3_AFTER_S, before=N3_BEFORE_S, markout=N3_MARKOUT_S, bits=CORE_BITS, max_gap_s=0.2):
+    """N3 b, on a prepared 100 ms grid. One decision per print MESSAGE on the maker venue (prints of one side received at the same instant, as arrival_samples): a taker SELL fills a resting
+    BUY, so the hedge SELLS (sgn +1); a taker BUY is the mirror (sgn -1). Mids are the grid point at or before each time. Signs: + = against us.
+      after[d]   sgn x (hedge mid at t - hedge mid at t + d) / mid x 1e4: the waiting / delay drift on the hedge venue (H3-H2 and later)
+      before[w]  sgn x (hedge mid at t - w - hedge mid at t) / mid x 1e4: the hedge price's move while a quote rested before the fill (the H1-H0 analog, conditioned on a public fill)
+      markout[h] sgn x (maker mid at t - maker mid at t + h) / mid x 1e4: the post-fill adverse move of the resting order (against the mid before the print, so it holds the print's own move)
+    A value is NaN when a grid point used is not valid (validity bits `bits`), lies more than max_gap_s before its time, or falls outside the grid. vol_bps: metrics.regime_sample's
+    volatility of the decision's second on the maker grid (|mid at the second - mid one second earlier| in bps): causal. second_vol: the same for every second of the grid (for FIT cuts)."""
+    m, h = win[maker], win[hedge]
+    t, s, v = m["tr_t"], m["tr_s"], m["tr_v"]
+    brk = np.r_[True, (t[1:] != t[:-1]) | (s[1:] != s[:-1])]
+    first = np.flatnonzero(brk)
+    Q = np.add.reduceat(v, first)
+    t0, sgn = t[first], -s[first].astype(float)
+
+    def at(g, tt):
+        idx = gi(g["t"], tt)
+        ok = (tt >= g["t"][0]) & (tt <= g["t"][-1]) & (tt - g["t"][idx] <= max_gap_s)
+        if "vcode" in g:
+            ok &= (g["vcode"][idx] & bits) == 0
+        return g["mid"][idx], ok
+    mh0, okh0 = at(h, t0)
+    mm0, okm0 = at(m, t0)
+    out = {"t0": t0, "sgn": sgn, "Q": Q, "after": {}, "before": {}, "markout": {}}
+    for d in after:
+        x, ok = at(h, t0 + d)
+        out["after"][d] = np.where(okh0 & ok, sgn * (mh0 - x) / mh0 * 1e4, np.nan)
+    for w in before:
+        x, ok = at(h, t0 - w)
+        out["before"][w] = np.where(okh0 & ok, sgn * (x - mh0) / mh0 * 1e4, np.nan)
+    for hh in markout:
+        x, ok = at(m, t0 + hh)
+        out["markout"][hh] = np.where(okm0 & ok, sgn * (mm0 - x) / mm0 * 1e4, np.nan)
+
+    def sec_vol(sec):
+        a, oka = at(m, sec)
+        b, okb = at(m, sec - 1.0)
+        return np.where(oka & okb, np.abs(a - b) / b * 1e4, np.nan)
+    out["vol_bps"] = sec_vol(np.floor(t0))
+    out["second_vol"] = sec_vol(np.arange(np.ceil(m["t"][0]) + 1.0, np.floor(m["t"][-1])))
+    out["blocks"] = np.floor((t0 - min(m["t"][0], h["t"][0])) / BLOCK_S).astype(int)
+    return out
+
+
+def move_cell(x, blocks, rng, reps=REPS, status="OBSERVATIONAL"):
+    """One cell of moves (bps): count; INSUFFICIENT below MIN_CELL (nothing else given); else the mean with a block-bootstrap interval (none below MIN_BLOCKS_CI blocks), sd, mean square and
+    quantiles (p1 and p99 only from 1,000 values)."""
+    x, bl = np.asarray(x, float), np.asarray(blocks)
+    ok = np.isfinite(x)
+    x, bl = x[ok], bl[ok]
+    n = int(len(x))
+    if n < MIN_CELL:
+        return {"n": n, "status": "INSUFFICIENT", "min_cell_ASSUMED": MIN_CELL}
+    nb = int(len(np.unique(bl)))
+    qs = (1, 5, 25, 50, 75, 95, 99) if n >= 1000 else (5, 25, 50, 75, 95)
+    out = {"n": n, "status": status, "n_blocks": nb, "mean_bps": float(x.mean()), "mean_ci95": boot_mean_diff(bl, x, np.zeros(n), rng, reps) if nb >= MIN_BLOCKS_CI else None,
+           "sd_bps": float(x.std(ddof=1)), "mean_square_bps2": float((x * x).mean()), "quantiles_bps": {f"p{q}": float(np.percentile(x, q)) for q in qs}}
+    if nb < MIN_BLOCKS_CI:
+        out["no_interval"] = f"{nb} blocks < {MIN_BLOCKS_CI}: no interval (none invented)"
+    return out
+
+
+def drift_variance_fit(moves, blocks, rng, reps=REPS, max_h=None):
+    """Across horizons d (moves: {d: values aligned on the same decisions}, + = against us): per d the mean m(d) and the variance v(d) about it; the drift per second mu = sum d m(d) / sum d^2
+    (a line through 0) and the variance per second s2 from v(d) = c + s2 d (c: the noise floor at d -> 0, e.g. the bounce). 95% intervals: whole blocks resampled with replacement, the SAME
+    draw for every horizon. max_h: only horizons up to it. Returns None with fewer than two horizons."""
+    H = sorted(d for d in moves if max_h is None or d <= max_h)
+    if len(H) < 2:
+        return None
+    ub, inv = np.unique(np.asarray(blocks), return_inverse=True)
+    S1, S2, N = (np.zeros((len(H), len(ub))) for _ in range(3))
+    for j, d in enumerate(H):
+        x = np.asarray(moves[d], float)
+        ok = np.isfinite(x)
+        S1[j] = np.bincount(inv[ok], weights=x[ok], minlength=len(ub))
+        S2[j] = np.bincount(inv[ok], weights=x[ok] * x[ok], minlength=len(ub))
+        N[j] = np.bincount(inv[ok], minlength=len(ub))
+    dd = np.asarray(H, float)
+    A = np.c_[np.ones(len(H)), dd]
+
+    def fit(c):
+        n = N @ c
+        mean = (S1 @ c) / n
+        var = (S2 @ c) / n - mean * mean
+        coef = np.linalg.lstsq(A, var, rcond=None)[0]
+        return mean, var, float((dd * mean).sum() / (dd * dd).sum()), float(coef[1]), float(coef[0])
+    mean, var, mu, s2, c0 = fit(np.ones(len(ub)))
+    draws = np.array([fit(np.bincount(rng.integers(0, len(ub), len(ub)), minlength=len(ub)).astype(float))[2:] for _ in range(reps)])
+    return {"horizons_s": [float(d) for d in H], "n": [int(x) for x in N.sum(1)], "mean_bps": [float(x) for x in mean], "var_bps2": [float(x) for x in var], "n_blocks": int(len(ub)),
+            "drift_bps_per_s": mu, "drift_ci95": _ci(draws[:, 0]), "var_bps2_per_s": s2, "var_per_s_ci95": _ci(draws[:, 1]), "var_floor_bps2": c0, "var_floor_ci95": _ci(draws[:, 2]),
+            "sd_bps_per_sqrt_s": float(np.sqrt(s2)) if s2 > 0 else None,
+            "rule": "mu = sum d m(d) / sum d^2; v(d) = c + s2 d by least squares; block bootstrap (600 s), the same draw for every horizon"}
+
+
+def depth_reversion(win, venue, side, k, normal, rng, reps=CV_REPS, step_s=1.0, drop=0.5, back=0.9, bits=N3_ALL_BITS, max_gap_s=0.2):
+    """N3 d: how fast the depth within k bps of the touch (the grid's D_k on `side`) returns to `normal` (a FIT-day level, fixed). Two readings:
+      AR(1) of x = log(D_k / normal) sampled every step_s: x[i+1] - x[i] = c0 + c x[i] by ols_block (block bootstrap); rho = 1 + c, half-life = ln 0.5 / ln rho x step_s, its interval from
+        the interval of c (monotone); pairs only where both points are valid (validity bits, depth band included) and on time.
+      events on the full grid: an entry is a valid point below drop x normal after a valid point at or above it; its recovery time is the time to the first valid point at or above
+        back x normal; an invalid point first (or the end) censors it (counted). Median, p75 and p90, the median's interval by a block bootstrap of the events."""
+    g = win[venue]
+    D = (g["dbid"] if side == "bid" else g["dask"])[:, KIDX[k]]
+    t = g["t"]
+    ok = np.isfinite(D) & (D > 0)
+    if "vcode" in g:
+        ok &= (g["vcode"] & bits) == 0
+    targets = np.arange(t[0], t[-1], step_s)
+    idx = gi(t, targets)
+    okp = ok[idx] & (targets - t[idx] <= max_gap_s)
+    x = np.log(np.where(okp, D[idx], np.nan) / normal)
+    pair = okp[:-1] & okp[1:]
+    xl, dx = x[:-1][pair], (x[1:] - x[:-1])[pair]
+    out = {"venue": venue, "side": side, "k_bps": k, "normal_SOL_from_FIT": float(normal), "step_s": step_s, "pairs": int(pair.sum())}
+    if pair.sum() < MIN_CELL:
+        out["ar1"] = {"status": "INSUFFICIENT", "n": int(pair.sum())}
+    else:
+        bl = np.floor((targets[:-1][pair] - targets[0]) / BLOCK_S).astype(int)
+        r = ols_block(xl[:, None], dx, bl, rng, reps)
+        c, (lo, hi) = r["coef"][0], r["ci95"][0]
+
+        def hl(cc):
+            rho = 1 + cc
+            return float(np.log(0.5) / np.log(rho) * step_s) if 0 < rho < 1 else None
+        out["ar1"] = {"status": "OBSERVATIONAL", "coef_c": c, "coef_ci95": [lo, hi], "rho": 1 + c, "half_life_s": hl(c), "half_life_ci95_s": [hl(lo), hl(hi)], "r2": r["r2"], "n": r["n"],
+                      "mean_log_ratio": float(xl.mean())}
+    low = ok & (D < drop * normal)
+    good = ok & (D >= back * normal)
+    entry = np.flatnonzero(low[1:] & ok[:-1] & ~low[:-1]) + 1
+    n = len(t)
+    nxt_good = np.minimum.accumulate(np.where(good, np.arange(n), n)[::-1])[::-1]
+    nxt_bad = np.minimum.accumulate(np.where(~ok, np.arange(n), n)[::-1])[::-1]
+    rec = (nxt_good[entry] < n) & (nxt_good[entry] < nxt_bad[entry])
+    times = t[nxt_good[entry[rec]]] - t[entry[rec]]
+    ev = {"entries": int(len(entry)), "recovered": int(rec.sum()), "censored": int((~rec).sum()), "drop": drop, "back": back}
+    if rec.sum() < MIN_CELL:
+        ev.update(status="INSUFFICIENT", min_cell_ASSUMED=MIN_CELL)
+    else:
+        eb = np.floor((t[entry[rec]] - t[0]) / BLOCK_S).astype(int)
+        ub = np.unique(eb)
+        groups = [times[eb == b] for b in ub]
+        meds = [float(np.median(np.concatenate([groups[i] for i in rng.integers(0, len(ub), len(ub))]))) for _ in range(reps)]
+        ev.update(status="OBSERVATIONAL", median_s=float(np.median(times)), median_ci95_s=_ci(meds) if len(ub) >= MIN_BLOCKS_CI else None, p75_s=float(np.percentile(times, 75)),
+                  p90_s=float(np.percentile(times, 90)), n_blocks=int(len(ub)), censored_share=float((~rec).mean()),
+                  median_note=("NOT IDENTIFIED: half or more of the entries censored; the median is over recovered entries only (biased low)" if (~rec).mean() >= 0.5
+                               else "over recovered entries only; censored entries left out (biased low when censoring is large)"))
+    out["events"] = ev
+    return out
+
+
+def arrival_depth_table(fit, sel, caps, fit_delays, rng, reps=REPS):
+    """N3 e, 'L2 depth persistence' (of the displayed book; not order survival). fit / sel: dicts of row columns (arrival_samples rows). Per cap k: ratio = depth at the arrival at prices no
+    worse than the decision's cap price / the displayed depth inside the cap at the decision (decisions with depth > 0). Cells: all, delay bucket (terciles of the FIT replay delays),
+    survival bucket (terciles of the FIT day's survival()["mean"] at the decision; 'none' before its minimum samples), side. FIT quantiles are FROZEN; SELECT gets its coverage of them
+    (the share of SELECT ratios at or above FIT's p05 / p10 / p25 / p50: 0.95 / 0.90 / 0.75 / 0.50 when the FIT table holds). The survival-scaled prediction's calibration:
+    sum(arrival depth) / sum(decision depth x survival mean), with a block-bootstrap interval (1 = calibrated)."""
+    d_edges = edges_from_train({"fit": {"d": np.asarray(fit_delays, float)}}, "d")
+    s_edges = edges_from_train({"fit": {"s": fit["surv_mean"]}}, "s") if "surv_mean" in fit else []
+    qn = (5, 10, 25, 50, 75)
+
+    def cells(c, k):
+        dec, arr = c[f"dec_depth_cap_{k:g}"], c[f"arr_depth_cap_{k:g}"]
+        ok = np.isfinite(dec) & (dec > 0) & np.isfinite(arr)
+        out = {"all": ok}
+        db = bucket(c["delay_s"], d_edges)
+        for i in range(len(d_edges) + 1):
+            out[f"delay_b{i}"] = ok & (db == i)
+        if "surv_mean" in c:
+            sb = bucket(c["surv_mean"], s_edges)
+            out["survival_none"] = ok & (sb < 0)
+            for i in range(len(s_edges) + 1):
+                out[f"survival_b{i}"] = ok & (sb == i)
+        out["hedge_sells_bids"], out["hedge_buys_asks"] = ok & (c["sgn"] > 0), ok & (c["sgn"] < 0)
+        return out, np.where(ok, arr / np.where(dec > 0, dec, 1.0), np.nan)
+    res = {"delay_edges_s_from_FIT": d_edges, "survival_edges_from_FIT": s_edges, "label": "L2 depth persistence (displayed book, not order survival); " + N3_LABEL, "by_cap": {}}
+    for k in caps:
+        fc, fr = cells(fit, k)
+        sc, sr = cells(sel, k)
+        fbl = np.floor((fit["ts"] - fit["ts"].min()) / BLOCK_S).astype(int)
+        rows = {}
+        for name, m in fc.items():
+            n = int(m.sum())
+            row = {"n_fit": n}
+            if n < MIN_CELL:
+                row["status"] = "INSUFFICIENT"
+            else:
+                r = fr[m]
+                q = {f"p{p:02d}": float(np.percentile(r, p)) for p in qn}
+                row.update(status="OBSERVATIONAL, FROZEN ON FIT", fit_quantiles=q, fit_mean=float(r.mean()), fit_share_below_1=float((r < 1 - 1e-12).mean()))
+                if "surv_mean" in fit:
+                    e = fit[f"dec_depth_surv_cap_{k:g}"]
+                    mm = m & np.isfinite(e) & (e > 0)
+                    if mm.sum() >= MIN_CELL:
+                        num, den = fit[f"arr_depth_cap_{k:g}"][mm], e[mm]
+                        row["survival_scaled_calibration"] = {"n": int(mm.sum()), "sum_arrival_over_sum_predicted": float(num.sum() / den.sum()), "ci95": boot_ratio(fbl[mm], num, den, rng, reps)}
+                sm = sc.get(name)
+                ns = int(sm.sum()) if sm is not None else 0
+                row["n_select"] = ns
+                if ns < MIN_CELL:
+                    row["select"] = {"status": "INSUFFICIENT", "n": ns}
+                else:
+                    s_r = sr[sm]
+                    row["select"] = {"coverage_at_FIT_quantiles": {p: float((s_r >= v - 1e-12).mean()) for p, v in q.items() if p in ("p05", "p10", "p25", "p50")},
+                                     "expected": {"p05": 0.95, "p10": 0.90, "p25": 0.75, "p50": 0.50}, "select_quantiles": {f"p{p:02d}": float(np.percentile(s_r, p)) for p in qn}}
+            rows[name] = row
+        res["by_cap"][f"{k:g}"] = rows
+    return res
+
+
+def refill_tau(d_pre, d_after, take, horizons, blocks, rng, reps=REPS, fit_h=N3_REFILL_FIT_H):
+    """N3 g: the share of a sweep's take still missing from the band it took, m(h) = sum (D_pre - D(h)) / sum take over the sweeps valid at every horizon (a ratio of sums), and two fits
+    on the horizons `fit_h`: pure exp(-h / tau) (the model's own refill, impact.own_unrefilled) and phi + (1 - phi) exp(-h / tau) (a part that never comes back, e.g. the price moved away).
+    tau on N3_TAUS (0.05 .. 120 s); phi by least squares at each tau, kept in [0, 1]. 95% intervals: whole blocks resampled, everything refitted.
+    Guard (10 Dec): both curves live in [0, 1]. If m(h) at any fit horizon is outside N3_REFILL_RANGE, the band's depth moved for reasons other than the take (quotes pulled, the price
+    crossed the band) and a tau fitted to it means nothing: status NOT IDENTIFIED, m(h) and its interval reported, no tau and no phi."""
+    d_after = np.asarray(d_after, float)
+    ok = np.isfinite(d_pre) & np.isfinite(d_after).all(1) & (take > 0)
+    H = [float(h) for h in horizons]
+    jf = [H.index(float(h)) for h in fit_h]
+    hf = np.asarray([H[j] for j in jf])
+    E = np.exp(-hf[None, :] / N3_TAUS[:, None])                      # (n_tau, n_fit_h)
+    miss = (np.asarray(d_pre, float)[:, None] - d_after)[ok]
+    tk, bl = np.asarray(take, float)[ok], np.asarray(blocks)[ok]
+    n = int(ok.sum())
+    if n < MIN_CELL:
+        return {"n": n, "status": "INSUFFICIENT", "min_cell_ASSUMED": MIN_CELL}
+    ub, inv = np.unique(bl, return_inverse=True)
+    SM = np.stack([np.bincount(inv, weights=miss[:, j], minlength=len(ub)) for j in range(len(H))])      # (H, blocks)
+    ST = np.bincount(inv, weights=tk, minlength=len(ub))
+
+    def fit(c):
+        m = (SM @ c) / (ST @ c)
+        y = m[jf]
+        sse_p = ((E - y[None, :]) ** 2).sum(1)
+        one = 1 - E
+        with np.errstate(divide="ignore", invalid="ignore"):
+            phi = np.clip(((y[None, :] - E) * one).sum(1) / (one * one).sum(1), 0.0, 1.0)
+        sse_2 = ((phi[:, None] + (1 - phi[:, None]) * E - y[None, :]) ** 2).sum(1)
+        i, j = int(np.argmin(sse_p)), int(np.argmin(sse_2))
+        return m, float(N3_TAUS[i]), float(N3_TAUS[j]), float(phi[j])
+    m, tau_p, tau_2, phi_2 = fit(np.ones(len(ub)))
+    y = m[jf]
+    if not ((y >= N3_REFILL_RANGE[0]) & (y <= N3_REFILL_RANGE[1])).all():
+        mm = np.array([(SM @ c) / (ST @ c) for c in (np.bincount(rng.integers(0, len(ub), len(ub)), minlength=len(ub)).astype(float) for _ in range(reps))])
+        return {"n": n, "status": "NOT IDENTIFIED (model misfit: the missing share leaves [0, 1]; the band moved for reasons other than the take)", "range_ASSUMED": list(N3_REFILL_RANGE),
+                "n_blocks": int(len(ub)), "horizons_s": H, "missing_share": [float(x) for x in m], "missing_share_ci95": [_ci(mm[:, j]) for j in range(len(H))],
+                "fit_horizons_s": [float(h) for h in hf], "tau_pure_exp_s": None, "two_part": None, "take_SOL_total": float(tk.sum()), "take_SOL_median": float(np.median(tk))}
+    dr = [fit(np.bincount(rng.integers(0, len(ub), len(ub)), minlength=len(ub)).astype(float)) for _ in range(reps)]
+    mm = np.array([d[0] for d in dr])
+    arr = np.array([d[1:] for d in dr])
+    edge = lambda x: float(((x == N3_TAUS[0]) | (x == N3_TAUS[-1])).mean())
+    return {"n": n, "status": "OBSERVATIONAL", "n_blocks": int(len(ub)), "horizons_s": H, "missing_share": [float(x) for x in m], "missing_share_ci95": [_ci(mm[:, j]) for j in range(len(H))],
+            "fit_horizons_s": [float(h) for h in hf], "tau_pure_exp_s": tau_p, "tau_pure_exp_ci95_s": _ci(arr[:, 0]), "share_tau_pure_at_grid_edge": edge(arr[:, 0]),
+            "two_part": {"phi_never_back": phi_2, "phi_ci95": _ci(arr[:, 2]), "tau_s": tau_2, "tau_ci95_s": _ci(arr[:, 1]), "share_tau_at_grid_edge": edge(arr[:, 1])},
+            "take_SOL_total": float(tk.sum()), "take_SOL_median": float(np.median(tk))}
+
+
+def _n3_win(grid_dir, name, drop=("age",)):
+    win, hours = load(grid_dir, name)
+    for v in win.values():
+        for k in drop:
+            v.pop(k, None)
+    return win, hours
+
+
+def _n3_rows(npz_path):
+    z = np.load(npz_path, allow_pickle=False)
+    return {k: z[k] for k in z.files}
+
+
+def _n3_regime_buckets(rows, per_sec, cuts):
+    """Each row's regime bucket per metrics.REGIME_DIMS from its decision second's (volatility, spread, liquidity), with the GIVEN (FIT) cuts; 'unbucketed' when its second was not sampled."""
+    from crypto_stat_arb.metrics import REGIME_DIMS, regime_bucket
+    sec, rs = per_sec["second"], rows["second"]
+    if not len(sec):
+        return {d: np.full(len(rs), "unbucketed") for d in REGIME_DIMS}
+    pos = np.clip(np.searchsorted(sec, rs), 0, len(sec) - 1)
+    hit = sec[pos] == rs
+    out = {}
+    for i, d in enumerate(REGIME_DIMS):
+        vals = per_sec[d][pos]
+        out[d] = np.array([regime_bucket(float(v), cuts[d]) if h else "unbucketed" for v, h in zip(vals, hit)])
+    return out
+
+
+def n3_walks(out_dir, grid_dir, recordings: dict, cost_chain, delays_max_s=0.1, log=print):
+    """N3 walks (the only part that reads a recording; one day at a time, the FIT day first, so SELECT is bucketed by the FIT day's regime cuts). Per day, two walks through
+    impact_prep.prep_capture's observer: arrival_samples (rows, regimes, depth caps, survival) at the replay's measured delays up to delays_max_s, then sweep_refill_samples at the large
+    Binance sweeps found on that day's grid (taker orders: same exchange time and side, CORE_BITS-valid start, Q >= 20 SOL). Writes NEW files walk_<day>.npz and walk_<day>_counts.json."""
+    from new_backtest.impact_prep import arrival_samples, replay_arrival_delays, sweep_refill_samples
+    out_dir = Path(out_dir)
+    delays = replay_arrival_delays(cost_chain, max_s=delays_max_s)
+    fit_cuts = None
+    for day in sorted(recordings):
+        name = f"capture_{day}"
+        win, hours = _n3_win(grid_dir, name)
+        r = runs_of(win, hours, "binance", "bybit", 0.1, name, mode="order", min_size=min(lo for lo, _ in N3_SWEEP_CLASSES.values()), require_valid=CORE_BITS)
+        sweeps = np.c_[np.minimum(r["ts"], r["xts"]) - 0.1, r["te"], r["sign"], r["px_worst"]]
+        sweep_info = np.c_[r["ts"], r["te"], r["sign"], r["px_worst"], r["Q"], r["xts"], np.where(r["sign"] > 0, win["binance"]["dask"][gi(win["binance"]["t"], r["ts"]), KIDX[5.0]],
+                                                                                                     win["binance"]["dbid"][gi(win["binance"]["t"], r["ts"]), KIDX[5.0]])]
+        del win, r
+        rows = []
+        samples, counts = arrival_samples(recordings[day], list(N3_SIZES), delays, day=day, log=log, rows=rows, regimes=True, regime_cuts=fit_cuts, depth_caps_bps=N3_CAPS_BPS, survival=True)
+        del samples
+        if fit_cuts is None:
+            fit_cuts = counts["regime_boundaries"]
+        per_sec = counts.pop("regime_per_second")
+        secs = np.array(sorted(per_sec), float)
+        arr = np.array(rows, float).reshape(-1, len(counts["rows_columns"]))
+        del rows
+        refill = sweep_refill_samples(recordings[day], sweeps, N3_REFILL_H, day=day, log=log)
+        save = {c: arr[:, i] for i, c in enumerate(counts["rows_columns"])}
+        save.update({"per_sec_second": secs, **{f"per_sec_{d}": np.array([per_sec[int(s)][i] for s in secs], float) for i, d in enumerate(("volatility", "spread", "liquidity"))},
+                     "sweep_info": sweep_info, "refill": refill, "delays_used": np.asarray(delays, float)})
+        p = out_dir / f"walk_{day}.npz"
+        with open(p, "xb") as f:
+            np.savez_compressed(f, **save)
+        counts.update(regime_cuts_used=counts.get("regime_boundaries"), fit_regime_cuts=fit_cuts, sweeps=int(len(sweeps)), refill_columns=["t_pre"] + [f"te_plus_{h:g}" for h in N3_REFILL_H],
+                      sweep_info_columns=["ts", "te", "sign", "px_worst", "Q", "xts", "D5_at_start"], delays_max_s=delays_max_s, delays_n=len(delays), recording=Path(recordings[day]).name)
+        write_new_json(out_dir / f"walk_{day}_counts.json", counts)
+        log("walk done", day, counts.get("decisions"), len(arr))
+    return out_dir
+
+
+def _n3_trim(r):
+    """The parts of a runs_of dict the N3 tables read (the rest is dropped to keep a day of runs in memory)."""
+    keep = ("name", "venue", "n", "ts", "te", "Q", "sign", "peak", "iso", "sigma", "vday", "res", "cross")
+    out = {k: r[k] for k in keep}
+    out["depth"] = {10.0: r["depth"][10.0]}
+    return out
+
+
+def _n3_cross_runs(r, rng, reps, mask=None):
+    """The other venue's move after a run against the run's own move, by horizon: coefficient sum(own x other) / sum(own^2) (own = the peak at h = 0, the residual at h), boot_ratio interval.
+    mask: only those runs (e.g. the isolated ones)."""
+    bl = _blocks_of([r])
+    out = {}
+    for h in (0.0,) + HORIZONS:
+        own = r["peak"] if h == 0.0 else r["res"][h]
+        oth = r["cross"][h]
+        ok = np.isfinite(own) & np.isfinite(oth) & (np.ones(len(own), bool) if mask is None else mask)
+        out[f"{h:g}s"] = {"coefficient": float((own[ok] * oth[ok]).sum() / (own[ok] ** 2).sum()), "ci95": boot_ratio(bl[ok], own[ok] * oth[ok], own[ok] ** 2, rng, reps), "n": int(ok.sum())}
+    return out
+
+
+def n3_tables(out_dir, grid_dir, cost_chain, reps=REPS, seed=SEED, log=print):
+    """N3 tables a-h from the two prepared grids and the walk files of n3_walks. Writes NEW files n3a_*.json .. n3h_*.json and n3_pins.json (sha256 of each table file) into out_dir."""
+    from crypto_stat_arb.metrics import tercile_cuts
+    out_dir, grid_dir = Path(out_dir), Path(grid_dir)
+    FIT, SEL = "2026-10-29", "2026-10-30"
+    days = (FIT, SEL)
+    nm = {d: f"capture_{d}" for d in days}
+    inputs = {f"data_{nm[d]}.npz": {"sha256": sha256_file(grid_dir / f"data_{nm[d]}.npz"), "resolved": str((grid_dir / f"data_{nm[d]}.npz").resolve())} for d in days}
+    inputs.update({f"walk_{d}.npz": {"sha256": sha256_file(out_dir / f"walk_{d}.npz")} for d in days})
+    inputs["replay_cost_chain"] = {"path": str(cost_chain), "sha256": sha256_file(cost_chain)}
+    head = {"label": N3_LABEL, "split": N3_SPLIT, "flag_29_oct": N3_FLAG_29, "inputs": inputs, "reps": reps, "seed": seed, "block_s": BLOCK_S,
+            "assumed": {"MIN_CELL": MIN_CELL, "MIN_BLOCKS_CI": MIN_BLOCKS_CI, "SHRINK_K": SHRINK_K}}
+    for k, v in N3_SPLIT.items():                   # the split, printed before any fit
+        log(f"split {k}: {v}")
+    log(f"flag {N3_FLAG_29}")
+    walk = {d: _n3_rows(out_dir / f"walk_{d}.npz") for d in days}
+    wcount = {d: json.loads((out_dir / f"walk_{d}_counts.json").read_text()) for d in days}
+    # ---- one pass per day over the grid ----
+    G, normals = {}, {}
+    for d in days:
+        log("grid", d)
+        win, hours = _n3_win(grid_dir, nm[d])
+        g = {"hours": hours, "runs": {v: _n3_trim(runs_of(win, hours, v, "bybit" if v == "binance" else "binance", 0.1, nm[d], require_valid=True)) for v in ("bybit", "binance")},
+             "pm": print_moves(win), "grid_points": {v: int(len(win[v]["t"])) for v in win}, "valid_all_bits": {v: int((win[v]["vcode"] == 0).sum()) for v in win}}
+        if d == FIT:
+            for v in ("bybit", "binance"):
+                ok = win[v]["vcode"] == 0
+                for side, key in (("bid", "dbid"), ("ask", "dask")):
+                    for k in KS:
+                        x = win[v][key][:, KIDX[k]]
+                        normals[(v, side, k)] = float(np.median(x[ok & np.isfinite(x) & (x > 0)]))
+        rng_d = np.random.default_rng(seed)
+        g["reversion"] = {f"{v}/{side}/k{k:g}": depth_reversion(win, v, side, k, normals[(v, side, k)], rng_d) for v in ("bybit", "binance") for side in ("bid", "ask") for k in KS}
+        # unconditional moves of the hedge mid, once a second (the risk of waiting with no fill in it)
+        h = win["binance"]
+        secs = np.arange(np.ceil(h["t"][0]), np.floor(h["t"][-1]))
+        i0 = gi(h["t"], secs)
+        ok0 = ((h["vcode"][i0] & CORE_BITS) == 0) & (secs - h["t"][i0] <= 0.2)
+        unc = {}
+        for dd in (1.0, 2.0, 5.0, 10.0, 30.0, 60.0):
+            i1 = gi(h["t"], secs + dd)
+            ok1 = ok0 & ((h["vcode"][i1] & CORE_BITS) == 0) & (secs + dd - h["t"][i1] <= 0.2) & (secs + dd <= h["t"][-1])
+            unc[dd] = np.where(ok1, (h["mid"][i1] - h["mid"][i0]) / h["mid"][i0] * 1e4, np.nan)
+        g["unconditional"] = (unc, np.floor((secs - secs[0]) / BLOCK_S).astype(int))
+        G[d] = g
+        del win, h
+    # ---- a. Binance depth form ----
+    log("table a")
+    rng = np.random.default_rng(seed)
+    K = 10.0
+    tr8, se8 = _rows8([G[FIT]["runs"]["binance"]], K), _rows8([G[SEL]["runs"]["binance"]], K)
+    mt, ms = np.isfinite(tr8["D"]) & (tr8["D"] > 0), np.isfinite(se8["D"]) & (se8["D"] > 0)
+    tr, se = _mask_rows(tr8, mt), _mask_rows(se8, ms)
+    fa = fit_a_detail(tr["Q"], tr["D"], tr["y"])
+    ba = bootstrap_a(tr["Q"], tr["D"], tr["y"], tr["blocks"], reps=reps, seed=seed, draws=True)
+    dr = ba.pop("draws")
+    fpow, fneg = fit_power(tr["Q"], tr["D"], tr["y"]), fit_a_nonneg(tr["Q"], tr["D"], tr["y"])
+    bp = bootstrap_power(tr["Q"], tr["D"], tr["y"], tr["blocks"], reps=reps, seed=seed, draws=True)
+    dp = bp.pop("draws")
+    dmed = float(np.median(tr["D"]))
+    cost = {}
+    for q in (10.0, 50.0, 100.0, 250.0, 500.0):
+        x = q / dmed
+        pk = dr["a"] + dr["b"] * x ** dr["delta"]
+        av = dr["a"] + dr["b"] * x ** dr["delta"] / (1 + dr["delta"])
+        cost[f"{q:g}"] = {"Q_over_D": x, "form_a_free": {"peak_bps": fa["a"] + fa["b"] * x ** fa["delta"], "peak_ci95": _ci(pk), "avg_cost_bps": fa["a"] + fa["b"] * x ** fa["delta"] / (1 + fa["delta"]),
+                                                          "avg_cost_ci95": _ci(av)},
+                          "power_depth_a0": {"peak_bps": fpow["b"] * x ** fpow["delta"], "peak_ci95": _ci(dp["b"] * x ** dp["delta"]),
+                                             "avg_cost_bps": fpow["b"] * x ** fpow["delta"] / (1 + fpow["delta"]), "avg_cost_ci95": _ci(dp["b"] * x ** dp["delta"] / (1 + dp["delta"]))}}
+    q_edges = edges_from_train({"fit": {"x": tr["Q"] / tr["D"]}}, "x")
+    cells = {}
+    for d, rows in ((FIT, tr), (SEL, se)):
+        b = bucket(rows["Q"] / rows["D"], q_edges)
+        sg = cat([G[d]["runs"]["binance"]], "sign")[mt if d == FIT else ms]
+        cells[d] = {f"QD_b{i}": {"both": move_cell(rows["y"][b == i], rows["blocks"][b == i], rng, reps), "buy_aggressor": move_cell(rows["y"][(b == i) & (sg > 0)], rows["blocks"][(b == i) & (sg > 0)], rng, reps),
+                                 "sell_aggressor": move_cell(rows["y"][(b == i) & (sg < 0)], rows["blocks"][(b == i) & (sg < 0)], rng, reps)} for i in range(len(q_edges) + 1)}
+    tA = {**head, "table": "a. Binance depth form (the hedge venue)", "status": "OBSERVATIONAL",
+          "dependent_variable": "the PEAK mid move (bps, side-signed, against the mid before the run's first print, read at the grid point after its last print): runs_of 'peak'. NOT a cost paid.",
+          "average_cost_paid": "for a run executed evenly against the instantaneous curve a + b (q/D)^delta, the average cost per unit is a + b (Q/D)^delta / (1 + delta); 'about peak / (1 + delta)' holds only when a = 0",
+          "runs": {"dt_s": 0.1, "k_bps": K, "min_run_SOL": MIN_SIZE, "validity": "every bit (require_valid=True), D_10 > 0", "kept_from": "14 Nov choices (dt, k), not re-selected"},
+          "definition_of_D": depth_definition(K, "binance"), "n_fit": int(mt.sum()), "n_select": int(ms.sum()),
+          "fit_FIT": {"form_a_free": fa, "admissibility": admissibility_a(fa), "bootstrap": ba, "power_depth_a0": fpow, "power_depth_a0_bootstrap": bp, "a_nonneg": fneg, "median_D10_SOL": dmed},
+          "average_cost_at_FIT_median_depth": cost, "select_scoring": compare_forms(tr, se, np.random.default_rng(seed), reps),
+          "cells_Q_over_D": {"edges_from_FIT": q_edges, "by_day": cells, "note": "raw cells (Q/D is not a dimension of the adverse-table helper: not shrunk); INSUFFICIENT below MIN_CELL"},
+          "n4": {"may_use": "the ADMISSIBLE average-cost curve b (Q/D)^delta / (1 + delta) (power_depth_a0, a = 0) with its interval, labelled OBSERVATIONAL PROXY of a metaorder (public runs, not our own fills); ONLY inside the calibrated Q/D range",
+                 "may_not_use": "as a fitted own-impact (no own aggressive fill exists); outside the calibrated range; the free form (a) curve: REJECTED (a < 0, owner B3), reference only"}}
+    tA["calibrated_Q_over_D_range"] = [float((tr["Q"] / tr["D"]).min()), float((tr["Q"] / tr["D"]).max())]
+    # ---- h. delta per venue ----
+    log("table h")
+    hh = {}
+    for v in ("bybit", "binance"):
+        for d in days:
+            rr = _rows8([G[d]["runs"][v]], K)
+            m = np.isfinite(rr["D"]) & (rr["D"] > 0)
+            x = _mask_rows(rr, m)
+            fit_one = (ba if (v, d) == ("binance", FIT) else bootstrap_a(x["Q"], x["D"], x["y"], x["blocks"], reps=reps, seed=seed))
+            bb = bootstrap_b(rr["Q"], rr["sig"], rr["V"], rr["y"], rr["blocks"], reps=reps, seed=seed)
+            pw = (bp if (v, d) == ("binance", FIT) else bootstrap_power(x["Q"], x["D"], x["y"], x["blocks"], reps=reps, seed=seed))
+            hh[f"{v}/{d}"] = {"role": "FIT" if d == FIT else "SELECTION (stability only; not a forecast test)", "form_a_depth": {"delta": fit_one["value"]["delta"], "delta_ci95": fit_one["ci95"]["delta"],
+                              "share_delta_at_grid_edge": fit_one["share_delta_at_grid_edge"], "a": fit_one["value"]["a"], "a_ci95": fit_one["ci95"]["a"], "share_a_negative": fit_one["share_a_negative"],
+                              "n": fit_one["n"], "n_blocks": fit_one["n_blocks"], "admissibility": admissibility_a(fit_one["value"])["status"]},
+                              "power_depth_a0": {"delta": pw["value"]["delta"], "delta_ci95": pw["ci95"]["delta"], "b": pw["value"]["b"], "b_ci95": pw["ci95"]["b"],
+                                                 "share_delta_at_grid_edge": pw["share_delta_at_grid_edge"], "n": pw["n"], "n_blocks": pw["n_blocks"]},
+                              "form_b_volume": {"delta": bb["value"]["delta"], "delta_ci95": bb["ci95"]["delta"], "share_delta_at_grid_edge": bb["share_delta_at_grid_edge"], "n": bb["n"], "n_blocks": bb["n_blocks"]}}
+    tH = {**head, "table": "h. bootstrap interval of the exponent delta, per venue", "status": "OBSERVATIONAL", "delta_grid": [float(DELTAS[0]), float(DELTAS[-1]), 0.01], "by_venue_day": hh,
+          "n4": {"may_use": "the FIT-day interval of delta per venue (power_depth_a0 for the depth form; form_b_volume) as the range for a sensitivity sweep", "may_not_use": "form_a_depth's delta (REJECTED fits); a single delta as identified when its interval spans much of the grid or touches its edge; a change of delta between days as a regime change"}}
+    # ---- b. waiting cost and delay drift ----
+    log("table b")
+    rng = np.random.default_rng(seed)
+    pmF = G[FIT]["pm"]
+    vol_cuts = tercile_cuts(list(pmF["second_vol"][np.isfinite(pmF["second_vol"])]))
+    size_edges = edges_from_train({"fit": {"q": pmF["Q"]}}, "q")
+    grid_b = {}
+    for d in days:
+        pm = G[d]["pm"]
+        sb, vb = bucket(pm["Q"], size_edges), bucket(pm["vol_bps"], vol_cuts)
+        sides = {"hedge_sells": pm["sgn"] > 0, "hedge_buys": pm["sgn"] < 0}
+        day_out = {"decisions": int(len(pm["t0"]))}
+        for meas in ("after", "before", "markout"):
+            mo = {}
+            for hz, x in pm[meas].items():
+                c = {"all": move_cell(x, pm["blocks"], rng, reps)}
+                for sn, sm in sides.items():
+                    c[sn] = move_cell(x[sm], pm["blocks"][sm], rng, reps)
+                for i in range(len(size_edges) + 1):
+                    c[f"size_b{i}"] = move_cell(x[sb == i], pm["blocks"][sb == i], rng, reps)
+                for i, rn in enumerate(("low", "mid", "high")):
+                    c[f"vol_{rn}"] = move_cell(x[vb == i], pm["blocks"][vb == i], rng, reps)
+                for sn, sm in sides.items():
+                    for i in range(len(size_edges) + 1):
+                        for j, rn in enumerate(("low", "mid", "high")):
+                            m = sm & (sb == i) & (vb == j)
+                            c[f"{sn}|size_b{i}|vol_{rn}"] = move_cell(x[m], pm["blocks"][m], rng, reps)
+                mo[f"{hz:g}s"] = c
+            fits = {f"up_to_{mx:g}s": drift_variance_fit(pm[meas], pm["blocks"], rng, reps, max_h=mx) for mx in (1.0, 10.0, 60.0)}
+            fits_side = {sn: drift_variance_fit({k: v[sm] for k, v in pm[meas].items()}, pm["blocks"][sm], rng, reps, max_h=10.0) for sn, sm in sides.items()}
+            side_lbl = np.where(pm["sgn"] > 0, "bid", "ask")
+            allf = np.all([np.isfinite(v) for v in pm[meas].values()], axis=0) & np.isfinite(pm["vol_bps"])
+            shr = shrunk_cells(side_lbl[allf], "vol", pm["vol_bps"][allf], vol_cuts, {k: v[allf] for k, v in pm[meas].items()})
+            day_out[meas] = {"cells_by_horizon": mo, "drift_variance": fits, "drift_variance_by_side_up_to_10s": fits_side,
+                             "shrunk_vol_cells": {"rows": int(allf.sum()), "parent": "side ('bid' = our resting bid filled, the hedge sells)", "shrink_k_ASSUMED": SHRINK_K, "cells": shr}}
+        unc, ubl = G[d]["unconditional"]
+        day_out["unconditional_hedge_mid_once_a_second"] = drift_variance_fit(unc, ubl, rng, reps)
+        grid_b[d] = day_out
+    walk_b = {}
+    d_edges = edges_from_train({"fit": {"d": walk[FIT]["delays_used"]}}, "d")
+    from crypto_stat_arb.metrics import REGIME_DIMS
+    for d in days:
+        w = walk[d]
+        regs = _n3_regime_buckets(w, {"second": w["per_sec_second"], **{dim: w[f"per_sec_{dim}"] for dim in REGIME_DIMS}}, wcount[FIT]["fit_regime_cuts"])
+        bl = np.floor((w["ts"] - w["ts"].min()) / BLOCK_S).astype(int)
+        db = bucket(w["delay_s"], d_edges)
+        per = {}
+        for q in N3_SIZES:
+            x = w[f"bps_size_{q:g}"]
+            c = {"all": move_cell(x, bl, rng, reps), "hedge_sells": move_cell(x[w["sgn"] > 0], bl[w["sgn"] > 0], rng, reps), "hedge_buys": move_cell(x[w["sgn"] < 0], bl[w["sgn"] < 0], rng, reps)}
+            for i in range(len(d_edges) + 1):
+                c[f"delay_b{i}"] = move_cell(x[db == i], bl[db == i], rng, reps)
+                c[f"delay_b{i}_mean_delay_ms"] = float(w["delay_s"][db == i].mean() * 1e3) if (db == i).any() else None
+            for dim in REGIME_DIMS:
+                for rn in ("low", "mid", "high"):
+                    c[f"{dim}_{rn}"] = move_cell(x[regs[dim] == rn], bl[regs[dim] == rn], rng, reps)
+            per[f"{q:g}"] = c
+        walk_b[d] = {"decision_rows": int(len(w["ts"])), "by_size_SOL": per, "delay_edges_s_from_FIT": d_edges}
+    chain = [json.loads(line) for line in open(cost_chain) if line.strip()]
+    sim = {}
+    for term, key in (("H1-H0", "delay_drift_bps"), ("H2-H1", "notification_processing_drift_bps"), ("H3-H2", "routing_drift_bps")):
+        v = np.array([r[key] for r in chain if isinstance(r.get(key), (int, float))], float)
+        sim[term] = {"n_children": int(len(v)), "n_maker_quotes": len({r.get("maker_intent_id") for r in chain}), "mean_bps": float(v.mean()) if len(v) else None, "sd_bps": float(v.std(ddof=1)) if len(v) > 1 else None,
+                     "status": "SIMULATOR-CONDITIONED, record only; INSUFFICIENT (" + str(len(v)) + f" < {MIN_CELL}; the children of one quote share its drift)"}
+    tB = {**head, "table": "b. cost of waiting and delay drift", "status": "OBSERVATIONAL (public prints at the quote side, recorded books); the appendix is SIMULATOR-CONDITIONED",
+          "sign": "+ = against us. sgn +1: a taker SELL on Bybit fills our resting bid, the hedge sells on Binance",
+          "grid_100ms_and_up": {"definition": print_moves.__doc__.split("\n", 1)[1].strip(), "vol_regime_cuts_bps_from_FIT": vol_cuts, "size_edges_SOL_from_FIT": size_edges,
+                                "regime_note": "on the grid only metrics' VOLATILITY regime exists (no touch, so no spread or touch-size regime); spread and liquidity are in the walk part", "by_day": grid_b},
+          "walk_below_100ms": {"definition": "impact_prep.arrival_samples rows: sgn x (H2 - H3) / P x 1e4, H2 / H3 the Binance VWAP for the size at the Bybit print's receive time and a replay delay later "
+                                             "(the cost chain's H3-H2, routing drift, on public data)",
+                               "delays": f"the replay's measured decision-to-arrival delays up to {wcount[FIT]['delays_max_s']} s ({wcount[FIT]['delays_n']} of the 97; the 14 retried children at 256-518 ms are left "
+                                         "out: the grid covers 0.2 s and up), used in turn. SIMULATOR delays: latency preset tokyo_host_measured (entry 5 ms ASSUMED), before timing.processing_ms",
+                               "regime": "metrics.REGIME_DIMS of the Bybit book once a second, cut at the FIT day's terciles (regime_cuts on 30 Oct)", "fit_regime_cuts": wcount[FIT]["fit_regime_cuts"],
+                               "by_day": walk_b, "walk_counts": {d: {k: wcount[d][k] for k in ("decisions", "samples", "hedge_book_not_valid_at_decision", "hedge_book_not_valid_at_arrival",
+                                                                                                  "size_not_fillable_at_decision", "size_not_fillable_at_arrival", "no_data_after_the_decision")} for d in days}},
+          "appendix_replay_cost_chain": {"source": "v1_20 in-sample replay of 29 Oct (Step 6), fee preset vip5, before timing.processing_ms; terms of metrics.COST_DICTIONARY", "terms": sim},
+          "n4": {"may_use": "the per-horizon mean and variance after a print (cells_by_horizon, FIT day) as the waiting cost and risk; a fitted drift / variance per second ONLY with its horizon window (the mean is concave in the delay); the post-print hedge drift at the replay delays "
+                            "(walk part) as the expected routing drift; the unconditional variance per second as the risk of waiting with no fill",
+                 "may_not_use": "the appendix (simulated fills) for any decision; a cell marked INSUFFICIENT; the 29 Oct numbers without the catalog flag"}}
+    # ---- c and f: cross_venue_close ----
+    log("tables c and f")
+    paths = {nm[d]: str(grid_dir / f"data_{nm[d]}.npz") for d in days}
+    cvg = cross_venue_close(paths, reps=CV_REPS, deltas=(0.1, 1.0, 5.0, 30.0, 60.0), gap_decay=True)
+    tC = {**head, "table": "c. gap decay for pair parents: the net cross-venue gap (Bybit mid - Binance mid, bps of the mean mid)", "status": "OBSERVATIONAL",
+          "by_day": {nm[d]: {b: {"gap_decay": row["gap_decay"], "bins_with_both_books_valid_at_every_edge_used": row.get("bins_with_both_books_valid_at_every_edge_used"), "bins_used": row["bins_used"]}
+                             for b, row in cvg["windows"][nm[d]].items() if isinstance(row, dict) and "gap_decay" in row} for d in days},
+          "method": "impact_fit.cross_venue_close(gap_decay=True): AR(1) of the gap on the receive-time grid, predictive pairing, 10-minute block bootstrap (1,000 draws); the regressions use every bin",
+          "n4": {"may_use": "the FIT half-life and innovation volatility at 1 s and 5 s bins as the pair parent's gap reversion and gap risk",
+                 "may_not_use": "the 0.1 s bin as a venue property (the receive clock's feed delay dominates there); a half-life without its bin size"}}
+    cvf = cross_venue_close(paths, reps=CV_REPS)
+    runs_cross = {}
+    for d in days:
+        for v in ("bybit", "binance"):
+            r = G[d]["runs"][v]
+            runs_cross[f"{v}->{'binance' if v == 'bybit' else 'bybit'}/{d}"] = {"all_runs": _n3_cross_runs(r, rng, reps), "isolated_runs": _n3_cross_runs(r, rng, reps, mask=r["iso"]) if r["iso"].sum() >= MIN_CELL else
+                                                                                   {"status": "INSUFFICIENT", "n": int(r["iso"].sum())}}
+    tF = {**head, "table": "f. cross-venue response", "status": "OBSERVATIONAL",
+          "cross_venue_close": {nm[d]: cvf["windows"][nm[d]] for d in days}, "cross_venue_close_rules": cvf["rules"],
+          "runs_by_horizon": {"definition": "per run (dt 0.1 s, every validity bit): the other venue's mid move from the run's start to its end + h against the run's own move (the peak at h = 0, the residual at h); "
+                                            "coefficient sum(own x other) / sum(own^2), 10-minute block bootstrap. h = 0 is contemporaneous co-movement, not a causal transfer", "by_venue_day": runs_cross},
+          "not_run": "impact_fit.cross_venue: its windows are hard-coded (March + 29 Oct) and its delay-drift join reads the replay's simulated-fill shortfall rows (SIMULATOR-CONDITIONED)",
+          "n4": {"may_use": "the lagged transfer (H4) and the runs-based coefficient by horizon as the other venue's expected response to our hedge, with intervals, FIT day",
+                 "may_not_use": "receive-time leads as a venue lead (feed delays differ: Binance prints arrive later); h = 0 coefficients as causal"}}
+    del cvg, cvf
+    # ---- d. liquidity reversion ----
+    tD = {**head, "table": "d. liquidity reversion: depth within k bps of the touch back to its normal level", "status": "OBSERVATIONAL",
+          "normal": "the FIT day's median D_k (venue, side, k) over grid points valid on every bit, frozen for SELECT", "normals_SOL": {f"{v}/{s}/k{k:g}": x for (v, s, k), x in normals.items()},
+          "by_day": {d: G[d]["reversion"] for d in days},
+          "proxy_note": "D_k is depth within k bps of the CURRENT touch on the 100 ms grid (best 80 levels): a proxy for 'inside the cap', not the size_aware cap itself",
+          "n4": {"may_use": "the FIT AR(1) half-life of Binance depth (k 2 and 5 bps) as the reversion half-life; the event median as a check",
+                 "may_not_use": "as our own refill (table g); the half-life at a k whose interval has no finite upper end"}}
+    # ---- e. arrival depth ----
+    log("table e")
+    tE = {**head, "table": "e. arrival depth: 'L2 depth persistence' (not order survival)", "status": "OBSERVATIONAL; delays SIMULATOR (replay latency distribution)",
+          "definition": "arrival_samples rows: at each Bybit print message at the quote side, the Binance depth inside a cap of k bps from the touch on the side the hedge consumes (core "
+                        "effective_depth_within_cap, survival 1), the core VenueState survival() at that moment (causal, its own 10 s window), and at the arrival (a replay delay later) the "
+                        "depth at prices no worse than the same cap price",
+          "freeze": "the FIT table (quantiles per cell) is frozen; SELECT only reports coverage", **arrival_depth_table(walk[FIT], walk[SEL], N3_CAPS_BPS, walk[FIT]["delays_used"], np.random.default_rng(seed), reps),
+          "n4": {"may_use": "the FIT share of arrivals below the decision depth and the FIT p05 of the arrival-to-decision depth ratio per cap and delay bucket (p10 .. p75 sit on the point mass at 1)",
+                 "may_not_use": "as order survival or queue position; coverage at p10 .. p50 as a test (true by construction at the point mass); the survival-scaled depth as calibrated where its ratio interval excludes 1"}}
+    # ---- g. own refill ----
+    log("table g")
+    gg = {}
+    for d in days:
+        w = walk[d]
+        info, ref = w["sweep_info"], w["refill"]
+        Q, dpre = info[:, 4], ref[:, 0]
+        take = np.minimum(Q, dpre)
+        bl = np.floor((info[:, 0] - info[:, 0].min()) / BLOCK_S).astype(int) if len(info) else np.zeros(0, int)
+        gg[d] = {"sweeps_found": int(len(info)), "pre_valid": int(np.isfinite(dpre).sum())}
+        for cname, (lo, hi) in N3_SWEEP_CLASSES.items():
+            m = (Q >= lo) & (Q < hi)
+            gg[d][cname] = {"sweeps": int(m.sum()), **refill_tau(dpre[m], ref[m, 1:], take[m], N3_REFILL_H, bl[m], np.random.default_rng(seed), reps)}
+    tG = {**head, "table": "g. own refill time after large takes (public sweeps on Binance)", "status": "OBSERVATIONAL PROXY (public sweeps, not our own takes)",
+          "replaces": "impact.own_refill_tau_s = 3.5 s (ASSUMED)",
+          "definition": "a sweep = one Binance taker order (prints with the same exchange time and side; start valid on the core bits); classes fixed before any number (100 SOL = the replay's clip). "
+                        "Band = prices no worse than its worst print price on the side it consumed. D_pre = the view book's band depth 100 ms before min(first print receive time, its exchange time); "
+                        "D(h) = the band depth at the last print's receive time + h (impact_prep.sweep_refill_samples; the book standing then). take = min(Q, D_pre); missing share m(h) = sum(D_pre - D(h)) / sum take.",
+          "by_day": gg,
+          "n4": {"may_use": "the FIT tau (pure exp, Q >= 100 SOL) with its interval in place of 3.5 s, labelled OBSERVATIONAL PROXY, ONLY where its status is OBSERVATIONAL; where NOT IDENTIFIED, 3.5 s stays ASSUMED",
+                 "may_not_use": "as a measurement of our own takes (none exists); the 0 to 0.25 s horizons (feed lag of the depth stream)"}}
+    files = {}
+    for key, doc in (("n3a_binance_depth_form", tA), ("n3b_waiting_delay_drift", tB), ("n3c_gap_decay", tC), ("n3d_liquidity_reversion", tD), ("n3e_arrival_depth", tE),
+                     ("n3f_cross_venue_response", tF), ("n3g_own_refill", tG), ("n3h_delta_bootstrap", tH)):
+        p = out_dir / f"{key}.json"
+        write_new_json(p, doc)
+        files[p.name] = sha256_file(p)
+    write_new_json(out_dir / "n3_pins.json", {"label": N3_LABEL, "tables_sha256": files, "inputs": inputs})
+    log("tables written", sorted(files))
+    return files
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
 # File helpers
 # ---------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -1647,7 +2329,17 @@ def main(argv=None):
     e.add_argument("--train", action="append", default=[], help="Step 12.2 (7 Dec): a TRAIN window (a registered day or prepared window name); default the March TRAIN day")
     e.add_argument("--select", action="append", default=[], help="Step 12.2: a SELECT window; default the two March SELECT days")
     e.add_argument("--binance-depth", action="store_true", help="Step 12.2: the windows carry a Binance book (recorded days): also compare every form on Binance")
+    n = sp.add_parser("n3", help="N3 FITS (10 Dec): 'walks' reads the two recordings once each (arrival rows, sweep refill), then 'tables' writes the eight tables and the pins")
+    n.add_argument("stage", choices=("walks", "tables")); n.add_argument("out_dir"); n.add_argument("grid_dir", help="a folder with data_capture_<day>.npz of the FIT and SELECTION days")
+    n.add_argument("--cost-chain", required=True, help="the replay's session_cost_chain.jsonl: its measured decision-to-arrival delays (SIMULATOR) and the record-only appendix of table b")
+    n.add_argument("--recording", action="append", default=[], help="DAY=SESSION_DIR (walks); repeat")
+    n.add_argument("--delays-max-s", type=float, default=0.1); n.add_argument("--reps", type=int, default=REPS)
     args = ap.parse_args(argv)
+    if args.cmd == "n3":
+        if args.stage == "walks":
+            n3_walks(args.out_dir, args.grid_dir, dict(x.split("=", 1) for x in args.recording), args.cost_chain, delays_max_s=args.delays_max_s)
+        else:
+            n3_tables(args.out_dir, args.grid_dir, args.cost_chain, reps=args.reps)
     if args.cmd == "partc2":
         windows = {**({"windows_train": tuple(args.train)} if args.train else {}), **({"windows_select": tuple(args.select)} if args.select else {})}
         partc2(args.npz_dir, args.out_dir, sources=args.source, ref_npz_dir=args.ref_npz_dir, reps=args.reps, imbalance_form=args.imbalance_form, binance_depth=args.binance_depth, **windows)

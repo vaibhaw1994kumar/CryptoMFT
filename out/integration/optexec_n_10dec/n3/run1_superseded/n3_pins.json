@@ -1,0 +1,33 @@
+{
+ "label": "OBSERVATIONAL (public prints and recorded books at the recording host's receive time, no trader ids), EXPLORATORY",
+ "tables_sha256": {
+  "n3a_binance_depth_form.json": "19ad88cafebbadaa52e9d42034725e114651eea49bf674d84823f9a1a8b6efd1",
+  "n3b_waiting_delay_drift.json": "31d42f41b5e24de0dfe5a99abefcdf823a6447acb5c7ddbc75401f7cba07736f",
+  "n3c_gap_decay.json": "388c674b9b61f748bfaefb678fa943362612277764dfc86afb3ff832ff6d2739",
+  "n3d_liquidity_reversion.json": "431923e4f5591258640116d15421259aecd57e441c99fc436f657cc215edad3e",
+  "n3e_arrival_depth.json": "5302de5b543fe29f8393f52964789694b46fed12b548809b9aedbd43167255ee",
+  "n3f_cross_venue_response.json": "f220fe457fb5bd560f138fd5bcc07fe626bf74a74d48c3de1e8e2a03537a2790",
+  "n3g_own_refill.json": "8e0ae13d3c6f3de5e0020407b45a1243c24da8102a4cbb2668e83b1f572c2dc6",
+  "n3h_delta_bootstrap.json": "1076b5430a53949ceb5b9d18c6d8787aeae12f5e633c567e228fbf72604668e3"
+ },
+ "inputs": {
+  "data_capture_2026-10-29.npz": {
+   "sha256": "ca81e75a9605d07e5b6cfc88ce0bf2ebef6ab31c7f7098c35d0aab7b3d5fd7e2",
+   "resolved": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step12_capture/prep/data_capture_2026-10-29.npz"
+  },
+  "data_capture_2026-10-30.npz": {
+   "sha256": "2a07dc2b27896a8368c3fe3aa08a6af908d1645487d5dead9f6ed118f2fb9e32",
+   "resolved": "/Users/vaibhav/Documents/Newproject/discarded/v1.18/out_integration_cross_venue_6dec/data_capture_2026-10-30.npz"
+  },
+  "walk_2026-10-29.npz": {
+   "sha256": "e4d87381b17ece84e2bb70833483d2ba9096db74ec95697c81e3538a476c88b7"
+  },
+  "walk_2026-10-30.npz": {
+   "sha256": "20fa9692873a105b2b409068071afc44b0caaae96d5aca5c721cbfa0ba4df19a"
+  },
+  "replay_cost_chain": {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step6_fit/insample_29oct/session_cost_chain.jsonl",
+   "sha256": "b5f3f1cf1bf5eb5bdb7200e65b1485fe2983cecc6f783f793e5bc99d6b4b47c2"
+  }
+ }
+}

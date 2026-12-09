@@ -1,0 +1,1099 @@
+{
+ "label": "OBSERVATIONAL (public prints and recorded books at the recording host's receive time, no trader ids), EXPLORATORY",
+ "split": {
+  "FIT": "2026-10-29 (recording e9b81728, 09:57-24:00 UTC, 14.05 h)",
+  "SELECTION": "2026-10-30 (recording 93e115d7, 24.0 h)",
+  "HOLDOUT": "NOT RUN: needs seven recorded days (owner decision D3 not yet possible)",
+  "N5": "the later evaluation step N5 runs on 29 and 30 Oct (IN-SAMPLE to every N3 input) and on 3 Dec (out of sample; not read here)",
+  "rule": "bucket edges and cuts from the FIT day only (edges_from_train, tercile_cuts); no cell is merged after looking; INSUFFICIENT is a valid answer"
+ },
+ "flag_29_oct": "29 Oct: catalog quality CRITICAL (STALE_INTERVALS 117, SCHEMA_EXCEPTIONS 12,564, INVALID_TRADES 12,564); REJECTED for recorder backlog (cross_venue_6dec); its files changed on 27 Nov (the 7 Dec grid is read); 14.05 h only, so any hour or regime cell of SELECT may hold hours FIT never saw",
+ "inputs": {
+  "data_capture_2026-10-29.npz": {
+   "sha256": "ca81e75a9605d07e5b6cfc88ce0bf2ebef6ab31c7f7098c35d0aab7b3d5fd7e2",
+   "resolved": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step12_capture/prep/data_capture_2026-10-29.npz"
+  },
+  "data_capture_2026-10-30.npz": {
+   "sha256": "2a07dc2b27896a8368c3fe3aa08a6af908d1645487d5dead9f6ed118f2fb9e32",
+   "resolved": "/Users/vaibhav/Documents/Newproject/discarded/v1.18/out_integration_cross_venue_6dec/data_capture_2026-10-30.npz"
+  },
+  "walk_2026-10-29.npz": {
+   "sha256": "e4d87381b17ece84e2bb70833483d2ba9096db74ec95697c81e3538a476c88b7"
+  },
+  "walk_2026-10-30.npz": {
+   "sha256": "20fa9692873a105b2b409068071afc44b0caaae96d5aca5c721cbfa0ba4df19a"
+  },
+  "replay_cost_chain": {
+   "path": "/Users/vaibhav/Documents/Newproject/out/integration/sor_ems_build_7dec/step6_fit/insample_29oct/session_cost_chain.jsonl",
+   "sha256": "b5f3f1cf1bf5eb5bdb7200e65b1485fe2983cecc6f783f793e5bc99d6b4b47c2"
+  }
+ },
+ "reps": 2000,
+ "seed": 1,
+ "block_s": 600.0,
+ "assumed": {
+  "MIN_CELL": 200,
+  "MIN_BLOCKS_CI": 10,
+  "SHRINK_K": 200.0
+ },
+ "table": "d. liquidity reversion: depth within k bps of the touch back to its normal level",
+ "status": "OBSERVATIONAL",
+ "normal": "the FIT day's median D_k (venue, side, k) over grid points valid on every bit, frozen for SELECT",
+ "normals_SOL": {
+  "bybit/bid/k2": 4941.5,
+  "bybit/bid/k5": 13018.8,
+  "bybit/bid/k10": 27803.1,
+  "bybit/ask/k2": 3653.7999999999997,
+  "bybit/ask/k5": 12273.5,
+  "bybit/ask/k10": 29659.6,
+  "binance/bid/k2": 4983.04,
+  "binance/bid/k5": 13272.11,
+  "binance/bid/k10": 26566.350000000002,
+  "binance/ask/k2": 5099.67,
+  "binance/ask/k5": 13932.96,
+  "binance/ask/k10": 28602.600000000002
+ },
+ "by_day": {
+  "2026-10-29": {
+   "bybit/bid/k2": {
+    "venue": "bybit",
+    "side": "bid",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 4941.5,
+    "step_s": 1.0,
+    "pairs": 50383,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.10072502043281407,
+     "coef_ci95": [
+      -0.11926340301810642,
+      -0.08823257875350529
+     ],
+     "rho": 0.8992749795671859,
+     "half_life_s": 6.528874100704309,
+     "half_life_ci95_s": [
+      5.457994513654186,
+      7.504001453236699
+     ],
+     "r2": 0.05051134278473368,
+     "n": 50383,
+     "mean_log_ratio": -0.4265195485763347
+    },
+    "events": {
+     "entries": 3326,
+     "recovered": 3089,
+     "censored": 237,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 2.199997901916504,
+     "median_ci95_s": [
+      1.2999987602233887,
+      4.102496087551114
+     ],
+     "p75_s": 9.7999906539917,
+     "p90_s": 26.219974994659452,
+     "n_blocks": 70,
+     "censored_share": 0.07125676488274203,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/bid/k5": {
+    "venue": "bybit",
+    "side": "bid",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 13018.8,
+    "step_s": 1.0,
+    "pairs": 50383,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.03731408344237334,
+     "coef_ci95": [
+      -0.04900275447813689,
+      -0.028348217150293356
+     ],
+     "rho": 0.9626859165576267,
+     "half_life_s": 18.22725041788492,
+     "half_life_ci95_s": [
+      13.795589997360649,
+      24.10293898006601
+     ],
+     "r2": 0.018814060187475223,
+     "n": 50383,
+     "mean_log_ratio": -0.3437173054309787
+    },
+    "events": {
+     "entries": 1037,
+     "recovered": 689,
+     "censored": 348,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 18.699982166290283,
+     "median_ci95_s": [
+      11.398739129304886,
+      37.7062140405178
+     ],
+     "p75_s": 46.19995594024658,
+     "p90_s": 105.8798990249634,
+     "n_blocks": 35,
+     "censored_share": 0.3355834136933462,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/bid/k10": {
+    "venue": "bybit",
+    "side": "bid",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 27803.1,
+    "step_s": 1.0,
+    "pairs": 50383,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.016852011436312354,
+     "coef_ci95": [
+      -0.023928183585513695,
+      -0.012436265688134295
+     ],
+     "rho": 0.9831479885636877,
+     "half_life_s": 40.78386591508303,
+     "half_life_ci95_s": [
+      28.61984185275487,
+      55.388661439094136
+     ],
+     "r2": 0.00853757833589075,
+     "n": 50383,
+     "mean_log_ratio": -0.251783630149635
+    },
+    "events": {
+     "entries": 688,
+     "recovered": 310,
+     "censored": 378,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 66.59993648529053,
+     "median_ci95_s": [
+      23.6999773979187,
+      118.79988670349121
+     ],
+     "p75_s": 147.8998589515686,
+     "p90_s": 442.8995776176453,
+     "n_blocks": 15,
+     "censored_share": 0.5494186046511628,
+     "median_note": "NOT IDENTIFIED: half or more of the entries censored; the median is over recovered entries only (biased low)"
+    }
+   },
+   "bybit/ask/k2": {
+    "venue": "bybit",
+    "side": "ask",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 3653.7999999999997,
+    "step_s": 1.0,
+    "pairs": 50383,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.1649221286913332,
+     "coef_ci95": [
+      -0.19328266755992335,
+      -0.14390792180296305
+     ],
+     "rho": 0.8350778713086668,
+     "half_life_s": 3.8458970703723665,
+     "half_life_ci95_s": [
+      3.2272134947503592,
+      4.46105704804056
+     ],
+     "r2": 0.08250906122894142,
+     "n": 50383,
+     "mean_log_ratio": -0.2408915637450352
+    },
+    "events": {
+     "entries": 7498,
+     "recovered": 6458,
+     "censored": 1040,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 2.2999978065490723,
+     "median_ci95_s": [
+      1.4999985694885254,
+      4.099996089935303
+     ],
+     "p75_s": 9.69999074935913,
+     "p90_s": 167.97983980178844,
+     "n_blocks": 76,
+     "censored_share": 0.13870365430781542,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/ask/k5": {
+    "venue": "bybit",
+    "side": "ask",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 12273.5,
+    "step_s": 1.0,
+    "pairs": 50383,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.06788227689526982,
+     "coef_ci95": [
+      -0.08413988330743505,
+      -0.05623779029027374
+     ],
+     "rho": 0.9321177231047302,
+     "half_life_s": 9.8603847103253,
+     "half_life_ci95_s": [
+      7.88638378108315,
+      11.97537514606234
+     ],
+     "r2": 0.03365814225674202,
+     "n": 50383,
+     "mean_log_ratio": -0.20193292670543952
+    },
+    "events": {
+     "entries": 4019,
+     "recovered": 1805,
+     "censored": 2214,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 86.79991722106934,
+     "median_ci95_s": [
+      13.899986743927002,
+      1262.9012956023212
+     ],
+     "p75_s": 997.7990484237671,
+     "p90_s": 4318.69588136673,
+     "n_blocks": 41,
+     "censored_share": 0.5508833043045533,
+     "median_note": "NOT IDENTIFIED: half or more of the entries censored; the median is over recovered entries only (biased low)"
+    }
+   },
+   "bybit/ask/k10": {
+    "venue": "bybit",
+    "side": "ask",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 29659.6,
+    "step_s": 1.0,
+    "pairs": 50383,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.03776725293934559,
+     "coef_ci95": [
+      -0.04527802656624202,
+      -0.03303701846653335
+     ],
+     "rho": 0.9622327470606544,
+     "half_life_s": 18.004329439677235,
+     "half_life_ci95_s": [
+      14.959438053800088,
+      20.63241012878744
+     ],
+     "r2": 0.018665339165967465,
+     "n": 50383,
+     "mean_log_ratio": -0.12242316225789687
+    },
+    "events": {
+     "entries": 3442,
+     "recovered": 523,
+     "censored": 2919,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 152.69985437393188,
+     "median_ci95_s": [
+      55.199947357177734,
+      180.09982824325562
+     ],
+     "p75_s": 258.8997530937195,
+     "p90_s": 354.5796618461609,
+     "n_blocks": 10,
+     "censored_share": 0.8480534572922719,
+     "median_note": "NOT IDENTIFIED: half or more of the entries censored; the median is over recovered entries only (biased low)"
+    }
+   },
+   "binance/bid/k2": {
+    "venue": "binance",
+    "side": "bid",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 4983.04,
+    "step_s": 1.0,
+    "pairs": 50324,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.17673642820343166,
+     "coef_ci95": [
+      -0.20318304748997312,
+      -0.15280049807606472
+     ],
+     "rho": 0.8232635717965684,
+     "half_life_s": 3.5641258745161073,
+     "half_life_ci95_s": [
+      3.051760109119143,
+      4.1801414618750155
+     ],
+     "r2": 0.08788338398763118,
+     "n": 50324,
+     "mean_log_ratio": -0.17699117343075443
+    },
+    "events": {
+     "entries": 6245,
+     "recovered": 6032,
+     "censored": 213,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 4.5999956130981445,
+     "median_ci95_s": [
+      3.4999966621398926,
+      5.999994277954102
+     ],
+     "p75_s": 12.699987888336182,
+     "p90_s": 30.799970626831055,
+     "n_blocks": 85,
+     "censored_share": 0.03410728582866293,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/bid/k5": {
+    "venue": "binance",
+    "side": "bid",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 13272.11,
+    "step_s": 1.0,
+    "pairs": 50324,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.07777117634567872,
+     "coef_ci95": [
+      -0.09252373239556672,
+      -0.06710316232805634
+     ],
+     "rho": 0.9222288236543212,
+     "half_life_s": 8.56139916506225,
+     "half_life_ci95_s": [
+      7.139380225547813,
+      9.97899001271369
+     ],
+     "r2": 0.03847697569729869,
+     "n": 50324,
+     "mean_log_ratio": -0.09713188941942699
+    },
+    "events": {
+     "entries": 3755,
+     "recovered": 3075,
+     "censored": 680,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 21.799979209899902,
+     "median_ci95_s": [
+      16.299984455108643,
+      33.20246833562851
+     ],
+     "p75_s": 59.24994349479675,
+     "p90_s": 122.89988279342651,
+     "n_blocks": 31,
+     "censored_share": 0.1810918774966711,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/bid/k10": {
+    "venue": "binance",
+    "side": "bid",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 26566.350000000002,
+    "step_s": 1.0,
+    "pairs": 50324,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.043091141432806644,
+     "coef_ci95": [
+      -0.05319601687441546,
+      -0.03552571323100398
+     ],
+     "rho": 0.9569088585671933,
+     "half_life_s": 15.736489561698146,
+     "half_life_ci95_s": [
+      12.680327009003422,
+      19.16247752594442
+     ],
+     "r2": 0.02175426308347883,
+     "n": 50324,
+     "mean_log_ratio": -0.04386545666087647
+    },
+    "events": {
+     "entries": 1787,
+     "recovered": 1138,
+     "censored": 649,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 70.39993286132812,
+     "median_ci95_s": [
+      47.79745441675186,
+      119.69988584518433
+     ],
+     "p75_s": 151.0998558998108,
+     "p90_s": 340.15967559814453,
+     "n_blocks": 25,
+     "censored_share": 0.36317851147174035,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/ask/k2": {
+    "venue": "binance",
+    "side": "ask",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 5099.67,
+    "step_s": 1.0,
+    "pairs": 50324,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.16239830877347816,
+     "coef_ci95": [
+      -0.18461978154643335,
+      -0.14333849479148317
+     ],
+     "rho": 0.8376016912265218,
+     "half_life_s": 3.9113876745222744,
+     "half_life_ci95_s": [
+      3.396103074413495,
+      4.480229859591646
+     ],
+     "r2": 0.0809307763362801,
+     "n": 50324,
+     "mean_log_ratio": -0.20452513577571335
+    },
+    "events": {
+     "entries": 6326,
+     "recovered": 6086,
+     "censored": 240,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 5.599994659423828,
+     "median_ci95_s": [
+      3.599996566772461,
+      8.204992175102229
+     ],
+     "p75_s": 17.199983596801758,
+     "p90_s": 40.09996175765991,
+     "n_blocks": 78,
+     "censored_share": 0.0379386658235852,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/ask/k5": {
+    "venue": "binance",
+    "side": "ask",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 13932.96,
+    "step_s": 1.0,
+    "pairs": 50324,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.060984095088862,
+     "coef_ci95": [
+      -0.0746217814542835,
+      -0.04973673858814912
+     ],
+     "rho": 0.939015904911138,
+     "half_life_s": 11.01582415284412,
+     "half_life_ci95_s": [
+      8.937752288740125,
+      13.586801250187674
+     ],
+     "r2": 0.030481668317396293,
+     "n": 50324,
+     "mean_log_ratio": -0.15192087125586737
+    },
+    "events": {
+     "entries": 3815,
+     "recovered": 3287,
+     "censored": 528,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 35.19996643066406,
+     "median_ci95_s": [
+      22.894978165626526,
+      58.25369444489479
+     ],
+     "p75_s": 107.49989748001099,
+     "p90_s": 260.8397512435913,
+     "n_blocks": 34,
+     "censored_share": 0.1384010484927916,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/ask/k10": {
+    "venue": "binance",
+    "side": "ask",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 28602.600000000002,
+    "step_s": 1.0,
+    "pairs": 50324,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.033827557043050745,
+     "coef_ci95": [
+      -0.042093648002988364,
+      -0.027388180230729763
+     ],
+     "rho": 0.9661724429569493,
+     "half_life_s": 20.142045780232483,
+     "half_life_ci95_s": [
+      16.117730470377666,
+      24.96008215289216
+     ],
+     "r2": 0.01708225474652636,
+     "n": 50324,
+     "mean_log_ratio": -0.0901717443426072
+    },
+    "events": {
+     "entries": 2469,
+     "recovered": 2003,
+     "censored": 466,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 114.79989051818848,
+     "median_ci95_s": [
+      70.7999324798584,
+      199.4185598194599
+     ],
+     "p75_s": 276.74973607063293,
+     "p90_s": 663.899366855621,
+     "n_blocks": 26,
+     "censored_share": 0.18874038072093965,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   }
+  },
+  "2026-10-30": {
+   "bybit/bid/k2": {
+    "venue": "bybit",
+    "side": "bid",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 4941.5,
+    "step_s": 1.0,
+    "pairs": 86246,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.2839446412665646,
+     "coef_ci95": [
+      -0.31402623728590673,
+      -0.25831728674595617
+     ],
+     "rho": 0.7160553587334354,
+     "half_life_s": 2.0753046397244743,
+     "half_life_ci95_s": [
+      1.8389969296600366,
+      2.3195077855251776
+     ],
+     "r2": 0.1418765247599112,
+     "n": 86246,
+     "mean_log_ratio": -1.329784291171828
+    },
+    "events": {
+     "entries": 10462,
+     "recovered": 10375,
+     "censored": 87,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 10.499989986419678,
+     "median_ci95_s": [
+      8.599991798400879,
+      13.099987506866455
+     ],
+     "p75_s": 32.89996862411499,
+     "p90_s": 100.69990396499634,
+     "n_blocks": 130,
+     "censored_share": 0.008315809596635443,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/bid/k5": {
+    "venue": "bybit",
+    "side": "bid",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 13018.8,
+    "step_s": 1.0,
+    "pairs": 86246,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.10126298348680059,
+     "coef_ci95": [
+      -0.11998586001555661,
+      -0.08543217986117353
+     ],
+     "rho": 0.8987370165131994,
+     "half_life_s": 6.4922809325591055,
+     "half_life_ci95_s": [
+      5.422952618433289,
+      7.7616889929053325
+     ],
+     "r2": 0.05075295947156577,
+     "n": 86246,
+     "mean_log_ratio": -0.546893077917666
+    },
+    "events": {
+     "entries": 8252,
+     "recovered": 6918,
+     "censored": 1334,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 148.5498583316803,
+     "median_ci95_s": [
+      89.07241505384445,
+      259.70225232839584
+     ],
+     "p75_s": 563.8244622945786,
+     "p90_s": 1092.3889582157137,
+     "n_blocks": 126,
+     "censored_share": 0.16165777993213767,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/bid/k10": {
+    "venue": "bybit",
+    "side": "bid",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 27803.1,
+    "step_s": 1.0,
+    "pairs": 86246,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.0336270584420556,
+     "coef_ci95": [
+      -0.04202568470909798,
+      -0.028000074031575423
+     ],
+     "rho": 0.9663729415579444,
+     "half_life_s": 20.26423134331131,
+     "half_life_ci95_s": [
+      16.144364405626465,
+      24.40697700561646
+     ],
+     "r2": 0.01681217892914355,
+     "n": 86246,
+     "mean_log_ratio": -0.2610300452932049
+    },
+    "events": {
+     "entries": 2167,
+     "recovered": 1645,
+     "censored": 522,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 906.999135017395,
+     "median_ci95_s": [
+      528.2994961738586,
+      1790.80079215765
+     ],
+     "p75_s": 1959.9981307983398,
+     "p90_s": 3108.897035121919,
+     "n_blocks": 61,
+     "censored_share": 0.24088601753576372,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/ask/k2": {
+    "venue": "bybit",
+    "side": "ask",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 3653.7999999999997,
+    "step_s": 1.0,
+    "pairs": 86246,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.3169446422199789,
+     "coef_ci95": [
+      -0.3477620695582092,
+      -0.29133217754625
+     ],
+     "rho": 0.6830553577800211,
+     "half_life_s": 1.818427837097301,
+     "half_life_ci95_s": [
+      1.6219817389930589,
+      2.012807287801381
+     ],
+     "r2": 0.15851319492646687,
+     "n": 86246,
+     "mean_log_ratio": -1.153208882824492
+    },
+    "events": {
+     "entries": 14569,
+     "recovered": 14482,
+     "censored": 87,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 5.49999475479126,
+     "median_ci95_s": [
+      4.399995803833008,
+      7.0999932289123535
+     ],
+     "p75_s": 17.59998321533203,
+     "p90_s": 55.49994707107544,
+     "n_blocks": 137,
+     "censored_share": 0.005971583499210653,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/ask/k5": {
+    "venue": "bybit",
+    "side": "ask",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 12273.5,
+    "step_s": 1.0,
+    "pairs": 86246,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.11987589578582834,
+     "coef_ci95": [
+      -0.14130360637552827,
+      -0.10244789566444076
+     ],
+     "rho": 0.8801241042141716,
+     "half_life_s": 5.4282590866850065,
+     "half_life_ci95_s": [
+      4.550005333203492,
+      6.413035278522877
+     ],
+     "r2": 0.06011932105593032,
+     "n": 86246,
+     "mean_log_ratio": -0.5546085994977997
+    },
+    "events": {
+     "entries": 9368,
+     "recovered": 8658,
+     "censored": 710,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 209.64980006217957,
+     "median_ci95_s": [
+      142.5848640203476,
+      310.02095434069633
+     ],
+     "p75_s": 652.4993777275085,
+     "p90_s": 1274.5187845230103,
+     "n_blocks": 127,
+     "censored_share": 0.07578992314261315,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "bybit/ask/k10": {
+    "venue": "bybit",
+    "side": "ask",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 29659.6,
+    "step_s": 1.0,
+    "pairs": 86246,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.052514851638979225,
+     "coef_ci95": [
+      -0.06044506934116111,
+      -0.04636446334104493
+     ],
+     "rho": 0.9474851483610208,
+     "half_life_s": 12.849380208310714,
+     "half_life_ci95_s": [
+      11.117215171775376,
+      14.600650970374573
+     ],
+     "r2": 0.026299382157249807,
+     "n": 86246,
+     "mean_log_ratio": -0.2951129674918523
+    },
+    "events": {
+     "entries": 4958,
+     "recovered": 2519,
+     "censored": 2439,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 1801.1982822418213,
+     "median_ci95_s": [
+      688.9505929648876,
+      3009.508379906416
+     ],
+     "p75_s": 3394.846762418747,
+     "p90_s": 4394.735808849336,
+     "n_blocks": 59,
+     "censored_share": 0.4919322307382009,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/bid/k2": {
+    "venue": "binance",
+    "side": "bid",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 4983.04,
+    "step_s": 1.0,
+    "pairs": 86174,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.35469762477923167,
+     "coef_ci95": [
+      -0.3821425792160348,
+      -0.3281887125834091
+     ],
+     "rho": 0.6453023752207683,
+     "half_life_s": 1.5823967623115163,
+     "half_life_ci95_s": [
+      1.4395653058316507,
+      1.7425486797464
+     ],
+     "r2": 0.17747548779424094,
+     "n": 86174,
+     "mean_log_ratio": -1.0508023957215615
+    },
+    "events": {
+     "entries": 13542,
+     "recovered": 13207,
+     "censored": 335,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 19.39998149871826,
+     "median_ci95_s": [
+      13.799986839294434,
+      25.69997549057007
+     ],
+     "p75_s": 62.64994025230408,
+     "p90_s": 159.13984823226926,
+     "n_blocks": 143,
+     "censored_share": 0.024737852606705066,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/bid/k5": {
+    "venue": "binance",
+    "side": "bid",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 13272.11,
+    "step_s": 1.0,
+    "pairs": 86174,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.1269004326266411,
+     "coef_ci95": [
+      -0.14850741606845022,
+      -0.11013565725442585
+     ],
+     "rho": 0.8730995673733589,
+     "half_life_s": 5.107724248913017,
+     "half_life_ci95_s": [
+      4.311568977342375,
+      5.940264342496287
+     ],
+     "r2": 0.06335549344160119,
+     "n": 86174,
+     "mean_log_ratio": -0.43130208527767505
+    },
+    "events": {
+     "entries": 8204,
+     "recovered": 7823,
+     "censored": 381,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 62.19994068145752,
+     "median_ci95_s": [
+      41.933710008859634,
+      92.024912238121
+     ],
+     "p75_s": 219.84979033470154,
+     "p90_s": 572.0994544029236,
+     "n_blocks": 130,
+     "censored_share": 0.04644076060458313,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/bid/k10": {
+    "venue": "binance",
+    "side": "bid",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 26566.350000000002,
+    "step_s": 1.0,
+    "pairs": 86174,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.05610106829548693,
+     "coef_ci95": [
+      -0.07171844370112979,
+      -0.04471185358114956
+     ],
+     "rho": 0.9438989317045131,
+     "half_life_s": 12.00542105934404,
+     "half_life_ci95_s": [
+      9.313966693436532,
+      15.153321684935307
+     ],
+     "r2": 0.02819514351675101,
+     "n": 86174,
+     "mean_log_ratio": -0.10713137712563196
+    },
+    "events": {
+     "entries": 810,
+     "recovered": 490,
+     "censored": 320,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 131.34987473487854,
+     "median_ci95_s": [
+      36.9487147629261,
+      397.80462062358856
+     ],
+     "p75_s": 422.92459666728973,
+     "p90_s": 554.3394713401796,
+     "n_blocks": 31,
+     "censored_share": 0.3950617283950617,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/ask/k2": {
+    "venue": "binance",
+    "side": "ask",
+    "k_bps": 2.0,
+    "normal_SOL_from_FIT": 5099.67,
+    "step_s": 1.0,
+    "pairs": 86174,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.3182837787364875,
+     "coef_ci95": [
+      -0.345736587611579,
+      -0.293273296647766
+     ],
+     "rho": 0.6817162212635125,
+     "half_life_s": 1.8091139375947676,
+     "half_life_ci95_s": [
+      1.6338360916945256,
+      1.996902112823156
+     ],
+     "r2": 0.15919919677965577,
+     "n": 86174,
+     "mean_log_ratio": -1.0634431341085244
+    },
+    "events": {
+     "entries": 12835,
+     "recovered": 12529,
+     "censored": 306,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 17.6999831199646,
+     "median_ci95_s": [
+      14.699985980987549,
+      22.802478253841397
+     ],
+     "p75_s": 59.89994287490845,
+     "p90_s": 175.3398327827455,
+     "n_blocks": 143,
+     "censored_share": 0.02384105960264901,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/ask/k5": {
+    "venue": "binance",
+    "side": "ask",
+    "k_bps": 5.0,
+    "normal_SOL_from_FIT": 13932.96,
+    "step_s": 1.0,
+    "pairs": 86174,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.10705047023659739,
+     "coef_ci95": [
+      -0.1223533178667031,
+      -0.094982588982102
+     ],
+     "rho": 0.8929495297634026,
+     "half_life_s": 6.121844558446869,
+     "half_life_ci95_s": [
+      5.3110177120773,
+      6.945286203951392
+     ],
+     "r2": 0.05355451487314955,
+     "n": 86174,
+     "mean_log_ratio": -0.45987384265497705
+    },
+    "events": {
+     "entries": 8240,
+     "recovered": 7663,
+     "censored": 577,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 121.19988441467285,
+     "median_ci95_s": [
+      76.19742733240128,
+      177.60233062505722
+     ],
+     "p75_s": 372.3496448993683,
+     "p90_s": 904.4591374397278,
+     "n_blocks": 128,
+     "censored_share": 0.07002427184466019,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   },
+   "binance/ask/k10": {
+    "venue": "binance",
+    "side": "ask",
+    "k_bps": 10.0,
+    "normal_SOL_from_FIT": 28602.600000000002,
+    "step_s": 1.0,
+    "pairs": 86174,
+    "ar1": {
+     "status": "OBSERVATIONAL",
+     "coef_c": -0.042652964372762885,
+     "coef_ci95": [
+      -0.05107335712760038,
+      -0.03609517194291029
+     ],
+     "rho": 0.9573470356272371,
+     "half_life_s": 15.901764637685046,
+     "half_life_ci95_s": [
+      13.221998568388805,
+      18.854624159040455
+     ],
+     "r2": 0.021313264035315527,
+     "n": 86174,
+     "mean_log_ratio": -0.20611404100874747
+    },
+    "events": {
+     "entries": 2571,
+     "recovered": 1794,
+     "censored": 777,
+     "drop": 0.5,
+     "back": 0.9,
+     "status": "OBSERVATIONAL",
+     "median_s": 297.29971647262573,
+     "median_ci95_s": [
+      151.49985551834106,
+      585.939441204071
+     ],
+     "p75_s": 685.3243464231491,
+     "p90_s": 1201.7088539600372,
+     "n_blocks": 50,
+     "censored_share": 0.30221703617269546,
+     "median_note": "over recovered entries only; censored entries left out (biased low when censoring is large)"
+    }
+   }
+  }
+ },
+ "proxy_note": "D_k is depth within k bps of the CURRENT touch on the 100 ms grid (best 80 levels): a proxy for 'inside the cap', not the size_aware cap itself",
+ "n4": {
+  "may_use": "the FIT AR(1) half-life of Binance depth (k 2 and 5 bps) as the reversion half-life; the event median as a check",
+  "may_not_use": "as our own refill (table g); the half-life at a k whose interval has no finite upper end"
+ }
+}

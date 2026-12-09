@@ -1,0 +1,16 @@
+split FIT: 2026-10-29 (recording e9b81728, 09:57-24:00 UTC, 14.05 h)
+split SELECTION: 2026-10-30 (recording 93e115d7, 24.0 h)
+split HOLDOUT: NOT RUN: needs seven recorded days (owner decision D3 not yet possible)
+split N5: the later evaluation step N5 runs on 29 and 30 Oct (IN-SAMPLE to every N3 input) and on 3 Dec (out of sample; not read here)
+split rule: bucket edges and cuts from the FIT day only (edges_from_train, tercile_cuts); no cell is merged after looking; INSUFFICIENT is a valid answer
+flag 29 Oct: catalog quality CRITICAL (STALE_INTERVALS 117, SCHEMA_EXCEPTIONS 12,564, INVALID_TRADES 12,564); REJECTED for recorder backlog (cross_venue_6dec); its files changed on 27 Nov (the 7 Dec grid is read); 14.05 h only, so any hour or regime cell of SELECT may hold hours FIT never saw
+grid 2026-10-29
+grid 2026-10-30
+table a
+table h
+table b
+tables c and f
+table e
+table g
+tables written ['n3a_binance_depth_form.json', 'n3b_waiting_delay_drift.json', 'n3c_gap_decay.json', 'n3d_liquidity_reversion.json', 'n3e_arrival_depth.json', 'n3f_cross_venue_response.json', 'n3g_own_refill.json', 'n3h_delta_bootstrap.json']
+written n3
