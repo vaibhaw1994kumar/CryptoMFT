@@ -1,0 +1,310 @@
+{
+ "base|29_w1": {
+  "status": "RECONCILED",
+  "net": -188.65152087222728,
+  "fees": 0.0,
+  "pairs": 540,
+  "pair_net_bps_qw": -3.7492048365412227,
+  "pair_net_p1_bps": -7.686408542060479,
+  "worst_pair_usdt": -75.26824866002659,
+  "not_fully_hedged": 11,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   4.004001617431641,
+   10.702848434448242,
+   15.770673751831055
+  ],
+  "max_unhedged_ms": 23.726224899291992,
+  "processing": null,
+  "processing_draws": null
+ },
+ "base|29_w2": {
+  "status": "RECONCILED",
+  "net": -217.425993779,
+  "fees": 0.0,
+  "pairs": 595,
+  "pair_net_bps_qw": -4.3018640163130275,
+  "pair_net_p1_bps": -15.590661903344305,
+  "worst_pair_usdt": -23.037086380003633,
+  "not_fully_hedged": 4,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   3.9734840393066406,
+   10.853290557861328,
+   15.770435333251953
+  ],
+  "max_unhedged_ms": 23.726224899291992,
+  "processing": null,
+  "processing_draws": null
+ },
+ "base|30_w1": {
+  "status": "RECONCILED",
+  "net": -14.069720677,
+  "fees": 0.0,
+  "pairs": 131,
+  "pair_net_bps_qw": 0.35303927350217024,
+  "pair_net_p1_bps": -0.6435439560434157,
+  "worst_pair_usdt": -0.5420590199995428,
+  "not_fully_hedged": 0,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   4.040956497192383,
+   10.70261001586914,
+   21.3773250579834
+  ],
+  "max_unhedged_ms": 23.726224899291992,
+  "processing": null,
+  "processing_draws": null
+ },
+ "base|30_w2": {
+  "status": "RECONCILED",
+  "net": -316.814084938,
+  "fees": 0.0,
+  "pairs": 970,
+  "pair_net_bps_qw": -4.249295389989344,
+  "pair_net_p1_bps": -15.063962574541996,
+  "worst_pair_usdt": -10.53021097999955,
+  "not_fully_hedged": 9,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   3.9365291595458984,
+   11.843442916870117,
+   17.57216453552246
+  ],
+  "max_unhedged_ms": 24.15609359741211,
+  "processing": null,
+  "processing_draws": null
+ },
+ "p1|29_w1": {
+  "status": "RECONCILED",
+  "net": -188.62897375922728,
+  "fees": 0.0,
+  "pairs": 533,
+  "pair_net_bps_qw": -3.7482743312713236,
+  "pair_net_p1_bps": -7.686408542060479,
+  "worst_pair_usdt": -75.26824866002659,
+  "not_fully_hedged": 11,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   5.003929138183594,
+   11.702775955200195,
+   16.770601272583008
+  ],
+  "max_unhedged_ms": 24.726152420043945,
+  "processing": {
+   "strategy": 1.0
+  },
+  "processing_draws": {
+   "strategy+risk": 744
+  }
+ },
+ "p1|29_w2": {
+  "status": "RECONCILED",
+  "net": -217.426993609,
+  "fees": 0.0,
+  "pairs": 595,
+  "pair_net_bps_qw": -4.301884039731354,
+  "pair_net_p1_bps": -15.590661903344305,
+  "worst_pair_usdt": -23.037086380003633,
+  "not_fully_hedged": 4,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   4.973649978637695,
+   11.853218078613281,
+   16.770362854003906
+  ],
+  "max_unhedged_ms": 24.726152420043945,
+  "processing": {
+   "strategy": 1.0
+  },
+  "processing_draws": {
+   "strategy+risk": 612
+  }
+ },
+ "p1|30_w1": {
+  "status": "RECONCILED",
+  "net": -14.069720677,
+  "fees": 0.0,
+  "pairs": 131,
+  "pair_net_bps_qw": 0.35303927350217024,
+  "pair_net_p1_bps": -0.6435439560434157,
+  "worst_pair_usdt": -0.5420590199995428,
+  "not_fully_hedged": 0,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   5.040884017944336,
+   11.702775955200195,
+   22.37725257873535
+  ],
+  "max_unhedged_ms": 24.726152420043945,
+  "processing": {
+   "strategy": 1.0
+  },
+  "processing_draws": {
+   "strategy+risk": 674
+  }
+ },
+ "p1|30_w2": {
+  "status": "RECONCILED",
+  "net": -319.834671351,
+  "fees": 0.0,
+  "pairs": 970,
+  "pair_net_bps_qw": -4.309537905548989,
+  "pair_net_p1_bps": -15.063962574541996,
+  "worst_pair_usdt": -11.353925475000505,
+  "not_fully_hedged": 9,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   4.936695098876953,
+   12.84337043762207,
+   18.572092056274414
+  ],
+  "max_unhedged_ms": 25.156021118164062,
+  "processing": {
+   "strategy": 1.0
+  },
+  "processing_draws": {
+   "strategy+risk": 988
+  }
+ },
+ "p5|29_w1": {
+  "status": "RECONCILED",
+  "net": -188.62857382722729,
+  "fees": 0.0,
+  "pairs": 533,
+  "pair_net_bps_qw": -3.745517267562235,
+  "pair_net_p1_bps": -7.686408542060479,
+  "worst_pair_usdt": -75.26824866002659,
+  "not_fully_hedged": 11,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   9.003877639770508,
+   15.70272445678711,
+   20.770549774169922
+  ],
+  "max_unhedged_ms": 28.72633934020996,
+  "processing": {
+   "strategy": 5.0
+  },
+  "processing_draws": {
+   "strategy+risk": 744
+  }
+ },
+ "p5|29_w2": {
+  "status": "RECONCILED",
+  "net": -217.545873396,
+  "fees": 0.0,
+  "pairs": 595,
+  "pair_net_bps_qw": -4.30425785774067,
+  "pair_net_p1_bps": -15.590661903344305,
+  "worst_pair_usdt": -23.037086380003633,
+  "not_fully_hedged": 4,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   8.97359848022461,
+   15.853404998779297,
+   20.770549774169922
+  ],
+  "max_unhedged_ms": 28.72610092163086,
+  "processing": {
+   "strategy": 5.0
+  },
+  "processing_draws": {
+   "strategy+risk": 612
+  }
+ },
+ "p5|30_w1": {
+  "status": "RECONCILED",
+  "net": -14.07282015,
+  "fees": 0.0,
+  "pairs": 131,
+  "pair_net_bps_qw": 0.3526515143575661,
+  "pair_net_p1_bps": -0.6435439560434157,
+  "worst_pair_usdt": -0.5420590199995428,
+  "not_fully_hedged": 0,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   9.04083251953125,
+   15.70272445678711,
+   26.377201080322266
+  ],
+  "max_unhedged_ms": 28.72633934020996,
+  "processing": {
+   "strategy": 5.0
+  },
+  "processing_draws": {
+   "strategy+risk": 674
+  }
+ },
+ "p5|30_w2": {
+  "status": "RECONCILED",
+  "net": -319.877764024,
+  "fees": 0.0,
+  "pairs": 970,
+  "pair_net_bps_qw": -4.319271892437275,
+  "pair_net_p1_bps": -15.063962574541996,
+  "worst_pair_usdt": -11.353925475000505,
+  "not_fully_hedged": 9,
+  "fill_to_send_ms": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fill_to_first_hedge_fill_ms": [
+   8.936882019042969,
+   16.843557357788086,
+   22.572040557861328
+  ],
+  "max_unhedged_ms": 29.156208038330078,
+  "processing": {
+   "strategy": 5.0
+  },
+  "processing_draws": {
+   "strategy+risk": 988
+  }
+ }
+}

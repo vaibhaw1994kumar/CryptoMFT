@@ -1,0 +1,12 @@
+{
+ "label": "cProfile of one replay (30 Oct w2, S3 twap parent, v1_22 TEST, tree3 outer e7a8520/core ee73028), Mac; ms per hedge UNDER cProfile (inflated): read the shares",
+ "window": "oms._hedge_open_chain start to HEDGE_SUBMIT (the 13c hedge_fill_to_submit window; _dispatch_leg excluded)",
+ "hedges": 969,
+ "window_ms_per_hedge": 7.422,
+ "layer_chain_opened": 3.0033,
+ "layer_hedge_child": 2.8398,
+ "of_which_replay_only_evidence": 5.6414,
+ "hedge_cap_value": 1.0039,
+ "rest": 0.575,
+ "replay_only_share": 0.7601
+}

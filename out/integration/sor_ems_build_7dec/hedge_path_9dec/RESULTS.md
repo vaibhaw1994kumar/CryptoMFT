@@ -35,8 +35,56 @@ Same parent and windows as S3 (v1_22 TEST, USD 500k TWAP, 29 and 30 Oct w1 and w
 | Test | Change | Arms | State |
 |---|---|---|---|
 | Baseline | today's pipeline, host processing 0 (not charged), Binance entry 5 ms (ASSUMED) | S3 `twap` | done (S3) |
-| A: internal latency | host processing charged at 1 and 5 ms per order | `p1`, `p5` (this folder's `run_processing.sh`) | RUNNING (Mac) |
+| A: internal latency | host processing charged at 1 and 5 ms per order | `p1`, `p5` (this folder's `run_processing.sh`) | DONE: −3.00 / −3.17 USDT over four windows, mostly quote timing (section Test A) |
 | A': network one way | Binance entry 1 / 5 / 10 ms | `entry_delay_8dec` | done |
 | B: venue selection and execution | plan chooser enforce, `enforce_scope plan` | Step 8b enforce, Step 8a thin book | done on 29/30 Oct (no like-for-like gain); three-venue day pending |
 | C: market-state-aware | S1 adaptive speed | S3 adaptive arms | done: no gain (margin-table confound in two windows) |
-| D: combined (user 9 Dec: "run Test D after Test A finishes") | C (S1 adaptive enforce) + B (plan chooser enforce, `enforce_scope plan`, caps 2/5/15, chunks 1/2, weights ASSUMED, `unknown_term_bps` 5) + processing 1 ms (`dp1`) or 5 ms (`dp5`). dp5 − p5 = B+C; dp1 − p5 = all three | `run_test_d.sh` (tree4 = outer b10df72 / core e27b510: the plan chooser needs the 9 Dec route_fallback fix); smoke of 2 minutes: settings accepted, rc 0 | QUEUED behind Test A |
+| D: combined (user 9 Dec: "run Test D after Test A finishes") | C (S1 adaptive enforce) + B (plan chooser enforce, `enforce_scope plan`, caps 2/5/15, chunks 1/2, weights ASSUMED, `unknown_term_bps` 5) + processing 1 ms (`dp1`) or 5 ms (`dp5`). dp5 − p5 = B+C; dp1 − p5 = all three | `run_test_d.sh` (tree4 = outer b10df72 / core e27b510: the plan chooser needs the 9 Dec route_fallback fix); smoke of 2 minutes: settings accepted, rc 0 | RUNNING (started when Test A ended) |
+
+## Where the hedge-path time goes (cProfile, 30 Oct w2, S3 twap parent, v1_22 TEST, tree3)
+
+The 13c stage timer (`hedge_fill_to_submit_ns`) runs from the maker fill's hedge chain opening (`oms._hedge_open_chain`) to `HEDGE_SUBMIT` in `oms._hedge_try_dispatch`. Measured on the Tokyo host it is 5.12 ms at the median. Here the same window is broken down under cProfile on the Mac, with 969 hedge chains. cProfile inflates the absolute times (7.4 ms per hedge here), so read the SHARES. File: `profile_30_w2_twap_breakdown.json`.
+
+| Part of the window | ms per hedge under cProfile | Share | Runs in a live session? |
+|---|---|---|---|
+| Execution layer, `chain_opened` (open the hedge intent) | 3.00 | 40% | the intent: yes. Its evidence: NO (below) |
+| Execution layer, `hedge_child` (journal the child) | 2.84 | 38% | the same |
+| ... of which the routing evidence, `session_replay._routing_evidence` → `VenueState.depth_quality`, computed twice per hedge | 5.64 | **76%** | **NO.** Only the replay attaches it (`session_replay.py:715`, when depth_quality or an impact curve is set; v1_20 sets depth_quality). Paper and live never do. It is observation only: it is journalled with the intent and decides nothing |
+| `_hedge_cap_value` (size-aware cap: `orderbook.reach` walks the book) | 1.00 | 14% | yes |
+| Everything else (touch read, state moves, ledger rows, checks) | 0.58 | 8% | yes (ledger rows: yes, written live too) |
+
+Reading:
+1. The delay is not the network and not the strategy. About three quarters of what 13c timed is the replay's own observation work: depth-quality evidence journalled with each hedge intent and child. A live session does not do it.
+2. What a live session does do on this path is about a quarter: the size-aware cap's book walk (about 14%) and the bookkeeping (about 8%). On the 13c Tokyo figure that is roughly 5.12 × 0.24 ≈ 1.2 ms. This is an ESTIMATE from cProfile shares, which inflate pure-Python loops unevenly.
+3. Check, running: v1_20, 29 Oct full day (the 13c arguments), with and without the evidence provider, both at once on the Mac (`run_evidence_ab.sh`, `noev_timing.py`). The ratio of the two hedge-path medians replaces the cProfile share.
+4. Consequence for the replays: the record switches measured in 13c (fbc, est, plan) add 7 to 19 ms. Their cost too may sit partly in replay-only observation; not checked.
+5. Consequence for Test A: its 5 ms arm charges the replay-host figure, which overstates the live path; the 1 ms arm is close to the live estimate.
+
+## Test A: our processing time charged (run 9 Dec, tree3 = outer e7a8520 / core ee73028)
+
+Same four windows and parent as Baseline (the S3 twap runs: v1_22 TEST, USD 500k TWAP, 12 slices, behind_ioc; Bybit maker buys, Binance IOC sell hedges; latency preset tokyo_host_measured; Binance entry 5 ms ASSUMED). Test A adds `--processing-strategy-ms 1` (p1) or `5` (p5). That setting (before today's `ioc` key) charges the SAME constant to EVERY order: quotes, cancels and hedges. Net P&L is `consolidated.strategy_equity_pnl` (RECONCILED in every run); it is the cost of buying the parent, with simulated fills, not a strategy P&L. EXPLORATORY. File: `test_a_summary.json`.
+
+| Window | Arm | Net P&L (USDT) | vs base | Pairs | Pair net, qty-weighted (bps) | Pair net p1 (bps) | Worst pair (USDT) | Not fully hedged | Fill to first hedge fill p50 / p95 / p99 (ms) | Max unhedged (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 29 Oct w1 | base | -188.65 |  | 540 | -3.749 | -7.69 | -75.27 | 11 | 4.0 / 10.7 / 15.8 | 23.7 |
+| 29 Oct w1 | p1 | -188.63 | +0.02 | 533 | -3.748 | -7.69 | -75.27 | 11 | 5.0 / 11.7 / 16.8 | 24.7 |
+| 29 Oct w1 | p5 | -188.63 | +0.02 | 533 | -3.746 | -7.69 | -75.27 | 11 | 9.0 / 15.7 / 20.8 | 28.7 |
+| 29 Oct w2 | base | -217.43 |  | 595 | -4.302 | -15.59 | -23.04 | 4 | 4.0 / 10.9 / 15.8 | 23.7 |
+| 29 Oct w2 | p1 | -217.43 | -0.00 | 595 | -4.302 | -15.59 | -23.04 | 4 | 5.0 / 11.9 / 16.8 | 24.7 |
+| 29 Oct w2 | p5 | -217.55 | -0.12 | 595 | -4.304 | -15.59 | -23.04 | 4 | 9.0 / 15.9 / 20.8 | 28.7 |
+| 30 Oct w1 | base | -14.07 |  | 131 | 0.353 | -0.64 | -0.54 | 0 | 4.0 / 10.7 / 21.4 | 23.7 |
+| 30 Oct w1 | p1 | -14.07 | +0.00 | 131 | 0.353 | -0.64 | -0.54 | 0 | 5.0 / 11.7 / 22.4 | 24.7 |
+| 30 Oct w1 | p5 | -14.07 | -0.00 | 131 | 0.353 | -0.64 | -0.54 | 0 | 9.0 / 15.7 / 26.4 | 28.7 |
+| 30 Oct w2 | base | -316.81 |  | 970 | -4.249 | -15.06 | -10.53 | 9 | 3.9 / 11.8 / 17.6 | 24.2 |
+| 30 Oct w2 | p1 | -319.83 | -3.02 | 970 | -4.310 | -15.06 | -11.35 | 9 | 4.9 / 12.8 / 18.6 | 25.2 |
+| 30 Oct w2 | p5 | -319.88 | -3.06 | 970 | -4.319 | -15.06 | -11.35 | 9 | 8.9 / 16.8 / 22.6 | 29.2 |
+
+Over the four windows: p1 -3.00 USDT, p5 -3.16 USDT against base.
+
+Reading:
+1. **The hedge path:** fill to first hedge fill moves by exactly the setting at every percentile (median 4.0 → 5.0 → 9.0 ms), and the longest unhedged interval by the same amount. The hedge price barely moves: the qty-weighted pair net changes by at most 0.07 bps.
+2. **Net P&L:** p5 costs 3.17 USDT over four hours of buying USD 500k each, and p1 3.00. Almost all of it is 30 Oct w2 (−3.02 / −3.07). It is not proportional to the delay, so most of it does not come from the hedge waiting longer.
+3. **Why p1 already costs as much as p5:** the setting also delays every QUOTE and cancel by the same amount. In 29 Oct w1 the pairs fall from 540 to 533 at 1 ms and at 5 ms: the maker side fills differently. In 30 Oct w2 the worst pair moves from −10.53 to −11.35 USDT in both arms. So Test A measures quote timing and hedge timing together. This is why today's v1_20 change charges the hedge path (`ioc`) and the quote path (`strategy`) separately.
+4. **Worst case and residual:** pair net p1 and the pairs not fully hedged are unchanged in every window. The worst pair is unchanged except 30 Oct w2 (above).
+5. **What to charge:** the profile above puts the live hedge path near 1.2 ms (to be confirmed by the evidence on/off timing), so p1 is the closer arm and p5 is pessimistic. Both cost about the same here.
+6. **Bootstrap:** not run. Four windows and differences of a few USDT, of one sign only in one window: an interval would not say more than the table.
