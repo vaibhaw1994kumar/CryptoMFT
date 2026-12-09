@@ -129,6 +129,7 @@ SWITCHES: tuple[Switch, ...] = (
     _mandatory("cancel_time_basis"),
     Switch("timing.equal_time_policy", "LEGACY_COMPAT", note="market_first (v1) | cancel_first (legacy tie rule)"),
     Switch("timing.overrides_ms", "LEGACY_COMPAT", note="8 Dec (user: entry delay sensitivity 1/5/10 ms): {venue: {timeline: {mean_ms, jitter_ms}}} replaces that venue's timeline from the preset, labelled ASSUMED:sensitivity; absent = the preset (every profile); a run setting, never a profile default"),
+    Switch("timing.processing_ms", "LEGACY_COMPAT", note="owner 12 Nov / 9 Dec: {strategy, risk, ioc} ms, constants. Absent (every profile but v1_20) = ASSUMED_ZERO. Every order the router sends waits strategy + risk; a taker order (SUBMIT, IOC, not PostOnly: hedge, unwind, flatten, desk child) waits ioc instead when ioc is set. ON in v1_20 (owner 9 Dec: \"yes put measured processing time in v1_20\"), values from the 13c Tokyo-host stage timer; timing.processing_source labels them. Replay only: a paper session lists it as not applied. The --processing-*-ms flags replace the whole setting."),
     _mandatory("timing.truth_books"),
     Switch("maker.cancel_model", "CALIBRATED", note="proportional (fill-evidence study 2026-10-30)"),
     Switch("maker.unknown_queue_model", "CALIBRATED", note="depth_aware; floor / distribution pending calibration (WP4)"),

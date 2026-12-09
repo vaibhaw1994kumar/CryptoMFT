@@ -1309,6 +1309,55 @@ class ProcessingTimeSetting(unittest.TestCase):
         self.assertNotIn("processing_ms", base["manifest"]["timing"]["latency_model"])
 
 
+class ProcessingTimeIocValue(unittest.TestCase):
+    """Owner 9 Dec ("yes put measured processing time in v1_20"): processing_ms may set "ioc", the processing time of a taker order (SUBMIT, IOC, not PostOnly). Such an order gets it IN PLACE OF
+    strategy + risk; a quote submit, a cancel and a replace keep strategy + risk. A paper session strips the setting and lists it as replay-only (its own processing time is real)."""
+
+    def _model(self, ms, source=""):
+        import dataclasses
+        from crypto_stat_arb.simulation.timing import Timelines, TimelinesLatencyModel
+        cfg = apply_profile(load_profile("perp_perp_maker_taker_v1_5"), dataset="mar2024", data_root="", pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_pt")
+        return TimelinesLatencyModel(Timelines(dataclasses.replace(cfg.timing, processing_ms=ms, processing_source=source)))
+
+    def test_the_request_picks_the_value_and_draws_are_counted_per_kind(self):
+        from types import SimpleNamespace as NS
+        m = self._model({"strategy": 0.9, "risk": 0.1, "ioc": 5.0}, source="MEASURED test")
+        ioc = NS(action="SUBMIT", time_in_force="IOC", post_only=False)
+        quote = NS(action="SUBMIT", time_in_force="GTC", post_only=True)
+        cancel = NS(action="CANCEL", time_in_force="IOC", post_only=False)        # a cancel carrying IOC still gets the quote-path value
+        replace = NS(action="REPLACE", time_in_force="GTC", post_only=True)
+        self.assertEqual(m.processing_ns(ioc), 5_000_000)
+        self.assertEqual([m.processing_ns(r) for r in (quote, cancel, replace, None)], [1_000_000] * 4)
+        self.assertEqual(m.processing_stages, {"ioc": 1, "strategy+risk": 4})
+        d = m.to_dict()
+        self.assertEqual(d["processing_label"], "MEASURED test")
+        self.assertEqual(d["processing_ms"], {"strategy": 0.9, "risk": 0.1, "ioc": 5.0})
+
+    def test_without_ioc_every_order_gets_strategy_plus_risk_as_before(self):
+        from types import SimpleNamespace as NS
+        m = self._model({"strategy": 3.0, "risk": 2.0})
+        self.assertEqual(m.processing_ns(NS(action="SUBMIT", time_in_force="IOC", post_only=False)), 5_000_000)
+        self.assertEqual(m.processing_stages, {"strategy+risk": 1})
+        self.assertEqual(m.to_dict()["processing_label"], "ASSUMED sensitivity value (owner 12 Nov), a constant per stage")
+        m0 = self._model({"ioc": 5.0})                                           # ioc alone: quotes stay at zero and are not counted
+        self.assertEqual(m0.processing_ns(NS(action="SUBMIT", time_in_force="GTC", post_only=True)), 0)
+        self.assertEqual(m0.processing_stages, {})
+
+    def test_validation(self):
+        with self.assertRaises(ValueError):
+            self._model({"ioc": -1})
+        with self.assertRaises(ValueError):
+            self._model({"hedge": 5})
+        with self.assertRaises(ValueError):
+            self._model({"ioc": True})
+
+    def test_paper_strips_it_and_lists_it_as_not_applied(self):
+        from new_backtest import session_replay as sr
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=['timing.processing_ms={"strategy": 0.9, "ioc": 5.0}'], case_label="paper_processing_9dec")
+        self.assertIn("timing.processing_ms", setup["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"])
+        self.assertEqual(setup["session_kwargs"]["latency_model"].timelines.cfg.processing_ms, {})
+
+
 class LifecycleReportByRegime(unittest.TestCase):
     """Owner 12 Nov (EMS note section 6): fill rate = quotes with a fill / quotes placed, the cancel-to-fill races, message load per minute, residual exposure, hedge completion and the adverse tails, in full and split by
     volatility, spread, liquidity (terciles from the TRAINING days) and UTC hour. Every split is a partition of the run."""

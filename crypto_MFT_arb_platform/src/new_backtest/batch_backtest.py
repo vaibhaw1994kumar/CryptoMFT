@@ -673,6 +673,7 @@ def build_session_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--cap", action="store_true")
     p.add_argument("--processing-strategy-ms", type=float, default=0.0)
     p.add_argument("--processing-risk-ms", type=float, default=0.0)
+    p.add_argument("--processing-ioc-ms", type=float, default=0.0)        # owner 9 Dec: the taker-order (IOC) processing time; any of the three flags REPLACES the profile's timing.processing_ms
     p.add_argument("--regime-boundaries", default=None)
     p.add_argument("--maker-venue", default=None)
     p.add_argument("--split", default=None)
@@ -758,8 +759,9 @@ def session_main(argv: Iterable[str]) -> int:
     gross = args.gross if args.gross is not None else (cfg.arb.max_venue_imbalance_base or 5.0)
     cfg.arb.max_venue_imbalance_base = gross
     cfg.maker.participation_cap = args.cap or bool(cfg.maker.participation_cap)
-    if args.processing_strategy_ms or args.processing_risk_ms:
-        cfg.timing = dataclasses.replace(cfg.timing, processing_ms={k: v for k, v in (("strategy", args.processing_strategy_ms), ("risk", args.processing_risk_ms)) if v})
+    if args.processing_strategy_ms or args.processing_risk_ms or args.processing_ioc_ms:     # a labelled sensitivity: the flags REPLACE the whole setting (owner 9 Dec: a profile may set it, v1_20 does)
+        cfg.timing = dataclasses.replace(cfg.timing, processing_ms={k: v for k, v in (("strategy", args.processing_strategy_ms), ("risk", args.processing_risk_ms), ("ioc", args.processing_ioc_ms)) if v},
+                                         processing_source="ASSUMED sensitivity value (--processing-*-ms flags)")
     safety = profile_safety_default(profile) if args.profile_safety == "default" else args.profile_safety == "on"
     replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
                            regime_boundaries=args.regime_boundaries, profile_safety=safety, hedge_min_notional=args.hedge_min_notional,

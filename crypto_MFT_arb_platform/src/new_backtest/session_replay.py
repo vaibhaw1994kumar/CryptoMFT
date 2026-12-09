@@ -2414,6 +2414,9 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # and lists them in its setup summary as not applied (as for the Phase 4 outputs, 3 Dec). Until 4 Dec each was refused here.
     replay_only_settings = sorted([n for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "session_monotonic_clock", "session_paper_processing_clock") if getattr(cfg, n, False)]
                                   + (["markout_resolve"] if getattr(cfg, "markout_resolve", "touch_change") != "touch_change" else []))
+    if cfg.timing is not None and cfg.timing.processing_ms:              # owner 9 Dec (v1_20 sets it): a paper session runs on the wall clock, so its own processing time is real already;
+        replay_only_settings.append("timing.processing_ms")              # the replay's constant would count it twice. Accepted, not applied, listed.
+        cfg.timing = dataclasses.replace(cfg.timing, processing_ms={}, processing_source="")
     for name in ("equity_curve", "equity_curve_exclude_unsafe"):         # P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
