@@ -1,0 +1,1 @@
+SUMMARY pass=32 fail=0 not_checked=101 info=5 | goldens 0/101 checked | G0 PASS

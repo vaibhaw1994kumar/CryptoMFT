@@ -1,0 +1,43 @@
+{
+ "done": null,
+ "parent_states": [],
+ "parent_end_keys": [],
+ "target_qty": null,
+ "filled_qty": null,
+ "completion": null,
+ "cost_per_unit_bps": -2.342944864662411,
+ "pair_net_median_bps": -1.7000000000015005,
+ "p95_cost_bps": -7.073119088565281,
+ "pairs": 698,
+ "residual_time_p95_s": 0.06302646398544312,
+ "residual_time_mean_s": 0.02998572263471718,
+ "maker_share": 0.6346698532476804,
+ "maker_base": 3570.57023893601,
+ "taker_on_maker_venue_base": 2055.3,
+ "economics_gate": "PASS",
+ "orders_hash_no_ids": "657f4739d2335931",
+ "fills_hash_no_ids": "54973bf4d80cb1af",
+ "decisions_hash_no_ids": "fc0a2e72322a07b8",
+ "arrival": {
+  "status": "missing",
+  "reason": "no arrival mid"
+ },
+ "deadline_miss": false,
+ "unhedged_qty_time_weighted_base": null,
+ "adaptive": null,
+ "breaker_after_trip": {
+  "trip_cause": "failure_rate: 11/20 = 55.00% > 5.00% in the last 20 hedges",
+  "trip_s_after_parent_open": null,
+  "slices_sent_after_trip": {},
+  "slices_held_rows": 0,
+  "hold_end_rows": 0,
+  "primary_fill_base_after_trip_order_sent_before": 0.1,
+  "primary_fill_base_after_trip_order_sent_after": 4399.270239
+ },
+ "duplicate_fill_ids": 0,
+ "pairs_closed_beyond_qty": 0,
+ "max_abs_residual_base": 713.500239,
+ "longest_residual_lot_or_more_s": 2.026,
+ "residual_open_at_end": false,
+ "net_at_end_base": 0.000239
+}
