@@ -1,0 +1,181 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+......................................s................................. [  9%]
+........................................................................ [ 11%]
+.....................uu..........uuu..........uuu....uuu....uu.......... [ 13%]
+..............................uu........................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+.................uuuu........................................uuuu....... [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+.......uuu.............................................................. [ 30%]
+....x................................................................... [ 33%]
+.............................................F.xx..................x...x [ 35%]
+......s..s...x.........x................................................ [ 37%]
+.F.............................uuuu.uuuuuu.uuuuuuuu..................... [ 39%]
+................................................................uu.uu.uu [ 41%]
+u.u.uu.uu.uu...........u....uuuuuuuu.....uuu.uuu.uuuuu...u.u...........u [ 42%]
+.uu...............uu......uuu..............uu........................... [ 44%]
+........................................................................ [ 47%]
+...................................x..............x....x..x..x.......... [ 49%]
+.x...................................................................... [ 51%]
+............................................................F........... [ 53%]
+........................................................................ [ 56%]
+.................................................................uuuuu.. [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+..........................uuuu......................uuuuuuuuuu.......... [ 64%]
+........................................................................ [ 66%]
+......................................................uu................ [ 69%]
+.............................uuu........................................ [ 71%]
+............................u...u.......u.............u....u............ [ 73%]
+..........u..u.u.....Fu...u.........s.u.uu........................u..... [ 75%]
+..uuu..............u....u............................................... [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+..........uuu........................................................... [ 88%]
+........................................................................ [ 90%]
+.....................................................uuuu.uuu..........u [ 92%]
+u....................................................................... [ 95%]
+..........................................uu......................uu.... [ 97%]
+......................uuuuu.uuuuu....................................... [ 99%]
+........................                                                 [100%]
+=================================== FAILURES ===================================
+_________ ArrivalStamp.test_a_processor_that_keeps_up_changes_nothing __________
+[gw3] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_processor_that_keeps_up_changes_nothing>
+
+    async def test_a_processor_that_keeps_up_changes_nothing(self):
+        on = await self.run_service(True, 0.0)
+>       self.assertEqual(on["arrival"].get("backlog_resyncs"), 0, on)
+E       AssertionError: 1 != 0 : {'max_age_ms': 1039.505, 'arrival': {'frames': 924, 'max_backlog_frames': 895, 'max_arrival_to_processing_ns': 1038809500, 'backlog_resyncs': 1, 'backlog_frames_discarded': 939}, 'stale': 1, 'stale_disconnects': 1, 'frames': 924, 'connections': 2}
+
+tests/test_live_feed_a9.py:211: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  crypto_stat_arb.live_feed:live_feed.py:2450 BYBIT resynchronization required: feed_backlog
+WARNING  asyncio:base_events.py:1946 Executing <Task finished name='Task-11' coro=<LiveOrderBookService.run() done, defined at /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1a/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2131> result={'canonical_events': 924, 'closed_at_utc': '2026-12-09T1....022902+00:00', 'control_frames': 0, 'frame_accounting': {'captured': 924, 'consistent': True, 'dispositions': {'CANONICAL': 924}, 'unresolved': 0, ...}, ...} created at /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/tasks.py:410> took 0.151 seconds
+_ W1LiveRecords.test_the_part_manifest_carries_the_feed_health_block_only_when_asked _
+[gw3] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.W1LiveRecords testMethod=test_the_part_manifest_carries_the_feed_health_block_only_when_asked>
+
+    async def test_the_part_manifest_carries_the_feed_health_block_only_when_asked(self):
+        keep = {}
+        await ArrivalStamp.run_service(self, True, 0.0, health_block=True, keep=keep)
+        block = keep["manifest"]["feed_health"]
+        venue = block["venues"]["BYBIT"]
+        self.assertEqual((venue["book_stream_frames"], venue["canonical_events"]), (keep["stats"].book_stream_frames, keep["stats"].canonical_events))
+        self.assertEqual(venue["timing"]["events"], keep["timing"]["venues"]["BYBIT"]["events"])
+>       self.assertEqual(venue["arrival"]["backlog_resyncs"], 0)
+E       AssertionError: 1 != 0
+
+tests/test_live_feed_a9.py:252: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  crypto_stat_arb.live_feed:live_feed.py:2450 BYBIT resynchronization required: feed_backlog
+WARNING  asyncio:base_events.py:1946 Executing <Task pending name='Task-27' coro=<LiveOrderBookService._arrival_reader() running at /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1a/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3285> created at /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/tasks.py:410> took 0.130 seconds
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+[gw3] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 27.45629100172664 not less than or equal to 5.0 : [27.45629100172664, 12.432042000000365, 4.18737500149291, 4.596874998242129, 3.6781670023628976, 4.356540997832781, 3.2573330026934855, 5.248125002253801, 5.734416001359932, 5.003374997613719, 20.92458299739519, 5.39112499973271]
+
+tests/test_live_feed_a9.py:501: AssertionError
+_ RecorderIoThread.test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag _
+[gw3] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.RecorderIoThread testMethod=test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag>
+
+    def test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag(self):
+        held, message = self._throttled(io_soft_lag_ns=20_000_000, io_hard_lag_ns=150_000_000)
+        self.assertFalse(held[0])                                         # nothing held while the writer keeps up
+        first = held.index(True)                                         # then the soft bound holds new quotes ...
+>       self.assertTrue(all(held[first:]))
+E       AssertionError: False is not true
+
+tests/test_live_feed_a9.py:667: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1166 RECORDER_IO_FAIL_CLOSED: recorder I/O thread behind the hard bound: 317435 bytes not written (limit 67108864), lag 151 ms (limit 150 ms)
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1a/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:223: RuntimeWarning: Degrees of freedom <= 0 for slice
+    ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:181: RuntimeWarning: invalid value encountered in divide
+    arrmean = um.true_divide(arrmean, div, out=arrmean,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:215: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+tests/test_integration_scenarios.py: 4 warnings
+tests/test_order_state_parity.py: 1 warning
+tests/test_requote.py: 9 warnings
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1a/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_depth_only_with_trade_confirm_does_not_fill
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_target_depth_only_never_fills_in_the_legacy_setting_either
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_today_the_legacy_setting_fills_from_depth_alone
+tests/test_integration_scenarios.py::S07PostOnlyRejectedAtArrival::test_scenario
+tests/test_order_state_parity.py::test_a_reject_notice_is_counted_once_and_does_not_double_book
+tests/test_r12_breaker.py::CancelOnTripTests::test_an_order_that_lands_after_the_trip_is_cancelled_at_placement
+tests/test_r12_breaker.py::CancelOnTripTests::test_reset_rearms_and_no_trip_means_no_cancels
+tests/test_r12_breaker.py::CancelOnTripTests::test_trip_cancels_the_resting_order_after_one_cancel_latency_even_without_a_lifetime
+tests/test_r12_breaker.py::CeilingTests::test_one_x_ceiling_with_a_separate_headroom_and_the_profile_carries_the_decisions
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1a/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_queue_v2_cohort_executor.py::Executor::test_the_guides_worked_example_through_the_executor
+  <string>:50: RuntimeWarning: cohort_age='hazard' uses cohort_hazard_theta=1.0, SPOT_CALIBRATED (spot data 04-19..04-22); no perp fit exists yet: not a perp fit, keep it out of the perp sensitivity range
+
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_batch_api_uses_same_engine
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_context_exposes_backtest_api_and_non_backtest_modes_fail_closed
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_sdk_runs_attached_latency_depth_and_fill_backtester
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1a/crypto_MFT_arb_platform/src/new_backtest/backtester.py:3050: RuntimeWarning: common-timestamp valuation unavailable (history_too_shallow); ending_equity falls back to each venue's last mark and is flagged
+    res = self._build_result(feed, coverage, virtual_clock.real_time() - wall_start)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing
+FAILED tests/test_live_feed_a9.py::W1LiveRecords::test_the_part_manifest_carries_the_feed_health_block_only_when_asked
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+FAILED tests/test_live_feed_a9.py::RecorderIoThread::test_e_a_throttled_writer_holds_new_quotes_at_the_soft_bound_and_fails_closed_at_the_hard_lag
+4 failed, 3156 passed, 4 skipped, 13 xfailed, 46 warnings, 159 subtests passed in 263.49s (0:04:23)
+tests rc=1

@@ -1,0 +1,4 @@
+outer 910c160
+core a4ec48c
+plus v120pt: ./outer/profiles/perp_perp_maker_taker_v1_20.yaml ./outer/tests/test_feed_health.py ./outer/tests/test_single_candidate.py 
+plus r6_1a: ./core/session.py ./outer/tests/test_phase3.py 

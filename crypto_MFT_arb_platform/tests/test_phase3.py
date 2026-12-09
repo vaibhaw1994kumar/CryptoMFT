@@ -2928,6 +2928,56 @@ class SorPart7Fix(unittest.TestCase):
         size, rec = run(100000.0, [(699_500_000_000, 10_000.0)], 5000.0, now_ns=700_000_000_000, maker_depth=1200.0)      # behind with the IOC switched off: the child rests, so only the hedge depth counts
         self.assertEqual((size, rec["binding_cap"]), (150.0, ""))                                                                  # 10% x 5000 = 500 > the 150 due
 
+    def test_step1a_child_caps_per_instrument_and_purpose(self):
+        """10 Dec (owner "Yes, build them"; plan gap row 2: caps are settings per instrument and purpose). Same book as the Step 1a test: maker ask 200.0, hedge depth inside the cap 250,
+        300 printed half a second ago, 50 due. Base {band 8000, window 60} -> band 40, prints 30, depth 25 (depth binds), exactly as before. Hand-calculated overrides below."""
+        from collections import deque
+        from crypto_stat_arb.session import TradingSession, child_caps_problem, child_caps_setting, child_caps_window_s
+
+        def run(caps, purpose="entry"):
+            sent, recs = [], []
+            obs = self._obs()
+            p = self._parent(obs, qty=150.0, sor={"hedge_ratio": -1.0, "purpose": purpose})
+            p.worst_price = 200.3
+            obs.schedule, obs.schedule_t0 = [(0.0, 50.0), (300.0, 50.0), (600.0, 50.0)], 0.0
+            book = lambda bid, ask, depth: SimpleNamespace(bids=[1], asks=[1], best_bid=D(bid), best_ask=D(ask), last_event_id="e", available=lambda side, limit: D(str(depth)))
+            fake = SimpleNamespace(intent_observer=obs, _sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "behind_ioc": False}, _sor_slice_k=0, _sor_last_send_ns=0, _sor_sends=0,
+                                   cfg=SimpleNamespace(instrument_id="SOL-USDT-PERP", instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1"), tick_size=D("0.01"))), sor={}),
+                                   books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0", 10_000.0), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05", 250.0)},
+                                   _dispatch=lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append(opp) or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[]),
+                                   _sor_parent_cfg={"cost_band_bps": 15.0, "child_caps": caps}, _sor_room_out=False, _dispatch_stop="", _sor_prints=deque([(500_000_000, 300.0)]),
+                                   wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))),
+                                   oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans={}, realism_counters={}))
+            TradingSession._sor_slice(fake, p, 1_000_000_000)
+            return (float(sent[-1].quantity) if sent else None), recs[-1][1]
+
+        base = {"band_usd": 8000.0, "printed_window_s": 60.0}
+        size, rec = run(base)
+        self.assertEqual((size, rec["binding_cap"], rec["desk_caps"]), (25.0, "depth_in_cap", {"band": 40.0, "printed_volume": 30.0, "depth_in_cap": 25.0}))
+        self.assertNotIn("desk_caps_setting", rec)                                         # the base alone: the record exactly as before
+        size, rec = run({**base, "depth_share": 0.2})                                      # depth 20% x 250 = 50; prints 30 bind
+        self.assertEqual((size, rec["binding_cap"]), (30.0, "printed_volume"))
+        self.assertEqual(rec["desk_caps_setting"]["depth_share"], 0.2)
+        ov = {**base, "overrides": [{"purpose": "exit", "band_usd": 4000.0},                 # exit: band 4000 / 200 = 20
+                                    {"instrument": "SOL-USDT-PERP", "printed_share": 0.05},  # this instrument, any purpose: prints 5% x 300 = 15
+                                    {"instrument": "SOL-USDT-PERP", "purpose": "exit", "depth_share": 0.04}]}   # both: depth 4% x 250 = 10
+        size, rec = run(ov, purpose="entry")                                               # only the instrument override matches: prints 15 bind
+        self.assertEqual((size, rec["binding_cap"], rec["desk_caps_setting"]["override"]), (15.0, "printed_volume", 1))
+        size, rec = run(ov, purpose="exit")                                                # instrument and purpose wins: depth 10 (band and prints from the base: 40, 30)
+        self.assertEqual((size, rec["binding_cap"], rec["desk_caps"]), (10.0, "depth_in_cap", {"band": 40.0, "printed_volume": 30.0, "depth_in_cap": 10.0}))
+        size, rec = run({**base, "overrides": [{"purpose": "exit", "band_usd": 4000.0}, {"instrument": "SOL-USDT-PERP", "printed_share": 0.05}]}, purpose="exit")
+        self.assertEqual((size, rec["binding_cap"]), (20.0, "band"))                       # purpose beats instrument
+        # the rule alone
+        self.assertEqual(child_caps_setting(base, "X", "entry"), {"band_usd": 8000.0, "printed_window_s": 60.0, "printed_share": 0.1, "depth_share": 0.1})
+        tie = {**base, "overrides": [{"purpose": "exit", "band_usd": 1.0}, {"purpose": "hedge", "band_usd": 2.0}]}
+        self.assertEqual(child_caps_setting(tie, "X", "hedge")["band_usd"], 2.0)
+        self.assertEqual(child_caps_window_s({**base, "overrides": [{"purpose": "exit", "printed_window_s": 300.0}]}), 300.0)
+        self.assertIsNone(child_caps_problem(ov))
+        for bad in ({"band_usd": 1.0}, {**base, "printed_share": 1.5}, {**base, "foo": 1}, {**base, "overrides": [{"band_usd": 1.0}]},
+                    {**base, "overrides": [{"purpose": "lunch", "band_usd": 1.0}]}, {**base, "overrides": [{"purpose": "exit"}]},
+                    {**base, "overrides": [{"purpose": "exit", "band_usd": 1.0}, {"purpose": "exit", "depth_share": 0.5}]}, {**base, "overrides": {"purpose": "exit"}}):
+            self.assertIsNotNone(child_caps_problem(bad), bad)
+
     def _behind_fake(self, algo, sor=None, plans=None, counters=None, obs=None, parent_cfg=None, dispatch=None, keep=False, parent_sor=None):
         from crypto_stat_arb.session import TradingSession
         sent, recs = [], []
