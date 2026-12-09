@@ -189,6 +189,73 @@ def n_venue_start_problems(venues, *, route_map, book_gate_rule: str, strategies
     return out
 
 
+CHILD_CAP_VALUES = ("band_usd", "printed_window_s", "printed_share", "depth_share")
+
+
+def child_caps_problem(desk) -> str | None:
+    """Step 1a (owner 7 Dec) and the plan's gap row 2 (owner 10 Dec, "Yes, build them": "caps are settings per instrument and purpose"): what is wrong with sor.parent.child_caps, or None.
+    {band_usd > 0, printed_window_s > 0[, printed_share in (0, 1]][, depth_share in (0, 1]][, overrides: [{instrument?, purpose?, any of the four values}]]}. An override names an instrument,
+    a purpose (ems.intent.PURPOSES) or both; one pair once."""
+    from .ems.intent import PURPOSES
+    def bad_values(d, need):
+        for k in CHILD_CAP_VALUES:
+            if k not in d:
+                if k in need:
+                    return f"{k} is needed"
+                continue
+            v = d[k]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not v > 0 or (k.endswith("_share") and v > 1):
+                return f"{k} must be a number > 0" + (" and <= 1" if k.endswith("_share") else "")
+        return None
+    if not isinstance(desk, dict) or set(desk) - set(CHILD_CAP_VALUES) - {"overrides"}:
+        return "keys are band_usd, printed_window_s, printed_share, depth_share and overrides"
+    why = bad_values(desk, ("band_usd", "printed_window_s"))
+    if why:
+        return why
+    if desk.get("overrides") is not None and not isinstance(desk["overrides"], list):
+        return "overrides must be a list"
+    seen = set()
+    for o in desk.get("overrides") or ():
+        if not isinstance(o, dict) or set(o) - set(CHILD_CAP_VALUES) - {"instrument", "purpose"} or not (set(o) & {"instrument", "purpose"}) or not (set(o) & set(CHILD_CAP_VALUES)):
+            return f"override {o!r}: names an instrument and/or a purpose and sets at least one of {CHILD_CAP_VALUES}"
+        if "purpose" in o and o["purpose"] not in PURPOSES:
+            return f"override {o!r}: purpose must be one of {PURPOSES}"
+        if "instrument" in o and (not isinstance(o["instrument"], str) or not o["instrument"]):
+            return f"override {o!r}: instrument must be an instrument id"
+        why = bad_values(o, ())
+        if why:
+            return f"override {o!r}: {why}"
+        pair = (o.get("instrument"), o.get("purpose"))
+        if pair in seen:
+            return f"override for instrument {pair[0]!r} and purpose {pair[1]!r} is given twice"
+        seen.add(pair)
+    return None
+
+
+def child_caps_setting(desk: dict, instrument: str, purpose: str) -> dict:
+    """The child-cap setting of one parent (pure): the base values with the most specific override laid over them. Most specific first: instrument and purpose, then purpose, then instrument;
+    a tie goes to the first listed. The shares default to ems.venue_selector.CHILD_MARKET_SHARE (10% each, as before). `override` = the index of the override used (absent: the base alone)."""
+    from .ems.venue_selector import CHILD_MARKET_SHARE
+    out = {"band_usd": float(desk["band_usd"]), "printed_window_s": float(desk["printed_window_s"]),
+           "printed_share": float(desk.get("printed_share", CHILD_MARKET_SHARE["printed_volume"])), "depth_share": float(desk.get("depth_share", CHILD_MARKET_SHARE["depth_in_cap"]))}
+    best, rank = None, 0
+    for i, o in enumerate(desk.get("overrides") or ()):
+        if ("instrument" in o and o["instrument"] != instrument) or ("purpose" in o and o["purpose"] != purpose):
+            continue
+        r = (2 if "purpose" in o else 0) + (1 if "instrument" in o else 0)
+        if r > rank:
+            best, rank = i, r
+    if best is not None:
+        out.update({k: float(v) for k, v in desk["overrides"][best].items() if k in CHILD_CAP_VALUES})
+        out["override"] = best
+    return out
+
+
+def child_caps_window_s(desk: dict) -> float:
+    """The longest printed window over the base and every override: the prints kept for the printed-volume cap (each parent then counts its own window)."""
+    return max([float(desk["printed_window_s"])] + [float(o["printed_window_s"]) for o in desk.get("overrides") or () if "printed_window_s" in o])
+
+
 HEDGE_VENUES_NOT_WIRED = ("strategy.hedge_venues refused at start: a hedge-only third venue is not wired into the session yet (books and book gate, latency, margin and risk, the start-up account, fee, "
                           "tier and clock checks, restart reconciliation, breaker and flatten, private streams, the adapter factory) and owner decision 7 (who closes the OKX position) is open")
 
@@ -567,9 +634,9 @@ class TradingSession:
                 if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
                     self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
             desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
-            if desk is not None and not (isinstance(desk, dict) and set(desk) == {"band_usd", "printed_window_s"}
-                                         and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in desk.values())):
-                raise ValueError("sor.parent.child_caps must be {band_usd: > 0, printed_window_s: > 0} (the largest child in USD; the window of the 10% printed-volume cap); absent = off")
+            if desk is not None and child_caps_problem(desk):           # 10 Dec (plan gap row 2): shares and per-instrument / per-purpose overrides, optional; the base as before
+                raise ValueError("sor.parent.child_caps must be {band_usd: > 0, printed_window_s: > 0[, printed_share, depth_share in (0, 1]][, overrides: [{instrument?, purpose?, values}]]} "
+                                 f"(the largest child in USD; the window of the printed-volume cap); absent = off: {child_caps_problem(desk)}")
             if not isinstance(self._sor_parent_cfg.get("admission_venue_room", False), bool):
                 raise ValueError("sor.parent.admission_venue_room must be true or false (owner 6 Dec, Ariel 3: admission reduces a new entry to what the rest and hedge venues can hold)")
             if self._sor_parent_cfg.get("admission_limits"):            # owner 5 Dec D12 answer: one USD symbol cap per underlying, set in the profile (sor.symbol_cap_usd); no cap = refused, never "no cap"
@@ -2742,7 +2809,7 @@ class TradingSession:
         desk = self._sor_parent_cfg.get("child_caps")                      # Step 1a: the prints of the last printed_window_s on the parent's venues (read by _sor_slice)
         if desk and self._sor_parent_state in ("waiting", "open") and trade.venue in (self._sor_parent_cfg.get("venues") or self.cfg.venues):
             self._sor_prints.append((now, float(trade.quantity)))
-            floor_ns = now - int(float(desk["printed_window_s"]) * 1e9)
+            floor_ns = now - int(child_caps_window_s(desk) * 1e9)         # 10 Dec: the longest window of the base and the overrides (each parent counts its own)
             while self._sor_prints and self._sor_prints[0][0] <= floor_ns:
                 self._sor_prints.popleft()
         if self._sor_parent_state == "waiting":
@@ -2850,8 +2917,8 @@ class TradingSession:
             caps["venue_cap_room"] = room
         desk = (self._sor_parent_cfg or {}).get("child_caps")              # Step 1a (owner 7 Dec; sor.parent.child_caps, absent = off): the three PARENT_CHILD_CAPS no running code applied (band, 10% of
         if desk:                                                           # printed volume, 10% of depth inside the cap), from the books and prints as they are at dispatch
-            from .ems.venue_selector import CHILD_MARKET_SHARE
             inst, band = self.cfg.instrument_id, float(self._sor_parent_cfg["cost_band_bps"]) / 1e4
+            setting = child_caps_setting(desk, inst, str(getattr(it, "purpose", "") or ""))      # 10 Dec (plan gap row 2): per instrument and purpose; the base alone = as before
             buy, hedge_takes = it.side == "buy", (Side.SELL if it.side == "buy" else Side.BUY)
 
             def depth_cap(rv, hv):                                         # what one child would take inside its price cap: the hedge leg always; a behind child (an IOC) on the rest venue too
@@ -2866,12 +2933,12 @@ class TradingSession:
             routes = list(a["routes"]) if per_slice else [(a["maker_venue"], a["hedge_venue"])]
             depths = [d for d in (depth_cap(rv, hv) for rv, hv in routes) if d is not None]
             touches = [float(b.best_ask if buy else b.best_bid) for b in (self.books.get((rv, inst)) for rv, _hv in routes) if b is not None and b.bids and b.asks]
-            floor_ns = now - int(float(desk["printed_window_s"]) * 1e9)
-            mine = {"printed_volume": CHILD_MARKET_SHARE["printed_volume"] * sum(q for ts, q in self._sor_prints if ts > floor_ns)}
+            floor_ns = now - int(setting["printed_window_s"] * 1e9)
+            mine = {"printed_volume": setting["printed_share"] * sum(q for ts, q in self._sor_prints if ts > floor_ns)}
             if touches:
-                mine["band"] = float(desk["band_usd"]) / (max(touches) if buy else min(touches))
+                mine["band"] = setting["band_usd"] / (max(touches) if buy else min(touches))
             if depths:
-                mine["depth_in_cap"] = CHILD_MARKET_SHARE["depth_in_cap"] * max(depths)      # the router: the largest over the routes (it clips each route itself)
+                mine["depth_in_cap"] = setting["depth_share"] * max(depths)      # the router: the largest over the routes (it clips each route itself)
             caps.update(mine)
         lot = (min(float(self.cfg.instruments.get(rv, self.cfg.instrument_id).quantity_step) for rv, _hv in a["routes"]) if per_slice
                else float(self.cfg.instruments.get(a["maker_venue"], self.cfg.instrument_id).quantity_step))
@@ -2881,6 +2948,8 @@ class TradingSession:
                **({"adaptive": ad} if ad is not None else {})}
         if desk:
             rec["desk_caps"] = {name: round(caps[name], 9) for name in ("band", "printed_volume", "depth_in_cap") if name in caps}
+            if set(desk) != {"band_usd", "printed_window_s"}:              # 10 Dec: the setting this parent used, only when shares or overrides are given (the record as before otherwise)
+                rec["desk_caps_setting"] = setting
         if u != "ahead" and size <= 0 and binding == "venue_cap_room":       # nothing left under the venue cap: recorded ONCE, then no row and no send until the room is back
             if not self._sor_room_out:
                 self._sor_room_out = True
