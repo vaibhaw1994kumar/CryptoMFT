@@ -9,7 +9,7 @@ so a paper fill can never be labelled as a venue fill (and vice versa).
 from __future__ import annotations
 
 from collections import Counter, deque
-from dataclasses import asdict, replace as dataclass_replace
+from dataclasses import asdict, dataclass, field, replace as dataclass_replace
 from enum import StrEnum
 from decimal import Decimal
 import math
@@ -254,6 +254,97 @@ def child_caps_setting(desk: dict, instrument: str, purpose: str) -> dict:
 def child_caps_window_s(desk: dict) -> float:
     """The longest printed window over the base and every override: the prints kept for the printed-volume cap (each parent then counts its own window)."""
     return max([float(desk["printed_window_s"])] + [float(o["printed_window_s"]) for o in desk.get("overrides") or () if "printed_window_s" in o])
+
+
+# Step 13a (owner 10 Dec: "yes build 13a and 2.4 as proposed"): several desk parents in one session (sor.parents, a list; absent = sor.parent, ONE parent, exactly as before). The session works
+# ONE parent through its _sor_* fields and the layer's observer (parent_order, schedule, schedule_t0, adaptive_due, live_cap). With sor.parents each parent's copy of those fields lives in a
+# SorParentRun; _sor_step and sor_note_trade load a run, run the one-parent code unchanged, and save it back, parent by parent in priority order. Shared over all parents: the margin room
+# (observer.child_caps), the plan -> parent map, the breaker, the risk gate and the layer's holds (placed in the same priority order).
+SOR_RUN_SESSION_FIELDS = ("parent_cfg", "parent_state", "volume", "first_ns", "parent_id", "amended", "profile", "prints", "algo", "slice_k", "expiring_since", "last_send_ns", "sends",
+                          "breaker_held", "adaptive_vol", "adaptive_dt", "adaptive_prev", "adaptive_due", "room_out", "below_min", "start_after_ns", "anchor_ns")
+SOR_RUN_OBSERVER_FIELDS = ("parent_order", "schedule", "schedule_t0", "adaptive_due", "live_cap")
+SOR_RUN_ACTIVE = ("waiting", "open", "expiring")
+
+
+@dataclass
+class SorParentRun:
+    """One desk parent of sor.parents (Step 13a): its name, priority and place in the list, and its own copy of the session's one-parent fields (session `_sor_<name>`) and of the observer's
+    (`obs_<name>`). Defaults = the session's at start (no parent)."""
+    name: str = ""
+    priority: int = 0
+    index: int = 0
+    parent_cfg: dict = field(default_factory=dict)
+    parent_state: str = ""
+    volume: float = 0.0
+    first_ns: int | None = None
+    parent_id: str = ""
+    amended: bool = False
+    profile: dict | None = None
+    prints: deque = field(default_factory=deque)
+    algo: dict | None = None
+    slice_k: int = 0
+    expiring_since: int | None = None
+    last_send_ns: int = 0
+    sends: int = 0
+    breaker_held: dict | None = None
+    adaptive_vol: Any = None
+    adaptive_dt: float = 0.0
+    adaptive_prev: Any = None
+    adaptive_due: float | None = None
+    room_out: bool = False
+    below_min: tuple | None = None
+    start_after_ns: int = 0
+    anchor_ns: int | None = None
+    obs_parent_order: str = ""
+    obs_schedule: list = field(default_factory=list)
+    obs_schedule_t0: float = 0.0
+    obs_adaptive_due: float | None = None
+    obs_live_cap: dict | None = None
+    lifetime_ns: int | None = None              # the resting life this parent's setup gave its children (one for all parents; checked at start)
+
+    def load_into(self, session) -> None:
+        for f in SOR_RUN_SESSION_FIELDS:
+            setattr(session, "_sor_" + f, getattr(self, f))
+        for f in SOR_RUN_OBSERVER_FIELDS:
+            setattr(session.intent_observer, f, getattr(self, "obs_" + f))
+
+    def save_from(self, session) -> None:
+        for f in SOR_RUN_SESSION_FIELDS:
+            setattr(self, f, getattr(session, "_sor_" + f))
+        for f in SOR_RUN_OBSERVER_FIELDS:
+            setattr(self, "obs_" + f, getattr(session.intent_observer, f))
+
+    def order_key(self) -> tuple:
+        """The layer's order among parents (ExecutionLayer._parent_holds_sync_all): a risk-reducing purpose first, then the lower priority number, then the earlier in the list."""
+        return (not purpose_reduces_risk(str(self.parent_cfg.get("purpose", "")), False), self.priority, self.index)
+
+
+def sor_parents_problem(sor: dict) -> str | None:
+    """Step 13a: what is wrong with sor.parents, or None (absent is fine). A list of one or more parent blocks, each a sor.parent block with a unique name and an integer priority (optional,
+    lower first). Two or more parents: each sends its own slices (algo), since a strategy's package can be an increment of one parent only; and their children follow one rule (child_rules
+    alike; the resting life, child_max_age_s, is checked at start once each parent's default is known: the OMS keeps one resting life for every parent child)."""
+    ps = sor.get("parents")
+    if ps is None:
+        return None
+    if sor.get("parent") is not None:
+        return "give sor.parent (one parent) or sor.parents (several), not both"
+    if not isinstance(ps, list) or not ps or not all(isinstance(p, dict) for p in ps):
+        return "sor.parents must be a non-empty list of parent blocks"
+    names = [p.get("name") for p in ps]
+    if not all(isinstance(n, str) and n.strip() for n in names) or len(set(names)) != len(names):
+        return f"every parent needs a unique name, got {names}"
+    for p in ps:
+        pr = p.get("priority", 0)
+        if isinstance(pr, bool) or not isinstance(pr, int):
+            return f"parent {p['name']!r}: priority must be an integer (lower goes first), got {pr!r}"
+    if len(ps) > 1:
+        no_algo = [p["name"] for p in ps if not p.get("algo")]
+        if no_algo:
+            return f"with two or more parents every parent sends its own slices (algo); without one: {no_algo}"
+        rules = [p["algo"].get("child_rules", "parent") for p in ps]
+        if len(set(rules)) > 1:
+            return f"every parent's children follow one rule: child_rules must be alike, got {rules}"
+    return None
 
 
 HEDGE_VENUES_NOT_WIRED = ("strategy.hedge_venues refused at start: a hedge-only third venue is not wired into the session yet (books and book gate, latency, margin and risk, the start-up account, fee, "
@@ -542,117 +633,32 @@ class TradingSession:
             raise ValueError("sor.strategy_parents needs the execution layer (intent_journal)")
         if self.intent_observer is not None:
             self.intent_observer.layer.strategy_parents = strategy_parents
-        if self._sor_parent_cfg:
-            if self.intent_observer is None or self.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
-                raise ValueError("sor.parent needs the execution layer (intent_journal) and fill-triggered dispatch (each maker fill hedged at once)")
-            missing = {"side", "target_usd", "purpose", "duration_s", "lookback_s", "cost_band_bps"} - set(self._sor_parent_cfg)
-            if missing:
-                raise ValueError(f"sor.parent needs {sorted(missing)}")
-            if float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != -1.0:     # owner 6 Dec (rethink): every increment is a hedged pair (one for one); a one-leg parent is not built
-                raise ValueError("sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair (the OMS hedges each fill one for one); a one-leg parent is not built")
-            amend = self._sor_parent_cfg.get("amend")                   # Step 1g (7 Dec; absent = off): one change of the parent's target, at_s seconds after it opened (ExecutionLayer.retarget)
-            if amend is not None and not (isinstance(amend, dict) and {"at_s", "target_usd"} <= set(amend) <= {"at_s", "target_usd", "increase"}
-                                          and all(isinstance(amend[k], (int, float)) and not isinstance(amend[k], bool) for k in ("at_s", "target_usd"))
-                                          and amend["at_s"] >= 0 and amend["target_usd"] > 0 and amend.get("increase", "refuse") in ("refuse", "admit")):
-                raise ValueError("sor.parent.amend must be {at_s: >= 0, target_usd: > 0[, increase: refuse|admit]}: one change of the parent's target, applied once; absent = off. "
-                                 "increase admit (8 Dec gap 1g): a larger target passes the admission checks of a new parent for the time left (ExecutionLayer.admit_parent_increase)")
-            algo = self._sor_parent_cfg.get("algo")                     # owner 5 Dec part 7 fix: the parent sends its own slices (absent = the part 2 path: strategy packages are the increments)
-            if algo is not None:
-                name = str(algo.get("name", ""))
-                if name not in ("twap", "vwap"):
-                    raise ValueError(f"sor.parent.algo.name must be twap or vwap, got {name!r}")
-                if not isinstance(algo.get("behind_ioc", False), bool):
-                    raise ValueError("sor.parent.algo.behind_ioc must be true or false (owner 5 Dec D4: a slice more than one behind takes as an IOC at the parent's price cap)")
-                if name == "twap" and not int(algo.get("slices", 0)) >= 1:
-                    raise ValueError("sor.parent.algo twap needs slices >= 1")
-                if name == "vwap" and algo.get("profile_sessions") is not None:
-                    # Build instructions of 7 Dec, Step 1g: the VWAP profile is loaded here from recorded EARLIER days (venue_selector.volume_profile reads them); the parent's open refuses a
-                    # profile that holds its own day (look-ahead). Absent = profile_shares given in the configuration, as before.
-                    if algo.get("profile_shares"):
-                        raise ValueError("sor.parent.algo: give profile_shares or profile_sessions, not both")
-                    from .ems.venue_selector import volume_profile
-                    prof = volume_profile((), float(algo.get("bucket_s", 300.0)), sessions=list(algo["profile_sessions"]), instrument_id=cfg.instrument_id)
-                    algo = {**algo, "profile_shares": prof["shares"]}
-                    self._sor_profile = {k: prof[k] for k in ("days", "day_first", "day_last", "prints", "prints_per_venue", "funding_buckets")}
-                if name == "vwap":
-                    shares, bs = algo.get("profile_shares"), float(algo.get("bucket_s", 300.0))
-                    if not shares or len(shares) != int(86400 // bs) or sum(float(x) for x in shares) <= 0:
-                        raise ValueError("sor.parent.algo vwap needs profile_shares: one share per bucket of the UTC day (venue_selector.volume_profile over EARLIER days), bucket_s dividing the day")
-                mv = str(algo.get("maker_venue", "") or next((v for v in self.maker_venues if v in (self._sor_parent_cfg.get("venues") or cfg.venues)), "")).upper()
-                hv = self._route_map.get(mv) or (next((v for v in cfg.venues if v != mv), "") if len(cfg.venues) == 2 else "")
-                if mv not in cfg.venues or not hv:
-                    raise ValueError(f"sor.parent.algo needs a maker venue of the session with a hedge venue (route map or the fixed pair), got {mv!r} -> {hv!r}")
-                self._sor_algo = {**dict(algo), "maker_venue": mv, "hedge_venue": hv}
-                router = algo.get("router")                             # owner 6 Dec ("build R"): absent / fixed = the fixed pair above; per_slice = the router picks each slice's route(s)
-                if router not in (None, "fixed", "per_slice"):
-                    raise ValueError(f"sor.parent.algo.router must be fixed or per_slice, got {router!r}")
-                if router == "per_slice":
-                    if self._dynamic_role:
-                        raise ValueError("sor.parent.algo.router per_slice is refused under execution.routing.mode dynamic_role (one decider per slice)")
-                    rests = [str(v).upper() for v in (algo.get("rest_venues") or self.maker_venues)]
-                    if not self._route_map or len(rests) < 2 or any(v not in self._route_map for v in rests):
-                        raise ValueError(f"sor.parent.algo.router per_slice needs the route map (execution.routing.hedge_venue_of, three or more venues) and at least two rest venues each mapped "
-                                         f"to a hedge venue, got rest venues {rests} and map {self._route_map}")
-                    if set(rests) & {self._route_map[v] for v in rests}:
-                        raise ValueError(f"sor.parent.algo.router per_slice: a venue may not be both a rest venue and a hedge venue (children would offset), got {rests} -> {self._route_map}")
-                    self._sor_algo["routes"] = [(v, self._route_map[v]) for v in rests]
-                # owner 6 Dec ("fix all the open items ... follow Ariel's doc and SOR answers doc"): Ariel 7.1 defaults for an algo parent; each still settable
-                for key in ("behind_ioc", "jitter"):
-                    if not isinstance(algo.get(key, True), bool):
-                        raise ValueError(f"sor.parent.algo.{key} must be true or false")
-                self._sor_algo["behind_ioc"] = bool(algo.get("behind_ioc", True))           # behind by more than one slice -> price-capped IOC (Ariel 7.1); false keeps the old rest
-                ct = algo.get("child_tactic", "rest")                   # optimal-execution note of 8 Dec, S3 arm "chunks" (absent = rest, today): ioc sends every child as the behind path's
-                if ct not in ("rest", "ioc"):                           # price-capped IOC; it changes what is sent, so TEST profiles only
-                    raise ValueError(f"sor.parent.algo.child_tactic must be rest or ioc, got {ct!r}")
-                if ct == "ioc":
-                    TradingSession._sor_require_test_profile(cfg, "sor.parent.algo.child_tactic ioc")
-                self._sor_algo["child_tactic"] = ct
-                rules = algo.get("child_rules", "parent")
-                if rules not in ("parent", "strategy"):
-                    raise ValueError(f"sor.parent.algo.child_rules must be parent or strategy, got {rules!r}")
-                interval = float(self._sor_parent_cfg["duration_s"]) / int(algo["slices"]) if name == "twap" else float(algo.get("bucket_s", 300.0))
-                age = algo.get("child_max_age_s", interval)
-                if isinstance(age, bool) or not isinstance(age, (int, float)) or not float(age) > 0:
-                    raise ValueError("sor.parent.algo.child_max_age_s must be a number of seconds > 0 (default: one slice interval)")
-                self._sor_algo["child_rules"], self._sor_algo["child_max_age_s"] = rules, float(age)
-                from .ems.venue_selector import BEHIND_COST_MODES, BEHIND_NO_DEPTH_MODES       # user 7 Dec (items 9, 10, 11): the router's behind path; OFF (today) unless set
-                for key, modes in (("behind_cost", BEHIND_COST_MODES), ("behind_no_depth", BEHIND_NO_DEPTH_MODES)):
-                    if key in algo and algo[key] not in modes:
-                        raise ValueError(f"sor.parent.algo.{key} must be one of {modes}, got {algo[key]!r}")
-                    if key in algo and router != "per_slice":
-                        raise ValueError(f"sor.parent.algo.{key} is read by the router only (router per_slice)")
-                ps = algo.get("passive_seek")                           # Build instructions of 7 Dec, Step 11 (absent = off): shadow only; nothing sent changes
-                if ps is not None:
-                    from .ems.venue_selector import PASSIVE_SEEK_KEYS
-                    nums = ("fill_prob", "wait_cost_bps", "favour_bps", "deadline_s")
-                    if (not isinstance(ps, dict) or set(ps) != set(PASSIVE_SEEK_KEYS) or ps["mode"] != "shadow"
-                            or any(isinstance(ps[k], bool) or not isinstance(ps[k], (int, float)) or not math.isfinite(float(ps[k])) for k in nums)
-                            or not 0.0 <= float(ps["fill_prob"]) <= 1.0 or float(ps["deadline_s"]) < 0.0):
-                        raise ValueError("sor.parent.algo.passive_seek must be {mode: shadow, fill_prob: 0..1 (UNVALIDATED), wait_cost_bps, favour_bps, deadline_s: >= 0}; "
-                                         "shadow is the only mode (the Step 11 gate needs own fills)")
-                TradingSession._sor_adaptive_check(self, cfg, algo, interval)
-                if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
-                    self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
-            desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
-            if desk is not None and child_caps_problem(desk):           # 10 Dec (plan gap row 2): shares and per-instrument / per-purpose overrides, optional; the base as before
-                raise ValueError("sor.parent.child_caps must be {band_usd: > 0, printed_window_s: > 0[, printed_share, depth_share in (0, 1]][, overrides: [{instrument?, purpose?, values}]]} "
-                                 f"(the largest child in USD; the window of the printed-volume cap); absent = off: {child_caps_problem(desk)}")
-            if not isinstance(self._sor_parent_cfg.get("admission_venue_room", False), bool):
-                raise ValueError("sor.parent.admission_venue_room must be true or false (owner 6 Dec, Ariel 3: admission reduces a new entry to what the rest and hedge venues can hold)")
-            if self._sor_parent_cfg.get("admission_limits"):            # owner 5 Dec D12 answer: one USD symbol cap per underlying, set in the profile (sor.symbol_cap_usd); no cap = refused, never "no cap"
-                und = str(self._sor_parent_cfg.get("underlying") or str(cfg.instrument_id).split("-")[0]).upper()
-                caps_usd = {str(k).upper(): v for k, v in dict((getattr(cfg, "sor", None) or {}).get("symbol_cap_usd") or {}).items()}
-                if not isinstance(caps_usd.get(und), (int, float)) or isinstance(caps_usd.get(und), bool) or float(caps_usd[und]) <= 0:
-                    raise ValueError(f"sor.parent.admission_limits needs sor.symbol_cap_usd.{und} > 0 (USD, one cap per underlying; owner 5 Dec D12)")
-                self._sor_parent_cfg["symbol_cap_usd"] = float(caps_usd[und])
-            self.intent_observer.parent_mode = True
-            self.oms.parent_of_plan = self.intent_observer.plan_parent                     # one dict: the observer writes it, the OMS's parent residual ledger reads it
-            self.oms.purpose_of = self._sor_purpose_of
-            sa = self._sor_parent_cfg.get("start_after_s", 0.0)            # Step 8b (7 Dec; absent = 0 = unchanged): the parent's lookback starts start_after_s after the first print it sees (a window inside a recording)
-            if isinstance(sa, bool) or not isinstance(sa, (int, float)) or not math.isfinite(float(sa)) or float(sa) < 0.0:
-                raise ValueError(f"sor.parent.start_after_s must be a finite number of seconds, 0 or more (got {sa!r})")
-            self._sor_start_after_ns, self._sor_anchor_ns = int(float(sa) * 1e9), None
-            self._sor_parent_state = "waiting"
+        sor_cfg = dict(getattr(cfg, "sor", None) or {})
+        bad = sor_parents_problem(sor_cfg)                                     # Step 13a (owner 10 Dec): several parents; absent = sor.parent, one parent, as before
+        if bad:
+            raise ValueError(f"sor.parents: {bad}")
+        self._sor_runs: list[SorParentRun] | None = None
+        if sor_cfg.get("parents"):
+            if self.intent_observer is None:
+                raise ValueError("sor.parents needs the execution layer (intent_journal) and fill-triggered dispatch (each maker fill hedged at once)")
+            runs = []
+            for i, block in enumerate(sor_cfg["parents"]):
+                run = SorParentRun(name=block["name"], priority=int(block.get("priority", 0)), index=i)
+                SorParentRun().load_into(self)                                  # this parent's fields start from the session's defaults
+                self._sor_parent_cfg = {k: v for k, v in block.items() if k != "name"}
+                self.oms.parent_child_lifetime_ns = None
+                TradingSession._sor_parent_setup(self, cfg)
+                run.save_from(self)
+                run.lifetime_ns = self.oms.parent_child_lifetime_ns
+                runs.append(run)
+            lives = {r.lifetime_ns for r in runs}
+            if len(lives) > 1:
+                raise ValueError(f"sor.parents: every parent's children keep one resting life (child_max_age_s, default one slice interval); got {sorted(lives, key=str)} ns")
+            self.oms.parent_child_lifetime_ns = lives.pop()
+            self._sor_runs = sorted(runs, key=SorParentRun.order_key)
+            TradingSession._sor_load_front(self)
+        elif self._sor_parent_cfg:
+            TradingSession._sor_parent_setup(self, cfg)
         n_venue = n_venue_start_problems(tuple(cfg.venues), route_map=self._route_map, book_gate_rule=book_gate_rule, strategies_given=strategies is not None, maker_venues=self.maker_venues)
         if n_venue:                                                            # step 8: the route map is known only once the execution layer is built
             raise ValueError(PHASE2_NOT_COMPLETE + f" (strategy.venues: {list(cfg.venues)}; missing: {'; '.join(n_venue)})")
@@ -762,8 +768,8 @@ class TradingSession:
         if breaker_config is not None and len(cfg.venues) < 2:                 # K3B phase 2 step 3 (owner 2 Dec): one monitor per venue; fewer than two venues refused
             raise ValueError("the circuit breaker needs at least two venues")
         self.breaker: CircuitBreaker | None = CircuitBreaker(breaker_config, tuple(cfg.venues)) if breaker_config is not None else None
-        hold = (self._sor_parent_cfg or {}).get("breaker_hold", False)                  # owner 8 Dec ("Yes, hold them"): absent = off
-        if not isinstance(hold, bool) or (hold and self.breaker is None):
+        holds = [r.parent_cfg.get("breaker_hold", False) for r in self._sor_runs] if self._sor_runs else [(self._sor_parent_cfg or {}).get("breaker_hold", False)]   # Step 13a: every parent
+        if any(not isinstance(hold, bool) or (hold and self.breaker is None) for hold in holds):
             raise ValueError("sor.parent.breaker_hold must be true or false, and true needs the session's circuit breaker (a PAUSED or TRIPPED breaker holds the parent's new-risk slices); absent = off")
         ops = dict(getattr(cfg, "operations", None) or {})                    # 8 Dec gaps, batch 5 (EMS #8 and #4 / #9): record only, absent = off
         for key in ("session_states", "order_verdict_record", "hedge_path_timing"):
@@ -785,7 +791,7 @@ class TradingSession:
                 raise ValueError("sor.route_health: {ack_ms_max > 0, reject_rate_max in [0, 1], window (answers, default 200), min_answers (default 20), label}; absent = off")
             self._route_health = {"window": 200, "min_answers": 20, **rh}
             self.oms.venue_health, self.oms._venue_health_window = {}, int(self._route_health["window"])
-        if not isinstance((self._sor_parent_cfg or {}).get("new_risk_hold", False), bool):      # 8 Dec gaps, batch 5 (EMS #5): absent = off
+        if any(not isinstance(c.get("new_risk_hold", False), bool) for c in ([r.parent_cfg for r in self._sor_runs] if self._sor_runs else [self._sor_parent_cfg or {}])):     # 8 Dec gaps, batch 5 (EMS #5): absent = off
             raise ValueError("sor.parent.new_risk_hold must be true or false (true: every stop that blocks a new quote, _quote_new_risk_block, also holds a new-risk parent's slices); absent = off")
         self.risk_gate_mode = risk_gate_mode
         self.hedge_gate_would_refuse: dict[str, int] = {}
@@ -2597,6 +2603,119 @@ class TradingSession:
             self.flatten_strategies(now_ns)
         return steps
 
+    def _sor_parent_setup(self, cfg) -> None:
+        """The one-parent setup of sor.parent (validation, algo, caps, limits; the parent waits for its lookback). Step 13a: run once per parent of sor.parents, on that parent's fields."""
+        if self.intent_observer is None or self.oms.dispatch_policy != DispatchPolicy.FILL_TRIGGERED:
+            raise ValueError("sor.parent needs the execution layer (intent_journal) and fill-triggered dispatch (each maker fill hedged at once)")
+        missing = {"side", "target_usd", "purpose", "duration_s", "lookback_s", "cost_band_bps"} - set(self._sor_parent_cfg)
+        if missing:
+            raise ValueError(f"sor.parent needs {sorted(missing)}")
+        if float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != -1.0:     # owner 6 Dec (rethink): every increment is a hedged pair (one for one); a one-leg parent is not built
+            raise ValueError("sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair (the OMS hedges each fill one for one); a one-leg parent is not built")
+        amend = self._sor_parent_cfg.get("amend")                   # Step 1g (7 Dec; absent = off): one change of the parent's target, at_s seconds after it opened (ExecutionLayer.retarget)
+        if amend is not None and not (isinstance(amend, dict) and {"at_s", "target_usd"} <= set(amend) <= {"at_s", "target_usd", "increase"}
+                                      and all(isinstance(amend[k], (int, float)) and not isinstance(amend[k], bool) for k in ("at_s", "target_usd"))
+                                      and amend["at_s"] >= 0 and amend["target_usd"] > 0 and amend.get("increase", "refuse") in ("refuse", "admit")):
+            raise ValueError("sor.parent.amend must be {at_s: >= 0, target_usd: > 0[, increase: refuse|admit]}: one change of the parent's target, applied once; absent = off. "
+                             "increase admit (8 Dec gap 1g): a larger target passes the admission checks of a new parent for the time left (ExecutionLayer.admit_parent_increase)")
+        algo = self._sor_parent_cfg.get("algo")                     # owner 5 Dec part 7 fix: the parent sends its own slices (absent = the part 2 path: strategy packages are the increments)
+        if algo is not None:
+            name = str(algo.get("name", ""))
+            if name not in ("twap", "vwap"):
+                raise ValueError(f"sor.parent.algo.name must be twap or vwap, got {name!r}")
+            if not isinstance(algo.get("behind_ioc", False), bool):
+                raise ValueError("sor.parent.algo.behind_ioc must be true or false (owner 5 Dec D4: a slice more than one behind takes as an IOC at the parent's price cap)")
+            if name == "twap" and not int(algo.get("slices", 0)) >= 1:
+                raise ValueError("sor.parent.algo twap needs slices >= 1")
+            if name == "vwap" and algo.get("profile_sessions") is not None:
+                # Build instructions of 7 Dec, Step 1g: the VWAP profile is loaded here from recorded EARLIER days (venue_selector.volume_profile reads them); the parent's open refuses a
+                # profile that holds its own day (look-ahead). Absent = profile_shares given in the configuration, as before.
+                if algo.get("profile_shares"):
+                    raise ValueError("sor.parent.algo: give profile_shares or profile_sessions, not both")
+                from .ems.venue_selector import volume_profile
+                prof = volume_profile((), float(algo.get("bucket_s", 300.0)), sessions=list(algo["profile_sessions"]), instrument_id=cfg.instrument_id)
+                algo = {**algo, "profile_shares": prof["shares"]}
+                self._sor_profile = {k: prof[k] for k in ("days", "day_first", "day_last", "prints", "prints_per_venue", "funding_buckets")}
+            if name == "vwap":
+                shares, bs = algo.get("profile_shares"), float(algo.get("bucket_s", 300.0))
+                if not shares or len(shares) != int(86400 // bs) or sum(float(x) for x in shares) <= 0:
+                    raise ValueError("sor.parent.algo vwap needs profile_shares: one share per bucket of the UTC day (venue_selector.volume_profile over EARLIER days), bucket_s dividing the day")
+            mv = str(algo.get("maker_venue", "") or next((v for v in self.maker_venues if v in (self._sor_parent_cfg.get("venues") or cfg.venues)), "")).upper()
+            hv = self._route_map.get(mv) or (next((v for v in cfg.venues if v != mv), "") if len(cfg.venues) == 2 else "")
+            if mv not in cfg.venues or not hv:
+                raise ValueError(f"sor.parent.algo needs a maker venue of the session with a hedge venue (route map or the fixed pair), got {mv!r} -> {hv!r}")
+            self._sor_algo = {**dict(algo), "maker_venue": mv, "hedge_venue": hv}
+            router = algo.get("router")                             # owner 6 Dec ("build R"): absent / fixed = the fixed pair above; per_slice = the router picks each slice's route(s)
+            if router not in (None, "fixed", "per_slice"):
+                raise ValueError(f"sor.parent.algo.router must be fixed or per_slice, got {router!r}")
+            if router == "per_slice":
+                if self._dynamic_role:
+                    raise ValueError("sor.parent.algo.router per_slice is refused under execution.routing.mode dynamic_role (one decider per slice)")
+                rests = [str(v).upper() for v in (algo.get("rest_venues") or self.maker_venues)]
+                if not self._route_map or len(rests) < 2 or any(v not in self._route_map for v in rests):
+                    raise ValueError(f"sor.parent.algo.router per_slice needs the route map (execution.routing.hedge_venue_of, three or more venues) and at least two rest venues each mapped "
+                                     f"to a hedge venue, got rest venues {rests} and map {self._route_map}")
+                if set(rests) & {self._route_map[v] for v in rests}:
+                    raise ValueError(f"sor.parent.algo.router per_slice: a venue may not be both a rest venue and a hedge venue (children would offset), got {rests} -> {self._route_map}")
+                self._sor_algo["routes"] = [(v, self._route_map[v]) for v in rests]
+            # owner 6 Dec ("fix all the open items ... follow Ariel's doc and SOR answers doc"): Ariel 7.1 defaults for an algo parent; each still settable
+            for key in ("behind_ioc", "jitter"):
+                if not isinstance(algo.get(key, True), bool):
+                    raise ValueError(f"sor.parent.algo.{key} must be true or false")
+            self._sor_algo["behind_ioc"] = bool(algo.get("behind_ioc", True))           # behind by more than one slice -> price-capped IOC (Ariel 7.1); false keeps the old rest
+            ct = algo.get("child_tactic", "rest")                   # optimal-execution note of 8 Dec, S3 arm "chunks" (absent = rest, today): ioc sends every child as the behind path's
+            if ct not in ("rest", "ioc"):                           # price-capped IOC; it changes what is sent, so TEST profiles only
+                raise ValueError(f"sor.parent.algo.child_tactic must be rest or ioc, got {ct!r}")
+            if ct == "ioc":
+                TradingSession._sor_require_test_profile(cfg, "sor.parent.algo.child_tactic ioc")
+            self._sor_algo["child_tactic"] = ct
+            rules = algo.get("child_rules", "parent")
+            if rules not in ("parent", "strategy"):
+                raise ValueError(f"sor.parent.algo.child_rules must be parent or strategy, got {rules!r}")
+            interval = float(self._sor_parent_cfg["duration_s"]) / int(algo["slices"]) if name == "twap" else float(algo.get("bucket_s", 300.0))
+            age = algo.get("child_max_age_s", interval)
+            if isinstance(age, bool) or not isinstance(age, (int, float)) or not float(age) > 0:
+                raise ValueError("sor.parent.algo.child_max_age_s must be a number of seconds > 0 (default: one slice interval)")
+            self._sor_algo["child_rules"], self._sor_algo["child_max_age_s"] = rules, float(age)
+            from .ems.venue_selector import BEHIND_COST_MODES, BEHIND_NO_DEPTH_MODES       # user 7 Dec (items 9, 10, 11): the router's behind path; OFF (today) unless set
+            for key, modes in (("behind_cost", BEHIND_COST_MODES), ("behind_no_depth", BEHIND_NO_DEPTH_MODES)):
+                if key in algo and algo[key] not in modes:
+                    raise ValueError(f"sor.parent.algo.{key} must be one of {modes}, got {algo[key]!r}")
+                if key in algo and router != "per_slice":
+                    raise ValueError(f"sor.parent.algo.{key} is read by the router only (router per_slice)")
+            ps = algo.get("passive_seek")                           # Build instructions of 7 Dec, Step 11 (absent = off): shadow only; nothing sent changes
+            if ps is not None:
+                from .ems.venue_selector import PASSIVE_SEEK_KEYS
+                nums = ("fill_prob", "wait_cost_bps", "favour_bps", "deadline_s")
+                if (not isinstance(ps, dict) or set(ps) != set(PASSIVE_SEEK_KEYS) or ps["mode"] != "shadow"
+                        or any(isinstance(ps[k], bool) or not isinstance(ps[k], (int, float)) or not math.isfinite(float(ps[k])) for k in nums)
+                        or not 0.0 <= float(ps["fill_prob"]) <= 1.0 or float(ps["deadline_s"]) < 0.0):
+                    raise ValueError("sor.parent.algo.passive_seek must be {mode: shadow, fill_prob: 0..1 (UNVALIDATED), wait_cost_bps, favour_bps, deadline_s: >= 0}; "
+                                     "shadow is the only mode (the Step 11 gate needs own fills)")
+            TradingSession._sor_adaptive_check(self, cfg, algo, interval)
+            if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
+                self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
+        desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
+        if desk is not None and child_caps_problem(desk):           # 10 Dec (plan gap row 2): shares and per-instrument / per-purpose overrides, optional; the base as before
+            raise ValueError("sor.parent.child_caps must be {band_usd: > 0, printed_window_s: > 0[, printed_share, depth_share in (0, 1]][, overrides: [{instrument?, purpose?, values}]]} "
+                             f"(the largest child in USD; the window of the printed-volume cap); absent = off: {child_caps_problem(desk)}")
+        if not isinstance(self._sor_parent_cfg.get("admission_venue_room", False), bool):
+            raise ValueError("sor.parent.admission_venue_room must be true or false (owner 6 Dec, Ariel 3: admission reduces a new entry to what the rest and hedge venues can hold)")
+        if self._sor_parent_cfg.get("admission_limits"):            # owner 5 Dec D12 answer: one USD symbol cap per underlying, set in the profile (sor.symbol_cap_usd); no cap = refused, never "no cap"
+            und = str(self._sor_parent_cfg.get("underlying") or str(cfg.instrument_id).split("-")[0]).upper()
+            caps_usd = {str(k).upper(): v for k, v in dict((getattr(cfg, "sor", None) or {}).get("symbol_cap_usd") or {}).items()}
+            if not isinstance(caps_usd.get(und), (int, float)) or isinstance(caps_usd.get(und), bool) or float(caps_usd[und]) <= 0:
+                raise ValueError(f"sor.parent.admission_limits needs sor.symbol_cap_usd.{und} > 0 (USD, one cap per underlying; owner 5 Dec D12)")
+            self._sor_parent_cfg["symbol_cap_usd"] = float(caps_usd[und])
+        self.intent_observer.parent_mode = True
+        self.oms.parent_of_plan = self.intent_observer.plan_parent                     # one dict: the observer writes it, the OMS's parent residual ledger reads it
+        self.oms.purpose_of = self._sor_purpose_of
+        sa = self._sor_parent_cfg.get("start_after_s", 0.0)            # Step 8b (7 Dec; absent = 0 = unchanged): the parent's lookback starts start_after_s after the first print it sees (a window inside a recording)
+        if isinstance(sa, bool) or not isinstance(sa, (int, float)) or not math.isfinite(float(sa)) or float(sa) < 0.0:
+            raise ValueError(f"sor.parent.start_after_s must be a finite number of seconds, 0 or more (got {sa!r})")
+        self._sor_start_after_ns, self._sor_anchor_ns = int(float(sa) * 1e9), None
+        self._sor_parent_state = "waiting"
+
     def _sor_bracket_refusal(self, venues: tuple, now: int) -> str:
         """SOR part 4: before a parent is admitted the leverage brackets are read again from the accounts (margin.read_account_tiers) and compared with the table the margin engine uses; a
         difference declines the parent (BRACKETS_CHANGED). No reader (a replay, a paper session without keys): recorded as not re-read, the parent goes on with the configured table."""
@@ -2632,9 +2751,32 @@ class TradingSession:
     def _sor_purpose_of(self, plan, order) -> str:
         if plan.parent_id not in self.oms.parent_of_plan:
             return ""
-        return {"PRIMARY": self._sor_parent_cfg["purpose"], "HEDGE": "hedge"}.get(str(order.order_role).upper(), "residual")
+        c = self._sor_parent_cfg
+        if getattr(self, "_sor_runs", None):                                # Step 13a: the purpose of the plan's own parent
+            pid = self.oms.parent_of_plan[plan.parent_id]
+            c = c if pid == self._sor_parent_id else next((r.parent_cfg for r in self._sor_runs if r.parent_id == pid), c)
+        return {"PRIMARY": c["purpose"], "HEDGE": "hedge"}.get(str(order.order_role).upper(), "residual")
+
+    def _sor_load_front(self) -> None:
+        """Step 13a: between steps the session holds the FRONT parent (the first open one in the order, else the first waiting or expiring one, else the last): its fields are what a
+        strategy's package is checked against (the observer's parent_order, schedule, live cap) and what the session's checks read (_sor_parent_state: any parent still working)."""
+        runs = self._sor_runs
+        front = (next((r for r in runs if r.parent_state == "open"), None) or next((r for r in runs if r.parent_state in SOR_RUN_ACTIVE), None) or runs[-1])
+        front.load_into(self)
 
     def _sor_step(self, now: int) -> None:
+        """SOR part 2 (one parent, sor.parent): _sor_step_one. Step 13a (sor.parents): each working parent in the order, on its own fields, then the front parent is held again."""
+        runs = getattr(self, "_sor_runs", None)
+        if not runs:
+            return TradingSession._sor_step_one(self, now)
+        for run in runs:
+            if run.parent_state in SOR_RUN_ACTIVE:
+                run.load_into(self)
+                TradingSession._sor_step_one(self, now)
+                run.save_from(self)
+        TradingSession._sor_load_front(self)
+
+    def _sor_step_one(self, now: int) -> None:
         """SOR part 2: open the parent after the lookback, expire it at its deadline. Called on every book event and tick."""
         c, layer = self._sor_parent_cfg, self.intent_observer.layer
         if getattr(self, "_sor_adaptive_vol", None) is not None:       # S1 (adaptive on): once a second, the hedge venue(s)' mid and the net gap, maker mid less hedge mid (amendment b, record only)
@@ -2701,7 +2843,8 @@ class TradingSession:
                                                                    if self._sor_algo.get("routes") else {})}}
                                                if self._sor_algo and (c.get("reserve_at_admission") or c.get("admission_limits") or c.get("admission_venue_room")) else {}),
                                             **({"admission_limits": True} if c.get("admission_limits") else {}),
-                                            **({"admission_venue_room": True} if c.get("admission_venue_room") else {})})
+                                            **({"admission_venue_room": True} if c.get("admission_venue_room") else {}),
+                                            **({"priority": c["priority"]} if "priority" in c else {})})       # Step 13a: sor.parents' priority (the layer's hold order)
             except RiskRefused as exc:
                 self._sor_parent_state = "declined"
                 self.ledger.record("PARENT_DECLINED", now, reason=str(exc), **{k: str(v) for k, v in start.items()})
@@ -2804,6 +2947,18 @@ class TradingSession:
             self._sor_expiry_report(now, final=False)
 
     def sor_note_trade(self, trade: TradeEvent, now: int) -> None:
+        """One parent: _sor_note_trade_one. Step 13a (sor.parents): every parent counts the print on its own fields (its lookback, its child-cap window, its vwap bucket)."""
+        runs = getattr(self, "_sor_runs", None)
+        if not runs:
+            return TradingSession._sor_note_trade_one(self, trade, now)
+        for run in runs:
+            if run.parent_state:
+                run.load_into(self)
+                TradingSession._sor_note_trade_one(self, trade, now)
+                run.save_from(self)
+        TradingSession._sor_load_front(self)
+
+    def _sor_note_trade_one(self, trade: TradeEvent, now: int) -> None:
         """SOR parent prints, ONE place for on_trade and the replay / paper feeder (SimulatedVenueFeeder.on_trade, which does not call on_trade; found 5 Dec: before this the parent never
         opened in a replay). Waiting: the volume forecast (public prints on every venue of the session). Open with vwap (Ariel 7.2): the LIVE prints of the bucket, on the parent's venues."""
         desk = self._sor_parent_cfg.get("child_caps")                      # Step 1a: the prints of the last printed_window_s on the parent's venues (read by _sor_slice)
@@ -3453,7 +3608,14 @@ class TradingSession:
     def drain(self, horizon_ns: int | None = None) -> dict[str, Any]:
         horizon = self.cfg.drain_horizon_ns if horizon_ns is None else horizon_ns
         result = self.oms.drain(self.last_event_ts_ns + horizon)
-        if self._sor_parent_state == "expiring":                          # D7: the session ends before every final state was seen: reported, unconfirmed
+        for run in (getattr(self, "_sor_runs", None) or ()):               # Step 13a: every parent still expiring, on its own fields
+            if run.parent_state == "expiring":
+                run.load_into(self)
+                self._sor_expiry_report(self.last_event_ts_ns + horizon, final=True)
+                run.save_from(self)
+        if getattr(self, "_sor_runs", None):
+            TradingSession._sor_load_front(self)
+        elif self._sor_parent_state == "expiring":                        # D7: the session ends before every final state was seen: reported, unconfirmed
             self._sor_expiry_report(self.last_event_ts_ns + horizon, final=True)
         self.finalize_funding()
         return result
