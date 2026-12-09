@@ -28,6 +28,7 @@ class Role:
 # client hedge reduces risk (it offsets the desk's position from a client trade).
 # Build instructions of 7 Dec, Step 1c: "emergency" = an order of the OMS's own flatten plan (breaker, kill switch, liquidation). It reduces risk, and it is never a parent order's purpose.
 PURPOSES = ("entry", "exit", "hedge", "residual", "rebalance", "triangle", "client_hedge", "emergency")
+ORDER_RISK_CLASSES = ("increasing", "reducing", "emergency")      # plan gap row 3 (owner 10 Dec; oms.order_identity): the risk class on every order request
 PURPOSE_REDUCES_RISK = {"entry": False, "exit": True, "hedge": True, "residual": True, "rebalance": False, "triangle": False, "client_hedge": True, "emergency": True}
 # the parent fields (owner 5 Dec, part 1) an intent carries only when it is a parent order or one of its increments; in the journal record only when set
 PARENT_FIELDS = ("purpose", "is_parent", "parent_order", "strategy_id", "underlying", "product", "target_usd", "hedge_ratio", "wallets", "cost_band_bps", "child_ceiling",

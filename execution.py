@@ -99,6 +99,11 @@ class ResidualPolicy:
     # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
     # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
     clock_from_venue_time: bool = False
+    # Implementation plan gap row 3 (owner 10 Dec, "Yes, build them"): full order identity and an internal cross check for every flow. Every order the OMS sends carries its strategy id and risk class
+    # (increasing, reducing, emergency); a taker order that would reach our own resting order of ANOTHER plan (same venue and instrument, other side, price reached) is handled by its class:
+    # increasing = not sent (SELF_CROSS_REFUSED); reducing or emergency = our resting order is cancelled first, then it goes (SELF_CROSS_CANCELLED_RESTING). The venue's self-trade mode stays the
+    # backstop (the cancel may still be in flight when the taker arrives). False (default) = neither label, no check.
+    order_identity: bool = False
     order_purpose: bool = False            # Build instructions of 7 Dec, Step 1c (OFF): every order the OMS sends carries a purpose from its kind (entry, exit, hedge, residual, emergency); the label follows the order's risk flags, so no rate tier moves
     # SOR AND DESK ORDER (owner 5 Dec) part 2: the residual rule from one quote to one PARENT order. The OMS sums the open residual of every plan of one parent order (OMS.parent_of_plan, set by the
     # session for a parent's increments only): above parent_max_residual_base, or a residual older than parent_hedge_deadline_ns, is a PARENT_RESIDUAL_BREACH (a record once per parent and breach kind,
@@ -204,6 +209,8 @@ class CanonicalOrderRequest:
     reduce_only: bool
     created_ts_ns: int
     purpose: str = ""          # SOR AND DESK ORDER (owner 5 Dec) part 1: the parent order's purpose (ems.intent.PURPOSES); "" on every request today, and then not in to_dict
+    strategy_id: str = ""      # plan gap row 3 (owner 10 Dec, "Yes, build them"; switch oms.order_identity, OFF): the strategy that owns the order; "" = not in to_dict (the record as before)
+    risk_class: str = ""       # the same switch: increasing, reducing or emergency (ORDER_RISK_CLASSES); "" = not in to_dict
 
     @classmethod
     def create(
@@ -226,6 +233,8 @@ class CanonicalOrderRequest:
         target_order_id: str | None = None,
         idempotency_key: str | None = None,
         purpose: str = "",
+        strategy_id: str = "",
+        risk_class: str = "",
     ) -> "CanonicalOrderRequest":
         request_id = stable_id(
             "order-request", action, order_id, target_order_id or "", created_ts_ns
@@ -250,12 +259,15 @@ class CanonicalOrderRequest:
             reduce_only=reduce_only,
             created_ts_ns=created_ts_ns,
             purpose=purpose,
+            strategy_id=strategy_id,
+            risk_class=risk_class,
         )
 
     def to_dict(self) -> dict[str, Any]:
         row = asdict(self)
-        if not row["purpose"]:
-            del row["purpose"]                # owner 5 Dec part 1: no purpose = the record as before
+        for key in ("purpose", "strategy_id", "risk_class"):
+            if not row[key]:
+                del row[key]                  # owner 5 Dec part 1 / plan gap row 3 (10 Dec): an empty label = the record as before
         for key, value in tuple(row.items()):
             if isinstance(value, (Decimal, StrEnum)):
                 row[key] = str(value)
@@ -363,6 +375,7 @@ class RoutingInstruction:
     idempotency_key: str = ""
     risk_reducing: bool = False
     purpose: str = ""                     # SOR AND DESK ORDER (owner 5 Dec) part 1: the parent order's purpose, copied onto the request (it sets the rate tier); "" today
+    risk_class: str = ""                  # plan gap row 3 (owner 10 Dec; oms.order_identity, OFF): set = the request carries it AND strategy_id; "" = neither (the request as before)
 
 
 @dataclass(slots=True)
@@ -1316,6 +1329,8 @@ class StrategyDirectedRouter:
                 "route-submit", route_id, selected
             ),
             purpose=instruction.purpose,
+            strategy_id=instruction.strategy_id if instruction.risk_class else "",
+            risk_class=instruction.risk_class,
         )
         self._validate(request)
         if instruction.risk_reducing:

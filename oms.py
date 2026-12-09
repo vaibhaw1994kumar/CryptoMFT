@@ -26,7 +26,7 @@ from .models import (
     stable_id,
 )
 from .orderbook import BookState, OrderBook
-from .ems.intent import PURPOSE_REDUCES_RISK                 # Step 1c (7 Dec): the one "reduces risk" table of the purposes
+from .ems.intent import ORDER_RISK_CLASSES, PURPOSE_REDUCES_RISK                 # Step 1c (7 Dec): the one "reduces risk" table of the purposes
 from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
 from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
 from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge, split_taker          # D4: the split hedge's pieces and its one parent residual (pure); split_taker: the Step 3 full-book cost row
@@ -1995,6 +1995,9 @@ class OMS:
                 urgency=urgency.value, reduce_only=order.reduce_only,          # follow-up item 3 (owner 23 Nov): the child's own flag (F05 b), not a constant: True whenever close_reservation is off
                 attempt=plan.unwind_attempts, elapsed_ns=elapsed_ns,
             )
+            unwind_class = self._order_risk_class(plan.opportunity, True) if self.residual_policy.order_identity else ""
+            if unwind_class and not post_only:
+                self._self_cross_check(plan, order, venue, side, price, unwind_class, attempt_ts)        # plan gap row 3 (10 Dec): an unwind reduces risk, so it never refuses; it cancels our crossing resting order first
             try:
                 routing = self.route_strategy_order(RoutingInstruction(
                     strategy_id=plan.opportunity.strategy_id,
@@ -2012,6 +2015,7 @@ class OMS:
                     risk_reducing=True,
                     purpose=(self.purpose_of(plan, order) if self.purpose_of is not None else "")
                     or (("emergency" if plan.opportunity.strategy_id == self.FLATTEN_STRATEGY_ID else "residual") if self.residual_policy.order_purpose else ""),   # Step 1c: an unwind is always sent risk-reducing
+                    risk_class=unwind_class,
                 ), books)
             except ValueError as exc:
                 # The unwind price/quantity failed the venue's order-API
@@ -3586,6 +3590,37 @@ class OMS:
             self._ingest_request_callback(plan, new, request, callback, self._next_execution_ts(now_ns))
         return "REQUESTED"
 
+    def _order_risk_class(self, opportunity, reduces: bool) -> str:
+        """Plan gap row 3 (owner 10 Dec; oms.order_identity): an order's risk class: emergency (a flatten plan's order), reducing (risk-reducing at routing or reduce-only: the flags the rate tier
+        follows), else increasing."""
+        return "emergency" if opportunity.strategy_id == self.FLATTEN_STRATEGY_ID else ("reducing" if reduces else "increasing")
+
+    def _self_cross_check(self, plan: ParentPlan, order: ChildOrder, venue: str, side: Side, price: Decimal | None, risk_class: str, ts_ns: int) -> bool:
+        """Plan gap row 3 (owner 10 Dec, "Yes, build them"; oms.order_identity): the internal cross check before a taker order is sent. Our own resting orders of ANOTHER plan on the same venue and
+        instrument, other side, that this order's limit reaches (no limit = reaches every one). None = send (True). Risk class increasing = not sent (False, SELF_CROSS_REFUSED). Reducing or
+        emergency = each such order is cancelled now (urgent_cancel: its whole amend lineage) and this order goes (True, SELF_CROSS_CANCELLED_RESTING); the cancel may still be in flight when
+        this order arrives, and the venue's self-trade mode is the backstop."""
+        assert risk_class in ORDER_RISK_CLASSES, risk_class
+        buy = side == Side.BUY
+        hit = [(pl, o) for pl in self.plans.values() if pl.parent_id != plan.parent_id for o in pl.children
+               if o.venue == venue and o.instrument_id == order.instrument_id and o.side != side and o.limit_price is not None and str(o.time_in_force).upper() != "IOC"
+               and o.state not in (OrderState.CREATED, OrderState.CANCEL_PENDING) and order_may_be_live(pl, o)
+               and (price is None or (price >= o.limit_price if buy else price <= o.limit_price))]
+        if not hit:
+            return True
+        row = dict(parent_id=plan.parent_id, order_id=order.order_id, venue=venue, side=side.value, price=str(price) if price is not None else "", risk_class=risk_class,
+                   strategy_id=plan.opportunity.strategy_id, resting_orders=[o.order_id for _, o in hit], resting_parents=sorted({pl.parent_id for pl, _ in hit}),
+                   resting_prices=[str(o.limit_price) for _, o in hit])
+        if risk_class == "increasing":
+            self.realism_counters["self_cross_refused"] = self.realism_counters.get("self_cross_refused", 0) + 1
+            self.ledger.record("SELF_CROSS_REFUSED", ts_ns, **row, note="a risk-increasing taker order would trade with our own resting order of another plan: not sent")
+            return False
+        for _, o in hit:
+            self.urgent_cancel(o.order_id, ts_ns, reason="self_cross")
+        self.realism_counters["self_cross_cancelled_resting"] = self.realism_counters.get("self_cross_cancelled_resting", 0) + 1
+        self.ledger.record("SELF_CROSS_CANCELLED_RESTING", ts_ns, **row, note="a risk-reducing or emergency order: our crossing resting order(s) cancelled first, then sent; the venue's self-trade mode is the backstop")
+        return True
+
     def urgent_cancel(self, order_id: str, now_ns: int, reason: str = "urgent") -> bool:
         """Cancel a quote NOW, amend pending or not: every live order of its lineage gets a cancel, the old order and the replacement the venue may already have created (or will, when it processes the amend:
         the replacement is cancelled too, so no order survives the urgent cancel). Returns False when nothing was live."""
@@ -4275,6 +4310,13 @@ class OMS:
                        or ("exit" if parent_id in self._close_pair_plans else "entry"))
             if PURPOSE_REDUCES_RISK[purpose] != bool(risk_reducing or order.reduce_only):
                 purpose = "residual" if (risk_reducing or order.reduce_only) else "entry"
+        risk_class = self._order_risk_class(opportunity, risk_reducing or order.reduce_only) if self.residual_policy.order_identity else ""
+        if risk_class and not maker_leg and not self._self_cross_check(plan, order, venue, order.side, order.limit_price, risk_class, dispatch_started_ts):
+            self.ingest_order_update(CanonicalOrderUpdate(                  # plan gap row 3 (10 Dec): a risk-increasing taker that would trade with our own resting order is not sent
+                update_id=stable_id("self-cross-refused", order.order_id), source=OrderUpdateSource.INTERNAL, parent_order_id=parent_id, order_id=order.order_id,
+                venue=order.venue, instrument_id=order.instrument_id, state=ExecutionEventType.REJECTED, event_ts_ns=dispatch_started_ts,
+                observed_ts_ns=dispatch_started_ts, reason="self_cross_refused"))
+            return False
         instruction = RoutingInstruction(
             strategy_id=opportunity.strategy_id,
             eligible_venues=(venue,),
@@ -4295,6 +4337,7 @@ class OMS:
             idempotency_key=stable_id("submit", order.order_id),
             risk_reducing=risk_reducing,
             purpose=purpose,
+            risk_class=risk_class,
         )
         try:
             routing = self.route_strategy_order(instruction, books)
