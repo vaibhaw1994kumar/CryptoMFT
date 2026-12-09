@@ -837,6 +837,66 @@ class Step1cAPurposeOnEveryOrder(Scenario):
         self.assertTrue(config_from_raw(raw)[0].residual_policy.order_purpose)
 
 
+
+class GapRow3OrderIdentityAndSelfCross(Scenario):
+    """Implementation plan gap row 3 (owner 10 Dec, "Yes, build them"; switch oms.order_identity, OFF): every order carries its strategy id and risk class, and a taker order that would reach our
+    own resting order of ANOTHER plan is handled by its class. Plan A: the maker BUY 2.0 @100.0 rests on BYBIT (acknowledged, unfilled).
+    - risk increasing: plan B's primary is a taker IOC SELL on BYBIT capped at 99.0 (D4 behind-schedule slice); 99.0 <= 100.0 reaches our bid -> not sent (SELF_CROSS_REFUSED), plan A untouched.
+    - emergency: a flatten plan sells 0.5 on BYBIT (an unwind at the bid 99.0, reaches 100.0) -> plan A's bid is cancelled first, then the sell goes (SELF_CROSS_CANCELLED_RESTING)."""
+
+    def _build(self, on):
+        from crypto_stat_arb.execution import ResidualPolicy
+        self.build(residual=ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, hedge_venue_priority=("BYBIT", "BINANCE"), order_identity=on))
+        self.oms.ingest_order_update(maker_update(self.plan, self.maker, 1, ExecutionEventType.ACKNOWLEDGED, "0", 1 * S))
+
+    def _taker_sell(self):
+        opp = replace(opportunity("1.0"), opportunity_id="opp-b", buy_venue="BINANCE", sell_venue="BYBIT", buy_price=Decimal("99.0"), sell_price=Decimal("100.0"))
+        return self.oms.execute(opp, self.books, dispatch_ts_ns=2 * S, maker_venue="BYBIT", primary_ioc_cap=Decimal("99.0"))
+
+    def test_on_risk_increasing_taker_reaching_our_bid_is_not_sent(self):
+        self._build(True)
+        n = len(self.bybit.submits)
+        plan_b = self._taker_sell()
+        self.assertEqual(len(self.bybit.submits), n)                                      # nothing new reached BYBIT
+        (row,) = [e for e in self.ledger.events if e["event_type"] == "SELF_CROSS_REFUSED"]
+        self.assertEqual((row["risk_class"], row["side"], row["resting_orders"], row["price"]), ("increasing", "SELL", [self.maker.order_id], "99.0"))
+        self.assertEqual(plan_b.children[0].state, OrderState.REJECTED)
+        self.assertEqual(self.maker.state, OrderState.ACKNOWLEDGED)                        # our resting bid untouched
+        self.assertEqual(self.oms.realism_counters.get("self_cross_refused"), 1)
+
+    def test_on_emergency_cancels_our_resting_bid_first_then_sends(self):
+        self._build(True)
+        self.oms.open_flatten_plan("BYBIT", INSTR, Decimal("0.5"), 3 * S, "after a liquidation")
+        self.assertEqual(self.bybit.cancels, 1)                                            # plan A's bid: one cancel
+        sell = [r for r in self.bybit.submits if r.side.value == "SELL"]
+        self.assertEqual(len(sell), 1)
+        self.assertEqual((sell[0].risk_class, sell[0].strategy_id, sell[0].to_dict()["risk_class"]), ("emergency", self.oms.FLATTEN_STRATEGY_ID, "emergency"))
+        self.assertEqual(self.oms.realism_counters.get("self_cross_cancelled_resting"), 1)
+        maker_req = self.bybit.submits[0]
+        self.assertEqual((maker_req.risk_class, maker_req.strategy_id), ("increasing", self.plan.opportunity.strategy_id))      # every order labelled, the maker too
+
+    def test_off_no_label_no_check_as_before(self):
+        self._build(False)
+        plan_b = self._taker_sell()
+        self.oms.open_flatten_plan("BYBIT", INSTR, Decimal("0.5"), 3 * S, "after a liquidation")
+        self.assertEqual(self.bybit.cancels, 0)
+        reqs = self.bybit.submits + self.binance.submits
+        self.assertEqual({(r.strategy_id, r.risk_class) for r in reqs}, {("", "")})
+        self.assertFalse(any("risk_class" in r.to_dict() or "strategy_id" in r.to_dict() for r in reqs))
+        self.assertEqual(len([r for r in self.bybit.submits if r.side.value == "SELL"]), 2)   # the taker and the flatten sell both sent
+
+    def test_the_switch_reaches_the_policy_and_is_off_in_every_profile(self):
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            raw, _ = raw_config_from_profile(load_profile(name), **kw)
+            self.assertNotIn("order_identity", raw["oms"]["residual"], name)
+            self.assertFalse(config_from_raw(raw)[0].residual_policy.order_identity)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "order_identity": True}), **kw)
+        self.assertTrue(config_from_raw(raw)[0].residual_policy.order_identity)
+
 if __name__ == "__main__":
     unittest.main()
 

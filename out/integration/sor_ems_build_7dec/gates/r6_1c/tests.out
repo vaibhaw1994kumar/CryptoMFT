@@ -1,0 +1,254 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+..............................................s......................... [  9%]
+........................................................................ [ 11%]
+.........................uuu............................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+...........................................uu........................... [ 22%]
+..........................x............................................. [ 24%]
+......................................................xx................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+...................................uu..........uuu...........uuu.....uuu [ 33%]
+....uu.................................................................. [ 35%]
+x...x......s..s...x.........x........................................... [ 37%]
+.....uuuu.....................................uuu............u.......... [ 39%]
+.....................uuuu.uuuuuu.uuuuuuuu........................uuuuuuu [ 41%]
+uu....uuu.uuu.uuuuu..uu..........uuu....................u..uu.....uuu... [ 42%]
+....uu.u.uu.uu.uu.uu.uu.u..u............................................ [ 44%]
+.........................................F.............................. [ 46%]
+.....x..............x..x..x..x...........x.............................. [ 49%]
+........................................................................ [ 51%]
+..........uuuuu.........F............................................... [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+....................................uuuuuuuuuu.......................... [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+uu...........................................................F.......... [ 66%]
+uuuu.................................................................... [ 68%]
+................................uuu..................................... [ 71%]
+..........................................................u............. [ 73%]
+.........uu.u...u...u.u..u.u.uuu.u...................................... [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+..............................................................F......... [ 82%]
+......F...............s.u.uu...............................uuu.......... [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+......................uuu............................................... [ 90%]
+.............................................................uu......... [ 92%]
+.......uuuu.uuu......................................................... [ 95%]
+..............................................uu......................uu [ 97%]
+..........................uuuuu.uuuuu................................... [ 99%]
+............................                                             [100%]
+=================================== FAILURES ===================================
+_________ ArrivalStamp.test_a_processor_that_keeps_up_changes_nothing __________
+[gw1] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.ArrivalStamp testMethod=test_a_processor_that_keeps_up_changes_nothing>
+
+    async def test_a_processor_that_keeps_up_changes_nothing(self):
+        on = await self.run_service(True, 0.0)
+>       self.assertEqual(on["arrival"].get("backlog_resyncs"), 0, on)
+E       AssertionError: 1 != 0 : {'max_age_ms': 1007.216, 'arrival': {'frames': 992, 'max_backlog_frames': 995, 'max_arrival_to_processing_ns': 995595542, 'backlog_resyncs': 1, 'backlog_frames_discarded': 933}, 'stale': 1, 'stale_disconnects': 1, 'frames': 992, 'connections': 2}
+
+tests/test_live_feed_a9.py:211: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  crypto_stat_arb.live_feed:live_feed.py:2450 BYBIT resynchronization required: feed_backlog
+_ W1LiveRecords.test_the_part_manifest_carries_the_feed_health_block_only_when_asked _
+[gw1] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.W1LiveRecords testMethod=test_the_part_manifest_carries_the_feed_health_block_only_when_asked>
+
+    async def test_the_part_manifest_carries_the_feed_health_block_only_when_asked(self):
+        keep = {}
+        await ArrivalStamp.run_service(self, True, 0.0, health_block=True, keep=keep)
+        block = keep["manifest"]["feed_health"]
+        venue = block["venues"]["BYBIT"]
+        self.assertEqual((venue["book_stream_frames"], venue["canonical_events"]), (keep["stats"].book_stream_frames, keep["stats"].canonical_events))
+        self.assertEqual(venue["timing"]["events"], keep["timing"]["venues"]["BYBIT"]["events"])
+>       self.assertEqual(venue["arrival"]["backlog_resyncs"], 0)
+E       AssertionError: 1 != 0
+
+tests/test_live_feed_a9.py:252: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  crypto_stat_arb.live_feed:live_feed.py:2450 BYBIT resynchronization required: feed_backlog
+WARNING  asyncio:base_events.py:1946 Executing <Task pending name='Task-35' coro=<LiveOrderBookService._arrival_reader() running at /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1c/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:3285> created at /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/tasks.py:410> took 0.234 seconds
+WARNING  asyncio:base_events.py:1946 Executing <Task pending name='live-bybit' coro=<LiveOrderBookService._fail_closed() running at /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1c/crypto_MFT_arb_platform/src/crypto_stat_arb/live_feed.py:2096> created at /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/tasks.py:410> took 0.129 seconds
+_ RecorderCloseWorker.test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows _
+[gw1] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.RecorderCloseWorker testMethod=test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows>
+
+    def test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows(self):
+        off, p_off = self._rotation_stalls(False)
+        on, p_on = self._rotation_stalls(True)
+        self.assertEqual(p_off, p_on)                                   # the same health block values
+        self.assertGreater(min(off), 20.0)                              # today: the inline close sorts 3 x 200k twice (tens of ms on this Mac, ~540 ms on the Tokyo VM)
+>       self.assertLessEqual(max(on), 5.0, on)                          # the owner's bound: 5 ms at a rotation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 15.447291996679269 not less than or equal to 5.0 : [15.447291996679269, 3.7748329996247776, 4.478208000364248, 5.578290998528246, 6.731666999257868, 3.32137499935925, 6.289041997661116, 3.3607499972276855, 4.98933400012902, 6.565915999090066, 2.6078340015374124, 15.411583000968676]
+
+tests/test_live_feed_a9.py:501: AssertionError
+_ RecorderIoThread.test_a_and_b_the_health_block_is_the_same_and_a_rotation_stays_under_5_ms _
+[gw1] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.RecorderIoThread testMethod=test_a_and_b_the_health_block_is_the_same_and_a_rotation_stays_under_5_ms>
+
+    def test_a_and_b_the_health_block_is_the_same_and_a_rotation_stays_under_5_ms(self):
+        off, p_off = RecorderCloseWorker._rotation_stalls(self, False)
+        on, p_on = RecorderCloseWorker._rotation_stalls(self, True, io_thread=True)
+        self.assertEqual(p_off, p_on)
+>       self.assertLessEqual(max(on), 5.0, on)
+E       AssertionError: 10.393499997007893 not less than or equal to 5.0 : [1.5663750018575229, 1.5156660010688938, 1.144124998972984, 1.0583750008663628, 0.9709170008136425, 10.393499997007893, 1.046208999468945, 0.9428750017832499, 0.7994590014277492, 0.8735839983273763, 1.7650830013735685, 0.9992919985961635]
+
+tests/test_live_feed_a9.py:592: AssertionError
+___ RecorderIoThread.test_d_a_close_worker_failure_under_the_thread_is_loud ____
+[gw1] darwin -- Python 3.12.0 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+self = <test_live_feed_a9.RecorderIoThread testMethod=test_d_a_close_worker_failure_under_the_thread_is_loud>
+
+    def test_d_a_close_worker_failure_under_the_thread_is_loud(self):
+        from crypto_stat_arb.live_feed import PersistenceFailure
+    
+        def prepare(rec):
+            def broken(*a, **k):
+                raise OSError("disk full (injected)")
+            rec._write_part_manifest = broken
+>       with tempfile.TemporaryDirectory() as d:
+
+tests/test_live_feed_a9.py:637: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:919: in __exit__
+    self.cleanup()
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:923: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/tempfile.py:903: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:769: in rmtree
+    _rmtree_safe_fd(fd, path, onexc)
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:680: in _rmtree_safe_fd
+    onexc(os.rmdir, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+topfd = 19
+path = '/var/folders/x0/0vzkg7r50834skgzjf188hfw0000gn/T/tmpu02rfr86'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x105b1b2e0>
+
+    def _rmtree_safe_fd(topfd, path, onexc):
+        try:
+            with os.scandir(topfd) as scandir_it:
+                entries = list(scandir_it)
+        except OSError as err:
+            err.filename = path
+            onexc(os.scandir, path, err)
+            return
+        for entry in entries:
+            fullname = os.path.join(path, entry.name)
+            try:
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except OSError:
+                is_dir = False
+            else:
+                if is_dir:
+                    try:
+                        orig_st = entry.stat(follow_symlinks=False)
+                        is_dir = stat.S_ISDIR(orig_st.st_mode)
+                    except OSError as err:
+                        onexc(os.lstat, fullname, err)
+                        continue
+            if is_dir:
+                try:
+                    dirfd = os.open(entry.name, os.O_RDONLY, dir_fd=topfd)
+                    dirfd_closed = False
+                except OSError as err:
+                    onexc(os.open, fullname, err)
+                else:
+                    try:
+                        if os.path.samestat(orig_st, os.fstat(dirfd)):
+                            _rmtree_safe_fd(dirfd, fullname, onexc)
+                            try:
+                                os.close(dirfd)
+                                dirfd_closed = True
+>                               os.rmdir(entry.name, dir_fd=topfd)
+E                               OSError: [Errno 66] Directory not empty: 'golden'
+
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py:678: OSError
+------------------------------ Captured log call -------------------------------
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 1: disk full (injected)
+ERROR    crypto_stat_arb.live_feed:live_feed.py:1137 RECORDER_CLOSE_WORKER_FAILED part 2: disk full (injected)
+=============================== warnings summary ===============================
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+src/crypto_stat_arb/sdk.py:193
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1c/crypto_MFT_arb_platform/src/crypto_stat_arb/sdk.py:193: PytestCollectionWarning: cannot collect test class 'TestnetVenueAdapter' because it has a __init__ constructor (from: tests/test_account_fee_check.py)
+    class TestnetVenueAdapter:
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:223: RuntimeWarning: Degrees of freedom <= 0 for slice
+    ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:181: RuntimeWarning: invalid value encountered in divide
+    arrmean = um.true_divide(arrmean, div, out=arrmean,
+
+tests/test_impact_fit.py::C2BookValidity::test_runs_starting_or_ending_on_an_invalid_grid_point_are_dropped_and_counted
+tests/test_impact_fit.py::C2BookValidity::test_the_core_bits_ignore_the_depth_band_which_only_form_a_needs
+tests/test_impact_fit.py::C2Instruction3Stratification::test_participation_with_no_prior_volume_is_missing_not_infinite
+tests/test_impact_fit.py::C2Instruction3Stratification::test_pre_run_features_do_not_change_when_data_after_the_run_start_changes
+tests/test_impact_fit.py::C2Instruction3Stratification::test_without_a_touch_the_spread_is_missing
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/numpy/_core/_methods.py:215: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+tests/test_integration_scenarios.py: 4 warnings
+tests/test_order_state_parity.py: 1 warning
+tests/test_requote.py: 9 warnings
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1c/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: MakerConfig.min_queue_ahead is 0 in maker_taker mode: a quote that joins a price level absent from the book starts at the front of the queue, so fill rates and edge are optimistic. Set it to a typical level depth for the instrument (--min-queue-ahead).
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_depth_only_with_trade_confirm_does_not_fill
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_target_depth_only_never_fills_in_the_legacy_setting_either
+tests/test_integration_scenarios.py::S03MakerNeverFills::test_3b_today_the_legacy_setting_fills_from_depth_alone
+tests/test_integration_scenarios.py::S07PostOnlyRejectedAtArrival::test_scenario
+tests/test_order_state_parity.py::test_a_reject_notice_is_counted_once_and_does_not_double_book
+tests/test_r12_breaker.py::CeilingTests::test_one_x_ceiling_with_a_separate_headroom_and_the_profile_carries_the_decisions
+tests/test_r12_breaker.py::CancelOnTripTests::test_an_order_that_lands_after_the_trip_is_cancelled_at_placement
+tests/test_r12_breaker.py::CancelOnTripTests::test_reset_rearms_and_no_trip_means_no_cancels
+tests/test_r12_breaker.py::CancelOnTripTests::test_trip_cancels_the_resting_order_after_one_cancel_latency_even_without_a_lifetime
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1c/crypto_MFT_arb_platform/tests/test_maker_order_lifetime.py:48: RuntimeWarning: ArbConfig.maker_max_age_s is 0 in maker_taker mode: a resting maker order is only ever removed by a fill, so one that stops being marketable keeps its place in the queue, blocks the live-order limit and can fill much later at a stale price. The engine has no cancel/replace on price moves (unless execution.primary.reprice is set); set maker_max_age_s as a time-in-force.
+    self.bt = CrossVenueArbBacktester(cfg)
+
+tests/test_queue_v2_cohort_executor.py::Executor::test_the_guides_worked_example_through_the_executor
+  <string>:50: RuntimeWarning: cohort_age='hazard' uses cohort_hazard_theta=1.0, SPOT_CALIBRATED (spot data 04-19..04-22); no perp fit exists yet: not a perp fit, keep it out of the perp sensitivity range
+
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_batch_api_uses_same_engine
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_context_exposes_backtest_api_and_non_backtest_modes_fail_closed
+tests/test_sdk_advanced_backtest.py::AdvancedSDKBacktestTests::test_sdk_runs_attached_latency_depth_and_fill_backtester
+  /private/tmp/claude-501/s/370287075747/scratchpad/sorems_tree_r6_1c/crypto_MFT_arb_platform/src/new_backtest/backtester.py:3050: RuntimeWarning: common-timestamp valuation unavailable (history_too_shallow); ending_equity falls back to each venue's last mark and is flagged
+    res = self._build_result(feed, coverage, virtual_clock.real_time() - wall_start)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_feed_a9.py::ArrivalStamp::test_a_processor_that_keeps_up_changes_nothing
+FAILED tests/test_live_feed_a9.py::W1LiveRecords::test_the_part_manifest_carries_the_feed_health_block_only_when_asked
+FAILED tests/test_live_feed_a9.py::RecorderCloseWorker::test_a_rotation_no_longer_blocks_the_feed_path_with_full_windows
+FAILED tests/test_live_feed_a9.py::RecorderIoThread::test_a_and_b_the_health_block_is_the_same_and_a_rotation_stays_under_5_ms
+FAILED tests/test_live_feed_a9.py::RecorderIoThread::test_d_a_close_worker_failure_under_the_thread_is_loud
+5 failed, 3159 passed, 4 skipped, 13 xfailed, 46 warnings, 159 subtests passed in 259.83s (0:04:19)
+tests rc=1
