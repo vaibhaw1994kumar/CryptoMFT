@@ -126,7 +126,12 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
 - N4 controller corrections: core edits. Another session ([Build the six remaining SOR items]) holds the core now, and the rule is one editor at a time.
 - N5: waits on N4.
 - N6: needs at least three fit days and two held-out days; none recorded.
-- N7: the mapping text was sent to the core session. N0 item 4 adds the "peak mid move" correction.
+- ~~N7~~ **DONE (10 Dec):** core 1ebf32a, outer 88049f0.
+  - `metrics.COST_DICTIONARY` gains the N1 parent rows and the N2 hedge rows, each under a v2 framework heading. Labels only; no reader in the replay path.
+  - The doc text corrects Tier 2 to "peak mid move".
+  - `docs/metric_dictionary.md` is regenerated.
+  - Gates: 50 targeted tests pass, the v1_18 3-hour identity is 26/26 equal (on a frozen core 33028e1 plus this file, without the other session's uncommitted files), and G0 PASSES.
+  - Reuse: EXISTS `metrics.COST_DICTIONARY`, `FRAMEWORK_HEADING_OF` and `cost_dictionary_markdown` (owner, 6 Dec). CHANGE: rows and headings added. NEW: none.
 
 ## Added in this order
 - New files:
