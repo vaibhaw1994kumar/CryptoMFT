@@ -19,6 +19,321 @@ try:
 finally:
     sys.argv = _argv
 
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# N1 (owner's NEXT STEPS of 9 Dec, D4 yes): re-measure the stored S3 runs. Read-only, aggregates only, nothing rerun. Usage:
+#   python s3_report.py n1 <run root> <out.json> <run name> [<run name> ...]
+# Benchmarks are the RAW recorded market (each venue's mid from the recording's own books, by receive time), not the replay's book: our own unrefilled takes are not in it.
+# Signs: + = a cost (bps of the parent's target notional at the arrival mids, unless stated).
+import gzip as _gz
+import statistics as _st
+
+
+def _jl(p):
+    p = Path(p)
+    if not p.exists():
+        p = Path(str(p) + ".gz")
+    if not p.exists():
+        return []
+    with (_gz.open(p, "rt") if p.suffix == ".gz" else open(p)) as f:
+        return [json.loads(x) for x in f if x.strip()]
+
+
+def _sgn(side):
+    return 1.0 if str(side).upper().endswith("BUY") else -1.0
+
+
+def recording_dir(run_dir):
+    """The recorder session folder the run read (the parent of its part-* folders), from session_run_record.json."""
+    rr = json.load(open(Path(run_dir) / "session_run_record.json"))
+    for i in rr.get("inputs") or []:
+        q = Path(i["path"])
+        if q.parent.name.startswith("part-"):
+            return str(q.parent.parent)
+    raise SystemExit(f"no recording folder in {run_dir}")
+
+
+def book_mids_at(rec_dir, wanted):
+    """One pass over <rec_dir>/part-*/canonical.jsonl.gz: for each venue, the mid of the RAW recorded book at each wanted receive time (ns), applying every book event with
+    receive_ts_ns <= t (snapshots replace a side; delta quantities are absolute, 0 removes; a crossed book is repaired as canonical_feed._uncross does). wanted: {venue: iterable of ns}.
+    Returns {venue: {ns: mid or None}}. Stops when every request is served."""
+    req = {v: sorted(set(int(t) for t in ts)) for v, ts in wanted.items()}
+    out = {v: {} for v in req}
+    ptr = {v: 0 for v in req}
+    books, dirty, cache = {}, {}, {}
+
+    def mid(v):
+        if not dirty.get(v, True) and v in cache:
+            return cache[v]
+        b = books.get(v)
+        m = None
+        if b and b[0] and b[1]:
+            bb, ba = max(b[0]), min(b[1])
+            m = (bb + ba) / 2.0 if bb < ba else None
+        cache[v], dirty[v] = m, False
+        return m
+
+    def emit(upto):
+        left = False
+        for v, ts in req.items():
+            i = ptr[v]
+            while i < len(ts) and ts[i] < upto:
+                out[v][ts[i]] = mid(v)
+                i += 1
+            ptr[v] = i
+            left = left or i < len(ts)
+        return left
+
+    for part in sorted(Path(rec_dir).glob("part-*")):
+        f = part / "canonical.jsonl.gz"
+        if not f.exists():
+            continue
+        with _gz.open(f, "rt") as fh:
+            for line in fh:
+                if '"BOOK_' not in line:
+                    continue
+                r = json.loads(line)
+                t = int(r["receive_ts_ns"])
+                if not emit(t + 1):
+                    return out
+                v = r["venue"]
+                b = books.setdefault(v, ({}, {}))
+                if r["event_type"] == "BOOK_SNAPSHOT":
+                    b[0].clear(); b[1].clear()
+                for k, side in ((0, "bids"), (1, "asks")):
+                    for lv in r.get(side) or ():
+                        px, q = float(lv["price"]), float(lv["quantity"])
+                        if q > 0:
+                            b[k][px] = q
+                        else:
+                            b[k].pop(px, None)
+                inc = "b" if r.get("bids") and not r.get("asks") else ("a" if r.get("asks") and not r.get("bids") else None)
+                for _ in range(64):                                   # canonical_feed._uncross on floats
+                    if not b[0] or not b[1] or max(b[0]) < min(b[1]):
+                        break
+                    bb, ba = max(b[0]), min(b[1])
+                    if inc is None:
+                        (b[0].pop(bb) if b[0][bb] <= b[1][ba] else b[1].pop(ba))
+                    elif inc == "b":
+                        b[1].pop(ba)
+                    else:
+                        b[0].pop(bb)
+                dirty[v] = True
+    emit(1 << 63)
+    return out
+
+
+def _first(o, state):
+    return min((int(u["event_ts_ns"]) for u in (o.get("state_updates") or []) if u.get("state") == state), default=None)
+
+
+def n1_needs(run_dir):
+    """The receive times whose mids run N1 needs, per venue, and what the run itself gives (parent rows, fills, orders)."""
+    d = Path(run_dir)
+    ev = _jl(d / "routing_events.jsonl")
+    op = next((r for r in ev if r.get("event_type") == "PARENT_OPENED"), None)
+    end = next((r for r in ev if r.get("event_type") in ("PARENT_ENDED", "PARENT_EXPIRED")), None)
+    fills = [f for f in _jl(d / "session_fills.jsonl") if str(f.get("opportunity_id") or "").startswith("sor-")]
+    want = {}
+    t_end = int(end["ts_ns"]) if end else max(int(r["ts_ns"]) for r in ev)
+    t_exp = int(op["expiry_ns"]) if op and op.get("expiry_ns") else t_end
+    for v in ((op or {}).get("arrival_mids") or {}):
+        want.setdefault(v.upper(), set()).update((t_end, t_exp, int(op["ts_ns"])))
+    prim = {}
+    for f in fills:
+        if (f.get("order") or {}).get("order_role") == "PRIMARY":
+            prim.setdefault(f["opportunity_id"], []).append(int(f["ts_ns"]))
+    for f in fills:
+        o = f.get("order") or {}
+        v = f["venue"].upper()
+        sent = _first(o, "SENT") or int(f["ts_ns"])
+        want.setdefault(v, set()).update((sent, int(f["ts_ns"])))
+        if o.get("order_role") == "HEDGE":
+            mk = [t for t in prim.get(f["opportunity_id"], []) if t <= sent]
+            if mk:
+                want[v].add(max(mk))
+    return {"ev": ev, "opened": op, "end": end, "fills": fills, "t_end": t_end, "t_exp": t_exp, "want": want, "prim": prim}
+
+
+def _q(v, p):
+    v = sorted(v)
+    return v[min(len(v) - 1, max(0, int(-(-p * len(v) // 100)) - 1))] if v else None
+
+
+def n1_run(run_dir, need, mids):
+    """N1a-d for one run. Implementation shortfall per PARENT intent (Perold): each leg's target Q (the parent's qty on the maker leg, Q x |hedge ratio| = Q on the hedge leg, opposite side),
+    its fills against that venue's arrival mid, fees, and the UNFILLED part of each leg marked at that venue's raw mid at the end of the horizon (PARENT_ENDED / PARENT_EXPIRED; the expiry
+    mid is also given). Split, per fill, into the cost-chain terms (telescoping, so the fill part is exact): delay drift (arrival -> the reference point of the fill's decision: the order's
+    SENT for a parent child, the same increment's maker fill for a hedge), notification-processing drift (maker fill -> hedge SENT; hedges only), quote-rest / routing drift (SENT -> fill),
+    execution walk (fill price - mid at fill), fees; then funding (booked), opportunity (unfilled legs), and an explicit unexplained residual = ledger-based shortfall - the sum of terms."""
+    d = Path(run_dir)
+    op, end, fills = need["opened"], need["end"], need["fills"]
+    if not op:
+        return {"status": "missing", "reason": "no PARENT_OPENED"}
+    m0 = {k.upper(): float(v) for k, v in (op.get("arrival_mids") or {}).items()}
+    side = str(op["side"]).lower()
+    Q = float(op["qty"])
+    legs = [v for v in m0]
+    maker_v = next((f["venue"].upper() for f in fills if (f.get("order") or {}).get("order_role") == "PRIMARY"), None) or (legs[0] if legs else None)
+    leg_sgn = {v: (1.0 if side == "buy" else -1.0) * (1.0 if v == maker_v else -1.0) for v in legs}
+    M = lambda v, t: (mids.get(v) or {}).get(int(t))
+    notional0 = Q * m0[maker_v] if maker_v in m0 else None
+    T = {"delay_drift": 0.0, "notification_processing_drift": 0.0, "quote_rest_drift": 0.0, "routing_drift": 0.0, "execution_walk": 0.0, "fees": 0.0}
+    missing_mid = 0
+    exec_q = {v: 0.0 for v in legs}
+    per_inc = {}
+    for f in fills:
+        o = f.get("order") or {}
+        v, s, q, px = f["venue"].upper(), _sgn(f["side"]), float(f["fill_quantity"]), float(f["fill_price"])
+        fee = float(f.get("fee") or 0.0)
+        exec_q[v] = exec_q.get(v, 0.0) + s * q * leg_sgn.get(v, 0.0)
+        sent, tf = _first(o, "SENT") or int(f["ts_ns"]), int(f["ts_ns"])
+        ref = sent
+        is_hedge = o.get("order_role") == "HEDGE"
+        if is_hedge:
+            mk = [t for t in need["prim"].get(f["opportunity_id"], []) if t <= sent]
+            ref = max(mk) if mk else sent
+        a, r, ms, mf = m0.get(v), M(v, ref), M(v, sent), M(v, tf)
+        if None in (a, r, ms, mf):
+            missing_mid += 1
+            T["execution_walk"] += s * (px - (a if a is not None else px)) * q          # whole move into the walk when a mid is missing (counted)
+            T["fees"] += fee
+            continue
+        T["delay_drift"] += s * (r - a) * q
+        if is_hedge:
+            T["notification_processing_drift"] += s * (ms - r) * q
+        T["routing_drift" if (is_hedge or not o.get("post_only")) else "quote_rest_drift"] += s * (mf - ms) * q
+        T["execution_walk"] += s * (px - mf) * q
+        T["fees"] += fee
+        inc = per_inc.setdefault(f["opportunity_id"], {"cost": 0.0, "notional": 0.0})
+        inc["cost"] += s * (px - a) * q + fee
+        if o.get("order_role") == "PRIMARY":
+            inc["notional"] += q * a
+    fr = json.load(open(d / "funding_report.json")) if (d / "funding_report.json").exists() else {}
+    er = json.load(open(d / "economic_reconciliation.json")) if (d / "economic_reconciliation.json").exists() else {}
+    cons = er.get("consolidated") or {}
+    funding_cost = -float(cons.get("funding") or 0.0)                                 # the ledger's booked funding (+ received), as a cost
+    opp, opp_exp, unfilled, opp_maker_leg = 0.0, 0.0, {}, None
+    for v in legs:
+        un = max(0.0, Q - exec_q.get(v, 0.0))
+        unfilled[v] = un
+        me, mx = M(v, need["t_end"]), M(v, need["t_exp"])
+        if me is not None:
+            opp += leg_sgn[v] * (me - m0[v]) * un
+            if v == maker_v:
+                opp_maker_leg = leg_sgn[v] * (me - m0[v]) * un
+        if mx is not None:
+            opp_exp += leg_sgn[v] * (mx - m0[v]) * un
+    # the ledger-based shortfall of the filled part: minus trading P&L and fees as booked, valued against the arrival mids (the cash the paper portfolio would have paid)
+    led_fill = None
+    try:
+        evs = _jl(d / "economic_events.jsonl")
+        cash = fee_l = 0.0
+        pos = {}
+        for e in evs:
+            if e.get("event_type") == "TRADE_FILL":
+                for pst in e.get("postings") or []:
+                    if pst.get("asset") == "USDT":
+                        cash += float(pst["quantity"])
+                    else:
+                        pos[pst["venue"].upper()] = pos.get(pst["venue"].upper(), 0.0) + float(pst["quantity"])
+            elif e.get("event_type") == "FEE":
+                fee_l += -sum(float(p["quantity"]) for p in e.get("postings") or [] if p.get("asset") == "USDT")
+        led_fill = -cash - sum(pos.get(v, 0.0) * m0.get(v, 0.0) for v in legs) + fee_l if pos else None
+    except Exception as ex:                                                                  # report, never hide
+        led_fill = f"error: {ex}"
+    fill_sum = sum(T.values())
+    terms = {**T, "funding": funding_cost, "opportunity": opp}
+    total = fill_sum + funding_cost + opp
+    unexplained = (led_fill + funding_cost + opp - total) if isinstance(led_fill, float) else None
+    bps = (lambda x: x / notional0 * 1e4) if notional0 else (lambda x: None)
+    inc_bps = [c["cost"] / c["notional"] * 1e4 for c in per_inc.values() if c["notional"] > 0]
+    p95 = _q(inc_bps, 95)
+    # amount-time unhedged (base x s) over the parent's life, and the time-weighted average
+    t0, t1 = int(op["ts_ns"]) / 1e9, need["t_end"] / 1e9
+    net, last, area = 0.0, t0, 0.0
+    for f in sorted(fills, key=lambda f: int(f["ts_ns"])):
+        t = int(f["ts_ns"]) / 1e9
+        if t > t1:
+            break
+        if t > t0:
+            area += abs(net) * (t - last); last = t
+        net += float(f["fill_quantity"]) * _sgn(f["side"])
+    area += abs(net) * max(0.0, t1 - max(last, t0))
+    sl = [r for r in need["ev"] if r.get("event_type") == "PARENT_SLICE"]
+    sent_sl = [r for r in sl if r.get("sent")]
+    esc = [r for r in sent_sl if "IOC" in str(r.get("tactic", "")).upper() or str(r.get("urgency")) == "behind"]
+    # the parent-policy opportunity report: children cancelled / expired unfilled are CENSORED (their limit is never a fill price)
+    orders = [o for o in _jl(d / "session_orders.jsonl") if o.get("intent_id")]           # the parent's plan intents (sigN-P1 / sigN-Hk); rows with no intent were never sent
+    cens = [o for o in orders if str(o.get("state")).upper() in ("CANCELLED", "EXPIRED", "REJECTED") or (str(o.get("state")).upper() == "PARTIAL")]
+    cens_q = sum(max(0.0, float(o.get("quantity") or 0) - float(o.get("filled_quantity") or 0)) for o in cens)
+    cons_pnl = cons.get("strategy_equity_pnl")
+    return {"status": "ok", "benchmark": "each leg's RAW recorded mid at PARENT_OPENED (the parent row's arrival_mids); unfilled legs at the raw mid at the parent's end",
+            "target_qty_per_leg": Q, "target_notional_usd": notional0, "executed_qty_per_leg": exec_q, "unfilled_qty_per_leg": unfilled,
+            "is_usd": total, "is_bps": bps(total), "terms_usd": terms, "terms_bps": {k: bps(v) for k, v in terms.items()},
+            "opportunity_at_expiry_mid_bps": bps(opp_exp), "fill_part_ledger_usd": led_fill, "unexplained_residual_usd": unexplained,
+            "unexplained_residual_bps": bps(unexplained) if unexplained is not None else None, "fills_without_a_mid": missing_mid,
+            "increment_cost_bps": {"n": len(inc_bps), "p50": _q(inc_bps, 50), "p95": p95, "p99": _q(inc_bps, 99),
+                                   "tail_mean_beyond_p95": (_st.mean([x for x in inc_bps if x >= p95]) if inc_bps else None), "mean": (_st.mean(inc_bps) if inc_bps else None)},
+            "amount_time_unhedged_base_s": area, "time_weighted_unhedged_base": area / (t1 - t0) if t1 > t0 else None,
+            "escalation": {"slices": len(sl), "sent": len(sent_sl), "escalated_sent": len(esc), "share_of_sent": (len(esc) / len(sent_sl)) if sent_sl else None},
+            "missed_opportunity_usd": opp, "opportunity_maker_leg_only_bps": bps(opp_maker_leg) if opp_maker_leg is not None else None,
+            "opportunity_note": "a pair parent's unfilled quantity is marked on BOTH legs, so its opportunity cost is the change of the cross-venue gap times the unfilled quantity; the maker-leg-only figure is the outright view, for reference", "censored_children": {"orders": len(cens), "unfilled_qty": cens_q, "rule": "a cancelled / expired / unfilled-remainder child is censored: never a fill at its limit"},
+            "paired_lifecycle_pnl_usd": float(cons_pnl) if cons_pnl is not None else None, "funding_booked_usd": float(cons.get("funding") or 0.0),
+            "fill_reconciliation": n1_fill_reconcile(d, fills)}
+
+
+def n1_fill_reconcile(d, fills):
+    """N1b report 1, the exact filled-execution reconciliation: the parent's fills (session_fills) against the ledger's TRADE_FILL and FEE rows (economic_events) of the same orders:
+    counts, base and quote sums, fees. Differences are printed, never netted."""
+    evs = _jl(Path(d) / "economic_events.jsonl")
+    oids = {f["order_id"] for f in fills}
+    tf = [e for e in evs if e.get("event_type") == "TRADE_FILL" and e.get("order_id") in oids]
+    fe = [e for e in evs if e.get("event_type") == "FEE" and e.get("order_id") in oids]
+    base_l = sum(abs(float(p["quantity"])) for e in tf for p in e.get("postings") or [] if p.get("asset") != "USDT")
+    quote_l = sum(abs(float(p["quantity"])) for e in tf for p in e.get("postings") or [] if p.get("asset") == "USDT")
+    fee_l = -sum(float(p["quantity"]) for e in fe for p in e.get("postings") or [] if p.get("asset") == "USDT")
+    base_f = sum(float(f["fill_quantity"]) for f in fills)
+    quote_f = sum(float(f["fill_quantity"]) * float(f["fill_price"]) for f in fills)
+    fee_f = sum(float(f.get("fee") or 0.0) for f in fills)
+    return {"fills": len(fills), "ledger_trade_fill_rows": len(tf), "base_fills": base_f, "base_ledger": base_l, "quote_fills": quote_f, "quote_ledger": quote_l,
+            "fee_fills": fee_f, "fee_ledger": fee_l, "base_diff": base_l - base_f, "quote_diff": quote_l - quote_f, "fee_diff": fee_l - fee_f,
+            "exact": abs(base_l - base_f) < 1e-6 and abs(quote_l - quote_f) < 1e-4 and abs(fee_l - fee_f) < 1e-6}
+
+
+def n1_main(argv):
+    root, outp, names = argv[0], argv[1], argv[2:]
+    needs = {n: n1_needs(Path(root) / n) for n in names}
+    by_rec = {}
+    for n, nd in needs.items():
+        by_rec.setdefault(recording_dir(Path(root) / n), []).append(n)
+    mids = {}
+    for rec, ns in by_rec.items():
+        want = {}
+        for n in ns:
+            for v, ts in needs[n]["want"].items():
+                want.setdefault(v, set()).update(ts)
+        print("book pass", rec, {v: len(t) for v, t in want.items()}, flush=True)
+        got = book_mids_at(rec, want)
+        for n in ns:
+            mids[n] = got
+    res = {}
+    for n in names:
+        res[n] = n1_run(Path(root) / n, needs[n], mids[n])
+        r = res[n]
+        print(n, r.get("is_bps"), (r.get("fill_reconciliation") or {}).get("exact"), r.get("unexplained_residual_bps"), flush=True)
+    doc = {"label": "EXPLORATORY: N1 re-measure of the stored S3 runs (simulated fills; v1_22 TEST profile; pair parent USD 500k / 735 SOL strategy size; Bybit Supreme 0.00/3.00, Binance VIP 9; "
+                    "2 independent days, 29 and 30 Oct 2026; the 29 Oct recording is catalogued REJECTED/CRITICAL, waiver: mechanics and validation only)",
+           "benchmark_note": "mids are the raw recorded books by receive time (our own unrefilled takes are not in them); a run's own replay book can differ after our takes",
+           "runs": res}
+    with open(outp, "x") as f:
+        json.dump(doc, f, indent=1, default=str)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "n1":
+    n1_main(sys.argv[2:])
+    sys.exit(0)
+
 summ_p, root, out = sys.argv[1:4]
 doc = json.load(open(summ_p))
 BASE = doc["baseline"]
