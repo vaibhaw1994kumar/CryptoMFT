@@ -755,6 +755,26 @@ def _fit_split_to_rules(pieces: dict[str, float], order: list[str], rules: dict[
     return {v: q for v, q in out.items() if q > 1e-12}, max(round(carry, 12), 0.0)
 
 
+def plan_risk_pricing(rp: dict | None, deadline_s: float) -> tuple[float | None, float, dict | None]:
+    """The implementation plan's "decision objective" (owner 10 Dec, "Yes, build them"): the price of the plan score's residual and deadline terms. `rp` {z, half_life_s, age_s and either
+    sigma_bps_per_sqrt_s or missing (why no sigma)}. The unit is what an open unit of exposure is expected to cost in bps at the z quantile over the deadline, z x sigma x sqrt(deadline):
+    residual_bps = residual share x unit; deadline_bps = P(miss) x unit x 2^(age / half_life) (the older the exposure, the more completion weighs; the Almgren-Chriss half-life form).
+    Returns (unit or None, the age factor, the record or None). None `rp` = (None, 1.0, None): the score exactly as before; no sigma = the unpriced terms, said in the record."""
+    import math
+    if rp is None:
+        return None, 1.0, None
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    if not isinstance(rp, dict) or not (num(rp.get("z")) and rp["z"] >= 0 and num(rp.get("half_life_s")) and rp["half_life_s"] > 0 and num(rp.get("age_s")) and rp["age_s"] >= 0) \
+            or ("sigma_bps_per_sqrt_s" in rp) == ("missing" in rp) or ("sigma_bps_per_sqrt_s" in rp and not (num(rp["sigma_bps_per_sqrt_s"]) and rp["sigma_bps_per_sqrt_s"] >= 0)):
+        raise ValueError("plans.risk_pricing needs z >= 0, half_life_s > 0, age_s >= 0 and either sigma_bps_per_sqrt_s >= 0 or missing (why there is no sigma)")
+    grow = 2.0 ** (float(rp["age_s"]) / float(rp["half_life_s"]))
+    rec = {k: rp[k] for k in ("z", "half_life_s", "age_s")}
+    if "missing" in rp:
+        return None, 1.0, {**rec, "missing": str(rp["missing"]), "applied": False, "note": "no sigma: the residual and deadline terms are the unpriced share and P(miss), as before"}
+    unit = float(rp["z"]) * float(rp["sigma_bps_per_sqrt_s"]) * math.sqrt(float(deadline_s))
+    return unit, grow, {**rec, "sigma_bps_per_sqrt_s": rp["sigma_bps_per_sqrt_s"], "unit_bps": unit, "age_factor": grow, "applied": True}
+
+
 def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: float, venues: list[TakerVenue], instruments: dict[str, str] | None = None,
                 rules: dict[str, tuple[float, float, float]] | None = None, *, walk_cost: bool = False, plans: dict | None = None) -> dict:
     """D4: the pieces of one hedge across the hedge venues, by the split_taker rule (the next unit from the venue where it is cheapest after the taker fee, within each venue's notional limit).
@@ -787,6 +807,7 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
         if any(not isinstance(w.get(k), (int, float)) or isinstance(w.get(k), bool) or w[k] < 0 for k in PLAN_WEIGHTS) or float(w.get("cost", 1.0)) < 0 or float(w.get("unknown_term_bps", 0.0)) < 0:
             raise ValueError(f"plans.weights needs a number >= 0 for each of {PLAN_WEIGHTS} (and optionally cost and unknown_term_bps)")
         sign, dropped, arrival, lat = (1.0 if side == "buy" else -1.0), dict(plans.get("dropped") or {}), plans.get("arrival") or {}, plans.get("latency_s") or 0.0
+        unit, grow, priced = plan_risk_pricing(plans.get("risk_pricing"), deadline)
         touches = [v.levels[0][0] for v in usable if v.levels and v.levels[0][1] > 0]
         ref = (min(touches) if side == "buy" else max(touches)) if touches else float("nan")
         scored = [v for v in usable if v.venue not in dropped and v.levels]
@@ -819,10 +840,11 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
                     residual = max(1.0 - filled * n / quantity, 0.0) + interval * (n - 1) / (2.0 * deadline)
                     slowest = max((float(lat.get(v, 0.0)) if isinstance(lat, dict) else float(lat)) for v in got)
                     miss = 1.0 if (n - 1) * interval + slowest > deadline + 1e-12 else 0.0
-                    j = float(w.get("cost", 1.0)) * expected + float(w["tail"]) * tail + float(w["residual"]) * residual + float(w["deadline"]) * miss
+                    risk = {} if unit is None else {"residual_bps": residual * unit, "deadline_bps": miss * unit * grow}     # 10 Dec (plan, "The decision objective"): priced in bps
+                    j = float(w.get("cost", 1.0)) * expected + float(w["tail"]) * tail + float(w["residual"]) * risk.get("residual_bps", residual) + float(w["deadline"]) * risk.get("deadline_bps", miss)
                     unknown = {} if fitted or not float(w.get("unknown_term_bps", 0.0)) > 0 else {"unknown_penalty_bps": float(w.get("cost", 1.0)) * float(w["unknown_term_bps"])}
                     j += unknown.get("unknown_penalty_bps", 0.0)          # 8 Dec gap: with no fitted arrival row the arrival term is unknown, priced at unknown_term_bps (ASSUMED; absent or 0 = as before)
-                    cands.append({**c, **unknown, "eligible": True, "pieces": {v: round(q * n, 12) for v, q in got.items()}, "filled": round(filled * n, 12), "walk_bps": walk, "expected_cost_bps": expected,
+                    cands.append({**c, **unknown, **risk, "eligible": True, "pieces": {v: round(q * n, 12) for v, q in got.items()}, "filled": round(filled * n, 12), "walk_bps": walk, "expected_cost_bps": expected,
                                   "ceiling_bps": ceiling, "tail_bps": tail, "tail_basis": "FITTED" if fitted else "BOUND", "residual_share": residual, "p_miss_deadline": miss, "j_bps": j,
                                   "assumed": ("the book refills between chunks; " if n > 1 else "") + "P(miss the deadline) from timing only"})
         cands.sort(key=lambda c: (0, c["j_bps"], -c["filled"], len(c["pieces"]), c["name"]) if c["eligible"] else (1, 0.0, 0.0, 0, c["name"]))
@@ -835,7 +857,7 @@ def split_hedge(maker_venue: str, maker_instrument: str, side: str, quantity: fl
             why = f"{ok[0]['name']} has the lowest J ({ok[0]['j_bps']:.4f} bps); next {ok[1]['name']} ({ok[1]['j_bps']:.4f} bps), {ok[1]['j_bps'] - ok[0]['j_bps']:.4f} bps worse"
         choice = {"plan_choice": {"schema": HEDGE_PLAN_SCHEMA, "side": side, "quantity": float(quantity), "reference_price": ref, "weights": dict(w), "deadline_s": deadline,
                                   "chunk_interval_s": interval, "dropped": {v: list(r) for v, r in sorted(dropped.items())}, "candidates": cands, "chosen": ok[0]["name"] if ok else None,
-                                  "margin_bps": ok[1]["j_bps"] - ok[0]["j_bps"] if len(ok) > 1 else None, "why": why}}
+                                  "margin_bps": ok[1]["j_bps"] - ok[0]["j_bps"] if len(ok) > 1 else None, "why": why, **({"risk_pricing": priced} if priced is not None else {})}}
         fixed_hedge = plans.get("fixed_hedge")
         if fixed_hedge is not None:
             # 7c and 7e: what the plan means for the pair that trades. This build can apply a plan only when it is the fixed hedge venue alone, in one shot (its price cap); a winner that needs

@@ -2987,8 +2987,8 @@ class OMS:
         if book is None:
             return 0
         table = self.hedge_policy.cost_table
-        if self.hedge_policy.cost_estimate == "record":                    # Step 5c (8 Dec): once a second per venue, the regime sample the fit bucketed its decisions by (since batch 5 of the
-            # 8 Dec gaps with the estimate on, table or not: its 1 s mid changes give the residual-risk sigma)
+        if self.hedge_policy.cost_estimate == "record" or (self.hedge_policy.plan or {}).get("risk_pricing"):    # Step 5c (8 Dec): once a second per venue, the regime sample the fit bucketed its decisions by (since batch 5 of the
+            # 8 Dec gaps with the estimate on, table or not: its 1 s mid changes give the residual-risk sigma; 10 Dec: also when the plan score prices its risk terms)
             self._regime_sample(venue, book, now_ns)
         produced = self.router.on_book_update(venue, book, now_ns)
         if produced:
@@ -5091,6 +5091,12 @@ class OMS:
                 arrival = ({v: pol.cost_table.row_for(delta, "all", v, now_s=ts_ns / 1e9, max_age_s=pol.cost_table_max_age_s) for v in whole} if pol.cost_table is not None else {})
                 asked = {"caps_bps": list(cfg["caps_bps"]), "chunks": list(cfg.get("chunks", [1])), "chunk_interval_s": float(cfg.get("chunk_interval_s", 0.0)), "deadline_s": float(cfg["deadline_s"]),
                          "latency_s": float(pol.latency_s), "weights": dict(cfg["weights"]), "arrival": arrival, "dropped": dropped, "fixed_hedge": view["venue"]}
+                if cfg.get("risk_pricing"):                       # 10 Dec (plan, "The decision objective"): sigma from the hedge venue's 1 s mid changes, the exposure's age from its residual clock
+                    vols = list(self._vol_1s.get(view["venue"], ()))
+                    since = plan.residual_since_ts_ns / 1e9 if plan.residual_since_ts_ns is not None else chain.opened_ts
+                    asked["risk_pricing"] = {"z": float(cfg["risk_pricing"]["z"]), "half_life_s": float(cfg["risk_pricing"]["half_life_s"]), "age_s": max(0.0, ts_ns / 1e9 - since),
+                                             **({"sigma_bps_per_sqrt_s": math.sqrt(sum(x * x for x in vols) / len(vols))} if len(vols) >= 10
+                                                else {"missing": f"fewer than 10 one-second samples of {view['venue']} ({len(vols)})"})}
                 given = {"maker_venue": maker.venue if maker is not None else "", "maker_instrument": maker.instrument_id if maker is not None else "", "side": side.value.lower(),
                          "quantity": float(delta), "venues": venues_in, "rules": {v: list(r) for v, r in sorted(rules.items())}, "plans": asked}
                 picked = split_hedge(given["maker_venue"], given["maker_instrument"], given["side"], given["quantity"],

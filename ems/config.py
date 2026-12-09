@@ -209,7 +209,11 @@ class ExecutionConfig:
         if block is not None:
             number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
             w = block.get("weights") if isinstance(block, dict) else None
-            if (not isinstance(block, dict) or set(block) - {"caps_bps", "chunks", "chunk_interval_s", "deadline_s", "weights", "enforce_scope"}
+            rp = block.get("risk_pricing") if isinstance(block, dict) else None           # 10 Dec (plan, "The decision objective"): optional; absent = the score as before
+            if rp is not None and (not isinstance(rp, dict) or set(rp) != {"z", "half_life_s", "label"} or not (number(rp["z"]) and rp["z"] >= 0)
+                                   or not (number(rp["half_life_s"]) and rp["half_life_s"] > 0) or not isinstance(rp["label"], str) or not rp["label"].strip()):
+                raise ExecutionConfigError("execution.hedge.plan.risk_pricing needs exactly z >= 0, half_life_s > 0 and label (who assumed them and when)")
+            if (not isinstance(block, dict) or set(block) - {"caps_bps", "chunks", "chunk_interval_s", "deadline_s", "weights", "enforce_scope", "risk_pricing"}
                     or not isinstance(block.get("caps_bps"), list) or not 2 <= len(block["caps_bps"]) <= 3 or not all(number(c) and c >= 0 for c in block["caps_bps"])
                     or not all(isinstance(n, int) and not isinstance(n, bool) and n >= 1 for n in block.get("chunks", [1])) or not isinstance(block.get("chunks", [1]), list)
                     or not number(block.get("chunk_interval_s", 0.0)) or block.get("chunk_interval_s", 0.0) < 0 or not number(block.get("deadline_s")) or block["deadline_s"] <= 0
