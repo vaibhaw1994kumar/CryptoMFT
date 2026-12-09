@@ -33,7 +33,7 @@ A schedule that cannot finish inside min(residual clock, breaker net-exposure 5 
   - Capital: 300k on Bybit and 400k on Binance, as in S3.
 - `sor.symbol_cap_usd` SOL 1,000,000, so that P = X = 5,000 SOL (about USD 475k) is admitted on either side, with room for the price.
 
-- **Dated note, 10 Dec 2026, 19:15 UTC (smoke run, before any ladder result):** the OMS refuses a hedge schedule together with `hedge_faults.dust_carry next_hedge` (v1_22): "hedge schedule with dust_carry next_hedge is not built (9B)". Every arm, the immediate one included, therefore runs with `hedge_faults.dust_carry=off`, so the arms differ only in the schedule. At X ≥ 100 SOL no hedge chunk (≥ 20 SOL) is below Binance's minimum, so the carry has nothing to do in this ladder.
+- **Dated note, 10 Dec 2026, 19:15 UTC (smoke run, before any ladder result):** the OMS refuses a hedge schedule together with `hedge_faults.dust_carry next_hedge` (v1_22): "hedge schedule with dust_carry next_hedge is not built (9B)". Every arm, the immediate one included, therefore runs with `hedge_faults.dust_carry=off`, so the arms differ only in the schedule. (Second smoke, 19:16 UTC: the dust keys `dust_alarm_after_s`, `dust_max_notional_usdt`, `dust_max_age_s` and `dust_bound_rule` are refused without next_hedge, so the wrapper passes v1_22's `hedge_faults` block whole, without its `dust_*` keys. Nothing else in the block changes.) At X ≥ 100 SOL no hedge chunk (≥ 20 SOL) is below Binance's minimum, so the carry has nothing to do in this ladder.
 
 ## Windows (fixed now, by rule)
 - 29 Oct w1 and 30 Oct w2, one window on each of the two days; the S3 / Step 8b windows.

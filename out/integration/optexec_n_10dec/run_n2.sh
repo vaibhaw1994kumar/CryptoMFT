@@ -20,7 +20,10 @@ case $HARM in
   slices) HS="execution.hedge.schedule=slices execution.hedge.schedule_slices=5 execution.hedge.schedule_horizon_s=2.0 execution.hedge.schedule_kappa_h=1.0 execution.hedge.schedule_round_trip_s=0.1" ;;
   *) echo "unknown hedge arm"; exit 2 ;;
 esac
-R='own_impact=refill impact={"level":0,"own_refill_tau_s":3.5} hedge_faults.dust_carry=off'   # dust carry off in EVERY arm: the 9B schedule refuses to start with next_hedge (oms.py), and no chunk here is below the venue minimum
+# dust carry off in EVERY arm: the 9B schedule refuses to start with next_hedge (oms.py), and the dust keys need it (config.hedge_dust_fields), so v1_22's hedge_faults block is given whole
+# without its dust_* keys; no chunk here is below the venue minimum
+HF='hedge_faults={"seed":11,"response":"retry_unwind","query_before_replace":true,"max_retries":2,"retry_backoff_s":0.25,"entry_guard":true,"unwind_band_bps":15.0,"silent_carry_bound":"below_one_lot","late_fill_after_close":"reopen","unwind_max_attempts":3,"unknown_query_max_attempts":3,"dust_carry":"off"}'
+R="own_impact=refill impact={\"level\":0,\"own_refill_tau_s\":3.5} $HF"
 M="margin.venues.bybit.tiers=$TIERS_BY margin.venues.bybit.source=PUBLIC_TABLE_READ_20261209_NOT_ACCOUNT margin.venues.binance.tiers=$TIERS_BN margin.venues.binance.source=ASSUMED_3TIER_9DEC"
 PARENT_EXTRA="\"side\":\"$SIDE\",\"target_usd\":$TUSD,\"duration_s\":$DUR,\"algo\":{\"name\":\"twap\",\"slices\":$N,\"jitter_seed\":7,\"behind_ioc\":true,\"child_tactic\":\"ioc\"}" \
 TAG=n2_${KIND}_${SIDE}_x${X}_$HARM EXTRA_SET="$R $M sor.symbol_cap_usd={\"SOL\":1000000.0} $HS ${EXTRA_SET_MORE:-}" bash $S8 "$OUT" "$DAY" "$REC" "$F" "$WIN" fixed "$PY"
