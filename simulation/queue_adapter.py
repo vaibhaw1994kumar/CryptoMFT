@@ -319,11 +319,36 @@ class QueueAwareVenueAdapter(DeterministicVenueAdapter):
 
     def handle_at(self, request: CanonicalOrderRequest, book: CoreBook | None, arrival_ts_ns: int) -> tuple[ExecutionCallback, ...]:
         """The router calls this with the time the request reached the venue (creation time plus entry latency): the order is placed, or cancelled, then, against the book as it is at arrival."""
+        if request.action in (OrderAction.SUBMIT, OrderAction.REPLACE):     # Step 2.4: the order's side and instrument, for the account snapshot's position
+            self.order_meta.setdefault(request.order_id, (request.side, request.instrument_id))
         self._arrival_ns = arrival_ts_ns
         try:
             return self.handle(request, book)
         finally:
             self._arrival_ns = None
+
+    def account_snapshot(self, since_ns: int):
+        """Step 2.4 (owner 10 Dec: "yes build 13a and 2.4 as proposed"), a restart in a replay: this simulated venue's account, as the live adapter's account_snapshot gives it
+        (sdk.py), from the venue's own records. Orders: every order with a state that changed at or after `since_ns` or is still open (state, cumulative fill, average price). Executions: every fill
+        at or after `since_ns`, one per increase of an order's cumulative fill, id = order id and its number. Positions: per instrument, the sum of every fill the venue has made, signed by the
+        order's side (the simulated account starts flat). Read only."""
+        from ..models import OrderState
+        from ..plan_store import VenueAccountSnapshot, VenueExecution, VenueOrderSnapshot
+        state_of = {ExecutionEventType.ACKNOWLEDGED: OrderState.ACKNOWLEDGED, ExecutionEventType.PARTIAL: OrderState.PARTIAL, ExecutionEventType.FILLED: OrderState.FILLED,
+                    ExecutionEventType.CANCELLED: OrderState.CANCELLED, ExecutionEventType.REJECTED: OrderState.REJECTED, ExecutionEventType.TIMED_OUT: OrderState.TIMED_OUT}
+        orders = tuple(VenueOrderSnapshot(order_id=s.order_id, venue=self.venue, instrument_id=s.instrument_id, state=state_of[s.state], filled_quantity=s.cumulative_filled_quantity,
+                                          average_price=s.average_price, venue_order_id=s.venue_order_id, observed_ts_ns=s.venue_ts_ns)
+                       for s in self.order_status.values() if s.state in state_of
+                       and (s.venue_ts_ns >= since_ns or s.state in (ExecutionEventType.ACKNOWLEDGED, ExecutionEventType.PARTIAL)))
+        executions = tuple(VenueExecution(execution_id=f"{oid}:{n}", order_id=oid, venue=self.venue, instrument_id=self.order_status[oid].instrument_id, quantity=q, price=p, ts_ns=ts)
+                           for oid, q, p, ts, n in self.executions if ts >= since_ns)
+        positions: dict[str, Decimal] = {}
+        for oid, q, _p, _ts, _n in self.executions:
+            side, instrument = self.order_meta.get(oid, (None, self.order_status[oid].instrument_id))
+            if side is None:
+                raise ValueError(f"{self.venue}: a fill of order {oid} with no recorded side: the position cannot be given")
+            positions[instrument] = positions.get(instrument, Decimal("0")) + (q if side == CoreSide.BUY else -q)
+        return VenueAccountSnapshot(venue=self.venue, orders=orders, executions=executions, positions=positions)
 
     def _at(self, request: CanonicalOrderRequest) -> float:
         return self._secs(request.created_ts_ns if self._arrival_ns is None else self._arrival_ns)

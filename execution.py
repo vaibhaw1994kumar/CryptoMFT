@@ -589,6 +589,10 @@ class DeterministicVenueAdapter:
         self.open_orders: dict[str, CanonicalOrderRequest] = {}
         self.terminal_orders: set[str] = set()
         self.order_status: dict[str, VenueOrderStatus] = {}
+        # Step 2.4 (owner 10 Dec, a restart in a replay): what the venue's own account would show, kept as the venue's reports go out. Read only by account_snapshot (the simulated adapter); no
+        # report, fill or state changes. executions: (order id, quantity, price, ts, number) for every increase of an order's cumulative fill; order_meta: order id -> (side, instrument).
+        self.executions: list[tuple[str, Decimal, Decimal, int, int]] = []
+        self.order_meta: dict[str, tuple[Side, str]] = {}
         self.consumption_events = 0
         self._fills: dict[str, tuple[Decimal, Decimal]] = {}
         self._consumed: dict[tuple[str, Side, Decimal], list[Decimal]] = {}
@@ -662,6 +666,11 @@ class DeterministicVenueAdapter:
             ):
                 # A rejected cancel does not change the target order's state.
                 continue
+            before = previous.cumulative_filled_quantity if previous is not None else Decimal("0")
+            if callback.cumulative_filled_quantity > before:                     # Step 2.4: one execution per increase (its price from the two averages)
+                qty = callback.cumulative_filled_quantity - before
+                paid = callback.cumulative_filled_quantity * callback.average_price - before * (previous.average_price if previous is not None else Decimal("0"))
+                self.executions.append((callback.order_id, qty, paid / qty, callback.event_ts_ns, len(self.executions) + 1))
             self.order_status[callback.order_id] = VenueOrderStatus(
                 order_id=callback.order_id, venue=callback.venue,
                 instrument_id=callback.instrument_id, state=callback.event_type,
