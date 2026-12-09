@@ -220,12 +220,12 @@ Fixed (`IntentObserver.adaptive_due`); details in `GAPS_8DEC_RESULTS.md`, "S3 fi
 
 | Item | Why open |
 |---|---|
-| 2.4 kill and restart in replay | A second session over the same adapters, with the feeder, shim and clock re-wired: structural, no S-step depends on it. Unit tests and the testnet drill remain the evidence. |
-| `submit_parent` queue, shared reservations (EMS #7, 13a) | Structural (priorities and shared reservations across parents). One parent at a time today. |
-| 5b hour-of-day, book-age and size-over-depth buckets | The table uses the existing regime dimensions and size bands. Not built. |
-| 1a caps per instrument and purpose | One band in USD and one window. Not built. |
-| 1c full order identity on arbitrage orders (strategy id, risk class, self-trade policy) and an internal cross check between flows | Purpose only. The cross check exists for SOR parents only. |
-| J's residual term and the Almgren-Chriss deadline weight | The sigma-based residual cost is in the estimate (record). J is unchanged until S3 gives evidence. |
+| 2.4 kill and restart in replay | A second session over the same adapters, with the feeder, shim and clock re-wired: structural, no S-step depends on it. Unit tests and the testnet drill remain the evidence. 10 Dec: the restart path has been read and a design proposed (`--restart-at`, a simulated `account_snapshot`; REMAINING_10DEC_RESULTS.md). Asked the owner; not built. |
+| `submit_parent` queue, shared reservations (EMS #7, 13a) | Structural (priorities and shared reservations across parents). One parent at a time today. 10 Dec: read; this needs one new per-parent state class in session.py (proposed in REMAINING_10DEC_RESULTS.md). Asked the owner; not built. |
+| 5b hour-of-day, book-age and size-over-depth buckets | CLOSED 10 Dec: built, record only (core a245a06, outer dd6c43a). No profile uses it. |
+| 1a caps per instrument and purpose | CLOSED 10 Dec: built, absent in every profile (core 9488905, outer b0adc97). |
+| 1c full order identity on arbitrage orders (strategy id, risk class, self-trade policy) and an internal cross check between flows | CLOSED 10 Dec: built, `oms.order_identity` OFF in every profile (core f97605f, outer 0b05349). |
+| J's residual term and the Almgren-Chriss deadline weight | CLOSED 10 Dec: built as `execution.hedge.plan.risk_pricing`, absent in every profile (core 33028e1, outer 34fd196). J is unchanged until a profile sets it. |
 | 9a test alert | BLOCKED: the owner's destination and a yes. |
 | 9b key withdrawal rights | Not checked (needs the keys; owner). |
 | 6 held-out calibration gate | Data-limited: one clean held-out day does not exist (30 Oct was used before). |
@@ -242,3 +242,4 @@ Fixed (`IntentObserver.adaptive_due`); details in `GAPS_8DEC_RESULTS.md`, "S3 fi
 - New source files, classes or functions: none.
 - 8 Dec update: section 6 (results only).
 - 9 Dec update: rows added to 6.1 and 6.5, section 6.4 (results only).
+- 10 Dec update: six rows of 6.5 updated (results only). The code is listed in REMAINING_10DEC_RESULTS.md.
