@@ -2517,6 +2517,61 @@ class Step7PlanChoiceAtTheHedge(Scenario):
         self.assertAlmostEqual(f["split@70/1"]["j_bps"], 33.3794 + 10.0, places=3)
         self.assertEqual(fitted["plan_choice"]["chosen"], "single:OKX@70/1")
 
+    def test_10dec_risk_pricing_prices_the_residual_and_deadline_terms_in_bps(self):
+        """Owner 10 Dec ("Yes, build them"; plan, "The decision objective"). plan.risk_pricing {z 1.645, half_life_s 1.0}; the OMS reads sigma from BINANCE's 1 s mid changes (ten of 2.0 bps:
+        sigma 2.0 bps per sqrt(s)) and the exposure's age (0 s: the hedge decision is the maker fill). unit = 1.645 x 2.0 x sqrt(2.0 s deadline) = 4.652763 bps. Weights here: tail 0.1,
+        residual 1, deadline 1. The hedge latency 3 s is past the 2 s deadline: P(miss) = 1 for every candidate, so deadline_bps = unit x 2^0.
+          BINANCE@70: 26.614166 + 0.1 x (74.965 - 26.614166) + 0.35 x unit + unit = 37.730543
+          OKX@70:     35.125904 + 0.1 x (71.986 - 35.125904) + 0 + unit            = 43.464667
+          split@70:   17.831551 + 0.1 x (73.31 - 17.831551) + 0.1 x unit + unit    = 28.497398"""
+        from collections import deque
+        unit = 1.645 * 2.0 * 2.0 ** 0.5
+        plan = {**self.PLAN, "weights": {"tail": 0.1, "residual": 1.0, "deadline": 1.0, "label": "ASSUMED (test)"}, "risk_pricing": {"z": 1.645, "half_life_s": 1.0, "label": "ASSUMED (test)"}}
+
+        def vols(oms):
+            oms._vol_1s["BINANCE"] = deque([2.0] * 10, maxlen=60)
+        row = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": plan, "latency_s": 3.0}, pre=vols)
+        pc, c = row["plan_choice"], {x["name"]: x for x in row["plan_choice"]["candidates"]}
+        self.assertEqual({k: pc["risk_pricing"][k] for k in ("z", "half_life_s", "age_s", "sigma_bps_per_sqrt_s", "age_factor", "applied")},
+                         {"z": 1.645, "half_life_s": 1.0, "age_s": 0.0, "sigma_bps_per_sqrt_s": 2.0, "age_factor": 1.0, "applied": True})
+        self.assertAlmostEqual(pc["risk_pricing"]["unit_bps"], unit)
+        self.assertAlmostEqual(c["single:BINANCE@70/1"]["residual_bps"], 0.35 * unit)
+        self.assertAlmostEqual(c["single:BINANCE@70/1"]["deadline_bps"], unit)
+        self.assertAlmostEqual(c["single:BINANCE@70/1"]["j_bps"], 26.614166 + 0.1 * (74.965 - 26.614166) + 0.35 * unit + unit, places=4)
+        self.assertAlmostEqual(c["single:OKX@70/1"]["j_bps"], 35.125904 + 0.1 * (71.986 - 35.125904) + unit, places=4)
+        self.assertAlmostEqual(c["split@70/1"]["j_bps"], 17.831551 + 0.1 * (73.31 - 17.831551) + 0.1 * unit + unit, places=4)
+        self.assertEqual(pc["chosen"], "split@70/1")
+        # no sigma yet (fewer than ten 1 s samples): said, and the terms are the unpriced share and P(miss), so J is exactly the score without risk_pricing
+        bare = {**plan}
+        bare.pop("risk_pricing")
+        base = {x["name"]: x["j_bps"] for x in self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": bare, "latency_s": 3.0})["plan_choice"]["candidates"] if x["eligible"]}
+        row = self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": plan, "latency_s": 3.0})
+        self.assertEqual((row["plan_choice"]["risk_pricing"]["applied"], row["plan_choice"]["risk_pricing"]["missing"]), (False, "fewer than 10 one-second samples of BINANCE (0)"))
+        self.assertEqual({x["name"]: x["j_bps"] for x in row["plan_choice"]["candidates"] if x["eligible"]}, base)
+        self.assertEqual(len(base), 3)
+        self.assertNotIn("risk_pricing", self._row(on=False, books=self.three(), policy={"plan_choice": "shadow", "plan": bare})["plan_choice"])
+
+    def test_10dec_the_age_factor_and_the_setting_by_hand(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.venue_selector import plan_risk_pricing
+        from new_backtest.profiles import load_profile
+        unit, grow, rec = plan_risk_pricing({"z": 1.645, "half_life_s": 10.0, "age_s": 20.0, "sigma_bps_per_sqrt_s": 2.0}, 4.0)
+        self.assertAlmostEqual(unit, 1.645 * 2.0 * 2.0)                                     # 6.58 bps over a 4 s deadline
+        self.assertEqual(grow, 4.0)                                                         # two half-lives old: completion weighs 2^2
+        self.assertEqual(plan_risk_pricing(None, 4.0), (None, 1.0, None))
+        for bad in ({"z": 1.0, "half_life_s": 0.0, "age_s": 0.0, "sigma_bps_per_sqrt_s": 1.0}, {"z": 1.0, "half_life_s": 1.0, "age_s": 0.0},
+                    {"z": 1.0, "half_life_s": 1.0, "age_s": 0.0, "sigma_bps_per_sqrt_s": 1.0, "missing": "x"}, {"z": -1.0, "half_life_s": 1.0, "age_s": 0.0, "missing": "x"}):
+            with self.assertRaises(ValueError):
+                plan_risk_pricing(bad, 4.0)
+        ex = load_profile("perp_perp_maker_taker_v1_22")["execution"]
+        hedge = {**ex["hedge"], "plan_choice": "shadow", "plan": {**self.PLAN, "risk_pricing": {"z": 1.645, "half_life_s": 5.0, "label": "ASSUMED (test)"}}}
+        self.assertEqual(ExecutionConfig(**{**ex, "hedge": hedge}).hedge["plan"]["risk_pricing"]["z"], 1.645)
+        for bad in ({"z": 1.645, "half_life_s": 5.0}, {"z": 1.645, "half_life_s": 0, "label": "x"}, {"z": 1.645, "half_life_s": 5.0, "label": "x", "sigma": 1.0}):
+            with self.assertRaises(ExecutionConfigError):
+                ExecutionConfig(**{**ex, "hedge": {**hedge, "plan": {**self.PLAN, "risk_pricing": bad}}})
+        for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
+            self.assertNotIn("risk_pricing", ((load_profile(name).get("execution") or {}).get("hedge") or {}).get("plan") or {}, name)
+
     def _scope_plan(self, plan, books, okx_script=("ack",)):
         """enforce_scope plan: an OKX venue is wired into the router so a piece can be sent there."""
         def pre(oms):
