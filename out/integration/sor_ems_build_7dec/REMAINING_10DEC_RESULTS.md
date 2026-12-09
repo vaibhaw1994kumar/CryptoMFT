@@ -37,7 +37,8 @@ How I searched: `grep -rn` over `src/crypto_stat_arb` and `src/new_backtest` for
   - `_sor_step` opens, slices, amends and expires that one parent; `sor.parent` is one dict in the profile.
   - The layer already holds several parents: `_open_parent` takes a priority and a strategy id, and `_parent_holds_sync_all` places every parent's hold in priority order. What is missing is the session side.
 - CHANGE (proposed, not built): `sor.parents`, a list of parent blocks (each with a priority and a strategy id). The session keeps one state object per parent instead of the fields above, and `_sor_step` loops over them in priority order. Shared over all parents: one print window, one margin room and one breaker hold. Each parent keeps its own schedule, slice count, amend and expiry. The observer's single `parent_order`/`schedule` becomes a map by parent id. With one parent (`sor.parent`, as today), the output is unchanged.
-- NEW: one class, the per-parent state (a dataclass in session.py, e.g. `SorParentRun`). There is no existing object to put these fields in, because the layer's intent holds the order, not the session's pacing state. **A new class needs the owner's yes: asked, not built.**
+- NEW: one class, the per-parent state (a dataclass in session.py, e.g. `SorParentRun`). There is no existing object to put these fields in, because the layer's intent holds the order, not the session's pacing state. **A new class needs the owner's yes: asked.** Owner, 10 Dec: **"yes build 13a and 2.4 as proposed"**.
+- As built (differs from the proposal in one place): each parent keeps its OWN print window (its lookback volume and its participation counts), not one shared window. The prints are a parent's own forecast of the volume it may take; a shared window would let one parent's lookback start another's. Shared over all parents: the margin room (`child_caps`), the breaker hold and the plan pairing. The observer's single parent fields are swapped in and out per parent (load, step, save), not made into a map, so the one-parent code path is unchanged.
 
 ### 2.4. Kill and restart at three points in a replay (instructions Step 2.4)
 - EXISTS: restart reconciliation (`session` / `oms` restart path, E0 13 Nov), `operations.persist_stops`, the testnet `restart_reconcile` drill, unit tests.
@@ -56,7 +57,7 @@ How I searched: `grep -rn` over `src/crypto_stat_arb` and `src/new_backtest` for
   - Report: recovered state against the uninterrupted run (duplicate orders 0, fills booked once, position = sum of executions, the hedge sent exactly once, residual and its age).
 - NEW: no file and no class.
   - New functions: `QueueAwareVenueAdapter.account_snapshot` (from the simulator's own order and execution records), one restart driver in `session_replay.py`, and the three trigger hooks.
-  - This is a STRUCTURAL design choice: the session, strategy, layer and observers are rebuilt mid-run, and the run's ledger files are split in two and joined. The 8 Dec audit called it structural. **Asked, not built.**
+  - This is a STRUCTURAL design choice: the session, strategy, layer and observers are rebuilt mid-run, and the run's ledger files are split in two and joined. The 8 Dec audit called it structural. **Asked.** Owner, 10 Dec: **"yes build 13a and 2.4 as proposed"**.
 
 ## Results (10 Dec)
 
@@ -126,8 +127,42 @@ Every switch below is OFF or absent in every profile; v1_18, v1_20, v1_21 and v1
   - The setting is refused unless z, half_life_s and label are given.
   - Absent in every profile.
 
-### 13a and 2.4: NOT BUILT, owner question
-See their notes above: 13a needs a new class, and 2.4 is a structural design choice. Both were asked on 10 Dec.
+### 13a. Several parents at once: BUILT (owner 10 Dec: "yes build 13a and 2.4 as proposed")
+- Setting: `sor.parents`, a list of parent blocks, each with a `name` and an optional integer `priority`. OFF: no profile sets it, and `sor.parent` works as before.
+- Refused at start (`session.sor_parents_problem`): `sor.parent` and `sor.parents` together; an empty list or a non-dict entry; a missing or repeated name; a priority that is not an integer. With more than one parent, also refused: a parent without an `algo`, and parents with different `child_rules`. Parents whose children keep different resting lives (`child_max_age_s`, default the slice interval) are refused too, because the OMS holds one child lifetime.
+- Order of the steps: risk-reducing parents first, then priority (lower first), then the list order. The layer gets each parent's priority (`_parent_priority`), so the holds are placed in that order.
+- One parent given as a one-element list behaves as `sor.parent`.
+- Tests (written first, by hand): the setting rules; three parents (a priority 1, b priority 0 rebalance, c starting after 600 s) open in order b, a, with c still waiting, each on its own fields (USD 200k / 72.68 = 2751.79 -> 2751.7 and USD 500k / 72.68 = 6879.47 -> 6879.4, floored to the 0.1 lot; purposes rebalance / entry); the schema and that no profile sets the key. `tests/test_phase3.py`.
+- Smoke (`step13a_smoke/SMOKE.md`, 29 Oct, first 30 min, v1_22, EXPLORATORY):
+
+| Arm | Result |
+|---|---|
+| one (`sor.parent`) | 1 parent opened and ended; 8 slices; 121 orders; +997.4 / -997.4 SOL |
+| one_as_list (`sor.parents: [a]`) | identical to `one` on all 28 output files; only the manifest differs |
+| two, default lifetimes | refused at start: lifetimes 150 s and 225 s |
+| two (b with `child_max_age_s` 150) | 2 parents opened and ended; 16 slices; 192 orders; +1496.1 / -1496.1 = 997.4 + 498.7 |
+
+- Gate `gates/r6_13a`: v1_18 3h identity 26/26, G0 PASS, tests 3170 passed, 2 failed (`test_live_feed_a9` timing, host loaded; see below).
+
+### 2.4. Kill and restart inside a replay: BUILT (owner 10 Dec: "yes build 13a and 2.4 as proposed")
+- `batch_backtest session --restart-at before_send|after_send|fill_before_hedge:N|never`. Opt-in only: the CLI flag; no profile sets it, and absent it no plan store is opened (identical outputs).
+- As built, against the proposal:
+  - The kill points count maker (post-only) orders.
+  - after_send kills before the step's reports go out, so every other arrival of that step still reaches its venue.
+  - The event in hand at the kill goes to the new process when the dead process had not taken it in (found: without this, a dropped Binance diff left the copied book in a sequence gap).
+  - Refused with `--restart-at`: own_take_decisions, an `--impact` level 3 overlay and the paper processing clock. They hold further references to the session that the driver does not rewire.
+- The ledger split is in each killed process's `restart_process<k>/` (its ledger events and economics). The join: the second process re-books every order of the first from the plan store (one aggregate per order). The run's own files are therefore the joined ledger. Checked per order, it is exact; concatenating the two files would double-count.
+- Results (29 Oct, 60 min, v1_22, one TWAP parent; `step24_restart/RESULTS.md`, EXPLORATORY):
+  - No duplicate order ids.
+  - Every fill booked once.
+  - Ledger position = venue position = the sum of executions.
+  - The recovered fill hedged once (hedge fill = maker fill, residual 0).
+  - Up to the kill, the first process's ledger equals the uninterrupted run's ledger, less only the reports the kill dropped (and, at fill_before_hedge:3, the hedges the uninterrupted run made from them).
+- **Three findings for the owner** (nothing changed for them):
+  1. The SOR parent restarts from zero, so the run over-executes: 1329.3 SOL bought against a 997.4 target at after_send:3.
+  2. Recovered resting maker orders are left at the venue after their plans close.
+  3. An order the venue never saw (before_send) keeps new risk held to the end of the run.
+- Gate `gates/r6_24`: v1_18 3h identity 26/26, G0 PASS; tests 3177 passed, 3 failed (`test_live_feed_a9` timing under load; the file passes alone, 33).
 
 ### Commits (10 Dec, all pushed, 0 ahead)
 
@@ -138,6 +173,8 @@ See their notes above: 13a needs a new class, and 2.4 is a structural design cho
 | 1c | f97605f | 0b05349 | gates/r6_1c | 3159 passed, 5 a9 | 26/26 | PASS |
 | 5b | a245a06 | dd6c43a | gates/r6_5b | 3163 passed, 4 a9 (passes alone) | 26/26 | PASS |
 | plan score | 33028e1 | 34fd196 | gates/r6_plan | 3167 passed, 2 a9 (passes alone) | 26/26 | PASS |
+| 13a | bb00599 | 4d971cc | gates/r6_13a | 3170 passed, 2 a9 | 26/26 | PASS |
+| 2.4 | 07095cc | bfeb36e | gates/r6_24 | 3177 passed, 3 a9 (passes alone, 33) | 26/26 | PASS |
 
 - Every failure is in `test_live_feed_a9` (recorder timing and backlog thresholds). Two gates and the other session's replays ran at once, so the host was loaded.
   - 10 Dec control: the same tests fail on the committed heads.
@@ -149,13 +186,15 @@ See their notes above: 13a needs a new class, and 2.4 is a structural design cho
 ## Added in this order
 
 - New files: none (this results file and the gate output folders are results).
-- New classes: none.
+- New classes: `session_replay.ProcessKilled` (2.4: an empty Exception subclass that carries the kill to the event loop; covered by the owner's yes for 2.4 as proposed). `session.SorParentRun` (13a; owner's yes 10 Dec): one parent's own state, loaded into and saved from the session around each step.
 - New functions:
   - `session.child_caps_problem`, `child_caps_setting`, `child_caps_window_s` and the constant `CHILD_CAP_VALUES` (1a): the override rule, its validation and the print window.
   - `OMS._order_risk_class`, `OMS._self_cross_check` and the constant `ems.intent.ORDER_RISK_CLASSES` (1c): the label and the internal cross check.
   - `metrics.arrival_feature_bucket`, `metrics.arrival_features`, the constant `ARRIVAL_FEATURES` and `OMS._estimate_feature_cells`. `OMS._estimate_regime_tercile_cells` is the old body, moved (5b).
   - `ems.venue_selector.plan_risk_pricing` (plan score): the priced terms.
+  - 2.4: `QueueAwareVenueAdapter.account_snapshot` (the simulated venue's account); `session_replay.parse_restart_at`, `write_restart_processes`, the constant `RESTART_POINTS`, the exception `ProcessKilled` (a bare Exception subclass, the kill signal), and the `SessionReplay` methods `_restart_arm`, `_restart_disarm`, `_restart_process`, `_restart_refeed` and `_restart_outcome`; CLI `--restart-at`. New fields: `DeterministicVenueAdapter.executions` / `order_meta`. Results reader `step24_restart/join_check.py` (reads output files only).
+  - 13a: `session.sor_parents_problem` (the setting's rules); `TradingSession._sor_parent_setup` (the old one-parent setup block, moved unchanged); `_sor_load_front` (which parent's fields the session shows between steps); `_sor_step_one` and `_sor_note_trade_one` (the old `_sor_step` and `sor_note_trade`, renamed; the old names now loop over the parents); the constants `SOR_RUN_SESSION_FIELDS`, `SOR_RUN_OBSERVER_FIELDS`, `SOR_RUN_ACTIVE`.
 - New fields:
   - `CanonicalOrderRequest.strategy_id` / `risk_class`, `RoutingInstruction.risk_class` and `ResidualPolicy.order_identity` (1c);
   - `impact_prep.arrival_samples(features=)` and CLI `--features` (5b).
-- New config keys: `oms.order_identity` (with a config_schema entry); `execution.hedge.plan.risk_pricing` (checked in `ems.config`); keys inside `sor.parent.child_caps` (checked at session start).
+- New config keys: `sor.parents` (13a; config_schema entry, test, smoke); `oms.order_identity` (with a config_schema entry); `execution.hedge.plan.risk_pricing` (checked in `ems.config`); keys inside `sor.parent.child_caps` (checked at session start).
