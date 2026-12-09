@@ -331,4 +331,4 @@ What the table says:
 
 ### Gates and commits (2.4 fix 1)
 - Gate `gates/r6_24p` (tree = core 25015f2 + outer 18416b1 + this item's files): 3225 passed, 3 failed (`test_live_feed_a9` timing under load; the file passes alone, 33); v1_18 3h identity 26/26; G0 PASS. G1/G3 not run (the owner's gate rule).
-- Core 7327a6e. Outer: the commit that carries this file.
+- Core 7327a6e. Outer 295839b. This item's outer files (the test class, gates/r6_24p, step24_resume/, these results rows) were swept into the coordinator session's report commit 295839b while staged here. Its message calls finding 1 pending; the content is this item's. Recorded by note commit, with no history rewrite.

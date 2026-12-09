@@ -189,7 +189,7 @@ Every switch below is OFF or absent in every profile; v1_18, v1_20, v1_21 and v1
 | plan score | 33028e1 | 34fd196 | gates/r6_plan | 3167 passed, 2 a9 (passes alone) | 26/26 | PASS |
 | 13a | bb00599 | 4d971cc | gates/r6_13a | 3170 passed, 2 a9 | 26/26 | PASS |
 | 2.4 | 07095cc | bfeb36e | gates/r6_24 | 3177 passed, 3 a9 (passes alone, 33) | 26/26 | PASS |
-| 2.4 fix 1 (parent resume) | 7327a6e | the commit of this file | gates/r6_24p | 3225 passed, 3 a9 (passes alone, 33) | 26/26 | PASS |
+| 2.4 fix 1 (parent resume) | 7327a6e | 295839b (swept into the coordinator's report commit; see step24_restart/RESULTS.md) | gates/r6_24p | 3225 passed, 3 a9 (passes alone, 33) | 26/26 | PASS |
 
 - Every failure is in `test_live_feed_a9` (recorder timing and backlog thresholds). Two gates and the other session's replays ran at once, so the host was loaded.
   - 10 Dec control: the same tests fail on the committed heads.
