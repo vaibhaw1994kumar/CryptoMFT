@@ -1,0 +1,3 @@
+outer 4d971cc
+core bb00599
+plus r6_24: ./core/execution.py ./core/simulation/queue_adapter.py ./outer/src/new_backtest/batch_backtest.py ./outer/src/new_backtest/session_replay.py ./outer/tests/test_restart_resilience.py 

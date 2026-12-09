@@ -1,0 +1,126 @@
+{
+ "before_send_3": {
+  "kill_ts_ns": 1793268422158844350,
+  "first_process_events": 183,
+  "never_events_up_to_kill": 183,
+  "first_process_equals_never_up_to_kill": true,
+  "only_first": 0,
+  "only_never": 0,
+  "first_process_event_types": {
+   "OPENING_BALANCE": 2,
+   "TRADE_FILL": 120,
+   "FEE": 61
+  },
+  "first_process_orders": 62,
+  "first_process_orders_whose_fills_and_fees_the_second_books_differently (per order, venue, asset totals)": [],
+  "second_process_events_rebooking_first_process_orders (at the restart, from the plan store; one aggregate per order)": 123,
+  "second_process_balances (the joined ledger: it holds the first process's orders once)": {
+   "BINANCE:SOL-USDT-PERP": "-331.7",
+   "BINANCE:USDT": "433251.73424404",
+   "BYBIT:SOL-USDT-PERP": "331.7",
+   "BYBIT:USDT": "266733.6597996000000000000000"
+  },
+  "never_balances_at_end": {
+   "BINANCE:SOL-USDT-PERP": "-997.40",
+   "BINANCE:USDT": "499956.878941335",
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BYBIT:USDT": "200006.3947996000000000000000"
+  }
+ },
+ "after_send_3": {
+  "kill_ts_ns": 1793268422191120438,
+  "first_process_events": 183,
+  "never_events_up_to_kill": 183,
+  "first_process_equals_never_up_to_kill": true,
+  "only_first": 0,
+  "only_never": 0,
+  "first_process_event_types": {
+   "OPENING_BALANCE": 2,
+   "TRADE_FILL": 120,
+   "FEE": 61
+  },
+  "first_process_orders": 62,
+  "first_process_orders_whose_fills_and_fees_the_second_books_differently (per order, venue, asset totals)": [],
+  "second_process_events_rebooking_first_process_orders (at the restart, from the plan store; one aggregate per order)": 0,
+  "second_process_balances (the joined ledger: it holds the first process's orders once)": {
+   "BINANCE:SOL-USDT-PERP": "-1329.30",
+   "BINANCE:USDT": "533106.103814931",
+   "BYBIT:SOL-USDT-PERP": "1329.300000000000",
+   "BYBIT:USDT": "166841.3497996000000000000000"
+  },
+  "never_balances_at_end": {
+   "BINANCE:SOL-USDT-PERP": "-997.40",
+   "BINANCE:USDT": "499956.878941335",
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BYBIT:USDT": "200006.3947996000000000000000"
+  }
+ },
+ "fill_before_hedge_3": {
+  "kill_ts_ns": 1793268118772150739,
+  "first_process_events": 6,
+  "never_events_up_to_kill": 17,
+  "first_process_equals_never_up_to_kill": false,
+  "only_first": 0,
+  "only_never": 11,
+  "first_process_event_types": {
+   "OPENING_BALANCE": 2,
+   "TRADE_FILL": 3,
+   "FEE": 1
+  },
+  "first_process_orders": 2,
+  "first_process_orders_whose_fills_and_fees_the_second_books_differently (per order, venue, asset totals)": [
+   "e7302fec-10a9-5a01-b796-5d55efa2856f"
+  ],
+  "second_process_events_rebooking_first_process_orders (at the restart, from the plan store; one aggregate per order)": 1,
+  "second_process_balances (the joined ledger: it holds the first process's orders once)": {
+   "BINANCE:SOL-USDT-PERP": "-1046.90",
+   "BINANCE:USDT": "504859.725215752",
+   "BYBIT:SOL-USDT-PERP": "1046.900000000000",
+   "BYBIT:USDT": "195106.30800000000000"
+  },
+  "never_balances_at_end": {
+   "BINANCE:SOL-USDT-PERP": "-997.40",
+   "BINANCE:USDT": "499956.878941335",
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BYBIT:USDT": "200006.3947996000000000000000"
+  }
+ },
+ "before_send_20": {
+  "killed": false,
+  "note": "the kill point was not reached in the window: the run is the uninterrupted one"
+ },
+ "after_send_20": {
+  "killed": false,
+  "note": "the kill point was not reached in the window: the run is the uninterrupted one"
+ },
+ "fill_before_hedge_20": {
+  "kill_ts_ns": 1793268142366321537,
+  "first_process_events": 54,
+  "never_events_up_to_kill": 56,
+  "first_process_equals_never_up_to_kill": false,
+  "only_first": 0,
+  "only_never": 2,
+  "first_process_event_types": {
+   "OPENING_BALANCE": 2,
+   "TRADE_FILL": 35,
+   "FEE": 17
+  },
+  "first_process_orders": 18,
+  "first_process_orders_whose_fills_and_fees_the_second_books_differently (per order, venue, asset totals)": [
+   "e7302fec-10a9-5a01-b796-5d55efa2856f"
+  ],
+  "second_process_events_rebooking_first_process_orders (at the restart, from the plan store; one aggregate per order)": 1,
+  "second_process_balances (the joined ledger: it holds the first process's orders once)": {
+   "BINANCE:SOL-USDT-PERP": "-1069.30",
+   "BINANCE:USDT": "507096.728660506",
+   "BYBIT:SOL-USDT-PERP": "1069.300000000000",
+   "BYBIT:USDT": "192873.82600000000000"
+  },
+  "never_balances_at_end": {
+   "BINANCE:SOL-USDT-PERP": "-997.40",
+   "BINANCE:USDT": "499956.878941335",
+   "BYBIT:SOL-USDT-PERP": "997.400000000000",
+   "BYBIT:USDT": "200006.3947996000000000000000"
+  }
+ }
+}
