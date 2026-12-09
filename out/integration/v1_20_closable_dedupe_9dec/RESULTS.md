@@ -40,8 +40,8 @@ Arm: the Step 8a "30 Oct stressed fixed" run (v1_22 TEST, TWAP parent USD 500k, 
 | End | stopped by the disk guard (rc 143) | rc 0, economics RECONCILED, gate PASS |
 | Safety log | 4.36 GB at the stop | **5.3 MB** for the whole run |
 | UNWIND_VENUE_SKIPPED / AVAILABLE, RESIDUAL_DETECTED rows | about 388k / 388k / 194k in the first 300 MB | 2 / 1 / 37; 78 repeats suppressed |
-| A residual no venue could close | 0.01 SOL, open from the unwind on | none: one unwind rounded to the closable size (0.21 SOL residual: Bybit 0.2 sent, 0.11 left for Binance), `UNWIND_ROUNDED_TO_CLOSABLE` 1 |
-| Kill switch | latched (the 8b mechanism) | not latched |
+| A residual no venue could close | 0.01 SOL, open at the stop | none: one unwind rounded to the closable size (0.21 SOL residual: Bybit 0.2 sent, 0.11 left for Binance), `UNWIND_ROUNDED_TO_CLOSABLE` 1 |
+| Kill switch | not checked in the stopped run | not latched |
 | Longest stretch at one lot or more | | 2.0 s; open residual at the end: none (net 0.00024 SOL, below every lot) |
 | Orders / fills | 356 / 596 at the stop | 900 / 1,544 |
 | Equity (USDT) | −51.17 at the stop | −289.62 (fees −135.68) |
