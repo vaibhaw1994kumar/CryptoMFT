@@ -560,10 +560,15 @@ class ExecutionLayer:
     # ── intents ──────────────────────────────────────────────────────────────
     def _create(self, *, role: str, side: str, qty: float, venues: tuple[str, ...], worst_price: float | None, now: float,
                 signal_id: int, parent: ExecutionIntent | None, parent_filled_qty: float, urgency: str, deadline_ts: float | None,
-                reason: str, tactic_hint: str, dust_included: float = 0.0, estimate: dict | None = None, sor: dict | None = None) -> ExecutionIntent:
+                reason: str, tactic_hint: str, dust_included: float = 0.0, estimate: dict | None = None, sor: dict | None = None, intent_id: str | None = None) -> ExecutionIntent:
         kind = _KIND[role]
-        self._serial[(signal_id, kind)] += 1
-        iid = f"sig{signal_id}-{kind}{self._serial[(signal_id, kind)]}"
+        if intent_id is None:
+            self._serial[(signal_id, kind)] += 1
+            iid = f"sig{signal_id}-{kind}{self._serial[(signal_id, kind)]}"
+        else:                                                           # 2.4 fix 1 (sor.resume_after_restart): a parent re-created under its saved id; the counter moves past it, so no later id repeats it
+            iid, tail = intent_id, intent_id.removeprefix(f"sig{signal_id}-{kind}")
+            if tail.isdigit():
+                self._serial[(signal_id, kind)] = max(self._serial[(signal_id, kind)], int(tail))
         it = ExecutionIntent(intent_id=iid, role=role, instrument=self.instrument, side=side, qty=qty, venues=tuple(venues),
                              worst_price=worst_price, urgency=urgency, deadline_ts=deadline_ts, tactic_hint=tactic_hint, reason=reason,
                              parent_id=parent.intent_id if parent is not None else "", parent_filled_qty=parent_filled_qty,
@@ -861,6 +866,11 @@ class ExecutionLayer:
         if verdict != "STRETCH":
             self.counts["parents_" + verdict.lower()] += 1
         self.counts["parents_opened"] += 1
+        return self._parent_register(it, hr, hv_given, leg_venues, admission_limits, admission_venue_room, priority, reserve_at_admission, now)
+
+    def _parent_register(self, it: ExecutionIntent, hr: float, hv_given: dict, leg_venues: list, admission_limits: bool, admission_venue_room: bool, priority: int,
+                         reserve_at_admission: bool, now: float) -> ExecutionIntent:
+        """A parent's admission info, priority and hold (D11), as _open_parent sets them; also the resume of a parent after a restart (resume_parent)."""
         self._parent_admission[it.intent_id] = {"hr": hr, "hv": hv_given, "legs": leg_venues, "limits": admission_limits, "venue_room": admission_venue_room}      # 8 Dec gap 1g
         if priority:
             self._parent_priority[it.intent_id] = priority
@@ -873,6 +883,35 @@ class ExecutionLayer:
             else:
                 self._parent_hold_sync(it.intent_id)
             self.counts["parent_holds_made"] += 1
+        return it
+
+    def parent_record(self, parent_id: str) -> dict:
+        """2.4 fix 1 (owner 10 Dec, sor.resume_after_restart): what resume_parent needs to re-create a parent in a new process, as JSON: the intent record (with the parent fields), its
+        admission info, priority and whether it holds venue room (D11). Its fills are NOT here: after a restart they come from the venue (the restored plans after the restart check)."""
+        it = self.intents[parent_id]
+        adm = self._parent_admission.get(parent_id, {})
+        return {**it.as_record(), "admission": {"hr": adm.get("hr", 0.0), "hv": dict(adm.get("hv") or {}), "legs": [list(x) for x in adm.get("legs") or ()],
+                                                "limits": bool(adm.get("limits")), "venue_room": bool(adm.get("venue_room"))},
+                "priority": self._parent_priority.get(parent_id, 0), "reserve_at_admission": parent_id in self.parent_holds}
+
+    def resume_parent(self, rec: dict, filled_qty: float, now: float) -> ExecutionIntent:
+        """2.4 fix 1: re-create a parent from parent_record after a restart, under its saved id, creation time, deadline, size and price cap; none of the start checks run again (it was
+        admitted before the restart). Registered as _open_parent registers it; then `filled_qty` (what the venue confirms done) is booked through note_filled, which sets its state and hold."""
+        from .intent import PARENT_FIELDS
+        sor = {k: rec[k] for k in PARENT_FIELDS if k in rec}
+        sor["is_parent"] = True
+        it = self._create(role=rec["role"], side=rec["side"], qty=float(rec["qty"]), venues=tuple(rec["venues"]), worst_price=rec["worst_price"], now=float(rec["created_ts"]),
+                          signal_id=int(rec["signal_id"]), parent=None, parent_filled_qty=0.0, urgency=rec.get("urgency", "normal"), deadline_ts=rec["deadline_ts"],
+                          reason=rec.get("reason", ""), tactic_hint=rec.get("tactic_hint", ""), sor=sor, intent_id=rec["intent_id"])
+        adm = rec.get("admission") or {}
+        self.counts["parents_resumed"] += 1
+        self._parent_register(it, float(adm.get("hr", 0.0)), dict(adm.get("hv") or {}), [tuple(x) for x in adm.get("legs") or ()], bool(adm.get("limits")),
+                              bool(adm.get("venue_room")), int(rec.get("priority", 0)), bool(rec.get("reserve_at_admission")), now)
+        if self.journal.room():
+            self.journal.append({"seq": len(self.journal), "event": "parent_resumed", "intent_id": it.intent_id, "filled_qty": filled_qty, "ts": now})
+        if filled_qty > 0:
+            self._move(it, IntentState.WORKING, now, "resumed after a restart")      # its increments had been sent before the restart (accepted -> working, as on the first increment)
+            self.note_filled(it, float(filled_qty), now)
         return it
 
     def leg_venue_rooms(self, legs: list[tuple[str, str, float]], own_parent: str = "") -> list[float] | None:
@@ -1421,6 +1460,26 @@ class IntentObserver:
         it = self._by_order.get(old.order_id)
         if it is not None:
             self._child(it, new, now, passive=bool(new.post_only))
+
+    def resume_increment(self, parent_id: str, plan, order, now: float) -> ExecutionIntent:
+        """2.4 fix 1 (sor.resume_after_restart): a parent order restored after a restart that may still be live at the venue becomes an increment of the resumed parent again: its rest counts as
+        the parent's working quantity, and fills after the restart roll up into the parent (order_changed). What it had filled is already in the parent's done (resume_parent), so it is not
+        booked again: the order's fill so far is this increment's start."""
+        sid = self._signal.setdefault(plan.parent_id, len(self._signal) + 1)
+        p = self.layer.intents[parent_id]
+        it = self.layer._create(role=Role.PRIMARY, side=order.side.value.lower(), qty=float(order.quantity), venues=(order.venue,), worst_price=self._px(order.limit_price), now=now,
+                                signal_id=sid, parent=None, parent_filled_qty=0.0, urgency="normal", deadline_ts=p.deadline_ts, reason="resumed after a restart", tactic_hint="",
+                                sor={"parent_order": parent_id, "purpose": p.purpose})
+        filled = float(order.filled_quantity)
+        self._by_order[order.order_id] = it
+        self._filled[order.order_id] = filled
+        self._first_child.setdefault(it.intent_id, order.order_id)
+        self.layer.child_sent(it, order.order_id, order.order_id, "PASSIVE", now)
+        if filled > 1e-12:
+            it.filled_qty = filled
+            self.layer._move(it, IntentState.PARTIALLY_DONE, now, "filled before the restart")
+        self.counts["increments_resumed"] += 1
+        return it
 
     def unwind_child(self, plan, order, now: float) -> None:
         sid = self._signal.setdefault(plan.parent_id, len(self._signal) + 1)

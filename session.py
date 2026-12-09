@@ -319,6 +319,24 @@ class SorParentRun:
         return (not purpose_reduces_risk(str(self.parent_cfg.get("purpose", "")), False), self.priority, self.index)
 
 
+def sor_resume_problem(sor: dict, plan_store) -> str | None:
+    """2.4 fix 1 (owner 10 Dec: "Resume the parent"): what is wrong with sor.resume_after_restart, or None (absent / false = off). On: each parent's row is saved in the plan store
+    (session_stops, sor_parent:<name>) and a restarted process resumes it; so a plan store is needed, and every parent needs an algo (its slices' plans are found by their opportunity id)."""
+    v = sor.get("resume_after_restart", False)
+    if not isinstance(v, bool):
+        return "must be true or false (absent = false)"
+    if not v:
+        return None
+    if plan_store is None:
+        return "needs the plan store (each parent's row is saved there): a replay with --restart-at, or a session with a plan store"
+    blocks = list(sor.get("parents") or ([sor["parent"]] if sor.get("parent") else []))
+    if not blocks:
+        return "needs a parent (sor.parent or sor.parents)"
+    if any(not isinstance(b, dict) or not b.get("algo") for b in blocks):
+        return "every parent needs an algo (a slice's plan is found by its opportunity id, sor-<parent>-slice<k>-send<n>)"
+    return None
+
+
 def sor_parents_problem(sor: dict) -> str | None:
     """Step 13a: what is wrong with sor.parents, or None (absent is fine). A list of one or more parent blocks, each a sor.parent block with a unique name and an integer priority (optional,
     lower first). Two or more parents: each sends its own slices (algo), since a strategy's package can be an increment of one parent only; and their children follow one rule (child_rules
@@ -659,6 +677,11 @@ class TradingSession:
             TradingSession._sor_load_front(self)
         elif self._sor_parent_cfg:
             TradingSession._sor_parent_setup(self, cfg)
+        bad = sor_resume_problem(sor_cfg, self.oms.plan_store)                  # 2.4 fix 1 (owner 10 Dec: "Resume the parent"; absent = off): a restarted process resumes each saved parent
+        if bad:
+            raise ValueError(f"sor.resume_after_restart: {bad}")
+        self._sor_resume = bool(sor_cfg.get("resume_after_restart", False))
+        self._sor_resume_pending, self._sor_persisted = self._sor_resume, {}       # pending: the first step after the restart check reads the saved rows; parent name -> the saved (state, amended, id)
         n_venue = n_venue_start_problems(tuple(cfg.venues), route_map=self._route_map, book_gate_rule=book_gate_rule, strategies_given=strategies is not None, maker_venues=self.maker_venues)
         if n_venue:                                                            # step 8: the route map is known only once the execution layer is built
             raise ValueError(PHASE2_NOT_COMPLETE + f" (strategy.venues: {list(cfg.venues)}; missing: {'; '.join(n_venue)})")
@@ -2765,16 +2788,98 @@ class TradingSession:
         front.load_into(self)
 
     def _sor_step(self, now: int) -> None:
-        """SOR part 2 (one parent, sor.parent): _sor_step_one. Step 13a (sor.parents): each working parent in the order, on its own fields, then the front parent is held again."""
+        """SOR part 2 (one parent, sor.parent): _sor_step_one. Step 13a (sor.parents): each working parent in the order, on its own fields, then the front parent is held again.
+        2.4 fix 1 (sor.resume_after_restart): no parent opens before the restart check has run; the first step after it resumes each saved parent; each parent's row is saved on change."""
+        resume = getattr(self, "_sor_resume", False)
+        if resume and self._sor_resume_pending:
+            if "restart_reconciliation_pending" in (getattr(self.oms, "_restart_account_problems", {}).get("ALL") or ()):
+                return
+            TradingSession._sor_resume_all(self, now)
         runs = getattr(self, "_sor_runs", None)
         if not runs:
-            return TradingSession._sor_step_one(self, now)
+            TradingSession._sor_step_one(self, now)
+            if resume:
+                TradingSession._sor_persist(self, "", now)
+            return
         for run in runs:
             if run.parent_state in SOR_RUN_ACTIVE:
                 run.load_into(self)
                 TradingSession._sor_step_one(self, now)
+                if resume:
+                    TradingSession._sor_persist(self, run.name, now)
                 run.save_from(self)
         TradingSession._sor_load_front(self)
+
+    def _sor_persist(self, name: str, now: int) -> None:
+        """2.4 fix 1: the loaded parent's row in the plan store (session_stops, sor_parent:<name>), written when its state, amend or id changes: the layer's parent record, the schedule and its
+        start, the live cap, the lookback. Its fills are not saved: after a restart they come from the venue."""
+        st, pid = self._sor_parent_state, self._sor_parent_id
+        key = (st, bool(self._sor_amended), pid)
+        if st in ("", "waiting") or self._sor_persisted.get(name) == key:
+            return
+        obs = self.intent_observer
+        payload = {"name": name, "state": st, "amended": bool(self._sor_amended), "first_ns": self._sor_first_ns, "volume": float(self._sor_volume)}
+        if pid and pid in obs.layer.intents:
+            payload.update(layer=obs.layer.parent_record(pid), schedule=[list(x) for x in obs.schedule], schedule_t0=obs.schedule_t0, live_cap=obs.live_cap)
+        self.oms.plan_store.save_stop("sor_parent:" + name, st in SOR_RUN_ACTIVE, now, payload)
+        self._sor_persisted[name] = key
+
+    def _sor_resume_all(self, now: int) -> None:
+        """2.4 fix 1: after the restart check, each parent with a saved row is resumed (_sor_resume_one); a parent with none starts as before (waiting, then opens)."""
+        self._sor_resume_pending = False
+        rows = self.oms.plan_store.load_stops()
+        runs = getattr(self, "_sor_runs", None)
+        if not runs:
+            row = rows.get("sor_parent:")
+            if row:
+                TradingSession._sor_resume_one(self, row["payload"], now)
+            return
+        for run in runs:
+            row = rows.get("sor_parent:" + run.name)
+            if row:
+                run.load_into(self)
+                TradingSession._sor_resume_one(self, row["payload"], now)
+                run.save_from(self)
+        TradingSession._sor_load_front(self)
+
+    def _sor_resume_one(self, payload: dict, now: int) -> None:
+        """2.4 fix 1: one saved parent. Ended (declined, expired): it stays ended (PARENT_NOT_RESUMED); nothing opens again. Open or expiring: re-created in the layer under its saved id,
+        creation time, deadline, size and schedule; done = the PRIMARY fills of the restored plans whose opportunity id is sor-<parent>-... (after the restart check: the venue's fills); those
+        plans map to the parent again; the send count and last slice continue from their ids, so no opportunity (plan) id repeats."""
+        import re
+        st, name, obs = str(payload["state"]), str(payload.get("name", "")), self.intent_observer
+        rec = payload.get("layer") or {}
+        pid = str(rec.get("intent_id", ""))
+        if st not in ("open", "expiring") or not rec.get("qty"):
+            self._sor_parent_state, self._sor_parent_id = st, pid
+            self._sor_persisted[name] = (st, bool(payload.get("amended")), pid)
+            self.ledger.record("PARENT_NOT_RESUMED", now, parent_order=pid, state=st, reason="the parent had ended before the restart: it is not opened again")
+            return
+        prefix = f"sor-{pid}-"
+        plans = sorted((p for p in self.oms.plans.values() if p.opportunity.opportunity_id.startswith(prefix)), key=lambda p: p.opportunity.observed_ts_ns)
+        done = round(sum(float(c.filled_quantity) for p in plans for c in p.children if str(c.order_role).upper() == "PRIMARY"), 12)
+        it = obs.layer.resume_parent(rec, done, now / 1e9)
+        increments = 0
+        for p in plans:
+            obs.plan_parent[p.parent_id] = pid
+            for c in p.children:                                        # a restored parent order still live at the venue: an increment again (its rest is working, later fills count)
+                if str(c.order_role).upper() == "PRIMARY" and order_may_be_live(p, c):
+                    obs.resume_increment(pid, p, c, now / 1e9)
+                    increments += 1
+        obs.parent_order = pid
+        obs.schedule = [tuple(x) for x in payload.get("schedule") or ()]
+        obs.schedule_t0, obs.live_cap = float(payload.get("schedule_t0", 0.0)), payload.get("live_cap")
+        self._sor_parent_id, self._sor_parent_state, self._sor_amended = pid, st, bool(payload.get("amended"))
+        self._sor_first_ns, self._sor_volume = payload.get("first_ns"), float(payload.get("volume", 0.0))
+        sends = [(int(m.group(1)), int(m.group(2))) for p in plans if (m := re.search(r"-slice(\d+)-send(\d+)$", p.opportunity.opportunity_id))]
+        self._sor_sends, self._sor_slice_k = max((n for _k, n in sends), default=0), max((k for k, _n in sends), default=0)
+        self._sor_last_send_ns = max((p.opportunity.observed_ts_ns for p in plans), default=0)
+        if st == "expiring":
+            obs.layer.parent_expired(pid, now / 1e9)
+            self._sor_expiring_since = now
+        self._sor_persisted[name] = (st, self._sor_amended, pid)
+        self.ledger.record("PARENT_RESUMED", now, parent_order=pid, state=st, qty=str(it.qty), filled=str(done), plans=len(plans), sends=self._sor_sends, slice_k=self._sor_slice_k,
+                           restored_orders_maybe_live=sum(1 for p in plans for c in p.children if order_may_be_live(p, c)), increments_resumed=increments, deadline_ns=int(it.deadline_ts * 1e9))
 
     def _sor_step_one(self, now: int) -> None:
         """SOR part 2: open the parent after the lookback, expire it at its deadline. Called on every book event and tick."""
