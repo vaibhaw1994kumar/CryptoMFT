@@ -455,6 +455,8 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             kill_on_unresolved=bool(timeout_config.get("kill_on_unresolved", True)),
             maker_ack_deadline=bool(timeout_config.get("maker_ack_deadline", False)),
             cancel_owed_resends=int(timeout_config.get("cancel_owed_resends", 0)),
+            restart_adopt_resting_orders=bool(timeout_config.get("restart_adopt_resting_orders", False)),          # restart fixes (owner 10 Dec): absent = off
+            restart_never_placed_after_ns=(int(timeout_config["restart_never_placed_after_ms"]) * 1_000_000 if timeout_config.get("restart_never_placed_after_ms") is not None else None),
         ),
         book_sanity=BookSanityPolicy(
             max_mid_jump_bps=_optional_decimal(
@@ -1066,6 +1068,23 @@ def apply_budget_blocks(profile: dict) -> tuple[dict, dict | None]:
     return doc, report
 
 
+def _restart_fix_timeouts(oms_block: dict) -> dict:
+    """Restart fixes (owner 10 Dec, Step 2.4 findings 2 and 3): the profile's oms.restart_adopt_resting_orders (true/false) and oms.restart_never_placed_after_s (seconds > 0) as the core config's
+    oms.timeouts keys. Absent (every profile): nothing is written, so the core config is unchanged."""
+    import math
+    out: dict = {}
+    if "restart_adopt_resting_orders" in oms_block:
+        if not isinstance(oms_block["restart_adopt_resting_orders"], bool):
+            raise ValueError("oms.restart_adopt_resting_orders must be true or false (absent = off)")
+        out["restart_adopt_resting_orders"] = oms_block["restart_adopt_resting_orders"]
+    if "restart_never_placed_after_s" in oms_block:
+        s = oms_block["restart_never_placed_after_s"]
+        if isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(float(s)) or float(s) <= 0:
+            raise ValueError(f"oms.restart_never_placed_after_s must be a number of seconds > 0 (absent = off), got {s!r}")
+        out["restart_never_placed_after_ms"] = int(round(float(s) * 1000))
+    return out
+
+
 def raw_config_from_profile(
     profile: dict, *, pair: str, venues: tuple[str, ...], ticks: dict[str, str | float], quantity_steps: dict[str, str | float], size_base: float,
     seed: int = 7, max_book_age_s: float = 0.5, latency_sensitivity: str | None = None, venue_cap_base: float | None = None, min_notional_by_venue: dict[str, str] | None = None,
@@ -1145,7 +1164,8 @@ def raw_config_from_profile(
             "margin_accounts": {v: {"margin_enabled": True} for v in margin_venues},
         },
         "oms": {"timeouts": {"maker_ack_deadline": bool((profile.get("oms") or {}).get("maker_ack_deadline", False)),
-                             **({"cancel_owed_resends": int((profile.get("oms") or {})["cancel_owed_resends"])} if "cancel_owed_resends" in (profile.get("oms") or {}) else {})},   # owner 23 Nov: only when the profile sets it (identity)
+                             **({"cancel_owed_resends": int((profile.get("oms") or {})["cancel_owed_resends"])} if "cancel_owed_resends" in (profile.get("oms") or {}) else {}),   # owner 23 Nov: only when the profile sets it (identity)
+                             **_restart_fix_timeouts(profile.get("oms") or {})},   # restart fixes (owner 10 Dec): only when the profile sets them (identity)
                 "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": priority, **({"max_residual_base_by_venue": cap_by_venue} if cap_by_venue else {}), "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
                              "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS,
                              **({"unwind_no_venue_alarm": bool((profile.get("oms") or {})["unwind_no_venue_alarm"])} if "unwind_no_venue_alarm" in (profile.get("oms") or {}) else {}),   # owner 30 Nov H04 R1/R2: only when the profile sets it (identity)

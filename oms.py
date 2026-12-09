@@ -511,6 +511,7 @@ class OMS:
         self._restart_account_problems: dict[str, list[str]] = {}          # owner 13 Nov: venue -> what its account snapshot did not settle (fetch failed, unknown order, position or execution mismatch); non-empty keeps the gate closed
         self._restart_acknowledged: frozenset[tuple[str, str]] = frozenset()  # owner 4 Dec: (venue, order id) an operator acknowledged (acknowledge_restart_orders); empty (the default): OFF, every rule unchanged
         self._restart_ack_reference: str | None = None
+        self._restart_dispatched: dict[str, dict[str, Any]] = {}          # restart fix 3 (owner 10 Dec, oms.restart_never_placed_after_s; empty when off): order id -> its deferred re-check
         # REJECT_AFTER_FILL_ALARM is once per order across restarts: the recovered reports show which were raised.
         self._reject_after_fill_alarmed.update(
             order.order_id for plan in self.plans.values() for order in plan.children
@@ -2896,6 +2897,8 @@ class OMS:
             self._hedge_on_query(plan, order, status is not None, query_ts)
             if status is not None:
                 self._apply_venue_status(plan, order, status, query_ts)
+                if status.state is not None and order_id in self._restart_dispatched:          # restart fix 3: the venue knows it (empty when off)
+                    self._restart_never_placed_settle(plan, order, status, query_ts, "venue_query")
                 if self._cancel_owed:
                     self._settle_owed_cancel(plan, order, query_ts)       # owner 23 Nov: an owed cancel is re-sent, cleared or given up here
                 if order.state in TERMINAL_ORDER_STATES or (
@@ -2907,6 +2910,8 @@ class OMS:
                     self._requery_orders.discard(order_id)
                     self._deferred_close.pop(plan.parent_id, None)
                     self._finalize_plan(plan, self._next_execution_ts(query_ts), self._books)
+                    if order_id in self._restart_dispatched:                      # restart fix 3: unknown to the venue after the wait = never placed (empty when off)
+                        self._restart_never_placed_settle(plan, order, status, query_ts, "venue_query")
                     continue
             if entry[1] >= policy.max_queries:
                 self._report_deadlines.pop(order_id, None)
@@ -6184,6 +6189,104 @@ class OMS:
         reconcile_account_after_restart has run (that call clears this marker and leaves only what the venues' accounts did not settle)."""
         self.restart_reconcile_gate = True
         self._restart_account_problems.setdefault("ALL", []).append(reason)
+        policy, ts = self.order_timeout_policy, self._last_execution_ts_ns
+        if policy.restart_adopt_resting_orders and self.parent_child_lifetime_ns is not None:
+            # Restart fix 2 (owner 10 Dec, oms.restart_adopt_resting_orders; off = nothing here): the recovered children of the SOR parent are parent children again (parent_of_plan, the session's
+            # shared map, starts empty in a new process): the parent child's resting life, and S0 and the edge withdrawals leave them alone, as in the first process. The parent order id is the one in
+            # the plan's opportunity id (sor-<parent>-slice<k>-send<n>).
+            restored = {}
+            for pid, plan in sorted(self.plans.items()):
+                oid = plan.opportunity.opportunity_id
+                if plan.opportunity.strategy_id == "sor_parent" and pid not in self.parent_of_plan:
+                    self.parent_of_plan[pid] = restored[pid] = oid[4:oid.index("-slice")] if oid.startswith("sor-") and "-slice" in oid else oid
+            if restored:
+                self.ledger.record("RESTART_PARENT_PLANS_RESTORED", ts, plans=len(restored), parent_orders=sorted(set(restored.values())))
+        wait = policy.restart_never_placed_after_ns
+        if wait is not None:
+            # Restart fix 3 (owner 10 Dec, oms.restart_never_placed_after_s; off = nothing here): a recovered order never acknowledged is queried (the recovery's own venue query, moved) no
+            # earlier than its send time plus the wait, so an order still on its way can land first. "Unknown to venue" then = never placed (_restart_never_placed_settle).
+            for pid in sorted(self._restart_unreconciled):
+                plan = self.plans.get(pid)
+                for order in (plan.children if plan is not None else ()):
+                    if order.order_id in self._restart_dispatched or not self._restart_never_acknowledged(order):
+                        continue
+                    t0, basis = self._restart_order_t0(plan, order, ts, ack_first=False)
+                    due = max(t0 + wait, ts)
+                    if order.order_id in self._report_deadlines:
+                        self._report_deadlines[order.order_id][0] = max(self._report_deadlines[order.order_id][0], due)
+                        self._requery_orders.add(order.order_id)
+                    else:
+                        self._watch_order(order, due, immediate=True, count_unknown=False)
+                    self._restart_dispatched[order.order_id] = {"parent_id": pid, "sent_ts_ns": t0, "sent_basis": basis, "wait_ns": wait, "due_ns": due}
+                    self.ledger.record("RESTART_ORDER_RECHECK_SET", ts, parent_id=pid, order_id=order.order_id, venue=order.venue, local_state=order.state.value,
+                                       sent_ts_ns=t0, sent_basis=basis, wait_ns=wait, due_ns=due)
+
+    @staticmethod
+    def _restart_never_acknowledged(order: ChildOrder) -> bool:
+        """Restart fix 3: DISPATCHED and never acknowledged: built or sent, no exchange order id in any report."""
+        return order.state in (OrderState.SENT, OrderState.CREATED) and not any(row.get("venue_order_id") for row in order.state_updates)
+
+    @staticmethod
+    def _restart_order_t0(plan: ParentPlan, order: ChildOrder, before_ns: int, *, ack_first: bool) -> tuple[int, str]:
+        """Restart fixes 2 and 3: an order's ORIGINAL time from the reports the first process kept (a venue read at or after `before_ns`, the restart's own, is left out): its first acknowledgement (ack_first; the
+        time the first process armed the resting life from), else its send, else the plan's creation. Returns (ts_ns, basis)."""
+        rows = [r for r in order.state_updates if r.get("source") != OrderUpdateSource.REST_QUERY.value or int(r.get("observed_ts_ns") or 0) < before_ns]     # not this restart's own venue reads
+        for state, basis in ((("ACKNOWLEDGED", "first_process_ack"),) if ack_first else ()) + (("SENT", "send_time"),):
+            hit = next((r for r in rows if r.get("state") == state and r.get("event_ts_ns") is not None), None)
+            if hit is not None:
+                return int(hit["event_ts_ns"]), basis
+        return int(plan.opportunity.observed_ts_ns), "plan_created"
+
+    def _restart_adopt_open_orders(self, plans: list[ParentPlan], venue_orders: dict[str, VenueOrderSnapshot], now_ns: int) -> int:
+        """Restart fix 2 (owner 10 Dec, oms.restart_adopt_resting_orders): every recovered post-only order the venue still holds open is adopted with the resting life the first process gave it
+        (_order_lifetime_of: the parent child's life for a parent child, else order_lifetime_ns), counted from its ORIGINAL acknowledgement, else its send. A life already over is armed at now,
+        so _expire_due_orders cancels it at once (never at a time before the restart). One RESTART_ORDER_ADOPTED row per order. Returns the count."""
+        n = 0
+        for plan in plans:
+            life = self._order_lifetime_of(plan)
+            for order in plan.children:
+                snap = venue_orders.get(order.order_id)
+                if not order.post_only or snap is None or snap.state not in RESTING_ORDER_STATES or order.state not in LIVE_ORDER_STATES:
+                    continue
+                t0, basis = self._restart_order_t0(plan, order, now_ns, ack_first=True)
+                row: dict[str, Any] = {"parent_id": plan.parent_id, "order_id": order.order_id, "venue": order.venue, "venue_state": snap.state.value, "lifetime_ns": life,
+                                       "parent_child": plan.parent_id in self.parent_of_plan, "t0_ns": t0, "t0_basis": basis}
+                if life is None:
+                    row["action"] = "rests: no lifetime rule (as in the first process)"
+                else:
+                    deadline = t0 + life
+                    self._lifetime_deadlines[order.order_id] = max(deadline, now_ns)
+                    row.update(deadline_ns=deadline, action="cancel_at_restart: its life was over" if deadline <= now_ns else "rests_until_deadline")
+                self.ledger.record("RESTART_ORDER_ADOPTED", now_ns, **row)
+                n += 1
+        return n
+
+    def _restart_never_placed_settle(self, plan: ParentPlan, order: ChildOrder, status: VenueOrderStatus | None, ts_ns: int, via: str) -> None:
+        """Restart fix 3 (owner 10 Dec): the re-check of a recovered order never acknowledged. The venue knows it (`status.state` set, or the account snapshot listed it): seen, nothing more.
+        Unknown to the venue (the query path has made it REJECTED with zero fill): RESTART_ORDER_NEVER_PLACED, and a plan that is now closed with every order final leaves the restart gate
+        (its plan_unreconciled problem is removed; a venue left with no problem is dropped), so the gate opens if nothing else holds it."""
+        info = self._restart_dispatched.pop(order.order_id, None)
+        if info is None:
+            return
+        info = {k: v for k, v in info.items() if k != "parent_id"}
+        if status is None or status.state is not None:
+            self.ledger.record("RESTART_ORDER_SEEN_AT_VENUE", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, via=via,
+                               venue_state=(status.state.value if status is not None and status.state is not None else ""), **info)
+            return
+        settled = plan.parent_id in self._restart_unreconciled and plan.state == PlanState.CLOSED and all(o.state in TERMINAL_ORDER_STATES for o in plan.children)
+        if settled:
+            self._restart_unreconciled.discard(plan.parent_id)
+            note = f"plan_unreconciled:{plan.parent_id}"
+            for name in list(self._restart_account_problems):
+                rows = [r for r in self._restart_account_problems[name] if r != note]
+                if rows:
+                    self._restart_account_problems[name] = rows
+                else:
+                    del self._restart_account_problems[name]
+        self.ledger.record("RESTART_ORDER_NEVER_PLACED", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, via=via, order_state=order.state.value,
+                           filled=str(order.filled_quantity), plan_state=plan.state.value, plan_left_restart_gate=settled,
+                           gate_open=not (self._restart_unreconciled or self._restart_account_problems), **info)
+        self._persist(plan, ts_ns, "RESTART_ORDER_NEVER_PLACED", order_id=order.order_id, sent_ts_ns=info["sent_ts_ns"], wait_ns=info["wait_ns"])
 
     def acknowledge_restart_orders(self, orders: Iterable[tuple[str, str]], reference: str) -> None:
         """Owner 4 Dec: an operator's explicit acknowledgement of named venue orders no plan knows (testnet drill orders). In reconcile_account_after_restart a listed order passes ONLY while the venue
@@ -6287,6 +6390,12 @@ class OMS:
                 self._restart_unreconciled.discard(plan.parent_id)
                 self.ledger.record("RESTART_PLAN_RECONCILED_LIVE", now_ns, parent_id=plan.parent_id, plan_state=plan.state.value)
             booked_executions += sum(1 for oid in plan_orders if plan_orders[oid].filled_quantity > booked_before.get(oid, Decimal("0")))
+        for oid in sorted(set(self._restart_dispatched) & set(venue_orders)):                 # restart fix 3: an order the venue's account lists was placed (empty when off)
+            plan = self.plans.get(self._restart_dispatched[oid]["parent_id"])
+            order = next((o for o in plan.children if o.order_id == oid), None) if plan is not None else None
+            if order is not None:
+                self._restart_never_placed_settle(plan, order, None, now_ns, "account_snapshot")
+        adopted = self._restart_adopt_open_orders(open_plans, venue_orders, now_ns) if self.order_timeout_policy.restart_adopt_resting_orders else None     # restart fix 2 (off: None)
         # what this call itself sent (a hedge for a missed maker fill) is not in the venue's position as fetched
         sent_here: dict[tuple[str, str], Decimal] = {}
         for plan in self.plans.values():
@@ -6307,6 +6416,8 @@ class OMS:
         report = {"venues_fetched": sorted(snapshots), "since_ns": since_ns, "since_basis": since_basis, "gap_hours": round(gap_ns / 3.6e12, 3), "recovered_open_plans": len(open_plans), "orders_with_a_booked_fill_here": booked_executions,
                   "problems": {k: sorted(set(v)) for k, v in self._restart_account_problems.items()}, "gate_open": not (self._restart_unreconciled or self._restart_account_problems),
                   "unknown_closed_unfilled_reported": {k: len(v) for k, v in sorted(reported_unknown.items())},
+                  **({"adopted_resting_orders": adopted} if adopted is not None else {}),
+                  **({"never_placed_rechecks_pending": len(self._restart_dispatched)} if self.order_timeout_policy.restart_never_placed_after_ns is not None else {}),
                   **({"acknowledged_by_operator": {k: len(v) for k, v in sorted(acknowledged.items())}} if self._restart_acknowledged else {})}
         self.ledger.record("RESTART_ACCOUNT_RECONCILIATION", now_ns, **{k: v for k, v in report.items() if k != "since_ns"}, since_ns=since_ns)
         return report

@@ -520,8 +520,15 @@ class OrderTimeoutPolicy:
     # today): nothing is re-sent, the old behaviour. N > 0: each cancel attempt after the first gets a fresh idempotency key (the router no longer replays the first cancel's cached reject), and the OMS
     # re-sends an owed cancel itself when a re-query finds the order resting, at most N times, then raises CANCEL_OWED_UNRESOLVED once. Kept below max_queries so the alarm comes before the timeout.
     cancel_owed_resends: int = 0
+    # Restart fixes (owner 10 Dec, Step 2.4 findings 2 and 3; profile oms.restart_adopt_resting_orders / oms.restart_never_placed_after_s; absent = off in every profile, the old behaviour):
+    # adopt: after the restart reconciliation a recovered post-only order the venue still holds keeps the resting life the first process gave it (from its original ack, else send time);
+    # never_placed: a recovered order never acknowledged is queried no earlier than its send time plus this wait, and "unknown to venue" then settles its plan for the restart gate.
+    restart_adopt_resting_orders: bool = False
+    restart_never_placed_after_ns: int | None = None
 
     def __post_init__(self) -> None:
+        if self.restart_never_placed_after_ns is not None and self.restart_never_placed_after_ns <= 0:
+            raise ValueError("oms.restart_never_placed_after_s must be a number of seconds > 0 (absent = off)")
         if self.report_timeout_ns < 0 or self.query_interval_ns <= 0:
             raise ValueError("report timeout must be >= 0 and query interval > 0")
         if self.cancel_owed_resends < 0 or (self.cancel_owed_resends and self.cancel_owed_resends >= self.max_queries):

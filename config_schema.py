@@ -112,7 +112,8 @@ SCHEMA: dict[str, Any] = {
     },
     "oms": {
         "timeouts": {"report_timeout_ms": ANY, "query_interval_ms": ANY, "max_queries": ANY,
-                     "kill_on_unresolved": ANY, "maker_ack_deadline": ANY, "cancel_owed_resends": ANY},
+                     "kill_on_unresolved": ANY, "maker_ack_deadline": ANY, "cancel_owed_resends": ANY,
+                     "restart_adopt_resting_orders": ANY, "restart_never_placed_after_ms": ANY},          # restart fixes (owner 10 Dec), absent = off
         "rate_limits": {"enabled": ANY, "quote_share": ANY, "quote_min_free": ANY, "poll_limited": ANY, "poll_share": ANY, "poll_min_free": ANY},
         "private_stream": {"okx_postonly_cancel_source": ANY},          # queue item 5 (owner 3 Dec, B3)
         "residual": {"max_residual_base": ANY, "max_residual_age_ms": ANY, "max_one_sided_notional": ANY,
