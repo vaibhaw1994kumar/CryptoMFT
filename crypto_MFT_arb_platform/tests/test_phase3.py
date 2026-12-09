@@ -2609,6 +2609,59 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual([r["lot_floor"] for r in obs.layer.journal if r.get("event") == "parent_start"], [round(500_000.0 / 72.68 - 6879.4, 12)])
         self.assertEqual(opened["arrival_mids"], {"BYBIT": "72.68", "BINANCE": "72.68"})             # S3 (8 Dec, record only): each venue's mid at the open, the benchmark
 
+    def test_step13a_sor_parents_setting_by_hand(self):
+        """Step 13a (owner 10 Dec: "yes build 13a and 2.4 as proposed"): sor.parents, the rules of the list."""
+        from crypto_stat_arb.session import sor_parents_problem
+        algo = {"name": "twap", "slices": 4}
+        one = {"name": "a", "side": "buy"}
+        self.assertIsNone(sor_parents_problem({}))                                                   # absent: sor.parent as before
+        self.assertIsNone(sor_parents_problem({"parents": [one]}))                                   # one parent may be without an algo (the part 2 path)
+        self.assertIsNone(sor_parents_problem({"parents": [{**one, "algo": algo, "priority": 3}, {"name": "b", "algo": algo}]}))
+        bad = {"both": {"parent": {"side": "buy"}, "parents": [one]}, "empty": {"parents": []}, "not a list": {"parents": one},
+               "no name": {"parents": [{"side": "buy"}]}, "same name": {"parents": [{**one, "algo": algo}, {**one, "algo": algo}]},
+               "float priority": {"parents": [{**one, "priority": 1.5}]}, "bool priority": {"parents": [{**one, "priority": True}]},
+               "two without algo": {"parents": [{**one, "algo": algo}, {"name": "b"}]},
+               "rules differ": {"parents": [{**one, "algo": algo}, {"name": "b", "algo": {**algo, "child_rules": "strategy"}}]}}
+        for why, sor in bad.items():
+            self.assertIsNotNone(sor_parents_problem(sor), why)
+
+    def test_step13a_two_parents_open_in_priority_order_each_on_its_own_fields(self):
+        """Three parents of sor.parents on one session; books 72.67 / 72.69 (mid 72.68) on both venues, lot 0.1 on BYBIT. a: buy USD 500k entry, priority 1, 12 slices; b: buy USD 200k
+        rebalance, priority 0, 4 slices; c: as a with start_after_s 600. One print of 1e6 at t = 1 s, the step at t = 2 s (lookback 1 s).
+        By hand: the order is b (priority 0), a (1), c (2); b opens first with 200,000 / 72.68 = 2751.79 -> 2751.7, a with 500,000 / 72.68 = 6879.47 -> 6879.4; c saw the print as its anchor
+        only (600 s window), so it is still waiting with no volume. Between steps the session holds the first open parent, b: the observer's parent and schedule are b's."""
+        from crypto_stat_arb.session import SorParentRun, TradingSession
+        recs = []
+        obs = self._obs()
+        bk = SimpleNamespace(bids={D("72.67"): D(1)}, asks={D("72.69"): D(1)}, best_bid=D("72.67"), best_ask=D("72.69"))
+        base = {"side": "buy", "purpose": "entry", "duration_s": 5400.0, "lookback_s": 1.0, "cost_band_bps": 50.0}
+        algo = lambda n, seed: {"name": "twap", "slices": n, "maker_venue": "BYBIT", "hedge_venue": "BINANCE", "jitter_seed": seed}
+        ra = SorParentRun(name="a", priority=1, index=0, parent_cfg={**base, "target_usd": 500_000.0, "priority": 1}, parent_state="waiting", algo=algo(12, 7))
+        rb = SorParentRun(name="b", priority=0, index=1, parent_cfg={**base, "target_usd": 200_000.0, "purpose": "rebalance", "priority": 0}, parent_state="waiting", algo=algo(4, 3))
+        rc = SorParentRun(name="c", priority=2, index=2, parent_cfg={**base, "target_usd": 500_000.0, "priority": 2}, parent_state="waiting", algo=algo(12, 5), start_after_ns=int(600e9))
+        fake = SimpleNamespace(intent_observer=obs, _sor_runs=sorted([ra, rb, rc], key=SorParentRun.order_key),
+                               cfg=SimpleNamespace(venues=("BYBIT", "BINANCE"), instrument_id="SOL-USDT-PERP",
+                                                   instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1") if v == "BYBIT" else D("0.01")))),
+                               books={("BYBIT", "SOL-USDT-PERP"): bk, ("BINANCE", "SOL-USDT-PERP"): bk}, _sor_bracket_refusal=lambda venues, now: "",
+                               ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))))
+        self.assertEqual([r.name for r in fake._sor_runs], ["b", "a", "c"])
+        TradingSession._sor_load_front(fake)
+        TradingSession.sor_note_trade(fake, SimpleNamespace(venue="BYBIT", quantity=1e6), 1_000_000_000)
+        self.assertEqual([(r.name, r.volume, r.first_ns, r.anchor_ns) for r in fake._sor_runs],
+                         [("b", 1e6, 1_000_000_000, None), ("a", 1e6, 1_000_000_000, None), ("c", 0.0, None, 1_000_000_000)])
+        TradingSession._sor_step(fake, 2_000_000_000)
+        opened = [kw for name, kw in recs if name == "PARENT_OPENED"]
+        self.assertEqual([(o["parent_order"], o["qty"]) for o in opened], [(rb.parent_id, "2751.7"), (ra.parent_id, "6879.4")])
+        self.assertEqual([r.parent_state for r in fake._sor_runs], ["open", "open", "waiting"])
+        self.assertEqual((len(rb.obs_schedule), len(ra.obs_schedule), rc.obs_schedule), (4, 12, []))
+        self.assertAlmostEqual(sum(q for _o, q in ra.obs_schedule), 6879.4, places=9)
+        self.assertEqual((obs.parent_order, obs.schedule, fake._sor_parent_id), (rb.parent_id, rb.obs_schedule, rb.parent_id))     # the front parent between steps
+        self.assertEqual(obs.layer._parent_priority, {ra.parent_id: 1})                                # the layer's hold order (priority 0 is the default, not stored)
+        fake.oms = SimpleNamespace(parent_of_plan={"plan-a": ra.parent_id, "plan-b": rb.parent_id})
+        role = lambda r: SimpleNamespace(order_role=r)
+        purposes = [TradingSession._sor_purpose_of(fake, SimpleNamespace(parent_id=p), role(r)) for p, r in (("plan-a", "PRIMARY"), ("plan-b", "PRIMARY"), ("plan-a", "HEDGE"), ("plan-x", "PRIMARY"))]
+        self.assertEqual(purposes, ["entry", "rebalance", "hedge", ""])                               # each plan's own parent
+
     def test_d12_answer_long_side_over_the_cap_reduces(self):
         """Owner's D12 answer 5 Dec: long side = longs on all venues + long reservations + the parent's long leg, at or under the USD cap (converted at the admission mid)."""
         obs, p, rec = self._d12({"BYBIT": 100.0, "BINANCE": 300.0}, 100_000.0)            # cap 500 base; longs 400; room 100
@@ -2779,6 +2832,18 @@ class SorPart7Fix(unittest.TestCase):
         raw = _json.loads((root / "config" / "research.json").read_text())
         raw["sor"] = {**dict(yaml.safe_load((root / "profiles" / "perp_perp_maker_taker_v1_22.yaml").read_text())["sor"]), "strategy_parents": True}
         validate_config_keys(raw)
+
+    def test_step13a_sor_parents_key_passes_the_config_schema_and_no_profile_sets_it(self):
+        """Step 13a (owner 10 Dec): sor.parents is known to the schema; absent in every profile (one parent, sor.parent, as before)."""
+        import json as _json, yaml
+        from crypto_stat_arb.config_schema import validate_config_keys
+        root = Path(__file__).resolve().parents[1]
+        raw = _json.loads((root / "config" / "research.json").read_text())
+        raw["sor"] = {"parents": [{"name": "a", "side": "buy"}]}
+        validate_config_keys(raw)
+        for f in sorted((root / "profiles").glob("*.yaml")):
+            doc = yaml.safe_load(f.read_text()) or {}
+            self.assertNotIn("parents", dict((doc.get("sor") or {}) if isinstance(doc, dict) else {}), f.name)
 
     def test_d12_and_d9_keys_pass_the_config_schema(self):
         """gates8 smokes: the v1_22 start was refused because the schema did not know sor.symbol_cap_usd (and sor.self_cross_preference, D9)."""

@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/Users/vaibhav/Documents/Newproject/out/integration/day1/run_day.py", line 21, in <module>
+    raise SystemExit(main(["session", *argv, "--recording", SESSION, "--date", "2026-10-29", "--dataset", "mar2024", *[x for lab in LABELS for x in ("--label", lab)]]))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/660710699612/scratchpad/s13a_tree/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 1288, in main
+    return session_main(argv[1:])
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/660710699612/scratchpad/s13a_tree/crypto_MFT_arb_platform/src/new_backtest/batch_backtest.py", line 766, in session_main
+    replay = SessionReplay(cfg, profile, ticks=dated_ticks(args.date), recorded=True, decompose_markouts=True, mark_from_mid=True, lifecycle_report=args.regime_boundaries is not None,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/660710699612/scratchpad/s13a_tree/crypto_MFT_arb_platform/src/new_backtest/session_replay.py", line 585, in __init__
+    self.session = TradingSession(
+                   ^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/660710699612/scratchpad/s13a_tree/crypto_MFT_arb_platform/src/crypto_stat_arb/session.py", line 656, in __init__
+    raise ValueError(f"sor.parents: every parent's children keep one resting life (child_max_age_s, default one slice interval); got {sorted(lives, key=str)} ns")
+ValueError: sor.parents: every parent's children keep one resting life (child_max_age_s, default one slice interval); got [150000000000, 225000000000] ns
