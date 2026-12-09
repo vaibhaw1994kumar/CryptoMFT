@@ -482,6 +482,32 @@ def tercile_cuts(values: list[float]) -> list[float]:
     return [quantile(ordered, 1 / 3), quantile(ordered, 2 / 3)]
 
 
+# Implementation plan, "Tier 2: the arrival table" (owner 10 Dec, "Yes, build them"): the three arrival-table features the regime terciles lack, with the plan's fixed starting buckets (ASSUMED,
+# not fitted): the hedge size over the displayed depth inside the hedge cap, the hedge book's age at the decision (local receive), and the UTC hour in six four-hour blocks.
+# feature -> (cuts, bucket names): a value below cuts[i] is names[i], at or above the last cut the last name.
+ARRIVAL_FEATURES = {
+    "size_depth": ((0.05, 0.10, 0.25), ("lt5pct", "5to10pct", "10to25pct", "gt25pct")),
+    "book_age": ((0.050, 0.200), ("lt50ms", "50to200ms", "gt200ms")),
+    "hour_block": ((4.0, 8.0, 12.0, 16.0, 20.0), ("h00_04", "h04_08", "h08_12", "h12_16", "h16_20", "h20_24")),
+}
+
+
+def arrival_feature_bucket(feature: str, value: float | None) -> str:
+    """The bucket of one arrival feature (ARRIVAL_FEATURES): size_depth as a fraction (size / depth inside the cap; no depth = infinite = the top bucket), book_age in seconds, hour_block as the
+    UTC hour of day (0 to 24). None or NaN = "unbucketed"."""
+    if value is None or value != value:
+        return "unbucketed"
+    cuts, names = ARRIVAL_FEATURES[feature]
+    return next((n for c, n in zip(cuts, names) if value < c), names[-1])
+
+
+def arrival_features(size: float, depth_in_cap: float | None, book_age_s: float | None, ts_s: float) -> dict[str, str]:
+    """The three arrival-feature buckets of one decision: size over depth inside the cap (depth None = unbucketed, 0 = the top bucket), the book's age, the UTC hour of `ts_s`."""
+    ratio = None if depth_in_cap is None else (float(size) / float(depth_in_cap) if depth_in_cap > 0 else float("inf"))
+    return {"size_depth": arrival_feature_bucket("size_depth", ratio), "book_age": arrival_feature_bucket("book_age", book_age_s),
+            "hour_block": arrival_feature_bucket("hour_block", (float(ts_s) % 86400.0) / 3600.0)}
+
+
 def regime_bucket(value: float | None, cuts: list[float] | None) -> str:
     if value is None or cuts is None:
         return "unbucketed"

@@ -281,7 +281,7 @@ def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: s
         # Build instructions of 7 Dec, Step 5b: the second output, the arrival-cost table. `arrival` {(venue, size_max_base, regime): [signed arrival cost in bps, + = against us, one per sample]};
         # regime "all" or "<dimension>:<bucket>" with the dimension one of metrics.REGIME_DIMS. Each cell: the same nearest-rank quantiles (the sign is kept: a favourable move is not floored), or
         # INSUFFICIENT with no numbers when it holds fewer than `min_samples` (ASSUMED 30 unless the caller says). Absent `arrival`: the document exactly as before.
-        from ..metrics import REGIME_DIMS
+        from ..metrics import ARRIVAL_FEATURES, REGIME_DIMS
         if isinstance(min_samples, bool) or not isinstance(min_samples, int) or min_samples < 1:
             raise ValueError("min_samples must be a whole number >= 1")
         qs = [float(x) for x in arrival_quantiles]
@@ -289,8 +289,10 @@ def fit_dynamic_cap_table(moves_bps_by_size: dict, quantile: float, *, status: s
             raise ValueError("arrival_quantiles must be numbers in (0, 1)")
         cells = []
         for (venue, size, regime) in sorted(arrival, key=lambda k: (str(k[0]), Decimal(str(k[1])), str(k[2]))):
-            if regime != "all" and (":" not in str(regime) or str(regime).split(":", 1)[0] not in REGIME_DIMS or not str(regime).split(":", 1)[1]):
-                raise ValueError(f"arrival cell regime {regime!r}: must be 'all' or '<dimension>:<bucket>' with the dimension one of {REGIME_DIMS}")
+            dim, _, bucket = str(regime).partition(":")
+            if regime != "all" and (dim not in REGIME_DIMS + tuple(ARRIVAL_FEATURES) or not bucket or (dim in ARRIVAL_FEATURES and bucket not in ARRIVAL_FEATURES[dim][1])):
+                raise ValueError(f"arrival cell regime {regime!r}: must be 'all' or '<dimension>:<bucket>' with the dimension one of {REGIME_DIMS} or of metrics.ARRIVAL_FEATURES "
+                                 "(10 Dec, plan Tier 2: then one of its own buckets)")
             xs = sorted(float(x) for x in arrival[(venue, size, regime)])
             cell = {"venue": str(venue), "size_max_base": str(size), "regime": str(regime), "samples": len(xs), "status": "FITTED" if len(xs) >= min_samples else "INSUFFICIENT"}
             if cell["status"] == "FITTED":

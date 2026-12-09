@@ -5078,7 +5078,7 @@ class OMS:
                     "latency_used_s": ({"value": pol.latency_s, "status": "assumed", "delay_basis": pol.cost_table.delay_basis if pol.cost_table is not None else None} if pol.latency_s > 0
                                        else missing("execution.hedge.latency_s is not set")),
                     "confidence": {**{v: e["confidence"] for v, e in by_venue.items()}, "overall": max((e["confidence"] for e in by_venue.values()), key=worst.index, default="insufficient")},
-                    **self._estimate_regime_cells(res, maker, ts_ns, missing),
+                    **self._estimate_regime_cells(res, maker, ts_ns, missing, shown=shown, names=names),
                     **self._estimate_contract(res, float(delta), view, ts_ns, missing)}}
             if self.hedge_policy.plan_choice != "off":            # Step 7a to 7c, 7e: the candidate plans of this hedge, scored; every candidate, the winner and why go on the row
                 pol, cfg, sgn = self.hedge_policy, self.hedge_policy.plan, (1.0 if buy else -1.0)
@@ -5183,12 +5183,33 @@ class OMS:
                           "margin": missing("the OMS does not read margin at a hedge decision (the session's margin check does)")}
         return out
 
-    def _estimate_regime_cells(self, res, maker, ts_ns: int, missing) -> dict:
+    def _estimate_regime_cells(self, res, maker, ts_ns: int, missing, *, shown=None, names=()) -> dict:
         """Step 5c (8 Dec): the maker venue's regime now (its once-a-second sample, bucketed by the table's own cuts) and, per venue of the walk, the arrival-cost cell of each regime dimension
-        beside the "all" cell. Empty when the table has no regime cuts (the estimate as before)."""
+        beside the "all" cell. Empty when the table has no regime cuts (the estimate as before).
+        10 Dec (plan Tier 2): when the table also carries cells of metrics.ARRIVAL_FEATURES, each venue's own buckets at this decision (its allocated size over its depth inside the cap,
+        `shown`; its book's age since the last local receive; the UTC hour block) and the cell of each, with the same fallback to "all". Record only."""
+        from .metrics import ARRIVAL_FEATURES
         table = self.hedge_policy.cost_table
-        if table is None or not table.regime_boundaries:
+        if table is None:
             return {}
+        out = self._estimate_feature_cells(table, res, ts_ns, shown or {}, dict(names)) if any(r[1].partition(":")[0] in ARRIVAL_FEATURES for r in table.arrival) else {}
+        if not table.regime_boundaries:
+            return out
+        return {**out, **self._estimate_regime_tercile_cells(table, res, maker, ts_ns, missing)}
+
+    def _estimate_feature_cells(self, table, res, ts_ns: int, shown: dict, instrument_of: dict) -> dict:
+        from .metrics import arrival_features
+        feats, cells = {}, {}
+        for v, got in sorted(res.per_venue.items()):
+            book = self._books.get((v, instrument_of.get(v)))
+            seen = getattr(book, "last_receive_ts_ns", None) if book is not None else None
+            age = (ts_ns - seen) / 1e9 if seen is not None else None
+            feats[v] = arrival_features(got["quantity"], shown.get(v), age, ts_ns / 1e9)
+            cells[v] = {f"{d}:{b}": table.row_for(Decimal(str(round(got["quantity"], 9))), f"{d}:{b}", v, now_s=ts_ns / 1e9, max_age_s=self.hedge_policy.cost_table_max_age_s, fallback_to_all=True)
+                        for d, b in feats[v].items() if b != "unbucketed"}
+        return {"arrival_features": feats, "arrival_by_feature": cells}
+
+    def _estimate_regime_tercile_cells(self, table, res, maker, ts_ns: int, missing) -> dict:
         from .metrics import REGIME_DIMS, regime_bucket
         now = self._regime_now.get(maker.venue) if maker is not None else None
         if now is None or now[0] < ts_ns // 1_000_000_000 - 1:
