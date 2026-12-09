@@ -33,6 +33,8 @@ A schedule that cannot finish inside min(residual clock, breaker net-exposure 5 
   - Capital: 300k on Bybit and 400k on Binance, as in S3.
 - `sor.symbol_cap_usd` SOL 1,000,000, so that P = X = 5,000 SOL (about USD 475k) is admitted on either side, with room for the price.
 
+- **Dated note, 10 Dec 2026, 19:15 UTC (smoke run, before any ladder result):** the OMS refuses a hedge schedule together with `hedge_faults.dust_carry next_hedge` (v1_22): "hedge schedule with dust_carry next_hedge is not built (9B)". Every arm, the immediate one included, therefore runs with `hedge_faults.dust_carry=off`, so the arms differ only in the schedule. At X ≥ 100 SOL no hedge chunk (≥ 20 SOL) is below Binance's minimum, so the carry has nothing to do in this ladder.
+
 ## Windows (fixed now, by rule)
 - 29 Oct w1 and 30 Oct w2, one window on each of the two days; the S3 / Step 8b windows.
 - 30 Oct w1 is left out because of a fact known before this ladder: in S3 the cost band cancelled every capped IOC child there after the run-up (twap completed 16%), so it would make few hedges.
