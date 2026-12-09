@@ -42,3 +42,28 @@ Items 1 to 6 of CHANGE are built. Item 7 (the v1_20 values) waits on the evidenc
 - New files: none (this results file and `run.sh` are results and a run wrapper under out/).
 - New classes: none.
 - New functions: none. Added instead: one dataclass field (`TimingConfig.processing_source`), one key value (`processing_ms.ioc`), one CLI flag (`--processing-ioc-ms`), and a `request` argument on `processing_ns`.
+
+## v1_20 values and re-pin (10 Dec, CHANGE item 7)
+
+The evidence on/off timing (`~/cmft_mac_runs_20261208/evidence_ab/{ev,noev}/stage_timing.json`) ran v1_20 on the full 29 Oct day, Mac, both arms at once. Busy host: the ratio is the measure, not the absolute times.
+
+| stage, p50 | evidence on | evidence off |
+|---|---|---|
+| hedge_fill_to_submit (84 hedges) | 3.188 ms | 1.273 ms |
+| strategy_eval (162,046) | 0.575 ms | 0.578 ms |
+| feed_to_strategy | 0.182 ms | 0.183 ms |
+
+- The live share of the hedge path is 1.273 / 3.188 = 0.399. The cProfile estimate was about 0.24, so the replay-only routing evidence is about 60% of the hedge path, not 76%.
+- The evidence does not inflate the quote path: strategy_eval is unchanged.
+- v1_20 `timing.processing_ms`:
+  - strategy = 0.19 + 0.71 = 0.90 ms (Tokyo 13c, feed_to_strategy + strategy_eval, p50);
+  - ioc = 5.12 x 0.399 = 2.04 ms (Tokyo 13c hedge_fill_to_submit p50, net of the replay-only evidence).
+- `timing.processing_source` says this.
+- Medians, a constant per order: the tail (13c largest 13.3 ms) is not modelled.
+- v1_20 sha256 53d9761c -> bcf3e970 (GATES.md pin block and v1_20 row; CLAUDE.md candidate text).
+- Tests updated: `test_feed_health` (v1_21 differs from v1_20 by the three timing keys too) and `test_single_candidate` (paper lists `timing.processing_ms` as replay only, not applied).
+- Gates (`gates/v120pt/`):
+  - Tests: 3157 passed, plus the same 2 host-load timing failures in test_live_feed_a9.
+  - v1_18 3-hour identity: 26/26.
+  - G0: FAIL only on the uncommitted v1_20 (disk matches the new pin, HEAD the old). Rerun after this commit.
+- Re-measure: `run.sh` on a tree of this commit (29 Oct and 30 Oct, before = the closable/dedupe after-arm). EXPLORATORY.
