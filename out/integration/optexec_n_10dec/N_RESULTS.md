@@ -127,14 +127,14 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
   - **b. Delay drift** after a Bybit print at our quote (Binance mid): 0.23 bps at 0.1 s, 0.83 at 1 s and 1.00 at 10 s. The curve is concave, so any rate holds only for its window. The cost-chain cut conditioned on simulated fills has n = 97 and is INSUFFICIENT.
   - **c. Gap decay:** half-life 9.6 s [3.4, 15.6] in 1 s bins and 12.0 s in 5 s bins.
   - **d. Binance depth reversion:** half-life 3.6–3.9 s at 2 bps and 8.6–11 s at 5 bps.
-  - **e. L2 depth persistence:** arrival depth over decision depth p05 = 0.82 at 2 bps. The survival-scaled depth is NOT calibrated (1.01–1.26).
+  - **e. L2 depth persistence:** arrival depth over decision depth at 2 bps: p05 0.994 pooled (mean 0.996, 5.4% of arrivals below 1); p05 0.82 among delays above 5.2 ms. The survival-scaled depth is NOT calibrated (1.01–1.26).
   - **f. Cross-venue response:** Bybit follows a Binance run by 0.44 at once and 0.90 by 60 s.
   - **g. Own refill:** NOT IDENTIFIED from public sweeps, because withdrawal and price motion dominate. `own_refill_tau` stays 3.5 s ASSUMED.
   - **h. δ:** Binance 0.44 [0.40, 0.48]; Bybit 0.22 [0.20, 0.25], with the lower end not identified.
   - **Process breach:** three additions (`bootstrap_power`, the `refill_tau` range guard, the `depth_reversion` censoring keys) were coded before their reuse notes were written. The results file says so.
   - **Owner decisions listed, not built:** a redesign of the refill measure; spread regimes in ticks rather than bps; a bucket of its own for zero volatility.
   - Gates: `test_impact_fit` 80 passed (65 before), v1_18 3-hour identity 26/26, G0 PASS. No replay code imports these modules.
-- N4 controller corrections: core edits. Another session ([Build the six remaining SOR items]) holds the core now, and the rule is one editor at a time.
+- N4: see the N4 section below (the other session released the core on 10 Dec).
 - N5: waits on N4.
 - N6: needs at least three fit days and two held-out days; none recorded.
 - ~~N7~~ **DONE (10 Dec):** core 1ebf32a, outer 88049f0.
@@ -144,6 +144,76 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
   - Gates: 50 targeted tests pass, the v1_18 3-hour identity is 26/26 equal (on a frozen core 33028e1 plus this file, without the other session's uncommitted files), and G0 PASSES.
   - Reuse: EXISTS `metrics.COST_DICTIONARY`, `FRAMEWORK_HEADING_OF` and `cost_dictionary_markdown` (owner, 6 Dec). CHANGE: rows and headings added. NEW: none.
 
+## N4 controller corrections (10 Dec)
+
+### Reuse note (written before any N4 code)
+- How I searched: read `ems/venue_selector.py` (`adaptive_child`, `book_eta`, `flow_cost_bps`, `passive_seek_choice`) and `session.py` (`_sor_slice`, `_sor_adaptive`, `_sor_adaptive_check`, `_sor_passive_shadow`); grepped the core and tests for `adaptive`, `liquidity`, `arrival`, `delay_drift`, `cross_venue`.
+- EXISTS:
+  - `venue_selector.adaptive_child`: the controller (pure), with the paper's page-24 case already tested (`test_venue_selector.AdaptiveChildS1`).
+  - `session._sor_adaptive`: its caller (sigma, eta, lambda, minimum child).
+  - `session._sor_adaptive_check`: validation of `sor.parent.algo.adaptive` and `adaptive_settings`.
+  - `session._sor_passive_shadow`: the PARENT_PASSIVE_SHADOW row.
+  - `test_phase3._adaptive_fake`: the session-level test fixture.
+  - `new_backtest/profiles.SWITCHES`: the switch registry.
+  - `sor.parent` is `ANY` in `config_schema.SCHEMA`; its keys are checked in `session.py`, so the new keys are checked in `_sor_adaptive_check`.
+  - Nearest for N4c: `book_eta` (the walk) and N3a's curve. For N4d: nothing in the core reads a waiting drift. For N4e: nothing records a cross-venue response on a parent.
+- CHANGE:
+  - `adaptive_child` gains `m` (N4b, default 1.0) and `drift` (N4d, default 0.0). With both at their defaults the arithmetic is unchanged.
+  - `book_eta` gains `ratio` (N4c arrival depth, default 1.0: unchanged).
+  - `_sor_adaptive` gains the measured risk term (N4a), the multiplier (N4b), the arrival ratio and the fitted form beyond displayed depth (N4c), drift record/use (N4d) and the cross-venue record (N4e). Each new field is written only when its own switch or key is set.
+  - `_sor_adaptive_check` validates the new keys.
+  - `_sor_passive_shadow` adds the enforced adaptive child to its row (N4g), but only when passive_seek is set and the slice was enforced.
+  - `profiles.SWITCHES` gains the new keys.
+- NEW: three functions in `ems/venue_selector.py`, no new file or class:
+  - `liquidity_multiplier`: N4b's m with its guards.
+  - `measured_waiting_sigma`: N4a, the risk term from a measured table; the gap is treated as Ornstein-Uhlenbeck.
+  - `depth_form_eta`: N4c, N3a's average-cost curve as an eta.
+  - Nothing existing computes these three.
+
+### Design (my recommendation, owner order of 10 Dec; every switch absent = today)
+- **a. Risk term.** `adaptive_settings.risk_source`: `settings` (absent: today) or `measured`. Under `measured`, the sigma fed to the controller comes from `adaptive_settings.risk_table` instead of the live 30 s tracker:
+  - `{var_bps2_per_s, half_life_s?, status, source}`;
+  - outright: sigma^2 = var;
+  - gap with `half_life_s`: the variance of an OU gap over the horizon, per second, s^2 (1 - e^(-2 theta tau)) / (2 theta tau);
+  - gap with no table: sigma 0, i.e. urgency zero, the even split of what is left.
+  - Lambda (risk aversion) stays a setting: 3 eta0 / (sigma0^2 T0^2). T0 is now only the way the preference is typed in; it no longer sets the variance. This is my reading of "in place of normal_horizon_s"; the alternative (lambda measured) has nothing to measure it from.
+  - A table whose status is not OBSERVATIONAL is refused at start.
+- **b. Liquidity timing.** `sor.parent.algo.liquidity_timing = {g, m_min, m_max, half_life_s, jump_band, eta_normal?, label}`:
+  - m = clamp((eta_normal / eta)^g, m_min, m_max), with eta_normal = eta0 (the fit days' median, frozen) unless given; the child is multiplied by m before the lot.
+  - m = 1 when the time left is not longer than `half_life_s` (N3d) or this is the last decision (dt >= time left), so the deadline rule wins.
+  - m = 1 when sigma and eta both rose by more than `jump_band` against the last slice.
+  - Later slices absorb the difference, because the controller re-solves from what remains.
+- **c. Eta sources.**
+  - `sor.parent.algo.arrival_depth = {ratio, label}`: every displayed quantity in the book walk is multiplied by `ratio` (from N3e, the empirical arrival/decision ratio; not the uncalibrated survival scaling).
+  - `adaptive_settings.eta_source = book_fit` with `depth_form {b, delta, band_bps, qd_max, status, source}`: when the walk runs past the displayed book (`book_eta` status `short`), eta comes from N3a's curve b (Q/D)^delta / (1 + delta) bps, with D the displayed depth within `band_bps`; otherwise it comes from the walk. One or the other per slice, never both, and the record says which.
+  - N3a's depth form needs no volume or volatility input. The volume form stays record-only (`eta_flow`, today's per-slice V).
+- **d. Delay drift.** `sor.parent.algo.delay_drift = {mode: record|use, rate_bps_per_s, window_s, bps_at_delay, delay_ms, label}`:
+  - record: the expected waiting drift of this slice (rate x dt) and the per-fill delay drift at `delay_ms` (N3b's sub-100 ms cut) go into the record.
+  - use: the rate enters the controller as a linear holding cost mu (the Almgren-Chriss trajectory with drift), x(t) = [(X + c) sinh(k(T - t)) + c sinh(k t)] / sinh(k T) - c, with c = mu / (2 lambda sigma^2) (k = 0: the quadratic limit). mu > 0 front-loads.
+  - The rate must name its window, because N3b is concave.
+- **e. Cross-venue.** `adaptive_settings.cross_venue = {coef_now, coef_10s, coef_60s, source}`: record only. The record gets the expected Bybit move per bps of the child's Binance cost.
+- **f. Budgets.** Not changed. The adaptive size enters before the caps; a behind child's IOC is at the parent's own cap (`it.worst_price`, never loosened); hedges go through the hedge budget in `_dispatch`; the emergency path is untouched. A test checks that no adaptive child's IOC exceeds its cap.
+- **g. Passive seek.** It stays shadow. When it is set and the slice is enforced, its row carries the enforced adaptive child.
+- **h. No reaction to the price path.** None of the new terms reads a price except the bps-to-price conversion at the hedge mid. A test checks that the same sigma and eta at a different price give the same child.
+- All switches that can change a decision (b, c, d `use`, a `measured`) are adaptive keys, and adaptive enforce is TEST profiles only.
+
+### N4 gate and results (10 Dec)
+- Frozen tree `~/cmft_mac_runs_20261208/tree_n4gate_04d6648_07095cc_wip`: outer 04d6648 and core 07095cc, plus the N4 working files (sha256 in its `wip_sha256.txt`; the same files are committed below).
+- Tests:
+  - 384 passed in `test_phase3`, `test_venue_selector`, `test_profile_config`, `test_execution_layer`, `test_metrics` and `test_config_schema`.
+  - New: 7 in `test_venue_selector.ControllerCorrectionsN4` and 10 in `test_phase3`. They cover the owner's list (urgency zero for a gap with no table; m = 1 reproduces today's child to the lot; m bounded; children rescaled by m still finish by the deadline; no double count at the depth boundary; a price move with sigma and eta unchanged gives the same child; no adaptive child's IOC above its cap) plus the OU variance, the delay drift (hand-calculated, and shown to change the decision), record-only cross-venue, the passive-seek row, settings refusals and the registry rows.
+  - The paper's page-24 case was already tested (`AdaptiveChildS1`).
+- v1_18 3-hour identity: 26/26 equal. G0: PASS.
+- **With every switch off, the 8 Dec adaptive runs reproduce.** 29 Oct w1 `adaptive`, `fixed_kappa` and `sweep` (three different branches through `adaptive_child`) are each 30/30 files equal to the stored 8 Dec runs, compared on decompressed copies.
+- **Smoke run with every switch on** (arm `mr_lt_dd_ad`, 29 Oct w1; mechanics only, not an N5 result):
+  - RECONCILED, 0 gate failures.
+  - 245 adaptive slice decisions, all ok and enforced; each record carries the N4 keys.
+  - Liquidity timing: m = 1 on the 60 last-decision rows, 0.5 (the floor) on 12, otherwise between 0.83 and 1.15.
+  - The fitted depth form never fired (eta from the book walk on all 245), as the N5 pre-registration expects.
+  - Measured gap sigma over the time left: about 0.06 bps/sqrt(s).
+  - kappa x tau: 0.07 to 0.99.
+- N5 pre-registration written before any N5 run: `N5_PREREGISTRATION.md`. Its arms are in `speed_s3/run_speed.sh` (uz_lt, mr_lt and its four sensitivity cells, mr_lt_dd_ad).
+
 ## Added in this order
 - New files:
   - `out/integration/optexec_n_10dec/{N2_PREREGISTRATION.md, run_n2.sh, queue_n2_tokyo.sh, list_n2.txt, N_RESULTS.md}`: the pre-registration, run wrappers and this results file;
@@ -152,3 +222,18 @@ So N3's holdout and N6 cannot start until seven recorded days exist.
 - Also new: `optexec_n_10dec/list_n2e.txt` (the extension E list), and a `s<seconds>` window case in `sor_ems_build_7dec/step8b/run_step8b.sh` (a wrapper; w1 and w2 are unchanged).
 - New classes: none.
 - New functions: in `s3_report.py`, `_jl`, `_sgn`, `recording_dir`, `book_mids_at`, `n1_needs`, `n1_run`, `n1_fill_reconcile`, `n1_main`, `n1_table`: the N1 re-measure. Also `n2_events`, `n2_run`, `n2_main`: the N2 per-hedge measure (whole-size impact, extra-unhedged-time cost and fees per hedge, against the raw mid). No existing function measures per-parent IS against the raw mid with both legs marked.
+- N4 (10 Dec):
+  - New files: `N5_PREREGISTRATION.md` (results folder).
+  - New classes: none.
+  - New functions, all in core `ems/venue_selector.py`, because nothing existing computes them:
+    - `liquidity_multiplier`: N4b, m with its guards;
+    - `measured_waiting_sigma`: N4a, the risk term from a measured table, OU for the gap;
+    - `depth_form_eta`: N4c, N3a's curve as an eta.
+  - Also new: `session.TradingSession._sor_adaptive_check_n4`, the validation of the new keys (split out of `_sor_adaptive_check` for length).
+  - New constants: `ADAPTIVE_RISK_SOURCES`, `LIQUIDITY_TIMING_KEYS`, `DELAY_DRIFT_MODES`.
+  - Changed:
+    - `adaptive_child`: new `m` and `drift`;
+    - `book_eta`: new `ratio`;
+    - `_sor_adaptive`, `_sor_adaptive_check`, `_sor_slice` (passes the enforced child) and `_sor_passive_shadow` (new `adaptive`);
+    - `new_backtest/profiles.SWITCHES`: three rows and a note.
+  - Wrapper: the N5 arms in `run_speed.sh`.

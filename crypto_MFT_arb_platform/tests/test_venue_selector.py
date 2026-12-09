@@ -441,5 +441,92 @@ class AdaptiveChildS1(unittest.TestCase):
         self.assertTrue(any(n.startswith("held") for n in r["notes"]))
 
 
+class ControllerCorrectionsN4(unittest.TestCase):
+    """N4 (10 Dec): the controller corrections in venue_selector, hand-calculated (owner's NEXT STEPS N4 i)."""
+
+    def test_n4_gap_with_no_table_is_urgency_zero_the_even_split(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child, measured_waiting_sigma
+        ms = measured_waiting_sigma(None, "gap", 600.0, 200.0)
+        self.assertEqual((ms["status"], ms["sigma"]), ("ok", 0.0))
+        r = adaptive_child(150.0, 600.0, 60.0, ms["sigma"], 0.01, 5.0, lot=0.1)       # sigma 0: kappa 0, tau = time left, child = 150 x 60 / 600 = 15
+        self.assertEqual((r["kappa"], r["child"]), (0.0, 15.0))
+        self.assertEqual(measured_waiting_sigma(None, "outright", 600.0, 200.0)["status"], "missing")    # outright with no table: unknown, never zero
+
+    def test_n4_measured_gap_risk_is_the_ou_variance_over_the_horizon(self):
+        import math
+        from crypto_stat_arb.ems.venue_selector import measured_waiting_sigma
+        # s = 1.34 bps / sqrt(s), half-life 9.6 s, H 600 s: theta = ln 2 / 9.6 = 0.0722; (1 - e^(-86.6)) / 86.6 = 0.011542; var 1.7956 x 0.011542 = 0.020725; sigma 0.14396 bps
+        ms = measured_waiting_sigma({"var_bps2_per_s": 1.34 ** 2, "half_life_s": 9.6, "status": "OBSERVATIONAL", "source": "N3c"}, "gap", 600.0, 200.0)
+        theta = math.log(2) / 9.6
+        self.assertAlmostEqual(ms["var_bps2_per_s_used"], 1.7956 * (1 - math.exp(-2 * theta * 600)) / (2 * theta * 600), places=12)
+        self.assertAlmostEqual(ms["sigma_bps_per_sqrt_s"], 0.14396, places=4)
+        self.assertAlmostEqual(ms["sigma"], 0.14396 / 1e4 * 200.0, places=7)
+        out = measured_waiting_sigma({"var_bps2_per_s": 2.6, "status": "OBSERVATIONAL", "source": "N3b"}, "outright", 600.0, 100.0)
+        self.assertAlmostEqual(out["sigma"], math.sqrt(2.6) / 1e4 * 100.0)              # outright: the variance as measured
+
+    def test_n4_m_one_reproduces_todays_child_to_the_lot_and_m_is_bounded(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child, liquidity_multiplier
+        for args in ((10000, 10, 0.5, 1.5e-3, 1.2e-5, 1.0), (150.0, 4999.0, 300.0, 0.05, 0.6, 3e-5), (6000, 2, 0.5, 1.5e-3, 1.2e-5, 0.0)):
+            self.assertEqual(adaptive_child(*args, lot=0.1, m=1.0), adaptive_child(*args, lot=0.1))
+        lm = liquidity_multiplier(0.01, 0.01, 0.5, 0.5, 2.0, time_left_s=600, dt_s=60, half_life_s=10)
+        self.assertEqual(lm["m"], 1.0)                                                   # eta at its normal value: m = 1
+        self.assertEqual(liquidity_multiplier(1e-9, 0.01, 0.5, 0.5, 2.0, time_left_s=600, dt_s=60, half_life_s=10)["m"], 2.0)     # very deep: m_max
+        self.assertEqual(liquidity_multiplier(1e3, 0.01, 0.5, 0.5, 2.0, time_left_s=600, dt_s=60, half_life_s=10)["m"], 0.5)      # very thin: m_min
+        self.assertAlmostEqual(liquidity_multiplier(0.04, 0.01, 0.5, 0.25, 4.0, time_left_s=600, dt_s=60, half_life_s=10)["m"], 0.5)   # (0.01 / 0.04)^0.5
+        self.assertEqual(liquidity_multiplier(0.04, 0.01, 0.5, 0.25, 4.0, time_left_s=8, dt_s=1, half_life_s=10)["why"], "time left not longer than the reversion half-life")
+        self.assertEqual(liquidity_multiplier(0.04, 0.01, 0.5, 0.25, 4.0, time_left_s=50, dt_s=60, half_life_s=10)["m"], 1.0)       # the last decision
+        jump = liquidity_multiplier(0.04, 0.01, 0.5, 0.25, 4.0, time_left_s=600, dt_s=60, half_life_s=10, sigma=2.0, prev={"sigma": 1.0, "eta": 0.02}, jump_band=0.5)
+        self.assertEqual((jump["m"], jump["why"]), (1.0, "sigma and eta jumped together"))
+        one = liquidity_multiplier(0.04, 0.01, 0.5, 0.25, 4.0, time_left_s=600, dt_s=60, half_life_s=10, sigma=1.1, prev={"sigma": 1.0, "eta": 0.02}, jump_band=0.5)
+        self.assertAlmostEqual(one["m"], 0.5)                                            # only eta jumped: liquidity timing applies
+        self.assertEqual(adaptive_child(150.0, 600.0, 60.0, 0.0, 0.01, 5.0, lot=0.1, m=0.5)["child"], 7.5)                         # 15 x 0.5
+
+    def test_n4_rescaled_children_finish_by_the_deadline(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        for m in (0.3, 0.5, 2.0):
+            x, left, dt, sent = 150.0, 600.0, 60.0, 0.0
+            while left > 1e-9:
+                r = adaptive_child(x, left, dt, 0.02, 0.01, 5.0, lot=0.1, m=m)
+                x, left, sent = round(x - r["child"], 9), left - dt, sent + r["child"]
+                if x <= 1e-9:
+                    break
+            self.assertAlmostEqual(x, 0.0, msg=f"m {m}")                                 # the last decision (dt >= time left) takes the rest whatever m is
+            self.assertAlmostEqual(sent, 150.0)
+
+    def test_n4_delay_drift_use_front_loads_hand_calculated(self):
+        import math
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        # kappa 0 (sigma 0): x_next = X (tau - dt) / tau - mu dt (tau - dt) / (4 eta) = 100 x 9 / 10 - 4 x 1 x 9 / 4 = 81: child 19 (today 10)
+        self.assertAlmostEqual(adaptive_child(100.0, 10.0, 1.0, 0.0, 1.0, 1.0, discrete=False, drift=4.0)["child"], 19.0)
+        self.assertAlmostEqual(adaptive_child(100.0, 10.0, 1.0, 0.0, 1.0, 1.0, discrete=False)["child"], 10.0)
+        # kappa > 0: x(t) = [(X + c) sinh(k (T - t)) + c sinh(k t)] / sinh(k T) - c, c = mu / (2 eta k^2); eta 1, lambda 1, sigma 0.1 (k 0.1), mu 0.02: c = 1
+        k, c = 0.1, 0.02 / (2 * 1.0 * 0.01)
+        x_next = ((100 + c) * math.sinh(k * 9) + c * math.sinh(k * 1)) / math.sinh(k * 10) - c
+        r = adaptive_child(100.0, 10.0, 1.0, 0.1, 1.0, 1.0, discrete=False, drift=0.02)
+        self.assertAlmostEqual(r["child"], 100.0 - x_next)
+        self.assertGreater(r["child"], adaptive_child(100.0, 10.0, 1.0, 0.1, 1.0, 1.0, discrete=False)["child"])       # the drift changes the decision
+        small = adaptive_child(100.0, 10.0, 1.0, 1e-7, 1.0, 1.0, discrete=False, drift=4.0)["child"]
+        self.assertAlmostEqual(small, 19.0, places=4)                                    # continuous at kappa -> 0
+
+    def test_n4_no_double_count_at_the_displayed_depth_boundary(self):
+        from crypto_stat_arb.ems.venue_selector import book_eta, depth_form_eta
+        lv = [(100.0, 10.0), (99.99, 20.0), (99.98, 30.0)]                               # 60 displayed, all within 10 bps of 100.0
+        inside, past = book_eta(lv, 29.9, 1.0), book_eta(lv, 30.1, 1.0)               # the walk needs a level it does not reach: 30 ahead of the last level is the boundary
+        self.assertEqual((inside["status"], past["status"]), ("ok", "short"))
+        fe = depth_form_eta(lv, 30.1, 1.0, 100.0, b=2.9, delta=0.44, band_bps=10.0, qd_max=1.685)
+        self.assertAlmostEqual(fe["avg_cost_bps"], 2.9 * (30.1 / 60.0) ** 0.44 / 1.44)  # D = 60 (all within 10 bps)
+        self.assertAlmostEqual(fe["eta"], fe["avg_cost_bps"] / 1e4 * 100.0 * 1.0 / 30.1)
+        self.assertEqual(depth_form_eta(lv, 200.0, 1.0, 100.0, b=2.9, delta=0.44, band_bps=10.0, qd_max=1.685)["status"], "missing")    # Q/D 3.3: outside the calibrated range
+        self.assertAlmostEqual(book_eta(lv, 30.0, 1.0, ratio=0.5)["eta"], 1.0 / (2 * (15.0 / 0.02)))     # arrival ratio 0.5: 15 ahead of the third level, 0.02 away
+
+    def test_n4_a_price_move_with_sigma_and_eta_unchanged_gives_the_same_child(self):
+        from crypto_stat_arb.ems.venue_selector import adaptive_child, book_eta, liquidity_multiplier
+        a = book_eta([(100.0, 10.0), (99.9, 100.0)], 5.0, 60.0)
+        b = book_eta([(150.0, 10.0), (149.9, 100.0)], 5.0, 60.0)                         # the same book 50 higher: the same distances, the same eta
+        self.assertEqual(a["eta"], b["eta"])
+        m = liquidity_multiplier(a["eta"], a["eta"] * 2, 0.5, 0.5, 2.0, time_left_s=600, dt_s=60, half_life_s=10)["m"]
+        self.assertEqual(adaptive_child(150.0, 600.0, 60.0, 0.02, a["eta"], 5.0, lot=0.1, m=m), adaptive_child(150.0, 600.0, 60.0, 0.02, b["eta"], 5.0, lot=0.1, m=m))
+
+
 if __name__ == "__main__":
     unittest.main()

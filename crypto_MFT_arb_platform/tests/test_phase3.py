@@ -3229,6 +3229,150 @@ class SorPart7Fix(unittest.TestCase):
         self.assertEqual(ad["min_child"], 100.1)                                          # 20010 / 200.0 (the hedge mid) = 100.05 -> up to 100.1 on the 0.1 lot
         self.assertGreaterEqual(ad["child"], 100.1)
 
+    N4_KEYS = ("eta_from", "depth_form", "risk_measured", "liquidity_timing", "delay_drift", "arrival_ratio", "cross_venue")
+
+    def test_n4_every_switch_off_writes_nothing_new_and_sends_the_same_child(self):
+        """N4 (10 Dec): with every N4 switch absent, the record has none of the new keys (the 8 Dec runs reproduce)."""
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce")
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ad = recs[-1][1]["adaptive"]
+        self.assertFalse(set(self.N4_KEYS) & set(ad))
+        self.assertEqual(sent[0][0].quantity, D(str(round(ad["child"], 1))))
+
+    def _n4_slice(self, extra=None, algo=None, books=None):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, sigma, eta = self._adaptive_fake("enforce", extra)
+        fake._sor_algo.update(algo or {})
+        if books:
+            fake.books.update(books)
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        return sent, recs[-1][1]["adaptive"], sigma, eta
+
+    def test_n4a_gap_with_no_table_is_urgency_zero_in_the_session(self):
+        sent, ad, _s, _e = self._n4_slice({"risk_basis": "gap", "risk_source": "measured"})
+        self.assertEqual((ad["status"], ad["sigma"], ad["kappa"]), ("ok", 0.0, 0.0))     # before N4 a gap with no measure fell back (test above); now the even split
+        self.assertEqual(ad["child"], round(150.0 * 300.0 / 4999.0, 1))                  # 150 x dt 300 / time left 4999 = 9.0 to the lot
+        self.assertIn("urgency zero", ad["risk_measured"]["why"])
+
+    def test_n4b_liquidity_timing_at_the_normal_eta_reproduces_the_child_and_bounds_it_otherwise(self):
+        _sent, base, _s, eta = self._n4_slice()
+        lt = {"g": 0.5, "m_min": 0.5, "m_max": 2.0, "half_life_s": 10.0, "jump_band": 0.5, "label": "ASSUMED test"}
+        _sent, same, _s, _e = self._n4_slice(algo={"liquidity_timing": {**lt, "eta_normal": eta}})
+        self.assertEqual((same["liquidity_timing"]["m"], same["child"]), (1.0, base["child"]))
+        _sent, slow, _s, _e = self._n4_slice(algo={"liquidity_timing": {**lt, "eta_normal": eta / 100.0}})
+        self.assertEqual(slow["liquidity_timing"]["m"], 0.5)                             # (1/100)^0.5 = 0.1, clamped to m_min
+        self.assertLess(slow["child"], base["child"])
+
+    def test_n4c_book_fit_uses_the_depth_form_only_past_the_displayed_book(self):
+        from crypto_stat_arb.ems.venue_selector import depth_form_eta
+        st = {"eta_source": "book_fit", "depth_form": {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a test"}}
+        _sent, inside, _s, eta = self._n4_slice(st)
+        self.assertEqual((inside["eta_from"], inside["eta_used"]), ("book_walk", eta))   # the walk reaches a level it does not need: the walk alone
+        self.assertNotIn("depth_form", inside)
+        thin = {("BINANCE", "SOL-USDT-PERP"): SimpleNamespace(bids={D("199.95"): D("10"), D("199.90"): D("20")}, asks={D("200.05"): D("10")}, best_bid=D("199.95"),
+                                                              best_ask=D("200.05"), last_event_id="e")}
+        _sent, past, _s, _e = self._n4_slice(st, books=thin)                            # 50 asked, 30 displayed: the walk runs past the book
+        fe = depth_form_eta([(D("199.95"), D("10")), (D("199.90"), D("20"))], 50.0, 300.0, 200.0, b=2.9, delta=0.44, band_bps=10.0, qd_max=1.685)
+        self.assertEqual((past["eta_book"]["status"], past["eta_from"]), ("short", "depth_form"))
+        self.assertAlmostEqual(past["eta_used"], fe["eta"])                              # the depth form alone, never added to the walk
+        self.assertAlmostEqual(fe["avg_cost_bps"], 2.9 * (50.0 / 30.0) ** 0.44 / 1.44)
+
+    def test_n4d_delay_drift_record_and_use(self):
+        dd = {"mode": "record", "rate_bps_per_s": 0.14, "window_s": 10.0, "bps_at_delay": 0.034, "delay_ms": 5.0, "label": "N3b test"}
+        _sent, base, _s, _e = self._n4_slice()
+        _sent, rec, _s, _e = self._n4_slice(algo={"delay_drift": dd})
+        self.assertEqual(rec["child"], base["child"])                                    # record changes nothing sent
+        self.assertAlmostEqual(rec["delay_drift"]["expected_wait_drift_bps"], 0.14 * 300.0)
+        _sent, use, _s, _e = self._n4_slice(algo={"delay_drift": {**dd, "mode": "use"}})
+        self.assertGreater(use["child"], base["child"])                                 # use: a holding cost front-loads
+        self.assertAlmostEqual(use["delay_drift"]["mu_price_per_unit_s"], 0.14 / 1e4 * 200.0)
+
+    def test_n4e_cross_venue_is_record_only(self):
+        _sent, base, _s, _e = self._n4_slice()
+        _sent, cv, _s, eta = self._n4_slice({"cross_venue": {"coef_now": 0.44, "coef_10s": 0.74, "coef_60s": 0.90, "source": "N3f test"}})
+        self.assertEqual(cv["child"], base["child"])
+        cost = eta * 50.0 / 300.0 / 200.0 * 1e4
+        self.assertAlmostEqual(cv["cross_venue"]["child_cost_bps"], cost)
+        self.assertAlmostEqual(cv["cross_venue"]["maker_move_now_bps"], 0.44 * cost)
+
+    def test_n4f_h_no_adaptive_child_exceeds_its_price_cap_and_a_price_move_gives_the_same_child(self):
+        from crypto_stat_arb.session import TradingSession
+        on = {"liquidity_timing": {"g": 0.5, "m_min": 0.5, "m_max": 2.0, "half_life_s": 10.0, "jump_band": 0.5, "label": "t"},
+              "delay_drift": {"mode": "use", "rate_bps_per_s": 0.14, "window_s": 10.0, "bps_at_delay": 0.034, "delay_ms": 5.0, "label": "t"},
+              "arrival_depth": {"ratio": 0.9, "label": "t"}}
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce", {"risk_basis": "gap", "risk_source": "measured"})
+        fake._sor_algo.update(on)
+        p.deadline_ts = 200.0                                                            # the last decision: the capped IOC
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ((opp, cap),) = sent
+        self.assertEqual((opp.quantity, recs[-1][1]["urgency"]), (D("150.0"), "behind"))
+        self.assertLessEqual(cap, D(str(p.worst_price)))                                 # a buy's IOC never above the parent's own cap
+        shift = lambda b: SimpleNamespace(bids={k + 10: v for k, v in b.bids.items()}, asks={k + 10: v for k, v in b.asks.items()}, best_bid=b.best_bid + 10,
+                                          best_ask=b.best_ask + 10, last_event_id="e")
+        _sent, ad0, _s, _e = self._n4_slice(algo={k: v for k, v in on.items() if k != "delay_drift"})
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("enforce")
+        fake._sor_algo.update({k: v for k, v in on.items() if k != "delay_drift"})
+        fake.books = {key: shift(b) for key, b in fake.books.items()}                    # every price 10 higher, the tracker (sigma) and the book's shape (eta) unchanged
+        p.worst_price = 210.0345
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        self.assertEqual(recs[-1][1]["adaptive"]["child"], ad0["child"])
+
+    def test_n4g_passive_seek_row_carries_the_enforced_child(self):
+        from decimal import Decimal
+        from crypto_stat_arb.models import BookState
+        from crypto_stat_arb.session import TradingSession
+        rows = []
+        book = lambda b, a: SimpleNamespace(bids={Decimal(str(b)): 1}, asks={Decimal(str(a)): 1}, best_bid=Decimal(str(b)), best_ask=Decimal(str(a)), state=BookState.VALID)
+        rates = {("BYBIT", "taker"): 5.5, ("BYBIT", "maker"): 0.0, ("BINANCE", "taker"): 4.0}
+        fees = SimpleNamespace(raw_rate_bps=lambda v, i, liq, ts: Decimal(str(rates[(v, liq.value.lower())])))
+        f = SimpleNamespace(_sor_algo={"maker_venue": "BYBIT", "hedge_venue": "BINANCE", "behind_ioc": True,
+                                       "passive_seek": {"mode": "shadow", "fill_prob": 0.5, "wait_cost_bps": 0.0, "favour_bps": 0.0, "deadline_s": 60.0}},
+                            _sor_parent_cfg={}, cfg=SimpleNamespace(instrument_id="SOL", venues=("BYBIT", "BINANCE"), instruments=SimpleNamespace(fee_schedule=fees)),
+                            books={("BYBIT", "SOL"): book(100.1, 100.3), ("BINANCE", "SOL"): book(100.0, 100.2)},
+                            ledger=SimpleNamespace(record=lambda kind, ts, **kw: rows.append((kind, kw))))
+        it = SimpleNamespace(intent_id="P1", side="buy", deadline_ts=10_000.0)
+        TradingSession._sor_passive_shadow(f, it, int(1_000e9), "on_schedule", 3, 10.0, adaptive={"child": 10.0, "increment": 10.0, "kappa_tau": 0.3, "enforced": True})
+        TradingSession._sor_passive_shadow(f, it, int(1_000e9), "on_schedule", 4, 10.0)
+        self.assertEqual(rows[0][1]["adaptive_enforced"], {"child": 10.0, "increment": 10.0, "kappa_tau": 0.3})
+        self.assertNotIn("adaptive_enforced", rows[1][1])
+
+    def test_n4_settings_are_checked(self):
+        from crypto_stat_arb.session import TradingSession
+        good = {"risk_basis": "gap", "normal_horizon_s": 1800, "eta0": 0.1, "sigma0": 0.05, "label": "ASSUMED, 8 Dec"}
+        cfg = SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_22")
+        rt = {"var_bps2_per_s": 1.8, "half_life_s": 9.6, "status": "OBSERVATIONAL", "source": "N3c"}
+        df = {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a"}
+        lt = {"g": 0.5, "m_min": 0.5, "m_max": 2.0, "half_life_s": 10.0, "jump_band": 0.5, "label": "ASSUMED"}
+        dd = {"mode": "use", "rate_bps_per_s": 0.14, "window_s": 10.0, "bps_at_delay": 0.034, "delay_ms": 5.0, "label": "N3b"}
+        for algo in ({"adaptive": "enforce", "adaptive_settings": {**good, "risk_source": "measured"}},
+                     {"adaptive": "enforce", "adaptive_settings": {**good, "risk_source": "measured", "risk_table": rt}},
+                     {"adaptive": "enforce", "adaptive_settings": {**good, "eta_source": "book_fit", "depth_form": df}},
+                     {"adaptive": "enforce", "adaptive_settings": {**good, "cross_venue": {"coef_now": 0.44, "coef_10s": 0.74, "coef_60s": 0.9, "source": "N3f"}}},
+                     {"adaptive": "enforce", "adaptive_settings": good, "liquidity_timing": lt, "arrival_depth": {"ratio": 0.99, "label": "N3e"}, "delay_drift": dd},
+                     {"adaptive": "shadow", "adaptive_settings": good, "delay_drift": "off"}):
+            TradingSession._sor_adaptive_check(SimpleNamespace(), cfg, algo, 300.0)
+        for algo in ({"liquidity_timing": lt}, {"adaptive": "off", "delay_drift": dd},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "risk_source": "learnt"}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "risk_table": rt}},                                         # a table without measured
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "risk_source": "measured", "risk_table": {**rt, "status": "ASSUMED"}}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "risk_basis": "outright", "risk_source": "measured"}},      # outright needs a table
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "risk_source": "measured", "fixed_inputs": True}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "eta_source": "book_fit"}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "depth_form": df}},
+                     {"adaptive": "shadow", "adaptive_settings": {**good, "eta_source": "book_fit", "depth_form": {**df, "delta": 1.5}}},
+                     {"adaptive": "shadow", "adaptive_settings": good, "liquidity_timing": {**lt, "m_min": 1.5}},
+                     {"adaptive": "shadow", "adaptive_settings": good, "liquidity_timing": {k: v for k, v in lt.items() if k != "label"}},
+                     {"adaptive": "shadow", "adaptive_settings": good, "arrival_depth": {"ratio": 1.2, "label": "x"}},
+                     {"adaptive": "shadow", "adaptive_settings": good, "delay_drift": {**dd, "mode": "on"}},
+                     {"adaptive": "shadow", "adaptive_settings": good, "delay_drift": {k: v for k, v in dd.items() if k != "window_s"}}):
+            with self.assertRaises(ValueError, msg=str(algo)):
+                TradingSession._sor_adaptive_check(SimpleNamespace(), cfg, algo, 300.0)
+
+    def test_n4_registry_rows(self):
+        from new_backtest.profiles import SWITCHES
+        self.assertTrue({"sor.parent.algo.liquidity_timing", "sor.parent.algo.arrival_depth", "sor.parent.algo.delay_drift"} <= {s.key for s in SWITCHES})
+
     def test_s1_adaptive_settings_are_checked_and_enforce_is_for_test_profiles_only(self):
         from crypto_stat_arb.session import TradingSession
         good = {"risk_basis": "gap", "normal_horizon_s": 1800, "eta0": 0.1, "sigma0": 0.05, "label": "ASSUMED, 8 Dec"}
