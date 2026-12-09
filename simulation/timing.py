@@ -97,6 +97,10 @@ class TimingConfig:
     # Owner 12 Nov (EMS note section 6): the decision and risk processing time of the router's two stages "strategy" and "risk", in ms. Empty (default) = both zero, ASSUMED_ZERO as before, nothing changes. A
     # constant per stage (a sensitivity setting, not a distribution); it applies to every order the router sends, the quote decision path and the hedge path (fill notification -> hedge request) alike.
     processing_ms: dict = field(default_factory=dict)
+    # Owner 9 Dec ("yes put measured processing time in v1_20"): processing_ms may also set "ioc", the processing time of a TAKER order (SUBMIT, IOC, not PostOnly: the hedge, the unwind, the
+    # flatten, a desk child). Such an order gets "ioc" IN PLACE OF strategy + risk; every other order (a quote submit, a cancel, a replace) keeps strategy + risk. No "ioc" = as before.
+    # processing_source: the label the latency report prints for these values (empty = the 12 Nov label, "ASSUMED sensitivity value").
+    processing_source: str = ""
     # W12 batch 2 item B (owner 2 Dec): the report delay of an ACCEPTED order's ack and of an IOC filled at arrival. "zero" (default, today: ASSUMED_ZERO, owner question Q-T1) or the venue timeline
     # to draw it from ("ack_report", "fill_report"). Session runtime only (the old engine has no such delay and refuses a non-zero setting). Reported only when set.
     accepted_ack_delay: str = "zero"
@@ -107,9 +111,11 @@ class TimingConfig:
             raise ValueError(f"accepted_ack_delay must be zero or ack_report, got {self.accepted_ack_delay!r}")
         if self.ioc_fill_report_delay not in ("zero", "fill_report"):
             raise ValueError(f"ioc_fill_report_delay must be zero or fill_report, got {self.ioc_fill_report_delay!r}")
-        bad = sorted(set(self.processing_ms) - {"strategy", "risk"})
+        bad = sorted(set(self.processing_ms) - {"strategy", "risk", "ioc"})
         if bad or any(isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 for v in self.processing_ms.values()):
-            raise ValueError(f"processing_ms takes strategy and/or risk, each a number of ms >= 0 (got {self.processing_ms!r})")
+            raise ValueError(f"processing_ms takes strategy, risk and/or ioc, each a number of ms >= 0 (got {self.processing_ms!r})")
+        if not isinstance(self.processing_source, str):
+            raise ValueError(f"processing_source must be text, got {self.processing_source!r}")
         if self.equal_time_policy not in EQUAL_TIME_POLICIES:
             raise ValueError(f"equal_time_policy must be one of {EQUAL_TIME_POLICIES}")
         if not (self.dead_feed_s > 0.0):
@@ -141,6 +147,7 @@ class TimingConfig:
                 "equal_time_policy": self.equal_time_policy, "dead_feed_s": self.dead_feed_s, "timer_wheel": self.timer_wheel,
                 "truth_books": self.truth_books, "seed": self.seed,
                 **({"processing_ms": dict(self.processing_ms)} if self.processing_ms else {}),
+                **({"processing_source": self.processing_source} if self.processing_source else {}),
                 **({"accepted_ack_delay": self.accepted_ack_delay} if self.accepted_ack_delay != "zero" else {}),
                 **({"ioc_fill_report_delay": self.ioc_fill_report_delay} if self.ioc_fill_report_delay != "zero" else {}),
                 "venues": {v: {n: {"mean_ms": t.get(n).mean_ms, "jitter_ms": t.get(n).jitter_ms, "source": t.get(n).source,
@@ -238,11 +245,16 @@ class TimelinesLatencyModel:
             ns = int(round(ns * self.latency_scale))                  # drawn first, so the draw stream is the same at every scale
         return ns
 
-    def processing_ns(self) -> int:
-        """Owner 12 Nov: the decision plus risk processing time (TimingConfig.processing_ms, both default 0) the router adds to every order it sends (quote, cancel and hedge alike), on top of the entry or cancel delay."""
-        ms = sum(float(v) for v in self.timelines.cfg.processing_ms.values())
+    def processing_ns(self, request=None) -> int:
+        """Owner 12 Nov: the decision plus risk processing time (TimingConfig.processing_ms, both default 0) the router adds to every order it sends (quote, cancel and hedge alike), on top of the entry or cancel delay.
+        Owner 9 Dec: with processing_ms["ioc"] set, a taker order (SUBMIT, IOC, not PostOnly) gets that value instead of strategy + risk."""
+        pm = self.timelines.cfg.processing_ms
+        if "ioc" in pm and request is not None and str(request.action) == "SUBMIT" and str(request.time_in_force) == "IOC" and not request.post_only:
+            kind, ms = "ioc", float(pm["ioc"])
+        else:
+            kind, ms = "strategy+risk", sum(float(v) for k, v in pm.items() if k != "ioc")
         if ms > 0.0:
-            self.processing_stages["strategy+risk"] = self.processing_stages.get("strategy+risk", 0) + 1
+            self.processing_stages[kind] = self.processing_stages.get(kind, 0) + 1
         return int(round(ms * 1e6))
 
     def resting_fill_delivery_ns(self, venue: str, received_ns: int, exchange_ns: int) -> int:
@@ -257,7 +269,7 @@ class TimelinesLatencyModel:
 
     def to_dict(self) -> dict:
         return {"source": self.source, "stage_map": dict(self._MAP), **({"latency_scale": self.latency_scale, "latency_scale_stages": ["entry", "cancel"]} if self.latency_scale != 1.0 else {}), "zero_stages": dict(self.zero_stages), "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)",
-                **({"processing_ms": dict(self.timelines.cfg.processing_ms), "processing_draws": dict(self.processing_stages), "processing_label": "ASSUMED sensitivity value (owner 12 Nov), a constant per stage"} if self.timelines.cfg.processing_ms else {}),
+                **({"processing_ms": dict(self.timelines.cfg.processing_ms), "processing_draws": dict(self.processing_stages), "processing_label": self.timelines.cfg.processing_source or "ASSUMED sensitivity value (owner 12 Nov), a constant per stage"} if self.timelines.cfg.processing_ms else {}),
                 **({"report_delays": {"accepted_ack_delay": self.timelines.cfg.accepted_ack_delay, "ioc_fill_report_delay": self.timelines.cfg.ioc_fill_report_delay, "draws": dict(self.report_delay_draws),
                                       "label": "W12 item B: drawn from the venue's timeline (no longer ASSUMED_ZERO)"}} if self._report_delay else {})}
 

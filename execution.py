@@ -1393,7 +1393,7 @@ class StrategyDirectedRouter:
         latency_ns = self.latency_model.draw(request.venue, stage)
         processing = getattr(self.latency_model, "processing_ns", None)         # owner 12 Nov: decision + risk processing time, 0 unless the timing block sets it (the quote path and the hedge path both come through here)
         if processing is not None:
-            latency_ns += processing()
+            latency_ns += processing(request)                                    # owner 9 Dec: the request picks the quote-path or the taker (ioc) value
         self._queue_ordinal += 1
         pending = PendingRoute(
             route_id=route_id, request=request, book=book, checks=checks,
