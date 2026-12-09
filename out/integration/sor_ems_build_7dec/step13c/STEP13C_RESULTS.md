@@ -43,14 +43,23 @@ p99.9 for each stage is in the raw files. With 84 hedges, the hedge p99 is the l
 ## Reading
 
 1. Throughput: every arm keeps up with the busiest recorded second 6.75 to 7.55 times over. The record switches cost 3% (fbc) to 11% (est) of replay throughput. No burst limit is in sight on this host at this size.
-2. Hedge path, against the plan's threshold ("added delay from fill to hedge, under 1 ms median and 5 ms p99"): **NOT MET, already in base.** Base takes 5.12 ms at the median and 13.3 ms at the largest of 84. This is replay host time, which includes the replay's own record writing on that path; it is not a live measurement, but nothing shows the live path is faster.
-3. Each record switch adds to the hedge path: about +7 ms at the median for fbc, +8.5 ms for est, +19 ms for plan and for all three together. est, plan and all show single hedges of 277 to 349 ms. These switches are record or shadow only and are OFF in v1_20; this is the measured cost of turning them on in a live session as built.
+2. Hedge path, against the plan's threshold ("added delay from fill to hedge, under 1 ms median and 5 ms p99"). The threshold is on what a switch adds, so the measure is each arm minus base (as the run wrapper defines it). With 84 hedges each "p99" is one sample, so the medians and the largest values are reported, not a p99:
+
+   | Arm | Added median, ms | Largest, ms (base 13.3) |
+   |---|---|---|
+   | fbc | +7.15 | 22.6 |
+   | est | +8.51 | 277.2 |
+   | plan | +18.84 | 349.0 |
+   | all | +18.42 | 283.7 |
+
+   **NOT MET for every switch**: each adds 7 to 19 ms at the median against a 1 ms budget, and est, plan and all show single hedges of 277 to 349 ms. These switches are record or shadow only and are OFF in v1_20; this is the cost of turning them on in a session as built.
+3. Base itself (the pinned v1_20, switches off) takes 5.12 ms at the median and 13.3 ms at the largest of 84. The plan sets no budget for base; this is context, and it is replay host time, which includes the replay's own record writing on that path, not a live measurement.
 4. route_decision (the desk parent's route choice) takes about 100 ms at the median in every arm, including base. It is on the parent path, not the hedge path, but it is the largest single stage.
-5. Not measured here: where inside the hedge path the time goes (no sub-stage timer), and whether the outliers are garbage collection. A hedge whose first send falls in a later event (timer or deferred schedule) is counted, not timed.
+5. Not measured here: where inside the hedge path the time goes (no sub-stage timer), and whether the outliers are garbage collection. A hedge whose first send falls in a later event (timer or deferred schedule) is counted by the session, not timed; the stage files do not carry that count, so how many hedges the 84 leave out is not known.
 
 ## Gate
 
-Step 13c's threshold is NOT MET on the base profile. Phase 5 stays NOT MET for this reason as well as for the missing live evidence.
+Step 13c's threshold (added delay) is NOT MET by any of the three record switches. The pinned v1_20, with them off, adds nothing by definition. Phase 5 stays NOT MET for the missing live evidence.
 
 ## Added in this order
 
