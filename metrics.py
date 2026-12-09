@@ -229,12 +229,35 @@ COST_DICTIONARY: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("predicted_arrival_p50_bps", "predicted columns (Step 5f, 7 Dec)", "the median of the fitted arrival cost (the price move between the hedge decision and the order's arrival) for the venue, size band and regime; beside routing_drift_bps", "bps of the price at the decision", _COST, "hedge chain opened (the signal in the plain split)"),
     ("predicted_arrival_p75_bps", "predicted columns (Step 5f, 7 Dec)", "the 75th percentile of the same fitted arrival cost", "bps of the price at the decision", _COST, "hedge chain opened (the signal in the plain split)"),
     ("predicted_arrival_p95_bps", "predicted columns (Step 5f, 7 Dec)", "the 95th percentile of the same fitted arrival cost; the calibration's acceptance reads its coverage", "bps of the price at the decision", _COST, "hedge chain opened (the signal in the plain split)"),
+    # N7 (owner 9 Dec, D5): the per-parent and per-hedge measures of the optimal-execution N-block (N1 re-measure, N2 size ladder; out/integration/sor_ems_build_7dec/speed_s3/s3_report.py
+    # n1 / n2). Labels only: the report computes them from the run files and the RAW recorded books, nothing in the core emits them.
+    ("parent_is_bps", "parent implementation shortfall (N1, 10 Dec)", "implementation shortfall of one parent intent over both legs (Perold): each leg's fills against that leg's raw mid at the parent's open, fees in, and each leg's unfilled quantity marked at its raw mid at the parent's end; for a pair parent the unfilled part therefore costs the change of the cross-venue gap times the quantity", "bps of the parent's target notional at the arrival mids", _COST, "parent open to parent end"),
+    ("parent_delay_drift_bps", "parent implementation shortfall (N1, 10 Dec)", "the leg's raw mid at each child's send minus at the parent's open, times the child's filled quantity (the waiting of the schedule)", "bps of the parent's target notional at the arrival mids", _COST, "parent open to child send"),
+    ("parent_quote_rest_drift_bps", "parent implementation shortfall (N1, 10 Dec)", "a post-only child only: its fill price against the leg's raw mid at its send (what resting earned or lost); about the negative of parent_delay_drift_bps when the rest earns back the wait", "bps of the parent's target notional at the arrival mids", _COST, "child send to child fill"),
+    ("parent_notification_processing_drift_bps", "parent implementation shortfall (N1, 10 Dec)", "hedge leg: the hedge venue's raw mid at the hedge send minus at its maker fill", "bps of the parent's target notional at the arrival mids", _COST, "maker fill to hedge send"),
+    ("parent_routing_drift_bps", "parent implementation shortfall (N1, 10 Dec)", "hedge leg: the raw mid at the hedge fill minus at its send, before the walk", "bps of the parent's target notional at the arrival mids", _COST, "hedge send to hedge fill"),
+    ("parent_execution_walk_bps", "parent implementation shortfall (N1, 10 Dec)", "taker children: the fill price against the raw mid at the fill (the book walk at arrival, not a causal impact)", "bps of the parent's target notional at the arrival mids", _COST, "child fill"),
+    ("parent_fees_bps", "parent implementation shortfall (N1, 10 Dec)", "every fee of the parent's children, both legs", "bps of the parent's target notional at the arrival mids", _COST, "fills"),
+    ("parent_funding_bps", "parent implementation shortfall (N1, 10 Dec)", "the funding the parent's position paid (the run's consolidated funding, sign flipped)", "bps of the parent's target notional at the arrival mids", _COST, "first fill to end of run"),
+    ("parent_opportunity_bps", "parent implementation shortfall (N1, 10 Dec)", "the unfilled quantity of each leg times the move of that leg's raw mid from the parent's open to its end; a pair parent's is the gap change times the unfilled quantity", "bps of the parent's target notional at the arrival mids", _COST, "parent open to parent end"),
+    ("parent_opportunity_maker_leg_only_bps", "parent implementation shortfall (N1, 10 Dec)", "the same unfilled quantity marked on the maker leg alone: the one-leg view, which a pair parent does not carry; shown beside, never added", "bps of the parent's target notional at the arrival mids", _COST, "parent open to parent end"),
+    ("parent_unexplained_residual_bps", "parent implementation shortfall (N1, 10 Dec)", "parent_is_bps minus the sum of the terms above, reconciled to the ledger's TRADE_FILL and FEE postings: checks the arithmetic (about 1e-12 in the 36 S3 runs)", "bps of the parent's target notional at the arrival mids", "none", "n/a"),
+    ("increment_cost_bps", "parent implementation shortfall (N1, 10 Dec)", "cost per completed unit: per opportunity (one child and its hedge), the filled pair's cost against the arrival mids, fees in; its p50, p95, p99 and the mean beyond p95 are the tails", "bps of the opportunity's filled notional", _COST, "child send to the last hedge fill"),
+    ("amount_time_unhedged_base_s", "parent implementation shortfall (N1, 10 Dec)", "the integral over time of the base filled on one leg and not yet on the other", "base x seconds", "positive = longer exposure", "maker fill to hedge fill"),
+    ("escalation_share", "parent implementation shortfall (N1, 10 Dec)", "the share of sent slices that went out as a capped IOC (behind schedule or IOC tactic)", "ratio", "none", "parent open to parent end"),
+    ("censored_children", "parent implementation shortfall (N1, 10 Dec)", "children cancelled, expired, rejected or part-filled, with their unfilled quantity: censored, never counted as filled at their limit", "count and base", "none", "parent open to parent end"),
+    ("paired_lifecycle_pnl_usd", "parent implementation shortfall (N1, 10 Dec)", "the run's strategy equity P&L over the parent's whole lifecycle (both legs, fees, funding)", "USD", "positive = money made", "run start to run end"),
+    ("hedge_whole_size_impact_bps", "hedge size ladder (N2, 10 Dec)", "one hedge (all HEDGE fills of one opportunity): the sum over its fills of the fill price against the hedge venue's raw mid at that piece's send, times the quantity", "bps of the triggered base at the hedge venue's raw mid at the trigger", _COST, "each piece's send to its fill"),
+    ("hedge_extra_unhedged_time_bps", "hedge size ladder (N2, 10 Dec)", "the waiting cost of slicing: the sum over the pieces of the raw mid at the piece's send minus the raw mid at the trigger (the maker fill), times the quantity; about 0 for an immediate hedge", "bps of the triggered base at the hedge venue's raw mid at the trigger", _COST, "maker fill to each piece's send"),
+    ("hedge_fees_bps", "hedge size ladder (N2, 10 Dec)", "the fees of the hedge's fills", "bps of the triggered base at the hedge venue's raw mid at the trigger", _COST, "hedge fills"),
+    ("hedge_total_bps", "hedge size ladder (N2, 10 Dec)", "hedge_whole_size_impact_bps + hedge_extra_unhedged_time_bps + hedge_fees_bps; the crossover is read on it per realised-size bin", "bps of the triggered base at the hedge venue's raw mid at the trigger", _COST, "maker fill to the last hedge fill"),
+    ("hedge_unhedged_base_s", "hedge size ladder (N2, 10 Dec)", "the integral over the hedge's life of the triggered base not yet hedged", "base x seconds", "positive = longer exposure", "maker fill to the last hedge fill"),
     ("predicted_confidence", "predicted columns (Step 5f, 7 Dec)", "fitted, stale, insufficient or assumed: only a fitted estimate is a prediction; the others are stated and may loosen no limit", "text", "none", "hedge chain opened (the signal in the plain split)"),
 )
 
 # Framework heading of each COST_DICTIONARY row (owner 6 Dec). Realised chain: H0 -> H1 = Delay drift; H1 -> H2 and H2 -> H3 = Hedge latency drift; H3 -> He = Market impact (the book walk at
 # arrival, not a causal impact); fee_diff = Fees. A pre-trade estimate field carries the heading of the realised term it forecasts. "none": the quote-price terms (amend and rest), funding,
-# believed allowances and the arithmetic residual, which no heading covers. Opportunity has no realised column here: its measure is the per-parent opportunity report.
+# believed allowances and the arithmetic residual, which no heading covers. Opportunity has no realised column the core emits: its measures are the per-parent opportunity report and N1's parent_opportunity_bps (S3 report).
 _DD, _HL, _MI, _FE, _OP = FRAMEWORK_HEADINGS
 FRAMEWORK_HEADING_OF: dict[str, str] = {
     "predicted_static_walk_bps": _MI, "predicted_arrival_p50_bps": _HL, "predicted_arrival_p75_bps": _HL, "predicted_arrival_p95_bps": _HL,      # Step 5f: the heading of the realised term each forecasts
@@ -250,6 +273,10 @@ FRAMEWORK_HEADING_OF: dict[str, str] = {
     "expected_hedge_move_bps": _HL, "delay_estimate_s": _HL,
     "expected_hedge_slippage_bps": _MI, "hedge_walk_bps": _MI, "impact_bps": _MI,
     "p_fill": _OP, "opportunity_cost_bps": _OP,
+    # N7 (owner 9 Dec, D5): the N1 parent terms and the N2 hedge terms under the v2 framework's headings
+    "parent_delay_drift_bps": _DD, "parent_notification_processing_drift_bps": _HL, "parent_routing_drift_bps": _HL, "parent_execution_walk_bps": _MI, "parent_fees_bps": _FE,
+    "parent_opportunity_bps": _OP, "parent_opportunity_maker_leg_only_bps": _OP,
+    "hedge_whole_size_impact_bps": _MI, "hedge_extra_unhedged_time_bps": _HL, "hedge_fees_bps": _FE,
 }
 for _name, *_rest in COST_DICTIONARY:
     FRAMEWORK_HEADING_OF.setdefault(_name, FRAMEWORK_HEADING_NONE)
@@ -261,8 +288,11 @@ def cost_dictionary_markdown() -> str:
     lines = ["## Cost dictionary (Phase 4 P9, generated from crypto_stat_arb.metrics.COST_DICTIONARY)", "",
              "Framework heading: the Execution Cost & Liquidity Framework v2 (6 Dec 2026), section 2.1, five headings: " + ", ".join(FRAMEWORK_HEADINGS) + ". Realised rows: H0 -> H1 is "
              "Delay drift, H1 -> H3 Hedge latency drift, H3 -> He Market impact (the book walk at arrival, not a causal impact), fee_diff Fees. A pre-trade (estimate_at_decision) row carries the "
-             "heading of the realised term it forecasts. 'none': no heading covers the term (quote-price, funding, allowances, the arithmetic residual). Opportunity has no realised row here: its "
-             "measure is the per-parent opportunity report (session_opportunity_report.jsonl). Fitted impact curves are labelled OBSERVATIONAL_PUBLIC_FLOW; total cost grows with size ^ (1 + delta).", "",
+             "heading of the realised term it forecasts. 'none': no heading covers the term (quote-price, funding, allowances, the arithmetic residual). The core emits no realised Opportunity row: its "
+             "measures are the per-parent opportunity report (session_opportunity_report.jsonl) and the N1 row parent_opportunity_bps. Fitted impact curves are labelled OBSERVATIONAL_PUBLIC_FLOW; total cost grows with size ^ (1 + delta). "
+             "The Tier 2 fits (new_backtest.impact_fit fit_a and fit_b) take the PEAK mid move of a run of same-side prints as their dependent variable, not an average cost per unit "
+             "(N0, 10 Dec: the framework v2 report's 'average cost per unit' label is wrong). The N1 (parent) and N2 (hedge) rows are computed by the S3 report "
+             "(out/integration/sor_ems_build_7dec/speed_s3/s3_report.py) from the run files and the raw recorded books; the core does not emit them.", "",
              "| Name | Group | Definition | Unit | Sign | Timestamp | Framework heading |", "|---|---|---|---|---|---|---|"]
     for name, group, definition, unit, sign, ts in COST_DICTIONARY:
         lines.append(f"| `{name}` | {group} | {definition} | {unit} | {sign} | {ts} | {FRAMEWORK_HEADING_OF[name]} |")
