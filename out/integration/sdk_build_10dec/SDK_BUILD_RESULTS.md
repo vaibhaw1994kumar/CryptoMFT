@@ -266,7 +266,7 @@ Reuse note:
 |---|---|
 | The rest of `crypto_stat_arb/sdk.py` (570 lines): strategy runtime, feature store, the four API wrappers, `BacktestAPI`, `RuntimeMode` | The order's own rules stop it: `StrategyRuntime` depends on `BacktestAPI`, the four wrappers and `FeatureAPI`, so it is one block of logic (U1: never dropped). The package `__init__` and `cli.py` import it (T13c: not moved; reported). **OWNER'S DECISION (10 Dec, relayed by the coordinator): "Keep it as is".** The strategy runtime (`StrategyRuntime` and the wrappers it uses) stays in `crypto_stat_arb/sdk.py` as `crypto_stat_arb.sdk`, with no code change |
 | `tests/test_strategy_sdk.py`, `tests/test_sdk_advanced_backtest.py`, `docs/strategy_sdk.md`, `docs/advanced_sdk_backtest.md`, `examples/strategy_sdk.py` | They cover the code that stays |
-| Core repo's own project files: `cpp/ems.cpp`, `CMakeLists.txt`, `pyproject.toml`, `Dockerfile` (PoC entrypoint), `.github/workflows/image.yml` (imports `trading_platform_poc.minreq.manifest`), `uv.lock` | They belong to the core's separate project (U5). T0e chose the outer pyproject as the SDK's build. They are now **excluded from the wheel** (`wheel.exclude`), but the core project's own image and wheel builds are broken. **Still open (10 Dec): the owner has not decided** what happens to that project; left as they are |
+| Core repo's own project files: `cpp/ems.cpp`, `CMakeLists.txt`, `pyproject.toml`, `Dockerfile` (PoC entrypoint), `.github/workflows/image.yml` (imports `trading_platform_poc.minreq.manifest`), `uv.lock` | They belong to the core's separate project (U5). T0e chose the outer pyproject as the SDK's build. Excluded from the SDK wheel (`wheel.exclude`). **Then fixed on the owner's order (10 Dec, "fix the core build files too")**: see "Core repo's own build files" below |
 | Core docs naming the old packages (`EXECUTION_CONTROLS.md`, `HFTBACKTEST_TUTORIAL_TEST_PLAN.md`, `MR_DEMO_GUIDE.md`, `PUBLISHING.md`, `docs/INTEGRATION_*.md` and others), and `docs/strategy_contract*.md` | Text only; they are history. `strategy_contract*.md` still names `trading_platform_poc/opportunity.py` as the PoC's concurrent dispatch |
 | `binance_testnet` pytest marker | Unused now; harmless. Left for the U20 clean-up |
 | The synthetic `hft_platform_kit/_ems…so` entry in the `test_sbom.py` fixture wheel | A made-up wheel that tests the SBOM's native-extension listing; it does not depend on the package |
@@ -327,6 +327,62 @@ No missing core rule was found, so no case was ported. The 76 PoC tests are kept
 - **10-minute v1_21 replay from the wheel:** decision `a7240334…4296` and accounting `6b73f59d…ba2afba`, unchanged. **compare_sessions against the checkout: equal, 27 files, 0 different.** EXPLORATORY; SIMULATED.
 - **Not run:** T12, the VM acceptance (the owner chose T13 first), and the core project's own build.
 
+### Core repo's own build files (owner 10 Dec, "fix the core build files too")
+Reuse note, written before any edit:
+- **EXISTS:** the core repo's own project at `crypto_MFT_arb_platform/src/crypto_stat_arb/`, made of `pyproject.toml`, `uv.lock`, `CMakeLists.txt`, `cpp/ems.cpp`, `Dockerfile`, `.dockerignore`, `.github/workflows/{wheels,image}.yml` and `.github/scripts/{check_evidence,release_notes}.py`. Searched with `git ls-files` in the core repo and grep for `hft_platform_kit`, `trading_platform_poc`, `hft-platform-kit`, `trading-platform-poc`, `_ems` and `mr-acceptance`.
+- **Found:**
+  - `CMakeLists.txt` builds only `_ems` from `cpp/ems.cpp`. The core never built the sim_engine target; only the outer wheel builds it.
+  - `Dockerfile`, `.dockerignore` and `image.yml` exist only for the PoC container (`ENTRYPOINT trading-platform-poc`, `import hft_platform_kit._ems`, `trading_platform_poc.minreq.manifest`).
+  - `check_evidence.py` validates only the PoC's `mr-acceptance` bundle.
+  - **Already broken before T13:** the core wheel did not build. scikit-build-core 1.1 refuses the `wheel.packages` table `crypto_stat_arb = "."` with "wheel.packages table must match in the last component of the paths". HEAD 733db8a fails the same way with the old packages put back.
+- **CHANGE:**
+  - Move to `discarded/v1.20/sdk_t13_10dec/core/`, with a MANIFEST line and sha256 each: `CMakeLists.txt`, `cpp/ems.cpp`, `Dockerfile`, `.dockerignore`, `.github/workflows/image.yml`, `.github/scripts/check_evidence.py`, and the parts of `wheels.yml` and `pyproject.toml` that serve only the retired packages (kept there as text).
+  - `pyproject.toml`:
+    - distribution `hft-platform-kit` becomes `crypto-stat-arb-platform`, the core project's own earlier name (`docs/original_pyproject_crypto_stat_arb.toml`);
+    - the description no longer describes the old SDK;
+    - the commands `trading-platform-poc` and `hft-platform-kit` are removed;
+    - `wheel.packages` uses the list form of the same paths (`../crypto_stat_arb`, `../new_backtest`), with `wheel.cmake = false` because no C++ target is left;
+    - `wheel.exclude` gains build output, binaries and the project's own files;
+    - `sdist.include` loses `CMakeLists.txt`, `cpp/` and `SDK_API.md`;
+    - the `[tool.cibuildwheel]` section goes, because cibuildwheel refuses a pure-Python wheel.
+  - `wheels.yml`:
+    - the `acceptance` job (PoC `mr-acceptance`) is removed;
+    - the cibuildwheel matrix becomes one `uv build --wheel`;
+    - the release job no longer needs or attaches the evidence bundle and the container note.
+  - `uv.lock`: relocked offline. The root is renamed, and nothing else changes (checked below).
+- **NEW:** no source file and no class. No function.
+- **Not changed:**
+  - Any rule, any profile, any `.py` file of the core.
+  - The core's runtime dependencies: some were the PoC's (`hftbacktest`, `fastapi`, `tardis-dev`, `uvicorn`), but pruning them changes the lock and is U20, deferred.
+  - `release_notes.py`, which reads `CHANGELOG.md` and is generic.
+
+Done:
+- **Moved:** the six files named in the reuse note are in `discarded/v1.20/sdk_t13_10dec/core/`, with the two "before" copies. The MANIFEST has a line for each, and `SHA256SUMS.txt` now lists 146 files.
+- **`pyproject.toml` and `wheels.yml`:** edited as the reuse note says. Nothing in the core repo's build files names `hft_platform_kit`, `trading_platform_poc`, `_ems` or the old commands, except comments that record the removal. The `hftbacktest` dependency is a PyPI package, not the retired code.
+- **`uv.lock`:** relocked offline. The only change is the root, `hft-platform-kit 0.3.0` → `crypto-stat-arb-platform 0.3.0`; its dependencies, metadata and dev group are equal, and no other package changed. `uv lock --check --offline` passes (100 packages).
+- **Generated docs:** `docs/sdk_surface.md` was regenerated (one row fewer: the moved `check_evidence.py`). The SDK notes (R2, the `sdk.py` class) now record the owner's "Keep it as is".
+
+Proof that it builds:
+- **Core wheel:** built offline from a clean export (core 7613d07 with these edits and the moved files removed; outer 5f69aac beside it), `uv build --wheel --offline`.
+  - The result is `crypto_stat_arb_platform-0.3.0-py3-none-any.whl`, 1,616,245 bytes, sha256 `8ef166ecad419c1f2f78d12aa41821c7a4ed88a3ee48e18799477e2ba0130098`. It is pure Python, so `CXX` is not used.
+  - 205 files: crypto_stat_arb 127, new_backtest 73, dist-info 5.
+  - **All 115 tracked core modules are in it.** No old-SDK file, no binary, no Dockerfile, no `.github`.
+  - Its one command is `crypto-stat-arb`.
+  - scikit-build-core warns that it found no `CMakeLists.txt` for the minimum CMake version and uses 3.15; this has no effect, because CMake is not run.
+- **Before these edits the core wheel did not build at all,** with the error above. This build is the first one that works.
+- **Fresh venv**, wheel installed alone (`--no-deps`, the system numpy stack as before):
+  - `pip show crypto-stat-arb-platform` reports 0.3.0.
+  - `session`, `oms`, `paper_live`, `testnet`, `sdk`, `ems.layer`, `simulation.queue_adapter`, `new_backtest.session_replay` and `batch_backtest` import.
+  - `crypto_stat_arb.TestnetVenueAdapter` resolves to `testnet`.
+  - `hft_platform_kit`, `trading_platform_poc` and `cryptomft_sdk` are absent.
+  - `crypto-stat-arb --help` works.
+- **Limit, not new:** the core wheel has never carried the profiles, so a profile run needs a checkout or the SDK wheel.
+- **Dockerfile and `image.yml`:** moved, not rebuilt; nothing is left to build. No docker build, no download.
+- **`wheels.yml`:** checked statically. It parses as YAML. Its jobs are `tests`, `wheels`, `sdist` and `release`, with `release` needing the other three. Every path it names exists (`.github/scripts/release_notes.py`). It needs the platform checkout beside the repository (`../new_backtest`), as before; it was not run on GitHub.
+- **Tests:** no test reads these build files (grep over both `tests/` folders). The targeted tests in the export are the three SDK test files, `test_release.py`, `test_sbom.py` and `test_single_edge_formula.py`: 61 passed, 2 skipped, and 1 failed before the regeneration. That failure was the surface drift, `check_evidence.py` listed. After the regeneration, `test_cryptomft_sdk_surface.py` passes 19/19 in the working tree.
+- **G0:** PASS (32/32).
+- **Not rerun:** the v1_18 identity and the full suite. No `.py` file outside the SDK's notes changed.
+
 ## Gates of this build
 Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's files (`$HOME/cmft_mac_runs_20261208/sdk_final_10dec`, outside the repository). The generated documents were regenerated inside the export: identical to the working tree's, so no other session's uncommitted state is in them.
 - Baseline before any code (export of outer 54208db / core 7327a6e): G0 PASS 32/32; v1_18 3-hour identity 26/26 equal; suite 4308 passed, 3 failed (`test_data_checks` v1_2 flag, `live_feed_a9` rotation, `perp_arb_legs` fee presets), 192 skipped.
@@ -369,4 +425,5 @@ Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's fil
   - Core: `crypto_stat_arb.release.platform_dir` (R1: the one resolver of the platform root; behaviour-neutral in a checkout).
 - **Wheel name and version order (10 Dec):** no new file or class. New function `scripts/sbom.py._lock_with_root`. New tests: `test_the_wheel_metadata_reads_the_one_version_source` (surface) and `test_an_unrefreshed_lock_root_is_stated` (sbom).
 - **uv.lock refresh and T13 (10 Dec):** no new source file and no new class. New functions: the package-level `crypto_stat_arb.__getattr__` (lazy `TestnetVenueAdapter`). Changed: `scripts/sbom.py._lock_with_root` (now fills in the dynamic root version). New test: `test_sbom.py::test_the_dynamic_root_version_is_filled_in`; removed: `test_an_unrefreshed_lock_root_is_stated` (the gap it stated is gone). New records: `discarded/v1.20/MANIFEST.md` and `discarded/v1.20/sdk_t13_10dec/SHA256SUMS.txt`.
+- **Core build files (10 Dec):** no new source file, class or function. Records: MANIFEST lines and sha256 entries for the moved files, and the two `.before_t13` copies in `discarded/`.
 - **Second function for an existing job:** none. The override check uses the session command's own `load_profile` / `apply_overrides` / `apply_profile`; the recording check uses `verify_raw_file`, `verify_wire_file` and `input_file_rows`.

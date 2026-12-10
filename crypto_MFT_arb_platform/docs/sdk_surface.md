@@ -1431,7 +1431,6 @@ Total public names: 1245.
 
 | File | Class | Detail |
 |---|---|---|
-| `crypto_stat_arb/.github/scripts/check_evidence.py` | tool | CI helper |
 | `crypto_stat_arb/.github/scripts/release_notes.py` | tool | CI helper |
 | `crypto_stat_arb/__init__.py` | internal | package init; exports the old SDK names until T13 |
 | `crypto_stat_arb/adapters.py` | exposed | cryptomft_sdk.normalize |
@@ -1550,7 +1549,7 @@ Total public names: 1245.
 | `crypto_stat_arb/scripts/paper_watcher.py` | tool | core repository scripts (documented tools, research module) |
 | `crypto_stat_arb/scripts/rebuild_raw_from_wire.py` | tool | core repository scripts (documented tools, research module) |
 | `crypto_stat_arb/scripts/run_all_local.py` | tool | core repository scripts (documented tools, research module) |
-| `crypto_stat_arb/sdk.py` | retired | exposed in cryptomft_sdk.features, cryptomft_sdk.strategy, cryptomft_sdk.oms, cryptomft_sdk.risk, cryptomft_sdk.ledger, cryptomft_sdk.backtest.legacy; T13a (10 Dec) moved the testnet adapter into testnet.py; the strategy runtime that remains is logic (U1) and on the import path: its fate is the owner's decision |
+| `crypto_stat_arb/sdk.py` | retired | exposed in cryptomft_sdk.features, cryptomft_sdk.strategy, cryptomft_sdk.oms, cryptomft_sdk.risk, cryptomft_sdk.ledger, cryptomft_sdk.backtest.legacy; T13a (10 Dec) moved the testnet adapter into testnet.py; the strategy runtime that remains stays as crypto_stat_arb.sdk (owner, 10 Dec: "Keep it as is") |
 | `crypto_stat_arb/session.py` | exposed | cryptomft_sdk.backtest, cryptomft_sdk.sor |
 | `crypto_stat_arb/session_audit.py` | exposed | cryptomft_sdk.reports |
 | `crypto_stat_arb/sim_clock.py` | exposed | cryptomft_sdk.simulation |
@@ -1663,7 +1662,7 @@ Total public names: 1245.
 | `new_backtest/venue_state.py` | re-export | Temporary re-export of a core module (removed in Phase F; not in this build) |
 | `new_backtest/virtual_clock.py` | exposed | cryptomft_sdk.backtest |
 
-Counts: exposed 141, internal 12, legacy 23, re-export 34, retired 1, run output 4, tool 16.
+Counts: exposed 141, internal 12, legacy 23, re-export 34, retired 1, run output 4, tool 15.
 
 ## Requirement coverage matrix (U12, U17)
 
@@ -1834,7 +1833,7 @@ Rows: 155: BUILT 117, BUILT, NOT IN FORCE 9, NOT BUILT 6, NOT CHECKED 1, TEXT NO
 ## Refactor list (T1; DECIDED UNDER GO-AHEAD, 10 Dec)
 
 - R1: APPLIED in this build (behaviour-neutral, identity-gated): `crypto_stat_arb.release.platform_dir()` is the one resolver for profiles/ and config/; config.py, ems/layer.py (3 sites), new_backtest/profiles.py (PLATFORM_DIR, PROFILES_DIR, the stressed-preset tables) and session_replay.py (instrument rules) use it. In a checkout it returns crypto_MFT_arb_platform/ as before; from an installed wheel, the package data in cryptomft_sdk/_platform/ (CMake install rule). Left as they are: backtester.py (old engine), and batch_backtest.py / market_hedge_move.py, which compute the src/ folder for a child PYTHONPATH (correct in both layouts).
-- R2: PARTLY APPLIED at T13a (owner 10 Dec, "Both"): `TestnetTransport`, `_native_liquidity`, `TestnetVenueAdapter` and `immediate_fill_testnet_transport` moved unchanged into `crypto_stat_arb.testnet`; `crypto_stat_arb.TestnetVenueAdapter` resolves lazily. The rest of crypto_stat_arb/sdk.py stays: `StrategyRuntime` depends on `BacktestAPI`, the four wrappers and `FeatureAPI`, it is logic (U1) and the package __init__ imports it (T13c). OWNER TO DECIDE: keep it as `crypto_stat_arb.sdk`, rename it (a new file name), or decouple the runtime from the old-engine wrappers (a code change).
+- R2: PARTLY APPLIED at T13a (owner 10 Dec, "Both"): `TestnetTransport`, `_native_liquidity`, `TestnetVenueAdapter` and `immediate_fill_testnet_transport` moved unchanged into `crypto_stat_arb.testnet`; `crypto_stat_arb.TestnetVenueAdapter` resolves lazily. The rest of crypto_stat_arb/sdk.py stays: `StrategyRuntime` depends on `BacktestAPI`, the four wrappers and `FeatureAPI`, it is logic (U1) and the package __init__ imports it (T13c). OWNER'S DECISION (10 Dec): "Keep it as is": it stays as `crypto_stat_arb.sdk`, no code change.
 - R3: `crypto_stat_arb.cli.main(argv=None)` (it reads sys.argv today). The SDK calls it through `forward.core_cli`, which sets sys.argv for the call. Not applied (core file; one writer).
 - No stage was found whose logic exists only in a command-line handler: every handler calls a core function the SDK exposes; the handlers' glue (venue dispatch for funding history, argument parsing for live paper) is reached through `core_cli`.
 

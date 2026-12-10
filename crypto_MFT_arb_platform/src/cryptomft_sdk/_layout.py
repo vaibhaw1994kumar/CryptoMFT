@@ -259,7 +259,7 @@ REEXPORT_MARKER = "Temporary re-export"
 
 # crypto_stat_arb/sdk.py: exposed (features, strategy, oms/risk/ledger legacy wrappers, backtest.legacy). T13a (10 Dec) moved the testnet
 # adapter into crypto_stat_arb.testnet. What remains is one connected strategy runtime (StrategyRuntime needs BacktestAPI, the wrappers and
-# FeatureAPI): logic (U1, never dropped) and imported by the package __init__ (T13c), so it stays until the owner decides.
+# FeatureAPI): logic (U1, never dropped) and imported by the package __init__ (T13c). Owner, 10 Dec: "Keep it as is".
 RETIRE_AT_T13: tuple[str, ...] = ("crypto_stat_arb/sdk.py",)
 
 # Constants exposed beside the public functions and classes (name -> core module). Kept short on purpose.

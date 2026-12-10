@@ -156,7 +156,7 @@ def classify_files() -> dict[str, tuple[str, str]]:
     out: dict[str, tuple[str, str]] = {}
     for rel in _all_py_files():
         if rel in L.RETIRE_AT_T13:
-            out[rel] = (L.RETIRED, f"exposed in {', '.join('cryptomft_sdk.' + s for s in exposed.get(rel, []))}; T13a (10 Dec) moved the testnet adapter into testnet.py; the strategy runtime that remains is logic (U1) and on the import path: its fate is the owner's decision")
+            out[rel] = (L.RETIRED, f"exposed in {', '.join('cryptomft_sdk.' + s for s in exposed.get(rel, []))}; T13a (10 Dec) moved the testnet adapter into testnet.py; the strategy runtime that remains stays as crypto_stat_arb.sdk (owner, 10 Dec: \"Keep it as is\")")
             continue
         if rel in exposed:
             out[rel] = ("exposed", ", ".join("cryptomft_sdk." + s for s in exposed[rel]))
