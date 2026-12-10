@@ -1,0 +1,183 @@
+{
+ "label": "EXPLORATORY: own passive fills vs the public volume printed at the same level over the day",
+ "levels": [
+  {
+   "venue": "BYBIT",
+   "price": "92.77",
+   "own_filled": 0.5,
+   "public_traded": 2860.49999999998,
+   "own_over_public": 0.00017479461632581838
+  },
+  {
+   "venue": "BYBIT",
+   "price": "92.93",
+   "own_filled": 0.7,
+   "public_traded": 4098.899999999971,
+   "own_over_public": 0.000170777525677622
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.17",
+   "own_filled": 15.3,
+   "public_traded": 1152.3000000000006,
+   "own_over_public": 0.013277792241603742
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.22",
+   "own_filled": 0.8,
+   "public_traded": 2424.2999999999856,
+   "own_over_public": 0.0003299921626861382
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.25",
+   "own_filled": 39.2,
+   "public_traded": 2190.699999999992,
+   "own_over_public": 0.017893823891906763
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.28",
+   "own_filled": 1.9,
+   "public_traded": 2371.7999999999897,
+   "own_over_public": 0.0008010793490176272
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.3",
+   "own_filled": 10.9,
+   "public_traded": 2555.799999999989,
+   "own_over_public": 0.004264809453008862
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.31",
+   "own_filled": 24.0,
+   "public_traded": 3956.199999999988,
+   "own_over_public": 0.006066427379808926
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.33",
+   "own_filled": 19.400000000000002,
+   "public_traded": 1772.2999999999945,
+   "own_over_public": 0.010946228065226013
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.4",
+   "own_filled": 95.1,
+   "public_traded": 3214.399999999984,
+   "own_over_public": 0.0295856147336985
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.41",
+   "own_filled": 5.9,
+   "public_traded": 2066.8999999999983,
+   "own_over_public": 0.002854516425564858
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.43",
+   "own_filled": 11.199999999999996,
+   "public_traded": 2012.9999999999957,
+   "own_over_public": 0.005563835072031803
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.46",
+   "own_filled": 14.799999999999999,
+   "public_traded": 1554.199999999996,
+   "own_over_public": 0.009522583966027563
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.49",
+   "own_filled": 71.7,
+   "public_traded": 2903.099999999991,
+   "own_over_public": 0.024697736901932495
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.5",
+   "own_filled": 15.299999999999997,
+   "public_traded": 4653.800000000004,
+   "own_over_public": 0.003287635910438778
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.51",
+   "own_filled": 21.60000000000001,
+   "public_traded": 2972.899999999995,
+   "own_over_public": 0.007265632883716251
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.52",
+   "own_filled": 1.0,
+   "public_traded": 3407.599999999984,
+   "own_over_public": 0.00029346167390538935
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.53",
+   "own_filled": 5.1,
+   "public_traded": 3343.3999999999874,
+   "own_over_public": 0.0015253933121971701
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.54",
+   "own_filled": 100.0,
+   "public_traded": 4680.399999999992,
+   "own_over_public": 0.021365695239723134
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.55",
+   "own_filled": 2.0,
+   "public_traded": 5001.400000000009,
+   "own_over_public": 0.000399888031351221
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.56",
+   "own_filled": 0.7,
+   "public_traded": 2849.2999999999834,
+   "own_over_public": 0.00024567437616256765
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.57",
+   "own_filled": 0.5,
+   "public_traded": 3982.999999999984,
+   "own_over_public": 0.00012553351744915944
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.58",
+   "own_filled": 1.3000000000000003,
+   "public_traded": 4270.099999999992,
+   "own_over_public": 0.0003044425189105648
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.6",
+   "own_filled": 24.700000000000003,
+   "public_traded": 2237.2999999999915,
+   "own_over_public": 0.011040092969203994
+  },
+  {
+   "venue": "BYBIT",
+   "price": "95.61",
+   "own_filled": 17.6,
+   "public_traded": 2517.599999999996,
+   "own_over_public": 0.006990784874483648
+  }
+ ],
+ "excess": [],
+ "levels_checked": 25,
+ "ok": true
+}

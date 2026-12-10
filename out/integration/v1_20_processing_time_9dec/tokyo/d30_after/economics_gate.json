@@ -1,0 +1,18 @@
+{
+ "allowed_incomplete": {},
+ "borrow": "NOT_CONFIGURED",
+ "data_quality": null,
+ "decision": "PASS",
+ "estimated": [],
+ "failures": [],
+ "funding": "COMPLETE",
+ "funding_data_coverage": "COMPLETE",
+ "incomplete_reasons": {},
+ "label": "core economics gate over this replay's economic_reconciliation.json and funding_report.json (crypto_stat_arb.economics_gate); EXPLORATORY like every replay result",
+ "reconciliation": "RECONCILED",
+ "run_dir": ".",
+ "warnings": [
+  "BINANCE: fees use an ASSUMED tier (binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 (recorded, not built: a BNB fee needs a BNB price), maker 0.0 / taker 1.7 bps) for 133 fee event(s); verify the account tier",
+  "BYBIT: fees use an ASSUMED tier (bybit_perp_supreme_vip: Supreme VIP perpetuals, bybit.com Help Center Trading-Fee-Structure (updated 2026-11-20; base rates, may vary by region; its VIP 5 row matches bybit_perp_vip5), account SOLUSDT rates not read, maker 0.0 / taker 3.0 bps) for 0 fee event(s); verify the account tier"
+ ]
+}

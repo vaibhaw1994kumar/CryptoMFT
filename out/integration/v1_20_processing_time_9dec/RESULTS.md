@@ -71,8 +71,51 @@ The evidence on/off timing (`~/cmft_mac_runs_20261208/evidence_ab/{ev,noev}/stag
 ## Full-day re-measure: STOPPED (owner 10 Dec: "cut short the v1_20 re-measure too")
 - `run.sh`: full-day replays of v1_20 with the processing time on, 30 Oct then 29 Oct. Stopped about 2 h into the 30 Oct day; the replay writes only at the end, so no output exists. NOT RUN. The earlier results above stand.
 
-## Full-day re-measure on the Tokyo VM: RUNNING (owner 10 Dec: "rerun the v1_20 re-measure on the Tokyo VM")
+## Tokyo VM re-measure (first launched as full days; cut short, see the results below) (owner 10 Dec: "rerun the v1_20 re-measure on the Tokyo VM")
 - Wrapper `run_tokyo.sh`, VM folder `~/cmft_v120pt_20261209T233342` (frozen copy of the VM tree synced from pushed tags b89a286 / 7327a6e), started 23:33 UTC 9 Dec: four full-day arms at once, nice 10.
 - Arms: 29 and 30 Oct, each `after` (v1_20 as pinned) and `before` (the same code with `timing.processing_ms` emptied). Both sides run on one host, from one code tree.
 - Why both sides again: the Mac `before` for 30 Oct (`v1_20_closable_dedupe_9dec/d30_after`) was STOPPED by the memory guard, so there was no 30 Oct baseline.
 - Funding files: the same sha256 as the Mac's.
+
+## Tokyo re-measure results (10 Dec): pin bcf3e970, before the 10 Dec switch-on
+
+Label: EXPLORATORY. Profile v1_20 at pin bcf3e970, before the 10 Dec switch-on. Size 100, gross 500, fees Bybit Supreme 0.00 / Binance VIP9, settled funding, simulated fills. Code: outer b89a286 / core 7327a6e on the Tokyo VM.
+- "after" = v1_20 as pinned, with `timing.processing_ms` set to strategy 0.90 ms and ioc 2.04 ms.
+- "before" = the same code with `--set timing.processing_ms={}`.
+
+How the windows were cut (owner 10 Dec: "cut short the Tokyo re-measure and accelerate", then "cut short the Tokyo arms and accelerate"):
+- The full-day arms were stopped about 10 min in (`stopped_fullday/` on the VM), and the 180-min arms about 2 min in (`stopped_180min/`). Neither left any output.
+- Windows used instead: 30 Oct, the first 60 min, which holds most of that day's trading (25 of the full day's 35 orders came at 00 h). 29 Oct, the first 645 min: the recording starts 09:56 UTC and the first order comes at 20:02, so this window ends at 20:41:52 and covers the first 40 min of trading.
+- The 29 Oct 60-min arms (`tokyo/d29_*`) evaluated nothing, before or after: no quote, no order.
+- Reader: `compare_tokyo.py`, output in `tokyo/compare.json`. The runs are copied back to `tokyo/`.
+
+| | 30 Oct 60 min, before | 30 Oct 60 min, after | 29 Oct 645 min, before | 29 Oct 645 min, after |
+|---|---|---|---|---|
+| Evaluations / signals | 169,379 / 182 | 169,379 / 182 | 116,823 / 123 | 116,823 / 124 |
+| Orders (PostOnly) | 359 (226) | 358 (225) | 242 (161) | 242 (162) |
+| Fills (Bybit / Binance) | 266 (133 / 133) | 266 (133 / 133) | 158 (79 / 79) | 156 (78 / 78) |
+| Fees (USDT) | 8.1336 | 8.1336 | 8.3854 | 7.5964 |
+| Equity at book mids (USDT) | −6.5653 | −6.5653 | −52.6404 | −47.5944 |
+| Residual at end, economics, gate | FLAT_NET, RECONCILED, PASS | same | FLAT_NET, RECONCILED, PASS | same |
+| Processing draws (ioc / strategy+risk) | none | 133 / 315 | none | 80 / 218 |
+
+**30 Oct:**
+- Money is identical to the last digit.
+- The fills are the same set: venue, side, quantity and price match. The 133 Binance hedge fills land later by a median of 2.04 ms (minimum 0.21 ms), and the Bybit fills do not move.
+- The only decision that changed: the "after" arm sent one PostOnly quote fewer.
+
+**29 Oct:** two differences.
+- 20:33:58: one maker fill splits differently, 4.2 + 12.9 before against 3.4 + 13.7 after. Each piece is hedged at the same prices and the total is the same, 17.1 SOL.
+- 20:41:14, 38 s before the window ends: before takes a 47.3 SOL pair (Bybit buy at 98.10, Binance sell at 98.13) that after does not take. This pair accounts for the whole equity difference: +5.05 USDT for after, of which 0.79 is fees. Why after skips it was not traced (one signal more, one PostOnly quote more). Because it comes at the window edge, it is not evidence that processing time improves P&L.
+
+**Verdict (EXPLORATORY, 2 windows, simulated fills):** the measured processing time is applied as designed. In these windows it changes hedge timing by about 2 ms, but no P&L except one entry at the cut-off.
+- Not run: full days. Both were cut short on the owner's word.
+
+## Added in this order (Tokyo re-measure)
+- New files:
+  - `run_tokyo.sh`: VM run wrapper. Its MIN argument was added 10 Dec.
+  - `compare_tokyo.py`: results reader.
+  - `tokyo_folder.txt`: the VM folder name.
+  - These are a wrapper and a reader under out/, with no logic.
+- New classes: none.
+- New functions: `arm()` inside `compare_tokyo.py`, a reader.

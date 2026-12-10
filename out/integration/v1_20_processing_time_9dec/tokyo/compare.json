@@ -1,0 +1,211 @@
+{
+ "d29": {
+  "before": {
+   "minutes": 60.0,
+   "wall_s": 174.8,
+   "events": {
+    "book": 132675,
+    "trade": 62740
+   },
+   "evaluations": 0,
+   "signals": 0,
+   "orders": 0,
+   "fills": 0,
+   "equity_at_book_mids": "0",
+   "cash_sum": "0",
+   "residual_at_end": "FLAT_NET",
+   "kill_switch_rows": {},
+   "processing_ms": null,
+   "processing_draws": null,
+   "economics": "RECONCILED",
+   "gate_failures": []
+  },
+  "after": {
+   "minutes": 60.0,
+   "wall_s": 175.3,
+   "events": {
+    "book": 132675,
+    "trade": 62740
+   },
+   "evaluations": 0,
+   "signals": 0,
+   "orders": 0,
+   "fills": 0,
+   "equity_at_book_mids": "0",
+   "cash_sum": "0",
+   "residual_at_end": "FLAT_NET",
+   "kill_switch_rows": {},
+   "processing_ms": {
+    "ioc": 2.04,
+    "strategy": 0.9
+   },
+   "processing_draws": {},
+   "economics": "RECONCILED",
+   "gate_failures": []
+  },
+  "equal": false,
+  "files_compared": 30,
+  "different": [
+   "latency_report.json",
+   "session_manifest.json",
+   "session_manifest.json#effective_settings_sha256"
+  ]
+ },
+ "d30": {
+  "before": {
+   "minutes": 60.0,
+   "wall_s": 1028.5,
+   "events": {
+    "book": 189739,
+    "trade": 555224
+   },
+   "evaluations": 169379,
+   "signals": 182,
+   "orders": 359,
+   "fills": 266,
+   "equity_at_book_mids": "-6.56525264100000000000000",
+   "cash_sum": "3.43074735900000000000000",
+   "residual_at_end": "FLAT_NET",
+   "kill_switch_rows": {},
+   "processing_ms": null,
+   "processing_draws": null,
+   "economics": "RECONCILED",
+   "gate_failures": []
+  },
+  "after": {
+   "minutes": 60.0,
+   "wall_s": 1017.8,
+   "events": {
+    "book": 189739,
+    "trade": 555224
+   },
+   "evaluations": 169379,
+   "signals": 182,
+   "orders": 358,
+   "fills": 266,
+   "equity_at_book_mids": "-6.56525264100000000000000",
+   "cash_sum": "3.43074735900000000000000",
+   "residual_at_end": "FLAT_NET",
+   "kill_switch_rows": {},
+   "processing_ms": {
+    "ioc": 2.04,
+    "strategy": 0.9
+   },
+   "processing_draws": {
+    "ioc": 133,
+    "strategy+risk": 315
+   },
+   "economics": "RECONCILED",
+   "gate_failures": []
+  },
+  "equal": false,
+  "files_compared": 32,
+  "different": [
+   "causal_intervals.json",
+   "economic_events.jsonl",
+   "economic_reconciliation.json",
+   "latency_report.json",
+   "maker_observations.jsonl",
+   "session_cost_chain.jsonl",
+   "session_decision_events.jsonl",
+   "session_ems_path_coverage.json",
+   "session_fills.jsonl",
+   "session_intent_fills.jsonl",
+   "session_intent_journal.jsonl",
+   "session_lifecycle_report.json",
+   "session_limits_and_stops.json",
+   "session_manifest.json",
+   "session_markouts_decomposed.jsonl",
+   "session_opportunity_report.jsonl",
+   "session_orders.jsonl",
+   "session_pair_economics.json",
+   "session_pair_economics.jsonl",
+   "session_pair_ledger.jsonl",
+   "session_quote_record.jsonl",
+   "session_route_decisions.jsonl",
+   "session_safety_events.jsonl",
+   "session_signals.jsonl",
+   "session_manifest.json#effective_settings_sha256"
+  ]
+ },
+ "w645/d29": {
+  "before": {
+   "minutes": 645.0,
+   "wall_s": 3022.0,
+   "events": {
+    "book": 1589047,
+    "trade": 1393536
+   },
+   "evaluations": 116823,
+   "signals": 123,
+   "orders": 242,
+   "fills": 158,
+   "equity_at_book_mids": "-52.64044703",
+   "cash_sum": "7.34755297",
+   "residual_at_end": "FLAT_NET",
+   "kill_switch_rows": {},
+   "processing_ms": null,
+   "processing_draws": null,
+   "economics": "RECONCILED",
+   "gate_failures": []
+  },
+  "after": {
+   "minutes": 645.0,
+   "wall_s": 3038.1,
+   "events": {
+    "book": 1589047,
+    "trade": 1393536
+   },
+   "evaluations": 116823,
+   "signals": 124,
+   "orders": 242,
+   "fills": 156,
+   "equity_at_book_mids": "-47.59438370",
+   "cash_sum": "6.71761630",
+   "residual_at_end": "FLAT_NET",
+   "kill_switch_rows": {},
+   "processing_ms": {
+    "ioc": 2.04,
+    "strategy": 0.9
+   },
+   "processing_draws": {
+    "ioc": 80,
+    "strategy+risk": 218
+   },
+   "economics": "RECONCILED",
+   "gate_failures": []
+  },
+  "equal": false,
+  "files_compared": 32,
+  "different": [
+   "causal_intervals.json",
+   "economic_events.jsonl",
+   "economic_reconciliation.json",
+   "economics_gate.json",
+   "funding_report.json",
+   "latency_report.json",
+   "maker_observations.jsonl",
+   "session_cost_chain.jsonl",
+   "session_decision_events.jsonl",
+   "session_ems_path_coverage.json",
+   "session_fills.jsonl",
+   "session_intent_fills.jsonl",
+   "session_intent_journal.jsonl",
+   "session_lifecycle_report.json",
+   "session_limits_and_stops.json",
+   "session_manifest.json",
+   "session_markouts_decomposed.jsonl",
+   "session_opportunity_report.jsonl",
+   "session_orders.jsonl",
+   "session_pair_economics.json",
+   "session_pair_economics.jsonl",
+   "session_pair_ledger.jsonl",
+   "session_participation_audit.json",
+   "session_quote_record.jsonl",
+   "session_route_decisions.jsonl",
+   "session_safety_events.jsonl",
+   "session_signals.jsonl",
+   "session_manifest.json#effective_settings_sha256"
+  ]
+ }
+}

@@ -1,0 +1,61 @@
+{
+  "FUNDING_MARK_FALLBACK": 0,
+  "configuration": "VALID",
+  "data_coverage": "COMPLETE",
+  "data_gaps": 0,
+  "data_gaps_while_flat": 0,
+  "duplicate_rate_records_ignored": 0,
+  "economic_status": "COMPLETE",
+  "flags": [],
+  "horizon_ns": 1793306512347360510,
+  "mark_basis": "NONE",
+  "mark_sources": {},
+  "predicted": [
+    {
+      "instrument_id": "SOL-USDT-PERP",
+      "mark_price": "97.63000000",
+      "next_funding_ts_ns": 1793318400000000000,
+      "position": "-452.6",
+      "predicted_amount": "4.41873380000000000",
+      "predicted_rate": "0.00010000",
+      "settlement_asset": "USDT",
+      "status": "PREDICTED (not booked)",
+      "venue": "BINANCE"
+    },
+    {
+      "instrument_id": "SOL-USDT-PERP",
+      "mark_price": "97.502",
+      "next_funding_ts_ns": 1793318400000000000,
+      "position": "452.6",
+      "predicted_amount": "-1.68574327864",
+      "predicted_rate": "0.0000382",
+      "settlement_asset": "USDT",
+      "status": "PREDICTED (not booked)",
+      "venue": "BYBIT"
+    }
+  ],
+  "rate_sources": {},
+  "realized_by_venue": {},
+  "rebooked_after_late_fills": 0,
+  "records_off_schedule": [],
+  "rejected_by_reason": {},
+  "rejected_records": 0,
+  "rejected_samples": [],
+  "rules": {
+    "mark_fallback": "exchange_mark",
+    "max_mark_age_ns": 60000000000,
+    "max_rate_age_ns": null,
+    "position_boundary": "fills matched strictly before the settlement timestamp count",
+    "predictions_observed": 322673,
+    "records_snapped_to_schedule": 0,
+    "schedule_tolerance_ns": 1000000000,
+    "settle_lag_ns": 5000000000,
+    "stale_detection": "off (max_rate_age_ms not set)"
+  },
+  "settlement_revisions": {},
+  "settlement_times_processed": 2,
+  "settlements_booked": 0,
+  "settlements_on_book_mid": 0,
+  "status": "COMPLETE",
+  "unscheduled_instruments": []
+}

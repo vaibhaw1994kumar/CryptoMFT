@@ -1,0 +1,738 @@
+{
+ "label": "EXPLORATORY: lifecycle report by regime (definitions: v1_9_TOLERANCES.md section D)",
+ "total": {
+  "quotes": {
+   "matched_entry_spread_bps": {
+    "n": 225,
+    "p50": 4.191993292809897,
+    "min": 4.1801651165212705,
+    "max": 6.485785320506136
+   },
+   "lifecycle_net_pnl_usdt": {
+    "n_quotes_with_pnl": 70,
+    "sum": 9.668983205997224
+   },
+   "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+   "quotes_placed": 225,
+   "quotes_filled": 29,
+   "fill_rate": 0.1288888888888889,
+   "withdrawn": 88,
+   "fills_during_cancel_pending": 9,
+   "cancel_while_submitted": 0,
+   "late_fills_after_cancel": 0
+  },
+  "message_load_per_minute": {
+   "orders": {
+    "n": 22,
+    "p50": 9.0,
+    "p99": 24.739999999999995,
+    "max": 26.0
+   },
+   "cancels": {
+    "n": 22,
+    "p50": 4.0,
+    "p99": 16.319999999999993,
+    "max": 18.0
+   },
+   "amends": {
+    "n": 22,
+    "p50": 2.0,
+    "p99": 15.0,
+    "max": 15.0
+   }
+  },
+  "residual_exposure": {
+   "unhedged_interval_s": {
+    "n": 133,
+    "p50": 0.006081104278564453,
+    "p99": 0.021175861358642627,
+    "max": 0.025766372680664062
+   },
+   "oldest_exposure_age_s": 0.025766372680664062
+  },
+  "hedge_completion": {
+   "maker_fills": 133,
+   "fully_hedged": 133,
+   "with_retry_or_split": 0
+  },
+  "adverse_tails_markout_bps": {
+   "0.05s": {
+    "n": 133,
+    "p5": -1.5722446412662407,
+    "p95": 0.5237961223801867
+   },
+   "0.1s": {
+    "n": 133,
+    "p5": -1.5722446412662407,
+    "p95": 0.5242794900740886
+   },
+   "0.25s": {
+    "n": 133,
+    "p5": -2.619858527640103,
+    "p95": 2.619309550003215
+   },
+   "0.5s": {
+    "n": 133,
+    "p5": -3.6727284562991818,
+    "p95": 4.709822596680883
+   },
+   "1s": {
+    "n": 133,
+    "p5": -3.666649206433482,
+    "p95": 6.803077084096261
+   },
+   "5s": {
+    "n": 133,
+    "p5": -4.70686679566986,
+    "p95": 13.102038677218177
+   },
+   "30s": {
+    "n": 133,
+    "p5": -31.902097170649295,
+    "p95": 17.906006307815527
+   }
+  }
+ },
+ "by_regime": {
+  "volatility": {
+   "high": {
+    "quotes": {
+     "matched_entry_spread_bps": {
+      "n": 173,
+      "p50": 4.196391103651517,
+      "min": 4.1801651165212705,
+      "max": 6.485785320506136
+     },
+     "lifecycle_net_pnl_usdt": {
+      "n_quotes_with_pnl": 51,
+      "sum": 5.7931553959965925
+     },
+     "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+     "quotes_placed": 173,
+     "quotes_filled": 22,
+     "fill_rate": 0.12716763005780346,
+     "withdrawn": 74,
+     "fills_during_cancel_pending": 9,
+     "cancel_while_submitted": 0,
+     "late_fills_after_cancel": 0
+    },
+    "message_load_per_minute": {
+     "orders": {
+      "n": 22,
+      "p50": 9.0,
+      "p99": 24.739999999999995,
+      "max": 26.0
+     },
+     "cancels": {
+      "n": 22,
+      "p50": 4.0,
+      "p99": 16.319999999999993,
+      "max": 18.0
+     },
+     "amends": {
+      "n": 22,
+      "p50": 2.0,
+      "p99": 15.0,
+      "max": 15.0
+     }
+    },
+    "residual_exposure": {
+     "unhedged_interval_s": {
+      "n": 102,
+      "p50": 0.006504654884338379,
+      "p99": 0.023346960544586147,
+      "max": 0.025766372680664062
+     },
+     "oldest_exposure_age_s": 0.025766372680664062
+    },
+    "hedge_completion": {
+     "maker_fills": 102,
+     "fully_hedged": 102,
+     "with_retry_or_split": 0
+    },
+    "adverse_tails_markout_bps": {
+     "0.05s": {
+      "n": 102,
+      "p5": -1.5722446412662407,
+      "p95": 0.525229539253299
+     },
+     "0.1s": {
+      "n": 102,
+      "p5": -1.5722446412662407,
+      "p95": 0.5252322855800446
+     },
+     "0.25s": {
+      "n": 102,
+      "p5": -2.619858527640103,
+      "p95": 2.619309550003215
+     },
+     "0.5s": {
+      "n": 102,
+      "p5": -4.655183003557708,
+      "p95": 4.709822596680883
+     },
+     "1s": {
+      "n": 102,
+      "p5": -3.666649206433482,
+      "p95": 6.803077084096261
+     },
+     "5s": {
+      "n": 102,
+      "p5": -4.70686679566986,
+      "p95": 13.102038677218177
+     },
+     "30s": {
+      "n": 102,
+      "p5": -31.902097170649295,
+      "p95": 15.191995390016265
+     }
+    }
+   },
+   "low": {
+    "quotes": {
+     "matched_entry_spread_bps": {
+      "n": 52,
+      "p50": 4.186070860709746,
+      "min": 4.181038988187733,
+      "max": 6.445375443119806
+     },
+     "lifecycle_net_pnl_usdt": {
+      "n_quotes_with_pnl": 19,
+      "sum": 3.8758278100006316
+     },
+     "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+     "quotes_placed": 52,
+     "quotes_filled": 7,
+     "fill_rate": 0.1346153846153846,
+     "withdrawn": 14,
+     "fills_during_cancel_pending": 0,
+     "cancel_while_submitted": 0,
+     "late_fills_after_cancel": 0
+    },
+    "message_load_per_minute": {
+     "orders": {
+      "n": 0
+     },
+     "cancels": {
+      "n": 0
+     },
+     "amends": {
+      "n": 0
+     }
+    },
+    "residual_exposure": {
+     "unhedged_interval_s": {
+      "n": 31,
+      "p50": 0.0060613155364990234,
+      "p99": 0.009728860855102538,
+      "max": 0.009847879409790039
+     },
+     "oldest_exposure_age_s": 0.009847879409790039
+    },
+    "hedge_completion": {
+     "maker_fills": 31,
+     "fully_hedged": 31,
+     "with_retry_or_split": 0
+    },
+    "adverse_tails_markout_bps": {
+     "0.05s": {
+      "n": 31,
+      "p5": -0.5235053935412584,
+      "p95": 0.5236424569314199
+     },
+     "0.1s": {
+      "n": 31,
+      "p5": -0.5234779877516267,
+      "p95": 0.5236424569314199
+     },
+     "0.25s": {
+      "n": 31,
+      "p5": -0.5234779877516267,
+      "p95": 0.5236424569314199
+     },
+     "0.5s": {
+      "n": 31,
+      "p5": -1.5697766544653964,
+      "p95": 0.5236424569314199
+     },
+     "1s": {
+      "n": 31,
+      "p5": -2.093309453795542,
+      "p95": 0.5236970276537019
+     },
+     "5s": {
+      "n": 31,
+      "p5": -6.810573292077397,
+      "p95": 7.854636853956415
+     },
+     "30s": {
+      "n": 31,
+      "p5": -5.7540409689777885,
+      "p95": 18.324278843558766
+     }
+    }
+   }
+  },
+  "spread": {
+   "high": {
+    "quotes": {
+     "matched_entry_spread_bps": {
+      "n": 225,
+      "p50": 4.191993292809897,
+      "min": 4.1801651165212705,
+      "max": 6.485785320506136
+     },
+     "lifecycle_net_pnl_usdt": {
+      "n_quotes_with_pnl": 70,
+      "sum": 9.668983205997224
+     },
+     "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+     "quotes_placed": 225,
+     "quotes_filled": 29,
+     "fill_rate": 0.1288888888888889,
+     "withdrawn": 88,
+     "fills_during_cancel_pending": 9,
+     "cancel_while_submitted": 0,
+     "late_fills_after_cancel": 0
+    },
+    "message_load_per_minute": {
+     "orders": {
+      "n": 22,
+      "p50": 9.0,
+      "p99": 24.739999999999995,
+      "max": 26.0
+     },
+     "cancels": {
+      "n": 22,
+      "p50": 4.0,
+      "p99": 16.319999999999993,
+      "max": 18.0
+     },
+     "amends": {
+      "n": 22,
+      "p50": 2.0,
+      "p99": 15.0,
+      "max": 15.0
+     }
+    },
+    "residual_exposure": {
+     "unhedged_interval_s": {
+      "n": 133,
+      "p50": 0.006081104278564453,
+      "p99": 0.021175861358642627,
+      "max": 0.025766372680664062
+     },
+     "oldest_exposure_age_s": 0.025766372680664062
+    },
+    "hedge_completion": {
+     "maker_fills": 133,
+     "fully_hedged": 133,
+     "with_retry_or_split": 0
+    },
+    "adverse_tails_markout_bps": {
+     "0.05s": {
+      "n": 133,
+      "p5": -1.5722446412662407,
+      "p95": 0.5237961223801867
+     },
+     "0.1s": {
+      "n": 133,
+      "p5": -1.5722446412662407,
+      "p95": 0.5242794900740886
+     },
+     "0.25s": {
+      "n": 133,
+      "p5": -2.619858527640103,
+      "p95": 2.619309550003215
+     },
+     "0.5s": {
+      "n": 133,
+      "p5": -3.6727284562991818,
+      "p95": 4.709822596680883
+     },
+     "1s": {
+      "n": 133,
+      "p5": -3.666649206433482,
+      "p95": 6.803077084096261
+     },
+     "5s": {
+      "n": 133,
+      "p5": -4.70686679566986,
+      "p95": 13.102038677218177
+     },
+     "30s": {
+      "n": 133,
+      "p5": -31.902097170649295,
+      "p95": 17.906006307815527
+     }
+    }
+   }
+  },
+  "liquidity": {
+   "high": {
+    "quotes": {
+     "matched_entry_spread_bps": {
+      "n": 2,
+      "p50": 4.182350480969473,
+      "min": 4.182350480969473,
+      "max": 4.182350480969473
+     },
+     "lifecycle_net_pnl_usdt": {
+      "n_quotes_with_pnl": 0,
+      "sum": null
+     },
+     "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+     "quotes_placed": 2,
+     "quotes_filled": 0,
+     "fill_rate": null,
+     "withdrawn": 1,
+     "fills_during_cancel_pending": 0,
+     "cancel_while_submitted": 0,
+     "late_fills_after_cancel": 0,
+     "note": "n < 30: counts only, no rate"
+    },
+    "message_load_per_minute": {
+     "orders": {
+      "n": 0
+     },
+     "cancels": {
+      "n": 0
+     },
+     "amends": {
+      "n": 0
+     }
+    },
+    "residual_exposure": {
+     "unhedged_interval_s": {
+      "n": 0
+     },
+     "oldest_exposure_age_s": null
+    },
+    "hedge_completion": {
+     "maker_fills": 0,
+     "fully_hedged": 0,
+     "with_retry_or_split": 0
+    },
+    "adverse_tails_markout_bps": {}
+   },
+   "low": {
+    "quotes": {
+     "matched_entry_spread_bps": {
+      "n": 210,
+      "p50": 4.193531765766728,
+      "min": 4.1801651165212705,
+      "max": 6.485785320506136
+     },
+     "lifecycle_net_pnl_usdt": {
+      "n_quotes_with_pnl": 68,
+      "sum": 9.797138105997128
+     },
+     "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+     "quotes_placed": 210,
+     "quotes_filled": 27,
+     "fill_rate": 0.12857142857142856,
+     "withdrawn": 80,
+     "fills_during_cancel_pending": 0,
+     "cancel_while_submitted": 0,
+     "late_fills_after_cancel": 0
+    },
+    "message_load_per_minute": {
+     "orders": {
+      "n": 22,
+      "p50": 9.0,
+      "p99": 24.739999999999995,
+      "max": 26.0
+     },
+     "cancels": {
+      "n": 22,
+      "p50": 4.0,
+      "p99": 16.319999999999993,
+      "max": 18.0
+     },
+     "amends": {
+      "n": 22,
+      "p50": 2.0,
+      "p99": 15.0,
+      "max": 15.0
+     }
+    },
+    "residual_exposure": {
+     "unhedged_interval_s": {
+      "n": 123,
+      "p50": 0.006067037582397461,
+      "p99": 0.021659379005432137,
+      "max": 0.025766372680664062
+     },
+     "oldest_exposure_age_s": 0.025766372680664062
+    },
+    "hedge_completion": {
+     "maker_fills": 123,
+     "fully_hedged": 123,
+     "with_retry_or_split": 0
+    },
+    "adverse_tails_markout_bps": {
+     "0.05s": {
+      "n": 123,
+      "p5": -1.5722446412662407,
+      "p95": 0.5239882041911451
+     },
+     "0.1s": {
+      "n": 123,
+      "p5": -1.5722446412662407,
+      "p95": 0.5245269188063866
+     },
+     "0.25s": {
+      "n": 123,
+      "p5": -2.619858527640103,
+      "p95": 2.619309550003215
+     },
+     "0.5s": {
+      "n": 123,
+      "p5": -3.6731138705957513,
+      "p95": 4.709822596680883
+     },
+     "1s": {
+      "n": 123,
+      "p5": -3.666649206433482,
+      "p95": 6.803077084096261
+     },
+     "5s": {
+      "n": 123,
+      "p5": -3.762418661840162,
+      "p95": 13.102038677218177
+     },
+     "30s": {
+      "n": 123,
+      "p5": -6.8030770840977475,
+      "p95": 19.99736898653153
+     }
+    }
+   },
+   "mid": {
+    "quotes": {
+     "matched_entry_spread_bps": {
+      "n": 13,
+      "p50": 4.185851820844709,
+      "min": 4.181038988187733,
+      "max": 6.458557588805411
+     },
+     "lifecycle_net_pnl_usdt": {
+      "n_quotes_with_pnl": 2,
+      "sum": -0.12815489999990365
+     },
+     "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+     "quotes_placed": 13,
+     "quotes_filled": 2,
+     "fill_rate": null,
+     "withdrawn": 7,
+     "fills_during_cancel_pending": 9,
+     "cancel_while_submitted": 0,
+     "late_fills_after_cancel": 0,
+     "note": "n < 30: counts only, no rate"
+    },
+    "message_load_per_minute": {
+     "orders": {
+      "n": 0
+     },
+     "cancels": {
+      "n": 0
+     },
+     "amends": {
+      "n": 0
+     }
+    },
+    "residual_exposure": {
+     "unhedged_interval_s": {
+      "n": 10,
+      "p50": 0.007219910621643066,
+      "p99": 0.01603894948959351,
+      "max": 0.016413450241088867
+     },
+     "oldest_exposure_age_s": 0.016413450241088867
+    },
+    "hedge_completion": {
+     "maker_fills": 10,
+     "fully_hedged": 10,
+     "with_retry_or_split": 0
+    },
+    "adverse_tails_markout_bps": {
+     "0.05s": {
+      "n": 10,
+      "p5": -2.18555872220681,
+      "p95": -0.9936417957451358
+     },
+     "0.1s": {
+      "n": 10,
+      "p5": -2.18555872220681,
+      "p95": -0.9936417957451358
+     },
+     "0.25s": {
+      "n": 10,
+      "p5": -1.593747241063773,
+      "p95": -1.5688653485352633
+     },
+     "0.5s": {
+      "n": 10,
+      "p5": -1.593747241063773,
+      "p95": -1.5688653485352633
+     },
+     "1s": {
+      "n": 10,
+      "p5": -3.6608963966316184,
+      "p95": -1.9431368235600117
+     },
+     "5s": {
+      "n": 10,
+      "p5": -4.70686679566986,
+      "p95": -4.189208719271112
+     },
+     "30s": {
+      "n": 10,
+      "p5": -31.902097170649295,
+      "p95": -18.201216922046363
+     }
+    }
+   }
+  },
+  "utc_hour": {
+   "00": {
+    "quotes": {
+     "matched_entry_spread_bps": {
+      "n": 225,
+      "p50": 4.191993292809897,
+      "min": 4.1801651165212705,
+      "max": 6.485785320506136
+     },
+     "lifecycle_net_pnl_usdt": {
+      "n_quotes_with_pnl": 70,
+      "sum": 9.668983205997224
+     },
+     "label_pnl": "EXPLORATORY, mechanics only: mark = mid, no funding",
+     "quotes_placed": 225,
+     "quotes_filled": 29,
+     "fill_rate": 0.1288888888888889,
+     "withdrawn": 88,
+     "fills_during_cancel_pending": 9,
+     "cancel_while_submitted": 0,
+     "late_fills_after_cancel": 0
+    },
+    "message_load_per_minute": {
+     "orders": {
+      "n": 22,
+      "p50": 9.0,
+      "p99": 24.739999999999995,
+      "max": 26.0
+     },
+     "cancels": {
+      "n": 22,
+      "p50": 4.0,
+      "p99": 16.319999999999993,
+      "max": 18.0
+     },
+     "amends": {
+      "n": 22,
+      "p50": 2.0,
+      "p99": 15.0,
+      "max": 15.0
+     }
+    },
+    "residual_exposure": {
+     "unhedged_interval_s": {
+      "n": 133,
+      "p50": 0.006081104278564453,
+      "p99": 0.021175861358642627,
+      "max": 0.025766372680664062
+     },
+     "oldest_exposure_age_s": 0.025766372680664062
+    },
+    "hedge_completion": {
+     "maker_fills": 133,
+     "fully_hedged": 133,
+     "with_retry_or_split": 0
+    },
+    "adverse_tails_markout_bps": {
+     "0.05s": {
+      "n": 133,
+      "p5": -1.5722446412662407,
+      "p95": 0.5237961223801867
+     },
+     "0.1s": {
+      "n": 133,
+      "p5": -1.5722446412662407,
+      "p95": 0.5242794900740886
+     },
+     "0.25s": {
+      "n": 133,
+      "p5": -2.619858527640103,
+      "p95": 2.619309550003215
+     },
+     "0.5s": {
+      "n": 133,
+      "p5": -3.6727284562991818,
+      "p95": 4.709822596680883
+     },
+     "1s": {
+      "n": 133,
+      "p5": -3.666649206433482,
+      "p95": 6.803077084096261
+     },
+     "5s": {
+      "n": 133,
+      "p5": -4.70686679566986,
+      "p95": 13.102038677218177
+     },
+     "30s": {
+      "n": 133,
+      "p5": -31.902097170649295,
+      "p95": 17.906006307815527
+     }
+    }
+   }
+  }
+ },
+ "hedge_chains_by_final_state": {
+  "RECONCILED": 133
+ },
+ "regime_boundaries": {
+  "volatility": [
+   0.0,
+   0.9810173149547168
+  ],
+  "spread": [
+   0.9931966032667136,
+   0.9985520994562999
+  ],
+  "liquidity": [
+   992.5999999999999,
+   1407.4
+  ]
+ },
+ "partition_check": {
+  "volatility": {
+   "quotes": true,
+   "maker_fills": true,
+   "markouts": true,
+   "minutes": true
+  },
+  "spread": {
+   "quotes": true,
+   "maker_fills": true,
+   "markouts": true,
+   "minutes": true
+  },
+  "liquidity": {
+   "quotes": true,
+   "maker_fills": true,
+   "markouts": true,
+   "minutes": true
+  },
+  "utc_hour": {
+   "quotes": true,
+   "maker_fills": true,
+   "markouts": true,
+   "minutes": true
+  }
+ },
+ "partition_ok": true,
+ "min_bucket": 30
+}

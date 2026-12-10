@@ -1,0 +1,1501 @@
+{
+ "chains": 79,
+ "clock": "MODEL_DERIVED: the replay's simulated clock and latency model, not a measurement",
+ "execution_mode": "INTERNAL_SIMULATION",
+ "host": "NOT_RECORDED",
+ "intervals": {
+  "decision_to_maker_send": {
+   "count": 4,
+   "kind": "LOCAL",
+   "max_ms": 1e-06,
+   "min_ms": 1e-06,
+   "missing": 75,
+   "p50_ms": 1e-06,
+   "p99_ms": 1e-06
+  },
+  "hedge_send_to_hedge_fill": {
+   "count": 79,
+   "kind": "LOCAL",
+   "max_ms": 517.453877,
+   "min_ms": 0.844247,
+   "missing": 0,
+   "p50_ms": 4.504351,
+   "p99_ms": 517.453877
+  },
+  "hedge_send_to_venue_match": {
+   "count": 79,
+   "kind": "CROSS",
+   "max_ms": 23.726329,
+   "min_ms": 0.844247,
+   "missing": 0,
+   "p50_ms": 4.229023,
+   "p99_ms": 23.726329
+  },
+  "maker_ack_to_fill": {
+   "count": 79,
+   "kind": "LOCAL",
+   "max_ms": 1686.855341,
+   "min_ms": 17.214187,
+   "missing": 0,
+   "p50_ms": 815.670763,
+   "p99_ms": 1686.855341
+  },
+  "maker_fill_to_hedge_send": {
+   "count": 79,
+   "kind": "LOCAL",
+   "max_ms": 11.223667,
+   "min_ms": 1e-06,
+   "missing": 0,
+   "p50_ms": 3.987357,
+   "p99_ms": 11.223667
+  },
+  "maker_send_to_ack": {
+   "count": 4,
+   "kind": "LOCAL",
+   "max_ms": 4.407935,
+   "min_ms": 2.464018,
+   "missing": 75,
+   "p50_ms": 2.464018,
+   "p99_ms": 4.407935
+  },
+  "maker_send_to_venue_match": {
+   "count": 4,
+   "kind": "CROSS",
+   "max_ms": 4.407935,
+   "min_ms": 2.464018,
+   "missing": 75,
+   "p50_ms": 2.464018,
+   "p99_ms": 4.407935
+  }
+ },
+ "label": "Phase 3 A1: per-chain causal intervals; EXPLORATORY",
+ "limitations": [
+  "CROSS intervals use a venue-side time; in a replay it is the latency model's, never measured",
+  "the core latency report (latency_report.json, order_timestamps.jsonl) is written on the paper and run_backtest paths only; this file is built from the same router trace"
+ ],
+ "network_path": "NOT_RECORDED",
+ "rows": [
+  {
+   "chain_id": "b6ccb5f0-6c5a-50dd-ba15-2d8a4ecbdd41",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4039939,
+    "hedge_send_to_venue_match": 4039939,
+    "maker_ack_to_fill": 476935845,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "ae2b74ec-3ac4-5484-bdfe-f73676bc69f1",
+   "maker_venue": "BYBIT",
+   "parent_id": "0cbe9ecc-04ab-53a0-b625-a79050281079"
+  },
+  {
+   "chain_id": "f7564a93-3a55-55ce-9e7e-abfe7344ca73",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 2952611,
+    "hedge_send_to_venue_match": 2952611,
+    "maker_ack_to_fill": 21641753,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 3212206,
+    "maker_send_to_venue_match": 3212206
+   },
+   "maker_order_id": "80b7f93d-5635-5569-a356-2d2d574cfc3e",
+   "maker_venue": "BYBIT",
+   "parent_id": "1c1cb1b6-3ad3-52df-8a75-b7f3bdcbdbd9"
+  },
+  {
+   "chain_id": "308be72a-4cb4-5823-9e0f-273f02b55553",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2870875,
+    "hedge_send_to_venue_match": 2870875,
+    "maker_ack_to_fill": 592070111,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "2e1dcfae-161b-5008-96a8-326329ae1881",
+   "maker_venue": "BYBIT",
+   "parent_id": "3d77ecc9-eb27-5d14-a193-49bde89c6c6e"
+  },
+  {
+   "chain_id": "25660b51-08de-595a-a844-ef3a9196948e",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5337230,
+    "hedge_send_to_venue_match": 5337230,
+    "maker_ack_to_fill": 1016944707,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "e132f6ba-b756-5912-8b61-a2bd3c94e550",
+   "maker_venue": "BYBIT",
+   "parent_id": "3e8ff09e-c661-5800-8968-d640ac278bb8"
+  },
+  {
+   "chain_id": "5991e6f9-a22a-5ac0-942b-01a9a32facb8",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 21377178,
+    "hedge_send_to_venue_match": 21377178,
+    "maker_ack_to_fill": 17214187,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 4407935,
+    "maker_send_to_venue_match": 4407935
+   },
+   "maker_order_id": "ab239b01-8748-5276-b15f-eee84f6e1d3f",
+   "maker_venue": "BYBIT",
+   "parent_id": "42a62dec-4261-576d-8ca8-57f6eb8e6273"
+  },
+  {
+   "chain_id": "8cca3439-1b05-525f-8430-ae0c4201fad5",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 6097849,
+    "hedge_send_to_venue_match": 6097849,
+    "maker_ack_to_fill": 35912562,
+    "maker_fill_to_hedge_send": 6,
+    "maker_send_to_ack": 2464018,
+    "maker_send_to_venue_match": 2464018
+   },
+   "maker_order_id": "508f073c-bf8e-55fe-a161-c2966210aa68",
+   "maker_venue": "BYBIT",
+   "parent_id": "5361133c-7df7-58eb-84c2-3c1473853dbe"
+  },
+  {
+   "chain_id": "f15c1e29-e3fb-5719-8a1c-de4a3b082e9f",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": 1,
+    "hedge_send_to_hedge_fill": 3324460,
+    "hedge_send_to_venue_match": 3324460,
+    "maker_ack_to_fill": 35912562,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": 2464018,
+    "maker_send_to_venue_match": 2464018
+   },
+   "maker_order_id": "508f073c-bf8e-55fe-a161-c2966210aa68",
+   "maker_venue": "BYBIT",
+   "parent_id": "5361133c-7df7-58eb-84c2-3c1473853dbe"
+  },
+  {
+   "chain_id": "199781b4-c9cd-539c-bc6f-aa38ba7a4c65",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1911244,
+    "hedge_send_to_venue_match": 1911244,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987407,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "209b7cba-0f6a-5c86-808e-b45a151146bf",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 7742301,
+    "hedge_send_to_venue_match": 7742301,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987387,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "39ebfd3c-a971-594e-ab50-02a72204ad62",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4229023,
+    "hedge_send_to_venue_match": 4229023,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987347,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "3d738a5e-9979-5ce9-911d-61b12ad49f9b",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2547259,
+    "hedge_send_to_venue_match": 2547259,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987352,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "778cd585-b67a-56e6-a0d4-b0167502bcc3",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1412413,
+    "hedge_send_to_venue_match": 1412413,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987382,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "7e872ae9-3ecc-5364-83dd-df800f3c4ec4",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 8046857,
+    "hedge_send_to_venue_match": 8046857,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987397,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "836b21a2-b81f-54d9-b13a-f188c5985b4c",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1701579,
+    "hedge_send_to_venue_match": 1701579,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "8cdcc3e6-3bcd-5c2d-b1d6-d9ec7ef486b9",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 3791815,
+    "hedge_send_to_venue_match": 3791815,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987417,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "8f4cf705-adc1-5c9c-8cd6-25cec080dfb3",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4027218,
+    "hedge_send_to_venue_match": 4027218,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987357,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "acee873b-b2d0-5e60-8eba-f9fad1b7f81e",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2362577,
+    "hedge_send_to_venue_match": 2362577,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987362,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "ad1d0080-fbf1-59c2-b6e7-07b752440af1",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1753028,
+    "hedge_send_to_venue_match": 1753028,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987402,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "d84e8c21-4701-504f-b9f5-bc038e359c94",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 8674744,
+    "hedge_send_to_venue_match": 8674744,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987392,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "daf3f5eb-d7e5-5112-bce9-ad53efd00412",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 10331252,
+    "hedge_send_to_venue_match": 10331252,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987412,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "e3bdaae9-60ea-581e-8c00-2a1dcebf1e68",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5984303,
+    "hedge_send_to_venue_match": 5984303,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987377,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "e3fab268-4553-5d3a-bc37-fb816a0523e6",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 3046185,
+    "hedge_send_to_venue_match": 3046185,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987372,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "e52cf984-4369-5c8b-9bf0-96d9117790fb",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1382570,
+    "hedge_send_to_venue_match": 1382570,
+    "maker_ack_to_fill": 815670763,
+    "maker_fill_to_hedge_send": 3987367,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb43cf67-f360-54af-a4c0-a2b241af2391",
+   "maker_venue": "BYBIT",
+   "parent_id": "7c0fb5ac-35a3-55a3-9c31-37ec33f377c5"
+  },
+  {
+   "chain_id": "a2346db8-4f63-5932-9b3d-c4f11bc5cc60",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 6251368,
+    "hedge_send_to_venue_match": 6251368,
+    "maker_ack_to_fill": 339594803,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "fba834c6-2789-54e2-9dec-a11ac5f4a819",
+   "maker_venue": "BYBIT",
+   "parent_id": "85df7d7a-0b8e-5468-9ccf-5996000d7868"
+  },
+  {
+   "chain_id": "00bdfa0a-e819-5be2-bd91-9ac712f0ef81",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4649042,
+    "hedge_send_to_venue_match": 4649042,
+    "maker_ack_to_fill": 1500641638,
+    "maker_fill_to_hedge_send": 21,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb3fb0a5-0f71-53cd-8ae0-1522b2bac7d2",
+   "maker_venue": "BYBIT",
+   "parent_id": "8d098bbd-c4e8-5c5a-b6fc-a0eaf7c46b0b"
+  },
+  {
+   "chain_id": "3fe86f1f-ad37-5bb3-a075-a2bc8c0f2505",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4963079,
+    "hedge_send_to_venue_match": 4963079,
+    "maker_ack_to_fill": 1500641638,
+    "maker_fill_to_hedge_send": 11,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb3fb0a5-0f71-53cd-8ae0-1522b2bac7d2",
+   "maker_venue": "BYBIT",
+   "parent_id": "8d098bbd-c4e8-5c5a-b6fc-a0eaf7c46b0b"
+  },
+  {
+   "chain_id": "ba96a1df-0f37-5765-bf41-ac29a4d496bd",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 3357714,
+    "hedge_send_to_venue_match": 3357714,
+    "maker_ack_to_fill": 1500641638,
+    "maker_fill_to_hedge_send": 6,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb3fb0a5-0f71-53cd-8ae0-1522b2bac7d2",
+   "maker_venue": "BYBIT",
+   "parent_id": "8d098bbd-c4e8-5c5a-b6fc-a0eaf7c46b0b"
+  },
+  {
+   "chain_id": "cb8c1dce-32fe-577f-8b7c-5d1c8618b449",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5746624,
+    "hedge_send_to_venue_match": 5746624,
+    "maker_ack_to_fill": 1500641638,
+    "maker_fill_to_hedge_send": 16,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb3fb0a5-0f71-53cd-8ae0-1522b2bac7d2",
+   "maker_venue": "BYBIT",
+   "parent_id": "8d098bbd-c4e8-5c5a-b6fc-a0eaf7c46b0b"
+  },
+  {
+   "chain_id": "ddb52343-a7c1-58c6-83c1-5b478689db79",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 11980092,
+    "hedge_send_to_venue_match": 11980092,
+    "maker_ack_to_fill": 1500641638,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "bb3fb0a5-0f71-53cd-8ae0-1522b2bac7d2",
+   "maker_venue": "BYBIT",
+   "parent_id": "8d098bbd-c4e8-5c5a-b6fc-a0eaf7c46b0b"
+  },
+  {
+   "chain_id": "01432c5b-5892-55d8-8d1e-eb97cba5a044",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4765462,
+    "hedge_send_to_venue_match": 4765462,
+    "maker_ack_to_fill": 925802848,
+    "maker_fill_to_hedge_send": 21,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35d1fd3d-afb8-5a09-89ab-962d11af44f8",
+   "maker_venue": "BYBIT",
+   "parent_id": "93320e51-51f9-56f3-9756-1a1115db44b1"
+  },
+  {
+   "chain_id": "3358cd73-9865-505f-8f07-faa54a741c00",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2588760,
+    "hedge_send_to_venue_match": 2588760,
+    "maker_ack_to_fill": 925802848,
+    "maker_fill_to_hedge_send": 6,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35d1fd3d-afb8-5a09-89ab-962d11af44f8",
+   "maker_venue": "BYBIT",
+   "parent_id": "93320e51-51f9-56f3-9756-1a1115db44b1"
+  },
+  {
+   "chain_id": "3619dd4f-6eeb-5378-a837-e153eac417b9",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4885833,
+    "hedge_send_to_venue_match": 4885833,
+    "maker_ack_to_fill": 925802848,
+    "maker_fill_to_hedge_send": 11,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35d1fd3d-afb8-5a09-89ab-962d11af44f8",
+   "maker_venue": "BYBIT",
+   "parent_id": "93320e51-51f9-56f3-9756-1a1115db44b1"
+  },
+  {
+   "chain_id": "7127ba7d-863d-55be-816e-440f34b94df2",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 7780081,
+    "hedge_send_to_venue_match": 7780081,
+    "maker_ack_to_fill": 925802848,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35d1fd3d-afb8-5a09-89ab-962d11af44f8",
+   "maker_venue": "BYBIT",
+   "parent_id": "93320e51-51f9-56f3-9756-1a1115db44b1"
+  },
+  {
+   "chain_id": "85062f5b-0611-5c78-8fc5-ce8894ca9d8f",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2839091,
+    "hedge_send_to_venue_match": 2839091,
+    "maker_ack_to_fill": 925802848,
+    "maker_fill_to_hedge_send": 16,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35d1fd3d-afb8-5a09-89ab-962d11af44f8",
+   "maker_venue": "BYBIT",
+   "parent_id": "93320e51-51f9-56f3-9756-1a1115db44b1"
+  },
+  {
+   "chain_id": "167ed0df-2193-53cf-9856-08e8ec472a28",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 7278439,
+    "hedge_send_to_venue_match": 7278439,
+    "maker_ack_to_fill": 628523569,
+    "maker_fill_to_hedge_send": 11223657,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35b99756-62e6-5e5c-a117-efe57d3d504c",
+   "maker_venue": "BYBIT",
+   "parent_id": "96631d10-a8b7-5142-b2cf-919ac59f4d53"
+  },
+  {
+   "chain_id": "4e3818c5-6fcf-596c-9ba6-7a676dd20878",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4519975,
+    "hedge_send_to_venue_match": 4519975,
+    "maker_ack_to_fill": 628523569,
+    "maker_fill_to_hedge_send": 11223647,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35b99756-62e6-5e5c-a117-efe57d3d504c",
+   "maker_venue": "BYBIT",
+   "parent_id": "96631d10-a8b7-5142-b2cf-919ac59f4d53"
+  },
+  {
+   "chain_id": "633d93c4-2b3a-560b-8c65-373ebf2f8f15",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1031611,
+    "hedge_send_to_venue_match": 1031611,
+    "maker_ack_to_fill": 628523569,
+    "maker_fill_to_hedge_send": 11223667,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35b99756-62e6-5e5c-a117-efe57d3d504c",
+   "maker_venue": "BYBIT",
+   "parent_id": "96631d10-a8b7-5142-b2cf-919ac59f4d53"
+  },
+  {
+   "chain_id": "a85adf28-26c5-572f-8230-34b0acd6761d",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2356258,
+    "hedge_send_to_venue_match": 2356258,
+    "maker_ack_to_fill": 628523569,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35b99756-62e6-5e5c-a117-efe57d3d504c",
+   "maker_venue": "BYBIT",
+   "parent_id": "96631d10-a8b7-5142-b2cf-919ac59f4d53"
+  },
+  {
+   "chain_id": "b6721849-64f9-571a-b76f-02ca3c25b418",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5932035,
+    "hedge_send_to_venue_match": 5932035,
+    "maker_ack_to_fill": 628523569,
+    "maker_fill_to_hedge_send": 11223662,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35b99756-62e6-5e5c-a117-efe57d3d504c",
+   "maker_venue": "BYBIT",
+   "parent_id": "96631d10-a8b7-5142-b2cf-919ac59f4d53"
+  },
+  {
+   "chain_id": "f61acf31-2d16-5cec-88a5-f683aea625d2",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5610581,
+    "hedge_send_to_venue_match": 5610581,
+    "maker_ack_to_fill": 628523569,
+    "maker_fill_to_hedge_send": 11223652,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "35b99756-62e6-5e5c-a117-efe57d3d504c",
+   "maker_venue": "BYBIT",
+   "parent_id": "96631d10-a8b7-5142-b2cf-919ac59f4d53"
+  },
+  {
+   "chain_id": "0e131555-e660-5542-bfc6-618df88ada3e",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5417408,
+    "hedge_send_to_venue_match": 5417408,
+    "maker_ack_to_fill": 899317581,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "e1159f95-4741-51a8-bdb8-3cac717497a6",
+   "maker_venue": "BYBIT",
+   "parent_id": "af2da633-5663-5810-be66-c3149ddb7119"
+  },
+  {
+   "chain_id": "41dae853-9903-5ce7-96c1-6d8452e531ef",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5564380,
+    "hedge_send_to_venue_match": 5564380,
+    "maker_ack_to_fill": 899317581,
+    "maker_fill_to_hedge_send": 3851427,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "e1159f95-4741-51a8-bdb8-3cac717497a6",
+   "maker_venue": "BYBIT",
+   "parent_id": "af2da633-5663-5810-be66-c3149ddb7119"
+  },
+  {
+   "chain_id": "50978dfe-b2f2-5abf-97c2-1fdb7703f1de",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1654617,
+    "hedge_send_to_venue_match": 1654617,
+    "maker_ack_to_fill": 899317581,
+    "maker_fill_to_hedge_send": 3851417,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "e1159f95-4741-51a8-bdb8-3cac717497a6",
+   "maker_venue": "BYBIT",
+   "parent_id": "af2da633-5663-5810-be66-c3149ddb7119"
+  },
+  {
+   "chain_id": "6b824284-b9ac-59c5-b543-8b540638b28b",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 6389686,
+    "hedge_send_to_venue_match": 6389686,
+    "maker_ack_to_fill": 899317581,
+    "maker_fill_to_hedge_send": 6,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "e1159f95-4741-51a8-bdb8-3cac717497a6",
+   "maker_venue": "BYBIT",
+   "parent_id": "af2da633-5663-5810-be66-c3149ddb7119"
+  },
+  {
+   "chain_id": "dc5aee0c-c7e8-50a0-a061-ff05dd81cec7",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 10702797,
+    "hedge_send_to_venue_match": 10702797,
+    "maker_ack_to_fill": 899317581,
+    "maker_fill_to_hedge_send": 3851422,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "e1159f95-4741-51a8-bdb8-3cac717497a6",
+   "maker_venue": "BYBIT",
+   "parent_id": "af2da633-5663-5810-be66-c3149ddb7119"
+  },
+  {
+   "chain_id": "e93b91a1-4e78-5a59-a7fe-b5ee90494c26",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1986912,
+    "hedge_send_to_venue_match": 1986912,
+    "maker_ack_to_fill": 899317581,
+    "maker_fill_to_hedge_send": 3851432,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "e1159f95-4741-51a8-bdb8-3cac717497a6",
+   "maker_venue": "BYBIT",
+   "parent_id": "af2da633-5663-5810-be66-c3149ddb7119"
+  },
+  {
+   "chain_id": "88df0dfd-ab94-582f-8810-1290764396c3",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 3451122,
+    "hedge_send_to_venue_match": 3451122,
+    "maker_ack_to_fill": 389654579,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "640d0835-c744-523b-a204-91c7994422bf",
+   "maker_venue": "BYBIT",
+   "parent_id": "bb632f02-fbc2-5a51-8506-9eac1521c3cc"
+  },
+  {
+   "chain_id": "14aa8ce9-98a5-5254-9ce7-04a5c79ea077",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 13387827,
+    "hedge_send_to_venue_match": 13387827,
+    "maker_ack_to_fill": 1686855341,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "b45e14af-c9a9-557a-b38d-1fc12746d166",
+   "maker_venue": "BYBIT",
+   "parent_id": "bf3b1d65-1c39-5b3f-aec8-107232a0e8da"
+  },
+  {
+   "chain_id": "6242e8d6-79ef-5322-8ae8-410174f066ab",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2440431,
+    "hedge_send_to_venue_match": 2440431,
+    "maker_ack_to_fill": 1686855341,
+    "maker_fill_to_hedge_send": 170676,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "b45e14af-c9a9-557a-b38d-1fc12746d166",
+   "maker_venue": "BYBIT",
+   "parent_id": "bf3b1d65-1c39-5b3f-aec8-107232a0e8da"
+  },
+  {
+   "chain_id": "9fe04767-27cf-57fe-81d3-d701ae982144",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 844247,
+    "hedge_send_to_venue_match": 844247,
+    "maker_ack_to_fill": 1686855341,
+    "maker_fill_to_hedge_send": 3162413,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "b45e14af-c9a9-557a-b38d-1fc12746d166",
+   "maker_venue": "BYBIT",
+   "parent_id": "bf3b1d65-1c39-5b3f-aec8-107232a0e8da"
+  },
+  {
+   "chain_id": "b3c70f04-32d6-5678-a8f5-6d6140ebd7e1",
+   "chain_state": "RECONCILED",
+   "hedge_children": 3,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 517453877,
+    "hedge_send_to_venue_match": 2970037,
+    "maker_ack_to_fill": 1218785345,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "b862750d-9fbb-56a8-a1ac-846261167ea2",
+   "maker_venue": "BYBIT",
+   "parent_id": "c0972f79-fb71-5ed9-853f-cffa50a3088e"
+  },
+  {
+   "chain_id": "0aeefede-97f3-58ef-8371-3ee4343e03b7",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 12559572,
+    "hedge_send_to_venue_match": 12559572,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499959,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "26a8782c-f2a5-5703-a56a-83d2f47a4fdb",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2907666,
+    "hedge_send_to_venue_match": 2907666,
+    "maker_ack_to_fill": 1120447732,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "6c8ba047-311d-599d-8b18-db9b2471b8cc",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "2c882ba6-970b-5f55-8599-855578e1f501",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1112755,
+    "hedge_send_to_venue_match": 1112755,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499964,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "2d7f1c69-e3ce-561b-b16f-a160e2985cec",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2162436,
+    "hedge_send_to_venue_match": 2162436,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499954,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "2f5929cb-95df-5be4-aa63-e678b2ee84aa",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5237796,
+    "hedge_send_to_venue_match": 5237796,
+    "maker_ack_to_fill": 1120447732,
+    "maker_fill_to_hedge_send": 5558584,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "6c8ba047-311d-599d-8b18-db9b2471b8cc",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "41ed9b90-1f0a-5a9d-9a3d-881b05bad7ac",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4616849,
+    "hedge_send_to_venue_match": 4616849,
+    "maker_ack_to_fill": 1120447732,
+    "maker_fill_to_hedge_send": 4524841,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "6c8ba047-311d-599d-8b18-db9b2471b8cc",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "47682208-bf7f-5418-9818-43e9e9b7a994",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2875616,
+    "hedge_send_to_venue_match": 2875616,
+    "maker_ack_to_fill": 1120447732,
+    "maker_fill_to_hedge_send": 4524831,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "6c8ba047-311d-599d-8b18-db9b2471b8cc",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "57148c0f-bab0-5444-a336-bee5c4f77355",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 23726329,
+    "hedge_send_to_venue_match": 23726329,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499979,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "61c197cd-4248-5ec0-b9ac-c09b3ab4f2c7",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2745297,
+    "hedge_send_to_venue_match": 2745297,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "70300b8c-56a1-540c-81ea-a20587a5ce2e",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2975652,
+    "hedge_send_to_venue_match": 2975652,
+    "maker_ack_to_fill": 1120447732,
+    "maker_fill_to_hedge_send": 5955927,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "6c8ba047-311d-599d-8b18-db9b2471b8cc",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "89b06928-7a47-52d7-a2f2-9ea66fc719b4",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1511749,
+    "hedge_send_to_venue_match": 1511749,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499984,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "a48d69b0-992f-5ddb-9585-508d286b6c85",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5011053,
+    "hedge_send_to_venue_match": 5011053,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499949,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "b135a18c-b7d7-531c-a9bf-8fdc89cf97a3",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 9265083,
+    "hedge_send_to_venue_match": 9265083,
+    "maker_ack_to_fill": 1120447732,
+    "maker_fill_to_hedge_send": 4524846,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "6c8ba047-311d-599d-8b18-db9b2471b8cc",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "bd51fef9-857a-56fa-86bb-b3db3d5137a1",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4504351,
+    "hedge_send_to_venue_match": 4504351,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499944,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "bee1e199-c5f8-5f6c-93e5-663158baf817",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 4985513,
+    "hedge_send_to_venue_match": 4985513,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499969,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "c902b96a-4282-5dd3-8dd5-aa0906ccddaf",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5811697,
+    "hedge_send_to_venue_match": 5811697,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499934,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "e47c64de-3bf1-5187-bc6d-4a35cb225b70",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1976911,
+    "hedge_send_to_venue_match": 1976911,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499939,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "e6627b8f-e4b8-5d47-94f5-9c7d9ba9693b",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2638652,
+    "hedge_send_to_venue_match": 2638652,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499989,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "fca6e9a8-f299-5fc4-8dd0-3a07bd5fc244",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2997025,
+    "hedge_send_to_venue_match": 2997025,
+    "maker_ack_to_fill": 1120447732,
+    "maker_fill_to_hedge_send": 4524836,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "6c8ba047-311d-599d-8b18-db9b2471b8cc",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "fd12714a-c6c1-5f91-8dbb-a406558c327b",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 8589087,
+    "hedge_send_to_venue_match": 8589087,
+    "maker_ack_to_fill": 74136455,
+    "maker_fill_to_hedge_send": 7499974,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "563945ac-e0bd-50f9-aa55-eea9ea757ce2",
+   "maker_venue": "BYBIT",
+   "parent_id": "ce1fa244-d51b-5491-a0c8-3d556fdc5ffc"
+  },
+  {
+   "chain_id": "e7f3b6ad-f795-585b-8272-8ace93c2e2e2",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 9058717,
+    "hedge_send_to_venue_match": 9058717,
+    "maker_ack_to_fill": 1275311909,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "7820f7d4-b9ce-5186-8e6f-da7a20dcfcb2",
+   "maker_venue": "BYBIT",
+   "parent_id": "d38edad0-b111-5e86-896e-866745a73430"
+  },
+  {
+   "chain_id": "47fd753b-c5bd-598a-882e-4784b0ec1fac",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 2085733,
+    "hedge_send_to_venue_match": 2085733,
+    "maker_ack_to_fill": 197260820,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "8a2f33fc-d120-533a-b45d-4f05cedd3b62",
+   "maker_venue": "BYBIT",
+   "parent_id": "db9bba73-7445-52b1-9748-5a90988db966"
+  },
+  {
+   "chain_id": "d06a78ab-a8c8-5f20-8419-ac8a3f92ee2c",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 6417957,
+    "hedge_send_to_venue_match": 6417957,
+    "maker_ack_to_fill": 1078678513,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "998606c7-a979-528d-8f0b-88e9350ec07e",
+   "maker_venue": "BYBIT",
+   "parent_id": "db9bba73-7445-52b1-9748-5a90988db966"
+  },
+  {
+   "chain_id": "123a488f-e3a1-5afd-9be6-8f6942477c56",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1238017,
+    "hedge_send_to_venue_match": 1238017,
+    "maker_ack_to_fill": 382709392,
+    "maker_fill_to_hedge_send": 6417266,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "f59e3fd0-e103-5351-8d16-455bdcd7ffe6",
+   "maker_venue": "BYBIT",
+   "parent_id": "e3014711-d2ef-5e38-948a-a263a05d7c11"
+  },
+  {
+   "chain_id": "3cda3226-67a6-5522-9ccb-758f4d0d0fb0",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 5342501,
+    "hedge_send_to_venue_match": 5342501,
+    "maker_ack_to_fill": 382709392,
+    "maker_fill_to_hedge_send": 6417271,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "f59e3fd0-e103-5351-8d16-455bdcd7ffe6",
+   "maker_venue": "BYBIT",
+   "parent_id": "e3014711-d2ef-5e38-948a-a263a05d7c11"
+  },
+  {
+   "chain_id": "a256212f-4397-5b21-bf55-8d1e4c76df66",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 1512795,
+    "hedge_send_to_venue_match": 1512795,
+    "maker_ack_to_fill": 382709392,
+    "maker_fill_to_hedge_send": 6417261,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "f59e3fd0-e103-5351-8d16-455bdcd7ffe6",
+   "maker_venue": "BYBIT",
+   "parent_id": "e3014711-d2ef-5e38-948a-a263a05d7c11"
+  },
+  {
+   "chain_id": "f1b21100-2514-582c-9808-82074d611ed1",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 913673,
+    "hedge_send_to_venue_match": 913673,
+    "maker_ack_to_fill": 382709392,
+    "maker_fill_to_hedge_send": 1,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "f59e3fd0-e103-5351-8d16-455bdcd7ffe6",
+   "maker_venue": "BYBIT",
+   "parent_id": "e3014711-d2ef-5e38-948a-a263a05d7c11"
+  },
+  {
+   "chain_id": "f81aa009-b47e-539c-96b9-502d2c8b651a",
+   "chain_state": "RECONCILED",
+   "hedge_children": 1,
+   "hedge_venue": "BINANCE",
+   "intervals_ns": {
+    "decision_to_maker_send": null,
+    "hedge_send_to_hedge_fill": 6020966,
+    "hedge_send_to_venue_match": 6020966,
+    "maker_ack_to_fill": 382709392,
+    "maker_fill_to_hedge_send": 6417276,
+    "maker_send_to_ack": null,
+    "maker_send_to_venue_match": null
+   },
+   "maker_order_id": "f59e3fd0-e103-5351-8d16-455bdcd7ffe6",
+   "maker_venue": "BYBIT",
+   "parent_id": "e3014711-d2ef-5e38-948a-a263a05d7c11"
+  }
+ ]
+}

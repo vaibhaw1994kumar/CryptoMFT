@@ -1,0 +1,1222 @@
+{
+ "label": "EXPLORATORY: session runtime, not a result to quote",
+ "runtime": "session",
+ "profile": "perp_perp_maker_taker_v1_20",
+ "pair": "SOLUSDT",
+ "days": [
+  "2026-10-29",
+  "2026-10-29"
+ ],
+ "size_base": 100.0,
+ "fee_presets": {
+  "bybit": "bybit_perp_supreme_vip",
+  "binance": "binance_perp_vip9"
+ },
+ "events": {
+  "book": 132675,
+  "trade": 62740
+ },
+ "positions": {},
+ "cash_by_venue": {},
+ "equity_at_book_mids": "0",
+ "residual_at_end": {
+  "net_position_base": "0",
+  "flag": "FLAT_NET",
+  "carried_residual_base": "0",
+  "open_residual_base": "0",
+  "total_residual_base": "0",
+  "open_residual_plans": 0,
+  "limit_breaches": 0
+ },
+ "participation": {
+  "cap_on": true,
+  "prints_it_binds_on": 0.0,
+  "excess_fill_qty": 0.0
+ },
+ "ledger_event_counts": {
+  "FEED_CONTROL_STATE_TRANSITION": 25,
+  "FEED_CONTROL_VENUE_CANCEL": 12,
+  "MARGIN_STATE_TRANSITION": 2,
+  "LIMIT_STATE": 1,
+  "FEED_HEALTH_STATE": 26
+ },
+ "strategy_counters": {
+  "evaluations": 0,
+  "signals": 0,
+  "best_edge_seen_bps": null,
+  "rejects": {}
+ },
+ "execution_layer": {
+  "layer": {
+   "config": {
+    "pairing": "maker_taker",
+    "primary": {
+     "tactic": "PASSIVE",
+     "placement": "deep",
+     "price_rule": "conditional_edge",
+     "reprice": {
+      "enabled": true,
+      "source": "ILLUSTRATIVE_NOT_FITTED",
+      "band_down_bps": 1.0,
+      "band_up_bps": null,
+      "debounce_ms": null,
+      "jump_bps": null,
+      "min_interval_ms": 1000.0,
+      "max_age_s": 15.0,
+      "queue_hold": true,
+      "amend_first": true
+     }
+    },
+    "hedge": {
+     "tactic": "IOC_CAPPED",
+     "cap": "size_aware",
+     "slack_bps_floor": 5.0,
+     "max_slip_bps": 15.0,
+     "vol_k": 0.0,
+     "latency_s": 0.0
+    },
+    "maker_maker": {},
+    "unwind": {
+     "tactic": "MARKET_BANDED"
+    },
+    "price_cap_required": true,
+    "one_hedge_child": "enforce",
+    "risk_reservation": "enforce",
+    "routing": {
+     "mode": "shadow"
+    }
+   },
+   "config_sha256": "e3222461af12f762c207d08e952d4ee05e40f72a093d91ac9c359ef3b494879f",
+   "intents": 0,
+   "intents_by_state": {},
+   "counts": {
+    "reservations_open_at_end": 0
+   },
+   "journal_entries": 0,
+   "fills_journaled": 0,
+   "one_hedge_child_mode": "enforce",
+   "risk_reservation_mode": "enforce",
+   "violations": [],
+   "risk_refusals": [],
+   "reservations_open": 0,
+   "reservations_released": 0,
+   "reservations_leaked": [],
+   "routing": {
+    "mode": "shadow",
+    "label": "observe-only: the fixed route trades; best is COUNTERFACTUAL",
+    "route_records": 0,
+    "route_chain_head": "0000000000000000000000000000000000000000000000000000000000000000",
+    "best_differs_from_fixed": 0,
+    "route_record_errors": 0,
+    "route_records_dropped": 0,
+    "truncated": false,
+    "record_file": "session_route_decisions.jsonl"
+   }
+  },
+  "observer_counts": {
+   "orders_without_intent": 0
+  },
+  "layer_rule_errors": {},
+  "layer_rule_error_samples": [],
+  "observation_only": true,
+  "observation": {
+   "counts": {},
+   "rows_kept": 0,
+   "rows_dropped": 0,
+   "maker_fill_causes": {},
+   "maker_fill_uncertainty_flags": {},
+   "consume_liquidity_by_venue": {
+    "BYBIT": true,
+    "BINANCE": true
+   },
+   "note": "observation only: nothing in the run reads these rows; consume_liquidity True = an own hedge fill removes the walked quantity from the book it walked"
+  },
+  "exec_reconciliation": {
+   "checked": true,
+   "ok": true,
+   "fills_journaled": 0,
+   "fill_kinds": {},
+   "notional": 0.0,
+   "problems": {},
+   "problems_more": {},
+   "overfills": [],
+   "overfill_count": 0,
+   "per_venue": {
+    "BINANCE": {
+     "base_journal": 0.0,
+     "base_ledger": 0.0,
+     "cash_journal": 0.0,
+     "cash_ledger": 0.0,
+     "ok": true
+    },
+    "BYBIT": {
+     "base_journal": 0.0,
+     "base_ledger": 0.0,
+     "cash_journal": 0.0,
+     "cash_ledger": 0.0,
+     "ok": true
+    }
+   },
+   "cash_pnl_journal": 0,
+   "cash_pnl_engine": 0.0,
+   "fees_journal": 0.0,
+   "fees_engine": 0.0,
+   "mode": "count",
+   "reservations_leaked": [],
+   "funding_not_modelled": true
+  }
+ },
+ "markout_decomposed": {
+  "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
+  "by_venue_role": {},
+  "excluded_counts": {
+   "0.05s": {},
+   "0.1s": {},
+   "0.25s": {},
+   "0.5s": {},
+   "1s": {},
+   "5s": {},
+   "30s": {}
+  },
+  "fills_skipped_no_mid_before": 0,
+  "rows": 0,
+  "age_rule": "on: mid_max_age_s 2.0 (last book message of any kind; W12 item 5)"
+ },
+ "quote_record": {
+  "label": "EXPLORATORY: one row per maker quote (Phase 4 P1); an unfilled quote is censored at its end; mid_after_end move_bps: positive = the mid moved in the quote's favour after it ended",
+  "counts": {
+   "quotes": 0,
+   "end_state": {},
+   "end_reason": {},
+   "censored": 0
+  },
+  "horizons_s": [
+   "0.05s",
+   "0.1s",
+   "0.25s",
+   "0.5s",
+   "1s",
+   "5s",
+   "30s"
+  ],
+  "ends_skipped_no_mid": 0,
+  "mid_basis": "the quote venue's mid before the event that ended the quote, and as of each horizon after (the decomposed markouts' rule)"
+ },
+ "markout_views": {
+  "label": "EXPLORATORY: markout views (Phase 4 P2); horizons are the profile's markout_horizons_s",
+  "support": {
+   "rule": "ASSUMED: a horizon is SUPPORTED on a venue when at least 90% of the gaps between its book messages are at or under it, PARTIAL at 50% to 90%, NOT_SUPPORTED below 50% (most markouts at that horizon would read a mid that has not been updated since the fill); NOT_EVALUABLE with no gaps",
+   "venues": {
+    "BYBIT": {
+     "messages": 98988,
+     "gap_p50_s": 0.020404815673828125,
+     "gap_p90_s": 0.07953534126281739,
+     "gap_max_s": 0.8803362846374512,
+     "timestamp_basis": "receive time as recorded (the recorder's host clock)",
+     "0.05s": {
+      "share_of_gaps_within": 0.8008728418883287,
+      "verdict": "PARTIAL"
+     },
+     "0.1s": {
+      "share_of_gaps_within": 0.9458615777829412,
+      "verdict": "SUPPORTED"
+     },
+     "0.25s": {
+      "share_of_gaps_within": 0.9965753078687101,
+      "verdict": "SUPPORTED"
+     },
+     "0.5s": {
+      "share_of_gaps_within": 0.999808055603261,
+      "verdict": "SUPPORTED"
+     },
+     "1s": {
+      "share_of_gaps_within": 1.0,
+      "verdict": "SUPPORTED"
+     },
+     "5s": {
+      "share_of_gaps_within": 1.0,
+      "verdict": "SUPPORTED"
+     },
+     "30s": {
+      "share_of_gaps_within": 1.0,
+      "verdict": "SUPPORTED"
+     }
+    },
+    "BINANCE": {
+     "messages": 33687,
+     "gap_p50_s": 0.10433328151702881,
+     "gap_p90_s": 0.12014472484588623,
+     "gap_max_s": 0.5176818370819092,
+     "timestamp_basis": "receive time as recorded (the recorder's host clock)",
+     "0.05s": {
+      "share_of_gaps_within": 0.014160185240159117,
+      "verdict": "NOT_SUPPORTED"
+     },
+     "0.1s": {
+      "share_of_gaps_within": 0.07872706762453245,
+      "verdict": "NOT_SUPPORTED"
+     },
+     "0.25s": {
+      "share_of_gaps_within": 0.9988422490055215,
+      "verdict": "SUPPORTED"
+     },
+     "0.5s": {
+      "share_of_gaps_within": 0.9999406281541293,
+      "verdict": "SUPPORTED"
+     },
+     "1s": {
+      "share_of_gaps_within": 1.0,
+      "verdict": "SUPPORTED"
+     },
+     "5s": {
+      "share_of_gaps_within": 1.0,
+      "verdict": "SUPPORTED"
+     },
+     "30s": {
+      "share_of_gaps_within": 1.0,
+      "verdict": "SUPPORTED"
+     }
+    }
+   }
+  },
+  "fills_only": "markout_decomposed.by_venue_role (fills only, captured / adverse / M at each horizon)",
+  "all_quotes": {
+   "label": "EXPLORATORY: all quotes (filled and not), the mid move after each quote's end, bps, positive = in the quote's favour; the fills-only view is the decomposed markouts",
+   "all_quotes": {
+    "0.05s": {
+     "status": "unavailable",
+     "n": 0,
+     "reason": "no rows"
+    },
+    "0.1s": {
+     "status": "unavailable",
+     "n": 0,
+     "reason": "no rows"
+    },
+    "0.25s": {
+     "status": "unavailable",
+     "n": 0,
+     "reason": "no rows"
+    },
+    "0.5s": {
+     "status": "unavailable",
+     "n": 0,
+     "reason": "no rows"
+    },
+    "1s": {
+     "status": "unavailable",
+     "n": 0,
+     "reason": "no rows"
+    },
+    "5s": {
+     "status": "unavailable",
+     "n": 0,
+     "reason": "no rows"
+    },
+    "30s": {
+     "status": "unavailable",
+     "n": 0,
+     "reason": "no rows"
+    }
+   },
+   "by_end_state": {},
+   "left_out": {
+    "0.05s": {},
+    "0.1s": {},
+    "0.25s": {},
+    "0.5s": {},
+    "1s": {},
+    "5s": {},
+    "30s": {}
+   }
+  },
+  "hedge_completion": {
+   "label": "EXPLORATORY: markout of each leg at hedge completion (bps, positive = good for that leg); mids before the event of each fill",
+   "rows": [],
+   "by_venue": {},
+   "completion_s": {
+    "status": "unavailable",
+    "n": 0,
+    "reason": "no rows"
+   },
+   "excluded": {}
+  }
+ },
+ "opportunity_report": {
+  "label": "EXPLORATORY: one row per parent (signal), Phase 4 P5; capital occupied = quantity x limit price x time resting (USDT x s)",
+  "signals": 0,
+  "unfilled": 0,
+  "unfilled_share": null,
+  "mean_believed_edge_bps_unfilled": null,
+  "believed_edge_quote_ccy_unfilled": 0.0,
+  "parent_summary": {
+   "parents": 0,
+   "by_outcome": {},
+   "fill_probability_parents": null,
+   "fill_probability_qty_weighted": null,
+   "fill_probability_note": "observed share in this run (descriptive), never a model; in a replay the fills are the simulator's",
+   "rejects_by_reason": {},
+   "capital_occupied_usdt_s": 0.0,
+   "capital_occupied_per_filled_base_usdt_s": null,
+   "quotes_without_a_parent": 0,
+   "evaluation_rejects_no_parent": {}
+  }
+ },
+ "funding_counterfactual": {
+  "label": "COUNTERFACTUAL: what the funding rules refused or shrank, with the edge (or quote limit) without them; nothing here was traded",
+  "by_kind": {},
+  "funding_horizon": "linear",
+  "records_dropped": 0,
+  "signals_without_an_estimate": 0
+ },
+ "pair_ledger": {
+  "label": "EXPLORATORY: pair-level rows (Phase 4 P4); close_pairs reduce_only_quote: oldest first, by quantity",
+  "lines": [
+   {
+    "row_type": "carried_dust",
+    "cash_usdt": 0.0,
+    "note": "the hedge quantity beyond each maker fill (carried dust taken in)"
+   },
+   {
+    "row_type": "not_in_a_pair",
+    "cash_usdt": 0.0,
+    "note": "maker fills without a full hedge and hedge fills linked to no pair"
+   },
+   {
+    "row_type": "positions_not_in_pairs_at_end_mid",
+    "value_usdt": 0
+   },
+   {
+    "row_type": "funding_and_other_cash_not_listed",
+    "cash_usdt": 0.0,
+    "note": "ledger cash that is not a fill and not a listed settlement"
+   }
+  ],
+  "funding": {
+   "listed_usdt": 0,
+   "unallocated_usdt": 0.0
+  },
+  "reconciliation": {
+   "total_usdt": 0.0,
+   "equity_pnl_usdt": 0.0,
+   "difference_to_bridge_usdt": 0.0,
+   "closeout_vs_end_mid_usdt": 0.0,
+   "open_pairs_unknown_closeout": 0,
+   "bridge_equity_pnl_usdt": 0.0
+  },
+  "pairs": 0
+ },
+ "cost_chain": {
+  "label": "EXPLORATORY: one chain per hedge child (Phase 4 P3), bps of the maker fill price, positive = cost; H1-H3 = VWAP for the child's size on the hedge venue's view book",
+  "assumed_fee_bps": 1.7,
+  "chain_pairs": [],
+  "excluded": {},
+  "max_abs_residual_bps": 0.0,
+  "plain_split_excluded": {},
+  "funding_observed": false,
+  "book_basis": "the view book (the strategy's own, with the feed delay) when the ledger event was booked",
+  "benchmarks": {
+   "label": "EXPLORATORY: execution benchmarks beside the chain (user 7 Dec; CoinRoutes' public definitions), bps of the maker fill price, positive = cost; not parts of the shortfall. Cost calculator after taker fees; the VWAPs before fees, from the public prints the replay delivered",
+   "terms": {},
+   "pre_window_s": 300.0,
+   "time_basis": "the replay's arrival time of each print",
+   "prints": {
+    "BINANCE": 53360,
+    "BYBIT": 9380
+   },
+   "prints_placed_at_the_later_time": {},
+   "taker_bps": {
+    "BINANCE": 1.7,
+    "BYBIT": 3.0
+   }
+  },
+  "partial_pairs": {
+   "label": "EXPLORATORY: maker fills NOT fully hedged (user 7 Dec; review section 3), USDT and bps of the maker notional, positive = money made. realised = the hedged part from observed fills; marked_residual = the outstanding quantity at the hedge venue's view book when the hedge stopped, before the hedge fee (not a P&L line: the pair ledger and the equity bridge carry these fills, and any unwind, as their own lines)",
+   "count": 0,
+   "by_case": {},
+   "by_mark_basis": {},
+   "qty": 0,
+   "hedged_qty": 0,
+   "outstanding_qty": 0,
+   "realised_usdt": 0,
+   "marked_residual_usdt": 0,
+   "rows_without_a_mark": 0,
+   "rows": []
+  }
+ },
+ "markout_summary": {
+  "0.05s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "0.1s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "0.25s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "0.5s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "1s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "5s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  },
+  "30s": {
+   "count": 0.0,
+   "qty_weighted_markout_bps": 0.0,
+   "adverse_rate": 0.0
+  }
+ },
+ "markout_by_venue_role": {},
+ "gate_events": [],
+ "grid_snaps": {
+  "price": 0,
+  "quantity": 0
+ },
+ "fills_by_source": {
+  "BYBIT": {},
+  "BINANCE": {}
+ },
+ "manifest": {
+  "requirement_scope": {
+   "ECO03": "NOT_APPLICABLE: borrow, loans and interest are spot-margin financing; the candidate trades USDT-margined perpetuals on both venues, so nothing is borrowed",
+   "ECO04": "NOT_MODELLED: auto-deleveraging and the venues' insurance funds are not simulated (stated as unsupported in the margin model); liquidation tiers are ASSUMED in replay",
+   "ECO05": "NOT_EXERCISED: the transfer engine (transfers.py: delay, fee, failure) exists and is tested, but the candidate profile configures no transfer route; no run moves funds"
+  },
+  "invalid_book_policy": {
+   "invalid_book_policy": "RESUBSCRIBE_AFTER_ASSUMED_DELAY",
+   "resync_delay_s": 5.0,
+   "resync_delay_label": "ASSUMED",
+   "resyncs": [],
+   "resync_unavailable_count": 0,
+   "resyncs_by_source": {},
+   "suspension_intervals_ns": [
+    [
+     1793267812413779778,
+     1793267812740792672,
+     "BINANCE:SYNCING"
+    ],
+    [
+     1793267850144247103,
+     1793267850197974429,
+     "BYBIT:STALE"
+    ],
+    [
+     1793267901111875458,
+     1793267901398447836,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268003278831511,
+     1793268003281303493,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268019760216715,
+     1793268020098565440,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268533223177713,
+     1793268533418644629,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268582339392038,
+     1793268582498661242,
+     "BYBIT:STALE"
+    ],
+    [
+     1793268744968162973,
+     1793268745078156160,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269422224797693,
+     1793269422320781159,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269666898564177,
+     1793269666940404027,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269678860451695,
+     1793269679078557566,
+     "BYBIT:STALE"
+    ],
+    [
+     1793269988770592259,
+     1793269988838360965,
+     "BYBIT:STALE"
+    ]
+   ],
+   "suspended_seconds_by_day": {
+    "2026-10-29": {
+     "BINANCE:SYNCING": 0.327012894,
+     "BYBIT:STALE": 1.569547611
+    }
+   },
+   "suspended_seconds_total_by_day": {
+    "2026-10-29": 1.896560505
+   }
+  },
+  "coverage": {
+   "venues": {
+    "bybit": {
+     "first_ns": 1793267812413779778,
+     "last_ns": 1793271412378382980
+    },
+    "binance": {
+     "first_ns": 1793267812740792672,
+     "last_ns": 1793271412321291145
+    }
+   },
+   "common_window_ns": [
+    1793267812740792672,
+    1793271412321291145
+   ],
+   "common_window_hours": 0.9998834717980556,
+   "excluded_span": [
+    {
+     "venue_with_data_until": "bybit",
+     "excluded_from_ns": 1793271412321291145,
+     "excluded_to_ns": 1793271412378382980,
+     "excluded_seconds": 0.057091835
+    }
+   ],
+   "label": "DATA_LIMITATION: the span after one venue's data ends is excluded from the comparison and from the suspended seconds; it is not a suspension"
+  },
+  "suspended_seconds_two_ways": {
+   "any_message_age (the rule), common hours only": {
+    "2026-10-29": 1.569547611
+   },
+   "book_change_age_only (older reading), common hours only": {
+    "2026-10-29": 1.569547611
+   },
+   "any_message_age, whole run (incl. the span after a venue's data ends: a data limitation, not a suspension)": {
+    "2026-10-29": 1.896560505
+   }
+  },
+  "price_sanity_core_stats": {
+   "BYBIT": {
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 11,
+    "invalid_levels": 0,
+    "resyncs": 0,
+    "snapshots": 1,
+    "deltas_applied": 98987
+   },
+   "BINANCE": {
+    "price_jumps": 0,
+    "confirmed_price_moves": 0,
+    "wide_spreads": 0,
+    "crossed_or_locked": 0,
+    "stale_transitions": 0,
+    "invalid_levels": 0,
+    "resyncs": 0,
+    "snapshots": 1,
+    "deltas_applied": 33686
+   }
+  },
+  "time_integrity_blocks": 0,
+  "dislocation": {
+   "label": "NOTIFY-ONLY: dislocation episodes are recorded and classed; nothing reads them (no quote, hedge, risk or kill-switch decision)",
+   "policy": {
+    "open_bps": 10.0,
+    "close_bps": 8.0,
+    "close_hold_s": 1.0,
+    "baseline_window_s": 3600.0,
+    "max_episode_s": 600.0,
+    "pair_max_skew_ms": 500.0,
+    "sample_every_s": 1.0,
+    "max_unobservable_s": 5.0,
+    "data_lookback_s": 5.0,
+    "venue_event_min_baseline_n": 30,
+    "size_base": 100.0
+   },
+   "episodes": 0,
+   "by_class": {
+    "DATA": 0,
+    "VENUE_EVENT": 0,
+    "TRADEABLE": 0,
+    "UNCLASSIFIED": 0
+   },
+   "by_duration": {
+    "<1s": 0,
+    "1-10s": 0,
+    "10-60s": 0,
+    "60-600s": 0,
+    ">=600s": 0
+   },
+   "samples": 132636,
+   "unobservable_s": 0.0,
+   "venue_signal_available": true,
+   "fail_closed_rule": {
+    "DATA": "no new quotes",
+    "UNCLASSIFIED": "no new quotes",
+    "VENUE_EVENT": "no new risk on that venue plus an alarm (any flatten stays manual)",
+    "TRADEABLE": "normal limits"
+   },
+   "fail_closed_enabled": false,
+   "data_limit": null
+  },
+  "model_choices": {
+   "consume_liquidity_on_own_taker_fills": {
+    "BYBIT": true,
+    "BINANCE": true,
+    "status": "DELIBERATE_MODEL_CHOICE (owner 12 Nov): an own hedge or unwind fill removes the walked quantity from the book it walked; the public view book is not changed by it (every level on both venues, tested)"
+   }
+  },
+  "mark_source": {
+   "exchange_mark_ticks": 26148,
+   "MARK_FROM_MID_ticks": 4,
+   "venues_with_exchange_marks": [
+    "BINANCE",
+    "BYBIT"
+   ],
+   "label": "the margin check marks a position with the venue's exchange mark when the recorded derivatives stream has one (age at most mark_max_age, 5 s ASSUMED), else with the last good mark or valid book mid (kept for up to 5 s; after that the price is missing and new risk is paused, not the kill switch); MARK_FROM_MID is the replay's labelled fallback for a venue with no exchange mark (replay only; funding is not settled from it)"
+  },
+  "sequence_gap_counter_of_the_core_book": "NOT REPORTED: synthetic sequence, gaps NOT_MEASURED",
+  "entry_gates": {
+   "book_age_rule": "core, 500 ms, age from the last message of any kind (owner 8 Nov Q-G1)",
+   "dead_feed_5s": "not a blocking gate; the resubscribe trigger only (Q-G2)",
+   "price_sanity_500bps": "core, kept (Q-G3)",
+   "time_integrity": "core, host-offset correction on (Q-G4)",
+   "circuit_breaker": "in the core (CircuitBreaker + pre-send risk gate in TradingSession, Track A item 1, off by default); ON: the profile's breaker block (profile_safety); old-path trips are in the parity report"
+  },
+  "feed": {
+   "adapter_version": "research-feed-canonical-v1",
+   "sequence_numbers": "SYNTHETIC",
+   "sequence_gaps": {
+    "status": "NOT_MEASURED",
+    "count": null,
+    "reason": "the files carry no update ids; the sequence is constructed contiguous by the converter, so a gap can never show and zero would mean nothing"
+   },
+   "trade_ids": "TRADE_ID_CONSTRUCTED where the record has no id",
+   "resync_snapshots": "SIMULATED: the data's own state at the resync time, repaired of a cross; not an exchange snapshot",
+   "counts": {
+    "snapshots": 0,
+    "delta_messages": 0,
+    "delta_records": 0,
+    "trades": 0,
+    "levels_changed": 0,
+    "crossed_messages": 0,
+    "crossed_snapshots": 0,
+    "resync_snapshots": 0
+   }
+  },
+  "ticks": {
+   "bybit": 0.01,
+   "binance": 0.01
+  },
+  "quantity_step": {
+   "values": {
+    "binance": 0.01,
+    "bybit": 0.1
+   },
+   "label": "PUBLISHED_CURRENT_RULES_NOT_HISTORICAL",
+   "fetched": "2026-11-08",
+   "sources": {
+    "binance": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+    "bybit": "https://api.bybit.com/v5/market/instruments-info?category=linear&symbol=SOLUSDT"
+   }
+  },
+  "config_notes": {
+   "silent_carry_bound": "below_one_lot: residual bound 0.01 base (risk.max_residual_base and oms.residual.max_residual_base)",
+   "book_sanity": "core defaults (500 bps mid jump and spread), KEPT (owner 8 Nov, Q-G3); the backtester has no price-sanity gate; triggers are counted in the manifest",
+   "time": "core defaults except feed age = max_book_age_s and correct_host_offset true (owner 8 Nov, Q-G4); replay receive stamps are the backtester's",
+   "quality": "core defaults (preflight limits are not used by the session)",
+   "monitoring": "core defaults",
+   "oms.timeouts": "core defaults",
+   "risk.limits": "notional and gross limits set far above any clip: the backtester's own limits are position and margin based",
+   "tick_and_step": "the dated grid passed by the caller (not read from the profile's venue_ticks)",
+   "resync_delay_s": "5.0 ASSUMED (profile setting; read by the replay driver, not part of AppConfig)",
+   "funding_rates": "settled funding rates from 2 file(s) given as a run option (funding.rates_path); without the option the replay has no rates and every settlement is FUNDING_RATE_MISSING",
+   "entry_size_rule": {
+    "rule": "hedge_cap",
+    "own_unrefilled_netted": false,
+    "cap_bound_bps": 15.0,
+    "depth_utilisation": 0.5,
+    "note": "EXPLORATORY; sizes on the depth inside the hedge cap bound on the price grid; our own unrefilled takes are NOT netted at the decision (only the execution walk nets them); 15 bps and 0.5 ASSUMED"
+   },
+   "fees": "PROFILE_FEES: a replay books the profile's fee_presets; no account rates are read (a live or paper session that sends real orders refuses to start unless the account's rates equal them)",
+   "funding_window": "evaluated only where the run has derivative data (next funding times); without it every evaluation counts funding_window_not_evaluable and nothing is blocked",
+   "effective_seeds": {
+    "run_seed": 7,
+    "hedge_fault_seed": 11,
+    "latency_seed": 7,
+    "source": "profile key (seed, hedge_faults.seed)"
+   },
+   "mark_stamp": "own_timestamp (a mark older than the limit by its own timestamp pauses; nothing is re-stamped)",
+   "real_order_requirements": "met",
+   "session_cancel_time_basis": "ON: cancel_time_basis exchange on the session runtime (exchange: a cancel takes effect before the first venue event stamped at or after it)",
+   "recorded_truth_books": "ON: the venue-truth books are built from the recorded events at their exchange times (taker arrivals and PostOnly checks read them)",
+   "feed_health": {
+    "runtime": "session",
+    "time_policy": {
+     "correct_host_offset": true,
+     "max_feed_delay_ms (FEED_DELAYED, blocking)": 1000.0,
+     "max_feed_age_ms (STALE_FEED, not blocking)": 500.0,
+     "max_cross_venue_skew_ms (report only)": 500.0,
+     "max_host_offset_ms": 100.0,
+     "max_host_drift_ppm": 500.0,
+     "negative_latency_tolerance_ms": 0.0,
+     "host_offset_quantile": 0.01,
+     "host_offset_window": 2000,
+     "host_offset_min_samples": 20,
+     "source": "core defaults chosen in raw_config_from_profile except where the profile's feed_health block sets feed_delayed_ms"
+    },
+    "book_gate_max_book_age_ms": 500.0,
+    "dead_feed_s (resubscribe trigger)": 5.0,
+    "resync_delay_s": 5.0,
+    "trust_local_ts": {
+     "bybit": false,
+     "binance": false
+    },
+    "breaker_heartbeat_timeout_s": 10.0,
+    "feed_health_block": {
+     "delay_degraded_ms": 500.0,
+     "delay_unsafe_ms": 2000.0,
+     "silence_degraded_ms": 500.0,
+     "silence_unsafe_ms": 5000.0,
+     "own_lag_ms": 100.0,
+     "recover_s": 2.0,
+     "burst_window_ms": 100.0,
+     "burst_count": 200,
+     "feed_delayed_ms": 1000.0,
+     "actions": {
+      "block_new_quotes_on": "DEGRADED",
+      "withdraw_quotes_on": "DEGRADED",
+      "withdraw_quotes_scope": "hedge_venue",
+      "unsafe": "cancel_quotes_and_pause",
+      "own_lag": "no_new_quotes"
+     },
+     "recorder_health_block": true,
+     "recorder_close_worker": true,
+     "recorder_io_thread": true
+    },
+    "session_limits_feed_arrival_stamp": true
+   },
+   "session_limits": {
+    "config": {
+     "clip_base": 100.0,
+     "order_rate": {
+      "per_s": 2.0,
+      "burst": 5
+     },
+     "daily_loss_stop": {
+      "usdt_per_sol_of_clip": -5.0,
+      "limit_usdt": -500.0
+     },
+     "clock_offset": {
+      "max_uncertainty_ms": 5.0,
+      "max_age_s": 900.0,
+      "max_offset_ms": 5.0,
+      "source": "chrony",
+      "monotonic_clock": {
+       "step_threshold_ms": 50.0
+      }
+     },
+     "margin_warning": {
+      "free_margin_multiple": 10.0,
+      "resume_hysteresis_s": 5.0,
+      "stressed_move_bps": 190.0
+     },
+     "missing_marks_kill_s": 60.0,
+     "tier_table": "read_at_start",
+     "feed_arrival_stamp": true,
+     "cancel_sweep_live_only": true,
+     "account_tier_check": true,
+     "verify_account": {
+      "enabled": true,
+      "margin_mode": "cross",
+      "leverage": 10
+     }
+    },
+    "tier_table": "replays keep the ASSUMED margin tiers (the account-read tiers are a real-order start-up step), labelled",
+    "clock_offset": "not evaluable in a replay without a measured clock: counted, never blocking",
+    "verify_account": "a start-up step for paper and live; not run in a replay"
+   },
+   "arb_ticks_from_dataset": "ON: the strategy rounds with the dated grid {'bybit': 0.01, 'binance': 0.01} (the instruments' tick), not the profile's arb.venue_ticks {'bybit': 0.001, 'binance': 0.001}; the S1 table's depth buckets are counted in these ticks",
+   "rpi_flag_any_case": "ON: a print's native RPI (upper case, as recorded) marks it RPI as well as rpi",
+   "session_equal_time_policy": "ON: market_first on the session runtime (market_first: an event at t reaches the venue before the timers due at t)",
+   "session_monotonic_clock": "ON: the session clock is the core SimulationClock advanced to each event's receive time, so an event received out of order is evaluated at the latest receive time seen (no future_book_timestamp refusal); regressions counted",
+   "session_monotonic_clock_regressions": 0
+  },
+  "safety_from_profile": {
+   "profile_safety": true,
+   "layer_risk_mode": "enforce",
+   "breaker": {
+    "consecutive_failures": 3,
+    "count_per_maker_order": true,
+    "failure_rate_window_s": null,
+    "failure_rate_thresh": 0.05,
+    "failure_rate_window_n": 20,
+    "trip_on_failed_unwind": true,
+    "net_exposure_s": 5.0,
+    "unknown_order_s": 2.0,
+    "trip_on_gateway_down": true,
+    "heartbeat_timeout_s": 10.0,
+    "ack_latency_k_factor": 5.0,
+    "ack_latency_window": 50,
+    "tripped_unwind_retries": 10,
+    "pause_on_gateway_down_when_flat": true,
+    "simulated_operator_reset_s": null
+   },
+   "layer_route_mode": "count",
+   "reconcile_mode": "count",
+   "not_set_by_the_profile": "layer_route_mode and reconcile_mode have no profile key (count); risk_gate_mode is off in the session"
+  },
+  "timing": {
+   "latency_model": {
+    "source": "timelines:profile",
+    "stage_map": {
+     "entry": "entry",
+     "cancel": "cancel",
+     "submit_reject": "ack_report",
+     "cancel_report": "cancel_report"
+    },
+    "zero_stages": {},
+    "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)",
+    "processing_ms": {
+     "strategy": 0.9,
+     "ioc": 2.04
+    },
+    "processing_draws": {},
+    "processing_label": "MEASURED on the Tokyo host (13c stage timer, 9 Dec, v1_22 base arm): strategy = feed_to_strategy 0.19 + strategy_eval 0.71 ms p50; ioc = hedge_fill_to_submit 5.12 ms p50 x 0.399, the share left once the replay-only routing evidence is removed (v1_20 29 Oct on the Mac, evidence on 3.19 / off 1.27 ms p50, 84 hedges each). Medians, constant per order: no tail",
+    "timelines": {
+     "binance.ack_report": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "binance.cancel": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "binance.cancel_report": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "binance.entry": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "binance.feed": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "binance.fill_report": {
+      "mean_ms": 3.31,
+      "jitter_ms": 3.72,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.ack_report": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.cancel": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "bybit.cancel_report": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.entry": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+     },
+     "bybit.feed": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     },
+     "bybit.fill_report": {
+      "mean_ms": 5.0,
+      "jitter_ms": 3.23,
+      "draws": 0,
+      "source": "MEASURED_TOKYO_HOST_22NOV"
+     }
+    }
+   },
+   "truth_books": {
+    "truth_events_out_of_exchange_order": 4074,
+    "truth_events_applied_before_receipt": 49639
+   }
+  },
+  "release_identity": {
+   "profile": "perp_perp_maker_taker_v1_20",
+   "profile_status": "WORKING",
+   "profile_sha256": "bcf3e9703dda52948eb520ea391343884e532ff01d35291ec5e11bfd040da44e",
+   "profile_path": "/home/ec2-user/cmft_v120pt_20261209T233342/code/crypto_MFT_arb_platform/profiles/perp_perp_maker_taker_v1_20.yaml",
+   "profile_lifecycle": "CANDIDATE",
+   "effective_settings_sha256": "06bbbf88b45525249529f35a8cc6c2272a61a6141453238401245c72aa56bc2c",
+   "overrides": [
+    "margin.venues.bybit.initial_capital=25000",
+    "margin.venues.binance.initial_capital=25000"
+   ],
+   "case_label": "v120pt_tokyo_d29_after",
+   "decision_status": {
+    "block_on_toxic": "OFF_BY_HOLDOUT_GATE_SCORE_EXPLORATORY_SHA256_e1db1d0cf6c847ec8162ef891f7c4b27dbcedb38f45d7c8de18814c2897b256f",
+    "march_stamps": "ASSUMED_CONSTRUCTED_LOCAL_TS_NOT_TRUSTED_PRESET_FEED_DELAY_APPLIED",
+    "net_ceiling_multiple": "DECISION_PENDING_CALIBRATION",
+    "fill_headroom_base": "DECISION_PENDING_CALIBRATION",
+    "breaker": "DECISION_PENDING_CALIBRATION",
+    "unwind_band_bps": "DECISION_PENDING_CALIBRATION",
+    "unwind_max_attempts": "DECISION_PENDING_CALIBRATION",
+    "case2i_passed": true,
+    "testnet_amend_drill_passed": true,
+    "residual_limit": "DECISION_PENDING_CALIBRATION",
+    "unwind_band_core": "DECISION_PENDING_CALIBRATION",
+    "hedge_unknown_escalation": "DECISION_PENDING_CALIBRATION",
+    "p_fail": "SCENARIO_NOT_CALIBRATED",
+    "loss_fail_bps": "SCENARIO_NOT_CALIBRATED",
+    "fees": "PUBLIC_SCHEDULE_UNVERIFIED_BYBIT_SUPREME_VIP_BINANCE_VIP9",
+    "requote": "TRADER_SET_NOT_FITTED_OFF_BY_DEFAULT",
+    "queue_parameters": "SPOT_PRIOR_PERP_UNVALIDATED",
+    "hedge_move": "PROBE_ARRIVAL_ESTIMATE_45MS_PINNED_BY_SHA256_EXPLORATORY",
+    "adverse_table": "MARKET_DATA_LABELS_TRAIN_ONLY_PINNED_BY_SHA256_EXPLORATORY",
+    "s1_label_resolution": "BELOW_DATA_RESOLUTION_50MS_MARCH_2024_BYBIT_RECEIVE_TIME_CONSTRUCTED_BINANCE_BEST_BID_ASK",
+    "data_manifest": "REQUIRED_AT_RUN",
+    "unknown_queue_fit": "PER_DAY_FILE_FROM_STRICTLY_EARLIER_DAYS"
+   },
+   "code": {
+    "sha256_sources": "a7cfcedac18bbe1d3670e6dd6649ba121b1cfbf70577958a576472e7396798d4",
+    "n_files": 101,
+    "git_rev": "unknown",
+    "git_dirty": false
+   },
+   "data": {
+    "manifests_sha256": null,
+    "manifest_files": [],
+    "day_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "files_listed": 0
+   },
+   "fee_snapshot_sha256": "485b47f4075ca74bb53090ea2328a600db639609304a01dc480d3e9ea750f995",
+   "fee_schedule": {
+    "source": "core crypto_stat_arb.fees.FEE_TIERS",
+    "rows": [
+     {
+      "instrument_id": "SOL-USDT-PERP",
+      "effective_from": "1970-01-01T00:00:00Z",
+      "venue": "BYBIT",
+      "maker_fee_bps": "0.0",
+      "taker_fee_bps": "3.0",
+      "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "conservative_unverified": true,
+      "tier": "bybit_perp_supreme_vip: Supreme VIP perpetuals, bybit.com Help Center Trading-Fee-Structure (updated 2026-11-20; base rates, may vary by region; its VIP 5 row matches bybit_perp_vip5), account SOLUSDT rates not read"
+     },
+     {
+      "instrument_id": "SOL-USDT-PERP",
+      "effective_from": "1970-01-01T00:00:00Z",
+      "venue": "BINANCE",
+      "maker_fee_bps": "0.0",
+      "taker_fee_bps": "1.7",
+      "fee_source": "PUBLIC_SCHEDULE_UNVERIFIED",
+      "conservative_unverified": true,
+      "tier": "binance_perp_vip9: USD-M VIP 9 (owner-confirmed tier), public schedule as given by the owner 7 Nov 2026, account SOLUSDT rates not read; with BNB the taker is 1.53 (recorded, not built: a BNB fee needs a BNB price)"
+     }
+    ],
+    "rows_sha256": "cbbb39ecaebdc2c8314db980a0408964c2a089cdbdd5951883e37906117526f7"
+   },
+   "funding_source": "core",
+   "margin_source": "core",
+   "ledger_source": "core",
+   "runtime": "session",
+   "resync_delay_s": 5.0,
+   "resync_delay_label": "ASSUMED",
+   "funding_modelled": false,
+   "fee_presets": {
+    "bybit": "bybit_perp_supreme_vip",
+    "binance": "binance_perp_vip9"
+   },
+   "instrument_master_sha256": null,
+   "calibration_file": "/home/ec2-user/cmft_v120pt_20261209T233342/code/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
+   "calibration_cutoff": "2026-11-01T19:55:22Z",
+   "calibration": {
+    "file": "/home/ec2-user/cmft_v120pt_20261209T233342/code/crypto_MFT_arb_platform/config/lifecycle_calibration_perp_bybit.json",
+    "file_sha256": "4984335f71e91afff6b9a42432c2694c08b1b782e6b6ed2bcaebbc31ef83d5c0",
+    "content_sha256": "93d66954c9bb9140e84d9290172c3e70660d29c18be607e6bed5eb345a1726bb",
+    "product": "perp",
+    "venue": "bybit",
+    "schema": "lifecycle_calibration_perp/v1",
+    "networks_with_data": [
+     "testnet"
+    ]
+   },
+   "git": {
+    "outer": {
+     "repo": "/home/ec2-user/cmft_v120pt_20261209T233342/code",
+     "error": "CalledProcessError"
+    },
+    "core": {
+     "repo": "/home/ec2-user/cmft_v120pt_20261209T233342/code/crypto_MFT_arb_platform/src/crypto_stat_arb",
+     "error": "CalledProcessError"
+    }
+   },
+   "seed": 7,
+   "latency_preset": "tokyo_host_measured",
+   "execution": {
+    "config": {
+     "pairing": "maker_taker",
+     "primary": {
+      "tactic": "PASSIVE",
+      "placement": "deep",
+      "price_rule": "conditional_edge",
+      "reprice": {
+       "enabled": true,
+       "source": "ILLUSTRATIVE_NOT_FITTED",
+       "band_down_bps": 1.0,
+       "band_up_bps": null,
+       "debounce_ms": null,
+       "jump_bps": null,
+       "min_interval_ms": 1000.0,
+       "max_age_s": 15.0,
+       "queue_hold": true,
+       "amend_first": true
+      }
+     },
+     "hedge": {
+      "tactic": "IOC_CAPPED",
+      "cap": "size_aware",
+      "slack_bps_floor": 5.0,
+      "max_slip_bps": 15.0,
+      "vol_k": 0.0,
+      "latency_s": 0.0
+     },
+     "maker_maker": {},
+     "unwind": {
+      "tactic": "MARKET_BANDED"
+     },
+     "price_cap_required": true,
+     "one_hedge_child": "enforce",
+     "risk_reservation": "enforce",
+     "routing": {
+      "mode": "shadow"
+     }
+    },
+    "config_sha256": "e3222461af12f762c207d08e952d4ee05e40f72a093d91ac9c359ef3b494879f"
+   },
+   "dataset_settings": {
+    "dataset": "mar2024",
+    "applied": {
+     "maker": {
+      "dedupe_window_s": 0.15,
+      "evidence_window_ms": 50.0
+     }
+    }
+   },
+   "latency_sensitivity": null,
+   "hedge_move_calibration": {
+    "file": "/home/ec2-user/cmft_v120pt_20261209T233342/code/crypto_MFT_arb_platform/config/hedge_move_arrival45ms_mar2024_train_0301_0307_v1.json",
+    "sha256": "c369b1b97af87dd7cecf146cce0583361be0d026a1d6dc6e3fed0d32506e8de7",
+    "days": [
+     "2024-03-01",
+     "2024-03-02",
+     "2024-03-03",
+     "2024-03-04",
+     "2024-03-05",
+     "2024-03-06",
+     "2024-03-07"
+    ],
+    "horizon_s": 0.045,
+    "n": {
+     "bid": 2037,
+     "ask": 2450680
+    },
+    "method": "PROBE: one 1 SOL Bybit bid per 15 s slot at the strategy's quote depth (qv2_probe.py, v1.1 fill rules, 00:00-02:00 UTC slice of each day); bid = the Binance mid move (bps) from each simulated probe fill to fill + 45 ms, mean over all fills. The 45 ms is an ASSUMED hedge arrival delay (the singapore preset gives about 31-52 ms for a hedge), NOT measured on mainnet. The probe is bid-only: the ask value is the market-data value, carried over unchanged and unused while maker_passive_side is bid"
+   },
+   "adverse_table": {
+    "file": "/home/ec2-user/cmft_v120pt_20261209T233342/code/crypto_MFT_arb_platform/config/adverse_table_mar2024_train_0301_0307_fullday_v1.json",
+    "sha256": "9c06b5c983e7d56cbaeacbd6eb188a6f42fa79246fd78e99febafbe090198854",
+    "days": [
+     "2024-03-01",
+     "2024-03-02",
+     "2024-03-03",
+     "2024-03-04",
+     "2024-03-05",
+     "2024-03-06",
+     "2024-03-07"
+    ],
+    "dims": [
+     "depth",
+     "flow"
+    ],
+    "shrink_k": 1000.0,
+    "events": 4724361,
+    "version": "adverse_table_v1",
+    "horizon_s": 0.05,
+    "requote_horizon_s": 1.0
+   }
+  },
+  "differences_from_backtester_loop": [
+   "timing is shared (profile timing block through Timelines; venue-truth books built by this driver): the old text 'no timing timelines or venue-truth books' is no longer true (corrected 10 Nov)",
+   "STILL MISSING in the session runtime (Phase E): E0 ems/ layer (repricing, tactics, PASSIVE placements, risk gate, pairing, venue selector); E1 maker order lifetime as a timer (the OMS deadline fires only on an event or tick); E2 the fault presets and the conditional scenarios other than outage_on_fill (hedge-fault injection itself is built and opt-in: hedge_fault_injection=True, ghost and partial hedge included; the manifest key hedge_fault_injection lists what it refuses); E3 participation cap and size sweep; circuit breaker: in the core but not switched on in this replay; the backtester's margin step (the core margin engine replaces it)",
+   "message-end cross invalidates the core book",
+   "sequence SYNTHETIC, gaps NOT_MEASURED"
+  ]
+ },
+ "run": {
+  "profile_overrides": [
+   "margin.venues.bybit.initial_capital=25000",
+   "margin.venues.binance.initial_capital=25000"
+  ],
+  "case_label": "v120pt_tokyo_d29_after",
+  "hedge_min_notional": 5.0,
+  "profile": "perp_perp_maker_taker_v1_20",
+  "minutes_limit": 60.0,
+  "wall_s": 175.3,
+  "session": "e9b81728a3054812a48035a1b3e02d42",
+  "profile_safety": true,
+  "labels": [
+   "EXPLORATORY",
+   "v1_20 processing-time re-measure on Tokyo (owner 10 Dec), 2026-10-29, first 60 min, size 100, after; simulated fills",
+   "size 100.0 SOL clip, net ceiling 100.0 SOL + headroom, 500.0 SOL gross per venue (owner 11 Nov; sweep settings), participation cap off",
+   "processing time strategy 0.0 ms + risk 0.0 ms (ASSUMED_ZERO)",
+   "marks: the recorded derivatives stream when present, else MARK_FROM_MID (replay only)"
+  ],
+  "funding_rate_files": [
+   "/home/ec2-user/cmft_v120pt_20261209T233342/code/out/integration/sor_desk_5dec/funding_29oct/funding_BINANCE_SOLUSDT_20261029.jsonl",
+   "/home/ec2-user/cmft_v120pt_20261209T233342/code/out/integration/sor_desk_5dec/funding_29oct/funding_BYBIT_SOLUSDT_20261029.jsonl"
+  ]
+ }
+}
