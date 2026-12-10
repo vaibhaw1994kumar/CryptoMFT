@@ -2400,7 +2400,7 @@
       "version": "0.25.0"
     },
     {
-      "bom-ref": "pkg:pypi/hft-platform-kit@0.3.0#crypto_stat_arb/sim_engine/mm_matching_engine.cpython-312-darwin.so",
+      "bom-ref": "pkg:pypi/cryptomft-sdk@0.4.0#crypto_stat_arb/sim_engine/mm_matching_engine.cpython-312-darwin.so",
       "description": "native extension compiled into this wheel",
       "hashes": [
         {
@@ -2416,10 +2416,10 @@
         }
       ],
       "type": "library",
-      "version": "0.3.0"
+      "version": "0.4.0"
     },
     {
-      "bom-ref": "pkg:pypi/hft-platform-kit@0.3.0#hft_platform_kit/_ems.cpython-312-darwin.so",
+      "bom-ref": "pkg:pypi/cryptomft-sdk@0.4.0#hft_platform_kit/_ems.cpython-312-darwin.so",
       "description": "native extension compiled into this wheel",
       "hashes": [
         {
@@ -2435,7 +2435,7 @@
         }
       ],
       "type": "library",
-      "version": "0.3.0"
+      "version": "0.4.0"
     },
     {
       "bom-ref": "build:scikit-build-core",
@@ -2563,6 +2563,28 @@
       "ref": "pkg:pypi/contourpy@1.3.3"
     },
     {
+      "dependsOn": [
+        "pkg:pypi/aiohttp@3.14.3",
+        "pkg:pypi/fastapi@0.141.1",
+        "pkg:pypi/hftbacktest@2.4.4",
+        "pkg:pypi/msgspec@0.21.1",
+        "pkg:pypi/numba@0.66.0",
+        "pkg:pypi/numpy@2.2.6",
+        "pkg:pypi/prometheus-client@0.26.0",
+        "pkg:pypi/pyarrow@25.0.0",
+        "pkg:pypi/pydantic-settings@2.14.2",
+        "pkg:pypi/pyyaml@6.0.3",
+        "pkg:pypi/requests@2.34.2",
+        "pkg:pypi/structlog@26.1.0",
+        "pkg:pypi/tardis-dev@4.2.1",
+        "pkg:pypi/uvicorn@0.52.0",
+        "pkg:pypi/uvloop@0.22.1",
+        "pkg:pypi/websockets@16.1.1",
+        "pkg:pypi/winloop@0.6.3"
+      ],
+      "ref": "pkg:pypi/cryptomft-sdk@0.4.0"
+    },
+    {
       "dependsOn": [],
       "ref": "pkg:pypi/cycler@0.12.1"
     },
@@ -2587,28 +2609,6 @@
     {
       "dependsOn": [],
       "ref": "pkg:pypi/h11@0.16.0"
-    },
-    {
-      "dependsOn": [
-        "pkg:pypi/aiohttp@3.14.3",
-        "pkg:pypi/fastapi@0.141.1",
-        "pkg:pypi/hftbacktest@2.4.4",
-        "pkg:pypi/msgspec@0.21.1",
-        "pkg:pypi/numba@0.66.0",
-        "pkg:pypi/numpy@2.2.6",
-        "pkg:pypi/prometheus-client@0.26.0",
-        "pkg:pypi/pyarrow@25.0.0",
-        "pkg:pypi/pydantic-settings@2.14.2",
-        "pkg:pypi/pyyaml@6.0.3",
-        "pkg:pypi/requests@2.34.2",
-        "pkg:pypi/structlog@26.1.0",
-        "pkg:pypi/tardis-dev@4.2.1",
-        "pkg:pypi/uvicorn@0.52.0",
-        "pkg:pypi/uvloop@0.22.1",
-        "pkg:pypi/websockets@16.1.1",
-        "pkg:pypi/winloop@0.6.3"
-      ],
-      "ref": "pkg:pypi/hft-platform-kit@0.3.0"
     },
     {
       "dependsOn": [
@@ -2943,23 +2943,23 @@
   ],
   "metadata": {
     "component": {
-      "bom-ref": "pkg:pypi/hft-platform-kit@0.3.0",
+      "bom-ref": "pkg:pypi/cryptomft-sdk@0.4.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "70381da3481628d4c84f732390a982237278da485b4cf7098ee5e186b30165eb"
+          "content": "c894653176a67ca44666dc6b344a8ea542d3f39dbca5cc14c87a8f72de9d3a6b"
         }
       ],
-      "name": "hft-platform-kit",
+      "name": "cryptomft-sdk",
       "properties": [
         {
           "name": "wheel",
-          "value": "hft_platform_kit-0.3.0-cp312-cp312-macosx_15_0_arm64.whl"
+          "value": "cryptomft_sdk-0.4.0-cp312-cp312-macosx_15_0_arm64.whl"
         }
       ],
-      "purl": "pkg:pypi/hft-platform-kit@0.3.0",
+      "purl": "pkg:pypi/cryptomft-sdk@0.4.0",
       "type": "library",
-      "version": "0.3.0"
+      "version": "0.4.0"
     },
     "properties": [
       {
@@ -2981,6 +2981,10 @@
       {
         "name": "gap:dependency-hashes",
         "value": "sdist sha256 from uv.lock, not the installed platform wheel"
+      },
+      {
+        "name": "gap:lock-root",
+        "value": "uv.lock still records the project root as hft-platform-kit 0.3.0; its dependencies are used under cryptomft-sdk 0.4.0 until the lock is refreshed"
       }
     ],
     "tools": {
@@ -2992,7 +2996,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:038e158c-4c6c-5f70-aeec-e048b4573b29",
+  "serialNumber": "urn:uuid:042ddafc-d333-5c9a-ae20-b0325e850a8d",
   "specVersion": "1.5",
   "version": 1
 }

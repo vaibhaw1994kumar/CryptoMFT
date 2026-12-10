@@ -7,6 +7,7 @@ from __future__ import annotations
 import ast
 import glob
 import importlib
+import importlib.util
 import inspect
 import re
 import unittest
@@ -35,6 +36,25 @@ class GeneratedFilesMatchTheCode(unittest.TestCase):
         from cryptomft_sdk._version import __version__
         self.assertEqual(cryptomft_sdk.__version__, __version__)
         self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
+
+    def test_the_wheel_metadata_reads_the_one_version_source(self):
+        """Owner 10 Dec ("Yes, fix it"): the wheel is `cryptomft-sdk` and its version IS _version.py; fails if the packaging diverges."""
+        import tomllib
+        root = Path(cryptomft_sdk.__file__).resolve().parents[2]
+        project_file = root / "pyproject.toml"
+        if not project_file.exists():
+            self.skipTest("no pyproject.toml beside the package (installed wheel)")
+        doc = tomllib.loads(project_file.read_text(encoding="utf-8"))
+        self.assertEqual(doc["project"]["name"], "cryptomft-sdk")
+        self.assertNotIn("version", doc["project"])                       # no second, static number
+        self.assertIn("version", doc["project"]["dynamic"])
+        meta = doc["tool"]["scikit-build"]["metadata"]["version"]
+        self.assertEqual(meta["provider"], "scikit_build_core.metadata.regex")
+        self.assertEqual((root / meta["input"]).resolve(), (Path(cryptomft_sdk.__file__).parent / "_version.py").resolve())
+        spec = importlib.util.spec_from_file_location("sbom", root / "scripts" / "sbom.py")
+        sbom = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sbom)
+        self.assertEqual(sbom._dynamic_version(doc, root), cryptomft_sdk.__version__)
 
 
 class EveryNameIsTheCoresOwnObject(unittest.TestCase):

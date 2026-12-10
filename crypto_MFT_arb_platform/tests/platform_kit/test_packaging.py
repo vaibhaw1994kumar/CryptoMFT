@@ -106,8 +106,8 @@ def test_release_artifacts_are_clean_and_native(tmp_path: Path) -> None:
         text=True,
     )
 
-    sdists = list(tmp_path.glob("hft_platform_kit-*.tar.gz"))
-    wheels = list(tmp_path.glob("hft_platform_kit-*.whl"))
+    sdists = list(tmp_path.glob("cryptomft_sdk-*.tar.gz"))     # the distribution is cryptomft-sdk since 10 Dec (owner)
+    wheels = list(tmp_path.glob("cryptomft_sdk-*.whl"))
     assert len(sdists) == 1, f"expected one sdist, found: {sdists}"
     assert len(wheels) == 1, f"expected one wheel, found: {wheels}"
 
@@ -136,10 +136,10 @@ def test_public_packages_report_the_distribution_version() -> None:
     import trading_platform_poc
     from importlib.metadata import version
 
-    declared = tomllib.loads(
-        (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    )["project"]["version"]
-    installed = version("hft-platform-kit")
+    import cryptomft_sdk
+
+    declared = cryptomft_sdk.__version__        # the one version source (pyproject's version is dynamic, read from _version.py)
+    installed = version("cryptomft-sdk")
 
     assert installed == declared
     assert hft_platform_kit.__version__ == declared

@@ -1,4 +1,4 @@
-# CryptoMFT SDK guide (`cryptomft_sdk` 0.3.0)
+# CryptoMFT SDK guide (distribution `cryptomft-sdk` 0.4.0, import `cryptomft_sdk`)
 
 NEW SDK BUILD, owner 10 Dec 2026. One package and one import path over the whole platform, in pipeline order. The SDK exposes the core and
 holds no trading logic: every name is the core's own object (`crypto_stat_arb`, `new_backtest`), or a small SDK function that only calls the
@@ -23,12 +23,47 @@ returns None and `maker_sim` falls back to the Python queue model (`python_queue
 explicitly. A wheel built on a host compiles the engine for that host (CMake, with the source hash compiled in). A wheel built on macOS
 arm64 installs only on macOS arm64. On Linux, build the wheel on Linux; nothing on the session path needs the binary.
 
+**The shipped wheel is macOS arm64, CPython 3.12 only** (`cryptomft_sdk-0.4.0-cp312-cp312-macosx_15_0_arm64.whl`). No Linux or Windows
+wheel has been built or tested in this build; CI per-target builds are deferred.
+
+### Building the wheel on Linux (instructions only: not run in this build)
+What the build needs, read from the build files:
+- CPython 3.12 with its development headers (CMake asks for `Python Development.Module`; on Debian/Ubuntu the `python3.12-dev` package).
+- A C++20 compiler: `CMakeLists.txt` asks for `cxx_std_20` for both engines (`hft_platform_kit/_ems` and `crypto_stat_arb/sim_engine/mm_matching_engine`).
+  GCC 10+ or Clang 10+ are the usual first versions with enough C++20 for this; the exact minimum has not been tested.
+- CMake 3.18 or newer (`cmake_minimum_required(VERSION 3.18)`). scikit-build-core uses a system CMake if it is new enough, else it installs the
+  `cmake` wheel into the build environment.
+- The build requirements in `pyproject.toml`: `scikit-build-core>=1.0.3` and `pybind11>=3.0.4`. The build frontend installs them into an
+  isolated environment, so the build host needs network or a package cache holding them.
+
+Steps, from `crypto_MFT_arb_platform/` in a checkout (README.md and LICENSE must be present: the build reads them):
+```
+python3.12 -m venv .venv-build && . .venv-build/bin/activate
+pip install --upgrade pip build
+python -m build --wheel --outdir dist          # or: uv build --wheel -o dist
+ls dist/cryptomft_sdk-0.4.0-cp312-cp312-linux_x86_64.whl
+```
+The result is tagged `linux_x86_64`: installable on the build host and hosts with the same or newer glibc, not a portable `manylinux` wheel
+(that needs auditwheel or cibuildwheel, which this build does not do). Then install it as in section 1 and check it:
+```
+python3.12 -m venv /tmp/sdk && /tmp/sdk/bin/pip install dist/cryptomft_sdk-0.4.0-*.whl
+/tmp/sdk/bin/pip show cryptomft-sdk                   # Version: 0.4.0
+cd /tmp && /tmp/sdk/bin/python -I -c "import cryptomft_sdk as s; [getattr(s, m) for m in s.MODULES]; print(s.__version__)"
+/tmp/sdk/bin/cryptomft-sdk books names
+```
+
+**macOS with Homebrew LLVM:** Homebrew's `clang++` cannot build the engines on this Mac (T0c). Build with Apple's compiler:
+`CXX=/usr/bin/clang++ CC=/usr/bin/clang uv build --wheel -o dist`.
+
 ## 1. Install and first run
 
 From a checkout, nothing to install: `PYTHONPATH=src python3.12 -c "import cryptomft_sdk; print(cryptomft_sdk.__version__)"`.
 
-From the wheel, in a fresh Python 3.12 venv: `pip install hft_platform_kit-0.3.0-*.whl`. The distribution name is unchanged;
-`cryptomft_sdk` is one of its packages, and the one version source is `src/cryptomft_sdk/_version.py`. The wheel carries the profiles and the
+From the wheel, in a fresh Python 3.12 venv: `pip install cryptomft_sdk-0.4.0-*.whl`, then `pip show cryptomft-sdk` reports 0.4.0. The
+distribution is `cryptomft-sdk` (owner, 10 Dec); the import packages keep their names (`cryptomft_sdk`, `crypto_stat_arb`, `new_backtest`,
+`hft_platform_kit`, `trading_platform_poc`), and the `hft-platform-kit` and `crypto-stat-arb` commands stay. The one version source is
+`src/cryptomft_sdk/_version.py`; the wheel metadata reads it (a test fails if they diverge). **If an older `hft-platform-kit` wheel is
+installed in the same environment, `pip uninstall hft-platform-kit` first**: both distributions own the same package folders. The wheel carries the profiles and the
 config tables as package data (`cryptomft_sdk/_platform/`). `crypto_stat_arb.release.platform_dir()` (refactor R1) finds them when no
 checkout is beside the package, so profiles load from an installed wheel. Recordings are not in the wheel: pass their folder with `--recording`.
 

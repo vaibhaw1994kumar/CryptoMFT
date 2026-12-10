@@ -280,7 +280,7 @@
 3731	cryptomft_sdk/_platform/profiles/spot_perp_basis_v1.yaml
 3526	cryptomft_sdk/_platform/profiles/spot_spot_maker_taker_v1.yaml
 27569	cryptomft_sdk/_requirements.py
-381	cryptomft_sdk/_version.py
+394	cryptomft_sdk/_version.py
 2289	cryptomft_sdk/accounting.py
 8012	cryptomft_sdk/backtest/__init__.py
 2346	cryptomft_sdk/backtest/legacy.py
@@ -307,7 +307,7 @@
 7687	cryptomft_sdk/simulation.py
 3474	cryptomft_sdk/sor.py
 2943	cryptomft_sdk/strategy.py
-11599	hft_platform_kit/__init__.py
+11797	hft_platform_kit/__init__.py
 386472	hft_platform_kit/_ems.cpython-312-darwin.so
 103	hft_platform_kit/cli.py
 1399	hft_platform_kit/protocols.py
@@ -386,7 +386,7 @@
 324	new_backtest/venue_semantics_perp.py
 319	new_backtest/venue_state.py
 2178	new_backtest/virtual_clock.py
-265	trading_platform_poc/__init__.py
+467	trading_platform_poc/__init__.py
 22535	trading_platform_poc/applications.py
 22928	trading_platform_poc/binance_cli.py
 51532	trading_platform_poc/binance_execution.py
@@ -421,7 +421,7 @@
 11754	trading_platform_poc/minreq/latency.py
 27049	trading_platform_poc/minreq/ledger.py
 6440	trading_platform_poc/minreq/live.py
-6944	trading_platform_poc/minreq/manifest.py
+7018	trading_platform_poc/minreq/manifest.py
 33367	trading_platform_poc/minreq/matching.py
 11178	trading_platform_poc/minreq/monitoring.py
 24355	trading_platform_poc/minreq/pipeline.py
@@ -455,8 +455,8 @@
 11529	trading_platform_poc/simulated_venue.py
 2931	trading_platform_poc/strategy.py
 2589	trading_platform_poc/tardis_integration.py
-34049	hft_platform_kit-0.3.0.dist-info/METADATA
-113	hft_platform_kit-0.3.0.dist-info/WHEEL
-200	hft_platform_kit-0.3.0.dist-info/entry_points.txt
-1062	hft_platform_kit-0.3.0.dist-info/licenses/LICENSE
-44704	hft_platform_kit-0.3.0.dist-info/RECORD
+34046	cryptomft_sdk-0.4.0.dist-info/METADATA
+113	cryptomft_sdk-0.4.0.dist-info/WHEEL
+200	cryptomft_sdk-0.4.0.dist-info/entry_points.txt
+1062	cryptomft_sdk-0.4.0.dist-info/licenses/LICENSE
+44689	cryptomft_sdk-0.4.0.dist-info/RECORD

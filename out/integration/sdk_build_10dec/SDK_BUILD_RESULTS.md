@@ -74,7 +74,7 @@ Audit hook (`socket.*`, `open` with a write mode, `subprocess`/`os.system`) plus
 ### T0e. Name and version: DECIDED UNDER GO-AHEAD
 - Package name **`cryptomft_sdk`** (the working name), at `crypto_MFT_arb_platform/src/cryptomft_sdk/`, in the OUTER repo, beside `new_backtest`.
 - Build definition: the **outer** `pyproject.toml` (U5). The core's `pyproject.toml` points at `../` paths, cannot build an sdist and must not make a second, different wheel (T10 handles it).
-- Version source: ONE file, `src/cryptomft_sdk/_version.py`, read by the outer pyproject (T10) and by `cryptomft_sdk.__version__`. Number: first 0.4.0; **changed to 0.3.0** on the owner's cut plan (10 Dec, relayed: "the version taken from the existing version source", the pyproject's 0.3.0). **OWNER TO CONFIRM** the name `cryptomft_sdk` and the number; the number lives in that one file.
+- Version source: ONE file, `src/cryptomft_sdk/_version.py`, read by the outer pyproject (T10) and by `cryptomft_sdk.__version__`. Number: first 0.4.0, then 0.3.0 on the cut plan; **0.4.0 and the distribution name `cryptomft-sdk` set by the owner on 10 Dec ("Yes, fix it")**, see "Wheel name and version" below. The number lives in that one file; the wheel metadata reads it (regex provider) and a test fails if they diverge.
 
 ### U1. Classes in `crypto_stat_arb/sdk.py` (788 lines): logic or wrapper
 | Name (line) | Class | Where it goes |
@@ -134,7 +134,7 @@ Reuse note (owner 5 Dec rule), for the whole build:
 | Item | State | Where / evidence |
 |---|---|---|
 | T0 preflight a-e | DONE | sections above |
-| T1 surface document | DONE | `docs/sdk_surface.md` (generated). Every public name with its signature, layer, source module and modes, for 25 SDK modules (24 top-level + `backtest.legacy`), 1,245 names; the file table; the coverage matrix; the refactor list |
+| T1 surface document | DONE | `docs/sdk_surface.md` (generated). Every public name with its signature, layer, source module and modes, for 25 SDK modules (24 top-level + `backtest.legacy`), 1,246 names after R1; the file table; the coverage matrix; the refactor list |
 | T2 skeleton, `__version__`, `__all__`, `py.typed`, surface-change test, import side-effect test | DONE | `src/cryptomft_sdk/__init__.py` (lazy modules: importing the package imports no core module), `_version.py`, `py.typed`; `tests/test_cryptomft_sdk_surface.py` (`--check`); `tests/test_cryptomft_sdk_import_safety.py` (fresh interpreter, audit hook: no socket, no write, no process, no credential read) |
 | T3 data stages | DONE | `recording`, `reference`, `normalize`, `quality`, `books`, `features`; SDK functions `recording_identity`, `verify_recording`, `normalize_part` |
 | T4 trading stages, no path around risk | DONE | `strategy`, `oms`, `risk`; test `NoPathAroundRisk` (the SDK's own code calls no order-sending method; no mainnet name is exposed; forward starts sessions only through `crypto-stat-arb live-paper`) |
@@ -167,19 +167,56 @@ Reuse note (owner 5 Dec rule), for the whole build:
 
 ### T10. Packaging
 - `pyproject.toml` (platform, outer repo): `dynamic = ["version"]` from `src/cryptomft_sdk/_version.py` (scikit-build-core regex provider); `src/cryptomft_sdk` in `wheel.packages`; script `cryptomft-sdk`; `certifi` and `scikit-learn` as runtime dependencies; `wheel.exclude` for `advanced_backtest`, `altcoin_mm_v1`, the stale nested copy, the core's `src/` snapshot, tests, scripts, data, runs, reports, `Documents`/`Documents.pub`, key-like files and bytecode.
-- **DECIDED UNDER GO-AHEAD:** the two `.so` files stay in the wheel. CMake builds them from source in the build itself, with the source hash compiled in (`mm_matching_engine.__build_info__`), and the GAP03 target job requires them. T0c's prebuilt-binary concern is answered by building, not shipping, the binary. The distribution name stays `hft-platform-kit`; renaming it would touch CI, the lock and the release names, and is left to the owner.
+- **DECIDED UNDER GO-AHEAD:** the two `.so` files stay in the wheel. CMake builds them from source in the build itself, with the source hash compiled in (`mm_matching_engine.__build_info__`), and the GAP03 target job requires them. T0c's prebuilt-binary concern is answered by building, not shipping, the binary. The distribution name was first kept as `hft-platform-kit`; **the owner renamed it `cryptomft-sdk` on 10 Dec** (see "Wheel name and version").
 - `.github/workflows/wheels.yml` (platform copy): the release job compares the tag with `_version.py`. **Found:** the workflow GitHub runs is the outer root's `.github/workflows/wheels.yml`, which builds the root `pyproject.toml` (the older tree); the platform's workflow copy is not run by GitHub. Pointing CI at the platform build is an owner decision (SDK04 open).
 - Package data: a CMake `install(DIRECTORY ...)` rule in `CMakeLists.txt` puts `profiles/` and `config/` (YAML, JSON, text, CSV, Markdown files only) into `cryptomft_sdk/_platform/`; `crypto_stat_arb.release.platform_dir()` (R1) finds them when no checkout is beside the package. The pinned sha256 checks run on those copies as on the checkout's.
 - Secrets scan (grep for key, secret, token and password assignments, PEM headers, cloud and chat tokens, IP addresses and key paths) over every new and changed file and this results folder: no hits.
 
 ### Install smoke from the wheel (cut-down T12a, Mac, 10 Dec)
-- Final wheel `hft_platform_kit-0.3.0-cp312-cp312-macosx_15_0_arm64.whl`, 3,353,503 bytes, sha256 `70381da3481628d4c84f732390a982237278da485b4cf7098ee5e186b30165eb` (the first build, numbered 0.4.0, gave the same smoke results). SBOM: `scripts/sbom.py` gives `pkg:pypi/hft-platform-kit@0.3.0`, 81 components (`final_wheel_sbom.cdx.json`). Listing: `final_wheel_listing.txt`. Built from a clean export (outer 972ebbd + core 733db8a + this build's files) with `uv build --wheel --offline`, `CXX=/usr/bin/clang++` (Homebrew LLVM clang++ cannot build: T0c).
+- **Final wheel (after the rename): `cryptomft_sdk-0.4.0-cp312-cp312-macosx_15_0_arm64.whl`, 3,353,718 bytes, sha256 `c894653176a67ca44666dc6b344a8ea542d3f39dbca5cc14c87a8f72de9d3a6b`.** Earlier builds of this order, now superseded: `hft_platform_kit-0.3.0-…`, sha256 `70381da3…65eb`, and `hft_platform_kit-0.4.0-…`, sha256 `37c4dd60…48ad`. All three gave the same smoke results. SBOM: `scripts/sbom.py` gives `pkg:pypi/cryptomft-sdk@0.4.0`, 81 components, with `gap:lock-root` stated (`final_wheel_sbom.cdx.json`). Listing: `final_wheel_listing.txt`. Built from a clean export (outer 972ebbd + core 733db8a + this build's files) with `uv build --wheel --offline`, `CXX=/usr/bin/clang++` (Homebrew LLVM clang++ cannot build: T0c).
 - Contents: 462 files, 11.13 MB uncompressed. crypto_stat_arb 218, cryptomft_sdk 91 (32 profiles and 24 config tables under `_platform/`), new_backtest 73, trading_platform_poc 69, hft_platform_kit 6, dist-info 5. Not inside: runs, data, reports, .git, caches, `__pycache__`, `.pyc`, advanced_backtest, altcoin_mm_v1, the nested stale copy, `Documents*`, key files. `.so`: the two CMake-built engines only. Secrets scan of every text file: no key material; the IP hits are the documented defaults 127.0.0.1, 0.0.0.0 and the multicast group 239.255.77.77. Entry points include `cryptomft-sdk`. 
 - Fresh venv (Python 3.12.0), wheel installed with `--no-deps`, the repository NOT on the path. **Limit:** the full dependency set cannot be installed offline (aiohttp 3.14.x and others are not in the local uv cache; a download needs the owner's yes), so the venv reads the system Python's numpy, pyyaml, scikit-learn, websockets, requests and certifi (`--system-site-packages`; `crypto_stat_arb`, `new_backtest` and `cryptomft_sdk` are not importable from the system Python). With network, `pip install` of the wheel resolves the dependencies normally.
 - Results (both wheels): all 25 SDK modules import (1,246 names) from site-packages; `platform_dir()` = `site-packages/cryptomft_sdk/_platform`; `cryptomft-sdk books names` works. `examples/sdk_end_to_end.py` part 1 runs (2 canonical records, both books VALID). A 10-minute session replay through `cryptomft_sdk.backtest.run_session` on the TEST profile v1_21 (29 Oct recording; recording check passes) gives exit 0, economics gate PASS, no input mismatch, decision sha256 `a7240334…4296`, accounting sha256 `6b73f59d…ba2afba`, 0 orders and 0 fills (no trade in that window). **The same run from the checkout gives identical files (compare_sessions 27/27 equal) and identical hashes.** EXPLORATORY; SIMULATED.
 
 ### Cut plan (owner 10 Dec, relayed by the coordinator: "keep the cut plan") and the follow-up list
 Deferred, not built here: T12 on a VM (full days, paper, three-venue recording, suite from the wheel), T13 retire (owner's typed yes), T14 / U8 traceability updates, the full U9 runbooks (runbook-lite is in the guide), U14 report joins (the per-parent lifecycle join is NOT BUILT), U16 per-target CI builds (and the run manifest naming the engine and its binary hash: a manifest change, so it needs the owner's yes), U19 subcommands beyond those built, U20 dependency pruning, the `uv.lock` refresh (needs network), pointing the active GitHub workflow (outer root) at the platform build, U10 dataset-manifest and session-level hash gaps (T0 U10d), U13 following a paper session (the data-flow file list comes from a replay), U11 columns "default", "modes", "result file" and "requirement IDs" (the catalogue has key, origin, class, set in, readers, tests, SDK module, status and note).
+
+### Wheel name and version (owner 10 Dec, "Yes, fix it")
+Reuse note:
+- **EXISTS:** the regex version provider already reads `src/cryptomft_sdk/_version.py` (T10c); `scripts/sbom.py._dynamic_version`; the "one version source" test in `tests/test_cryptomft_sdk_surface.py`; the distribution lookups in `hft_platform_kit/__init__.py` (`_package_version`), `trading_platform_poc/__init__.py` and `trading_platform_poc/minreq/manifest.py` (`DISTRIBUTION_NAMES`). Found with grep for `hft-platform-kit`, `hft_platform_kit-` and `version("` over src, tests, scripts, .github and the build files.
+- **CHANGE:**
+  - `pyproject.toml` `[project] name` set to `cryptomft-sdk`; the version stays dynamic. `_version.py` set to 0.4.0.
+  - The three runtime lookups try `cryptomft-sdk` first, then `hft-platform-kit`. Their checkout fallbacks are unchanged, so nothing changes in a checkout, where neither distribution is installed. From the wheel, `hft_platform_kit.__version__` and `trading_platform_poc.__version__` now report 0.4.0; without this change they would have quietly reported their old fallback numbers. `trading_platform_poc` is out of scope in CLAUDE.md: this is the one change the rename forces there.
+  - `scripts/sbom.py`: `uv.lock` still names the editable root `hft-platform-kit 0.3.0` and cannot be refreshed offline, so the SBOM takes the lock's editable root under the new name and writes the gap into the SBOM's metadata (`gap:lock-root`). `uv.lock` was not edited.
+  - Tests: `test_sbom.py` expects `cryptomft-sdk@0.4.0` and has a new case for the lock root. `tests/platform_kit/test_packaging.py` uses the new globs and reads the version source; this test is environment-only and was not run on this Mac.
+  - The new test `test_the_wheel_metadata_reads_the_one_version_source` checks four things:
+    - the name is `cryptomft-sdk`;
+    - there is no static version;
+    - the regex provider's input is `_version.py`;
+    - `sbom._dynamic_version` equals `cryptomft_sdk.__version__`.
+  - Guide: the install line is now `cryptomft_sdk-0.4.0`, with a note to `pip uninstall hft-platform-kit` first, since both distributions own the same package folders. The guide also states that the shipped wheel is macOS arm64 only, and has a new "Building the wheel on Linux" section. Its build requirements are read from `CMakeLists.txt` (CMake 3.18, `cxx_std_20`, Python development headers) and from `[build-system]` (`scikit-build-core>=1.0.3`, `pybind11>=3.0.4`). The section also has the Homebrew `CXX=/usr/bin/clang++` note. These are instructions only: nothing was run on Linux.
+  - Core docs `README_HFT_PLATFORM_KIT.md` and `PUBLISHING.md`: a rename note, the new wheel file names, and release step 1 pointing at `_version.py`.
+- **NEW:** no file and no class. The functions are `sbom._lock_with_root` and two test methods.
+- **Not changed:** the import packages, the `hft-platform-kit` and `crypto-stat-arb` commands, the old SDK (T13 still needs the owner's typed yes), pinned profiles and `uv.lock`.
+
+Gates:
+- **Wheel:** built from a clean export (outer f9a8952 + core 45c190e + these edits; README.md and LICENSE from HEAD), `uv build --wheel --offline`, `CXX=/usr/bin/clang++`.
+  - `cryptomft_sdk-0.4.0-cp312-cp312-macosx_15_0_arm64.whl`, 3,353,718 bytes, sha256 `c894653176a67ca44666dc6b344a8ea542d3f39dbca5cc14c87a8f72de9d3a6b`.
+  - 462 files, 5 of them in `cryptomft_sdk-0.4.0.dist-info`.
+  - No forbidden paths. The two CMake-built `.so` files only. No secrets.
+  - `_generate --check` passes in the export.
+- **Fresh venv**, wheel installed alone (`--no-deps`):
+  - `pip show cryptomft-sdk` reports **Version: 0.4.0**.
+  - `hft-platform-kit` is not installed.
+  - `cryptomft_sdk`, `hft_platform_kit` and `trading_platform_poc` all report 0.4.0.
+  - All 25 modules import (1,246 names).
+  - `platform_dir()` is the wheel's `_platform`.
+  - **Limit, unchanged:** the full dependency set cannot be installed offline (`uv pip install --offline` with dependencies fails: aiohttp and others are not cached). The venv therefore reads the system Python's numpy stack (`--system-site-packages`).
+- **10-minute v1_21 replay from the wheel:** exit 0, economics gate PASS. Decision `a7240334…4296` and accounting `6b73f59d…ba2afba`, the same as before. **compare_sessions against the checkout run: equal, 27 files, 0 different.** No trade in that window, so 0 orders and 0 fills. EXPLORATORY; SIMULATED.
+- **Targeted tests** (working tree): 60 passed and 1 skipped (T7c needs `CRYPTOMFT_SDK_IDENTITY=1`) across the three SDK test files, `test_sbom.py` and `test_release.py`. `tests/platform_kit/test_minreq_hardening.py` and `test_minreq_data_plane.py`: 50 passed.
+- **G0:** PASS (pass=32, fail=0).
+- **`uv lock --check --offline`:** cannot resolve (hypothesis 6.170.15 is not cached). This is the pre-existing gap; the lock refresh needs network.
+- **Not run:** the full suite and the v1_18 identity, because the rename touches no replay code and the 10-minute replay is identical; `tests/platform_kit/test_packaging.py`, because it needs a networked `uv build`.
 
 ## Gates of this build
 Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's files (`$HOME/cmft_mac_runs_20261208/sdk_final_10dec`, outside the repository). The generated documents were regenerated inside the export: identical to the working tree's, so no other session's uncommitted state is in them.
@@ -213,7 +250,7 @@ Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's fil
 - **New classes:**
   - `cryptomft_sdk._entry.RecordingRefused`: the U10 refusal.
   - `cryptomft_sdk._entry.RunResult`: the T7 result object over a run folder.
-- **Changed existing code (extend, not create):** `scripts/sbom.py` (new private function `_dynamic_version`: the root version from the one version source), R1 sites (see the refactor list), `pyproject.toml`, `CMakeLists.txt`, the platform `wheels.yml`.
+- **Changed existing code (extend, not create):** `scripts/sbom.py` (new private functions `_dynamic_version`: the root version from the one version source; `_lock_with_root`: the un-refreshed lock's root under the new name, stated as a gap), R1 sites (see the refactor list), `pyproject.toml`, `CMakeLists.txt`, the platform `wheels.yml`.
 - **New functions:**
   - `_entry`: `recording_identity`, `verify_recording`, `normalize_part`, `load_run`, `run_session`, `core_cli`, `start_paper`, `operator_request`, `list_capabilities`, `build_override`, `release_evidence` (and the private `_option`, `_argv`, `_read_json`). Each calls an existing core function; none decides anything about trading.
   - `_cli`: `build_parser`, `main`.
@@ -221,4 +258,5 @@ Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's fil
   - `_inventory`: `source_root`, `modules`, `import_graph`, `reach`, `modes_of`, `public_defs`, `classify_files`.
   - `_requirements`: `state_class`, `markdown`.
   - Core: `crypto_stat_arb.release.platform_dir` (R1: the one resolver of the platform root; behaviour-neutral in a checkout).
+- **Wheel name and version order (10 Dec):** no new file or class. New function `scripts/sbom.py._lock_with_root`. New tests: `test_the_wheel_metadata_reads_the_one_version_source` (surface) and `test_an_unrefreshed_lock_root_is_stated` (sbom).
 - **Second function for an existing job:** none. The override check uses the session command's own `load_profile` / `apply_overrides` / `apply_profile`; the recording check uses `verify_raw_file`, `verify_wire_file` and `input_file_rows`.

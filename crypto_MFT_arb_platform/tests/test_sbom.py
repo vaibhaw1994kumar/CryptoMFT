@@ -20,7 +20,7 @@ spec.loader.exec_module(sbom)
 class SbomTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.wheel = Path(self.tmp.name) / "hft_platform_kit-0.3.0-cp312-cp312-manylinux_2_28_x86_64.whl"
+        self.wheel = Path(self.tmp.name) / "cryptomft_sdk-0.4.0-cp312-cp312-manylinux_2_28_x86_64.whl"
         with zipfile.ZipFile(self.wheel, "w") as archive:
             archive.writestr("hft_platform_kit/_ems.cpython-312-x86_64-linux-gnu.so", b"ems binary")
             archive.writestr("crypto_stat_arb/sim_engine/mm_matching_engine.cpython-312-x86_64-linux-gnu.so", b"mm")
@@ -38,7 +38,7 @@ class SbomTests(unittest.TestCase):
         self.assertEqual((self.doc["bomFormat"], self.doc["specVersion"]), ("CycloneDX", "1.5"))
         meta = self.doc["metadata"]["component"]
         self.assertEqual(meta["hashes"][0]["content"], hashlib.sha256(self.wheel.read_bytes()).hexdigest())
-        self.assertEqual(meta["purl"], "pkg:pypi/hft-platform-kit@0.3.0")
+        self.assertEqual(meta["purl"], "pkg:pypi/cryptomft-sdk@0.4.0")   # owner 10 Dec: the SDK's own name and version
 
     def test_native_extensions_are_listed_with_the_hash_of_the_shipped_file(self):
         native = {c["properties"][0]["value"]: c["hashes"][0]["content"] for c in self.doc["components"]
@@ -71,6 +71,18 @@ class SbomTests(unittest.TestCase):
         props = {p["name"]: p["value"] for p in self.doc["metadata"]["properties"]}
         self.assertIn("gap:licenses", props)                                   # C1 (3 Dec): names the components WITHOUT licence metadata
         self.assertIn("licenses:source", props)
+
+    def test_an_unrefreshed_lock_root_is_stated(self):
+        """10 Dec rename: uv.lock may still name the editable root hft-platform-kit; the SBOM keeps its dependencies and says so."""
+        lock = {"package": [{"name": "hft-platform-kit", "version": "0.3.0", "source": {"editable": "."}, "dependencies": [{"name": "numpy"}]},
+                            {"name": "numpy", "version": "2.0.0"}]}
+        renamed, stale = sbom._lock_with_root(lock, "cryptomft-sdk", "0.4.0")
+        self.assertEqual(stale, "hft-platform-kit 0.3.0")
+        self.assertEqual([p["name"] for p in renamed["package"]], ["cryptomft-sdk", "numpy"])
+        self.assertEqual(sbom._lock_with_root(renamed, "cryptomft-sdk", "0.4.0"), (renamed, None))
+        props = {p["name"]: p["value"] for p in self.doc["metadata"]["properties"]}
+        if not any(p["name"] == "cryptomft-sdk" for p in self.lock["package"]):
+            self.assertIn("gap:lock-root", props)
 
     def test_licences_come_from_the_installed_metadata(self):
         """C1 (SDK03, 3 Dec): a component carries a licence only from its installed distribution's metadata; one without any is named in gap:licenses."""

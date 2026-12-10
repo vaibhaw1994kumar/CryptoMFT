@@ -107,6 +107,21 @@ def _dynamic_version(pyproject: dict, root: Path) -> str:
     return re.search(pattern, text, re.MULTILINE).group("value")
 
 
+def _lock_with_root(lock: dict, root_name: str, version: str) -> tuple[dict, str | None]:
+    """The lock with its root under the distribution's current name. uv.lock records the project itself as the one package whose
+    source is editable "."; after the 10 Dec rename (hft-platform-kit -> cryptomft-sdk) an un-refreshed lock still carries the old
+    name and version there. Returns the lock unchanged if it already names the root, else a copy with that entry renamed, plus the
+    old "name version" so the SBOM states the gap instead of hiding it."""
+    if any(p["name"] == root_name for p in lock["package"]):
+        return lock, None
+    editable = [p for p in lock["package"] if p.get("source") == {"editable": "."}]
+    if len(editable) != 1:
+        raise KeyError(f"{root_name} is not in uv.lock and there is not exactly one editable root to stand for it")
+    old = editable[0]
+    renamed = dict(old, name=root_name, version=version)
+    return {**lock, "package": [renamed if p is old else p for p in lock["package"]]}, f"{old['name']} {old.get('version')}"
+
+
 def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: Path = ROOT / "pyproject.toml") -> dict:
     lock_bytes = lock_path.read_bytes()
     lock = tomllib.loads(lock_bytes.decode("utf-8"))
@@ -114,6 +129,7 @@ def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: 
     project = pyproject["project"]
     root_name, version = project["name"], project.get("version") or _dynamic_version(pyproject, pyproject_path.parent)
     wheel_sha = _sha256(wheel.read_bytes())
+    lock, stale_root = _lock_with_root(lock, root_name, version)
     packages, edges, markers = runtime_closure(lock, root_name)
 
     components = []
@@ -164,7 +180,8 @@ def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: 
                 {"name": "licenses:source", "value": "installed distribution metadata in the build environment (License-Expression, License, classifiers); uv.lock records none"},
                 {"name": "gap:licenses", "value": f"{len(unlicensed)} runtime component(s) without licence metadata: {', '.join(sorted(unlicensed)) or 'none'}"},
                 {"name": "gap:dependency-hashes", "value": "sdist sha256 from uv.lock, not the installed platform wheel"},
-            ],
+            ] + ([{"name": "gap:lock-root", "value": f"uv.lock still records the project root as {stale_root}; its dependencies are used under {root_name} {version} until the lock is refreshed"}]
+                 if stale_root else []),
         },
         "components": components,
         "dependencies": [{"ref": _purl(name, next(p["version"] for p in lock["package"] if p["name"] == name)),

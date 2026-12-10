@@ -29,7 +29,7 @@ REVISION_ENV_VAR = "HFT_PLATFORM_KIT_GIT_REVISION"
 
 #: The installed distribution name. The import package and the distribution do
 #: not share a name, so the lookup has to use the distribution.
-DISTRIBUTION_NAMES = ("hft-platform-kit", "trading-platform-poc")
+DISTRIBUTION_NAMES = ("cryptomft-sdk", "hft-platform-kit", "trading-platform-poc")   # cryptomft-sdk: the wheel's name since 10 Dec (owner)
 
 #: Fields that record when something happened rather than what happened. They
 #: are kept in the document for provenance but never contribute to a hash,

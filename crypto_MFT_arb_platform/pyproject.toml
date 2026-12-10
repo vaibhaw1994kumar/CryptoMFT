@@ -1,5 +1,5 @@
 [project]
-name = "hft-platform-kit"
+name = "cryptomft-sdk"   # owner 10 Dec ("Yes, fix it"): the wheel carries the SDK's own name; import packages unchanged
 # NEW SDK BUILD T10c (owner 10 Dec): ONE version source, src/cryptomft_sdk/_version.py (read by the regex provider below).
 dynamic = ["version"]
 description = "Typed Python SDK and CLI for deterministic HFT market data, replay, risk, OMS, and paper execution, plus the crypto stat-arb platform and cross-venue arb backtester"

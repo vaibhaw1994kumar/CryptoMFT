@@ -252,10 +252,13 @@ def _package_version() -> str:
     """
     from importlib.metadata import PackageNotFoundError, version
 
-    try:
-        return version("hft-platform-kit")
-    except PackageNotFoundError:  # pragma: no cover - source checkout
-        return "0.3.0"
+    # The wheel's distribution is `cryptomft-sdk` since 10 Dec (owner); an older install is `hft-platform-kit`.
+    for distribution in ("cryptomft-sdk", "hft-platform-kit"):
+        try:
+            return version(distribution)
+        except PackageNotFoundError:  # pragma: no cover - source checkout
+            continue
+    return "0.3.0"
 
 
 __version__ = _package_version()
