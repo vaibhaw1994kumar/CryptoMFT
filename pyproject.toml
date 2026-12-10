@@ -1,7 +1,7 @@
 [project]
-name = "hft-platform-kit"
+name = "crypto-stat-arb-platform"   # NEW SDK BUILD T13 (owner 10 Dec): the core project's own earlier name; the SDK wheel is the outer `cryptomft-sdk`
 version = "0.3.0"
-description = "Typed Python SDK and CLI for deterministic HFT market data, replay, risk, OMS, and paper execution, plus the crypto stat-arb platform and cross-venue arb backtester"
+description = "Crypto stat-arb platform core (crypto_stat_arb) and the cross-venue arb backtester (new_backtest)"
 readme = "README.md"
 authors = [
     { name = "Ankur" }
@@ -53,8 +53,7 @@ dependencies = [
 ]
 
 [project.scripts]
-trading-platform-poc = "trading_platform_poc.cli:main"
-hft-platform-kit = "hft_platform_kit.cli:main"
+# T13 (owner 10 Dec): the old SDK's commands trading-platform-poc and hft-platform-kit are retired with their packages
 crypto-stat-arb = "crypto_stat_arb.cli:main"
 
 [project.optional-dependencies]
@@ -85,7 +84,12 @@ build-dir = "build/{wheel_tag}"
 # Owner 21 Nov (1c): the wheel ships the LIVE packages, not the stale src/ snapshot. This repository's root IS the crypto_stat_arb package; the other three live beside it in
 # the platform checkout (crypto_MFT_arb_platform/src/), outside this repository, so a wheel built from here needs that checkout. An sdist cannot carry paths outside the
 # repository: where the packaging belongs (here or in the outer repo) is an open owner decision. Table form: wheel name = source path (scikit-build-core >= 0.10).
-wheel.packages = { crypto_stat_arb = ".", hft_platform_kit = "../hft_platform_kit", trading_platform_poc = "../trading_platform_poc", new_backtest = "../new_backtest" }
+# T13 (owner 10 Dec): hft_platform_kit and trading_platform_poc are retired. List form: scikit-build-core 1.1 refuses the table form `crypto_stat_arb = "."`
+# ("wheel.packages table must match in the last component of the paths"), so the core wheel did not build before; this needs the checkout
+# folder to be named crypto_stat_arb, as it is in the platform checkout. No C++ target is left (the _ems-only CMakeLists.txt is retired), so
+# the core wheel is pure Python; the sim_engine matching engine is built by the outer SDK wheel.
+wheel.packages = ["../crypto_stat_arb", "../new_backtest"]
+wheel.cmake = false
 wheel.exclude = [
     "crypto_stat_arb/src/**",
     "crypto_stat_arb/crypto_MFT_arb_platform/**",
@@ -100,20 +104,37 @@ wheel.exclude = [
     "crypto_stat_arb/examples/**",
     "crypto_stat_arb/cpp/**",
     "crypto_stat_arb/*.md",
+    # T13: build output, binaries and the project's own files are not package content
+    "crypto_stat_arb/build/**",
+    "crypto_stat_arb/dist/**",
+    "crypto_stat_arb/.venv/**",
+    "crypto_stat_arb/.github/**",
+    "crypto_stat_arb/.gitignore",
+    "crypto_stat_arb/pyproject.toml",
+    "crypto_stat_arb/uv.lock",
+    "crypto_stat_arb/Documents",
+    "crypto_stat_arb/Documents/**",
+    "crypto_stat_arb/Documents.pub",
+    "**/*.so",
+    "**/*.pyd",
+    "**/*.dylib",
+    "**/__pycache__/**",
+    "**/*.py[cod]",
+    "**/*.pem",
+    "**/*.key",
+    "**/.env",
+    "**/.env.*",
 ]
 sdist.include = [
     "/BUILD_STATUS.md",
     "/CHANGELOG.md",
     "/CLIENT_POC_OVERVIEW.md",
     "/CLIENT_DEMO_RUNBOOK.md",
-    "/CMakeLists.txt",
-    "/cpp/**",
     "/HFT_VERIFICATION_MATRIX.md",
     "/MULTI_EXCHANGE.md",
     "/PUBLISHING.md",
     "/POC_FINDINGS.md",
     "/README.md",
-    "/SDK_API.md",
     "/config*.yaml",
     "/examples/**",
     "/INTEGRATION.md",
@@ -164,24 +185,5 @@ dev = [
     "scikit-learn>=1.5",
 ]
 
-[tool.cibuildwheel]
-# requires-python is >=3.12; 3.14 is excluded because upstream numpy pins
-# block the dependency set on that version.
-build = ["cp312-*", "cp313-*"]
-# 32-bit targets are skipped: pyarrow and hftbacktest publish no 32-bit wheels.
-# musllinux (Alpine) is skipped because hftbacktest depends on numba/llvmlite,
-# which publish no musllinux wheels, so installing the built wheel would have
-# to compile LLVM from source.
-# PyPy needs no skip: cibuildwheel v4 does not enable it by default, and
-# `build` already restricts this to CPython. Listing "pp*" here raised
-# "Invalid skip selector" on every wheel job.
-# macOS x86_64 is skipped for the same reason as musllinux: llvmlite
-# publishes no macosx_x86_64 wheels at all (0 of 24 wheels in 0.48.0), so
-# installing the built wheel on an Intel Mac has to compile LLVM from
-# source. The wheel builds fine; it is the install that cannot succeed, so
-# shipping one would mean publishing an artifact nobody can install.
-skip = ["*-win32", "*_i686", "*musllinux*", "*macosx_x86_64*"]
-build-frontend = "build"
-test-command = [
-    "python -c \"import hft_platform_kit, hft_platform_kit._ems as ems; print(hft_platform_kit.__version__, ems)\"",
-]
+# T13 (owner 10 Dec): [tool.cibuildwheel] removed: it built the native _ems wheel, and cibuildwheel refuses a pure-Python wheel. The
+# section is kept in discarded/v1.20/sdk_t13_10dec/core/pyproject.toml.before_t13. CI builds the wheel with `uv build --wheel` (wheels.yml).

@@ -403,6 +403,84 @@ wheels = [
 ]
 
 [[package]]
+name = "crypto-stat-arb-platform"
+version = "0.3.0"
+source = { editable = "." }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "fastapi" },
+    { name = "hftbacktest" },
+    { name = "msgspec" },
+    { name = "numba" },
+    { name = "numpy" },
+    { name = "prometheus-client" },
+    { name = "pyarrow" },
+    { name = "pydantic-settings" },
+    { name = "pyyaml" },
+    { name = "requests" },
+    { name = "structlog" },
+    { name = "tardis-dev" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "uvloop", marker = "sys_platform != 'win32'" },
+    { name = "websockets" },
+    { name = "winloop", marker = "sys_platform == 'win32'" },
+]
+
+[package.optional-dependencies]
+backtest = [
+    { name = "requests" },
+    { name = "scikit-learn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "cmake" },
+    { name = "httpx2" },
+    { name = "ninja" },
+    { name = "pybind11" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "scikit-build-core" },
+    { name = "scikit-learn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.14.3" },
+    { name = "fastapi", specifier = ">=0.141.1" },
+    { name = "hftbacktest", specifier = ">=2.4.4" },
+    { name = "msgspec", specifier = ">=0.21.1" },
+    { name = "numba", specifier = ">=0.66.0" },
+    { name = "numpy", specifier = ">=2.2.6" },
+    { name = "prometheus-client", specifier = ">=0.26.0" },
+    { name = "pyarrow", specifier = ">=25.0.0" },
+    { name = "pydantic-settings", specifier = ">=2.14.2" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "requests", specifier = ">=2.31,<3" },
+    { name = "requests", marker = "extra == 'backtest'", specifier = ">=2.31" },
+    { name = "scikit-learn", marker = "extra == 'backtest'", specifier = ">=1.5" },
+    { name = "structlog", specifier = ">=26.1.0" },
+    { name = "tardis-dev", specifier = ">=4.2.1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.0" },
+    { name = "uvloop", marker = "sys_platform != 'win32'", specifier = ">=0.22.1" },
+    { name = "websockets", specifier = ">=12,<17" },
+    { name = "winloop", marker = "sys_platform == 'win32'", specifier = ">=0.6.3" },
+]
+provides-extras = ["backtest"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "cmake", specifier = ">=4.4.0" },
+    { name = "httpx2", specifier = ">=2.9.1" },
+    { name = "ninja", specifier = ">=1.13.0" },
+    { name = "pybind11", specifier = ">=3.0.4" },
+    { name = "pytest", specifier = ">=9.1.1" },
+    { name = "pytest-asyncio", specifier = ">=1.4.0" },
+    { name = "scikit-build-core", specifier = ">=1.0.3" },
+    { name = "scikit-learn", specifier = ">=1.5" },
+]
+
+[[package]]
 name = "cycler"
 version = "0.12.1"
 source = { registry = "https://pypi.org/simple" }
@@ -564,84 +642,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/01/ee/02a2c011bdab74c6fb3c75474d40b3052059d95df7e73351460c8588d963/h11-0.16.0.tar.gz", hash = "sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1", size = 101250, upload-time = "2025-04-24T03:35:25.427Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl", hash = "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86", size = 37515, upload-time = "2025-04-24T03:35:24.344Z" },
-]
-
-[[package]]
-name = "hft-platform-kit"
-version = "0.3.0"
-source = { editable = "." }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "fastapi" },
-    { name = "hftbacktest" },
-    { name = "msgspec" },
-    { name = "numba" },
-    { name = "numpy" },
-    { name = "prometheus-client" },
-    { name = "pyarrow" },
-    { name = "pydantic-settings" },
-    { name = "pyyaml" },
-    { name = "requests" },
-    { name = "structlog" },
-    { name = "tardis-dev" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "uvloop", marker = "sys_platform != 'win32'" },
-    { name = "websockets" },
-    { name = "winloop", marker = "sys_platform == 'win32'" },
-]
-
-[package.optional-dependencies]
-backtest = [
-    { name = "requests" },
-    { name = "scikit-learn" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "cmake" },
-    { name = "httpx2" },
-    { name = "ninja" },
-    { name = "pybind11" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "scikit-build-core" },
-    { name = "scikit-learn" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aiohttp", specifier = ">=3.14.3" },
-    { name = "fastapi", specifier = ">=0.141.1" },
-    { name = "hftbacktest", specifier = ">=2.4.4" },
-    { name = "msgspec", specifier = ">=0.21.1" },
-    { name = "numba", specifier = ">=0.66.0" },
-    { name = "numpy", specifier = ">=2.2.6" },
-    { name = "prometheus-client", specifier = ">=0.26.0" },
-    { name = "pyarrow", specifier = ">=25.0.0" },
-    { name = "pydantic-settings", specifier = ">=2.14.2" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "requests", specifier = ">=2.31,<3" },
-    { name = "requests", marker = "extra == 'backtest'", specifier = ">=2.31" },
-    { name = "scikit-learn", marker = "extra == 'backtest'", specifier = ">=1.5" },
-    { name = "structlog", specifier = ">=26.1.0" },
-    { name = "tardis-dev", specifier = ">=4.2.1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.0" },
-    { name = "uvloop", marker = "sys_platform != 'win32'", specifier = ">=0.22.1" },
-    { name = "websockets", specifier = ">=12,<17" },
-    { name = "winloop", marker = "sys_platform == 'win32'", specifier = ">=0.6.3" },
-]
-provides-extras = ["backtest"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "cmake", specifier = ">=4.4.0" },
-    { name = "httpx2", specifier = ">=2.9.1" },
-    { name = "ninja", specifier = ">=1.13.0" },
-    { name = "pybind11", specifier = ">=3.0.4" },
-    { name = "pytest", specifier = ">=9.1.1" },
-    { name = "pytest-asyncio", specifier = ">=1.4.0" },
-    { name = "scikit-build-core", specifier = ">=1.0.3" },
-    { name = "scikit-learn", specifier = ">=1.5" },
 ]
 
 [[package]]
