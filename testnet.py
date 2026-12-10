@@ -48,8 +48,241 @@ from urllib.request import Request, urlopen
 
 from .credentials import CredentialBroker, CredentialedTestnetTransport
 from .fees import FEE_ASSET_NOT_QUOTE, bybit_order_fee, normalise_venue_fee, normalise_venue_fee_rate
-from .sdk import TestnetVenueAdapter
+from .execution import (
+    ORDER_API_SCHEMA_VERSION,
+    CanonicalOrderRequest,
+    ExecutionCallback,
+    ExecutionEventType,
+    VenueOrderStatus,
+)
+from .models import stable_id
+from .orderbook import OrderBook
 from .venue_semantics_perp import BYBIT_SMP_CANCEL_TYPE, BYBIT_SMP_REASONS
+from typing import Iterable, Protocol
+
+
+# NEW SDK BUILD T13a (owner 10 Dec): moved unchanged from crypto_stat_arb/sdk.py (the old SDK), so the testnet session path no
+# longer imports the old SDK. Exposed by cryptomft_sdk.forward.
+class TestnetTransport(Protocol):
+    def __call__(
+        self, request: dict[str, Any]
+    ) -> Iterable[dict[str, Any]]: ...
+
+
+def _native_liquidity(native: dict[str, Any]) -> str:
+    """MAKER/TAKER from a venue fill report, or "" when the venue did not say.
+
+    Accepts a normalized ``liquidity`` field or the venues' own maker flags:
+    Binance ``m`` / ``isMaker`` (execution reports and user trades) and Bybit
+    ``isMaker``. Without one the OMS infers from post_only and flags the fee
+    as LIQUIDITY_INFERRED.
+    """
+    label = str(native.get("liquidity", "")).upper()
+    if label in ("MAKER", "TAKER"):
+        return label
+    for key in ("isMaker", "is_maker", "m"):
+        value = native.get(key)
+        if isinstance(value, bool):
+            return "MAKER" if value else "TAKER"
+        if isinstance(value, str) and value.lower() in ("true", "false"):
+            return "MAKER" if value.lower() == "true" else "TAKER"
+    return ""
+
+
+class TestnetVenueAdapter:
+    """Synchronous testnet boundary translating native responses to callbacks.
+
+    Network authentication and HTTP/WebSocket I/O remain in the injected
+    transport. The SDK and OMS only see the canonical order contract.
+    """
+
+    def __init__(
+        self, venue: str, transport: TestnetTransport, *,
+        clock_ns: Callable[[], int] = time.time_ns,
+    ):
+        self.venue = venue
+        self.transport = transport
+        self.clock_ns = clock_ns
+        self.requests: list[dict[str, Any]] = []
+        self.timings: list[dict[str, Any]] = []
+        self.transport_errors: list[dict[str, Any]] = []
+        self._submits: dict[str, dict[str, Any]] = {}
+
+    def handle(
+        self, request: CanonicalOrderRequest, book: OrderBook | None
+    ) -> tuple[ExecutionCallback, ...]:
+        if request.venue != self.venue:
+            raise ValueError("testnet adapter venue does not match request")
+        payload = request.to_dict()
+        self.requests.append(payload)
+        if request.action.value != "CANCEL":
+            self._submits[request.order_id] = payload
+        sent_ts = self.clock_ns()
+        try:
+            natives = tuple(self.transport(payload))
+        except Exception as exc:
+            # No answer: the order state is unknown. Returning no callbacks
+            # makes the OMS query the venue at the report deadline; the
+            # router's idempotency cache guarantees it is never resent.
+            self.transport_errors.append({
+                "order_id": request.order_id, "action": request.action.value,
+                "ts_ns": sent_ts, "error": type(exc).__name__,
+                "message": str(exc)[:200],
+            })
+            return ()
+        self.timings.append({
+            "order_id": request.order_id, "venue": self.venue,
+            "action": request.action.value, "order_send_ts_ns": sent_ts,
+            "response_ts_ns": self.clock_ns(),
+            "events": [native.get("event_type") for native in natives],
+        })
+        callbacks = []
+        for sequence, native in enumerate(natives):
+            if "event_type" not in native:
+                raise ValueError("testnet response requires event_type")
+            event_type = ExecutionEventType(str(native["event_type"]))
+            cumulative = Decimal(str(native.get("cumulative_filled_quantity", "0")))
+            last_fill = Decimal(str(native.get("last_fill_quantity", "0")))
+            average = Decimal(str(native.get("average_price", "0")))
+            event_ts_ns = int(native.get("event_ts_ns", request.created_ts_ns))
+            callbacks.append(ExecutionCallback(
+                schema_version=ORDER_API_SCHEMA_VERSION,
+                callback_id=str(native.get("callback_id") or stable_id(
+                    "testnet-callback", request.request_id, sequence, event_type,
+                    cumulative, native.get("reason", ""),
+                )),
+                request_id=request.request_id,
+                order_id=str(native.get("for_order_id") or request.order_id),          # F04: an amend that ended the order also reports the targeted order's end
+                parent_opportunity_id=request.parent_opportunity_id,
+                parent_order_id=request.parent_order_id,
+                venue=request.venue,
+                instrument_id=request.instrument_id,
+                event_type=event_type,
+                event_ts_ns=event_ts_ns,
+                cumulative_filled_quantity=cumulative,
+                last_fill_quantity=last_fill,
+                average_price=average,
+                reason=str(native.get("reason", "")),
+                liquidity=_native_liquidity(native),
+                native={"adapter": "strategy-sdk-testnet-v1", "response": dict(native)},
+            ))
+        return tuple(callbacks)
+
+    def query_order(self, order_id: str) -> VenueOrderStatus | None:
+        original = self._submits.get(order_id)
+        if original is None:
+            return VenueOrderStatus(
+                order_id=order_id, venue=self.venue, instrument_id="", state=None,
+                reason="order was never sent by this adapter",
+            )
+        natives = tuple(self.transport({**original, "action": "QUERY"}))
+        if not natives:
+            return None
+        native = natives[-1]
+        event_type = native.get("event_type")
+        return VenueOrderStatus(
+            order_id=order_id, venue=self.venue,
+            instrument_id=str(original["instrument_id"]),
+            state=ExecutionEventType(str(event_type)) if event_type else None,
+            cumulative_filled_quantity=Decimal(
+                str(native.get("cumulative_filled_quantity", "0"))
+            ),
+            average_price=Decimal(str(native.get("average_price", "0"))),
+            reason=str(native.get("reason", "")),
+            venue_ts_ns=int(native.get("event_ts_ns", 0)),
+            venue_order_id=str(native.get("venue_order_id", "")),
+        )
+
+    def account_fee_rates(self, instrument_id: str) -> tuple[Decimal, Decimal]:
+        """Owner 13 Nov (edge calibration item 2): the account's own (maker, taker) fee rates for the instrument on this venue, as the venue's fractions (0.0002 = 2 bps), through the credentialed transport. Read-only.
+        A transport that cannot answer, or answers another shape, raises (the start-up check then fails closed); a spot transport has none."""
+        natives = tuple(self.transport({"action": "ACCOUNT_FEE_RATE", "instrument_id": instrument_id}))
+        row = next((n for n in natives if n.get("event_type") == "ACCOUNT_FEE_RATE"), None)
+        if row is None:
+            raise ConnectionError(f"{self.venue} returned no account fee rate")
+        return Decimal(str(row["maker_rate"])), Decimal(str(row["taker_rate"]))
+
+    def account_risk_tiers(self, instrument_id: str) -> tuple[dict[str, str], ...]:
+        """Owner 16 Nov (limit A6): this venue's risk tiers for the instrument as rows of text rates (max_notional, maintenance_rate, initial_rate, maintenance_deduction), read through the credentialed transport
+        (a read, never a trade). A transport that cannot answer, or answers another shape, raises (the start-up then refuses); a spot transport has none."""
+        natives = tuple(self.transport({"action": "ACCOUNT_RISK_TIERS", "instrument_id": instrument_id}))
+        row = next((n for n in natives if n.get("event_type") == "ACCOUNT_RISK_TIERS"), None)
+        if row is None or not row.get("tiers"):
+            raise ConnectionError(f"{self.venue} returned no account risk tiers")
+        return tuple(dict(t) for t in row["tiers"])
+
+    def arm_cancel_on_disconnect(self, instrument_id: str, window_s: float) -> dict[str, Any]:
+        """15 Oct item 1: arm (or re-arm) the venue's cancel on disconnect for `window_s` through the credentialed transport. Raises when the venue refuses or answers another shape."""
+        natives = tuple(self.transport({"action": "CANCEL_ALL_AFTER", "instrument_id": instrument_id, "window_s": float(window_s)}))
+        row = next((n for n in natives if n.get("event_type") == "CANCEL_ALL_AFTER_ARMED"), None)
+        if row is None:
+            raise ConnectionError(f"{self.venue} did not arm cancel on disconnect")
+        return dict(row)
+
+    def account_rules(self, instrument_id: str, *, record_raw: bool = False) -> dict[str, Any]:
+        """F07 (owner 20 Nov): the account's effective rules for the instrument (risk id, the tier limit, leverage, margin mode, auto-add-margin, maintenance and initial rates, mark price, source and time;
+        missing fields UNKNOWN) through the credentialed transport. Read-only. `record_raw` also returns the raw responses (the drill's redacted fixtures only)."""
+        natives = tuple(self.transport({"action": "ACCOUNT_RULES", "instrument_id": instrument_id, **({"record_raw": True} if record_raw else {})}))
+        row = next((n for n in natives if n.get("event_type") == "ACCOUNT_RULES"), None)
+        if row is None or not row.get("rules"):
+            raise ConnectionError(f"{self.venue} returned no account rules")
+        return dict(row) if record_raw else dict(row["rules"])
+
+    def verify_account(self, instrument_id: str, expected_margin_mode: str | None = None, expected_leverage: int | None = None) -> dict[str, Any]:
+        """Owner 16 Nov (limit A8): one-way position mode, the expected margin mode and leverage, and (derived, UNVERIFIED by an order) reduce-only acceptance, read through the credentialed transport. Raises on any
+        mismatch or a read that fails; returns the facts it saw. Read-only."""
+        request = {"action": "VERIFY_ACCOUNT", "instrument_id": instrument_id}
+        if expected_margin_mode is not None:
+            request["expected_margin_mode"] = expected_margin_mode
+        if expected_leverage is not None:
+            request["expected_leverage"] = int(expected_leverage)
+        natives = tuple(self.transport(request))
+        row = next((n for n in natives if n.get("event_type") == "ACCOUNT_VERIFIED"), None)
+        if row is None:
+            raise ConnectionError(f"{self.venue} returned no account verification")
+        return dict(row)
+
+    def account_snapshot(self, since_ns: int) -> "VenueAccountSnapshot":
+        """Owner 13 Nov, exchange-side restart reconciliation: this venue's account (orders open and closed keyed by the client order id, executions since `since_ns`, positions by instrument) through the same
+        credentialed transport, read-only. A transport that cannot answer raises (the OMS keeps the restart gate closed); a spot transport has no snapshot and says so."""
+        from .models import OrderState
+        from .plan_store import VenueAccountSnapshot, VenueExecution, VenueOrderSnapshot
+
+        natives = tuple(self.transport({"action": "ACCOUNT_SNAPSHOT", "since_ns": int(since_ns)}))
+        snapshot = next((n for n in natives if n.get("event_type") == "ACCOUNT_SNAPSHOT"), None)
+        if snapshot is None:
+            raise ConnectionError(f"{self.venue} returned no account snapshot")
+        state_of = {"NEW": OrderState.ACKNOWLEDGED, "PARTIAL": OrderState.PARTIAL, "FILLED": OrderState.FILLED, "CANCELLED": OrderState.CANCELLED, "REJECTED": OrderState.REJECTED}
+        return VenueAccountSnapshot(
+            venue=self.venue,
+            orders=tuple(VenueOrderSnapshot(
+                order_id=str(o["order_id"]), venue=self.venue, instrument_id=str(o["instrument_id"]), state=state_of[str(o["state"])],
+                filled_quantity=Decimal(str(o["filled_quantity"])), average_price=Decimal(str(o["average_price"])), fee=Decimal(str(o.get("fee", "0"))),
+                venue_order_id=str(o.get("venue_order_id", "")), observed_ts_ns=int(o.get("observed_ts_ns", 0)),
+            ) for o in snapshot.get("orders", ())),
+            executions=tuple(VenueExecution(
+                execution_id=str(e["execution_id"]), order_id=str(e["order_id"]), venue=self.venue, instrument_id=str(e["instrument_id"]),
+                quantity=Decimal(str(e["quantity"])), price=Decimal(str(e["price"])), ts_ns=int(e["ts_ns"]), fee=Decimal(str(e.get("fee", "0"))),
+            ) for e in snapshot.get("executions", ())),
+            positions={str(k): Decimal(str(v)) for k, v in dict(snapshot.get("positions", {})).items()},
+            fetched_ts_ns=int(snapshot.get("fetched_ts_ns", self.clock_ns())),
+        )
+
+
+def immediate_fill_testnet_transport(
+    request: dict[str, Any]
+) -> tuple[dict[str, Any], ...]:
+    """Deterministic test transport for SDK examples and acceptance tests."""
+    return (
+        {"event_type": "ACKNOWLEDGED", "event_ts_ns": request["created_ts_ns"]},
+        {
+            "event_type": "FILLED",
+            "event_ts_ns": request["created_ts_ns"],
+            "cumulative_filled_quantity": request["quantity"],
+            "last_fill_quantity": request["quantity"],
+            "average_price": request["price"],
+        },
+    )
 
 
 BINANCE_SPOT_TESTNET_URL = "https://testnet.binance.vision"
