@@ -34,7 +34,7 @@ Owner, 10 Dec: "Yes, audit it". The source is `~/Downloads/SRT_Adaptive_Optimal_
 - **Two items cannot be done without new data or the owner:**
   - causal own impact, which needs own executions;
   - the bounded live test.
-- **One defect found by the runs is open:** the VWAP-sessions parent and the 20/100 SOL Step 4 arms send nothing. Cause not traced.
+- **The zero-signal runs are traced (10 Dec), both run-setup defects:** the VWAP-sessions parent was declined by the look-ahead guard (its 29 Oct profile recording runs into 30 Oct), and the 20/100 SOL Step 4 arms latched the margin-warning stop at the first event (1,000 USDT capital per venue). The guards are right. Open: the replay writes neither stop to a file (`sor_ems_build_7dec/STEP2_STEP8A_RESULTS.md`).
 
 ## Item by item
 
@@ -106,7 +106,7 @@ Owner, 10 Dec: "Yes, audit it". The source is `~/Downloads/SRT_Adaptive_Optimal_
 |---|---|
 | Passive first, signal-aware pricing, rising aggression near the target | PARTIAL. Rising aggression: parent escalation (`sor.parent.algo.behind_ioc`). Passive first: `passive_seek` SHADOW. Signal-aware pricing: none (no signal has power, Step 12). |
 | Crossing cost vs forecast waiting cost (Smart Post) | BUILT as `passive_seek` (SHADOW); gate NOT MET (no own fills). |
-| Time pace, POV, scheduled, consolidated liquidity | Time pace: TWAP (ACTIVE in TEST parents). POV: participation caps (`arb.participation_max`, 1a child caps). **The VWAP-sessions parent sent nothing on 30 Oct; defect, cause not traced.** Consolidated liquidity: `consolidated_levels` BUILT. |
+| Time pace, POV, scheduled, consolidated liquidity | Time pace: TWAP (ACTIVE in TEST parents). POV: participation caps (`arb.participation_max`, 1a child caps). **The VWAP-sessions parent sent nothing on 30 Oct: declined by the look-ahead guard, its profile recording holds 30 Oct prints (run setup, traced 10 Dec).** Consolidated liquidity: `consolidated_levels` BUILT. |
 | Hedge clock starts at the maker execution, including notification delay | BUILT: `oms.hedge_clock_venue_time` (Step 1e) starts the deadline clock at the venue's execution time. **Off in v1_20**, so the clock still starts at local receipt. Turning it on in v1_20 needs the owner's exception to the pin. |
 | Recreate on SRT data with untouched chronological holdouts | Done for 3 Dec only (see 9). |
 

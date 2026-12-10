@@ -161,10 +161,10 @@ Reading:
   - This is the 8b one-lot unwind case. The fix (`oms.unwind_leave_closable`) is on in v1_20 only; this arm runs v1_22 TEST, where it is off.
   - Not rerun with the switch on.
 - **Three-venue rotation:** enforce has more rejects (15 against 2) and 6 unwinds, and ends flat. Equity is +0.025 against fixed's +0.051 USDT, at 1 SOL, one day.
-- **Two arms sent nothing at all: Step 4 at 20 and 100 SOL, and p_vwap_sessions.**
-  - Their signal, route and decision files are empty, and the ledger has no events. So nothing was refused: the strategy or parent never produced a signal.
-  - Step 4 at 1 SOL (7 Dec) did trade, so the size is the trigger.
-  - Cause NOT TRACED. The likely suspect (unverified) is a start-time or size check that suppresses every signal without a record.
+- **Two arms sent nothing at all: Step 4 at 20 and 100 SOL, and p_vwap_sessions.** Their signal, route and decision files are empty. First read (before the trace): nothing refused, cause not traced. Traced 10 Dec:
+  - **p_vwap_sessions (traced 10 Dec): the parent was DECLINED at open by the look-ahead guard.** The ledger row: `PARENT_DECLINED` "VWAP profile look-ahead: it holds prints of UTC day 20756, the parent opens on day 20756" (20756 = 30 Oct). The 29 Oct recording used as `profile_sessions` runs past 00:00 UTC into 30 Oct, so the profile holds prints of the parent's own day; the guard (`session.py` `_sor_step_one`, `prof["day_last"] >= today`) is right. A run-setup defect, not a code defect: the profile needs sessions that end before the run's UTC day. Confirmed by a 60-minute Mac replay of the same command (10 Dec). Not rerun.
+  - **Step 4 at 20 and 100 SOL (traced 10 Dec): the margin-warning stop latched at the first event and never cleared.** The ledger row: `LIMIT_STATE` margin_warning ACTIVE, venues `BYBIT:free_margin`. v1_21 gives each venue 1,000 USDT of capital; the wrapper raised `--size` and `arb.max_venue_imbalance_base` but not the capital, so free margin is below `free_margin_multiple` (10) times the size's need from the start. The 1 SOL run (7 Dec, 36 fills) has the same 157,195 TIME_INTEGRITY_BLOCK rows and the same feed-health counters, so those are not the cause. Confirmed by a 10-minute Tokyo replay at 20 SOL with a ledger dump (10 Dec). The guard is right; a run-setup defect. A rerun needs the capital scaled with the size (as Step 2 does). Not rerun.
+  - **Shared reporting gap:** in both runs the stop that blocked the whole day is visible only in the in-memory session ledger. The replay writes no ledger file for the main process, and `session_limits_and_stops.json` carries only a `LIMIT_STATE` count, so the collector saw nothing. Open (code, not built).
 - **Not rerun:** 30 Oct stressed fixed (it would fill the disk again).
 
 ## Added in this order

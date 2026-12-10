@@ -262,10 +262,10 @@ Gates on every commit (owner rule, 1 Dec): the 99 gate test files, the v1_18 3-h
 
 | Run | Host and folder | State at 06:00 UTC, 9 Dec | Fills in |
 |---|---|---|---|
-| Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734` | DONE (10 Dec): run twice identical on both days; p_vwap_sessions sent nothing (cause not traced); `STEP2_STEP8A_RESULTS.md`, requeue results | Phase 0 |
+| Step 2, pinned matrix | Tokyo `~/cmft_step2p_20261207T171734` | DONE (10 Dec): run twice identical on both days; p_vwap_sessions sent nothing (traced 10 Dec: the look-ahead guard declined it; its profile recording holds 30 Oct prints); `STEP2_STEP8A_RESULTS.md`, requeue results | Phase 0 |
 | Step 8a, pinned stress | Tokyo `~/cmft_step8p_20261207T171734` | DONE (10 Dec) except 30 Oct stressed fixed (NOT RERUN, disk). 30 Oct stressed enforce ends with a 0.01 SOL open residual (one-lot unwind; fix on in v1_20 only) | Phase 3 |
 | S3, 3 Dec windows | Tokyo S3 queue | DONE (10 Dec): adaptive beats twap on 3 Dec in both windows; over 29 Oct, 30 Oct and 3 Dec no arm wins every day; nothing adopted (`speed_s3/SPEED_RESULTS.md`) | Phase 3 |
-| Step 4 at 100 SOL | Tokyo step 4 folder | DONE (10 Dec): 0 orders, like 20 SOL (no signal at all; cause not traced) | Phase 1 |
+| Step 4 at 100 SOL | Tokyo step 4 folder | DONE (10 Dec): 0 orders, like 20 SOL (traced 10 Dec: the margin-warning stop latched at the first event; capital not scaled with the size) | Phase 1 |
 | Step 13c | Tokyo `~/cmft_step13c_20261207T184155` | DONE | Phase 5 |
 | Mac `step2f` fault arms | Mac | 10 of 12 DONE and collected (`AUDIT_8DEC.md` section 3; the unknown-state FAIL fixed, 3952666 / 49f029e) | Phase 0 |
 | Mac `s2s8` cross-host copy | Mac | NOT RUN (Mac disk under the 4.5 GB guard) | Phase 0, 3 |
