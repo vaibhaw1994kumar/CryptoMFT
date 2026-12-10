@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections import Counter
 from contextlib import contextmanager
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, NamedTuple
 
@@ -100,13 +101,12 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
         return {**hedge_policy_fields(hedge_cfg, max_walk_bps, breaker_net_exposure_s=breaker_net_exposure_s), **split}
     full_book = {"full_book_cost": "record"} if hedge_cfg.get("full_book_cost") == "record" else {}       # build instructions of 7 Dec, Step 3d (record only; absent = the policy as before)
     if hedge_cfg.get("cost_estimate") == "record":                  # Step 5d (record only): the hedge-cost estimate, with the arrival-cost table when one is named (read for its arrival rows alone)
-        full_book = {**full_book, "cost_estimate": "record", **({"cost_table": load_dynamic_cap_table(hedge_cfg["cost_table"], arrival_only=True)} if hedge_cfg.get("cost_table") else {}),
+        full_book = {**full_book, "cost_estimate": "record", **({"cost_table": load_dynamic_cap_table(hedge_cfg["cost_table"], Path(__file__).resolve().parents[3], arrival_only=True)} if hedge_cfg.get("cost_table") else {}),
                      **({"cost_table_max_age_s": float(hedge_cfg["cost_table_max_age_days"]) * 86400.0} if "cost_table_max_age_days" in hedge_cfg else {}),
                      **({"capital_rate_bps_per_day": float(hedge_cfg["capital_rate_bps_per_day"])} if "capital_rate_bps_per_day" in hedge_cfg else {})}
     if hedge_cfg.get("plan_choice", "off") != "off":                # Step 7e: the plan chooser, shadow or enforce (absent = the policy as before)
         full_book = {**full_book, "plan_choice": str(hedge_cfg["plan_choice"]), "plan": dict(hedge_cfg["plan"])}
     if hedge_cfg.get("ioc_policy", "off") != "off":                 # Step 7d: the latency-aware IOC cap, through the runtime object the old engine built (ems.ioc_runtime.IocRuntime)
-        from pathlib import Path
         from .ioc_runtime import IocRuntime
         path = Path(hedge_cfg["flicker_model"])
         full_book = {**full_book, "ioc_policy": str(hedge_cfg["ioc_policy"]), "ioc": IocRuntime(
@@ -128,7 +128,7 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
     if hedge_cfg.get("cap") == "dynamic":                           # Phase 3 C1 mechanism: the fitted table is the explicit input
         if hedge_cfg.get("max_slip_bps") is None:
             raise ValueError("execution.hedge.cap dynamic needs execution.hedge.max_slip_bps (the absolute limit; from execution.budgets.hedge.max_slippage_bps)")
-        return {"touch_slack_bps": None, "cap_basis": str(hedge_cfg.get("cap_basis", "touch")), "dynamic_cap_table": load_dynamic_cap_table(hedge_cfg["dynamic_table"]),
+        return {"touch_slack_bps": None, "cap_basis": str(hedge_cfg.get("cap_basis", "touch")), "dynamic_cap_table": load_dynamic_cap_table(hedge_cfg["dynamic_table"], Path(__file__).resolve().parents[3]),
                 "max_slip_bps": float(hedge_cfg["max_slip_bps"]), **sched, **full_book}
     out = {"touch_slack_bps": hedge_slack_bps(hedge_cfg, max_walk_bps), "cap_basis": str(hedge_cfg.get("cap_basis", "touch"))}
     if hedge_cfg.get("cap") == "size_aware":
