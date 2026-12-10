@@ -802,6 +802,9 @@ Paper and testnet/demo forward runs, private streams, operator control (no mainn
 | `LivePaperSession` | `class(config_path: 'Path', output_dir: 'Path', session_id: 'str', settings: 'LiveFeedSettings \| None' = None, *, execution_mode: 'ExecutionMode' = <ExecutionMode.INTERNAL_PAPER: 'INTERNAL_PAPER'>, adapters: 'dict[str, VenueExecutionAdapter] \| None' = None, websocket_connector=public_websocket_connector, http_getter=public_http_get, clock_ns: 'Callable[[], int]' = <built-in function time_ns>, publisher=None, status_poller: 'InstrumentStatusPoller \| None' = None, status_poll_seconds: 'float' = 60.0, tick_seconds: 'float' = 0.05, max_events_in_memory: 'int' = 2000000, maker_simulator: 'Any \| None' = None, flatten_lead_seconds: 'float' = 20.0, queue_simulation: 'dict \| None' = None, session_kwargs: 'dict \| None' = None, strategy_builder: "Callable[['LivePaperSession'], list] \| None" = None, fee_readers: 'dict[str, Any] \| None' = None, require_account_fees: 'bool' = False, journal_stream: 'bool' = True, incident_capture: 'dict \| None' = None, session_limits: 'dict \| None' = None, clock_source: 'str \| None' = None, real_order_strategy: 'bool' = False, real_order_problems: 'list \| None' = None, profile_lifecycle: 'dict \| None' = None, session_writer: "Callable[['LivePaperSession'], dict] \| None" = None, plan_store_path: 'str \| Path \| None' = None, private_streams: 'list \| None' = None, owner_lease: 'dict \| None' = None, cancel_on_disconnect: 'dict \| None' = None, restart_acknowledgement: 'str \| Path \| None' = None, events_from_recording: 'bool' = False) -> 'None'` | `crypto_stat_arb.paper_live.LivePaperSession` | STABLE | paper |
 | `write_operator_request` | `(run_dir, action: 'str', *, operator_id: 'str', reason: 'str', parent_id: 'str \| None' = None, now_s: 'float \| None' = None) -> 'Path'` | `crypto_stat_arb.paper_live.write_operator_request` | STABLE | paper |
 | `poll_operator_requests` | `(run_dir, session, *, now_ns: 'int') -> 'list[dict[str, Any]]'` | `crypto_stat_arb.paper_live.poll_operator_requests` | STABLE | paper |
+| `TestnetTransport` | `class(*args, **kwargs)` | `crypto_stat_arb.testnet.TestnetTransport` | STABLE | replay, paper, testnet |
+| `TestnetVenueAdapter` | `class(venue: 'str', transport: 'TestnetTransport', *, clock_ns: 'Callable[[], int]' = <built-in function time_ns>)` | `crypto_stat_arb.testnet.TestnetVenueAdapter` | STABLE | replay, paper, testnet |
+| `immediate_fill_testnet_transport` | `(request: 'dict[str, Any]') -> 'tuple[dict[str, Any], ...]'` | `crypto_stat_arb.testnet.immediate_fill_testnet_transport` | STABLE | replay, paper, testnet |
 | `verified_ssl_context` | `() -> 'ssl.SSLContext'` | `crypto_stat_arb.testnet.verified_ssl_context` | STABLE | replay, paper, testnet |
 | `urllib_http` | `(method: 'str', url: 'str', headers: 'dict[str, str]', body: 'bytes \| None', timeout: 'float') -> 'tuple[int, str]'` | `crypto_stat_arb.testnet.urllib_http` | STABLE | replay, paper, testnet |
 | `PersistentHttp` | `class() -> 'None'` | `crypto_stat_arb.testnet.PersistentHttp` | STABLE | replay, paper, testnet |
@@ -861,9 +864,6 @@ Paper and testnet/demo forward runs, private streams, operator control (no mainn
 | `reject_plaintext_credentials` | `(value: 'Any', path: 'str' = 'config') -> 'None'` | `crypto_stat_arb.credentials.reject_plaintext_credentials` | STABLE | replay, paper, testnet |
 | `CredentialBroker` | `class(manager: 'SecretManager', metadata_path: 'Path', audit_path: 'Path', *, production: 'bool' = True, clock_ns: 'Callable[[], int]' = <built-in function time_ns>)` | `crypto_stat_arb.credentials.CredentialBroker` | STABLE | replay, paper, testnet |
 | `CredentialedTestnetTransport` | `class(broker: 'CredentialBroker', credential_id: 'str', venue: 'str', transport: 'Callable[[dict[str, Any], memoryview], Iterable[dict[str, Any]]]', *, actor: 'str' = 'testnet-connector', environment: 'CredentialEnvironment' = <CredentialEnvironment.TESTNET: 'TESTNET'>)` | `crypto_stat_arb.credentials.CredentialedTestnetTransport` | STABLE | replay, paper, testnet |
-| `TestnetTransport` | `class(*args, **kwargs)` | `crypto_stat_arb.sdk.TestnetTransport` | STABLE | replay, paper, testnet |
-| `TestnetVenueAdapter` | `class(venue: 'str', transport: 'TestnetTransport', *, clock_ns: 'Callable[[], int]' = <built-in function time_ns>)` | `crypto_stat_arb.sdk.TestnetVenueAdapter` | STABLE | replay, paper, testnet |
-| `immediate_fill_testnet_transport` | `(request: 'dict[str, Any]') -> 'tuple[dict[str, Any], ...]'` | `crypto_stat_arb.sdk.immediate_fill_testnet_transport` | STABLE | replay, paper, testnet |
 
 ## cryptomft_sdk.ems
 
@@ -1495,10 +1495,6 @@ Total public names: 1245.
 | `crypto_stat_arb/ems/tactics/passive.py` | exposed | cryptomft_sdk.ems |
 | `crypto_stat_arb/ems/venue_selector.py` | exposed | cryptomft_sdk.sor |
 | `crypto_stat_arb/examples/crypto_stat_arb/udp_multicast_consumer.py` | tool | old examples; replaced by examples/sdk_end_to_end.py, retired at T13 |
-| `crypto_stat_arb/examples/custom_strategy.py` | tool | old examples; replaced by examples/sdk_end_to_end.py, retired at T13 |
-| `crypto_stat_arb/examples/hft_market_making.py` | tool | old examples; replaced by examples/sdk_end_to_end.py, retired at T13 |
-| `crypto_stat_arb/examples/native_ems.py` | tool | old examples; replaced by examples/sdk_end_to_end.py, retired at T13 |
-| `crypto_stat_arb/examples/sdk_replay.py` | tool | old examples; replaced by examples/sdk_end_to_end.py, retired at T13 |
 | `crypto_stat_arb/examples/strategy_sdk.py` | tool | old examples; replaced by examples/sdk_end_to_end.py, retired at T13 |
 | `crypto_stat_arb/examples/udp_multicast_consumer.py` | tool | old examples; replaced by examples/sdk_end_to_end.py, retired at T13 |
 | `crypto_stat_arb/execution.py` | exposed | cryptomft_sdk.oms |
@@ -1554,7 +1550,7 @@ Total public names: 1245.
 | `crypto_stat_arb/scripts/paper_watcher.py` | tool | core repository scripts (documented tools, research module) |
 | `crypto_stat_arb/scripts/rebuild_raw_from_wire.py` | tool | core repository scripts (documented tools, research module) |
 | `crypto_stat_arb/scripts/run_all_local.py` | tool | core repository scripts (documented tools, research module) |
-| `crypto_stat_arb/sdk.py` | retired | exposed meanwhile in cryptomft_sdk.features, cryptomft_sdk.strategy, cryptomft_sdk.oms, cryptomft_sdk.risk, cryptomft_sdk.ledger, cryptomft_sdk.backtest.legacy, cryptomft_sdk.forward; logic moves into the core at T13a (U1) |
+| `crypto_stat_arb/sdk.py` | retired | exposed in cryptomft_sdk.features, cryptomft_sdk.strategy, cryptomft_sdk.oms, cryptomft_sdk.risk, cryptomft_sdk.ledger, cryptomft_sdk.backtest.legacy; T13a (10 Dec) moved the testnet adapter into testnet.py; the strategy runtime that remains is logic (U1) and on the import path: its fate is the owner's decision |
 | `crypto_stat_arb/session.py` | exposed | cryptomft_sdk.backtest, cryptomft_sdk.sor |
 | `crypto_stat_arb/session_audit.py` | exposed | cryptomft_sdk.reports |
 | `crypto_stat_arb/sim_clock.py` | exposed | cryptomft_sdk.simulation |
@@ -1667,7 +1663,7 @@ Total public names: 1245.
 | `new_backtest/venue_state.py` | re-export | Temporary re-export of a core module (removed in Phase F; not in this build) |
 | `new_backtest/virtual_clock.py` | exposed | cryptomft_sdk.backtest |
 
-Counts: exposed 141, internal 12, legacy 23, re-export 34, retired 1, run output 4, tool 20.
+Counts: exposed 141, internal 12, legacy 23, re-export 34, retired 1, run output 4, tool 16.
 
 ## Requirement coverage matrix (U12, U17)
 
@@ -1838,7 +1834,7 @@ Rows: 155: BUILT 117, BUILT, NOT IN FORCE 9, NOT BUILT 6, NOT CHECKED 1, TEXT NO
 ## Refactor list (T1; DECIDED UNDER GO-AHEAD, 10 Dec)
 
 - R1: APPLIED in this build (behaviour-neutral, identity-gated): `crypto_stat_arb.release.platform_dir()` is the one resolver for profiles/ and config/; config.py, ems/layer.py (3 sites), new_backtest/profiles.py (PLATFORM_DIR, PROFILES_DIR, the stressed-preset tables) and session_replay.py (instrument rules) use it. In a checkout it returns crypto_MFT_arb_platform/ as before; from an installed wheel, the package data in cryptomft_sdk/_platform/ (CMake install rule). Left as they are: backtester.py (old engine), and batch_backtest.py / market_hedge_move.py, which compute the src/ folder for a child PYTHONPATH (correct in both layouts).
-- R2: `TestnetVenueAdapter` and the U1 logic classes out of crypto_stat_arb/sdk.py into the core (T13a; after T12 and the owner's yes).
+- R2: PARTLY APPLIED at T13a (owner 10 Dec, "Both"): `TestnetTransport`, `_native_liquidity`, `TestnetVenueAdapter` and `immediate_fill_testnet_transport` moved unchanged into `crypto_stat_arb.testnet`; `crypto_stat_arb.TestnetVenueAdapter` resolves lazily. The rest of crypto_stat_arb/sdk.py stays: `StrategyRuntime` depends on `BacktestAPI`, the four wrappers and `FeatureAPI`, it is logic (U1) and the package __init__ imports it (T13c). OWNER TO DECIDE: keep it as `crypto_stat_arb.sdk`, rename it (a new file name), or decouple the runtime from the old-engine wrappers (a code change).
 - R3: `crypto_stat_arb.cli.main(argv=None)` (it reads sys.argv today). The SDK calls it through `forward.core_cli`, which sets sys.argv for the call. Not applied (core file; one writer).
 - No stage was found whose logic exists only in a command-line handler: every handler calls a core function the SDK exposes; the handlers' glue (venue dispatch for funding history, argument parsing for live paper) is reached through `core_cli`.
 

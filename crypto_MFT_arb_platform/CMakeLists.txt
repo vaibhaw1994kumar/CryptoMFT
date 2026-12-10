@@ -1,25 +1,12 @@
 cmake_minimum_required(VERSION 3.18)
-project(hft_platform_kit_ems LANGUAGES CXX)
+project(cryptomft_sdk_engines LANGUAGES CXX)
 
 set(PYBIND11_FINDPYTHON ON)
 find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
 find_package(pybind11 CONFIG REQUIRED)
 
-pybind11_add_module(_ems MODULE cpp/ems.cpp)
-target_compile_features(_ems PRIVATE cxx_std_20)
-target_compile_definitions(_ems PRIVATE PYBIND11_DETAILED_ERROR_MESSAGES)
-
-if(MSVC)
-  target_compile_options(_ems PRIVATE /W4 /permissive-)
-else()
-  target_compile_options(_ems PRIVATE -Wall -Wextra -Wpedantic)
-endif()
-
-install(
-  TARGETS _ems
-  LIBRARY DESTINATION hft_platform_kit
-  RUNTIME DESTINATION hft_platform_kit
-)
+# NEW SDK BUILD T13 (owner 10 Dec): the old SDK's native extension hft_platform_kit._ems (cpp/ems.cpp) is retired to
+# discarded/v1.20/sdk_t13_10dec/; the wheel builds only the sim_engine matching engine below.
 
 # The sim_engine queue matching engine (GAP03). crypto_stat_arb.maker_engine loads it
 # from crypto_stat_arb/sim_engine/; without it every wheel falls back to the Python mirror.

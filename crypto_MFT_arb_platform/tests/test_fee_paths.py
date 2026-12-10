@@ -109,7 +109,7 @@ class FeePathTests(unittest.TestCase):
 
 class TestnetLiquidityTests(unittest.TestCase):
     def test_testnet_fills_carry_the_venue_maker_flag(self):
-        from crypto_stat_arb.sdk import TestnetVenueAdapter, _native_liquidity
+        from crypto_stat_arb.testnet import TestnetVenueAdapter, _native_liquidity
         from test_execution_realism import submit
 
         self.assertEqual(_native_liquidity({"liquidity": "maker"}), "MAKER")

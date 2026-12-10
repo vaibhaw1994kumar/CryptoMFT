@@ -746,7 +746,7 @@ class OkxMakerThroughTheOms(unittest.TestCase):
     def build(self):
         from dataclasses import replace as _r
         from crypto_stat_arb.execution import OrderTimeoutPolicy
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         from test_restart_resilience import INSTR_FT, ScriptedVenue, _ft_books, _ft_opportunity
         from test_fill_triggered import split_book
         self.fake = _FakeOkxVenue(OKX_INST)

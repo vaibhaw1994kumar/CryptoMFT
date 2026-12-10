@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from crypto_stat_arb.margin import AccountTierReadError, apply_account_tiers, read_account_tiers
-from crypto_stat_arb.sdk import TestnetVenueAdapter
+from crypto_stat_arb.testnet import TestnetVenueAdapter
 from crypto_stat_arb.testnet import (AccountVerificationError, BinanceFuturesTestnetTransport, BybitV5LinearTestnetTransport, REDUCE_ONLY_NOTE, risk_tier_rows_binance, risk_tier_rows_bybit,
                                      verify_accounts_for_start)
 from crypto_stat_arb.time_integrity import parse_server_time_ns, probe_server_clock

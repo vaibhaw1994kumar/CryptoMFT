@@ -147,7 +147,7 @@ Reuse note (owner 5 Dec rule), for the whole build:
 | T10 packaging | DONE except the lock | See T10 below. The package is in the wheel. One version source (regex provider). Runtime dependencies (U20). Exclusions. Profiles and config tables are package data (CMake install rule) and are found through R1. CI version check, wheel built and listed, secrets scan. NOT DONE: `uv.lock` is not refreshed: offline resolution fails on the `test` extra, which is not in the cache (a pre-existing gap); no download was made |
 | T11 guide, example, stability note | DONE | `docs/sdk_guide.md` (install, modules, rules, stability, SDK02 migration, U21 venues, U9 runbooks, limits); `examples/sdk_end_to_end.py` (part 1 offline on the tracked fixtures, tested; part 2 with `--recording`) |
 | T12 acceptance from the installed wheel on a VM | Mac install smoke DONE; VM DEFERRED | See "Install smoke from the wheel" below. The VM full days, paper, recording and suite from the wheel are deferred (cut plan, owner 10 Dec) |
-| T13 retire the old SDK | NOT DONE | Only after T12 passes and the owner's yes typed in the session |
+| T13 retire the old SDK | DONE except `sdk.py`'s strategy runtime (owner decision) | Owner 10 Dec ("Both", ahead of T12). See "T13" below |
 | T14 / U8 requirements status update | NOT DONE | After T12 |
 | U1 old SDK logic moved, not dropped | DONE (exposed) | Every `sdk.py` class is reachable through `features`, `strategy`, `forward` and `backtest.legacy` (guide, section 6); the move into the core is R2 (T13a) |
 | U2 features module, U3 research module | DONE | `cryptomft_sdk.features`, `cryptomft_sdk.research` |
@@ -173,7 +173,7 @@ Reuse note (owner 5 Dec rule), for the whole build:
 - Secrets scan (grep for key, secret, token and password assignments, PEM headers, cloud and chat tokens, IP addresses and key paths) over every new and changed file and this results folder: no hits.
 
 ### Install smoke from the wheel (cut-down T12a, Mac, 10 Dec)
-- **Final wheel (after the rename): `cryptomft_sdk-0.4.0-cp312-cp312-macosx_15_0_arm64.whl`, 3,353,718 bytes, sha256 `c894653176a67ca44666dc6b344a8ea542d3f39dbca5cc14c87a8f72de9d3a6b`.** Earlier builds of this order, now superseded: `hft_platform_kit-0.3.0-…`, sha256 `70381da3…65eb`, and `hft_platform_kit-0.4.0-…`, sha256 `37c4dd60…48ad`. All three gave the same smoke results. SBOM: `scripts/sbom.py` gives `pkg:pypi/cryptomft-sdk@0.4.0`, 81 components, with `gap:lock-root` stated (`final_wheel_sbom.cdx.json`). Listing: `final_wheel_listing.txt`. Built from a clean export (outer 972ebbd + core 733db8a + this build's files) with `uv build --wheel --offline`, `CXX=/usr/bin/clang++` (Homebrew LLVM clang++ cannot build: T0c).
+- **Final wheel (after T13): `cryptomft_sdk-0.4.0-cp312-cp312-macosx_15_0_arm64.whl`, 2,816,530 bytes, sha256 `beec63b63024a0d472a1d79c343a2a57f97b815f1b8797a67bca4572a52458ad`** (see T13). Before T13 (after the rename): 3,353,718 bytes, sha256 `c894653176a67ca44666dc6b344a8ea542d3f39dbca5cc14c87a8f72de9d3a6b`. Earlier builds of this order, now superseded: `hft_platform_kit-0.3.0-…`, sha256 `70381da3…65eb`, and `hft_platform_kit-0.4.0-…`, sha256 `37c4dd60…48ad`. All three gave the same smoke results. SBOM (after T13 and the lock refresh): `scripts/sbom.py` gives `pkg:pypi/cryptomft-sdk@0.4.0`, 85 components (`final_wheel_sbom.cdx.json`). Listing: `final_wheel_listing.txt`. Built from a clean export (outer 972ebbd + core 733db8a + this build's files) with `uv build --wheel --offline`, `CXX=/usr/bin/clang++` (Homebrew LLVM clang++ cannot build: T0c).
 - Contents: 462 files, 11.13 MB uncompressed. crypto_stat_arb 218, cryptomft_sdk 91 (32 profiles and 24 config tables under `_platform/`), new_backtest 73, trading_platform_poc 69, hft_platform_kit 6, dist-info 5. Not inside: runs, data, reports, .git, caches, `__pycache__`, `.pyc`, advanced_backtest, altcoin_mm_v1, the nested stale copy, `Documents*`, key files. `.so`: the two CMake-built engines only. Secrets scan of every text file: no key material; the IP hits are the documented defaults 127.0.0.1, 0.0.0.0 and the multicast group 239.255.77.77. Entry points include `cryptomft-sdk`. 
 - Fresh venv (Python 3.12.0), wheel installed with `--no-deps`, the repository NOT on the path. **Limit:** the full dependency set cannot be installed offline (aiohttp 3.14.x and others are not in the local uv cache; a download needs the owner's yes), so the venv reads the system Python's numpy, pyyaml, scikit-learn, websockets, requests and certifi (`--system-site-packages`; `crypto_stat_arb`, `new_backtest` and `cryptomft_sdk` are not importable from the system Python). With network, `pip install` of the wheel resolves the dependencies normally.
 - Results (both wheels): all 25 SDK modules import (1,246 names) from site-packages; `platform_dir()` = `site-packages/cryptomft_sdk/_platform`; `cryptomft-sdk books names` works. `examples/sdk_end_to_end.py` part 1 runs (2 canonical records, both books VALID). A 10-minute session replay through `cryptomft_sdk.backtest.run_session` on the TEST profile v1_21 (29 Oct recording; recording check passes) gives exit 0, economics gate PASS, no input mismatch, decision sha256 `a7240334…4296`, accounting sha256 `6b73f59d…ba2afba`, 0 orders and 0 fills (no trade in that window). **The same run from the checkout gives identical files (compare_sessions 27/27 equal) and identical hashes.** EXPLORATORY; SIMULATED.
@@ -218,6 +218,115 @@ Gates:
 - **`uv lock --check --offline`:** cannot resolve (hypothesis 6.170.15 is not cached). This is the pre-existing gap; the lock refresh needs network.
 - **Not run:** the full suite and the v1_18 identity, because the rename touches no replay code and the 10-minute replay is identical; `tests/platform_kit/test_packaging.py`, because it needs a networked `uv build`.
 
+### uv.lock refresh (owner 10 Dec, "Both": the yes for the download)
+- Before: the lock still named the editable root `hft-platform-kit 0.3.0`, and `uv lock --check --offline` could not resolve (the `test` extra was not in the lock or the cache).
+- **Download:** `uv lock` with network read package metadata from PyPI and resolved 102 packages. Nothing was installed. It was run once in a scratch copy to see the diff, then once in the repo; the two locks are byte-identical.
+- **Diff:**
+  - The root is renamed: `hft-platform-kit 0.3.0` became `cryptomft-sdk`, recorded with no version because the version is dynamic.
+  - The root's dependency list gains `certifi` and `scikit-learn`, which the pyproject already declared; both were already in the lock.
+  - The `test` extra resolves: `hypothesis 6.170.15` and `sortedcontainers 2.4.0` are added at their pyproject pins.
+  - **No version of any existing package changed, so no runtime pin moved.**
+  - uv warns that `polars 1.43.1` and `polars-runtime-32 1.43.1` are yanked. They are existing pins and were not changed.
+- `uv lock --check --offline` now passes: "Resolved 102 packages".
+- **`scripts/sbom.py`:**
+  - The stale-name workaround and its `gap:lock-root` property are removed.
+  - `_lock_with_root` now fills in the root's missing version from the one version source, which purls need. A lock without the root is a `KeyError` asking for `uv lock`.
+  - The test `test_the_dynamic_root_version_is_filled_in` runs against the real lock.
+
+### T13: the old SDK retired (owner 10 Dec, "Both": the typed yes for T13 ahead of T12, the VM acceptance)
+Reuse note:
+- **EXISTS:** `crypto_stat_arb.testnet`, the home of the transports, which T13a names. `discarded/<version>/` with its `MANIFEST.md`.
+- **CHANGE:** the files listed below, the wheel's packages and commands, and the CMake targets.
+- **NEW:** no source file and no class. One function: the package-level `crypto_stat_arb.__getattr__`, a lazy `TestnetVenueAdapter`. The move record `discarded/v1.20/MANIFEST.md` and `SHA256SUMS.txt` are records, not source.
+
+**T13a. Moved into the core, unchanged:**
+- **What moved:** `TestnetTransport`, `_native_liquidity`, `TestnetVenueAdapter` and `immediate_fill_testnet_transport`, from `crypto_stat_arb/sdk.py` into `crypto_stat_arb/testnet.py`. The text was checked to be verbatim.
+- **Importers:** `testnet.py` no longer imports `.sdk`. The package `__init__` exports `TestnetVenueAdapter` lazily (`__getattr__`), so importing `crypto_stat_arb`, as every replay does, does not import the testnet transports. The v1_18 identity run loads exactly the same module set as before T13: none new, none gone, `crypto_stat_arb.testnet` not loaded.
+- **Tests and SDK:** 12 tests now import from `crypto_stat_arb.testnet`. No test patched these names by string. `cryptomft_sdk.forward` sources them from `testnet`.
+
+**T13b. Moved to `discarded/v1.20/sdk_t13_10dec/`:**
+- Moved, never deleted; 138 files with a sha256 each.
+- Outer tracked files used `git mv`. Core files were copied, their sha256 checked equal, then removed with `git rm`.
+- Each item has a line in `discarded/v1.20/MANIFEST.md`.
+
+| Moved | Reason |
+|---|---|
+| `src/hft_platform_kit/` (5 files) | The old SDK package. No session entry reaches it (T0b graph) |
+| `src/trading_platform_poc/` (69 files) | The PoC behind it. No session entry reaches it. Its in-scope piece (`opportunity.py`) was ported into the core earlier; see the coverage check below |
+| `cpp/ems.cpp`, and the `_ems` CMake target | The old SDK's native extension. The wheel now builds only `mm_matching_engine` |
+| `tests/platform_kit/` (49 files), `tests/fixtures/custom_strategy_example.py` | The old SDK's own tests. They were never in the default gate (`--ignore=tests/platform_kit`) |
+| `scripts/mutation_sweep.py` | Aims only at `trading_platform_poc/execution_controls.py` |
+| platform `.github/workflows/image.yml`, `Dockerfile` (untracked) | The PoC container (`ENTRYPOINT trading-platform-poc`). GitHub did not run this workflow copy |
+| `examples/{custom_strategy,hft_market_making,native_ems,sdk_replay}.py`, outer (untracked) and core copies | Examples of `hft_platform_kit` |
+| core `SDK_API.md`, `README_HFT_PLATFORM_KIT.md` | The old SDK's API document and readme |
+
+**Stayed, and why:**
+
+| Stayed | Reason |
+|---|---|
+| The rest of `crypto_stat_arb/sdk.py` (570 lines): strategy runtime, feature store, the four API wrappers, `BacktestAPI`, `RuntimeMode` | The order's own rules stop it: `StrategyRuntime` depends on `BacktestAPI`, the four wrappers and `FeatureAPI`, so it is one block of logic (U1: never dropped). The package `__init__` and `cli.py` import it (T13c: not moved; reported). **OWNER TO DECIDE:** keep it as `crypto_stat_arb.sdk`; rename it (a new file name); or decouple the runtime from the old-engine wrappers (a code change) |
+| `tests/test_strategy_sdk.py`, `tests/test_sdk_advanced_backtest.py`, `docs/strategy_sdk.md`, `docs/advanced_sdk_backtest.md`, `examples/strategy_sdk.py` | They cover the code that stays |
+| Core repo's own project files: `cpp/ems.cpp`, `CMakeLists.txt`, `pyproject.toml`, `Dockerfile` (PoC entrypoint), `.github/workflows/image.yml` (imports `trading_platform_poc.minreq.manifest`), `uv.lock` | They belong to the core's separate project (U5). T0e chose the outer pyproject as the SDK's build. They are now **excluded from the wheel** (`wheel.exclude`), but the core project's own image and wheel builds are broken until the owner decides what happens to that project |
+| Core docs naming the old packages (`EXECUTION_CONTROLS.md`, `HFTBACKTEST_TUTORIAL_TEST_PLAN.md`, `MR_DEMO_GUIDE.md`, `PUBLISHING.md`, `docs/INTEGRATION_*.md` and others), and `docs/strategy_contract*.md` | Text only; they are history. `strategy_contract*.md` still names `trading_platform_poc/opportunity.py` as the PoC's concurrent dispatch |
+| `binance_testnet` pytest marker | Unused now; harmless. Left for the U20 clean-up |
+| The synthetic `hft_platform_kit/_ems…so` entry in the `test_sbom.py` fixture wheel | A made-up wheel that tests the SBOM's native-extension listing; it does not depend on the package |
+
+**T13d. Packaging:**
+- `wheel.packages` no longer lists the two packages, and the commands `hft-platform-kit` and `trading-platform-poc` are gone. The `native_ems` marker is removed.
+- The cibuildwheel test-command imports `cryptomft_sdk` and resolves `platform_dir()`. `scripts/build_record.py` no longer lists `hft_platform_kit._ems`; it still records `mm_matching_engine`.
+- The CMake project is renamed `cryptomft_sdk_engines`.
+- `test_single_edge_formula.py` scans `crypto_stat_arb` and `new_backtest` only.
+- The guide states the retirement.
+- **Wheel:** 374 files, down from 462. Top level: crypto_stat_arb 205, cryptomft_sdk 91, new_backtest 73, dist-info 5.
+  - No `hft_platform_kit/`, `trading_platform_poc/`, `ems.cpp`, Dockerfile or `.github`.
+  - One `.so`, `mm_matching_engine`.
+  - Entry points: `crypto-stat-arb` and `cryptomft-sdk` only.
+  - The wheel still contains `crypto_stat_arb/sdk.py`, the runtime that stays.
+
+### T13 check: the four `test_opportunity*` files moved with `trading_platform_poc` (coordinator, 10 Dec)
+CLAUDE.md names `trading_platform_poc/opportunity.py` and its tests as the one PoC piece in scope, with the logic ported into the core rather than copied. The four files hold 76 tests: `test_opportunity.py` 30, `test_opportunity_hardening.py` 26, `test_opportunity_fill_triggered.py` 5 and `test_opportunity_demo.py` 15. They lived in `tests/platform_kit/`, which the default gate has always skipped (`--ignore=tests/platform_kit`), so they never ran in a gate before this move either.
+
+The port already exists. Gate 1 decision 4 carried the hedge-of-a-maker-fill cases into the core OMS as `tests/test_fill_triggered.py::CarriedOverFromTheOpportunityTests`, and its docstring records that the package's own order store, fee currencies and message budget "are not hedge rules and are not carried". Each behaviour and the core tests that cover it:
+
+| PoC behaviour (tests) | Core tests |
+|---|---|
+| Fill-triggered hedge: hedge only after the maker fill and only for the filled quantity; no fill means no hedge; a partial fill is hedged exactly (fill_triggered 1-3) | `test_fill_triggered.py`: `test_a_maker_fill_is_hedged_for_the_filled_quantity_and_the_chain_reconciles`, `test_maker_never_fills_no_hedge_order_is_ever_sent_and_the_package_is_released`, `test_execute_sends_only_the_maker_and_reserves_the_whole_package`, `test_total_exposure_across_concurrent_chains_never_exceeds_the_reservation` |
+| Request validation and the dispatch-mode distinction (fill_triggered 4-5, `test_requests_reject_invalid_shapes`, `test_coordinator_requires_two_venues`) | `test_fill_triggered.py`: `test_the_request_must_name_the_maker_leg`, `test_refused_outside_a_fill_triggered_arb_package`, `test_the_deterministic_policy_is_untouched` |
+| Reject classification, reject actions and the retry answer (`test_reject_classification_is_deterministic`, `_actions_cover_every_reason`, `test_retry_classification`, `test_reject_is_classified_and_never_retried`) | `test_perp_venue_semantics.py`: `test_every_reject_row_has_a_retry_answer_and_only_transient_refusals_are_retryable`, `test_classify_reject_finds_a_code_as_rest_or_stream_reason`, `test_an_unknown_reason_is_unclassified_and_never_retryable`; `test_hedge_lifecycle.py::test_a_retry_needs_a_reject_that_permits_it`; `test_fill_triggered.py::test_a_reject_that_does_not_permit_a_retry_goes_to_the_unwind_path` |
+| Retry and backoff, rate-limited submission (`test_retryable_error_backs_off_then_succeeds`, `test_rate_limited_submission_delays_then_succeeds`) | `test_hedge_lifecycle.py::test_retries_are_bounded_and_the_intervals_are_recorded`; `test_fill_triggered.py`: `test_repeated_rejection_is_retried_within_the_budget_and_the_intervals_are_recorded`, `test_the_live_transports_reject_text_is_classified_by_its_code_rate_limit_retried_price_band_unwound`, `test_retry_exhaustion_unwinds_after_the_budget_and_never_resends_beyond_it`; `test_rate_limits.py::test_a_risk_reducing_order_at_a_full_window_is_queued_with_priority_never_refused` |
+| Ack timeout, a late-landing order and ambiguous submission resolved by query, not resend (`test_ack_timeout_adopts_a_late_landing_order`, `test_ambiguous_submission_is_resolved_by_query_not_resend`, `test_duplicate_reject_adopts_the_existing_order`) | `test_fill_triggered.py`: `test_lost_acknowledgement_is_resolved_by_a_query_and_the_hedge_is_never_resent`, `test_a_maker_dispatch_that_fails_ambiguously_sends_no_hedge_and_keeps_the_reservation`; `test_hedge_lifecycle.py`: `test_a_live_order_found_by_the_query_goes_back_to_submitted_not_to_a_new_order`, `test_a_late_success_of_an_earlier_child_ends_a_waiting_retry`; `test_oms_order_tracking.py::test_an_exception_after_send_is_neither_a_rejection_nor_a_release`; `test_restart_resilience.py::test_a_get_on_a_dropped_connection_is_retried_once_and_a_post_is_never_resent` |
+| Partial fill and failed leg unwind, unwind venue and priority, hard timeout (`test_partial_fill_triggers_deterministic_unwind`, `test_unwind_venue_selection_is_deterministic_and_priced`, `test_unwind_priority_overrides_price`, `test_unwind_without_a_quote_flags_reconciliation`, `test_hard_timeout_cancels_and_unwinds`, hardening `test_failed_dispatch_does_not_orphan_the_other_leg`) | `test_oms.py`: `test_failed_leg_dispatches_reduce_only_unwind_and_finishes_flat`, `test_residual_age_deadline_escalates_unwind_to_market`, `test_passive_unwind_is_cancelled_and_escalated_at_deadline`, `test_out_of_bound_residual_cannot_close_when_unwind_fails`; `test_fill_triggered.py`: `test_a_partly_filled_hedge_retries_only_the_remainder`, `test_a_delayed_hedge_report_breaches_the_residual_age_and_escalates`, `test_a_sibling_retry_is_dropped_into_the_plans_unwind_and_the_timers_converge`; `test_oms_unwind_alarm.py::test_exhausted_unwinds_raise_one_persistent_alarm_and_the_plan_is_not_a_success` |
+| Idempotence: stable ids, no new orders on a replayed signal, fills booked once (`test_opportunity_id_is_stable_for_a_signal`, `test_client_order_ids_are_stable_across_attempts`, `test_replaying_a_closed_signal_creates_no_new_orders`, `test_fills_are_deduplicated_in_the_ledger`) | `test_oms.py`: `test_parent_idempotency_prevents_duplicate_orders`, `test_two_leg_dispatch_uses_stable_sequence_and_independent_timestamps`; `test_inflight_order_tracking.py::test_repeated_evaluations_cannot_generate_duplicates_while_the_first_order_is_in_flight`; `test_reconciliation.py::test_private_stream_partial_fills_are_incremental_and_idempotent`; `test_oms_amend.py::test_a_confirmed_amend_then_a_duplicate_filled_across_the_replacement_is_booked_once` |
+| Write-ahead state, restart recovery and resume (`test_state_is_written_ahead_of_every_external_call`, `test_process_restart_recovers_and_flattens`, `test_recovery_is_idempotent`, hardening `test_resume_never_submits_a_second_order`, `test_inconclusive_resync_never_resubmits`, `test_unwind_indexes_never_collide_after_restart`) | `test_plan_store.py`: `test_restart_restores_dispatch_intent_and_reconciles_venue_state`, `test_partial_fill_state_and_residual_are_persisted`; `test_integration_scenarios.py`: `test_recovery_without_duplicate_send`, `test_today_kill_between_persist_and_send`, `test_reservation_held_and_venue_queried_before_any_replacement`; `test_fill_triggered.py::test_a_resumed_plan_never_submits_a_second_order_for_a_quantity_already_hedged`; `test_oms_order_tracking.py::test_changes_that_happened_while_disconnected_are_recovered_and_booked_once` |
+| Risk reservation and release, aggregate limit, capacity (`test_aggregate_risk_limit_blocks_the_opportunity`, hardening `test_cancelled_execution_releases_the_reservation`, `test_risk_is_released_even_when_reconciliation_fails`, `test_capacity_is_released_when_the_opportunity_closes`, `test_an_opportunity_spends_only_what_it_reserved`, `test_two_legs_on_one_venue_reserve_for_both`, `test_refused_message_budget_transmits_nothing`) | `test_oms.py`: `test_package_risk_rejects_before_dispatch`, `test_package_reserves_and_releases_cash_margin_position_and_messages`, `test_message_limit_rejects_entire_plan_before_either_child_dispatches`, `test_throttled_package_stays_open_until_both_children_release`; `test_execution_contract.py`: `test_fills_consume_and_terminal_states_release_every_reservation`, `test_a_failed_unwind_or_hedge_leaves_no_reservation_behind`; `test_inflight_order_tracking.py::test_a_missed_arrival_releases_the_slot_exactly_once` |
+| Kill switch and stale feed stop new legs but never an unwind (hardening `test_kill_switch_stops_legs_before_they_reach_a_venue`, `test_a_stale_feed_stops_legs_before_they_reach_a_venue`, `test_an_unwind_leg_is_never_blocked_by_a_saturated_control`) | `test_fill_triggered.py::test_the_kill_switch_stops_new_risk_but_never_the_hedge_of_a_fill_that_already_happened`; `test_oms.py`: `test_the_kill_switch_expires_new_risk_waiting_in_the_queue`, `test_invalid_feed_cancels_ordinary_risk_but_preserves_unwind`, `test_risk_reducing_unwind_continues_under_strategy_stop`; `test_rate_limits.py::test_a_cancel_waits_for_room_with_latency_and_is_never_refused` |
+| Reconciliation of several views (`test_reconciliation_compares_four_views`, hardening `test_risk_view_is_not_derived_from_the_leg_table`, `test_closed_opportunity_reports_every_view`) | `test_reconciliation.py`: `test_complete_order_fill_ledger_reconciles_without_orphans`, `test_extra_fill_conflicting_state_and_incomplete_package_are_detected`, `test_orphan_and_account_mismatches_fail_closed`; `test_oms_order_tracking.py::test_unanswerable_venue_keeps_the_order_unresolved_trips_the_kill_switch_and_holds_the_reservation` |
+| Fees in another currency (hardening `test_fees_are_reported_per_currency`, `test_a_base_asset_fee_does_not_block_closure`) | Not a hedge rule (Gate 1 decision 4). The core's own fee-asset path is tested in `test_fee_paths.py` (`FEE_ASSET_NOT_QUOTE`) |
+
+Not covered by any core test, by design. These cases test machinery of the PoC that has no core counterpart, so there is nothing in the core to point them at:
+- **The PoC's own SQLite opportunity store:** `test_store_refuses_to_reuse_a_client_order_id`, `test_rewriting_a_leg_identity_is_refused`, `test_reference_price_round_trips_through_the_store`, `test_a_ledger_without_the_new_column_is_migrated`, `test_resuming_a_different_signal_is_refused`, `test_signal_hash_covers_price_and_order_type`, `test_slippage_is_stable_across_a_restart`. The core persists plans in `plan_store`; the restart rows above cover it.
+- **Its async coordinator's own API:** `test_legs_are_dispatched_concurrently`, `test_two_venue_happy_path_closes_flat` (concurrent dispatch is the PoC's mode; the arb is fill-triggered), `test_result_serialises_for_operators`, `test_timeouts_and_policies_are_validated`, `test_quote_currency_is_derived_from_the_symbol`, `test_absent_control_plane_leaves_behaviour_unchanged`, `test_a_malformed_reservation_is_translated_not_leaked`.
+- **The whole of `test_opportunity_demo.py` (15):** the PoC's simulated-venue demo, its command line, the `hft_platform_kit` exports and the native-dependency block, all of which are retired with it.
+
+No missing core rule was found, so no case was ported. The 76 PoC tests are kept, unchanged, in `discarded/v1.20/sdk_t13_10dec/platform/tests/platform_kit/`.
+
+
+**T13e. Gates.** Run on a clean export: outer b3f4125 + core 7b36c3b + this batch's edits, **with the moved paths deleted from the export**, so the gates test the new tree.
+- `_generate --check` passes.
+- **G0:** PASS (32/32).
+- **v1_18 3-hour identity:** equal, 26 files, 0 different. `mm_matching_engine` not loaded. The runtime module set is identical to the one before T13.
+- **T7c**, the same identity through the SDK: PASSED.
+- **Full suite** (outside `tests/platform_kit`, which has moved): **4537 passed, 1 failed, 10 skipped, 14 xfailed, 3557 subtests passed.**
+  - The one failure is the known export-only test: `test_perp_arb_legs` reads `discarded/v1.0/...`, which the export does not hold. It fails the same way on a clean HEAD.
+  - The last full run, before the rename batch, passed 4535. The rename batch added two tests: the version-source test, and an SBOM lock-root test that this batch replaced with `test_the_dynamic_root_version_is_filled_in`.
+- **Fresh venv**, wheel installed alone (`--no-deps`, the system numpy stack as before):
+  - `pip show cryptomft-sdk` reports 0.4.0.
+  - `import hft_platform_kit` and `import trading_platform_poc` fail (absent).
+  - All 25 SDK modules import (1,246 names). `crypto_stat_arb.TestnetVenueAdapter` resolves to `crypto_stat_arb.testnet`.
+  - The example runs.
+- **10-minute v1_21 replay from the wheel:** decision `a7240334…4296` and accounting `6b73f59d…ba2afba`, unchanged. **compare_sessions against the checkout: equal, 27 files, 0 different.** EXPLORATORY; SIMULATED.
+- **Not run:** T12, the VM acceptance (the owner chose T13 first), and the core project's own build.
+
 ## Gates of this build
 Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's files (`$HOME/cmft_mac_runs_20261208/sdk_final_10dec`, outside the repository). The generated documents were regenerated inside the export: identical to the working tree's, so no other session's uncommitted state is in them.
 - Baseline before any code (export of outer 54208db / core 7327a6e): G0 PASS 32/32; v1_18 3-hour identity 26/26 equal; suite 4308 passed, 3 failed (`test_data_checks` v1_2 flag, `live_feed_a9` rotation, `perp_arb_legs` fee presets), 192 skipped.
@@ -259,4 +368,5 @@ Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's fil
   - `_requirements`: `state_class`, `markdown`.
   - Core: `crypto_stat_arb.release.platform_dir` (R1: the one resolver of the platform root; behaviour-neutral in a checkout).
 - **Wheel name and version order (10 Dec):** no new file or class. New function `scripts/sbom.py._lock_with_root`. New tests: `test_the_wheel_metadata_reads_the_one_version_source` (surface) and `test_an_unrefreshed_lock_root_is_stated` (sbom).
+- **uv.lock refresh and T13 (10 Dec):** no new source file and no new class. New functions: the package-level `crypto_stat_arb.__getattr__` (lazy `TestnetVenueAdapter`). Changed: `scripts/sbom.py._lock_with_root` (now fills in the dynamic root version). New test: `test_sbom.py::test_the_dynamic_root_version_is_filled_in`; removed: `test_an_unrefreshed_lock_root_is_stated` (the gap it stated is gone). New records: `discarded/v1.20/MANIFEST.md` and `discarded/v1.20/sdk_t13_10dec/SHA256SUMS.txt`.
 - **Second function for an existing job:** none. The override check uses the session command's own `load_profile` / `apply_overrides` / `apply_profile`; the recording check uses `verify_raw_file`, `verify_wire_file` and `input_file_rows`.

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from crypto_stat_arb.fees import AccountFeeMismatch, schedule_for, verify_account_fee_rates
-from crypto_stat_arb.sdk import TestnetVenueAdapter
+from crypto_stat_arb.testnet import TestnetVenueAdapter
 from crypto_stat_arb.testnet import BinanceFuturesTestnetTransport, BybitV5LinearTestnetTransport
 from test_forward_testnet_calibration import FakeHttp, SECRET
 

@@ -13,4 +13,3 @@ Do not use these files for any P&L figure.
 | binance_book_snapshot.json, bybit_book_snapshot.json | data/samples/canonical/ |
 | controlled_gap_canonical_events.jsonl | data/evidence/quality_gate/controlled_gap/canonical_events.jsonl |
 | project_config.yaml | config.yaml (project root, untracked): read by tests/platform_kit/test_config.py; environment-variable NAMES only, no keys |
-| custom_strategy_example.py | examples/custom_strategy.py (project root, untracked): executed by tests/platform_kit/test_public_sdk.py |

@@ -29,7 +29,7 @@ wheel has been built or tested in this build; CI per-target builds are deferred.
 ### Building the wheel on Linux (instructions only: not run in this build)
 What the build needs, read from the build files:
 - CPython 3.12 with its development headers (CMake asks for `Python Development.Module`; on Debian/Ubuntu the `python3.12-dev` package).
-- A C++20 compiler: `CMakeLists.txt` asks for `cxx_std_20` for both engines (`hft_platform_kit/_ems` and `crypto_stat_arb/sim_engine/mm_matching_engine`).
+- A C++20 compiler: `CMakeLists.txt` asks for `cxx_std_20` for the matching engine (`crypto_stat_arb/sim_engine/mm_matching_engine`; the old `hft_platform_kit/_ems` was retired at T13).
   GCC 10+ or Clang 10+ are the usual first versions with enough C++20 for this; the exact minimum has not been tested.
 - CMake 3.18 or newer (`cmake_minimum_required(VERSION 3.18)`). scikit-build-core uses a system CMake if it is new enough, else it installs the
   `cmake` wheel into the build environment.
@@ -60,8 +60,9 @@ cd /tmp && /tmp/sdk/bin/python -I -c "import cryptomft_sdk as s; [getattr(s, m) 
 From a checkout, nothing to install: `PYTHONPATH=src python3.12 -c "import cryptomft_sdk; print(cryptomft_sdk.__version__)"`.
 
 From the wheel, in a fresh Python 3.12 venv: `pip install cryptomft_sdk-0.4.0-*.whl`, then `pip show cryptomft-sdk` reports 0.4.0. The
-distribution is `cryptomft-sdk` (owner, 10 Dec); the import packages keep their names (`cryptomft_sdk`, `crypto_stat_arb`, `new_backtest`,
-`hft_platform_kit`, `trading_platform_poc`), and the `hft-platform-kit` and `crypto-stat-arb` commands stay. The one version source is
+distribution is `cryptomft-sdk` (owner, 10 Dec); the wheel holds the import packages `cryptomft_sdk`, `crypto_stat_arb` and `new_backtest`. The old SDK packages
+`hft_platform_kit` and `trading_platform_poc` and their commands `hft-platform-kit` and `trading-platform-poc` were retired at T13 (owner,
+10 Dec; files in `discarded/v1.20/sdk_t13_10dec/`); the `crypto-stat-arb` and `cryptomft-sdk` commands stay. The one version source is
 `src/cryptomft_sdk/_version.py`; the wheel metadata reads it (a test fails if they diverge). **If an older `hft-platform-kit` wheel is
 installed in the same environment, `pip uninstall hft-platform-kit` first**: both distributions own the same package folders. The wheel carries the profiles and the
 config tables as package data (`cryptomft_sdk/_platform/`). `crypto_stat_arb.release.platform_dir()` (refactor R1) finds them when no
@@ -144,7 +145,9 @@ A spot adapter is not perp evidence. Testnet timings are testnet timings, not pr
 
 ## 6. Migration from `crypto_stat_arb/sdk.py` (SDK02)
 
-The old module stays until T13, after the wheel acceptance on a VM and the owner's yes. Every name of it is reachable through the new SDK:
+T13 (owner 10 Dec) moved the testnet adapter into `crypto_stat_arb.testnet` (import it from there, or from `cryptomft_sdk.forward`). The rest of
+`crypto_stat_arb.sdk` stays for now: it is one connected strategy runtime, and the owner decides its final place. Every name is reachable through
+the new SDK:
 
 | Old (`crypto_stat_arb.sdk`) | New |
 |---|---|
@@ -155,7 +158,7 @@ The old module stays until T13, after the wheel acceptance on a VM and the owner
 | `OMSAPI` / `RiskAPI` / `PortfolioAPI` | `cryptomft_sdk.oms` / `.risk` / `.ledger` (LEGACY) |
 
 Configuration validation exits nonzero on an unknown key (`crypto_stat_arb.config_schema`; profiles: `new_backtest.profiles`). Refactor R2
-moves the logic classes above out of `sdk.py` into the core at T13a.
+(T13a) moved the testnet classes; the remaining classes wait on the owner's decision.
 
 ## 7. Venues and products (U21)
 

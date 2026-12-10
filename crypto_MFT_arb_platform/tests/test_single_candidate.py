@@ -53,7 +53,7 @@ class OnlyTheCandidateSendsOrders(unittest.TestCase):
         return core.config_from_raw(raw)[0]
 
     def test_venue_testnet_refuses_every_profile_but_the_candidate(self):
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         from crypto_stat_arb.session import ExecutionMode, TradingSession
         for name in ("perp_perp_maker_taker_v1_17", "perp_perp_maker_taker_v1_9", "perp_perp_maker_taker_v1_18_case_exit_triggers"):
             cfg = self._cfg(name)

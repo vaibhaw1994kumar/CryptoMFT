@@ -1189,7 +1189,7 @@ class EnvironmentTestnetKeys(unittest.TestCase):
 
     def test_the_factory_builds_testnet_adapters_and_writes_no_secret(self):
         from crypto_stat_arb.config import load_config
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         from crypto_stat_arb.testnet import TESTNET_HOSTS, environment_testnet_adapters
         from urllib.parse import urlparse
         requests = []

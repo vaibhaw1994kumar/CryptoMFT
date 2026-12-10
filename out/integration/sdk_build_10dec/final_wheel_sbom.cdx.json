@@ -373,6 +373,38 @@
       "version": "8.4.2"
     },
     {
+      "bom-ref": "pkg:pypi/cloudpickle@3.1.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/27/fb/576f067976d320f5f0114a8d9fa1215425441bb35627b1993e5afd8111e5/cloudpickle-3.1.2.tar.gz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7fda9eb655c9c230dab534f1983763de5835249750e85fbcef43aaa30a9a2414"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "cloudpickle",
+      "properties": [
+        {
+          "name": "uv.lock:wheels",
+          "value": "1"
+        }
+      ],
+      "purl": "pkg:pypi/cloudpickle@3.1.2",
+      "type": "library",
+      "version": "3.1.2"
+    },
+    {
       "bom-ref": "pkg:pypi/colorama@0.4.6",
       "externalReferences": [
         {
@@ -744,6 +776,36 @@
       "purl": "pkg:pypi/jinja2@3.1.6",
       "type": "library",
       "version": "3.1.6"
+    },
+    {
+      "bom-ref": "pkg:pypi/joblib@1.6.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/d5/1d/537ab090f302b838943a1b56497dd53059b9a9b46a074936470173a2e207/joblib-1.6.0.tar.gz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2ccc96785b12046c08fd6d55839c12857831b54a3c1673ffadd2f04bfc4eda03"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "name": "joblib",
+      "properties": [
+        {
+          "name": "uv.lock:wheels",
+          "value": "1"
+        }
+      ],
+      "purl": "pkg:pypi/joblib@1.6.0",
+      "type": "library",
+      "version": "1.6.0"
     },
     {
       "bom-ref": "pkg:pypi/kiwisolver@1.5.0",
@@ -1851,6 +1913,68 @@
       "version": "2.34.2"
     },
     {
+      "bom-ref": "pkg:pypi/scikit-learn@1.9.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/d2/eb/eaf5e07fcc0da7149b0e084f24e54edd7441b9a89ce7e034032ae97fe3a0/scikit_learn-1.9.1.tar.gz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "629cada3e33e2b9bf376cdc7614a47a4140b8aedc1d836579e359736fbd82977"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "name": "scikit-learn",
+      "properties": [
+        {
+          "name": "uv.lock:wheels",
+          "value": "36"
+        }
+      ],
+      "purl": "pkg:pypi/scikit-learn@1.9.1",
+      "type": "library",
+      "version": "1.9.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/scipy@1.18.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "BSD License"
+          }
+        }
+      ],
+      "name": "scipy",
+      "properties": [
+        {
+          "name": "uv.lock:wheels",
+          "value": "60"
+        }
+      ],
+      "purl": "pkg:pypi/scipy@1.18.1",
+      "type": "library",
+      "version": "1.18.1"
+    },
+    {
       "bom-ref": "pkg:pypi/six@1.17.0",
       "externalReferences": [
         {
@@ -1971,6 +2095,36 @@
       "purl": "pkg:pypi/tardis-dev@4.2.1",
       "type": "library",
       "version": "4.2.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/threadpoolctl@3.7.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/00/dc/6c58154c1c65f758ea979e7139cb76993a9cfc662d14e9be3c4a667cfb77/threadpoolctl-3.7.0.tar.gz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "61348cfb77d53b9242e0017029244b559b810c142ced65b4e21eeca1843959a7"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "name": "threadpoolctl",
+      "properties": [
+        {
+          "name": "uv.lock:wheels",
+          "value": "1"
+        }
+      ],
+      "purl": "pkg:pypi/threadpoolctl@3.7.0",
+      "type": "library",
+      "version": "3.7.0"
     },
     {
       "bom-ref": "pkg:pypi/tornado@6.5.7",
@@ -2419,25 +2573,6 @@
       "version": "0.4.0"
     },
     {
-      "bom-ref": "pkg:pypi/cryptomft-sdk@0.4.0#hft_platform_kit/_ems.cpython-312-darwin.so",
-      "description": "native extension compiled into this wheel",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "a9acb98d04cf98a7a3dccc01668c2e8f930d5068f11b7e391807fc8abd27fb78"
-        }
-      ],
-      "name": "_ems.cpython-312-darwin.so",
-      "properties": [
-        {
-          "name": "path-in-wheel",
-          "value": "hft_platform_kit/_ems.cpython-312-darwin.so"
-        }
-      ],
-      "type": "library",
-      "version": "0.4.0"
-    },
-    {
       "bom-ref": "build:scikit-build-core",
       "description": "build tool (not shipped)",
       "name": "scikit-build-core",
@@ -2550,6 +2685,10 @@
     },
     {
       "dependsOn": [],
+      "ref": "pkg:pypi/cloudpickle@3.1.2"
+    },
+    {
+      "dependsOn": [],
       "ref": "pkg:pypi/colorama@0.4.6"
     },
     {
@@ -2565,6 +2704,7 @@
     {
       "dependsOn": [
         "pkg:pypi/aiohttp@3.14.3",
+        "pkg:pypi/certifi@2026.7.22",
         "pkg:pypi/fastapi@0.141.1",
         "pkg:pypi/hftbacktest@2.4.4",
         "pkg:pypi/msgspec@0.21.1",
@@ -2575,6 +2715,7 @@
         "pkg:pypi/pydantic-settings@2.14.2",
         "pkg:pypi/pyyaml@6.0.3",
         "pkg:pypi/requests@2.34.2",
+        "pkg:pypi/scikit-learn@1.9.1",
         "pkg:pypi/structlog@26.1.0",
         "pkg:pypi/tardis-dev@4.2.1",
         "pkg:pypi/uvicorn@0.52.0",
@@ -2643,6 +2784,12 @@
         "pkg:pypi/markupsafe@3.0.3"
       ],
       "ref": "pkg:pypi/jinja2@3.1.6"
+    },
+    {
+      "dependsOn": [
+        "pkg:pypi/cloudpickle@3.1.2"
+      ],
+      "ref": "pkg:pypi/joblib@1.6.0"
     },
     {
       "dependsOn": [],
@@ -2850,6 +2997,22 @@
       "ref": "pkg:pypi/requests@2.34.2"
     },
     {
+      "dependsOn": [
+        "pkg:pypi/joblib@1.6.0",
+        "pkg:pypi/narwhals@2.24.0",
+        "pkg:pypi/numpy@2.2.6",
+        "pkg:pypi/scipy@1.18.1",
+        "pkg:pypi/threadpoolctl@3.7.0"
+      ],
+      "ref": "pkg:pypi/scikit-learn@1.9.1"
+    },
+    {
+      "dependsOn": [
+        "pkg:pypi/numpy@2.2.6"
+      ],
+      "ref": "pkg:pypi/scipy@1.18.1"
+    },
+    {
       "dependsOn": [],
       "ref": "pkg:pypi/six@1.17.0"
     },
@@ -2872,6 +3035,10 @@
         "pkg:pypi/zstandard@0.25.0"
       ],
       "ref": "pkg:pypi/tardis-dev@4.2.1"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/threadpoolctl@3.7.0"
     },
     {
       "dependsOn": [],
@@ -2947,7 +3114,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c894653176a67ca44666dc6b344a8ea542d3f39dbca5cc14c87a8f72de9d3a6b"
+          "content": "beec63b63024a0d472a1d79c343a2a57f97b815f1b8797a67bca4572a52458ad"
         }
       ],
       "name": "cryptomft-sdk",
@@ -2968,7 +3135,7 @@
       },
       {
         "name": "uv.lock:sha256",
-        "value": "2dc507455ff31140f252104be2cbad6a35411176225634c301cb86096cbd0b30"
+        "value": "e72f5e93425fbebd016f03b5e190480d1b2779b1fa9b93676a2398f55b438791"
       },
       {
         "name": "licenses:source",
@@ -2981,10 +3148,6 @@
       {
         "name": "gap:dependency-hashes",
         "value": "sdist sha256 from uv.lock, not the installed platform wheel"
-      },
-      {
-        "name": "gap:lock-root",
-        "value": "uv.lock still records the project root as hft-platform-kit 0.3.0; its dependencies are used under cryptomft-sdk 0.4.0 until the lock is refreshed"
       }
     ],
     "tools": {
@@ -2996,7 +3159,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:042ddafc-d333-5c9a-ae20-b0325e850a8d",
+  "serialNumber": "urn:uuid:01f5799c-cd71-52d5-a399-bdfa03ec1edc",
   "specVersion": "1.5",
   "version": 1
 }

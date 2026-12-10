@@ -113,7 +113,7 @@ class RealOrdersStartOnlyFromAProfile(unittest.TestCase):
         self.assertEqual(plain.origin, "config_file")
 
     def test_the_session_refuses_real_orders_from_a_plain_config_and_accepts_them_from_a_profile(self):
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         from crypto_stat_arb.session import ExecutionMode, TradingSession
         plain, _ = core.load_config(PLATFORM / "config" / "perp_research.json")
         adapters = {v: TestnetVenueAdapter(v, lambda request, secret: []) for v in plain.venues}

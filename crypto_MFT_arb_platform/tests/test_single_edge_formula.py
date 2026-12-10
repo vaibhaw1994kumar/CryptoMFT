@@ -1,6 +1,6 @@
 """Track C item 2 (owner 11 Nov): ONE edge formula. Every arb edge (a price difference over a price, in bps) is computed in crypto_stat_arb/strategies/edge.py; every other module calls it.
 
-The scan reads the live source trees (crypto_stat_arb, new_backtest, trading_platform_poc) and fails on any line outside edge.py that assigns a name containing edge/gross/net from an
+The scan reads the live source trees (crypto_stat_arb, new_backtest; trading_platform_poc was retired at T13, 10 Dec) and fails on any line outside edge.py that assigns a name containing edge/gross/net from an
 expression of the form `(a - b) / c * 1e4` (any spelling of 1e4). Stale copies (crypto_stat_arb/src, the nested crypto_MFT_arb_platform, advanced_backtest) and test files are not live code
 and are skipped. ALLOWED lists the few lines that compute a REALISED figure from fills, not an edge, each with its reason."""
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from crypto_stat_arb.strategies import edge
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-ROOTS = (SRC / "crypto_stat_arb", SRC / "new_backtest", SRC / "trading_platform_poc")
+ROOTS = (SRC / "crypto_stat_arb", SRC / "new_backtest")   # trading_platform_poc retired at T13 (10 Dec)
 SKIP_DIRS = {"src", "crypto_MFT_arb_platform", "advanced_backtest", "tests", "runs", "__pycache__"}   # runs/: frozen release artifacts (copied strategy code)
 EDGE_FILE = SRC / "crypto_stat_arb" / "strategies" / "edge.py"
 BPS = r"(?:1e4|10_?000(?:\.0)?|Decimal\(\s*[\"']10_?000[\"']\s*\))"

@@ -9,9 +9,8 @@ from crypto_stat_arb.sdk import (
     CrossVenueSDKStrategy,
     RuntimeMode,
     StrategyRuntime,
-    TestnetVenueAdapter,
-    immediate_fill_testnet_transport,
 )
+from crypto_stat_arb.testnet import TestnetVenueAdapter, immediate_fill_testnet_transport
 
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -26,7 +26,7 @@ import sys
 import sysconfig
 from pathlib import Path
 
-NATIVE_MODULES = ("hft_platform_kit._ems",)
+NATIVE_MODULES: tuple[str, ...] = ()   # T13 (10 Dec): hft_platform_kit._ems retired; mm_matching_engine is recorded below
 
 
 def sha256(path: Path) -> str:

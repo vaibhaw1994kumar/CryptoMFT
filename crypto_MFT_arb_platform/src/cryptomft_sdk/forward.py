@@ -1,6 +1,6 @@
 """cryptomft_sdk.forward: Paper and testnet/demo forward runs, private streams, operator control (no mainnet adapter exists).
 
-Layer: STABLE. Exposes: crypto_stat_arb.paper_live, crypto_stat_arb.testnet, crypto_stat_arb.private_stream, crypto_stat_arb.venue_semantics_perp, crypto_stat_arb.credentials, crypto_stat_arb.sdk.
+Layer: STABLE. Exposes: crypto_stat_arb.paper_live, crypto_stat_arb.testnet, crypto_stat_arb.private_stream, crypto_stat_arb.venue_semantics_perp, crypto_stat_arb.credentials.
 Every name below is the core's own object under a stable path; the SDK holds no trading logic (NEW SDK BUILD, design rule 1).
 STABLE names keep their signatures within a minor version; RESEARCH names may change; LEGACY names exist for the reference profiles and migration.
 
@@ -25,6 +25,9 @@ from crypto_stat_arb.paper_live import (  # noqa: F401
     poll_operator_requests,
 )
 from crypto_stat_arb.testnet import (  # noqa: F401
+    TestnetTransport,
+    TestnetVenueAdapter,
+    immediate_fill_testnet_transport,
     verified_ssl_context,
     urllib_http,
     PersistentHttp,
@@ -91,11 +94,6 @@ from crypto_stat_arb.credentials import (  # noqa: F401
     CredentialBroker,
     CredentialedTestnetTransport,
 )
-from crypto_stat_arb.sdk import (  # noqa: F401
-    TestnetTransport,
-    TestnetVenueAdapter,
-    immediate_fill_testnet_transport,
-)
 
 __all__ = [
     "start_paper",
@@ -105,6 +103,9 @@ __all__ = [
     "LivePaperSession",
     "write_operator_request",
     "poll_operator_requests",
+    "TestnetTransport",
+    "TestnetVenueAdapter",
+    "immediate_fill_testnet_transport",
     "verified_ssl_context",
     "urllib_http",
     "PersistentHttp",
@@ -164,7 +165,4 @@ __all__ = [
     "reject_plaintext_credentials",
     "CredentialBroker",
     "CredentialedTestnetTransport",
-    "TestnetTransport",
-    "TestnetVenueAdapter",
-    "immediate_fill_testnet_transport",
 ]

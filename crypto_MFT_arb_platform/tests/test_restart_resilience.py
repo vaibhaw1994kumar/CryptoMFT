@@ -824,7 +824,7 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
     def test_the_live_adapters_snapshot_from_recorded_bybit_messages_reconciles_the_plan_by_client_id(self):
         """The snapshot comes through `TestnetVenueAdapter.account_snapshot` and the Bybit linear transport from hand-written v5 messages (orderLinkId = the client id the OMS sent): the missed fill is booked once,
         hedged once, and the gate opens. No network."""
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         from crypto_stat_arb.plan_store import VenueAccountSnapshot
         from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
         from test_forward_testnet_calibration import FakeHttp, SECRET
@@ -857,7 +857,7 @@ class ExchangeSideRestartReconciliationTests(RestartAgainstTheVenueTests):
         """No open plan and nothing persisted: `since` would be 0, which a real venue cannot answer (the adapter refuses anything older than the venue keeps). The OMS asks for the last 24 hours instead, and the gate
         opens on an empty, agreeing account. Epoch clock, recorded messages."""
         from urllib.parse import parse_qs, urlparse
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         from crypto_stat_arb.plan_store import VenueAccountSnapshot
         from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
         from test_forward_testnet_calibration import FakeHttp, SECRET
@@ -1211,7 +1211,7 @@ class CancelOnDisconnectTests(unittest.TestCase):
         self.assertIn("dcp", by["labels"]["BYBIT"])
 
     def _adapter(self, transport, secret):
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         return TestnetVenueAdapter(transport.venue, lambda req: transport(req, secret))
 
     def test_binance_arms_its_countdown_per_symbol_in_milliseconds(self):

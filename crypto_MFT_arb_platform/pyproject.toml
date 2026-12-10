@@ -58,8 +58,7 @@ dependencies = [
 ]
 
 [project.scripts]
-trading-platform-poc = "trading_platform_poc.cli:main"
-hft-platform-kit = "hft_platform_kit.cli:main"
+# NEW SDK BUILD T13 (owner 10 Dec): the old SDK's commands trading-platform-poc and hft-platform-kit are retired with their packages
 crypto-stat-arb = "crypto_stat_arb.cli:main"
 # NEW SDK BUILD T9d: one subcommand per SDK module
 cryptomft-sdk = "cryptomft_sdk._cli:main"
@@ -81,7 +80,6 @@ markers = [
     "binance_testnet: credential-gated Binance Spot Testnet smoke tests",
     "concurrency: starts real threads and can observe a missing lock",
     "slow: minutes-long end-to-end suites such as the full acceptance run",
-    "native_ems: needs the compiled hft_platform_kit._ems extension (C++20 / pybind11, built by scikit-build-core from cpp/ems.cpp); fails here until it is built: see tests/platform_kit/ENVIRONMENT_ONLY.md",
 ]
 
 [build-system]
@@ -95,8 +93,6 @@ build-backend = "scikit_build_core.build"
 minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
 wheel.packages = [
-    "src/hft_platform_kit",
-    "src/trading_platform_poc",
     "src/crypto_stat_arb",
     "src/new_backtest",
     "src/cryptomft_sdk",
@@ -118,6 +114,12 @@ wheel.exclude = [
     "crypto_stat_arb/Documents",
     "crypto_stat_arb/Documents/**",
     "crypto_stat_arb/Documents.pub",
+    # NEW SDK BUILD T13 (owner 10 Dec): the core repo's own build and CI files for the retired old SDK (its _ems C++ source, the PoC container
+    # image and its workflows) are not shipped; nothing imports them.
+    "crypto_stat_arb/cpp/**",
+    "crypto_stat_arb/Dockerfile",
+    "crypto_stat_arb/.dockerignore",
+    "crypto_stat_arb/.github/**",
     "**/*.pem",
     "**/*.key",
     "**/.env",
@@ -212,5 +214,5 @@ build = ["cp312-*", "cp313-*"]
 skip = ["*-win32", "*_i686", "*musllinux*", "*macosx_x86_64*"]
 build-frontend = "build"
 test-command = [
-    "python -c \"import hft_platform_kit, hft_platform_kit._ems as ems; print(hft_platform_kit.__version__, ems)\"",
+    "python -c \"import cryptomft_sdk, crypto_stat_arb.release as r; print(cryptomft_sdk.__version__, r.platform_dir())\"",
 ]

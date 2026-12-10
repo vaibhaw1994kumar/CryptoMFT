@@ -247,7 +247,7 @@ class AccountSnapshotTests(unittest.TestCase):
     SINCE_NS = 1_700_000_000_000 * 1_000_000
 
     def adapter(self, transport):
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         return TestnetVenueAdapter(transport.venue, lambda req: transport(req, SECRET))
 
     def binance(self, responses, **kw):
@@ -923,7 +923,7 @@ class F04bAmendFaultsThroughTheRealOrderPath(unittest.TestCase):
         from crypto_stat_arb.hedge_lifecycle import HedgePolicy
         from crypto_stat_arb.ledger import Ledger
         from crypto_stat_arb.oms import OMS
-        from crypto_stat_arb.sdk import TestnetVenueAdapter
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
         from crypto_stat_arb.testnet import BinanceFuturesTestnetTransport, BybitV5LinearTestnetTransport
         from test_restart_resilience import INSTR_FT, ScriptedVenue, _ft_books, _ft_instruments, _ft_opportunity, risk
         self.fake = _FakePerpVenue(venue)

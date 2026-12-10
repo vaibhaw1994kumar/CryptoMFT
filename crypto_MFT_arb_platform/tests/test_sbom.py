@@ -72,17 +72,15 @@ class SbomTests(unittest.TestCase):
         self.assertIn("gap:licenses", props)                                   # C1 (3 Dec): names the components WITHOUT licence metadata
         self.assertIn("licenses:source", props)
 
-    def test_an_unrefreshed_lock_root_is_stated(self):
-        """10 Dec rename: uv.lock may still name the editable root hft-platform-kit; the SBOM keeps its dependencies and says so."""
-        lock = {"package": [{"name": "hft-platform-kit", "version": "0.3.0", "source": {"editable": "."}, "dependencies": [{"name": "numpy"}]},
-                            {"name": "numpy", "version": "2.0.0"}]}
-        renamed, stale = sbom._lock_with_root(lock, "cryptomft-sdk", "0.4.0")
-        self.assertEqual(stale, "hft-platform-kit 0.3.0")
-        self.assertEqual([p["name"] for p in renamed["package"]], ["cryptomft-sdk", "numpy"])
-        self.assertEqual(sbom._lock_with_root(renamed, "cryptomft-sdk", "0.4.0"), (renamed, None))
-        props = {p["name"]: p["value"] for p in self.doc["metadata"]["properties"]}
-        if not any(p["name"] == "cryptomft-sdk" for p in self.lock["package"]):
-            self.assertIn("gap:lock-root", props)
+    def test_the_dynamic_root_version_is_filled_in(self):
+        """The version is dynamic, so uv.lock records the root without one; the SBOM takes it from the one version source."""
+        root = next(p for p in self.lock["package"] if p["name"] == "cryptomft-sdk")
+        self.assertEqual(root.get("source"), {"editable": "."})
+        filled = sbom._lock_with_root(self.lock, "cryptomft-sdk", "0.4.0")
+        self.assertEqual(next(p for p in filled["package"] if p["name"] == "cryptomft-sdk")["version"], "0.4.0")
+        self.assertIn("pkg:pypi/cryptomft-sdk@0.4.0", {d["ref"] for d in self.doc["dependencies"]})
+        with self.assertRaises(KeyError):
+            sbom._lock_with_root(self.lock, "not-in-the-lock", "0.4.0")
 
     def test_licences_come_from_the_installed_metadata(self):
         """C1 (SDK03, 3 Dec): a component carries a licence only from its installed distribution's metadata; one without any is named in gap:licenses."""

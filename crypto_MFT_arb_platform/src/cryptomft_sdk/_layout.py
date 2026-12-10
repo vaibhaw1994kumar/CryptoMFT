@@ -164,7 +164,6 @@ EXPOSE: tuple[tuple[str, str, str, tuple[str, ...] | None], ...] = (
     ("forward", "crypto_stat_arb.private_stream", STABLE, None),
     ("forward", "crypto_stat_arb.venue_semantics_perp", STABLE, None),
     ("forward", "crypto_stat_arb.credentials", STABLE, None),
-    ("forward", "crypto_stat_arb.sdk", STABLE, ("TestnetTransport", "TestnetVenueAdapter", "immediate_fill_testnet_transport")),
     # ems
     ("ems", "crypto_stat_arb.ems.layer", STABLE, None),
     ("ems", "crypto_stat_arb.ems.intent", STABLE, None),
@@ -258,8 +257,9 @@ FILE_RULES: tuple[tuple[str, str, str], ...] = (
 # The 5-line re-export modules are classified by their own text, not listed one by one (34 on 10 Dec).
 REEXPORT_MARKER = "Temporary re-export"
 
-# crypto_stat_arb/sdk.py: exposed (features, strategy, forward, oms/risk/ledger legacy wrappers, backtest.legacy) and RETIRED at T13:
-# its logic moves into the core unchanged (U1), the wrappers move to discarded/.
+# crypto_stat_arb/sdk.py: exposed (features, strategy, oms/risk/ledger legacy wrappers, backtest.legacy). T13a (10 Dec) moved the testnet
+# adapter into crypto_stat_arb.testnet. What remains is one connected strategy runtime (StrategyRuntime needs BacktestAPI, the wrappers and
+# FeatureAPI): logic (U1, never dropped) and imported by the package __init__ (T13c), so it stays until the owner decides.
 RETIRE_AT_T13: tuple[str, ...] = ("crypto_stat_arb/sdk.py",)
 
 # Constants exposed beside the public functions and classes (name -> core module). Kept short on purpose.

@@ -28,9 +28,8 @@ from crypto_stat_arb.models import MarketEvent, OrderState, PlanState, Side
 from crypto_stat_arb.oms import OMS
 from crypto_stat_arb.paper_live import LivePaperSession
 from crypto_stat_arb.runner import run_backtest
-from crypto_stat_arb.sdk import (
-    FeatureAPI, LookaheadError, TestnetVenueAdapter, immediate_fill_testnet_transport,
-)
+from crypto_stat_arb.sdk import FeatureAPI, LookaheadError
+from crypto_stat_arb.testnet import TestnetVenueAdapter, immediate_fill_testnet_transport
 from crypto_stat_arb.session import ExecutionMode, TradingSession
 from crypto_stat_arb.testnet import (
     BinanceSpotTestnetTransport, BybitV5TestnetTransport,
