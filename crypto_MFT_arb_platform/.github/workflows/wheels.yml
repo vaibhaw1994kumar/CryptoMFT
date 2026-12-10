@@ -179,9 +179,9 @@ jobs:
           # A tag that disagrees with the package it ships mislabels every
           # artifact under it, and it cannot be corrected after publication.
           packaged="$(python3 -c \
-            'import tomllib,pathlib;print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
+            'import re,pathlib;print(re.search(r"__version__ = \"([^\"]+)\"", pathlib.Path("src/cryptomft_sdk/_version.py").read_text()).group(1))')"
           if [ "$version" != "$packaged" ]; then
-            echo "tag $tag does not match pyproject version $packaged" >&2
+            echo "tag $tag does not match the package version $packaged (src/cryptomft_sdk/_version.py, the one version source)" >&2
             exit 1
           fi
           echo "tag=$tag" >>"$GITHUB_OUTPUT"

@@ -51,3 +51,14 @@ install(
   LIBRARY DESTINATION crypto_stat_arb/sim_engine
   RUNTIME DESTINATION crypto_stat_arb/sim_engine
 )
+
+# NEW SDK BUILD T10 / R1 (owner 10 Dec): the profiles and the config tables ship as package data, so an installed wheel can run a profile.
+# crypto_stat_arb.release.platform_dir() finds them at site-packages/cryptomft_sdk/_platform/ when no checkout is beside the package. Only the
+# profile and table files (YAML, JSON, text); the pinned sha256 checks run on these copies exactly as on the checkout's.
+foreach(PLATFORM_DATA_DIR profiles config)
+  install(
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${PLATFORM_DATA_DIR}/"
+    DESTINATION "cryptomft_sdk/_platform/${PLATFORM_DATA_DIR}"
+    FILES_MATCHING PATTERN "*.yaml" PATTERN "*.yml" PATTERN "*.json" PATTERN "*.jsonl" PATTERN "*.txt" PATTERN "*.csv" PATTERN "*.md"
+  )
+endforeach()

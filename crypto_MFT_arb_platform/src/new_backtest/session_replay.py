@@ -58,7 +58,7 @@ from .order_book import OrderBook
 # The dated price grid per dataset (the Phase B data checks' ticks) and the quantity step. The step is ASSUMED: no instrument master is stored for these datasets (lot NOT_MEASURED).
 DATED_TICKS = {"2022": {"bybit": 0.005, "binance": 0.001}, "2024": {"bybit": 0.001, "binance": 0.001},
                "2026": {"bybit": 0.01, "binance": 0.01}}          # 2026: the published rules of 8 Nov 2026 (config/instrument_rules_solusdt_perp.json), checked against the recorded 2026-10-29 books
-_RULES_FILE = Path(__file__).resolve().parents[2] / "config" / "instrument_rules_solusdt_perp.json"
+_RULES_FILE = __import__("crypto_stat_arb.release", fromlist=["platform_dir"]).platform_dir() / "config" / "instrument_rules_solusdt_perp.json"  # R1 (NEW SDK BUILD)
 
 
 def published_rules() -> dict:

@@ -1,6 +1,7 @@
 [project]
 name = "hft-platform-kit"
-version = "0.3.0"
+# NEW SDK BUILD T10c (owner 10 Dec): ONE version source, src/cryptomft_sdk/_version.py (read by the regex provider below).
+dynamic = ["version"]
 description = "Typed Python SDK and CLI for deterministic HFT market data, replay, risk, OMS, and paper execution, plus the crypto stat-arb platform and cross-venue arb backtester"
 readme = "README.md"
 authors = [
@@ -49,6 +50,10 @@ dependencies = [
     "websockets>=12,<17",
     # crypto_stat_arb contract-master / testnet REST (from crypto-stat-arb-platform)
     "requests>=2.31,<3",
+    # NEW SDK BUILD U20 (10 Dec): reached on the session path (certifi by the venue REST clients, scikit-learn by the empirical fill model),
+    # until now only transitive or in the `backtest` extra. Nothing is removed before T13.
+    "certifi>=2024.2.2",
+    "scikit-learn>=1.5",
     "winloop>=0.6.3; sys_platform == 'win32'",
 ]
 
@@ -56,6 +61,8 @@ dependencies = [
 trading-platform-poc = "trading_platform_poc.cli:main"
 hft-platform-kit = "hft_platform_kit.cli:main"
 crypto-stat-arb = "crypto_stat_arb.cli:main"
+# NEW SDK BUILD T9d: one subcommand per SDK module
+cryptomft-sdk = "cryptomft_sdk._cli:main"
 
 [project.optional-dependencies]
 # new_backtest.fetch_tardis downloads Tardis data over HTTP; the fill models
@@ -92,6 +99,31 @@ wheel.packages = [
     "src/trading_platform_poc",
     "src/crypto_stat_arb",
     "src/new_backtest",
+    "src/cryptomft_sdk",
+]
+# NEW SDK BUILD T10b (owner 10 Dec): never in the wheel. The legacy engines are not on any session path (only docstrings name them; the core
+# pyproject excludes them too); the stale nested copy and the core's own src/ snapshot are not code of record; run outputs, data, reports and
+# key-like files never ship. The two .so files stay: CMake builds them from source in this build, with the source hash compiled in
+# (mm_matching_engine.__build_info__), and the GAP03 target job requires them.
+wheel.exclude = [
+    "crypto_stat_arb/advanced_backtest/**",
+    "crypto_stat_arb/altcoin_mm_v1/**",
+    "crypto_stat_arb/crypto_MFT_arb_platform/**",
+    "crypto_stat_arb/src/**",
+    "crypto_stat_arb/tests/**",
+    "crypto_stat_arb/scripts/**",
+    "crypto_stat_arb/data/**",
+    "crypto_stat_arb/runs/**",
+    "crypto_stat_arb/reports/**",
+    "crypto_stat_arb/Documents",
+    "crypto_stat_arb/Documents/**",
+    "crypto_stat_arb/Documents.pub",
+    "**/*.pem",
+    "**/*.key",
+    "**/.env",
+    "**/.env.*",
+    "**/__pycache__/**",
+    "**/*.py[cod]",
 ]
 sdist.include = [
     "/BUILD_STATUS.md",
@@ -143,6 +175,10 @@ sdist.exclude = [
     "**/~$*",
 ]
 cmake.build-type = "Release"
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "src/cryptomft_sdk/_version.py"
 
 [dependency-groups]
 dev = [

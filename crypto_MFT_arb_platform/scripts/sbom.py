@@ -97,12 +97,22 @@ def _licence(name: str) -> list[dict] | None:
     return [{"license": {"name": c}} for c in classifiers] or None
 
 
+def _dynamic_version(pyproject: dict, root: Path) -> str:
+    """NEW SDK BUILD T10c (10 Dec): the version is dynamic, read by scikit-build-core's regex provider from ONE file
+    ([tool.scikit-build.metadata.version] input = src/cryptomft_sdk/_version.py); read it the same way here."""
+    import re
+    meta = pyproject["tool"]["scikit-build"]["metadata"]["version"]
+    text = (root / meta["input"]).read_text(encoding="utf-8")
+    pattern = meta.get("regex", r"""(?i)^(__version__|VERSION)(?: ?: ?str)? *= *(['"])v?(?P<value>.+?)\2""")
+    return re.search(pattern, text, re.MULTILINE).group("value")
+
+
 def build_sbom(wheel: Path, lock_path: Path = ROOT / "uv.lock", pyproject_path: Path = ROOT / "pyproject.toml") -> dict:
     lock_bytes = lock_path.read_bytes()
     lock = tomllib.loads(lock_bytes.decode("utf-8"))
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     project = pyproject["project"]
-    root_name, version = project["name"], project["version"]
+    root_name, version = project["name"], project.get("version") or _dynamic_version(pyproject, pyproject_path.parent)
     wheel_sha = _sha256(wheel.read_bytes())
     packages, edges, markers = runtime_closure(lock, root_name)
 

@@ -1,0 +1,224 @@
+# NEW SDK BUILD, 10 Dec 2026: results
+
+Order: owner, 10 Dec, "remove that SDK, develop the one as I instructed", the NEW SDK BUILD block (T0 to T13, U1 to U21), then "Implement all instructions, go ahead with your recommendations, don't wait for my answer, accelerate and build the SDK" and "don't miss anything as mentioned in the pasted instruction".
+Where the block says OWNER confirms (name, version, refactor list), this session decided under that go-ahead; each such decision is marked **DECIDED UNDER GO-AHEAD** and can be reversed.
+The go-ahead does NOT cover (block, and CLAUDE.md): any change of trading behaviour, an edit to a pinned profile, deleting anything, publishing anything. T13 (retiring the old SDK) still needs T12 to pass first and the owner's yes typed after it.
+
+Header (Block R rule 12): core 7327a6e, outer 54208db at start | profile: none (T0 is read-only) | switches on: none | data window: none | host: Mac (arm64, Python 3.12).
+
+---
+
+## T0. PREFLIGHT (read-only)
+
+### T0a. Heads and status
+- Outer `integration-2026-11-01` at 54208db; core `consolidate-new-backtest` at 7327a6e.
+- Uncommitted edits by ANOTHER session (not mine; not touched):
+  - outer: `profiles/perp_perp_maker_taker_v1_20.yaml`, `_v1_21.yaml`, `_v1_22.yaml` (owner 10 Dec "switch on all of the functionalities": `arb.cross_venue_skew_clock`, `oms.unwind_no_venue_alarm`, `oms.order_identity`, two `margin_warning` keys), `tests/test_core_hedge_scenarios.py`, `tests/test_depth_quality.py`, `tests/test_phase3.py`, `out/integration/req_gaps_15oct/item6_v1_19/gates/run_gates.sh` (mode), `out/integration/v1_20_closable_dedupe_9dec/done.txt`.
+  - core: `ems/layer.py` (6 lines: `Path` import moved to the top; `load_dynamic_cap_table(..., Path(__file__).resolve().parents[3], ...)`); untracked `sim_engine/mm_matching_engine.cpython-312-darwin.so`.
+  - That session was running `pytest tests --ignore=tests/platform_kit` (pid 16988) at 06:20.
+- **None of `sdk.py`, `__init__.py`, `cli.py`, `paper_live.py`, `pyproject.toml` (outer or core) has uncommitted edits.** T0a's stop condition is not met.
+- Consequence: **G0 FAILS on the working tree** (`v1_20.yaml pinned bcf3e9703dda, on disk 5545f5b0b2cb`), caused by the other session's uncommitted pinned-profile edit, not by this build. Every gate of this build therefore runs on a clean export of the committed heads (`git archive` of outer and core HEAD) plus this build's own files; each commit says so.
+
+### T0b. Importers of the old SDK and the two old packages
+Search: `grep` over `src/ scripts/ tests/ examples/ docs/`, the root `*.md` and `pyproject.toml` (stale nested copy and `advanced_backtest/` excluded). Code importers:
+
+| Importer | Imports | On the session path? |
+|---|---|---|
+| `crypto_stat_arb/__init__.py` | `from .sdk import STRATEGY_SDK_VERSION, CrossVenueSDKStrategy, RuntimeMode, StrategyContext, StrategyProtocol, StrategyRunResult, StrategyRuntime, TestnetVenueAdapter` | **YES, all three (replay, paper, testnet), at import time**: every `import crypto_stat_arb.*` runs the package `__init__`, which loads `sdk.py` |
+| `crypto_stat_arb/testnet.py:51` | `from .sdk import TestnetVenueAdapter` (used at 1809, 1839, 1977: the adapters of every testnet/demo session) | **YES (testnet), import time** |
+| `crypto_stat_arb/cli.py:36` | `AdvancedBacktestSpec, BacktestAPI, RuntimeMode` | cli only (the `backtest` subcommand) |
+| `sdk.py` itself | lazy: `new_backtest.backtester`, `batch_backtest`, `arb_strategy`, `virtual_clock`, `plan_store` (inside `BacktestAPI`) | reached through `sdk` from every entry (lazy edges) |
+| `latency.py` | docstring only ("Ported from ... trading_platform_poc/minreq/latency.py") | not an import |
+| tests | `test_strategy_sdk.py`, `test_sdk_advanced_backtest.py`, `test_new_backtest_preflight.py` (BacktestAPI); `TestnetVenueAdapter` in `test_account_fee_check, test_credentials, test_forward_testnet_calibration, test_fee_paths, test_okx_demo_k3, test_perpetual_path, test_paper_queue_sim, test_restart_resilience, test_safe_config, test_session_limits_startup, test_single_candidate`; `test_single_edge_formula.py` scans `trading_platform_poc`; `test_sbom.py` uses an `hft_platform_kit` wheel name as a fixture; `tests/platform_kit/` (49 files) and `tests/fixtures/custom_strategy_example.py` import `hft_platform_kit` / `trading_platform_poc` | tests |
+| scripts | `scripts/build_record.py` (`NATIVE_MODULES = ("hft_platform_kit._ems",)`), `scripts/mutation_sweep.py` (path to `trading_platform_poc/execution_controls.py`), `scripts/build_maker_report.py` (text only); the same three under `src/crypto_stat_arb/scripts/` | no |
+| examples (outer and core copies) | `strategy_sdk.py` (crypto_stat_arb.sdk), `custom_strategy.py`, `hft_market_making.py`, `native_ems.py`, `sdk_replay.py` (hft_platform_kit) | no |
+| packaging | `pyproject.toml` scripts `trading-platform-poc`, `hft-platform-kit`; `wheel.packages` lists both; the `native_ems` marker and the build check import `hft_platform_kit._ems`; core `CMakeLists.txt` builds `hft_platform_kit_ems`; core `.github/workflows/image.yml` imports `trading_platform_poc.minreq.manifest` | build/CI |
+| docs | `SDK_API.md`, `docs/strategy_sdk.md`, `docs/advanced_sdk_backtest.md`, `docs/strategy_contract*.md`, `docs/build_and_platform.md`, `docs/config_and_capabilities.md`, `docs/INTEGRATION_*.md`, `docs/audit/market_data_audit_phase1.md`, and 15 root `*.md` (client POC/demo docs) | docs |
+
+`hft_platform_kit` and `trading_platform_poc` are **not reached** from any session entry (static graph below); `hft_platform_kit` imports `trading_platform_poc` (37 edges).
+
+### T0b+ / U15a. The real import graph from the session entries
+Static AST graph over `src/` (module-level AND in-function imports; `tests/ scripts/ examples/ docs/` and the stale nested copy excluded): 283 modules; entries replay = `new_backtest.batch_backtest` + `session_replay`, paper = `crypto_stat_arb.paper_live`, testnet = `crypto_stat_arb.testnet` + `session`, cli = `crypto_stat_arb.cli`.
+
+| Entry | modules reached (all edges) | at import time |
+|---|---|---|
+| replay | 135 | 100 |
+| paper | 139 | 69 |
+| testnet | 135 | 56 |
+| cli | 148 | 83 |
+Union of replay, paper and testnet: **139 modules**; cli adds 9; 135 modules are reached by none (the old packages, research modules, the legacy engines).
+
+Findings against U15 (the PDF's list was partly built from docstring mentions):
+- `crypto_stat_arb.sdk`: reached by every entry at import time (package `__init__`). It cannot be moved out before T13a moves `TestnetVenueAdapter` and the `__init__` exports.
+- `maker_sim` -> `maker_engine` ARE on the replay and paper path: `session_replay` (lazy, `amend_journal_audit`) and `paper_live` (lazy, `real_order_audit`) import `session_audit`, which imports `maker_sim` -> `maker_engine` at module level. `maker_engine.load_cpp_module()` inserts `sim_engine/` into `sys.path` and imports the compiled `mm_matching_engine` **only when called** (the audit's `simulation` component, `simulate-maker`), not on import.
+- `new_backtest.backtester` (the old engine) is reached at import time by `batch_backtest` (replay) and lazily via `sdk.BacktestAPI` from paper/testnet.
+- `latency.py`, `simulation/models.py`, `simulation/latency_model.py`, `cycle_report(s).py`, `release.py`, `cli.py` mention `sim_engine`, `altcoin_mm_v1` or `advanced_backtest` in docstrings, comments or report text only; `simulation/models.py` VENDORS its code ("Vendored rather than imported"). `release.py:418` only excludes `advanced_backtest` from a source-tree hash. **No module imports `advanced_backtest` or `altcoin_mm_v1`.** `sim_engine` is reached only dynamically through `maker_engine.load_cpp_module` (and `sim_engine/dry_run_core.py`'s own `sys.path` imports).
+- A runtime check (the module list at exit of a real v1_18 3-hour replay) is in the gate runs: `gates/*/runtime_modules.json` (see T0 U16 below).
+- Saved: `t0_import_graph.json` (edges, per-entry sets, module paths).
+
+### T0c. Today's wheel, built in a scratch folder
+- Built from a copy of the working tree (outer `data/ runs/ reports/ _backups/` left out of the copy, as the sdist excludes them) with `uv build --wheel --offline`, outer `pyproject.toml` (scikit-build-core 1.1.x and pybind11 from the local uv cache; **nothing downloaded**).
+- **Mac build defect found:** Homebrew LLVM `clang++` (`/opt/homebrew/opt/llvm/bin/clang++`, picked by CMake) cannot compile a test program; the build fails in CMake configure. `CXX=/usr/bin/clang++ CC=/usr/bin/clang` builds.
+- Result: `hft_platform_kit-0.3.0-cp312-cp312-macosx_15_0_arm64.whl`, 2,803,750 bytes, sha256 a48e5899...44ec22, **407 files, 9.50 MB uncompressed**; top level: crypto_stat_arb 254, new_backtest 73, trading_platform_poc 69, hft_platform_kit 6, dist-info 5. Listing: `t0_wheel_listing.txt`.
+- Should NOT be inside, and is:
+  - 2 compiled `.so`: `hft_platform_kit/_ems.cpython-312-darwin.so` (built by CMake), `crypto_stat_arb/sim_engine/mm_matching_engine.cpython-312-darwin.so` (the untracked prebuilt binary, installed by the core `CMakeLists.txt`).
+  - `crypto_stat_arb/advanced_backtest/` (22 files) and `crypto_stat_arb/altcoin_mm_v1/fill_model.py`: legacy engines, not on the session path (see above), shipped anyway (the outer pyproject has no `wheel.exclude`; the core pyproject excludes them).
+- Not inside, correctly: `runs/`, `data/`, `reports/`, `.git`, `.pytest_cache`, `__pycache__`, `tests/` (the gitignore filter of scikit-build-core).
+- MISSING: `profiles/` (0 files) and the outer `config/` tables (the 6 `config` files in the wheel are the core's own `crypto_stat_arb/config/`). A wheel-only install cannot load a profile: `new_backtest.profiles.PROFILES_DIR = Path(__file__).parents[2] / "profiles"` points into `lib/python3.12/` (see the refactor list R1).
+
+### T0d. Importing crypto_stat_arb: socket, key, file
+Audit hook (`socket.*`, `open` with a write mode, `subprocess`/`os.system`) plus a traced `os.environ`/`os.getenv`, bytecode writes off:
+- `import crypto_stat_arb`: 46 package modules loaded; **0 socket events, 0 file writes, 0 subprocesses, 0 environment reads.**
+- `crypto_stat_arb` + `new_backtest.batch_backtest`, `session_replay`, `paper_live`, `testnet`, `session`, `cli`, `session_audit`: 132 modules; **0 sockets, 0 writes, 0 subprocesses**; environment names read: `GOTOBLAS_MAIN_FREE, HOME, NPY_PROMOTION_STATE, NUMPY_MADVISE_HUGEPAGE, OPENBLAS_MAIN_FREE, PYTHONUSERBASE, _PYTHON_PROJECT_BASE` (numpy and site; no key). The compiled engine is not loaded at import; numpy is the only third-party module loaded at import.
+
+### T0e. Name and version: DECIDED UNDER GO-AHEAD
+- Package name **`cryptomft_sdk`** (the working name), at `crypto_MFT_arb_platform/src/cryptomft_sdk/`, in the OUTER repo, beside `new_backtest`.
+- Build definition: the **outer** `pyproject.toml` (U5). The core's `pyproject.toml` points at `../` paths, cannot build an sdist and must not make a second, different wheel (T10 handles it).
+- Version source: ONE file, `src/cryptomft_sdk/_version.py`, read by the outer pyproject (T10) and by `cryptomft_sdk.__version__`. Number: first 0.4.0; **changed to 0.3.0** on the owner's cut plan (10 Dec, relayed: "the version taken from the existing version source", the pyproject's 0.3.0). **OWNER TO CONFIRM** the name `cryptomft_sdk` and the number; the number lives in that one file.
+
+### U1. Classes in `crypto_stat_arb/sdk.py` (788 lines): logic or wrapper
+| Name (line) | Class | Where it goes |
+|---|---|---|
+| `RuntimeMode` (38) | (ii) enum used by `BacktestAPI` and `cli.py` | wrapper type; stays with the legacy backtest entry |
+| `AdvancedBacktestSpec` (45), `BacktestAPI` (76) | (ii) wrapper: drives the OLD engine (`new_backtest.backtester`) | exposed only as `cryptomft_sdk.backtest.legacy` (labelled); retired with the file |
+| `StrategyProtocol` (159), `StrategyContext` (593), `StrategyRunResult` (606), `StrategyRuntime` (621), `CrossVenueSDKStrategy` (746) | **(i) logic with no other home** (the strategy runtime the 17 Aug "Strategy SDK" row names) | exposed now by `cryptomft_sdk.strategy`; MOVED unchanged into the core at T13a |
+| `TestnetTransport` (167), `_native_liquidity` (173), `TestnetVenueAdapter` (193), `immediate_fill_testnet_transport` (775) | **(i) logic; on the testnet session path** | exposed by `cryptomft_sdk.forward`; MOVED into `testnet.py` at T13a |
+| `LookaheadError` (373), `FeatureDefinition` (378), `FeatureValue` (390), `FeatureAPI` (402) | **(i) logic** (feature store, as-of reads, the look-ahead guard) | exposed by `cryptomft_sdk.features` (U2); MOVED at T13a |
+| `CanonicalDataAPI` (517), `PortfolioAPI` (540), `RiskAPI` (557), `OMSAPI` (572) | (ii) thin wrappers over `OrderBook`, `OMS`, `Ledger`, `RiskEngine` | exposed under their old names in `features`/`oms`/`risk` for the migration notes; retired at T13 |
+
+### U5. Files and folders the first block did not name
+- Core own project at `src/crypto_stat_arb/`: `pyproject.toml`, `uv.lock`, `Dockerfile`, `CMakeLists.txt`, `README.md`, `README_HFT_PLATFORM_KIT.md`, `SDK_API.md`, `docs/`, `examples/`, `scripts/` (13 files), `config/`, `cpp/`, `data/`, `runs/` (51 MB), `reports/` (20 MB), `.git` (79 MB). Decision (T0e): the outer pyproject is the SDK's build.
+- CI: core `.github/workflows/wheels.yml`, `image.yml`, `.github/scripts/check_evidence.py`, `release_notes.py`; outer `.github/workflows/image.yml`, `sor_gates.yml`, `wheels.yml` (three outer workflows, not one).
+- `profiles/`: 32 files (30 YAML incl. `legacy_v0`, two spot, two test routing, `v1_18_case_exit_triggers`; 2 freeze files).
+- `tests/`: 197 `test_*.py`/files at the top level, plus `fixtures/`, `platform_kit/` (49 files) and `integration_hedge_failure_catalogue.json`.
+- Re-exports: **34** files in `new_backtest` carry "Temporary re-export" (the PDF says 16 plus `queue_v2`): 15 top-level, 11 under `execution/` (incl. `tactics/`), 5 in `queue_v2/`, plus `models.py`, `order_book.py`, `venue_state.py`.
+- Gates outside the package: `out/integration/GATES.md`, `crypto_MFT_arb_platform/scripts/compare_baselines.py` (G0), `out/integration/day1/run_day.py` + `identity_baselines_3dec/` (identity).
+- Loose copies at the outer root (`oms.py`, `ledger.py`, `live_feed.py`, `session.py`, `risk.py` and others) and `FAST_MM/`, `AMM/`, `Bybit_MM/`, `SHFE_decoder/`: not part of the SDK; untouched.
+
+### U10d. Raw files with SHA and identity: gaps against U10 b and c
+- EXISTS: `raw_capture.RawCapture.close` writes `raw_manifest.json` with `raw_file_sha256`; under the deferred close (`recorder_close_worker`) the first manifest carries `raw_file_sha256: None` and the worker's second half (`raw_capture.py:236-249`) rewrites it with the hash. `live_feed` writes `live_part_manifest.json` per part and, at session close, `live_manifest.json` with `session_sha256` over the ordered parts (`live_feed.py:1300-1330`). `session_replay.input_rows` records `recorder_sha256` and `recorder_match` for every input file.
+- GAP 1: a session that is killed (not closed) has **no `live_manifest.json` and no session-level hash**; a part whose close worker did not finish keeps `raw_file_sha256: None`.
+- GAP 2: **neither normalize nor replay refuses** a part without a manifest or with a hash that does not recompute: `session_replay` records `recorder_match` (True/False/None) and goes on.
+- GAP 3: the run manifest names input file hashes, not a dataset-manifest hash.
+- Smallest fix, DECIDED UNDER GO-AHEAD and placed in the SDK, not in the core (no core behaviour changes): `cryptomft_sdk.quality.verify_recording()` calls the existing `verify_raw_file` / `verify_wire_file` and part manifests and returns a refusal; `cryptomft_sdk.backtest.run_session()` and `normalize` call it first and refuse unless the existing waiver argument is passed, and the waiver is recorded in the SDK's run record. A session-level hash for killed sessions (GAP 1) would need a recorder change: NOT BUILT (core behaviour; owner).
+
+### U16. The compiled matching engine
+- Loaded by: `maker_engine.load_cpp_module()` (inserts `src/crypto_stat_arb/sim_engine` into `sys.path`, imports `mm_matching_engine`), used by `maker_sim` (`simulate-maker`, `session_audit`'s `simulation` component). When absent: returns None, records `cpp_load_error()`; `maker_sim` falls back to `PYTHON_ENGINE_NAME = "python_queue_model"` unless the C++ engine was requested (then `maker_engine.py:314` raises "mm_matching_engine is not usable ... build it with cmake").
+- The binary in the tree is **untracked in the core** (`?? sim_engine/mm_matching_engine.cpython-312-darwin.so`), macOS arm64 Python 3.12 only; the Linux VMs have none unless built there.
+- Which engine the pinned identity used: the session replay path (queue v2 through `QueueAwareVenueAdapter`) does not call `maker_engine`; the runtime module list of the v1_18 3-hour run in this build's gate runs answers it (`mm_matching_engine` loaded or not): see the gate table below.
+- Decision for the SDK (DECIDED UNDER GO-AHEAD, per GAP01/GAP03): the **Python queue model is the supported engine** of the SDK (queue v2 on the session path; `python_queue_model` for the old maker simulator); the C++ engine is optional, research only, never shipped prebuilt in the wheel without its hash and target.
+
+### U18. Outside the package tree
+- a. `order_lifecycle_logger/` and the fill-probe tooling at the outer root: sends mainnet orders, owner-run. NOT in the SDK; `research` only reads probe outputs.
+- b. VM operations (`out/integration/tokyo_vm`, `okx_recording_2dec`, recorder start/rotation/disk-guard scripts): documented in the runbooks (T11, U9) without host addresses or key paths.
+- c. The dataset catalogue (`catalog.json` next to the parts, read by `batch_backtest.py:1144-1160` and `cli.py`): exposed by `quality` and `backtest`; ships without data.
+
+### U20. Dependencies the shipped code really imports (static, all edges)
+- Session path (replay, paper, testnet): `certifi, numpy, sklearn, websockets, yaml`. All of `crypto_stat_arb` + `new_backtest`: adds `requests`.
+- Declared but used only by the old packages: `aiohttp, fastapi, msgspec, prometheus-client, pydantic(-settings), structlog, tardis-dev, uvicorn`. Declared and imported by nothing in `src/`: `hftbacktest, numba, pyarrow, uvloop/winloop`.
+- `scikit-learn` is reached on the session path but declared only in the `backtest` extra; `certifi` is not declared (comes with `requests`). T10: make `numpy, pyyaml, websockets, requests, certifi, scikit-learn` runtime dependencies of the new wheel; remove nothing until T13 (the old packages still ship until then).
+
+### Refactor list (T1 asks for it; DECIDED UNDER GO-AHEAD, smallest behaviour-neutral changes)
+- **R1 (blocks T12)**: repository-root path resolution. 16 sites on the session/cli path compute `profiles/` or `config/` from `Path(__file__).parents[N]`: `new_backtest/profiles.py:29-31, 771, 845, 855`; `new_backtest/session_replay.py:61`; `new_backtest/batch_backtest.py:1034`; `new_backtest/backtester.py:1216`; `new_backtest/market_hedge_move.py:807`; core `config.py:1195`, `release.py:400-401`, `ems/layer.py:104, 113, 131`. Smallest fix: one resolver (`new_backtest.profiles.PLATFORM_DIR` falls back to the installed SDK data folder when the checkout layout is absent), the other sites read it. In the checkout the value is unchanged, so identity cannot move. Core sites (`config.py`, `release.py`, `ems/layer.py`) wait: `ems/layer.py` has another session's uncommitted edit.
+- **R1 was APPLIED later in this build** (after the coordinator released `ems/layer.py`, 10 Dec): see the refactor list at the end of `docs/sdk_surface.md`.
+- R2: `TestnetVenueAdapter` and the U1 logic classes out of `sdk.py` (T13a; after T12).
+- No stage was found whose logic exists only inside a CLI handler: `batch_backtest session` calls `batch_backtest.main` -> the session handler; the SDK calls the same `main` with the same arguments (see T7).
+
+## T1 to T14 and U1 to U21: what was built, and where
+
+Reuse note (owner 5 Dec rule), for the whole build:
+- **EXISTS:** the logic of every stage, in `src/crypto_stat_arb` and `src/new_backtest` (the core map in CLAUDE.md). The old SDK `crypto_stat_arb/sdk.py` (U1). The command-line entries `crypto_stat_arb.cli.main` and `new_backtest.batch_backtest.main`. The recording checks `raw_capture.verify_raw_file`, `live_feed.verify_wire_file` and `session_replay.input_file_rows`. The override path `profiles.load_profile` / `apply_overrides` / `apply_profile`. The switch table `profiles.SWITCHES`, the schema `config_schema.SCHEMA`, the SBOM writer `scripts/sbom.py` and the wheel workflow. Searched with the import graph (T0b+), `grep -rn` over `src/` and `scripts/`, and the AST public-name scan (1316 names, 211 modules).
+- **CHANGE:** R1 only (behaviour-neutral path resolution, see the refactor list): core `release.py` (new function `platform_dir`), `config.py`, `ems/layer.py`; `new_backtest/profiles.py`, `session_replay.py`. Packaging: the outer `pyproject.toml`, `CMakeLists.txt` (package-data install rule) and the platform's copy of `.github/workflows/wheels.yml` (the version check reads the one version source). `README.md` and `LICENSE` are now tracked (`git add -f`): the build needs them and they were gitignored, so a clean checkout could not build the wheel.
+- **NEW:** the package `src/cryptomft_sdk/`. This was the owner's order ("develop the one as I instructed"); no existing package exposes the core under one path. Also three test files, `docs/sdk_guide.md`, three generated documents and `examples/sdk_end_to_end.py`. Every SDK function only calls a core function; the list is under "Added in this order".
+
+| Item | State | Where / evidence |
+|---|---|---|
+| T0 preflight a-e | DONE | sections above |
+| T1 surface document | DONE | `docs/sdk_surface.md` (generated). Every public name with its signature, layer, source module and modes, for 25 SDK modules (24 top-level + `backtest.legacy`), 1,245 names; the file table; the coverage matrix; the refactor list |
+| T2 skeleton, `__version__`, `__all__`, `py.typed`, surface-change test, import side-effect test | DONE | `src/cryptomft_sdk/__init__.py` (lazy modules: importing the package imports no core module), `_version.py`, `py.typed`; `tests/test_cryptomft_sdk_surface.py` (`--check`); `tests/test_cryptomft_sdk_import_safety.py` (fresh interpreter, audit hook: no socket, no write, no process, no credential read) |
+| T3 data stages | DONE | `recording`, `reference`, `normalize`, `quality`, `books`, `features`; SDK functions `recording_identity`, `verify_recording`, `normalize_part` |
+| T4 trading stages, no path around risk | DONE | `strategy`, `oms`, `risk`; test `NoPathAroundRisk` (the SDK's own code calls no order-sending method; no mainnet name is exposed; forward starts sessions only through `crypto-stat-arb live-paper`) |
+| T5 books of record | DONE | `ledger`, `economics`, `funding`, `accounting` |
+| T6 simulation | DONE | `simulation`. Its docstring says "a calibrated L2 queue model, never an L3 reconstruction". A test fails on "L3-aware" anywhere in the SDK or its documents. Every class and function the queue model v2 tests import is the same object as an SDK name (test) |
+| T7 backtest and forward | DONE | `backtest.run_session` = `batch_backtest.main(["session", ...])` with the same options and refusals, plus the U10 recording check. `backtest.legacy` = the old engine. `forward.start_paper` / `core_cli` = `crypto-stat-arb live-paper` / any subcommand, through the existing transports only |
+| T7c identity through the SDK equals the CLI | see Gates | `tests/test_cryptomft_sdk_entry.py::IdentityThroughTheSdk` (`CRYPTOMFT_SDK_IDENTITY=1`) |
+| T8 ems, sor, costs; research EXPLORATORY; impact fit's dependent variable | DONE | `ems`, `sor`, `costs`, `research` (docstring EXPLORATORY); the guide states that the impact fit's dependent variable is the peak mid move |
+| T9 reports, ops, config, cli (one subcommand per module) | DONE | `reports` (`release_evidence`), `ops`, `config` (`list_capabilities`, `build_override`), `cli` (`cryptomft-sdk`, test `CommandLine`) |
+| T10 packaging | DONE except the lock | See T10 below. The package is in the wheel. One version source (regex provider). Runtime dependencies (U20). Exclusions. Profiles and config tables are package data (CMake install rule) and are found through R1. CI version check, wheel built and listed, secrets scan. NOT DONE: `uv.lock` is not refreshed: offline resolution fails on the `test` extra, which is not in the cache (a pre-existing gap); no download was made |
+| T11 guide, example, stability note | DONE | `docs/sdk_guide.md` (install, modules, rules, stability, SDK02 migration, U21 venues, U9 runbooks, limits); `examples/sdk_end_to_end.py` (part 1 offline on the tracked fixtures, tested; part 2 with `--recording`) |
+| T12 acceptance from the installed wheel on a VM | Mac install smoke DONE; VM DEFERRED | See "Install smoke from the wheel" below. The VM full days, paper, recording and suite from the wheel are deferred (cut plan, owner 10 Dec) |
+| T13 retire the old SDK | NOT DONE | Only after T12 passes and the owner's yes typed in the session |
+| T14 / U8 requirements status update | NOT DONE | After T12 |
+| U1 old SDK logic moved, not dropped | DONE (exposed) | Every `sdk.py` class is reachable through `features`, `strategy`, `forward` and `backtest.legacy` (guide, section 6); the move into the core is R2 (T13a) |
+| U2 features module, U3 research module | DONE | `cryptomft_sdk.features`, `cryptomft_sdk.research` |
+| U4 every .py file classified, with a test | DONE | `_inventory.classify_files` + `_layout.FILE_RULES`; test `EveryFileIsClassified` (0 UNCLASSIFIED) |
+| U5 unnamed files, U6 importers, U15 import graph, U16 compiled engine, U18 outside tree | DONE | T0 sections above |
+| U7 SDK01-05 | rows + tests | coverage matrix rows SDK01-07. SDK01: test `NoPathAroundRisk`. SDK02: guide section 6. SDK03: one version source, `cryptomft-sdk version`. SDK04: PARTLY (CI not run on current code; the active GitHub workflow at the outer root builds the older root `pyproject.toml`, not the platform). SDK05: PARTLY (`resilience.py` not wired) |
+| U9 runbooks | runbook-lite DONE | guide section 8, "How to run each stage": exact command or SDK call per stage, with what needs keys and what is TEST-only. The full recorder and VM runbooks are deferred (cut plan) |
+| U10 raw files, SHA, identity, refusal | DONE except T12f | `quality.verify_recording` (NO_PARTS, PART_WITHOUT_MANIFEST, RAW_SHA256_NONE; deep: HASH_DOES_NOT_RECOMPUTE, RAW_OR_WIRE_CHAIN_BROKEN), `recording.recording_identity`, the refusal in `run_session` with a recorded waiver, tests `RecordingRefusal`. The 29 Oct recording passes (1452 parts; raw and wire not present locally, listed as absent). T12f waits for T12 |
+| U11 capability catalogue from the code, with a test | DONE | `docs/sdk_capabilities.md`: 443 rows (211 switches, 232 schema keys). Test: every switch and schema key has a row. "NO READER FOUND" (35) comes from a static search and is not a verdict of unwired |
+| U12 coverage matrix with a test | DONE | `_requirements.ROWS` rendered in `docs/sdk_surface.md`; tests: every required ID and every ID in `docs/requirements_traceability.md` has a row, no duplicates |
+| U13 generated data-flow document | DONE | `docs/sdk_dataflow.md`. Test: its run-file list equals the files of the pinned v1_18 3-hour run, both ways |
+| U14 section-18 reports | DONE | `reports.release_evidence(run_dir)`: the five items with their source files, MISSING where absent; the missing joins are listed in the matrix (N18-E1..E5) |
+| U17 extra requirement sources | DONE | 15 Oct, 18 Nov (sections 1-18, F01-F17, evidence items), 17 Aug MR v2.1 (MR, AT), 29 Oct demonstrations, 2 Nov L3 guide invariants. STR/CLK/SIM and SDK06-07: "text not available" |
+| U19 CLI gaps | DONE | every SDK module has a subcommand (`names`, plus actions for the SDK functions); anything else of `crypto-stat-arb` goes through `forward core` / `cli core` |
+| U20 dependencies | DONE in pyproject | `certifi`, `scikit-learn` added as runtime dependencies (numpy, pyyaml, websockets, requests already there); nothing removed before T13 |
+| U21 products and venues | DONE | guide section 7; evidence levels in section 4 |
+
+### T10. Packaging
+- `pyproject.toml` (platform, outer repo): `dynamic = ["version"]` from `src/cryptomft_sdk/_version.py` (scikit-build-core regex provider); `src/cryptomft_sdk` in `wheel.packages`; script `cryptomft-sdk`; `certifi` and `scikit-learn` as runtime dependencies; `wheel.exclude` for `advanced_backtest`, `altcoin_mm_v1`, the stale nested copy, the core's `src/` snapshot, tests, scripts, data, runs, reports, `Documents`/`Documents.pub`, key-like files and bytecode.
+- **DECIDED UNDER GO-AHEAD:** the two `.so` files stay in the wheel. CMake builds them from source in the build itself, with the source hash compiled in (`mm_matching_engine.__build_info__`), and the GAP03 target job requires them. T0c's prebuilt-binary concern is answered by building, not shipping, the binary. The distribution name stays `hft-platform-kit`; renaming it would touch CI, the lock and the release names, and is left to the owner.
+- `.github/workflows/wheels.yml` (platform copy): the release job compares the tag with `_version.py`. **Found:** the workflow GitHub runs is the outer root's `.github/workflows/wheels.yml`, which builds the root `pyproject.toml` (the older tree); the platform's workflow copy is not run by GitHub. Pointing CI at the platform build is an owner decision (SDK04 open).
+- Package data: a CMake `install(DIRECTORY ...)` rule in `CMakeLists.txt` puts `profiles/` and `config/` (YAML, JSON, text, CSV, Markdown files only) into `cryptomft_sdk/_platform/`; `crypto_stat_arb.release.platform_dir()` (R1) finds them when no checkout is beside the package. The pinned sha256 checks run on those copies as on the checkout's.
+- Secrets scan (grep for key, secret, token and password assignments, PEM headers, cloud and chat tokens, IP addresses and key paths) over every new and changed file and this results folder: no hits.
+
+### Install smoke from the wheel (cut-down T12a, Mac, 10 Dec)
+- Final wheel `hft_platform_kit-0.3.0-cp312-cp312-macosx_15_0_arm64.whl`, 3,353,503 bytes, sha256 `70381da3481628d4c84f732390a982237278da485b4cf7098ee5e186b30165eb` (the first build, numbered 0.4.0, gave the same smoke results). SBOM: `scripts/sbom.py` gives `pkg:pypi/hft-platform-kit@0.3.0`, 81 components (`final_wheel_sbom.cdx.json`). Listing: `final_wheel_listing.txt`. Built from a clean export (outer 972ebbd + core 733db8a + this build's files) with `uv build --wheel --offline`, `CXX=/usr/bin/clang++` (Homebrew LLVM clang++ cannot build: T0c).
+- Contents: 462 files, 11.13 MB uncompressed. crypto_stat_arb 218, cryptomft_sdk 91 (32 profiles and 24 config tables under `_platform/`), new_backtest 73, trading_platform_poc 69, hft_platform_kit 6, dist-info 5. Not inside: runs, data, reports, .git, caches, `__pycache__`, `.pyc`, advanced_backtest, altcoin_mm_v1, the nested stale copy, `Documents*`, key files. `.so`: the two CMake-built engines only. Secrets scan of every text file: no key material; the IP hits are the documented defaults 127.0.0.1, 0.0.0.0 and the multicast group 239.255.77.77. Entry points include `cryptomft-sdk`. 
+- Fresh venv (Python 3.12.0), wheel installed with `--no-deps`, the repository NOT on the path. **Limit:** the full dependency set cannot be installed offline (aiohttp 3.14.x and others are not in the local uv cache; a download needs the owner's yes), so the venv reads the system Python's numpy, pyyaml, scikit-learn, websockets, requests and certifi (`--system-site-packages`; `crypto_stat_arb`, `new_backtest` and `cryptomft_sdk` are not importable from the system Python). With network, `pip install` of the wheel resolves the dependencies normally.
+- Results (both wheels): all 25 SDK modules import (1,246 names) from site-packages; `platform_dir()` = `site-packages/cryptomft_sdk/_platform`; `cryptomft-sdk books names` works. `examples/sdk_end_to_end.py` part 1 runs (2 canonical records, both books VALID). A 10-minute session replay through `cryptomft_sdk.backtest.run_session` on the TEST profile v1_21 (29 Oct recording; recording check passes) gives exit 0, economics gate PASS, no input mismatch, decision sha256 `a7240334…4296`, accounting sha256 `6b73f59d…ba2afba`, 0 orders and 0 fills (no trade in that window). **The same run from the checkout gives identical files (compare_sessions 27/27 equal) and identical hashes.** EXPLORATORY; SIMULATED.
+
+### Cut plan (owner 10 Dec, relayed by the coordinator: "keep the cut plan") and the follow-up list
+Deferred, not built here: T12 on a VM (full days, paper, three-venue recording, suite from the wheel), T13 retire (owner's typed yes), T14 / U8 traceability updates, the full U9 runbooks (runbook-lite is in the guide), U14 report joins (the per-parent lifecycle join is NOT BUILT), U16 per-target CI builds (and the run manifest naming the engine and its binary hash: a manifest change, so it needs the owner's yes), U19 subcommands beyond those built, U20 dependency pruning, the `uv.lock` refresh (needs network), pointing the active GitHub workflow (outer root) at the platform build, U10 dataset-manifest and session-level hash gaps (T0 U10d), U13 following a paper session (the data-flow file list comes from a replay), U11 columns "default", "modes", "result file" and "requirement IDs" (the catalogue has key, origin, class, set in, readers, tests, SDK module, status and note).
+
+## Gates of this build
+Gated on a clean export: outer 972ebbd + core 733db8a + exactly this build's files (`$HOME/cmft_mac_runs_20261208/sdk_final_10dec`, outside the repository). The generated documents were regenerated inside the export: identical to the working tree's, so no other session's uncommitted state is in them.
+- Baseline before any code (export of outer 54208db / core 7327a6e): G0 PASS 32/32; v1_18 3-hour identity 26/26 equal; suite 4308 passed, 3 failed (`test_data_checks` v1_2 flag, `live_feed_a9` rotation, `perp_arb_legs` fee presets), 192 skipped.
+- **Final** (with R1, packaging and the SDK):
+  - `cryptomft_sdk._generate --check`: checked.
+  - G0: **PASS** (pass=32, fail=0).
+  - v1_18 3-hour identity through the command line: **equal, 26 files, 0 different**; `mm_matching_engine` not loaded.
+  - **T7c**, the same identity through `cryptomft_sdk.backtest.run_session` (`IdentityThroughTheSdk`): **PASSED**. It compares file for file with the pinned baseline and checks the decision and accounting sha256 against the command-line run of the same code.
+  - Full suite (outside `tests/platform_kit`): **4535 passed, 1 failed, 10 skipped, 14 xfailed**. The failure is `test_perp_arb_legs::test_both_legs_are_priced_with_perpetual_fee_presets`: it reads `discarded/v1.0/scripts/run_sol_wf.py`, which the export does not hold. It fails the same way on a clean HEAD export without this build, and passes in the working tree.
+  - An earlier full run on this code, before the version and `sbom.py` fix, had 10 failures: those 2 export-environment ones (the other was a timing test of `live_feed_a9` that changes from run to run) and 8 in `test_sbom.py` caused by the dynamic version. `scripts/sbom.py` now reads the one version source, and all 8 pass.
+  - SDK tests in the working tree: 42 passed, 1 skipped (T7c, which needs `CRYPTOMFT_SDK_IDENTITY=1`).
+- **Not run:** `tests/platform_kit` (environmental on this Mac, as today), G1/G3, T12 on a VM.
+
+## Added in this order
+- **New files**, all in the new package the order covers, each with a one-line reason:
+  - `src/cryptomft_sdk/__init__.py`: the package (lazy modules), `__version__`, `__all__`, `MODULES`.
+  - `src/cryptomft_sdk/_version.py`: the one version source (0.4.0, owner to confirm).
+  - `src/cryptomft_sdk/py.typed`: typed-package marker.
+  - `src/cryptomft_sdk/_layout.py`: the single map (SDK modules, what each exposes, layers, file classification rules).
+  - `src/cryptomft_sdk/_inventory.py`: the AST and import-graph reader of the core (no imports of the core).
+  - `src/cryptomft_sdk/_generate.py`: writes and checks the SDK modules and the three generated documents from the code.
+  - `src/cryptomft_sdk/_requirements.py`: the coverage matrix rows (data).
+  - `src/cryptomft_sdk/_entry.py`: the SDK's own functions; each only calls the core.
+  - `src/cryptomft_sdk/_cli.py`, `__main__.py`: `cryptomft-sdk`.
+  - The 25 generated module files `src/cryptomft_sdk/{recording,...,research}.py`, `backtest/__init__.py`, `backtest/legacy.py`: imports and `__all__` only (a test checks it).
+  - Tests: `tests/test_cryptomft_sdk_surface.py`, `test_cryptomft_sdk_entry.py`, `test_cryptomft_sdk_import_safety.py`.
+  - Docs: `docs/sdk_guide.md`; generated `docs/sdk_surface.md`, `sdk_capabilities.md`, `sdk_dataflow.md`.
+  - Example: `examples/sdk_end_to_end.py`.
+  - Results: this file, `t0_import_graph.json`, `t0_wheel_listing.txt`.
+- **New classes:**
+  - `cryptomft_sdk._entry.RecordingRefused`: the U10 refusal.
+  - `cryptomft_sdk._entry.RunResult`: the T7 result object over a run folder.
+- **Changed existing code (extend, not create):** `scripts/sbom.py` (new private function `_dynamic_version`: the root version from the one version source), R1 sites (see the refactor list), `pyproject.toml`, `CMakeLists.txt`, the platform `wheels.yml`.
+- **New functions:**
+  - `_entry`: `recording_identity`, `verify_recording`, `normalize_part`, `load_run`, `run_session`, `core_cli`, `start_paper`, `operator_request`, `list_capabilities`, `build_override`, `release_evidence` (and the private `_option`, `_argv`, `_read_json`). Each calls an existing core function; none decides anything about trading.
+  - `_cli`: `build_parser`, `main`.
+  - `_generate`: `exports`, `module_source`, `surface_markdown`, `capability_rows`, `capabilities_markdown`, `dataflow_markdown`, `targets`, `doc_targets`, `main`.
+  - `_inventory`: `source_root`, `modules`, `import_graph`, `reach`, `modes_of`, `public_defs`, `classify_files`.
+  - `_requirements`: `state_class`, `markdown`.
+  - Core: `crypto_stat_arb.release.platform_dir` (R1: the one resolver of the platform root; behaviour-neutral in a checkout).
+- **Second function for an existing job:** none. The override check uses the session command's own `load_profile` / `apply_overrides` / `apply_profile`; the recording check uses `verify_raw_file`, `verify_wire_file` and `input_file_rows`.

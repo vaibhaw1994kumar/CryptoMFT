@@ -26,9 +26,11 @@ from crypto_stat_arb.config import ARCHIVED, MANDATORY_BY_KEY, SENSITIVITY_ONLY_
 
 from .config import FEE_PRESETS, LATENCY_PRESETS
 
-PROFILES_DIR = Path(__file__).resolve().parents[2] / "profiles"
+from crypto_stat_arb.release import platform_dir  # noqa: E402  R1 (NEW SDK BUILD, 10 Dec): one resolver, checkout or installed wheel
+
 ENGINE_DIR = Path(__file__).resolve().parent
-PLATFORM_DIR = ENGINE_DIR.parents[1]          # the platform checkout / release root (config/, profiles/ live here)
+PLATFORM_DIR = platform_dir()                 # the platform checkout / release root (config/, profiles/ live here)
+PROFILES_DIR = PLATFORM_DIR / "profiles"
 
 
 class ProfileError(ValueError):
@@ -842,7 +844,7 @@ def apply_session_fault_preset(profile: dict, name: str, *, day: str) -> tuple[d
     Applied before --set, so a --set hedge_faults.X still wins (e.g. the day's fast_move_bps where none is filed)."""
     import copy
     from crypto_stat_arb.simulation.fault_presets import perp_session_block
-    root = Path(__file__).resolve().parents[2] / "config"
+    root = PLATFORM_DIR / "config"
     hf = dict(profile.get("hedge_faults") or {})
     block, sources = perp_session_block(name, seed=int(hf.get("seed", 11)), maker_calibration=root / "lifecycle_calibration_perp_bybit.json",
                                         hedge_calibration=root / "lifecycle_calibration_perp_binance.json", fast_move_path=root / "fast_move_thresholds.json", day=day)
