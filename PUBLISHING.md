@@ -1,5 +1,9 @@
 # Publishing hft-platform-kit
 
+> **10 Dec 2026 (owner):** the wheel is now built as the distribution `cryptomft-sdk` (version from
+> `src/cryptomft_sdk/_version.py`, the one version source; `project.version` is dynamic). The import package
+> `hft_platform_kit` and the `hft-platform-kit` command are unchanged. See `docs/sdk_guide.md`.
+
 ## Build and validate
 
 ```bash
@@ -12,8 +16,8 @@ Expected artifacts include an sdist and one native wheel. The exact wheel tags
 depend on the build interpreter and platform:
 
 ```text
-dist/hft_platform_kit-<version>-<python>-<abi>-<platform>.whl
-dist/hft_platform_kit-<version>.tar.gz
+dist/cryptomft_sdk-<version>-<python>-<abi>-<platform>.whl
+dist/cryptomft_sdk-<version>.tar.gz
 ```
 
 Do not publish a `py3-none-any` wheel: this package contains
@@ -61,7 +65,7 @@ uv run pytest -q tests/test_packaging.py
 
 ```bash
 WHEEL="$(find dist -maxdepth 1 -type f \
-  -name 'hft_platform_kit-*.whl' -print -quit)"
+  -name 'cryptomft_sdk-*.whl' -print -quit)"
 test -n "$WHEEL"
 case "$WHEEL" in
   *-py3-none-any.whl) echo "unexpected pure-Python wheel: $WHEEL"; exit 1 ;;
@@ -167,7 +171,7 @@ Do not store tokens in shell history, source files, configuration, or CI logs.
 
 ## Release checklist
 
-1. Update `project.version` in `pyproject.toml`.
+1. Update `__version__` in `src/cryptomft_sdk/_version.py` (the one version source; `project.version` is dynamic).
 2. Update the `_package_version` source-checkout fallback in
    `src/hft_platform_kit/__init__.py`, the pinned literal in
    `tests/test_public_sdk.py`, and the `hft-platform-kit` entry in `uv.lock`

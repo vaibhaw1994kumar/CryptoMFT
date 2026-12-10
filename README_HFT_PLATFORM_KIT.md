@@ -1,10 +1,14 @@
 # hft-platform-kit
 
+> **10 Dec 2026 (owner):** the wheel is now built as the distribution `cryptomft-sdk` (version from
+> `src/cryptomft_sdk/_version.py`, the one version source; `project.version` is dynamic). The import package
+> `hft_platform_kit` and the `hft-platform-kit` command are unchanged. See `docs/sdk_guide.md`.
+
 Typed, installable Python SDK and CLI for deterministic Binance Spot market
 data, replay, strategy extension, risk, OMS, paper execution, reporting, and a
 native C++ execution-management core.
 
-The distribution is published as `hft-platform-kit` and imported as:
+The distribution is `cryptomft-sdk` (was `hft-platform-kit` until 10 Dec 2026); this package is imported as:
 
 ```python
 from hft_platform_kit import AppConfig, create_engine, replay_dataset
@@ -34,7 +38,7 @@ From a local wheel:
 
 ```bash
 uv build --wheel --clear
-pip install dist/hft_platform_kit-*.whl
+pip install dist/cryptomft_sdk-*.whl
 ```
 
 The EMS extension is native code, so the wheel has Python, ABI, and platform
