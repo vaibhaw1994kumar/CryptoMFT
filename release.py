@@ -398,7 +398,20 @@ class PaperReleaseRegistry:
 
 # -- 15 Oct gap order C1 (SDK03, 3 Dec): `version` and `health` --------------------------------------------------------------------------------------
 _CORE_DIR = Path(__file__).resolve().parent
-_PLATFORM_DIR = _CORE_DIR.parents[1]          # crypto_MFT_arb_platform/ (profiles/, config/)
+_CHECKOUT_PLATFORM_DIR = _CORE_DIR.parents[1]  # crypto_MFT_arb_platform/ (profiles/, config/) in a checkout
+
+
+def platform_dir() -> Path:
+    """NEW SDK BUILD R1 (owner 10 Dec): the ONE place the platform root (the folder holding profiles/ and config/) is found. In a checkout it
+    is crypto_MFT_arb_platform/, exactly as before. From an installed wheel (no profiles/ two levels above the package) it is the copy the
+    wheel ships as package data, site-packages/cryptomft_sdk/_platform/. Reads no environment variable."""
+    if (_CHECKOUT_PLATFORM_DIR / "profiles").is_dir():
+        return _CHECKOUT_PLATFORM_DIR
+    installed = _CORE_DIR.parent / "cryptomft_sdk" / "_platform"
+    return installed if (installed / "profiles").is_dir() else _CHECKOUT_PLATFORM_DIR
+
+
+_PLATFORM_DIR = platform_dir()
 
 
 def _git(path: Path, *args: str) -> str | None:

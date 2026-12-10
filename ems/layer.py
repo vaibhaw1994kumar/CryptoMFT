@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from typing import Callable, NamedTuple
 
 from ..hedge_lifecycle import touch_slack_price
+from ..release import platform_dir          # R1 (NEW SDK BUILD, 10 Dec): the platform root, checkout or installed wheel
 from .config import ExecutionConfig
 from .intent import ExecutionIntent, IntentError, IntentState, RiskRefused, Role, purpose_reduces_risk
 from .risk import ReservationBook, RiskLimits
@@ -101,7 +102,7 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
         return {**hedge_policy_fields(hedge_cfg, max_walk_bps, breaker_net_exposure_s=breaker_net_exposure_s), **split}
     full_book = {"full_book_cost": "record"} if hedge_cfg.get("full_book_cost") == "record" else {}       # build instructions of 7 Dec, Step 3d (record only; absent = the policy as before)
     if hedge_cfg.get("cost_estimate") == "record":                  # Step 5d (record only): the hedge-cost estimate, with the arrival-cost table when one is named (read for its arrival rows alone)
-        full_book = {**full_book, "cost_estimate": "record", **({"cost_table": load_dynamic_cap_table(hedge_cfg["cost_table"], Path(__file__).resolve().parents[3], arrival_only=True)} if hedge_cfg.get("cost_table") else {}),
+        full_book = {**full_book, "cost_estimate": "record", **({"cost_table": load_dynamic_cap_table(hedge_cfg["cost_table"], platform_dir(), arrival_only=True)} if hedge_cfg.get("cost_table") else {}),
                      **({"cost_table_max_age_s": float(hedge_cfg["cost_table_max_age_days"]) * 86400.0} if "cost_table_max_age_days" in hedge_cfg else {}),
                      **({"capital_rate_bps_per_day": float(hedge_cfg["capital_rate_bps_per_day"])} if "capital_rate_bps_per_day" in hedge_cfg else {})}
     if hedge_cfg.get("plan_choice", "off") != "off":                # Step 7e: the plan chooser, shadow or enforce (absent = the policy as before)
@@ -110,7 +111,7 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
         from .ioc_runtime import IocRuntime
         path = Path(hedge_cfg["flicker_model"])
         full_book = {**full_book, "ioc_policy": str(hedge_cfg["ioc_policy"]), "ioc": IocRuntime(
-            flicker_path=path if path.is_absolute() else Path(__file__).resolve().parents[3] / path, set_name=hedge_cfg.get("flicker_set"), v0_bps=float(hedge_cfg["v0_bps"]),
+            flicker_path=path if path.is_absolute() else platform_dir() / path, set_name=hedge_cfg.get("flicker_set"), v0_bps=float(hedge_cfg["v0_bps"]),
             phi=float(hedge_cfg.get("urgency_phi", 0.0)), deadline_s=float(hedge_cfg.get("deadline_s", 2.0)), attempts_cfg=hedge_cfg.get("attempts", "from_latency"), cap_buffer_bps=0.0,
             price_model=hedge_cfg.get("price_model", "limit"), max_attempts_cap=int(hedge_cfg.get("max_attempts_cap", 8)), min_p_at_cap=float(hedge_cfg.get("min_p_at_cap", 0.02)),
             venues=tuple(str(v).lower() for v in hedge_cfg.get("policy_venues", ("binance",))))}
@@ -128,7 +129,7 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
     if hedge_cfg.get("cap") == "dynamic":                           # Phase 3 C1 mechanism: the fitted table is the explicit input
         if hedge_cfg.get("max_slip_bps") is None:
             raise ValueError("execution.hedge.cap dynamic needs execution.hedge.max_slip_bps (the absolute limit; from execution.budgets.hedge.max_slippage_bps)")
-        return {"touch_slack_bps": None, "cap_basis": str(hedge_cfg.get("cap_basis", "touch")), "dynamic_cap_table": load_dynamic_cap_table(hedge_cfg["dynamic_table"], Path(__file__).resolve().parents[3]),
+        return {"touch_slack_bps": None, "cap_basis": str(hedge_cfg.get("cap_basis", "touch")), "dynamic_cap_table": load_dynamic_cap_table(hedge_cfg["dynamic_table"], platform_dir()),
                 "max_slip_bps": float(hedge_cfg["max_slip_bps"]), **sched, **full_book}
     out = {"touch_slack_bps": hedge_slack_bps(hedge_cfg, max_walk_bps), "cap_basis": str(hedge_cfg.get("cap_basis", "touch"))}
     if hedge_cfg.get("cap") == "size_aware":

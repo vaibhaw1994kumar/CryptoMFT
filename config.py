@@ -1192,7 +1192,8 @@ def raw_config_from_profile(
     dump = (profile.get("operations") or {}).get("venue_max_size_from")
     if dump:                                                                   # close-out order item 3 (owner 3 Dec, OFF): venue maximum sizes from a contract-master dump
         from .contract_master import perp_envelope_filters
-        root = Path(dump) if Path(dump).is_absolute() else Path(__file__).resolve().parents[2] / dump
+        from .release import platform_dir
+        root = Path(dump) if Path(dump).is_absolute() else platform_dir() / dump
         limits = perp_envelope_filters(root, [pair]).get(pair) or {}
         filled, unchecked = [], []
         for row in raw["instruments"]:
