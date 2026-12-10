@@ -164,6 +164,7 @@ arb:
   sizing_record: true                    # v1_20 (owner 4 Dec): observation only, every cap of a maker-taker signal and the binding one
   hole_policy: size_to_gap               # v1_20 (owner 4 Dec): a hole >= hole_persistence_s old inside the needed size cuts it (below min clip: withheld)
   respect_route_map: true                # v1_20 (owner 4 Dec, decision 1): with execution.routing.hedge_venue_of set, only the mapped pair is evaluated
+  cross_venue_skew_clock: exchange_corrected   # owner 10 Dec ("switch on all of the functionalities", "Everything built"): B7 DAT07 (REQ_GAPS_RESULTS.md); the entry skew check on exchange-corrected clocks; in a replay an unmeasured venue offset counts 0; CAN CHANGE ENTRIES
   venue_ticks: {bybit: 0.001, binance: 0.001}
   block_on_toxic: false                  # v1_7 (S3, owner 10 Nov): OFF, the ONE change against v1_6 (v1_6 and every earlier profile: true, the ArbConfig default)
   max_cross_venue_skew_s: 0.2            # same as the ArbConfig default
@@ -309,6 +310,8 @@ oms:
   aggressive_unwind_band_bps: 30.0       # owner 3 Dec re-pin (item 2), ASSUMED: after the residual clock the AGGRESSIVE unwind is a LIMIT IOC at the touch +/- 30 bps on the grid (was an unbanded MARKET IOC)
   exhausted_flatten: true                # owner 3 Dec re-pin (item 3): an unwind-exhausted plan is no longer plan-managed (the breaker's net flatten includes it); at the kill switch, ONE flatten plan per residual nobody owns (retry limit 10)
   account_fee_check: true                # owner 13 Nov (edge calibration item 2): a declaration for live/paper: the session reads the account's SOLUSDT maker/taker rates on both venues at start-up and refuses to start if they differ from fee_presets (crypto_stat_arb.fees.verify_account_fee_rates). No effect on a backtest. REQUIRED for any profile used with real orders
+  unwind_no_venue_alarm: true            # owner 10 Dec ("switch on all of the functionalities", "Everything built"): H04 R1+R2 (built 2 Dec); raises UNWIND_NO_VENUE_ALARM, which incident_capture.rules.unwind_no_venue watches; CAN CHANGE DECISIONS
+  order_identity: true                   # owner 10 Dec ("switch on all of the functionalities", "Everything built"): plan gap row 3 (built 10 Dec): the self-cross check before a taker order; CAN CHANGE DECISIONS
 hedge_faults:                            # the response policy (recovery), not injected faults
   seed: 11                               # owner 16 Nov: the hedge-fault seed as a profile key (the current default; outputs unchanged)
   response: retry_unwind                 # MANDATORY (not the legacy oracle)
@@ -351,6 +354,8 @@ margin:                                  # MANDATORY in a perp profile; tiers AS
 
 venue_state:
   depth_quality: true                    # v1_20: prerequisite of arb.hole_policy (the hole evidence is the depth-quality tracker's)
+  dq_scan_cache: true                    # owner 10 Dec ("switch on all of the functionalities", "Everything built"): HOLE RULE COST (5 Dec), identical records and decisions on 3 Dec
+  ofi_window_s: 1.0                      # owner 10 Dec ("switch on all of the functionalities", "Everything built"): Step 5a, observation only; 1.0 = the Step 5 / 13c value, ASSUMED
 
 execution:                               # canonical execution layer, phase 0: values that reproduce today's behaviour exactly
   pairing: maker_taker                   # maker_taker | maker_maker (phase 3, experimental) | taker_taker; must equal arb.mode
@@ -380,6 +385,10 @@ execution:                               # canonical execution layer, phase 0: v
     max_slip_bps: 15.0                   # ASSUMED (owner 12 Nov): never beyond the touch by more than this
     vol_k: 0.0                           # ASSUMED: the k of k * short_vol * sqrt(hedge_latency); 0 = off
     latency_s: 0.0                       # the hedge latency the volatility term scales with
+    depth_short_flag: true               # owner 10 Dec ("switch on all of the functionalities", "Everything built"): B02-1, record only
+    full_book_cost: record               # owner 10 Dec ("switch on all of the functionalities", "Everything built"): record only; Step 13c: +7.15 ms median on the hedge path (owner accepted)
+    cost_estimate: record                # owner 10 Dec ("switch on all of the functionalities", "Everything built"): record only; Step 13c: +8.51 ms median on the hedge path (owner accepted)
+    cost_table: {path: config/arrival_cost_table_2026-10-29_5ms.json, sha256: 4e3baf5f579d626fb8d0f40555463234f7f8f9a5abb0b2cb7b5d0fec997ba84d}   # the Step 13c table
   unwind:
     tactic: MARKET_BANDED                # the unwind price band is hedge_faults.unwind_band_bps
 
@@ -437,8 +446,16 @@ markout_mid_max_age_s: 2.0               # W12 item 5, ASSUMED: a decomposed mar
 opportunity_report: true
 pair_ledger: true
 cost_chain: true
+markout_fill_price_denominator: true     # owner 10 Dec ("switch on all of the functionalities", "Everything built"): B6 GAP02, observation only
 operations:                              # owner 4 Dec (v1_21, item 7)
   economics_open_basis: true             # SOR open item 4 (owner 5 Dec "fix all these"): the plan/equity check adds the open-basis term (each venue's open position x its closing mark minus the mean mark), so an open hedged book at desk size does not FAIL a correct ledger
+  alerts_outbound: file                  # owner 10 Dec ("switch on all of the functionalities", "Everything built"): P10 fix 1, <run_dir>/alerts.jsonl only (telegram needs keys and an owner yes)
+  lot_residual_alarm_blocks: true        # owner 10 Dec ("switch on all of the functionalities", "Everything built"): P10 fix 6, HEDGE_LOT_RESIDUAL_ALARM holds new risk; CAN CHANGE DECISIONS
+  fee_normaliser: true                   # owner 10 Dec ("switch on all of the functionalities", "Everything built"): close-out item 1, testnet account snapshots only
+  economics_plan_tolerance: true         # owner 10 Dec ("switch on all of the functionalities", "Everything built"): close-out item 2, end-of-run check tolerance only
+  session_states: true                   # owner 10 Dec ("switch on all of the functionalities", "Everything built"): EMS #8, record only
+  order_verdict_record: true             # owner 10 Dec ("switch on all of the functionalities", "Everything built"): EMS #4/#9, record only, written after dispatch
+  hedge_path_timing: true                # owner 10 Dec ("switch on all of the functionalities", "Everything built"): Step 13c stage timer, record only
   paper_events_from_recording: true      # the paper session keeps each delivered event's row number, not the MarketEvent, and rebuilds the events from the recorder's canonical files at the end (core 80c4b55); paper only
   monitor_session_state: true            # owner 7 Dec ("Yes, both"; as v1_20; P10 fix 4): the live 1 s monitor also shows the kill switch, the breaker and the residual. Paper/live only
 sor:                                     # SOR AND DESK ORDER (owner 5 Dec), v1_22: every value ASSUMED (desk numbers); sor.parent is a run input, not set here

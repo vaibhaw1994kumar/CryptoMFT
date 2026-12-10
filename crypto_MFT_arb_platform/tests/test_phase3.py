@@ -1535,8 +1535,9 @@ class C1FitProcedure(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sha256"):
                 hedge_policy_fields({"cost_estimate": "record", "cost_table": {**spec, "sha256": "0" * 64}}, 2.0)
         ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
+        ex = {**ex, "hedge": {k: v for k, v in ex["hedge"].items() if k not in ("cost_estimate", "cost_table")}}   # the refusal cases below start from a hedge block without the switch
         for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
-            self.assertFalse({"cost_estimate", "cost_table"} & set((load_profile(name).get("execution") or {}).get("hedge") or {}), name)
+            self.assertEqual({"cost_estimate", "cost_table"} & set((load_profile(name).get("execution") or {}).get("hedge") or {}), set() if name.endswith("v1_18") else {"cost_estimate", "cost_table"}, name)   # owner 10 Dec ("Everything built"): on in v1_20, v1_21 and v1_22
         ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "cost_estimate": "record", "cost_table": {"path": "t.json", "sha256": "a" * 64}}})
         for bad in ({"cost_estimate": "enforce"}, {"cost_table": {"path": "t.json", "sha256": "a" * 64}}, {"cost_estimate": "record", "cost_table": "t.json"},
                     {"cost_estimate": "record", "cost_table_max_age_days": 0}):
@@ -3981,11 +3982,11 @@ class SorV122Profile(unittest.TestCase):
         from crypto_stat_arb.config import PROFILE_LIFECYCLE, TEST
         from new_backtest.profiles import load_profile
         a, b = dict(load_profile("perp_perp_maker_taker_v1_21")), dict(load_profile("perp_perp_maker_taker_v1_22"))
-        self.assertEqual(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k) and not k.startswith("_")), ["description", "impact", "name", "oms", "sor", "split"])   # owner 6 Dec: impact and split (record only) are in v1_21, not v1_22; owner 7 Dec ("Yes, both"): the operations blocks are now equal
+        self.assertEqual(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k) and not k.startswith("_")), ["description", "impact", "name", "sor", "split"])   # owner 6 Dec: impact and split (record only) are in v1_21, not v1_22; owner 7 Dec ("Yes, both"): the operations blocks are now equal
         # owner 5 Dec "fix all these": the only other differences are the SOR open items 4-6 switches (v1_22 is TEST)
         mw_a, mw_b = a["oms"]["session_limits"]["margin_warning"], b["oms"]["session_limits"]["margin_warning"]
-        self.assertEqual({k: v for k, v in mw_b.items() if mw_a.get(k) != v}, {"resting_live_only": True, "beyond_tiers_reason": True})
-        self.assertEqual({**b["oms"], "session_limits": {**b["oms"]["session_limits"], "margin_warning": mw_a}}, a["oms"])
+        self.assertEqual((mw_a, b["oms"]), (mw_b, a["oms"]))                                  # owner 10 Dec ("Everything built"): on in v1_20, v1_21 and v1_22: v1_21 now sets the two margin_warning flags too (SOR open items 5-6)
+        self.assertEqual((mw_a["resting_live_only"], mw_a["beyond_tiers_reason"]), (True, True))
         self.assertEqual(b["operations"], a["operations"])                       # owner 7 Dec ("Yes, both"): v1_21 now sets economics_open_basis too (it was v1_22's one operations difference, SOR open item 4)
         self.assertIs(b["operations"]["economics_open_basis"], True)
         self.assertIs(b["operations"]["monitor_session_state"], True)
@@ -4153,6 +4154,7 @@ class GapsBatch5_8Dec(unittest.TestCase):
         from crypto_stat_arb.ems.layer import hedge_policy_fields
         from new_backtest.profiles import load_profile
         ex = load_profile("perp_perp_maker_taker_v1_22")["execution"]
+        ex = {**ex, "hedge": {k: v for k, v in ex["hedge"].items() if k not in ("cost_estimate", "cost_table")}}       # owner 10 Dec: v1_22 sets cost_estimate; the refusal cases start without it
         ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "cost_estimate": "record", "capital_rate_bps_per_day": 5}})
         for bad in ({"capital_rate_bps_per_day": 5}, {"cost_estimate": "record", "capital_rate_bps_per_day": -1}):
             with self.assertRaises(ExecutionConfigError):

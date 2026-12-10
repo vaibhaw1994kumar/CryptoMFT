@@ -1,0 +1,145 @@
+{
+  "clock": "MODEL_DERIVED (replay): the latency model's draws and the recorded stamps, not a measurement of this host",
+  "execution_mode": "INTERNAL_SIMULATION",
+  "hedge_path": {
+    "first_sends_at_a_later_event": 0,
+    "stage": "hedge_fill_to_submit_ns: host wall clock from a maker fill's hedge chain opening to its first hedge send, both in the same event"
+  },
+  "limitations": [
+    "Market-data latency is measured from recorded receive and exchange timestamps after host-offset correction; it is not re-drawn during replay.",
+    "Resting orders fill only when the book trades through them; queue-position fills are modelled in the advanced SDK backtester."
+  ],
+  "measured": {
+    "defaulted_venues": [],
+    "profiles": {},
+    "schema_version": "1.0.0",
+    "seed": 0,
+    "source": "measured",
+    "stages": {
+      "BINANCE.market_data": {
+        "count": 101046,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 999411845,
+        "mean_ns": 39810561,
+        "p50_ns": 36216237,
+        "p95_ns": 59304147,
+        "p99_ns": 103884499,
+        "window": 100000
+      },
+      "BYBIT.market_data": {
+        "count": 294608,
+        "event_pair": [
+          "exchange_ts",
+          "receive_ts"
+        ],
+        "max_ns": 993109489,
+        "mean_ns": 7875041,
+        "p50_ns": 3053086,
+        "p95_ns": 32220914,
+        "p99_ns": 85478574,
+        "window": 100000
+      }
+    }
+  },
+  "model": {
+    "processing_draws": {},
+    "processing_label": "MEASURED on the Tokyo host (13c stage timer, 9 Dec, v1_22 base arm): strategy = feed_to_strategy 0.19 + strategy_eval 0.71 ms p50; ioc = hedge_fill_to_submit 5.12 ms p50 x 0.399, the share left once the replay-only routing evidence is removed (v1_20 29 Oct on the Mac, evidence on 3.19 / off 1.27 ms p50, 84 hedges each). Medians, constant per order: no tail",
+    "processing_ms": {
+      "ioc": 2.04,
+      "strategy": 0.9
+    },
+    "source": "timelines:profile",
+    "stage_map": {
+      "cancel": "cancel",
+      "cancel_report": "cancel_report",
+      "entry": "entry",
+      "submit_reject": "ack_report"
+    },
+    "timelines": {
+      "binance.ack_report": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.cancel": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "binance.cancel_report": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.entry": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "binance.feed": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "binance.fill_report": {
+        "draws": 0,
+        "jitter_ms": 3.72,
+        "mean_ms": 3.31,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.ack_report": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.cancel": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "bybit.cancel_report": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.entry": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "ASSUMED:intra_tokyo_5ms_not_measured_on_mainnet"
+      },
+      "bybit.feed": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      },
+      "bybit.fill_report": {
+        "draws": 0,
+        "jitter_ms": 3.23,
+        "mean_ms": 5.0,
+        "source": "MEASURED_TOKYO_HOST_22NOV"
+      }
+    },
+    "zero_stages": {},
+    "zero_stages_label": "ASSUMED_ZERO (owner 8 Nov: realistic values come later as a new profile version, once measured)"
+  },
+  "schema_version": "1.0.0",
+  "wall_clock_stages": {
+    "counts": {
+      "feed_to_strategy_ns": 395313
+    },
+    "label": "REPLAY: host wall-clock processing times omitted (not reproducible); counts only"
+  }
+}

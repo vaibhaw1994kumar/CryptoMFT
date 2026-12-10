@@ -891,8 +891,9 @@ class GapRow3OrderIdentityAndSelfCross(Scenario):
         kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
         for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
             raw, _ = raw_config_from_profile(load_profile(name), **kw)
-            self.assertNotIn("order_identity", raw["oms"]["residual"], name)
-            self.assertFalse(config_from_raw(raw)[0].residual_policy.order_identity)
+            on = name != "perp_perp_maker_taker_v1_18"                                            # owner 10 Dec ("Everything built"): on in v1_20, v1_21 and v1_22
+            self.assertEqual("order_identity" in raw["oms"]["residual"], on, name)
+            self.assertIs(config_from_raw(raw)[0].residual_policy.order_identity, on)
         prof = load_profile("perp_perp_maker_taker_v1_20")
         raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "order_identity": True}), **kw)
         self.assertTrue(config_from_raw(raw)[0].residual_policy.order_identity)
@@ -2129,7 +2130,7 @@ class Step3FullBookCostRecord(Scenario):
         self.assertNotIn("full_book_cost", hedge_policy_fields({"full_book_cost": "off"}, 2.0))
         self.assertEqual(hedge_policy_fields({"full_book_cost": "record"}, 2.0)["full_book_cost"], "record")
         for name in ("perp_perp_maker_taker_v1_18", "perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22"):
-            self.assertNotIn("full_book_cost", (load_profile(name).get("execution") or {}).get("hedge") or {}, name)
+            self.assertEqual(((load_profile(name).get("execution") or {}).get("hedge") or {}).get("full_book_cost"), None if name.endswith("v1_18") else "record", name)   # owner 10 Dec ("Everything built"): on in v1_20, v1_21 and v1_22
         from crypto_stat_arb.ems.config import ExecutionConfig
         ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
         self.assertEqual(ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "full_book_cost": "record"}}).hedge["full_book_cost"], "record")

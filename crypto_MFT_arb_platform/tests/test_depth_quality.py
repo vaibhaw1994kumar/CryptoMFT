@@ -751,7 +751,8 @@ class Part3HolePolicy(unittest.TestCase):
         self.assertEqual(st.dq_scan_cache_stats, {"hits": 0, "misses": 0, "uncacheable": 0})       # off: nothing is cached or counted
         for f in glob.glob(str(Path(__file__).resolve().parents[1] / "profiles/*.yaml")):
             doc = yaml.safe_load(open(f)) or {}
-            self.assertNotIn("dq_scan_cache", (doc.get("venue_state") or {}), f)
+            on = Path(f).stem in ("perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22")   # owner 10 Dec ("Everything built"): on in v1_20, v1_21 and v1_22
+            self.assertEqual((doc.get("venue_state") or {}).get("dq_scan_cache"), True if on else None, f)
 
     def test_an_unchanged_book_is_a_hit_and_the_record_is_the_uncached_one(self):
         on, off = self._cached(True), self._cached(False)
@@ -1003,7 +1004,8 @@ class Step5aOrderFlowImbalance(unittest.TestCase):
         self.assertIn("ofi_window_s", SCHEMA["venue_state"])
         from pathlib import Path
         for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
-            self.assertNotIn("ofi_window_s", f.read_text(), f.name)
+            on = f.stem in ("perp_perp_maker_taker_v1_20", "perp_perp_maker_taker_v1_21", "perp_perp_maker_taker_v1_22")   # owner 10 Dec ("Everything built"): on in v1_20, v1_21 and v1_22 (1.0, the Step 5 value)
+            self.assertEqual("ofi_window_s: 1.0" in f.read_text(), on, f.name)
 
 
 if __name__ == "__main__":

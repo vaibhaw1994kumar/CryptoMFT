@@ -1,0 +1,2 @@
+d29_after rc=0 00:36:32
+d30_after STOPPED by the owner 10 Dec ("close 30 oct v1_20 run on Tokyo") 01:12:11
