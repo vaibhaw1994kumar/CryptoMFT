@@ -4913,11 +4913,11 @@ class OMS:
             # Optimal-execution order of 11 Dec, the hedge-leg controller (one branch). The first decision is solved now (_hedge_adaptive_decide). shadow: recorded, then the fixed path runs as before
             # (fast: one chain now; a 9B schedule: below). enforce: the controller's child opens now as an ordinary capped chain and the rest waits in one row, re-solved at its due time
             # (_hedge_schedule_open_due) from what is left; a child that is the whole hedge (T* within one decision interval, a fallback, the deadline) is today's single chain.
-            # `requested`: dust carry has counted the quantity already (as 7e's rows).
+            # `requested`: dust carry has counted the quantity already (as 7e's rows); its hedge was always one chain (never a 9B schedule), so in shadow it stays one chain.
             m = self._maker_exec
             start = m[2] if (m is not None and m[0] == plan.parent_id and m[1] == ts_ns) else ts_ns
             state = {"start_ns": start, "clock_basis": "venue_execution_time" if start < ts_ns else "local_receipt", "decision": 0, "pieces": 0, "quantity": str(delta)}
-            rec = self._hedge_adaptive_decide(plan, spec, delta, ts_ns, state, sent_fixed=None if self.adaptive_enforce else (delta if not self.sched_on else None))
+            rec = self._hedge_adaptive_decide(plan, spec, delta, ts_ns, state, sent_fixed=None if self.adaptive_enforce else (delta if (requested or not self.sched_on) else None))
             if self.adaptive_enforce and rec["send"] < delta:
                 child = rec["send"]
                 state["pieces"] += 1
@@ -4928,7 +4928,7 @@ class OMS:
                 self._hedge_sched.setdefault(plan.parent_id, []).append([rec["next_ns"], delta - child, start, "adaptive", state, requested])
                 self._hedge_sched[plan.parent_id].sort(key=lambda r: r[0])
                 return
-            if self.adaptive_enforce or not self.sched_on:
+            if self.adaptive_enforce or not self.sched_on or requested:
                 if self.adaptive_enforce:
                     self.adaptive_stats["one_shot"] += 1
                 if not requested:
